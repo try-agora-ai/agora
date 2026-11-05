@@ -287,10 +287,10 @@ it("an Owner who leaves a Room goes back to reading it, and it leaves the Work s
     },
     `/rooms/${ROOM_B.id}`,
   );
-  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
-  const panel = screen.getByRole("complementary", { name: "Room settings" });
-  fireEvent.keyDown(within(panel).getByRole("button", { name: `Actions for ${USER.name} (you)` }), { key: "Enter" });
-  fireEvent.click(screen.getByRole("menuitem", { name: "Leave Room" }));
+  fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
+  const panel = screen.getByRole("complementary", { name: "Room details" });
+  fireEvent.click(within(panel).getByRole("button", { name: "Settings" }));
+  fireEvent.click(within(panel).getByRole("button", { name: "Leave Room" }));
   fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Leave" }));
 
   expect(await screen.findByRole("region", { name: "Read-only" })).toBeVisible();
@@ -324,10 +324,10 @@ it("a list asked before the Owner leaves a Room, and answered after it, keeps th
     },
     `/rooms/${ROOM_B.id}`,
   );
-  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
-  const panel = screen.getByRole("complementary", { name: "Room settings" });
-  fireEvent.keyDown(within(panel).getByRole("button", { name: `Actions for ${USER.name} (you)` }), { key: "Enter" });
-  fireEvent.click(screen.getByRole("menuitem", { name: "Leave Room" }));
+  fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
+  const panel = screen.getByRole("complementary", { name: "Room details" });
+  fireEvent.click(within(panel).getByRole("button", { name: "Settings" }));
+  fireEvent.click(within(panel).getByRole("button", { name: "Leave Room" }));
   fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Leave" }));
   expect(await screen.findByRole("region", { name: "Read-only" })).toBeVisible();
 

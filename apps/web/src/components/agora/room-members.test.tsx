@@ -86,8 +86,8 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA
 }
 
 async function openMembers() {
-  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
-  return screen.getByRole("complementary", { name: "Room settings" });
+  fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
+  return screen.getByRole("complementary", { name: "Room details" });
 }
 
 const rowOf = (panel: HTMLElement, name: string) => within(panel).getByRole("listitem", { name });
@@ -124,7 +124,7 @@ it("an admin sees the members with their roles and Add people", async () => {
 it.each([
   { row: "a member's", name: "Bea Souza", actions: ["Make admin", "Remove from Room"] },
   { row: "another admin's", name: "Cy Prado", actions: ["Remove admin role", "Remove from Room"] },
-  { row: "their own", name: "Ada Lovelace (you)", actions: ["Remove admin role", "Leave Room"] },
+  { row: "their own", name: "Ada Lovelace (you)", actions: ["Remove admin role"] },
 ])("an admin sees the admin actions on $row row", async ({ name, actions }) => {
   renderRoom({ [EVENTS]: EMPTY }, ADA, TWO_ADMINS);
 
@@ -134,7 +134,7 @@ it.each([
 });
 
 // fails if: a member sees Add people or any admin action, or cannot leave
-it("a member sees the list without Add people or admin actions, and only Leave Room on their own row", async () => {
+it("a member sees the list without Add people or row actions and leaves from Settings", async () => {
   renderRoom({ [EVENTS]: EMPTY }, BEA);
   await screen.findByText("This is the start of Product launch");
   expect(screen.queryByRole("button", { name: "Add people" })).toBeNull();
@@ -143,7 +143,9 @@ it("a member sees the list without Add people or admin actions, and only Leave R
 
   expect(within(panel).queryByRole("button", { name: "Add people" })).toBeNull();
   expect(within(rowOf(panel, "Ada Lovelace")).queryByRole("button")).toBeNull();
-  expect(openActions(panel, "Bea Souza (you)")).toEqual(["Leave Room"]);
+  expect(within(rowOf(panel, "Bea Souza (you)")).queryByRole("button")).toBeNull();
+  fireEvent.click(within(panel).getByRole("button", { name: "Settings" }));
+  expect(within(panel).getByRole("button", { name: "Leave Room" })).toBeEnabled();
 });
 
 // fails if: the step offers the wrong people, the search does not filter, or the chosen people are not added
@@ -210,17 +212,21 @@ it("Make admin promotes the member, and the panel shows them as Admin", async ()
 });
 
 // fails if: the only admin can choose an action that would leave the Room without an admin, or is not told why not
-it("the only admin sees Remove admin role and Leave Room turned off on their own row, each with the reason", async () => {
+it("the only admin cannot remove their role in People or leave in Settings", async () => {
   const api = renderRoom({ [EVENTS]: EMPTY });
   const panel = await openMembers();
 
   expect(openActions(panel, "Ada Lovelace (you)")).toEqual([
     "Remove admin roleProduct launch needs at least one admin. Make someone else an admin first.",
-    "Leave RoomYou're the only admin of Product launch.",
   ]);
-  expect(screen.getAllByRole("menuitem").map((item) => item.getAttribute("aria-disabled"))).toEqual(["true", "true"]);
+  expect(screen.getAllByRole("menuitem").map((item) => item.getAttribute("aria-disabled"))).toEqual(["true"]);
   choose(/Remove admin role/);
-  choose(/Leave Room/);
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  fireEvent.click(within(panel).getByRole("button", { name: "Settings" }));
+  expect(within(panel).getByRole("button", { name: "Leave Room" })).toBeDisabled();
+  expect(
+    within(panel).getByText("Product launch needs at least one admin. Make someone else an admin first."),
+  ).toBeVisible();
 
   expect(writes(api.requests)).toEqual([]);
   expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -336,8 +342,8 @@ it("when the API refuses to let the last admin leave, the alert says to make som
     roomWith(member(ADA.id, ADA.name, "admin"), member(BEA.id, BEA.name, "admin")),
   );
   const panel = await openMembers();
-  openActions(panel, "Ada Lovelace (you)");
-  choose("Leave Room");
+  fireEvent.click(within(panel).getByRole("button", { name: "Settings" }));
+  fireEvent.click(within(panel).getByRole("button", { name: "Leave Room" }));
   const alert = await screen.findByRole("alertdialog", { name: "Leave Product launch?" });
 
   fireEvent.click(within(alert).getByRole("button", { name: "Leave" }));
@@ -353,8 +359,8 @@ it("Leave Room, once confirmed, takes the person out and closes the Room for the
   const api = renderRoom({ [EVENTS]: EMPTY, [memberRoute("DELETE", BEA.id)]: stored(1, "member.removed", BEA) }, BEA);
   const panel = await openMembers();
 
-  openActions(panel, "Bea Souza (you)");
-  choose("Leave Room");
+  fireEvent.click(within(panel).getByRole("button", { name: "Settings" }));
+  fireEvent.click(within(panel).getByRole("button", { name: "Leave Room" }));
   const alert = await screen.findByRole("alertdialog", { name: "Leave Product launch?" });
   expect(alert).toHaveAccessibleDescription(
     "You stop seeing Product launch and its conversation right away. An admin can add you again later.",
@@ -580,7 +586,7 @@ it("a suspension and a return heard live mark and unmark the member, who keeps t
 
 // fails if: a suspended admin counts as an admin who can take over, so the only active admin is offered a way out
 // the API refuses (#3, P8: a suspended admin is not an active one)
-it("beside a suspended admin, the only active admin sees their role and their leaving turned off", async () => {
+it("beside a suspended admin, the only active admin cannot remove their role", async () => {
   renderRoom(
     { [EVENTS]: EMPTY },
     ADA,
@@ -591,6 +597,5 @@ it("beside a suspended admin, the only active admin sees their role and their le
 
   expect(openActions(panel, "Ada Lovelace (you)")).toEqual([
     "Remove admin roleProduct launch needs at least one admin. Make someone else an admin first.",
-    "Leave RoomYou're the only admin of Product launch.",
   ]);
 });

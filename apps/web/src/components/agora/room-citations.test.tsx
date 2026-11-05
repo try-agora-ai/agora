@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
+import { applyAppStyles } from "@/testing/styles.ts";
 import { RoomView } from "./room-view.tsx";
 
 // #259: an agent's reply shows its citations (#250, D15 of epic #2): the number inline with the icon of the source,
@@ -100,7 +101,7 @@ const replyText = async () => {
 /** #435: "N sources" at the end of the reply opens Room context, whose list of sources is the reply's. */
 const openSources = (article: HTMLElement, label: string) => {
   fireEvent.click(within(article).getByRole("button", { name: label }));
-  const panel = screen.getByRole("complementary", { name: "Room context" });
+  const panel = screen.getByRole("complementary", { name: "Sources" });
   return within(panel).getByRole("region", { name: "Sources" });
 };
 
@@ -174,7 +175,7 @@ it("N sources at the end of the message opens Room context with each cited sourc
       .getAllByRole("listitem")
       .map((item) => item.textContent),
   ).toEqual(["1NRoadmapNotion", "2Pricing reviewGoogle Drive", "3Support plan.pdfFiles"]);
-  expect(screen.getByRole("tab", { name: "Room context" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("heading", { name: "Sources", level: 2 })).toBeVisible();
 });
 
 // fails if: a reply posted before #250, without citations, reads differently than it did
@@ -309,48 +310,37 @@ it.each([
   else expect(within(header).getByText(tag)).toHaveAttribute("title", "The version of Atlas that wrote this reply");
 });
 
-// fails if: Room context and Room settings are not two views of the same panel, so the person cannot move between them
-it("Room context and Room settings are tabs of the same side panel", async () => {
+// fails if: Sources does not identify its answer or cannot lead back to Room details
+it("Sources identifies the agent and answer and returns to Room details", async () => {
   renderReply({ text: "Drop-off is high :cite[1].", citations: [ROADMAP] });
-
-  openSources(await replyText(), "1 source");
-  fireEvent.click(screen.getByRole("tab", { name: "Room settings" }));
-
-  expect(await screen.findByRole("complementary", { name: "Room settings" })).toBeVisible();
-  expect(screen.queryByRole("complementary", { name: "Room context" })).toBeNull();
-  fireEvent.click(screen.getByRole("tab", { name: "Room context" }));
-  const panel = screen.getByRole("complementary", { name: "Room context" });
-  expect(within(within(panel).getByRole("region", { name: "Sources" })).getAllByRole("listitem")).toHaveLength(1);
+  const article = await replyText();
+  openSources(article, "1 source");
+  const sources = screen.getByRole("complementary", { name: "Sources" });
+  expect(within(sources).getByText("Atlas · selected answer")).toBeVisible();
+  expect(within(sources).getByText("Drop-off is high .")).toBeVisible();
+  expect(within(sources).getByRole("button", { name: "View answer" })).toBeVisible();
+  const back = within(sources).getByRole("button", { name: "Back to Room details" });
+  back.focus();
+  fireEvent.click(back);
+  const details = await screen.findByRole("complementary", { name: "Room details" });
+  expect(details).toBeVisible();
+  expect(within(details).getByRole("region", { name: "People" })).toBeVisible();
+  expect(details.contains(document.activeElement)).toBe(true);
+  const title = within(details).getByRole("heading", { name: "Room details", level: 2 });
+  expect(title.tabIndex).toBe(-1);
+  fireEvent.keyDown(document.activeElement ?? details, { key: "Escape" });
+  expect(screen.queryByRole("complementary", { name: "Room details" })).toBeNull();
+  expect(screen.queryByRole("complementary", { name: "Sources" })).toBeNull();
 });
 
-// fails if: the side panel's tabs do not control a tabpanel, leave every tab in the Tab order, or ignore the arrow keys
-// (#687, WAI-ARIA tabs pattern)
-it("the side panel's tabs control their panel and move with the arrow keys", async () => {
+// fails if: View answer does not return focus to the selected answer's source trigger
+it("View answer closes Sources and focuses the selected answer", async () => {
   renderReply({ text: "Drop-off is high :cite[1].", citations: [ROADMAP] });
-  openSources(await replyText(), "1 source");
-
-  const panelOf = (tab: HTMLElement) => {
-    const id = tab.getAttribute("aria-controls");
-    const panel = id === null ? null : document.getElementById(id);
-    if (!panel) throw new Error(`no panel for ${tab.textContent}`);
-    return panel;
-  };
-  let context = screen.getByRole("tab", { name: "Room context" });
-  expect(panelOf(context)).toHaveAttribute("role", "tabpanel");
-  expect(panelOf(context)).toHaveAttribute("aria-labelledby", context.id);
-  expect([context.tabIndex, screen.getByRole("tab", { name: "Room settings" }).tabIndex]).toEqual([0, -1]);
-
-  fireEvent.keyDown(context, { key: "ArrowRight" });
-  const settings = await screen.findByRole("tab", { name: "Room settings", selected: true });
-  expect(settings).toHaveFocus();
-  expect(panelOf(settings)).toHaveAttribute("aria-labelledby", settings.id);
-  expect(screen.getByRole("complementary", { name: "Room settings" })).toBeVisible();
-
-  fireEvent.keyDown(settings, { key: "Home" });
-  context = await screen.findByRole("tab", { name: "Room context", selected: true });
-  expect(context).toHaveFocus();
-  fireEvent.keyDown(context, { key: "ArrowLeft" });
-  expect(await screen.findByRole("tab", { name: "Room settings", selected: true })).toHaveFocus();
+  const article = await replyText();
+  openSources(article, "1 source");
+  fireEvent.click(screen.getByRole("button", { name: "View answer" }));
+  expect(screen.queryByRole("complementary", { name: "Sources" })).toBeNull();
+  await waitFor(() => expect(within(article).getByRole("button", { name: "1 source" })).toHaveFocus());
 });
 
 // fails if: "N sources" does not say it expands what it controls, or opening it leaves a screen reader unaware (#687)
@@ -366,4 +356,82 @@ it("N sources says whether it shows the sources, controls them, and moves the fo
   expect(toggle).toHaveAttribute("aria-expanded", "true");
   expect(toggle).toHaveAttribute("aria-controls", sources.id);
   expect(sources.contains(document.activeElement)).toBe(true);
+});
+
+// fails if: choosing another answer keeps the first answer's identity or restores focus to its trigger
+it("choosing another answer replaces Sources and closing returns to that answer", async () => {
+  const api = renderReply({ text: "First answer :cite[1].", citations: [ROADMAP] });
+  const first = await replyText();
+  openSources(first, "1 source");
+  await waitFor(() => expect(api.live.opened.length).toBeGreaterThan(0));
+  const source = api.live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+  act(() =>
+    source.emit(
+      "room.event",
+      {
+        roomId: ROOM_ID,
+        event: { ...reply({ text: "Second answer :cite[2].", citations: [PRICING] }), seq: 3, eventId: eventId(3) },
+      },
+      "3",
+    ),
+  );
+  await waitFor(() => expect(document.querySelector('article[data-seq="3"]')).not.toBeNull());
+  const second = screen.getAllByRole("article").find((article) => article.dataset.seq === "3");
+  if (!second) throw new Error("no second answer");
+  const toggle = within(second).getByRole("button", { name: "1 source" });
+  fireEvent.click(toggle);
+  const sources = screen.getByRole("complementary", { name: "Sources" });
+  expect(within(sources).getByText("Second answer .")).toBeVisible();
+  expect(within(sources).queryByText("First answer .")).toBeNull();
+  expect(within(within(sources).getByRole("region", { name: "Sources" })).getByRole("listitem")).toHaveTextContent(
+    "Pricing review",
+  );
+  fireEvent.click(within(sources).getByRole("button", { name: "Close Sources" }));
+  await waitFor(() => expect(toggle).toHaveFocus());
+});
+
+// fails if: a delayed return to the answer steals focus from a newly opened details panel
+it.each(["before the frame", "while revealing"])("opening Room details cancels a pending return %s", async (stage) => {
+  renderReply({ text: "The answer :cite[1].", citations: [ROADMAP] });
+  openSources(await replyText(), "1 source");
+  const reveal = Promise.withResolvers<void>();
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => reveal.promise);
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "Close Sources" }));
+    if (stage === "while revealing") act(() => vi.advanceTimersByTime(32));
+    fireEvent.click(screen.getByRole("button", { name: "Launch plan" }));
+    act(() => vi.advanceTimersByTime(32));
+    await act(async () => reveal.resolve());
+    const details = screen.getByRole("complementary", { name: "Room details" });
+    expect(within(details).getByRole("heading", { name: "Room details", level: 2 })).toHaveFocus();
+    if (stage === "before the frame") expect(scroll).not.toHaveBeenCalledWith({ block: "nearest" });
+  } finally {
+    vi.useRealTimers();
+    scroll.mockRestore();
+  }
+});
+
+// jsdom has no viewport layout; activate the application's actual narrow-screen CSS rules.
+function applyNarrowScreenRules(rules: CSSRuleList) {
+  for (const rule of Array.from(rules)) {
+    if (rule instanceof CSSMediaRule && rule.conditionText === "(width < 80rem)") rule.media.mediaText = "all";
+    if (rule instanceof CSSMediaRule || rule instanceof CSSStyleRule) applyNarrowScreenRules(rule.cssRules);
+  }
+}
+
+// fails if: Sources leaves the narrow conversation exposed or View answer does not restore it
+it("a narrow screen shows Sources in place of the conversation and View answer restores it", async () => {
+  applyAppStyles();
+  for (const sheet of Array.from(document.styleSheets)) applyNarrowScreenRules(sheet.cssRules);
+  renderReply({ text: "The answer :cite[1].", citations: [ROADMAP] });
+  const article = await replyText();
+  const conversation = screen.getByRole("log", { name: "Conversation" });
+  expect(getComputedStyle(conversation.parentElement ?? conversation).display).toBe("flex");
+  openSources(article, "1 source");
+  expect(getComputedStyle(conversation.parentElement ?? conversation).display).toBe("none");
+  fireEvent.click(screen.getByRole("button", { name: "View answer" }));
+  expect(getComputedStyle(conversation.parentElement ?? conversation).display).toBe("flex");
+  await waitFor(() => expect(within(article).getByRole("button", { name: "1 source" })).toHaveFocus());
 });

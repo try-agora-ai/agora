@@ -63,8 +63,8 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user = OLGA, roo
 }
 
 async function openMembers() {
-  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
-  return screen.getByRole("complementary", { name: "Room settings" });
+  fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
+  return screen.getByRole("complementary", { name: "Room details" });
 }
 
 const readOnlyBar = () => screen.getByRole("region", { name: "Read-only" });
@@ -87,7 +87,6 @@ it("the Members panel of a reading Owner lists only the members, without actions
 
   const panel = await openMembers();
 
-  expect(within(panel).getByText("Workspace Owners can read this conversation.")).toBeVisible();
   expect(
     within(panel)
       .getAllByRole("listitem")
@@ -95,6 +94,8 @@ it("the Members panel of a reading Owner lists only the members, without actions
   ).toEqual(["ALAda LovelaceAdmin", "BSBea SouzaMember"]);
   expect(within(panel).queryByRole("button", { name: /Actions for/ })).toBeNull();
   expect(within(panel).queryByRole("button", { name: "Add people" })).toBeNull();
+  fireEvent.click(within(panel).getByRole("button", { name: "Settings" }));
+  expect(within(panel).getByText("Workspace Owners can read this conversation.")).toBeVisible();
 });
 
 // fails if: a member of the Room does not see that Owners can read it, or the notice says who opened it
@@ -104,6 +105,7 @@ it("a member of the Room sees the notice that workspace Owners can read the conv
 
   const panel = await openMembers();
 
+  fireEvent.click(within(panel).getByRole("button", { name: "Settings" }));
   expect(within(panel).getByRole("region", { name: "Access" })).toHaveTextContent(
     "Workspace Owners can read this conversation.",
   );

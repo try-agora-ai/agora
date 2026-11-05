@@ -560,10 +560,10 @@ it("the start of the Room shows the group of its people and agents, beside Add p
   const group = screen.getByRole("button", { name: "2 people and 1 agent in this Room" });
   expect(screen.getByRole("button", { name: "Add people" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Add agent" })).toBeVisible();
-  expect(screen.queryByRole("complementary", { name: "Room settings" })).toBeNull();
+  expect(screen.queryByRole("complementary", { name: "Room details" })).toBeNull();
 
   fireEvent.click(group);
-  expect(screen.getByRole("complementary", { name: "Room settings" })).toBeVisible();
+  expect(screen.getByRole("complementary", { name: "Room details" })).toBeVisible();
 });
 
 // fails if: a member who is not an admin is offered to add people or agents
@@ -858,9 +858,9 @@ it("at the end, opening Room settings reads no height of the conversation", asyn
   });
   reads = 0;
 
-  fireEvent.click(screen.getByRole("button", { name: "Room settings" }));
+  fireEvent.click(screen.getByRole("button", { description: "Open Room details" }));
 
-  expect(screen.getByRole("complementary", { name: "Room settings" })).toBeVisible();
+  expect(screen.getByRole("complementary", { name: "Room details" })).toBeVisible();
   expect(reads).toBe(0);
 });
 
