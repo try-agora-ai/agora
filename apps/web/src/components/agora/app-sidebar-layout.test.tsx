@@ -204,7 +204,9 @@ it("the rail names every area and both states of its toggle in tooltips", async 
   expect(await screen.findByRole("tooltip", { name: "Expand sidebar" })).toBeVisible();
   for (const name of ["Work", "Library", "Manage"]) {
     await act(async () => screen.getByRole("button", { name }).focus());
-    expect(await screen.findByRole("tooltip", { name })).toBeVisible();
+    const tooltip = await screen.findByRole("tooltip", { name });
+    expect(tooltip).toBeVisible();
+    expect(tooltip.closest('[data-slot="tooltip-content"]')).toHaveAttribute("data-side", "right");
   }
 });
 

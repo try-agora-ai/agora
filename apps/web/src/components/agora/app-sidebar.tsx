@@ -215,7 +215,7 @@ export function AppSidebar(props: Props) {
                 {!collapsed && <span className="truncate">Work</span>}
               </Button>
             </TooltipTrigger>
-            {collapsed && <TooltipContent side="bottom">Work</TooltipContent>}
+            {collapsed && <TooltipContent side="right">Work</TooltipContent>}
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -231,7 +231,7 @@ export function AppSidebar(props: Props) {
                 {!collapsed && <span className="truncate">Library</span>}
               </Button>
             </TooltipTrigger>
-            {collapsed && <TooltipContent side="bottom">Library</TooltipContent>}
+            {collapsed && <TooltipContent side="right">Library</TooltipContent>}
           </Tooltip>
           {workspace.role === "owner" && (
             <Tooltip>
@@ -248,7 +248,7 @@ export function AppSidebar(props: Props) {
                   {!collapsed && <span className="truncate">Manage</span>}
                 </Button>
               </TooltipTrigger>
-              {collapsed && <TooltipContent side="bottom">Manage</TooltipContent>}
+              {collapsed && <TooltipContent side="right">Manage</TooltipContent>}
             </Tooltip>
           )}
         </fieldset>
