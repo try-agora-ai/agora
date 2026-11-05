@@ -146,7 +146,7 @@ export function ConnectionPage({
     providerReturn?.kind === "error" && providerReturn.attempt?.connectionId === connectionId ? providerReturn : null;
 
   return (
-    <div className="flex min-h-svh flex-col gap-5 px-7 pt-4 pb-5 wrap-anywhere">
+    <div className="flex min-h-svh flex-col gap-5 px-7 pt-4 pb-5 max-sm:wrap-anywhere">
       <Button variant="link" onClick={onBack} className="h-auto self-start p-0 text-13 text-muted-foreground">
         <ChevronLeft aria-hidden />
         Connections
@@ -162,7 +162,9 @@ export function ConnectionPage({
           <ProviderMark provider={connection.kind} />
           <div className="flex min-w-0 flex-1 basis-3/4 flex-col gap-0.5 sm:basis-auto">
             <h1 className="min-w-0 text-lg leading-normal font-semibold wrap-anywhere sm:truncate">{provider}</h1>
-            <p className="text-13 leading-5 wrap-anywhere text-muted-foreground">{connectedByText(connection)}</p>
+            <p className="text-13 leading-5 text-muted-foreground max-sm:wrap-anywhere">
+              {connectedByText(connection)}
+            </p>
           </div>
           <Button variant="outline" onClick={() => setEditing(true)}>
             <ListChecks aria-hidden />

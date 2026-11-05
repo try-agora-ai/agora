@@ -125,7 +125,7 @@
       "area": "Library reflow",
       "why": "#844 measures identity, content and reachable actions at 320 px with strict fictional network data, plus desktop and neighboring lists.",
       "paths": [
-        "^apps/web/src/components/agora/(collection-|connection-|tool-|skill-|library-row|document-row|capabilities-block|filter-select)",
+        "^apps/web/src/components/agora/(access-row|collection-|connection-|tool-|skill-|library-row|document-row|capabilities-block|filter-select)",
         "^e2e/(library-reflow\\.spec\\.ts|support/library-reflow)"
       ],
       "specs": ["library-reflow.spec.ts"]

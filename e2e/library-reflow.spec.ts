@@ -120,6 +120,87 @@ for (const width of [320, 1440])
       });
     }
 
+for (const theme of ["light", "dark"] as const)
+  for (const width of [320, 1440]) {
+    // fails if: Access, the default tab of a Collection, scrolls sideways or moves Remove or a person's text off the screen, or the wide row stops being one 64 px line.
+    test(`${theme} ${width}: Collection Access keeps its people and Remove reachable`, async ({
+      browser,
+      baseURL,
+    }, info) => {
+      const origin = baseURL ?? sharedStack().webUrl;
+      const context = await browser.newContext({
+        viewport: { width, height: 720 },
+        colorScheme: theme,
+        reducedMotion: "reduce",
+      });
+      try {
+        await context.addInitScript((value) => localStorage.setItem("agora:theme", value), theme);
+        const page = await context.newPage();
+        const failures = await openLibrary(page, origin, "collectionAccess");
+        const people = page.getByRole("list", { name: "People with access", exact: true });
+        const owner = people.getByRole("listitem", { name: "Ana Lima", exact: true });
+        const person = people.getByRole("listitem", { name: "Bruno Costa International Research", exact: true });
+        await page.screenshot({ path: info.outputPath("access.png"), fullPage: true });
+        await readable(owner.getByText("Ana Lima", { exact: true }), 40);
+        await readable(owner.getByText("Owners always have access"));
+        await readable(person.getByText("Bruno Costa International Research", { exact: true }), 40);
+        await readable(person.getByText(/^Given by Ana Lima on /));
+        expect.soft(await layout(page)).toEqual({ document: width, window: width, sideways: [] });
+        if (width === 1440) {
+          expect.soft((await owner.boundingBox())?.height).toBe(64);
+          expect.soft((await person.boundingBox())?.height).toBe(64);
+        }
+        const remove = person.getByRole("button", { name: "Remove", exact: true });
+        await readable(remove);
+        await remove.focus();
+        await expect(remove).toBeFocused();
+        expect.soft(await layout(page)).toEqual({ document: width, window: width, sideways: [] });
+        await page.keyboard.press("Enter");
+        await expect(page.getByRole("alertdialog").or(page.getByRole("dialog"))).toBeVisible();
+        expect(failures).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    });
+  }
+
+// fails if: text beside the fixed columns of a row or header breaks at every letter at 768 px with the sidebar open; the limits are the heights of 2378a4fa, before the 320 px reflow.
+for (const surface of ["files", "connection"] as const)
+  test(`light 768: ${surface} does not stack its text letter by letter beside the open sidebar`, async ({
+    browser,
+    baseURL,
+  }, info) => {
+    const origin = baseURL ?? sharedStack().webUrl;
+    const context = await browser.newContext({
+      viewport: { width: 768, height: 900 },
+      colorScheme: "light",
+      reducedMotion: "reduce",
+    });
+    try {
+      const page = await context.newPage();
+      const failures = await openLibrary(page, origin, surface);
+      await expect(page.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
+      await page.screenshot({ path: info.outputPath("768.png"), fullPage: true });
+      const rows =
+        surface === "files"
+          ? await page.getByRole("list", { name: "Files", exact: true }).getByRole("listitem").all()
+          : [page.getByRole("listitem", { name: names.node, exact: true })];
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) expect.soft((await row.boundingBox())?.height).toBeLessThanOrEqual(219);
+      if (surface === "connection") {
+        const header = page.getByRole("heading", { level: 1 }).locator("xpath=ancestor::header");
+        expect.soft((await header.boundingBox())?.height).toBeLessThanOrEqual(269);
+        for (const name of ["Edit selection", "Reconnect", "Remove"]) {
+          const action = await page.getByRole("button", { name, exact: true }).boundingBox();
+          expect.soft(action?.y ?? 900).toBeLessThan(900);
+        }
+      }
+      expect(failures).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+
 for (const surface of ["collections", "connections", "skills"] as const)
   for (const theme of ["light", "dark"] as const) {
     // fails if: the opt-in Tools row reflow changes the neighboring lists or makes their names/actions unreachable.

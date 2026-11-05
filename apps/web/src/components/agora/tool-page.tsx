@@ -236,7 +236,7 @@ export function ToolPage({
               <Badge variant="secondary">Active</Badge>
             )}
           </div>
-          <p className="text-13 leading-5 wrap-anywhere text-muted-foreground">{toolConnectedText(tool)}</p>
+          <p className="text-13 leading-5 text-muted-foreground max-sm:wrap-anywhere">{toolConnectedText(tool)}</p>
         </div>
         {signedIn ? (
           <Button

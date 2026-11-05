@@ -57,7 +57,7 @@ export function DocumentRow({ state, name, meta, detail, kind, progress, onRemov
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-sm leading-normal font-medium wrap-anywhere sm:truncate">{name}</span>
-        <span className="text-xs leading-normal wrap-anywhere text-muted-foreground">{meta}</span>
+        <span className="text-xs leading-normal text-muted-foreground max-sm:wrap-anywhere">{meta}</span>
       </div>
       <div className="col-span-3 row-start-2 flex min-w-0 flex-col items-start gap-1 sm:w-90 sm:shrink-0">
         <Badge variant={look.variant} icon={look.icon}>

@@ -219,6 +219,7 @@ export type Reply = {
 export type LibraryCase =
   | "collections"
   | "collection"
+  | "collectionAccess"
   | "editor"
   | "connections"
   | "connection"
@@ -238,6 +239,7 @@ export const paths: Record<LibraryCase, string> = {
   addTool: "/library/tools",
   collections: "/library/collections",
   collection: `/library/collections/${ids.collection}`,
+  collectionAccess: `/library/collections/${ids.collection}`,
   editor: `/library/collections/${ids.collection}/edit`,
   connections: "/library/connections",
   connection: `/library/connections/${ids.connection}`,
