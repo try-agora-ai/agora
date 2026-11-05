@@ -8,7 +8,7 @@
 //   thing that refuses a version written straight into a package.json (ADR-0019);
 // - no dependency may run an install script: `trustedDependencies` stays an empty list (ADR-0019).
 //
-// `experiments/` is investigation code with its own lockfile and is not part of the workspace (ADR-0015).
+// `experiments/` is investigation code and is not part of the workspace (ADR-0015).
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 

@@ -1,5 +1,5 @@
 // Checks that a pull request description follows the template in `.github/pull_request_template.md`.
-// The rule and its exceptions are in `docs/README.md`, section "Formato do pull request".
+// The rule and its exceptions are in `docs/REVIEW.md`, section "Formato do pull request".
 //
 // The section titles and the words the author types stay in Portuguese: they must match the template.
 //
@@ -241,7 +241,7 @@ function main(argv) {
   if (errors.length > 0) {
     console.error(errors.join("\n"));
     console.error(
-      "\nFix the description to follow .github/pull_request_template.md. Rule and exceptions: docs/README.md.",
+      "\nFix the description to follow .github/pull_request_template.md. Rule and exceptions: docs/REVIEW.md.",
     );
     return 1;
   }
