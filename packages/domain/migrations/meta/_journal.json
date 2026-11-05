@@ -365,6 +365,13 @@
       "when": 1793842234730,
       "tag": "0051_metis_personal_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1793878636580,
+      "tag": "0052_creation_proposal_events",
+      "breakpoints": true
     }
   ]
 }

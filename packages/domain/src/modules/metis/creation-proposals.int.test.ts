@@ -19,13 +19,14 @@ const tess = { subject: "tess", email: "tess@globex.test", name: "Tess" };
 const mia = { subject: "mia", email: "mia@acme.test", name: "Mia" };
 const uma = { subject: "uma", email: "uma@acme.test", name: "Uma" };
 
+const NO_TOOLS: string[] = [];
 const REFUNDS = {
   kind: "skill" as const,
   name: "Refunds",
   description: "Handles refunds.",
   whenToUse: "When a customer asks for a refund.",
   instructions: "zqproposal Check the order first.",
-  toolIds: [] as string[],
+  toolIds: NO_TOOLS,
 };
 
 const SERVER = "https://mcp.linear.test/mcp";
