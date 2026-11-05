@@ -105,7 +105,7 @@ it("selected navigation, filters, tabs and actions use the neutral palette of th
     expect(style.fontWeight, element.textContent).toBe("500");
   }
   for (const name of ["Work", "Manage"]) {
-    const area = screen.getByRole("button", { name, exact: true });
+    const area = screen.getByRole("button", { name });
     expect(area).not.toHaveAttribute("aria-current");
     expect(getComputedStyle(area).fontWeight, name).toBe("var(--font-weight-normal)");
   }
