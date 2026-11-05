@@ -126,7 +126,7 @@ it.each([
   render(
     <SidebarProvider>
       <SidebarMenu>
-        <Item icon={Users} label="Members" href="/x" onOpen={vi.fn()} actionRoom={actionRoom} />
+        <Item icon={Users} label="Members" href="/x" onOpen={vi.fn()} {...(actionRoom && { actionRoom })} />
       </SidebarMenu>
     </SidebarProvider>,
   );
