@@ -181,10 +181,10 @@ export function RoomView({
   onEditAgent,
 }: Props) {
   // #420: Room settings beside the conversation, at the section the address names; closing it gives the focus back to
-  // what opened it (the name, the gear or the faces).
+  // what opened it (the name or the faces).
   const [settings, setSettings] = useState<SettingsSection | null>(() => settingsSectionOf(window.location.search));
   const settingsOpener = useRef<HTMLElement | null>(null);
-  const settingsGear = useRef<HTMLButtonElement>(null);
+  const settingsName = useRef<HTMLButtonElement>(null);
   // #421: adding people, agents or Collections is a step inside the panel, not a dialog over it.
   const [step, setStep] = useState<SettingsStep | null>(null);
   const showStep = (opened: SettingsStep, opener: Element | null) => {
@@ -216,16 +216,16 @@ export function RoomView({
     setContextOpen(false);
     const opener = settingsOpener.current;
     settingsOpener.current = null;
-    (opener?.isConnected ? opener : settingsGear.current)?.focus();
+    (opener?.isConnected ? opener : settingsName.current)?.focus();
   };
   const closeSettings = () => {
     setSettings(null);
     setStep(null);
     showSettingsSection(null);
-    // Opened by the address, nothing opened it here: the gear takes the focus.
+    // Opened by the address, nothing opened it here: the Room name takes the focus.
     const opener = settingsOpener.current;
     settingsOpener.current = null;
-    (opener?.isConnected ? opener : settingsGear.current)?.focus();
+    (opener?.isConnected ? opener : settingsName.current)?.focus();
   };
   const showMembers = () => showSettings("people");
   // The rename whose last attempt got no definite answer: the same name sent again keeps its eventId and gets the
@@ -601,7 +601,7 @@ export function RoomView({
           context="Room"
           title={roomName}
           settingsOpen={settings !== null}
-          settingsRef={settingsGear}
+          settingsRef={settingsName}
           toggleSettings={(trigger) => (settings === null ? showSettings("people", trigger) : closeSettings())}
           showPeople={(trigger) => {
             setStep(null);
