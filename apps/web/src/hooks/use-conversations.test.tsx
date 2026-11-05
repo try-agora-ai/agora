@@ -90,7 +90,7 @@ it("the next page comes once, after the cursor, with only what the list does not
   expect(ids(result.current.conversations)).toEqual([A.id, B.id, C.id]);
   expect(result.current.hasMore).toBe(false);
   await act(() => result.current.loadMore());
-  expect(api.requests.filter((request) => request.includes("before="))).toHaveLength(1);
+  expect(api.requests.filter((request) => request.startsWith(`GET ${LIST}`))).toHaveLength(2);
 });
 
 // fails if: a failed page empties the list, stays as an error after the retry, or a session that ended goes unnoticed

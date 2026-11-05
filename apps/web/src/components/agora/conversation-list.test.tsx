@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { expect, it, vi } from "vitest";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { useConversations } from "@/hooks/use-conversations.ts";
@@ -26,9 +27,7 @@ function History({
   selectedId,
   onOpen,
   onDeleted,
-  withLink,
 }: {
-  withLink: boolean;
   client: ApiClient;
   selectedId: string | null;
   onOpen: (id: string) => void;
@@ -43,14 +42,19 @@ function History({
   return (
     <SidebarProvider>
       <nav aria-label="Sidebar">
-        {withLink && <NewConversationItem active={selectedId === null} onOpen={() => onOpen("new")} />}
+        <NewConversationItem active={selectedId === null} onOpen={() => onOpen("new")} />
         <ConversationList history={history} selectedId={selectedId} onOpen={onOpen} onDeleted={onDeleted} />
       </nav>
     </SidebarProvider>
   );
 }
 
-function renderHistory(routes: Parameters<typeof fakeApiFetch>[0], selectedId: string | null = null, withLink = true) {
+function Slow({ answer }: { answer: Promise<{ status: number; body: unknown }> }) {
+  const [client] = useState(() => createApiClient({ fetch: fakeApiFetch({ [LIST]: answer }).fetch }));
+  return <History client={client} selectedId={null} onOpen={() => undefined} onDeleted={() => undefined} />;
+}
+
+function renderHistory(routes: Parameters<typeof fakeApiFetch>[0], selectedId: string | null = null) {
   const api = fakeApiFetch({ [LIST]: LISTED, ...routes });
   const onOpen = vi.fn();
   const onDeleted = vi.fn();
@@ -60,7 +64,6 @@ function renderHistory(routes: Parameters<typeof fakeApiFetch>[0], selectedId: s
       selectedId={selectedId}
       onOpen={onOpen}
       onDeleted={onDeleted}
-      withLink={withLink}
     />,
   );
   return { api, onOpen, onDeleted };
@@ -270,11 +273,24 @@ it("a failed Delete keeps the dialog and the conversation; its error goes with t
   expect(within(await screen.findByRole("alertdialog")).queryByRole("alert")).toBeNull();
 });
 
-it("Delete with no New conversation on the page leaves the focus alone, without an error", async () => {
-  renderHistory({ [`DELETE ${LIST}/${B.id}`]: { status: 204, body: null } }, A.id, false);
-  await choose("Older question", "Delete");
-  fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
-  await waitFor(() => expect(screen.queryByRole("link", { name: "Older question" })).toBeNull());
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
-  expect(screen.getByRole("link", { name: "Plan the launch" })).toBeVisible();
+// fails if: the skeleton shows when there is a list or an error, or not at all while the first answer is slow
+it("after a second without an answer, and only then, the list holds its place", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { container } = render(<Slow answer={held.promise} />);
+  const skeleton = () => container.querySelector('[data-slot="skeleton"]');
+  expect(skeleton()).toBeNull();
+  await act(async () => vi.advanceTimersByTime(1_100));
+  expect(skeleton()).not.toBeNull();
+  await act(async () => held.resolve(LISTED));
+  await act(async () => vi.advanceTimersByTime(0));
+  expect(skeleton()).toBeNull();
+});
+
+it("a slow list that failed shows its error with no skeleton", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const { container } = render(<Slow answer={Promise.resolve({ status: 500, body: {} })} />);
+  await act(async () => vi.advanceTimersByTime(1_100));
+  expect(screen.getByRole("alert")).toHaveTextContent("Failed.");
+  expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
 });

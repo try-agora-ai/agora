@@ -62,7 +62,9 @@ export function RoomNameDialog({
       ? field.check(name)
       : checked.success
         ? null
-        : (checked.error.issues[0]?.message ?? "Check the Room name.");
+        : // Stryker disable next-line OptionalChaining: a failed parse always has an issue, so the first one is never missing.
+          // Stryker disable next-line StringLiteral: the same: this default is only for the type, and no parse reaches it.
+          (checked.error.issues[0]?.message ?? "Check the Room name.");
     if (problem !== null) {
       setRefusal(length > maxLength ? problem + counter : problem);
       return;

@@ -84,3 +84,17 @@ it("a session that ended reading the history signs out", async () => {
   renderApp({ ...base, "/api/conversations": { status: 401, body: {} } });
   expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
 });
+
+it("the history is not read at an address of Library, even with the personal chat on", async () => {
+  on();
+  const { api } = renderApp(
+    {
+      ...base,
+      "/api/agents": { status: 200, body: { agents: [], canCreate: false } },
+      "/api/agents/models": { status: 200, body: { models: [] } },
+    },
+    "/library/agents",
+  );
+  await screen.findByRole("searchbox", { name: "Search agents" });
+  expect(api.requests).not.toContain("GET /api/conversations");
+});

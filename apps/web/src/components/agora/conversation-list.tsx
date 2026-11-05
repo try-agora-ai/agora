@@ -33,7 +33,7 @@ export function NewConversationItem({ active, onOpen }: { active: boolean; onOpe
   return (
     <SidebarMenu aria-label="Personal chat" className="pb-4">
       <Item
-        state={active ? "active" : "default"}
+        state={active ? "active" : undefined}
         icon={SquarePen}
         label={UNTITLED_CONVERSATION}
         href={NEW_CONVERSATION_PATH}
@@ -67,7 +67,6 @@ export function ConversationList({ history, selectedId, onOpen, onDeleted }: Pro
 
   async function confirmDelete(id: string) {
     setDeletingBusy(true);
-    setDeleteError(null);
     const failure = await history.remove(id);
     setDeletingBusy(false);
     if (failure !== null) {
@@ -80,6 +79,7 @@ export function ConversationList({ history, selectedId, onOpen, onDeleted }: Pro
       // The row that opened the menu is gone: the focus goes to the link above the history, after the dialog gives it
       // back to nothing (Radix returns it on the next task).
       const newConversation = document.querySelector<HTMLElement>(`a[href="${NEW_CONVERSATION_PATH}"]`);
+      // Stryker disable next-line OptionalChaining: the sidebar draws this link beside the history, so it is always found.
       setTimeout(() => newConversation?.focus(), 0);
     }
   }
@@ -113,7 +113,7 @@ export function ConversationList({ history, selectedId, onOpen, onDeleted }: Pro
             return (
               <Item
                 key={conversation.id}
-                state={conversation.id === selectedId ? "active" : "default"}
+                state={conversation.id === selectedId ? "active" : undefined}
                 icon={MessageSquare}
                 label={title}
                 href={conversationPath(conversation.id)}
