@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { WorkHeader } from "./work-header.tsx";
 
 const ONLINE = [
@@ -75,6 +75,44 @@ it("the panel icon on the right names Room details and shows whether they are op
   expect(open).toHaveAttribute("aria-expanded", "true");
   expect(open.querySelector("svg")?.innerHTML).toBeTruthy();
   expect(open.querySelector("svg")?.innerHTML).not.toBe(closedIcon);
+});
+
+/** The icon, focused as the browser would say: `:focus-visible` is its call, on the keyboard or not; jsdom has none. */
+function focusIcon(settingsOpen: boolean, focusVisible: boolean) {
+  // jsdom has no ResizeObserver, and the tooltip measures its arrow with one.
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe = () => undefined;
+      unobserve = () => undefined;
+      disconnect = () => undefined;
+    },
+  );
+  render(
+    <WorkHeader context="Room" title="launch-plan" online={[]} settingsOpen={settingsOpen} toggleSettings={vi.fn()} />,
+  );
+  const icon = screen.getByRole("button", { name: "Room details" });
+  vi.spyOn(icon, "matches").mockImplementation((selector) => selector === ":focus-visible" && focusVisible);
+  fireEvent.focus(icon);
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+// fails if: a keyboard user reaching the icon is not told what it does, or is told the wrong verb
+it.each([
+  [false, "Open Room details"],
+  [true, "Close Room details"],
+])("focused from the keyboard with the panel open=%s, the icon's tooltip says %s", async (open, label) => {
+  focusIcon(open, true);
+
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(label);
+});
+
+// fails if: closing the panel with the mouse, which gives the icon the focus, leaves its tooltip hanging over the Room
+it("focused after a click, the icon shows no tooltip", () => {
+  focusIcon(false, false);
+
+  expect(screen.queryByRole("tooltip")).toBeNull();
 });
 
 // fails if: Online=Yes does not show three faces and the excess before the buttons, or Online=No shows the list

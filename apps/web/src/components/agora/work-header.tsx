@@ -27,12 +27,13 @@ type Props =
       settingsRef?: Ref<HTMLButtonElement>;
     };
 
+const settingsAction = (open: boolean) => (open ? "Close Room details" : "Open Room details");
+
 /**
  * pen.dev: Work / Header (design/spike-pen/build-lib.mjs, #90). Same height and place in and out of a Room. Room
  * context and Metis come with epics #2 and #5.
  */
 export function WorkHeader(props: Props) {
-  const settingsAction = props.context === "Room" && props.settingsOpen ? "Close Room details" : "Open Room details";
   return (
     // #478: below the breakpoint, room on the left for the sidebar drawer's button.
     <header className="flex h-13 shrink-0 items-center gap-3 max-md:pl-5">
@@ -43,7 +44,7 @@ export function WorkHeader(props: Props) {
           <button
             type="button"
             ref={props.settingsRef}
-            title={settingsAction}
+            title={settingsAction(props.settingsOpen)}
             aria-expanded={props.settingsOpen}
             onClick={(event) => props.toggleSettings(event.currentTarget)}
             className="flex min-w-0 items-center gap-2 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -80,7 +81,7 @@ export function WorkHeader(props: Props) {
                   {props.settingsOpen ? <PanelRightClose aria-hidden /> : <PanelRight aria-hidden />}
                 </Button>
               </TooltipTrigger>
-              <TooltipContent side="bottom">{settingsAction}</TooltipContent>
+              <TooltipContent side="bottom">{settingsAction(props.settingsOpen)}</TooltipContent>
             </Tooltip>
           </TooltipProvider>
         </>
