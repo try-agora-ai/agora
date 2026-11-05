@@ -36,6 +36,8 @@ export type Route =
   /** #474: any address under Manage, in Work's shell; an Owner's page of it is `managePageOf`. */
   | { kind: "manage" };
 
+/** #900: where the personal chat will live; the next delivery of #801 opens these addresses. */
+export const NEW_CONVERSATION_PATH = "/conversations";
 export const AGENTS_PATH = "/library/agents";
 /**
  * #647: Library → Agents with the editor of a new agent open, where "Create your first agent" leads; #763, New agent ▾
@@ -156,6 +158,17 @@ export function libraryPageOf(
     default:
       return null;
   }
+}
+
+export const conversationPath = (conversationId: string) =>
+  `${NEW_CONVERSATION_PATH}/${encodeURIComponent(conversationId)}`;
+
+const CONVERSATION_PATH = /^\/conversations\/([^/]+)\/?$/;
+
+/** #900: the conversation an address names, or `null`; the history marks it as the one open. */
+export function conversationIdOf(pathname: string): string | null {
+  const match = CONVERSATION_PATH.exec(pathname);
+  return match?.[1] ? safeDecode(match[1]) : null;
 }
 
 export const roomPath = (roomId: string) => `/rooms/${encodeURIComponent(roomId)}`;
