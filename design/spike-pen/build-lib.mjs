@@ -114,7 +114,7 @@ variables["radius/composer"] = { type: "number", value: 24 };
 for (const step of [0.5, 1, 1.5, 2, 3, 4, 4.5, 5, 6, 7, 8, 10, 12, 16]) {
   variables[`spacing/${step}`] = { type: "number", value: step * 4 };
 }
-variables["font/sans"] = { type: "string", value: "DM Sans" };
+variables["font/sans"] = { type: "string", value: "Figtree" };
 // #170: the Branding file sets the wordmark and the brand titles in Instrument Serif (Figma 17:42).
 variables["font/serif"] = { type: "string", value: "Instrument Serif" };
 // #225: the type scale the web uses (docs/DESIGN.md, "Escala tipográfica"). A size Tailwind has keeps its name

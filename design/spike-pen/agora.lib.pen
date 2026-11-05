@@ -231,7 +231,7 @@
     },
     "font/sans": {
       "type": "string",
-      "value": "DM Sans"
+      "value": "Figtree"
     },
     "font/serif": {
       "type": "string",

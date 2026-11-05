@@ -1,14 +1,14 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/dm-sans";
+@import "@fontsource-variable/figtree";
 @import "@fontsource/instrument-serif/400.css";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --font-heading: var(--font-sans);
-  --font-sans: "DM Sans Variable", sans-serif;
+  --font-sans: "Figtree Variable", sans-serif;
   /* #170: pen.dev font/serif, the wordmark and the brand titles of the Branding file. */
   --font-serif: "Instrument Serif", serif;
   /* #225: the steps of the type scale Tailwind does not have; no --line-height pair, so a size sets only the size,
