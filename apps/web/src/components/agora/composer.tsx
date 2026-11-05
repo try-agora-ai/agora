@@ -429,7 +429,46 @@ export function Composer({
           {listOpen ? "Mention suggestions open." : "Mention suggestions closed."}
         </p>
       )}
-      <TypingLine names={typingNames} />
+      {/* #434: keep a typing row and room for feedback without painting over the scrollable conversation. */}
+      <div className="flex min-h-24 shrink-0 flex-col justify-end gap-2 bg-background">
+        <div className="h-7 shrink-0 bg-background">
+          <TypingLine names={typingNames} />
+        </div>
+        {note !== null && (
+          <div id={noteId} className="flex items-center justify-between gap-3 text-xs leading-normal">
+            {note.error !== null ? (
+              <p role="alert" className="min-w-0 font-medium break-words text-destructive">
+                {note.error}
+                {/* Only while the refusal it came with is the line shown. */}
+                {refusalAction && note.error === refusal && (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      onClick={refusalAction.onClick}
+                      className="font-medium underline underline-offset-4 hover:no-underline"
+                    >
+                      {refusalAction.label}
+                    </button>
+                  </>
+                )}
+              </p>
+            ) : (
+              <p className="min-w-0 break-words text-muted-foreground">{note.text}</p>
+            )}
+            {note.counter !== null && (
+              <p
+                className={cn(
+                  "shrink-0",
+                  note.error !== null ? "font-medium text-destructive" : "text-muted-foreground",
+                )}
+              >
+                {note.counter}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
       {dictation.start !== null && (
         <p role="status" aria-label="Dictation" className="text-xs leading-normal text-muted-foreground empty:hidden">
           {dictation.listening ? "Listening…" : dictation.problem}
@@ -437,37 +476,6 @@ export function Composer({
             <span> Dictation uses your browser's speech recognition: your browser processes the audio.</span>
           )}
         </p>
-      )}
-      {note !== null && (
-        <div id={noteId} className="flex items-center justify-between gap-3 text-xs leading-normal">
-          {note.error !== null ? (
-            <p role="alert" className="font-medium text-destructive">
-              {note.error}
-              {/* Only while the refusal it came with is the line shown. */}
-              {refusalAction && note.error === refusal && (
-                <>
-                  {" "}
-                  <button
-                    type="button"
-                    onClick={refusalAction.onClick}
-                    className="font-medium underline underline-offset-4 hover:no-underline"
-                  >
-                    {refusalAction.label}
-                  </button>
-                </>
-              )}
-            </p>
-          ) : (
-            <p className="text-muted-foreground">{note.text}</p>
-          )}
-          {note.counter !== null && (
-            <p
-              className={cn("shrink-0", note.error !== null ? "font-medium text-destructive" : "text-muted-foreground")}
-            >
-              {note.counter}
-            </p>
-          )}
-        </div>
       )}
       {files.length > 0 && (
         // #709: the files of the message, as the prototype's chips; each one leaves it by its own button.
@@ -569,7 +577,7 @@ export function Composer({
                 </Tooltip>
               )}
               {mentionable && (
-                <ComposerAction label="Mention someone" onClick={openMention}>
+                <ComposerAction label="Mention someone" size="icon" onClick={openMention}>
                   <AtSign className="size-5" />
                 </ComposerAction>
               )}
