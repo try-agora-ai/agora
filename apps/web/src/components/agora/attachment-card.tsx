@@ -19,6 +19,8 @@ const ICONS: Record<AttachmentResponse["kind"], typeof FileText> = {
 
 const IMAGES: ReadonlySet<AttachmentResponse["kind"]> = new Set(["png", "jpg", "gif", "webp"]);
 
+export const isImage = (attachment: AttachmentResponse) => IMAGES.has(attachment.kind);
+
 /**
  * #873: a message's file: an image as a thumbnail, anything else, or an image that does not load, as a card with its
  * type and size. Each opens in a new tab (#709). The thumbnail has a fixed box, so its load moves nothing.
@@ -27,7 +29,7 @@ export function AttachmentCard({ attachment }: { attachment: AttachmentResponse 
   const { name, kind, sizeBytes, href } = attachment;
   const metaId = useId();
   const [broken, setBroken] = useState(false);
-  if (IMAGES.has(kind) && !broken) {
+  if (isImage(attachment) && !broken) {
     return (
       <a href={href} target="_blank" rel="noreferrer" title={name} className="block max-w-full rounded-lg">
         <img

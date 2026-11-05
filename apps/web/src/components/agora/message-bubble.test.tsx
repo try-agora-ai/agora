@@ -203,8 +203,8 @@ it("a message's files show with its text, each a link that opens it", () => {
     link.getAttribute("target"),
   ]);
   expect(links).toEqual([
-    ["Plan.mdMD · 1 KB", "/api/rooms/room_1/attachments/file_1", "_blank"],
     ["", "/api/rooms/room_1/attachments/file_2", "_blank"],
+    ["Plan.mdMD · 1 KB", "/api/rooms/room_1/attachments/file_1", "_blank"],
   ]);
 });
 
@@ -225,6 +225,45 @@ it("a file shows as a card with its type and size, and the link is named by the 
   expect(link).toHaveTextContent("PDF · 2.4 MB");
   expect(link).toHaveAccessibleDescription("PDF · 2.4 MB");
   expect(link.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+});
+
+// fails if: a file sits beside an image or another file, or the images do not come first
+it.each([
+  { actor: "self" as const, side: "end" as const, justify: "flex-end" },
+  { actor: "person" as const, side: "start" as const, justify: "normal" },
+])("$actor: images come first, then one file per line, on the message's side", ({ actor, side, justify }) => {
+  applyAppStyles();
+  render(
+    <MessageBubble
+      {...(actor === "self" ? { actor, side: "end" } : { actor, side: "start" })}
+      state="default"
+      authorName="Ada"
+      text=""
+      attachments={[
+        { id: "file_1", name: "Plan.pdf", kind: "pdf", sizeBytes: 2048, href: "/file_1" },
+        { id: "file_2", name: "Board.png", kind: "png", sizeBytes: 2048, href: "/file_2" },
+        { id: "file_3", name: "Notes.docx", kind: "docx", sizeBytes: 2048, href: "/file_3" },
+        { id: "file_4", name: "Wall.jpg", kind: "jpg", sizeBytes: 2048, href: "/file_4" },
+      ]}
+    />,
+  );
+
+  expect(screen.getByRole("article")).toHaveAttribute("data-side", side);
+  const list = screen.getByRole("list", { name: "Attachments" });
+  expect(getComputedStyle(list).justifyContent || "normal").toBe(justify);
+  const items = Array.from(list.children);
+  expect(items.map((item) => item.querySelector("a")?.getAttribute("href"))).toEqual([
+    "/file_2",
+    "/file_4",
+    "/file_1",
+    "/file_3",
+  ]);
+  expect(items.map((item) => getComputedStyle(item).flexBasis)).toEqual(["auto", "auto", "100%", "100%"]);
+  const cards = [items[2]?.querySelector("a"), items[3]?.querySelector("a")];
+  expect(cards.map((card) => card && getComputedStyle(card).width)).toEqual([
+    "calc(var(--spacing) * 64)",
+    "calc(var(--spacing) * 64)",
+  ]);
 });
 
 // fails if: an image shows as a generic file, or a thumbnail that does not load leaves a broken image

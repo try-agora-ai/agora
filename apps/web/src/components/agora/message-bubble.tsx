@@ -6,7 +6,7 @@ import { useAfter } from "@/hooks/use-after.ts";
 import { type CitedSource, piecesOf } from "@/lib/citations.ts";
 import { formatTime } from "@/lib/date-format.ts";
 import { cn } from "@/lib/utils.ts";
-import { AttachmentCard } from "./attachment-card.tsx";
+import { AttachmentCard, isImage } from "./attachment-card.tsx";
 import { Avatar } from "./avatar.tsx";
 import { Badge } from "./badge.tsx";
 import { Mention } from "./mention.tsx";
@@ -145,8 +145,12 @@ function MessageContent(props: Props) {
   // #873: cards, on the side of the message; a card keeps out of the colored bubble, above its text.
   const files = attachments.length > 0 && (
     <ul aria-label="Attachments" className={cn("flex max-w-full flex-wrap gap-1.5", own && "justify-end")}>
-      {attachments.map((attachment) => (
-        <li key={attachment.id} className="min-w-0 max-w-full">
+      {/* #873: never a file beside an image: the images first, side by side, then a file a line (`basis-full`). */}
+      {[...attachments.filter(isImage), ...attachments.filter((each) => !isImage(each))].map((attachment) => (
+        <li
+          key={attachment.id}
+          className={cn("flex min-w-0 max-w-full", !isImage(attachment) && "basis-full", own && "justify-end")}
+        >
           <AttachmentCard attachment={attachment} />
         </li>
       ))}
