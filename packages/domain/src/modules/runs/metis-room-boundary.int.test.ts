@@ -66,6 +66,21 @@ it("the workspace's own agent stays reachable through the catalog and the Rooms"
     expect(result).toEqual({ ok: false, error: { code: "agent_not_found" } });
 });
 
+// fails if: a taken name is answered as another mistake of the same request, since only the unique index would catch it
+it("a taken name is the first answer to a new agent, before its Tools are looked at", async () => {
+  const deps = makeTestDeps();
+  const { owner } = await roomWithAgent(deps, ada);
+  const tool = randomUUID();
+  expect(await createAgent(deps, owner, { ...ATLAS, name: "Free", toolIds: [tool] })).toEqual({
+    ok: false,
+    error: { code: "tool_not_found" },
+  });
+  expect(await createAgent(deps, owner, { ...ATLAS, name: "atlas", toolIds: [tool] })).toEqual({
+    ok: false,
+    error: { code: "agent_name_taken" },
+  });
+});
+
 // fails if: a Room's message depends on Metis's model catalog, calls Metis, or loses the agent it mentions
 it("a Room's message neither needs nor calls Metis, and a mentioned agent still runs", async () => {
   const deps = makeTestDeps();

@@ -3,6 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
+import { mustExist } from "../../platform/must-exist.ts";
 import { agent, agentVersion } from "./agents.schema.ts";
 
 type AgentStatus = "active" | "archived";
@@ -211,7 +212,6 @@ export async function isAgentNameTaken(
       and(
         inWorkspace(agent.workspaceId, auth),
         eq(agent.status, "active"),
-        // Stryker disable next-line StringLiteral: this read only answers early; the partial unique index on active workspace agents refuses the same name, and create, edit and restore turn that into the same agent_name_taken through isAgentNameConflict.
         eq(agent.origin, "workspace"),
         sql`lower(${agent.name}) = lower(${name})`,
         exceptAgentId === undefined ? undefined : ne(agent.id, exceptAgentId),
@@ -351,11 +351,7 @@ export async function ensureMetisRecord(
     .from(agent)
     .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.origin, "agora")))
     .for("no key update");
-  // Stryker disable next-line ConditionalExpression: the insert just above conflicted with this row (the only other unique key is the new uuid), the lock holds it, and agents are never deleted (ADR-0024).
-  // Stryker disable next-line StringLiteral: the insert just above conflicted with this row (the only other unique key is the new uuid), the lock holds it, and agents are never deleted (ADR-0024).
-  // Stryker disable next-line CallExpression: the insert just above conflicted with this row (the only other unique key is the new uuid), the lock holds it, and agents are never deleted (ADR-0024).
-  if (!existing) throw new Error("The workspace's Metis identity was not found");
-  const current = await findWrittenAgentRecord(tx, auth, existing.id);
+  const current = await findWrittenAgentRecord(tx, auth, mustExist(existing).id);
   const { fields } = input;
   if (
     current.current.name === fields.name &&

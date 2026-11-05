@@ -2,6 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
+import { mustExist } from "../../platform/must-exist.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import type { AttachmentContent } from "../../ports/message-attachments.ts";
 import { findAgentSummaries, findAgentVersionById, isAgoraAgent } from "../agents/index.ts";
@@ -283,11 +284,7 @@ async function personalRunWindow(db: Db, auth: AuthContext, run: RunRecord) {
     run.retryOf === null ? queuedEventId(run.roomId, run.triggerSeq, run.agentId) : retryEventId(run.retryOf),
   );
   // The run and its queued event are written together (`queueRuns`, `retryRun`).
-  // Stryker disable next-line ConditionalExpression: queueRuns, queueRunsIn and retryRun write the run and this event in one transaction, under an id derived from the run, and only a deleted conversation's purge removes events, with the run.
-  // Stryker disable next-line StringLiteral: queueRuns, queueRunsIn and retryRun write the run and this event in one transaction, under an id derived from the run, and only a deleted conversation's purge removes events, with the run.
-  // Stryker disable next-line CallExpression: queueRuns, queueRunsIn and retryRun write the run and this event in one transaction, under an id derived from the run, and only a deleted conversation's purge removes events, with the run.
-  if (!queued) throw new Error("The queued event of a run was not found");
-  return { after: await findTriggerSeqBefore(db, auth, run.roomId, run.triggerSeq), upTo: queued.seq };
+  return { after: await findTriggerSeqBefore(db, auth, run.roomId, run.triggerSeq), upTo: mustExist(queued).seq };
 }
 
 /** #709 (c2b): a file the Connectors no longer have reads as one they cannot give now. */
