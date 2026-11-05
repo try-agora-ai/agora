@@ -9,6 +9,7 @@ import {
   announceAttention,
   announceRunEndTo,
   appendEvent,
+  clearConversationReplyBuffers,
   endAgentStep,
   findPermissionsVersion,
   isRoomArchived,
@@ -20,7 +21,6 @@ import { citeSources, markedSources, originsOf, type RetrievedSource } from "./c
 import { type Ended, endRun } from "./end-run-without-reply.ts";
 import { endStoppedRun } from "./end-stopped-run.ts";
 import { recordGateDecision } from "./gate-audit.ts";
-import { clearPersonalRunReplies } from "./personal-run-replies.ts";
 import { runMayAnswer } from "./run-access.ts";
 import { replyEventId, stateEventId } from "./run-event-id.ts";
 import { findRun, isRunStopped, type RunRecord, transitionRun } from "./runs.repo.ts";
@@ -82,7 +82,6 @@ export async function postRunReply(
   input: {
     runId: string;
     text: string;
-    replyId?: string;
     cancelled?: boolean;
     sources?: RetrievedSource[];
     permissionsVersion?: number;
@@ -236,7 +235,7 @@ export async function postRunReply(
   }
   const finished = await findRun(deps.db, auth, run.id);
   if (finished === undefined || finished.outcome === null) throw new Error("A posted run is not finished");
-  if (input.replyId !== undefined) await clearPersonalRunReplies(deps, auth, run.id);
+  await clearConversationReplyBuffers(deps, auth, run.roomId, run.id);
   if (finished.outcome !== ending.outcome) return ok({ outcome: finished.outcome, resent: true });
   await recordEnd(deps, auth, run, ending.status);
   if (ending.status === "cancelled") return ok({ outcome: ending.outcome, resent });

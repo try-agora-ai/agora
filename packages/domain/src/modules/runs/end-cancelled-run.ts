@@ -17,11 +17,11 @@ import { postRunReply } from "./post-run-reply.ts";
 export async function endCancelledRun(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
   auth: AuthContext,
-  input: { runId: string; text: string; permissionsVersion?: number; replyId?: string },
+  input: { runId: string; text: string; permissionsVersion?: number },
 ): Promise<Result<Ended, { code: "run_not_found" } | { code: "run_not_in_state" }>> {
   if (input.text.trim() === "") {
     const ended = await endRunWithoutReply(deps, auth, { runId: input.runId, outcome: "nothing_posted" });
-    if (ended.ok && input.replyId !== undefined) await clearPersonalRunReplies(deps, auth, input.runId);
+    if (ended.ok) await clearPersonalRunReplies(deps, auth, input.runId);
     return ended;
   }
   const posted = await postRunReply(deps, auth, { ...input, cancelled: true });

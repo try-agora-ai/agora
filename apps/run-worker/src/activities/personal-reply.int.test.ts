@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   type AgentRuntime,
   createConversation,
+  deleteConversation,
   listRoomEvents,
   postMessageAndRequestRuns,
   queueRuns,
@@ -139,3 +140,28 @@ it.each([false, true])(
     ).toEqual(["A shared partial reply\n\nAtlas was stopped before finishing."]);
   },
 );
+
+// fails if: a generation that lost access tries to buffer an absent reply or calls the model after deletion
+it("a personal generation after deletion ends without calling the model or transporting reply content", async () => {
+  const deps = makeTestDeps();
+  const { auth } = await ownerOfNewWorkspace(deps, { subject: "ada", email: "ada@test.dev", name: "Ada" });
+  const conversation = await createConversation(deps, auth, {});
+  if (!conversation.ok) throw new Error(conversation.error.code);
+  const roomId = conversation.value.id;
+  await postMessageAndRequestRuns(deps, auth, { roomId, eventId: randomUUID(), text: "Private question" });
+  const request = deps.runLauncher.launched[0];
+  if (!request) throw new Error("no personal run");
+  const runtime = new FakeAgentRuntime();
+  const activities = createActivities({ ...deps, agentRuntime: runtime }, defaultSettings());
+  const activity = new MockActivityEnvironment();
+  await activity.run(activities.markRunWorking, request);
+  await activity.run(activities.beginGeneration, request);
+  expect((await deleteConversation(deps, auth, { conversationId: roomId })).ok).toBe(true);
+  expect(
+    await activity.run(activities.generateReplyV3, request, {
+      keepPartial: true,
+      firstTaskAt: performance.timeOrigin + performance.now(),
+    }),
+  ).toEqual({ kind: "ended", outcome: "requester_lost_access" });
+  expect(runtime.calls).toEqual([]);
+});

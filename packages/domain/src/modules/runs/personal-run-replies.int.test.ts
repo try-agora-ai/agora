@@ -6,6 +6,7 @@ import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { createConversation, deleteConversation, listRoomEvents } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
+import { endCancelledRun } from "./end-cancelled-run.ts";
 import { readPersonalRunReply, storePersonalRunReply } from "./personal-run-replies.ts";
 import { postRunReply } from "./post-run-reply.ts";
 import { postMessageAndRequestRuns } from "./request-runs.ts";
@@ -43,7 +44,7 @@ it("posting a personal reply clears the run's buffers and a retry reads the pers
   const otherId = await storePersonalRunReply(deps, other.auth, { runId: other.runId, text: "other answer" });
   if (!replyId || !otherId) throw new Error("No buffer");
   expect(await buffers(deps)).toHaveLength(2);
-  const input = { runId: first.runId, replyId, text: "private answer" };
+  const input = { runId: first.runId, text: "private answer" };
   expect((await postRunReply(deps, first.auth, input)).ok).toBe(true);
   expect(await buffers(deps)).toHaveLength(1);
   const retried = { ...input, text: await readPersonalRunReply(deps, first.auth, { runId: first.runId, replyId }) };
@@ -75,5 +76,20 @@ it("deleting a conversation clears its buffers and late generation does not recr
   expect(await buffers(deps)).toHaveLength(1);
   const replyId = await storePersonalRunReply(deps, first.auth, { runId: first.runId, text: "late private answer" });
   expect(replyId).toEqual(expect.any(String));
+  expect(await buffers(deps)).toHaveLength(1);
+});
+
+// fails if: cancellation without partial text leaves a buffer from an earlier model attempt
+it("ending a cancelled personal run without partial text clears its buffers and preserves another workspace", async () => {
+  const deps = makeTestDeps();
+  const first = await queued(deps, "ada");
+  const other = await queued(deps, "cy");
+  await storePersonalRunReply(deps, first.auth, { runId: first.runId, text: "earlier private attempt" });
+  await storePersonalRunReply(deps, other.auth, { runId: other.runId, text: "other pending" });
+  expect(await buffers(deps)).toHaveLength(2);
+  expect(await endCancelledRun(deps, first.auth, { runId: first.runId, text: "" })).toMatchObject({
+    ok: true,
+    value: { outcome: "nothing_posted" },
+  });
   expect(await buffers(deps)).toHaveLength(1);
 });

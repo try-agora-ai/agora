@@ -14,12 +14,12 @@ const request: RunRequest = {
 
 // fails if: a normal Room changes its activity payload, or a personal reply loses its opaque reference
 it("posting preserves the existing Room payload and adds only a reference for personal replies", () => {
-  expect(replyForPost({ text: "Shared answer" }, 7)).toEqual({
+  expect(replyForPost({ text: "Shared answer" }, 7)).toStrictEqual({
     text: "Shared answer",
     sources: [],
     permissionsVersion: 7,
   });
-  expect(replyForPost({ text: "", replyId: "private-reference" }, 9)).toEqual({
+  expect(replyForPost({ text: "", replyId: "private-reference" }, 9)).toStrictEqual({
     text: "",
     sources: [],
     permissionsVersion: 9,
@@ -36,7 +36,7 @@ it("posting preserves the existing Room payload and adds only a reference for pe
     dataSourceId: "source-id",
     parents: ["plan"],
   };
-  expect(replyForPost({ text: "Friday :cite[ref]", sources: [source] }, 3)).toEqual({
+  expect(replyForPost({ text: "Friday :cite[ref]", sources: [source] }, 3)).toStrictEqual({
     text: "Friday :cite[ref]",
     sources: [source],
     permissionsVersion: 3,
@@ -45,7 +45,7 @@ it("posting preserves the existing Room payload and adds only a reference for pe
 
 // fails if: cancellation changes historical argument counts or drops a personal reply's reference/version
 it("cancellation preserves historical argument counts and passes the personal reference as the fourth argument", () => {
-  expect(cancelledReplyArgs(request, "Old partial", undefined, undefined)).toEqual([request, "Old partial"]);
-  expect(cancelledReplyArgs(request, "Room partial", 7, undefined)).toEqual([request, "Room partial", 7]);
-  expect(cancelledReplyArgs(request, "", 9, "private-reference")).toEqual([request, "", 9, "private-reference"]);
+  expect(cancelledReplyArgs(request, "Old partial", undefined, undefined)).toStrictEqual([request, "Old partial"]);
+  expect(cancelledReplyArgs(request, "Room partial", 7, undefined)).toStrictEqual([request, "Room partial", 7]);
+  expect(cancelledReplyArgs(request, "", 9, "private-reference")).toStrictEqual([request, "", 9, "private-reference"]);
 });
