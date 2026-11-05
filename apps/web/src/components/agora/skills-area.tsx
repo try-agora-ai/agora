@@ -1,7 +1,15 @@
 import type { MeResponse } from "@agora/contracts";
 import type { ReactNode } from "react";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
-import { AGENTS_PATH, editSkillPath, NEW_SKILL_PATH, type Route, SKILLS_PATH, skillPath } from "@/lib/route.ts";
+import {
+  AGENTS_PATH,
+  editSkillPath,
+  NEW_SKILL_FROM_SCRATCH_PATH,
+  NEW_SKILL_PATH,
+  type Route,
+  SKILLS_PATH,
+  skillPath,
+} from "@/lib/route.ts";
 import { LibraryNotFound } from "./library-not-found.tsx";
 import { SkillPage } from "./skill-page.tsx";
 import { SkillsLibrary } from "./skills-library.tsx";
@@ -24,7 +32,13 @@ type Props = {
  * and the API is not asked, as Library → Tools does.
  */
 export function skillsPageOf({ route, role, go, ...common }: Props): ReactNode {
-  if (route.kind !== "skills" && route.kind !== "new-skill" && route.kind !== "skill" && route.kind !== "edit-skill") {
+  if (
+    route.kind !== "skills" &&
+    route.kind !== "new-skill" &&
+    route.kind !== "new-skill-from-scratch" &&
+    route.kind !== "skill" &&
+    route.kind !== "edit-skill"
+  ) {
     return null;
   }
   if (role !== "owner") {
@@ -32,13 +46,14 @@ export function skillsPageOf({ route, role, go, ...common }: Props): ReactNode {
   }
   // #777: the editor opens over the list or the Skill's page, which stays under it, so closing it gives the focus back
   // to what opened it.
-  if (route.kind === "skills" || route.kind === "new-skill") {
+  if (route.kind === "skills" || route.kind === "new-skill" || route.kind === "new-skill-from-scratch") {
     return (
       <SkillsLibrary
         {...common}
         onOpen={(id) => go(skillPath(id))}
-        creating={route.kind === "new-skill"}
-        onCreate={() => go(NEW_SKILL_PATH)}
+        creating={route.kind !== "skills"}
+        withMetis={route.kind === "new-skill"}
+        onCreate={(withMetis) => go(withMetis ? NEW_SKILL_PATH : NEW_SKILL_FROM_SCRATCH_PATH)}
         onCloseEditor={() => go(SKILLS_PATH)}
       />
     );

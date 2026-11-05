@@ -1,6 +1,7 @@
 import type { AgentResponse } from "@agora/contracts";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import {
   NO_EVENTS,
   NO_ROOMS,
@@ -9,7 +10,6 @@ import {
   renderApp,
   roomDetail,
   SIGNED_IN,
-  sidebar,
   USER,
   WORKSPACE,
 } from "../testing/render-app.tsx";
@@ -68,7 +68,7 @@ it("Library opens Agents with only the Workspace and Archived tabs, each agent w
   });
 
   await screen.findByRole("navigation", { name: "Sidebar" });
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Library" }));
+  await openSidebarArea("Library");
 
   expect(await screen.findByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
   expect(window.location.pathname).toBe("/library/agents");
@@ -139,13 +139,17 @@ it("New agent creates an agent and lists it in the Workspace tab", async () => {
   );
   await screen.findByRole("listitem", { name: "Atlas" });
 
-  fireEvent.click(screen.getByRole("button", { name: "New agent" }));
+  fireEvent.pointerDown(screen.getByRole("button", { name: "New agent" }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "From scratch" }));
   const form = await screen.findByRole("form", { name: "Create new agent" });
   fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Análise de Mercado" } });
   fireEvent.change(within(form).getByLabelText("Instructions"), { target: { value: "Be brief." } });
   await within(form).findByRole("option", { name: "GPT-5" });
   fireEvent.change(within(form).getByLabelText("Model"), { target: { value: "gpt-5" } });
-  fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+  fireEvent.click(within(form).getByRole("button", { name: "Review configuration" }));
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "Review agent" })).getByRole("button", { name: "Create agent" }),
+  );
   // #649: saving opens the editor of the agent created; back from it, the list has the agent.
   expect(await screen.findByRole("heading", { level: 1, name: "Edit Análise de Mercado" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
@@ -323,7 +327,7 @@ it("offline, Agents shows the connection band under its header", async () => {
     "/api/agents/models": MODELS,
   });
   await screen.findByRole("navigation", { name: "Sidebar" });
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Library" }));
+  await openSidebarArea("Library");
   expect(await screen.findByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
 
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
@@ -369,7 +373,7 @@ const EDITOR_ROUTES = {
 /** From the home of Work to Library → Agents, a move to another page, which takes the focus to its title (#475). */
 async function openAgents() {
   await screen.findByRole("navigation", { name: "Sidebar" });
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Library" }));
+  await openSidebarArea("Library");
   await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Agents" })).toHaveFocus());
 }
 
@@ -381,11 +385,12 @@ it("New agent opens over the catalog at its own address, gives the focus back, a
   await openAgents();
   const opener = await screen.findByRole("button", { name: "New agent" });
   opener.focus();
-  fireEvent.click(opener);
+  fireEvent.pointerDown(opener, { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "With Metis" }));
 
   const form = await screen.findByRole("form", { name: "Create new agent" });
   expect(window.location.pathname).toBe("/library/agents/new");
-  // #762: a new agent opens on Metis.
+  // #762, #763: With Metis opens on Metis.
   expect(screen.getByRole("tab", { name: "Metis" })).toHaveAttribute("aria-selected", "true");
   // The catalog stays under it, out of reach.
   expect(opener.closest('[aria-hidden="true"]')).not.toBeNull();
@@ -399,6 +404,20 @@ it("New agent opens over the catalog at its own address, gives the focus back, a
   renderApp(EDITOR_ROUTES, "/library/agents/new");
   expect(await screen.findByRole("dialog", { name: "Create new agent" })).toBeVisible();
   expect(await screen.findByRole("form", { name: "Create new agent" })).toBeVisible();
+});
+
+// fails if: From scratch opens anywhere but at its own address, on Metis, or off the form (#763)
+it("New agent ▾ From scratch opens the form at its own address, with the focus on the name", async () => {
+  window.history.replaceState(null, "", "/");
+  renderApp(EDITOR_ROUTES);
+  await openAgents();
+  fireEvent.pointerDown(await screen.findByRole("button", { name: "New agent" }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "From scratch" }));
+
+  const form = await screen.findByRole("form", { name: "Create new agent" });
+  expect(window.location.pathname).toBe("/library/agents/new/scratch");
+  expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
+  await waitFor(() => expect(within(form).getByLabelText("Name")).toHaveFocus());
 });
 
 // fails if: Edit opens anywhere but over the catalog at the agent's address, or closing it leaves the focus off the

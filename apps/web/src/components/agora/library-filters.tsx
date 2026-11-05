@@ -49,8 +49,7 @@ export function LibraryFilters<Value extends string>({
               type="button"
               aria-pressed={item === value}
               onClick={() => onChange(item)}
-              // The filter chosen as the tab chosen; the others at 4.5:1 on the muted background.
-              className="inline-flex h-full items-center justify-center rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-all hover:text-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
+              className="inline-flex h-full items-center justify-center rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-all hover:text-foreground"
             >
               {item}
             </button>

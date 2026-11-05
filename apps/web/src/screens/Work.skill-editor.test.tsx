@@ -1,6 +1,7 @@
 import type { SkillResponse } from "@agora/contracts";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
+import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import { NO_ROOMS, renderApp, SIGNED_IN, sidebar } from "../testing/render-app.tsx";
 
 // #777: the editor of a Skill opens over the list (Create skill) or over the Skill's page (Edit), at its own address,
@@ -33,7 +34,7 @@ const ROUTES = {
 /** From the home of Work to Library → Skills: a move to another page, which takes the focus to its title (#475). */
 async function openSkills() {
   await screen.findByRole("navigation", { name: "Sidebar" });
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Library" }));
+  await openSidebarArea("Library");
   fireEvent.click(await within(sidebar()).findByRole("link", { name: "Skills" }));
   await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Skills" })).toHaveFocus());
 }
@@ -46,10 +47,13 @@ it("Create skill opens over the list at its own address, gives the focus back, a
   await openSkills();
   const opener = await screen.findByRole("button", { name: "Create skill" });
   opener.focus();
-  fireEvent.click(opener);
+  fireEvent.pointerDown(opener, { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "With Metis" }));
 
   expect(await screen.findByRole("dialog", { name: "Create new skill" })).toBeVisible();
   expect(window.location.pathname).toBe("/library/skills/new");
+  // #764: With Metis opens on Metis.
+  expect(screen.getByRole("tab", { name: "Metis" })).toHaveAttribute("aria-selected", "true");
   // The list stays under it, out of reach.
   expect(opener.closest('[aria-hidden="true"]')).not.toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
@@ -61,6 +65,19 @@ it("Create skill opens over the list at its own address, gives the focus back, a
   cleanup();
   renderApp(ROUTES, "/library/skills/new");
   expect(await screen.findByRole("dialog", { name: "Create new skill" })).toBeVisible();
+});
+
+// fails if: Create skill ▾ From scratch opens anywhere but at its own address, or on Metis (#764)
+it("Create skill ▾ From scratch opens the editor at its own address, on Summary", async () => {
+  window.history.replaceState(null, "", "/");
+  renderApp(ROUTES);
+  await openSkills();
+  fireEvent.pointerDown(await screen.findByRole("button", { name: "Create skill" }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "From scratch" }));
+
+  expect(await screen.findByRole("dialog", { name: "Create new skill" })).toBeVisible();
+  expect(window.location.pathname).toBe("/library/skills/new/scratch");
+  expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
 });
 
 // fails if: Edit opens anywhere but over the Skill's page at its own address, closing it leaves the focus off Edit, or

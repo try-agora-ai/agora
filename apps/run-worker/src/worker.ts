@@ -65,7 +65,7 @@ export type RunWorkerOptions = {
   /** How long a shutdown waits for activities in flight before it cancels them (`workerShutdown`). */
   shutdownGraceMs: number;
   /** The workflows bundled ahead by the build (the image), or their source. */
-  workflows: { workflowBundle: { codePath: string } } | { workflowsPath: string };
+  workflows: { workflowBundle: { codePath: string } | { code: string } } | { workflowsPath: string };
   identity?: string;
 };
 

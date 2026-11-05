@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useCitationStates } from "@/hooks/use-citation-states.ts";
 import { useLivePresent, useLiveTyping } from "@/hooks/use-live-room.ts";
 import { useReplyRuns } from "@/hooks/use-reply-runs.ts";
+import { useRoomAgentKnowledge } from "@/hooks/use-room-agent-knowledge.ts";
 import { useRoomArchive } from "@/hooks/use-room-archive.ts";
 import { useRoomCollections } from "@/hooks/use-room-collections.ts";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
@@ -22,7 +23,7 @@ import {
   rewriteDraft,
   uploadAttachment,
 } from "@/lib/api.ts";
-import { citedSources } from "@/lib/citations.ts";
+import { citedSources, piecesOf } from "@/lib/citations.ts";
 import type { LiveRoom } from "@/lib/live-room.ts";
 import type { MentionTarget } from "@/lib/mentions.ts";
 import type { Realtime } from "@/lib/realtime.ts";
@@ -45,7 +46,6 @@ import { ReadOnlyBar } from "./read-only-bar.tsx";
 import { ROOM_CONTEXT_SOURCES_ID, RoomContext } from "./room-context.tsx";
 import { RoomConversation } from "./room-conversation.tsx";
 import { RoomSettings } from "./room-settings.tsx";
-import type { SidePanelView } from "./side-panel-header.tsx";
 import { WorkHeader } from "./work-header.tsx";
 
 /**
@@ -181,10 +181,12 @@ export function RoomView({
   onEditAgent,
 }: Props) {
   // #420: Room settings beside the conversation, at the section the address names; closing it gives the focus back to
-  // what opened it (the name, the gear or the faces).
+  // what opened it (the name or the faces).
   const [settings, setSettings] = useState<SettingsSection | null>(() => settingsSectionOf(window.location.search));
   const settingsOpener = useRef<HTMLElement | null>(null);
-  const settingsGear = useRef<HTMLButtonElement>(null);
+  const settingsName = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef<{ target: HTMLElement; scroll?: boolean } | null>(null);
+  const contextTrigger = useRef<HTMLElement>(document.body);
   // #421: adding people, agents or Collections is a step inside the panel, not a dialog over it.
   const [step, setStep] = useState<SettingsStep | null>(null);
   const showStep = (opened: SettingsStep, opener: Element | null) => {
@@ -204,29 +206,43 @@ export function RoomView({
     showSettingsSection(section);
   };
   /** Room context in place of Room settings, keeping who opened the panel for the focus when it closes. */
-  const showContext = (opener: Element | null = document.activeElement) => {
-    if (settings === null && !contextOpen && opener instanceof HTMLElement) settingsOpener.current = opener;
+  const showContext = (opener: HTMLButtonElement) => {
+    contextTrigger.current = opener;
+    settingsOpener.current = opener;
     setSettings(null);
     setStep(null);
     showSettingsSection(null);
     setContextOpen(true);
   };
-  const showView = (view: SidePanelView) => (view === "context" ? showContext() : showSettings("people"));
   const closeContext = () => {
     setContextOpen(false);
-    const opener = settingsOpener.current;
     settingsOpener.current = null;
-    (opener?.isConnected ? opener : settingsGear.current)?.focus();
+    returnFocus.current = { target: contextTrigger.current };
   };
   const closeSettings = () => {
     setSettings(null);
     setStep(null);
     showSettingsSection(null);
-    // Opened by the address, nothing opened it here: the gear takes the focus.
+    // Opened by the address, nothing opened it here: the Room name takes the focus.
     const opener = settingsOpener.current;
     settingsOpener.current = null;
-    (opener?.isConnected ? opener : settingsGear.current)?.focus();
+    returnFocus.current = { target: opener?.isConnected ? opener : (settingsName.current ?? document.body) };
   };
+  useLayoutEffect(() => {
+    if (returnFocus.current === null) return;
+    const { target, scroll } = returnFocus.current;
+    returnFocus.current = null;
+    const controller = new AbortController();
+    // #468: the browser reveals a content-visibility:auto line asynchronously before it can take focus.
+    const frame = requestAnimationFrame(async () => {
+      await target.scrollIntoView({ block: scroll ? "center" : "nearest" });
+      if (!controller.signal.aborted) target.focus();
+    });
+    return () => {
+      controller.abort();
+      cancelAnimationFrame(frame);
+    };
+  }, [settings, contextOpen]);
   const showMembers = () => showSettings("people");
   // The rename whose last attempt got no definite answer: the same name sent again keeps its eventId and gets the
   // stored event back; another name is another rename, with an eventId of its own.
@@ -336,6 +352,14 @@ export function RoomView({
     roomId: room.id,
     open: settings !== null,
     log,
+    failureText,
+    onSignedOut,
+  });
+  const knowledge = useRoomAgentKnowledge({
+    client,
+    roomId: room.id,
+    open: settings === "agents",
+    events: log.events,
     failureText,
     onSignedOut,
   });
@@ -578,6 +602,11 @@ export function RoomView({
     contextEvent?.type === "message.posted" && contextEvent.author.type === "agent"
       ? {
           agentName: agentName(contextEvent.author.id),
+          text: piecesOf(contextEvent.payload.text).reduce(
+            (text, piece) => (piece.kind === "text" ? text + piece.text : text),
+            "",
+          ),
+          createdAt: contextEvent.createdAt,
           citations: citedSources(
             room.id,
             contextEvent.seq,
@@ -588,8 +617,11 @@ export function RoomView({
       : null;
 
   return (
-    <div className="flex h-svh">
-      <div className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-7 pt-4 pb-5">
+    <div className="relative flex h-svh">
+      <div
+        data-panel-open={settings !== null || contextOpen}
+        className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-4 pt-4 pb-5 sm:px-6 max-xl:data-[panel-open=true]:hidden [&>:not(header)]:mx-auto [&>:not(header)]:w-full [&>:not(header)]:max-w-190"
+      >
         <LiveWorkHeader
           live={log.live}
           members={active}
@@ -597,7 +629,7 @@ export function RoomView({
           context="Room"
           title={roomName}
           settingsOpen={settings !== null}
-          settingsRef={settingsGear}
+          settingsRef={settingsName}
           toggleSettings={(trigger) => (settings === null ? showSettings("people", trigger) : closeSettings())}
           showPeople={(trigger) => {
             setStep(null);
@@ -626,9 +658,9 @@ export function RoomView({
           notices={notices}
           nameOf={nameOf}
           stickToBottom={stickToBottom}
-          onSources={(seq) => {
+          onSources={(seq, trigger) => {
             setContextSeq(seq);
-            showContext();
+            showContext(trigger);
             setSourcesOpened((count) => count + 1);
           }}
           sourcesShown={
@@ -717,7 +749,14 @@ export function RoomView({
         <RoomContext
           roomName={roomName}
           reply={contextReply}
-          onView={showView}
+          onViewAnswer={() => {
+            closeContext();
+            returnFocus.current = {
+              target: contextTrigger.current,
+              scroll: true,
+            };
+          }}
+          onBack={() => showSettings("people")}
           onClose={closeContext}
           sourcesOpened={sourcesOpened}
           onSourcesFocused={() => setSourcesOpened(0)}
@@ -730,7 +769,6 @@ export function RoomView({
           section={settings}
           onSection={(section) => showSettings(section)}
           onClose={closeSettings}
-          onView={showView}
           step={step}
           onStep={setStep}
           adding={{
@@ -739,7 +777,7 @@ export function RoomView({
             onAddPerson: people.addPerson,
             onRequestAccess: people.requestAccess,
             loadAgents: people.loadAgentCandidates,
-            agentsInRoom: people.agents.map((agent) => agent.agentId),
+            agentsInRoom: (knowledge.knowledge?.agents ?? people.agents).map((agent) => agent.agentId),
             onAddAgent: people.addAgent,
             loadCollections: collections.loadLinkable,
             collectionsInRoom: (collections.collections ?? []).map((collection) => collection.id),
@@ -754,6 +792,11 @@ export function RoomView({
           error={people.memberError}
           onAction={(action, member) => void people.act(action, member)}
           agents={people.agents}
+          knowledge={knowledge.knowledge}
+          knowledgeError={knowledge.error}
+          knowledgePending={knowledge.pending}
+          onRefreshKnowledge={knowledge.refresh}
+          onRequestKnowledgeAccess={people.requestKnowledgeAccess}
           busyAgent={people.busyAgent}
           onRemoveAgent={people.removeAgent}
           onAboutAgent={onOpenAgents}

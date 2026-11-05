@@ -6,7 +6,7 @@ import { RoomMarkIcon } from "./room-mark-icon.tsx";
 
 type Props = {
   /** Active is the page or the Room open. */
-  state: "default" | "active";
+  state?: "default" | "active";
   icon: LucideIcon;
   label: string;
   href: string;
@@ -50,18 +50,14 @@ export function Item({
   children,
 }: Props) {
   const active = state === "active";
-  // design/299-room-access, Work / No access: open or not, a Room without access keeps the dimmed sidebar foreground,
-  // and open, it sits on the sidebar accent instead of the primary fill of a Room the person can read.
+  // design/299-room-access, Work / No access: open or not, a Room without access keeps the dimmed sidebar foreground.
   const dimmed = "text-sidebar-foreground/64";
-  const fill = noAccess
-    ? "data-active:bg-sidebar-accent data-active:text-sidebar-foreground/64"
-    : "data-active:bg-sidebar-primary data-active:text-sidebar-primary-foreground";
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         asChild
         isActive={active}
-        className={cn("h-9 gap-2 rounded-lg p-2 text-13 font-medium [&_svg]:size-5", fill)}
+        className="h-9 gap-2 rounded-lg p-2 text-13 font-medium [&_svg]:size-4"
       >
         <a href={href} aria-current={active ? "page" : undefined} onClick={inPage(onOpen)}>
           <Icon aria-hidden className={cn(noAccess && dimmed)} />
@@ -69,7 +65,11 @@ export function Item({
           {(noAccess || approval || mentioned || working) && (
             <>
               {" "}
-              <RoomMarkIcon mark={noAccess ? "no-access" : approval ? "approval" : mentioned ? "mention" : "working"} />
+              <span className="flex w-10 shrink-0 justify-center [&>.room-mark]:ml-0">
+                <RoomMarkIcon
+                  mark={noAccess ? "no-access" : approval ? "approval" : mentioned ? "mention" : "working"}
+                />
+              </span>
             </>
           )}
         </a>

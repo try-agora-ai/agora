@@ -1,4 +1,5 @@
 import {
+  type AgentAssistResponse,
   AgentBody,
   type AgentResponse,
   type AgentRoomsResponse,
@@ -20,6 +21,7 @@ import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
   type ApiClient,
   type ApiFailure,
+  assistAgent,
   createAgent,
   editAgent,
   fetchAgentRooms,
@@ -32,6 +34,7 @@ import {
 } from "@/lib/api.ts";
 import { AGENTS_PATH, editAgentPath } from "@/lib/route.ts";
 import { cn } from "@/lib/utils.ts";
+import { AgentKnowledgeImpact } from "./agent-knowledge-impact.tsx";
 import { Avatar } from "./avatar.tsx";
 import { type Capabilities, CapabilitiesBlock } from "./capabilities-block.tsx";
 import {
@@ -44,7 +47,7 @@ import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { EditorLayout, EditorSurface } from "./editor-surface.tsx";
 import { FormDialog } from "./form-dialog.tsx";
 import { LoadError } from "./load-error.tsx";
-import { type AgentSuggestion, MetisTab, type SuggestionView, useMetisConversation } from "./metis-tab.tsx";
+import { MetisTab, type SuggestionView, useMetisConversation } from "./metis-tab.tsx";
 import { Notice } from "./notice.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 
@@ -71,7 +74,11 @@ type Common = {
 type Props = Common & {
   /** `null` creates an agent; an id edits that agent. */
   agentId: string | null;
+  /** #763: a new agent opens on Metis (New agent ▾ With Metis), or on the form (From scratch). */
+  withMetis: boolean;
 };
+
+type AgentSuggestion = AgentAssistResponse["suggestions"][number];
 
 // The text fields; the Tools (#390), the Skills (#645) and the Collections (#756) are picked in Capabilities and
 // knowledge (#740).
@@ -96,7 +103,7 @@ const FIELD_CLASS = "h-auto px-3 py-2 text-sm leading-normal aria-invalid:ring-0
  * the right, Cancel and Review changes at the foot. The agent is read from the catalog, which says who may create and manage it; anyone else reads
  * Agent not found, as the API would answer them.
  */
-export function AgentBuilder({ agentId, ...common }: Props) {
+export function AgentBuilder({ agentId, withMetis, ...common }: Props) {
   const { client, failureText, onSignedOut, go } = common;
   const [opened, setOpened] = useState<{ agent: AgentResponse | null } | "not-found" | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -139,7 +146,7 @@ export function AgentBuilder({ agentId, ...common }: Props) {
           )}
         </EditorLayout>
       ) : (
-        <BuilderForm {...common} agent={opened.agent} />
+        <BuilderForm {...common} agent={opened.agent} withMetis={withMetis} />
       )}
     </EditorSurface>
   );
@@ -157,7 +164,8 @@ function BuilderForm({
   banner,
   onTry,
   onSaved,
-}: Common & { agent: AgentResponse | null }) {
+  withMetis,
+}: Common & { agent: AgentResponse | null; withMetis: boolean }) {
   const initial = draftOf(agent);
   const initialTools = agent?.tools.map((tool) => tool.id) ?? [];
   const [draft, setDraft] = useState<Draft>(initial);
@@ -226,6 +234,13 @@ function BuilderForm({
     },
   );
 
+  // #763: From scratch puts the cursor in the name, once the editor gave its title the focus as it opened; With Metis,
+  // Metis's tab gives its composer the focus, and an edit keeps it on the title.
+  const startsFromScratch = agent === null && !withMetis;
+  useEffect(() => {
+    if (startsFromScratch) document.getElementById("agent-name")?.focus();
+  }, [startsFromScratch]);
+
   useEffect(() => {
     const controller = new AbortController();
     void fetchAgentToolChoices(client, controller.signal).then((result) => {
@@ -262,8 +277,9 @@ function BuilderForm({
   // Who is affected: read when the review opens, so it names the Rooms as they are when the person saves.
   const agentId = agent?.id;
   const reviewOpen = reviewing !== null;
+  const reviewingKnowledge = reviewing?.collectionIds !== undefined;
   useEffect(() => {
-    if (!reviewOpen || agentId === undefined) return;
+    if (!reviewOpen || agentId === undefined || reviewingKnowledge) return;
     const controller = new AbortController();
     setRooms(null);
     void fetchAgentRooms(client, agentId, controller.signal).then((result) => {
@@ -273,22 +289,25 @@ function BuilderForm({
       else setRooms("failed");
     });
     return () => controller.abort();
-  }, [client, agentId, reviewOpen, onSignedOut]);
+  }, [client, agentId, reviewOpen, reviewingKnowledge, onSignedOut]);
 
   // #762 (ADR-0083): Metis reads the agent as the form holds it, cut to what an agent may hold.
   const metis = useMetisConversation({
-    client,
     failureText,
     onSignedOut,
-    draft: () => ({
-      name: draft.name.slice(0, 30),
-      description: draft.description.slice(0, DESCRIPTION_MAX),
-      instructions: draft.instructions.slice(0, 20_000),
-      model: draft.model,
-      toolIds,
-      skillIds,
-      collectionIds,
-    }),
+    ask: (messages) =>
+      assistAgent(client, {
+        draft: {
+          name: draft.name.slice(0, 30),
+          description: draft.description.slice(0, DESCRIPTION_MAX),
+          instructions: draft.instructions.slice(0, 20_000),
+          model: draft.model,
+          toolIds,
+          skillIds,
+          collectionIds,
+        },
+        messages,
+      }),
   });
   const talked = metis.turns.length > 0;
 
@@ -396,10 +415,19 @@ function BuilderForm({
     setCollectionsError(null);
   }
 
+  function focusField(key: AgentField | undefined) {
+    // Capability-only errors have no input: an empty match leaves the current focus unchanged.
+    document.querySelectorAll<HTMLElement>(`#agent-${key}`).forEach((input) => {
+      input.focus();
+      input.scrollIntoView({ block: "center" });
+    });
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault();
     if (keepsUnavailable) {
       setErrors({ model: unavailableText });
+      focusField("model");
       return;
     }
     // The same rules the API applies, so a refused field never leaves the page. The Tools go only when they changed:
@@ -429,11 +457,11 @@ function BuilderForm({
       setToolsError(toolsIssue);
       setSkillsError(skillsIssue);
       setCollectionsError(collectionsIssue);
+      const first = FIELDS.find((key) => found[key] !== undefined);
+      focusField(first);
       return;
     }
-    // #431: an agent that exists is saved from Review changes; a new one has nothing to compare and is created at once.
-    if (agent === null) void save(checked.data);
-    else setReviewing(checked.data);
+    setReviewing(checked.data);
   }
 
   async function save(body: AgentBody) {
@@ -505,10 +533,20 @@ function BuilderForm({
     <EditorLayout
       title={title}
       banner={banner}
-      // #762: Metis first; a new agent opens on it, ready to write to it.
-      openTab={agent === null ? "Metis" : "Summary"}
+      // #762: Metis first; a new agent With Metis opens on it, ready to write to it (#763).
+      openTab={withMetis ? "Metis" : "Summary"}
       tabs={[
-        { label: "Metis", content: <MetisTab conversation={metis} viewOf={viewOf} onApply={apply} /> },
+        {
+          label: "Metis",
+          content: (
+            <MetisTab
+              conversation={metis}
+              greeting="Not sure where to start? Tell me what this agent should do and I'll draft the instructions and pick its capabilities."
+              viewOf={viewOf}
+              onApply={apply}
+            />
+          ),
+        },
         {
           label: "Summary",
           content: (
@@ -528,7 +566,39 @@ function BuilderForm({
       <div className="contents">
         <form aria-label={title} noValidate onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 overflow-y-auto px-7 py-6">
-            <div className="mx-auto flex max-w-170 flex-col gap-8">
+            <div className="mx-auto flex max-w-200 flex-col gap-8">
+              <section className={section}>
+                <h2 className={heading}>Details</h2>
+                <Field className="gap-2">
+                  {label("name", "Name")}
+                  <Input
+                    {...common("name")}
+                    readOnly={submitting}
+                    onChange={(event) => change("name", event.target.value)}
+                    placeholder="e.g. Atlas"
+                    autoComplete="off"
+                    className={FIELD_CLASS}
+                  />
+                  {hint(
+                    "name",
+                    agent === null
+                      ? "People will mention this agent with @name."
+                      : "Renaming updates how this agent appears in past messages.",
+                  )}
+                </Field>
+                <Field className="gap-2">
+                  {label("description", "Description")}
+                  <Input
+                    {...common("description")}
+                    readOnly={submitting}
+                    onChange={(event) => change("description", event.target.value)}
+                    placeholder="What it is for"
+                    autoComplete="off"
+                    className={FIELD_CLASS}
+                  />
+                  {hint("description", `Up to ${DESCRIPTION_MAX} characters.`)}
+                </Field>
+              </section>
               <section className={section}>
                 <h2 className={heading}>Behavior</h2>
                 <Field className="gap-2">
@@ -597,38 +667,6 @@ function BuilderForm({
                 canOpenLibrary={canOpenTools}
                 go={go}
               />
-              <section className={section}>
-                <h2 className={heading}>Details</h2>
-                <Field className="gap-2">
-                  {label("name", "Name")}
-                  <Input
-                    {...common("name")}
-                    readOnly={submitting}
-                    onChange={(event) => change("name", event.target.value)}
-                    placeholder="e.g. Atlas"
-                    autoComplete="off"
-                    className={FIELD_CLASS}
-                  />
-                  {hint(
-                    "name",
-                    agent === null
-                      ? "People will mention this agent with @name."
-                      : "Renaming updates how this agent appears in past messages.",
-                  )}
-                </Field>
-                <Field className="gap-2">
-                  {label("description", "Description")}
-                  <Input
-                    {...common("description")}
-                    readOnly={submitting}
-                    onChange={(event) => change("description", event.target.value)}
-                    placeholder="What it is for"
-                    autoComplete="off"
-                    className={FIELD_CLASS}
-                  />
-                  {hint("description", `Up to ${DESCRIPTION_MAX} characters.`)}
-                </Field>
-              </section>
             </div>
           </div>
           <footer className="flex items-center justify-between gap-3 border-t border-border px-7 py-3">
@@ -638,10 +676,10 @@ function BuilderForm({
             <div className="flex items-center gap-3">
               {dirty && <span className="text-xs leading-normal text-muted-foreground">Unsaved changes</span>}
               {submitError !== null && reviewing === null && <Notice>{submitError}</Notice>}
-              {/* An agent that exists has nothing to review until something changed; a new one is created at once. */}
+              {/* An existing agent has nothing to review until something changed. */}
               <Button type="submit" disabled={submitting || locked || (agent !== null && !dirty)}>
                 {submitting && reviewing === null && <Spinner aria-hidden="true" />}
-                {agent === null ? "Save" : "Review changes"}
+                {agent === null ? "Review configuration" : "Review changes"}
               </Button>
             </div>
           </footer>
@@ -650,9 +688,14 @@ function BuilderForm({
       <FormDialog
         open={reviewing !== null}
         onClose={() => setReviewing(null)}
-        title="Review changes"
-        description={`Saving creates version ${(agent?.version ?? 0) + 1} of ${draft.name.trim()}.`}
-        submitLabel="Save"
+        onCloseAutoFocus={() => focusField(FIELDS.find((key) => errors[key] !== undefined))}
+        title={agent === null ? "Review agent" : "Review changes"}
+        description={
+          agent === null
+            ? "Confirm the configuration before making this agent available."
+            : `Saving creates version ${agent.version + 1} of ${draft.name.trim()}.`
+        }
+        submitLabel={agent === null ? "Create agent" : "Save"}
         submittingText="Saving…"
         onSubmit={() => reviewing && void save(reviewing)}
         submitting={submitting}
@@ -661,8 +704,40 @@ function BuilderForm({
         size="medium"
       >
         <div className="flex flex-col gap-5">
-          <ConfigurationChanges changes={changes} />
-          <WhoIsAffected rooms={rooms} />
+          {agent === null ? (
+            <dl className="grid grid-cols-[--spacing(28)_minmax(0,1fr)] gap-x-3 gap-y-2 text-13 leading-5">
+              {[
+                ["Name", draft.name.trim()],
+                ["Description", draft.description.trim() || "None"],
+                ["Instructions", draft.instructions.trim()],
+                ["Model", modelName(draft.model)],
+                ["Tools", toolIds.map(toolName).join(", ") || "None"],
+                ["Skills", skillIds.map(skillName).join(", ") || "None"],
+                ["Knowledge", collectionIds.map(collectionName).join(", ") || "None"],
+              ].map(([label, value]) => (
+                <div key={label} className="contents">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="whitespace-pre-wrap break-words">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <>
+              <ConfigurationChanges changes={changes} />
+              {reviewing?.collectionIds !== undefined ? (
+                <AgentKnowledgeImpact
+                  client={client}
+                  agentId={agent.id}
+                  agentName={reviewing.name}
+                  collectionIds={reviewing.collectionIds}
+                  failureText={failureText}
+                  onSignedOut={onSignedOut}
+                />
+              ) : (
+                <WhoIsAffected rooms={rooms} />
+              )}
+            </>
+          )}
         </div>
       </FormDialog>
       <ConfirmDialog

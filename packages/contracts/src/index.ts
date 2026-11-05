@@ -2,6 +2,8 @@ export {
   AgentAccessRequestBody,
   AgentAccessRequestResponse,
   AgentBody,
+  AgentKnowledgeImpactBody,
+  AgentKnowledgeImpactResponse,
   AgentListResponse,
   AgentName,
   AgentParam,
@@ -11,6 +13,7 @@ export {
   AgentToolChoiceListResponse,
   ModelListResponse,
   RestoreAgentBody,
+  RoomAgentKnowledgeResponse,
 } from "./agents.ts";
 export { AttachmentKind, StoredAttachmentRefs } from "./attachments.ts";
 export {
@@ -51,6 +54,15 @@ export {
   StartConnectionResponse,
 } from "./connections.ts";
 export { ConnectorsContract } from "./connectors.ts";
+export {
+  ConversationListQuery,
+  ConversationListResponse,
+  ConversationParam,
+  ConversationResponse,
+  ConversationSummary,
+  CreateConversationBody,
+  RenameConversationBody,
+} from "./conversations.ts";
 export { CoreContract } from "./core.generated.ts";
 export { CredentialsContract } from "./credentials.generated.ts";
 export { GreetingQuery, GreetingResponse } from "./example.ts";

@@ -218,6 +218,10 @@ export const RoomEventType = z.enum([
   // #439: an admin or an Owner archived the Room, read-only from then on; an admin restored it.
   "room.archived",
   "room.restored",
+  // #757 (ADR-0082): an agent suspended in the Room because a member does not read a Collection it now knows, and its
+  // return once every member reads them all.
+  "agent.suspended",
+  "agent.reinstated",
 ]);
 
 const MESSAGE_MAX_LENGTH = 20_000;
@@ -381,7 +385,7 @@ const memberChange = <T extends "member.added" | "member.removed" | "member.prom
  * An agent put in the Room or taken out of it by an admin (#17), with the agent's name when it happened; the author
  * is the admin.
  */
-const agentChange = <T extends "agent.added" | "agent.removed">(type: T) =>
+const agentChange = <T extends "agent.added" | "agent.removed" | "agent.suspended" | "agent.reinstated">(type: T) =>
   z.strictObject({
     seq: z.number().int().positive(),
     eventId: EventId,
@@ -662,6 +666,20 @@ export const RoomEvent = z.discriminatedUnion("type", [
   collectionChange("collection.removed"),
   memberAccessChange("member.suspended"),
   memberAccessChange("member.reinstated"),
+  // #757 (ADR-0082): an agent suspended in the Room after its knowledge changed, because these active members do not
+  // read these Collections it would bring, each with its name when it happened; and its return. The author is who
+  // changed the agent or the access.
+  agentChange("agent.suspended").extend({
+    payload: z.strictObject({
+      agentId: AgentId,
+      name: z.string(),
+      collections: z.array(z.strictObject({ collectionId: CollectionId, name: z.string() })),
+      userIds: z.array(UserId),
+      // As the person reading reads them: `collections` names only those they read; this counts the others.
+      hiddenCollectionCount: z.number().int().min(0),
+    }),
+  }),
+  agentChange("agent.reinstated"),
   RoomRenamed,
   RoomArchived,
   RoomRestored,

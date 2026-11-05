@@ -50,7 +50,7 @@ type Props = {
   /** What the start of a Room without messages offers: adding people and agents, for an admin. */
   emptyActions: ReactNode;
   /** #435: "N sources" of a reply, by its seq, which opens them in Room context. */
-  onSources?: (seq: number) => void;
+  onSources?: (seq: number, trigger: HTMLButtonElement) => void;
   /** #687: the reply whose sources Room context shows now, and the id of that list; `null` while it shows none. */
   sourcesShown?: { seq: number; controls: string } | null;
   /** Whether the conversation follows new messages; the composer sets it when the person sends. */
@@ -265,6 +265,18 @@ export function RoomConversation({
     return label === undefined ? null : <DaySeparator label={label} />;
   };
 
+  const before = new Map(shown.map((event, index) => [event.seq, shown[index - 1]]));
+  // #851: called only for people. Entity ids distinguish people from agents, even with the same name.
+  function continuesPerson(event: Extract<RoomEvent, { type: "message.posted" }>) {
+    const previous = before.get(event.seq);
+    return (
+      previous?.type === "message.posted" &&
+      event.author.id === previous.author.id &&
+      !days.has(`event-${event.seq}`) &&
+      new Date(event.createdAt).getTime() - new Date(previous.createdAt).getTime() <= 120_000
+    );
+  }
+
   // #385: whom each agent's run waits for, as the typing line says, for the labels of the runs.
   const waitingFor = new Map(
     log.typing.map((author) => [author.id, Reflect.get(Object(Reflect.get(author, "step")), "agentId")]),
@@ -289,6 +301,7 @@ export function RoomConversation({
             ]
           : [
               quotes.highlighted,
+              continuesPerson(event),
               Boolean(onRunAction),
               event.payload.mentions?.map(nameOf).join(),
               ...going,
@@ -332,7 +345,7 @@ export function RoomConversation({
           text={event.payload.text}
           citations={citedSources(roomId, event.seq, event.payload.citations ?? [], citationStates.get(event.seq))}
           agentVersion={event.payload.agentVersion}
-          onSources={onSources && (() => onSources(event.seq))}
+          onSources={onSources && ((trigger) => onSources(event.seq, trigger))}
           sourcesShown={
             sourcesShown === null
               ? undefined
@@ -364,6 +377,8 @@ export function RoomConversation({
       return (
         <MessageBubble
           seq={event.seq}
+          at={event.createdAt}
+          continuation={continuesPerson(event)}
           highlighted={quotes.highlighted === event.seq}
           {...(own
             ? { side: "end", actor: "self", state: "default" }
@@ -411,6 +426,7 @@ export function RoomConversation({
           event={event}
           authorName={"stoppedBy" in event.payload ? (names.get(event.payload.stoppedBy) ?? "Someone") : "Someone"}
           agentName={agentName(event.payload.agentId)}
+          nameOfAgent={agentName}
         />
       );
     }
@@ -424,7 +440,7 @@ export function RoomConversation({
       return null;
     // #304: the system writes a suspension the reconciliation found; no line names it.
     const authorName = event.author.type === "system" ? "Someone" : (names.get(event.author.id) ?? "Someone");
-    return <SystemLine event={event} authorName={authorName} />;
+    return <SystemLine event={event} authorName={authorName} nameOfAgent={agentName} />;
   }
 
   return (
@@ -440,11 +456,11 @@ export function RoomConversation({
         onScrollEnd={quotes.arrived}
         // #468: each line off screen costs no layout nor paint (index.css).
         data-conversation=""
-        className="flex min-h-0 flex-1 flex-col justify-end-safe gap-5 overflow-y-auto outline-none"
+        className="flex min-h-0 flex-1 flex-col justify-end-safe gap-4 overflow-y-auto outline-none"
       >
         {/* #469: the loading line lies over the top and takes no room, so it does not push what is read; always there,
             with the gap it would add taken back, so it never moves the rest when it shows. */}
-        <div data-overlay="" className="sticky top-0 z-10 -mb-5 h-0 shrink-0">
+        <div data-overlay="" className="sticky top-0 z-10 -mb-4 h-0 shrink-0">
           {log.loadingOlder && <HistoryLoader kind="earlier" />}
         </div>
         {log.history.kind === "loading" && <HistoryLoader kind="opening" since={openedAt} />}
@@ -485,6 +501,7 @@ export function RoomConversation({
                   ? { state: "sending", writtenAt: message.writtenAt }
                   : { state: "notSent", onRetry: () => log.retry(message.eventId) })}
               authorName={user.name}
+              at={new Date(message.writtenAt).toISOString()}
               text={message.text}
               mentionSpans={message.mentions?.mentionSpans}
               attachments={attachmentLinks(roomId, message.mentions?.attachments)}

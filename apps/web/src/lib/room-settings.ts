@@ -1,5 +1,5 @@
 /** The sections of Room settings (#420), in their order; Tools since #422. */
-export const SETTINGS_SECTIONS = ["people", "agents", "collections", "tools", "access", "leave"] as const;
+export const SETTINGS_SECTIONS = ["people", "agents", "collections", "tools", "settings"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 /** The sections whose Add opens a step in their place (#421). */
 export type SettingsStep = Extract<SettingsSection, "people" | "agents" | "collections">;
@@ -9,6 +9,7 @@ export function settingsSectionOf(search: string): SettingsSection | null {
   const query = new URLSearchParams(search);
   if (query.get("panel") !== "settings") return null;
   const section = query.get("section");
+  if (section === "access" || section === "leave") return "settings";
   return SETTINGS_SECTIONS.find((known) => known === section) ?? "people";
 }
 

@@ -13,6 +13,7 @@ import {
 } from "@agora/contracts";
 import {
   addRoomMember,
+  agentReturns,
   changeMemberRole,
   type Deps,
   entryAccess,
@@ -109,10 +110,12 @@ export const roomMemberRoutes = (deps: Deps) =>
       validate("param", RoomMemberParam),
       validate("json", RemoveRoomMemberBody),
       async (c) => {
-        const result = await removeRoomMember({ ...deps, logger: c.get("logger") }, c.get("auth"), {
-          ...memberIds(c.req.valid("param")),
-          ...c.req.valid("json"),
-        });
+        const result = await removeRoomMember(
+          { ...deps, logger: c.get("logger") },
+          c.get("auth"),
+          { ...memberIds(c.req.valid("param")), ...c.req.valid("json") },
+          agentReturns,
+        );
         if (!result.ok) return problem(c, memberChangeProblem(result.error));
         return c.json(toRoomEventDto(result.value.event), result.value.resent ? 200 : 201);
       },

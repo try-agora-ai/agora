@@ -1,4 +1,4 @@
-<!-- Mantenha todos os títulos, nesta ordem. O CI confere o formato (regra em docs/README.md). -->
+<!-- Mantenha todos os títulos, nesta ordem. O CI confere o formato (regra em docs/REVIEW.md). -->
 
 ## Em uma frase
 
@@ -37,7 +37,7 @@
 
 ## Retorno sobre as instruções
 
-<!-- O que na issue, no AGENTS.md ou nas skills estava errado, faltando ou atrapalhou. Não corrija aqui. "Nada" se não houver. -->
+<!-- O que na issue, no AGENTS.md ou nas skills estava errado, faltando ou atrapalhou. Não corrija aqui. Erro que se repetiu pela segunda vez: proponha um hook ou check, e linha no AGENTS.md só quando não der para automatizar. "Nada" se não houver. -->
 
 ## Revisão independente
 

@@ -23,6 +23,7 @@ import type { Realtime } from "@/lib/realtime.ts";
 import { type RoomOpening, startRoomOpening } from "@/lib/room-opening.ts";
 import { INVITE_PATH, PEOPLE_PATH, routeOf } from "@/lib/route.ts";
 import { forgetSignInEmail, readSignInEmail, rememberSignInEmail } from "@/lib/sign-in-email.ts";
+import { useTheme } from "@/lib/theme.ts";
 import { work } from "@/screens/areas.ts";
 import type { EmailLinkOutcome } from "@/screens/SignIn.tsx";
 
@@ -89,6 +90,7 @@ type Props = {
 };
 
 export default function App(props: Props) {
+  useTheme();
   // #457: a screen rendered before its chunk is in, other than by going to it (`go`), waits here.
   return (
     <RenderBoundary scope="app">

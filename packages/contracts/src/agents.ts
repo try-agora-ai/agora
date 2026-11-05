@@ -137,13 +137,54 @@ export type AgentListResponse = z.infer<typeof AgentListResponse>;
 
 /**
  * Response of `GET /agents/:agentId/rooms`: the Rooms the agent is in that the person is a member of, and how many
- * others there are (#17). The confirmation of archiving names the first and only counts the others.
+ * others there are (#17). The confirmation of archiving names the first and only counts the others. #757: a Room where
+ * the agent is suspended counts too, marked `suspended`.
  */
 export const AgentRoomsResponse = z.strictObject({
-  rooms: z.array(z.strictObject({ id: RoomId, name: z.string() })),
+  rooms: z.array(z.strictObject({ id: RoomId, name: z.string(), suspended: z.literal(true).optional() })),
   otherRooms: z.number().int().min(0),
 });
 export type AgentRoomsResponse = z.infer<typeof AgentRoomsResponse>;
+
+/** Current access only: hidden Collections are counted without their ids or names (ADR-0082). */
+const MissingKnowledgeAccess = z.strictObject({
+  userId: UserId,
+  name: z.string(),
+  collections: z.array(z.strictObject({ id: CollectionId, name: z.string() })),
+  hiddenCollectionCount: z.number().int().min(0),
+});
+
+/** GET /rooms/:roomId/agent-knowledge: present agents, including suspended ones. */
+export const RoomAgentKnowledgeResponse = z.strictObject({
+  agents: z.array(
+    z.strictObject({
+      agentId: AgentId,
+      name: z.string(),
+      archived: z.boolean(),
+      status: z.enum(["active", "suspended"]),
+      missingAccess: z.array(MissingKnowledgeAccess),
+    }),
+  ),
+});
+export type RoomAgentKnowledgeResponse = z.infer<typeof RoomAgentKnowledgeResponse>;
+
+/** POST /agents/:agentId/knowledge-impact: the complete proposed knowledge, including an empty selection. */
+export const AgentKnowledgeImpactBody = z.strictObject({ collectionIds: AgentBody.shape.collectionIds.unwrap() });
+
+/** Only Rooms the editor participates in are named, as in AgentRoomsResponse. */
+export const AgentKnowledgeImpactResponse = z.strictObject({
+  rooms: z.array(
+    z.strictObject({
+      id: RoomId,
+      name: z.string(),
+      currentStatus: z.enum(["active", "suspended"]),
+      status: z.enum(["active", "suspended"]),
+      missingAccess: z.array(MissingKnowledgeAccess),
+    }),
+  ),
+  otherRooms: z.number().int().min(0),
+});
+export type AgentKnowledgeImpactResponse = z.infer<typeof AgentKnowledgeImpactResponse>;
 
 /**
  * Body of `POST /agents/:agentId/access-requests` (#756, ADR-0082): a person asks the Owners, for themself, for the

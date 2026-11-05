@@ -19,7 +19,9 @@ join." A Collection an agent took out still counts if that agent answered while 
   gives them access to those Collections in Library → Collections.
 - Adding a Collection to a Room is refused if an active member has no access to it ("Can't add <Collection>").
 - Adding an agent to a Room is refused if an active member has no access to a Collection the agent knows. The refusal
-  names only the Collections the admin adding it can read, and counts the others.
+  names those people, and only the Collections the admin adding it can read, counting the others. Each of them asks
+  for access themself: **Request access** in the agent's page (Library → Agents) emails the Owners the Collections
+  they need.
 
 ## Suspension
 

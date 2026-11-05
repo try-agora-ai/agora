@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { api, bodyOf, type Person, tick } from "./collaboration.ts";
+import { api, bodyOf, type Person } from "./collaboration.ts";
 import { stackInfo } from "./stack.ts";
 
 /**
@@ -43,10 +43,19 @@ export async function connectLinear(owner: Person) {
     .getByRole("button", { name: "Actions for Atlas" })
     .click();
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
-  // #431: the editor is a page, and Save of an agent that exists goes through Review changes.
+  // #431, #812: the editor is a modal, and the button of an agent that exists is Review changes, whose dialog saves.
   const edit = page.getByRole("form", { name: "Edit Atlas", exact: true });
-  await tick(edit.getByRole("checkbox", { name: /Linear/ }));
-  await edit.getByRole("button", { name: "Save", exact: true }).click();
+  // #740: Tools are chosen in the catalog Add capabilities, which adds what was marked from its footer.
+  await edit.getByRole("button", { name: "Add capabilities", exact: true }).click();
+  const catalog = page.getByRole("dialog", { name: "Add capabilities", exact: true });
+  await catalog
+    .getByRole("list", { name: "Catalog", exact: true })
+    .getByRole("button", { name: "Linear", exact: true })
+    .click();
+  await catalog.getByRole("button", { name: "Add capabilities (1)", exact: true }).click();
+  await expect(catalog).toHaveCount(0);
+  await expect(edit.getByRole("listitem", { name: "Linear", exact: true })).toBeVisible();
+  await edit.getByRole("button", { name: "Review changes", exact: true }).click();
   const review = page.getByRole("dialog", { name: "Review changes", exact: true });
   await review.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page).toHaveURL(/\/library\/agents$/);

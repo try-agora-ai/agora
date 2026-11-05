@@ -14,6 +14,7 @@ import {
   fetchRoomCollections,
   removeRoomAgent,
   removeRoomMember,
+  requestAgentAccess,
   requestRoomAccess,
 } from "@/lib/api.ts";
 import { agentsAfter, membersAfter, type OpenedMember } from "@/lib/room-members.ts";
@@ -23,6 +24,14 @@ type Member = RoomResponse["members"][number];
 export type Candidates = { people: RoomCandidatesResponse["people"]; requirement: string[] };
 /** Why a person was not added: the message to show, or the Collections they lost access to after being chosen. */
 export type AddFailure = string | { missing: RoomCandidatesResponse["people"][number]["missingCollections"] };
+
+/**
+ * #756 (ADR-0082): an agent refused because members of the Room cannot read what it knows: who, the Collections the
+ * admin reads by name and the others counted; or the message to show.
+ */
+export type AgentAddFailure =
+  | string
+  | { userIds: string[]; collections: { collectionId: string; name: string }[]; hiddenCollectionCount: number };
 type Agent = RoomResponse["agents"][number];
 /**
  * The Room as opened; one read before #17 has no agents, and one before #310 no member status. #439: its archived
@@ -159,6 +168,19 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
     return failureText(result.failure);
   }
 
+  async function requestKnowledgeAccess(agentId: string): Promise<string | null> {
+    const result = await attempt(`request-agent:${agentId}`, (eventId) =>
+      requestAgentAccess(client, agentId, { eventId }),
+    );
+    if (result.ok) return null;
+    if (result.failure === "refused") return result.message;
+    if (result.failure === "unauthenticated") {
+      onSignedOut();
+      return "Your session ended.";
+    }
+    return failureText(result.failure);
+  }
+
   /**
    * "Add agent" (#17): the catalog's active agents, or the message to show. The step reads it once and leaves out the
    * Room's agents as the log has them, so one removed while it is open can be added again (#421).
@@ -177,7 +199,7 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
   );
 
   /** Adds one agent; resolves with what to show when it was not added, or `null`. */
-  async function addAgent(agentId: string): Promise<string | null> {
+  async function addAgent(agentId: string): Promise<AgentAddFailure | null> {
     const result = await attempt(`add-agent:${agentId}`, (eventId) =>
       addRoomAgent(client, room.id, { eventId, agentId }),
     );
@@ -185,7 +207,11 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
       log.record(result.value);
       return null;
     }
-    if (result.failure === "refused") return result.message;
+    if (result.failure === "refused") {
+      const { code, userIds = [], collections = [], hiddenCollectionCount = 0 } = result;
+      // #756: who cannot read what the agent knows, for the step to name; any other refusal is its message.
+      return code === "members_without_access" ? { userIds, collections, hiddenCollectionCount } : result.message;
+    }
     if (result.failure === "unauthenticated") {
       onSignedOut();
       return null;
@@ -297,6 +323,7 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
     loadCandidates,
     addPerson,
     requestAccess,
+    requestKnowledgeAccess,
     act,
     confirm,
     cancelConfirm: () => setConfirming(null),

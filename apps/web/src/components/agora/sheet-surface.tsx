@@ -5,13 +5,13 @@ import { ReturningContent } from "./returning-content.tsx";
 
 /**
  * The backdrop and the panel from the right of the Sheets (RunDetail), inside shadcn's Sheet. Built from
- * its parts because its overlay takes no class, and the design's backdrop is color/foreground at 50%, as in
+ * its parts because its overlay takes no class, and the design's backdrop is color/scrim at 50% (ADR-0095), as in
  * DialogSurface. The width comes from each Sheet: 400 for the agent's profile, 560 for a run's detail.
  */
 export function SheetSurface({ className, ...props }: ComponentProps<typeof ReturningContent>) {
   return (
     <DialogPortal>
-      <DialogOverlay className="bg-foreground/50 supports-backdrop-filter:backdrop-blur-none" />
+      <DialogOverlay className="bg-scrim/50 supports-backdrop-filter:backdrop-blur-none" />
       <ReturningContent
         data-slot="sheet-content"
         className={cn(

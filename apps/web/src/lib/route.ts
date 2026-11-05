@@ -10,7 +10,9 @@ export type Route =
   | { kind: "room"; roomId: string }
   | { kind: "room-not-found" }
   | { kind: "agents" }
+  /** #763: New agent ▾ With Metis opens the editor on Metis; From scratch, on the form. */
   | { kind: "new-agent" }
+  | { kind: "new-agent-from-scratch" }
   | { kind: "edit-agent"; agentId: string }
   | { kind: "agent"; agentId: string }
   | { kind: "collections" }
@@ -27,20 +29,29 @@ export type Route =
   | { kind: "skill"; skillId: string }
   /** #777: the editor of a Skill, over the list (New skill) or over the Skill's page (Edit). */
   | { kind: "new-skill" }
+  /** #764: Create skill ▾ From scratch; New skill's own address is With Metis. */
+  | { kind: "new-skill-from-scratch" }
   | { kind: "edit-skill"; skillId: string }
   | { kind: "accounts" }
   /** #474: any address under Manage, in Work's shell; an Owner's page of it is `managePageOf`. */
   | { kind: "manage" };
 
 export const AGENTS_PATH = "/library/agents";
-/** #647: Library → Agents with the editor of a new agent open, where "Create your first agent" leads. */
+/**
+ * #647: Library → Agents with the editor of a new agent open, where "Create your first agent" leads; #763, New agent ▾
+ * With Metis, which opens it on Metis.
+ */
 export const NEW_AGENT_PATH = `${AGENTS_PATH}/new`;
+/** #763: New agent ▾ From scratch, the editor of a new agent open on its form. */
+export const NEW_AGENT_FROM_SCRATCH_PATH = `${NEW_AGENT_PATH}/scratch`;
 export const COLLECTIONS_PATH = "/library/collections";
 export const CONNECTIONS_PATH = "/library/connections";
 export const TOOLS_PATH = "/library/tools";
 export const SKILLS_PATH = "/library/skills";
 /** #777: Library → Skills with the editor of a new Skill open over it. */
 export const NEW_SKILL_PATH = `${SKILLS_PATH}/new`;
+/** #764: Create skill ▾ From scratch, the editor of a new Skill open on Summary. */
+export const NEW_SKILL_FROM_SCRATCH_PATH = `${NEW_SKILL_PATH}/scratch`;
 /** #624: the person's own accounts on the personal Tools; any person of the workspace opens it. */
 export const ACCOUNTS_PATH = "/accounts";
 // Files is a Connection of the list (design/240-library-connections, decision 2), at an address of its own.
@@ -61,6 +72,7 @@ export function routeOf(pathname: string): Route {
   const path = pathname.replace(/\/$/, "");
   if (path === AGENTS_PATH) return { kind: "agents" };
   if (path === NEW_AGENT_PATH) return { kind: "new-agent" };
+  if (path === NEW_AGENT_FROM_SCRATCH_PATH) return { kind: "new-agent-from-scratch" };
   const editAgent = EDIT_AGENT_PATH.exec(pathname);
   // An id that is not one reads as an agent that does not exist, as the API answers it.
   if (editAgent?.[1]) return { kind: "edit-agent", agentId: safeDecode(editAgent[1]) ?? editAgent[1] };
@@ -78,6 +90,7 @@ export function routeOf(pathname: string): Route {
   if (path === SKILLS_PATH) return { kind: "skills" };
   // Before a Skill by id: "new" is not one.
   if (path === NEW_SKILL_PATH) return { kind: "new-skill" };
+  if (path === NEW_SKILL_FROM_SCRATCH_PATH) return { kind: "new-skill-from-scratch" };
   const editSkill = EDIT_SKILL_PATH.exec(pathname);
   if (editSkill?.[1]) return { kind: "edit-skill", skillId: safeDecode(editSkill[1]) ?? editSkill[1] };
   if (path === ACCOUNTS_PATH) return { kind: "accounts" };
@@ -115,6 +128,7 @@ export function libraryPageOf(
   switch (route.kind) {
     case "agents":
     case "new-agent":
+    case "new-agent-from-scratch":
     case "edit-agent":
     case "agent":
       return "agents";
@@ -133,6 +147,7 @@ export function libraryPageOf(
     case "skills":
     case "skill":
     case "new-skill":
+    case "new-skill-from-scratch":
     case "edit-skill":
       return "skills";
     // #624: a page of Library's area, which no item of its navigation names.
@@ -166,9 +181,11 @@ export function pagePathOf(path: string): string {
   const route = routeOf(path);
   switch (route.kind) {
     case "new-agent":
+    case "new-agent-from-scratch":
     case "edit-agent":
       return AGENTS_PATH;
     case "new-skill":
+    case "new-skill-from-scratch":
       return SKILLS_PATH;
     case "edit-skill":
       return skillPath(route.skillId);

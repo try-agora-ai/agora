@@ -25,7 +25,7 @@ it.each([
   [{ runs: 1, approvals: 1 }, "Ada Lovelace archived the Room · 1 run and 1 approval canceled"],
   [{ runs: 3, approvals: 2 }, "Ada Lovelace archived the Room · 3 runs and 2 approvals canceled"],
 ])("an archive that cancelled %o reads %s", (cancelled, line) => {
-  render(<SystemLine event={archived(cancelled)} authorName="Ada Lovelace" />);
+  render(<SystemLine event={archived(cancelled)} authorName="Ada Lovelace" nameOfAgent={() => "Atlas"} />);
 
   // The whole line, so a count of nothing ("· 0 runs canceled") is not taken for the line without one.
   expect(screen.getByRole("note").textContent).toBe(line);
@@ -40,7 +40,56 @@ it("a restore reads as a restore", () => {
     payload: {},
   };
 
-  render(<SystemLine event={restored} authorName="Ada Lovelace" />);
+  render(<SystemLine event={restored} authorName="Ada Lovelace" nameOfAgent={() => "Atlas"} />);
 
   expect(screen.getByRole("note").textContent).toBe("Ada Lovelace restored the Room");
+});
+
+// fails if: an agent's suspension does not say what is lacking and by how many people, or its return reads otherwise
+// (#757, ADR-0082)
+// fails if: a Collection the reader does not read is named, or not counted
+it.each([
+  [["Pricing"], 0, 1, "Atlas is suspended: a member can't read Pricing"],
+  [["Pricing", "Sales playbook"], 0, 2, "Atlas is suspended: 2 members can't read Pricing, Sales playbook"],
+  [["Pricing"], 1, 1, "Atlas is suspended: a member can't read Pricing, 1 Collection more"],
+  [["Pricing"], 2, 1, "Atlas is suspended: a member can't read Pricing, 2 Collections more"],
+  [[], 1, 1, "Atlas is suspended: a member can't read 1 Collection"],
+  [[], 3, 2, "Atlas is suspended: 2 members can't read 3 Collections"],
+])("a suspension of an agent naming %o and hiding %d for %d people reads %s", (names, hidden, people, line) => {
+  const event: Extract<RoomEvent, { type: "agent.suspended" }> = {
+    seq: 9,
+    eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2",
+    type: "agent.suspended",
+    author: { type: "user", id: ADA },
+    payload: {
+      agentId: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d3",
+      name: "Atlas",
+      collections: names.map((name, index) => ({
+        collectionId: `collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e${index}`,
+        name,
+      })),
+      userIds: Array.from({ length: people }, (_, index) => `user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f${index}`),
+      hiddenCollectionCount: hidden,
+    },
+    createdAt: "2026-11-01T10:00:00.000Z",
+  };
+
+  render(<SystemLine event={event} authorName="Ada Lovelace" nameOfAgent={() => "Atlas"} />);
+
+  expect(screen.getByRole("note").textContent).toBe(line);
+});
+
+it("an agent's return reads as its return", () => {
+  const event: Extract<RoomEvent, { type: "agent.reinstated" }> = {
+    seq: 10,
+    eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3d4",
+    type: "agent.reinstated",
+    author: { type: "user", id: ADA },
+    payload: { agentId: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d3", name: "Atlas" },
+    createdAt: "2026-11-01T10:00:00.000Z",
+  };
+
+  render(<SystemLine event={event} authorName="Ada Lovelace" nameOfAgent={() => "Atlas"} />);
+
+  expect(screen.getByRole("note").textContent).toBe("Atlas is back");
 });

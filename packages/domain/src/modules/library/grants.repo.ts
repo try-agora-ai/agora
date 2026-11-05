@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, inArray, or, type SQL } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -96,12 +96,37 @@ export async function holdGrantedCollectionIds(tx: Tx, auth: AuthContext, userId
 }
 
 /**
- * #304: locks every active grant of the person, by id, until the transaction ends. A change to one of their grants
- * takes it before changing any (ADR-0054), so two changes of the same person take turns here instead of each holding
- * the grant it changed while waiting for the other's.
+ * ADR-0091: one pass by id, taking the recipient's active grants for update and the other members' grants for share.
+ * Taking a reader's grants for update can deadlock with their edit in a disjoint Room: it already holds those for
+ * share before reading the recipient's. The Collection locks protect the set of third-party grants read here.
  */
-export async function lockGrantsOfPerson(tx: Tx, auth: AuthContext, userId: string): Promise<void> {
-  await lockGrants(tx, ofPerson(auth, userId), "update");
+export async function lockGrantsForChange(
+  tx: Tx,
+  auth: AuthContext,
+  input: { userId: string; collectionIds: readonly string[]; userIds: readonly string[] },
+): Promise<void> {
+  const grants = await tx
+    .select({ id: collectionGrant.id, userId: collectionGrant.userId })
+    .from(collectionGrant)
+    .where(
+      or(
+        ofPerson(auth, input.userId),
+        and(
+          inWorkspace(collectionGrant.workspaceId, auth),
+          isActive,
+          inArray(collectionGrant.collectionId, [...input.collectionIds]),
+          inArray(collectionGrant.userId, [...input.userIds]),
+        ),
+      ),
+    )
+    .orderBy(asc(collectionGrant.id));
+  for (const grant of grants) {
+    await lockGrants(
+      tx,
+      and(inWorkspace(collectionGrant.workspaceId, auth), isActive, eq(collectionGrant.id, grant.id)),
+      grant.userId === input.userId ? "update" : "share",
+    );
+  }
 }
 
 /**

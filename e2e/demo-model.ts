@@ -1,7 +1,7 @@
 import { demoModelConfig } from "./support/config.ts";
 import { FakeModel } from "./support/fake-model.ts";
 
-// `bun run demo:model` (#23): the model provider of the README's walkthrough, for a demo without an OpenAI key. Every
+// `bun run demo:model` (#23): the model provider of the walkthrough in docs/DEVELOPMENT.md, for a demo without an OpenAI key. Every
 // request gets the same reply after DEMO_MODEL_DELAY_MS (15 s by default), long enough to restart the run worker in
 // the middle of it in step 5. The conversation it receives is never printed (ADR-0014).
 

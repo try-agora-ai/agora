@@ -22,6 +22,7 @@ import {
   followRoom,
   type RoomFollow,
   type RoomLiveState,
+  readableCollections,
   renewPresence,
   signalTyping,
   toolAccountLabels,
@@ -95,17 +96,33 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
       const { room: subscriptions, stream: streamId } = c.req.valid("query");
       const lastEventId = c.req.valid("header")["last-event-id"];
       const follows: RoomFollow[] = [];
+      const stopOpening = async () => {
+        await Promise.all(
+          follows.map(async (follow) => {
+            try {
+              await follow.stop();
+            } catch (error) {
+              // ADR-0011: cleanup must not replace the opening error before it reaches the HTTP boundary.
+              logger.warn("realtime unsubscribe failed", errorFields(error));
+            }
+          }),
+        );
+      };
       for (const subscription of subscriptions) {
         // The browser's own reconnection sends the last id it saw; it is a seq only when one Room is followed.
         const lastSeenSeq = subscription.lastSeenSeq ?? (subscriptions.length === 1 ? lastEventId : undefined);
-        const followed = await followRoom({ ...deps, toolAccountLabels, logger }, c.get("auth"), {
+        const followed = await followRoom({ ...deps, toolAccountLabels, readableCollections, logger }, c.get("auth"), {
           // The schema already checked the prefix; the conversion cannot fail here.
           roomId: fromPublicId("room", subscription.roomId) ?? "",
           lastSeenSeq,
           streamId,
+        }).catch(async (error: unknown) => {
+          // ADR-0005: earlier follows still belong to the opening request until every Room has opened.
+          await stopOpening();
+          throw error;
         });
         if (!followed.ok) {
-          await Promise.all(follows.map((follow) => follow.stop()));
+          await stopOpening();
           return problem(c, NOT_FOUND);
         }
         follows.push(followed.value);

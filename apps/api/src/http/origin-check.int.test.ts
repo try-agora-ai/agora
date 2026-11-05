@@ -179,6 +179,9 @@ const WRITE_ROUTES = [
   "POST /auth/sign-out",
   "POST /workspaces",
   "POST /rooms",
+  "POST /conversations",
+  "PATCH /conversations/:conversationId",
+  "DELETE /conversations/:conversationId",
   "PATCH /rooms/:roomId",
   "POST /rooms/:roomId/archive",
   "POST /rooms/:roomId/restore",
@@ -210,6 +213,7 @@ const WRITE_ROUTES = [
   "POST /invites/:inviteId/resend",
   "POST /invites/:inviteId/revoke",
   "POST /agents",
+  "POST /agents/:agentId/knowledge-impact",
   "POST /agents/assist",
   "PUT /agents/:agentId",
   "POST /agents/:agentId/access-requests",
@@ -267,6 +271,7 @@ const PARAMS: Record<string, string> = {
   connectionId: `connection_${ID}`,
   toolId: `tool_${ID}`,
   fileId: `file_${ID}`,
+  conversationId: `room_${ID}`,
 };
 
 /** `route` sent with Ada's cookie from `origin`, its parameters filled with ids of the right shape. */

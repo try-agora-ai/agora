@@ -1,7 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 import { api, bodyOf, test } from "./support/collaboration.ts";
+import { openSidebarArea } from "./support/sidebar.ts";
 
-// #478 (WCAG 1.4.10, reflow): at 320 px no screen scrolls sideways, and the sidebar is a drawer, opened and closed by
+// #478: at 320 px no screen scrolls sideways, and the sidebar is a drawer, opened and closed by
 // keyboard; above the breakpoint the sidebar stays where it is.
 
 const NARROW = { width: 320, height: 720 };
@@ -70,7 +71,7 @@ test("at 320 px the sidebar is a drawer, opened and closed by keyboard, with the
   await opener(owner.page).focus();
   await owner.page.keyboard.press("Enter");
   await expect(sidebar(owner.page)).toBeVisible();
-  await expect(sidebar(owner.page).getByRole("button", { name: "Work", exact: true })).toBeVisible();
+  await expect(sidebar(owner.page).getByRole("button", { name: "Library", exact: true })).toBeVisible();
   await owner.page.keyboard.press("Escape");
 
   await expect(sidebar(owner.page)).toBeHidden();
@@ -84,7 +85,7 @@ test("at 320 px a place chosen in the drawer opens with the drawer closed", asyn
   await owner.page.goto("/library/agents");
 
   await opener(owner.page).click();
-  await sidebar(owner.page).getByRole("button", { name: "Manage", exact: true }).click();
+  await openSidebarArea(owner.page, "Manage");
 
   await expect(owner.page).toHaveURL(/\/manage/);
   await expect(sidebar(owner.page)).toBeHidden();

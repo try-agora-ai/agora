@@ -4,7 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import { agent, agentVersion } from "../agents/index.ts";
-import { auditEntry, type RunStatus, room } from "../rooms/index.ts";
+import { auditEntry, isSharedRoom, type RunStatus, room } from "../rooms/index.ts";
 import { asOutcome, asStatus, type RunCursor, type RunOutcome } from "./runs.repo.ts";
 import { approval, run } from "./runs.schema.ts";
 
@@ -153,6 +153,9 @@ function checkerOf(type: string | null): RunCheckerVerdict {
 const whereWorkspaceRuns = (auth: AuthContext, filter: WorkspaceRunFilter) =>
   and(
     inWorkspace(run.workspaceId, auth),
+    // ADR-0086: a run of a personal conversation is its owner's; the workspace's Runs never show nor count it.
+    sql`exists (select 1 from ${room} where ${room.workspaceId} = ${run.workspaceId} and ${room.id} = ${run.roomId}
+      and ${isSharedRoom})`,
     filter.from === undefined ? undefined : gte(run.createdAt, filter.from),
     filter.to === undefined ? undefined : lt(run.createdAt, filter.to),
     filter.roomId === undefined ? undefined : eq(run.roomId, filter.roomId),
@@ -200,7 +203,7 @@ export async function findWorkspaceRun(db: Db, auth: AuthContext, runId: string)
     .innerJoin(agent, and(eq(agent.workspaceId, run.workspaceId), eq(agent.id, run.agentId)))
     .innerJoin(agentVersion, and(eq(agentVersion.agentId, run.agentId), eq(agentVersion.id, run.agentVersionId)))
     .leftJoin(retry, and(eq(retry.workspaceId, run.workspaceId), eq(retry.retryOf, run.id)))
-    .where(and(inWorkspace(run.workspaceId, auth), eq(run.id, runId)))
+    .where(and(inWorkspace(run.workspaceId, auth), eq(run.id, runId), isSharedRoom))
     .limit(1);
   return row && toWorkspaceRunRow(row);
 }

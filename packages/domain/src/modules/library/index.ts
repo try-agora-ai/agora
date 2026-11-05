@@ -1,4 +1,5 @@
 export { withAgentLibrary } from "./agent-library.ts";
+export { agentReturns } from "./agent-return.ts";
 export { listAgentSkillChoices } from "./agent-skill-choices.ts";
 export { listAgentToolChoices } from "./agent-tool-choices.ts";
 export { AGORA_HELP } from "./agora-skills.ts";
@@ -39,6 +40,7 @@ export { listCredentialOperations } from "./list-credential-operations.ts";
 export { listGrants } from "./list-grants.ts";
 export { type LibraryFileView, listLibraryFiles } from "./list-library-files.ts";
 export { listLinkableCollections } from "./list-linkable-collections.ts";
+export { listRoomAgentKnowledge } from "./list-room-agent-knowledge.ts";
 export { listRoomCollections } from "./list-room-collections.ts";
 export { listSkills } from "./list-skills.ts";
 export { listToolCatalog } from "./list-tool-catalog.ts";
@@ -50,6 +52,8 @@ export {
   listOwnToolAccountViews,
   startOwnToolAccount,
 } from "./own-tool-accounts.ts";
+export { previewAgentKnowledgeImpact } from "./preview-agent-knowledge-impact.ts";
+export { readableCollections } from "./readable-collections.ts";
 export { reconcileRoomAccess } from "./reconcile-room-access.ts";
 export { removeCollection } from "./remove-collection.ts";
 export { removeConnection } from "./remove-connection.ts";

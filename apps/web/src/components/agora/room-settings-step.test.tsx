@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
@@ -62,8 +62,8 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], room = roomOf())
 }
 
 async function openPanel() {
-  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
-  return screen.getByRole("complementary", { name: "Room settings" });
+  fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
+  return screen.getByRole("complementary", { name: "Room details" });
 }
 
 // fails if: Add people opens a dialog, or Back forgets what was searched
@@ -118,6 +118,7 @@ const offeredAgents = (step: HTMLElement) =>
 async function openAgentsStep(api: ReturnType<typeof renderRoom>) {
   const panel = await openPanel();
   act(() => api.live.latest().emit("ready", { rooms: [] }));
+  fireEvent.click(within(panel).getByRole("button", { name: "Agents" }));
   fireEvent.click(within(panel).getByRole("button", { name: "Add agent" }));
   const step = within(panel).getByRole("region", { name: "Add agents to Launch plan" });
   await within(step).findByRole("checkbox", { name: /Scout/ });
@@ -163,7 +164,7 @@ it("an add answered after the panel closed does not close the step opened again"
   fireEvent.click(within(step).getByRole("button", { name: "Add 1 agent" }));
   expect(await within(step).findByRole("status")).toHaveTextContent("Adding…");
 
-  fireEvent.click(within(panel).getByRole("button", { name: "Close Room settings" }));
+  fireEvent.click(within(panel).getByRole("button", { name: "Close Room details" }));
   const reopened = await openAgentsStep(api);
   await act(async () => pending.resolve({ status: 201, body: agentChange(1, "agent.added", SCOUT, "Scout") }));
 
@@ -184,7 +185,37 @@ it.each([
 
   fireEvent.click(await screen.findByRole("button", { name: button }));
 
-  const panel = screen.getByRole("complementary", { name: "Room settings" });
+  const panel = screen.getByRole("complementary", { name: "Room details" });
   expect(within(panel).getByRole("region", { name: step })).toBeVisible();
   expect(screen.queryByRole("dialog")).toBeNull();
 });
+
+// fails if: the Room details heading steals the adding step's autofocus on a narrow screen
+it.each(["Add people", "Add agent"])(
+  "%s in an empty Room keeps focus in its search on a narrow screen",
+  async (action) => {
+    const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      matches: query === "(width < 80rem)",
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => true,
+    }));
+    try {
+      renderRoom({
+        [`/api/rooms/${ROOM_ID}/candidates`]: { status: 200, body: { people: [] } },
+        [COLLECTIONS]: { status: 200, body: { collections: [] } },
+        "/api/agents": CATALOG,
+      });
+      fireEvent.click(await screen.findByRole("button", { name: action }));
+      expect(
+        screen.getByRole("searchbox", { name: action === "Add people" ? "Search people" : "Search agents" }),
+      ).toHaveFocus();
+    } finally {
+      media.mockRestore();
+    }
+  },
+);

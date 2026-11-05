@@ -6,6 +6,7 @@ import { test } from "node:test";
 import {
   findBuiltSql,
   findDisabledTests,
+  findHeadingReadsAtOnce,
   findSilentCatches,
   findWebClassAssertions,
   isChecked,
@@ -162,8 +163,8 @@ test("a catch that does something, and an empty one left to Biome, are not repor
 });
 
 test("experiments stay outside the catch rule, as they are outside the empty block rule", () => {
-  assert.deepEqual(findSilentCatches("experiments/otel/src/a.ts", "try { run(); } catch { /* ignore */ }"), []);
-  assert.equal(findDisabledTests("experiments/otel/src/a.test.ts", 'it.todo("x");').length, 1);
+  assert.deepEqual(findSilentCatches("experiments/latency-lab/a.ts", "try { run(); } catch { /* ignore */ }"), []);
+  assert.equal(findDisabledTests("experiments/latency-lab/a.test.ts", 'it.todo("x");').length, 1);
 });
 
 test("isChecked covers our source files and leaves out copied code, build output and the tests of the checks", () => {
@@ -237,3 +238,33 @@ test("parameterized SQL, constant SQL and the test helpers are not reported", ()
   assert.deepEqual(findBuiltSql("packages/domain/src/a.int.test.ts", helper), []);
   assert.equal(findBuiltSql("packages/domain/src/a.ts", helper).length, 1);
 });
+
+for (const source of [
+  'expect(await screen.findByRole("heading")).toHaveTextContent("New");',
+  'expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("New");',
+  'expect(await within(panel).findByRole("heading", { level: 2 })).toHaveTextContent("New");',
+  'expect(\n  await screen.findByRole("heading", { level: 1 }),\n).toHaveTextContent("New");',
+]) {
+  // fails if: the race of #821 can come back: the matcher reads the old heading and does not wait
+  test(`a heading read at once is refused: ${JSON.stringify(source)}`, () => {
+    const problems = findHeadingReadsAtOnce("apps/web/src/a.test.tsx", `const a = 1;\n${source}`);
+    assert.equal(problems.length, 1);
+    const line = source.includes("\n") ? 3 : 2;
+    assert.ok(problems[0].startsWith(`apps/web/src/a.test.tsx:${line}: `), problems[0]);
+    assert.match(problems[0], /findByRole\("heading", \{ name/);
+  });
+}
+
+for (const [path, source] of [
+  ["apps/web/src/a.test.tsx", 'expect(await screen.findByRole("heading", { level: 1, name: "New" })).toBeVisible();'],
+  ["apps/web/src/a.test.tsx", 'expect(await screen.findByRole("heading", { name: "New" })).toHaveTextContent("New");'],
+  ["apps/web/src/a.test.tsx", 'expect(await screen.findByRole("alert")).toHaveTextContent("Refused");'],
+  ["apps/web/src/a.test.tsx", 'expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Old");'],
+  ["apps/web/src/a.test.tsx", '// expect(await screen.findByRole("heading")).toHaveTextContent("New");'],
+  ["apps/web/src/a.tsx", 'expect(await screen.findByRole("heading")).toHaveTextContent("New");'],
+]) {
+  // fails if: the check refuses what waits for the new text, a role that only appears with the answer, or plain text
+  test(`not a heading read at once: ${path}: ${source}`, () => {
+    assert.deepEqual(findHeadingReadsAtOnce(path, source), []);
+  });
+}

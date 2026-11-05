@@ -24,9 +24,12 @@ it.each([
   { name: "retired", facts: { status: "retired" as const }, expected: false },
   { name: "its Connection needs reconnecting", facts: { needsReconnecting: true }, expected: false },
   { name: "the agent's version does not have it", facts: { agentHasTool: false }, expected: false },
+  { name: "of an agent suspended in the Room (#757)", facts: { agentActive: false }, expected: false },
 ])("a Tool $name: $expected", ({ facts, expected }) => {
-  const { collectionIds = [], agentHasTool = true, ...toolFacts } = facts;
-  expect(canUseToolInRoom({ tool: { ...tool, ...toolFacts }, agentHasTool, collectionIds })).toBe(expected);
+  const { collectionIds = [], agentHasTool = true, agentActive = true, ...toolFacts } = facts;
+  expect(canUseToolInRoom({ tool: { ...tool, ...toolFacts }, agentHasTool, agentActive, collectionIds })).toBe(
+    expected,
+  );
 });
 
 // fails if: Room settings shows a Tool filtered without its reason, with the wrong one, or a usable Tool as filtered
@@ -47,9 +50,16 @@ it.each([
   },
   { name: "retired", facts: { status: "retired" as const }, expected: "retired" },
   { name: "the agent's version does not have it", facts: { agentHasTool: false }, expected: "not_given" },
+  {
+    name: "of a suspended agent, even one it was not given (#757)",
+    facts: { agentActive: false, agentHasTool: false },
+    expected: "agent_not_active",
+  },
 ])("the refusal of a Tool $name in a Room: $expected", ({ facts, expected }) => {
-  const { collectionIds = [], agentHasTool = true, ...toolFacts } = facts;
-  expect(toolRefusalInRoom({ tool: { ...tool, ...toolFacts }, agentHasTool, collectionIds })).toBe(expected);
+  const { collectionIds = [], agentHasTool = true, agentActive = true, ...toolFacts } = facts;
+  expect(toolRefusalInRoom({ tool: { ...tool, ...toolFacts }, agentHasTool, agentActive, collectionIds })).toBe(
+    expected,
+  );
 });
 
 // fails if: a run of someone without their own account, or with it refused, uses a personal Tool, or one with it is
@@ -63,6 +73,7 @@ it.each([
   const facts = {
     tool: { ...tool, accountMode: "personal" as const },
     agentHasTool: true,
+    agentActive: true,
     collectionIds: [],
     ...(requesterAccount === undefined ? {} : { requesterAccount }),
   };

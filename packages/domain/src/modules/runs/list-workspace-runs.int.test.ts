@@ -7,10 +7,11 @@ import { personIn } from "../../testing/people.ts";
 import { ATLAS, roomWithAgent } from "../../testing/runs.ts";
 import { createAgent } from "../agents/index.ts";
 import { entryAccess } from "../library/index.ts";
-import { addRoomMember, createRoom } from "../rooms/index.ts";
+import { addRoomMember, createConversation, createRoom } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { endRunWithoutReply } from "./end-run-without-reply.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
+import { getWorkspaceRun } from "./get-workspace-run.ts";
 import { listWorkspaceRuns } from "./list-workspace-runs.ts";
 import { queueRuns } from "./queue-runs.ts";
 
@@ -163,6 +164,33 @@ it("an Owner sees only the runs of their own workspace", async () => {
 
   expect(page.runs.map((run) => run.id)).toEqual([acmeRun]);
   expect(page.total.count).toBe(1);
+});
+
+// fails if: an Owner sees, opens or counts in the total a run of a person's personal conversation (ADR-0086)
+it("an Owner never sees nor counts a run of someone's personal conversation", async () => {
+  const { deps } = depsAt("2026-03-01T10:00:00.000Z");
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
+  const roomRun = await endedRun(deps, owner, { roomId, agentId, triggerSeq: 1, outcome: "agent_not_in_room" });
+  const beaAuth = (await personIn(deps, owner.workspaceId, bea, "member")).auth;
+  const conversation = await createConversation(deps, beaAuth, { title: "Mine" });
+  if (!conversation.ok) throw new Error(conversation.error.code);
+  // No agent of the workspace enters a personal conversation; the run Metis will have there (#799) is written by hand.
+  const personalRun = randomUUID();
+  await deps.db.$client.query(
+    `insert into run (id, workspace_id, room_id, agent_id, agent_version_id, trigger_seq, requested_by, status,
+       created_at, cost_micro_usd)
+     select $1, workspace_id, $2, id, current_version_id, 1, $3, 'queued', now(), 500 from agent where id = $4`,
+    [personalRun, conversation.value.id, beaAuth.userId, agentId],
+  );
+
+  const page = await listed(deps, owner, { limit: 10 });
+  expect(page.runs.map((run) => run.id)).toEqual([roomRun]);
+  expect(page.total).toEqual({ count: 1, costMicroUsd: 0 });
+  expect(await getWorkspaceRun(deps, owner, { runId: personalRun })).toEqual({
+    ok: false,
+    error: { code: "run_not_found" },
+  });
+  expect((await getWorkspaceRun(deps, owner, { runId: roomRun })).ok).toBe(true);
 });
 
 // fails if: a late attempt that Temporal gave up on lowers what the run spent, or the tokens of an attempt are lost

@@ -169,7 +169,7 @@ export function SkillPage({
               {`Used by · ${skill.usedBy.length}`}
             </TabsTrigger>
           </TabsList>
-          <TabsContent value="info" className="flex flex-col gap-6 pt-4">
+          <TabsContent value="info" className="flex flex-col gap-6 pt-4 wrap-anywhere">
             {section("When to use", <p className="text-sm whitespace-pre-line">{skill.whenToUse}</p>)}
             {section("Instructions", <p className="text-sm whitespace-pre-line">{skill.instructions}</p>)}
             {skill.tools.length > 0 &&
@@ -194,6 +194,7 @@ export function SkillPage({
       </div>
       {editing && !byAgora && (
         <SkillEditor
+          withMetis={false}
           client={client}
           skill={skill}
           failureText={failureText}

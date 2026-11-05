@@ -1,4 +1,9 @@
-import { RenameRoomBody, type RoomResponse, type RoomToolListResponse } from "@agora/contracts";
+import {
+  RenameRoomBody,
+  type RoomAgentKnowledgeResponse,
+  type RoomResponse,
+  type RoomToolListResponse,
+} from "@agora/contracts";
 import { Archive, Bot, ChevronRight, Pencil, Plus, UserPlus } from "lucide-react";
 import {
   type ComponentProps,
@@ -19,9 +24,10 @@ import { AgentRow } from "./agent-row.tsx";
 import { LinkedCollection } from "./linked-collection.tsx";
 import { type MemberAction, MemberRow, type MemberRowItem } from "./member-row.tsx";
 import { Notice } from "./notice.tsx";
+import { RoomAgentSuspension } from "./room-agent-suspension.tsx";
 import { RoomSettingsStep } from "./room-settings-step.tsx";
 import { RoomToolRow } from "./room-tool-row.tsx";
-import { SidePanelHeader, type SidePanelView, tabPanelProps } from "./side-panel-header.tsx";
+import { SidePanelHeader } from "./side-panel-header.tsx";
 
 type Member = RoomResponse["members"][number];
 type Agent = RoomResponse["agents"][number];
@@ -31,8 +37,6 @@ type Props = {
   section: SettingsSection;
   onSection: (section: SettingsSection) => void;
   onClose: () => void;
-  /** #435: the other views of the side panel; without it, Room settings is the only one. */
-  onView?: (view: SidePanelView) => void;
   /** The step of adding open in place of the sections (#421), or `null`. */
   step: SettingsStep | null;
   onStep: (step: SettingsStep | null) => void;
@@ -49,6 +53,11 @@ type Props = {
   error: string | null;
   onAction: (action: MemberAction, member: Member) => void;
   agents: Agent[];
+  knowledge?: RoomAgentKnowledgeResponse | null;
+  knowledgeError?: string | null;
+  knowledgePending?: boolean;
+  onRefreshKnowledge?: () => void;
+  onRequestKnowledgeAccess?: (agentId: string) => Promise<string | null>;
   busyAgent: string | null;
   onRemoveAgent: (agent: Agent) => void;
   /** #635: "About" on an agent, which opens Library → Agents; without it, the rows have no About. */
@@ -78,22 +87,21 @@ const TITLES: Record<SettingsSection, string> = {
   agents: "Agents",
   collections: "Collections",
   tools: "Tools",
-  access: "Access",
-  leave: "Leave and archive",
+  settings: "Settings",
 };
 const MAX_NAME = RenameRoomBody.shape.name.maxLength ?? 80;
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * What a person may do on a row (#14). Who manages members: "Make admin" on a member, "Remove admin role" on any
- * admin, and "Remove from Room" on anyone else. Everyone: "Leave Room" on their own row. The only active admin sees
- * their role and their leaving turned off, with the reason (#138); the API decides again. #310: on a suspended member,
+ * admin, and "Remove from Room" on anyone else. Leaving lives only in Settings. The only active admin sees
+ * their role turned off, with the reason (#138); the API decides again. #310: on a suspended member,
  * only the removal.
  */
 function itemsFor(member: Member, userId: string, manage: boolean, onlyAdmin: boolean, roomName: string) {
   const own = member.userId === userId;
   if (member.status === "suspended") return manage && !own ? [{ action: "remove" as const }] : [];
-  if (!manage) return own ? [{ action: "leave" as const }] : [];
+  if (!manage) return [];
   const lastAdmin = onlyAdmin && member.role === "admin";
   const items: MemberRowItem[] = [
     member.role === "member"
@@ -106,8 +114,7 @@ function itemsFor(member: Member, userId: string, manage: boolean, onlyAdmin: bo
         : { action: "remove-admin-role" },
   ];
   if (!own) items.push({ action: "remove" });
-  else if (lastAdmin) items.push({ action: "leave", unavailable: `You're the only admin of ${roomName}.` });
-  else items.push({ action: "leave" });
+
   return items;
 }
 
@@ -126,8 +133,10 @@ function SectionHeading({ title, action }: { title: string; action?: ReactNode }
  * flags the API answered. Adding opens a step in place of the sections (#421), and Tools comes with #422.
  */
 export function RoomSettings(props: Props) {
-  const { roomName, section, permissions, userId, members, agents, collections } = props;
+  const { roomName, section, permissions, userId, members, collections } = props;
+  const agents = props.knowledge?.agents ?? props.agents;
   const panel = useRef<HTMLElement>(null);
+  const [title, setTitle] = useState<HTMLHeadingElement | null>(null);
   const sections = useRef<Partial<Record<SettingsSection, HTMLElement | null>>>({});
   const [draft, setDraft] = useState<string | null>(null);
   const [renameError, setRenameError] = useState<string | null>(null);
@@ -145,6 +154,10 @@ export function RoomSettings(props: Props) {
         : props.step === "collections" && permissions.canManageCollections
           ? "collections"
           : null;
+  useEffect(() => {
+    if (step !== null || title === null) return;
+    title.focus();
+  }, [step, title]);
   useEffect(() => {
     if (step !== null) return;
     // Not returned: in Chrome scrollIntoView answers a Promise, which React would take for the clean-up.
@@ -183,23 +196,21 @@ export function RoomSettings(props: Props) {
   return (
     <aside
       ref={panel}
-      aria-label="Room settings"
+      aria-label="Room details"
       onKeyDown={closeOnEscape}
       // #419: the whole panel on `muted`, not only its fixed top.
-      className="flex h-svh w-100 shrink-0 flex-col overflow-y-auto border-l border-border bg-muted text-13 leading-normal"
+      className="flex h-svh w-100 max-w-full shrink-0 max-xl:absolute max-xl:inset-0 max-xl:z-30 max-xl:w-full flex-col overflow-y-auto border-l border-border bg-muted text-13 leading-normal"
     >
       {/* Above the presence mark of the faces scrolled under it, which shadcn's Avatar raises to z-10. */}
       <div className="sticky top-0 z-30 bg-muted">
-        {/* #419: the bar of the side panel's views; #435, Room context beside Room settings. Metis (#5) joins it. */}
-        <SidePanelHeader view="settings" onView={props.onView} onClose={props.onClose} />
+        <SidePanelHeader title="Room details" titleRef={setTitle} onClose={props.onClose} />
       </div>
-      {/* #687: everything under the tabs is the tabpanel of this view. */}
-      <div {...tabPanelProps("settings")} className="flex flex-1 flex-col">
+      <div className="flex flex-1 flex-col">
         <div className="sticky top-13 z-20 bg-muted">
           {step === null && (
             <>
               <div className="flex flex-col gap-2 px-5 pt-6 pb-4">
-                {draft !== null && permissions.canRename ? (
+                {draft !== null && permissions.canRename && section === "settings" ? (
                   <form onSubmit={(event) => void rename(event)} className="flex flex-col gap-2">
                     <Input
                       autoFocus
@@ -231,8 +242,8 @@ export function RoomSettings(props: Props) {
                   </form>
                 ) : (
                   <div className="flex min-w-0 items-center justify-between gap-2">
-                    <h2 className="min-w-0 font-serif text-26 leading-display wrap-anywhere">{roomName}</h2>
-                    {permissions.canRename && (
+                    <h2 className="min-w-0 font-sans text-26 leading-display wrap-anywhere">{roomName}</h2>
+                    {permissions.canRename && section === "settings" && (
                       <Button
                         variant="ghost"
                         size="icon-sm"
@@ -258,10 +269,7 @@ export function RoomSettings(props: Props) {
                   </div>
                 )}
               </div>
-              <nav
-                aria-label="Room settings sections"
-                className="grid grid-cols-3 gap-1 border-b border-border px-5 pb-4"
-              >
+              <nav aria-label="Room details sections" className="flex flex-wrap gap-1 border-b border-border px-5 pb-4">
                 {SETTINGS_SECTIONS.map((known) => (
                   <button
                     key={known}
@@ -291,7 +299,7 @@ export function RoomSettings(props: Props) {
             }}
           />
         ) : (
-          SETTINGS_SECTIONS.map((known) => (
+          SETTINGS_SECTIONS.filter((known) => known === section).map((known) => (
             <section
               key={known}
               aria-label={TITLES[known]}
@@ -357,7 +365,23 @@ export function RoomSettings(props: Props) {
                       )
                     }
                   />
-                  {agents.length === 0 ? (
+                  {props.onRefreshKnowledge && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="self-start"
+                      disabled={props.knowledgePending}
+                      onClick={props.onRefreshKnowledge}
+                    >
+                      Refresh access
+                    </Button>
+                  )}
+                  {props.knowledgeError && <Notice>{props.knowledgeError}</Notice>}
+                  {props.knowledgePending ? (
+                    <p role="status" className="text-muted-foreground">
+                      Reading current access…
+                    </p>
+                  ) : agents.length === 0 ? (
                     <p className="text-muted-foreground">
                       {permissions.canManageAgents
                         ? "No agents yet. Add one to make it available to mention."
@@ -365,17 +389,29 @@ export function RoomSettings(props: Props) {
                     </p>
                   ) : (
                     <ul className="flex flex-col gap-1">
-                      {agents.map((agent) => (
-                        <AgentRow
-                          key={agent.agentId}
-                          name={agent.name}
-                          archived={agent.archived}
-                          canRemove={permissions.canManageAgents}
-                          busy={props.busyAgent === agent.agentId}
-                          onRemove={() => props.onRemoveAgent(agent)}
-                          onAbout={props.onAboutAgent}
-                        />
-                      ))}
+                      {agents.map((agent) => {
+                        const current = props.knowledge?.agents.find((known) => known.agentId === agent.agentId);
+                        return (
+                          <AgentRow
+                            key={agent.agentId}
+                            name={agent.name}
+                            archived={agent.archived}
+                            canRemove={permissions.canManageAgents}
+                            busy={props.busyAgent === agent.agentId}
+                            onRemove={() => props.onRemoveAgent(agent)}
+                            onAbout={props.onAboutAgent}
+                            suspended={current?.status === "suspended"}
+                          >
+                            {current?.status === "suspended" && (
+                              <RoomAgentSuspension
+                                agent={current}
+                                userId={userId}
+                                onRequest={props.onRequestKnowledgeAccess}
+                              />
+                            )}
+                          </AgentRow>
+                        );
+                      })}
                     </ul>
                   )}
                 </>
@@ -449,10 +485,12 @@ export function RoomSettings(props: Props) {
                   )}
                 </>
               )}
-              {known === "access" && (
-                <>
+              {known === "settings" && (
+                <section aria-label="Access" className="flex flex-col gap-3">
                   <SectionHeading title="Access" />
-                  <p className="text-muted-foreground">Only people with access to every Collection above can join.</p>
+                  <p className="text-muted-foreground">
+                    Only people with access to every Collection in this Room can join.
+                  </p>
                   {/* #21: every member knows the access exists and that each opening is recorded; never who, nor when. */}
                   <p className="text-muted-foreground">
                     <span>Workspace Owners can read this conversation.</span> <span>Each opening is recorded.</span>
@@ -462,10 +500,10 @@ export function RoomSettings(props: Props) {
                       {`${count(suspended, "person", "people")} ${suspended === 1 ? "is" : "are"} suspended. They come back on their own when an Owner gives access again.`}
                     </p>
                   )}
-                </>
+                </section>
               )}
-              {known === "leave" && (
-                <>
+              {known === "settings" && (
+                <section aria-label="Leave and archive" className="flex flex-col gap-3 border-t border-border pt-5">
                   <SectionHeading title="Leave and archive" />
                   {self ? (
                     <>
@@ -506,7 +544,7 @@ export function RoomSettings(props: Props) {
                       </>
                     )
                   )}
-                </>
+                </section>
               )}
             </section>
           ))

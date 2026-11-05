@@ -62,7 +62,7 @@ const expectNoAccess = async (name: string) => {
   expect(await screen.findByRole("heading", { level: 2, name: "No access" })).toBeVisible();
   expect(screen.getByRole("heading", { level: 1, name })).toBeVisible();
   expect(screen.getByText(NO_ACCESS_TEXT)).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Room settings" })).toBeNull();
+  expect(screen.queryByTitle("Open Room details")).toBeNull();
   expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
   expect(screen.queryByRole("log", { name: "Conversation" })).toBeNull();
 };
@@ -1005,7 +1005,10 @@ it("the header and the composer stay when switching Rooms, while the Room is rea
   expect(screen.getByRole("heading", { level: 1, name: "Design team", hidden: true })).toBeVisible();
   expect(document.querySelector('[data-slot="composer"]')).toHaveTextContent("Message Design team…");
   expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Room settings", hidden: true })).toHaveAttribute("aria-expanded", "false");
+  expect(screen.getByRole("button", { description: "Open Room details", hidden: true })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
   detail.resolve(roomDetail(ROOM_B));
   expect(await screen.findByRole("textbox", { name: "Message" })).toHaveFocus();
   expect(screen.getByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
@@ -1258,7 +1261,8 @@ it("renaming the open Room shows the new name in the sidebar at once", async () 
     `/rooms/${ROOM_A.id}`,
   );
   fireEvent.click(await screen.findByRole("button", { name: "Product launch" }));
-  const panel = await screen.findByRole("complementary", { name: "Room settings" });
+  const panel = await screen.findByRole("complementary", { name: "Room details" });
+  fireEvent.click(within(panel).getByRole("button", { name: "Settings" }));
   fireEvent.click(within(panel).getByRole("button", { name: "Rename Room" }));
 
   fireEvent.change(within(panel).getByRole("textbox", { name: "Room name" }), { target: { value: "Launch v2" } });

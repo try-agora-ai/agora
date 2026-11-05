@@ -45,7 +45,7 @@ A Room tem 500 mensagens determinísticas, uma em cada três de agent, com títu
 | Entry image on Room link | kB da `agora-landscape` (soma do corpo codificado das resources) baixados na mesma abertura pelo link; meta 0, porque só a entrada e o convite pedem a imagem (#679) |
 | JS da entrada | Soma das resources `.js` realmente baixadas para a entrada, sem compressão e gzip; a coluna de transferência mostra o corpo codificado recebido. O gzip é calculado também em `--plain` |
 | Maior chunk | Maior arquivo `.js` minificado de todo o build, com a meta de 500 KB; o maior gzip é referência adicional |
-| Foco / axe | A tabela aponta para o e2e; não são medidas de performance e não são executados neste roteiro (#554) |
+| Foco após Esc | A tabela aponta para o e2e; não é medida de performance e não é executada neste roteiro (#554) |
 
 A presença e a digitação são medidas antes de abrir Members: assim, o clique no painel não provoca a exclusão de shifts da digitação pelo filtro de interação recente do CLS. A fase de digitação começa imediatamente antes de emitir o evento remoto e termina dois frames depois. O deslocamento para o fim da conversa e a presença precedem essa fase.
 

@@ -5,7 +5,7 @@ import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findActiveRole } from "../identity/index.ts";
-import { canReadRoom, type RoomReadFacts } from "../policy/index.ts";
+import { canReadRoom, canSeeRoom } from "../policy/index.ts";
 import { findRoomWithMembership, type Membership, type RoomView } from "./rooms.repo.ts";
 
 export type RoomNotFound = { code: "room_not_found" };
@@ -25,6 +25,8 @@ export type RoomAccess = {
   archived: boolean;
   /** The workspace's default Room, the General (#115), which is never archived. */
   isDefault: boolean;
+  /** ADR-0086: a personal conversation, which exists only for its owner, its one member. */
+  personal: boolean;
 };
 
 /**
@@ -36,7 +38,7 @@ export async function requireRoomAccess(
   deps: { db: Db | Tx; logger: Deps["logger"] },
   auth: AuthContext,
   roomId: string,
-  can: (actor: AuthContext, facts: RoomReadFacts) => boolean = canReadRoom,
+  can: (actor: AuthContext, facts: RoomAccess) => boolean = canReadRoom,
 ): Promise<Result<RoomAccess, RoomNotFound>> {
   const found = await findRoomWithMembership(deps.db, auth, roomId);
   if (!found) return err({ code: "room_not_found" });
@@ -54,9 +56,11 @@ export function decideRoomAccess(
   auth: AuthContext,
   roomId: string,
   facts: RoomAccess,
-  can: (actor: AuthContext, facts: RoomReadFacts) => boolean = canReadRoom,
+  can: (actor: AuthContext, facts: RoomAccess) => boolean = canReadRoom,
 ): Result<RoomAccess, RoomNotFound> {
-  if (!can(auth, facts)) {
+  // ADR-0086: a personal conversation is not there for anyone but its owner, whatever `can` says: an Owner of the
+  // workspace, who reads every Room, does not read it.
+  if (!canSeeRoom(auth, facts) || !can(auth, facts)) {
     // The source of the "access denied for not being a member" counter (ADR-0014: ids only, no Room content).
     logger.info("room access denied", {
       reason: "not_a_member",

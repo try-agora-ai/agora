@@ -226,12 +226,16 @@ test("the plan includes changed source lines and declares changed tests", (t) =>
   write("apps/demo/src/rule.test.ts", "test source\n");
   write("apps/demo/src/types.d.ts", "declaration\n");
   write("apps/demo/src/core.generated.ts", "generated\n");
+  write("apps/demo/src/testing/helper.ts", "test support\n");
+  write("apps/demo/src/testing/helper.test.ts", "test of the test support\n");
+  // Same name, outside the folder of test support: production code, and stays in the plan.
+  write("apps/demo/src/lib/testing/kept.ts", "export const kept = 1;\n");
   write("rust/rule.ts", "outside workspaces\n");
   assert.deepEqual(mutationPlan(dir, base), [
     {
       directory: "apps/demo",
-      mutate: ["src/new rule.ts:1-1", "src/rule.ts:1-1", "src/staged.ts:1-1"],
-      tests: ["src/rule.test.ts"],
+      mutate: ["src/lib/testing/kept.ts:1-1", "src/new rule.ts:1-1", "src/rule.ts:1-1", "src/staged.ts:1-1"],
+      tests: ["src/rule.test.ts", "src/testing/helper.test.ts"],
     },
     { directory: "packages/demo", mutate: ["src/committed.ts:1-1"], tests: [] },
   ]);

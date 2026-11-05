@@ -1,56 +1,51 @@
-import type { AgentAssistBody, AgentAssistResponse } from "@agora/contracts";
+import type { AgentAssistBody } from "@agora/contracts";
 import { Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { type ApiClient, type ApiFailure, assistAgent } from "@/lib/api.ts";
+import type { ApiFailure, AssistResult } from "@/lib/api.ts";
 import type { MentionTarget } from "@/lib/mentions.ts";
 import { Composer } from "./composer.tsx";
 
-// #762, ADR-0083: Metis's tab of the agent's editor, as Dust's Sidekick (journeys/dust/06-builder-sidekick.jpg). Metis
-// suggests; the person applies a suggestion to the form, or dismisses it, and only Review changes saves.
-
-export type AgentSuggestion = AgentAssistResponse["suggestions"][number];
+// #762, ADR-0083: Metis's tab of the agent's editor, as Dust's Sidekick (journeys/dust/06-builder-sidekick.jpg), and of
+// the Skill's (#764). Metis suggests; the person applies a suggestion to the form, or dismisses it, and only the
+// editor's review saves.
 
 /** A suggestion as its card shows it: what it changes, or for the instructions the text before and after. */
 export type SuggestionView = { label: string; detail: string } | { label: string; before: string; after: string };
 
 /** A card; once applied, it keeps what it showed then, since the form now holds the suggestion. */
-type Card = { key: string; suggestion: AgentSuggestion; applied: SuggestionView | null };
-type Turn = { key: string; from: "person"; text: string } | { key: string; from: "metis"; text: string; cards: Card[] };
+type Card<S> = { key: string; suggestion: S; applied: SuggestionView | null };
+type Turn<S> =
+  | { key: string; from: "person"; text: string }
+  | { key: string; from: "metis"; text: string; cards: Card<S>[] };
 
-/** Metis's first message, written here: it calls no model (ADR-0083), as Dust's Sidekick opens. */
-const METIS_GREETING =
-  "Not sure where to start? Tell me what this agent should do and I'll draft the instructions and pick its capabilities.";
+/** The conversation as the API takes it. */
+type Messages = AgentAssistBody["messages"];
 
 const WAIT_TEXT = "Wait for Metis to answer.";
 
 /**
  * The conversation of the tab, which lives as long as the editor: it is lost when the editor closes, and kept while the
- * person goes to Summary and back. Each question sends the agent as the form holds it now, and the conversation.
+ * person goes to Summary and back. Each question asks Metis with what the form holds now, and the conversation.
  */
-export function useMetisConversation({
-  client,
-  draft,
+export function useMetisConversation<S>({
+  ask,
   failureText,
   onSignedOut,
 }: {
-  client: ApiClient;
-  /** The agent as the form holds it, read at each question. */
-  draft: () => AgentAssistBody["draft"];
+  /** Asks Metis about the form as it holds it now, with the conversation. */
+  ask: (messages: Messages) => Promise<AssistResult<{ text: string; suggestions: S[] }>>;
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
 }) {
-  const [turns, setTurns] = useState<Turn[]>([]);
+  const [turns, setTurns] = useState<Turn<S>[]>([]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function send(conversation: Turn[]) {
+  async function send(conversation: Turn<S>[]) {
     setPending(true);
     setError(null);
-    const result = await assistAgent(client, {
-      draft: draft(),
-      messages: conversation.map((turn) => ({ from: turn.from, text: turn.text })),
-    });
+    const result = await ask(conversation.map((turn) => ({ from: turn.from, text: turn.text })));
     setPending(false);
     if (result.ok) {
       const cards = result.value.suggestions.map((suggestion) => ({
@@ -69,7 +64,7 @@ export function useMetisConversation({
     error,
     /** The person's question; Metis answers it once the API does. */
     ask(text: string) {
-      const conversation: Turn[] = [...turns, { key: crypto.randomUUID(), from: "person", text }];
+      const conversation: Turn<S>[] = [...turns, { key: crypto.randomUUID(), from: "person", text }];
       setTurns(conversation);
       void send(conversation);
     },
@@ -95,7 +90,7 @@ export function useMetisConversation({
   };
 }
 
-export type MetisConversation = ReturnType<typeof useMetisConversation>;
+type MetisConversation<S> = ReturnType<typeof useMetisConversation<S>>;
 
 /** Metis's name and mark, above each of its messages. */
 function MetisName() {
@@ -109,13 +104,13 @@ function MetisName() {
   );
 }
 
-function SuggestionCard({
+function SuggestionCard<S>({
   card,
   view,
   onApply,
   onDismiss,
 }: {
-  card: Card;
+  card: Card<S>;
   view: SuggestionView;
   onApply: () => void;
   onDismiss: () => void;
@@ -161,21 +156,24 @@ function SuggestionCard({
  * thinking…" while it answers, and the Room's composer, with no mention nor attachment. Closing the editor discards the
  * conversation, and the tab says so.
  */
-export function MetisTab({
+export function MetisTab<S>({
   conversation,
+  greeting,
   viewOf,
   onApply,
 }: {
-  conversation: MetisConversation;
+  conversation: MetisConversation<S>;
+  /** Metis's first message, written by the editor: it calls no model (ADR-0083), as Dust's Sidekick opens. */
+  greeting: string;
   /** What a suggestion changes in the form as it is now. */
-  viewOf: (suggestion: AgentSuggestion) => SuggestionView;
+  viewOf: (suggestion: S) => SuggestionView;
   /** Puts the suggestion in the form; nothing is saved. */
-  onApply: (suggestion: AgentSuggestion) => void;
+  onApply: (suggestion: S) => void;
 }) {
   const section = useRef<HTMLElement>(null);
   const { turns, pending, error } = conversation;
   // Opened, the tab is ready to write to Metis: after the editor gave its title the focus, as an effect runs after it.
-  // On a narrow screen the panel is not shown; focusing what is not shown does nothing, and the title keeps it.
+  // Hiding the panel preserves this component and its composer; resizing never runs this initial focus again.
   useEffect(() => {
     section.current?.querySelector("textarea")?.focus();
   }, []);
@@ -184,7 +182,7 @@ export function MetisTab({
       <ol aria-label="Conversation with Metis" className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto">
         <li className="flex flex-col gap-2">
           <MetisName />
-          <p className="text-sm leading-normal">{METIS_GREETING}</p>
+          <p className="text-sm leading-normal">{greeting}</p>
         </li>
         {turns.map((turn) =>
           turn.from === "person" ? (

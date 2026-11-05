@@ -1,7 +1,7 @@
 import { createBetterAuthIdentity } from "../adapters/better-auth/better-auth-identity.ts";
 import { createDevIdentity } from "../adapters/better-auth/dev-identity.ts";
 import type { Deps } from "../deps.ts";
-import type { AgentCollections, AgentSkills, AgentTools } from "../modules/agents/index.ts";
+import type { AgentCollections, AgentRooms, AgentSkills, AgentTools } from "../modules/agents/index.ts";
 import { listCredentialOperations, withAgentLibrary } from "../modules/library/index.ts";
 import type { AgentKnowledge } from "../modules/rooms/index.ts";
 import { createRoomReaders } from "../modules/rooms/index.ts";
@@ -47,6 +47,7 @@ type TestDeps = Deps & {
   agentSkills: AgentSkills;
   agentCollections: AgentCollections;
   agentKnowledge: AgentKnowledge;
+  agentRooms: AgentRooms;
   /** #384: the vault as the Run Worker reads a Tool's token from it: the same fake as `connectionCredentials`. */
   toolTokens: FakeConnectionCredentials;
 };
@@ -55,7 +56,14 @@ const closers: Array<() => Promise<void>> = [];
 
 /** Closes what the tests opened; the integration setup runs it after each test. */
 export async function closeTestResources(): Promise<void> {
-  await Promise.all(closers.splice(0).map((close) => close()));
+  // Last opened, first closed: a second makeTestDeps saved the first one's fake `fetch` as the one to bring back, so
+  // closing in the order of opening left the fake installed for whatever runs next (#819).
+  await Promise.all(
+    closers
+      .splice(0)
+      .reverse()
+      .map((close) => close()),
+  );
 }
 
 /**

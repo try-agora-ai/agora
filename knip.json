@@ -1,11 +1,14 @@
 {
   "$schema": "./node_modules/knip/schema.json",
-  "ignore": ["apps/web/src/components/ui/**", "apps/web/src/hooks/use-mobile.ts", "apps/web/src/lib/utils.ts"],
+  "ignore": ["apps/web/src/components/ui/**"],
   "workspaces": {
     ".": {
       "ignoreBinaries": ["mktemp", "openssl"],
       "entry": [
         "scripts/*.mjs",
+        "scripts/agent-hooks/guard.mjs",
+        "scripts/agent-hooks/pre-commit.mjs",
+        "scripts/agent-hooks/pre-push.mjs",
         "tests/*.ts",
         "design/spike-pen/build-lib.mjs",
         "design/spike-pen/check-pen.mjs",
@@ -26,9 +29,6 @@
         "src/testing/before-v2-post.ts",
         "src/testing/timer-probe.ts"
       ]
-    },
-    "apps/web": {
-      "ignoreDependencies": ["lucide-react"]
     },
     "packages/contracts": {
       "includeEntryExports": true

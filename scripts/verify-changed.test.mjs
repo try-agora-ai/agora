@@ -22,6 +22,15 @@ test("a single package selects only its tests after all static checks and typech
   );
 });
 
+// fails if: author verification still runs e2e for a changed spec (#842, ADR-0092)
+test("changed runtime and specs keep their checks without executing e2e", async () => {
+  const { verificationSteps } = await import("./verify-changed.mjs");
+  assert.deepEqual(
+    verificationSteps(["apps/web/src/App.tsx", "e2e/room-viva.spec.ts"]).map(({ name }) => name),
+    ["static", "typecheck", "test apps/web"],
+  );
+});
+
 // fails if: a change of a contract leaves out the tests of the packages that import it, which validate their answers
 // by it (#678, the break of #642), or a change elsewhere starts selecting them
 test("a change in packages/contracts selects the tests of every package that depends on the contracts", async () => {
@@ -63,7 +72,7 @@ test("documentation-only and empty diffs keep static checks and typechecks witho
   }
 });
 
-// fails if: diff-specific script, Rust, architecture, image or e2e checks are omitted or always enabled
+// fails if: diff-specific checks are omitted or always enabled, or changed specs run e2e (#842, ADR-0092)
 test("special paths select only their matching verification steps", async () => {
   const { verificationSteps } = await import("./verify-changed.mjs");
   for (const [files, expected] of [
@@ -75,7 +84,7 @@ test("special paths select only their matching verification steps", async () => 
     [["docker/api.Dockerfile"], ["images"]],
     [["docker/nginx.conf"], ["images"]],
     [["scripts/smoke-images.sh"], ["test:scripts", "images"]],
-    [["e2e/room-viva.spec.ts", "e2e/removed.spec.ts"], ["e2e"]],
+    [["e2e/room-viva.spec.ts", "e2e/removed.spec.ts"], []],
     [["tests/setup.integration.ts", "e2e/playwright.config.ts"], []],
     [["packages/domain-old/file.ts", "apps/api-other/file.ts"], []],
     [
@@ -91,12 +100,6 @@ test("special paths select only their matching verification steps", async () => 
       files.join(", "),
     );
   }
-  assert.deepEqual(verificationSteps(["e2e/room-viva.spec.ts", "e2e/removed.spec.ts"]).at(-1).command, [
-    "bun",
-    "run",
-    "test:e2e",
-    "room-viva.spec.ts",
-  ]);
   assert.deepEqual(verificationSteps(["scripts/check-docs.mjs"]).at(-1).command, ["bun", "run", "test:scripts"]);
   assert.deepEqual(verificationSteps(["architecture/model.c4"]).at(-1).command, ["bun", "run", "arch:validate"]);
   assert.deepEqual(verificationSteps(["docker/nginx.conf"]).at(-1).command, ["./scripts/smoke-images.sh"]);

@@ -14,6 +14,7 @@ import {
   USER,
   WORKSPACE,
 } from "@/testing/render-app.tsx";
+import { openSidebarArea } from "@/testing/sidebar-area.ts";
 
 type Reply = { status: number; body: unknown };
 
@@ -124,9 +125,9 @@ it.each(["browser history", "Work button"])(
         window.dispatchEvent(new PopStateEvent("popstate"));
       });
     } else {
-      fireEvent.click(within(sidebar()).getByRole("button", { name: "Library" }));
+      await openSidebarArea("Library");
       await screen.findByRole("heading", { name: "Agents", level: 1 });
-      fireEvent.click(within(sidebar()).getByRole("button", { name: "Work" }));
+      await openSidebarArea("Work");
     }
 
     await waitFor(() =>

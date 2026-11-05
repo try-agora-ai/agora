@@ -1,5 +1,14 @@
 import { expect, it } from "vitest";
-import { agentPath, editSkillPath, NEW_SKILL_PATH, newCollectionFromPath, pagePathOf, routeOf } from "./route.ts";
+import {
+  agentPath,
+  editSkillPath,
+  NEW_AGENT_FROM_SCRATCH_PATH,
+  NEW_SKILL_FROM_SCRATCH_PATH,
+  NEW_SKILL_PATH,
+  newCollectionFromPath,
+  pagePathOf,
+  routeOf,
+} from "./route.ts";
 
 // #429: an agent's page has an address of its own, beside its editor's.
 
@@ -19,6 +28,25 @@ it.each([
 it("the id in an agent's address is decoded, and kept as written when it cannot be", () => {
   expect(routeOf(agentPath("agent 1"))).toEqual({ kind: "agent", agentId: "agent 1" });
   expect(routeOf("/library/agents/agent%E0%A4%A")).toEqual({ kind: "agent", agentId: "agent%E0%A4%A" });
+});
+
+// #763: New agent ▾ opens the editor With Metis, as before, or From scratch, at an address of its own.
+
+// fails if: From scratch is read as With Metis, as an agent named "new", or an address past it as either
+it.each([
+  ["/library/agents/new", { kind: "new-agent" }],
+  ["/library/agents/new/", { kind: "new-agent" }],
+  ["/library/agents/new/scratch", { kind: "new-agent-from-scratch" }],
+  ["/library/agents/new/scratch/", { kind: "new-agent-from-scratch" }],
+  ["/library/agents/new/scratch/more", { kind: "home" }],
+  ["/shared/library/agents/new/scratch", { kind: "home" }],
+])("%s is %j", (path, route) => {
+  expect(routeOf(path)).toEqual(route);
+});
+
+// fails if: the address of From scratch is not the one read back as it
+it("the address of From scratch is read back as it", () => {
+  expect(NEW_AGENT_FROM_SCRATCH_PATH).toBe("/library/agents/new/scratch");
 });
 
 // #739: New collection opened from a Connection, with what it syncs already picked.
@@ -50,6 +78,10 @@ it("the address of New collection from a Connection is read back with the Connec
 it.each([
   ["/library/skills/new", { kind: "new-skill" }],
   ["/library/skills/new/", { kind: "new-skill" }],
+  // #764: Create skill ▾ From scratch, beside With Metis at New skill's address.
+  ["/library/skills/new/scratch", { kind: "new-skill-from-scratch" }],
+  ["/library/skills/new/scratch/", { kind: "new-skill-from-scratch" }],
+  ["/library/skills/new/scratch/more", { kind: "home" }],
   ["/library/skills/skill_1/edit", { kind: "edit-skill", skillId: "skill_1" }],
   ["/library/skills/skill_1/edit/", { kind: "edit-skill", skillId: "skill_1" }],
   ["/library/skills/skill_1", { kind: "skill", skillId: "skill_1" }],
@@ -62,6 +94,7 @@ it.each([
 // fails if: the address of a Skill's editor does not lead back to that Skill, escaped as written
 it("the addresses of the Skill's editor are read back", () => {
   expect(NEW_SKILL_PATH).toBe("/library/skills/new");
+  expect(NEW_SKILL_FROM_SCRATCH_PATH).toBe("/library/skills/new/scratch");
   expect(editSkillPath("skill 1")).toBe("/library/skills/skill%201/edit");
   expect(routeOf(editSkillPath("skill 1"))).toEqual({ kind: "edit-skill", skillId: "skill 1" });
   expect(routeOf("/library/skills/skill%E0%A4%A/edit")).toEqual({ kind: "edit-skill", skillId: "skill%E0%A4%A" });
@@ -71,8 +104,10 @@ it("the addresses of the Skill's editor are read back", () => {
 // title instead of the editor's, or a move between pages does not count (#475)
 it.each([
   ["/library/agents/new", "/library/agents"],
+  ["/library/agents/new/scratch", "/library/agents"],
   ["/library/agents/agent_1/edit", "/library/agents"],
   ["/library/skills/new", "/library/skills"],
+  ["/library/skills/new/scratch", "/library/skills"],
   ["/library/skills/skill%201/edit", "/library/skills/skill%201"],
   ["/library/skills/skill_1", "/library/skills/skill_1"],
   ["/library/agents/agent_1", "/library/agents/agent_1"],
