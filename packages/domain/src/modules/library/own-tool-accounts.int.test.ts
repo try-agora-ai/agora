@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
+import { startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { auditEntry, listToolAccountEntries, removeFromWorkspace } from "../rooms/index.ts";
 import {
@@ -126,6 +127,74 @@ it("a member who loses the Tool's audience before the vault answers cannot finis
   expect(await listOwnToolAccountViews(deps, member.auth)).toEqual({ ok: true, value: [] });
   expect(ownCredentials(deps, member.auth.userId)).toEqual([]);
   expect(await accountEntries(deps, owner.auth, toolId)).toEqual([]);
+});
+
+// fails if: a grant revocation commits while persistence is blocked, but the account still connects using the old grant
+it("a grant revocation and the final account persistence serialize with the access decision", async () => {
+  const deps = withServer();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const member = await personIn(deps, owner.auth.workspaceId, bea, "member");
+  const dataSourceId = deps.libraryIndex.addDataSource(owner.auth.workspaceId, { name: "Wiki", kind: "notion" });
+  const collection = await createCollection(deps, owner.auth, { name: "Engineering", items: [{ dataSourceId }] });
+  if (!collection.ok) throw new Error(collection.error.code);
+  expect(
+    (await grantAccess(deps, owner.auth, { collectionId: collection.value.id, userId: member.auth.userId })).ok,
+  ).toBe(true);
+  const toolId = await installed(deps, owner.auth, "personal", collection.value.id);
+  const started = await startOwnToolAccount(deps, member.auth, { toolId });
+  if (!started.ok) throw new Error(started.error.code);
+  const back = deps.connectionCredentials.approveMcp(started.value.authorizationUrl, "mine");
+  const holder = await deps.db.$client.connect();
+  let completion: ReturnType<typeof completeToolOAuth> | undefined;
+  let withdrawal: ReturnType<typeof revokeAccess> | undefined;
+  let revoked = false;
+  let revokedBeforePersistence = false;
+  try {
+    await holder.query("begin");
+    // SELECTs pass; the final write waits after authorization so the test can observe a revocation in that interval.
+    await holder.query("lock table tool_account in share mode");
+    completion = (await startAndWait(1, () => completeToolOAuth(deps, member.auth, back))).pending;
+    const { rows } = await deps.db.$client.query<{ query: string }>(
+      "select query from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+    );
+    expect(rows.some((row) => /update "tool_account"/i.test(row.query))).toBe(true);
+    withdrawal = (
+      await startAndWait(2, async () => {
+        const result = await revokeAccess(deps, owner.auth, {
+          collectionId: collection.value.id,
+          userId: member.auth.userId,
+        });
+        revoked = true;
+        return result;
+      })
+    ).pending;
+    // startAndWait observes either the completed revocation or a second lock waiter, never a scheduling delay.
+    revokedBeforePersistence = revoked;
+  } finally {
+    await holder.query("commit");
+    holder.release();
+    await Promise.all([completion, withdrawal]);
+  }
+
+  expect(await withdrawal).toEqual({ ok: true, value: { revoked: true, suspended: 0 } });
+  expect(await startOwnToolAccount(deps, member.auth, { toolId })).toEqual({
+    ok: false,
+    error: { code: "tool_not_found" },
+  });
+  // Either the revocation wins and nothing connects, or the authorization holds access until its commit.
+  expect(await completion).toEqual(
+    revokedBeforePersistence
+      ? { ok: false, error: { code: "tool_not_found", ownAccount: true } }
+      : { ok: true, value: { toolId, reconnected: false, ownAccount: true } },
+  );
+  expect(ownCredentials(deps, member.auth.userId)).toHaveLength(revokedBeforePersistence ? 0 : 1);
+  const accounts = await listOwnToolAccountViews(deps, member.auth);
+  expect(accounts.ok && accounts.value.some((each) => each.toolId === toolId && each.connectedAt !== null)).toBe(
+    !revokedBeforePersistence,
+  );
+  expect((await accountEntries(deps, owner.auth, toolId)).map((each) => each.type)).toEqual(
+    revokedBeforePersistence ? [] : ["tool.account_connected"],
+  );
 });
 
 // fails if: the final check rejects a permitted workspace, granted member or Owner, or ignores a retired Tool/revoked grant

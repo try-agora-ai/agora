@@ -10,7 +10,7 @@ import { canConnectOwnToolAccount } from "../policy/index.ts";
 import { insertToolAccountEntries } from "../rooms/index.ts";
 import { findVisibleCollection } from "./collection-access.ts";
 import { insertToolOAuthState } from "./connections.repo.ts";
-import { findCollectionNames } from "./library.repo.ts";
+import { findCollectionNames, holdCollectionRecord } from "./library.repo.ts";
 import { newOAuthState, OAUTH_STATE_TTL_MS, toolOAuthRedirectUri } from "./oauth-state.ts";
 import {
   findToolRecord,
@@ -166,7 +166,14 @@ export async function completeOwnToolAccount(
   const recorded = await deps.db.transaction(async (tx) => {
     const currentRole = await holdActiveRole(tx, auth, auth.userId);
     const locked = await lockToolRecord(tx, auth, record.id);
-    if (!locked || !(await mayConnect(tx, auth, currentRole, locked))) return false;
+    // ADR-0054: a revoke takes the Collection for update; hold it before reading access until the account commits.
+    if (
+      !locked ||
+      (locked.audienceCollectionId !== null && !(await holdCollectionRecord(tx, auth, locked.audienceCollectionId))) ||
+      !(await mayConnect(tx, auth, currentRole, locked))
+    ) {
+      return false;
+    }
     await replaceOwnToolAccount(tx, auth, { id: uuidv7(now), toolId: locked.id, credentialId, now });
     // #685 (ADR-0078): who connected their account, on which Tool and when; never the account at the server.
     await insertToolAccountEntries(tx, auth, [
