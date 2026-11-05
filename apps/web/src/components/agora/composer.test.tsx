@@ -28,6 +28,103 @@ const write = (text: string) =>
 const press = (key: string) => fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key });
 const mentionList = () => screen.queryByRole("listbox", { name: "Mention" });
 
+// fails if: the mention action keeps a smaller hit area than Send while the shared action defaults stay unchanged.
+it("Mention someone uses the same square control size as Send message", () => {
+  applyAppStyles();
+  renderComposer([JULIA]);
+  const mention = getComputedStyle(screen.getByRole("button", { name: "Mention someone" }));
+  const send = getComputedStyle(screen.getByRole("button", { name: "Send message" }));
+  expect({ width: mention.width, height: mention.height }).toEqual({ width: send.width, height: send.height });
+});
+
+// fails if: typing has no reserved row, or feedback paints over the conversation instead of keeping its own area.
+it("typing and message feedback have their own stable area while keeping their accessible content", () => {
+  applyAppStyles();
+  const ref = createRef<ComposerHandle>();
+  render(
+    <Composer
+      ref={ref}
+      roomName="launch-plan"
+      onSend={noop}
+      onDraftChange={noop}
+      typingNames={["Julia Reis"]}
+      candidates={[]}
+      onViewMembers={noop}
+    />,
+  );
+  const typing = screen.getByRole("status", { name: /^Typing$/ });
+  const typingArea = typing.parentElement;
+  const feedback = typingArea?.parentElement;
+  if (!typingArea || !feedback) throw new Error("No message feedback area");
+  expect(getComputedStyle(typingArea)).toMatchObject({
+    height: "calc(var(--spacing) * 7)",
+    flexShrink: "0",
+    backgroundColor: "var(--background)",
+  });
+  const feedbackStyle = getComputedStyle(feedback);
+  expect(feedbackStyle.position).not.toBe("absolute");
+  expect(feedbackStyle.position).not.toBe("fixed");
+  expect(feedbackStyle).toMatchObject({
+    minHeight: "calc(var(--spacing) * 24)",
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "flex-end",
+    flexShrink: "0",
+  });
+  expect(feedback.contains(screen.getByRole("textbox", { name: "Message" }))).toBe(false);
+
+  write("x".repeat(19_000));
+  const textbox = screen.getByRole("textbox", { name: "Message" });
+  const noteId = textbox.getAttribute("aria-describedby");
+  if (!noteId) throw new Error("No message feedback description");
+  const note = document.getElementById(noteId);
+  if (!note) throw new Error("No message feedback");
+  expect(feedback.contains(note)).toBe(true);
+  expect(getComputedStyle(note)).toMatchObject({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+  });
+  const counter = screen.getByText("19,000 / 20,000", { exact: true });
+  expect(getComputedStyle(counter)).toMatchObject({ color: "var(--muted-foreground)", flexShrink: "0" });
+  expect(getComputedStyle(screen.getByText("Messages can have up to 20,000 characters.")).color).toBe(
+    "var(--muted-foreground)",
+  );
+
+  const onViewAgents = vi.fn();
+  act(() =>
+    ref.current?.giveBack("", "Atlas is no longer available in this Room.", [], {
+      label: "View Room agents",
+      onClick: onViewAgents,
+    }),
+  );
+  expect(feedback.contains(screen.getByRole("alert"))).toBe(true);
+  expect(screen.getByRole("alert")).toHaveTextContent("Atlas is no longer available in this Room. View Room agents");
+  const alertStyle = getComputedStyle(screen.getByRole("alert"));
+  // jsdom preserves the compiled weight token; Chrome resolves it to its numeric value.
+  expect(alertStyle.color).toBe("var(--destructive)");
+  expect(alertStyle.fontWeight).toBe("var(--font-weight-medium)");
+  const counterStyle = getComputedStyle(counter);
+  expect(counterStyle.color).toBe("var(--destructive)");
+  expect(counterStyle.fontWeight).toBe("var(--font-weight-medium)");
+  const viewAgents = screen.getByRole("button", { name: "View Room agents" });
+  const actionStyle = getComputedStyle(viewAgents);
+  expect(actionStyle.textDecorationLine).toBe("underline");
+  expect(actionStyle.fontWeight).toBe("var(--font-weight-medium)");
+  fireEvent.click(viewAgents);
+  expect(onViewAgents).toHaveBeenCalledOnce();
+  expect(textbox).toHaveValue("x".repeat(19_000));
+  expect(typing).toHaveTextContent("Julia Reis is typing…");
+  write("x".repeat(20_001));
+  expect(screen.getByRole("alert")).toHaveTextContent("This message is too long. Shorten it to send.");
+  expect(screen.queryByRole("button", { name: "View Room agents" })).toBeNull();
+  write("Keep this draft");
+  act(() => ref.current?.giveBack("", "This message could not be sent."));
+  expect(screen.getByRole("alert")).toHaveTextContent("This message could not be sent.");
+  // A short refusal has no counter column: an empty flex child would still reserve the gap.
+  expect(document.getElementById(noteId)?.children).toHaveLength(1);
+});
+
 // fails if: unrelated Composer renders scroll an open list back to the active option
 it("typing updates preserve manual mention scrolling until the active option changes or the list reopens", () => {
   const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");

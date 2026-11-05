@@ -57,6 +57,7 @@
       "specs": [
         "room-colaboracao-conversa.spec.ts",
         "mention-picker.spec.ts",
+        "composer-stability.spec.ts",
         "composer-write-with-ai.spec.ts",
         "read-across-tabs.spec.ts",
         "read-on-close.spec.ts"
