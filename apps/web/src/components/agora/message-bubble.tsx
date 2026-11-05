@@ -70,9 +70,11 @@ function withMentions(text: string, spans: MentionSpan[], nameOf: Props["nameOf"
     if (span.start > from) parts.push(text.slice(from, span.start));
     const name = nameOf?.(span);
     parts.push(
-      <Mention key={span.start} kind={span.type === "agent" ? "agent" : "person"} place="message">
-        {name === undefined ? text.slice(span.start, span.end) : `@${name}`}
-      </Mention>,
+      <span key={span.start}>
+        <Mention kind={span.type === "agent" ? "agent" : "person"} place="message">
+          {name === undefined ? text.slice(span.start, span.end) : `@${name}`}
+        </Mention>
+      </span>,
     );
     from = span.end;
   }

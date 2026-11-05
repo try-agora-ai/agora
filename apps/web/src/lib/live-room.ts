@@ -9,7 +9,7 @@ type LiveAgent = {
   id: string;
   step?:
     | { kind: Exclude<AgentStepKind, "waiting_for_run">; startedAt: number }
-    | { kind: "waiting_for_run"; startedAt: number; agentId: string };
+    | { kind: "waiting_for_run"; agentId: string };
 };
 export type LiveAuthor = Extract<TypingAuthor, { type: "user" }> | LiveAgent;
 

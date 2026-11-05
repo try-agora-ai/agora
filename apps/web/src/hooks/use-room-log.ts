@@ -60,16 +60,19 @@ function withStepStarts(shown: LiveAuthor[], incoming: TypingAuthor[], arrivedAt
   return incoming.map((author) => {
     if (author.type === "user") return author;
     if (!author.step) return { type: "agent", id: author.id };
+    // #873: a wait shows no time, only whom it waits for.
+    if (author.step.kind === "waiting_for_run")
+      return { type: "agent", id: author.id, step: { kind: author.step.kind, agentId: author.step.agentId } };
     const said = arrivedAt - author.step.elapsedMs;
     const before = shown.find((known) => known.type === "agent" && known.id === author.id);
     const kept = before?.type === "agent" && before.step?.kind === author.step.kind ? before.step.startedAt : said;
     return {
       type: "agent",
       id: author.id,
-      step:
-        author.step.kind === "waiting_for_run"
-          ? { kind: author.step.kind, startedAt: Math.min(kept, said), agentId: author.step.agentId }
-          : { kind: author.step.kind, startedAt: Math.min(kept, said) },
+      step: {
+        kind: author.step.kind,
+        startedAt: Math.min(kept, said),
+      },
     };
   });
 }
