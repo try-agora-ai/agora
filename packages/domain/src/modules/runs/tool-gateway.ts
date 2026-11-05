@@ -5,6 +5,7 @@ import type { ToolServer } from "../../ports/tool-server.ts";
 import type { ToolTokens } from "../../ports/tool-tokens.ts";
 import { hasRoomCollections, readRoomSearchScope, runToolIds } from "../library/index.ts";
 import { type AgoraHelpPages, METIS_PLATFORM_SKILLS } from "../metis/index.ts";
+import { canRunAnswerFor } from "../policy/index.ts";
 import { requireRoomAccess } from "../rooms/index.ts";
 import type { RetrievedSource } from "./citations.ts";
 import { operationTools, TOOL_INSTRUCTIONS } from "./operation-tools.ts";
@@ -76,7 +77,7 @@ export async function runTools(
   auth: AuthContext,
   input: RunToolsInput,
 ): Promise<RunTools> {
-  const access = await requireRoomAccess(deps, auth, input.roomId);
+  const access = await requireRoomAccess(deps, auth, input.roomId, canRunAnswerFor);
   if (!access.ok) return { tools: [], instructions: null };
   // #799: Collections and account Tools in personal conversations arrive in P3 and P6.
   if (access.value.personal) {

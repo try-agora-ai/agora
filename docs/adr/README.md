@@ -111,3 +111,4 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0090](0090-personal-conversation-membership-on-workspace-return.md) | A volta ao workspace cria uma nova participação nas conversas pessoais mantidas | aceita (2026-11-04) | 2026-11-04 |
 | [0091](0091-grants-de-terceiros-em-share-no-retorno-do-agent.md) | O retorno trava os grants do destinatário para escrita e os de terceiros para leitura, numa passagem por id | aceita (2026-11-04) | 2026-11-04 |
 | [0092](0092-e2e-nightly-only-until-dedicated-ci.md) | O e2e roda só na noturna até existir um servidor dedicado de CI | aceita | 2026-11-04 |
+| [0094](0094-personal-run-reply-buffer.md) | Resposta pessoal do Metis por referência, com prazo e limpeza do buffer no Valkey | proposta | 2026-11-04 |

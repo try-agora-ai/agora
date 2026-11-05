@@ -9,7 +9,11 @@ export type AgentManagerFacts = { userId: string; role: WorkspaceRole; canManage
  * it: an Owner any agent; a member only the ones they created, and only while still allowed. A published agent can
  * be added to other people's Rooms and spends on models, so it needs someone answerable for it.
  */
-export function canManageAgents(person: AgentManagerFacts, agent?: { createdBy: string }): boolean {
+export function canManageAgents(
+  person: AgentManagerFacts,
+  agent?: { createdBy: string; origin?: string | null },
+): boolean {
+  if (agent?.origin === "agora") return false;
   if (person.role === "owner") return true;
   if (!person.canManageAgents) return false;
   return agent === undefined || agent.createdBy === person.userId;

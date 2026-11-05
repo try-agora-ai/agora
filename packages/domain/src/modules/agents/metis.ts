@@ -1,20 +1,23 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
+import { err, ok } from "../../platform/result.ts";
 import { ensureMetisRecord } from "./agents.repo.ts";
 import { listSupportedModels } from "./models.ts";
 
-/** ADR-0083/0086: version 1 of the personal assistant, maintained in code. */
+/** ADR-0083/0086: the personal assistant configuration is maintained in code. */
 const INSTRUCTIONS = `You are Metis, Agora's personal assistant. Help the person with their day-to-day work in this private conversation.
 Act only with the permissions of the person asking. Never claim to access data or tools that were not provided.
 You suggest and explain; you never save configuration, publish in a Room, install tools, connect accounts or grant access.
 Answer in the person's language. For questions about Agora, follow your Agora help Skill and read the usage guide.`;
 
-/** Model discovery stays outside the transaction; only the first request creates the identity. */
+/** Model discovery stays outside the transaction; the pinned configuration is synchronized before a new run. */
 export async function ensureMetis(deps: Pick<Deps, "db" | "clock" | "modelProviders">, auth: AuthContext) {
   const models = await listSupportedModels(deps, auth);
+  const model = models[0]?.id;
+  if (model === undefined) return err({ code: "agent_assist_unavailable" as const });
   const now = deps.clock.now();
-  return deps.db.transaction((tx) =>
+  const identity = await deps.db.transaction((tx) =>
     ensureMetisRecord(tx, auth, {
       agentId: uuidv7(now),
       versionId: uuidv7(now),
@@ -23,8 +26,9 @@ export async function ensureMetis(deps: Pick<Deps, "db" | "clock" | "modelProvid
         name: "Metis",
         description: "Your personal assistant in Agora.",
         instructions: INSTRUCTIONS,
-        model: models[0]?.id ?? "unavailable",
+        model,
       },
     }),
   );
+  return ok(identity);
 }

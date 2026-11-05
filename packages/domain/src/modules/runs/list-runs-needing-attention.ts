@@ -67,7 +67,7 @@ export async function listRunsNeedingAttention(
         // ADR-0040: a cancelled run was stopped by someone, and keeps only Dismiss; #648, no failure to see either.
         // #441: nor does an archived Room launch it again until it is restored (#439).
         canRetry: !stopped && !access.value.archived && canRetryRun(auth, facts),
-        canSeeRun: !stopped && canSeeRuns(auth),
+        canSeeRun: !stopped && canSeeRuns(auth, access.value),
         canEditAgent: !stopped && mayEdit(run.agentId),
       };
       // The check constraints give a run stopped at a limit one of the limits.

@@ -376,11 +376,18 @@ export function dismissRunProblem(error: DismissRunError): ProblemInput<404 | 40
 }
 
 /** #233: "Try again" on the line of a run that failed or stopped at a limit. */
-export function retryRunProblem(error: RetryRunError): ProblemInput<404 | 403 | 409> {
+export function retryRunProblem(error: RetryRunError): ProblemInput<404 | 403 | 409 | 503> {
   switch (error.code) {
     case "room_not_found":
     case "run_not_found":
       return NOT_FOUND;
+    case "agent_assist_unavailable":
+      return {
+        status: 503,
+        code: "agent_assist_unavailable",
+        title: "Metis unavailable",
+        detail: "No model is available for Metis in this workspace. Try again when a model is available.",
+      };
     case "cannot_retry_run":
       return {
         status: 403,

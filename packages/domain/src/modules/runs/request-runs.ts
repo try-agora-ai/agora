@@ -82,12 +82,14 @@ export async function postMessageAndRequestRuns(
   deps: PostMessageDeps,
   auth: AuthContext,
   input: Parameters<typeof postMessage>[2],
-): ReturnType<typeof postMessage> {
+): Promise<Awaited<ReturnType<typeof postMessage>> | { ok: false; error: { code: "agent_assist_unavailable" } }> {
   const { roomId } = input;
   const access = await requireRoomAccess(deps, auth, roomId);
   if (!access.ok) return access;
-  const metis =
+  const identity =
     access.value.personal && (input.mentions ?? []).length === 0 ? await ensureMetis(deps, auth) : undefined;
+  if (identity && !identity.ok) return identity;
+  const metis = identity?.ok ? identity.value : undefined;
   let created: QueuedRun[] = [];
   let committedAt: number | undefined;
   const posted = await postMessage(deps, auth, input, {

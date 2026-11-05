@@ -8,8 +8,10 @@ import {
   RoomEvent,
   RoomEventsResponse,
   RoomListResponse,
+  toPublicId,
   WorkspaceResponse,
 } from "@agora/contracts";
+import { changeRunState, endRunWithoutReply } from "@agora/domain";
 import { holdingWorkspace, joinWorkspace, makeTestDeps, signIn, startAndWait } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -221,7 +223,11 @@ it("100 personal messages per minute share a person's quota across conversations
     text: "private refused question",
   });
   const problem = await expectJson(refused, 429, Problem);
-  expect(problem.code).toBe("rate_limited");
+  expect(problem).toMatchObject({
+    code: "rate_limited",
+    title: "Too many messages",
+    detail: "Send up to 100 personal messages per minute.",
+  });
   expect(Number(refused.headers.get("Retry-After"))).toBeGreaterThan(0);
   expect(Number(refused.headers.get("Retry-After"))).toBeLessThanOrEqual(60);
   expect(deps.runLauncher.launched).toHaveLength(100);
@@ -253,4 +259,50 @@ it("100 personal messages per minute share a person's quota across conversations
   }
   expect(JSON.stringify(deps.logger.lines)).not.toContain("private limit question");
   expect(JSON.stringify(deps.logger.lines)).not.toContain("private refused question");
+});
+
+// fails if: no model creates a broken conversation run, or Try again reports success without an available model
+it("Metis reports an unavailable model without persisting the message or a retry", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, bea, outsider } = await scenario(app, deps);
+  const conversation = await expectJson(await send(app, bea, "POST", "/conversations", {}), 201, ConversationSummary);
+  const models = deps.modelProviders;
+  deps.modelProviders = [];
+  const unavailable = await send(app, bea, "POST", `/rooms/${conversation.id}/messages`, {
+    eventId: nextEventId(),
+    text: "Hi",
+  });
+  expect(await expectJson(unavailable, 503, Problem)).toMatchObject({
+    code: "agent_assist_unavailable",
+    title: "Metis unavailable",
+    detail: "No model is available for Metis in this workspace. Try again when a model is available.",
+  });
+  expect(deps.runLauncher.launched).toEqual([]);
+  const empty = await expectJson(
+    await app.request(`/rooms/${conversation.id}/events`, { headers: bea }),
+    200,
+    RoomEventsResponse,
+  );
+  expect(empty.events).toEqual([]);
+  deps.modelProviders = models;
+  await expectJson(
+    await send(app, bea, "POST", `/rooms/${conversation.id}/messages`, { eventId: nextEventId(), text: "Hi again" }),
+    201,
+    RoomEvent,
+  );
+  const request = deps.runLauncher.launched[0];
+  if (!request) throw new Error("No run");
+  const auth = { userId: request.requestedBy, workspaceId: request.workspaceId, role: request.role };
+  await changeRunState(deps, auth, { runId: request.runId, status: "working" });
+  await endRunWithoutReply(deps, auth, { runId: request.runId, outcome: "model_unavailable" });
+  deps.modelProviders = [];
+  const retryPath = `/rooms/${conversation.id}/runs/${toPublicId("run", request.runId)}/retry`;
+  expect(await expectJson(await send(app, bea, "POST", retryPath), 503, Problem)).toMatchObject({
+    code: "agent_assist_unavailable",
+    title: "Metis unavailable",
+    detail: "No model is available for Metis in this workspace. Try again when a model is available.",
+  });
+  expect(deps.runLauncher.launched).toHaveLength(1);
+  for (const other of [owner, outsider]) expect((await send(app, other, "POST", retryPath)).status).toBe(404);
 });

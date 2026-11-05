@@ -4,7 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { findAgentRecord } from "../agents/index.ts";
+import { ensureMetis, findAgentRecord } from "../agents/index.ts";
 import { canAgentAnswer, canRetryRun } from "../policy/index.ts";
 import { appendEvent, listRoomAgentIds, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
 import { retryEventId } from "./run-event-id.ts";
@@ -15,6 +15,7 @@ type RetryRunError =
   | { code: "run_not_found" }
   | { code: "cannot_retry_run" }
   | { code: "run_not_retryable" }
+  | { code: "agent_assist_unavailable" }
   | { code: "room_archived" };
 
 /**
@@ -27,7 +28,7 @@ type RetryRunError =
  * A run cancelled, done, or whose line was dismissed, or whose agent is no longer in the Room, is not launched again.
  */
 export async function retryRun(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher" | "modelProviders">,
   auth: AuthContext,
   input: { roomId: string; runId: string },
 ): Promise<Result<{ runId: string; retried: boolean }, RetryRunError>> {
@@ -36,6 +37,12 @@ export async function retryRun(
     // A run that is not of this Room reads the same as one that does not exist, once the Room itself may be read.
     const access = await requireRoomAccess(deps, auth, input.roomId);
     return access.ok ? err({ code: "run_not_found" }) : access;
+  }
+  const access = await requireRoomAccess(deps, auth, input.roomId);
+  if (!access.ok) return access;
+  if (access.value.personal) {
+    const identity = await ensureMetis(deps, auth);
+    if (!identity.ok) return identity;
   }
   const now = deps.clock.now();
   const runId = uuidv7(now);

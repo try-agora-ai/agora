@@ -338,5 +338,17 @@ export async function ensureMetisRecord(
     and(inWorkspace(agent.workspaceId, auth), eq(agent.origin, "agora")),
   );
   if (!existing) throw new Error("The workspace's Metis identity was not found");
-  return toRecord(existing);
+  const current = await lockAgentRecord(tx, auth, existing.id);
+  if (!current) throw new Error("The workspace's Metis identity was not found under its lock");
+  const { fields } = input;
+  if (
+    current.current.name === fields.name &&
+    current.current.description === fields.description &&
+    current.current.instructions === fields.instructions &&
+    current.current.model === fields.model
+  )
+    return current;
+  await insertVersion(tx, auth, { ...input, agentId: current.id, number: current.current.number + 1 });
+  await setCurrentVersion(tx, auth, current.id, { versionId: input.versionId, name: fields.name });
+  return findWrittenAgentRecord(tx, auth, current.id);
 }

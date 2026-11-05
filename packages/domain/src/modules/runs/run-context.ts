@@ -76,12 +76,16 @@ const listed = (names: string[]) => {
  * #315: the section before the agent's instructions, as Dust's context section: when and where the run is, and who
  * is in the Room; nothing of another Room.
  */
-function contextSection(now: Date, agentName: string, roster: RoomRoster): string {
+function contextSection(now: Date, agentName: string, roster: RoomRoster, personal: boolean): string {
   return [
     "Context of this conversation:",
     `- Today is ${WEEKDAYS[now.getUTCDay()]}, ${dayOf(now)}. Every time here is in UTC.`,
-    `- You are ${agentName}, an agent in the Room "${roster.name}".`,
-    `- In the Room: the people ${listed(roster.people)}; the agents ${listed(roster.agents)}.`,
+    personal
+      ? `- You are ${agentName}, the assistant in this private conversation.`
+      : `- You are ${agentName}, an agent in the Room "${roster.name}".`,
+    personal
+      ? `- The person in this private conversation: ${listed(roster.people)}.`
+      : `- In the Room: the people ${listed(roster.people)}; the agents ${listed(roster.agents)}.`,
     "- Each message below starts with the day and time it was written, then who wrote it.",
   ].join("\n");
 }
@@ -139,15 +143,15 @@ export async function buildRunContext(
   // The run's Room is in the same workspace by a foreign key, and Rooms are never deleted.
   if (!roster) throw new Error("The Room of a run was not found");
   // #307, G1: the section is made of the run's Room, and the instructions are the version's own, by its row's id.
+  const identity = (await findAgentSummaries(deps.db, auth, [run.agentId])).get(run.agentId);
   const section: ContextItem = {
     origin: { kind: "room", roomId: run.roomId },
-    text: contextSection(deps.clock.now(), version.name, roster),
+    text: contextSection(deps.clock.now(), version.name, roster, identity?.origin === "agora"),
   };
   const instructions: ContextItem = {
     origin: { kind: "agent_version", agentVersionId: version.id },
     text: version.instructions,
   };
-  const identity = (await findAgentSummaries(deps.db, auth, [run.agentId])).get(run.agentId);
   const skills =
     identity?.origin === "agora"
       ? METIS_PLATFORM_SKILLS.map(({ skill }) => skill)

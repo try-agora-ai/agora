@@ -544,7 +544,10 @@ model {
           Ágora por workspace, fora do catálogo e das Rooms, com histórico e anexos
           da conversa, ajuda do produto, limites, Stop e Try again. A resposta passa
           entre activities por referência no Valkey; o histórico do Temporal guarda
-          ids e contagens. A busca pessoal nas Collections e as Tools ficam para P3 e P6.
+          ids e contagens. O buffer expira em sete dias e sai depois do post ou
+          da exclusão (ADR-0094); a configuração em código cria nova agent version
+          quando muda, sem reescrever runs anteriores. O custo pessoal entra nas
+          métricas e no alerta, sem aparecer nas telas do Owner. A busca pessoal nas Collections e as Tools ficam para P3 e P6.
         '''
       }
 

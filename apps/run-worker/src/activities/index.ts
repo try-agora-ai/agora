@@ -182,7 +182,7 @@ async function postThroughGate(
   deps: ActivityDeps,
   reportEnd: (request: RunRequest) => Promise<void>,
   request: RunRequest,
-  reply: { text: string; sources: RetrievedSource[]; permissionsVersion?: number },
+  reply: { text: string; sources: RetrievedSource[]; permissionsVersion?: number; replyId?: string },
   redoCount: number,
 ): Promise<RunEnd | RedoWithReason> {
   const posted = await postRunReply(deps, authOf(request), { runId: request.runId, ...reply });
@@ -401,6 +401,7 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
       const ended = await endCancelledRun(deps, authOf(request), {
         runId: request.runId,
         text: body,
+        ...(replyId !== undefined && { replyId }),
         ...(permissionsVersion !== undefined && { permissionsVersion }),
       });
       if (!ended.ok) throw ApplicationFailure.nonRetryable("The cancelled run could not end", ended.error.code);

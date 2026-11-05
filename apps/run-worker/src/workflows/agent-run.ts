@@ -37,6 +37,7 @@ type ResumedReply = NonNullable<Parameters<RunActivities["generateReplyV2"]>[1][
 
 import { MODEL_REFUSED, MODEL_STALLED, MODEL_UNAVAILABLE } from "./model-failure.ts";
 import { OUTPUT_CHECK_ATTEMPTS, OUTPUT_CHECK_TIMEOUT } from "./output-check.ts";
+import { cancelledReplyArgs, replyForPost } from "./reply-transport.ts";
 import { RUN_REMOVED_FROM_QUEUE } from "./run-stop.ts";
 
 const { runSettings } = proxyLocalActivities<RunActivities>({ startToCloseTimeout: "10 seconds" });
@@ -409,17 +410,13 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
         else {
           // #250: with what it cites; #305: through the gate, which may answer that the Room's permissions changed;
           // #308: or that the reply cites outside the Room's slices.
-          const { text, sources = [], replyId } = generated;
+          const { text, sources = [] } = generated;
           const permissionsVersion = generatedWith;
           const posted = await settled(() =>
             permissionsVersion === undefined
               ? postGatedReply(request, text, sources, redoCount)
               : patched(CITATION_GATE_PATCH)
-                ? postGatedReplyV3(
-                    request,
-                    { text, sources, permissionsVersion, ...(replyId !== undefined && { replyId }) },
-                    redoCount,
-                  )
+                ? postGatedReplyV3(request, replyForPost(generated, permissionsVersion), redoCount)
                 : postGatedReplyV2(request, { text, sources, permissionsVersion }, redoCount),
           );
           if (!("redo" in posted)) {
@@ -459,9 +456,7 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
       if (waitedFor !== undefined) await resumeAfterDecision(request, { approvalId: waitedFor, expired: true });
       // #387: a run removed from the queue ended as it was removed.
       if (!(await startWorking(request, stops))) return;
-      await (partialVersion === undefined
-        ? endCancelledRun(request, partial)
-        : endCancelledRun(request, partial, partialVersion, ...(partialReplyId === undefined ? [] : [partialReplyId])));
+      await endCancelledRun(...cancelledReplyArgs(request, partial, partialVersion, partialReplyId));
     });
     // The workflow ends cancelled, as Temporal was asked.
     throw error;

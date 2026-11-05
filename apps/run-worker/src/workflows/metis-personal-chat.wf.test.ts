@@ -14,6 +14,7 @@ import {
   uploadAttachment,
 } from "@agora/domain";
 import { FakeAgentRuntime, makeTestDeps, ownerOfNewWorkspace, personIn } from "@agora/domain/testing";
+import { CancelledFailure } from "@temporalio/common";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { decodedPayloads, runWorkerFor, startTemporal, untilStarted } from "../testing/temporal.ts";
@@ -121,6 +122,7 @@ it("Metis answers a personal product question with help and attachments, keeping
   expect(runtime.calls[0]?.messages.join("\n")).toContain("zqprivate-attachment");
   expect(runtime.calls[0]?.systemPrompt).toContain("Agora help");
   expect(runtime.calls[0]?.systemPrompt).toContain("private conversation");
+  expect(runtime.calls[0]?.systemPrompt).not.toContain("an agent in the Room");
   expect(runtime.calls[0]?.systemPrompt).toContain("read_agora_help");
   for (const auth of [owner, other])
     expect(await listRoomEvents(deps, auth, { roomId, limit: 50 })).toEqual({
@@ -261,4 +263,43 @@ it("deleting the conversation during generation leaves no reply or private conte
     ok: false,
     error: { code: "room_not_found" },
   });
+});
+
+// fails if: workflow cancellation loses the private partial reply or puts its text in Temporal's history
+it("cancelling a personal workflow posts its buffered partial reply once without recording its content in history", async () => {
+  const deps = makeTestDeps();
+  const { auth } = await ownerOfNewWorkspace(deps, { subject: "ada", email: "ada@test.dev", name: "Ada" });
+  const conversation = await createConversation(deps, auth, {});
+  if (!conversation.ok) throw new Error(conversation.error.code);
+  const roomId = conversation.value.id;
+  await postMessageAndRequestRuns(deps, auth, { roomId, eventId: randomUUID(), text: "zqcancel-question" });
+  const request = deps.runLauncher.launched[0];
+  if (!request) throw new Error("no run");
+  const runtime = new FakeAgentRuntime().willWriteUntilAborted("zqcancel-private-partial");
+  const worker = await runWorkerFor(env, runtime, { deps });
+  await worker.runUntil(async () => {
+    await launcher.launch(request);
+    await untilStarted(env, request.runId);
+    const handle = env.client.workflow.getHandle(runWorkflowId(request.runId));
+    await runtime.partialWritten();
+    await expect
+      .poll(async () => (await handle.describe()).raw.pendingActivities?.[0]?.lastHeartbeatTime ?? null, {
+        timeout: 10_000,
+      })
+      .not.toBeNull();
+    await handle.cancel();
+    expect(await handle.result().catch((error: unknown) => error)).toMatchObject({
+      cause: expect.any(CancelledFailure),
+    });
+    const history = JSON.stringify(decodedPayloads(await handle.fetchHistory()));
+    expect(history).not.toContain("zqcancel-");
+  });
+  const log = await listRoomEvents(deps, auth, { roomId, limit: 50 });
+  expect(
+    log.ok &&
+      log.value.events.flatMap((event) =>
+        event.type === "message.posted" && event.author.type === "agent" ? [event.payload.text] : [],
+      ),
+  ).toEqual(["zqcancel-private-partial\n\nMetis was stopped before finishing."]);
+  expect(JSON.stringify(deps.logger.lines)).not.toContain("zqcancel-");
 });
