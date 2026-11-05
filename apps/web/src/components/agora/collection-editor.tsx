@@ -263,8 +263,8 @@ export function CollectionEditor({
               {nameError ?? "Shown in Library and in the Rooms it is linked to."}
             </FieldDescription>
           </Field>
-          <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_--spacing(100)] gap-5">
-            <section aria-labelledby="content-label" className="flex min-h-0 flex-col gap-2">
+          <div className="grid shrink-0 grid-cols-1 gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_--spacing(100)]">
+            <section aria-labelledby="content-label" className="flex min-h-0 min-w-0 flex-col gap-2">
               <h2 id="content-label" className="text-sm leading-normal font-medium">
                 Content
               </h2>
@@ -288,7 +288,7 @@ export function CollectionEditor({
                 )}
               </div>
             </section>
-            <section aria-labelledby="selected-label" className="flex min-h-0 flex-col gap-2">
+            <section aria-labelledby="selected-label" className="flex min-h-0 min-w-0 flex-col gap-2">
               <h2 id="selected-label" className="text-sm leading-normal font-medium">
                 {`Selected · ${picked.length}`}
               </h2>

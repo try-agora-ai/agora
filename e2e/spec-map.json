@@ -57,6 +57,7 @@
       "specs": [
         "room-colaboracao-conversa.spec.ts",
         "mention-picker.spec.ts",
+        "composer-stability.spec.ts",
         "composer-write-with-ai.spec.ts",
         "read-across-tabs.spec.ts",
         "read-on-close.spec.ts"
@@ -119,6 +120,15 @@
         "^packages/domain/src/adapters/better-auth/"
       ],
       "specs": ["sign-in-page.spec.ts", "cross-origin.spec.ts", "stack-startup.spec.ts"]
+    },
+    {
+      "area": "Library reflow",
+      "why": "#844 measures identity, content and reachable actions at 320 px with strict fictional network data, plus desktop and neighboring lists.",
+      "paths": [
+        "^apps/web/src/components/agora/(access-row|collection-|connection-|tool-|skill-|library-row|document-row|capabilities-block|filter-select)",
+        "^e2e/(library-reflow\\.spec\\.ts|support/library-reflow)"
+      ],
+      "specs": ["library-reflow.spec.ts"]
     }
   ]
 }

@@ -4,6 +4,8 @@ import {
   AgentAssistBody,
   type AgentAssistResponse,
   AgentBody,
+  AgentKnowledgeImpactBody,
+  type AgentKnowledgeImpactResponse,
   type AgentListResponse,
   AgentParam,
   type AgentResponse,
@@ -28,6 +30,7 @@ import {
   listAgents,
   listAgentToolChoices,
   listSupportedModels,
+  previewAgentKnowledgeImpact,
   requestAgentAccess,
   restoreAgent,
   withAgentLibrary,
@@ -37,6 +40,7 @@ import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
 import { type ProblemInput, problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
+import { toMissingKnowledgeAccessDto } from "./agent-knowledge.dto.ts";
 import { metisBodyLimit, metisProblem } from "./metis.problems.ts";
 
 const toAgentDto = (agent: AgentView): AgentResponse => ({
@@ -301,6 +305,32 @@ export const agentRoutes = (base: Deps) => {
         };
         return c.json(body, 200);
       })
+      .post(
+        "/:agentId/knowledge-impact",
+        validate("param", AgentParam),
+        validate("json", AgentKnowledgeImpactBody),
+        async (c) => {
+          const result = await previewAgentKnowledgeImpact(deps, c.get("auth"), {
+            agentId: agentIdOf(c.req.valid("param")),
+            collectionIds: c.req.valid("json").collectionIds.map((id) => fromPublicId("collection", id) ?? id),
+          });
+          if (!result.ok && result.error.code === "collection_not_found") {
+            return problem(c, AGENT_ACCESS_PROBLEMS.agent_not_found);
+          }
+          if (!result.ok) return agentProblem(c, result.error);
+          const body: AgentKnowledgeImpactResponse = {
+            rooms: result.value.rooms.map((room) => ({
+              id: toPublicId("room", room.id),
+              name: room.name,
+              currentStatus: room.currentStatus,
+              status: room.status,
+              missingAccess: room.missingAccess.map(toMissingKnowledgeAccessDto),
+            })),
+            otherRooms: result.value.otherRooms,
+          };
+          return c.json(body, 200);
+        },
+      )
       .put("/:agentId", validate("param", AgentParam), validate("json", AgentBody), async (c) => {
         const result = await editAgent(
           { ...deps, logger: c.get("logger") },

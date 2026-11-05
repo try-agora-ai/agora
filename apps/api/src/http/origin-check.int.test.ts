@@ -213,6 +213,7 @@ const WRITE_ROUTES = [
   "POST /invites/:inviteId/resend",
   "POST /invites/:inviteId/revoke",
   "POST /agents",
+  "POST /agents/:agentId/knowledge-impact",
   "POST /agents/assist",
   "PUT /agents/:agentId",
   "POST /agents/:agentId/access-requests",

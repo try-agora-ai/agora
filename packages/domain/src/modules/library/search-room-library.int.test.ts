@@ -1,13 +1,17 @@
 import { randomUUID } from "node:crypto";
+import type pg from "pg";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { collectionInRoom, connectedCollectionInRoom } from "../../testing/library.ts";
 import { startAndWait } from "../../testing/locks.ts";
-import { ownerOfNewWorkspace } from "../../testing/people.ts";
+import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { memberOfRoom } from "../../testing/runs.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { createRoom, listRooms } from "../rooms/index.ts";
+import { createRoom, listRooms, removeRoomMember } from "../rooms/index.ts";
+import { changeWorkspaceRole } from "./change-workspace-role.ts";
 import { createCollection } from "./create-collection.ts";
+import { grantAccess } from "./grant-access.ts";
 import { linkCollection } from "./link-collection.ts";
 import { type RoomSearchScope, readRoomSearchScope, searchRoomLibrary } from "./search-room-library.ts";
 import { unlinkCollection } from "./unlink-collection.ts";
@@ -300,3 +304,81 @@ it.each([
     });
   },
 );
+
+// fails if: a same-workspace person with no membership gets the scope, or a stale Owner session grants access.
+it("a Room scope uses the current workspace role for someone outside the Room", async () => {
+  const deps = makeTestDeps();
+  const { owner, launchId } = await twoRooms(deps);
+  const { auth: other } = await personIn(deps, owner.workspaceId, bob, "member");
+  const input = { roomId: launchId, agentId: ANY_AGENT, agentToolIds: [] };
+  expect(await readRoomSearchScope(deps, other, input)).toBe(undefined);
+  expect((await changeWorkspaceRole(deps, owner, { userId: other.userId, role: "owner" })).ok).toBe(true);
+  const staleOwner = { ...other, role: "owner" as const };
+  expect(await readRoomSearchScope(deps, staleOwner, input)).toMatchObject({ permissionsVersion: 0 });
+  expect((await changeWorkspaceRole(deps, owner, { userId: other.userId, role: "member" })).ok).toBe(true);
+  expect(await readRoomSearchScope(deps, staleOwner, input)).toBe(undefined);
+});
+
+// fails if: current authorization is read outside the snapshot of the version and the Collections, or omitted.
+it("requester authorization and search scope share the snapshot across a removal and unlink", async () => {
+  const deps = makeTestDeps();
+  const { owner, launchId } = await twoRooms(deps);
+  const member = await memberOfRoom(deps, owner, launchId, bob);
+  const dataSourceId = deps.libraryIndex.addDataSource(owner.workspaceId, { name: "Handbook", kind: "notion" });
+  const collection = await createCollection(deps, owner, { name: "Handbook", items: [{ dataSourceId }] });
+  if (!collection.ok) throw new Error(collection.error.code);
+  expect((await grantAccess(deps, owner, { collectionId: collection.value.id, userId: member.userId })).ok).toBe(true);
+  expect(
+    (await linkCollection(deps, owner, { roomId: launchId, collectionId: collection.value.id, eventId: randomUUID() }))
+      .ok,
+  ).toBe(true);
+  const reader = makeTestDeps();
+  const reached = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  let paused = false;
+  // Only delay delivery of a real PostgreSQL result. The other pool can commit while the reader keeps its snapshot.
+  const barrier = <T extends pg.Pool["query"] | pg.PoolClient["query"]>(query: T): T =>
+    new Proxy(query, {
+      apply(target, client, args) {
+        const result = Reflect.apply(target, client, args);
+        const sql = typeof args[0] === "string" ? args[0] : args[0]?.text;
+        if (result instanceof Promise && sql?.startsWith("select ") && sql.includes('from "room"') && !paused) {
+          paused = true;
+          return result.then(async (rows) => {
+            reached.resolve();
+            await resume.promise;
+            return rows;
+          });
+        }
+        return result;
+      },
+    });
+  reader.db.$client.on("connect", (client) => {
+    client.query = barrier(client.query);
+  });
+  const input = { roomId: launchId, agentId: ANY_AGENT, agentToolIds: [] };
+  const reading = readRoomSearchScope(reader, member, input);
+  try {
+    await reached.promise;
+    expect(
+      (await removeRoomMember(deps, owner, { roomId: launchId, userId: member.userId, eventId: randomUUID() })).ok,
+    ).toBe(true);
+    expect(
+      (
+        await unlinkCollection(deps, owner, {
+          roomId: launchId,
+          collectionId: collection.value.id,
+          eventId: randomUUID(),
+        })
+      ).ok,
+    ).toBe(true);
+  } finally {
+    resume.resolve();
+    await reading;
+  }
+  expect(await reading).toMatchObject({
+    permissionsVersion: 1,
+    items: [{ collectionId: collection.value.id, dataSourceId }],
+  });
+  expect(await readRoomSearchScope(reader, member, input)).toBe(undefined);
+});

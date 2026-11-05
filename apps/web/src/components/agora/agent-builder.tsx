@@ -34,6 +34,7 @@ import {
 } from "@/lib/api.ts";
 import { AGENTS_PATH, editAgentPath } from "@/lib/route.ts";
 import { cn } from "@/lib/utils.ts";
+import { AgentKnowledgeImpact } from "./agent-knowledge-impact.tsx";
 import { Avatar } from "./avatar.tsx";
 import { type Capabilities, CapabilitiesBlock } from "./capabilities-block.tsx";
 import {
@@ -276,8 +277,9 @@ function BuilderForm({
   // Who is affected: read when the review opens, so it names the Rooms as they are when the person saves.
   const agentId = agent?.id;
   const reviewOpen = reviewing !== null;
+  const reviewingKnowledge = reviewing?.collectionIds !== undefined;
   useEffect(() => {
-    if (!reviewOpen || agentId === undefined) return;
+    if (!reviewOpen || agentId === undefined || reviewingKnowledge) return;
     const controller = new AbortController();
     setRooms(null);
     void fetchAgentRooms(client, agentId, controller.signal).then((result) => {
@@ -287,7 +289,7 @@ function BuilderForm({
       else setRooms("failed");
     });
     return () => controller.abort();
-  }, [client, agentId, reviewOpen, onSignedOut]);
+  }, [client, agentId, reviewOpen, reviewingKnowledge, onSignedOut]);
 
   // #762 (ADR-0083): Metis reads the agent as the form holds it, cut to what an agent may hold.
   const metis = useMetisConversation({
@@ -722,7 +724,18 @@ function BuilderForm({
           ) : (
             <>
               <ConfigurationChanges changes={changes} />
-              <WhoIsAffected rooms={rooms} />
+              {reviewing?.collectionIds !== undefined ? (
+                <AgentKnowledgeImpact
+                  client={client}
+                  agentId={agent.id}
+                  agentName={reviewing.name}
+                  collectionIds={reviewing.collectionIds}
+                  failureText={failureText}
+                  onSignedOut={onSignedOut}
+                />
+              ) : (
+                <WhoIsAffected rooms={rooms} />
+              )}
             </>
           )}
         </div>
