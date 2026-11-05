@@ -95,8 +95,9 @@ it("a grouped own message does not repeat its time, and shows it on hover or foc
   expect(revealed).toHaveAttribute("aria-hidden", "true");
   expect(revealed?.textContent).toBe(time?.textContent);
   expect(getComputedStyle(revealed ?? article).opacity).toBe("0%");
-  expect(revealed?.className).toContain("group-hover/message:opacity-100");
-  expect(revealed?.className).toContain("group-focus-within/message:opacity-100");
+  // jsdom has no pointer: hover was seen in the browser; focus goes through the real stylesheet here.
+  act(() => screen.getByRole("button", { name: "Copy message" }).focus());
+  expect(getComputedStyle(revealed ?? article).opacity).toBe("100%");
 });
 
 // fails if: Copy lies over an own message, or goes away from the bubble it copies

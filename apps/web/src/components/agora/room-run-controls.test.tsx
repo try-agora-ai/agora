@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
+import { applyAppStyles } from "@/testing/styles.ts";
 import { RoomView } from "./room-view.tsx";
 
 const USER = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ana Souza", email: "ana@example.com" };
@@ -103,11 +104,12 @@ it("a queued mention says so under its bubble, then works in the line below the 
 
 // fails if: the line's place is not held before the agent works, so its arrival pushes the message up
 it("the working line takes the place the conversation already holds for it", async () => {
+  applyAppStyles();
   const { source } = await open([request]);
   await screen.findByTestId("message-text");
   const slot = document.querySelector("[data-working-slot]");
   expect(slot).toBeInTheDocument();
-  expect(slot).toHaveClass("min-h-7");
+  expect(getComputedStyle(slot ?? document.body).minHeight).toBe("calc(var(--spacing) * 7)");
   expect(slot).toBeEmptyDOMElement();
 
   act(() => source.emit("room.event", { roomId: ROOM, event: state(2, "working") }));
