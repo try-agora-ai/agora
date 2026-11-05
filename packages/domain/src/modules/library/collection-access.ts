@@ -26,7 +26,7 @@ async function canSee(db: Db | Tx, auth: AuthContext, role: WorkspaceRole, colle
  * Whoever does not see it, a person who left the workspace included, gets `undefined`, as for one that does not exist.
  */
 export async function findVisibleCollection(
-  db: Db,
+  db: Db | Tx,
   auth: AuthContext,
   collectionId: string,
 ): Promise<{ record: CollectionRecord; role: WorkspaceRole } | undefined> {

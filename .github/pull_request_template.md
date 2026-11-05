@@ -1,4 +1,4 @@
-<!-- Mantenha todos os títulos, nesta ordem. O CI confere o formato (regra em docs/README.md). -->
+<!-- Mantenha todos os títulos, nesta ordem. O CI confere o formato (regra em docs/REVIEW.md). -->
 
 ## Em uma frase
 

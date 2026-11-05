@@ -6,7 +6,7 @@ import { startRunWorker, stopRunWorker } from "./support/run-worker.ts";
 import { openSidebarPage } from "./support/sidebar.ts";
 import { stackInfo } from "./support/stack.ts";
 
-// #23: the walkthrough of the epic "Room viva", the seven steps of the README, on the real stack: two people in two
+// #23: the walkthrough of the epic "Room viva", the seven steps of docs/DEVELOPMENT.md, on the real stack: two people in two
 // browser contexts, the real run worker restarted in the middle of a reply, and a fake model provider whose replies
 // the test holds and releases. The people come from the demo data (`bun run demo:seed`).
 

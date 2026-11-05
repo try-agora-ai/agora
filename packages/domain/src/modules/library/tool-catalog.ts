@@ -20,10 +20,11 @@ export type ToolCatalogEntry = {
 };
 
 /**
- * #623: the remote MCP servers an Owner connects by signing in. Linear, Notion, Asana, GitLab, Intercom, Canva and
- * Supabase as Dust's catalog lists them; GitHub and Atlassian, which it does not have, from their providers'
- * documentation, read on 2026-10-31: GitHub registers no client dynamically (github/github-mcp-server#1404), and
- * Atlassian recommends its v2 address (atlassian/atlassian-mcp-server).
+ * #623: the remote MCP servers an Owner connects by signing in. Linear, Notion, Asana, GitLab, Intercom and Supabase as
+ * Dust's catalog lists them; GitHub and Atlassian, which it does not have, from their providers' documentation, read on
+ * 2026-10-31: GitHub registers no client dynamically (github/github-mcp-server#1404), and Atlassian recommends its v2
+ * address (atlassian/atlassian-mcp-server). Canva is out until its redirect URI is approved (#892, with the entry to
+ * restore); a Tool already on its server does not depend on this list.
  */
 export const TOOL_CATALOG: readonly ToolCatalogEntry[] = [
   {
@@ -73,13 +74,6 @@ export const TOOL_CATALOG: readonly ToolCatalogEntry[] = [
     name: "Intercom",
     description: "Conversations, contacts and help center articles.",
     serverUrl: "https://mcp.intercom.com/mcp",
-    registration: "dynamic",
-  },
-  {
-    id: "canva",
-    name: "Canva",
-    description: "Search, create and export designs.",
-    serverUrl: "https://mcp.canva.com/mcp",
     registration: "dynamic",
   },
   {

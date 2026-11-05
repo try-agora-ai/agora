@@ -113,7 +113,6 @@ it("keeps the logos out of the focus order and of what a screen reader names", (
     "/assets/providers/intercom.svg",
     "/assets/providers/gitlab.svg",
     "/assets/providers/asana.svg",
-    "/assets/providers/canva.svg",
     "/assets/providers/supabase.svg",
   ]);
   for (const image of images) expect(image).toHaveAttribute("alt", "");

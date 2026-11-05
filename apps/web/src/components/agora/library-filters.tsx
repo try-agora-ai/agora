@@ -64,7 +64,7 @@ export function LibraryFilters<Value extends string>({
           placeholder={placeholder}
           value={query}
           onChange={(event) => onQuery(event.target.value)}
-          className="h-10 min-w-0 border-0 bg-transparent p-0 text-sm text-foreground shadow-none focus-visible:ring-0 [&::-webkit-search-cancel-button]:appearance-none"
+          className="h-10 min-w-0 border-0 bg-transparent p-0 text-sm text-foreground shadow-none focus-visible:ring-0 dark:bg-transparent [&::-webkit-search-cancel-button]:appearance-none"
         />
         {query !== "" && (
           <Button
