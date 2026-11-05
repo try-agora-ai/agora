@@ -61,7 +61,7 @@ const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
 ];
 
 /** The logos of the Tools' catalog (public/assets/providers/README.md), for the strip of the empty block. */
-const LOGOS = ["notion", "github", "linear", "atlassian", "intercom", "gitlab", "asana", "canva", "supabase"];
+const LOGOS = ["notion", "github", "linear", "atlassian", "intercom", "gitlab", "asana", "supabase"];
 
 const SKILL_MARK = (
   <span

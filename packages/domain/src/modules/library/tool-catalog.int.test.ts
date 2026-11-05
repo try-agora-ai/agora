@@ -4,7 +4,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { refuseToolToken } from "../../testing/tools.ts";
-import { completeToolOAuth, listToolCatalog, startToolOAuth } from "./index.ts";
+import { completeToolOAuth, listToolCatalog, listTools, startToolOAuth, startToolReconnection } from "./index.ts";
 import { TOOL_CATALOG } from "./tool-catalog.ts";
 
 // #623: the catalog of remote MCP servers "Add tool" offers, each connected by signing in with the way it needs (ADR-0077),
@@ -35,7 +35,7 @@ function withCatalog(registered: string[] = ["github", "asana"]) {
 async function connect(
   deps: ReturnType<typeof makeTestDeps>,
   owner: AuthContext,
-  entry: (typeof TOOL_CATALOG)[number],
+  entry: { name: string; serverUrl: string },
 ) {
   const started = await startToolOAuth(deps, owner, {
     name: entry.name,
@@ -65,7 +65,6 @@ it("each entry of the catalog connects by signing in, with the operator's client
     null,
     null,
     null,
-    null,
   ]);
 });
 
@@ -91,7 +90,6 @@ it("the catalog shows the Tool of an installed entry, Connected or to Reconnect,
     ["asana", false, null],
     ["gitlab", true, null],
     ["intercom", true, null],
-    ["canva", true, null],
     ["supabase", true, null],
   ]);
 });
@@ -111,4 +109,23 @@ it("a member is refused the catalog, and an Owner of another workspace sees noth
 
   expect(asMember).toEqual({ ok: false, error: { code: "forbidden" } });
   expect(asOutsider.ok && asOutsider.value.every((item) => item.tool === null)).toBe(true);
+});
+
+// fails if: leaving the catalog hides a Tool already connected to the server, or refuses reconnecting it (#892)
+it("a Tool already on a server the catalog stopped offering stays listed and reconnects", async () => {
+  const canva = "https://mcp.canva.com/mcp";
+  const toolServer = new FakeToolServer();
+  toolServer.serve(canva, TOKEN, [OPERATION]);
+  const deps = makeTestDeps({ toolServer });
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const connected = await connect(deps, owner.auth, { name: "Canva", serverUrl: canva });
+  if (!connected.ok) throw new Error(connected.error.code);
+
+  const catalog = await listToolCatalog(deps, owner.auth);
+  const listed = await listTools(deps, owner.auth);
+  const reconnection = await startToolReconnection(deps, owner.auth, { toolId: connected.value.toolId });
+
+  expect(catalog.ok && catalog.value.some((item) => item.serverUrl === canva)).toBe(false);
+  expect(listed.ok && listed.value.map((tool) => [tool.id, tool.name])).toEqual([[connected.value.toolId, "Canva"]]);
+  expect(reconnection.ok).toBe(true);
 });
