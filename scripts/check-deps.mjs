@@ -113,7 +113,7 @@ export const BOUNDARIES = {
       "tailwindcss",
       "@tailwindcss/vite",
       "tw-animate-css",
-      "@fontsource-variable/dm-sans",
+      "@fontsource-variable/figtree",
       "@fontsource/instrument-serif",
       // #314: the Markdown of an agent's reply, read into a tree the web renders itself, never as HTML.
       "mdast-util-from-markdown",

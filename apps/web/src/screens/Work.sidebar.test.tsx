@@ -1,5 +1,6 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
+import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import { ROOMS, renderApp, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
 
 // fails if: Library lists a Room, mixes Setup with everyday pages, or gives agent managers Owner navigation.
@@ -18,10 +19,13 @@ it.each([
     });
 
     await screen.findByRole("list", { name: "Rooms" });
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "Library" }));
+    await openSidebarArea("Library");
     await screen.findByRole("searchbox", { name: "Search agents" });
 
     const navigation = within(sidebar());
+    expect(navigation.getByRole("button", { name: "Library" })).toHaveTextContent("Library");
+    expect(navigation.queryByRole("button", { name: "Work" })).toBeNull();
+    expect(navigation.getByText("Agora")).toBeVisible();
     expect(navigation.queryByRole("list", { name: "Rooms" })).toBeNull();
     expect(navigation.queryByRole("button", { name: "New Room" })).toBeNull();
     expect(navigation.queryByText("Product launch")).toBeNull();
@@ -32,7 +36,11 @@ it.each([
         .map((link) => link.textContent),
     ).toEqual(["Agents", "Collections"]);
     expect(navigation.queryAllByText("Setup")).toHaveLength(setup ? 1 : 0);
-    expect(navigation.queryAllByRole("button", { name: "Manage" })).toHaveLength(setup ? 1 : 0);
+    fireEvent.keyDown(navigation.getByRole("button", { name: "Library" }), { key: "Enter" });
+    const menu = await screen.findByRole("menu", { name: "Workspace areas" });
+    expect(within(menu).queryAllByRole("menuitem", { name: "Manage" })).toHaveLength(setup ? 1 : 0);
+    expect(within(menu).getByRole("menuitem", { name: "Work" })).toHaveTextContent("Work");
+    fireEvent.keyDown(menu, { key: "Escape" });
     if (setup) {
       expect(
         within(navigation.getByRole("list", { name: "Setup" }))
@@ -49,7 +57,7 @@ it.each([
       expect(navigation.queryByRole("link", { name: "Tools" })).toBeNull();
     }
 
-    fireEvent.click(navigation.getByRole("button", { name: "Work" }));
+    await openSidebarArea("Work");
     const rooms = await screen.findByRole("list", { name: "Rooms" });
     expect(
       within(rooms)

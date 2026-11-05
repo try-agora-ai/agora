@@ -230,7 +230,7 @@ export function RoomSettings(props: Props) {
                   </form>
                 ) : (
                   <div className="flex min-w-0 items-center justify-between gap-2">
-                    <h2 className="min-w-0 font-serif text-26 leading-display wrap-anywhere">{roomName}</h2>
+                    <h2 className="min-w-0 font-sans text-26 leading-display wrap-anywhere">{roomName}</h2>
                     {permissions.canRename && section === "settings" && (
                       <Button
                         variant="ghost"

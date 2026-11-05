@@ -1,10 +1,11 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { rememberLastRoom } from "@/lib/last-room.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
-import { renderApp, sidebar } from "@/testing/render-app.tsx";
+import { renderApp } from "@/testing/render-app.tsx";
+import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import { NO_EVENTS, ROOM_A, ROOM_B, ROOMS, roomDetail, SIGNED_IN, USER, WORKSPACE } from "@/testing/web-fixtures.ts";
 import App from "./App.tsx";
 
@@ -90,7 +91,7 @@ it("leaving Work cancels the initial history even while it is pending", async ()
     `/rooms/${ROOM_A.id}`,
   );
   await screen.findByRole("textbox", { name: "Message" });
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Manage" }));
+  await openSidebarArea("Manage");
   await screen.findByRole("heading", { name: "People", level: 1 });
   const index = api.requests.indexOf(`GET /api/rooms/${ROOM_A.id}/events`);
   expect(api.signals[index]?.aborted).toBe(true);
@@ -112,9 +113,9 @@ it("returning to Work reads the initial Room again", async () => {
     `/rooms/${ROOM_A.id}`,
   );
   await screen.findByRole("textbox", { name: "Message" });
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Manage" }));
+  await openSidebarArea("Manage");
   await screen.findByRole("heading", { name: "People", level: 1 });
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Work" }));
+  await openSidebarArea("Work");
   await waitFor(() => expect(screen.queryByRole("heading", { name: "Choose a Room" })).not.toBeNull());
   expect(api.requests.filter((request) => request === `GET /api/rooms/${ROOM_A.id}`)).toHaveLength(2);
   expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();

@@ -30,14 +30,20 @@ Nas telas de `design/`, do fluxo anterior, o componente se chama `Área / Compon
 
 ### Variáveis
 
-Cor, raio e fonte são variáveis CSS com os nomes do shadcn e os papéis do Ágora, no `:root` de `apps/web/src/index.css` (as fontes e os multiplicadores do raio, no `@theme`). Só há o modo `Light`.
+Cor, raio e fonte são variáveis CSS com os nomes do shadcn e os papéis do Ágora, no `:root` de `apps/web/src/index.css` (as fontes e os multiplicadores do raio, no `@theme`). Há dois modos completos: `Light` em `:root` e `Dark` em `[data-theme="dark"]` (ADR-0095). Fontes, medidas e raios são compartilhados.
 
-**A fonte dos valores é o protótipo, numa revisão fixada (ADR-0065).** O `src/index.css` do `agora-design-system` e o da web têm os mesmos valores, e o check de paridade que os compara é a #414. Até ela, o `bun run check:tokens`, no `verify`, compara o `index.css` com as variáveis de `design/spike-pen/agora.lib.pen` (inclusive a escala tipográfica, abaixo), token por token e nos dois sentidos, e diz o valor esperado. Por isso, para mudar um token hoje:
+**A fonte dos valores é o protótipo, numa revisão fixada (ADR-0065).** O `src/index.css` do `agora-design-system` e o da web têm os mesmos valores, e o check de paridade que os compara é a #414. Até ela, o `bun run check:tokens`, no `verify`, compara o `index.css` com as variáveis de `design/spike-pen/agora.lib.pen` (inclusive a escala tipográfica, abaixo), token por token e nos dois sentidos, e diz o valor esperado. A restrição da serifa ao wordmark foi aprovada diretamente na #850 (ADR-0093); as duas paletas foram autorizadas na #855 (ADR-0095), diretamente no app durante a v1 interna. Cada cor da biblioteca tem valores para os dois modos, comparados nos dois sentidos pelo check. Por isso, para mudar um token hoje:
 
 1. Mude o valor no protótipo, no pull request da tela que precisa dele.
 2. No pull request da web, mude o mesmo valor em `design/spike-pen/build-lib.mjs`, gere a biblioteca (`node design/spike-pen/build-lib.mjs`) e copie o valor para o `index.css`.
 
-O `check:tokens` também recusa um segundo bloco de valores no CSS (o padrão do shadcn, um modo escuro). A exceção é uma superfície em outra paleta, como o que flutua sobre a página na cor da barra lateral (#716). Ela é um bloco que só aponta tokens para outros do `:root`, com `var(--x)` ou uma cor derivada de um deles; nenhum valor próprio. O espaçamento é a escala do Tailwind, que o CSS não redefine. Uma fonte nova entra com o pacote `@fontsource` dela importado no `index.css`, com a família exata que o `@font-face` do pacote declara (`"DM Sans Variable"`, no `@fontsource-variable`). Os raios do CSS são escritos em `px` ou `rem`; outra unidade é recusada.
+O `check:tokens` admite exatamente os dois blocos de valores `:root` e `[data-theme="dark"]`, correspondentes aos modos `Light` e `Dark` da biblioteca (ADR-0095). Um token de cor novo recebe os dois valores em `design/spike-pen/build-lib.mjs`, na biblioteca gerada e no CSS. Outros blocos só apontam para tokens declarados, com `var(--x)` ou uma cor derivada deles; não têm uma terceira paleta. Sidebar, páginas, diálogos, menus, menções e dicas acompanham o tema ativo; a paleta exclusiva de popups da #716 saiu.
+
+A pessoa escolhe **Light**, **Dark** ou **System** em **Appearance**, no menu da conta. O padrão é System; `agora:theme` salva a escolha apenas no navegador. O script de mesma origem `/theme.js`, no começo do `head`, aplica a escolha antes do CSS e de React; a CSP continua sem permitir script inline. O app acompanha mudanças do sistema e de outras abas. Armazenamento bloqueado não impede trocar o tema nesta visita.
+
+Os neutros claros e escuros têm a mesma família mineral; a sidebar escura mantém `#202522`. Vermelho é reservado a erro e ação destrutiva. A revisão visual confere texto, bordas, estados e popups em 1440 e 390 px nos dois modos, sem as verificações de conformidade retiradas pelo ADR-0089. A cena da marca tem `brand-foreground` e `brand-scrim` próprios, estáveis sobre a pintura; `scrim` nomeia a sombra de fundo dos overlays.
+
+O espaçamento é a escala do Tailwind, que o CSS não redefine. Uma fonte nova entra com o pacote `@fontsource` dela importado no `index.css`, com a família exata que o `@font-face` declara (`"Figtree Variable"`, no `@fontsource-variable`). Os raios do CSS são escritos em `px` ou `rem`; outra unidade é recusada.
 
 - Um token do shadcn usa o nome do shadcn (`background`, `foreground`, `primary`, `primary-foreground`, `secondary`, `muted`, `accent`, `destructive`, `border`, `input`, `ring`, `sidebar`, `sidebar-foreground`, `sidebar-accent`, `sidebar-border` e os demais), para o código não precisar de tradução.
 - Um token do Ágora tem nome de papel, não de cor: `agent-tint`, não `blue-light`. Entra nesta página no pull request que o cria.
@@ -62,7 +68,7 @@ Os tamanhos de texto e as alturas de linha que a web usa são tokens (#225): `--
 | `text/sm` | 14 px | `text-sm` (Tailwind) | Corpo, mensagens, campos |
 | `text/base` | 16 px | `text-base` (Tailwind) | Títulos de diálogo e de Sheet; legenda da cena da marca |
 | `text/lg` | 18 px | `text-lg` (Tailwind) | Cabeçalho da Room e das páginas de detalhe da Library |
-| `text/26` | 26 px | `text-26` | Título de página (All rooms); nome da Room em serifa (Room settings, Context); total de custo |
+| `text/26` | 26 px | `text-26` | Título de página (All rooms); nome da Room (Room settings, Context); total de custo |
 | `text/38` | 38 px | `text-38` | Wordmark |
 | `text/40` | 40 px | `text-40` | Títulos das páginas de entrada |
 | `text/44` | 44 px | `text-44` | Título da cena da marca |
@@ -95,7 +101,7 @@ Não entram na regra as variantes, que não são medidas da tela: o colchete seg
 
 ### Fontes
 
-A interface usa DM Sans; Instrument Serif fica no wordmark e nos títulos das páginas de entrada (`Brand`, #170), pela classe `font-serif`. Peso, altura de linha e espaçamento entre letras vêm das classes do Tailwind e da escala acima, nunca de valor solto.
+A interface usa Figtree. Instrument Serif fica só no wordmark, inclusive na marca pequena da sidebar e no login (ADR-0093, ADR-0096, #850, #853). Títulos das páginas de entrada, cena da marca, convite e nomes das Rooms usam Figtree. `font/serif` e a dependência permanecem só para a marca. Peso, altura de linha e espaçamento entre letras vêm das classes do Tailwind e da escala acima, nunca de valor solto.
 
 ## Feature com tela: o design vem antes do código
 
@@ -178,3 +184,7 @@ node scripts/figma-comments.mjs reply LbWnGY1tdO9Iy66enamdfS <recorte.json> <roo
 ```
 
 Responda pelo id da **raiz**. O comando relê os comentários e recusa raiz resolvida ou fora do recorte, só usa GET e POST no host oficial, recusa redirects, encerra cada request em 20 segundos e nunca repete um POST que falhou: confira o thread antes de tentar de novo. A resolução é feita por uma pessoa, na interface do Figma, porque a API pública não tem esse endpoint.
+
+### Cantos do produto
+
+A #853 aumenta o raio-base (`--radius`, `radius/lg`) para 16 px e o do compositor (`--composer-radius`, `radius/composer`) para 24 px. Os demais passos continuam proporcionais ao raio-base. O botão padrão usa `rounded-lg`, ligado ao token, em vez de um raio fixo; a primitive é regenerada pela CLI do shadcn. As cores e a marca ficam iguais. O fundador escolheu Figtree após a comparação local entre quatro fontes; o token `font/sans` e a dependência oficial refletem a escolha (ADR-0096).
