@@ -3,7 +3,8 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { canRunAnswerFor } from "../policy/index.ts";
+import { findAgentRecord } from "../agents/index.ts";
+import { canAgentAnswer, canRunAnswerFor } from "../policy/index.ts";
 import { listRoomAgentIds, requireRoomAccess } from "../rooms/index.ts";
 import type { RunRecord } from "./runs.repo.ts";
 
@@ -24,6 +25,15 @@ export async function runMayAnswer(
   const access = await requireRoomAccess(deps, auth, run.roomId, canRunAnswerFor);
   if (!access.ok) return err({ code: "requester_lost_access" });
   const agents = await listRoomAgentIds(deps.db, auth, run.roomId);
-  if (!agents.includes(run.agentId)) return err({ code: "agent_not_in_room" });
+  const agent = await findAgentRecord(deps.db, auth, run.agentId);
+  if (
+    !agent ||
+    !canAgentAnswer(auth, {
+      personal: access.value.personal,
+      origin: agent.origin,
+      inRoom: agents.includes(run.agentId),
+    })
+  )
+    return err({ code: "agent_not_in_room" });
   return ok(undefined);
 }

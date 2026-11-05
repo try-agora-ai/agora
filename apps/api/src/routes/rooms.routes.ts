@@ -229,6 +229,14 @@ export const roomRoutes = (deps: Deps) =>
           case "room_not_found":
             return problem(c, NOT_FOUND);
           // #365: the author reads the Room again, so 409, not 404; the web drops the message instead of sending it.
+          case "rate_limited":
+            c.header("Retry-After", String(result.error.retryAfterSeconds));
+            return problem(c, {
+              status: 429,
+              code: "rate_limited",
+              title: "Too many messages",
+              detail: "Send up to 100 personal messages per minute.",
+            });
           case "suspended_since_opened":
             return problem(c, {
               status: 409,

@@ -13,6 +13,8 @@ export type Redis = {
   /** #709 (d): puts `value` at `key`, replacing any, for `seconds`. */
   putExpiring(key: string, value: string, seconds: number): Promise<void>;
   /** #709 (d): reads the value at `key` and deletes it in one command: a second take finds nothing. */
+  /** Reads without consuming, so retried activities can read the same private reply. */
+  get(key: string): Promise<string | null>;
   take(key: string): Promise<string | null>;
   /** #709 (d): puts `value` at `key` for `seconds`, only while `key` is there; nothing when it is gone. */
   replaceExpiring(key: string, value: string, seconds: number): Promise<void>;
@@ -183,6 +185,10 @@ export function createRedis(options: CreateRedisOptions): Redis {
     async putExpiring(key, value, seconds) {
       await firstAttempt;
       await client.set(prefixed(key), value, { expiration: { type: "EX", value: seconds } });
+    },
+    async get(key) {
+      await firstAttempt;
+      return client.get(prefixed(key));
     },
     async take(key) {
       await firstAttempt;

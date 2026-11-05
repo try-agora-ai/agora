@@ -5,7 +5,7 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentRecord } from "../agents/index.ts";
-import { canRetryRun } from "../policy/index.ts";
+import { canAgentAnswer, canRetryRun } from "../policy/index.ts";
 import { appendEvent, listRoomAgentIds, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
 import { retryEventId } from "./run-event-id.ts";
 import { findRun, insertRetryRun, markRunDismissed } from "./runs.repo.ts";
@@ -74,7 +74,17 @@ export async function retryRun(
         // An agent taken out of the Room, or archived in the catalog, answers no one there (#16, #19).
         const agent = await findAgentRecord(tx, auth, original.agentId);
         const inRoom = await listRoomAgentIds(tx, auth, input.roomId);
-        if (agent?.status !== "active" || !inRoom.includes(original.agentId)) return err({ code: "run_not_retryable" });
+        const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
+        if (
+          agent?.status !== "active" ||
+          !access.ok ||
+          !canAgentAnswer(auth, {
+            personal: access.value.personal,
+            origin: agent.origin,
+            inRoom: inRoom.includes(original.agentId),
+          })
+        )
+          return err({ code: "run_not_retryable" });
         // False when someone dismissed the line already: nothing is left to try again.
         if (!(await markRunDismissed(tx, auth, { roomId: input.roomId, runId: original.id, at: now }))) {
           return err({ code: "run_not_retryable" });

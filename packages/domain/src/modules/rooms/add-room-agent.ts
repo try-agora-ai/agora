@@ -2,7 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok } from "../../platform/result.ts";
-import { findAgentSummaries, holdAgentRow } from "../agents/index.ts";
+import { findAgentRecord, findAgentSummaries, holdAgentRow } from "../agents/index.ts";
 import { holdActiveRole } from "../identity/index.ts";
 import { canAddAgentToRoom, missingCollections } from "../policy/index.ts";
 import { appendCollectionEvents } from "./agent-collection-events.ts";
@@ -101,7 +101,8 @@ export async function addRoomAgent(
       },
       change: async (tx) => {
         const agent = (await findAgentSummaries(tx, auth, [input.agentId])).get(input.agentId);
-        if (!agent) return err({ code: "agent_not_found" });
+        if (!agent || (await findAgentRecord(tx, auth, input.agentId))?.origin !== "workspace")
+          return err({ code: "agent_not_found" });
         if (agent.archived) return err({ code: "agent_archived" });
         // #757: a suspended agent is in the Room too.
         if ((await findRoomAgentStatus(tx, auth, input.roomId, input.agentId)) !== undefined) {

@@ -21,6 +21,7 @@ export { listReplyRuns } from "./list-reply-runs.ts";
 export { listRoomsWithApprovals } from "./list-rooms-with-approvals.ts";
 export { listRunsNeedingAttention, type RunNeedingAttention } from "./list-runs-needing-attention.ts";
 export { listWorkspaceRuns } from "./list-workspace-runs.ts";
+export { readPersonalRunReply, storePersonalRunReply } from "./personal-run-replies.ts";
 export { postRunReply } from "./post-run-reply.ts";
 export { queueRuns } from "./queue-runs.ts";
 export { relaunchQueuedRuns } from "./relaunch-runs.ts";

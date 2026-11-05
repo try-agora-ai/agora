@@ -540,6 +540,11 @@ model {
           Skill, num workflow curto que recebe o rascunho e as listas do que a pessoa
           pode escolher e devolve só sugestões; nunca grava, nunca entra numa Room. A
           ajuda do produto é a Skill de origem Ágora "Agora help".
+          #799 entrega respostas no chat pessoal, sem menção: identidade de origem
+          Ágora por workspace, fora do catálogo e das Rooms, com histórico e anexos
+          da conversa, ajuda do produto, limites, Stop e Try again. A resposta passa
+          entre activities por referência no Valkey; o histórico do Temporal guarda
+          ids e contagens. A busca pessoal nas Collections e as Tools ficam para P3 e P6.
         '''
       }
 

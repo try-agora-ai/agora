@@ -3,15 +3,15 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { errorFields } from "../../platform/logger.ts";
-import { findAgentSummaries } from "../agents/index.ts";
-import { listRoomAgentIds, type Mention, postMessage, type RoomEvent } from "../rooms/index.ts";
+import { ensureMetis, findAgentSummaries } from "../agents/index.ts";
+import { listRoomAgentIds, type Mention, postMessage, type RoomEvent, requireRoomAccess } from "../rooms/index.ts";
 import { logRunCreated, type QueuedRun, queueRuns, queueRunsIn } from "./queue-runs.ts";
 import { countQueuedRuns } from "./runs.repo.ts";
 import { refuseAgentRequests, selectAgentsToRun } from "./select-agents.ts";
 
 type PostMessageDeps = Pick<
   Deps,
-  "db" | "redis" | "clock" | "logger" | "runLauncher" | "agentRequestCaps" | "messageAttachments"
+  "db" | "redis" | "clock" | "logger" | "runLauncher" | "agentRequestCaps" | "messageAttachments" | "modelProviders"
 >;
 
 /**
@@ -84,6 +84,10 @@ export async function postMessageAndRequestRuns(
   input: Parameters<typeof postMessage>[2],
 ): ReturnType<typeof postMessage> {
   const { roomId } = input;
+  const access = await requireRoomAccess(deps, auth, roomId);
+  if (!access.ok) return access;
+  const metis =
+    access.value.personal && (input.mentions ?? []).length === 0 ? await ensureMetis(deps, auth) : undefined;
   let created: QueuedRun[] = [];
   let committedAt: number | undefined;
   const posted = await postMessage(deps, auth, input, {
@@ -93,7 +97,7 @@ export async function postMessageAndRequestRuns(
     admit: (tx, mentions) => admitAgentRequests(deps, auth, roomId, tx, mentions),
     queue: async (tx, event) => {
       if (event.type !== "message.posted") return [];
-      const agentIds = mentionedAgents(event.payload.mentions ?? []);
+      const agentIds = metis ? [metis.id] : mentionedAgents(event.payload.mentions ?? []);
       const queued = await queueRunsIn(tx, deps, auth, { roomId, triggerSeq: event.seq, agentIds });
       created = queued;
       return queued.map((run) => run.seq);
@@ -101,7 +105,11 @@ export async function postMessageAndRequestRuns(
   });
   if (!posted.ok) return posted;
   for (const run of created) logRunCreated(deps.logger, roomId, run);
-  const runs = posted.value.resent ? await requestRunsAgain(deps, auth, roomId, posted.value.event) : created;
+  const runs = posted.value.resent
+    ? metis
+      ? await queueRuns(deps, auth, { roomId, triggerSeq: posted.value.event.seq, agentIds: [metis.id] })
+      : await requestRunsAgain(deps, auth, roomId, posted.value.event)
+    : created;
   for (const run of runs) {
     if (run.status !== "queued") continue;
     try {

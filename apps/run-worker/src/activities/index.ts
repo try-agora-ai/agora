@@ -4,6 +4,7 @@ import {
   type AgentRuntime,
   AgentRuntimeError,
   type AgentTranscript,
+  type AgoraHelpPages,
   type AuthContext,
   afterWork,
   beginGeneration,
@@ -26,6 +27,7 @@ import {
   type RunLimit,
   type RunOutcome,
   type RunSpent,
+  readPersonalRunReply,
   readRunStart,
   renewAgentWriting,
   reportFinishedRun,
@@ -33,6 +35,7 @@ import {
   resumeAfterDecision,
   runSpentSoFar,
   startRunWorking,
+  storePersonalRunReply,
   type ToolTokens,
 } from "@agora/domain";
 import {
@@ -85,13 +88,14 @@ type RunCost = { microUsd: number; complete: boolean };
  * never zero (#37). #250: a reply that cites carries the chunks it marks, under their refs: the workflow holds them
  * with the text until the post.
  */
-type GeneratedReply =
+type GeneratedReply = (
   | { kind: "reply"; text: string; usage: KnownUsage; cost: RunCost; sources?: RetrievedSource[] }
   | { kind: "limit_reached"; limit: RunLimit }
   | { kind: "ended"; outcome: EndedBeforeReply }
   | { kind: "cancelled"; text: string; usage: { known: false }; cost: RunCost }
   /** #305: the Room's permissions changed before a call to a tool: nothing to post, the reply is generated again. */
-  | { kind: "permissions_changed" };
+  | { kind: "permissions_changed" }
+) & { replyId?: string };
 
 /**
  * #386: what the model's turn of a run that pauses on writes delivers (`generateReplyV2`): as `GeneratedReply`, or that
@@ -137,6 +141,7 @@ export type ActivityDeps = Pick<
   "db" | "redis" | "clock" | "logger" | "libraryIndex" | "toolServer" | "messageAttachments"
 > & {
   agentRuntime: AgentRuntime;
+  agoraHelp?: AgoraHelpPages;
   /** #384: the vault, where an operation of a Tool reads its token (ADR-0063). */
   toolTokens: ToolTokens;
   /** #302: the Output Checker, when OUTPUT_CHECKER_MODEL is set; without it no reply is scored. */
@@ -274,7 +279,7 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
      */
     async postGatedReplyV2(
       request: RunRequest,
-      reply: { text: string; sources: RetrievedSource[]; permissionsVersion: number },
+      reply: { text: string; sources: RetrievedSource[]; permissionsVersion: number; replyId?: string },
       redoCount: number,
     ): Promise<RunEnd | Redo> {
       return asBefore308(await postThroughGate(deps, reportEnd, request, reply, redoCount));
@@ -288,10 +293,14 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
      */
     async postGatedReplyV3(
       request: RunRequest,
-      reply: { text: string; sources: RetrievedSource[]; permissionsVersion: number },
+      reply: { text: string; sources: RetrievedSource[]; permissionsVersion: number; replyId?: string },
       redoCount: number,
     ): Promise<RunEnd | RedoWithReason> {
-      return await postThroughGate(deps, reportEnd, request, reply, redoCount);
+      const text =
+        reply.replyId === undefined
+          ? reply.text
+          : await readPersonalRunReply(deps, authOf(request), { runId: request.runId, replyId: reply.replyId });
+      return await postThroughGate(deps, reportEnd, request, { ...reply, text }, redoCount);
     },
 
     /**
@@ -379,10 +388,19 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
      * attempt of G0 Temporal gave up on may still move. A workflow from before `POST_VERSION_PATCH` passes none, and
      * the run's is taken, as it was.
      */
-    async endCancelledRun(request: RunRequest, text: string, permissionsVersion?: number): Promise<RunEnd> {
+    async endCancelledRun(
+      request: RunRequest,
+      text: string,
+      permissionsVersion?: number,
+      replyId?: string,
+    ): Promise<RunEnd> {
+      const body =
+        replyId === undefined
+          ? text
+          : await readPersonalRunReply(deps, authOf(request), { runId: request.runId, replyId });
       const ended = await endCancelledRun(deps, authOf(request), {
         runId: request.runId,
-        text,
+        text: body,
         ...(permissionsVersion !== undefined && { permissionsVersion }),
       });
       if (!ended.ok) throw ApplicationFailure.nonRetryable("The cancelled run could not end", ended.error.code);
@@ -471,6 +489,14 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
           }),
       };
       const generated = await modelTurn({ ...deps, agentRuntime }, settings, request, options, true);
+      if (generated.kind === "reply" || generated.kind === "cancelled") {
+        const replyId = await storePersonalRunReply(deps, authOf(request), {
+          runId: request.runId,
+          text: generated.text,
+        });
+        if (replyId !== undefined)
+          return { ...generated, text: "", replyId, ...(lastTokenAt !== undefined && { lastTokenAt }) };
+      }
       return { ...generated, ...(lastTokenAt !== undefined && { lastTokenAt }) };
     },
   };

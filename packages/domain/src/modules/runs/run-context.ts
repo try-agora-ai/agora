@@ -6,6 +6,7 @@ import type { AttachmentContent } from "../../ports/message-attachments.ts";
 import { findAgentSummaries, findAgentVersionById } from "../agents/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { listRunSkills, type RunSkill } from "../library/index.ts";
+import { METIS_PLATFORM_SKILLS } from "../metis/index.ts";
 import { findRoomRoster, listMessagesUpTo, type RoomMessage, type RoomRoster } from "../rooms/index.ts";
 import { activityBoardSection } from "./activity-board.ts";
 import { findRun } from "./runs.repo.ts";
@@ -146,7 +147,11 @@ export async function buildRunContext(
     origin: { kind: "agent_version", agentVersionId: version.id },
     text: version.instructions,
   };
-  const skills = await listRunSkills(deps.db, auth, version.id);
+  const identity = (await findAgentSummaries(deps.db, auth, [run.agentId])).get(run.agentId);
+  const skills =
+    identity?.origin === "agora"
+      ? METIS_PLATFORM_SKILLS.map(({ skill }) => skill)
+      : await listRunSkills(deps.db, auth, version.id);
   const skillsText = skillsSection(skills);
   const skillItems: ContextItem[] =
     skillsText === null ? [] : [{ origin: { kind: "agent_version", agentVersionId: version.id }, text: skillsText }];

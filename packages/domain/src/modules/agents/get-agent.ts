@@ -14,6 +14,6 @@ export async function getAgent(
   agentId: string,
 ): Promise<Result<AgentView, { code: "agent_not_found" }>> {
   const record = await findAgentRecord(deps.db, auth, agentId);
-  if (!record) return err({ code: "agent_not_found" });
+  if (record?.origin !== "workspace") return err({ code: "agent_not_found" });
   return ok(await toAgentView(deps, auth, record));
 }

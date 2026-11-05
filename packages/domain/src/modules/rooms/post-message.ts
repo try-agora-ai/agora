@@ -10,7 +10,7 @@ import { appendEvent, type EventIdConflict } from "./append-event.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 import { announceMention, announceRoomEvent } from "./room-channel.ts";
 import type { Mention, MentionSpan, RoomEvent } from "./room-event.ts";
-import { findActiveMemberships, listRoomAgentIds, wasSuspendedAfter } from "./rooms.repo.ts";
+import { findActiveMemberships, findEventByEventId, listRoomAgentIds, wasSuspendedAfter } from "./rooms.repo.ts";
 
 const MAX_TEXT_LENGTH = 20_000;
 
@@ -22,6 +22,7 @@ export type AgentRequestRefusal = { code: "too_many_agents" } | { code: "agent_q
 
 type PostMessageError =
   | RoomNotFound
+  | { code: "rate_limited"; retryAfterSeconds: number }
   | AgentRequestRefusal
   | EventIdConflict
   | { code: "not_a_member" }
@@ -105,9 +106,11 @@ export async function postMessage(
   }));
 
   // Who may write is decided before the Room is locked and again under the lock (#162), with the same answers.
+  let personal = false;
   const authorize = async (db: Db | Tx) => {
     const access = await requireRoomAccess({ db, logger: deps.logger }, auth, input.roomId);
     if (!access.ok) return access;
+    personal = access.value.personal;
     if (canPostMessage(auth, access.value)) {
       // #439: an archived Room is read-only until an admin restores it: no message, so no mention either.
       return access.value.archived ? err({ code: "room_archived" } as const) : ok(undefined);
@@ -129,6 +132,11 @@ export async function postMessage(
   const attachments = attachmentIds.flatMap((id) =>
     found.filter((one) => one.id === id).map(({ name, kind, sizeBytes }) => ({ id, name, kind, sizeBytes })),
   );
+  // ADR-0086: count before opening a database transaction. A resend of a stored event spends no quota.
+  if (personal && !(await findEventByEventId(deps.db, auth, input.roomId, input.eventId))) {
+    const hits = await deps.redis.countInWindow(`personal-message-limit:${auth.workspaceId}:${auth.userId}`, 60);
+    if (hits.count > 100) return err({ code: "rate_limited", retryAfterSeconds: hits.secondsLeft });
+  }
   const ids = { roomId: toPublicId("room", input.roomId), authorId: toPublicId("user", auth.userId) };
   let queuedSeqs: number[] = [];
   const outcome = await appendEvent<PostMessageError>(

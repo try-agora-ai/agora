@@ -1240,7 +1240,7 @@ function stoppedActionsOf(actions: unknown): StoppedAction[] {
 }
 
 export async function findEventByEventId(
-  tx: Tx,
+  tx: Db | Tx,
   auth: AuthContext,
   roomId: string,
   eventId: string,

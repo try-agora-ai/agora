@@ -274,6 +274,7 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
   // #37: the text of a turn the workflow's cancellation stopped, posted once the run is cancelled; #305: with the
   // version its generation began with.
   let partial = "";
+  let partialReplyId: string | undefined;
   let partialVersion: number | undefined;
   // #386: the approval the run waits for, while it waits.
   let parkedOn: string | undefined;
@@ -346,6 +347,7 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
           // and what it wrote stays out of the Room, as for every failure (ADR-0036).
           if (!workflowCancelled()) return await settled(() => endRun(request, "timeout"));
           partial = generated.text;
+          partialReplyId = generated.replyId;
           partialVersion = generatedWith;
           throw new CancelledFailure("The run was cancelled");
         }
@@ -407,13 +409,17 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
         else {
           // #250: with what it cites; #305: through the gate, which may answer that the Room's permissions changed;
           // #308: or that the reply cites outside the Room's slices.
-          const { text, sources = [] } = generated;
+          const { text, sources = [], replyId } = generated;
           const permissionsVersion = generatedWith;
           const posted = await settled(() =>
             permissionsVersion === undefined
               ? postGatedReply(request, text, sources, redoCount)
               : patched(CITATION_GATE_PATCH)
-                ? postGatedReplyV3(request, { text, sources, permissionsVersion }, redoCount)
+                ? postGatedReplyV3(
+                    request,
+                    { text, sources, permissionsVersion, ...(replyId !== undefined && { replyId }) },
+                    redoCount,
+                  )
                 : postGatedReplyV2(request, { text, sources, permissionsVersion }, redoCount),
           );
           if (!("redo" in posted)) {
@@ -455,7 +461,7 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
       if (!(await startWorking(request, stops))) return;
       await (partialVersion === undefined
         ? endCancelledRun(request, partial)
-        : endCancelledRun(request, partial, partialVersion));
+        : endCancelledRun(request, partial, partialVersion, ...(partialReplyId === undefined ? [] : [partialReplyId])));
     });
     // The workflow ends cancelled, as Temporal was asked.
     throw error;
