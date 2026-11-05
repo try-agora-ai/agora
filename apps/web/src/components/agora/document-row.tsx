@@ -48,15 +48,18 @@ export function DocumentRow({ state, name, meta, detail, kind, progress, onRemov
   const look = LOOK[state];
   const Icon = ICONS[kind];
   return (
-    <li aria-label={name} className="flex min-h-15 items-center gap-3 rounded-md px-4 py-2">
+    <li
+      aria-label={name}
+      className="grid min-h-15 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-md px-4 py-2 sm:flex"
+    >
       <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
         <Icon className="size-4 text-muted-foreground" />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-sm leading-normal font-medium">{name}</span>
-        <span className="text-xs leading-normal text-muted-foreground">{meta}</span>
+        <span className="text-sm leading-normal font-medium wrap-anywhere sm:truncate">{name}</span>
+        <span className="text-xs leading-normal wrap-anywhere text-muted-foreground">{meta}</span>
       </div>
-      <div className="flex w-90 shrink-0 flex-col items-start gap-1">
+      <div className="col-span-3 row-start-2 flex min-w-0 flex-col items-start gap-1 sm:w-90 sm:shrink-0">
         <Badge variant={look.variant} icon={look.icon}>
           {look.label}
         </Badge>
@@ -84,7 +87,14 @@ export function DocumentRow({ state, name, meta, detail, kind, progress, onRemov
         </span>
       </div>
       {onRemove !== undefined && (
-        <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${name}`} onClick={onRemove}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="col-start-3 row-start-1"
+          aria-label={`Remove ${name}`}
+          onClick={onRemove}
+        >
           <Trash2 aria-hidden className="text-muted-foreground" />
         </Button>
       )}

@@ -221,13 +221,13 @@ export function ToolPage({
   const refusedOn = refusedAt ? ` on ${dayText(refusedAt, new Date())}` : "";
 
   return (
-    <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
+    <div className="flex h-svh flex-col gap-5 overflow-y-auto px-7 pt-4 pb-5">
       {back}
-      <header className="flex items-center gap-4">
+      <header className="flex flex-wrap items-center gap-4 sm:flex-nowrap">
         <ProviderMark provider={markOf(tool.serverUrl)} />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="flex items-center gap-2">
-            <h1 className="truncate text-lg leading-normal font-semibold">{tool.name}</h1>
+        <div className="flex min-w-0 flex-1 basis-3/4 flex-col gap-0.5 sm:basis-auto">
+          <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+            <h1 className="min-w-0 text-lg leading-normal font-semibold wrap-anywhere sm:truncate">{tool.name}</h1>
             {tool.needsReconnecting ? (
               <Badge variant="destructive" icon={Unplug}>
                 Needs reconnecting
@@ -236,7 +236,7 @@ export function ToolPage({
               <Badge variant="secondary">Active</Badge>
             )}
           </div>
-          <p className="text-13 leading-5 text-muted-foreground">{toolConnectedText(tool)}</p>
+          <p className="text-13 leading-5 wrap-anywhere text-muted-foreground">{toolConnectedText(tool)}</p>
         </div>
         {signedIn ? (
           <Button
@@ -270,7 +270,7 @@ export function ToolPage({
         </Notice>
       )}
       {listChange !== null && <Notice variant="info">{listChange.text}</Notice>}
-      <Tabs defaultValue="info" className="flex min-h-0 flex-1 flex-col gap-5">
+      <Tabs defaultValue="info" className="flex shrink-0 flex-col gap-5 sm:min-h-0 sm:flex-1">
         <TabsList aria-label="Tool details" className="h-10">
           <TabsTrigger value="info" className="px-3 text-muted-foreground">
             Info
@@ -279,18 +279,18 @@ export function ToolPage({
             {users.agents === null ? "Used by" : `Used by · ${users.agents.length}`}
           </TabsTrigger>
         </TabsList>
-        <TabsContent value="info" className="flex min-h-0 flex-1 flex-col gap-5">
-          <dl className="flex shrink-0 flex-col gap-2 rounded-lg border border-border px-5 py-4">
-            <div className="flex items-center">
+        <TabsContent value="info" className="flex shrink-0 flex-col gap-5 sm:min-h-0 sm:flex-1">
+          <dl className="flex shrink-0 flex-col gap-2 rounded-lg border border-border px-5 py-4 max-sm:[&_dt]:w-auto">
+            <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-0">
               <dt className={label}>Address</dt>
-              <dd className="min-w-0 truncate text-sm leading-normal">{tool.serverUrl}</dd>
+              <dd className="min-w-0 text-sm leading-normal wrap-anywhere sm:truncate">{tool.serverUrl}</dd>
             </div>
-            <div className="flex items-center">
+            <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-0">
               <dt className={label}>{signedIn ? "Account" : "Token"}</dt>
               <dd
                 // A refused token or sign-in reads in the destructive color.
                 data-refused={tool.needsReconnecting}
-                className="flex items-center gap-6 text-sm leading-normal data-[refused=true]:text-destructive"
+                className="flex min-w-0 items-center gap-6 text-sm leading-normal wrap-anywhere data-[refused=true]:text-destructive"
               >
                 {tool.needsReconnecting ? (
                   <>
@@ -310,9 +310,9 @@ export function ToolPage({
                 )}
               </dd>
             </div>
-            <div className="flex items-center">
+            <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-0">
               <dt className={label}>Audience</dt>
-              <dd className="flex min-w-0 items-center gap-6">
+              <dd className="flex w-full min-w-0 flex-col items-start gap-3 sm:w-auto sm:flex-row sm:items-center sm:gap-6 max-sm:[&>button]:w-full">
                 <FilterSelect
                   label="Audience"
                   width="w-60"
@@ -332,8 +332,8 @@ export function ToolPage({
               </dd>
             </div>
           </dl>
-          <section aria-labelledby="tool-operations" className="flex min-h-0 flex-1 flex-col gap-3">
-            <div className="flex items-start gap-6">
+          <section aria-labelledby="tool-operations" className="flex shrink-0 flex-col gap-3 sm:min-h-0 sm:flex-1">
+            <div className="flex flex-col items-start gap-3 sm:flex-row sm:gap-6">
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <h2 id="tool-operations" className="text-sm leading-normal font-semibold">
                   {`Operations · ${tool.operations.length}`}
@@ -360,7 +360,7 @@ export function ToolPage({
             )}
             <ul
               aria-label="Operations"
-              className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-lg border border-border p-1"
+              className="flex shrink-0 flex-col rounded-lg border border-border p-1 sm:min-h-0 sm:flex-1 sm:overflow-y-auto max-sm:[&>li]:flex-col max-sm:[&>li]:items-stretch max-sm:[&>li>div]:wrap-anywhere max-sm:[&_[role=radiogroup]]:self-start"
             >
               {operations.map((operation) => (
                 <OperationRow

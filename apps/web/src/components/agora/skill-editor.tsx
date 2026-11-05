@@ -245,7 +245,7 @@ export function SkillEditor({ client, skill, withMetis, failureText, onSignedOut
   }
 
   const toolChoices = (
-    <fieldset aria-labelledby="skill-toolIds-label" className="flex flex-col gap-2">
+    <fieldset aria-labelledby="skill-toolIds-label" className="flex min-w-0 flex-col gap-2">
       <legend className="flex w-full items-baseline justify-between gap-2">
         <span id="skill-toolIds-label" className="text-13 leading-5 font-medium">
           Tools <span className="font-normal text-muted-foreground">Optional</span>
