@@ -6,6 +6,7 @@ import {
   type AgentAssistBody,
   AgentAssistResponse,
   type AgentBody,
+  AgentKnowledgeImpactResponse,
   AgentListResponse,
   AgentResponse,
   AgentRoomsResponse,
@@ -41,6 +42,7 @@ import {
   type ProblemCode,
   ReplyRunsResponse,
   RewriteDraftResponse,
+  RoomAgentKnowledgeResponse,
   RoomCandidatesResponse,
   RoomCollectionListResponse,
   RoomCreatedResponse,
@@ -605,6 +607,14 @@ export const fetchRoomCollections = (client: ApiClient, roomId: string, signal?:
     RoomCollectionListResponse,
   );
 
+/** ADR-0082: current access explains suspended agents independently of the Room's older events. */
+export const fetchRoomAgentKnowledge = (client: ApiClient, roomId: string, signal?: AbortSignal) =>
+  read(
+    () => client.rooms[":roomId"]["agent-knowledge"].$get({ param: { roomId } }, { init: { signal } }),
+    200,
+    RoomAgentKnowledgeResponse,
+  );
+
 /** #422: the Tools of the Room's agents, for the read-only Tools section of Room settings. */
 export const fetchRoomTools = (client: ApiClient, roomId: string, signal?: AbortSignal) =>
   read(
@@ -980,6 +990,22 @@ export const fetchAgentRooms = (client: ApiClient, agentId: string, signal?: Abo
     () => client.agents[":agentId"].rooms.$get({ param: { agentId } }, { init: { signal } }),
     200,
     AgentRoomsResponse,
+  );
+
+export const previewAgentKnowledgeImpact = (
+  client: ApiClient,
+  agentId: string,
+  collectionIds: string[],
+  signal?: AbortSignal,
+) =>
+  read(
+    () =>
+      client.agents[":agentId"]["knowledge-impact"].$post(
+        { param: { agentId }, json: { collectionIds } },
+        { init: { signal } },
+      ),
+    200,
+    AgentKnowledgeImpactResponse,
   );
 
 /** #429: a Collection's Used by, the Rooms it is in: by name those the person is in, the others counted. */
