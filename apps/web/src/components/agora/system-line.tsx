@@ -41,7 +41,11 @@ type ApprovalLine =
   | "approval.declined"
   | "approval.expired"
   | "action.finished"
-  | "approval.cancelled";
+  | "approval.cancelled"
+  // #848: the card of the proposal, in a personal conversation, shows these.
+  | "creation.proposed"
+  | "creation.completed"
+  | "creation.declined";
 
 /**
  * What a change of members (#14), of agents (#17), of Collections (#248) or of the Room's name (#115) reads as in the

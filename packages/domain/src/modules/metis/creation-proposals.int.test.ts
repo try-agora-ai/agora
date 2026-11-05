@@ -110,6 +110,7 @@ it("a Tool outside the person's list is dropped from the proposal", async () => 
   const deps = withServer();
   const { auth } = await ownerOfNewWorkspace(deps, ada);
   const linear = await toolIn(deps, auth, "Linear");
+  await toolIn(deps, auth, "Not asked for");
   const other = await ownerOfNewWorkspace(deps, tess);
   const elsewhere = await toolIn(deps, other.auth, "Globex Linear");
 

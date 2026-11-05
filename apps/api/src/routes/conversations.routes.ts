@@ -43,6 +43,7 @@ const PROPOSAL_DECIDED = {
   status: 409,
   code: "proposal_decided",
   title: "The proposal was already decided",
+  detail: "This proposal was already decided.",
 } as const;
 
 const toSummaryDto = (conversation: ConversationView): ConversationSummary => ({
@@ -115,6 +116,14 @@ export const conversationRoutes = (deps: Deps) =>
               return problem(c, NOT_FOUND);
             case "proposal_decided":
               return problem(c, PROPOSAL_DECIDED);
+            // Only the conversation's owner gets this far, so the detail reveals nothing to anyone else.
+            case "forbidden":
+              return problem(c, {
+                status: 404,
+                code: "not_found",
+                title: "Not found",
+                detail: "Your role in this workspace doesn't let you create this.",
+              });
             default:
               return skillProblem(c, result.error);
           }

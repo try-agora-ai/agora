@@ -1,6 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { AcceptedProposal, Problem, RoomEventsResponse, toPublicId } from "@agora/contracts";
-import { type AuthContext, createAgent, createConversation, createSkill, proposeCreation } from "@agora/domain";
+import {
+  type AuthContext,
+  changeWorkspaceRole,
+  createAgent,
+  createConversation,
+  createSkill,
+  listSkills,
+  proposeCreation,
+} from "@agora/domain";
 import { makeTestDeps, ownerOfNewWorkspace, personIn } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -147,6 +155,22 @@ it("another person of the workspace, and another workspace, get 404", async () =
     expect((await send(app, stranger, `${base}/accept`)).status).toBe(404);
     expect((await send(app, stranger, `${base}/decline`)).status).toBe(404);
   }
+});
+
+// fails if: who lost the role since the proposal creates, or is not told why
+it("who may no longer create gets the policy's refusal, and nothing is created", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { auth } = await ownerOfNewWorkspace(deps, ada);
+  const second = await personIn(deps, auth.workspaceId, bea, "owner");
+  const { base } = await proposal(deps, second.auth);
+  await changeWorkspaceRole(deps, auth, { userId: second.auth.userId, role: "member" });
+
+  const refused = await expectJson(await send(app, second.headers, `${base}/accept`), 404, Problem);
+
+  expect(refused.detail).toBe("Your role in this workspace doesn't let you create this.");
+  const listed = await listSkills(deps, auth);
+  expect(listed.ok && listed.value.filter((skill) => skill.origin === "workspace")).toEqual([]);
 });
 
 // fails if: the routes answer without a session
