@@ -149,3 +149,55 @@ it("the search waits for 2 characters and asks the API once the person stops typ
     ]),
   );
 });
+
+// fails if: Ctrl+K focuses a hidden field instead of expanding the compact sidebar.
+it("Ctrl+K expands the collapsed sidebar and focuses Search Work", async () => {
+  renderWork();
+  await screen.findByRole("heading", { level: 2, name: "Choose a Room" });
+  fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+  expect(screen.queryByRole("searchbox", { name: "Search Work" })).toBeNull();
+  fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+  await waitFor(() => expect(screen.getByRole("searchbox", { name: "Search Work" })).toHaveFocus());
+  expect(screen.getByRole("button", { name: "Collapse sidebar" })).toBeVisible();
+});
+
+// fails if: the collapsed search button opens the navigation without focusing the existing field.
+it("the collapsed search control expands and focuses the existing search", async () => {
+  renderWork();
+  await screen.findByRole("heading", { level: 2, name: "Choose a Room" });
+  fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Search Work" }));
+  await waitFor(() => expect(field()).toHaveFocus());
+});
+
+// fails if: Ctrl+K creates a search on Manage where the feature is unavailable.
+it("Manage preserves the browser search shortcut without opening Search Work", async () => {
+  window.history.replaceState(null, "", "/manage/people");
+  renderApp(
+    { "/api/me": SIGNED_IN, "/api/rooms": ROOMS, "/api/members": { status: 200, body: { members: [], invites: [] } } },
+    "/manage/people",
+  );
+  await screen.findByRole("heading", { level: 1, name: "People" });
+  const event = new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true, cancelable: true });
+  fireEvent(document.body, event);
+  expect(event.defaultPrevented).toBe(false);
+  expect(screen.queryByRole("searchbox", { name: "Search Work" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+  expect(screen.queryByRole("button", { name: "Search Work" })).toBeNull();
+});
+
+// fails if: the keyboard shortcut cannot reach Search Work while the mobile drawer is closed.
+it("Ctrl+K opens the mobile drawer and focuses Search Work", async () => {
+  const width = window.innerWidth;
+  window.innerWidth = 390;
+  try {
+    renderWork();
+    await screen.findByRole("heading", { level: 2, name: "Choose a Room" });
+    expect(screen.queryByRole("searchbox", { name: "Search Work" })).toBeNull();
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    await waitFor(() => expect(field()).toHaveFocus());
+    expect(screen.getByRole("dialog", { name: "Sidebar" })).toBeVisible();
+  } finally {
+    window.innerWidth = width;
+  }
+});

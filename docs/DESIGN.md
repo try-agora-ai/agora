@@ -32,7 +32,7 @@ Nas telas de `design/`, do fluxo anterior, o componente se chama `Área / Compon
 
 Cor, raio e fonte são variáveis CSS com os nomes do shadcn e os papéis do Ágora, no `:root` de `apps/web/src/index.css` (as fontes e os multiplicadores do raio, no `@theme`). Só há o modo `Light`.
 
-**A fonte dos valores é o protótipo, numa revisão fixada (ADR-0065).** O `src/index.css` do `agora-design-system` e o da web têm os mesmos valores, e o check de paridade que os compara é a #414. Até ela, o `bun run check:tokens`, no `verify`, compara o `index.css` com as variáveis de `design/spike-pen/agora.lib.pen` (inclusive a escala tipográfica, abaixo), token por token e nos dois sentidos, e diz o valor esperado. Por isso, para mudar um token hoje:
+**A fonte dos valores é o protótipo, numa revisão fixada (ADR-0065).** O `src/index.css` do `agora-design-system` e o da web têm os mesmos valores, e o check de paridade que os compara é a #414. Até ela, o `bun run check:tokens`, no `verify`, compara o `index.css` com as variáveis de `design/spike-pen/agora.lib.pen` (inclusive a escala tipográfica, abaixo), token por token e nos dois sentidos, e diz o valor esperado. A restrição da serifa ao wordmark foi aprovada diretamente na #850 e registrada no ADR-0093; essa aplicação não muda a paridade dos outros tokens. Por isso, para mudar um token hoje:
 
 1. Mude o valor no protótipo, no pull request da tela que precisa dele.
 2. No pull request da web, mude o mesmo valor em `design/spike-pen/build-lib.mjs`, gere a biblioteca (`node design/spike-pen/build-lib.mjs`) e copie o valor para o `index.css`.
@@ -62,7 +62,7 @@ Os tamanhos de texto e as alturas de linha que a web usa são tokens (#225): `--
 | `text/sm` | 14 px | `text-sm` (Tailwind) | Corpo, mensagens, campos |
 | `text/base` | 16 px | `text-base` (Tailwind) | Títulos de diálogo e de Sheet; legenda da cena da marca |
 | `text/lg` | 18 px | `text-lg` (Tailwind) | Cabeçalho da Room e das páginas de detalhe da Library |
-| `text/26` | 26 px | `text-26` | Título de página (All rooms); nome da Room em serifa (Room settings, Context); total de custo |
+| `text/26` | 26 px | `text-26` | Título de página (All rooms); nome da Room (Room settings, Context); total de custo |
 | `text/38` | 38 px | `text-38` | Wordmark |
 | `text/40` | 40 px | `text-40` | Títulos das páginas de entrada |
 | `text/44` | 44 px | `text-44` | Título da cena da marca |
@@ -95,7 +95,7 @@ Não entram na regra as variantes, que não são medidas da tela: o colchete seg
 
 ### Fontes
 
-A interface usa DM Sans; Instrument Serif fica no wordmark e nos títulos das páginas de entrada (`Brand`, #170), pela classe `font-serif`. Peso, altura de linha e espaçamento entre letras vêm das classes do Tailwind e da escala acima, nunca de valor solto.
+A interface usa DM Sans. Instrument Serif fica só no wordmark, inclusive na marca pequena da sidebar e no login (ADR-0093, #850). Títulos das páginas de entrada, cena da marca, convite e nomes das Rooms usam DM Sans. `font/serif` e a dependência permanecem só para a marca. Peso, altura de linha e espaçamento entre letras vêm das classes do Tailwind e da escala acima, nunca de valor solto.
 
 ## Feature com tela: o design vem antes do código
 

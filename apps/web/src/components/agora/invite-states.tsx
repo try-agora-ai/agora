@@ -210,7 +210,7 @@ export function InviteDetails({ invite, email, joining, failed, message, onJoin,
           {initialsOf(invite.workspaceName)}
         </span>
         <p className="text-sm text-muted-foreground">{invite.inviterName} invited you to join</p>
-        <h2 className="font-serif text-40 leading-display">{invite.workspaceName}</h2>
+        <h2 className="font-sans text-40 leading-display">{invite.workspaceName}</h2>
       </div>
       <dl className="flex flex-col gap-3 rounded-lg border border-border p-4 text-13">
         <div className="flex justify-between gap-4">

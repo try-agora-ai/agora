@@ -17,7 +17,7 @@ import { WorkEmptyState } from "@/components/agora/work-empty-state.tsx";
 import { WorkHeader } from "@/components/agora/work-header.tsx";
 import { WorkSearchField, WorkSearchResults } from "@/components/agora/work-search.tsx";
 import { Button } from "@/components/ui/button";
-import { SidebarProvider } from "@/components/ui/sidebar";
+import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
 import { usePageFocus, usePageTitle } from "@/hooks/use-page-title.ts";
 import { useProviderReturn } from "@/hooks/use-provider-return.ts";
@@ -101,8 +101,47 @@ type Props = {
 // How often the list of Rooms is read again while no Room is open (#17), or the one open is without access (#310).
 const LIST_POLL_MS = 30_000;
 
-// pen.dev: Navigation / AppSidebar is 272 px wide.
-const SIDEBAR_WIDTH: CSSProperties & { "--sidebar-width": string } = { "--sidebar-width": "17rem" };
+// #850: the expanded desktop navigation is 256 px wide.
+const SIDEBAR_WIDTH: CSSProperties & { "--sidebar-width": string } = { "--sidebar-width": "16rem" };
+
+/** Search stays reachable when the navigation is collapsed or in its mobile drawer. */
+function WorkShortcuts({
+  onSearch,
+  onNewRoom,
+  searchAvailable,
+}: {
+  onSearch: () => void;
+  onNewRoom: () => void;
+  searchAvailable: boolean;
+}) {
+  const { setOpen, setOpenMobile, isMobile } = useSidebar();
+  const [focusSearch, setFocusSearch] = useState(false);
+  useEffect(() => {
+    if (focusSearch) {
+      // The drawer first restores its own focus; search is the final keyboard destination.
+      if (isMobile) {
+        const frame = requestAnimationFrame(() => {
+          onSearch();
+          setFocusSearch(false);
+        });
+        return () => cancelAnimationFrame(frame);
+      }
+      onSearch();
+      setFocusSearch(false);
+    }
+  }, [focusSearch, onSearch, isMobile]);
+  useWorkShortcuts({
+    onNewRoom,
+    onSearch: () => {
+      if (!searchAvailable) return false;
+      setOpen(true);
+      if (isMobile) setOpenMobile(true);
+      setFocusSearch(true);
+      return true;
+    },
+  });
+  return null;
+}
 
 type RoomState =
   | { kind: "loading"; roomId: string }
@@ -150,13 +189,6 @@ export function Work({
   // #651: the search of Work and its shortcuts; C is New Room.
   const search = useWorkSearch(client, onSignedOut);
   const searchField = useRef<HTMLInputElement>(null);
-  useWorkShortcuts({
-    onSearch: () => {
-      searchField.current?.focus();
-      return searchField.current !== null;
-    },
-    onNewRoom: () => setCreatingRoom(true),
-  });
   const route = routeOf(path);
   // #474: Manage's page, for an Owner; anyone else's address under Manage is Work's home, as it was.
   const managePage = workspace.role === "owner" && route.kind === "manage" ? managePageOf(path) : null;
@@ -595,6 +627,11 @@ export function Work({
 
   return (
     <SidebarProvider className="min-h-svh" style={SIDEBAR_WIDTH}>
+      <WorkShortcuts
+        onSearch={() => searchField.current?.focus()}
+        onNewRoom={() => setCreatingRoom(true)}
+        searchAvailable={managePage === null}
+      />
       {/* Before the sidebar, so it is the first Tab; only with a Room open is there a conversation to skip to. */}
       {room?.kind === "loaded" && !roomSuspended && (
         <SkipLink targetId={CONVERSATION_ID}>Skip to conversation</SkipLink>

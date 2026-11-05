@@ -22,6 +22,9 @@ it.each([
     await screen.findByRole("searchbox", { name: "Search agents" });
 
     const navigation = within(sidebar());
+    expect(navigation.getByRole("button", { name: "Library" })).toHaveTextContent("Library");
+    expect(navigation.getByRole("button", { name: "Work" })).toHaveTextContent("Work");
+    expect(navigation.getByText("Agora")).toBeVisible();
     expect(navigation.queryByRole("list", { name: "Rooms" })).toBeNull();
     expect(navigation.queryByRole("button", { name: "New Room" })).toBeNull();
     expect(navigation.queryByText("Product launch")).toBeNull();

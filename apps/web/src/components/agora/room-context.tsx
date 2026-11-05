@@ -51,7 +51,7 @@ export function RoomContext({ roomName, reply, onView, onClose, sourcesOpened, o
       <div {...tabPanelProps("context")} className="flex flex-1 flex-col">
         <div className="sticky top-13 z-20 bg-muted">
           <div className="flex flex-col gap-1 border-b border-border px-5 pt-4 pb-4">
-            <h2 className="min-w-0 font-serif text-26 leading-display wrap-anywhere">{roomName}</h2>
+            <h2 className="min-w-0 font-sans text-26 leading-display wrap-anywhere">{roomName}</h2>
             <p className="text-muted-foreground">Shared context for this Room</p>
           </div>
         </div>

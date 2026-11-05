@@ -3,17 +3,20 @@ import {
   Activity,
   Blocks,
   Bot,
+  ChevronRight,
   Folder,
   Library,
   MessagesSquare,
   PanelLeft,
+  PanelLeftClose,
   PanelsTopLeft,
   Plug,
+  Search,
   Settings2,
   Users,
   Wrench,
 } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import {
@@ -27,6 +30,7 @@ import {
   SidebarSeparator,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ListedRoom } from "@/lib/api.ts";
 import { initialsOf } from "@/lib/initials.ts";
 import {
@@ -108,7 +112,7 @@ type ManageArea = {
 
 type Props = Common & RoomsArea & ({ area: "work" | "library" } | ManageArea);
 
-/** AppSidebar follows the approved #415 Workbench (agora-design-system, cb5e3cf); #416 keeps each area's content separate. */
+/** #850: compact navigation with each area's existing destinations and access rules. */
 export function AppSidebar(props: Props) {
   const {
     user,
@@ -122,14 +126,36 @@ export function AppSidebar(props: Props) {
     onOpenAccounts,
   } = props;
   const current = props.area;
-  const { isMobile, openMobile, setOpenMobile } = useSidebar();
+  const { isMobile, openMobile, setOpenMobile, open, setOpen } = useSidebar();
+  const collapsed = !isMobile && !open;
+  const setupKey = `agora:sidebar-setup:${workspace.id}:${user.id}`;
+  const [setupExpanded, setSetupExpanded] = useState(() => {
+    try {
+      return localStorage.getItem(setupKey) !== "collapsed";
+    } catch {
+      return true;
+    }
+  });
+  const setupActive =
+    props.area === "library" && ["connections", "tools", "skills"].includes(props.library?.page ?? "");
+  const setupOpen = setupActive || setupExpanded;
+  const toggleSetup = () => {
+    const next = !setupOpen;
+    setSetupExpanded(next);
+    try {
+      localStorage.setItem(setupKey, next ? "expanded" : "collapsed");
+    } catch {
+      return; // A blocked browser store must not prevent navigation.
+    }
+  };
   useEffect(() => {
     setOpenMobile(false);
   }, [props.path, setOpenMobile]);
   const areaButton = (area: typeof current) =>
     cn(
-      "h-11 min-w-0 flex-col gap-0.5 rounded-md px-1 py-0 leading-3.5 font-normal hover:bg-sidebar-accent text-sidebar-foreground/70 hover:text-sidebar-foreground [&_svg]:size-4",
-      current === area && "font-medium",
+      "h-8 min-w-0 gap-0.5 rounded-md px-0.5 py-0 text-xs leading-5 font-normal hover:bg-sidebar-accent text-sidebar-foreground/70 hover:text-sidebar-foreground [&_svg]:size-4",
+      area === "work" && !collapsed && "pl-2",
+      current === area && "font-semibold",
     );
 
   const bar = (
@@ -137,62 +163,124 @@ export function AppSidebar(props: Props) {
       collapsible="none"
       role="navigation"
       aria-label="Sidebar"
-      className="app-sidebar h-svh w-68 [@media(max-width:1180px)]:w-56 shrink-0 gap-0 border-r border-sidebar-border p-4"
+      className={cn(
+        "app-sidebar h-svh shrink-0 gap-0 border-r border-sidebar-border",
+        isMobile
+          ? "w-72 max-w-[calc(100vw-var(--spacing)*8)] p-3"
+          : collapsed
+            ? "w-14 p-2"
+            : "w-64 [@media(min-width:768px)_and_(max-width:1179px)]:w-56 p-3",
+      )}
     >
-      <SidebarHeader className="gap-4 p-0">
-        {/* The sidebar sets the wordmark on a 44 px line, not the brand pages' 1.02. */}
-        <Wordmark color="ivory" className="leading-11" />
-        <div className="flex h-11 items-center gap-2 rounded-lg border border-sidebar-border bg-sidebar-accent p-2">
-          <span
-            aria-hidden
-            className="flex w-6 items-center justify-center rounded-md bg-secondary text-11 leading-4.25 text-foreground"
-          >
-            {initialsOf(workspace.name)}
-          </span>
-          <span className="truncate text-13 font-medium">{workspace.name}</span>
+      <SidebarHeader className="gap-2 p-0">
+        <div className={cn("flex items-center gap-2", collapsed ? "flex-col" : "h-7 justify-between px-2")}>
+          <Wordmark color="ivory" abbreviated={collapsed} className="text-lg leading-5" />
+          {!isMobile && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                  onClick={() => setOpen(!open)}
+                  className="shrink-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
+                >
+                  {collapsed ? <PanelLeft aria-hidden /> : <PanelLeftClose aria-hidden />}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="right">{collapsed ? "Expand sidebar" : "Collapse sidebar"}</TooltipContent>
+            </Tooltip>
+          )}
         </div>
+        {!collapsed && (
+          <div className="flex h-9 min-w-0 items-center gap-2 px-2">
+            <span
+              aria-hidden
+              className="flex size-5 shrink-0 items-center justify-center rounded-md bg-secondary text-11 leading-4.25 text-foreground"
+            >
+              {initialsOf(workspace.name)}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-13 font-medium">{workspace.name}</span>
+          </div>
+        )}
         <fieldset
           aria-label="Workspace areas"
-          className="grid h-12.5 auto-cols-fr grid-flow-col gap-0.5 rounded-xl bg-sidebar p-0.75"
+          className={cn("flex gap-0.5", collapsed ? "flex-col items-center" : "h-8 items-center")}
         >
-          <Button
-            variant="ghost"
-            size="default"
-            className={areaButton("work")}
-            aria-label="Work"
-            aria-current={current === "work" ? "page" : undefined}
-            onClick={current === "work" ? undefined : onOpenWork}
-          >
-            <PanelsTopLeft className="size-5" />
-            <span className="max-w-full truncate text-11 leading-3.5">Work</span>
-          </Button>
-          <Button
-            variant="ghost"
-            size="default"
-            className={areaButton("library")}
-            aria-label="Library"
-            aria-current={current === "library" ? "page" : undefined}
-            onClick={onOpenLibrary}
-          >
-            <Library className="size-5" />
-            <span className="max-w-full truncate text-11 leading-3.5">Library</span>
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="default"
+                className={areaButton("work")}
+                aria-label="Work"
+                aria-current={current === "work" ? "page" : undefined}
+                onClick={current === "work" ? undefined : onOpenWork}
+              >
+                <PanelsTopLeft aria-hidden />
+                {!collapsed && <span className="truncate">Work</span>}
+              </Button>
+            </TooltipTrigger>
+            {collapsed && <TooltipContent side="bottom">Work</TooltipContent>}
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="default"
+                className={areaButton("library")}
+                aria-label="Library"
+                aria-current={current === "library" ? "page" : undefined}
+                onClick={onOpenLibrary}
+              >
+                <Library aria-hidden />
+                {!collapsed && <span className="truncate">Library</span>}
+              </Button>
+            </TooltipTrigger>
+            {collapsed && <TooltipContent side="bottom">Library</TooltipContent>}
+          </Tooltip>
           {workspace.role === "owner" && (
-            <Button
-              variant="ghost"
-              size="default"
-              className={areaButton("manage")}
-              aria-label="Manage"
-              aria-current={current === "manage" ? "page" : undefined}
-              onClick={current === "manage" ? undefined : onOpenManage}
-            >
-              <Settings2 className="size-5" />
-              <span className="max-w-full truncate text-11 leading-3.5">Manage</span>
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="default"
+                  className={areaButton("manage")}
+                  aria-label="Manage"
+                  aria-current={current === "manage" ? "page" : undefined}
+                  onClick={current === "manage" ? undefined : onOpenManage}
+                >
+                  <Settings2 aria-hidden />
+                  {!collapsed && <span className="truncate">Manage</span>}
+                </Button>
+              </TooltipTrigger>
+              {collapsed && <TooltipContent side="bottom">Manage</TooltipContent>}
+            </Tooltip>
           )}
         </fieldset>
       </SidebarHeader>
-      <SidebarContent className="gap-0 pt-4">
+      {collapsed && props.area !== "manage" && props.search && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Search Work"
+              className="mx-auto mt-2 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
+              onClick={() => {
+                setOpen(true);
+                requestAnimationFrame(() =>
+                  document.querySelector<HTMLInputElement>('.app-sidebar input[type="search"]')?.focus(),
+                );
+              }}
+            >
+              <Search aria-hidden />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="right">Search Work</TooltipContent>
+        </Tooltip>
+      )}
+      <SidebarContent className={cn("gap-0 pt-2", collapsed && "hidden")} hidden={collapsed}>
         {props.area !== "manage" && props.search && <div className="pb-4">{props.search.field}</div>}
         {props.area !== "manage" && props.search?.results}
         {props.area === "library" && !props.search?.results && props.library && (
@@ -225,35 +313,42 @@ export function AppSidebar(props: Props) {
             {workspace.role === "owner" && (
               <>
                 <SidebarSeparator className="mx-0 mt-5 mb-2 w-full" />
-                <SidebarGroupLabel
+                <Button
                   id="setup-label"
-                  className="h-auto px-2.5 pt-3 text-11 font-normal tracking-wider text-sidebar-foreground/70 uppercase"
+                  variant="ghost"
+                  aria-expanded={setupOpen}
+                  aria-controls="sidebar-setup"
+                  onClick={toggleSetup}
+                  className="h-8 justify-start gap-3 px-2 text-11 font-normal tracking-wider text-sidebar-foreground/70 uppercase hover:bg-sidebar-accent hover:text-sidebar-foreground aria-expanded:bg-transparent aria-expanded:text-sidebar-foreground"
                 >
+                  <ChevronRight aria-hidden className={cn("size-4 transition-transform", setupOpen && "rotate-90")} />
                   Setup
-                </SidebarGroupLabel>
-                <SidebarMenu aria-labelledby="setup-label" className="gap-1">
-                  <Item
-                    state={props.library.page === "connections" ? "active" : "default"}
-                    icon={Plug}
-                    label="Connections"
-                    href={CONNECTIONS_PATH}
-                    onOpen={props.library.onOpenConnections}
-                  />
-                  <Item
-                    state={props.library.page === "tools" ? "active" : "default"}
-                    icon={Wrench}
-                    label="Tools"
-                    href={TOOLS_PATH}
-                    onOpen={props.library.onOpenTools}
-                  />
-                  <Item
-                    state={props.library.page === "skills" ? "active" : "default"}
-                    icon={Blocks}
-                    label="Skills"
-                    href={SKILLS_PATH}
-                    onOpen={props.library.onOpenSkills}
-                  />
-                </SidebarMenu>
+                </Button>
+                {setupOpen && (
+                  <SidebarMenu id="sidebar-setup" aria-labelledby="setup-label" className="gap-1">
+                    <Item
+                      state={props.library.page === "connections" ? "active" : "default"}
+                      icon={Plug}
+                      label="Connections"
+                      href={CONNECTIONS_PATH}
+                      onOpen={props.library.onOpenConnections}
+                    />
+                    <Item
+                      state={props.library.page === "tools" ? "active" : "default"}
+                      icon={Wrench}
+                      label="Tools"
+                      href={TOOLS_PATH}
+                      onOpen={props.library.onOpenTools}
+                    />
+                    <Item
+                      state={props.library.page === "skills" ? "active" : "default"}
+                      icon={Blocks}
+                      label="Skills"
+                      href={SKILLS_PATH}
+                      onOpen={props.library.onOpenSkills}
+                    />
+                  </SidebarMenu>
+                )}
               </>
             )}
           </SidebarGroup>
@@ -304,13 +399,14 @@ export function AppSidebar(props: Props) {
           </SidebarGroup>
         )}
       </SidebarContent>
-      <SidebarFooter className="gap-2 p-0">
+      <SidebarFooter className="mt-auto gap-2 p-0">
         {signOutError !== null && (
           <p role="alert" className="text-xs">
             {signOutError}
           </p>
         )}
         <ProfileButton
+          collapsed={collapsed}
           name={user.name}
           email={user.email}
           onSignOut={onSignOut}
@@ -320,27 +416,29 @@ export function AppSidebar(props: Props) {
       </SidebarFooter>
     </Sidebar>
   );
-  if (!isMobile) return bar;
+  if (!isMobile) return <TooltipProvider>{bar}</TooltipProvider>;
   // #478 (WCAG 1.4.10): below the breakpoint the same sidebar is a drawer over the page, opened by a button in the top
   // left corner, where the pages leave room for it; Esc or a click outside closes it, and the focus goes back to the
   // button.
   return (
-    <Sheet open={openMobile} onOpenChange={setOpenMobile}>
-      <SheetTrigger asChild>
-        <Button
-          variant="outline"
-          size="icon-sm"
-          aria-label="Open sidebar"
-          className="fixed top-2.5 left-2 z-30 bg-background"
-        >
-          <PanelLeft aria-hidden />
-        </Button>
-      </SheetTrigger>
-      <SheetContent side="left" className="w-auto gap-0 border-0 p-0 [&>button]:hidden">
-        <SheetTitle className="sr-only">Sidebar</SheetTitle>
-        <SheetDescription className="sr-only">Work, Library and Manage, and the Rooms.</SheetDescription>
-        {bar}
-      </SheetContent>
-    </Sheet>
+    <TooltipProvider>
+      <Sheet open={openMobile} onOpenChange={setOpenMobile}>
+        <SheetTrigger asChild>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label="Open sidebar"
+            className="fixed top-2.5 left-2 z-30 bg-background"
+          >
+            <PanelLeft aria-hidden />
+          </Button>
+        </SheetTrigger>
+        <SheetContent side="left" className="w-auto gap-0 border-0 p-0 [&>button]:hidden">
+          <SheetTitle className="sr-only">Sidebar</SheetTitle>
+          <SheetDescription className="sr-only">Work, Library and Manage, and the Rooms.</SheetDescription>
+          {bar}
+        </SheetContent>
+      </Sheet>
+    </TooltipProvider>
   );
 }

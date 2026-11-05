@@ -23,7 +23,7 @@ export function WorkSearchField({
   ref?: Ref<HTMLInputElement>;
 }) {
   return (
-    <div className="flex h-9 items-center gap-2 rounded-lg border border-sidebar-border bg-sidebar-accent px-2 text-sidebar-foreground focus-within:border-sidebar-ring">
+    <div className="flex h-8 items-center gap-3 rounded-md bg-sidebar-accent px-2 text-sidebar-foreground focus-within:border-sidebar-ring">
       <Search aria-hidden className="size-4 shrink-0 opacity-75" />
       <input
         ref={ref}
@@ -39,7 +39,7 @@ export function WorkSearchField({
         className="min-w-0 flex-1 bg-transparent text-13 leading-5 outline-none placeholder:text-sidebar-foreground/64 [&::-webkit-search-cancel-button]:hidden"
       />
       {value === "" ? (
-        <Shortcut keys={searchKeys()} />
+        <Shortcut keys={searchKeys()} className="w-10 shrink-0 px-0 text-center" />
       ) : (
         <button
           type="button"

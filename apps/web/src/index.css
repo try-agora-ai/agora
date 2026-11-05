@@ -353,3 +353,14 @@ button[aria-pressed="true"],
   contain-intrinsic-size: auto 5rem;
   overflow-clip-margin: calc(var(--spacing) * 2);
 }
+
+/* #850: the area supplies context; only the open destination has a filled selection. */
+.app-sidebar [aria-label="Workspace areas"] [aria-current] {
+  background-color: transparent;
+  color: var(--sidebar-foreground);
+  font-weight: 600;
+}
+.app-sidebar [aria-label="Workspace areas"] [aria-current] > span {
+  text-decoration-line: underline;
+  text-underline-offset: calc(var(--spacing) * 1.5);
+}

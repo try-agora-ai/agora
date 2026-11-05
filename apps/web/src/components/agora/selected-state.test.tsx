@@ -86,7 +86,6 @@ it("selected navigation, filters, tabs and actions use the neutral palette of th
   );
 
   const selected = [
-    [screen.getByRole("button", { name: "Library" }), "var(--sidebar-accent)", "var(--sidebar-accent-foreground)"],
     [screen.getByRole("link", { name: "Skills" }), "var(--sidebar-accent)", "var(--sidebar-accent-foreground)"],
     [
       screen.getByRole("button", { name: "Workspace", pressed: true }),
@@ -103,9 +102,20 @@ it("selected navigation, filters, tabs and actions use the neutral palette of th
     expect(style.boxShadow, element.textContent).toBe("none");
     expect(style.fontWeight, element.textContent).toBe("500");
   }
+  // #850: area context stays unfilled; only its current destination is a filled selection.
+  const area = screen.getByRole("button", { name: "Library" });
+  expect(getComputedStyle(area)).toMatchObject({
+    backgroundColor: "rgba(0, 0, 0, 0)",
+    color: "var(--sidebar-foreground)",
+    fontWeight: "600",
+  });
   expect(getComputedStyle(screen.getByRole("group", { name: "Workspace areas" })).backgroundColor).toBe(
-    "var(--sidebar)",
+    "rgba(0, 0, 0, 0)",
   );
+  const areaLabel = area.querySelector("span");
+  if (!areaLabel) throw new Error("Missing area label");
+  expect(getComputedStyle(areaLabel).textDecorationLine).toBe("underline");
+  expect(getComputedStyle(screen.getByRole("button", { name: "Setup" })).color).toBe("var(--sidebar-foreground)");
   expect(getComputedStyle(screen.getByRole("button", { name: "Remove skill" })).color).toBe("var(--destructive)");
   expect(getComputedStyle(screen.getByRole("alert")).color).toBe("var(--destructive)");
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "./app-sidebar.tsx";
@@ -57,6 +57,12 @@ it("below the breakpoint the sidebar waits in a drawer that its button opens", (
 
   expect(sidebar()).toBeVisible();
   expect(screen.getByRole("dialog", { name: "Sidebar" })).toContainElement(sidebar());
+  for (const area of ["Work", "Library", "Manage"]) {
+    expect(
+      within(screen.getByRole("navigation", { name: "Sidebar" })).getByRole("button", { name: area }),
+    ).toHaveTextContent(area);
+  }
+  expect(screen.queryByRole("button", { name: "Collapse sidebar" })).toBeNull();
 });
 
 // fails if: Esc leaves the drawer open, or the focus is lost instead of going back to the drawer's button

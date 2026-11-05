@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "./app-sidebar.tsx";
@@ -16,7 +16,7 @@ const rooms = [
 ].map((room) => ({ ...room, mentioned: false }));
 
 // fails if: Library is drawn as another area or leaks the Work Room list.
-it("Area=Library labels every area and hides the Rooms from Work", () => {
+it("Library names all areas beside a compact brand and keeps Rooms in Work", () => {
   render(
     <SidebarProvider>
       <AppSidebar
@@ -48,7 +48,8 @@ it("Area=Library labels every area and hides the Rooms from Work", () => {
     expect(button).not.toHaveAttribute("aria-current");
     expect(button).toHaveTextContent(area);
   }
-  expect(sidebar.querySelector("[data-slot=sidebar-header]")).toHaveTextContent("AgoraACAcmeWorkLibraryManage");
+  expect(sidebar.querySelector("[data-slot=sidebar-header]")).toHaveTextContent("Agora");
+  expect(sidebar).toHaveTextContent("Acme");
   expect(within(sidebar).queryByRole("list", { name: "Rooms" })).toBeNull();
   expect(within(sidebar).queryByText("Weekly sync")).toBeNull();
   expect(within(sidebar).queryByText("Launch plan")).toBeNull();
@@ -102,3 +103,98 @@ it.each(["members", "all-rooms", "runs"] as const)(
     expect(sidebar.queryByText("Weekly sync")).toBeNull();
   },
 );
+
+// fails if: collapsing removes the area controls or account, or expanding loses the selected Room.
+it("collapsing keeps the named areas and account, then restores the current Room", () => {
+  render(
+    <SidebarProvider>
+      <AppSidebar
+        area="work"
+        user={user}
+        workspace={workspace}
+        rooms={rooms}
+        roomsError={null}
+        onRetryRooms={vi.fn(async () => undefined)}
+        selectedRoomId="room_01a149ef-68cc-745b-8e55-086b22242784"
+        onOpenRoom={vi.fn()}
+        onNewRoom={vi.fn()}
+        onOpenWork={vi.fn()}
+        onOpenLibrary={vi.fn()}
+        onOpenManage={vi.fn()}
+        onSignOut={vi.fn()}
+        signingOut={false}
+        signOutError={null}
+      />
+    </SidebarProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+  expect(screen.queryByRole("list", { name: "Rooms" })).toBeNull();
+  for (const name of ["Work", "Library", "Manage", "Ana Lima"]) {
+    expect(screen.getByRole("button", { name })).toBeVisible();
+  }
+  expect(screen.getByRole("button", { name: "Work" })).not.toHaveTextContent("Work");
+  expect(screen.getByText("A")).toHaveAccessibleName("Agora");
+  fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
+  expect(screen.getByRole("link", { name: "Weekly sync" })).toHaveAttribute("aria-current", "page");
+});
+
+function librarySidebar(page: "agents" | "tools" = "agents") {
+  return (
+    <SidebarProvider>
+      <AppSidebar
+        area="library"
+        path={`/library/${page}`}
+        user={user}
+        workspace={workspace}
+        rooms={rooms}
+        roomsError={null}
+        onRetryRooms={vi.fn(async () => undefined)}
+        selectedRoomId={null}
+        onOpenRoom={vi.fn()}
+        onNewRoom={vi.fn()}
+        onOpenWork={vi.fn()}
+        onOpenLibrary={vi.fn()}
+        onOpenManage={vi.fn()}
+        onSignOut={vi.fn()}
+        signingOut={false}
+        signOutError={null}
+        library={{
+          page,
+          onOpenAgents: vi.fn(),
+          onOpenConnections: vi.fn(),
+          onOpenCollections: vi.fn(),
+          onOpenTools: vi.fn(),
+          onOpenSkills: vi.fn(),
+          collections: [],
+          collectionId: null,
+          onOpenCollection: vi.fn(),
+        }}
+      />
+    </SidebarProvider>
+  );
+}
+
+// fails if: Setup cannot be collapsed, forgets its local preference, or hides the current destination.
+it("Setup remembers collapsing locally, but opens when one of its destinations becomes current", () => {
+  const view = render(librarySidebar());
+  const setup = screen.getByRole("button", { name: "Setup" });
+  expect(setup).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(setup);
+  expect(screen.queryByRole("link", { name: "Tools" })).toBeNull();
+  view.unmount();
+  const reopened = render(librarySidebar());
+  expect(screen.getByRole("button", { name: "Setup" })).toHaveAttribute("aria-expanded", "false");
+  reopened.rerender(librarySidebar("tools"));
+  expect(screen.getByRole("button", { name: "Setup" })).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("link", { name: "Tools" })).toHaveAttribute("aria-current", "page");
+  fireEvent.click(screen.getByRole("button", { name: "Setup" }));
+  expect(screen.getByRole("link", { name: "Tools" })).toBeVisible();
+});
+
+// fails if: an empty Collection tree leaves a permanent empty branch in the compact navigation.
+it("an empty Collection tree has no expand control or empty branch", () => {
+  render(librarySidebar());
+  expect(screen.getByRole("link", { name: "Collections" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: /Collections/ })).toBeNull();
+  expect(screen.queryByText("No Collections yet")).toBeNull();
+});

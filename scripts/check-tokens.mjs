@@ -307,6 +307,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       .map((key) => key.slice("text/".length)),
   );
   const literals = [
+    ...webSources()
+      .filter(({ path, source }) => !path.endsWith("/wordmark.tsx") && /\bfont-serif\b/.test(source))
+      .map(({ path }) => `${path}: serif is reserved for the wordmark (ADR-0093).`),
     ...typeLiteralProblems(webSources(), declaredTokens(read("apps/web/src/index.css"))),
     ...scaleLiteralProblems(webSources(), steps),
   ];
