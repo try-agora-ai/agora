@@ -1,13 +1,16 @@
 import { LockKeyhole } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef } from "react";
+import { Button } from "@/components/ui/button";
 import type { CitedSource } from "@/lib/citations.ts";
+import { formatDateTime } from "@/lib/date-format.ts";
 import { SidePanelHeader, type SidePanelView, tabPanelProps } from "./side-panel-header.tsx";
 import { SourceItem } from "./source-item.tsx";
 
 type Props = {
   roomName: string;
   /** The reply whose "N sources" opened the panel, with what its citations are now (#285); `null` before any. */
-  reply: { agentName: string; citations: CitedSource[] } | null;
+  reply: { agentName: string; text: string; createdAt: string; citations: CitedSource[] } | null;
+  onViewAnswer: () => void;
   onView: (view: SidePanelView) => void;
   onClose: () => void;
   /**
@@ -26,7 +29,15 @@ export const ROOM_CONTEXT_SOURCES_ID = "room-context-sources";
  * reply whose "N sources" opened it, each once, in the order of its numbers, a deleted one saying so. Why the reply
  * cited each is in its chips; this is the list. Skills, which the prototype lists beside, the product does not have.
  */
-export function RoomContext({ roomName, reply, onView, onClose, sourcesOpened, onSourcesFocused }: Props) {
+export function RoomContext({
+  roomName,
+  reply,
+  onView,
+  onClose,
+  sourcesOpened,
+  onSourcesFocused,
+  onViewAnswer,
+}: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   const focused = useRef(onSourcesFocused);
   focused.current = onSourcesFocused;
@@ -40,30 +51,30 @@ export function RoomContext({ roomName, reply, onView, onClose, sourcesOpened, o
   }
   return (
     <aside
-      aria-label="Room context"
+      aria-label="Sources"
       onKeyDown={closeOnEscape}
-      className="flex h-svh w-100 shrink-0 flex-col overflow-y-auto border-l border-border bg-muted text-13 leading-normal"
+      className="flex h-svh w-100 max-w-full shrink-0 flex-col overflow-y-auto border-l border-border bg-muted text-13 leading-normal"
     >
       <div className="sticky top-0 z-30 bg-muted">
         <SidePanelHeader view="context" onView={onView} onClose={onClose} />
       </div>
       {/* #687: everything under the tabs is the tabpanel of this view. */}
       <div {...tabPanelProps("context")} className="flex flex-1 flex-col">
-        <div className="sticky top-13 z-20 bg-muted">
-          <div className="flex flex-col gap-1 border-b border-border px-5 pt-4 pb-4">
-            <h2 className="min-w-0 font-serif text-26 leading-display wrap-anywhere">{roomName}</h2>
-            <p className="text-muted-foreground">Shared context for this Room</p>
-          </div>
-        </div>
         {reply === null ? (
           <p className="p-5 text-muted-foreground">Open the sources of an agent's reply to see them here.</p>
         ) : (
           <section id={ROOM_CONTEXT_SOURCES_ID} aria-label="Sources" className="flex flex-col gap-3 p-5">
             <div className="flex flex-col gap-1">
               <h3 ref={heading} tabIndex={-1} className="text-sm leading-normal font-semibold outline-none">
-                Sources
+                {reply.agentName} · selected answer
               </h3>
-              <p className="text-muted-foreground">{`What ${reply.agentName}'s reply cites, in the order of its numbers.`}</p>
+              <p className="text-xs text-muted-foreground">
+                {roomName} · {formatDateTime(new Date(reply.createdAt))}
+              </p>
+              <p className="line-clamp-3 break-words">{reply.text}</p>
+              <Button variant="outline" size="sm" className="self-start" onClick={onViewAnswer}>
+                View answer
+              </Button>
             </div>
             <ol className="flex flex-col">
               {reply.citations.map((cited) => (

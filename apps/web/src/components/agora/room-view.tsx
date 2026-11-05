@@ -22,7 +22,7 @@ import {
   rewriteDraft,
   uploadAttachment,
 } from "@/lib/api.ts";
-import { citedSources } from "@/lib/citations.ts";
+import { citedSources, piecesOf } from "@/lib/citations.ts";
 import type { LiveRoom } from "@/lib/live-room.ts";
 import type { MentionTarget } from "@/lib/mentions.ts";
 import type { Realtime } from "@/lib/realtime.ts";
@@ -205,7 +205,7 @@ export function RoomView({
   };
   /** Room context in place of Room settings, keeping who opened the panel for the focus when it closes. */
   const showContext = (opener: Element | null = document.activeElement) => {
-    if (settings === null && !contextOpen && opener instanceof HTMLElement) settingsOpener.current = opener;
+    if (opener instanceof HTMLElement) settingsOpener.current = opener;
     setSettings(null);
     setStep(null);
     showSettingsSection(null);
@@ -578,6 +578,10 @@ export function RoomView({
     contextEvent?.type === "message.posted" && contextEvent.author.type === "agent"
       ? {
           agentName: agentName(contextEvent.author.id),
+          text: piecesOf(contextEvent.payload.text)
+            .map((piece) => (piece.kind === "text" ? piece.text : ""))
+            .join(""),
+          createdAt: contextEvent.createdAt,
           citations: citedSources(
             room.id,
             contextEvent.seq,
@@ -628,7 +632,7 @@ export function RoomView({
           stickToBottom={stickToBottom}
           onSources={(seq) => {
             setContextSeq(seq);
-            showContext();
+            showContext(document.querySelector(`article[data-seq="${seq}"] button[aria-expanded]`));
             setSourcesOpened((count) => count + 1);
           }}
           sourcesShown={
@@ -717,6 +721,12 @@ export function RoomView({
         <RoomContext
           roomName={roomName}
           reply={contextReply}
+          onViewAnswer={() => {
+            const answer = document.querySelector<HTMLElement>(`article[data-seq="${contextSeq}"]`);
+            closeContext();
+            answer?.scrollIntoView({ block: "center" });
+            answer?.querySelector<HTMLButtonElement>("button[aria-expanded]")?.focus();
+          }}
           onView={showView}
           onClose={closeContext}
           sourcesOpened={sourcesOpened}
