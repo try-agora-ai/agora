@@ -39,12 +39,12 @@ export type OwnToolAccountView = {
 };
 
 /** Whether the caller is in the Tool's audience: the whole workspace, or a Collection they see. */
-async function inAudience(db: Db, auth: AuthContext, record: ToolRecord): Promise<boolean> {
+async function inAudience(db: Db | Tx, auth: AuthContext, record: ToolRecord): Promise<boolean> {
   if (record.audienceCollectionId === null) return true;
   return (await findVisibleCollection(db, auth, record.audienceCollectionId)) !== undefined;
 }
 
-async function mayConnect(db: Db, auth: AuthContext, role: WorkspaceRole | null, record: ToolRecord) {
+async function mayConnect(db: Db | Tx, auth: AuthContext, role: WorkspaceRole | null, record: ToolRecord) {
   return canConnectOwnToolAccount(
     { role },
     { status: "active", accountMode: record.accountMode, inAudience: await inAudience(db, auth, record) },
@@ -164,9 +164,9 @@ export async function completeOwnToolAccount(
   const { credentialId } = connected.value;
   const now = deps.clock.now();
   const recorded = await deps.db.transaction(async (tx) => {
-    if (!(await holdActiveRole(tx, auth, auth.userId))) return false;
+    const currentRole = await holdActiveRole(tx, auth, auth.userId);
     const locked = await lockToolRecord(tx, auth, record.id);
-    if (locked?.accountMode !== "personal") return false;
+    if (!locked || !(await mayConnect(tx, auth, currentRole, locked))) return false;
     await replaceOwnToolAccount(tx, auth, { id: uuidv7(now), toolId: locked.id, credentialId, now });
     // #685 (ADR-0078): who connected their account, on which Tool and when; never the account at the server.
     await insertToolAccountEntries(tx, auth, [

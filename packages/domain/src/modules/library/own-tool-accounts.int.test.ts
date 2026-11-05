@@ -4,14 +4,17 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
-import { auditEntry, listToolAccountEntries } from "../rooms/index.ts";
+import { auditEntry, listToolAccountEntries, removeFromWorkspace } from "../rooms/index.ts";
 import {
+  changeToolAudience,
   completeToolOAuth,
   createCollection,
   disconnectOwnToolAccount,
   getTool,
+  grantAccess,
   listOwnToolAccountViews,
   retireTool,
+  revokeAccess,
   startOwnToolAccount,
   startToolOAuth,
   startToolReconnection,
@@ -68,6 +71,223 @@ async function connectOwn(deps: TestDeps, person: AuthContext, toolId: string) {
 
 const ownCredentials = (deps: TestDeps, userId: string) =>
   deps.connectionCredentials.credentials.filter((each) => each.userId === userId);
+
+/** The vault has created this attempt's credential, but its answer has not reached the caller yet. */
+function holdPersonalAnswer(deps: TestDeps) {
+  const arrived = Promise.withResolvers<void>();
+  const released = Promise.withResolvers<void>();
+  const vault = deps.connectionCredentials;
+  const connectionCredentials = new Proxy(vault, {
+    get(target, key) {
+      if (key === "mcpConnect") {
+        return async (input: Parameters<typeof vault.mcpConnect>[0]) => {
+          const answer = await target.mcpConnect(input);
+          arrived.resolve();
+          await released.promise;
+          return answer;
+        };
+      }
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  return { deps: { ...deps, connectionCredentials }, arrived: arrived.promise, release: released.resolve };
+}
+
+// fails if: losing the Tool's current audience during the vault exchange still records an account or keeps its credential
+it("a member who loses the Tool's audience before the vault answers cannot finish connecting", async () => {
+  const deps = withServer();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const toolId = await installed(deps, owner.auth, "personal");
+  const member = await personIn(deps, owner.auth.workspaceId, bea, "member");
+  const dataSourceId = deps.libraryIndex.addDataSource(owner.auth.workspaceId, { name: "Wiki", kind: "notion" });
+  const collection = await createCollection(deps, owner.auth, { name: "Private", items: [{ dataSourceId }] });
+  if (!collection.ok) throw new Error(collection.error.code);
+  const started = await startOwnToolAccount(deps, member.auth, { toolId });
+  if (!started.ok) throw new Error(started.error.code);
+  const held = holdPersonalAnswer(deps);
+  const completion = completeToolOAuth(
+    held.deps,
+    member.auth,
+    deps.connectionCredentials.approveMcp(started.value.authorizationUrl, "mine"),
+  );
+  try {
+    await held.arrived;
+    expect(ownCredentials(deps, member.auth.userId)).toHaveLength(1);
+    const changed = await changeToolAudience(deps, owner.auth, { toolId, audienceCollectionId: collection.value.id });
+    expect(changed.ok).toBe(true);
+    expect(await listOwnToolAccountViews(deps, member.auth)).toEqual({ ok: true, value: [] });
+  } finally {
+    held.release();
+    await completion;
+  }
+
+  expect(await completion).toEqual({ ok: false, error: { code: "tool_not_found", ownAccount: true } });
+  expect(await listOwnToolAccountViews(deps, member.auth)).toEqual({ ok: true, value: [] });
+  expect(ownCredentials(deps, member.auth.userId)).toEqual([]);
+  expect(await accountEntries(deps, owner.auth, toolId)).toEqual([]);
+});
+
+// fails if: the final check rejects a permitted workspace, granted member or Owner, or ignores a retired Tool/revoked grant
+it.each([
+  ["workspace", true, 1],
+  ["granted member", true, 1],
+  ["Owner", true, 1],
+  ["revoked grant", false, 0],
+  ["retired Tool", false, 0],
+  ["removed member", false, 0],
+] as const)("the vault's delayed answer respects the current %s access", async (mode, allowed, kept) => {
+  const deps = withServer();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const member = await personIn(deps, owner.auth.workspaceId, bea, "member");
+  const person = mode === "Owner" ? owner.auth : member.auth;
+  const dataSourceId = deps.libraryIndex.addDataSource(owner.auth.workspaceId, { name: "Wiki", kind: "notion" });
+  const collection = await createCollection(deps, owner.auth, { name: "Engineering", items: [{ dataSourceId }] });
+  if (!collection.ok) throw new Error(collection.error.code);
+  expect(
+    (await grantAccess(deps, owner.auth, { collectionId: collection.value.id, userId: member.auth.userId })).ok,
+  ).toBe(true);
+  const toolId = await installed(deps, owner.auth, "personal", mode === "revoked grant" ? collection.value.id : null);
+  const started = await startOwnToolAccount(deps, person, { toolId });
+  if (!started.ok) throw new Error(started.error.code);
+  const held = holdPersonalAnswer(deps);
+  const completion = completeToolOAuth(
+    held.deps,
+    person,
+    deps.connectionCredentials.approveMcp(started.value.authorizationUrl, "mine"),
+  );
+  try {
+    await held.arrived;
+    if (mode === "granted member" || mode === "Owner") {
+      expect(
+        (await changeToolAudience(deps, owner.auth, { toolId, audienceCollectionId: collection.value.id })).ok,
+      ).toBe(true);
+    }
+    if (mode === "revoked grant") {
+      expect(
+        (await revokeAccess(deps, owner.auth, { collectionId: collection.value.id, userId: member.auth.userId })).ok,
+      ).toBe(true);
+    }
+    if (mode === "retired Tool") expect((await retireTool(deps, owner.auth, { toolId })).ok).toBe(true);
+    if (mode === "removed member") {
+      expect((await removeFromWorkspace(deps, owner.auth, { userId: member.auth.userId })).ok).toBe(true);
+    }
+  } finally {
+    held.release();
+    await completion;
+  }
+  expect(await completion).toEqual(
+    allowed
+      ? { ok: true, value: { toolId, reconnected: false, ownAccount: true } }
+      : { ok: false, error: { code: "tool_not_found", ownAccount: true } },
+  );
+  const listed = await listOwnToolAccountViews(deps, person);
+  expect(listed.ok && listed.value.some((each) => each.toolId === toolId && each.connectedAt !== null)).toBe(allowed);
+  expect(ownCredentials(deps, person.userId)).toHaveLength(kept);
+  expect((await accountEntries(deps, owner.auth, toolId)).map((each) => each.type)).toEqual(
+    allowed ? ["tool.account_connected"] : [],
+  );
+});
+
+// fails if: another workspace consumes a personal OAuth state or registers an account with it
+it("a personal OAuth return from another workspace changes neither workspace's accounts", async () => {
+  const deps = withServer();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const toolId = await installed(deps, owner.auth, "personal");
+  const member = await personIn(deps, owner.auth.workspaceId, bea, "member");
+  const other = await ownerOfNewWorkspace(deps, tess, "Globex");
+  const outsider = await personIn(deps, other.auth.workspaceId, caio, "member");
+  const started = await startOwnToolAccount(deps, member.auth, { toolId });
+  if (!started.ok) throw new Error(started.error.code);
+  const back = deps.connectionCredentials.approveMcp(started.value.authorizationUrl, "mine");
+
+  expect(await completeToolOAuth(deps, outsider.auth, back)).toEqual({
+    ok: false,
+    error: { code: "oauth_state_invalid", ownAccount: true },
+  });
+  expect(ownCredentials(deps, member.auth.userId)).toEqual([]);
+  expect(await listOwnToolAccountViews(deps, outsider.auth)).toEqual({ ok: true, value: [] });
+  expect(await completeToolOAuth(deps, member.auth, back)).toEqual({
+    ok: true,
+    value: { toolId, reconnected: false, ownAccount: true },
+  });
+});
+
+// fails if: denying a delayed attempt retires a successor or another workspace's account, or records the stale answer
+it("a denied old answer preserves the successor and an account in another workspace", async () => {
+  const deps = withServer();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const toolId = await installed(deps, owner.auth, "personal");
+  const member = await personIn(deps, owner.auth.workspaceId, bea, "member");
+  const other = await ownerOfNewWorkspace(deps, tess, "Globex");
+  const otherToolId = await installed(deps, other.auth, "personal");
+  expect((await connectOwn(deps, other.auth, otherToolId)).ok).toBe(true);
+  const dataSourceId = deps.libraryIndex.addDataSource(owner.auth.workspaceId, { name: "Wiki", kind: "notion" });
+  const collection = await createCollection(deps, owner.auth, { name: "Private", items: [{ dataSourceId }] });
+  if (!collection.ok) throw new Error(collection.error.code);
+  const started = await startOwnToolAccount(deps, member.auth, { toolId });
+  if (!started.ok) throw new Error(started.error.code);
+  const held = holdPersonalAnswer(deps);
+  const back = deps.connectionCredentials.approveMcp(started.value.authorizationUrl, "old-attempt-token");
+  const completion = completeToolOAuth(held.deps, member.auth, back);
+  let preserved: typeof deps.connectionCredentials.credentials = [];
+  let entries: Awaited<ReturnType<typeof accountEntries>> = [];
+  try {
+    await held.arrived;
+    const attempt = ownCredentials(deps, member.auth.userId).find(
+      (each) => each.workspaceId === owner.auth.workspaceId,
+    );
+    if (!attempt) throw new Error("The held attempt has no credential");
+    // ADR-0078: reconnecting the Tool retires A before B can exist; the vault's uniqueness is never bypassed.
+    const reconnect = await startToolReconnection(deps, owner.auth, { toolId });
+    if (!reconnect.ok) throw new Error(reconnect.error.code);
+    expect(
+      (
+        await completeToolOAuth(
+          deps,
+          owner.auth,
+          deps.connectionCredentials.approveMcp(reconnect.value.authorizationUrl, TOKEN),
+        )
+      ).ok,
+    ).toBe(true);
+    expect(deps.connectionCredentials.credentials.some((each) => each.id === attempt.id)).toBe(false);
+    expect((await connectOwn(deps, member.auth, toolId)).ok).toBe(true);
+    preserved = [...deps.connectionCredentials.credentials];
+    expect(preserved.filter((each) => each.userId !== null)).toHaveLength(2);
+    entries = await accountEntries(deps, owner.auth, toolId);
+    expect(entries).toEqual([{ type: "tool.account_connected", actorId: member.auth.userId, subjectId: null }]);
+    expect((await changeToolAudience(deps, owner.auth, { toolId, audienceCollectionId: collection.value.id })).ok).toBe(
+      true,
+    );
+    deps.logger.lines.length = 0;
+  } finally {
+    held.release();
+    await completion;
+  }
+
+  expect(await completion).toEqual({ ok: false, error: { code: "tool_not_found", ownAccount: true } });
+  expect(deps.connectionCredentials.credentials).toEqual(preserved);
+  expect(await accountEntries(deps, owner.auth, toolId)).toEqual(entries);
+  const local = await listOwnToolAccountViews(deps, member.auth);
+  const foreign = await listOwnToolAccountViews(deps, other.auth);
+  expect(local.ok && local.value.map((each) => [each.toolId, each.connectedAt !== null])).toEqual([[toolId, true]]);
+  expect(foreign.ok && foreign.value.map((each) => [each.toolId, each.connectedAt !== null])).toEqual([
+    [otherToolId, true],
+  ]);
+  const logged = JSON.stringify(deps.logger.lines);
+  for (const hidden of [
+    "old-attempt-token",
+    TOKEN,
+    back.state,
+    back.code,
+    collection.value.id,
+    "Private",
+    bea.email,
+    SERVER,
+  ]) {
+    expect(logged).not.toContain(hidden);
+  }
+});
 
 // fails if: a member does not connect their own account with the workspace's client, the Owner sees who connected, or
 // another member, the Owner included, disconnects it
