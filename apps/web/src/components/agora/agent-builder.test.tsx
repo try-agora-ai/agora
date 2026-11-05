@@ -1,6 +1,6 @@
 import type { AgentResponse } from "@agora/contracts";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { NO_ROOMS, ROOM_A, renderApp, SIGNED_IN, USER, WORKSPACE } from "@/testing/render-app.tsx";
 
 // #431: the editor of an agent is a page, as the builder of the Dust (ADR-0079): the form on the left, the agent's
@@ -72,8 +72,8 @@ async function addCapabilities(...names: string[]) {
   fireEvent.click(within(catalog).getByRole("button", { name: `Add capabilities (${names.length})` }));
 }
 
-// fails if: New agent does not show the summary beside the form, or does not send the four fields
-it("New agent: the summary follows the form, and Save creates the agent without a review and opens its editor", async () => {
+// fails if: a new agent is saved before its configuration is reviewed and explicitly confirmed
+it("New agent requires a configuration review and explicit confirmation before creating it", async () => {
   const created: AgentResponse = { ...ATLAS, name: "Análise de Mercado", description: "Reads the market" };
   const { api } = renderEditor("/library/agents/new", { "POST /api/agents": { status: 201, body: created } });
 
@@ -98,16 +98,52 @@ it("New agent: the summary follows the form, and Save creates the agent without 
   expect(within(summary).queryByText(/Collections/)).toBeNull();
   expect(screen.getByText("People will mention this agent with @name.")).toBeVisible();
 
+  expect(field("Description")).toHaveAccessibleDescription("Up to 160 characters.");
   type("Name", "  Análise de Mercado ");
-  type("Description", "Reads the market");
-  type("Instructions", "Compare the competitors.");
+  type("Description", "  Reads the market  ");
+  type("Instructions", "  Compare the competitors.  ");
   await waitFor(() => expect(within(field("Model")).getByRole("option", { name: "GPT-5 mini" })).toBeInTheDocument());
   fireEvent.change(field("Model"), { target: { value: "gpt-5-mini" } });
   expect(within(summary).getByText("Análise de Mercado")).toBeVisible();
   expect(within(summary).getByText("Reads the market")).toBeVisible();
   expect(within(summary).getByText("GPT-5 mini")).toBeVisible();
   expect(within(summary).queryByText("Not chosen")).toBeNull();
-  fireEvent.click(within(editor()).getByRole("button", { name: "Save" }));
+  const reviewButton = within(editor()).getByRole("button", { name: "Review configuration" });
+  reviewButton.focus();
+  fireEvent.click(reviewButton);
+  const review = await screen.findByRole("dialog", { name: "Review agent" });
+  expect(api.bodies).toEqual([]);
+  expect(review).toHaveAccessibleDescription("Confirm the configuration before making this agent available.");
+  expect(
+    within(review)
+      .getAllByRole("term")
+      .map((term) => term.textContent),
+  ).toEqual(["Name", "Description", "Instructions", "Model", "Tools", "Skills", "Knowledge"]);
+  expect(
+    within(review)
+      .getAllByRole("definition")
+      .map((value) => value.textContent),
+  ).toEqual([
+    "Análise de Mercado",
+    "Reads the market",
+    "Compare the competitors.",
+    "GPT-5 mini",
+    "None",
+    "None",
+    "None",
+  ]);
+  expect(within(review).getByText("Análise de Mercado")).toBeVisible();
+  expect(within(review).getByText("Reads the market")).toBeVisible();
+  expect(within(review).getByText("Compare the competitors.")).toBeVisible();
+  expect(within(review).getByText("GPT-5 mini")).toBeVisible();
+  fireEvent.click(within(review).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(reviewButton).toHaveFocus());
+  expect(field("Name")).toHaveValue("  Análise de Mercado ");
+  expect(api.bodies).toEqual([]);
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review configuration" }));
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "Review agent" })).getByRole("button", { name: "Create agent" }),
+  );
 
   // #649: the new agent stays in its editor, now saved, where Try it in a Room is offered.
   await waitFor(() => expect(window.location.pathname).toBe(EDIT_PATH));
@@ -132,7 +168,7 @@ it.each([
   await screen.findByRole("form", { name: "Create new agent" });
 
   type("Name", name);
-  fireEvent.click(within(editor()).getByRole("button", { name: "Save" }));
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review configuration" }));
 
   for (const message of messages) expect(screen.getByText(message)).toBeVisible();
   expect(field("Name")).toHaveAttribute("aria-invalid", "true");
@@ -159,9 +195,14 @@ it("a name the API says is taken shows on the name field, and the page keeps the
   await waitFor(() => expect(within(field("Model")).getByRole("option", { name: "GPT-5" })).toBeInTheDocument());
   fireEvent.change(field("Model"), { target: { value: "gpt-5" } });
 
-  fireEvent.click(within(editor()).getByRole("button", { name: "Save" }));
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review configuration" }));
+
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "Review agent" })).getByRole("button", { name: "Create agent" }),
+  );
 
   expect(await screen.findByText("Another agent in this workspace has this name.")).toBeVisible();
+  await waitFor(() => expect(field("Name")).toHaveFocus());
   expect(field("Name")).toHaveAttribute("aria-invalid", "true");
   expect(field("Name")).toHaveValue("Atlas");
   expect(window.location.pathname).toBe("/library/agents/new");
@@ -190,12 +231,14 @@ it("Save of an agent that exists goes through Review changes, which lists only w
   expect(screen.getByText("Renaming updates how this agent appears in past messages.")).toBeVisible();
   expect(within(editor()).getByRole("button", { name: "Review changes" })).toBeDisabled();
 
-  type("Name", "Atlas Prime");
+  type("Name", "  Atlas Prime  ");
   await addCapabilities("Linear");
   fireEvent.click(within(editor()).getByRole("button", { name: "Review changes" }));
 
   const review = await screen.findByRole("dialog", { name: "Review changes" });
-  expect(within(review).getByText("Saving creates version 4 of Atlas Prime.")).toBeVisible();
+  expect(within(review).getByText("Saving creates version 4 of Atlas Prime.").textContent).toBe(
+    "Saving creates version 4 of Atlas Prime.",
+  );
   const changed = within(review).getByRole("list", { name: "What changed" });
   expect(
     within(changed)
@@ -294,6 +337,7 @@ it("an agent on a model no longer offered says so and reaches the review only on
   type("Description", "Summarizes the Room daily");
   fireEvent.click(within(editor()).getByRole("button", { name: "Review changes" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(warning);
+  expect(field("Model")).toHaveFocus();
   expect(screen.queryByRole("dialog", { name: "Review changes" })).toBeNull();
 
   fireEvent.change(field("Model"), { target: { value: "gpt-5-mini" } });
@@ -668,3 +712,105 @@ it.each([
     expect(playbook.querySelector("[data-provider]")?.getAttribute("data-provider")).toBe(mark);
   },
 );
+
+// fails if: opening with Metis puts the agent's identity after the long instructions and capability sections
+it("a new agent shows its name and description before behavior while Metis keeps the focus", async () => {
+  renderEditor("/library/agents/new");
+  await screen.findByRole("form", { name: "Create new agent" });
+  expect(field("Name").compareDocumentPosition(field("Instructions")) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(4);
+  expect(field("Description").compareDocumentPosition(field("Instructions")) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+    4,
+  );
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+});
+
+// fails if: the creation review drops chosen resources, merges their names, or leaves an empty description ambiguous
+it("the creation review names every selected resource and explicitly describes an empty description", async () => {
+  const support = { ...LINEAR, id: "tool_0199e5c2-7f3a-7b4c-8d5e-6f708192a8c2", name: "Support desk" };
+  const notes = { ...RESEARCH, id: OLD_NOTES.id, name: "Meeting notes" };
+  const { api } = renderEditor("/library/agents/new/scratch", {
+    "/api/agents/tools": { status: 200, body: { tools: [LINEAR, support] } },
+    "/api/agents/skills": { status: 200, body: { skills: [RESEARCH, notes] } },
+    "/api/collections": READS,
+  });
+  await screen.findByRole("form", { name: "Create new agent" });
+  type("Name", "Atlas");
+  type("Instructions", "Cite sources.");
+  type("Description", "   ");
+  await within(field("Model")).findByRole("option", { name: "GPT-5" });
+  fireEvent.change(field("Model"), { target: { value: "gpt-5" } });
+  await addCapabilities("Linear", "Support desk", "Customer research", "Meeting notes");
+  fireEvent.click(within(editor()).getByRole("button", { name: "Add knowledge" }));
+  const knowledge = await screen.findByRole("dialog", { name: "Add knowledge" });
+  fireEvent.click(within(knowledge).getByRole("button", { name: "Sales playbook" }));
+  fireEvent.click(within(knowledge).getByRole("button", { name: "Product docs" }));
+  fireEvent.click(within(knowledge).getByRole("button", { name: "Add knowledge" }));
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review configuration" }));
+  const review = await screen.findByRole("dialog", { name: "Review agent" });
+  expect(
+    within(review)
+      .getAllByRole("definition")
+      .map((value) => value.textContent),
+  ).toEqual([
+    "Atlas",
+    "None",
+    "Cite sources.",
+    "GPT-5",
+    "Linear, Support desk",
+    "Customer research, Meeting notes",
+    "Sales playbook, Product docs",
+  ]);
+  expect(api.bodies).toEqual([]);
+});
+
+// fails if: validation leaves focus at the footer instead of showing the first invalid field
+it.each([
+  { name: "Name", value: "" },
+  { name: "Description", value: "x".repeat(161) },
+  { name: "Instructions", value: "" },
+  { name: "Model", value: "" },
+])("validation focuses and scrolls to the invalid $name field", async ({ name, value }) => {
+  const { api } = renderEditor("/library/agents/new");
+  await screen.findByRole("form", { name: "Create new agent" });
+  type("Name", "Atlas");
+  type("Instructions", "Be brief.");
+  await within(field("Model")).findByRole("option", { name: "GPT-5" });
+  fireEvent.change(field("Model"), { target: { value: "gpt-5" } });
+  type(name, value);
+  const invalid = field(name);
+  const scroll = vi.spyOn(invalid, "scrollIntoView");
+  const review = within(editor()).getByRole("button", { name: "Review configuration" });
+  review.focus();
+  fireEvent.click(review);
+  await waitFor(() => expect(invalid).toHaveFocus());
+  expect(invalid).toHaveAttribute("aria-invalid", "true");
+  expect(scroll).toHaveBeenCalledWith({ block: "center" });
+  expect(api.bodies).toEqual([]);
+});
+
+// fails if: a model removed while the review is open sends focus to Name instead of back to the Model choice
+it("a model refused after confirmation returns to the Model field after the review closes", async () => {
+  renderEditor("/library/agents/new", {
+    "POST /api/agents": {
+      status: 400,
+      body: {
+        type: "about:blank",
+        title: "The model is not available",
+        status: 400,
+        code: "model_not_supported",
+        detail: "model: Choose one of the models offered.",
+      },
+    },
+  });
+  await screen.findByRole("form", { name: "Create new agent" });
+  type("Name", "Atlas");
+  type("Instructions", "Be brief.");
+  await within(field("Model")).findByRole("option", { name: "GPT-5" });
+  fireEvent.change(field("Model"), { target: { value: "gpt-5" } });
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review configuration" }));
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "Review agent" })).getByRole("button", { name: "Create agent" }),
+  );
+  await waitFor(() => expect(field("Model")).toHaveFocus());
+  expect(field("Model")).toHaveAccessibleDescription("Choose one of the models offered.");
+});
