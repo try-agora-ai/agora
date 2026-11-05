@@ -35,7 +35,8 @@ Origem: #600
 ## Como é conferido
 
 - `scripts/staging-rust.test.mjs` confere o estado final, a forma do envio, o ambiente literal e a divergência, com um substituto da CLI.
-- **Ainda não provado em staging:** o build com Root Directory `rust` e o gatilho. A publicação de prova foi recusada pelo controle de permissões, e a ligação do gatilho ficou para depois do merge (`docs/staging.md`, "Core e Credentials"). O critério de aceite da #600 fica aberto até lá.
+- **Provado em staging em 2026-11-05:** `staging-rust.mjs deploy` de `credentials` e `core`, com Root Directory `rust`, terminou `SUCCESS` e exit 0. Sem o Root Directory, o mesmo comando terminou `FAILED` e saiu com erro.
+- **Ainda não provado:** o gatilho, que fica para depois do merge (`docs/staging.md`, "Core e Credentials"). O critério de aceite da #600 fica aberto até lá.
 - Que os Dockerfiles do Rust não citem o fornecedor: só revisão.
 
 ## Quando rever
