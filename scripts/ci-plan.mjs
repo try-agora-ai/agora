@@ -256,6 +256,8 @@ export function ciPlan(files, root, baseVersion = committedVersion(root)) {
       }
     }
   }
+  // The permissions demo uses the Connections the Library demo creates on the same stack (#839).
+  if (need.e2e.has("permissoes-e-gate.spec.ts")) addSpecs(["library-na-room.spec.ts"]);
   return stepsFor(need, workspaces);
 }
 

@@ -6,6 +6,7 @@ import { ok } from "../../platform/result.ts";
 import { acceptInvite, findPeopleNames, type Viewer } from "../identity/index.ts";
 import { canJoin } from "../policy/index.ts";
 import { appendEventIn } from "./append-event.ts";
+import { restoreConversationsIn } from "./conversations.ts";
 import type { EntryAccess } from "./entry-access.ts";
 import { announceMemberAccessChanges, changeMemberAccessIn } from "./member-access.ts";
 import { announceRoomEvent, type RoomNotice } from "./room-channel.ts";
@@ -34,7 +35,9 @@ async function enterDefaultRoom(
   const roomId = await lockDefaultRoom(tx, auth);
   // The person's workspace row comes before their Room membership, which points to it with a foreign key. The row is
   // new, or one kept removed that no other operation touches, so writing it under the Room's lock closes no cycle.
-  if (!(await join()) || roomId === undefined) return undefined;
+  if (!(await join())) return undefined;
+  await restoreConversationsIn(tx, deps, auth);
+  if (roomId === undefined) return undefined;
   // Every entry into a Room goes through canJoin (#14). A person just in the workspace has no participation in it.
   const facts = await entry.hold(tx, auth, { roomId, userId: auth.userId });
   const decision = canJoin(

@@ -3,6 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
+import { isSharedRoom } from "./rooms.repo.ts";
 import { auditEntry, room } from "./rooms.schema.ts";
 
 // The log of audit (ADR-0031): only inserts and reads, never an update or a delete.
@@ -61,6 +62,7 @@ export async function listOwnerOpenings(
       and(
         inWorkspace(auditEntry.workspaceId, auth),
         eq(auditEntry.type, "owner.room_opened"),
+        isSharedRoom,
         filter.roomId === undefined ? undefined : eq(auditEntry.roomId, filter.roomId),
         filter.userId === undefined ? undefined : eq(auditEntry.actorId, filter.userId),
       ),

@@ -50,6 +50,16 @@ export const room = pgTable(
      * leaves its members' list; restoring sets it back to `null`. Nothing of it is deleted (ADR-0029).
      */
     archivedAt: timestamp("archived_at", { withTimezone: true }),
+    /**
+     * ADR-0086: `room` for a Room; `personal` for a conversation of the personal chat, kept in the same log but not a
+     * Room for the product: one member, its owner, who alone reads it. Every read of Rooms filters `room`.
+     */
+    kind: text().notNull().default("room"),
+    /**
+     * ADR-0086 (D3): when the owner deleted the personal conversation, `null` while it is kept. Deleted, no read sees
+     * it; a separate purge later removes its events. Only a personal conversation is ever deleted.
+     */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (table) => [
     // The target of room_member's composite foreign key: a member row always sits in its Room's workspace.
@@ -58,6 +68,14 @@ export const room = pgTable(
     uniqueIndex("room_workspace_id_default_key").on(table.workspaceId).where(sql`${table.isDefault}`),
     // #439 (decision 4 of epic #437): the default Room is never archived.
     check("room_default_not_archived_check", sql`not (${table.isDefault} and ${table.archivedAt} is not null)`),
+    check("room_kind_check", sql`${table.kind} in ('room', 'personal')`),
+    // ADR-0086: a personal conversation is never the default Room nor archived; only it is ever deleted.
+    check("room_personal_not_default_check", sql`not (${table.kind} = 'personal' and ${table.isDefault})`),
+    check(
+      "room_personal_not_archived_check",
+      sql`not (${table.kind} = 'personal' and ${table.archivedAt} is not null)`,
+    ),
+    check("room_deleted_personal_check", sql`${table.deletedAt} is null or ${table.kind} = 'personal'`),
   ],
 );
 

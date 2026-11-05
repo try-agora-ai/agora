@@ -51,6 +51,15 @@ export {
   StartConnectionResponse,
 } from "./connections.ts";
 export { ConnectorsContract } from "./connectors.ts";
+export {
+  ConversationListQuery,
+  ConversationListResponse,
+  ConversationParam,
+  ConversationResponse,
+  ConversationSummary,
+  CreateConversationBody,
+  RenameConversationBody,
+} from "./conversations.ts";
 export { CoreContract } from "./core.generated.ts";
 export { CredentialsContract } from "./credentials.generated.ts";
 export { GreetingQuery, GreetingResponse } from "./example.ts";

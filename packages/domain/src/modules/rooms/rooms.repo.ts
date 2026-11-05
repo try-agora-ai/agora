@@ -46,7 +46,7 @@ const asStatus = (status: string): RoomMemberStatus => {
 export async function insertRoom(
   tx: Tx,
   auth: AuthContext,
-  values: { id: string; name: string; createdAt: Date; isDefault?: boolean },
+  values: { id: string; name: string; createdAt: Date; isDefault?: boolean; kind?: "room" | "personal" },
 ): Promise<RoomView> {
   const [row] = await tx
     .insert(room)
@@ -67,6 +67,18 @@ export async function insertMember(
 const isLive = inArray(roomMember.status, ["active", "suspended"]);
 
 /**
+ * ADR-0086: a Room of the product, not a personal conversation. Every list and search of Rooms takes only these; a
+ * personal conversation is read only by its owner, through `findRoomWithMembership` and the conversations' reads.
+ */
+export const isSharedRoom = eq(room.kind, "room");
+
+/**
+ * ADR-0086: the Room as the policy reads it: a Room of the product, or a personal conversation kept (not deleted)
+ * that only its member reads. A deleted conversation reads as none, for its owner too.
+ */
+const isKept = isNull(room.deletedAt);
+
+/**
  * The Room in the caller's workspace and the caller's membership in it, active or suspended (#304); `null` when not
  * a member. #365: `lastSeq` comes in the same statement, so a suspension that the membership read does not show has
  * a seq above it.
@@ -76,7 +88,15 @@ export async function findRoomWithMembership(
   auth: AuthContext,
   roomId: string,
 ): Promise<
-  { room: RoomView; membership: Membership | null; lastSeq: number; archived: boolean; isDefault: boolean } | undefined
+  | {
+      room: RoomView;
+      membership: Membership | null;
+      lastSeq: number;
+      archived: boolean;
+      isDefault: boolean;
+      personal: boolean;
+    }
+  | undefined
 > {
   const [row] = await db
     .select({
@@ -86,6 +106,7 @@ export async function findRoomWithMembership(
       lastSeq: room.lastSeq,
       archivedAt: room.archivedAt,
       isDefault: room.isDefault,
+      kind: room.kind,
       role: roomMember.role,
       status: roomMember.status,
     })
@@ -99,7 +120,7 @@ export async function findRoomWithMembership(
         isLive,
       ),
     )
-    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)))
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId), isKept))
     .limit(1);
   if (!row) return undefined;
   const membership = row.role && row.status ? { role: asRole(row.role), status: asStatus(row.status) } : null;
@@ -110,6 +131,8 @@ export async function findRoomWithMembership(
     // #439: read with the membership, under the same lock when the caller holds it.
     archived: row.archivedAt !== null,
     isDefault: row.isDefault,
+    // ADR-0086: `decideRoomAccess` lets only the active member read a personal conversation.
+    personal: row.kind === "personal",
   };
 }
 
@@ -124,7 +147,14 @@ export async function findRoomWithMemberships(
   roomId: string,
   userIds: string[],
 ): Promise<
-  | { room: RoomView; memberships: Map<string, Membership>; lastSeq: number; archived: boolean; isDefault: boolean }
+  | {
+      room: RoomView;
+      memberships: Map<string, Membership>;
+      lastSeq: number;
+      archived: boolean;
+      isDefault: boolean;
+      personal: boolean;
+    }
   | undefined
 > {
   const rows = await db
@@ -135,6 +165,7 @@ export async function findRoomWithMemberships(
       lastSeq: room.lastSeq,
       archivedAt: room.archivedAt,
       isDefault: room.isDefault,
+      kind: room.kind,
       userId: roomMember.userId,
       role: roomMember.role,
       status: roomMember.status,
@@ -149,7 +180,7 @@ export async function findRoomWithMemberships(
         isLive,
       ),
     )
-    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)));
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId), isKept));
   const [first] = rows;
   if (!first) return undefined;
   const memberships = new Map<string, Membership>();
@@ -163,6 +194,7 @@ export async function findRoomWithMemberships(
     lastSeq: first.lastSeq,
     archived: first.archivedAt !== null,
     isDefault: first.isDefault,
+    personal: first.kind === "personal",
   };
 }
 
@@ -232,6 +264,7 @@ export async function listRoomsOfCaller(
         inWorkspace(roomMember.workspaceId, auth),
         eq(roomMember.userId, auth.userId),
         isLive,
+        isSharedRoom,
         // #439: the archived Rooms only in the person's Archived list.
         archived ? isNotNull(room.archivedAt) : isNull(room.archivedAt),
       ),
@@ -712,7 +745,7 @@ export async function listRoomsSeenByCaller(
         eq(roomMember.status, "active"),
       ),
     )
-    .where(and(inWorkspace(room.workspaceId, auth), inArray(room.id, roomIds)))
+    .where(and(inWorkspace(room.workspaceId, auth), inArray(room.id, roomIds), isSharedRoom))
     .orderBy(asc(sql`lower(${room.name})`), asc(room.id));
 }
 
@@ -1439,7 +1472,7 @@ export async function listRoomsOfWorkspace(
       isDefault: room.isDefault,
     })
     .from(room)
-    .where(inWorkspace(room.workspaceId, auth))
+    .where(and(inWorkspace(room.workspaceId, auth), isSharedRoom))
     .orderBy(desc(room.createdAt), desc(room.id));
 }
 
@@ -1481,6 +1514,7 @@ export async function searchRoomsOfCaller(
         inWorkspace(roomMember.workspaceId, auth),
         eq(roomMember.userId, auth.userId),
         eq(roomMember.status, "active"),
+        isSharedRoom,
         sql`${room.name} ilike ${containing(term)}`,
       ),
     )
@@ -1540,6 +1574,7 @@ export async function searchMessagesOfCaller(
         inWorkspace(roomMember.workspaceId, auth),
         eq(roomMember.userId, auth.userId),
         eq(roomMember.status, "active"),
+        isSharedRoom,
         eq(roomEvent.type, "message.posted"),
         sql`${text} ilike ${containing(term)}`,
       ),

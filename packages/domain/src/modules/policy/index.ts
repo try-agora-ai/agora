@@ -6,7 +6,7 @@ export { canConnectOwnToolAccount } from "./can-connect-own-tool-account.ts";
 export { canDecideApproval } from "./can-decide-approval.ts";
 export { canDismissRun } from "./can-dismiss-run.ts";
 export { canEditAgentKnowledge } from "./can-edit-agent-knowledge.ts";
-export { canJoin } from "./can-join.ts";
+export { canJoin, type JoinPerson } from "./can-join.ts";
 export { canJoinThemself } from "./can-join-themself.ts";
 export { canLinkCollection } from "./can-link-collection.ts";
 export { type AgentManagerFacts, canManageAgents } from "./can-manage-agents.ts";
@@ -18,7 +18,13 @@ export { canManageSkills } from "./can-manage-skills.ts";
 export { canManageTools } from "./can-manage-tools.ts";
 export { canManageWorkspace } from "./can-manage-workspace.ts";
 export { canPostMessage } from "./can-post-message.ts";
-export { canReadRoom, type RoomAccessFacts, type RoomReadFacts } from "./can-read-room.ts";
+export {
+  canChangeConversation,
+  canChangeRoomMembers,
+  canReadConversation,
+  canSeeRoom,
+} from "./can-read-conversation.ts";
+export { canReadRoom, type RoomAccessFacts } from "./can-read-room.ts";
 export { canRenameRoom } from "./can-rename-room.ts";
 export { canRequestAccess } from "./can-request-access.ts";
 export { canRetryRun } from "./can-retry-run.ts";
