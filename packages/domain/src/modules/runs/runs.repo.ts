@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, notInArray, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -199,26 +199,19 @@ export async function findQueuedRunsOfRoom(db: Db | Tx, auth: AuthContext, roomI
   return rows.map(toRecord);
 }
 
-/** ADR-0097: the last message a run of the Room answers, 0 when none does yet. */
-export async function findLatestTriggerSeq(db: Db | Tx, auth: AuthContext, roomId: string): Promise<number> {
-  return triggerSeqWhere(db, auth, eq(run.roomId, roomId));
-}
-
 /** ADR-0097: the last message a run of the Room answers before `seq`, 0 when none does. */
 export async function findTriggerSeqBefore(
   db: Db | Tx,
   auth: AuthContext,
   roomId: string,
-  seq: number,
+  seq: number = Number.MAX_SAFE_INTEGER,
 ): Promise<number> {
-  return triggerSeqWhere(db, auth, and(eq(run.roomId, roomId), lt(run.triggerSeq, seq)));
-}
-
-async function triggerSeqWhere(db: Db | Tx, auth: AuthContext, where: SQL | undefined): Promise<number> {
   const [row] = await db
-    .select({ seq: sql<number>`coalesce(max(${run.triggerSeq}), 0)`.mapWith(Number) })
+    .select({ seq: run.triggerSeq })
     .from(run)
-    .where(and(inWorkspace(run.workspaceId, auth), where));
+    .where(and(inWorkspace(run.workspaceId, auth), eq(run.roomId, roomId), lt(run.triggerSeq, seq)))
+    .orderBy(desc(run.triggerSeq))
+    .limit(1);
   return row?.seq ?? 0;
 }
 

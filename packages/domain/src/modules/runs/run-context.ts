@@ -189,7 +189,7 @@ export async function buildRunContext(
     message.attachments.length === 0
       ? lineOf(message)
       : `${lineOf(message)} [Attached: ${message.attachments.map((file) => file.name).join(", ")}]`;
-  const images: RunImage[] = [];
+  let images: RunImage[] = [];
   let attached = false;
   // #307, G1: each message labelled with the Room its row of the log belongs to.
   const lines: ContextItem[] = [];
@@ -197,9 +197,22 @@ export async function buildRunContext(
   const window = personal
     ? await personalRunWindow(deps.db, auth, run)
     : { after: run.triggerSeq - 1, upTo: run.triggerSeq };
-  const isRequest = (message: RoomMessage) =>
-    message.seq > window.after && message.seq <= run.triggerSeq && message.author.type !== "agent";
-  const learnNames = async (page: RoomMessage[]) => {
+  const isRequest = (message: RoomMessage) => message.seq > window.after && message.seq <= run.triggerSeq;
+  // ADR-0097: what the run was asked goes last, and first into the budget: the reply a waiting message did not get to
+  // read comes before it. In a Room this is only the message that called the agent.
+  const recent = await listMessagesUpTo(deps.db, auth, {
+    roomId: run.roomId,
+    upTo: window.upTo,
+    after: window.after,
+    limit: RECENT_MESSAGES,
+  });
+  let asked: RoomMessage[] | undefined = [
+    ...recent.filter(isRequest),
+    ...recent.filter((message) => !isRequest(message)),
+  ];
+  let upTo = window.after;
+  reading: for (;;) {
+    const page = asked ?? (await listMessagesUpTo(deps.db, auth, { roomId: run.roomId, upTo, limit: PAGE }));
     const unknown = (type: "user" | "agent") => [
       ...new Set(
         page.flatMap((message) =>
@@ -209,46 +222,25 @@ export async function buildRunContext(
     ];
     for (const [id, name] of await findPeopleNamesEverInWorkspace(deps.db, auth, unknown("user"))) names.set(id, name);
     for (const [id, agent] of await findAgentSummaries(deps.db, auth, unknown("agent"))) names.set(id, agent.name);
-  };
-  /** Takes the message into the context, newest first; false once the budget has no room for it. */
-  const take = async (message: RoomMessage): Promise<boolean> => {
-    let line = named(message);
-    if (isRequest(message) && message.attachments.length > 0) {
-      // The request always goes; its files get what the budget leaves after it.
-      const files = await requestFiles(deps, auth, run, message, {
-        budget: input.contextTokens - tokens - tokensOf(lineOf(message)),
-        readsImages: input.readsImages?.(version.model) === true,
-      });
-      attached = true;
-      line = [lineOf(message), ...files.blocks].join("\n");
-      images.push(...files.images);
-    }
-    if (lines.length > 0 && tokens + tokensOf(line) > input.contextTokens) return false;
-    lines.push({ origin: { kind: "room", roomId: message.roomId }, text: line });
-    tokens += tokensOf(line);
-    return true;
-  };
-  // ADR-0097: what the run was asked goes last, and first into the budget: the reply a waiting message did not get to
-  // read comes before it. In a Room this is only the message that called the agent.
-  const recent = await listMessagesUpTo(deps.db, auth, {
-    roomId: run.roomId,
-    upTo: window.upTo,
-    after: window.after,
-    limit: RECENT_MESSAGES,
-  });
-  await learnNames(recent);
-  let room = true;
-  for (const message of [...recent.filter(isRequest), ...recent.filter((one) => !isRequest(one))]) {
-    room = await take(message);
-    if (!room) break;
-  }
-  let upTo = window.after;
-  while (room) {
-    const page = await listMessagesUpTo(deps.db, auth, { roomId: run.roomId, upTo, limit: PAGE });
-    await learnNames(page);
     for (const message of page) {
-      room = await take(message);
-      if (!room) break;
+      let line = named(message);
+      if (isRequest(message) && message.attachments.length > 0) {
+        // The request always goes; its files get what the budget leaves after it.
+        const files = await requestFiles(deps, auth, run, message, {
+          budget: input.contextTokens - tokens - tokensOf(lineOf(message)),
+          readsImages: input.readsImages?.(version.model) === true,
+        });
+        attached = true;
+        line = [lineOf(message), ...files.blocks].join("\n");
+        images = [...images, ...files.images];
+      }
+      if (lines.length > 0 && tokens + tokensOf(line) > input.contextTokens) break reading;
+      lines.push({ origin: { kind: "room", roomId: message.roomId }, text: line });
+      tokens += tokensOf(line);
+    }
+    if (asked) {
+      asked = undefined;
+      continue;
     }
     const oldest = page.at(-1);
     if (page.length < PAGE || !oldest) break;

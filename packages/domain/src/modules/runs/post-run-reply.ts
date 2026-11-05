@@ -21,7 +21,7 @@ import { citeSources, markedSources, originsOf, type RetrievedSource } from "./c
 import { type Ended, endRun } from "./end-run-without-reply.ts";
 import { endStoppedRun } from "./end-stopped-run.ts";
 import { recordGateDecision } from "./gate-audit.ts";
-import { announceNextPersonalRun, launchQueuedPersonalRun, queueNextPersonalRun } from "./next-personal-run.ts";
+import { launchQueuedPersonalRun, queueNextPersonalRun } from "./next-personal-run.ts";
 import { runMayAnswer } from "./run-access.ts";
 import { replyEventId, stateEventId } from "./run-event-id.ts";
 import { findRun, isRunStopped, type RunRecord, transitionRun } from "./runs.repo.ts";
@@ -125,7 +125,6 @@ export async function postRunReply(
     await startAgentStep(deps, checking);
     // #522 review: ended whichever way the post goes, so a failed one leaves no old check over the next attempt.
     let posted: Awaited<ReturnType<typeof appendEvent<PostRefusal>>>;
-    let next: Awaited<ReturnType<typeof queueNextPersonalRun>> = [];
     try {
       posted = await appendEvent<PostRefusal>(
         deps,
@@ -173,9 +172,7 @@ export async function postRunReply(
             return ok(undefined);
           },
           // ADR-0097: after the reply in the log, so the next run reads it, and in the commit that ends this run.
-          after: async (tx) => {
-            next = await queueNextPersonalRun(tx, deps, auth, run);
-          },
+          after: (tx) => queueNextPersonalRun(tx, deps, auth, run),
         },
       );
     } finally {
@@ -185,7 +182,6 @@ export async function postRunReply(
       resent = posted.value.resent;
       // #388 (P12): who asked is told, as of a mention, once; the run's lock checked they still read the Room.
       if (!resent) {
-        await announceNextPersonalRun(deps, run.roomId, next);
         await announceAttention(deps, auth, run.roomId, "working");
         await announceRunEndTo(deps, auth, {
           roomId: run.roomId,

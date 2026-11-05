@@ -1434,11 +1434,12 @@ export type RoomMessage = {
   attachments: Array<{ id: string; name: string; kind: AttachmentKind; sizeBytes: number }>;
 };
 
-/** ADR-0097: the seq of the last message a person wrote in the Room. */
-export async function findLastPersonMessageSeq(
+/** ADR-0097: the seq of the last message a person wrote in the Room past `seq`; none when nobody did. */
+export async function findLastPersonMessageSeqAfter(
   db: Db | Tx,
   auth: AuthContext,
   roomId: string,
+  seq: number,
 ): Promise<number | undefined> {
   const [row] = await db
     .select({ seq: roomEvent.seq })
@@ -1449,6 +1450,7 @@ export async function findLastPersonMessageSeq(
         eq(roomEvent.roomId, roomId),
         eq(roomEvent.type, "message.posted"),
         eq(roomEvent.authorType, "user"),
+        gt(roomEvent.seq, seq),
       ),
     )
     .orderBy(desc(roomEvent.seq))
