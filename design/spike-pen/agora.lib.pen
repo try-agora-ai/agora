@@ -147,23 +147,23 @@
     },
     "radius/sm": {
       "type": "number",
-      "value": 7.2
+      "value": 9.6
     },
     "radius/md": {
       "type": "number",
-      "value": 9.6
+      "value": 12.8
     },
     "radius/lg": {
       "type": "number",
-      "value": 12
+      "value": 16
     },
     "radius/xl": {
       "type": "number",
-      "value": 16.8
+      "value": 22.4
     },
     "radius/2xl": {
       "type": "number",
-      "value": 21.6
+      "value": 28.8
     },
     "radius/full": {
       "type": "number",
@@ -171,7 +171,7 @@
     },
     "radius/composer": {
       "type": "number",
-      "value": 18
+      "value": 24
     },
     "spacing/0.5": {
       "type": "number",
@@ -231,7 +231,7 @@
     },
     "font/sans": {
       "type": "string",
-      "value": "DM Sans"
+      "value": "Figtree"
     },
     "font/serif": {
       "type": "string",

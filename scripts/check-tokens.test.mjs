@@ -22,23 +22,23 @@ const lib = {
   "radius/full": { type: "number", value: 9999 },
   "radius/composer": { type: "number", value: 18 },
   "spacing/4": { type: "number", value: 16 },
-  "font/sans": { type: "string", value: "DM Sans" },
+  "font/sans": { type: "string", value: "Figtree" },
   "font/serif": { type: "string", value: "Instrument Serif" },
 };
 
 // The families each @fontsource import of the fixture declares in its @font-face rules.
 const families = (specifier) =>
   ({
-    "@fontsource-variable/dm-sans": ["DM Sans Variable"],
+    "@fontsource-variable/figtree": ["Figtree Variable"],
     "@fontsource/instrument-serif/400.css": ["Instrument Serif"],
   })[specifier] ?? [];
 
 const css = `@import "tailwindcss";
-@import "@fontsource-variable/dm-sans";
+@import "@fontsource-variable/figtree";
 @import "@fontsource/instrument-serif/400.css";
 
 @theme inline {
-  --font-sans: "DM Sans Variable", sans-serif;
+  --font-sans: "Figtree Variable", sans-serif;
   --font-serif: "Instrument Serif", serif;
   --color-primary: var(--primary);
   --radius-sm: calc(var(--radius) * 0.6);
@@ -130,21 +130,21 @@ test("a radius in a unit other than px or rem is refused", () => {
 
 // fails if: the CSS names a family the imported @fontsource package does not serve, and the browser falls back
 test("the font family of the CSS is one the imported @fontsource package declares", () => {
-  assert.deepEqual(tokenProblems(lib, css.replace('"DM Sans Variable"', '"DM Sans"'), families), [
-    'font/sans in the library is "DM Sans"; --font-sans in index.css starts with "DM Sans", which @fontsource-variable/dm-sans does not declare ("DM Sans Variable").',
+  assert.deepEqual(tokenProblems(lib, css.replace('"Figtree Variable"', '"Figtree"'), families), [
+    'font/sans in the library is "Figtree"; --font-sans in index.css starts with "Figtree", which @fontsource-variable/figtree does not declare ("Figtree Variable").',
   ]);
 });
 
 // fails if: the families are not read from the installed package, so the check trusts a list written by hand
 test("the families are read from the @font-face rules of the installed package", () => {
-  assert.deepEqual(fontsourceFamilies("@fontsource-variable/dm-sans"), ["DM Sans Variable"]);
+  assert.deepEqual(fontsourceFamilies("@fontsource-variable/figtree"), ["Figtree Variable"]);
   assert.deepEqual(fontsourceFamilies("@fontsource/instrument-serif/400.css"), ["Instrument Serif"]);
 });
 
 // fails if: the web shows a font other than the one the screens are drawn with, or does not serve it
 test("each font of the library is the font of the CSS and is served by a @fontsource import", () => {
-  assert.deepEqual(tokenProblems(lib, css.replace('"DM Sans Variable"', '"Inter"'), families), [
-    'font/sans in the library is "DM Sans"; --font-sans in index.css starts with "Inter".',
+  assert.deepEqual(tokenProblems(lib, css.replace('"Figtree Variable"', '"Inter"'), families), [
+    'font/sans in the library is "Figtree"; --font-sans in index.css starts with "Inter".',
   ]);
   assert.deepEqual(tokenProblems(lib, css.replace('@import "@fontsource/instrument-serif/400.css";\n', ""), families), [
     'font/serif in the library is "Instrument Serif", and index.css imports no @fontsource package for it (@fontsource/instrument-serif).',
@@ -442,4 +442,13 @@ test("the serif family is reserved for the wordmark", () => {
       .map(({ path }) => path),
     [],
   );
+});
+
+// fails if: the approved interface family changes, or the browser imports do not serve the chosen family (#853).
+test("the chosen interface font is Figtree and the brand keeps Instrument Serif", () => {
+  const library = JSON.parse(read("design/spike-pen/agora.lib.pen")).variables;
+  assert.equal(library["font/sans"].value, "Figtree");
+  assert.equal(library["font/serif"].value, "Instrument Serif");
+  assert.match(read("apps/web/src/index.css"), /@fontsource-variable\/figtree/);
+  assert.doesNotMatch(read("apps/web/src/index.css"), /@fontsource-variable\/dm-sans/);
 });

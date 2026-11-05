@@ -101,20 +101,20 @@ const colors = {
 const variables = {};
 for (const [name, value] of Object.entries(colors)) variables[`color/${name}`] = { type: "color", value };
 
-// --radius in px (0.75rem) and the shadcn multipliers of the @theme block of index.css.
-const radius = 12;
+// --radius in px (1rem) and the shadcn multipliers of the @theme block of index.css.
+const radius = 16;
 const radii = { sm: 0.6, md: 0.8, lg: 1, xl: 1.4, "2xl": 1.8 };
 for (const [size, factor] of Object.entries(radii)) {
   variables[`radius/${size}`] = { type: "number", value: Math.round(radius * factor * 10) / 10 };
 }
 variables["radius/full"] = { type: "number", value: 9999 };
-variables["radius/composer"] = { type: "number", value: 18 };
+variables["radius/composer"] = { type: "number", value: 24 };
 
 // Tailwind spacing scale: step 1 = 4px (docs/DESIGN.md).
 for (const step of [0.5, 1, 1.5, 2, 3, 4, 4.5, 5, 6, 7, 8, 10, 12, 16]) {
   variables[`spacing/${step}`] = { type: "number", value: step * 4 };
 }
-variables["font/sans"] = { type: "string", value: "DM Sans" };
+variables["font/sans"] = { type: "string", value: "Figtree" };
 // #170: the Branding file sets the wordmark and the brand titles in Instrument Serif (Figma 17:42).
 variables["font/serif"] = { type: "string", value: "Instrument Serif" };
 // #225: the type scale the web uses (docs/DESIGN.md, "Escala tipográfica"). A size Tailwind has keeps its name

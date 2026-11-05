@@ -1,6 +1,6 @@
 # ADR-0093: Serifa só na marca
 
-Status: aceita (2026-11-04)
+Status: aceita (2026-11-04); fonte da interface alterada para Figtree (ADR-0096)
 Data: 2026-11-04
 Origem: #850, decisão explícita do fundador
 

@@ -37,7 +37,7 @@ Cor, raio e fonte são variáveis CSS com os nomes do shadcn e os papéis do Ág
 1. Mude o valor no protótipo, no pull request da tela que precisa dele.
 2. No pull request da web, mude o mesmo valor em `design/spike-pen/build-lib.mjs`, gere a biblioteca (`node design/spike-pen/build-lib.mjs`) e copie o valor para o `index.css`.
 
-O `check:tokens` também recusa um segundo bloco de valores no CSS (o padrão do shadcn, um modo escuro). A exceção é uma superfície em outra paleta, como o que flutua sobre a página na cor da barra lateral (#716). Ela é um bloco que só aponta tokens para outros do `:root`, com `var(--x)` ou uma cor derivada de um deles; nenhum valor próprio. O espaçamento é a escala do Tailwind, que o CSS não redefine. Uma fonte nova entra com o pacote `@fontsource` dela importado no `index.css`, com a família exata que o `@font-face` do pacote declara (`"DM Sans Variable"`, no `@fontsource-variable`). Os raios do CSS são escritos em `px` ou `rem`; outra unidade é recusada.
+O `check:tokens` também recusa um segundo bloco de valores no CSS (o padrão do shadcn, um modo escuro). A exceção é uma superfície em outra paleta, como o que flutua sobre a página na cor da barra lateral (#716). Ela é um bloco que só aponta tokens para outros do `:root`, com `var(--x)` ou uma cor derivada de um deles; nenhum valor próprio. O espaçamento é a escala do Tailwind, que o CSS não redefine. Uma fonte nova entra com o pacote `@fontsource` dela importado no `index.css`, com a família exata que o `@font-face` do pacote declara (`"Figtree Variable"`, no `@fontsource-variable`). Os raios do CSS são escritos em `px` ou `rem`; outra unidade é recusada.
 
 - Um token do shadcn usa o nome do shadcn (`background`, `foreground`, `primary`, `primary-foreground`, `secondary`, `muted`, `accent`, `destructive`, `border`, `input`, `ring`, `sidebar`, `sidebar-foreground`, `sidebar-accent`, `sidebar-border` e os demais), para o código não precisar de tradução.
 - Um token do Ágora tem nome de papel, não de cor: `agent-tint`, não `blue-light`. Entra nesta página no pull request que o cria.
@@ -95,7 +95,7 @@ Não entram na regra as variantes, que não são medidas da tela: o colchete seg
 
 ### Fontes
 
-A interface usa DM Sans. Instrument Serif fica só no wordmark, inclusive na marca pequena da sidebar e no login (ADR-0093, #850). Títulos das páginas de entrada, cena da marca, convite e nomes das Rooms usam DM Sans. `font/serif` e a dependência permanecem só para a marca. Peso, altura de linha e espaçamento entre letras vêm das classes do Tailwind e da escala acima, nunca de valor solto.
+A interface usa Figtree. Instrument Serif fica só no wordmark, inclusive na marca pequena da sidebar e no login (ADR-0093, ADR-0096, #850, #853). Títulos das páginas de entrada, cena da marca, convite e nomes das Rooms usam Figtree. `font/serif` e a dependência permanecem só para a marca. Peso, altura de linha e espaçamento entre letras vêm das classes do Tailwind e da escala acima, nunca de valor solto.
 
 ## Feature com tela: o design vem antes do código
 
@@ -178,3 +178,7 @@ node scripts/figma-comments.mjs reply LbWnGY1tdO9Iy66enamdfS <recorte.json> <roo
 ```
 
 Responda pelo id da **raiz**. O comando relê os comentários e recusa raiz resolvida ou fora do recorte, só usa GET e POST no host oficial, recusa redirects, encerra cada request em 20 segundos e nunca repete um POST que falhou: confira o thread antes de tentar de novo. A resolução é feita por uma pessoa, na interface do Figma, porque a API pública não tem esse endpoint.
+
+### Cantos do produto
+
+A #853 aumenta o raio-base (`--radius`, `radius/lg`) para 16 px e o do compositor (`--composer-radius`, `radius/composer`) para 24 px. Os demais passos continuam proporcionais ao raio-base. O botão padrão usa `rounded-lg`, ligado ao token, em vez de um raio fixo; a primitive é regenerada pela CLI do shadcn. As cores e a marca ficam iguais. O fundador escolheu Figtree após a comparação local entre quatro fontes; o token `font/sans` e a dependência oficial refletem a escolha (ADR-0096).
