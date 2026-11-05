@@ -146,7 +146,10 @@ it("New agent creates an agent and lists it in the Workspace tab", async () => {
   fireEvent.change(within(form).getByLabelText("Instructions"), { target: { value: "Be brief." } });
   await within(form).findByRole("option", { name: "GPT-5" });
   fireEvent.change(within(form).getByLabelText("Model"), { target: { value: "gpt-5" } });
-  fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+  fireEvent.click(within(form).getByRole("button", { name: "Review configuration" }));
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "Review agent" })).getByRole("button", { name: "Create agent" }),
+  );
   // #649: saving opens the editor of the agent created; back from it, the list has the agent.
   expect(await screen.findByRole("heading", { level: 1, name: "Edit Análise de Mercado" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
