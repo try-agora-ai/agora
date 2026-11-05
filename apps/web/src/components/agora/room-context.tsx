@@ -3,7 +3,7 @@ import { type KeyboardEvent, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import type { CitedSource } from "@/lib/citations.ts";
 import { formatDateTime } from "@/lib/date-format.ts";
-import { SidePanelHeader, type SidePanelView, tabPanelProps } from "./side-panel-header.tsx";
+import { SidePanelHeader } from "./side-panel-header.tsx";
 import { SourceItem } from "./source-item.tsx";
 
 type Props = {
@@ -11,11 +11,11 @@ type Props = {
   /** The reply whose "N sources" opened the panel, with what its citations are now (#285); `null` before any. */
   reply: { agentName: string; text: string; createdAt: string; citations: CitedSource[] } | null;
   onViewAnswer: () => void;
-  onView: (view: SidePanelView) => void;
+  onBack: () => void;
   onClose: () => void;
   /**
    * #687: the openings by "N sources" not yet answered; each one takes the focus to the sources, so a screen reader
-   * hears them, and is then given back with `onSourcesFocused`, so choosing this tab again does not move the focus.
+   * hears them, and is then given back with `onSourcesFocused`, so reading elsewhere in the panel does not move the focus.
    */
   sourcesOpened: number;
   onSourcesFocused: () => void;
@@ -32,7 +32,7 @@ export const ROOM_CONTEXT_SOURCES_ID = "room-context-sources";
 export function RoomContext({
   roomName,
   reply,
-  onView,
+  onBack,
   onClose,
   sourcesOpened,
   onSourcesFocused,
@@ -56,10 +56,9 @@ export function RoomContext({
       className="flex h-svh w-100 max-w-full shrink-0 max-xl:absolute max-xl:inset-0 max-xl:z-30 max-xl:w-full flex-col overflow-y-auto border-l border-border bg-muted text-13 leading-normal"
     >
       <div className="sticky top-0 z-30 bg-muted">
-        <SidePanelHeader view="context" onView={onView} onClose={onClose} />
+        <SidePanelHeader title="Sources" onBack={onBack} onClose={onClose} />
       </div>
-      {/* #687: everything under the tabs is the tabpanel of this view. */}
-      <div {...tabPanelProps("context")} className="flex flex-1 flex-col">
+      <div className="flex flex-1 flex-col">
         {reply === null ? (
           <p className="p-5 text-muted-foreground">Open the sources of an agent's reply to see them here.</p>
         ) : (

@@ -318,8 +318,17 @@ it("Sources identifies the agent and answer and returns to Room details", async 
   expect(within(sources).getByText("Atlas · selected answer")).toBeVisible();
   expect(within(sources).getByText("Drop-off is high .")).toBeVisible();
   expect(within(sources).getByRole("button", { name: "View answer" })).toBeVisible();
-  fireEvent.click(within(sources).getByRole("button", { name: "Back to Room details" }));
-  expect(await screen.findByRole("complementary", { name: "Room details" })).toBeVisible();
+  const back = within(sources).getByRole("button", { name: "Back to Room details" });
+  back.focus();
+  fireEvent.click(back);
+  const details = await screen.findByRole("complementary", { name: "Room details" });
+  expect(details).toBeVisible();
+  expect(within(details).getByRole("region", { name: "People" })).toBeVisible();
+  expect(details.contains(document.activeElement)).toBe(true);
+  const title = within(details).getByRole("heading", { name: "Room details", level: 2 });
+  expect(title.tabIndex).toBe(-1);
+  fireEvent.keyDown(document.activeElement ?? details, { key: "Escape" });
+  expect(screen.queryByRole("complementary", { name: "Room details" })).toBeNull();
   expect(screen.queryByRole("complementary", { name: "Sources" })).toBeNull();
 });
 

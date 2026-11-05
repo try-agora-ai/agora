@@ -375,6 +375,7 @@ it("Room details shows one destination at a time and keeps lifecycle actions in 
   fireEvent.click(await screen.findByRole("button", { name: "Launch plan" }));
   const details = await screen.findByRole("complementary", { name: "Room details" });
   const nav = within(details).getByRole("navigation", { name: "Room details sections" });
+  expect(within(details).queryByRole("button", { name: "Back to Room details" })).toBeNull();
   expect(
     within(nav)
       .getAllByRole("button")
@@ -387,9 +388,10 @@ it("Room details shows one destination at a time and keeps lifecycle actions in 
   ).toEqual(["People"]);
   expect(within(details).queryByRole("button", { name: "Rename Room" })).toBeNull();
   expect(within(details).queryByRole("button", { name: "Leave Room" })).toBeNull();
-  fireEvent.click(within(details).getByRole("button", { name: "Actions for Ada Lovelace (you)" }));
+  fireEvent.keyDown(within(details).getByRole("button", { name: "Actions for Ada Lovelace (you)" }), { key: "Enter" });
+  expect(screen.getByRole("menu")).toBeVisible();
   expect(screen.queryByRole("menuitem", { name: "Leave Room" })).toBeNull();
-  fireEvent.keyDown(document.activeElement ?? details, { key: "Escape" });
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
   fireEvent.click(within(nav).getByRole("button", { name: "Settings" }));
   expect(within(details).queryByRole("region", { name: "People" })).toBeNull();
   expect(within(details).getByRole("button", { name: "Rename Room" })).toBeVisible();
@@ -397,4 +399,19 @@ it("Room details shows one destination at a time and keeps lifecycle actions in 
   expect(
     within(details).getByText("Launch plan needs at least one admin. Make someone else an admin first."),
   ).toBeVisible();
+});
+
+// fails if: an unfinished rename leaks into People when the person leaves Settings
+it("a rename draft stays in Settings when navigating to People and back", async () => {
+  renderRoom(ADA, ALL_FLAGS);
+  fireEvent.click(await screen.findByRole("button", { name: "Launch plan" }));
+  const details = await panel();
+  fireEvent.click(within(details).getByRole("button", { name: "Settings" }));
+  fireEvent.click(within(details).getByRole("button", { name: "Rename Room" }));
+  fireEvent.change(within(details).getByRole("textbox", { name: "Room name" }), { target: { value: "A draft" } });
+  fireEvent.click(within(details).getByRole("button", { name: "People" }));
+  expect(within(details).queryByRole("textbox", { name: "Room name" })).toBeNull();
+  expect(within(details).getByRole("heading", { name: "Launch plan" })).toBeVisible();
+  fireEvent.click(within(details).getByRole("button", { name: "Settings" }));
+  expect(within(details).getByRole("textbox", { name: "Room name" })).toHaveValue("A draft");
 });

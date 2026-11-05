@@ -21,7 +21,7 @@ import { type MemberAction, MemberRow, type MemberRowItem } from "./member-row.t
 import { Notice } from "./notice.tsx";
 import { RoomSettingsStep } from "./room-settings-step.tsx";
 import { RoomToolRow } from "./room-tool-row.tsx";
-import { SidePanelHeader, type SidePanelView, tabPanelProps } from "./side-panel-header.tsx";
+import { SidePanelHeader } from "./side-panel-header.tsx";
 
 type Member = RoomResponse["members"][number];
 type Agent = RoomResponse["agents"][number];
@@ -31,8 +31,6 @@ type Props = {
   section: SettingsSection;
   onSection: (section: SettingsSection) => void;
   onClose: () => void;
-  /** #435: the other views of the side panel; without it, Room settings is the only one. */
-  onView?: (view: SidePanelView) => void;
   /** The step of adding open in place of the sections (#421), or `null`. */
   step: SettingsStep | null;
   onStep: (step: SettingsStep | null) => void;
@@ -109,6 +107,10 @@ function itemsFor(member: Member, userId: string, manage: boolean, onlyAdmin: bo
   return items;
 }
 
+function focusTitle(element: HTMLHeadingElement | null) {
+  element?.focus();
+}
+
 function SectionHeading({ title, action }: { title: string; action?: ReactNode }) {
   return (
     <div className="flex min-w-0 items-center justify-between gap-2">
@@ -126,9 +128,6 @@ function SectionHeading({ title, action }: { title: string; action?: ReactNode }
 export function RoomSettings(props: Props) {
   const { roomName, section, permissions, userId, members, agents, collections } = props;
   const panel = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (window.matchMedia("(width < 80rem)").matches) panel.current?.querySelector<HTMLElement>("h2")?.focus();
-  }, []);
   const sections = useRef<Partial<Record<SettingsSection, HTMLElement | null>>>({});
   const [draft, setDraft] = useState<string | null>(null);
   const [renameError, setRenameError] = useState<string | null>(null);
@@ -191,11 +190,9 @@ export function RoomSettings(props: Props) {
     >
       {/* Above the presence mark of the faces scrolled under it, which shadcn's Avatar raises to z-10. */}
       <div className="sticky top-0 z-30 bg-muted">
-        {/* #419: the bar of the side panel's views; #435, Room context beside Room settings. Metis (#5) joins it. */}
-        <SidePanelHeader view="settings" onView={props.onView} onClose={props.onClose} />
+        <SidePanelHeader title="Room details" titleRef={focusTitle} onClose={props.onClose} />
       </div>
-      {/* #687: everything under the tabs is the tabpanel of this view. */}
-      <div {...tabPanelProps("settings")} className="flex flex-1 flex-col">
+      <div className="flex flex-1 flex-col">
         <div className="sticky top-13 z-20 bg-muted">
           {step === null && (
             <>

@@ -36,7 +36,6 @@ import {
 import { editAgentPath, runPath } from "@/lib/route.ts";
 import type { Outgoing } from "@/lib/send-queue.ts";
 import { createTypingSignal } from "@/lib/typing-signal.ts";
-import { cn } from "@/lib/utils.ts";
 import { ArchivedBar, keptWith } from "./archived-bar.tsx";
 import { Composer, type ComposerHandle } from "./composer.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
@@ -46,7 +45,6 @@ import { ReadOnlyBar } from "./read-only-bar.tsx";
 import { ROOM_CONTEXT_SOURCES_ID, RoomContext } from "./room-context.tsx";
 import { RoomConversation } from "./room-conversation.tsx";
 import { RoomSettings } from "./room-settings.tsx";
-import type { SidePanelView } from "./side-panel-header.tsx";
 import { WorkHeader } from "./work-header.tsx";
 
 /**
@@ -186,7 +184,8 @@ export function RoomView({
   const [settings, setSettings] = useState<SettingsSection | null>(() => settingsSectionOf(window.location.search));
   const settingsOpener = useRef<HTMLElement | null>(null);
   const settingsName = useRef<HTMLButtonElement>(null);
-  const returnFocus = useRef<{ target: HTMLElement | null; scroll?: boolean } | null>(null);
+  const returnFocus = useRef<{ target: HTMLElement; scroll?: boolean } | null>(null);
+  const contextTrigger = useRef<HTMLElement>(document.body);
   // #421: adding people, agents or Collections is a step inside the panel, not a dialog over it.
   const [step, setStep] = useState<SettingsStep | null>(null);
   const showStep = (opened: SettingsStep, opener: Element | null) => {
@@ -206,19 +205,18 @@ export function RoomView({
     showSettingsSection(section);
   };
   /** Room context in place of Room settings, keeping who opened the panel for the focus when it closes. */
-  const showContext = (opener: Element | null = document.activeElement) => {
-    if (opener instanceof HTMLElement) settingsOpener.current = opener;
+  const showContext = (opener: HTMLButtonElement) => {
+    contextTrigger.current = opener;
+    settingsOpener.current = opener;
     setSettings(null);
     setStep(null);
     showSettingsSection(null);
     setContextOpen(true);
   };
-  const showView = (view: SidePanelView) => (view === "context" ? showContext() : showSettings("people"));
   const closeContext = () => {
     setContextOpen(false);
-    const opener = settingsOpener.current;
     settingsOpener.current = null;
-    returnFocus.current = { target: opener?.isConnected ? opener : settingsName.current };
+    returnFocus.current = { target: contextTrigger.current };
   };
   const closeSettings = () => {
     setSettings(null);
@@ -227,14 +225,14 @@ export function RoomView({
     // Opened by the address, nothing opened it here: the Room name takes the focus.
     const opener = settingsOpener.current;
     settingsOpener.current = null;
-    returnFocus.current = { target: opener?.isConnected ? opener : settingsName.current };
+    returnFocus.current = { target: opener?.isConnected ? opener : (settingsName.current ?? document.body) };
   };
   useLayoutEffect(() => {
-    if (settings !== null || contextOpen || returnFocus.current === null) return;
+    if (returnFocus.current === null) return;
     const { target, scroll } = returnFocus.current;
     returnFocus.current = null;
-    if (scroll) target?.scrollIntoView({ block: "center" });
-    target?.focus();
+    if (scroll) target.scrollIntoView({ block: "center" });
+    target.focus();
   }, [settings, contextOpen]);
   const showMembers = () => showSettings("people");
   // The rename whose last attempt got no definite answer: the same name sent again keeps its eventId and gets the
@@ -587,9 +585,10 @@ export function RoomView({
     contextEvent?.type === "message.posted" && contextEvent.author.type === "agent"
       ? {
           agentName: agentName(contextEvent.author.id),
-          text: piecesOf(contextEvent.payload.text)
-            .map((piece) => (piece.kind === "text" ? piece.text : ""))
-            .join(""),
+          text: piecesOf(contextEvent.payload.text).reduce(
+            (text, piece) => (piece.kind === "text" ? text + piece.text : text),
+            "",
+          ),
           createdAt: contextEvent.createdAt,
           citations: citedSources(
             room.id,
@@ -601,13 +600,8 @@ export function RoomView({
       : null;
 
   return (
-    <div className="relative flex h-svh">
-      <div
-        className={cn(
-          "flex h-svh min-w-0 flex-1 flex-col gap-5 px-7 pt-4 pb-5",
-          (settings !== null || contextOpen) && "max-xl:invisible",
-        )}
-      >
+    <div className="group/room relative flex h-svh">
+      <div className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-7 pt-4 pb-5 max-xl:group-has-[aside]/room:invisible">
         <LiveWorkHeader
           live={log.live}
           members={active}
@@ -644,9 +638,9 @@ export function RoomView({
           notices={notices}
           nameOf={nameOf}
           stickToBottom={stickToBottom}
-          onSources={(seq) => {
+          onSources={(seq, trigger) => {
             setContextSeq(seq);
-            showContext(document.querySelector(`article[data-seq="${seq}"] button[aria-expanded]`));
+            showContext(trigger);
             setSourcesOpened((count) => count + 1);
           }}
           sourcesShown={
@@ -736,14 +730,13 @@ export function RoomView({
           roomName={roomName}
           reply={contextReply}
           onViewAnswer={() => {
-            const answer = document.querySelector<HTMLElement>(`article[data-seq="${contextSeq}"]`);
             closeContext();
             returnFocus.current = {
-              target: answer?.querySelector<HTMLButtonElement>("button[aria-expanded]") ?? settingsName.current,
+              target: contextTrigger.current,
               scroll: true,
             };
           }}
-          onView={showView}
+          onBack={() => showSettings("people")}
           onClose={closeContext}
           sourcesOpened={sourcesOpened}
           onSourcesFocused={() => setSourcesOpened(0)}
@@ -756,7 +749,6 @@ export function RoomView({
           section={settings}
           onSection={(section) => showSettings(section)}
           onClose={closeSettings}
-          onView={showView}
           step={step}
           onStep={setStep}
           adding={{

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
@@ -189,3 +189,33 @@ it.each([
   expect(within(panel).getByRole("region", { name: step })).toBeVisible();
   expect(screen.queryByRole("dialog")).toBeNull();
 });
+
+// fails if: the Room details heading steals the adding step's autofocus on a narrow screen
+it.each(["Add people", "Add agent"])(
+  "%s in an empty Room keeps focus in its search on a narrow screen",
+  async (action) => {
+    const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      matches: query === "(width < 80rem)",
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => true,
+    }));
+    try {
+      renderRoom({
+        [`/api/rooms/${ROOM_ID}/candidates`]: { status: 200, body: { people: [] } },
+        [COLLECTIONS]: { status: 200, body: { collections: [] } },
+        "/api/agents": CATALOG,
+      });
+      fireEvent.click(await screen.findByRole("button", { name: action }));
+      expect(
+        screen.getByRole("searchbox", { name: action === "Add people" ? "Search people" : "Search agents" }),
+      ).toHaveFocus();
+    } finally {
+      media.mockRestore();
+    }
+  },
+);

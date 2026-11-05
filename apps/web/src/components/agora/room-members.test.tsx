@@ -586,7 +586,7 @@ it("a suspension and a return heard live mark and unmark the member, who keeps t
 
 // fails if: a suspended admin counts as an admin who can take over, so the only active admin is offered a way out
 // the API refuses (#3, P8: a suspended admin is not an active one)
-it("beside a suspended admin, the only active admin sees their role and their leaving turned off", async () => {
+it("beside a suspended admin, the only active admin cannot remove their role", async () => {
   renderRoom(
     { [EVENTS]: EMPTY },
     ADA,

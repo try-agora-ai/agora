@@ -1,5 +1,5 @@
-import { fireEvent, render, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
@@ -191,4 +191,24 @@ it("Completed in N s controls the list of steps it shows", async () => {
   fireEvent.click(toggle);
 
   expect(toggle).toHaveAttribute("aria-controls", within(article).getByRole("list", { name: "Steps" }).id);
+});
+
+// fails if: Sources returns to the run's earlier expansion control instead of the source trigger
+it.each(["Close Sources", "View answer"])("%s returns to N sources on an answer with a Run", async (action) => {
+  setup(false);
+  const article = await reply();
+  await within(article).findByRole("button", { name: "Completed in 12 s" });
+  const trigger = within(article).getByRole("button", { name: "1 source" });
+  trigger.focus();
+  fireEvent.click(trigger);
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+  fireEvent.click(screen.getByRole("button", { name: action }));
+  expect(trigger).toHaveFocus();
+  expect(screen.queryByRole("complementary", { name: "Sources" })).toBeNull();
+  if (action === "View answer") expect(scroll).toHaveBeenCalledWith({ block: "center" });
+  else expect(scroll).not.toHaveBeenCalled();
+  scroll.mockClear();
+  fireEvent.click(trigger);
+  expect(scroll).not.toHaveBeenCalled();
+  scroll.mockRestore();
 });
