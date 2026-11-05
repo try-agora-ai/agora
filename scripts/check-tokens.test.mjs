@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   declaredTokens,
   fontsourceFamilies,
@@ -61,9 +65,98 @@ const css = `@import "tailwindcss";
 `;
 
 test("the library and index.css of the repository agree", () => {
-  const library = JSON.parse(read("design/spike-pen/agora.lib.pen")).variables;
-  assert.deepEqual(tokenProblems(library, read("apps/web/src/index.css"), fontsourceFamilies, tailwindTheme()), []);
+  const library = JSON.parse(read("design/spike-pen/agora.lib.pen"));
+  assert.deepEqual(
+    tokenProblems(
+      library.variables,
+      read("apps/web/src/index.css"),
+      fontsourceFamilies,
+      tailwindTheme(),
+      library.themes,
+    ),
+    [],
+  );
 });
+
+// fails if: a third mode declared in the real library is ignored because the check only reads variable values.
+test("the library cannot declare a third theme mode", () => {
+  const library = structuredClone(JSON.parse(read("design/spike-pen/agora.lib.pen")));
+  library.themes.mode.push("Sepia");
+  assert.deepEqual(
+    tokenProblems(
+      library.variables,
+      read("apps/web/src/index.css"),
+      fontsourceFamilies,
+      tailwindTheme(),
+      library.themes,
+    ),
+    ["The library declares mode Sepia; only Light and Dark are allowed (ADR-0095)."],
+  );
+});
+
+// fails if: the CLI stops passing the library's declared modes to the token check.
+test("the CLI accepts the real two-mode library and refuses a third declared mode", () => {
+  const root = mkdtempSync(join(tmpdir(), "agora-token-modes-"));
+  try {
+    mkdirSync(join(root, "scripts"));
+    mkdirSync(join(root, "design/spike-pen"), { recursive: true });
+    symlinkSync(fileURLToPath(new URL("../apps", import.meta.url)), join(root, "apps"));
+    const checker = join(root, "scripts/check-tokens.mjs");
+    writeFileSync(checker, readFileSync(new URL("./check-tokens.mjs", import.meta.url)));
+    const library = structuredClone(JSON.parse(read("design/spike-pen/agora.lib.pen")));
+    const libraryPath = join(root, "design/spike-pen/agora.lib.pen");
+    writeFileSync(libraryPath, JSON.stringify(library));
+    const baseline = spawnSync(process.execPath, [checker], { cwd: root, encoding: "utf8" });
+    assert.equal(baseline.status, 0, baseline.stderr);
+    library.themes.mode.push("Sepia");
+    writeFileSync(libraryPath, JSON.stringify(library));
+    const rejected = spawnSync(process.execPath, [checker], { cwd: root, encoding: "utf8" });
+    assert.equal(rejected.status, 1, rejected.stderr);
+    assert.match(rejected.stderr, /The library declares mode Sepia; only Light and Dark are allowed \(ADR-0095\)\./);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+for (const [name, extra, expected] of [
+  [
+    "color/primary",
+    { theme: { mode: "Sepia" }, value: "#ff0000" },
+    'color/primary has a value outside Light/Dark: {"mode":"Sepia"} (ADR-0095).',
+  ],
+  [
+    "color/ring-50",
+    { theme: { mode: "Sepia" }, value: "#ff000080" },
+    'color/ring-50 has a value outside Light/Dark: {"mode":"Sepia"} (ADR-0095).',
+  ],
+  ["color/primary", { value: "#ff0000" }, "color/primary has a value outside Light/Dark: {} (ADR-0095)."],
+  [
+    "color/primary",
+    { theme: { mode: "Light", contrast: "High" }, value: "#ff0000" },
+    'color/primary has a value outside Light/Dark: {"mode":"Light","contrast":"High"} (ADR-0095).',
+  ],
+  [
+    "color/primary",
+    { theme: { mode: "Light" }, value: "#ff0000" },
+    "color/primary declares Light more than once; each mode must have one color value (ADR-0095).",
+  ],
+]) {
+  // fails if: find() ignores an extra color value, including a derived opacity or a value without a supported mode.
+  test(`${name} rejects a value with ${JSON.stringify(extra.theme ?? {})}`, () => {
+    const library = structuredClone(JSON.parse(read("design/spike-pen/agora.lib.pen")));
+    library.variables[name].value.push(extra);
+    assert.deepEqual(
+      tokenProblems(
+        library.variables,
+        read("apps/web/src/index.css"),
+        fontsourceFamilies,
+        tailwindTheme(),
+        library.themes,
+      ),
+      [expected],
+    );
+  });
+}
 
 test("the same values on both sides pass, whatever the case of the hex", () => {
   assert.deepEqual(tokenProblems(lib, css, families), []);

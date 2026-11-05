@@ -132,7 +132,31 @@ export function scaleLiteralProblems(sources, textSteps) {
 }
 
 /** Returns one message per difference between the library variables and index.css; empty when they agree. */
-export function tokenProblems(variables, source, familiesOf, tailwind = {}) {
+export function tokenProblems(variables, source, familiesOf, tailwind = {}, themes = {}) {
+  const modeProblems = [];
+  for (const [axis, modes] of Object.entries(themes)) {
+    for (const mode of modes) {
+      if (axis !== "mode" || !["Light", "Dark"].includes(mode)) {
+        modeProblems.push(`The library declares ${axis} ${mode}; only Light and Dark are allowed (ADR-0095).`);
+      }
+    }
+  }
+  for (const [name, variable] of Object.entries(variables)) {
+    if (variable.type !== "color" || !Array.isArray(variable.value)) continue;
+    const seenModes = new Set();
+    for (const entry of variable.value) {
+      const theme = entry.theme ?? {};
+      if (!["Light", "Dark"].includes(theme.mode) || Object.keys(theme).some((axis) => axis !== "mode")) {
+        modeProblems.push(`${name} has a value outside Light/Dark: ${JSON.stringify(theme)} (ADR-0095).`);
+      } else if (seenModes.has(theme.mode)) {
+        modeProblems.push(
+          `${name} declares ${theme.mode} more than once; each mode must have one color value (ADR-0095).`,
+        );
+      }
+      seenModes.add(theme.mode);
+    }
+  }
+  if (modeProblems.length > 0) return modeProblems;
   const css = source.replace(/\/\*[\s\S]*?\*\//g, "");
   const theme = css.match(/@theme inline\s*{([^}]*)}/)?.[1] ?? "";
   const outsideTheme = css.replace(/@theme inline\s*{[^}]*}/, "");
@@ -319,11 +343,13 @@ export function tokenProblems(variables, source, familiesOf, tailwind = {}) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  const library = JSON.parse(read("design/spike-pen/agora.lib.pen"));
   const problems = tokenProblems(
-    JSON.parse(read("design/spike-pen/agora.lib.pen")).variables,
+    library.variables,
     read("apps/web/src/index.css"),
     fontsourceFamilies,
     tailwindTheme(),
+    library.themes,
   );
   if (problems.length > 0) {
     console.error(problems.join("\n"));
