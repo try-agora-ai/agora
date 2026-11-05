@@ -4,9 +4,14 @@ type TypingAuthor = RealtimeTyping["typing"][number];
 type AgentStepKind = NonNullable<Extract<TypingAuthor, { type: "agent" }>["step"]>["kind"];
 
 /** Who is writing, with the step of an agent as the moment it started by this browser's clock (#320). */
-export type LiveAuthor =
-  | Extract<TypingAuthor, { type: "user" }>
-  | { type: "agent"; id: string; step?: { kind: AgentStepKind; startedAt: number; agentId?: string } };
+type LiveAgent = {
+  type: "agent";
+  id: string;
+  step?:
+    | { kind: Exclude<AgentStepKind, "waiting_for_run">; startedAt: number }
+    | { kind: "waiting_for_run"; agentId: string };
+};
+export type LiveAuthor = Extract<TypingAuthor, { type: "user" }> | LiveAgent;
 
 /**
  * #467: who is typing and who is present in the open Room, apart from its log, so they reach only what shows them (the
@@ -21,7 +26,7 @@ const sameAs = <T>(one: readonly T[], other: readonly T[]) => JSON.stringify(one
 export function createLiveRoom() {
   let typing: LiveAuthor[] = [];
   // The agents among them, apart: what the conversation shows of typing (its working line, its runs' labels).
-  let agents: LiveAuthor[] = [];
+  let agents: LiveAgent[] = [];
   let present: readonly string[] = [];
   const listeners = new Set<() => void>();
   const tell = () => {
@@ -36,7 +41,7 @@ export function createLiveRoom() {
       const value = next(typing);
       if (sameAs(value, typing)) return;
       typing = value;
-      const working = value.filter((author) => author.type === "agent");
+      const working = value.filter((author): author is LiveAgent => author.type === "agent");
       if (!sameAs(working, agents)) agents = working;
       tell();
     },

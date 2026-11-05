@@ -79,6 +79,7 @@ test("the SSE smoke accepts the real web configuration with nginx diagnostics on
     API_ORIGIN: "http://fake-api:3000",
     NGINX_RESOLVER: "127.0.0.11",
     LIBRARY_UPLOAD_BODY_MAX_BYTES: "52494336",
+    ATTACHMENT_IMAGE_SRC: "",
   };
   const config = readFileSync(new URL("../apps/web/nginx.conf.template", import.meta.url), "utf8").replace(
     /\$\{([A-Z_]+)\}/g,

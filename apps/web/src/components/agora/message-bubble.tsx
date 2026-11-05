@@ -6,6 +6,7 @@ import { useAfter } from "@/hooks/use-after.ts";
 import { type CitedSource, piecesOf } from "@/lib/citations.ts";
 import { formatTime } from "@/lib/date-format.ts";
 import { cn } from "@/lib/utils.ts";
+import { AttachmentCard, isImage } from "./attachment-card.tsx";
 import { Avatar } from "./avatar.tsx";
 import { Badge } from "./badge.tsx";
 import { Mention } from "./mention.tsx";
@@ -17,7 +18,7 @@ import { RunSteps } from "./run-steps.tsx";
 type MentionSpan = { start: number; end: number; type: "agent" | "user"; id: string };
 
 /**
- * Side retains the caller's own/other identity; Room messages share the left reading axis (#851).
+ * The side is who is reading: their own messages at the end, everyone else's on the left reading axis (#873, #851).
  * Only own messages have a delivery state, and only others can mention the reader.
  */
 type Variant =
@@ -34,7 +35,8 @@ type Props = Variant & {
   text: string;
   /** The mentions in the text (#17); each shows highlighted, with the name `nameOf` gives, or as it was written. */
   mentionSpans?: MentionSpan[];
-  runLabel?: ((agentId: string) => ReactNode) | undefined;
+  /** #873: under the bubble and out of the text: the runs of this message still waiting. */
+  below?: ReactNode;
   nameOf?: (mention: { type: "agent" | "user"; id: string }) => string | undefined;
   /** Above the message: the quote of the request an agent's reply answers (#19). */
   quote?: ReactNode;
@@ -60,7 +62,7 @@ type Props = Variant & {
  * The text with each mention as a highlighted piece. The name is the current one when known, so a renamed agent shows
  * its new name in old messages (#16); otherwise the text as written.
  */
-function withMentions(text: string, spans: MentionSpan[], nameOf: Props["nameOf"], runLabel: Props["runLabel"]) {
+function withMentions(text: string, spans: MentionSpan[], nameOf: Props["nameOf"]) {
   const parts = [];
   let from = 0;
   for (const span of spans) {
@@ -72,7 +74,6 @@ function withMentions(text: string, spans: MentionSpan[], nameOf: Props["nameOf"
         <Mention kind={span.type === "agent" ? "agent" : "person"} place="message">
           {name === undefined ? text.slice(span.start, span.end) : `@${name}`}
         </Mention>
-        {span.type === "agent" && runLabel?.(span.id)}
       </span>,
     );
     from = span.end;
@@ -99,7 +100,7 @@ function copyableAgentText(text: string): string {
 // Founder's decision (#111): a quick send shows nothing, so it does not blink; Sending… only after this long.
 const SLOW_SEND_MS = 1_000;
 
-/** #851: people share a left reading axis; agents have an open response surface. */
+/** #851: others share a left reading axis and agents have an open response surface; #873: own messages at the end. */
 export function MessageBubble(props: Props) {
   if (props.actor !== "agent") return <MessageContent {...props} />;
   return (
@@ -118,7 +119,7 @@ function MessageContent(props: Props) {
     text,
     mentionSpans = [],
     nameOf,
-    runLabel,
+    below,
     quote,
     seq,
     highlighted = false,
@@ -132,6 +133,7 @@ function MessageContent(props: Props) {
     continuation = false,
   } = props;
   const agent = actor === "agent";
+  const own = actor === "self";
   const postedAt = at ?? reply?.at;
   const [copyState, setCopyState] = useState<"copied" | "failed">();
   async function copy() {
@@ -142,6 +144,50 @@ function MessageContent(props: Props) {
       setCopyState("failed");
     }
   }
+  // #873: cards, on the side of the message; a card keeps out of the colored bubble, above its text.
+  const files = attachments.length > 0 && (
+    <ul aria-label="Attachments" className={cn("flex max-w-full flex-wrap gap-1.5", own && "justify-end")}>
+      {/* #873: never a file beside an image: the images first, side by side, then a file a line (`basis-full`). */}
+      {[...attachments.filter(isImage), ...attachments.filter((each) => !isImage(each))].map((attachment) => (
+        <li
+          key={attachment.id}
+          className={cn("flex min-w-0 max-w-full", !isImage(attachment) && "basis-full", own && "justify-end")}
+        >
+          <AttachmentCard attachment={attachment} />
+        </li>
+      ))}
+    </ul>
+  );
+  const actions = text !== "" && (
+    <div className={cn("absolute top-0 flex items-center gap-2", own ? "right-full mr-1.5" : "right-0")}>
+      {own && continuation && postedAt && (
+        // #873: a grouped message repeats no time on sight; the pointer or the keyboard asks for it, where there is room.
+        <span
+          data-own-time=""
+          aria-hidden="true"
+          className="whitespace-nowrap text-xs text-muted-foreground opacity-0 group-focus-within/message:opacity-100 group-hover/message:opacity-100 max-sm:hidden"
+        >
+          {formatTime(new Date(postedAt))}
+        </span>
+      )}
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Copy message"
+        onClick={() => void copy()}
+        className="relative size-8 text-muted-foreground opacity-0 after:absolute after:-inset-1.5 group-focus-within/message:opacity-100 group-hover/message:opacity-100 hover:text-foreground [@media(pointer:coarse)]:opacity-100"
+      >
+        {copyState === "copied" ? (
+          <Check role="img" aria-label="Copied" data-icon="inline-start" />
+        ) : (
+          <Copy role="img" aria-label="Copy" data-icon="inline-start" />
+        )}
+      </Button>
+      <span role="status" className="sr-only">
+        {copyState === "copied" ? "Copied" : copyState === "failed" ? "Could not copy. Try again." : ""}
+      </span>
+    </div>
+  );
   return (
     <article
       data-side={side}
@@ -153,21 +199,40 @@ function MessageContent(props: Props) {
       data-highlighted={highlighted ? "true" : undefined}
       className={cn(
         "group/message flex gap-3 rounded-lg transition-colors motion-reduce:transition-none",
-        continuation && "-mt-3",
+        own && "justify-end",
+        // The line clips its paint: the padding keeps the focus ring of Copy whole.
+        continuation && "-mt-4 pt-1",
         agent && "mt-2",
         highlighted && "bg-accent",
       )}
     >
-      <div className="w-7 shrink-0">
-        {!continuation && (
-          <Avatar kind={agent ? "agent" : "person"} name={authorName} className="size-7 text-foreground" />
+      {!own && (
+        <div className="w-7 shrink-0">
+          {!continuation && (
+            <Avatar kind={agent ? "agent" : "person"} name={authorName} className="size-7 text-foreground" />
+          )}
+        </div>
+      )}
+      <div
+        className={cn(
+          "relative flex min-w-0 flex-1 flex-col gap-2",
+          // The gutter holds Copy, 44px with its hit area, so it never lies over the text. The conversation clips at its
+          // edge, and an own message ends there: the inset keeps a time's last glyph and a focus ring whole.
+          own ? "items-end pr-1 pl-11" : "pr-11",
+          agent ? "max-w-180" : "max-w-140",
         )}
-      </div>
-      <div className={cn("relative flex min-w-0 flex-1 flex-col gap-2 pr-11", agent ? "max-w-180" : "max-w-140")}>
+      >
         <div className={cn("flex flex-col gap-0.5", continuation && "sr-only")}>
           <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-13 leading-5 font-medium">
-            {authorName}
-            {actor === "self" && <span className="text-xs font-normal text-muted-foreground">You</span>}
+            {own ? (
+              // #873: no name on sight, as the side already says who wrote it; a screen reader still hears the author.
+              <>
+                <span className="sr-only">{authorName}</span>
+                <span className="sr-only">You</span>
+              </>
+            ) : (
+              authorName
+            )}
             {agent && <Badge variant="agent">Agent</Badge>}
             {agentVersion !== undefined && (
               <span
@@ -186,9 +251,11 @@ function MessageContent(props: Props) {
         </div>
         {quote}
         {reply?.run && <RunSteps {...reply.run} />}
+        {text !== "" && files}
         <div
           className={cn(
             "flex min-w-0 max-w-full flex-col gap-2 rounded-lg",
+            own && "relative",
             !agent && text !== "" && "w-fit px-3 py-2",
             !agent && text !== "" && (actor === "self" ? "bg-message-own" : "bg-muted"),
             state === "notSent" && "border border-destructive",
@@ -206,26 +273,10 @@ function MessageContent(props: Props) {
             </div>
           ) : text === "" ? null /* #709: a message of files only has no text to show. */ : (
             <p data-testid="message-text" className="text-sm leading-normal break-words whitespace-pre-wrap">
-              {withMentions(text, mentionSpans, nameOf, runLabel)}
+              {withMentions(text, mentionSpans, nameOf)}
             </p>
           )}
-          {/* Prototype: the message's files as outline badges under the text (#709); each opens in a new tab. */}
-          {attachments.length > 0 && (
-            <ul aria-label="Attachments" className="flex flex-wrap gap-1.5">
-              {attachments.map((attachment) => (
-                <li key={attachment.id}>
-                  <a
-                    href={attachment.href}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex max-w-full items-center rounded-md border border-border bg-background px-2 py-0.5 text-xs font-medium break-all hover:bg-accent"
-                  >
-                    {attachment.name}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
+          {text === "" && files}
           {/* agora-design-system, `evidence-toggle` (#435): the sources folded to their count, listed in Room context;
                 the chips in the text stay. */}
           {citations.length > 0 && (
@@ -241,27 +292,10 @@ function MessageContent(props: Props) {
               <ChevronRight aria-hidden className="size-3.5" />
             </button>
           )}
+          {own && actions}
         </div>
-        {text !== "" && (
-          <div className="absolute top-0 right-0 flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Copy message"
-              onClick={() => void copy()}
-              className="relative size-8 text-muted-foreground opacity-0 after:absolute after:-inset-1.5 group-focus-within/message:opacity-100 group-hover/message:opacity-100 hover:text-foreground [@media(pointer:coarse)]:opacity-100"
-            >
-              {copyState === "copied" ? (
-                <Check role="img" aria-label="Copied" data-icon="inline-start" />
-              ) : (
-                <Copy role="img" aria-label="Copy" data-icon="inline-start" />
-              )}
-            </Button>
-            <span role="status" className="sr-only">
-              {copyState === "copied" ? "Copied" : copyState === "failed" ? "Could not copy. Try again." : ""}
-            </span>
-          </div>
-        )}
+        {!own && actions}
+        {below}
         {props.state === "sending" && <Sending writtenAt={props.writtenAt} />}
         {props.state === "notSent" && (
           <p className="flex items-center gap-1.5 text-xs leading-normal">
