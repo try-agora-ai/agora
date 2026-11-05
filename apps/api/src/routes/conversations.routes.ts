@@ -1,0 +1,89 @@
+import {
+  ConversationListQuery,
+  type ConversationListResponse,
+  ConversationParam,
+  type ConversationResponse,
+  type ConversationSummary,
+  CreateConversationBody,
+  RenameConversationBody,
+  toPublicId,
+} from "@agora/contracts";
+import {
+  type ConversationView,
+  createConversation,
+  type Deps,
+  deleteConversation,
+  getConversation,
+  listConversations,
+  renameConversation,
+} from "@agora/domain";
+import { factory } from "../http/factory.ts";
+import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
+import { problem } from "../http/problem.ts";
+import { validate } from "../http/validate.ts";
+import { NOT_FOUND } from "./rooms.problems.ts";
+
+/** The schema checked the `room_` prefix of the id: what follows it is the bare id (ADR-0013). */
+const bareId = (conversationId: string) => conversationId.slice("room_".length);
+
+const toSummaryDto = (conversation: ConversationView): ConversationSummary => ({
+  id: toPublicId("room", conversation.id),
+  title: conversation.title,
+  createdAt: conversation.createdAt.toISOString(),
+});
+
+/**
+ * ADR-0086: the conversations of the personal chat, each only for its owner. Another person, an Owner of the workspace
+ * included, gets 404 as for one that does not exist. Their messages and live stream are the Room's routes'.
+ */
+export const conversationRoutes = (deps: Deps) =>
+  factory
+    .createApp()
+    .use(requireSession(deps), requireWorkspace)
+    // "" and "/" are the same path for Hono: `/conversations` itself.
+    .post("", validate("json", CreateConversationBody), async (c) => {
+      const result = await createConversation({ ...deps, logger: c.get("logger") }, c.get("auth"), c.req.valid("json"));
+      // Removed from the workspace while the request ran: the same answer as their next request gets.
+      if (!result.ok) return problem(c, { status: 401, code: "unauthorized", title: "Sign in to continue" });
+      return c.json(toSummaryDto(result.value), 201);
+    })
+    .get("", validate("query", ConversationListQuery), async (c) => {
+      const { before, limit } = c.req.valid("query");
+      const page = await listConversations(deps, c.get("auth"), {
+        before: before?.slice("room_".length),
+        limit,
+      });
+      const body: ConversationListResponse = {
+        conversations: page.conversations.map(toSummaryDto),
+        ...(page.next === undefined ? {} : { next: toPublicId("room", page.next) }),
+      };
+      return c.json(body, 200);
+    })
+    .get("/:conversationId", validate("param", ConversationParam), async (c) => {
+      const conversationId = bareId(c.req.valid("param").conversationId);
+      const result = await getConversation({ ...deps, logger: c.get("logger") }, c.get("auth"), conversationId);
+      if (!result.ok) return problem(c, NOT_FOUND);
+      const body: ConversationResponse = { ...toSummaryDto(result.value), lastSeq: result.value.lastSeq };
+      return c.json(body, 200);
+    })
+    .patch(
+      "/:conversationId",
+      validate("param", ConversationParam),
+      validate("json", RenameConversationBody),
+      async (c) => {
+        const result = await renameConversation({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+          conversationId: bareId(c.req.valid("param").conversationId),
+          title: c.req.valid("json").title,
+        });
+        if (!result.ok) return problem(c, NOT_FOUND);
+        return c.json(toSummaryDto(result.value), 200);
+      },
+    )
+    // ADR-0086 (D3): the conversation leaves every read at once; a separate purge removes its events later.
+    .delete("/:conversationId", validate("param", ConversationParam), async (c) => {
+      const result = await deleteConversation({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+        conversationId: bareId(c.req.valid("param").conversationId),
+      });
+      if (!result.ok) return problem(c, NOT_FOUND);
+      return c.body(null, 204);
+    });

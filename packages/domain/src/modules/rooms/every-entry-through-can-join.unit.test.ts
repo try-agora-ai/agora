@@ -16,6 +16,7 @@ it("every use case that inserts a Room member asks canJoin first", () => {
   expect(entries).toEqual([
     "accept-invite-into-default-room.ts",
     "add-room-member.ts",
+    "conversations.ts",
     "create-room.ts",
     "create-workspace-with-default-room.ts",
     "join-room.ts",

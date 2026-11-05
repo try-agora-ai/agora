@@ -32,6 +32,14 @@ export {
   type OutputCheckEntry,
 } from "./audit.repo.ts";
 export { changeMemberRole } from "./change-member-role.ts";
+export {
+  type ConversationView,
+  createConversation,
+  deleteConversation,
+  getConversation,
+  listConversations,
+  renameConversation,
+} from "./conversations.ts";
 export { createRoom } from "./create-room.ts";
 export { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
 export { writeDraftRewrite } from "./draft-rewrites.ts";
@@ -103,6 +111,7 @@ export {
   findRoomAgentStatus,
   incrementPermissionsVersion,
   isRoomArchived,
+  isSharedRoom,
   listActiveMemberIds,
   listMessagesUpTo,
   listRoomAgentIds,

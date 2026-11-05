@@ -9,11 +9,12 @@ const facts = (overrides: Partial<RoomArchiveFacts>): RoomArchiveFacts => ({
   membership: null,
   workspaceRole: null,
   isDefault: false,
+  personal: false,
   ...overrides,
 });
 
 // fails if: someone other than an active admin of the Room or an Owner of the workspace archives it, or anyone archives
-// the default Room (#439, decision 4 of epic #437)
+// the default Room (#439, decision 4 of epic #437) or a personal conversation (ADR-0086)
 it.each<{ name: string; facts: RoomArchiveFacts; expected: boolean }>([
   { name: "an active admin", facts: facts({ membership: admin }), expected: true },
   { name: "an Owner outside the Room", facts: facts({ workspaceRole: "owner" }), expected: true },
@@ -36,6 +37,12 @@ it.each<{ name: string; facts: RoomArchiveFacts; expected: boolean }>([
     expected: false,
   },
   { name: "an Owner, of the default Room", facts: facts({ workspaceRole: "owner", isDefault: true }), expected: false },
+  // ADR-0086: the owner of a personal conversation, an Owner of the workspace too, deletes it and never archives it.
+  {
+    name: "the owner of a personal conversation, an Owner of the workspace",
+    facts: facts({ membership: member, workspaceRole: "owner", personal: true }),
+    expected: false,
+  },
 ])("archive, $name: $expected", ({ facts: given, expected }) => {
   expect(canArchiveRoom(actor, given)).toBe(expected);
 });

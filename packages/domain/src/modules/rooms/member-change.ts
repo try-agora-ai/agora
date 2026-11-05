@@ -3,7 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import type { RoomAccessFacts } from "../policy/index.ts";
+import { canChangeRoomMembers, type RoomAccessFacts } from "../policy/index.ts";
 import type { EventIdConflict } from "./append-event.ts";
 import type { NamedCollection } from "./entry-access.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
@@ -40,6 +40,7 @@ export function authorizeMemberChange(
   return async (tx) => {
     const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, roomId);
     if (!access.ok) return access;
+    if (!canChangeRoomMembers(auth, access.value)) return err({ code: "room_not_found" });
     return may(access.value) ? ok(undefined) : err({ code: "not_room_admin" });
   };
 }
@@ -58,6 +59,7 @@ export function authorizeInOpenRoom(
   return async (tx) => {
     const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, roomId);
     if (!access.ok) return access;
+    if (!canChangeRoomMembers(auth, access.value)) return err({ code: "room_not_found" });
     if (!may(access.value)) return err({ code: "not_room_admin" });
     return access.value.archived ? err({ code: "room_archived" }) : ok(undefined);
   };

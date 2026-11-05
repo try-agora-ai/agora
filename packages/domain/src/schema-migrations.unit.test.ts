@@ -36,6 +36,26 @@ it("the last snapshot is the one of the last migration", () => {
   expect(lastSnapshot && numberOf(lastSnapshot)).toBe(lastMigration && numberOf(lastMigration));
 });
 
+// fails if: a rule of the personal conversation (ADR-0086) leaves the database: it would be one, kept only by the code
+it("the database keeps the rules of a personal conversation", () => {
+  const meta = new URL("../migrations/meta/", import.meta.url);
+  const last = readdirSync(meta)
+    .filter((file) => file.endsWith("_snapshot.json"))
+    .sort()
+    .at(-1);
+  if (last === undefined) throw new Error("no snapshot of the migrations");
+  const { tables } = JSON.parse(readFileSync(new URL(last, meta), "utf8"));
+
+  expect(Object.keys(tables["public.room"].checkConstraints).sort()).toEqual(
+    expect.arrayContaining([
+      "room_deleted_personal_check",
+      "room_kind_check",
+      "room_personal_not_archived_check",
+      "room_personal_not_default_check",
+    ]),
+  );
+});
+
 // fails if: a migration renumbered after another branch's (as #757's 0049 after the 0048 of #756) keeps its old tag in
 // the journal, so `db:generate` and the snapshot test above read another order than the files
 it("the journal lists every migration by its file name, in order", () => {
