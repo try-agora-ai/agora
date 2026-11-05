@@ -424,6 +424,12 @@ test("an agent mention delivers one formatted cited answer to all three people",
     for (const page of [igor.page, julia.page, helena.page]) {
       const answer = conversation(page).locator('article[data-actor="agent"]');
       await expect(answer).toHaveCount(1);
+      // #851: agents keep their identity in the open response, with Copy reachable by keyboard.
+      await expect(answer.getByText("Atlas", { exact: true })).toBeVisible();
+      await expect(answer.getByText("Agent", { exact: true })).toBeVisible();
+      await answer.getByRole("button", { name: "Copy message" }).focus();
+      await expect(answer.getByRole("button", { name: "Copy message" })).toHaveCSS("opacity", "1");
+      expect(await conversation(page).evaluate((log) => log.getBoundingClientRect().width)).toBeLessThanOrEqual(760);
       await expect(answer.getByRole("heading", { name: "Shared plan" })).toBeVisible();
       await expect(answer.locator("strong")).toHaveText("Read");
       await expect(answer.getByRole("blockquote")).toHaveText("A shared quotation");

@@ -1,6 +1,6 @@
 import type { AttachmentResponse } from "@agora/contracts";
-import { BookOpen, ChevronRight } from "lucide-react";
-import type { ReactNode } from "react";
+import { BookOpen, Check, ChevronRight, Copy } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAfter } from "@/hooks/use-after.ts";
 import type { CitedSource } from "@/lib/citations.ts";
@@ -17,8 +17,8 @@ import { RunSteps } from "./run-steps.tsx";
 type MentionSpan = { start: number; end: number; type: "agent" | "user"; id: string };
 
 /**
- * pen.dev Side, Actor and State of Conversation / Message bubble: the person's own messages are Side=End,
- * Actor=Self, and only they have a delivery state; everyone else's are Side=Start, and only they can mention the reader.
+ * Side retains the caller's own/other identity; Room messages share the left reading axis (#851).
+ * Only own messages have a delivery state, and only others can mention the reader.
  */
 type Variant =
   | { side: "start"; actor: "person" | "agent"; state: "default" | "mentionsYou" }
@@ -29,6 +29,8 @@ type Variant =
 
 type Props = Variant & {
   authorName: string;
+  at?: string;
+  continuation?: boolean;
   text: string;
   /** The mentions in the text (#17); each shows highlighted, with the name `nameOf` gives, or as it was written. */
   mentionSpans?: MentionSpan[];
@@ -82,11 +84,7 @@ function withMentions(text: string, spans: MentionSpan[], nameOf: Props["nameOf"
 // Founder's decision (#111): a quick send shows nothing, so it does not blink; Sending… only after this long.
 const SLOW_SEND_MS = 1_000;
 
-/**
- * pen.dev: Conversation / Message bubble (design/spike-pen/build-lib.mjs, ADR-0028). Others' messages show the name
- * over a light bubble with the avatar on the left; own messages use the darker bubble with the avatar on the right and
- * the name only for screen readers. Under an own message without a seq: Sending…, or Not sent · Try again with a red border.
- */
+/** #851: people share a left reading axis; agents have an open response surface. */
 export function MessageBubble(props: Props) {
   if (props.actor !== "agent") return <MessageContent {...props} />;
   return (
@@ -115,129 +113,152 @@ function MessageContent(props: Props) {
     sourcesShown,
     reply,
     attachments = [],
+    at,
+    continuation = false,
   } = props;
   const agent = actor === "agent";
-  // pen.dev: the agent's bubble overrides the initials of People / Avatar, Kind=Agent, to the foreground (#176).
-  const avatar = agent ? (
-    <Avatar kind="agent" name={authorName} className="text-foreground" />
-  ) : (
-    <Avatar kind="person" name={authorName} />
-  );
+  const postedAt = at ?? reply?.at;
+  const [copyState, setCopyState] = useState<"copied" | "failed">();
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyState("copied");
+    } catch {
+      setCopyState("failed");
+    }
+  }
   return (
     <article
       data-side={side}
       data-seq={seq}
       data-actor={actor}
       data-state={state}
+      data-continuation={continuation ? "true" : undefined}
       data-mentions-you={state === "mentionsYou" ? "true" : undefined}
       data-highlighted={highlighted ? "true" : undefined}
       className={cn(
-        "flex flex-col gap-1 rounded-lg transition-colors",
-        // Reached from a reply's quote (#19): the request shows marked for a moment.
-        highlighted && "bg-accent px-2",
+        "group/message flex gap-3 rounded-lg transition-colors motion-reduce:transition-none",
+        continuation && "-mt-3",
+        agent && "mt-2",
+        highlighted && "bg-accent",
       )}
     >
-      {/* The quote sits over the bubble, past the avatar (pen.dev, Answer arrived). */}
-      {quote && <div className="flex pl-10">{quote}</div>}
-      <div className={cn("flex items-start gap-2", side === "end" && "justify-end")}>
-        {side === "start" && avatar}
-        {/* #111: the bubble hugs its text up to 540 px, or 80% of the conversation on narrow screens. */}
-        <div className={cn("flex max-w-[min(--spacing(135),80%)] flex-col gap-1", side === "end" && "items-end")}>
-          <div
-            className={cn(
-              "flex max-w-full flex-col gap-2 rounded-lg px-5 py-3",
-              side === "end" ? "bg-message-own" : "bg-muted",
-              state === "notSent" && "border border-destructive",
-              // pen.dev: Conversation / Message bubble, State=Mentions you (#17): a ring of the primary color.
-              state === "mentionsYou" && "ring-1 ring-primary",
-            )}
-          >
-            {state === "mentionsYou" && <span className="sr-only">Mentions you</span>}
-            {agent ? (
-              <div className="flex flex-col gap-0.5">
-                <p className="flex items-center gap-2 text-13 leading-5 font-medium">
-                  {authorName}
-                  <Badge variant="agent">Agent</Badge>
-                  {/* agora-design-system, `message-version` (#435): the version that wrote it, not the agent's current. */}
-                  {agentVersion !== undefined && (
-                    <span
-                      title={`The version of ${authorName} that wrote this reply`}
-                      className="text-xs font-normal text-muted-foreground"
-                    >
-                      v{agentVersion}
-                    </span>
-                  )}
-                  {reply && (
-                    <time dateTime={reply.at} className="text-xs leading-normal font-normal text-muted-foreground">
-                      {formatTime(new Date(reply.at))}
-                    </time>
-                  )}
-                </p>
-                {reply?.run && <RunSteps {...reply.run} />}
-              </div>
-            ) : (
-              <p className={cn("text-13 leading-5 font-medium", side === "end" && "sr-only")}>{authorName}</p>
-            )}
-            {agent ? (
-              // #314: an agent's reply reads as Markdown; a line break the model wrote still breaks the line.
-              <div
-                data-testid="message-text"
-                className="flex min-w-0 flex-col gap-2 text-sm leading-normal break-words whitespace-pre-line"
+      <div className="w-7 shrink-0">
+        {!continuation && (
+          <Avatar kind={agent ? "agent" : "person"} name={authorName} className="size-7 text-foreground" />
+        )}
+      </div>
+      <div className={cn("relative flex min-w-0 flex-1 flex-col gap-2", agent ? "max-w-180" : "max-w-140")}>
+        <div className={cn("flex flex-col gap-0.5", continuation && "sr-only")}>
+          <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pr-11 text-13 leading-5 font-medium">
+            {authorName}
+            {actor === "self" && <span className="text-xs font-normal text-muted-foreground">You</span>}
+            {agent && <Badge variant="agent">Agent</Badge>}
+            {agentVersion !== undefined && (
+              <span
+                title={`The version of ${authorName} that wrote this reply`}
+                className="text-xs font-normal text-muted-foreground"
               >
-                <MessageMarkdown text={text} citations={citations} />
-              </div>
-            ) : text === "" ? null /* #709: a message of files only has no text to show. */ : (
-              <p data-testid="message-text" className="text-sm leading-normal break-words whitespace-pre-wrap">
-                {mentionSpans.length > 0 ? withMentions(text, mentionSpans, nameOf, runLabel) : text}
-              </p>
-            )}
-            {/* Prototype: the message's files as outline badges under the text (#709); each opens in a new tab. */}
-            {attachments.length > 0 && (
-              <ul aria-label="Attachments" className="flex flex-wrap gap-1.5">
-                {attachments.map((attachment) => (
-                  <li key={attachment.id}>
-                    <a
-                      href={attachment.href}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex max-w-full items-center rounded-md border border-border bg-background px-2 py-0.5 text-xs font-medium break-all hover:bg-accent"
-                    >
-                      {attachment.name}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {/* agora-design-system, `evidence-toggle` (#435): the sources folded to their count, listed in Room context;
-                the chips in the text stay. */}
-            {citations.length > 0 && (
-              <button
-                type="button"
-                onClick={onSources}
-                aria-expanded={sourcesShown?.expanded ?? false}
-                aria-controls={sourcesShown?.expanded ? sourcesShown.controls : undefined}
-                className="flex w-fit items-center gap-1.5 text-xs leading-5 text-muted-foreground hover:text-foreground"
-              >
-                <BookOpen aria-hidden className="size-3.5" />
-                {citations.length === 1 ? "1 source" : `${citations.length} sources`}
-                <ChevronRight aria-hidden className="size-3.5" />
-              </button>
-            )}
-          </div>
-          {props.state === "sending" && <Sending writtenAt={props.writtenAt} />}
-          {props.state === "notSent" && (
-            <p className="flex items-center gap-1.5 text-xs leading-normal">
-              <span className="font-medium text-destructive">Not sent</span>
-              <span aria-hidden="true" className="text-muted-foreground">
-                ·
+                v{agentVersion}
               </span>
-              <Button variant="link" size="sm" className="h-auto p-0 text-xs font-medium" onClick={props.onRetry}>
-                Try again
-              </Button>
+            )}
+            {postedAt && (
+              <time dateTime={postedAt} className="text-xs leading-normal font-normal text-muted-foreground">
+                {formatTime(new Date(postedAt))}
+              </time>
+            )}
+          </p>
+        </div>
+        {quote}
+        {reply?.run && <RunSteps {...reply.run} />}
+        <div
+          className={cn(
+            "flex min-w-0 max-w-full flex-col gap-2 rounded-lg",
+            !agent && text !== "" && "w-fit px-3 py-2",
+            !agent && text !== "" && (actor === "self" ? "bg-message-own" : "bg-muted"),
+            state === "notSent" && "border border-destructive",
+            state === "mentionsYou" && "ring-1 ring-primary",
+          )}
+        >
+          {state === "mentionsYou" && <span className="sr-only">Mentions you</span>}
+          {agent ? (
+            // #314: an agent's reply reads as Markdown; a line break the model wrote still breaks the line.
+            <div
+              data-testid="message-text"
+              className="flex min-w-0 flex-col gap-2 text-sm leading-normal break-words whitespace-pre-line"
+            >
+              <MessageMarkdown text={text} citations={citations} />
+            </div>
+          ) : text === "" ? null /* #709: a message of files only has no text to show. */ : (
+            <p data-testid="message-text" className="text-sm leading-normal break-words whitespace-pre-wrap">
+              {withMentions(text, mentionSpans, nameOf, runLabel)}
             </p>
           )}
+          {/* Prototype: the message's files as outline badges under the text (#709); each opens in a new tab. */}
+          {attachments.length > 0 && (
+            <ul aria-label="Attachments" className="flex flex-wrap gap-1.5">
+              {attachments.map((attachment) => (
+                <li key={attachment.id}>
+                  <a
+                    href={attachment.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex max-w-full items-center rounded-md border border-border bg-background px-2 py-0.5 text-xs font-medium break-all hover:bg-accent"
+                  >
+                    {attachment.name}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          {/* agora-design-system, `evidence-toggle` (#435): the sources folded to their count, listed in Room context;
+                the chips in the text stay. */}
+          {citations.length > 0 && (
+            <button
+              type="button"
+              onClick={onSources}
+              aria-expanded={sourcesShown?.expanded ?? false}
+              aria-controls={sourcesShown?.expanded ? sourcesShown.controls : undefined}
+              className="flex w-fit items-center gap-1.5 text-xs leading-5 text-muted-foreground hover:text-foreground"
+            >
+              <BookOpen aria-hidden className="size-3.5" />
+              {citations.length === 1 ? "1 source" : `${citations.length} sources`}
+              <ChevronRight aria-hidden className="size-3.5" />
+            </button>
+          )}
         </div>
-        {side === "end" && avatar}
+        {text !== "" && (
+          <div className="absolute top-0 right-0 flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Copy message"
+              onClick={() => void copy()}
+              className="relative size-8 text-muted-foreground opacity-0 after:absolute after:-inset-1.5 group-focus-within/message:opacity-100 group-hover/message:opacity-100 hover:text-foreground [@media(pointer:coarse)]:opacity-100"
+            >
+              {copyState === "copied" ? (
+                <Check role="img" aria-label="Copied" data-icon="inline-start" />
+              ) : (
+                <Copy role="img" aria-label="Copy" data-icon="inline-start" />
+              )}
+            </Button>
+            <span role="status" className="sr-only">
+              {copyState === "copied" ? "Copied" : copyState === "failed" ? "Could not copy. Try again." : ""}
+            </span>
+          </div>
+        )}
+        {props.state === "sending" && <Sending writtenAt={props.writtenAt} />}
+        {props.state === "notSent" && (
+          <p className="flex items-center gap-1.5 text-xs leading-normal">
+            <span className="font-medium text-destructive">Not sent</span>
+            <span aria-hidden="true" className="text-muted-foreground">
+              ·
+            </span>
+            <Button variant="link" size="sm" className="h-auto p-0 text-xs font-medium" onClick={props.onRetry}>
+              Try again
+            </Button>
+          </p>
+        )}
       </div>
     </article>
   );

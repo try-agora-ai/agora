@@ -1,11 +1,21 @@
-import { fireEvent, isInaccessible, render, screen } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { act, fireEvent, isInaccessible, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
 import { applyAppStyles } from "@/testing/styles.ts";
 import { MessageBubble } from "./message-bubble.tsx";
 
 // pen.dev: Conversation / Message bubble in design/spike-pen/agora.lib.pen; each test is one of its variants.
 // Written long enough ago that a send still waiting is slow (#111: Sending… only after one second).
 const longAgo = () => Date.now() - 5_000;
+
+// jsdom cannot resolve var() in border shorthands; inspect the matching declarations of the real stylesheet.
+function declarationsFor(element: Element, property: string) {
+  const rules = document.querySelector<HTMLStyleElement>("style[data-app-styles]")?.sheet?.cssRules ?? [];
+  return Array.from(rules).flatMap((rule) =>
+    rule instanceof CSSStyleRule && rule.style.getPropertyValue(property) && element.matches(rule.selectorText)
+      ? [rule.style.getPropertyValue(property)]
+      : [],
+  );
+}
 
 // fails if: Side=Start, State=Default loses the author over the bubble or shows a delivery status
 it("Side=Start, State=Default, Actor=Person shows the author without a delivery status", () => {
@@ -19,23 +29,21 @@ it("Side=Start, State=Default, Actor=Person shows the author without a delivery 
   expect(getComputedStyle(screen.getByText("Bea Souza")).position).not.toBe("absolute");
   expect(screen.queryByText("Sending…")).toBeNull();
   expect(screen.queryByText("Not sent")).toBeNull();
+  expect(screen.queryByText("You")).toBeNull();
+  expect(screen.queryByText("Mentions you")).toBeNull();
+  expect(screen.queryByRole("button", { name: /sources?/ })).toBeNull();
+  expect(screen.queryByText(/^v$/)).toBeNull();
 });
 
-// fails if: Side=End exposes the own name visually, hides it from screen readers, or shows a delivery status
-it("Side=End, State=Default, Actor=Self keeps the name for screen readers only, and has no delivery status", () => {
+// fails if: the reader cannot identify their own message visually or read its posting time
+it("an own message shows the name, You and time outside its text surface", () => {
   applyAppStyles();
   render(<MessageBubble side="end" actor="self" state="default" authorName="Ada Lovelace" text="Reading it now." />);
 
-  expect(screen.getByRole("article")).toHaveAttribute("data-side", "end");
   const author = screen.getByText("Ada Lovelace");
-  expect(screen.getAllByRole("paragraph")).toContain(author);
-  expect(getComputedStyle(author)).toMatchObject({
-    position: "absolute",
-    width: "1px",
-    height: "1px",
-    overflow: "hidden",
-    clipPath: "inset(50%)",
-  });
+  expect(getComputedStyle(author).position).not.toBe("absolute");
+  expect(screen.getByText("You")).toBeVisible();
+  expect(screen.getByTestId("message-text").parentElement).not.toContainElement(author);
   expect(screen.queryByText("Sending…")).toBeNull();
   expect(screen.queryByText("Not sent")).toBeNull();
 });
@@ -158,6 +166,7 @@ it("a message of files only shows its files and no empty text", () => {
   );
 
   expect(screen.queryByTestId("message-text")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Copy message" })).toBeNull();
   expect(screen.getByRole("link", { name: "Plan.md" })).toBeInTheDocument();
 });
 
@@ -177,4 +186,223 @@ it("a message with text and files shows both", () => {
   );
 
   expect(screen.getByTestId("message-text")).toHaveTextContent("See it");
+});
+
+// fails if: Copy changes the message, copies rendered chrome, or never announces success
+it("Copy writes the original message text and announces success", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  render(<MessageBubble side="start" actor="agent" state="default" authorName="Atlas" text="**Launch** :cite[1]" />);
+  const copy = screen.getByRole("button", { name: "Copy message" });
+  expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  expect(within(copy).getByRole("img", { name: "Copy" })).toBeInTheDocument();
+  fireEvent.click(copy);
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Copied"));
+  expect(writeText.mock.calls).toEqual([["**Launch** :cite[1]"]]);
+  expect(within(copy).getByRole("img", { name: "Copied" })).toBeInTheDocument();
+  expect(screen.getByTestId("message-text")).toHaveTextContent("Launch :cite[1]");
+});
+
+// fails if: clipboard rejection is unhandled, reports success or prevents retry
+it("Copy reports a clipboard failure and can be retried", async () => {
+  const writeText = vi.fn().mockRejectedValueOnce(new Error("Clipboard denied")).mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  render(<MessageBubble side="end" actor="self" state="default" authorName="Ada" text="Confirm owners" />);
+  fireEvent.click(screen.getByRole("button", { name: "Copy message" }));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Could not copy. Try again."));
+  fireEvent.click(screen.getByRole("button", { name: "Copy message" }));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Copied"));
+  expect(writeText.mock.calls).toEqual([["Confirm owners"], ["Confirm owners"]]);
+});
+
+// fails if: the conversation loses its common left axis, open agent body, light people surfaces or compact spacing
+it.each([
+  {
+    actor: "person" as const,
+    side: "start" as const,
+    width: "calc(var(--spacing) * 140)",
+    background: "var(--muted)",
+    top: "0",
+    avatar: "person",
+  },
+  {
+    actor: "self" as const,
+    side: "end" as const,
+    width: "calc(var(--spacing) * 140)",
+    background: "var(--message-own)",
+    top: "0",
+    avatar: "person",
+  },
+  {
+    actor: "agent" as const,
+    side: "start" as const,
+    width: "calc(var(--spacing) * 180)",
+    background: "rgba(0, 0, 0, 0)",
+    top: "calc(var(--spacing) * 2)",
+    avatar: "agent",
+  },
+])("$actor messages keep the approved reading surface", ({ actor, side, width, background, top, avatar }) => {
+  applyAppStyles();
+  render(
+    <MessageBubble
+      {...(actor === "self" ? { actor, side: "end" } : { actor, side: "start" })}
+      state="default"
+      authorName="Alex"
+      text="The plan is ready."
+    />,
+  );
+  const article = screen.getByRole("article");
+  const body = screen.getByTestId("message-text").parentElement ?? article;
+  const column = body.parentElement ?? article;
+  const heading = screen.getByText("Alex").closest("div") ?? article;
+  const rowStyle = getComputedStyle(article);
+  expect(rowStyle.display).toBe("flex");
+  expect(rowStyle.gap).toBe("calc(var(--spacing) * 3)");
+  expect(rowStyle.marginTop).toBe(top);
+  expect(rowStyle.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  const columnStyle = getComputedStyle(column);
+  expect(columnStyle.display).toBe("flex");
+  expect(columnStyle.position).toBe("relative");
+  expect(columnStyle.maxWidth).toBe(width);
+  expect(getComputedStyle(heading).display).toBe("flex");
+  const bodyStyle = getComputedStyle(body);
+  expect(bodyStyle.display).toBe("flex");
+  expect(bodyStyle.backgroundColor).toBe(background);
+  expect(declarationsFor(body, "border-color")).not.toContain("var(--destructive)");
+  expect(getComputedStyle(body).getPropertyValue("--tw-ring-shadow")).toBe("");
+  expect(article.querySelector('[data-slot="avatar"]')).toHaveAttribute("data-kind", avatar);
+  expect(getComputedStyle(body).paddingInline).toBe(actor === "agent" ? "" : "calc(var(--spacing) * 3)");
+  expect(article).toHaveAttribute("data-side", side);
+});
+
+// fails if: an attachment-only message gains an empty colored or padded bubble
+it("attachment-only messages have no empty background or padding", () => {
+  applyAppStyles();
+  render(
+    <MessageBubble
+      side="end"
+      actor="self"
+      state="default"
+      authorName="Ada"
+      text=""
+      attachments={[{ id: "file_1", name: "Plan.md", kind: "md", sizeBytes: 6, href: "/file" }]}
+    />,
+  );
+  const surface = screen.getByRole("list", { name: "Attachments" }).parentElement ?? document.body;
+  expect(getComputedStyle(surface).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  expect(getComputedStyle(surface).paddingInline).toBe("");
+});
+
+// fails if: failed delivery loses its visual error boundary or ordinary messages acquire one
+it("failed delivery keeps a destructive border around its message", () => {
+  applyAppStyles();
+  render(
+    <MessageBubble
+      side="end"
+      actor="self"
+      state="notSent"
+      onRetry={() => undefined}
+      authorName="Ada"
+      text="Confirm owners"
+    />,
+  );
+  const surface = screen.getByTestId("message-text").parentElement ?? document.body;
+  expect(declarationsFor(surface, "border-color")).toContain("var(--destructive)");
+  expect(declarationsFor(surface, "border-width")).toContain("1px");
+});
+
+// fails if: a mention or quote highlights a whole group instead of just the affected message
+it("mentions and a quoted request retain their distinct visual highlight", () => {
+  applyAppStyles();
+  render(
+    <>
+      <MessageBubble side="start" actor="person" state="mentionsYou" authorName="Bea" text="@Ada review" />
+      <MessageBubble side="end" actor="self" state="default" highlighted authorName="Ada" text="The original request" />
+    </>,
+  );
+  const mentioned = screen.getByText("@Ada review").parentElement ?? document.body;
+  expect(getComputedStyle(mentioned).getPropertyValue("--tw-ring-shadow")).toContain("1px");
+  const quoted = screen.getByText("The original request").closest("article") ?? document.body;
+  expect(getComputedStyle(quoted).backgroundColor).toBe("var(--accent)");
+});
+
+// fails if: an open reply loses version, time, request, run steps or collapsed source controls
+it("an agent keeps its metadata, request, run and source controls outside its open body", () => {
+  const onSources = vi.fn();
+  const source = {
+    number: 1,
+    source: "notion" as const,
+    title: "Launch plan",
+    snippet: "Launch tomorrow",
+    href: "https://notion.so/plan",
+    location: null,
+    deleted: false,
+  };
+  const props = {
+    side: "start" as const,
+    actor: "agent" as const,
+    state: "default" as const,
+    authorName: "Atlas",
+    text: "Ready :cite[1]",
+    agentVersion: 3,
+    reply: { at: "2026-10-02T10:00:00Z", run: { durationMs: 12_000, steps: ["Checked the plan"] } },
+    quote: <button type="button">Original request</button>,
+    citations: [source],
+    onSources,
+  };
+  const { rerender } = render(<MessageBubble {...props} />);
+  expect(screen.getByTitle("The version of Atlas that wrote this reply")).toHaveTextContent("v3");
+  expect(screen.getByRole("article").querySelector("time")).toHaveAttribute("datetime", "2026-10-02T10:00:00Z");
+  expect(screen.getByRole("button", { name: "Original request" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Completed in 12 s" }));
+  expect(screen.getByRole("list", { name: "Steps" })).toHaveTextContent("Checked the plan");
+  expect(screen.getByRole("link", { name: "Source 1: Launch plan, Notion" })).toBeVisible();
+  const one = screen.getByRole("button", { name: "1 source" });
+  expect(one).toHaveAttribute("aria-expanded", "false");
+  expect(one).not.toHaveAttribute("aria-controls");
+  fireEvent.click(one);
+  expect(onSources).toHaveBeenCalledOnce();
+  rerender(
+    <MessageBubble
+      {...props}
+      sourcesShown={{ expanded: true, controls: "source-list" }}
+      citations={[source, { ...source, number: 2 }]}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "2 sources" })).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("button", { name: "2 sources" })).toHaveAttribute("aria-controls", "source-list");
+});
+
+// fails if: highlighted mentions or the run next to an agent mention disappear during the layout change
+it("person and agent mentions retain their names and the active run label", () => {
+  render(
+    <MessageBubble
+      side="start"
+      actor="person"
+      state="default"
+      authorName="Bea"
+      text="@Ada ask @Atlas"
+      mentionSpans={[
+        { start: 0, end: 4, type: "user", id: "user_1" },
+        { start: 9, end: 15, type: "agent", id: "agent_1" },
+      ]}
+      nameOf={(mention) => (mention.type === "user" ? "Ana" : "Metis")}
+      runLabel={() => <span>Working</span>}
+    />,
+  );
+  expect(screen.getByText("@Ana")).toBeVisible();
+  expect(screen.getByText("@Metis")).toBeVisible();
+  expect(screen.getByText("Working")).toBeVisible();
+});
+
+// fails if: a settled message mounts a delayed delivery indicator after the first render
+it("a settled message stays free of a delayed Sending indicator", async () => {
+  vi.useFakeTimers();
+  render(<MessageBubble side="end" actor="self" state="default" authorName="Ada" text="Delivered" />);
+  try {
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(screen.queryByText("Sending…")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });
