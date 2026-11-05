@@ -83,7 +83,7 @@ export const scenes = Object.entries(sceneSize).map(([layout, [width, height]]) 
                     "400",
                     "$color/sidebar-foreground",
                     {
-                      fontFamily: "$font/serif",
+                      fontFamily: "$font/sans",
                       lineHeight: 1.1,
                     },
                   ),

@@ -1,6 +1,7 @@
 import { JoinRoomBody } from "@agora/contracts";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import { NO_EVENTS, ROOM_A, ROOM_B, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
 import { applyAppStyles } from "../testing/styles.ts";
 
@@ -81,7 +82,7 @@ it("Manage leads to All rooms, with every Room of the workspace, its admins, how
   });
 
   await screen.findByRole("navigation", { name: "Sidebar" });
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Manage" }));
+  await openSidebarArea("Manage");
   fireEvent.click(await within(sidebar()).findByRole("link", { name: "All Rooms" }));
 
   expect(await screen.findByRole("heading", { level: 1, name: "All rooms" })).toBeVisible();

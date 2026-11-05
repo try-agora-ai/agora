@@ -202,6 +202,10 @@ const SALES = "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
 function renderFull(user: typeof ADA, flags: Pick<RoomResponse, keyof typeof NO_FLAGS>) {
   const api = fakeApiFetch({
     [EVENTS]: { status: 200, body: { events: [], lastSeq: 0 } },
+    [`/api/rooms/${ROOM_ID}/agent-knowledge`]: {
+      status: 200,
+      body: { agents: [{ agentId: ATLAS, name: "Atlas", archived: false, status: "active", missingAccess: [] }] },
+    },
     [COLLECTIONS]: {
       status: 200,
       body: {
@@ -260,6 +264,7 @@ it.each([
   const settings = await panel();
   fireEvent.click(within(settings).getByRole("button", { name: "Agents" }));
   const agents = within(settings).getByRole("region", { name: "Agents" });
+  await within(agents).findByRole("button", { name: "About Atlas" });
   const actions = (section: HTMLElement) =>
     within(section)
       .queryAllByRole("button")

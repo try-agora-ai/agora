@@ -19,6 +19,7 @@ type Props = {
  */
 export function CollectionNavigation({ collections, selectedId, onOpen }: Props) {
   const [open, setOpen] = useState(true);
+  if (collections === null || collections.length === 0) return null;
   return (
     <>
       <SidebarMenuAction
@@ -29,7 +30,7 @@ export function CollectionNavigation({ collections, selectedId, onOpen }: Props)
       >
         <ChevronRight aria-hidden className={cn("transition-transform", open && "rotate-90")} />
       </SidebarMenuAction>
-      {open && collections !== null && (
+      {open && (
         <SidebarMenuSub aria-label="Collections" className="mt-1">
           {collections.map((collection) => {
             const active = collection.id === selectedId;
@@ -48,9 +49,6 @@ export function CollectionNavigation({ collections, selectedId, onOpen }: Props)
               </SidebarMenuSubItem>
             );
           })}
-          {collections.length === 0 && (
-            <li className="px-2 py-1.5 text-xs text-sidebar-foreground/70">No Collections yet</li>
-          )}
         </SidebarMenuSub>
       )}
     </>

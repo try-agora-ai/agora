@@ -1,8 +1,8 @@
 # Design do Ágora
 
-Como a tela nova é montada, aprovada e levada ao código, e as regras de forma que valem nos dois lados: nomes, tokens, escala tipográfica, diálogo, Sheet ou página. Vale para quem monta uma tela no protótipo e para quem a implementa na web. O épico é o #83.
+Como implementar e revisar telas, com as regras de forma: nomes, tokens, escala tipográfica, diálogo, Sheet ou página. Na v1 interna, a tela nasce diretamente no app (ADR-0079). O épico é o #83.
 
-- **Onde a tela nasce (ADR-0065):** no protótipo navegável, o repo [`try-agora-ai/agora-design-system`](https://github.com/try-agora-ai/agora-design-system). O fundador navega no protótipo rodando e aprova no pull request dele; o código segue a tela aprovada (veja "Feature com tela").
+- **Fluxo vigente (ADR-0079):** a tela vai direto ao app, com a Dust e as telas existentes do protótipo navegável [`try-agora-ai/agora-design-system`](https://github.com/try-agora-ai/agora-design-system) como referência. A aprovação prévia no protótipo do ADR-0065 está suspensa na v1 interna (veja "Feature com tela").
 - **Forma, não regra:** o protótipo empresta a forma. Onde ele contradiz um épico, um ADR ou o [glossário](GLOSSARY.md), valem esses, e o protótipo é corrigido.
 - **Ligação com o código:** pelo nome do componente (veja "Nomes"). O código da web não é copiado do protótipo: é escrito de novo sobre as primitives de `apps/web/src/components/ui`. O fluxo está na skill `componentes`.
 - **Histórico:** os `.pen`, os PNGs e os scripts de `design/` são do fluxo anterior (ADR-0028). As telas do épico #4 já aprovadas ali (#379, #380 e #381) continuam a guiar o código delas, até a tela ser reorganizada pelo padrão novo; tela nova não é desenhada no pen.dev.
@@ -24,20 +24,26 @@ Textos de interface e nomes de camadas ficam em inglês (ADR-0015). Termos do pr
 
 As áreas dos componentes são as da interface: `Navigation`, `Room`, `Conversation`, `Agents`, `Library`, `Collections`, `Knowledge`, `Feedback`, `Controls`, `Metis`, `Overlay`, `People` (pessoas do workspace e convites, #123), `Work` e `Brand` (o wordmark e a cena da marca nas páginas de entrada, #170). Área nova entra nesta lista no mesmo pull request.
 
-O nome do componente é a ligação com o código (ADR-0065). O componente do protótipo e o da web têm o mesmo nome; renomear num lado pede renomear no outro, nos dois pull requests. O pull request da web prova a ligação com o nome do componente no protótipo, o endereço do estado aprovado e a captura do app ao lado da captura aprovada.
+O nome do componente é a ligação com o código (ADR-0065). O componente do protótipo e o da web têm o mesmo nome; renomear num lado pede renomear no outro, nos dois pull requests. Quando houver equivalente no protótipo, o pull request da web registra o nome do componente, a revisão e o estado usado como referência, com a captura real do app para comparação (veja "Feature com tela").
 
 Nas telas de `design/`, do fluxo anterior, o componente se chama `Área / Componente` e a variante `Propriedade=Valor` (`Conversation / Message bubble`, `State=Searching`). Ao implementar uma delas, `Conversation / Message bubble` é `MessageBubble` e `State=Searching` é a prop `state`.
 
 ### Variáveis
 
-Cor, raio e fonte são variáveis CSS com os nomes do shadcn e os papéis do Ágora, no `:root` de `apps/web/src/index.css` (as fontes e os multiplicadores do raio, no `@theme`). Só há o modo `Light`.
+Cor, raio e fonte são variáveis CSS com os nomes do shadcn e os papéis do Ágora, no `:root` de `apps/web/src/index.css` (as fontes e os multiplicadores do raio, no `@theme`). Há dois modos completos: `Light` em `:root` e `Dark` em `[data-theme="dark"]` (ADR-0095). Fontes, medidas e raios são compartilhados.
 
-**A fonte dos valores é o protótipo, numa revisão fixada (ADR-0065).** O `src/index.css` do `agora-design-system` e o da web têm os mesmos valores, e o check de paridade que os compara é a #414. Até ela, o `bun run check:tokens`, no `verify`, compara o `index.css` com as variáveis de `design/spike-pen/agora.lib.pen` (inclusive a escala tipográfica, abaixo), token por token e nos dois sentidos, e diz o valor esperado. Por isso, para mudar um token hoje:
+**A fonte dos valores é o protótipo, numa revisão fixada (ADR-0065).** O `src/index.css` do `agora-design-system` e o da web têm os mesmos valores, e o check de paridade que os compara é a #414. Até ela, o `bun run check:tokens`, no `verify`, compara o `index.css` com as variáveis de `design/spike-pen/agora.lib.pen` (inclusive a escala tipográfica, abaixo), token por token e nos dois sentidos, e diz o valor esperado. A restrição da serifa ao wordmark foi aprovada diretamente na #850 (ADR-0093); as duas paletas foram autorizadas na #855 (ADR-0095), diretamente no app durante a v1 interna. Cada cor da biblioteca tem valores para os dois modos, comparados nos dois sentidos pelo check. Por isso, para mudar um token hoje:
 
 1. Mude o valor no protótipo, no pull request da tela que precisa dele.
 2. No pull request da web, mude o mesmo valor em `design/spike-pen/build-lib.mjs`, gere a biblioteca (`node design/spike-pen/build-lib.mjs`) e copie o valor para o `index.css`.
 
-O `check:tokens` também recusa um segundo bloco de valores no CSS (o padrão do shadcn, um modo escuro). A exceção é uma superfície em outra paleta, como o que flutua sobre a página na cor da barra lateral (#716). Ela é um bloco que só aponta tokens para outros do `:root`, com `var(--x)` ou uma cor derivada de um deles; nenhum valor próprio. O espaçamento é a escala do Tailwind, que o CSS não redefine. Uma fonte nova entra com o pacote `@fontsource` dela importado no `index.css`, com a família exata que o `@font-face` do pacote declara (`"DM Sans Variable"`, no `@fontsource-variable`). Os raios do CSS são escritos em `px` ou `rem`; outra unidade é recusada.
+O `check:tokens` admite exatamente os dois blocos de valores `:root` e `[data-theme="dark"]`, correspondentes aos modos `Light` e `Dark` da biblioteca (ADR-0095). Um token de cor novo recebe os dois valores em `design/spike-pen/build-lib.mjs`, na biblioteca gerada e no CSS. Outros blocos só apontam para tokens declarados, com `var(--x)` ou uma cor derivada deles; não têm uma terceira paleta. Sidebar, páginas, diálogos, menus, menções e dicas acompanham o tema ativo; a paleta exclusiva de popups da #716 saiu.
+
+A pessoa escolhe **Light**, **Dark** ou **System** em **Appearance**, no menu da conta. O padrão é System; `agora:theme` salva a escolha apenas no navegador. O script de mesma origem `/theme.js`, no começo do `head`, aplica a escolha antes do CSS e de React; a CSP continua sem permitir script inline. O app acompanha mudanças do sistema e de outras abas. Armazenamento bloqueado não impede trocar o tema nesta visita.
+
+Os neutros claros e escuros têm a mesma família mineral; a sidebar escura mantém `#202522`. Vermelho é reservado a erro e ação destrutiva. A revisão visual confere texto, bordas, estados e popups em 1440 e 390 px nos dois modos, sem as verificações de conformidade retiradas pelo ADR-0089. A cena da marca tem `brand-foreground` e `brand-scrim` próprios, estáveis sobre a pintura; `scrim` nomeia a sombra de fundo dos overlays.
+
+O espaçamento é a escala do Tailwind, que o CSS não redefine. Uma fonte nova entra com o pacote `@fontsource` dela importado no `index.css`, com a família exata que o `@font-face` declara (`"Figtree Variable"`, no `@fontsource-variable`). Os raios do CSS são escritos em `px` ou `rem`; outra unidade é recusada.
 
 - Um token do shadcn usa o nome do shadcn (`background`, `foreground`, `primary`, `primary-foreground`, `secondary`, `muted`, `accent`, `destructive`, `border`, `input`, `ring`, `sidebar`, `sidebar-foreground`, `sidebar-accent`, `sidebar-border` e os demais), para o código não precisar de tradução.
 - Um token do Ágora tem nome de papel, não de cor: `agent-tint`, não `blue-light`. Entra nesta página no pull request que o cria.
@@ -62,7 +68,7 @@ Os tamanhos de texto e as alturas de linha que a web usa são tokens (#225): `--
 | `text/sm` | 14 px | `text-sm` (Tailwind) | Corpo, mensagens, campos |
 | `text/base` | 16 px | `text-base` (Tailwind) | Títulos de diálogo e de Sheet; legenda da cena da marca |
 | `text/lg` | 18 px | `text-lg` (Tailwind) | Cabeçalho da Room e das páginas de detalhe da Library |
-| `text/26` | 26 px | `text-26` | Título de página (All rooms); nome da Room em serifa (Room settings, Context); total de custo |
+| `text/26` | 26 px | `text-26` | Título de página (All rooms); nome da Room (Room settings, Context); total de custo |
 | `text/38` | 38 px | `text-38` | Wordmark |
 | `text/40` | 40 px | `text-40` | Títulos das páginas de entrada |
 | `text/44` | 44 px | `text-44` | Título da cena da marca |
@@ -95,29 +101,19 @@ Não entram na regra as variantes, que não são medidas da tela: o colchete seg
 
 ### Fontes
 
-A interface usa DM Sans; Instrument Serif fica no wordmark e nos títulos das páginas de entrada (`Brand`, #170), pela classe `font-serif`. Peso, altura de linha e espaçamento entre letras vêm das classes do Tailwind e da escala acima, nunca de valor solto.
+A interface usa Figtree. Instrument Serif fica só no wordmark, inclusive na marca pequena da sidebar e no login (ADR-0093, ADR-0096, #850, #853). Títulos das páginas de entrada, cena da marca, convite e nomes das Rooms usam Figtree. `font/serif` e a dependência permanecem só para a marca. Peso, altura de linha e espaçamento entre letras vêm das classes do Tailwind e da escala acima, nunca de valor solto.
 
-## Feature com tela: o design vem antes do código
+## Feature com tela
 
-> **Suspenso na v1 interna (ADR-0079, 2026-10-31):** a tela nova vai direto ao app, com a Dust e o protótipo como referência. Os passos abaixo voltam a valer quando um ADR novo reativar a aprovação prévia.
+O [ADR-0079](adr/0079-tela-nova-vai-direto-ao-app-com-a-dust-e-o-prototipo-como-referencia.md) define o fluxo da v1 interna: a issue que cria ou muda tela vai direto ao implementador do app. A issue de design e o merge no protótipo não são pré-requisitos. Reativar a aprovação prévia exige um ADR novo.
 
-Decisão do fundador de 2026-10-25 (ADR-0065). Toda feature que cria ou muda uma tela passa por estes passos, nesta ordem:
+1. **Referência e estados.** Identifique o padrão de UX da Dust capturado por jornada e as telas existentes do protótipo, quando houver. A pesquisa visual continua fazendo parte do trabalho. Leia os cenários, estados e regras da issue; decisões de produto pendentes voltam ao fundador.
+2. **Implementação e prova.** Siga a skill `componentes`, os tokens, a escala tipográfica, os nomes do glossário, as regras de diálogo, Sheet e página e a acessibilidade. O pull request diz qual referência seguiu, fixa a revisão quando houver e mostra a captura real do app, estado por estado, com o cenário de quem vê a tela.
+3. **Revisão e iteração.** Confira comportamento, coerência visual e regras do Ágora no pull request do app. O fundador avalia no staging; ajustes viram a próxima issue.
 
-1. **Tela no protótipo.** A issue de design (`mode: hitl`, `needs: design`) monta a tela no `agora-design-system`, numa branch curta com pull request para a `main` dele. O pull request traz:
-   - cada estado que a issue pede, num endereço próprio, com fixture (veja "Nomes");
-   - a captura de cada estado, de 1440 × 900;
-   - o roteiro "Como navegar", com o cenário (quem está vendo) de cada passo;
-   - as regras do Ágora que a tela aplica, com o épico, o ADR ou o termo do glossário de cada uma.
+A captura vem do app rodando de verdade, com `NODE_ENV=development DEV_SIGN_IN=true bun run dev` e "Sign in as…" na página de entrada ([README](../README.md#entrar-sem-oauth-só-na-sua-máquina)); não monte uma prévia falsa com a API de teste. Quando houver captura de referência, apresente-a junto da captura do app.
 
-   Componente que falta nasce no protótipo, composto sobre as primitives do shadcn dele, com o nome que terá na web.
-2. **O fundador navega e aprova.** Ele abre o protótipo rodando (no Herdr ou na máquina dele), troca o cenário, segue o roteiro e comenta no pull request. O agente responde cada comentário atendido com o que mudou e a captura nova. O passo termina com a aprovação do fundador e o merge, que fecha a issue de design.
-3. **Código.** A issue de código, bloqueada pela de design, só começa depois do merge e segue a tela aprovada, na revisão do protótipo em que ela entrou. Diferença entre o código e a tela aprovada é defeito, não escolha do agente. Onde a tela contradiz um épico, um ADR ou o glossário, valem esses: o agente segue a regra, relata no pull request e abre a correção no protótipo.
-
-A captura da tela no pull request da web vem do app rodando de verdade, com `NODE_ENV=development DEV_SIGN_IN=true bun run dev` e "Sign in as…" na página de entrada (README, "Entrar sem OAuth, só na sua máquina"); não monte uma prévia falsa com a API de teste. Ela vai ao lado da captura aprovada no protótipo, estado por estado.
-
-Na quebra em issues, a tela vira uma issue de design (`mode: hitl`, rótulo `needs: design`) que bloqueia a issue de código.
-
-Os estados endereçáveis, as capturas automáticas e o modelo do pull request do protótipo chegam pela #411, pela #412 e pela #413; até lá, a primeira issue de design espera por elas. As telas do épico #4 já aprovadas no pen.dev (#379, #380 e #381) não voltam ao passo 1: o código segue o `.pen` e o PNG de `design/` até a tela ser reorganizada.
+**Histórico preservado.** O [ADR-0065](adr/0065-tela-nova-validada-navegando-no-agora-design-system.md) registra o fluxo de aprovação prévia suspenso pelo ADR-0079. As telas do épico #4 aprovadas no pen.dev (#379, #380 e #381) continuam como referência em `design/` até serem reorganizadas, sem retornar a um gate de protótipo.
 
 ## Diálogo, Sheet, popover ou página
 
@@ -162,7 +158,7 @@ A Room é vista só pelos membros. "Create your first Room", nos estados vazios 
 - **Cor e medida vêm de tokens**, não de valores soltos. Valor solto num componente é defeito, no protótipo e na web.
 - **Componente novo é composto sobre as primitives do shadcn**, que não são editadas: na web, `apps/web/src/components/ui` é código gerado; primitive nova entra pelo CLI do shadcn.
 - **Nada é copiado do protótipo para a web.** O protótipo tem dados fixos e regras simuladas; a web escreve a forma de novo, com as regras do servidor.
-- **Revisão de componente ou de tela é o pull request do protótipo** (ADR-0065). O pull request da web confere a fidelidade à tela aprovada, não a aprova de novo.
+- **Revisão de componente ou de tela acontece no pull request do app**, com referência visual e captura real; o fundador itera no staging (ADR-0079). O gate prévio de aprovação no protótipo do ADR-0065 permanece suspenso na v1 interna.
 
 ## Figma, opcional
 
@@ -178,3 +174,7 @@ node scripts/figma-comments.mjs reply LbWnGY1tdO9Iy66enamdfS <recorte.json> <roo
 ```
 
 Responda pelo id da **raiz**. O comando relê os comentários e recusa raiz resolvida ou fora do recorte, só usa GET e POST no host oficial, recusa redirects, encerra cada request em 20 segundos e nunca repete um POST que falhou: confira o thread antes de tentar de novo. A resolução é feita por uma pessoa, na interface do Figma, porque a API pública não tem esse endpoint.
+
+### Cantos do produto
+
+A #853 aumenta o raio-base (`--radius`, `radius/lg`) para 16 px e o do compositor (`--composer-radius`, `radius/composer`) para 24 px. Os demais passos continuam proporcionais ao raio-base. O botão padrão usa `rounded-lg`, ligado ao token, em vez de um raio fixo; a primitive é regenerada pela CLI do shadcn. As cores e a marca ficam iguais. O fundador escolheu Figtree após a comparação local entre quatro fontes; o token `font/sans` e a dependência oficial refletem a escolha (ADR-0096).

@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   declaredTokens,
   fontsourceFamilies,
@@ -22,23 +26,23 @@ const lib = {
   "radius/full": { type: "number", value: 9999 },
   "radius/composer": { type: "number", value: 18 },
   "spacing/4": { type: "number", value: 16 },
-  "font/sans": { type: "string", value: "DM Sans" },
+  "font/sans": { type: "string", value: "Figtree" },
   "font/serif": { type: "string", value: "Instrument Serif" },
 };
 
 // The families each @fontsource import of the fixture declares in its @font-face rules.
 const families = (specifier) =>
   ({
-    "@fontsource-variable/dm-sans": ["DM Sans Variable"],
+    "@fontsource-variable/figtree": ["Figtree Variable"],
     "@fontsource/instrument-serif/400.css": ["Instrument Serif"],
   })[specifier] ?? [];
 
 const css = `@import "tailwindcss";
-@import "@fontsource-variable/dm-sans";
+@import "@fontsource-variable/figtree";
 @import "@fontsource/instrument-serif/400.css";
 
 @theme inline {
-  --font-sans: "DM Sans Variable", sans-serif;
+  --font-sans: "Figtree Variable", sans-serif;
   --font-serif: "Instrument Serif", serif;
   --color-primary: var(--primary);
   --radius-sm: calc(var(--radius) * 0.6);
@@ -61,12 +65,147 @@ const css = `@import "tailwindcss";
 `;
 
 test("the library and index.css of the repository agree", () => {
-  const library = JSON.parse(read("design/spike-pen/agora.lib.pen")).variables;
-  assert.deepEqual(tokenProblems(library, read("apps/web/src/index.css"), fontsourceFamilies, tailwindTheme()), []);
+  const library = JSON.parse(read("design/spike-pen/agora.lib.pen"));
+  assert.deepEqual(
+    tokenProblems(
+      library.variables,
+      read("apps/web/src/index.css"),
+      fontsourceFamilies,
+      tailwindTheme(),
+      library.themes,
+    ),
+    [],
+  );
 });
+
+// fails if: a third mode declared in the real library is ignored because the check only reads variable values.
+test("the library cannot declare a third theme mode", () => {
+  const library = structuredClone(JSON.parse(read("design/spike-pen/agora.lib.pen")));
+  library.themes.mode.push("Sepia");
+  assert.deepEqual(
+    tokenProblems(
+      library.variables,
+      read("apps/web/src/index.css"),
+      fontsourceFamilies,
+      tailwindTheme(),
+      library.themes,
+    ),
+    ["The library declares mode Sepia; only Light and Dark are allowed (ADR-0095)."],
+  );
+});
+
+// fails if: the CLI stops passing the library's declared modes to the token check.
+test("the CLI accepts the real two-mode library and refuses a third declared mode", () => {
+  const root = mkdtempSync(join(tmpdir(), "agora-token-modes-"));
+  try {
+    mkdirSync(join(root, "scripts"));
+    mkdirSync(join(root, "design/spike-pen"), { recursive: true });
+    symlinkSync(fileURLToPath(new URL("../apps", import.meta.url)), join(root, "apps"));
+    const checker = join(root, "scripts/check-tokens.mjs");
+    writeFileSync(checker, readFileSync(new URL("./check-tokens.mjs", import.meta.url)));
+    const library = structuredClone(JSON.parse(read("design/spike-pen/agora.lib.pen")));
+    const libraryPath = join(root, "design/spike-pen/agora.lib.pen");
+    writeFileSync(libraryPath, JSON.stringify(library));
+    const baseline = spawnSync(process.execPath, [checker], { cwd: root, encoding: "utf8" });
+    assert.equal(baseline.status, 0, baseline.stderr);
+    library.themes.mode.push("Sepia");
+    writeFileSync(libraryPath, JSON.stringify(library));
+    const rejected = spawnSync(process.execPath, [checker], { cwd: root, encoding: "utf8" });
+    assert.equal(rejected.status, 1, rejected.stderr);
+    assert.match(rejected.stderr, /The library declares mode Sepia; only Light and Dark are allowed \(ADR-0095\)\./);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+for (const [name, extra, expected] of [
+  [
+    "color/primary",
+    { theme: { mode: "Sepia" }, value: "#ff0000" },
+    'color/primary has a value outside Light/Dark: {"mode":"Sepia"} (ADR-0095).',
+  ],
+  [
+    "color/ring-50",
+    { theme: { mode: "Sepia" }, value: "#ff000080" },
+    'color/ring-50 has a value outside Light/Dark: {"mode":"Sepia"} (ADR-0095).',
+  ],
+  ["color/primary", { value: "#ff0000" }, "color/primary has a value outside Light/Dark: {} (ADR-0095)."],
+  [
+    "color/primary",
+    { theme: { mode: "Light", contrast: "High" }, value: "#ff0000" },
+    'color/primary has a value outside Light/Dark: {"mode":"Light","contrast":"High"} (ADR-0095).',
+  ],
+  [
+    "color/primary",
+    { theme: { mode: "Light" }, value: "#ff0000" },
+    "color/primary declares Light more than once; each mode must have one color value (ADR-0095).",
+  ],
+]) {
+  // fails if: find() ignores an extra color value, including a derived opacity or a value without a supported mode.
+  test(`${name} rejects a value with ${JSON.stringify(extra.theme ?? {})}`, () => {
+    const library = structuredClone(JSON.parse(read("design/spike-pen/agora.lib.pen")));
+    library.variables[name].value.push(extra);
+    assert.deepEqual(
+      tokenProblems(
+        library.variables,
+        read("apps/web/src/index.css"),
+        fontsourceFamilies,
+        tailwindTheme(),
+        library.themes,
+      ),
+      [expected],
+    );
+  });
+}
 
 test("the same values on both sides pass, whatever the case of the hex", () => {
   assert.deepEqual(tokenProblems(lib, css, families), []);
+});
+
+// fails if: the dark palette is refused or its values bypass the same parity checks as Light.
+test("both declared theme palettes agree with their library modes", () => {
+  const modes = {
+    ...lib,
+    "color/primary": {
+      type: "color",
+      value: [
+        { theme: { mode: "Light" }, value: "#245cff" },
+        { theme: { mode: "Dark" }, value: "#8ca9ff" },
+      ],
+    },
+    "color/ring": {
+      type: "color",
+      value: [
+        { theme: { mode: "Light" }, value: "#245cff" },
+        { theme: { mode: "Dark" }, value: "#8ca9ff" },
+      ],
+    },
+    "color/ring-50": {
+      type: "color",
+      value: [
+        { theme: { mode: "Light" }, value: "#245cff80" },
+        { theme: { mode: "Dark" }, value: "#8ca9ff80" },
+      ],
+    },
+  };
+  const themed = `${css}\n[data-theme="dark"] { --primary: #8ca9ff; --ring: #8ca9ff; }`;
+  assert.deepEqual(tokenProblems(modes, themed, families), []);
+  assert.deepEqual(tokenProblems(modes, themed.replace("--primary: #8ca9ff", "--primary: #000000"), families), [
+    "--primary in [data-theme=dark] is #000000; the library has color/primary [Dark] = #8ca9ff.",
+  ]);
+  assert.deepEqual(tokenProblems(modes, themed.replace("--ring: #8ca9ff;", ""), families), [
+    "color/ring [Dark] in the library has no --ring in [data-theme=dark]; add --ring: #8ca9ff.",
+  ]);
+  assert.deepEqual(
+    tokenProblems(modes, themed.replace("--ring: #8ca9ff;", "--ring: #8ca9ff; --radius: 2rem;"), families),
+    ["--radius in [data-theme=dark] overrides a shared shape token; keep it in :root (ADR-0095)."],
+  );
+  assert.deepEqual(tokenProblems(modes, `${themed}\n.other { --primary: #ffffff; }`, families), [
+    "index.css must declare exactly one :root (Light) and one [data-theme=dark] (Dark) palette; other blocks may only reference declared tokens (ADR-0095).",
+  ]);
+  assert.deepEqual(tokenProblems(modes, css, families), [
+    "index.css must declare exactly one :root (Light) and one [data-theme=dark] (Dark) palette; other blocks may only reference declared tokens (ADR-0095).",
+  ]);
 });
 
 // fails if: a color changed on one side only slips by
@@ -130,21 +269,21 @@ test("a radius in a unit other than px or rem is refused", () => {
 
 // fails if: the CSS names a family the imported @fontsource package does not serve, and the browser falls back
 test("the font family of the CSS is one the imported @fontsource package declares", () => {
-  assert.deepEqual(tokenProblems(lib, css.replace('"DM Sans Variable"', '"DM Sans"'), families), [
-    'font/sans in the library is "DM Sans"; --font-sans in index.css starts with "DM Sans", which @fontsource-variable/dm-sans does not declare ("DM Sans Variable").',
+  assert.deepEqual(tokenProblems(lib, css.replace('"Figtree Variable"', '"Figtree"'), families), [
+    'font/sans in the library is "Figtree"; --font-sans in index.css starts with "Figtree", which @fontsource-variable/figtree does not declare ("Figtree Variable").',
   ]);
 });
 
 // fails if: the families are not read from the installed package, so the check trusts a list written by hand
 test("the families are read from the @font-face rules of the installed package", () => {
-  assert.deepEqual(fontsourceFamilies("@fontsource-variable/dm-sans"), ["DM Sans Variable"]);
+  assert.deepEqual(fontsourceFamilies("@fontsource-variable/figtree"), ["Figtree Variable"]);
   assert.deepEqual(fontsourceFamilies("@fontsource/instrument-serif/400.css"), ["Instrument Serif"]);
 });
 
 // fails if: the web shows a font other than the one the screens are drawn with, or does not serve it
 test("each font of the library is the font of the CSS and is served by a @fontsource import", () => {
-  assert.deepEqual(tokenProblems(lib, css.replace('"DM Sans Variable"', '"Inter"'), families), [
-    'font/sans in the library is "DM Sans"; --font-sans in index.css starts with "Inter".',
+  assert.deepEqual(tokenProblems(lib, css.replace('"Figtree Variable"', '"Inter"'), families), [
+    'font/sans in the library is "Figtree"; --font-sans in index.css starts with "Inter".',
   ]);
   assert.deepEqual(tokenProblems(lib, css.replace('@import "@fontsource/instrument-serif/400.css";\n', ""), families), [
     'font/serif in the library is "Instrument Serif", and index.css imports no @fontsource package for it (@fontsource/instrument-serif).',
@@ -430,4 +569,25 @@ test("the web has no length, shadow or text size outside the scale outside compo
       .map((key) => key.slice("text/".length)),
   );
   assert.deepEqual(scaleLiteralProblems(webSources(), steps), []);
+});
+
+// fails if: the brand loses its approved serif or other product text reintroduces it (#850, ADR-0093).
+test("the serif family is reserved for the wordmark", () => {
+  const sources = webSources();
+  assert.match(sources.find(({ path }) => path.endsWith("/wordmark.tsx")).source, /\bfont-serif\b/);
+  assert.deepEqual(
+    sources
+      .filter(({ path, source }) => !path.endsWith("/wordmark.tsx") && /\bfont-serif\b/.test(source))
+      .map(({ path }) => path),
+    [],
+  );
+});
+
+// fails if: the approved interface family changes, or the browser imports do not serve the chosen family (#853).
+test("the chosen interface font is Figtree and the brand keeps Instrument Serif", () => {
+  const library = JSON.parse(read("design/spike-pen/agora.lib.pen")).variables;
+  assert.equal(library["font/sans"].value, "Figtree");
+  assert.equal(library["font/serif"].value, "Instrument Serif");
+  assert.match(read("apps/web/src/index.css"), /@fontsource-variable\/figtree/);
+  assert.doesNotMatch(read("apps/web/src/index.css"), /@fontsource-variable\/dm-sans/);
 });

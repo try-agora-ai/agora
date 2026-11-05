@@ -164,7 +164,7 @@ function StepFrame(props: FrameProps) {
           ref={props.titleRef}
           id="room-settings-step"
           tabIndex={-1}
-          className="font-serif text-26 leading-display wrap-anywhere outline-none"
+          className="font-sans text-26 leading-display wrap-anywhere outline-none"
         >
           {props.title}
         </h2>

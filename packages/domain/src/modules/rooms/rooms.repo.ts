@@ -552,6 +552,21 @@ export async function listRoomAgentIds(db: Db | Tx, auth: AuthContext, roomId: s
   return rows.map((row) => row.agentId);
 }
 
+/** ADR-0082: suspended agents remain present for the Knowledge panel, while workers use only active agents. */
+export async function listPresentRoomAgents(db: Db | Tx, auth: AuthContext, roomId: string) {
+  return db
+    .select({ agentId: roomAgent.agentId, suspended: sql<boolean>`${roomAgent.status} = 'suspended'` })
+    .from(roomAgent)
+    .where(
+      and(
+        inWorkspace(roomAgent.workspaceId, auth),
+        eq(roomAgent.roomId, roomId),
+        inArray(roomAgent.status, ["active", "suspended"]),
+      ),
+    )
+    .orderBy(asc(roomAgent.createdAt), asc(roomAgent.id));
+}
+
 export async function insertRoomAgent(
   tx: Tx,
   auth: AuthContext,
@@ -685,7 +700,7 @@ export async function lockRoomsOfAgent(tx: Tx, auth: AuthContext, agentId: strin
  * the ones the caller sees and only counts the others (#16, #17).
  */
 export async function listRoomsOfAgent(
-  db: Db,
+  db: Db | Tx,
   auth: AuthContext,
   agentId: string,
 ): Promise<Array<RoomView & { visible: boolean; suspended: boolean }>> {
