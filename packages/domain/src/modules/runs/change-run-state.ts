@@ -15,7 +15,7 @@ import {
 } from "../rooms/index.ts";
 import type { RedoReason } from "./check-before-post.ts";
 import { recordGateDecision } from "./gate-audit.ts";
-import { announceNextPersonalRun, queueNextPersonalRun } from "./next-personal-run.ts";
+import { queueNextPersonalRun } from "./next-personal-run.ts";
 import { stateEventId } from "./run-event-id.ts";
 import { type DoneOutcome, findRun, type RunRecord, transitionRun } from "./runs.repo.ts";
 
@@ -66,7 +66,6 @@ export async function changeRunState(
 ): Promise<Result<{ resent: boolean }, ChangeRunStateError>> {
   const found = await findRun(deps.db, auth, input.runId);
   if (!found) return err({ code: "run_not_found" });
-  let next: Awaited<ReturnType<typeof queueNextPersonalRun>> = [];
   const outcome = await appendEvent<ChangeRunStateError>(
     deps,
     auth,
@@ -99,7 +98,7 @@ export async function changeRunState(
       },
       // ADR-0097: every end that comes here answers the waiting messages; a stopped run ends elsewhere, and does not.
       after: async (tx) => {
-        if (input.status !== "working") next = await queueNextPersonalRun(tx, deps, auth, found);
+        if (input.status !== "working") await queueNextPersonalRun(tx, deps, auth, found);
       },
     },
   );
@@ -111,7 +110,6 @@ export async function changeRunState(
     }
     return err(outcome.error);
   }
-  await announceNextPersonalRun(deps, found.roomId, next);
   if (!outcome.value.resent) await announceAttention(deps, auth, found.roomId, "working");
   // #388 (P12): the line of a run that failed or stopped at a limit counts as a mention of who asked for it, once.
   if (!outcome.value.resent && (input.status === "failed" || input.status === "limit_reached")) {

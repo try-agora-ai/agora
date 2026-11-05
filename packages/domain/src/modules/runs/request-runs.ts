@@ -109,13 +109,12 @@ export async function postMessageAndRequestRuns(
   });
   if (!posted.ok) return posted;
   for (const run of created) logRunCreated(deps.logger, roomId, run);
-  const runs = posted.value.resent
+  const runs: Array<Pick<QueuedRun, "runId" | "agentId" | "status">> = posted.value.resent
     ? metis
       ? // ADR-0097: its run, if it has one, was written with it; a waiting message gets none of its own.
         (await findQueuedRunsOfRoom(deps.db, auth, roomId)).map((run) => ({
           runId: run.id,
           agentId: run.agentId,
-          created: false,
           status: run.status,
         }))
       : await requestRunsAgain(deps, auth, roomId, posted.value.event)

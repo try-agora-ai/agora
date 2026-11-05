@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { toPublicId } from "@agora/contracts";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
@@ -55,6 +56,9 @@ async function stateOf(deps: TestDeps, auth: AuthContext, roomId: string) {
     event.type === "message.posted" && event.author.type === "user" ? [event] : [],
   );
   return {
+    queuedRuns: log.value.events.flatMap((event) =>
+      event.type === "run.state_changed" && event.payload.status === "queued" ? [event.payload.runId] : [],
+    ),
     triggers,
     pending: people.filter((event) => event.seq > asked).map((event) => event.payload.text),
     lastPersonSeq: people.at(-1)?.seq,
@@ -85,7 +89,17 @@ it("messages sent during a run wait, and the run's end starts one run that answe
 
   const launched = launchedIn(deps, roomId);
   expect(launched).toHaveLength(2);
-  expect(launched[1]).toMatchObject({ requestedBy: auth.userId, workspaceId: auth.workspaceId });
+  expect(launched[1]).toEqual({
+    runId: expect.any(String),
+    roomId,
+    agentId: launched[0]?.agentId,
+    workspaceId: auth.workspaceId,
+    requestedBy: auth.userId,
+    role: auth.role,
+  });
+  expect(deps.logger.lines.filter((line) => line.msg === "run created").map((line) => line.runId)).toEqual(
+    launched.map((request) => toPublicId("run", request.runId)),
+  );
   const after = await stateOf(deps, auth, roomId);
   expect(after.pending).toEqual([]);
   expect(after.triggers.at(-1)).toBe(waiting.lastPersonSeq);
@@ -101,35 +115,64 @@ it("messages sent during a run wait, and the run's end starts one run that answe
     "Third",
   ]);
 
+  // The budget keeps what the run was asked before the reply and the rest of the conversation.
+  const tight = await buildRunContext(deps, auth, {
+    runId: next,
+    contextTokens: context.value.contextSectionTokens + 20,
+  });
+  if (!tight.ok) throw new Error(tight.error.code);
+  expect(tight.value.messages.map((line) => line.replace(/^.*?\[[^\]]*\]: /, ""))).toEqual(["Second", "Third"]);
+
   await changeRunState(deps, auth, { runId: next, status: "working" });
   expect((await postRunReply(deps, auth, { runId: next, text: "Second answer" })).ok).toBe(true);
   expect(launchedIn(deps, roomId)).toHaveLength(2);
 });
 
-// fails if: the waiting messages' files do not reach the model, because only the last message's are read
-it("the files of every waiting message reach the run that answers them", async () => {
+// fails if: a run's start is taken for its end, and answers a message that came while it waited in the queue
+it("a run that starts working leaves the waiting messages for its end", async () => {
   const deps = makeTestDeps();
-  const { auth, roomId, runId } = await working(deps);
-  const ids: string[] = [];
-  for (const name of ["one.md", "two.md"]) {
-    const file = await uploadAttachment(deps, auth, { roomId, name, content: new Uint8Array([1]) });
+  const { auth, roomId } = await conversationOf(deps, ada);
+  await send(deps, auth, roomId, "First question");
+  await send(deps, auth, roomId, "Second");
+  const first = launchedIn(deps, roomId)[0]?.runId ?? "";
+  expect((await changeRunState(deps, auth, { runId: first, status: "working" })).ok).toBe(true);
+  expect(launchedIn(deps, roomId)).toHaveLength(1);
+  expect((await stateOf(deps, auth, roomId)).pending).toEqual(["Second"]);
+});
+
+// fails if: the waiting messages' files do not reach the model, or the first question's files are read again
+it("the files of every waiting message reach the run that answers them, images too, and no others", async () => {
+  const deps = makeTestDeps();
+  const { auth, roomId } = await conversationOf(deps, ada);
+  const attach = async (name: string) => {
+    const file = await uploadAttachment(deps, auth, {
+      roomId,
+      name,
+      content: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+    });
     if (!file.ok) throw new Error(file.error.code);
-    deps.messageAttachments.willRead(file.value.id, { kind: "text", text: `content of ${name}`, cut: false });
-    ids.push(file.value.id);
+    deps.messageAttachments.willRead(file.value.id, {
+      kind: "image",
+      mediaType: "image/png",
+      data: `data of ${name}`,
+    });
     await postMessageAndRequestRuns(deps, auth, {
       roomId,
       eventId: randomUUID(),
       text: `See ${name}`,
       attachments: [file.value.id],
     });
-  }
+    return file.value.id;
+  };
+  await attach("zero.png");
+  const runId = launchedIn(deps, roomId)[0]?.runId ?? "";
+  await changeRunState(deps, auth, { runId, status: "working" });
+  const ids = [await attach("one.png"), await attach("two.png")];
   await postRunReply(deps, auth, { runId, text: "First answer" });
   const next = launchedIn(deps, roomId)[1]?.runId ?? "";
-  const context = await buildRunContext(deps, auth, { runId: next, contextTokens: 10_000 });
+  const context = await buildRunContext(deps, auth, { runId: next, contextTokens: 10_000, readsImages: () => true });
   if (!context.ok) throw new Error(context.error.code);
-  const text = context.value.messages.join("\n");
-  expect(text).toContain("content of one.md");
-  expect(text).toContain("content of two.md");
+  expect(context.value.images?.map((image) => image.name).sort()).toEqual(["one.png", "two.png"]);
   expect([...deps.messageAttachments.contentsRead].sort()).toEqual([...ids].sort());
 });
 
@@ -168,6 +211,11 @@ it("a repeated post starts no second run and launches again the run whose launch
   deps.runLauncher.failNext(new Error("Temporal unavailable"));
   expect((await postRunReply(deps, auth, { runId, text: "First answer" })).ok).toBe(true);
   expect(launchedIn(deps, roomId)).toHaveLength(1);
+  const [queued] = (await stateOf(deps, auth, roomId)).queuedRuns.slice(-1);
+  expect(deps.logger.lines.find((line) => line.msg === "run launch failed")).toMatchObject({
+    runId: toPublicId("run", queued ?? ""),
+    roomId: toPublicId("room", roomId),
+  });
 
   expect(await postRunReply(deps, auth, { runId, text: "First answer" })).toMatchObject({ ok: true });
   expect(launchedIn(deps, roomId)).toHaveLength(2);
@@ -259,8 +307,30 @@ it("Try again waits for the run at work, and says so on the line of the failed r
   await changeRunState(deps, auth, { runId: second, status: "working" });
   await postRunReply(deps, auth, { runId: second, text: "Second answer" });
   expect(await canRetry()).toEqual([true]);
-  expect((await retryRun(deps, auth, { roomId, runId })).ok).toBe(true);
+  const retried = await retryRun(deps, auth, { roomId, runId });
+  if (!retried.ok) throw new Error(retried.error.code);
   expect(launchedIn(deps, roomId)).toHaveLength(3);
+  // It reads the log up to its own queued event, with the question it repeats last.
+  const context = await buildRunContext(deps, auth, { runId: retried.value.runId, contextTokens: 10_000 });
+  if (!context.ok) throw new Error(context.error.code);
+  expect(context.value.messages.map((line) => line.replace(/^.*?\[[^\]]*\]: /, ""))).toEqual([
+    "Second",
+    "Second answer",
+    "First question",
+  ]);
+});
+
+// fails if: a run of "Try again" whose launch was lost is launched again as a new run, losing the run it repeats
+it("a repeated end launches again the retried run, saying which it repeats", async () => {
+  const deps = makeTestDeps();
+  const { auth, roomId, runId } = await working(deps);
+  await endRunWithoutReply(deps, auth, { runId, outcome: "model_unavailable" });
+  deps.runLauncher.failNext(new Error("Temporal unavailable"));
+  const retried = await retryRun(deps, auth, { roomId, runId });
+  if (!retried.ok) throw new Error(retried.error.code);
+  expect(launchedIn(deps, roomId)).toHaveLength(1);
+  await endRunWithoutReply(deps, auth, { runId, outcome: "model_unavailable" });
+  expect(launchedIn(deps, roomId).at(-1)).toMatchObject({ runId: retried.value.runId, retryOf: runId });
 });
 
 // fails if: a deleted conversation or another workspace's run starts a run, or one conversation waits for another's run
@@ -299,6 +369,7 @@ it("in a Room each mention keeps its own run, and a run's end starts none", asyn
   await asked("Nobody is called here");
   await postRunReply(deps, owner, { runId: first, text: "One" });
   expect(launchedIn(deps, roomId)).toHaveLength(2);
+  expect((await stateOf(deps, owner, roomId)).triggers).toHaveLength(2);
 });
 
 // fails if: the wait or the run's end puts a person's words in a log line

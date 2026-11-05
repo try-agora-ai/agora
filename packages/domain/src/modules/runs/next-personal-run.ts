@@ -4,39 +4,30 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { isAgoraAgent } from "../agents/index.ts";
-import { announceRoomEvent, findLastPersonMessageSeq } from "../rooms/index.ts";
-import { logRunCreated, type QueuedRun, queueRunsIn } from "./queue-runs.ts";
-import { findLatestTriggerSeq, findQueuedRunsOfRoom } from "./runs.repo.ts";
+import { findLastPersonMessageSeqAfter } from "../rooms/index.ts";
+import { logRunCreated, queueRunsIn } from "./queue-runs.ts";
+import { findQueuedRunsOfRoom, findTriggerSeqBefore } from "./runs.repo.ts";
 
 type EndedRun = { id: string; roomId: string; agentId: string };
 
 /**
  * ADR-0097: the end of a personal run asks one run for every message still waiting, in the transaction that writes the
  * end, under the Room's lock (ADR-0010): a message either came before this and waits, or comes after the commit and
- * finds no run at work. A message waits when it is past the last one a run answers.
+ * finds no run at work. A message waits when it is past the last one a run answers. The notice of the event it commits
+ * with brings a follower up to the queued event too: a follow reads everything past what it delivered.
  */
 export async function queueNextPersonalRun(
   tx: Tx,
   deps: Pick<Deps, "clock" | "logger">,
   auth: AuthContext,
   ended: EndedRun,
-): Promise<Array<QueuedRun & { seq: number }>> {
-  if (!(await isAgoraAgent(tx, auth, ended.agentId))) return [];
-  const last = await findLastPersonMessageSeq(tx, auth, ended.roomId);
-  if (last === undefined || last <= (await findLatestTriggerSeq(tx, auth, ended.roomId))) return [];
-  return queueRunsIn(tx, deps, auth, { roomId: ended.roomId, triggerSeq: last, agentIds: [ended.agentId] });
-}
-
-/** After the commit: the Room hears of the runs `queueNextPersonalRun` asked for, and the log counts them. */
-export async function announceNextPersonalRun(
-  deps: Pick<Deps, "redis" | "logger">,
-  roomId: string,
-  queued: Array<QueuedRun & { seq: number }>,
 ): Promise<void> {
-  for (const run of queued) {
-    logRunCreated(deps.logger, roomId, run);
-    await announceRoomEvent(deps, { roomId, seq: run.seq });
-  }
+  if (!(await isAgoraAgent(tx, auth, ended.agentId))) return;
+  const answered = await findTriggerSeqBefore(tx, auth, ended.roomId);
+  const triggerSeq = await findLastPersonMessageSeqAfter(tx, auth, ended.roomId, answered);
+  if (triggerSeq === undefined) return;
+  const input = { roomId: ended.roomId, triggerSeq, agentIds: [ended.agentId] };
+  for (const run of await queueRunsIn(tx, deps, auth, input)) logRunCreated(deps.logger, ended.roomId, run);
 }
 
 /**
