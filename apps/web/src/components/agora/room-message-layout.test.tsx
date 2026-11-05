@@ -30,7 +30,12 @@ const message = (seq: number, id: string, createdAt: string) => ({
   payload: { text: `Message ${seq}` },
   createdAt,
 });
-function openRoom(events: unknown[], extra: Parameters<typeof fakeApiFetch>[0] = {}, lastSeq = events.length) {
+function openRoom(
+  events: unknown[],
+  extra: Parameters<typeof fakeApiFetch>[0] = {},
+  lastSeq = events.length,
+  user = ADA,
+) {
   applyAppStyles();
   const live = fakeRealtime();
   const api = fakeApiFetch({
@@ -44,7 +49,7 @@ function openRoom(events: unknown[], extra: Parameters<typeof fakeApiFetch>[0] =
       realtime={live.realtime}
       room={ROOM}
       workspaceName="Acme"
-      user={ADA}
+      user={user}
       failureText={() => "Could not reach Agora."}
       onSignedOut={() => undefined}
       onRemoved={() => undefined}
@@ -63,8 +68,10 @@ it("a person's consecutive messages within two minutes share a visual header and
   expect(articles().map(headerPosition)).toEqual(["static", "absolute"]);
   expect(articles().map((article) => article.dataset.seq)).toEqual(["1", "2"]);
   expect(articles()[1]).toHaveAttribute("data-continuation", "true");
-  expect(articles().map((article) => getComputedStyle(article).marginTop)).toEqual(["0", "calc(var(--spacing) * -3)"]);
-  expect(articles().map((article) => article.querySelectorAll('[data-slot="avatar"]').length)).toEqual([1, 0]);
+  // Same 4px between the bubbles, with the room for a focus ring inside the line, which clips its paint (index.css).
+  expect(articles().map((article) => getComputedStyle(article).marginTop)).toEqual(["0", "calc(var(--spacing) * -4)"]);
+  expect(articles().map((article) => getComputedStyle(article).paddingTop)).toEqual(["0", "var(--spacing)"]);
+  expect(articles().map((article) => article.querySelectorAll('[data-slot="avatar"]').length)).toEqual([0, 0]);
   expect(
     within(screen.getByText("Message 2").closest("article") ?? document.body).getByText("You"),
   ).toBeInTheDocument();
@@ -158,4 +165,47 @@ it("loading earlier messages updates the first visible continuation while retain
   await screen.findByText("Message 50");
   expect(articles().map(headerPosition)).toEqual(["static", "absolute"]);
   expect(articles().map((article) => article.dataset.seq)).toEqual(["50", "51"]);
+});
+
+// fails if: the side follows anything but who is reading, or a person's or an agent's message leaves the left axis
+it.each([
+  { reader: ADA, name: "Ada", sides: ["flex-end", "normal", "normal"] },
+  { reader: { ...ADA, id: BEA }, name: "Bea", sides: ["normal", "flex-end", "normal"] },
+])("$name sees only their own messages at the end", async ({ reader, sides }) => {
+  openRoom(
+    [
+      message(1, ADA.id, "2026-10-02T10:00:00Z"),
+      message(2, BEA, "2026-10-02T10:01:00Z"),
+      message(3, ATLAS, "2026-10-02T10:02:00Z"),
+    ],
+    {},
+    3,
+    reader,
+  );
+  await screen.findByText("Message 3");
+  expect(articles().map((article) => getComputedStyle(article).justifyContent || "normal")).toEqual(sides);
+});
+
+// fails if: another person's group repeats its avatar, or loses the one that opens it
+it("another person's consecutive messages show one avatar, on the left", async () => {
+  openRoom([message(1, BEA, "2026-10-02T10:00:00Z"), message(2, BEA, "2026-10-02T10:02:00Z")]);
+  await screen.findByText("Message 2");
+  expect(articles().map((article) => article.querySelectorAll('[data-slot="avatar"]').length)).toEqual([1, 0]);
+});
+
+// fails if: the conversation shows a scrollbar in either engine, stops being a scroller, or the bar goes elsewhere too
+it("only the conversation hides its scrollbar, in Firefox's and in Chrome's way, and it still scrolls", async () => {
+  openRoom([message(1, ADA.id, "2026-10-02T10:00:00Z")]);
+  await screen.findByText("Message 1");
+  const log = screen.getByRole("log", { name: "Conversation" });
+  expect(getComputedStyle(log).overflowY).toBe("auto");
+  expect(document.querySelectorAll("[data-no-scrollbar]")).toHaveLength(1);
+  expect(log).toHaveAttribute("data-no-scrollbar");
+  const rules = Array.from(document.querySelector<HTMLStyleElement>("style[data-app-styles]")?.sheet?.cssRules ?? []);
+  const declared = (selector: string, property: string) =>
+    rules
+      .find((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.selectorText === selector)
+      ?.style.getPropertyValue(property);
+  expect(declared("[data-no-scrollbar]", "scrollbar-width")).toBe("none");
+  expect(declared("[data-no-scrollbar]::-webkit-scrollbar", "display")).toBe("none");
 });

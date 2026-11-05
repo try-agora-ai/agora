@@ -355,6 +355,13 @@ button[aria-pressed="true"],
   }
 }
 
+/* #873: only the bar goes; wheel, touch and keyboard keep scrolling, so this is not `overflow: hidden`. */
+[data-no-scrollbar] {
+  scrollbar-width: none;
+}
+[data-no-scrollbar]::-webkit-scrollbar {
+  display: none;
+}
 /* #468: a line of the conversation off screen costs neither layout nor paint, so the 500th message loaded weighs what
    the 50th did. Its height is guessed until it first shows, then remembered (`auto`); the margin keeps the focus and the
    mention rings at its edge, inside the gap between lines. The loading line over the top is not a line, nor are the
@@ -362,7 +369,7 @@ button[aria-pressed="true"],
    the top would find them taller than they are and move the message read once they show, at a scroll of 0 that the
    browser cannot compensate. A contained line has no height of its own to keep in the column, so it must not shrink,
    or a skipped one would be 0 px tall. */
-[data-conversation] > :not([data-overlay], [data-not-a-line]) {
+[data-conversation] > :not([data-overlay], [data-not-a-line], [data-working-slot]) {
   flex-shrink: 0;
   content-visibility: auto;
   contain-intrinsic-size: auto 5rem;

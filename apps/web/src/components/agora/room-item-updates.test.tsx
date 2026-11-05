@@ -171,14 +171,14 @@ it("a run's label follows its run, and only its message is drawn again", async (
   await arrives(runState(5, "working"));
   const counted = counter.stop();
 
-  expect(await screen.findByText("Working")).toBeVisible();
+  expect(await screen.findByText("is working")).toBeVisible();
   expect(counted.renders.MessageBubble).toBe(1);
 });
 
-// fails if: a run waiting for another agent does not say so on its label
-it("a run's label says who its agent waits for, as the typing line says", async () => {
+// fails if: a run waiting for another agent does not say so on the working line
+it("the working line says who the agent waits for", async () => {
   const { source } = await openRoom({ [EVENTS]: page([askAtlas(1), runState(2, "working")], 2) });
-  expect(await screen.findByText("Working")).toBeVisible();
+  expect(await screen.findByText("is working")).toBeVisible();
 
   act(() =>
     source.emit("room.typing", {
@@ -187,7 +187,7 @@ it("a run's label says who its agent waits for, as the typing line says", async 
     }),
   );
 
-  expect(await screen.findByText("Waiting for @Iris")).toBeVisible();
+  expect(await screen.findByText("is waiting for @Iris")).toBeVisible();
 });
 
 // fails if: a decided approval keeps showing as pending
