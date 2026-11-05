@@ -90,11 +90,17 @@ async function openMembers() {
   fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
   const panel = await screen.findByRole("complementary", { name: "Room details" });
   fireEvent.click(within(panel).getByRole("button", { name: "Agents" }));
-  await waitFor(() => expect(within(panel).getByRole("button", { name: "Refresh access" })).toBeEnabled());
+  await waitFor(() =>
+    expect(within(panel).getByRole("button", { name: "Refresh access" })).not.toHaveAttribute("aria-busy"),
+  );
   return panel;
 }
 const agentsSection = (panel: HTMLElement) => within(panel).getByRole("region", { name: "Agents" });
-// What each row says, without its buttons (#635: About and Remove from Room sit in the row).
+const chooseRemove = (section: HTMLElement) => {
+  fireEvent.keyDown(within(section).getByRole("button", { name: "Actions for Atlas" }), { key: "Enter" });
+  fireEvent.click(screen.getByRole("menuitem", { name: "Remove from Room" }));
+};
+// What each row says, without its button (#887: About and Remove from Room sit in the row's menu).
 const agentRows = (section: HTMLElement) =>
   within(section)
     .queryAllByRole("listitem")
@@ -195,7 +201,7 @@ it("Remove from Room asks first, then takes the agent out, with a line for every
   );
   const section = agentsSection(await openMembers());
 
-  fireEvent.click(within(section).getByRole("button", { name: "Remove Atlas from Room" }));
+  chooseRemove(section);
   // pen.dev: Room / Members / Remove an agent.
   const alert = await screen.findByRole("alertdialog", { name: "Remove Atlas from Product launch?" });
   expect(alert).toHaveTextContent(
@@ -205,7 +211,9 @@ it("Remove from Room asks first, then takes the agent out, with a line for every
   fireEvent.click(within(alert).getByRole("button", { name: "Remove" }));
 
   await waitFor(() => expect(agentRows(agentsSection(screen.getByRole("complementary")))).toEqual([]));
-  await waitFor(() => expect(within(section).getByRole("button", { name: "Refresh access" })).toBeEnabled());
+  await waitFor(() =>
+    expect(within(section).getByRole("button", { name: "Refresh access" })).not.toHaveAttribute("aria-busy"),
+  );
   expect(agentRows(agentsSection(screen.getByRole("complementary")))).toEqual([]);
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   expect(RemoveRoomAgentBody.parse(api.bodies.at(-1))).toBeTruthy();
@@ -222,7 +230,7 @@ it("a removal that failed keeps the confirmation open with the reason", async ()
     [{ agentId: ATLAS, name: "Atlas", archived: false }],
   );
   const section = agentsSection(await openMembers());
-  fireEvent.click(within(section).getByRole("button", { name: "Remove Atlas from Room" }));
+  chooseRemove(section);
 
   const alert = await screen.findByRole("alertdialog", { name: "Remove Atlas from Product launch?" });
   fireEvent.click(within(alert).getByRole("button", { name: "Remove" }));
@@ -232,6 +240,8 @@ it("a removal that failed keeps the confirmation open with the reason", async ()
   fireEvent.click(within(alert).getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
   expect(agentRows(agentsSection(screen.getByRole("complementary")))).toEqual(["ATAtlasAgent"]);
+  // Closing the confirmation gives the focus back to the menu that opened it.
+  await waitFor(() => expect(screen.getByRole("button", { name: "Actions for Atlas" })).toHaveFocus());
 });
 
 // fails if: a mention shows as plain text, an agent mention misses its badge, or an old message keeps an old name
