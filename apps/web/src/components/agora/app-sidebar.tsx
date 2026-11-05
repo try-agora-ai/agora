@@ -129,7 +129,7 @@ export function AppSidebar(props: Props) {
   const areaButton = (area: typeof current) =>
     cn(
       "h-11 min-w-0 flex-col gap-0.5 rounded-md px-1 py-0 leading-3.5 font-normal hover:bg-sidebar-accent text-sidebar-foreground/70 hover:text-sidebar-foreground [&_svg]:size-4",
-      current === area && "bg-[oklch(from_var(--sidebar)_calc(l+0.06)_c_h)]! text-sidebar-foreground font-medium",
+      current === area && "font-medium",
     );
 
   const bar = (
@@ -153,7 +153,7 @@ export function AppSidebar(props: Props) {
         </div>
         <fieldset
           aria-label="Workspace areas"
-          className="grid h-12.5 auto-cols-fr grid-flow-col gap-0.5 rounded-xl bg-sidebar-accent p-0.75"
+          className="grid h-12.5 auto-cols-fr grid-flow-col gap-0.5 rounded-xl bg-sidebar p-0.75"
         >
           <Button
             variant="ghost"
