@@ -223,6 +223,8 @@ for (const [name, above, below] of [
   ["an empty reason", "  // Stryker disable next-line EqualityOperator:  \n"],
   ["the rest of the file", `  // Stryker disable EqualityOperator: ${REASON}\n`],
   ["a region", `  // Stryker disable EqualityOperator: ${REASON}\n`, "  // Stryker restore EqualityOperator\n"],
+  ["a restore and no disable", "  // Stryker restore EqualityOperator\n"],
+  ["no space before the reason", `  // Stryker disable next-line EqualityOperator:${REASON}\n`],
   ["a block comment", `  /* Stryker disable next-line EqualityOperator: ${REASON} */\n`],
   ["the end of a code line", `  const unused = 1; // Stryker disable next-line EqualityOperator: ${REASON}\n`],
 ]) {
@@ -238,6 +240,19 @@ for (const [name, above, below] of [
     assertClean(dir);
   });
 }
+
+// fails if: a mark passes with another spelling of the mutator, which Stryker still applies, compared in lower case
+test("the CLI refuses a mark whose mutator is not spelled as the mutant's", (t) => {
+  const { dir, write } = fixture(t);
+  write("apps/demo/src/rule.ts", maxSource(`  // Stryker disable next-line equalityoperator: ${REASON}\n`));
+  write("apps/demo/src/rule.test.ts", MAX_TEST);
+  const result = runCli(dir);
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(
+    result.stderr,
+    /mutation: refused exception apps\/demo\/src\/rule\.ts:3 EqualityOperator ignored without an accepted mark/,
+  );
+});
 
 // fails if: a mark that hides nothing stays in the source, where it would silently cover whatever is written below it
 test("the CLI refuses a mark without a mutant", (t) => {
