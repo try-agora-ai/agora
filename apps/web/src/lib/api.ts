@@ -7,6 +7,7 @@ import {
   type AgentAssistBody,
   AgentAssistResponse,
   type AgentBody,
+  AgentKnowledgeImpactResponse,
   AgentListResponse,
   AgentResponse,
   AgentRoomsResponse,
@@ -25,6 +26,9 @@ import {
   ConnectionRootListResponse,
   ConnectionSyncResponse,
   ConnectionUsersResponse,
+  ConversationListResponse,
+  ConversationResponse,
+  ConversationSummary,
   DataSourceListResponse,
   type DraftRewriteStyle,
   InvitePreviewResponse,
@@ -42,6 +46,7 @@ import {
   type ProblemCode,
   ReplyRunsResponse,
   RewriteDraftResponse,
+  RoomAgentKnowledgeResponse,
   RoomCandidatesResponse,
   RoomCollectionListResponse,
   RoomCreatedResponse,
@@ -243,6 +248,76 @@ export async function fetchRoom(
   // A 400 is an address that is not a Room id: for the person, the same as a Room that does not exist.
   if (res.status === 404 || res.status === 400) return { ok: false, failure: "not_found" };
   return read(async () => res, 200, RoomResponse);
+}
+
+/** ADR-0086: a page of the person's conversations, the most recent first; `before` is the cursor of the next page. */
+export const fetchConversations = (client: ApiClient, before: string | undefined, signal?: AbortSignal) =>
+  read(
+    () => client.conversations.$get({ query: before === undefined ? {} : { before } }, { init: { signal } }),
+    200,
+    ConversationListResponse,
+  );
+
+/**
+ * ADR-0086: one conversation of the person. `not_found`: it does not exist, it is not theirs or it is a Room; the API
+ * does not say which.
+ */
+export async function fetchConversation(
+  client: ApiClient,
+  conversationId: string,
+  signal?: AbortSignal,
+): Promise<ApiResult<ConversationResponse> | { ok: false; failure: "not_found" }> {
+  let res: Response;
+  try {
+    res = await client.conversations[":conversationId"].$get({ param: { conversationId } }, { init: { signal } });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  // A 400 is an address that is not a conversation's id: for the person, the same as one that does not exist.
+  if (res.status === 404 || res.status === 400) return { ok: false, failure: "not_found" };
+  return read(async () => res, 200, ConversationResponse);
+}
+
+/** ADR-0086: a new conversation of the person, with its title when it has one. */
+export const createConversation = (client: ApiClient, title: string | undefined) =>
+  read(() => client.conversations.$post({ json: title === undefined ? {} : { title } }), 201, ConversationSummary);
+
+/** ADR-0086: the owner gives the conversation a title. A refusal carries the message to show. */
+export async function renameConversation(
+  client: ApiClient,
+  conversationId: string,
+  title: string,
+): Promise<
+  | ApiResult<ConversationSummary>
+  | { ok: false; failure: "refused"; message: string }
+  | { ok: false; failure: "not_found" }
+> {
+  let res: Response;
+  try {
+    res = await client.conversations[":conversationId"].$patch({ param: { conversationId }, json: { title } });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if (res.status === 400) return refusal(res);
+  if (res.status === 404) return { ok: false, failure: "not_found" };
+  return read(async () => res, 200, ConversationSummary);
+}
+
+/** ADR-0086 (D3): the owner deletes the conversation. One already gone reads as `not_found`. */
+export async function deleteConversation(
+  client: ApiClient,
+  conversationId: string,
+): Promise<ApiResult<null> | { ok: false; failure: "not_found" }> {
+  let res: Response;
+  try {
+    res = await client.conversations[":conversationId"].$delete({ param: { conversationId } });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if (res.status === 204) return { ok: true, value: null };
+  if (res.status === 404) return { ok: false, failure: "not_found" };
+  if (res.status === 401) return { ok: false, failure: "unauthenticated" };
+  return { ok: false, failure: res.status >= 500 ? "unavailable" : "unexpected" };
 }
 
 /**
@@ -604,6 +679,14 @@ export const fetchRoomCollections = (client: ApiClient, roomId: string, signal?:
     () => client.rooms[":roomId"].collections.$get({ param: { roomId } }, { init: { signal } }),
     200,
     RoomCollectionListResponse,
+  );
+
+/** ADR-0082: current access explains suspended agents independently of the Room's older events. */
+export const fetchRoomAgentKnowledge = (client: ApiClient, roomId: string, signal?: AbortSignal) =>
+  read(
+    () => client.rooms[":roomId"]["agent-knowledge"].$get({ param: { roomId } }, { init: { signal } }),
+    200,
+    RoomAgentKnowledgeResponse,
   );
 
 /** #422: the Tools of the Room's agents, for the read-only Tools section of Room settings. */
@@ -981,6 +1064,22 @@ export const fetchAgentRooms = (client: ApiClient, agentId: string, signal?: Abo
     () => client.agents[":agentId"].rooms.$get({ param: { agentId } }, { init: { signal } }),
     200,
     AgentRoomsResponse,
+  );
+
+export const previewAgentKnowledgeImpact = (
+  client: ApiClient,
+  agentId: string,
+  collectionIds: string[],
+  signal?: AbortSignal,
+) =>
+  read(
+    () =>
+      client.agents[":agentId"]["knowledge-impact"].$post(
+        { param: { agentId }, json: { collectionIds } },
+        { init: { signal } },
+      ),
+    200,
+    AgentKnowledgeImpactResponse,
   );
 
 /** #429: a Collection's Used by, the Rooms it is in: by name those the person is in, the others counted. */

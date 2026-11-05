@@ -1,5 +1,5 @@
 import type { AgentResponse } from "@agora/contracts";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { NO_ROOMS, ROOM_A, renderApp, SIGNED_IN, USER, WORKSPACE } from "@/testing/render-app.tsx";
 
@@ -136,6 +136,9 @@ it("New agent requires a configuration review and explicit confirmation before c
   expect(within(review).getByText("Reads the market")).toBeVisible();
   expect(within(review).getByText("Compare the competitors.")).toBeVisible();
   expect(within(review).getByText("GPT-5 mini")).toBeVisible();
+  expect(
+    api.requests.filter((request) => request.startsWith("GET /api/agents/") && request.endsWith("/rooms")),
+  ).toEqual([]);
   fireEvent.click(within(review).getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(reviewButton).toHaveFocus());
   expect(field("Name")).toHaveValue("  Análise de Mercado ");
@@ -526,6 +529,115 @@ const DOCS = collectionOf("a2", "Product docs");
 const READS = { status: 200, body: { collections: [PLAYBOOK, DOCS], canCreate: true } };
 const KNOWS: AgentResponse = { ...ATLAS, collections: [{ id: PLAYBOOK.id, name: "Sales playbook" }] };
 
+// fails if: the review reads saved knowledge instead of the complete unsaved selection, or names hidden Rooms
+it("previews the proposed knowledge before saving and separates current and predicted suspension", async () => {
+  const { api } = renderEditor(EDIT_PATH, {
+    "/api/agents": catalog([KNOWS]),
+    "/api/collections": READS,
+    [`POST /api/agents/${ATLAS.id}/knowledge-impact`]: {
+      status: 200,
+      body: {
+        rooms: [
+          {
+            id: ROOM_A.id,
+            name: "Launch plan",
+            currentStatus: "active",
+            status: "suspended",
+            missingAccess: [
+              {
+                userId: USER.id,
+                name: "Ada",
+                collections: [{ id: DOCS.id, name: "Product docs" }],
+                hiddenCollectionCount: 0,
+              },
+            ],
+          },
+        ],
+        otherRooms: 2,
+      },
+    },
+  });
+  const block = await screen.findByRole("region", { name: "Capabilities and knowledge" });
+  await within(block).findByRole("listitem", { name: "Sales playbook" });
+  fireEvent.click(within(block).getByRole("button", { name: "Add knowledge" }));
+  const picker = await screen.findByRole("dialog", { name: "Add knowledge" });
+  fireEvent.click(within(picker).getByRole("button", { name: "Product docs" }));
+  fireEvent.click(within(picker).getByRole("button", { name: "Add knowledge" }));
+  fireEvent.click(within(block).getByRole("button", { name: "Remove Sales playbook" }));
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review changes" }));
+  const review = await screen.findByRole("dialog", { name: "Review changes" });
+  expect(await within(review).findByText("After saving: Suspended")).toBeVisible();
+  expect(within(review).getByText("Current: Active")).toBeVisible();
+  expect(within(review).getByText("Launch plan")).toBeVisible();
+  expect(within(review).getByText("Ada can't read Product docs.")).toBeVisible();
+  expect(within(review).getByText("2 other Rooms you're not in.")).toBeVisible();
+  expect(within(review).getByText("3 Rooms include Atlas.")).toBeVisible();
+  expect(api.bodies).toEqual([{ collectionIds: [DOCS.id] }]);
+  expect(api.requests.filter((request) => request.startsWith("PUT "))).toEqual([]);
+  expect(api.requests).not.toContain(`GET /api/agents/${ATLAS.id}/rooms`);
+});
+
+// fails if: cancel/reopen reuses a draft's impact, a late response restores names, or a refused preview cannot retry
+it("discards an obsolete preview and retries the current empty proposed knowledge without saving", async () => {
+  let release!: (reply: { status: number; body: unknown }) => void;
+  const waiting = new Promise<{ status: number; body: unknown }>((resolve) => {
+    release = resolve;
+  });
+  const endpoint = `POST /api/agents/${ATLAS.id}/knowledge-impact`;
+  const { api } = renderEditor(EDIT_PATH, {
+    "/api/agents": catalog([KNOWS]),
+    "/api/collections": READS,
+    [endpoint]: [
+      waiting,
+      { status: 404, body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" } },
+      {
+        status: 200,
+        body: {
+          rooms: [
+            { id: ROOM_A.id, name: "Launch plan", currentStatus: "suspended", status: "active", missingAccess: [] },
+          ],
+          otherRooms: 1,
+        },
+      },
+    ],
+  });
+  const block = await screen.findByRole("region", { name: "Capabilities and knowledge" });
+  await within(block).findByRole("listitem", { name: "Sales playbook" });
+  fireEvent.click(within(block).getByRole("button", { name: "Add knowledge" }));
+  const picker = await screen.findByRole("dialog", { name: "Add knowledge" });
+  fireEvent.click(within(picker).getByRole("button", { name: "Product docs" }));
+  fireEvent.click(within(picker).getByRole("button", { name: "Add knowledge" }));
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review changes" }));
+  let review = await screen.findByRole("dialog", { name: "Review changes" });
+  expect(await within(review).findByText("Reading impact…")).toBeInTheDocument();
+  fireEvent.click(within(review).getByRole("button", { name: "Cancel" }));
+  fireEvent.click(within(block).getByRole("button", { name: "Remove Product docs" }));
+  fireEvent.click(within(block).getByRole("button", { name: "Remove Sales playbook" }));
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review changes" }));
+  review = await screen.findByRole("dialog", { name: "Review changes" });
+  expect(await within(review).findByRole("alert")).toHaveTextContent("Agora received an unexpected response.");
+  expect(within(review).queryByRole("list", { name: "Rooms affected by proposed knowledge" })).toBeNull();
+  fireEvent.click(within(review).getByRole("button", { name: "Try again" }));
+  expect(await within(review).findByText("After saving: Active")).toBeVisible();
+  expect(within(review).getByText("Current: Suspended")).toBeVisible();
+  expect(within(review).getByText("1 other Room you're not in.")).toBeVisible();
+  expect(within(review).getByText("2 Rooms include Atlas.")).toBeVisible();
+  await act(async () => {
+    release({
+      status: 200,
+      body: {
+        rooms: [{ id: ROOM_A.id, name: "Obsolete Room", currentStatus: "active", status: "active", missingAccess: [] }],
+        otherRooms: 0,
+      },
+    });
+    await waiting;
+  });
+  await waitFor(() => expect(api.signals[api.requests.indexOf(endpoint)]?.aborted).toBe(true));
+  expect(within(review).queryByText("Obsolete Room")).toBeNull();
+  expect(api.bodies).toEqual([{ collectionIds: [PLAYBOOK.id, DOCS.id] }, { collectionIds: [] }, { collectionIds: [] }]);
+  expect(api.requests.filter((request) => request.startsWith("PUT "))).toEqual([]);
+});
+
 // fails if: adding and removing Collections does not mark Unsaved changes, the review leaves them out, or the save does
 // not send them
 it("adding and removing Collections marks unsaved changes, and Review changes saves them", async () => {
@@ -533,6 +645,7 @@ it("adding and removing Collections marks unsaved changes, and Review changes sa
     "/api/agents": catalog([KNOWS]),
     "/api/collections": READS,
     [`/api/agents/${ATLAS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+    [`POST /api/agents/${ATLAS.id}/knowledge-impact`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
     [`PUT /api/agents/${ATLAS.id}`]: {
       status: 200,
       body: { ...KNOWS, version: 4, collections: [{ id: DOCS.id, name: "Product docs" }] },
@@ -558,8 +671,9 @@ it("adding and removing Collections marks unsaved changes, and Review changes sa
   ).toEqual(["KnowledgeAdded: Product docs · Removed: Sales playbook"]);
   fireEvent.click(within(review).getByRole("button", { name: "Save" }));
 
-  await waitFor(() => expect(api.bodies).toHaveLength(1));
-  expect(api.bodies[0]).toEqual({
+  await waitFor(() => expect(api.bodies).toHaveLength(2));
+  expect(api.bodies[0]).toEqual({ collectionIds: [DOCS.id] });
+  expect(api.bodies[1]).toEqual({
     name: "Atlas",
     description: "Summarizes the Room",
     instructions: "Be brief.",

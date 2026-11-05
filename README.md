@@ -2,7 +2,7 @@
 
 Workspace colaborativo em que pessoas e agents de IA trabalham juntos em Rooms.
 
-O repositório está no início: por enquanto ele é o esqueleto em que o produto será construído. A web e a API sobem com um comando, a API fala com o Postgres e com o Valkey, e todo pull request passa por lint, tipos, testes e build. O trabalho é organizado em Milestones (entregas apresentáveis), épicos (etapas demonstráveis) e issues, todos no GitHub.
+O trabalho é organizado em Milestones (entregas apresentáveis), épicos (etapas demonstráveis) e issues no GitHub. O [mapa da documentação](docs/README.md) leva às regras e aos guias; [DEVELOPMENT](docs/DEVELOPMENT.md) explica o ambiente e a validação de cada entrega.
 
 ## Como rodar
 
@@ -181,7 +181,7 @@ O `verify` roda os checks independentes e o typecheck em paralelo: metade dos n�
 | `bun run db:migrate` | Aplica as migrations pendentes no banco da API. |
 | `bun run --filter @agora/api reconcile:room-access` | Suspende, em todo workspace, o membro ativo de uma Room a quem falta acesso a uma Collection do requisito de entrada dela, com `member.suspended` gravado pelo sistema: arruma os dados de antes da suspensão (#304, ADR-0054). Lê a configuração da API (`.env`); termina com a linha `room access reconciliation finished` e quantos suspendeu. Rodar de novo não suspende ninguém. |
 
-O CI (`.github/workflows/ci.yml`) roda em todo pull request e em todo push em `development` e na `main`, em cinco jobs, com os nomes em inglês que aparecem na tela do pull request: "Lint, types, tests and build", com os passos de `bun run verify` e Postgres e Valkey como service containers; "End-to-end journeys", que roda `bun run test:e2e` no Chromium e guarda os traces de uma jornada que falhou; "Architecture model", que valida o modelo de arquitetura; "Rust (fmt, clippy and tests)", com `cargo fmt --check`, `clippy` sem avisos, `cargo test` contra Postgres e Qdrant reais e o aviso de copyright da Dust; e "Container images", que constrói as imagens de `api`, `web`, `run-worker` e `core` e confere que elas sobem. Um segundo workflow (`.github/workflows/pr-format.yml`, "Pull request format") confere a origem e o destino do pull request, a descrição, a proteção dos testes, as dependências novas e o formato dos commits; as regras estão em `docs/README.md`. Um terceiro (`.github/workflows/stale-branches.yml`, "Stale branches report") roda toda semana e relata numa issue as branches paradas, sem apagar nada. Os padrões de código, o check de cada um e o que os checks não barram estão no ADR-0015.
+A validação de autor, o CI local e a rodada noturna seguem [DEVELOPMENT](docs/DEVELOPMENT.md). O gate de merge é o status `local-ci` no commit exato (ADR-0087); o e2e roda na noturna enquanto não houver servidor dedicado de CI (ADR-0092). Os workflows do GitHub Actions estão suspensos e têm só disparo manual (`workflow_dispatch`), inclusive atualização de skills e relatório de branches. O [formato do pull request](docs/README.md#formato-do-pull-request) e o [ADR-0015](docs/adr/0015-padroes-de-codigo-e-verificacoes.md) descrevem os checks e seus limites.
 
 ## Branches
 
@@ -191,10 +191,10 @@ Todo trabalho sai de `development`, a branch padrão, numa branch curta (`feat/<
 
 ```
 apps/
-  api/            API em Hono: HTTP e, mais adiante, SSE. Casca de transporte, sem regra de negócio.
+  api/            API em Hono: HTTP e SSE. Casca de transporte, sem regra de negócio.
   web/            Web app em React + Vite + Tailwind + shadcn/ui.
-  run-worker/     Lugar reservado: worker de execução durável (Temporal).
-  connectors/     Lugar reservado: worker de sincronização de fontes externas.
+  run-worker/     Worker de execução durável (Temporal).
+  connectors/     Sincronização de fontes externas.
 packages/
   contracts/      Formatos de requisição, resposta e evento em Zod, usados pela web e pela API.
   domain/         Regras de negócio, casos de uso e acesso ao banco. Não conhece Hono.
@@ -207,6 +207,8 @@ docs/             Mapa da documentação, decisões de arquitetura (adr/) e glos
 architecture/     Modelo de arquitetura em LikeC4.
 docker/           Arquivos de apoio do compose.yaml.
 ```
+
+Guias locais: [Run Worker](apps/run-worker/README.md), [Connectors](apps/connectors/README.md) e [Rust](rust/README.md). A estrutura do sistema está no [modelo de arquitetura](architecture/README.md).
 
 Quem pode importar quem:
 
@@ -396,6 +398,6 @@ A API escreve uma linha JSON por evento na saída padrão. Toda requisição rec
 
 ## Para agentes de código
 
-- `AGENTS.md` traz as instruções sempre válidas.
-- `.agents/skills/` traz os padrões de desenvolvimento, carregados sob demanda. `.claude/skills` é um link para a mesma pasta.
-- `docs/README.md` é o mapa da documentação: decisões de arquitetura (`docs/adr/`), glossário (`docs/GLOSSARY.md`), modelo de arquitetura (`architecture/`) e modelo de pull request.
+- [`AGENTS.md`](AGENTS.md) traz as instruções sempre válidas.
+- O [catálogo de skills](.agents/skills/README.md) traz os padrões de desenvolvimento, carregados sob demanda. `.claude/skills` é um link para a mesma pasta.
+- O [mapa da documentação](docs/README.md) leva às [decisões de arquitetura](docs/adr/README.md), ao [glossário](docs/GLOSSARY.md), ao [modelo de arquitetura](architecture/README.md) e ao modelo de pull request.

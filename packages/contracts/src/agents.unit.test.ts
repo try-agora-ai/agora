@@ -3,8 +3,11 @@ import {
   AgentAccessRequestBody,
   AgentAccessRequestResponse,
   AgentBody,
+  AgentKnowledgeImpactBody,
+  AgentKnowledgeImpactResponse,
   AgentResponse,
   AgentRoomsResponse,
+  RoomAgentKnowledgeResponse,
 } from "./agents.ts";
 
 const valid = { name: "Atlas", description: "Summarizes the Room", instructions: "Be brief.", model: "gpt-5" };
@@ -64,6 +67,102 @@ it("accepts an empty description", () => {
 // #753 (ADR-0082): the Collections an agent knows.
 
 const collection = (n: number) => `collection_0199e5c2-7f3a-7b4c-8d5e-6f708192${String(n).padStart(4, "0")}`;
+
+// fails if: preview knowledge becomes optional or accepts input that the save refuses
+it.each([
+  { input: { collectionIds: [] }, accepted: true },
+  { input: { collectionIds: [collection(1)] }, accepted: true },
+  { input: {}, accepted: false },
+  { input: { collectionIds: [collection(1), collection(1)] }, accepted: false },
+  { input: { collectionIds: Array.from({ length: 21 }, (_, n) => collection(n)) }, accepted: false },
+  { input: { collectionIds: ["0199e5c2-7f3a-7b4c-8d5e-6f7081920001"] }, accepted: false },
+  { input: { collectionIds: [], instructions: "Unexpected field" }, accepted: false },
+])("validates proposed knowledge: $input", ({ input, accepted }) => {
+  expect(AgentKnowledgeImpactBody.safeParse(input).success).toBe(accepted);
+});
+
+const knowledgeAgent = {
+  agentId: "agent_0199e5c2-7f3a-7b4c-8d5e-6f7081920001",
+  name: "Atlas",
+  archived: false,
+  status: "suspended",
+  missingAccess: [
+    { userId: "user_0199e5c2-7f3a-7b4c-8d5e-6f7081920002", name: "Bruno", collections: [], hiddenCollectionCount: 1 },
+  ],
+};
+const impactRoom = {
+  id: "room_0199e5c2-7f3a-7b4c-8d5e-6f7081920003",
+  name: "Launch",
+  currentStatus: "active",
+  status: "suspended",
+  missingAccess: knowledgeAgent.missingAccess,
+};
+
+// fails if: an active agent or a transition from suspension cannot be represented for the future Knowledge panel
+it.each([
+  { currentStatus: "active", status: "active" },
+  { currentStatus: "active", status: "suspended" },
+  { currentStatus: "suspended", status: "active" },
+  { currentStatus: "suspended", status: "suspended" },
+])("accepts the impact from $currentStatus to $status", ({ currentStatus, status }) => {
+  expect(
+    AgentKnowledgeImpactResponse.safeParse({ rooms: [{ ...impactRoom, currentStatus, status }], otherRooms: 0 })
+      .success,
+  ).toBe(true);
+});
+
+// fails if: the knowledge contract only accepts suspended agents and drops those still working
+it("accepts an active agent without a missing-access reason", () => {
+  expect(
+    RoomAgentKnowledgeResponse.safeParse({ agents: [{ ...knowledgeAgent, status: "active", missingAccess: [] }] })
+      .success,
+  ).toBe(true);
+});
+
+// fails if: a hidden-only reason cannot be represented or internal Collection fields pass through the contract
+it("validates redacted current reasons and proposed impact with strict public fields", () => {
+  expect(RoomAgentKnowledgeResponse.safeParse({ agents: [knowledgeAgent] }).success).toBe(true);
+  expect(AgentKnowledgeImpactResponse.safeParse({ rooms: [impactRoom], otherRooms: 0 }).success).toBe(true);
+  const visible = {
+    ...knowledgeAgent.missingAccess[0],
+    collections: [{ id: collection(1), name: "Sales playbook" }],
+    hiddenCollectionCount: 0,
+  };
+  expect(
+    RoomAgentKnowledgeResponse.safeParse({ agents: [{ ...knowledgeAgent, missingAccess: [visible] }] }).success,
+  ).toBe(true);
+  expect(
+    RoomAgentKnowledgeResponse.safeParse({
+      agents: [
+        {
+          ...knowledgeAgent,
+          missingAccess: [
+            { ...visible, collections: [{ id: collection(1), name: "Sales playbook", status: "active" }] },
+          ],
+        },
+      ],
+    }).success,
+  ).toBe(false);
+});
+
+// fails if: counts become negative/fractional or agent/Room statuses stop validating
+it.each([
+  { input: { rooms: [impactRoom], otherRooms: -1 } },
+  { input: { rooms: [impactRoom], otherRooms: 0.5 } },
+  { input: { rooms: [{ ...impactRoom, status: "removed" }], otherRooms: 0 } },
+  { input: { rooms: [{ ...impactRoom, currentStatus: "removed" }], otherRooms: 0 } },
+])("refuses invalid impact responses: $input", ({ input }) => {
+  expect(AgentKnowledgeImpactResponse.safeParse(input).success).toBe(false);
+});
+
+// fails if: an unsupported agent status or a negative/fractional hidden count passes validation
+it.each([
+  { ...knowledgeAgent, status: "removed" },
+  { ...knowledgeAgent, missingAccess: [{ ...knowledgeAgent.missingAccess[0], hiddenCollectionCount: -1 }] },
+  { ...knowledgeAgent, missingAccess: [{ ...knowledgeAgent.missingAccess[0], hiddenCollectionCount: 0.5 }] },
+])("refuses invalid current knowledge: $status $missingAccess", (agent) => {
+  expect(RoomAgentKnowledgeResponse.safeParse({ agents: [agent] }).success).toBe(false);
+});
 const issues = (input: unknown) => {
   const parsed = AgentBody.safeParse(input);
   return parsed.success ? [] : parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`);

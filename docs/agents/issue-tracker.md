@@ -42,4 +42,4 @@ Toda issue de trabalho segue este corpo (o mesmo das issues já publicadas):
 
 Sem caminho de arquivo nem trecho de código no que se espera do comportamento: eles envelhecem. Tipos, nomes de módulos e termos do glossário servem.
 
-**Issue com tela.** O design vem antes do código ([`docs/DESIGN.md`](../DESIGN.md), "Feature com tela"): a quebra cria uma issue de design (`mode: hitl`, `needs: design`), que monta a tela no `agora-design-system` e termina com o merge do pull request do protótipo aprovado pelo fundador (ADR-0065), e a issue de código fica bloqueada por ela.
+**Issue com tela.** Na v1 interna, segue direto ao implementador do app, com a Dust e as telas existentes do protótipo como referência, sem issue de design nem merge no protótipo como pré-requisito ([ADR-0079](../adr/0079-tela-nova-vai-direto-ao-app-com-a-dust-e-o-prototipo-como-referencia.md)). Consulte o fluxo vigente e as regras visuais em [`docs/DESIGN.md`](../DESIGN.md#feature-com-tela). A issue continua definindo estados e regras de produto; o pull request informa a referência e mostra a captura real do app.

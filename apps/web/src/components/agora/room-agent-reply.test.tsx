@@ -104,7 +104,9 @@ it("one line after the conversation names the agents writing, apart from the peo
 
   working(source, [["agent", ATLAS]]);
   expect(workingLine()).toHaveTextContent("Atlas is writing…");
-  expect(within(screen.getByRole("log", { name: "Conversation" })).getByRole("status")).toBe(workingLine());
+  expect(
+    within(screen.getByRole("log", { name: "Conversation" })).getByRole("status", { name: "Agents working" }),
+  ).toBe(workingLine());
   working(source, [
     ["user", BEA_ID],
     ["agent", ATLAS],
