@@ -65,7 +65,7 @@ export function CatalogDialog({
                 placeholder={searchPlaceholder}
                 value={query}
                 onChange={(event) => onQueryChange(event.target.value)}
-                className="h-9 min-w-0 border-0 bg-transparent p-0 text-sm text-foreground shadow-none focus-visible:ring-0 [&::-webkit-search-cancel-button]:appearance-none"
+                className="h-9 min-w-0 border-0 bg-transparent p-0 text-sm text-foreground shadow-none focus-visible:ring-0 dark:bg-transparent [&::-webkit-search-cancel-button]:appearance-none"
               />
             </div>
             {action}
