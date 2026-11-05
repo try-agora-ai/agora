@@ -75,7 +75,7 @@ export function AddConnectionDialog({ choices, onClose, onAuthorize, onOpenConne
               onClick={card.open}
             >
               <span className="flex w-full min-w-0 items-center gap-2">
-                <ProviderMark provider={card.key} size="small" />
+                <ProviderMark provider={card.key} size="catalog" />
                 <span className="min-w-0 flex-1 truncate text-sm leading-normal font-medium">{card.name}</span>
                 {card.state && (
                   // The state's look, as a test reads it (#464).

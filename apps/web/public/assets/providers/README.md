@@ -7,3 +7,23 @@ at the root of the Dust repository, `LICENSE`, covers it and is included as `DUS
 
 These marks identify the server's provider. Keep their original colors. The provider's name is always written next
 to its logo, so the images are decorative for assistive technology.
+
+## Google Drive
+
+`google-drive.png` is Google's own file, byte for byte: the "Google Drive product logo" linked from
+[Use the Google Drive brand](https://developers.google.com/workspace/drive/api/guides/branding) (page last updated
+2026-09-03), downloaded on 2026-11-05 from
+`https://www.gstatic.com/images/branding/productlogos/drive_2026/v2/web-64dp/logo_drive_2026_color_2x_web_64dp.png`,
+128 x 128 px, SHA-256 `39e2c15449e7fa75ebe3a29f3f99e2e9ee11b5ef36aebf4dda3d30e484635495`. Google links this PNG and
+no SVG; drawing or tracing one would be an imitation, which the
+[brand guidance](https://about.google/brand-resource-center/guidance/) forbids.
+
+It is a Google trademark, not open source: `DUST-LICENSE.txt` does not cover it. That page says no pre-approval is
+needed, under the Google Drive API Terms of Service, and that Google may ask for the use to change or stop. Its rules
+for an app: use it to indicate that a file is stored in Google Drive or on a button that acts on it, resize it but make
+no other change, and write the name in full, "Google Drive".
+
+Google Drive is a trademark of Google Inc. Use of this trademark is subject to
+[Google Permissions](https://about.google/brand-resource-center/).
+
+When Google replaces the logo, download it again from that page and update this section.
