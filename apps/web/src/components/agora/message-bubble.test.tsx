@@ -7,6 +7,16 @@ import { MessageBubble } from "./message-bubble.tsx";
 // Written long enough ago that a send still waiting is slow (#111: Sending… only after one second).
 const longAgo = () => Date.now() - 5_000;
 
+const COPY_SOURCE = {
+  number: 1,
+  source: "notion" as const,
+  title: "Launch plan",
+  snippet: "The launch is ready.",
+  href: "https://notion.so/plan",
+  location: null,
+  deleted: false,
+};
+
 // jsdom cannot resolve var() in border shorthands; inspect the matching declarations of the real stylesheet.
 function declarationsFor(element: Element, property: string) {
   const rules = document.querySelector<HTMLStyleElement>("style[data-app-styles]")?.sheet?.cssRules ?? [];
@@ -188,19 +198,29 @@ it("a message with text and files shows both", () => {
   expect(screen.getByTestId("message-text")).toHaveTextContent("See it");
 });
 
-// fails if: Copy changes the message, copies rendered chrome, or never announces success
-it("Copy writes the original message text and announces success", async () => {
+// fails if: Copy leaks internal citation marks or never announces success
+it("Copy writes message text without internal citation marks and announces success", async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
-  render(<MessageBubble side="start" actor="agent" state="default" authorName="Atlas" text="**Launch** :cite[1]" />);
+  render(
+    <MessageBubble
+      side="start"
+      actor="agent"
+      state="default"
+      authorName="Atlas"
+      text="**Launch** :cite[1]"
+      citations={[COPY_SOURCE]}
+    />,
+  );
+  await screen.findByRole("link", { name: "Source 1: Launch plan, Notion" });
   const copy = screen.getByRole("button", { name: "Copy message" });
   expect(screen.getByRole("status")).toBeEmptyDOMElement();
   expect(within(copy).getByRole("img", { name: "Copy" })).toBeInTheDocument();
   fireEvent.click(copy);
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Copied"));
-  expect(writeText.mock.calls).toEqual([["**Launch** :cite[1]"]]);
+  expect(writeText.mock.calls).toEqual([["**Launch** "]]);
   expect(within(copy).getByRole("img", { name: "Copied" })).toBeInTheDocument();
-  expect(screen.getByTestId("message-text")).toHaveTextContent("Launch :cite[1]");
+  expect(screen.getByTestId("message-text")).not.toHaveTextContent(":cite[");
 });
 
 // fails if: clipboard rejection is unhandled, reports success or prevents retry
@@ -446,4 +466,57 @@ it("a standalone answer keeps its citations usable without a Sources panel callb
   } finally {
     window.removeEventListener("error", onError);
   }
+});
+
+// fails if: the copy control sits over a continuation or an open agent response instead of having its own gutter
+it.each(["person", "agent"] as const)("%s messages reserve a separate touch-sized gutter for Copy", (actor) => {
+  applyAppStyles();
+  render(
+    <MessageBubble
+      side="start"
+      actor={actor}
+      state="default"
+      authorName="Alex"
+      continuation={actor === "person"}
+      text="A long continuation reaches the edge of the available reading width."
+    />,
+  );
+  const column = screen.getByTestId("message-text").parentElement?.parentElement ?? document.body;
+  expect(getComputedStyle(column).paddingRight).toBe("calc(var(--spacing) * 11)");
+});
+
+// fails if: grouped and escaped citations keep an internal marker or its escape when copied
+it.each([
+  { text: "Ready :cite[1, 2].", copied: "Ready ." },
+  { text: String.raw`Ready \:cite[1].`, copied: "Ready ." },
+  { text: String.raw`Path \\:cite[1].`, copied: String.raw`Path \\.` },
+  { text: String.raw`Path \\\:cite[1].`, copied: String.raw`Path \\.` },
+  { text: "A message without citations.", copied: "A message without citations." },
+  { text: String.raw`\:cite[1]`, copied: "" },
+  { text: String.raw`Folder \name :cite[1].`, copied: String.raw`Folder \name .` },
+  { text: "A path ending in a backslash " + "\\", copied: "A path ending in a backslash " + "\\" },
+])("Copy removes internal citations from $text", async ({ text, copied }) => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  render(
+    <MessageBubble
+      side="start"
+      actor="agent"
+      state="default"
+      authorName="Atlas"
+      text={text}
+      citations={[COPY_SOURCE, { ...COPY_SOURCE, number: 2 }]}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Copy message" }));
+  await waitFor(() => expect(writeText.mock.calls).toEqual([[copied]]));
+});
+
+// fails if: a person's literal citation-looking text is changed even though the Room never interprets it
+it("Copy preserves citation-looking text written by a person", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  render(<MessageBubble side="end" actor="self" state="default" authorName="Ada" text="The syntax is :cite[1]." />);
+  fireEvent.click(screen.getByRole("button", { name: "Copy message" }));
+  await waitFor(() => expect(writeText.mock.calls).toEqual([["The syntax is :cite[1]."]]));
 });

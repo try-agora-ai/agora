@@ -3,7 +3,7 @@ import { BookOpen, Check, ChevronRight, Copy } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAfter } from "@/hooks/use-after.ts";
-import type { CitedSource } from "@/lib/citations.ts";
+import { type CitedSource, piecesOf } from "@/lib/citations.ts";
 import { formatTime } from "@/lib/date-format.ts";
 import { cn } from "@/lib/utils.ts";
 import { Avatar } from "./avatar.tsx";
@@ -81,6 +81,21 @@ function withMentions(text: string, spans: MentionSpan[], nameOf: Props["nameOf"
   return parts;
 }
 
+// ADR-0067: a backslash escaping a citation belongs to the hidden marker; paired backslashes remain Markdown.
+function copyableAgentText(text: string): string {
+  let copied = "";
+  for (const piece of piecesOf(text)) {
+    if (piece.kind === "text") {
+      copied += piece.text;
+    } else {
+      let escaped = false;
+      for (let at = copied.length - 1; copied[at] === "\\"; at--) escaped = !escaped;
+      if (escaped) copied = copied.slice(0, -1);
+    }
+  }
+  return copied;
+}
+
 // Founder's decision (#111): a quick send shows nothing, so it does not blink; Sending… only after this long.
 const SLOW_SEND_MS = 1_000;
 
@@ -121,7 +136,7 @@ function MessageContent(props: Props) {
   const [copyState, setCopyState] = useState<"copied" | "failed">();
   async function copy() {
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(agent ? copyableAgentText(text) : text);
       setCopyState("copied");
     } catch {
       setCopyState("failed");
@@ -148,9 +163,9 @@ function MessageContent(props: Props) {
           <Avatar kind={agent ? "agent" : "person"} name={authorName} className="size-7 text-foreground" />
         )}
       </div>
-      <div className={cn("relative flex min-w-0 flex-1 flex-col gap-2", agent ? "max-w-180" : "max-w-140")}>
+      <div className={cn("relative flex min-w-0 flex-1 flex-col gap-2 pr-11", agent ? "max-w-180" : "max-w-140")}>
         <div className={cn("flex flex-col gap-0.5", continuation && "sr-only")}>
-          <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pr-11 text-13 leading-5 font-medium">
+          <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-13 leading-5 font-medium">
             {authorName}
             {actor === "self" && <span className="text-xs font-normal text-muted-foreground">You</span>}
             {agent && <Badge variant="agent">Agent</Badge>}
