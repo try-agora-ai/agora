@@ -243,6 +243,9 @@ export function RoomConversation({
     // would bring the conversation back to the end under the smooth scroll.
     stickToBottom.current =
       !quotes.travelling() && element.scrollHeight - element.scrollTop - element.clientHeight < AT_END_PX;
+    // #873: the line is about to move out of the conversation with the focus of its Stop; on the page the keys would stop
+    // scrolling. The conversation keeps it, and Tab still reaches Stop.
+    if (!stickToBottom.current && element.querySelector("[data-run] :focus")) element.focus({ preventScroll: true });
     setAtBottom(stickToBottom.current);
     if (stickToBottom.current) setUnseen(0);
     // #469: about a screen before the top, so the older page is often there before the person reaches it.
@@ -387,6 +390,11 @@ export function RoomConversation({
     if (event.type === "message.posted") {
       const own = event.author.id === user.id;
       const queuedOn = [...runs.values()].filter((run) => run.triggerSeq === event.seq && run.status === "queued");
+      // #873: with one agent asked, the message already says whose run waits.
+      const agentsAsked = Math.max(
+        queuedOn.length,
+        event.payload.mentions?.filter((each) => each.type === "agent").length ?? 0,
+      );
       const mentionsYou =
         !own && (event.payload.mentions ?? []).some((mention) => mention.type === "user" && mention.id === user.id);
       return (
@@ -406,7 +414,7 @@ export function RoomConversation({
           below={queuedOn.map((run) => (
             <RunLabel
               key={run.runId}
-              agentName={queuedOn.length > 1 ? agentName(run.agentId) : undefined}
+              agentName={agentsAsked > 1 ? agentName(run.agentId) : undefined}
               since={new Date(event.createdAt).getTime()}
               onRemove={onRunAction && (() => onRunAction(run))}
             />

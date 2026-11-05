@@ -128,6 +128,26 @@ it("a live wait names the other agent in the working line, once", async () => {
   expect(workingLine()).toHaveTextContent(/^AT\s*Atlas is writing…Stop$/);
 });
 
+// fails if: with two agents mentioned, Queued does not say which of them waits, though only one is queued
+it("Queued names its agent when the message mentions several", async () => {
+  const other = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e9";
+  await open([
+    {
+      ...request,
+      payload: {
+        ...request.payload,
+        mentions: [
+          { type: "agent", id: AGENT },
+          { type: "agent", id: other },
+        ],
+      },
+    },
+    state(2, "queued"),
+  ]);
+  const queued = await screen.findByText("Queued", { exact: true });
+  expect(queued.parentElement).toHaveTextContent(/^Atlas\s*Queued/);
+});
+
 // fails if: a recoverable cap refusal leaves the optimistic message sending or says the agent left the Room.
 it("a full queue returns the draft with the queue explanation", async () => {
   await open([], false, {

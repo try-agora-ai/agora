@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { applyAppStyles } from "@/testing/styles.ts";
 import { WorkingLine } from "./working-line.tsx";
 
 const line = () => screen.queryByRole("status", { name: "Agents working" });
@@ -44,4 +45,29 @@ it("inline, the line shows the agent where the reply will be; pinned, it sits in
   rerender(<WorkingLine agents={[agent("Atlas")]} placement="inline" />);
   expect(line()).toHaveAttribute("data-placement", "inline");
   expect(line()?.querySelector('[data-slot="avatar"]')).toHaveAttribute("data-kind", "agent");
+});
+
+// fails if: a long step wraps on a narrow screen, which grows the line and moves the messages above it
+it("a line stays one line tall, cutting a long step and keeping its time and Stop", () => {
+  applyAppStyles();
+  render(
+    <WorkingLine
+      agents={[
+        {
+          key: "Atlas",
+          name: "Atlas",
+          text: "is searching the Library",
+          startedAt: Date.now(),
+          onStop: () => undefined,
+        },
+      ]}
+      placement="inline"
+    />,
+  );
+  const text = screen.getByText("is searching the Library");
+  const row = text.parentElement ?? document.body;
+  expect(getComputedStyle(row).flexWrap).not.toBe("wrap");
+  expect(getComputedStyle(text).whiteSpace).toBe("nowrap");
+  expect(getComputedStyle(text).textOverflow).toBe("ellipsis");
+  expect(getComputedStyle(screen.getByRole("button", { name: "Stop" })).flexShrink).toBe("0");
 });

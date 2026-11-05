@@ -314,6 +314,47 @@ it("scrolled up, the line is pinned above the composer; back at the bottom, it f
   expect(within(log).getByRole("status", { name: "Agents working" })).toHaveAttribute("data-placement", "inline");
 });
 
+// fails if: the line moving above the composer drops the focus of its Stop to the page, where the keys no longer scroll
+it("scrolling up from Stop leaves the focus in the conversation, which goes on scrolling", async () => {
+  const { live } = renderRoom({
+    [EVENTS]: page(
+      [
+        message(1, ADA.id, "@Atlas sum it up"),
+        {
+          seq: 2,
+          eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000002",
+          type: "run.state_changed",
+          author: { type: "system" },
+          payload: {
+            runId: "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1",
+            agentId: ATLAS,
+            triggerSeq: 1,
+            status: "working",
+          },
+          createdAt: "2026-10-02T10:00:00.000Z",
+        },
+      ],
+      2,
+    ),
+  });
+  await connected(live);
+  const stop = await screen.findByRole("button", { name: "Stop" });
+  const log = screen.getByRole("log", { name: "Conversation" });
+  let scrollTop = 600;
+  Object.defineProperties(log, {
+    scrollHeight: { configurable: true, get: () => 1000 },
+    clientHeight: { configurable: true, get: () => 400 },
+    scrollTop: { configurable: true, get: () => scrollTop, set: () => undefined },
+  });
+  stop.focus();
+
+  scrollTop = 200;
+  fireEvent.scroll(log);
+
+  expect(workingLine()).toHaveAttribute("data-placement", "pinned");
+  expect(log).toHaveFocus();
+});
+
 // fails if: the composer is blocked while an agent works, or a message sent meanwhile does not go
 it("the composer stays enabled while an agent works, and a message sent meanwhile goes to the Room", async () => {
   const { live, api } = renderRoom({

@@ -197,9 +197,10 @@ function AgentRow({ agent, placement }: { agent: WorkingAgent; placement: Props[
     <div data-run="" className="flex min-w-0 items-center gap-2 text-13 leading-5">
       {placement === "inline" && <Avatar kind="agent" name={agent.name} className="mr-1 size-7 shrink-0" />}
       <WorkingDots />
-      <p className="flex min-w-0 flex-wrap items-center gap-x-1">
-        <span className="truncate font-medium text-foreground">{agent.name}</span>{" "}
-        <span data-run-text="" className="text-muted-foreground">
+      {/* #873: one line tall at any width: a line that grew would move the messages above it. */}
+      <p className="flex min-w-0 items-center gap-x-1">
+        <span className="min-w-0 truncate font-medium text-foreground">{agent.name}</span>{" "}
+        <span data-run-text="" title={agent.text} className="min-w-0 truncate text-muted-foreground">
           {agent.text}
         </span>
         {elapsed !== undefined && (

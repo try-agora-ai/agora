@@ -2,7 +2,7 @@ import { Clock } from "lucide-react";
 import { useAfter } from "@/hooks/use-after.ts";
 
 type Props = {
-  /** Named only when the message has several runs waiting. */
+  /** Named only when the message asks several agents. */
   agentName?: string | undefined;
   /** When the message was posted. */
   since: number;
