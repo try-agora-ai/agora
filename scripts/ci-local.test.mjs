@@ -185,8 +185,7 @@ test("only a compose diff asks for its own infrastructure", async (t) => {
   });
 });
 
-// fails if: the plan reads the caller's checkout: a pull request that only adds a journey would run no e2e and go green,
-// and one that deletes a journey the caller still has would ask for a file that is not there
+// fails if: workspace tests are planned from the caller's checkout, or PRs still execute e2e (#842, ADR-0092)
 test("the plan comes from the pull request's tree, not the caller's", async (t) => {
   await withState(t, async () => {
     const tree = mkdtempSync(join(tmpdir(), "ci-pr-tree-"));
@@ -195,10 +194,20 @@ test("the plan comes from the pull request's tree, not the caller's", async (t) 
     mkdirSync(join(tree, "e2e"));
     writeFileSync(join(tree, "e2e/spec-map.json"), JSON.stringify({ smoke: [], areas: [] }));
     writeFileSync(join(tree, "e2e/only-in-the-pr.spec.ts"), "");
-    const added = fakeRun({ realPlan: true, dir: tree, files: ["e2e/only-in-the-pr.spec.ts"] });
+    mkdirSync(join(tree, "apps/pr-only"), { recursive: true });
+    writeFileSync(
+      join(tree, "apps/pr-only/package.json"),
+      JSON.stringify({ name: "@agora/pr-only", scripts: { test: "test" } }),
+    );
+    const added = fakeRun({
+      realPlan: true,
+      dir: tree,
+      files: ["apps/pr-only/src/index.ts", "e2e/only-in-the-pr.spec.ts"],
+    });
     await runPr(1, added.deps);
-    assert.ok(added.seen.steps.includes("e2e"), `${added.seen.steps}`);
-    assert.ok(added.seen.commands.e2e.includes("only-in-the-pr.spec.ts"));
+    assert.ok(added.seen.steps.includes("test apps/pr-only"), `${added.seen.steps}`);
+    assert.deepEqual(added.seen.commands["test apps/pr-only"], ["bun", "run", "--filter", "@agora/pr-only", "test"]);
+    assert.ok(!added.seen.steps.includes("e2e"), `${added.seen.steps}`);
     // room-viva.spec.ts is in this repository, the caller here, and not in the pull request's tree.
     const deleted = fakeRun({ realPlan: true, dir: tree, files: ["e2e/room-viva.spec.ts"] });
     await runPr(1, deleted.deps);

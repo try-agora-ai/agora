@@ -1,7 +1,6 @@
 // What `bun run ci:local` runs for a diff (#818). Some steps always run, because a pull request breaks things it does
 // not touch (lint of #743, the script test of #722). Tests follow what the diff can reach, and a path no rule knows runs
-// every package's tests. Images and journeys are the slow part, so a pull request runs them only when the diff asks
-// (e2e/spec-map.json); the whole set runs at night, which is what catches a journey the map did not connect.
+// every package's tests. Images follow the diff; journeys run only at night until dedicated CI is ready (#842, ADR-0092).
 import { execFileSync } from "node:child_process";
 import { existsSync, globSync, readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
@@ -188,7 +187,7 @@ const committedVersion = (root) => (path) => {
  */
 export function ciPlan(files, root, baseVersion = committedVersion(root)) {
   // An empty diff is not a reason to run less: the list of files may simply be wrong.
-  if (files.length === 0) return fullPlan(root);
+  if (files.length === 0) return fullPlan(root).filter(({ name }) => name !== "e2e");
   const workspaces = readWorkspaces(root);
   const map = JSON.parse(readFileSync(join(root, "e2e/spec-map.json"), "utf8"));
   const need = { tests: new Set(), build: false, architecture: false, rust: false, images: false, e2e: new Set() };
@@ -258,6 +257,8 @@ export function ciPlan(files, root, baseVersion = committedVersion(root)) {
   }
   // The permissions demo uses the Connections the Library demo creates on the same stack (#839).
   if (need.e2e.has("permissoes-e-gate.spec.ts")) addSpecs(["library-na-room.spec.ts"]);
+  // #842, ADR-0092: retain the map selection and Library prerequisite for the return of e2e to PRs.
+  need.e2e.clear();
   return stepsFor(need, workspaces);
 }
 

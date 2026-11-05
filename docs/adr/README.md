@@ -109,3 +109,4 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0088](0088-testes-compartilham-o-worker-entre-arquivos.md) | Os testes compartilham o worker entre arquivos | aceita (2026-11-03) | 2026-11-03 |
 | [0089](0089-remove-pre-launch-wcag-compliance-checks.md) | As verificações de conformidade WCAG saem antes do lançamento | aceita | 2026-11-04 |
 | [0090](0090-personal-conversation-membership-on-workspace-return.md) | A volta ao workspace cria uma nova participação nas conversas pessoais mantidas | aceita (2026-11-04) | 2026-11-04 |
+| [0092](0092-e2e-nightly-only-until-dedicated-ci.md) | O e2e roda só na noturna até existir um servidor dedicado de CI | aceita | 2026-11-04 |
