@@ -5,7 +5,12 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { findActiveRole, holdActiveRole } from "../identity/index.ts";
 import { canManageLibrary, canSeeCollection } from "../policy/index.ts";
 import { hasActiveGrant } from "./grants.repo.ts";
-import { type CollectionRecord, findCollectionRecord, lockCollectionRecord } from "./library.repo.ts";
+import {
+  type CollectionRecord,
+  findCollectionRecord,
+  holdCollectionStates,
+  lockCollectionRecord,
+} from "./library.repo.ts";
 
 type NotFound = { code: "collection_not_found" };
 export type ChangeRefusal = NotFound | { code: "forbidden" };
@@ -53,17 +58,23 @@ export async function checkCollectionChange(
  * The Collection locked for a change by the caller, who must manage the Library. The workspace row is held first, so
  * a change of role in progress finishes before (ADR-0026, order of locks). A member who does not see the Collection
  * gets `collection_not_found`; one who sees it, through a grant, `forbidden`. `lockRooms`, when given, runs between
- * the two, where the Rooms' locks go (#304).
+ * the two, where the Rooms' locks go (#304). #757: it answers with the other Collections the change needs to read,
+ * held `FOR SHARE`; every row goes by id, this Collection's among them, so two changes meet at the first they share.
  */
 export async function holdCollectionForChange(
   tx: Tx,
   auth: AuthContext,
   collectionId: string,
-  lockRooms?: () => Promise<void>,
+  lockRooms?: () => Promise<readonly string[]>,
 ): Promise<Result<CollectionRecord, ChangeRefusal>> {
   const role = await holdActiveRole(tx, auth, auth.userId);
-  await lockRooms?.();
-  const record = await lockCollectionRecord(tx, auth, collectionId);
+  const others = (await lockRooms?.()) ?? [];
+  let record: CollectionRecord | undefined;
+  // ADR-0054: one ordered pass, with the changed Collection taken for update and the others for share.
+  for (const id of [...new Set([collectionId, ...others])].sort()) {
+    if (id === collectionId) record = await lockCollectionRecord(tx, auth, id);
+    else await holdCollectionStates(tx, auth, [id]);
+  }
   if (!role || !record || !(await canSee(tx, auth, role, collectionId))) return err({ code: "collection_not_found" });
   if (!canManageLibrary({ role })) return err({ code: "forbidden" });
   return ok(record);

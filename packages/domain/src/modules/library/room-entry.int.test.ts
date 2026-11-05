@@ -4,14 +4,16 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
-import { mentionOf, roomWithAgent } from "../../testing/runs.ts";
+import { ATLAS, mentionOf, roomWithAgent } from "../../testing/runs.ts";
 import { signIn } from "../../testing/sign-in.ts";
 import { testWorker } from "../../testing/worker.ts";
+import { editAgent } from "../agents/index.ts";
 import { invitePerson, resolveViewer } from "../identity/index.ts";
 import {
   acceptInviteIntoDefaultRoom,
   addRoomMember,
   createRoom,
+  findRoomAgentStatus,
   getRoom,
   joinRoom,
   listRoomCandidates,
@@ -37,6 +39,24 @@ const cal = { subject: "google-cal", email: "cal@acme.test", name: "Cal" };
 const dan = { subject: "google-dan", email: "dan@acme.test", name: "Dan" };
 
 const codeOf = (result: { ok: boolean; error?: { code: string } }) => (result.ok ? "ok" : result.error?.code);
+
+// fails if: suspended knowledge blocks entry, or granting only the older members returns an agent past a new member
+it("a new member enters without the suspended agent's knowledge and must read it before the agent returns", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
+  const first = (await personIn(deps, owner.workspaceId, cal, "member")).auth;
+  const second = (await personIn(deps, owner.workspaceId, dan, "member")).auth;
+  const pricing = await newCollection(deps, owner, "Pricing");
+  expect(codeOf(await add(deps, owner, roomId, first))).toBe("ok");
+  expect(codeOf(await editAgent(deps, owner, agentId, { ...ATLAS, collectionIds: [pricing] }))).toBe("ok");
+  expect(await findRoomAgentStatus(deps.db, owner, roomId, agentId)).toBe("suspended");
+
+  expect(codeOf(await add(deps, owner, roomId, second))).toBe("ok");
+  await grant(deps, owner, pricing, first);
+  expect(await findRoomAgentStatus(deps.db, owner, roomId, agentId)).toBe("suspended");
+  await grant(deps, owner, pricing, second);
+  expect(await findRoomAgentStatus(deps.db, owner, roomId, agentId)).toBe("active");
+});
 
 async function newCollection(deps: TestDeps, owner: AuthContext, name: string) {
   const created = await createCollection(deps, owner, { name, items: [] });

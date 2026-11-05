@@ -8,6 +8,7 @@ import {
   toPublicId,
 } from "@agora/contracts";
 import {
+  agentReturns,
   changeWorkspaceRole,
   type Deps,
   type InviteView,
@@ -104,9 +105,12 @@ export const memberRoutes = (deps: Deps) =>
       },
     )
     .delete("/:userId", validate("param", MemberParam), async (c) => {
-      const result = await removeFromWorkspace({ ...deps, logger: c.get("logger") }, c.get("auth"), {
-        userId: userIdOf(c.req.valid("param")),
-      });
+      const result = await removeFromWorkspace(
+        { ...deps, logger: c.get("logger") },
+        c.get("auth"),
+        { userId: userIdOf(c.req.valid("param")) },
+        agentReturns,
+      );
       if (!result.ok) return memberProblem(c, result.error);
       return c.body(null, 204);
     });

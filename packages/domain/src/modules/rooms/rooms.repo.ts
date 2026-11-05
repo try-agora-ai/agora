@@ -633,6 +633,18 @@ export async function findRoomAgentStatus(
   return row?.status === "suspended" ? "suspended" : row?.status === "active" ? "active" : undefined;
 }
 
+/** #757 (ADR-0082): the agents suspended in the Room, the oldest place first. */
+export async function listSuspendedRoomAgentIds(db: Db | Tx, auth: AuthContext, roomId: string): Promise<string[]> {
+  const rows = await db
+    .select({ agentId: roomAgent.agentId })
+    .from(roomAgent)
+    .where(
+      and(inWorkspace(roomAgent.workspaceId, auth), eq(roomAgent.roomId, roomId), eq(roomAgent.status, "suspended")),
+    )
+    .orderBy(asc(roomAgent.createdAt), asc(roomAgent.id));
+  return rows.map((row) => row.agentId);
+}
+
 /** #757 (ADR-0082): the agent's place in the Room changes, suspended or back; the caller holds the Room's row. */
 export async function setRoomAgentSuspended(
   tx: Tx,

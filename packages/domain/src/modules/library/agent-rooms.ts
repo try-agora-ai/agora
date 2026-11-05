@@ -16,10 +16,10 @@ import {
   lockRoomsOfAgent,
   setRoomAgentSuspended,
 } from "../rooms/index.ts";
+import { bringKnowledge, reinstateAgent } from "./agent-return.ts";
 import { holdGrantsTo } from "./grants.repo.ts";
 import { holdCollectionStates } from "./library.repo.ts";
 import {
-  insertAgentRoomCollections,
   listAgentRoomCollectionIds,
   listRoomCollectionIds,
   markAgentRoomCollectionsLeft,
@@ -100,14 +100,7 @@ export const agentRooms: AgentRooms = {
         }
       }
       if (decision.allowed && status === "suspended") {
-        await setRoomAgentSuspended(tx, auth, { roomId, agentId, suspendedAt: null });
-        await append({
-          roomId,
-          eventId: uuidv7(now),
-          type: "agent.reinstated",
-          author,
-          payload: { agentId, name: input.name },
-        });
+        await reinstateAgent(tx, deps, auth, { roomId, agentId, name: input.name, author, now });
         access = { result: "agent_reinstated" };
       }
       // What leaves the Room: its rows go, and the permissions narrow for each Collection no other row keeps.
@@ -125,20 +118,7 @@ export const agentRooms: AgentRooms = {
       }
       // What comes in, where every active member reads it: its rows, and a version for each one new to the Room.
       const adding = decision.allowed ? known.filter((collection) => !kept.includes(collection.collectionId)) : [];
-      await insertAgentRoomCollections(tx, auth, {
-        roomId,
-        agentId,
-        collectionIds: adding.map((collection) => collection.collectionId),
-        now,
-      });
-      const added = [];
-      for (const collection of adding) {
-        added.push(
-          newToRoom.includes(collection.collectionId)
-            ? { ...collection, permissionsVersion: await incrementPermissionsVersion(tx, auth, roomId) }
-            : collection,
-        );
-      }
+      const added = await bringKnowledge(tx, auth, { roomId, agentId, adding, newToRoom, now });
       await appendCollectionEvents(tx, deps, auth, "collection.removed", { roomId, agentId }, removed);
       await appendCollectionEvents(tx, deps, auth, "collection.added", { roomId, agentId }, added);
       // One notice, the Room's last seq, tells whoever follows it to read every event written here.

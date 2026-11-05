@@ -3,6 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok } from "../../platform/result.ts";
 import { findPeopleNames } from "../identity/index.ts";
 import { canRemoveMember } from "../policy/index.ts";
+import type { AgentReturns } from "./agent-knowledge.ts";
 import { appendEvent } from "./append-event.ts";
 import {
   authorizeInOpenRoom,
@@ -37,12 +38,14 @@ export async function removeRoomMember(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
   auth: AuthContext,
   input: { roomId: string; eventId: string; userId: string },
+  agentReturns?: AgentReturns,
 ): Promise<MemberChangeResult<RemoveRoomMemberError>> {
   const change = { roomId: input.roomId, userId: input.userId, type: "member.removed" as const };
   const access = await requireRoomAccess(deps, auth, input.roomId);
   if (!access.ok) return access;
   const name = (await findPeopleNames(deps.db, auth, [input.userId])).get(input.userId);
 
+  let announceReturns: (() => Promise<void>) | undefined;
   const outcome = await appendEvent<RemoveRoomMemberError>(
     deps,
     auth,
@@ -73,8 +76,19 @@ export async function removeRoomMember(
         await markMemberRemoved(tx, auth, input.roomId, input.userId, deps.clock.now());
         return ok(undefined);
       },
+      // #757 (ADR-0082): the person who leaves may be the last one who did not read what a suspended agent knows.
+      after: async (tx) => {
+        if (agentReturns) {
+          const returns = await agentReturns.bringBack(tx, deps, auth, {
+            roomIds: [input.roomId],
+            author: { type: "user", id: auth.userId },
+          });
+          announceReturns = () => agentReturns.announce(deps, auth, returns);
+        }
+      },
     },
   );
   logMemberChange(deps, auth, change, outcome);
+  await announceReturns?.();
   return outcome;
 }
