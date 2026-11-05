@@ -416,6 +416,32 @@ it("Try again waits for the run at work, and says so on the line of the failed r
   ]);
 });
 
+// fails if: a retried run reads the files of a message written after the one it repeats, which another run answered
+it("Try again reads the files of the question it repeats, not of what came after", async () => {
+  const deps = makeTestDeps();
+  const { auth, roomId, runId, ids, sendFiles } = await workingWithImages(deps, ada, ["later.png"]);
+  await endRunWithoutReply(deps, auth, { runId, outcome: "model_unavailable" });
+  await sendFiles("Later", ids);
+  const second = launchedIn(deps, roomId)[1]?.runId ?? "";
+  await changeRunState(deps, auth, { runId: second, status: "working" });
+  await postRunReply(deps, auth, { runId: second, text: "Later answer" });
+  const retried = await retryRun(deps, auth, { roomId, runId });
+  if (!retried.ok) throw new Error(retried.error.code);
+  const context = await buildRunContext(deps, auth, {
+    runId: retried.value.runId,
+    contextTokens: 10_000,
+    readsImages: () => true,
+  });
+  if (!context.ok) throw new Error(context.error.code);
+  expect(context.value.messages.map((line) => line.replace(/^.*?\[[^\]]*\]: /, ""))).toEqual([
+    "Later [Attached: later.png]",
+    "Later answer",
+    "First question",
+  ]);
+  expect(context.value.images).toBeUndefined();
+  expect(deps.messageAttachments.contentsRead).toEqual([]);
+});
+
 // fails if: a run of "Try again" whose launch was lost is launched again as a new run, losing the run it repeats
 it("a repeated end launches again the retried run, saying which it repeats", async () => {
   const deps = makeTestDeps();

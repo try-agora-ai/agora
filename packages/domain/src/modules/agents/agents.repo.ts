@@ -353,6 +353,7 @@ export async function ensureMetisRecord(
     .for("no key update");
   // Stryker disable next-line ConditionalExpression: the insert just above conflicted with this row (the only other unique key is the new uuid), the lock holds it, and agents are never deleted (ADR-0024).
   // Stryker disable next-line StringLiteral: the insert just above conflicted with this row (the only other unique key is the new uuid), the lock holds it, and agents are never deleted (ADR-0024).
+  // Stryker disable next-line CallExpression: the insert just above conflicted with this row (the only other unique key is the new uuid), the lock holds it, and agents are never deleted (ADR-0024).
   if (!existing) throw new Error("The workspace's Metis identity was not found");
   const current = await findWrittenAgentRecord(tx, auth, existing.id);
   const { fields } = input;
