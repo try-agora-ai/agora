@@ -182,7 +182,7 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, user, bann
         Connections
       </Button>
       <header className="flex items-center gap-4">
-        <ProviderMark provider="files" />
+        <ProviderMark provider="files" size="catalog" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <h1 className="truncate text-lg leading-normal font-semibold">Files</h1>
           <p className="text-13 leading-5 text-muted-foreground">

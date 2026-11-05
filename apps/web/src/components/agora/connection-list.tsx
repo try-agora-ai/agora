@@ -142,7 +142,7 @@ function ListedConnection({
     <LibraryRow
       title={name}
       description={description}
-      icon={<ProviderMark provider={connection.kind} />}
+      icon={<ProviderMark provider={connection.kind} size="catalog" />}
       onOpen={onOpen}
       columns={
         status && (
@@ -175,7 +175,7 @@ function FilesRow({ files: listed, onOpen }: { files: Files; onOpen: () => void 
     <LibraryRow
       title="Files"
       description={filesConnectedText(listed) ?? FILES_ABOUT}
-      icon={<ProviderMark provider="files" />}
+      icon={<ProviderMark provider="files" size="catalog" />}
       onOpen={onOpen}
       columns={<StatusCell label="Workspace Connection" attention={false} detail={detail} />}
     />
