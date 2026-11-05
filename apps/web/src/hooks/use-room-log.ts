@@ -66,11 +66,10 @@ function withStepStarts(shown: LiveAuthor[], incoming: TypingAuthor[], arrivedAt
     return {
       type: "agent",
       id: author.id,
-      step: {
-        kind: author.step.kind,
-        startedAt: Math.min(kept, said),
-        ...(author.step.kind === "waiting_for_run" && { agentId: author.step.agentId }),
-      },
+      step:
+        author.step.kind === "waiting_for_run"
+          ? { kind: author.step.kind, startedAt: Math.min(kept, said), agentId: author.step.agentId }
+          : { kind: author.step.kind, startedAt: Math.min(kept, said) },
     };
   });
 }

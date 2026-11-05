@@ -189,8 +189,7 @@ export function RoomConversation({
       return { text: forAccount ? "is waiting for an account" : "is awaiting approval" };
     }
     const step = author?.step;
-    // The contract's waiting_for_run always names the agent.
-    if (step?.kind === "waiting_for_run") return { text: `is waiting for @${agentName(step.agentId as string)}` };
+    if (step?.kind === "waiting_for_run") return { text: `is waiting for @${agentName(step.agentId)}` };
     if (step) return { text: STEP_TEXT[step.kind], startedAt: step.startedAt };
     return { text: author ? "is writing…" : "is working" };
   }

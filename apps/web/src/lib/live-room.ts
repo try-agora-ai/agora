@@ -4,7 +4,13 @@ type TypingAuthor = RealtimeTyping["typing"][number];
 type AgentStepKind = NonNullable<Extract<TypingAuthor, { type: "agent" }>["step"]>["kind"];
 
 /** Who is writing, with the step of an agent as the moment it started by this browser's clock (#320). */
-type LiveAgent = { type: "agent"; id: string; step?: { kind: AgentStepKind; startedAt: number; agentId?: string } };
+type LiveAgent = {
+  type: "agent";
+  id: string;
+  step?:
+    | { kind: Exclude<AgentStepKind, "waiting_for_run">; startedAt: number }
+    | { kind: "waiting_for_run"; startedAt: number; agentId: string };
+};
 export type LiveAuthor = Extract<TypingAuthor, { type: "user" }> | LiveAgent;
 
 /**
