@@ -136,6 +136,53 @@ it("Metis answers a personal product question with help and attachments, keeping
   }
 });
 
+// fails if: the run's end does not start the one run that answers the waiting messages, or their words enter history
+it("the end of a personal run starts one run that answers what was written meanwhile, with ids only in history", async () => {
+  const deps = makeTestDeps();
+  const { auth } = await ownerOfNewWorkspace(deps, { subject: "ada", email: "ada@test.dev", name: "Ada" });
+  const conversation = await createConversation(deps, auth, {});
+  if (!conversation.ok) throw new Error(conversation.error.code);
+  const roomId = conversation.value.id;
+  for (const text of ["zqwait-first", "zqwait-second", "zqwait-third"])
+    await postMessageAndRequestRuns(deps, auth, { roomId, eventId: randomUUID(), text });
+  expect(deps.runLauncher.launched).toHaveLength(1);
+  const runtime = new FakeAgentRuntime().willReply("zqwait-answer-one").willReply("zqwait-answer-two");
+  const worker = await runWorkerFor(env, runtime, { deps });
+  const histories: string[] = [];
+  const execute = async (request: (typeof deps.runLauncher.launched)[number]) => {
+    await launcher.launch(request);
+    await untilStarted(env, request.runId);
+    const handle = env.client.workflow.getHandle(runWorkflowId(request.runId));
+    const end = await handle.result();
+    histories.push(JSON.stringify(decodedPayloads(await handle.fetchHistory())));
+    return end;
+  };
+  const ends = await worker.runUntil(async () => {
+    const first = deps.runLauncher.launched[0];
+    if (!first) throw new Error("no run");
+    const one = await execute(first);
+    expect(deps.runLauncher.launched).toHaveLength(2);
+    const second = deps.runLauncher.launched[1];
+    if (!second) throw new Error("no next run");
+    const two = await execute(second);
+    return [one, two];
+  });
+  expect(ends).toEqual([{ outcome: "posted" }, { outcome: "posted" }]);
+  expect(deps.runLauncher.launched).toHaveLength(2);
+  expect(runtime.calls).toHaveLength(2);
+  const asked = runtime.calls[1]?.messages.map((line) => line.replace(/^.*?\]: /, "").replace(/^.*?\]: /, ""));
+  expect(asked).toEqual(["zqwait-first", "zqwait-answer-one", "zqwait-second", "zqwait-third"]);
+  const log = await listRoomEvents(deps, auth, { roomId, limit: 50 });
+  expect(
+    log.ok &&
+      log.value.events.flatMap((event) =>
+        event.type === "message.posted" && event.author.type === "agent" ? [event.payload.text] : [],
+      ),
+  ).toEqual(["zqwait-answer-one", "zqwait-answer-two"]);
+  expect(histories.join("\n")).not.toContain("zqwait-");
+  expect(JSON.stringify(deps.logger.lines)).not.toContain("zqwait-");
+});
+
 // fails if: a failed personal run cannot be tried again exactly once, or the retry discloses the reply in history
 it("Try again answers the same personal question once after a model failure", async () => {
   const deps = makeTestDeps();
