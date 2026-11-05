@@ -1465,7 +1465,7 @@ export async function findLastPersonMessageSeqAfter(
 export async function listMessagesUpTo(
   db: Db | Tx,
   auth: AuthContext,
-  page: { roomId: string; upTo: number; after?: number; limit: number },
+  page: { roomId: string; upTo: number; after: number; limit: number },
 ): Promise<RoomMessage[]> {
   const rows = await db
     .select({ ...eventColumns, roomId: roomEvent.roomId })
@@ -1476,7 +1476,7 @@ export async function listMessagesUpTo(
         eq(roomEvent.roomId, page.roomId),
         eq(roomEvent.type, "message.posted"),
         lte(roomEvent.seq, page.upTo),
-        page.after === undefined ? undefined : gt(roomEvent.seq, page.after),
+        gt(roomEvent.seq, page.after),
       ),
     )
     .orderBy(desc(roomEvent.seq))

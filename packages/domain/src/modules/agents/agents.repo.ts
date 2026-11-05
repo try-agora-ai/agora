@@ -169,7 +169,7 @@ export async function findAgentSummaries(
 /** ADR-0086: whether the agent is Agora's own, the workspace's Metis. */
 export async function isAgoraAgent(db: Db | Tx, auth: AuthContext, agentId: string): Promise<boolean> {
   const [row] = await db
-    .select({ id: agent.id })
+    .select()
     .from(agent)
     .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.id, agentId), eq(agent.origin, "agora")))
     .limit(1);

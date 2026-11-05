@@ -212,7 +212,7 @@ export async function buildRunContext(
   ];
   let upTo = window.after;
   reading: for (;;) {
-    const page = asked ?? (await listMessagesUpTo(deps.db, auth, { roomId: run.roomId, upTo, limit: PAGE }));
+    const page = asked ?? (await listMessagesUpTo(deps.db, auth, { roomId: run.roomId, upTo, after: 0, limit: PAGE }));
     const unknown = (type: "user" | "agent") => [
       ...new Set(
         page.flatMap((message) =>

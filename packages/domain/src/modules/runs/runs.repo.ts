@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -183,9 +183,19 @@ export async function findRun(db: Db | Tx, auth: AuthContext, runId: string): Pr
  */
 export async function hasRunInProgress(db: Db | Tx, auth: AuthContext, roomId: string): Promise<boolean> {
   const [row] = await db
-    .select({ id: run.id })
+    .select()
     .from(run)
     .where(and(inWorkspace(run.workspaceId, auth), eq(run.roomId, roomId), isNull(run.outcome), isNull(run.stoppedBy)))
+    .limit(1);
+  return row !== undefined;
+}
+
+/** ADR-0094: whether the run has an outcome, as the check constraints give every run that finished. */
+export async function hasRunEnded(db: Db | Tx, auth: AuthContext, runId: string): Promise<boolean> {
+  const [row] = await db
+    .select()
+    .from(run)
+    .where(and(inWorkspace(run.workspaceId, auth), eq(run.id, runId), isNotNull(run.outcome)))
     .limit(1);
   return row !== undefined;
 }

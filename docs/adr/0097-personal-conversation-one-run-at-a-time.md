@@ -1,6 +1,6 @@
 # ADR-0097: Na conversa pessoal, um run trabalha por vez; o que chega durante ele fica pendente e um único run novo responde a tudo quando ele termina
 
-Status: proposta; o modelo é decisão do fundador de 2026-11-05 e o comportamento do Stop é padrão a confirmar por ele
+Status: aceita (2026-11-05)
 Data: 2026-11-05
 Origem: #799, decisão do fundador de 2026-11-05, no lugar do teto de fila (N3); emenda o ADR-0086 só para conversas pessoais; aplica o ADR-0010, o ADR-0034 e o ADR-0094
 
@@ -16,7 +16,7 @@ Até aqui, cada mensagem sem menção da conversa pessoal criava o seu run. Quem
 - **Repetição e morte de worker.** O run nasce junto com o fim, e o índice único de (`room`, `trigger`, `agent`) e o `event_id` derivado impedem o segundo. A activity repetida encontra o fim já gravado e só lança de novo o run `queued`, o que não executa nada duas vezes; o lançamento perdido fica com a varredura (ADR-0034). Nenhuma activity ou comando de workflow é novo, e o replay não muda.
 - **Falha.** Todo fim que não seja o Stop dispara: falha do modelo, limite, tempo, cancelamento sem texto. Não há laço, porque cada run só nasce de mensagem que ainda não tem run. Se quem pediu perdeu o acesso ou apagou a conversa, a autorização sob o lock não cria nada.
 - **O contexto inteiro.** O run lê o log até o seu próprio evento `queued`, o que inclui a resposta anterior e deixa de fora o que chegar depois, que será pendente do próximo. O que ele foi pedido, todas as mensagens desde o gatilho do run anterior, vai por último, depois da resposta que elas não leram, e entra primeiro no orçamento de tokens, com os anexos de cada uma. Nas Rooms o corte é o mesmo de antes.
-- **Stop: padrão a confirmar pelo fundador.** O Stop continua sem postar o parcial, e o que já está no log permanece. Ele não cria run para as pendentes, que continuam guardadas: a próxima mensagem cria um run que lê todas. Um run parado deixa de contar como em trabalho na hora do Stop, sob o lock: o que for escrito depois não espera o workflow dele terminar. A agenda da Room (ADR-0066) ainda atende um pedido do mesmo agent por vez.
+- **Stop (confirmado pelo fundador em 2026-11-05).** O Stop continua sem postar o parcial, e o que já está no log permanece. Ele não cria run para as pendentes, que continuam guardadas: a próxima mensagem cria um run que lê todas. Um run parado deixa de contar como em trabalho na hora do Stop, sob o lock: o que for escrito depois não espera o workflow dele terminar. A agenda da Room (ADR-0066) ainda atende um pedido do mesmo agent por vez.
 - **"Try again".** Com um run em trabalho, é recusado com `run_not_retryable`, e `canRetry` fica falso na linha até ele terminar.
 - **Fora desta decisão.** Pegar pendentes entre as rodadas de um mesmo run, como a Dust faz, fica para quando o Metis tiver Tools (#800, #803). Na P2 ele só tem a leitura da ajuda, e uma rodada equivale à resposta inteira.
 - **Privacidade (ADR-0086, ADR-0094).** Só ids e contagens em logs, telemetria e histórico do Temporal.
@@ -28,7 +28,7 @@ Até aqui, cada mensagem sem menção da conversa pessoal criava o seu run. Quem
 - **Cancelar o run ao receber mensagem:** perde o trabalho em curso; o fundador pediu o contrário.
 - **Disparar depois do commit, em outro passo:** a morte do worker nesse intervalo deixaria a mensagem órfã até a próxima.
 - **Coluna ou evento de pendência:** duplicaria o que o log já diz e pediria migration e contrato.
-- **Disparar também no Stop:** quem para costuma querer corrigir o rumo antes; fica como padrão a confirmar.
+- **Disparar também no Stop:** quem para costuma querer corrigir o rumo antes; o fundador confirmou que a próxima mensagem lê todas.
 
 ## Consequências
 
@@ -40,7 +40,7 @@ Mais fácil: uma resposta só para o que a pessoa escreveu em sequência, com cu
 
 ## Quando rever
 
-Quando o fundador confirmar ou mudar o Stop, quando o Metis tiver Tools (#800, #803), ou se a espera atrapalhar conversas com vários agents.
+Se o fundador mudar o Stop, quando o Metis tiver Tools (#800, #803), ou se a espera atrapalhar conversas com vários agents.
 
 ## Em linguagem simples
 

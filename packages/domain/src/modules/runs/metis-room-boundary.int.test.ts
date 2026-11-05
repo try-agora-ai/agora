@@ -117,6 +117,7 @@ it("the run's context tells a Room from a personal conversation, and equips Meti
   expect(inRoom.value.systemPrompt).toContain("- In the Room: the people Ada; the agents Atlas.");
   expect(inRoom.value.systemPrompt).not.toContain("private conversation");
   expect(inRoom.value.systemPrompt).not.toContain("Agora help");
+  expect(inRoom.value.messages.join("\n")).toContain("@Atlas sum it up");
   expect(inRoom.value.messages.join("\n")).not.toContain("zqbetween");
 
   const conversation = await createConversation(deps, owner, {});
@@ -179,4 +180,20 @@ it("a failed Room run is tried again while another run of the Room works", async
   const lines = await listRunsNeedingAttention(deps, owner, { roomId });
   expect(lines.ok && lines.value.map((line) => line.canRetry)).toEqual([true]);
   expect((await retryRun(deps, owner, { roomId, runId: failedId })).ok).toBe(true);
+});
+
+// fails if: a Room run's end launches the Room's other queued runs, which are the agenda's and the sweep's (ADR-0034)
+it("the end of a Room run launches nothing else of the Room", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
+  const ask = (text: string) =>
+    postMessageAndRequestRuns(deps, owner, { roomId, eventId: randomUUID(), text, ...mentionOf(text, agentId) });
+  await ask("@Atlas one");
+  const first = deps.runLauncher.launched[0]?.runId ?? "";
+  await changeRunState(deps, owner, { runId: first, status: "working" });
+  deps.runLauncher.failNext(new Error("Temporal unavailable"));
+  await ask("@Atlas two");
+  expect(deps.runLauncher.launched).toHaveLength(1);
+  await endRunWithoutReply(deps, owner, { runId: first, outcome: "model_unavailable" });
+  expect(deps.runLauncher.launched).toHaveLength(1);
 });

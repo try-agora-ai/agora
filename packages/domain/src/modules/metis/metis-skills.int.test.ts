@@ -3,6 +3,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { ASK_TTL_SECONDS, answerKey, askKey, writeAgentAssist } from "./agent-assists.ts";
+import { metisSkills } from "./ask-metis.ts";
 import { assistAgent } from "./assist-agent.ts";
 import { assistSkill } from "./assist-skill.ts";
 
@@ -59,4 +60,12 @@ it("the Run Worker gives an editor's Metis the tool of its Skill", async () => {
   await writeAgentAssist({ redis: deps.redis, agentRuntime: runtime, agoraHelp: new Map() }, ask);
 
   expect(runtime.toolsOffered).toEqual([["read_agora_help"]]);
+});
+
+// fails if: a second platform Skill runs into the first in what Metis is told (#848: the registry takes more of them)
+it("each platform Skill is told apart from the next", () => {
+  const skill = (name: string) => ({ skill: { name, whenToUse: "Sometimes.", instructions: "Do it." } });
+  expect(metisSkills([skill("One"), skill("Two")])).toBe(
+    'Your Skill "One". When to use: Sometimes.\nDo it.\n\nYour Skill "Two". When to use: Sometimes.\nDo it.',
+  );
 });
