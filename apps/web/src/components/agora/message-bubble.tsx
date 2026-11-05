@@ -35,6 +35,8 @@ type Props = Variant & {
   /** The mentions in the text (#17); each shows highlighted, with the name `nameOf` gives, or as it was written. */
   mentionSpans?: MentionSpan[];
   runLabel?: ((agentId: string) => ReactNode) | undefined;
+  /** #801: a run's label under the message, where no mention carries it (a conversation's messages). */
+  runStatus?: ReactNode;
   nameOf?: (mention: { type: "agent" | "user"; id: string }) => string | undefined;
   /** Above the message: the quote of the request an agent's reply answers (#19). */
   quote?: ReactNode;
@@ -262,6 +264,7 @@ function MessageContent(props: Props) {
             </span>
           </div>
         )}
+        {props.runStatus && <p className="-ml-1 leading-none">{props.runStatus}</p>}
         {props.state === "sending" && <Sending writtenAt={props.writtenAt} />}
         {props.state === "notSent" && (
           <p className="flex items-center gap-1.5 text-xs leading-normal">
