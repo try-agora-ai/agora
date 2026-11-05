@@ -48,6 +48,7 @@ it("posting a personal reply clears the run's buffers and a retry reads the pers
   expect((await postRunReply(deps, first.auth, input)).ok).toBe(true);
   expect(await buffers(deps)).toHaveLength(1);
   const retried = { ...input, text: await readPersonalRunReply(deps, first.auth, { runId: first.runId, replyId }) };
+  expect(retried.text).toBe("");
   expect(await postRunReply(deps, first.auth, retried)).toMatchObject({
     ok: true,
     value: { outcome: "posted", resent: true },
