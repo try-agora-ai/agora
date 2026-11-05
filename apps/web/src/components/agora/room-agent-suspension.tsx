@@ -26,7 +26,15 @@ export function RoomAgentSuspension({ agent, userId, onRequest }: Props) {
     setSent(failure === null);
   }
   return (
-    <div className="flex flex-col items-start gap-2">
+    <fieldset
+      aria-label={`Access for ${agent.name}`}
+      tabIndex={-1}
+      onClickCapture={(event) => {
+        // Keep owned focus here before the request disables or removes its button, never after an async answer.
+        if (event.target === document.activeElement) event.currentTarget.focus();
+      }}
+      className="flex min-w-0 flex-col items-start gap-2"
+    >
       {missing.length > 0 ? (
         <KnowledgeMissingAccess missing={missing} />
       ) : (
@@ -46,6 +54,6 @@ export function RoomAgentSuspension({ agent, userId, onRequest }: Props) {
         </p>
       )}
       {error && <Notice>{error}</Notice>}
-    </div>
+    </fieldset>
   );
 }

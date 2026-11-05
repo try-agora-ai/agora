@@ -469,3 +469,64 @@ it("keeps uncertain request identities separate for two suspended agents", async
   expect(api.bodies[0]).not.toEqual(api.bodies[1]);
   expect(api.bodies[2]).toEqual(api.bodies[0]);
 });
+
+async function requestingMember() {
+  let release!: (reply: { status: number; body: { hiddenCollectionCount: number } }) => void;
+  const waiting = new Promise<{ status: number; body: { hiddenCollectionCount: number } }>((resolve) => {
+    release = resolve;
+  });
+  renderRoom(
+    {
+      [KNOWLEDGE]: {
+        status: 200,
+        body: {
+          agents: [
+            {
+              ...CURRENT_AGENT,
+              missingAccess: [{ userId: BRUNO.id, name: "Bruno", collections: [], hiddenCollectionCount: 1 }],
+            },
+          ],
+        },
+      },
+      [`POST /api/agents/${AGENT_ID}/access-requests`]: waiting,
+    },
+    BRUNO,
+  );
+  await waitFor(() =>
+    expect(screen.getByRole("log", { name: "Conversation" })).toHaveTextContent("Atlas is suspended"),
+  );
+  const panel = await agentsPanel();
+  const button = await within(panel).findByRole("button", { name: "Request access" });
+  return { panel, button, release };
+}
+
+// fails if: disabling/removing the focused request control strands focus on BODY and Escape cannot close the panel
+it("keeps request focus in the panel after success so Escape closes it", async () => {
+  const { panel, button, release } = await requestingMember();
+  button.focus();
+  expect(button).toHaveFocus();
+  fireEvent.click(button);
+  release({ status: 200, body: { hiddenCollectionCount: 1 } });
+  await within(panel).findByText("Access requested. An Owner will review your request.");
+  expect(panel.contains(document.activeElement)).toBe(true);
+  expect(document.activeElement).toHaveAccessibleName("Access for Atlas");
+  expect(document.activeElement).toHaveAttribute("tabindex", "-1");
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("complementary", { name: "Room details" })).toBeNull());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Launch plan" })).toHaveFocus());
+});
+
+// fails if: a request claims focus it did not own, or its later completion steals a different control the person chose
+it.each([true, false])("keeps the person's later focus choice when the request started focused=%s", async (focused) => {
+  const { panel, button, release } = await requestingMember();
+  const message = screen.getByRole("textbox", { name: "Message" });
+  if (focused) button.focus();
+  else message.focus();
+  fireEvent.click(button);
+  if (!focused) expect(message).toHaveFocus();
+  const close = within(panel).getByRole("button", { name: "Close Room details" });
+  close.focus();
+  release({ status: 200, body: { hiddenCollectionCount: 1 } });
+  await within(panel).findByText("Access requested. An Owner will review your request.");
+  expect(close).toHaveFocus();
+});

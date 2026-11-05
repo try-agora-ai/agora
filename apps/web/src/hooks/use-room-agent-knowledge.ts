@@ -41,7 +41,7 @@ export function useRoomAgentKnowledge({ client, roomId, open, events, failureTex
     if (!open) return;
     // ADR-0082: a partial grant can change the reason without writing a new Room event.
     const visible = () => {
-      if (document.visibilityState === "visible") refresh();
+      if (document.visibilityState === "visible") void refresh();
     };
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", visible);
