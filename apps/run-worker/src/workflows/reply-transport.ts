@@ -20,7 +20,7 @@ export function cancelledReplyArgs(
   text: string,
   permissionsVersion: number | undefined,
   replyId: string | undefined,
-): [RunRequest, string] | [RunRequest, string, number] | [RunRequest, string, number, string] {
+): [RunRequest, string, number?, string?] {
   if (permissionsVersion === undefined) return [request, text];
   return replyId === undefined ? [request, text, permissionsVersion] : [request, text, permissionsVersion, replyId];
 }

@@ -13,6 +13,15 @@ import { expect, it } from "vitest";
 import { defaultSettings } from "../testing/temporal.ts";
 import { createActivities } from "./index.ts";
 
+// The SDK's extra function generic prevents return-type inference in TypeScript 7.
+function runActivity<Args extends unknown[], Result>(
+  environment: MockActivityEnvironment,
+  action: (...args: Args) => Promise<Result>,
+  ...args: Args
+): Promise<Result> {
+  return environment.run<Args, Result, typeof action>(action, ...args);
+}
+
 // fails if: a personal generation carries text across activities, a normal Room loses it, or token timing is dropped
 it.each([false, true])(
   "only personal replies cross activities by reference, with token timing available: %s",
@@ -60,10 +69,10 @@ it.each([false, true])(
       [sharedRequest, shared.owner, "A shared reply", false],
       [personal, auth, "A private reply", true],
     ] as const) {
-      await activity.run(activities.markRunWorking, request);
-      const { permissionsVersion } = await activity.run(activities.beginGeneration, request);
+      await runActivity(activity, activities.markRunWorking, request);
+      const { permissionsVersion } = await runActivity(activity, activities.beginGeneration, request);
       const before = performance.timeOrigin + performance.now();
-      const generated = await activity.run(activities.generateReplyV3, request, {
+      const generated = await runActivity(activity, activities.generateReplyV3, request, {
         keepPartial: true,
         firstTaskAt: before,
       });
@@ -77,7 +86,8 @@ it.each([false, true])(
         expect(generated.lastTokenAt).toBeLessThanOrEqual(performance.timeOrigin + performance.now());
       } else expect(generated).not.toHaveProperty("lastTokenAt");
       expect(
-        await activity.run(
+        await runActivity(
+          activity,
           activities.postGatedReplyV3,
           request,
           { ...generated, sources: generated.sources ?? [], permissionsVersion },
@@ -118,10 +128,11 @@ it.each([false, true])(
       requestedBy: owner.userId,
       role: owner.role,
     };
-    await activity.run(activities.markRunWorking, request);
-    const begun = versioned ? await activity.run(activities.beginGeneration, request) : undefined;
+    await runActivity(activity, activities.markRunWorking, request);
+    const begun = versioned ? await runActivity(activity, activities.beginGeneration, request) : undefined;
     await expect(
-      activity.run(
+      runActivity(
+        activity,
         activities.endCancelledRun,
         { ...request, workspaceId: other.workspaceId, requestedBy: other.userId, role: other.role },
         "Not my partial reply",
@@ -129,7 +140,13 @@ it.each([false, true])(
       ),
     ).rejects.toMatchObject({ type: "run_not_found" });
     expect(
-      await activity.run(activities.endCancelledRun, request, "A shared partial reply", begun?.permissionsVersion),
+      await runActivity(
+        activity,
+        activities.endCancelledRun,
+        request,
+        "A shared partial reply",
+        begun?.permissionsVersion,
+      ),
     ).toEqual({ outcome: "partial_posted" });
     const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
     expect(
@@ -154,11 +171,11 @@ it("a personal generation after deletion ends without calling the model or trans
   const runtime = new FakeAgentRuntime();
   const activities = createActivities({ ...deps, agentRuntime: runtime }, defaultSettings());
   const activity = new MockActivityEnvironment();
-  await activity.run(activities.markRunWorking, request);
-  await activity.run(activities.beginGeneration, request);
+  await runActivity(activity, activities.markRunWorking, request);
+  await runActivity(activity, activities.beginGeneration, request);
   expect((await deleteConversation(deps, auth, { conversationId: roomId })).ok).toBe(true);
   expect(
-    await activity.run(activities.generateReplyV3, request, {
+    await runActivity(activity, activities.generateReplyV3, request, {
       keepPartial: true,
       firstTaskAt: performance.timeOrigin + performance.now(),
     }),
