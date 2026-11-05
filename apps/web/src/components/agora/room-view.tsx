@@ -36,6 +36,7 @@ import {
 import { editAgentPath, runPath } from "@/lib/route.ts";
 import type { Outgoing } from "@/lib/send-queue.ts";
 import { createTypingSignal } from "@/lib/typing-signal.ts";
+import { cn } from "@/lib/utils.ts";
 import { ArchivedBar, keptWith } from "./archived-bar.tsx";
 import { Composer, type ComposerHandle } from "./composer.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
@@ -185,6 +186,7 @@ export function RoomView({
   const [settings, setSettings] = useState<SettingsSection | null>(() => settingsSectionOf(window.location.search));
   const settingsOpener = useRef<HTMLElement | null>(null);
   const settingsName = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef<{ target: HTMLElement | null; scroll?: boolean } | null>(null);
   // #421: adding people, agents or Collections is a step inside the panel, not a dialog over it.
   const [step, setStep] = useState<SettingsStep | null>(null);
   const showStep = (opened: SettingsStep, opener: Element | null) => {
@@ -216,7 +218,7 @@ export function RoomView({
     setContextOpen(false);
     const opener = settingsOpener.current;
     settingsOpener.current = null;
-    (opener?.isConnected ? opener : settingsName.current)?.focus();
+    returnFocus.current = { target: opener?.isConnected ? opener : settingsName.current };
   };
   const closeSettings = () => {
     setSettings(null);
@@ -225,8 +227,15 @@ export function RoomView({
     // Opened by the address, nothing opened it here: the Room name takes the focus.
     const opener = settingsOpener.current;
     settingsOpener.current = null;
-    (opener?.isConnected ? opener : settingsName.current)?.focus();
+    returnFocus.current = { target: opener?.isConnected ? opener : settingsName.current };
   };
+  useLayoutEffect(() => {
+    if (settings !== null || contextOpen || returnFocus.current === null) return;
+    const { target, scroll } = returnFocus.current;
+    returnFocus.current = null;
+    if (scroll) target?.scrollIntoView({ block: "center" });
+    target?.focus();
+  }, [settings, contextOpen]);
   const showMembers = () => showSettings("people");
   // The rename whose last attempt got no definite answer: the same name sent again keeps its eventId and gets the
   // stored event back; another name is another rename, with an eventId of its own.
@@ -592,8 +601,13 @@ export function RoomView({
       : null;
 
   return (
-    <div className="flex h-svh">
-      <div className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-7 pt-4 pb-5">
+    <div className="relative flex h-svh">
+      <div
+        className={cn(
+          "flex h-svh min-w-0 flex-1 flex-col gap-5 px-7 pt-4 pb-5",
+          (settings !== null || contextOpen) && "max-xl:invisible",
+        )}
+      >
         <LiveWorkHeader
           live={log.live}
           members={active}
@@ -724,8 +738,10 @@ export function RoomView({
           onViewAnswer={() => {
             const answer = document.querySelector<HTMLElement>(`article[data-seq="${contextSeq}"]`);
             closeContext();
-            answer?.scrollIntoView({ block: "center" });
-            answer?.querySelector<HTMLButtonElement>("button[aria-expanded]")?.focus();
+            returnFocus.current = {
+              target: answer?.querySelector<HTMLButtonElement>("button[aria-expanded]") ?? settingsName.current,
+              scroll: true,
+            };
           }}
           onView={showView}
           onClose={closeContext}

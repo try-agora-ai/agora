@@ -319,7 +319,7 @@ it("Sources identifies the agent and answer and returns to Room details", async 
   expect(within(sources).getByText("Drop-off is high .")).toBeVisible();
   expect(within(sources).getByRole("button", { name: "View answer" })).toBeVisible();
   fireEvent.click(within(sources).getByRole("button", { name: "Back to Room details" }));
-  expect(await screen.findByRole("complementary", { name: "Room settings" })).toBeVisible();
+  expect(await screen.findByRole("complementary", { name: "Room details" })).toBeVisible();
   expect(screen.queryByRole("complementary", { name: "Sources" })).toBeNull();
 });
 

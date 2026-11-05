@@ -58,7 +58,7 @@ function renderRoom(user: typeof ADA, flags: Pick<RoomResponse, keyof typeof NO_
   return live;
 }
 
-const panel = () => screen.findByRole("complementary", { name: "Room settings" });
+const panel = () => screen.findByRole("complementary", { name: "Room details" });
 const controls = (within_: HTMLElement) =>
   ["Rename Room", "Add people", "Add agent", "Add Collection"].filter(
     (name) => within(within_).queryByRole("button", { name }) !== null,
@@ -73,18 +73,28 @@ it("the Room's name opens Room settings, where an admin renames, adds people, ag
   const settings = await panel();
   expect(within(settings).getByRole("heading", { name: "Launch plan" })).toBeTruthy();
   expect(within(settings).getByText("2 people · 0 agents · 0 Collections")).toBeTruthy();
-  expect(controls(settings)).toEqual(["Rename Room", "Add people", "Add agent", "Add Collection"]);
+  expect(controls(settings)).toEqual(["Add people"]);
+  for (const [section, expected] of [
+    ["Agents", ["Add agent"]],
+    ["Collections", ["Add Collection"]],
+    ["Settings", ["Rename Room"]],
+  ] as const) {
+    fireEvent.click(within(settings).getByRole("button", { name: section }));
+    expect(controls(settings)).toEqual(expected);
+  }
 });
 
 // fails if: a member is offered an admin's controls
 it("a member sees the panel without Rename Room or any Add", async () => {
   renderRoom(BEA, NO_FLAGS);
 
-  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
+  fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
 
   const settings = await panel();
   expect(controls(settings)).toEqual([]);
+  fireEvent.click(within(settings).getByRole("button", { name: "Collections" }));
   expect(within(settings).getByText("Only Room admins add and remove Collections.")).toBeTruthy();
+  fireEvent.click(within(settings).getByRole("button", { name: "Settings" }));
   expect(within(settings).getByRole("button", { name: "Leave Room" })).toBeTruthy();
 });
 
@@ -92,7 +102,7 @@ it("a member sees the panel without Rename Room or any Add", async () => {
 it("an admin among the members whose flags the API answers false sees no control", async () => {
   renderRoom(ADA, NO_FLAGS);
 
-  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
+  fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
 
   expect(controls(await panel())).toEqual([]);
 });
@@ -110,7 +120,7 @@ it("the address with panel=settings and a section opens the panel there", async 
 it("an Owner who only reads sees the panel read-only, with Join Room", async () => {
   renderRoom(OLGA, NO_FLAGS);
 
-  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
+  fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
 
   const settings = await panel();
   expect(within(settings).getByText("Read-only · Workspace Owner")).toBeTruthy();
@@ -122,7 +132,7 @@ it("an Owner who only reads sees the panel read-only, with Join Room", async () 
 // fails if: the panel takes the place of the conversation, or a change of members does not show while it is open
 it("the lines of a change of members join the conversation while the panel is open", async () => {
   const live = renderRoom(ADA, ALL_FLAGS);
-  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
+  fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
   await panel();
 
   await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
@@ -137,31 +147,31 @@ it("the lines of a change of members join the conversation while the panel is op
 // fails if: closing the panel drops the focus on the page instead of the trigger that opened it
 it("closing with the X or Esc gives the focus back to what opened the panel", async () => {
   renderRoom(BEA, NO_FLAGS);
-  const gear = await screen.findByRole("button", { name: "Room settings" });
+  const gear = await screen.findByRole("button", { description: "Open Room details" });
 
   fireEvent.click(gear);
-  fireEvent.click(within(await panel()).getByRole("button", { name: "Close Room settings" }));
-  await waitFor(() => expect(screen.queryByRole("complementary", { name: "Room settings" })).toBeNull());
+  fireEvent.click(within(await panel()).getByRole("button", { name: "Close Room details" }));
+  await waitFor(() => expect(screen.queryByRole("complementary", { name: "Room details" })).toBeNull());
   expect(document.activeElement).toBe(gear);
 
   const name = screen.getByRole("button", { name: "Launch plan" });
   fireEvent.click(name);
   fireEvent.keyDown(await panel(), { key: "Escape" });
-  await waitFor(() => expect(screen.queryByRole("complementary", { name: "Room settings" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("complementary", { name: "Room details" })).toBeNull());
   expect(document.activeElement).toBe(name);
 });
 
 // fails if: a panel opened by the address leaves the focus on the page when it closes
-it.each(["X", "Esc"])("opened by the address, closing with %s gives the focus to the gear", async (how) => {
+it.each(["X", "Esc"])("opened by the address, closing with %s gives the focus to the Room name", async (how) => {
   window.history.replaceState(null, "", `/rooms/${ROOM_ID}?panel=settings&section=people`);
   renderRoom(BEA, NO_FLAGS);
 
   const settings = await panel();
-  if (how === "X") fireEvent.click(within(settings).getByRole("button", { name: "Close Room settings" }));
+  if (how === "X") fireEvent.click(within(settings).getByRole("button", { name: "Close Room details" }));
   else fireEvent.keyDown(settings, { key: "Escape" });
 
-  await waitFor(() => expect(screen.queryByRole("complementary", { name: "Room settings" })).toBeNull());
-  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Room settings" }));
+  await waitFor(() => expect(screen.queryByRole("complementary", { name: "Room details" })).toBeNull());
+  expect(document.activeElement).toBe(screen.getByRole("button", { description: "Open Room details" }));
 });
 
 // fails if: Esc in the name field closes the panel, or keeps the name being typed
@@ -169,6 +179,7 @@ it("Esc in the Room name field cancels the rename and keeps the panel open where
   window.history.replaceState(null, "", `/rooms/${ROOM_ID}?panel=settings&section=collections`);
   renderRoom(ADA, ALL_FLAGS);
   const settings = await panel();
+  fireEvent.click(within(settings).getByRole("button", { name: "Settings" }));
   fireEvent.click(within(settings).getByRole("button", { name: "Rename Room" }));
   const field = within(settings).getByRole("textbox", { name: "Room name" });
   fireEvent.change(field, { target: { value: "Something else" } });
@@ -177,8 +188,8 @@ it("Esc in the Room name field cancels the rename and keeps the panel open where
 
   expect(within(settings).queryByRole("textbox", { name: "Room name" })).toBeNull();
   expect(within(settings).getByRole("heading", { name: "Launch plan" })).toBeTruthy();
-  expect(screen.getByRole("complementary", { name: "Room settings" })).toBe(settings);
-  expect(within(settings).getByRole("button", { name: "Collections" })).toHaveAttribute("aria-current", "location");
+  expect(screen.getByRole("complementary", { name: "Room details" })).toBe(settings);
+  expect(within(settings).getByRole("button", { name: "Settings" })).toHaveAttribute("aria-current", "location");
 });
 
 // #635: what the approved screen (#419) has and #420 left out.
@@ -216,14 +227,14 @@ function renderFull(user: typeof ADA, flags: Pick<RoomResponse, keyof typeof NO_
 // fails if: the faces of who is online do not open Room settings, or open it somewhere else than People
 it("the online faces in the header open Room settings at People, also from another section", async () => {
   const live = renderFull(ADA, NO_FLAGS);
-  await screen.findByRole("button", { name: "Room settings" });
+  await screen.findByRole("button", { description: "Open Room details" });
   const source = live.latest();
   act(() => source.emit("ready", { rooms: [] }));
   act(() => source.emit("room.presence", { roomId: ROOM_ID, present: [ADA.id, BEA.id] }));
 
   fireEvent.click(await screen.findByRole("button", { name: "View members: Bea Souza online" }));
   const settings = await panel();
-  const nav = within(settings).getByRole("navigation", { name: "Room settings sections" });
+  const nav = within(settings).getByRole("navigation", { name: "Room details sections" });
   expect(within(nav).getByRole("button", { name: "People" })).toHaveAttribute("aria-current", "location");
 
   fireEvent.click(within(nav).getByRole("button", { name: "Agents" }));
@@ -242,18 +253,21 @@ it.each([
   ["a member without them", BEA, NO_FLAGS, ["About Atlas"]],
 ])("%s sees each agent's About and, only with the flag, Remove from Room", async (_who, user, flags, expected) => {
   renderFull(user, flags);
-  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
+  fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
   const settings = await panel();
+  fireEvent.click(within(settings).getByRole("button", { name: "Agents" }));
   const agents = within(settings).getByRole("region", { name: "Agents" });
+  const actions = (section: HTMLElement) =>
+    within(section)
+      .queryAllByRole("button")
+      .map((button) => button.getAttribute("aria-label"))
+      .filter((name) => name !== null && /^(About|Remove)/.test(name));
+  const agentActions = actions(agents);
+  fireEvent.click(within(settings).getByRole("button", { name: "Collections" }));
   const collections = within(settings).getByRole("region", { name: "Collections" });
   await within(collections).findByText("Sales playbook");
-
   expect(within(collections).getByText("Added by Ada Lovelace")).toBeVisible();
-  expect(
-    [...within(agents).queryAllByRole("button"), ...within(collections).queryAllByRole("button")]
-      .map((button) => button.getAttribute("aria-label"))
-      .filter((name) => name !== null && /^(About|Remove)/.test(name)),
-  ).toEqual(expected);
+  expect([...agentActions, ...actions(collections)]).toEqual(expected);
 });
 
 // #422: Tools and Access, read only, from the Room's own reading of its Tools.
@@ -311,7 +325,8 @@ it.each([
       toolOf(NOTION, "Notion", "audience_not_in_room"),
     ],
   });
-  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
+  fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
+  fireEvent.click(within(await panel()).getByRole("button", { name: "Tools" }));
   const tools = within(await panel()).getByRole("region", { name: "Tools" });
 
   await within(tools).findByText("Linear");
@@ -345,10 +360,41 @@ it.each([
   ],
 ])("the Access section with %s", async (_case, members, line) => {
   renderTools(ADA, { canManageTools: true, tools: [] }, members);
-  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
+  fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
+  fireEvent.click(within(await panel()).getByRole("button", { name: "Settings" }));
   const access = within(await panel()).getByRole("region", { name: "Access" });
 
   expect(within(access).getByText("Workspace Owners can read this conversation.")).toBeVisible();
   expect(within(access).getByText("Each opening is recorded.")).toBeVisible();
   expect(within(access).queryByText(/is suspended|are suspended/)?.textContent ?? null).toBe(line);
+});
+
+// fails if: details repeats every section or offers lifecycle actions outside Settings
+it("Room details shows one destination at a time and keeps lifecycle actions in Settings", async () => {
+  renderRoom(ADA, ALL_FLAGS);
+  fireEvent.click(await screen.findByRole("button", { name: "Launch plan" }));
+  const details = await screen.findByRole("complementary", { name: "Room details" });
+  const nav = within(details).getByRole("navigation", { name: "Room details sections" });
+  expect(
+    within(nav)
+      .getAllByRole("button")
+      .map((button) => button.textContent),
+  ).toEqual(["People", "Agents", "Collections", "Tools", "Settings"]);
+  expect(
+    within(details)
+      .getAllByRole("region")
+      .map((region) => region.getAttribute("aria-label")),
+  ).toEqual(["People"]);
+  expect(within(details).queryByRole("button", { name: "Rename Room" })).toBeNull();
+  expect(within(details).queryByRole("button", { name: "Leave Room" })).toBeNull();
+  fireEvent.click(within(details).getByRole("button", { name: "Actions for Ada Lovelace (you)" }));
+  expect(screen.queryByRole("menuitem", { name: "Leave Room" })).toBeNull();
+  fireEvent.keyDown(document.activeElement ?? details, { key: "Escape" });
+  fireEvent.click(within(nav).getByRole("button", { name: "Settings" }));
+  expect(within(details).queryByRole("region", { name: "People" })).toBeNull();
+  expect(within(details).getByRole("button", { name: "Rename Room" })).toBeVisible();
+  expect(within(details).getByRole("button", { name: "Leave Room" })).toBeDisabled();
+  expect(
+    within(details).getByText("Launch plan needs at least one admin. Make someone else an admin first."),
+  ).toBeVisible();
 });

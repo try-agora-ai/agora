@@ -15,7 +15,7 @@ export function SidePanelHeader({
   onView?: ((view: SidePanelView) => void) | undefined;
   onClose: () => void;
 }) {
-  const title = view === "context" ? "Sources" : "Room settings";
+  const title = view === "context" ? "Sources" : "Room details";
   return (
     <header className="flex min-h-13 shrink-0 flex-col gap-2 px-5 pt-4 pb-3">
       {view === "context" && onView && (
@@ -25,7 +25,7 @@ export function SidePanelHeader({
         </Button>
       )}
       <div className="flex items-center justify-between gap-2">
-        <h2 id={`side-panel-title-${view}`} className="text-base leading-6 font-semibold">
+        <h2 tabIndex={-1} id={`side-panel-title-${view}`} className="text-base leading-6 font-semibold">
           {title}
         </h2>
         <Button variant="ghost" size="icon-sm" aria-label={`Close ${title}`} onClick={onClose}>

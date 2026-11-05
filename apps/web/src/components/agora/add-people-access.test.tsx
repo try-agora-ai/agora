@@ -88,8 +88,8 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0]) {
 }
 
 async function openAddPeople() {
-  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
-  const panel = screen.getByRole("complementary", { name: "Room settings" });
+  fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
+  const panel = screen.getByRole("complementary", { name: "Room details" });
   fireEvent.click(within(panel).getByRole("button", { name: "Add people" }));
   const step = within(panel).getByRole("region", { name: "Add people to launch-plan" });
   await within(step).findByRole("checkbox", { name: /Diego Rocha/ });

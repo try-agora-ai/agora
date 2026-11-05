@@ -33,8 +33,13 @@ it.each([
       `/rooms/${ROOM_A.id}`,
     );
     await screen.findByRole("button", { name: "Add agent" });
-    fireEvent.click(screen.getByRole("button", { name: "Room settings" }));
-    const panel = screen.getByRole("complementary", { name: "Room settings" });
+    fireEvent.click(screen.getByRole("button", { description: "Open Room details" }));
+    const panel = screen.getByRole("complementary", { name: "Room details" });
+    fireEvent.click(
+      within(panel).getByRole("button", {
+        name: name === "Add agent" ? "Agents" : name === "Add Collection" ? "Collections" : "People",
+      }),
+    );
     // Only what the steps read counts: the panel reads the Room's Collections for itself while it is open, and the empty
     // Room reads the agents for Create your first agent (#647).
     await act(async () => undefined);

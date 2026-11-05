@@ -53,7 +53,7 @@ export function RoomContext({
     <aside
       aria-label="Sources"
       onKeyDown={closeOnEscape}
-      className="flex h-svh w-100 max-w-full shrink-0 flex-col overflow-y-auto border-l border-border bg-muted text-13 leading-normal"
+      className="flex h-svh w-100 max-w-full shrink-0 max-xl:absolute max-xl:inset-0 max-xl:z-30 max-xl:w-full flex-col overflow-y-auto border-l border-border bg-muted text-13 leading-normal"
     >
       <div className="sticky top-0 z-30 bg-muted">
         <SidePanelHeader view="context" onView={onView} onClose={onClose} />

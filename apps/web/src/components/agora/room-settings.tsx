@@ -78,22 +78,21 @@ const TITLES: Record<SettingsSection, string> = {
   agents: "Agents",
   collections: "Collections",
   tools: "Tools",
-  access: "Access",
-  leave: "Leave and archive",
+  settings: "Settings",
 };
 const MAX_NAME = RenameRoomBody.shape.name.maxLength ?? 80;
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * What a person may do on a row (#14). Who manages members: "Make admin" on a member, "Remove admin role" on any
- * admin, and "Remove from Room" on anyone else. Everyone: "Leave Room" on their own row. The only active admin sees
- * their role and their leaving turned off, with the reason (#138); the API decides again. #310: on a suspended member,
+ * admin, and "Remove from Room" on anyone else. Leaving lives only in Settings. The only active admin sees
+ * their role turned off, with the reason (#138); the API decides again. #310: on a suspended member,
  * only the removal.
  */
 function itemsFor(member: Member, userId: string, manage: boolean, onlyAdmin: boolean, roomName: string) {
   const own = member.userId === userId;
   if (member.status === "suspended") return manage && !own ? [{ action: "remove" as const }] : [];
-  if (!manage) return own ? [{ action: "leave" as const }] : [];
+  if (!manage) return [];
   const lastAdmin = onlyAdmin && member.role === "admin";
   const items: MemberRowItem[] = [
     member.role === "member"
@@ -106,8 +105,7 @@ function itemsFor(member: Member, userId: string, manage: boolean, onlyAdmin: bo
         : { action: "remove-admin-role" },
   ];
   if (!own) items.push({ action: "remove" });
-  else if (lastAdmin) items.push({ action: "leave", unavailable: `You're the only admin of ${roomName}.` });
-  else items.push({ action: "leave" });
+
   return items;
 }
 
@@ -128,6 +126,9 @@ function SectionHeading({ title, action }: { title: string; action?: ReactNode }
 export function RoomSettings(props: Props) {
   const { roomName, section, permissions, userId, members, agents, collections } = props;
   const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (window.matchMedia("(width < 80rem)").matches) panel.current?.querySelector<HTMLElement>("h2")?.focus();
+  }, []);
   const sections = useRef<Partial<Record<SettingsSection, HTMLElement | null>>>({});
   const [draft, setDraft] = useState<string | null>(null);
   const [renameError, setRenameError] = useState<string | null>(null);
@@ -183,10 +184,10 @@ export function RoomSettings(props: Props) {
   return (
     <aside
       ref={panel}
-      aria-label="Room settings"
+      aria-label="Room details"
       onKeyDown={closeOnEscape}
       // #419: the whole panel on `muted`, not only its fixed top.
-      className="flex h-svh w-100 shrink-0 flex-col overflow-y-auto border-l border-border bg-muted text-13 leading-normal"
+      className="flex h-svh w-100 max-w-full shrink-0 max-xl:absolute max-xl:inset-0 max-xl:z-30 max-xl:w-full flex-col overflow-y-auto border-l border-border bg-muted text-13 leading-normal"
     >
       {/* Above the presence mark of the faces scrolled under it, which shadcn's Avatar raises to z-10. */}
       <div className="sticky top-0 z-30 bg-muted">
@@ -199,7 +200,7 @@ export function RoomSettings(props: Props) {
           {step === null && (
             <>
               <div className="flex flex-col gap-2 px-5 pt-6 pb-4">
-                {draft !== null && permissions.canRename ? (
+                {draft !== null && permissions.canRename && section === "settings" ? (
                   <form onSubmit={(event) => void rename(event)} className="flex flex-col gap-2">
                     <Input
                       autoFocus
@@ -232,7 +233,7 @@ export function RoomSettings(props: Props) {
                 ) : (
                   <div className="flex min-w-0 items-center justify-between gap-2">
                     <h2 className="min-w-0 font-serif text-26 leading-display wrap-anywhere">{roomName}</h2>
-                    {permissions.canRename && (
+                    {permissions.canRename && section === "settings" && (
                       <Button
                         variant="ghost"
                         size="icon-sm"
@@ -258,10 +259,7 @@ export function RoomSettings(props: Props) {
                   </div>
                 )}
               </div>
-              <nav
-                aria-label="Room settings sections"
-                className="grid grid-cols-3 gap-1 border-b border-border px-5 pb-4"
-              >
+              <nav aria-label="Room details sections" className="flex flex-wrap gap-1 border-b border-border px-5 pb-4">
                 {SETTINGS_SECTIONS.map((known) => (
                   <button
                     key={known}
@@ -291,7 +289,7 @@ export function RoomSettings(props: Props) {
             }}
           />
         ) : (
-          SETTINGS_SECTIONS.map((known) => (
+          SETTINGS_SECTIONS.filter((known) => known === section).map((known) => (
             <section
               key={known}
               aria-label={TITLES[known]}
@@ -449,10 +447,12 @@ export function RoomSettings(props: Props) {
                   )}
                 </>
               )}
-              {known === "access" && (
-                <>
+              {known === "settings" && (
+                <section aria-label="Access" className="flex flex-col gap-3">
                   <SectionHeading title="Access" />
-                  <p className="text-muted-foreground">Only people with access to every Collection above can join.</p>
+                  <p className="text-muted-foreground">
+                    Only people with access to every Collection in this Room can join.
+                  </p>
                   {/* #21: every member knows the access exists and that each opening is recorded; never who, nor when. */}
                   <p className="text-muted-foreground">
                     <span>Workspace Owners can read this conversation.</span> <span>Each opening is recorded.</span>
@@ -462,10 +462,10 @@ export function RoomSettings(props: Props) {
                       {`${count(suspended, "person", "people")} ${suspended === 1 ? "is" : "are"} suspended. They come back on their own when an Owner gives access again.`}
                     </p>
                   )}
-                </>
+                </section>
               )}
-              {known === "leave" && (
-                <>
+              {known === "settings" && (
+                <section aria-label="Leave and archive" className="flex flex-col gap-3 border-t border-border pt-5">
                   <SectionHeading title="Leave and archive" />
                   {self ? (
                     <>
@@ -506,7 +506,7 @@ export function RoomSettings(props: Props) {
                       </>
                     )
                   )}
-                </>
+                </section>
               )}
             </section>
           ))
