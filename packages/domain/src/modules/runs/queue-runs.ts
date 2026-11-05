@@ -41,14 +41,17 @@ function queuedRun(deps: Pick<Deps, "clock" | "logger">, auth: AuthContext, inpu
     authorize: async (tx: Tx) => {
       const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
       if (!access.ok) return access;
+      // Stryker disable next-line ObjectLiteral: queueRuns and queueRunsIn only compare the code to event_id_conflict and answer [] for any other refusal, so err({}) writes and returns the same.
       if (!canPostMessage(auth, access.value)) return err({ code: "not_room_admin" as const });
       personal = access.value.personal;
+      // Stryker disable next-line ObjectLiteral: queueRuns and queueRunsIn only compare the code to event_id_conflict and answer [] for any other refusal, so err({}) writes and returns the same.
       return access.value.archived ? err({ code: "room_archived" as const }) : ok(undefined);
     },
     change: async (tx: Tx) => {
       const agent = await findAgentRecord(tx, auth, agentId);
       // appendEvent runs change only after authorize succeeds, under the same Room lock.
       if (!agent || !canAgentAnswer(auth, { personal, origin: agent.origin, inRoom: true }))
+        // Stryker disable next-line ObjectLiteral: queueRuns and queueRunsIn only compare the code to event_id_conflict and answer [] for any other refusal, so err({}) writes and returns the same.
         return err({ code: "agent_not_found" as const });
       const inserted = await insertQueuedRun(tx, auth, {
         id: runId,

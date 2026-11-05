@@ -85,6 +85,7 @@ export async function retryRun(
         const inRoom = await listRoomAgentIds(tx, auth, input.roomId);
         // appendEvent runs change only after authorize succeeds, under the same Room lock.
         if (
+          // Stryker disable next-line OptionalChaining: the run's agent is a foreign key in the same workspace, and agents are never deleted (ADR-0024), so the record is always there.
           agent?.status !== "active" ||
           !canAgentAnswer(auth, { personal, origin: agent.origin, inRoom: inRoom.includes(original.agentId) })
         )
