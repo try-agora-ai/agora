@@ -8,6 +8,8 @@ at the root of the Dust repository, `LICENSE`, covers it and is included as `DUS
 These marks identify the server's provider. Keep their original colors. The provider's name is always written next
 to its logo, so the images are decorative for assistive technology.
 
+`canva.svg` stays while Canva is out of the catalog, for its return (#892).
+
 ## Google Drive
 
 `google-drive.png` is Google's own file, byte for byte: the "Google Drive product logo" linked from

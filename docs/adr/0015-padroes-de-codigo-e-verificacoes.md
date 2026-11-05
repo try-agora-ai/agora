@@ -59,6 +59,7 @@ Medido na revisão independente do #41. Tudo o que está aqui é conferido pelo 
 - **Código morto.** Dependência sem uso nem sempre é acusada pelo knip (`jsdom` em `apps/api` e `esbuild` em `apps/web` passaram no teste da revisão).
 - **Teste enfraquecido sem mudar a contagem.** Trocar `toThrow` por `toBeDefined`, pôr `return` antes do `expect`, tirar uma linha de uma tabela de `it.each` e pular o teste em tempo de execução (`ctx.skip()`) passam.
 - **Motivo falso.** A linha de justificativa precisa existir, estar visível e ter três palavras; se o motivo é verdadeiro, só a leitura diz.
+- **Exceção do teste de mutação.** `bun run test:mutation:changed` confere a forma de `// Stryker disable next-line <mutator>: <motivo>` e que há mutante na linha; se o motivo é verdadeiro e se todas as substituições daquele mutator são equivalentes, só a leitura diz (ADR-0075).
 - **Troca de pacote sem declarar.** `zod: npm:outro-pacote@…` no catálogo, `overrides` em `pnpm-workspace.yaml` e `npx -y` num script não são vistos como dependência nova.
 - **Automação.** Pull request aberto por conta de automação é dispensado dos checks de descrição, de testes, de dependências e de commits.
 - **Banco.** As colunas obrigatórias são conferidas só pelo nome: `created_at` como `text`, `workspace_id` anulável e `id` sem chave passam. Plural irregular (`people`) passa; nomes como `series` são acusados por engano, e a mensagem diz como liberar.
