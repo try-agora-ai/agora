@@ -72,8 +72,8 @@ it("Room settings' People marks who is present online, and only them", async () 
   const source = await openRoom();
   act(() => source.emit("room.presence", { roomId: ROOM_ID, present: [ADA.id, BEA] }));
 
-  fireEvent.click(screen.getByRole("button", { name: "Room settings" }));
-  const panel = await screen.findByRole("complementary", { name: "Room settings" });
+  fireEvent.click(screen.getByRole("button", { description: "Open Room details" }));
+  const panel = await screen.findByRole("complementary", { name: "Room details" });
 
   expect(
     within(within(panel).getByRole("listitem", { name: /Bea Souza/ })).getByRole("img", { name: "Online" }),

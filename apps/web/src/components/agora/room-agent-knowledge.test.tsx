@@ -97,9 +97,10 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0]) {
 }
 
 async function openAgentsStep(api: ReturnType<typeof renderRoom>) {
-  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
-  const panel = screen.getByRole("complementary", { name: "Room settings" });
+  fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
+  const panel = screen.getByRole("complementary", { name: "Room details" });
   act(() => api.live.latest().emit("ready", { rooms: [] }));
+  fireEvent.click(within(panel).getByRole("button", { name: "Agents" }));
   fireEvent.click(within(panel).getByRole("button", { name: "Add agent" }));
   const step = within(panel).getByRole("region", { name: "Add agents to Launch plan" });
   await within(step).findByRole("checkbox", { name: "Atlas" });
@@ -244,7 +245,7 @@ it("an added agent closes the step, and one the API could not be reached for say
   expect(await within(step).findByRole("alert")).toHaveTextContent("Could not reach Agora.");
   fireEvent.click(within(step).getByRole("button", { name: "Add 1 agent" }));
 
-  const panel = screen.getByRole("complementary", { name: "Room settings" });
+  const panel = screen.getByRole("complementary", { name: "Room details" });
   await waitFor(() => expect(within(panel).queryByRole("region", { name: "Add agents to Launch plan" })).toBeNull());
 });
 
