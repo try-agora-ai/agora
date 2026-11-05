@@ -93,3 +93,49 @@ it.each([false, true])(
     }
   },
 );
+
+// fails if: cancellation from an older Room workflow reads a personal buffer or changes its optional version semantics
+it.each([false, true])(
+  "a Room cancellation posts its partial reply with a generation version: %s",
+  async (versioned) => {
+    const deps = makeTestDeps();
+    const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, {
+      subject: "ada",
+      email: "ada@test.dev",
+      name: "Ada",
+    });
+    const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+    if (!run) throw new Error("no Room run");
+    const { auth: other } = await ownerOfNewWorkspace(deps, { subject: "bea", email: "bea@test.dev", name: "Bea" });
+    const activities = createActivities({ ...deps, agentRuntime: new FakeAgentRuntime() }, defaultSettings());
+    const activity = new MockActivityEnvironment();
+    const request = {
+      runId: run.runId,
+      roomId,
+      agentId,
+      workspaceId: owner.workspaceId,
+      requestedBy: owner.userId,
+      role: owner.role,
+    };
+    await activity.run(activities.markRunWorking, request);
+    const begun = versioned ? await activity.run(activities.beginGeneration, request) : undefined;
+    await expect(
+      activity.run(
+        activities.endCancelledRun,
+        { ...request, workspaceId: other.workspaceId, requestedBy: other.userId, role: other.role },
+        "Not my partial reply",
+        begun?.permissionsVersion,
+      ),
+    ).rejects.toMatchObject({ type: "run_not_found" });
+    expect(
+      await activity.run(activities.endCancelledRun, request, "A shared partial reply", begun?.permissionsVersion),
+    ).toEqual({ outcome: "partial_posted" });
+    const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+    expect(
+      log.ok &&
+        log.value.events.flatMap((event) =>
+          event.type === "message.posted" && event.author.type === "agent" ? [event.payload.text] : [],
+        ),
+    ).toEqual(["A shared partial reply\n\nAtlas was stopped before finishing."]);
+  },
+);
