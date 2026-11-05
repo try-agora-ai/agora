@@ -15,7 +15,7 @@ import {
 } from "@agora/domain";
 import { cookieOf, messageEventId } from "./sample-data.ts";
 
-// #23: the demo of the epic "Room viva", the data the README's walkthrough starts from. Made up, as the sample data
+// #23: the demo of the epic "Room viva", the data the walkthrough in docs/DEVELOPMENT.md starts from. Made up, as the sample data
 // of #133, and written through the same use cases as the web; only the people and their place in the workspace come
 // from the direct sign-in.
 
