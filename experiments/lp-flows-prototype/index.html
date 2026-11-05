@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file:; font-src 'self' file:; img-src 'self' file: data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
+  <title>Agora · Journey review prototype</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="prototype.css">
+  <script src="prototype.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#stage-title">Skip to journey</a>
+  <header class="review-header">
+    <div class="review-heading"><div><span class="eyebrow">THROWAWAY PROTOTYPE · FICTIONAL DATA</span><h1>Three ways of working together</h1></div><div class="actions"><button id="theme-button" type="button">Dark theme</button><button id="reset-button" type="button">Reset demo</button></div></div>
+    <p id="question">Explore when a conversation becomes a configuration, help, or shared knowledge.</p>
+    <nav class="journeys" aria-label="Journeys"><a href="?state=C1" data-scene="C1">1 <span>Create through conversation</span></a><a href="?state=P1" data-scene="P1">2 <span>Receive timely help</span></a><a href="?state=K1" data-scene="K1">3 <span>Reuse what we learn</span></a></nav>
+  </header>
+  <div class="workspace-layout">
+    <aside id="sidebar" class="sidebar" aria-label="Agora navigation"></aside>
+    <main id="product" class="product" aria-label="Simulated product"></main>
+    <aside id="review" class="review" aria-label="Review guide"></aside>
+  </div>
+  <div id="announcement" class="sr-only" role="status" aria-live="polite"></div>
+  <dialog id="sidebar-dialog" aria-label="Agora navigation"><div id="mobile-sidebar" class="sidebar"></div></dialog>
+</body>
+</html>
