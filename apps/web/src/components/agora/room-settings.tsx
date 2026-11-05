@@ -24,6 +24,7 @@ import { AgentRow } from "./agent-row.tsx";
 import { LinkedCollection } from "./linked-collection.tsx";
 import { type MemberAction, MemberRow, type MemberRowItem } from "./member-row.tsx";
 import { Notice } from "./notice.tsx";
+import { RefreshButton } from "./refresh-button.tsx";
 import { RoomAgentSuspension } from "./room-agent-suspension.tsx";
 import { RoomSettingsStep } from "./room-settings-step.tsx";
 import { RoomToolRow } from "./room-tool-row.tsx";
@@ -350,32 +351,30 @@ export function RoomSettings(props: Props) {
                   <SectionHeading
                     title="Agents"
                     action={
-                      permissions.canManageAgents && (
-                        <Button
-                          ref={(element) => {
-                            adds.current.agents = element;
-                          }}
-                          variant="outline"
-                          size="sm"
-                          onClick={() => openStep("agents")}
-                        >
-                          <Bot aria-hidden />
-                          Add agent
-                        </Button>
-                      )
+                      <div className="flex shrink-0 items-center gap-2">
+                        {props.onRefreshKnowledge && (
+                          <RefreshButton
+                            label="Refresh access"
+                            pending={props.knowledgePending ?? false}
+                            onRefresh={props.onRefreshKnowledge}
+                          />
+                        )}
+                        {permissions.canManageAgents && (
+                          <Button
+                            ref={(element) => {
+                              adds.current.agents = element;
+                            }}
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openStep("agents")}
+                          >
+                            <Bot aria-hidden />
+                            Add agent
+                          </Button>
+                        )}
+                      </div>
                     }
                   />
-                  {props.onRefreshKnowledge && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="self-start"
-                      disabled={props.knowledgePending}
-                      onClick={props.onRefreshKnowledge}
-                    >
-                      Refresh access
-                    </Button>
-                  )}
                   {props.knowledgeError && <Notice>{props.knowledgeError}</Notice>}
                   {props.knowledgePending ? (
                     <p role="status" className="text-muted-foreground">

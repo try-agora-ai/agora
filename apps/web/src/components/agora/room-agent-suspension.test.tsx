@@ -1,6 +1,6 @@
 import type { AgentResponse, RoomAgentKnowledgeResponse, RoomEvent, RoomResponse } from "@agora/contracts";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
@@ -160,6 +160,42 @@ it("requests the viewer's missing access for an archived agent and reuses an unc
   expect(api.bodies[0]).toEqual(api.bodies[1]);
   expect(api.bodies[0]).toEqual({ eventId: expect.any(String) });
   expect(within(panel).queryByText(/Sales playbook|Pricing/)).toBeNull();
+});
+
+// fails if: Refresh access in the panel leaves the focus behind, reads twice on a second click, or leaves text in place of the icon
+it("Refresh access is an icon that keeps the focus and reads once while a read is under way", async () => {
+  // The tooltip that opens on focus measures its trigger.
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe = () => undefined;
+      unobserve = () => undefined;
+      disconnect = () => undefined;
+    },
+  );
+  onTestFinished(() => vi.unstubAllGlobals());
+  let release!: (reply: { status: number; body: RoomAgentKnowledgeResponse }) => void;
+  const waiting = new Promise<{ status: number; body: RoomAgentKnowledgeResponse }>((resolve) => {
+    release = resolve;
+  });
+  const { api } = renderRoom({ [KNOWLEDGE]: [{ status: 200, body: CURRENT }, waiting] });
+  const panel = await agentsPanel();
+  expect(await within(panel).findByText("Bruno can't read Pricing.")).toBeVisible();
+  const refresh = within(panel).getByRole("button", { name: "Refresh access" });
+  expect(refresh).toHaveTextContent("");
+  const reads = () => api.requests.filter((request) => request === `GET ${KNOWLEDGE}`).length;
+  const before = reads();
+  act(() => refresh.focus());
+  fireEvent.click(refresh);
+  expect(await within(panel).findByText("Reading current access…")).toBeVisible();
+  expect(refresh).toHaveAttribute("aria-busy", "true");
+  expect(refresh).toHaveFocus();
+  fireEvent.click(refresh);
+  expect(reads()).toBe(before + 1);
+  release({ status: 200, body: CURRENT });
+  expect(await within(panel).findByText("Bruno can't read Pricing.")).toBeVisible();
+  expect(refresh).not.toHaveAttribute("aria-busy");
+  expect(refresh).toHaveFocus();
 });
 
 // fails if: loading claims there are no agents, or a refreshed/revoked read keeps an obsolete reason or request
@@ -394,7 +430,9 @@ it("keeps About, Add and Remove working for distinct active and suspended agents
   expect(await within(panel).findByText("1 agent", { exact: false })).toBeVisible();
   expect(within(panel).queryByRole("listitem", { name: "Atlas" })).toBeNull();
   await waitFor(() => expect(screen.queryByRole("alertdialog", { name: "Remove Atlas from Launch plan?" })).toBeNull());
-  await waitFor(() => expect(within(panel).getByRole("button", { name: "Refresh access" })).toBeEnabled());
+  await waitFor(() =>
+    expect(within(panel).getByRole("button", { name: "Refresh access" })).not.toHaveAttribute("aria-busy"),
+  );
   fireEvent.click(within(panel).getByRole("button", { name: "Refresh access" }));
   expect(await within(panel).findByRole("alert")).toHaveTextContent("Could not reach Agora.");
   expect(within(panel).getByRole("listitem", { name: "Beacon" })).toBeVisible();

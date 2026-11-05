@@ -90,7 +90,9 @@ async function openMembers() {
   fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
   const panel = await screen.findByRole("complementary", { name: "Room details" });
   fireEvent.click(within(panel).getByRole("button", { name: "Agents" }));
-  await waitFor(() => expect(within(panel).getByRole("button", { name: "Refresh access" })).toBeEnabled());
+  await waitFor(() =>
+    expect(within(panel).getByRole("button", { name: "Refresh access" })).not.toHaveAttribute("aria-busy"),
+  );
   return panel;
 }
 const agentsSection = (panel: HTMLElement) => within(panel).getByRole("region", { name: "Agents" });
@@ -205,7 +207,9 @@ it("Remove from Room asks first, then takes the agent out, with a line for every
   fireEvent.click(within(alert).getByRole("button", { name: "Remove" }));
 
   await waitFor(() => expect(agentRows(agentsSection(screen.getByRole("complementary")))).toEqual([]));
-  await waitFor(() => expect(within(section).getByRole("button", { name: "Refresh access" })).toBeEnabled());
+  await waitFor(() =>
+    expect(within(section).getByRole("button", { name: "Refresh access" })).not.toHaveAttribute("aria-busy"),
+  );
   expect(agentRows(agentsSection(screen.getByRole("complementary")))).toEqual([]);
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   expect(RemoveRoomAgentBody.parse(api.bodies.at(-1))).toBeTruthy();
