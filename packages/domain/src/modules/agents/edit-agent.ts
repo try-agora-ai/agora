@@ -69,7 +69,7 @@ export async function editAgent(
       // ADR-0026, order of locks: the workspace row, where the authorization is read, before the agent's row.
       const actor = await holdAgentManager(tx, auth);
       const agent = await lockAgentRecord(tx, auth, agentId);
-      if (!agent) return { ok: false, error: { code: "agent_not_found" } } as const;
+      if (agent?.origin !== "workspace") return { ok: false, error: { code: "agent_not_found" } } as const;
       if (!actor || !canManageAgents(actor, agent)) return { ok: false, error: { code: "forbidden" } } as const;
       if (agent.status === "archived") return { ok: false, error: { code: "agent_archived" } } as const;
       // #757 (ADR-0026): the agent's Rooms, held by id under its row and before its Collections, for what the change

@@ -37,6 +37,7 @@ type ResumedReply = NonNullable<Parameters<RunActivities["generateReplyV2"]>[1][
 
 import { MODEL_REFUSED, MODEL_STALLED, MODEL_UNAVAILABLE } from "./model-failure.ts";
 import { OUTPUT_CHECK_ATTEMPTS, OUTPUT_CHECK_TIMEOUT } from "./output-check.ts";
+import { cancelledReplyArgs, replyForPost } from "./reply-transport.ts";
 import { RUN_REMOVED_FROM_QUEUE } from "./run-stop.ts";
 
 const { runSettings } = proxyLocalActivities<RunActivities>({ startToCloseTimeout: "10 seconds" });
@@ -274,6 +275,7 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
   // #37: the text of a turn the workflow's cancellation stopped, posted once the run is cancelled; #305: with the
   // version its generation began with.
   let partial = "";
+  let partialReplyId: string | undefined;
   let partialVersion: number | undefined;
   // #386: the approval the run waits for, while it waits.
   let parkedOn: string | undefined;
@@ -346,6 +348,7 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
           // and what it wrote stays out of the Room, as for every failure (ADR-0036).
           if (!workflowCancelled()) return await settled(() => endRun(request, "timeout"));
           partial = generated.text;
+          partialReplyId = generated.replyId;
           partialVersion = generatedWith;
           throw new CancelledFailure("The run was cancelled");
         }
@@ -413,7 +416,7 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
             permissionsVersion === undefined
               ? postGatedReply(request, text, sources, redoCount)
               : patched(CITATION_GATE_PATCH)
-                ? postGatedReplyV3(request, { text, sources, permissionsVersion }, redoCount)
+                ? postGatedReplyV3(request, replyForPost(generated, permissionsVersion), redoCount)
                 : postGatedReplyV2(request, { text, sources, permissionsVersion }, redoCount),
           );
           if (!("redo" in posted)) {
@@ -453,9 +456,7 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
       if (waitedFor !== undefined) await resumeAfterDecision(request, { approvalId: waitedFor, expired: true });
       // #387: a run removed from the queue ended as it was removed.
       if (!(await startWorking(request, stops))) return;
-      await (partialVersion === undefined
-        ? endCancelledRun(request, partial)
-        : endCancelledRun(request, partial, partialVersion));
+      await endCancelledRun(...cancelledReplyArgs(request, partial, partialVersion, partialReplyId));
     });
     // The workflow ends cancelled, as Temporal was asked.
     throw error;

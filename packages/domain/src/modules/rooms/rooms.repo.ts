@@ -1255,7 +1255,7 @@ function stoppedActionsOf(actions: unknown): StoppedAction[] {
 }
 
 export async function findEventByEventId(
-  tx: Tx,
+  tx: Db | Tx,
   auth: AuthContext,
   roomId: string,
   eventId: string,
@@ -1434,6 +1434,30 @@ export type RoomMessage = {
   attachments: Array<{ id: string; name: string; kind: AttachmentKind; sizeBytes: number }>;
 };
 
+/** ADR-0097: the seq of the last message a person wrote in the Room past `seq`; none when nobody did. */
+export async function findLastPersonMessageSeqAfter(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+  seq: number,
+): Promise<number | undefined> {
+  const [row] = await db
+    .select({ seq: roomEvent.seq })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, auth),
+        eq(roomEvent.roomId, roomId),
+        eq(roomEvent.type, "message.posted"),
+        eq(roomEvent.authorType, "user"),
+        gt(roomEvent.seq, seq),
+      ),
+    )
+    .orderBy(desc(roomEvent.seq))
+    .limit(1);
+  return row?.seq;
+}
+
 /**
  * The messages of the Room with seq up to `upTo`, the newest first, `limit` at a time: what a run reads back from
  * its request until its budget is full (#18). Other events are left out.
@@ -1441,7 +1465,7 @@ export type RoomMessage = {
 export async function listMessagesUpTo(
   db: Db | Tx,
   auth: AuthContext,
-  page: { roomId: string; upTo: number; limit: number },
+  page: { roomId: string; upTo: number; after: number; limit: number },
 ): Promise<RoomMessage[]> {
   const rows = await db
     .select({ ...eventColumns, roomId: roomEvent.roomId })
@@ -1452,6 +1476,7 @@ export async function listMessagesUpTo(
         eq(roomEvent.roomId, page.roomId),
         eq(roomEvent.type, "message.posted"),
         lte(roomEvent.seq, page.upTo),
+        gt(roomEvent.seq, page.after),
       ),
     )
     .orderBy(desc(roomEvent.seq))

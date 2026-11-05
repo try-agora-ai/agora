@@ -3,6 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
+import { mustExist } from "../../platform/must-exist.ts";
 import { agent, agentVersion } from "./agents.schema.ts";
 
 type AgentStatus = "active" | "archived";
@@ -20,6 +21,7 @@ export type AgentVersionRecord = {
 
 /** An agent with its current version. */
 export type AgentRecord = {
+  origin: string | null;
   id: string;
   name: string;
   status: AgentStatus;
@@ -60,6 +62,7 @@ const versionColumns = {
 };
 
 const agentColumns = {
+  origin: agent.origin,
   id: agent.id,
   name: agent.name,
   status: agent.status,
@@ -67,8 +70,14 @@ const agentColumns = {
   current: versionColumns,
 };
 
-const toRecord = (row: { id: string; name: string; status: string; createdBy: string; current: AgentVersionRecord }) =>
-  ({ ...row, status: asStatus(row.status) }) satisfies AgentRecord;
+const toRecord = (row: {
+  origin: string | null;
+  id: string;
+  name: string;
+  status: string;
+  createdBy: string;
+  current: AgentVersionRecord;
+}) => ({ ...row, status: asStatus(row.status) }) satisfies AgentRecord;
 
 const withCurrentVersion = (db: Db | Tx) =>
   db
@@ -82,7 +91,7 @@ const withCurrentVersion = (db: Db | Tx) =>
 /** Every agent of the caller's workspace, archived ones included, by name. */
 export async function listAgentRecords(db: Db, auth: AuthContext): Promise<AgentRecord[]> {
   const rows = await withCurrentVersion(db)
-    .where(inWorkspace(agent.workspaceId, auth))
+    .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.origin, "workspace")))
     .orderBy(asc(sql`lower(${agent.name})`), asc(agent.id));
   return rows.map(toRecord);
 }
@@ -144,18 +153,28 @@ export async function findAgentSummaries(
   db: Db | Tx,
   auth: AuthContext,
   agentIds: string[],
-): Promise<Map<string, { name: string; archived: boolean; createdBy: string }>> {
+): Promise<Map<string, { name: string; archived: boolean; createdBy: string; origin: string | null }>> {
   if (agentIds.length === 0) return new Map();
   const rows = await db
-    .select({ id: agent.id, name: agent.name, status: agent.status, createdBy: agent.createdBy })
+    .select({ id: agent.id, name: agent.name, status: agent.status, createdBy: agent.createdBy, origin: agent.origin })
     .from(agent)
     .where(and(inWorkspace(agent.workspaceId, auth), inArray(agent.id, agentIds)));
   return new Map(
     rows.map((row) => [
       row.id,
-      { name: row.name, archived: asStatus(row.status) === "archived", createdBy: row.createdBy },
+      { name: row.name, archived: asStatus(row.status) === "archived", createdBy: row.createdBy, origin: row.origin },
     ]),
   );
+}
+
+/** ADR-0086: whether the agent is Agora's own, the workspace's Metis. */
+export async function isAgoraAgent(db: Db | Tx, auth: AuthContext, agentId: string): Promise<boolean> {
+  const [row] = await db
+    .select()
+    .from(agent)
+    .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.id, agentId), eq(agent.origin, "agora")))
+    .limit(1);
+  return row !== undefined;
 }
 
 /** One version of the agent, by its number; `undefined` when the agent or the version is not in the workspace. */
@@ -193,6 +212,7 @@ export async function isAgentNameTaken(
       and(
         inWorkspace(agent.workspaceId, auth),
         eq(agent.status, "active"),
+        eq(agent.origin, "workspace"),
         sql`lower(${agent.name}) = lower(${name})`,
         exceptAgentId === undefined ? undefined : ne(agent.id, exceptAgentId),
       ),
@@ -269,7 +289,7 @@ export async function countActiveAgents(db: Db | Tx, auth: AuthContext): Promise
   const [row] = await db
     .select({ n: count() })
     .from(agent)
-    .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.status, "active")));
+    .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.status, "active"), eq(agent.origin, "workspace")));
   return row?.n ?? 0;
 }
 
@@ -294,4 +314,53 @@ export async function findAgentVersionById(
     .where(and(inWorkspace(agentVersion.workspaceId, auth), eq(agentVersion.id, versionId)))
     .limit(1);
   return row;
+}
+
+/** ADR-0086: database uniqueness serializes the first Metis requests from different conversations. */
+export async function ensureMetisRecord(
+  tx: Tx,
+  auth: AuthContext,
+  input: {
+    agentId: string;
+    versionId: string;
+    fields: AgentFields;
+    now: Date;
+  },
+): Promise<AgentRecord> {
+  const [inserted] = await tx
+    .insert(agent)
+    .values({
+      id: input.agentId,
+      workspaceId: auth.workspaceId,
+      name: "Metis",
+      origin: "agora",
+      currentVersionId: input.versionId,
+      createdBy: auth.userId,
+      createdAt: input.now,
+      status: "active",
+    })
+    .onConflictDoNothing()
+    .returning({ id: agent.id });
+  if (inserted) {
+    await insertVersion(tx, auth, { ...input, number: 1 });
+    return findWrittenAgentRecord(tx, auth, inserted.id);
+  }
+  // #757: `NO KEY UPDATE`, as `lockAgentRecord`. The insert above conflicted with this row, and agents are never deleted.
+  const [existing] = await tx
+    .select({ id: agent.id })
+    .from(agent)
+    .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.origin, "agora")))
+    .for("no key update");
+  const current = await findWrittenAgentRecord(tx, auth, mustExist(existing).id);
+  const { fields } = input;
+  if (
+    current.current.name === fields.name &&
+    current.current.description === fields.description &&
+    current.current.instructions === fields.instructions &&
+    current.current.model === fields.model
+  )
+    return current;
+  await insertVersion(tx, auth, { ...input, agentId: current.id, number: current.current.number + 1 });
+  await setCurrentVersion(tx, auth, current.id, { versionId: input.versionId, name: fields.name });
+  return findWrittenAgentRecord(tx, auth, current.id);
 }

@@ -228,6 +228,21 @@ export const roomRoutes = (deps: Deps) =>
         switch (result.error.code) {
           case "room_not_found":
             return problem(c, NOT_FOUND);
+          case "agent_assist_unavailable":
+            return problem(c, {
+              status: 503,
+              code: "agent_assist_unavailable",
+              title: "Metis unavailable",
+              detail: "No model is available for Metis in this workspace. Try again when a model is available.",
+            });
+          case "rate_limited":
+            c.header("Retry-After", String(result.error.retryAfterSeconds));
+            return problem(c, {
+              status: 429,
+              code: "rate_limited",
+              title: "Too many messages",
+              detail: "Send up to 100 personal messages per minute.",
+            });
           // #365: the author reads the Room again, so 409, not 404; the web drops the message instead of sending it.
           case "suspended_since_opened":
             return problem(c, {
