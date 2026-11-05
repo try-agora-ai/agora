@@ -45,17 +45,72 @@ it("Side=Start, State=Default, Actor=Person shows the author without a delivery 
   expect(screen.queryByText(/^v$/)).toBeNull();
 });
 
-// fails if: the reader cannot identify their own message visually or read its posting time
-it("an own message shows the name, You and time outside its text surface", () => {
+// fails if: an own message keeps a visible avatar or name, loses its time, or a screen reader can no longer tell its author
+it("an own message sits at the end with its time, and names its author only to a screen reader", () => {
   applyAppStyles();
-  render(<MessageBubble side="end" actor="self" state="default" authorName="Ada Lovelace" text="Reading it now." />);
+  render(
+    <MessageBubble
+      side="end"
+      actor="self"
+      state="default"
+      at="2026-10-02T10:00:00Z"
+      authorName="Ada Lovelace"
+      text="Reading it now."
+    />,
+  );
 
-  const author = screen.getByText("Ada Lovelace");
-  expect(getComputedStyle(author).position).not.toBe("absolute");
-  expect(screen.getByText("You")).toBeVisible();
-  expect(screen.getByTestId("message-text").parentElement).not.toContainElement(author);
+  const article = screen.getByRole("article");
+  expect(getComputedStyle(article).justifyContent).toBe("flex-end");
+  expect(article.querySelector('[data-slot="avatar"]')).toBeNull();
+  expect(getComputedStyle(screen.getByText("Ada Lovelace")).position).toBe("absolute");
+  expect(getComputedStyle(screen.getByText("You")).position).toBe("absolute");
+  expect(isInaccessible(screen.getByText("Ada Lovelace"))).toBe(false);
+  expect(article.querySelector("time")).toBeVisible();
+  expect(getComputedStyle(article.querySelector("time")?.closest("div") ?? article).position).toBe("static");
+  const column = screen.getByTestId("message-text").parentElement?.parentElement ?? article;
+  expect(getComputedStyle(column).alignItems).toBe("flex-end");
   expect(screen.queryByText("Sending…")).toBeNull();
   expect(screen.queryByText("Not sent")).toBeNull();
+});
+
+// fails if: a grouped own message repeats its time, or offers it to neither pointer, keyboard nor screen reader
+it("a grouped own message does not repeat its time, and shows it on hover or focus", () => {
+  applyAppStyles();
+  render(
+    <MessageBubble
+      side="end"
+      actor="self"
+      state="default"
+      continuation
+      at="2026-10-02T10:00:00Z"
+      authorName="Ada Lovelace"
+      text="Reading it now."
+    />,
+  );
+
+  const article = screen.getByRole("article");
+  const time = article.querySelector("time");
+  expect(getComputedStyle(time?.closest("div") ?? article).position).toBe("absolute");
+  const revealed = article.querySelector("[data-own-time]");
+  expect(revealed).toHaveAttribute("aria-hidden", "true");
+  expect(revealed?.textContent).toBe(time?.textContent);
+  expect(getComputedStyle(revealed ?? article).opacity).toBe("0%");
+  expect(revealed?.className).toContain("group-hover/message:opacity-100");
+  expect(revealed?.className).toContain("group-focus-within/message:opacity-100");
+});
+
+// fails if: Copy lies over an own message, or goes away from the bubble it copies
+it("an own message keeps Copy beside its bubble, on the free side", () => {
+  applyAppStyles();
+  render(<MessageBubble side="end" actor="self" state="default" authorName="Ada" text="Confirm owners" />);
+
+  const bubble = screen.getByTestId("message-text").parentElement ?? document.body;
+  const copy = screen.getByRole("button", { name: "Copy message" });
+  expect(bubble).toContainElement(copy);
+  const rail = copy.parentElement ?? copy;
+  expect(getComputedStyle(rail).right).toBe("100%");
+  expect(getComputedStyle(bubble).position).toBe("relative");
+  expect(getComputedStyle(bubble.parentElement ?? bubble).paddingLeft).toBe("calc(var(--spacing) * 11)");
 });
 
 // fails if: State=Sending does not say Sending… under a slow send, or offers retry before the send has failed
@@ -235,7 +290,7 @@ it("Copy reports a clipboard failure and can be retried", async () => {
   expect(writeText.mock.calls).toEqual([["Confirm owners"], ["Confirm owners"]]);
 });
 
-// fails if: the conversation loses its common left axis, open agent body, light people surfaces or compact spacing
+// fails if: others lose the left axis, own messages their end axis, the open agent body, light people surfaces or compact spacing
 it.each([
   {
     actor: "person" as const,
@@ -251,7 +306,7 @@ it.each([
     width: "calc(var(--spacing) * 140)",
     background: "var(--message-own)",
     top: "0",
-    avatar: "person",
+    avatar: null,
   },
   {
     actor: "agent" as const,
@@ -290,7 +345,7 @@ it.each([
   expect(bodyStyle.backgroundColor).toBe(background);
   expect(declarationsFor(body, "border-color")).not.toContain("var(--destructive)");
   expect(getComputedStyle(body).getPropertyValue("--tw-ring-shadow")).toBe("");
-  expect(article.querySelector('[data-slot="avatar"]')).toHaveAttribute("data-kind", avatar);
+  expect(article.querySelector('[data-slot="avatar"]')?.getAttribute("data-kind") ?? null).toBe(avatar);
   expect(getComputedStyle(body).paddingInline).toBe(actor === "agent" ? "" : "calc(var(--spacing) * 3)");
   expect(article).toHaveAttribute("data-side", side);
 });

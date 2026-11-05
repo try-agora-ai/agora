@@ -115,7 +115,7 @@ it("opening a Room shows its history by seq, own messages on one side and the ot
   expect(within(theirs).getByText("Bea Souza")).toBeVisible();
   expect(within(theirs).getByText("BS")).toBeVisible();
   expect(within(mine).getByText("Ada Lovelace")).toBeInTheDocument();
-  expect(within(mine).getByText("AL")).toBeVisible();
+  expect(within(mine).queryByText("AL")).toBeNull();
 });
 
 // fails if: a change of members in the log, written when a person leaves the workspace (#10), shows as a message

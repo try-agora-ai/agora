@@ -456,6 +456,7 @@ export function RoomConversation({
         onScrollEnd={quotes.arrived}
         // #468: each line off screen costs no layout nor paint (index.css).
         data-conversation=""
+        data-no-scrollbar=""
         className="flex min-h-0 flex-1 flex-col justify-end-safe gap-4 overflow-y-auto outline-none"
       >
         {/* #469: the loading line lies over the top and takes no room, so it does not push what is read; always there,
