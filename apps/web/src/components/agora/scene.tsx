@@ -26,7 +26,7 @@ export function Scene() {
       <div aria-hidden className="absolute inset-0 -z-10 bg-sidebar/35" />
       <Wordmark as="h1" color="ivory" className="text-56 md:text-5xl" />
       <div className="hidden flex-col gap-3 text-sidebar-foreground md:flex">
-        <p className="font-serif text-44 leading-display">
+        <p className="font-sans text-44 leading-display">
           Great work.
           <br /> Shared intelligence.
         </p>

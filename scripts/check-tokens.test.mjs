@@ -431,3 +431,15 @@ test("the web has no length, shadow or text size outside the scale outside compo
   );
   assert.deepEqual(scaleLiteralProblems(webSources(), steps), []);
 });
+
+// fails if: the brand loses its approved serif or other product text reintroduces it (#850, ADR-0093).
+test("the serif family is reserved for the wordmark", () => {
+  const sources = webSources();
+  assert.match(sources.find(({ path }) => path.endsWith("/wordmark.tsx")).source, /\bfont-serif\b/);
+  assert.deepEqual(
+    sources
+      .filter(({ path, source }) => !path.endsWith("/wordmark.tsx") && /\bfont-serif\b/.test(source))
+      .map(({ path }) => path),
+    [],
+  );
+});

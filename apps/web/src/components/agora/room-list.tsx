@@ -31,7 +31,7 @@ export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom, 
   const showingArchived = archived?.shown ?? false;
   return (
     <SidebarGroup className="gap-1 p-0">
-      <div className="flex items-center">
+      <div className="flex items-center px-2">
         <SidebarGroupLabel
           id="rooms-label"
           className="h-auto flex-1 px-0 text-xs leading-normal font-normal text-sidebar-foreground"
@@ -55,7 +55,7 @@ export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom, 
         <Button
           variant="ghost"
           size="icon-xs"
-          className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&_svg:not([class*='size-'])]:size-6"
+          className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground w-10 [&_svg:not([class*='size-'])]:size-4"
           aria-label="New Room"
           aria-keyshortcuts="C"
           onClick={onNewRoom}

@@ -8497,7 +8497,7 @@
               "id": "scene-side-title",
               "name": "Title",
               "content": "Great work.\nShared intelligence.",
-              "fontFamily": "$font/serif",
+              "fontFamily": "$font/sans",
               "fontSize": 44,
               "fontWeight": "400",
               "fill": "$color/sidebar-foreground",

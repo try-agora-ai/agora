@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { rememberLastRoom } from "@/lib/last-room.ts";
+import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import {
   NO_EVENTS,
   ROOM_A,
@@ -32,11 +33,11 @@ it("going from a Room to Manage and back keeps the list of Rooms and opens the R
   expect(await screen.findByRole("textbox", { name: "Message" })).toHaveFocus();
   expect(readsOf(api.requests, "/api/rooms")).toBe(1);
 
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Manage" }));
+  await openSidebarArea("Manage");
   expect(await screen.findByRole("heading", { level: 1, name: "People" })).toBeVisible();
   // Manage opens no Room, not even the one the person had open.
   expect(readsOf(api.requests, `/api/rooms/${ROOM_A.id}`)).toBe(1);
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Work" }));
+  await openSidebarArea("Work");
 
   expect(screen.queryByRole("heading", { level: 1, name: "Work" })).toBeNull();
   expect(await screen.findByRole("textbox", { name: "Message" })).toHaveFocus();
@@ -53,9 +54,9 @@ it("back and forward move between Work, Library and Manage without reading the l
     `/rooms/${ROOM_A.id}`,
   );
   await screen.findByRole("textbox", { name: "Message" });
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Library" }));
+  await openSidebarArea("Library");
   expect(await screen.findByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Manage" }));
+  await openSidebarArea("Manage");
   expect(await screen.findByRole("heading", { level: 1, name: "People" })).toBeVisible();
 
   act(() => window.history.back());

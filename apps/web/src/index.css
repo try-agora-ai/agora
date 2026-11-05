@@ -353,3 +353,12 @@ button[aria-pressed="true"],
   contain-intrinsic-size: auto 5rem;
   overflow-clip-margin: calc(var(--spacing) * 2);
 }
+
+/* #850: the selector names the area; only the open destination has a filled selection. */
+.app-sidebar .sidebar-area-selector[aria-current] {
+  background-color: transparent;
+  color: var(--sidebar-foreground);
+}
+
+.app-sidebar [hidden] { display: none; }
+.app-sidebar #setup-label[aria-expanded="true"] svg { rotate: 90deg; }

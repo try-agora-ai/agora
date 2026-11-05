@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import { ROOM_A, ROOM_B, renderApp, roomDetail, SIGNED_IN, USER, WORKSPACE } from "../testing/render-app.tsx";
 
 const listed = (mentionedB: boolean) => ({
@@ -172,13 +173,13 @@ it("a read the API did not take, with the Room left before the next try, lets th
   await waitFor(() => expect(reads(api.requests)).toHaveLength(1));
   expect(marked()).toEqual([]);
 
-  fireEvent.click(screen.getByLabelText("Library"));
+  await openSidebarArea("Library");
   act(() => {
     window.dispatchEvent(new Event("focus"));
   });
 
   await waitFor(() => expect(api.requests.filter((request) => request === "GET /api/rooms")).toHaveLength(2));
-  fireEvent.click(screen.getByRole("button", { name: "Work" }));
+  await openSidebarArea("Work");
   expect(await screen.findByRole("link", { name: "Design team Mentioned" })).toBeVisible();
   expect(reads(api.requests)).toHaveLength(1);
 });
