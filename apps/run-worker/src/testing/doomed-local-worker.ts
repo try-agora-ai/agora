@@ -11,7 +11,7 @@ import {
   createVaultToolTokens,
   systemClock,
 } from "@agora/domain";
-import { FakeAgentRuntime } from "@agora/domain/testing";
+import { FakeAgentRuntime, FakeRunLauncher } from "@agora/domain/testing";
 import { NativeConnection, Worker } from "@temporalio/worker";
 import { createActivities } from "../activities/index.ts";
 import type { RunSettings } from "../config.ts";
@@ -36,6 +36,8 @@ const activities = createActivities(
     clock: systemClock,
     logger: createJsonLogger({ level: "warn" }),
     agentRuntime: new FakeAgentRuntime(),
+    // ADR-0097: its Rooms have no personal run to launch.
+    runLauncher: new FakeRunLauncher(),
     libraryIndex: createCoreLibraryIndex(undefined),
     messageAttachments: createConnectorsLibrarySources(undefined),
     toolServer: createMcpToolServer({ allowedHosts: [] }),

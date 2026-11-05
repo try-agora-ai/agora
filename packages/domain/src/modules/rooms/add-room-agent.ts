@@ -101,7 +101,7 @@ export async function addRoomAgent(
       },
       change: async (tx) => {
         const agent = (await findAgentSummaries(tx, auth, [input.agentId])).get(input.agentId);
-        if (!agent) return err({ code: "agent_not_found" });
+        if (agent?.origin !== "workspace") return err({ code: "agent_not_found" });
         if (agent.archived) return err({ code: "agent_archived" });
         // #757: a suspended agent is in the Room too.
         if ((await findRoomAgentStatus(tx, auth, input.roomId, input.agentId)) !== undefined) {

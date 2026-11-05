@@ -214,6 +214,7 @@ export {
   type RunNeedingAttention,
   type RunOutcome,
   type RunSpent,
+  readPersonalRunReply,
   readRunStart,
   relaunchQueuedRuns,
   reportFinishedRun,
@@ -225,6 +226,7 @@ export {
   runSpentSoFar,
   startRunWorking,
   stopRun,
+  storePersonalRunReply,
   type WorkspaceRun,
   type WorkspaceRunDetail,
 } from "./modules/runs/index.ts";

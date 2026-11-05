@@ -5,6 +5,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import {
   announceAttention,
   appendEvent,
+  clearConversationReplyBuffers,
   findEventByEventId,
   type StoppedAction,
   stopAgentWriting,
@@ -94,6 +95,8 @@ export async function endStoppedRun(
         ...(run.retryOf !== null && { retryOf: toPublicId("run", run.retryOf) }),
       });
     }
+    // ADR-0094: the Stop signal and the post gate both end here, after the transaction has committed.
+    await clearConversationReplyBuffers(deps, auth, run.roomId, run.id);
     return ok({ outcome: "stopped", resent: written.value.resent });
   }
   // The Room is never deleted (ADR-0024), the run points at it, and the event id is the run's own.
@@ -101,6 +104,7 @@ export async function endStoppedRun(
   // It ended already, by an earlier call or another step: as it ended.
   const ended = await findRun(deps.db, auth, run.id);
   if (ended?.outcome === null || ended === undefined) throw new Error("A stopped run is neither working nor finished");
+  await clearConversationReplyBuffers(deps, auth, run.roomId, run.id);
   return ok({ outcome: ended.outcome, resent: true });
 }
 

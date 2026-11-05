@@ -3,12 +3,19 @@ export type { AgentRooms, RoomNotice } from "./agent-rooms.ts";
 export type { AgentSkills } from "./agent-skills.ts";
 export type { AgentTools } from "./agent-tools.ts";
 export type { AgentView } from "./agent-view.ts";
-export { findAgentRecord, findAgentSummaries, findAgentVersionById, holdAgentRow } from "./agents.repo.ts";
+export {
+  findAgentRecord,
+  findAgentSummaries,
+  findAgentVersionById,
+  holdAgentRow,
+  isAgoraAgent,
+} from "./agents.repo.ts";
 export { agent, agentVersion } from "./agents.schema.ts";
 export { archiveAgent } from "./archive-agent.ts";
 export { createAgent } from "./create-agent.ts";
 export { editAgent } from "./edit-agent.ts";
 export { getAgent } from "./get-agent.ts";
 export { listAgents } from "./list-agents.ts";
+export { ensureMetis } from "./metis.ts";
 export { listSupportedModels } from "./models.ts";
 export { restoreAgent } from "./restore-agent.ts";

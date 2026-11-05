@@ -5,7 +5,7 @@ import { findAgentSummaries } from "../agents/index.ts";
 import { findAgentManager } from "../identity/index.ts";
 import { canDismissRun, canManageAgents, canRetryRun, canSeeRuns } from "../policy/index.ts";
 import { isRunLimit, type RoomNotFound, type RunLimit, requireRoomAccess } from "../rooms/index.ts";
-import { findUndismissedRuns } from "./runs.repo.ts";
+import { findUndismissedRuns, hasRunInProgress } from "./runs.repo.ts";
 
 /**
  * A run whose line the Room shows: it stopped at a limit or failed (#20), or was cancelled before writing anything
@@ -45,6 +45,8 @@ export async function listRunsNeedingAttention(
   const access = await requireRoomAccess(deps, auth, input.roomId);
   if (!access.ok) return access;
   const runs = await findUndismissedRuns(deps.db, auth, input.roomId);
+  // ADR-0097: nothing is tried again beside the run at work in a personal conversation.
+  const busy = access.value.personal && (await hasRunInProgress(deps.db, auth, input.roomId));
   const [manager, agents] = await Promise.all([
     findAgentManager(deps.db, auth),
     findAgentSummaries(deps.db, auth, [...new Set(runs.map((run) => run.agentId))]),
@@ -66,8 +68,8 @@ export async function listRunsNeedingAttention(
         canDismiss: canDismissRun(auth, facts),
         // ADR-0040: a cancelled run was stopped by someone, and keeps only Dismiss; #648, no failure to see either.
         // #441: nor does an archived Room launch it again until it is restored (#439).
-        canRetry: !stopped && !access.value.archived && canRetryRun(auth, facts),
-        canSeeRun: !stopped && canSeeRuns(auth),
+        canRetry: !stopped && !busy && !access.value.archived && canRetryRun(auth, facts),
+        canSeeRun: !stopped && canSeeRuns(auth, access.value),
         canEditAgent: !stopped && mayEdit(run.agentId),
       };
       // The check constraints give a run stopped at a limit one of the limits.

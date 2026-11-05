@@ -3,8 +3,9 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { AGORA_HELP } from "../library/index.ts";
+import type { RunSkill } from "../library/index.ts";
 import { ASK_TTL_SECONDS, answerKey, askKey } from "./agent-assists.ts";
+import { METIS_PLATFORM_SKILLS } from "./platform-skills.ts";
 
 // #761, #764, ADR-0083: what Metis does the same in the agent's and the Skill's editor. The ask goes to Valkey for two
 // minutes under a new id, the Run Worker has the workspace's model answer it there (`writeAgentAssist`, one workflow
@@ -14,8 +15,10 @@ import { ASK_TTL_SECONDS, answerKey, askKey } from "./agent-assists.ts";
  * #766, ADR-0083: the Skill of origin Agora equipped on Metis, in both editors, as a run gives an agent its Skills; the
  * Run Worker gives Metis its tool (`writeAgentAssist`).
  */
-export const METIS_SKILLS = `Your Skill "${AGORA_HELP.name}". When to use: ${AGORA_HELP.whenToUse}
-${AGORA_HELP.instructions}`;
+export const metisSkills = (entries: ReadonlyArray<{ skill: RunSkill }> = METIS_PLATFORM_SKILLS) =>
+  entries
+    .map(({ skill }) => `Your Skill "${skill.name}". When to use: ${skill.whenToUse}\n${skill.instructions}`)
+    .join("\n\n");
 
 export type AssistError =
   | { code: "not_found" }
