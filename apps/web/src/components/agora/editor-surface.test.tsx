@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 import { applyAppStyles } from "@/testing/styles.ts";
@@ -28,7 +28,15 @@ function Editor({
           panel
             ? [
                 { label: "Summary", content: <p>Atlas, as people see it</p> },
-                { label: "Metis", content: <p>Ask Metis for help</p> },
+                {
+                  label: "Metis",
+                  content: (
+                    <div>
+                      <p>Ask Metis for help</p>
+                      <textarea aria-label="Message" />
+                    </div>
+                  ),
+                },
               ]
             : undefined
         }
@@ -218,6 +226,62 @@ it("a narrow editor keeps its connection warning visible above the panel", () =>
     expect(screen.getByRole("status")).toBeVisible();
     expect(screen.getByRole("status")).toHaveTextContent("Reconnecting…");
     expect(screen.getByRole("tabpanel", { name: "Metis" })).toBeVisible();
+  } finally {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  }
+});
+
+// fails if: hiding the focused panel leaves the keyboard outside the dialog instead of on a visible control
+it.each([1440, 900])("hiding the panel returns focus to Show panel at width %s", (viewportWidth) => {
+  applyAppStyles();
+  const width = window.innerWidth;
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: viewportWidth });
+  try {
+    render(<Editor openTab="Metis" />);
+    const hide = screen.getByRole("button", { name: "Hide panel" });
+    act(() => hide.focus());
+    fireEvent.click(hide);
+    const show = screen.getByRole("button", { name: "Show panel" });
+    expect(show).toHaveFocus();
+    expect(show).toBeVisible();
+    expect(show.closest('[role="dialog"]')).toBe(screen.getByRole("dialog"));
+  } finally {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  }
+});
+
+// fails if: crossing the breakpoint hides the focused composer without moving focus into the visible dialog
+it("resizing a focused composer into a hidden panel returns focus to Show panel", () => {
+  applyAppStyles();
+  const width = window.innerWidth;
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
+  try {
+    render(<Editor />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Metis" }));
+    act(() => screen.getByRole("textbox", { name: "Message" }).focus());
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 900 });
+    fireEvent(window, new Event("resize"));
+    const show = screen.getByRole("button", { name: "Show panel" });
+    expect(show).toHaveFocus();
+    expect(show).toBeVisible();
+  } finally {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  }
+});
+
+// fails if: focus recovery steals focus from a form field that remains visible when the panel closes on resize
+it("resizing keeps focus in a form field that stays visible", () => {
+  applyAppStyles();
+  const width = window.innerWidth;
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
+  try {
+    render(<Editor />);
+    const name = screen.getByRole("textbox", { name: "Name" });
+    act(() => name.focus());
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 900 });
+    fireEvent(window, new Event("resize"));
+    expect(name).toHaveFocus();
+    expect(name).toBeVisible();
   } finally {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
   }

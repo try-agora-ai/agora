@@ -1,5 +1,5 @@
 import { PanelRightClose, PanelRightOpen, XIcon } from "lucide-react";
-import { type ReactNode, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -66,13 +66,27 @@ export function EditorLayout({
   /** Under the title: the form, with its own scrolling body and fixed footer. */
   children: ReactNode;
 }) {
+  const showPanelId = useId();
+  const lastFocused = useRef<Element>(document.body);
   const wide = useSyncExternalStore(subscribeToResize, isWide);
   const [widePanelOpen, setWidePanelOpen] = useState(true);
   const [narrowPanelOpen, setNarrowPanelOpen] = useState(openTab === "Metis");
   const panelOpen = wide ? widePanelOpen : narrowPanelOpen;
   const setPanelOpen = wide ? setWidePanelOpen : setNarrowPanelOpen;
+  // Hidden content remains mounted, so Radix cannot recover focus through a removed-node notification.
+  useLayoutEffect(() => {
+    if (lastFocused.current.closest("[hidden]") === null) return;
+    document.querySelectorAll<HTMLElement>(`[id="${showPanelId}"]`).forEach((button) => {
+      button.focus();
+    });
+  }, [panelOpen, showPanelId]);
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col">
+    <div
+      className="flex h-full min-h-0 min-w-0 flex-col"
+      onFocusCapture={(event) => {
+        lastFocused.current = event.target;
+      }}
+    >
       <header className="flex items-center gap-2 border-b border-border px-5 py-3">
         <DialogTitle asChild>
           <h1
@@ -84,7 +98,7 @@ export function EditorLayout({
           </h1>
         </DialogTitle>
         {tabs && !panelOpen && (
-          <Button variant="ghost" size="icon" aria-expanded={false} onClick={() => setPanelOpen(true)}>
+          <Button id={showPanelId} variant="ghost" size="icon" aria-expanded={false} onClick={() => setPanelOpen(true)}>
             <PanelRightOpen aria-hidden />
             <span className="sr-only">Show panel</span>
           </Button>
