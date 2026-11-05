@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { NO_ROOMS, SIGNED_IN, sidebar } from "./testing/render-app.tsx";
+import { openSidebarArea } from "@/testing/sidebar-area.ts";
+import { NO_ROOMS, SIGNED_IN } from "./testing/render-app.tsx";
 
 // #457: Work is a chunk of its own, and #474 Manage comes with it, in its shell: going to Manage waits on no chunk.
 
@@ -29,7 +30,7 @@ it("an Owner who opens Manage gets People at once, beside Work's sidebar", async
   );
   await screen.findByRole("list", { name: "Rooms" });
 
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Manage" }));
+  await openSidebarArea("Manage");
 
   expect(screen.queryByRole("navigation", { name: "Sidebar" })).not.toBeNull();
   expect(screen.getByRole("heading", { level: 1, name: "People" })).toBeVisible();

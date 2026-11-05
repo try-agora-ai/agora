@@ -250,7 +250,7 @@ test("an Owner going to Manage gets People beside the same sidebar, with no othe
   });
   await page.goto("/");
   const sidebar = page.getByRole("navigation", { name: "Sidebar" });
-  await expect(sidebar.getByRole("button", { name: "Manage" })).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: "Work" })).toHaveAttribute("aria-haspopup", "menu");
   const scripts: string[] = [];
   page.on("request", (request) => {
     if (request.resourceType() === "script") scripts.push(new URL(request.url()).pathname);

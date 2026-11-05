@@ -65,7 +65,11 @@ export function Item({
           {(noAccess || approval || mentioned || working) && (
             <>
               {" "}
-              <RoomMarkIcon mark={noAccess ? "no-access" : approval ? "approval" : mentioned ? "mention" : "working"} />
+              <span className="flex w-10 shrink-0 justify-center [&>.room-mark]:ml-0">
+                <RoomMarkIcon
+                  mark={noAccess ? "no-access" : approval ? "approval" : mentioned ? "mention" : "working"}
+                />
+              </span>
             </>
           )}
         </a>

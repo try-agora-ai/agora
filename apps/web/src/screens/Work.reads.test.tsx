@@ -1,5 +1,6 @@
-import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { act, cleanup, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import { ROOM_B, renderApp, roomDetail, SIGNED_IN } from "../testing/render-app.tsx";
 
 const READ = `POST /api/rooms/${ROOM_B.id}/read`;
@@ -78,14 +79,12 @@ it.each(["leave", "hide"])("%s sends the pending read before the pause expires",
   const app = await openRoom();
   await act(async () => app.live.latest().emit("room.event", { roomId: ROOM_B.id, event: message(1) }));
   expect(app.reads()).toHaveLength(0);
-  await act(async () => {
-    if (action === "hide") {
+  if (action === "hide") {
+    await act(async () => {
       vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
       document.dispatchEvent(new Event("visibilitychange"));
-    } else {
-      fireEvent.click(screen.getByLabelText("Library"));
-    }
-  });
+    });
+  } else await openSidebarArea("Library");
   expect(app.reads()).toHaveLength(1);
   expect(app.api.bodies).toEqual([{ seq: 1 }]);
 });
@@ -103,12 +102,12 @@ it.each([
   await act(() => vi.advanceTimersByTimeAsync(1_000));
   expect(app.reads()).toHaveLength(1);
   await act(async () => app.live.latest().emit("room.event", { roomId: ROOM_B.id, event: message(2) }));
-  await act(async () => {
-    if (action === "hide") {
+  if (action === "hide") {
+    await act(async () => {
       vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
       document.dispatchEvent(new Event("visibilitychange"));
-    } else fireEvent.click(screen.getByLabelText("Library"));
-  });
+    });
+  } else await openSidebarArea("Library");
   expect(app.reads()).toHaveLength(action === "hide" ? 2 : 1);
   if (action === "hide") expect(app.api.keepaliveRequests).toEqual([READ]);
   await act(async () => reply.resolve({ status, body: null }));

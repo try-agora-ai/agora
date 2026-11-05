@@ -108,19 +108,13 @@ it("selected navigation, filters, tabs and actions use the neutral palette of th
   expect(getComputedStyle(area)).toMatchObject({
     backgroundColor: "rgba(0, 0, 0, 0)",
     color: "var(--sidebar-foreground)",
-    fontWeight: "600",
+    fontWeight: "500",
   });
-  for (const name of ["Work", "Manage"]) {
-    const area = screen.getByRole("button", { name });
-    expect(area).not.toHaveAttribute("aria-current");
-    expect(getComputedStyle(area).fontWeight, name).toBe("var(--font-weight-normal)");
-  }
-  expect(getComputedStyle(screen.getByRole("group", { name: "Workspace areas" })).backgroundColor).toBe(
-    "rgba(0, 0, 0, 0)",
-  );
+  expect(screen.queryByRole("button", { name: "Work" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Manage" })).toBeNull();
   const areaLabel = area.querySelector("span");
   if (!areaLabel) throw new Error("Missing area label");
-  expect(getComputedStyle(areaLabel).textDecorationLine).toBe("underline");
+  expect(getComputedStyle(areaLabel).textDecorationLine).not.toBe("underline");
   expect(getComputedStyle(screen.getByRole("button", { name: "Setup" })).color).toBe("var(--sidebar-foreground)");
   expect(getComputedStyle(screen.getByRole("button", { name: "Remove skill" })).color).toBe("var(--destructive)");
   expect(getComputedStyle(screen.getByRole("alert")).color).toBe("var(--destructive)");
