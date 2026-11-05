@@ -1,6 +1,6 @@
 import type { ConversationSummary, MeResponse } from "@agora/contracts";
 import { Sparkles } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   type ApiClient,
@@ -19,6 +19,8 @@ type Props = {
   user: MeResponse["user"];
   /** The connection band, above the page. */
   banner?: ReactNode;
+  /** #848: a message left ready in the composer, for the person to edit or send; it never goes by itself. */
+  asking?: string | undefined;
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
   /** The first message started a conversation: it opens, and the message goes there. */
@@ -43,11 +45,15 @@ const FAILED_TO_START = "Couldn't start the conversation. Try again.";
  * first questions. The first message creates the conversation, titled by it. A file or "Write with AI" needs one sooner,
  * since both act on a Room's id; that one has no title until the message goes.
  */
-export function ConversationHome({ client, user, banner, failureText, onSignedOut, onStarted }: Props) {
+export function ConversationHome({ client, user, banner, asking, failureText, onSignedOut, onStarted }: Props) {
   const composer = useRef<ComposerHandle>(null);
   const [filesBack, setFilesBack] = useState<MessageParts["attachments"]>();
   const started = useRef<ReturnType<typeof createConversation> | null>(null);
   const firstName = user.name.split(" ")[0] ?? user.name;
+
+  useEffect(() => {
+    if (asking) composer.current?.fill(asking);
+  }, [asking]);
 
   /** The conversation of this home, created once; a failure leaves it to the next try. */
   function conversation(title?: string) {

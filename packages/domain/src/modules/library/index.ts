@@ -2,7 +2,7 @@ export { withAgentLibrary } from "./agent-library.ts";
 export { agentReturns } from "./agent-return.ts";
 export { listAgentSkillChoices } from "./agent-skill-choices.ts";
 export { listAgentToolChoices } from "./agent-tool-choices.ts";
-export { AGORA_HELP } from "./agora-skills.ts";
+export { AGORA_HELP, BUILD_AGENTS_AND_SKILLS } from "./agora-skills.ts";
 export { archiveSkill } from "./archive-skill.ts";
 export { listLibraryDataSources, listLibraryNodes } from "./browse-library.ts";
 export { changeToolAudience } from "./change-tool-audience.ts";

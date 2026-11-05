@@ -10,7 +10,7 @@ export type Route =
   | { kind: "home" }
   | { kind: "room"; roomId: string }
   | { kind: "room-not-found" }
-  | { kind: "new-conversation" }
+  | { kind: "new-conversation"; asking?: string }
   | { kind: "conversation"; conversationId: string }
   | { kind: "conversation-not-found" }
   | { kind: "agents" }
@@ -78,6 +78,8 @@ export function routeOf(pathname: string): Route {
   if (isManagePath(pathname)) return { kind: "manage" };
   const path = pathname.replace(/\/$/, "");
   if (path === NEW_CONVERSATION_PATH) return { kind: "new-conversation" };
+  // #848: Create skill ▾ From conversation: the home with a message ready, not sent.
+  if (path === NEW_SKILL_CONVERSATION_PATH) return { kind: "new-conversation", asking: ASK_FOR_SKILL };
   const conversation = CONVERSATION_PATH.exec(pathname);
   if (conversation?.[1]) {
     const conversationId = safeDecode(conversation[1]);
@@ -171,6 +173,10 @@ export function libraryPageOf(
       return null;
   }
 }
+
+/** #848: the message From conversation leaves in the composer. The person edits or sends it. */
+const ASK_FOR_SKILL = "Help me create a new skill";
+export const NEW_SKILL_CONVERSATION_PATH = `${NEW_CONVERSATION_PATH}/new/skill`;
 
 export const conversationPath = (conversationId: string) =>
   `${NEW_CONVERSATION_PATH}/${encodeURIComponent(conversationId)}`;

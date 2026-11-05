@@ -157,6 +157,8 @@ type Props = {
     | {
         title: string;
         takeFirstMessage?: () => { text: string; parts: MessageParts } | undefined;
+        /** #848: to the page of what a proposal of Metis created. */
+        onOpenItem: (item: { kind: "skill"; id: string }) => void;
       }
     | undefined;
 };
@@ -681,6 +683,8 @@ export function RoomView({
                   description="Only you can read this conversation."
                 />
               ),
+              failureText,
+              onOpenItem: personal.onOpenItem,
             }
           }
           client={client}

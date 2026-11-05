@@ -6,11 +6,12 @@ import { useLiveAgents } from "@/hooks/use-live-room.ts";
 import { useQuoteNavigation } from "@/hooks/use-quote-navigation.ts";
 import type { ReplyRun } from "@/hooks/use-reply-runs.ts";
 import type { useRoomLog } from "@/hooks/use-room-log.ts";
-import type { ApiClient } from "@/lib/api.ts";
+import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import { type CitationState, citedSources } from "@/lib/citations.ts";
 import { dayBreaks } from "@/lib/day.ts";
 import { runStepLines } from "@/lib/run-steps.ts";
 import { ApprovalCard } from "./approval-card.tsx";
+import { CreationProposalCard } from "./creation-proposal-card.tsx";
 import { DaySeparator } from "./day-separator.tsx";
 import { HistoryLoader } from "./history-loader.tsx";
 import { LoadError } from "./load-error.tsx";
@@ -63,7 +64,14 @@ type Props = {
    * ADR-0086, #801: a conversation of the personal chat: only its messages, with the run's label under the message it
    * answers, since no mention carries it, and `start` in place of a Room's start.
    */
-  personal?: { start: ReactNode } | undefined;
+  personal?:
+    | {
+        start: ReactNode;
+        /** #848: what the card of a proposal of Metis needs: reading a failure, and going to the item it created. */
+        failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
+        onOpenItem: (item: { kind: "skill"; id: string }) => void;
+      }
+    | undefined;
 };
 
 // How close to the end the conversation must be to follow new messages.
@@ -252,6 +260,9 @@ export function RoomConversation({
       event.type !== "approval.expired" &&
       event.type !== "action.finished" &&
       event.type !== "approval.cancelled" &&
+      // #848: what became of a proposal shows on its card.
+      event.type !== "creation.completed" &&
+      event.type !== "creation.declined" &&
       // Founder's decision of 2026-11-04: leaving the workspace and coming back stay in the log, not in the conversation.
       !(personal && event.type.startsWith("member.")),
   );
@@ -364,6 +375,22 @@ export function RoomConversation({
   }
 
   function itemOf(event: (typeof shown)[number]) {
+    if (event.type === "creation.proposed") {
+      // Only a personal conversation holds one.
+      if (!personal) return null;
+      return (
+        <CreationProposalCard
+          proposal={event}
+          events={log.events}
+          conversationId={roomId}
+          client={client}
+          failureText={personal.failureText}
+          onSignedOut={onSignedOut}
+          onOpenItem={personal.onOpenItem}
+          refresh={log.refresh}
+        />
+      );
+    }
     if (event.type === "approval.requested")
       return (
         <ApprovalCard
@@ -466,7 +493,10 @@ export function RoomConversation({
       event.type === "approval.approved" ||
       event.type === "approval.declined" ||
       event.type === "approval.expired" ||
-      event.type === "approval.cancelled"
+      event.type === "approval.cancelled" ||
+      // #848: its card shows what became of the proposal.
+      event.type === "creation.completed" ||
+      event.type === "creation.declined"
     )
       return null;
     // #304: the system writes a suspension the reconciliation found; no line names it.

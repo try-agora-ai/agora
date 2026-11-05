@@ -8,6 +8,7 @@ import { createAgent } from "../agents/index.ts";
 import { changeWorkspaceRole, createSkill, createTool, listSkills, retireTool } from "../library/index.ts";
 import { createConversation, deleteConversation, listRoomEvents } from "../rooms/index.ts";
 import { acceptCreationProposal, declineCreationProposal, proposeCreation } from "./creation-proposals.ts";
+import { proposeSkillTools } from "./propose-skill-tool.ts";
 
 // #848: Metis proposes in the owner's private conversation, and only their click creates, once.
 
@@ -360,4 +361,95 @@ it("no log carries the text of the proposal", async () => {
   const logged = JSON.stringify(deps.logger.lines);
   expect(logged).toContain("creation proposal accepted");
   expect(logged).not.toContain("zqproposal");
+});
+
+const toolInput = (conversationId: string, agentId: string, step: () => boolean = () => true) => ({
+  runId: randomUUID(),
+  roomId: conversationId,
+  agentId,
+  step,
+});
+const signal = new AbortController().signal;
+const ARGS = {
+  name: "Refunds",
+  description: "",
+  whenToUse: "When a customer asks for a refund.",
+  instructions: "Check the order first.",
+  toolIds: NO_TOOLS,
+};
+
+async function proposeTool(deps: TestDeps, auth: Auth, input: ReturnType<typeof toolInput>) {
+  const [tool] = await proposeSkillTools(deps, auth, input);
+  if (!tool || !("inputSchema" in tool)) throw new Error("No proposal tool");
+  return tool;
+}
+
+// fails if: the tool creates, a retried step proposes twice, or the model is told something was created
+it("the tool of Metis writes one proposal per configuration of a run and creates nothing", async () => {
+  const deps = makeTestDeps();
+  const { auth } = await ownerOfNewWorkspace(deps, ada);
+  const conversationId = await conversationOf(deps, auth);
+  const tool = await proposeTool(deps, auth, toolInput(conversationId, await metisOf(deps, auth)));
+
+  const first = await tool.execute(ARGS, signal);
+  await tool.execute(ARGS, signal);
+  await tool.execute({ ...ARGS, name: "Refunds, shorter" }, signal);
+
+  expect(first.content).toContain("Nothing was created");
+  expect(await typesIn(deps, auth, conversationId)).toEqual(["creation.proposed", "creation.proposed"]);
+  expect(await skillNames(deps, auth)).toEqual([]);
+});
+
+// fails if: the model reads Tools outside the person's list, or its ids do not come back to their bare form
+it("the tool lists the person's Tools by public id, and takes them back", async () => {
+  const deps = withServer();
+  const { auth } = await ownerOfNewWorkspace(deps, ada);
+  const linear = await toolIn(deps, auth, "Linear");
+  const other = await ownerOfNewWorkspace(deps, tess);
+  await toolIn(deps, other.auth, "Globex Linear");
+  const conversationId = await conversationOf(deps, auth);
+  const tool = await proposeTool(deps, auth, toolInput(conversationId, await metisOf(deps, auth)));
+
+  expect(tool.description).toContain(`tool_${linear}`);
+  expect(tool.description).not.toContain("Globex Linear");
+  await tool.execute({ ...ARGS, toolIds: [`tool_${linear}`, "tool_00000000-0000-7000-8000-000000000000"] }, signal);
+
+  const read = await listRoomEvents(deps, auth, { roomId: conversationId, after: 0, limit: 10 });
+  if (!read.ok) throw new Error(read.error.code);
+  const [event] = read.value.events;
+  if (event?.type !== "creation.proposed") throw new Error("no proposal");
+  expect(event.payload.proposal.tools).toEqual([{ id: linear, name: "Linear" }]);
+});
+
+// fails if: who may not create a Skill is offered the tool, or a model's bad field is written
+it("who may not create is not offered the tool, and a bad field is told back to the model", async () => {
+  const deps = makeTestDeps();
+  const { auth } = await ownerOfNewWorkspace(deps, ada);
+  const member = await personIn(deps, auth.workspaceId, mia, "member");
+  const agentId = await metisOf(deps, auth);
+  const hers = await conversationOf(deps, member.auth);
+  expect(await proposeSkillTools(deps, member.auth, toolInput(hers, agentId))).toEqual([]);
+
+  const conversationId = await conversationOf(deps, auth);
+  const tool = await proposeTool(deps, auth, toolInput(conversationId, agentId));
+  const refused = await tool.execute({ ...ARGS, instructions: "" }, signal);
+
+  expect(refused).toMatchObject({ resultCount: 0 });
+  expect(refused.content).toContain("instructions");
+  expect(await typesIn(deps, auth, conversationId)).toEqual([]);
+});
+
+// fails if: the proposal does not count as a step of the run
+it("the tool respects the run's step limit", async () => {
+  const deps = makeTestDeps();
+  const { auth } = await ownerOfNewWorkspace(deps, ada);
+  const conversationId = await conversationOf(deps, auth);
+  const tool = await proposeTool(
+    deps,
+    auth,
+    toolInput(conversationId, await metisOf(deps, auth), () => false),
+  );
+
+  expect(await tool.execute(ARGS, signal)).toEqual({ content: "The run reached its step limit.", resultCount: 0 });
+  expect(await typesIn(deps, auth, conversationId)).toEqual([]);
 });

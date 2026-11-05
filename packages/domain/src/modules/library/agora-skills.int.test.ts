@@ -37,6 +37,7 @@ it("an Owner of any workspace reads Agora help, of origin Agora, and their own S
 
   expect(listed.ok && listed.value.map((skill) => [skill.name, skill.origin])).toEqual([
     ["Agora help", "agora"],
+    ["Build Agents and Skills", "agora"],
     ["Customer research", "workspace"],
   ]);
   expect(await getSkill(deps, owner.auth, AGORA_HELP.id)).toEqual({ ok: true, value: AGORA_HELP });
