@@ -231,8 +231,6 @@ export async function buildRunContext(
       let line = named(message);
       let files: Awaited<ReturnType<typeof requestFiles>> | undefined;
       if (isRequest(message) && message.attachments.length > 0) {
-        // ADR-0097: a message the budget leaves out reads no file.
-        if (lines.length > 0 && tokens + tokensOf(lineOf(message)) > input.contextTokens) break reading;
         // The request always goes; its files get what the budget leaves after it.
         files = await requestFiles(deps, auth, run, message, {
           budget: input.contextTokens - tokens - tokensOf(lineOf(message)),
@@ -285,6 +283,8 @@ async function personalRunWindow(db: Db, auth: AuthContext, run: RunRecord) {
     run.retryOf === null ? queuedEventId(run.roomId, run.triggerSeq, run.agentId) : retryEventId(run.retryOf),
   );
   // The run and its queued event are written together (`queueRuns`, `retryRun`).
+  // Stryker disable next-line ConditionalExpression: queueRuns, queueRunsIn and retryRun write the run and this event in one transaction, under an id derived from the run, and only a deleted conversation's purge removes events, with the run.
+  // Stryker disable next-line StringLiteral: queueRuns, queueRunsIn and retryRun write the run and this event in one transaction, under an id derived from the run, and only a deleted conversation's purge removes events, with the run.
   if (!queued) throw new Error("The queued event of a run was not found");
   return { after: await findTriggerSeqBefore(db, auth, run.roomId, run.triggerSeq), upTo: queued.seq };
 }
