@@ -21,7 +21,7 @@ import { approvalRequestEventId, parkedEventId } from "./run-event-id.ts";
 import { findRun, isRunStopped, type RunRecord, transitionRun } from "./runs.repo.ts";
 import type { PendingAction } from "./tool-gateway.ts";
 
-type RequestDeps = Pick<Deps, "db" | "redis" | "clock" | "logger">;
+type RequestDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher">;
 
 type RequestApprovalError = { code: "run_not_found" } | { code: "run_not_in_state" } | { code: "permissions_changed" };
 

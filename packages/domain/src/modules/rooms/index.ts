@@ -32,6 +32,7 @@ export {
   type OutputCheckEntry,
 } from "./audit.repo.ts";
 export { changeMemberRole } from "./change-member-role.ts";
+export { clearConversationReplyBuffers, conversationReplyBufferPrefix } from "./conversation-reply-buffer.ts";
 export {
   type ConversationView,
   createConversation,
@@ -105,6 +106,7 @@ export {
   findEventSeqs,
   findEventsBySeqs,
   findLastAgentSuspension,
+  findLastPersonMessageSeq,
   findLastSeq,
   findMembership,
   findPermissionsVersion,

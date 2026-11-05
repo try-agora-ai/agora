@@ -13,7 +13,7 @@ import {
   createVaultToolTokens,
   systemClock,
 } from "@agora/domain";
-import { FakeAgentRuntime } from "@agora/domain/testing";
+import { FakeAgentRuntime, FakeRunLauncher } from "@agora/domain/testing";
 import { NativeConnection } from "@temporalio/worker";
 import type { RunSettings } from "../config.ts";
 import { createRunWorker, workflowsPath } from "../worker.ts";
@@ -43,6 +43,8 @@ const worker = await createRunWorker({
     clock: systemClock,
     logger: createJsonLogger({ level: "warn" }),
     agentRuntime: runtime,
+    // ADR-0097: its Rooms have no personal run to launch.
+    runLauncher: new FakeRunLauncher(),
     // Its Rooms have no Collection, so the run offers no search and the Core is never asked (#250).
     libraryIndex: createCoreLibraryIndex(undefined),
     messageAttachments: createConnectorsLibrarySources(undefined),

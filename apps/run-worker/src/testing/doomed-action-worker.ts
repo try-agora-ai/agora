@@ -13,7 +13,7 @@ import {
   type ToolServer,
   type ToolTokens,
 } from "@agora/domain";
-import { FakeAgentRuntime } from "@agora/domain/testing";
+import { FakeAgentRuntime, FakeRunLauncher } from "@agora/domain/testing";
 import { NativeConnection } from "@temporalio/worker";
 import type { RunSettings } from "../config.ts";
 import { createRunWorker, workflowsPath } from "../worker.ts";
@@ -56,6 +56,8 @@ const worker = await createRunWorker({
     logger: createJsonLogger({ level: "warn" }),
     // It only goes on with a decided approval and its action; a generation here is a call nobody scripted.
     agentRuntime: new FakeAgentRuntime(),
+    // ADR-0097: its Rooms have no personal run to launch.
+    runLauncher: new FakeRunLauncher(),
     libraryIndex: createCoreLibraryIndex(undefined),
     messageAttachments: createConnectorsLibrarySources(undefined),
     toolServer,

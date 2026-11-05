@@ -16,7 +16,8 @@ export async function listAgentRooms(
 ): Promise<
   Result<{ rooms: Array<RoomView & { suspended: boolean }>; otherRooms: number }, { code: "agent_not_found" }>
 > {
-  if (!(await findAgentSummaries(deps.db, auth, [agentId])).has(agentId)) return err({ code: "agent_not_found" });
+  if ((await findAgentSummaries(deps.db, auth, [agentId])).get(agentId)?.origin !== "workspace")
+    return err({ code: "agent_not_found" });
   const rooms = await listRoomsOfAgent(deps.db, auth, agentId);
   return ok({
     rooms: rooms

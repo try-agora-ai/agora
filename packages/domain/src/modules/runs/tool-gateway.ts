@@ -4,6 +4,9 @@ import type { AgentTool } from "../../ports/agent-runtime.ts";
 import type { ToolServer } from "../../ports/tool-server.ts";
 import type { ToolTokens } from "../../ports/tool-tokens.ts";
 import { hasRoomCollections, readRoomSearchScope, runToolIds } from "../library/index.ts";
+import { type AgoraHelpPages, METIS_PLATFORM_SKILLS } from "../metis/index.ts";
+import { canRunAnswerFor } from "../policy/index.ts";
+import { requireRoomAccess } from "../rooms/index.ts";
 import type { RetrievedSource } from "./citations.ts";
 import { operationTools, TOOL_INSTRUCTIONS } from "./operation-tools.ts";
 import { CITATION_INSTRUCTIONS, searchTool } from "./search-tool.ts";
@@ -27,7 +30,7 @@ export const topKFor = (searchTopK: SearchTopK, model: string): number =>
 export type RunTools = { tools: AgentTool[]; instructions: string | null };
 
 /** #384: what the operations of the Tools need besides the Room: the servers, and the vault for their tokens. */
-export type ToolGatewayDeps = { toolServer: ToolServer; toolTokens: ToolTokens };
+export type ToolGatewayDeps = { toolServer: ToolServer; toolTokens: ToolTokens; agoraHelp?: AgoraHelpPages };
 
 /** #385: how often a wait for another run reads the Postgres, and for how long at most (P2: 10 minutes). */
 export type RunWait = { pollMs: number; maxMs: number };
@@ -74,6 +77,22 @@ export async function runTools(
   auth: AuthContext,
   input: RunToolsInput,
 ): Promise<RunTools> {
+  const access = await requireRoomAccess(deps, auth, input.roomId, canRunAnswerFor);
+  if (!access.ok) return { tools: [], instructions: null };
+  // #799: Collections and account Tools in personal conversations arrive in P3 and P6.
+  if (access.value.personal) {
+    const offered = METIS_PLATFORM_SKILLS.flatMap(({ tools }) => tools(deps.agoraHelp ?? new Map()));
+    return {
+      tools: offered.map((tool) => ({
+        ...tool,
+        execute: async (args: Record<string, string>, signal: AbortSignal) => {
+          if (!input.step()) return { content: "The run reached its step limit.", resultCount: 0 };
+          return tool.execute(args, signal);
+        },
+      })),
+      instructions: null,
+    };
+  }
   // #644: with the Tools of the version's Skills (ADR-0080); the Room still decides which apply.
   const agentToolIds = await runToolIds(deps.db, auth, input.agentVersionId);
   const scope = await readRoomSearchScope(deps, auth, { ...input, agentToolIds });

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { RoomReadFacts } from "./can-read-room.ts";
-import { canRunAnswerFor } from "./can-run-answer-for.ts";
+import { canAgentAnswer, canRunAnswerFor } from "./can-run-answer-for.ts";
 
 const requester: AuthContext = { userId: "u1", workspaceId: "w1", role: "member" };
 
@@ -32,4 +32,16 @@ it.each<{ name: string; facts: RoomReadFacts; expected: boolean }>([
   { name: "a person who left the workspace", facts: { membership: null, workspaceRole: null }, expected: false },
 ])("$name: $expected", ({ facts, expected }) => {
   expect(canRunAnswerFor(requester, facts)).toBe(expected);
+});
+
+// fails if: Metis answers a shared Room or catalog agents enter personal conversations
+it.each([
+  { personal: true, origin: "agora", inRoom: false, allowed: true },
+  { personal: true, origin: "workspace", inRoom: true, allowed: false },
+  { personal: false, origin: "agora", inRoom: true, allowed: false },
+  { personal: false, origin: "workspace", inRoom: true, allowed: true },
+  { personal: false, origin: "workspace", inRoom: false, allowed: false },
+  { personal: true, origin: "unknown", inRoom: true, allowed: false },
+])("agent of origin $origin in personal=$personal: $allowed", ({ allowed, ...facts }) => {
+  expect(canAgentAnswer(requester, facts)).toBe(allowed);
 });

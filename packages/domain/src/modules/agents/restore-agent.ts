@@ -51,7 +51,7 @@ export async function restoreAgent(
       // ADR-0026, order of locks: the workspace row, where the authorization is read, before the agent's row.
       const actor = await holdAgentManager(tx, auth);
       const agent = await lockAgentRecord(tx, auth, agentId);
-      if (!agent) return { ok: false, error: { code: "agent_not_found" } };
+      if (agent?.origin !== "workspace") return { ok: false, error: { code: "agent_not_found" } };
       if (!actor || !canManageAgents(actor, agent)) return { ok: false, error: { code: "forbidden" } };
       if (agent.status === "active") return { ok: true, record: agent, restored: "already" };
       const name = input.name ?? agent.name;

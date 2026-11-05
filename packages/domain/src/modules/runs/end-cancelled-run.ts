@@ -2,6 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, type Result } from "../../platform/result.ts";
 import { type Ended, endRunWithoutReply } from "./end-run-without-reply.ts";
+import { clearPersonalRunReplies } from "./personal-run-replies.ts";
 import { postRunReply } from "./post-run-reply.ts";
 
 /**
@@ -14,12 +15,15 @@ import { postRunReply } from "./post-run-reply.ts";
  * `permissionsVersion` is the one the generation that wrote it began with (G0); without it, the run's.
  */
 export async function endCancelledRun(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher">,
   auth: AuthContext,
   input: { runId: string; text: string; permissionsVersion?: number },
 ): Promise<Result<Ended, { code: "run_not_found" } | { code: "run_not_in_state" }>> {
-  if (input.text.trim() === "")
-    return endRunWithoutReply(deps, auth, { runId: input.runId, outcome: "nothing_posted" });
+  if (input.text.trim() === "") {
+    const ended = await endRunWithoutReply(deps, auth, { runId: input.runId, outcome: "nothing_posted" });
+    await clearPersonalRunReplies(deps, auth, input.runId);
+    return ended;
+  }
   const posted = await postRunReply(deps, auth, { ...input, cancelled: true });
   if (posted.ok) return posted;
   const { error } = posted;
