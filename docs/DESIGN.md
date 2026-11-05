@@ -1,8 +1,8 @@
 # Design do Ágora
 
-Como a tela nova é montada, aprovada e levada ao código, e as regras de forma que valem nos dois lados: nomes, tokens, escala tipográfica, diálogo, Sheet ou página. Vale para quem monta uma tela no protótipo e para quem a implementa na web. O épico é o #83.
+Como implementar e revisar telas, com as regras de forma: nomes, tokens, escala tipográfica, diálogo, Sheet ou página. Na v1 interna, a tela nasce diretamente no app (ADR-0079). O épico é o #83.
 
-- **Onde a tela nasce (ADR-0065):** no protótipo navegável, o repo [`try-agora-ai/agora-design-system`](https://github.com/try-agora-ai/agora-design-system). O fundador navega no protótipo rodando e aprova no pull request dele; o código segue a tela aprovada (veja "Feature com tela").
+- **Fluxo vigente (ADR-0079):** a tela vai direto ao app, com a Dust e as telas existentes do protótipo navegável [`try-agora-ai/agora-design-system`](https://github.com/try-agora-ai/agora-design-system) como referência. A aprovação prévia no protótipo do ADR-0065 está suspensa na v1 interna (veja "Feature com tela").
 - **Forma, não regra:** o protótipo empresta a forma. Onde ele contradiz um épico, um ADR ou o [glossário](GLOSSARY.md), valem esses, e o protótipo é corrigido.
 - **Ligação com o código:** pelo nome do componente (veja "Nomes"). O código da web não é copiado do protótipo: é escrito de novo sobre as primitives de `apps/web/src/components/ui`. O fluxo está na skill `componentes`.
 - **Histórico:** os `.pen`, os PNGs e os scripts de `design/` são do fluxo anterior (ADR-0028). As telas do épico #4 já aprovadas ali (#379, #380 e #381) continuam a guiar o código delas, até a tela ser reorganizada pelo padrão novo; tela nova não é desenhada no pen.dev.
@@ -24,7 +24,7 @@ Textos de interface e nomes de camadas ficam em inglês (ADR-0015). Termos do pr
 
 As áreas dos componentes são as da interface: `Navigation`, `Room`, `Conversation`, `Agents`, `Library`, `Collections`, `Knowledge`, `Feedback`, `Controls`, `Metis`, `Overlay`, `People` (pessoas do workspace e convites, #123), `Work` e `Brand` (o wordmark e a cena da marca nas páginas de entrada, #170). Área nova entra nesta lista no mesmo pull request.
 
-O nome do componente é a ligação com o código (ADR-0065). O componente do protótipo e o da web têm o mesmo nome; renomear num lado pede renomear no outro, nos dois pull requests. O pull request da web prova a ligação com o nome do componente no protótipo, o endereço do estado aprovado e a captura do app ao lado da captura aprovada.
+O nome do componente é a ligação com o código (ADR-0065). O componente do protótipo e o da web têm o mesmo nome; renomear num lado pede renomear no outro, nos dois pull requests. Quando houver equivalente no protótipo, o pull request da web registra o nome do componente, a revisão e o estado usado como referência, com a captura real do app para comparação (veja "Feature com tela").
 
 Nas telas de `design/`, do fluxo anterior, o componente se chama `Área / Componente` e a variante `Propriedade=Valor` (`Conversation / Message bubble`, `State=Searching`). Ao implementar uma delas, `Conversation / Message bubble` é `MessageBubble` e `State=Searching` é a prop `state`.
 
@@ -97,27 +97,17 @@ Não entram na regra as variantes, que não são medidas da tela: o colchete seg
 
 A interface usa DM Sans; Instrument Serif fica no wordmark e nos títulos das páginas de entrada (`Brand`, #170), pela classe `font-serif`. Peso, altura de linha e espaçamento entre letras vêm das classes do Tailwind e da escala acima, nunca de valor solto.
 
-## Feature com tela: o design vem antes do código
+## Feature com tela
 
-> **Suspenso na v1 interna (ADR-0079, 2026-10-31):** a tela nova vai direto ao app, com a Dust e o protótipo como referência. Os passos abaixo voltam a valer quando um ADR novo reativar a aprovação prévia.
+O [ADR-0079](adr/0079-tela-nova-vai-direto-ao-app-com-a-dust-e-o-prototipo-como-referencia.md) define o fluxo da v1 interna: a issue que cria ou muda tela vai direto ao implementador do app. A issue de design e o merge no protótipo não são pré-requisitos. Reativar a aprovação prévia exige um ADR novo.
 
-Decisão do fundador de 2026-10-25 (ADR-0065). Toda feature que cria ou muda uma tela passa por estes passos, nesta ordem:
+1. **Referência e estados.** Identifique o padrão de UX da Dust capturado por jornada e as telas existentes do protótipo, quando houver. A pesquisa visual continua fazendo parte do trabalho. Leia os cenários, estados e regras da issue; decisões de produto pendentes voltam ao fundador.
+2. **Implementação e prova.** Siga a skill `componentes`, os tokens, a escala tipográfica, os nomes do glossário, as regras de diálogo, Sheet e página e a acessibilidade. O pull request diz qual referência seguiu, fixa a revisão quando houver e mostra a captura real do app, estado por estado, com o cenário de quem vê a tela.
+3. **Revisão e iteração.** Confira comportamento, coerência visual e regras do Ágora no pull request do app. O fundador avalia no staging; ajustes viram a próxima issue.
 
-1. **Tela no protótipo.** A issue de design (`mode: hitl`, `needs: design`) monta a tela no `agora-design-system`, numa branch curta com pull request para a `main` dele. O pull request traz:
-   - cada estado que a issue pede, num endereço próprio, com fixture (veja "Nomes");
-   - a captura de cada estado, de 1440 × 900;
-   - o roteiro "Como navegar", com o cenário (quem está vendo) de cada passo;
-   - as regras do Ágora que a tela aplica, com o épico, o ADR ou o termo do glossário de cada uma.
+A captura vem do app rodando de verdade, com `NODE_ENV=development DEV_SIGN_IN=true bun run dev` e "Sign in as…" na página de entrada ([README](../README.md#entrar-sem-oauth-só-na-sua-máquina)); não monte uma prévia falsa com a API de teste. Quando houver captura de referência, apresente-a junto da captura do app.
 
-   Componente que falta nasce no protótipo, composto sobre as primitives do shadcn dele, com o nome que terá na web.
-2. **O fundador navega e aprova.** Ele abre o protótipo rodando (no Herdr ou na máquina dele), troca o cenário, segue o roteiro e comenta no pull request. O agente responde cada comentário atendido com o que mudou e a captura nova. O passo termina com a aprovação do fundador e o merge, que fecha a issue de design.
-3. **Código.** A issue de código, bloqueada pela de design, só começa depois do merge e segue a tela aprovada, na revisão do protótipo em que ela entrou. Diferença entre o código e a tela aprovada é defeito, não escolha do agente. Onde a tela contradiz um épico, um ADR ou o glossário, valem esses: o agente segue a regra, relata no pull request e abre a correção no protótipo.
-
-A captura da tela no pull request da web vem do app rodando de verdade, com `NODE_ENV=development DEV_SIGN_IN=true bun run dev` e "Sign in as…" na página de entrada (README, "Entrar sem OAuth, só na sua máquina"); não monte uma prévia falsa com a API de teste. Ela vai ao lado da captura aprovada no protótipo, estado por estado.
-
-Na quebra em issues, a tela vira uma issue de design (`mode: hitl`, rótulo `needs: design`) que bloqueia a issue de código.
-
-Os estados endereçáveis, as capturas automáticas e o modelo do pull request do protótipo chegam pela #411, pela #412 e pela #413; até lá, a primeira issue de design espera por elas. As telas do épico #4 já aprovadas no pen.dev (#379, #380 e #381) não voltam ao passo 1: o código segue o `.pen` e o PNG de `design/` até a tela ser reorganizada.
+**Histórico preservado.** O [ADR-0065](adr/0065-tela-nova-validada-navegando-no-agora-design-system.md) registra o fluxo de aprovação prévia suspenso pelo ADR-0079. As telas do épico #4 aprovadas no pen.dev (#379, #380 e #381) continuam como referência em `design/` até serem reorganizadas, sem retornar a um gate de protótipo.
 
 ## Diálogo, Sheet, popover ou página
 
@@ -162,7 +152,7 @@ A Room é vista só pelos membros. "Create your first Room", nos estados vazios 
 - **Cor e medida vêm de tokens**, não de valores soltos. Valor solto num componente é defeito, no protótipo e na web.
 - **Componente novo é composto sobre as primitives do shadcn**, que não são editadas: na web, `apps/web/src/components/ui` é código gerado; primitive nova entra pelo CLI do shadcn.
 - **Nada é copiado do protótipo para a web.** O protótipo tem dados fixos e regras simuladas; a web escreve a forma de novo, com as regras do servidor.
-- **Revisão de componente ou de tela é o pull request do protótipo** (ADR-0065). O pull request da web confere a fidelidade à tela aprovada, não a aprova de novo.
+- **Revisão de componente ou de tela acontece no pull request do app**, com referência visual e captura real; o fundador itera no staging (ADR-0079). O gate prévio de aprovação no protótipo do ADR-0065 permanece suspenso na v1 interna.
 
 ## Figma, opcional
 
