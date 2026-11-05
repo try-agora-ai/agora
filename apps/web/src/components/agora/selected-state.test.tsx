@@ -13,7 +13,8 @@ import { LibraryFilters } from "./library-filters.tsx";
 const noop = () => undefined;
 
 // fails if: a selected destination uses the relative OKLCH that Chrome renders red, keeps a colored marker, or a
-// selected filter, tab or composer action uses a different palette (including destructive red).
+// selected filter, tab or composer action uses a different palette (including destructive red), or an inactive area
+// gets the same font weight as the area open.
 it("selected navigation, filters, tabs and actions use the neutral palette of their surface", () => {
   applyAppStyles();
   render(
@@ -109,6 +110,11 @@ it("selected navigation, filters, tabs and actions use the neutral palette of th
     color: "var(--sidebar-foreground)",
     fontWeight: "600",
   });
+  for (const name of ["Work", "Manage"]) {
+    const area = screen.getByRole("button", { name });
+    expect(area).not.toHaveAttribute("aria-current");
+    expect(getComputedStyle(area).fontWeight, name).toBe("var(--font-weight-normal)");
+  }
   expect(getComputedStyle(screen.getByRole("group", { name: "Workspace areas" })).backgroundColor).toBe(
     "rgba(0, 0, 0, 0)",
   );
