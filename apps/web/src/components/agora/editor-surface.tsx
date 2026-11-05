@@ -3,7 +3,6 @@ import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { cn } from "@/lib/utils.ts";
 import { ReturningContent } from "./returning-content.tsx";
 
 /**
@@ -98,10 +97,7 @@ export function EditorLayout({
         </DialogClose>
       </header>
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_auto]">
-        <div
-          hidden={Boolean(tabs && panelOpen && !wide)}
-          className={cn("flex min-h-0 min-w-0 flex-col", tabs && panelOpen && !wide && "hidden")}
-        >
+        <div hidden={Boolean(tabs && panelOpen && !wide)} className="flex min-h-0 min-w-0 flex-col">
           <div className="px-7 pt-4 empty:hidden">{banner}</div>
           {children}
         </div>

@@ -98,9 +98,10 @@ it("New agent requires a configuration review and explicit confirmation before c
   expect(within(summary).queryByText(/Collections/)).toBeNull();
   expect(screen.getByText("People will mention this agent with @name.")).toBeVisible();
 
+  expect(field("Description")).toHaveAccessibleDescription("Up to 160 characters.");
   type("Name", "  Análise de Mercado ");
-  type("Description", "Reads the market");
-  type("Instructions", "Compare the competitors.");
+  type("Description", "  Reads the market  ");
+  type("Instructions", "  Compare the competitors.  ");
   await waitFor(() => expect(within(field("Model")).getByRole("option", { name: "GPT-5 mini" })).toBeInTheDocument());
   fireEvent.change(field("Model"), { target: { value: "gpt-5-mini" } });
   expect(within(summary).getByText("Análise de Mercado")).toBeVisible();
@@ -110,6 +111,25 @@ it("New agent requires a configuration review and explicit confirmation before c
   fireEvent.click(within(editor()).getByRole("button", { name: "Review configuration" }));
   const review = await screen.findByRole("dialog", { name: "Review agent" });
   expect(api.bodies).toEqual([]);
+  expect(review).toHaveAccessibleDescription("Confirm the configuration before making this agent available.");
+  expect(
+    within(review)
+      .getAllByRole("term")
+      .map((term) => term.textContent),
+  ).toEqual(["Name", "Description", "Instructions", "Model", "Tools", "Skills", "Knowledge"]);
+  expect(
+    within(review)
+      .getAllByRole("definition")
+      .map((value) => value.textContent),
+  ).toEqual([
+    "Análise de Mercado",
+    "Reads the market",
+    "Compare the competitors.",
+    "GPT-5 mini",
+    "None",
+    "None",
+    "None",
+  ]);
   expect(within(review).getByText("Análise de Mercado")).toBeVisible();
   expect(within(review).getByText("Reads the market")).toBeVisible();
   expect(within(review).getByText("Compare the competitors.")).toBeVisible();
@@ -207,12 +227,14 @@ it("Save of an agent that exists goes through Review changes, which lists only w
   expect(screen.getByText("Renaming updates how this agent appears in past messages.")).toBeVisible();
   expect(within(editor()).getByRole("button", { name: "Review changes" })).toBeDisabled();
 
-  type("Name", "Atlas Prime");
+  type("Name", "  Atlas Prime  ");
   await addCapabilities("Linear");
   fireEvent.click(within(editor()).getByRole("button", { name: "Review changes" }));
 
   const review = await screen.findByRole("dialog", { name: "Review changes" });
-  expect(within(review).getByText("Saving creates version 4 of Atlas Prime.")).toBeVisible();
+  expect(within(review).getByText("Saving creates version 4 of Atlas Prime.").textContent).toBe(
+    "Saving creates version 4 of Atlas Prime.",
+  );
   const changed = within(review).getByRole("list", { name: "What changed" });
   expect(
     within(changed)
@@ -695,4 +717,43 @@ it("a new agent shows its name and description before behavior while Metis keeps
     4,
   );
   expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+});
+
+// fails if: the creation review drops chosen resources, merges their names, or leaves an empty description ambiguous
+it("the creation review names every selected resource and explicitly describes an empty description", async () => {
+  const support = { ...LINEAR, id: "tool_0199e5c2-7f3a-7b4c-8d5e-6f708192a8c2", name: "Support desk" };
+  const notes = { ...RESEARCH, id: OLD_NOTES.id, name: "Meeting notes" };
+  const { api } = renderEditor("/library/agents/new/scratch", {
+    "/api/agents/tools": { status: 200, body: { tools: [LINEAR, support] } },
+    "/api/agents/skills": { status: 200, body: { skills: [RESEARCH, notes] } },
+    "/api/collections": READS,
+  });
+  await screen.findByRole("form", { name: "Create new agent" });
+  type("Name", "Atlas");
+  type("Instructions", "Cite sources.");
+  type("Description", "   ");
+  await within(field("Model")).findByRole("option", { name: "GPT-5" });
+  fireEvent.change(field("Model"), { target: { value: "gpt-5" } });
+  await addCapabilities("Linear", "Support desk", "Customer research", "Meeting notes");
+  fireEvent.click(within(editor()).getByRole("button", { name: "Add knowledge" }));
+  const knowledge = await screen.findByRole("dialog", { name: "Add knowledge" });
+  fireEvent.click(within(knowledge).getByRole("button", { name: "Sales playbook" }));
+  fireEvent.click(within(knowledge).getByRole("button", { name: "Product docs" }));
+  fireEvent.click(within(knowledge).getByRole("button", { name: "Add knowledge" }));
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review configuration" }));
+  const review = await screen.findByRole("dialog", { name: "Review agent" });
+  expect(
+    within(review)
+      .getAllByRole("definition")
+      .map((value) => value.textContent),
+  ).toEqual([
+    "Atlas",
+    "None",
+    "Cite sources.",
+    "GPT-5",
+    "Linear, Support desk",
+    "Customer research, Meeting notes",
+    "Sales playbook, Product docs",
+  ]);
+  expect(api.bodies).toEqual([]);
 });

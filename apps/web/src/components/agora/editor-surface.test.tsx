@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { applyAppStyles } from "@/testing/styles.ts";
 import { EditorLayout, EditorSurface } from "./editor-surface.tsx";
 
 // #741: the editor of an agent (and later of a Skill) as Dust's builder (journeys/dust/06-builder-sidekick.jpg): one
@@ -10,17 +11,27 @@ function Editor({
   onClose = () => undefined,
   panel = true,
   banner,
+  openTab,
 }: {
   onClose?: () => void;
   panel?: boolean;
   banner?: string;
+  openTab?: string;
 }) {
   return (
     <EditorSurface onClose={onClose}>
       <EditorLayout
         title="Edit Atlas"
+        openTab={openTab}
         banner={banner && <p role="status">{banner}</p>}
-        tabs={panel ? [{ label: "Summary", content: <p>Atlas, as people see it</p> }] : undefined}
+        tabs={
+          panel
+            ? [
+                { label: "Summary", content: <p>Atlas, as people see it</p> },
+                { label: "Metis", content: <p>Ask Metis for help</p> },
+              ]
+            : undefined
+        }
       >
         <form aria-label="Edit Atlas">
           <input aria-label="Name" />
@@ -121,18 +132,78 @@ it("shows the band it is given under the title", () => {
 
 // fails if: a narrow editor hides its panel with no way to read it or return to the form
 it("a narrow editor switches between the form and its accessible panel", () => {
+  applyAppStyles();
   const width = window.innerWidth;
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 900 });
   try {
     render(<Editor />);
     expect(panel()).toBeNull();
-    expect(screen.getByRole("form", { name: "Edit Atlas" })).toBeVisible();
+    const form = screen.getByRole("form", { name: "Edit Atlas" });
+    const column = form.parentElement;
+    if (!column) throw new Error("The form has no column.");
+    expect(getComputedStyle(column).display).toBe("flex");
+    expect(getComputedStyle(column).flexDirection).toBe("column");
+    expect(form).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Show panel" }));
     expect(panel()).toHaveTextContent("Atlas, as people see it");
     expect(screen.queryByRole("form", { name: "Edit Atlas" })).toBeNull();
+    expect(getComputedStyle(column).display).toBe("none");
     fireEvent.click(screen.getByRole("button", { name: "Hide panel" }));
     expect(screen.getByRole("form", { name: "Edit Atlas" })).toBeVisible();
+    expect(getComputedStyle(column).display).toBe("flex");
   } finally {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
   }
 });
+
+// fails if: resizing never updates the editor, the desktop form disappears beside the panel, or a closed editor keeps its listener
+it("resizing switches columns at 1024 and closing releases the resize subscription", () => {
+  applyAppStyles();
+  const width = window.innerWidth;
+  const added = vi.spyOn(window, "addEventListener");
+  const removed = vi.spyOn(window, "removeEventListener");
+  try {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1023 });
+    const { unmount } = render(<Editor />);
+    const column = screen.getByRole("form", { name: "Edit Atlas" }).parentElement;
+    if (!column) throw new Error("The form has no column.");
+    expect(panel()).toBeNull();
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
+    fireEvent(window, new Event("resize"));
+    expect(panel()).toBeVisible();
+    expect(screen.getByRole("form", { name: "Edit Atlas" })).toBeVisible();
+    expect(getComputedStyle(column).display).toBe("flex");
+    const subscription = added.mock.calls.find(([type]) => type === "resize");
+    expect(subscription).toBeDefined();
+    unmount();
+    expect(removed).toHaveBeenCalledWith("resize", subscription?.[1]);
+  } finally {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+    added.mockRestore();
+    removed.mockRestore();
+  }
+});
+
+// fails if: With Metis hides the help on narrow screens or an editor without a panel hides its form
+it.each([true, false])(
+  "a narrow editor opened with Metis keeps its available content visible (panel: %s)",
+  (hasPanel) => {
+    applyAppStyles();
+    const width = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 900 });
+    try {
+      render(<Editor panel={hasPanel} openTab="Metis" />);
+      if (hasPanel) {
+        expect(screen.getByRole("tabpanel", { name: "Metis" })).toHaveTextContent("Ask Metis for help");
+        expect(screen.queryByRole("form", { name: "Edit Atlas" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Hide panel" }));
+      }
+      const form = screen.getByRole("form", { name: "Edit Atlas" });
+      expect(form).toBeVisible();
+      if (!form.parentElement) throw new Error("The form has no column.");
+      expect(getComputedStyle(form.parentElement).display).toBe("flex");
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+    }
+  },
+);
