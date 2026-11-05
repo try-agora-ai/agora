@@ -16,12 +16,22 @@ type Props = {
   initialName: string;
   /** Resolves with the message to show when the name was not saved, or `null` when it was. */
   onSubmit: (name: string) => Promise<string | null>;
+  /** #801: the same dialog for what is not a Room's name: a conversation's title, with its own rule and words. */
+  field?: { label: string; placeholder: string; maxLength: number; check: (name: string) => string | null };
 };
 
 // The limit of the contract, so the counter and the API never disagree.
 const MAX_LENGTH = CreateRoomBody.shape.name.maxLength ?? 80;
 // Figma: the n/80 counter shows from 70 characters on, and with the error.
 const COUNTER_FROM = 70;
+
+function roomNameProblem(name: string) {
+  const checked = CreateRoomBody.safeParse({ name });
+  if (checked.success) return null;
+  // Stryker disable next-line OptionalChaining: a failed parse always has an issue, so the first one is never missing.
+  // Stryker disable next-line StringLiteral: the same: this default is only for the type, and no parse reaches it.
+  return checked.error.issues[0]?.message ?? "Check the Room name.";
+}
 
 /**
  * Figma: Room / New room dialog, on Overlay / Dialog: the name of a Room, to create it (#109) or to rename it (#115,
@@ -36,13 +46,15 @@ export function RoomNameDialog({
   submittingText,
   initialName,
   onSubmit,
+  field,
 }: Props) {
   const [name, setName] = useState(initialName);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const length = name.trim().length;
-  const counter = ` (${length}/${MAX_LENGTH})`;
+  const maxLength = field?.maxLength ?? MAX_LENGTH;
+  const counter = ` (${length}/${maxLength})`;
 
   function close() {
     setName(initialName);
@@ -53,10 +65,9 @@ export function RoomNameDialog({
 
   async function submit() {
     // The same rule the API applies, so a refused name never leaves the dialog.
-    const checked = CreateRoomBody.safeParse({ name });
-    if (!checked.success) {
-      const message = checked.error.issues[0]?.message ?? "Check the Room name.";
-      setRefusal(length > MAX_LENGTH ? message + counter : message);
+    const problem = field ? field.check(name) : roomNameProblem(name);
+    if (problem !== null) {
+      setRefusal(length > maxLength ? problem + counter : problem);
       return;
     }
     setSubmitting(true);
@@ -82,7 +93,7 @@ export function RoomNameDialog({
     >
       <Field className="gap-2">
         <FieldLabel htmlFor="room-name" className="text-13 leading-5 font-normal">
-          Name
+          {field?.label ?? "Name"}
         </FieldLabel>
         <Input
           id="room-name"
@@ -91,7 +102,7 @@ export function RoomNameDialog({
             setName(event.target.value);
             setRefusal(null);
           }}
-          placeholder="e.g. Product launch"
+          placeholder={field?.placeholder ?? "e.g. Product launch"}
           aria-invalid={refusal !== null}
           aria-describedby="room-name-hint"
           readOnly={submitting}
@@ -104,7 +115,7 @@ export function RoomNameDialog({
           role={refusal === null ? undefined : "alert"}
           className={cn("text-xs leading-normal", refusal !== null && "text-destructive")}
         >
-          {refusal ?? `Up to ${MAX_LENGTH} characters.${length >= COUNTER_FROM ? counter : ""}`}
+          {refusal ?? `Up to ${maxLength} characters.${length >= COUNTER_FROM ? counter : ""}`}
         </FieldDescription>
       </Field>
     </FormDialog>

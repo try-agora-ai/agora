@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Hash, Users } from "lucide-react";
 import { expect, it, vi } from "vitest";
 import { SidebarMenu, SidebarProvider } from "@/components/ui/sidebar";
+import { applyAppStyles } from "@/testing/styles.ts";
 import { Item } from "./item.tsx";
 
 const renderItem = (state: "default" | "active", onOpen = vi.fn()) => {
@@ -114,4 +115,22 @@ it.each([
   expect(link).toHaveAccessibleName(`Launch plan ${label}`);
   expect(within(link).getAllByRole("img")).toHaveLength(1);
   expect(within(link).getByRole("img", { name: label })).toBeVisible();
+});
+
+// fails if (#900): the row's "…" lies over the text of a row that has one, or takes room from one that does not
+it.each([
+  [false, "0"],
+  [true, "calc(var(--spacing) * 9)"],
+])("with room for an action %s, the link's own end padding is %s", (actionRoom, padding) => {
+  applyAppStyles();
+  render(
+    <SidebarProvider>
+      <SidebarMenu>
+        <Item icon={Users} label="Members" href="/x" onOpen={vi.fn()} {...(actionRoom && { actionRoom })} />
+      </SidebarMenu>
+    </SidebarProvider>,
+  );
+  const link = getComputedStyle(screen.getByRole("link", { name: "Members" }));
+  expect(link.paddingRight).toBe(padding);
+  expect(link.height).toBe("calc(var(--spacing) * 9)");
 });

@@ -62,8 +62,8 @@ export function ConfirmDialog({
         }}
         onPointerDownOutside={(event) => event.preventDefault()}
       >
-        <DialogHeader className="pr-8">
-          <DialogTitle className="text-base leading-6 font-semibold">{title}</DialogTitle>
+        <DialogHeader className="min-w-0 pr-8">
+          <DialogTitle className="min-w-0 text-base leading-6 font-semibold wrap-anywhere">{title}</DialogTitle>
           <DialogDescription className="leading-normal">{description}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4">

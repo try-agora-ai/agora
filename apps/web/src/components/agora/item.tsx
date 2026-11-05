@@ -21,6 +21,8 @@ type Props = {
    * #310: a Room the person is suspended in: the label stays dimmed; the lock names No access in its tooltip and aria-label.
    */
   noAccess?: boolean;
+  /** #801: room at the end of the link for the row's "…", which `children` lays over it. */
+  actionRoom?: boolean;
   /** What hangs under the link in the same menu item: the Collections of Library (#425). */
   children?: ReactNode;
 };
@@ -47,6 +49,7 @@ export function Item({
   working = false,
   approval = false,
   noAccess = false,
+  actionRoom = false,
   children,
 }: Props) {
   const active = state === "active";
@@ -57,7 +60,7 @@ export function Item({
       <SidebarMenuButton
         asChild
         isActive={active}
-        className="h-9 gap-2 rounded-lg p-2 text-13 font-medium [&_svg]:size-4"
+        className={cn("h-9 gap-2 rounded-lg p-2 text-13 font-medium [&_svg]:size-4", actionRoom && "pr-9")}
       >
         <a href={href} aria-current={active ? "page" : undefined} onClick={inPage(onOpen)}>
           <Icon aria-hidden className={cn(noAccess && dimmed)} />

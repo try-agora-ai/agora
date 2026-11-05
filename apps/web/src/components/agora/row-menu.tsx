@@ -12,10 +12,12 @@ type Props = {
   busy: boolean;
   /** The Overlay / Menu item list. */
   children: ReactNode;
+  /** #801: a menu of short items, narrower than the People's. */
+  contentClassName?: string;
 };
 
 /** The "…" at the end of a People row and the menu it opens (pen.dev: the menus of `members.pen`). */
-export function RowMenu({ label, open, onOpenChange, busy, children }: Props) {
+export function RowMenu({ label, open, onOpenChange, busy, children, contentClassName = "w-70" }: Props) {
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
@@ -29,7 +31,7 @@ export function RowMenu({ label, open, onOpenChange, busy, children }: Props) {
           <Ellipsis />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-70">
+      <DropdownMenuContent align="end" className={contentClassName}>
         {children}
       </DropdownMenuContent>
     </DropdownMenu>

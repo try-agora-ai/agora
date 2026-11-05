@@ -94,6 +94,8 @@ type RoomsArea = {
   onNewRoom: () => void;
   /** #441: the filter "Archived" of the list. */
   archivedRooms?: { shown: boolean; onToggle: () => void };
+  /** ADR-0086, #801: the personal chat in Work: where a new conversation starts, above the Rooms, and its history, under them. */
+  personalChat?: { start: ReactNode; history: ReactNode };
   /** #651: the search of Work, at the top of the content; while it searches, its results take the area's place. */
   search?: { field: ReactNode; results: ReactNode | null };
   /** Daily Library pages and Owner-only Setup (#416). */
@@ -382,16 +384,20 @@ export function AppSidebar(props: Props) {
           </SidebarGroup>
         )}
         {props.area === "work" && !props.search?.results && (
-          <RoomList
-            rooms={props.rooms}
-            error={props.roomsError}
-            onRetry={props.onRetryRooms}
-            pending={props.roomsPending}
-            selectedRoomId={props.selectedRoomId}
-            onOpenRoom={props.onOpenRoom}
-            onNewRoom={props.onNewRoom}
-            archived={props.archivedRooms}
-          />
+          <>
+            {props.personalChat?.start}
+            <RoomList
+              rooms={props.rooms}
+              error={props.roomsError}
+              onRetry={props.onRetryRooms}
+              pending={props.roomsPending}
+              selectedRoomId={props.selectedRoomId}
+              onOpenRoom={props.onOpenRoom}
+              onNewRoom={props.onNewRoom}
+              archived={props.archivedRooms}
+            />
+            {props.personalChat?.history}
+          </>
         )}
         {props.area === "manage" && (
           <SidebarGroup className="gap-1 p-0">
