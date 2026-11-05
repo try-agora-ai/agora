@@ -173,7 +173,9 @@ it("Refresh access is an icon that keeps the focus and reads once while a read i
       disconnect = () => undefined;
     },
   );
-  onTestFinished(() => vi.unstubAllGlobals());
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
   let release!: (reply: { status: number; body: RoomAgentKnowledgeResponse }) => void;
   const waiting = new Promise<{ status: number; body: RoomAgentKnowledgeResponse }>((resolve) => {
     release = resolve;
