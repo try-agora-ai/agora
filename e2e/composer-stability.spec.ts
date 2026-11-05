@@ -1,0 +1,234 @@
+import { expect, type Page } from "@playwright/test";
+import { api, bodyOf, composer, conversation, test } from "./support/collaboration.ts";
+
+// #434: browser geometry with the real app, API and typing stream; the browser follows the shared test config.
+
+async function startTyping(page: Page, draft: string) {
+  await composer(page).fill(draft);
+  // Keep writing across the Room's two-second signal limit, including after a preceding stop.
+  await composer(page).pressSequentially(" continues", { delay: 250 });
+}
+
+async function geometry(page: Page) {
+  const rect = (element: Element) => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return { x, y, width, height };
+  };
+  return {
+    conversation: await conversation(page).evaluate(rect),
+    composer: await page.locator('form[data-slot="composer"]').evaluate(rect),
+    reading: await conversation(page).evaluate((element) => {
+      const top = element.getBoundingClientRect().top;
+      const anchor = [...element.querySelectorAll("article[data-seq]")].find(
+        (article) => article.getBoundingClientRect().bottom > top,
+      );
+      return {
+        scrollTop: element.scrollTop,
+        anchor: anchor?.getAttribute("data-seq"),
+        y: anchor?.getBoundingClientRect().y,
+      };
+    }),
+  };
+}
+
+for (const theme of ["Light", "Dark"] as const) {
+  for (const width of [320, 390, 1440]) {
+    // fails if: the mention action has a smaller hit area than 36 px or no longer returns keyboard focus to Message.
+    test(`${theme} ${width}: Mention someone has a 36 px hit area and returns focus to the draft`, async ({
+      signIn,
+    }, info) => {
+      const member = await signIn("Julia Reis");
+      const room = await bodyOf<{ id: string }>(
+        await api(member, "POST", "/rooms", { name: `Mention size ${crypto.randomUUID()}` }),
+        201,
+      );
+      await member.page.setViewportSize({ width, height: 900 });
+      await member.page.evaluate((value) => localStorage.setItem("agora:theme", value), theme.toLowerCase());
+      await member.page.goto(`/rooms/${room.id}`);
+      const mention = member.page.getByRole("button", { name: "Mention someone" });
+      await expect(mention).toBeVisible();
+      const size = await mention.evaluate((element) => {
+        const { width, height } = element.getBoundingClientRect();
+        return { width, height };
+      });
+      await info.attach("mention-size", { body: JSON.stringify(size), contentType: "application/json" });
+      expect(size).toEqual({ width: 36, height: 36 });
+      await mention.focus();
+      await mention.press("Enter");
+      await expect(member.page.getByRole("listbox", { name: "Mention", exact: true })).toBeVisible();
+      await expect(composer(member.page)).toBeFocused();
+      await expect(composer(member.page)).toHaveValue("@");
+      await composer(member.page).press("Escape");
+      await expect(member.page.getByRole("listbox", { name: "Mention", exact: true })).toHaveCount(0);
+      await expect(composer(member.page)).toBeFocused();
+    });
+
+    // fails if: a typing signal changes the space available to the conversation or moves the composer.
+    test(`${theme} ${width}: typing starts and stops without moving the conversation or composer`, async ({
+      signIn,
+    }, info) => {
+      const member = await signIn("Julia Reis");
+      const writer = await signIn("Igor Santos");
+      const reader = await signIn("Helena Prado");
+      const me = await bodyOf<{ user: { id: string } }>(await api(member, "GET", "/me"), 200);
+      const room = await bodyOf<{ id: string }>(
+        await api(writer, "POST", "/rooms", { name: `Composer ${crypto.randomUUID()}` }),
+        201,
+      );
+      const path = `/rooms/${room.id}`;
+      expect(
+        (await api(writer, "POST", `${path}/members`, { eventId: crypto.randomUUID(), userId: me.user.id })).status(),
+      ).toBe(201);
+      for (let index = 0; index < 16; index++) {
+        expect(
+          (
+            await api(writer, "POST", `${path}/messages`, {
+              eventId: crypto.randomUUID(),
+              text: `History ${index}: ${"A conversation that remains readable while someone writes. ".repeat(4)}`,
+            })
+          ).status(),
+        ).toBe(201);
+      }
+      for (const person of [member, writer, reader]) {
+        await person.page.setViewportSize({ width, height: 900 });
+        await person.page.evaluate((value) => localStorage.setItem("agora:theme", value), theme.toLowerCase());
+        await person.page.goto(path);
+        await expect(conversation(person.page)).toBeVisible();
+        await person.page.evaluate(() => document.fonts.ready);
+      }
+      await expect(composer(member.page)).toBeVisible();
+      await expect(composer(writer.page)).toBeVisible();
+      await expect(reader.page.getByRole("region", { name: "Read-only" })).toBeVisible();
+      await expect(composer(reader.page)).toHaveCount(0);
+      const readOnlyBefore = await conversation(reader.page).boundingBox();
+      await composer(member.page).fill("Keep this draft");
+      await member.page.getByLabel("Attach files", { exact: true }).setInputFiles({
+        name: "brief.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("A draft attachment"),
+      });
+      const attachments = member.page.getByRole("list", { name: "Attachments", exact: true });
+      await expect(attachments).toContainText("brief.txt");
+      await expect(attachments.getByRole("listitem")).toHaveAttribute("aria-busy", "false");
+      const before = await geometry(member.page);
+      await startTyping(writer.page, "Still writing");
+      const typing = member.page.getByRole("status", { name: "Typing", exact: true });
+      await expect(typing).toContainText("Igor Santos");
+      const feedbackAlpha = await typing.evaluate((element) => {
+        const context = document.createElement("canvas").getContext("2d");
+        if (!context || !element.parentElement) throw new Error("No feedback paint surface");
+        context.fillStyle = getComputedStyle(element.parentElement).backgroundColor;
+        context.fillRect(0, 0, 1, 1);
+        return context.getImageData(0, 0, 1, 1).data[3];
+      });
+      // An opaque feedback surface prevents the last message's glyphs from mixing with the overlay.
+      expect(feedbackAlpha).toBe(255);
+      const during = await geometry(member.page);
+      await info.attach("typing-before-during", {
+        body: JSON.stringify({ before, during }),
+        contentType: "application/json",
+      });
+      expect(during).toEqual(before);
+      expect(await conversation(reader.page).boundingBox()).toEqual(readOnlyBefore);
+      await expect(composer(member.page)).toHaveValue("Keep this draft");
+      await expect(composer(member.page)).toBeFocused();
+      await composer(writer.page).fill("");
+      await expect(typing).toHaveCount(0);
+      expect(await geometry(member.page)).toEqual(before);
+      await expect(composer(reader.page)).toHaveCount(0);
+
+      for (const position of ["end", "above"] as const) {
+        await conversation(member.page).evaluate((element, at) => {
+          element.scrollTop = at === "end" ? element.scrollHeight : 40;
+        }, position);
+        await expect.poll(() => conversation(member.page).evaluate((element) => element.scrollTop > 0)).toBe(true);
+        await composer(member.page).focus();
+        const baseline = await geometry(member.page);
+        for (const draft of ["Keep this draft", "x".repeat(19_000), "x".repeat(20_001)]) {
+          await composer(member.page).fill(draft);
+          if (draft.length === 19_000)
+            await expect(member.page.getByText("19,000 / 20,000", { exact: true })).toBeVisible();
+          if (draft.length === 20_001) await expect(member.page.getByRole("alert")).toContainText("Shorten it to send");
+          expect(await geometry(member.page)).toEqual(baseline);
+          await startTyping(writer.page, `Writing ${position} ${draft.length}`);
+          await expect(typing).toContainText("Igor Santos");
+          expect(await geometry(member.page)).toEqual(baseline);
+          await expect(composer(member.page)).toHaveValue(draft);
+          await expect(composer(member.page)).toBeFocused();
+          await expect(attachments).toContainText("brief.txt");
+          if (draft.length > 19_000) {
+            await expect(member.page.getByRole("alert")).toHaveCSS("font-weight", "500");
+            const typingBox = await typing.boundingBox();
+            const noticeBox = await member.page.getByRole("alert").boundingBox();
+            if (!typingBox || !noticeBox) throw new Error("Typing or feedback is missing");
+            expect(typingBox.y + typingBox.height).toBeLessThanOrEqual(noticeBox.y);
+            expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(baseline.composer.y);
+            await info.attach(`${position}-typing-notice`, {
+              body: await member.page.screenshot(),
+              contentType: "image/png",
+            });
+          }
+          await composer(writer.page).fill("");
+          await expect(typing).toHaveCount(0);
+          expect(await geometry(member.page)).toEqual(baseline);
+        }
+      }
+
+      await reader.page.getByRole("button", { name: "Join Room", exact: true }).click();
+      await expect(composer(reader.page)).toBeVisible();
+      await composer(member.page).fill("Keep this draft");
+      const withTwoBefore = await geometry(member.page);
+      await Promise.all([startTyping(writer.page, "Still writing"), startTyping(reader.page, "Also writing")]);
+      await expect(typing).toContainText("Igor Santos");
+      await expect(typing).toContainText("Helena Prado");
+      expect(await geometry(member.page)).toEqual(withTwoBefore);
+      await Promise.all([composer(writer.page).fill(""), composer(reader.page).fill("")]);
+      await expect(typing).toHaveCount(0);
+      expect(await geometry(member.page)).toEqual(withTwoBefore);
+
+      // A real refusal: keep a chosen mention in the draft while its agent is removed from the Room.
+      const agent = await bodyOf<{ id: string }>(
+        await api(reader, "POST", "/agents", {
+          name: `Stability ${crypto.randomUUID().slice(0, 8)}`,
+          description: "A draft-only mention",
+          instructions: "Answer.",
+          model: "gpt-5-mini",
+        }),
+        201,
+      );
+      expect(
+        (await api(writer, "POST", `${path}/agents`, { eventId: crypto.randomUUID(), agentId: agent.id })).status(),
+      ).toBe(201);
+      await composer(member.page).fill("@Stability");
+      await expect(member.page.getByRole("option", { name: /^Stability / })).toBeVisible();
+      await composer(member.page).press("Enter");
+      expect(
+        (await api(writer, "DELETE", `${path}/agents/${agent.id}`, { eventId: crypto.randomUUID() })).status(),
+      ).toBe(201);
+      await composer(member.page).press("Enter");
+      await expect(member.page.getByRole("alert")).toContainText("is no longer available in this Room");
+      const viewAgents = member.page.getByRole("button", { name: "View Room agents", exact: true });
+      await expect(viewAgents).toBeVisible();
+      await expect(viewAgents).toHaveCSS("font-weight", "500");
+      const refusedBefore = await geometry(member.page);
+      await startTyping(writer.page, "Writing during refusal");
+      await expect(typing).toContainText("Igor Santos");
+      expect(await geometry(member.page)).toEqual(refusedBefore);
+      const actionBox = await viewAgents.boundingBox();
+      const typingBox = await typing.boundingBox();
+      if (!actionBox || !typingBox) throw new Error("Typing or refusal action is missing");
+      expect(typingBox.y + typingBox.height).toBeLessThanOrEqual(actionBox.y);
+      expect(actionBox.y + actionBox.height).toBeLessThanOrEqual(refusedBefore.composer.y);
+      await info.attach("typing-refusal-action", { body: await member.page.screenshot(), contentType: "image/png" });
+      await composer(writer.page).fill("");
+      await expect(typing).toHaveCount(0);
+      expect(await geometry(member.page)).toEqual(refusedBefore);
+      const refusedDraft = await composer(member.page).inputValue();
+      await viewAgents.click();
+      await expect(member.page.getByRole("complementary", { name: "Room details", exact: true })).toBeVisible();
+      await member.page.getByRole("button", { name: "Close Room details", exact: true }).click();
+      await expect(composer(member.page)).toBeVisible();
+      await expect(composer(member.page)).toHaveValue(refusedDraft);
+    });
+  }
+}
