@@ -354,17 +354,11 @@ button[aria-pressed="true"],
   overflow-clip-margin: calc(var(--spacing) * 2);
 }
 
-/* #850: the area supplies context; only the open destination has a filled selection. */
-.app-sidebar [aria-label="Workspace areas"] [aria-current] {
+/* #850: the selector names the area; only the open destination has a filled selection. */
+.app-sidebar .sidebar-area-selector[aria-current] {
   background-color: transparent;
   color: var(--sidebar-foreground);
-  font-weight: 600;
-}
-.app-sidebar [aria-label="Workspace areas"] [aria-current] > span {
-  text-decoration-line: underline;
-  text-underline-offset: calc(var(--spacing) * 1.5);
 }
 
 .app-sidebar [hidden] { display: none; }
-.app-sidebar[data-collapsed="true"] [aria-label="Workspace areas"] button { padding-inline: calc(var(--spacing) * 0.5); }
 .app-sidebar #setup-label[aria-expanded="true"] svg { rotate: 90deg; }

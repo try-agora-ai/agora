@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { applyAppStyles } from "@/testing/styles.ts";
@@ -113,15 +113,9 @@ it("the expanded and collapsed shell retain their compact geometry", () => {
     height: "calc(var(--spacing) * 7)",
     justifyContent: "space-between",
   });
-  const areas = screen.getByRole("group", { name: "Workspace areas" });
-  expectStyle(areas, {
-    display: "flex",
-    height: "calc(var(--spacing) * 8)",
-    alignItems: "center",
-  });
-  for (const name of ["Work", "Library", "Manage"]) {
-    expectStyle(screen.getByRole("button", { name }), { height: "calc(var(--spacing) * 8)" });
-  }
+  const selector = screen.getByRole("button", { name: "Library" });
+  expectStyle(selector, { height: "calc(var(--spacing) * 10)", display: "inline-flex" });
+  expect(selector).toHaveAttribute("aria-haspopup", "menu");
   const content = child(navigation, '[data-slot="sidebar-content"]');
   expectStyle(content, {
     display: "flex",
@@ -138,7 +132,7 @@ it("the expanded and collapsed shell retain their compact geometry", () => {
     width: "calc(var(--spacing) * 14)",
   });
   expectStyle(brandRow, { display: "flex", flexDirection: "column" });
-  expectStyle(areas, { display: "flex", flexDirection: "column", alignItems: "center" });
+  expectStyle(selector, { height: "calc(var(--spacing) * 8)", justifyContent: "center" });
   expect(getComputedStyle(content).display).toBe("none");
   expectStyle(profile, {
     height: "calc(var(--spacing) * 10)",
@@ -154,37 +148,49 @@ it("the mobile drawer bounds the sidebar to the viewport", () => {
   render(shell({ defaultOpen: false }));
   fireEvent.click(screen.getByRole("button", { name: "Open sidebar" }));
   expectStyle(nav(), {
-    width: "calc(var(--spacing) * 72)",
+    width: "calc(var(--spacing) * 64)",
     maxWidth: "calc(100vw - var(--spacing) * 8)",
   });
-  for (const name of ["Work", "Library", "Manage"]) {
-    expect(screen.getByRole("button", { name })).toHaveTextContent(name);
-  }
+  expect(screen.getByRole("button", { name: "Library" })).toHaveTextContent("Library");
+  expect(screen.queryByRole("button", { name: "Work" })).toBeNull();
   expect(screen.getByRole("link", { name: "Agents" })).toBeVisible();
 });
 
-// fails if: a current area loses its state or an inactive area cannot be opened.
+// fails if: the area menu loses the current context, full names or one of its real actions.
 it.each(["work", "library", "manage"] as const)(
-  "%s marks only the current area and preserves its navigation actions",
-  (area) => {
+  "%s identifies the current area in its menu and opens other areas",
+  async (area) => {
     const onWork = vi.fn();
     const onLibrary = vi.fn();
     const onManage = vi.fn();
     render(shell({ area, onWork, onLibrary, onManage }));
+    const trigger = screen.getByRole("button", { name: /^(Work|Library|Manage)$/ });
+    expect(trigger).toHaveAttribute("aria-current", "page");
+    expect(trigger).toHaveTextContent({ work: "Work", library: "Library", manage: "Manage" }[area]);
     for (const name of ["Work", "Library", "Manage"]) {
-      const button = screen.getByRole("button", { name });
-      if (name.toLowerCase() === area) expect(button).toHaveAttribute("aria-current", "page");
-      else expect(button).not.toHaveAttribute("aria-current");
-      fireEvent.click(button);
+      fireEvent.keyDown(trigger, { key: "Enter" });
+      const menu = await screen.findByRole("menu", { name: "Workspace areas" });
+      const item = within(menu).getByRole("menuitem", { name });
+      expect(item).toHaveTextContent(name);
+      if (name.toLowerCase() === area) {
+        expect(item).toHaveAttribute("aria-current", "page");
+        expect(item.querySelectorAll("svg")).toHaveLength(2);
+        expect(item.querySelectorAll("svg").item(1)).toBeVisible();
+      } else {
+        expect(item).not.toHaveAttribute("aria-current");
+        expect(item.querySelectorAll("svg")).toHaveLength(1);
+      }
+      fireEvent.click(item);
+      await waitFor(() => expect(screen.queryByRole("menu", { name: "Workspace areas" })).toBeNull());
     }
     expect(onWork).toHaveBeenCalledTimes(area === "work" ? 0 : 1);
-    expect(onLibrary).toHaveBeenCalledTimes(1);
+    expect(onLibrary).toHaveBeenCalledTimes(area === "library" ? 0 : 1);
     expect(onManage).toHaveBeenCalledTimes(area === "manage" ? 0 : 1);
   },
 );
 
 // fails if: the icon-only rail or its expand/collapse control loses a tooltip.
-it("the rail names every area and both states of its toggle in tooltips", async () => {
+it("the rail names the current area and both states of its toggle in tooltips", async () => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -202,9 +208,11 @@ it("the rail names every area and both states of its toggle in tooltips", async 
     screen.getByRole("button", { name: "Expand sidebar" }).focus();
   });
   expect(await screen.findByRole("tooltip", { name: "Expand sidebar" })).toBeVisible();
-  for (const name of ["Work", "Library", "Manage"]) {
+  for (const name of ["Library"]) {
     await act(async () => screen.getByRole("button", { name }).focus());
-    expect(await screen.findByRole("tooltip", { name })).toBeVisible();
+    const tooltip = await screen.findByRole("tooltip", { name });
+    expect(tooltip).toBeVisible();
+    expect(tooltip.closest('[data-slot="tooltip-content"]')).toHaveAttribute("data-side", "right");
   }
 });
 
@@ -274,4 +282,42 @@ it("the wordmark keeps its full default brand outside collapsed navigation", () 
   render(<Wordmark color="ink" />);
   expect(screen.getByText("Agora")).toBeVisible();
   expect(screen.queryByText("A")).toBeNull();
+});
+
+// fails if: a destination that does not move focus leaves keyboard navigation on the removed menu item.
+it.each([true, false])(
+  "choosing an area without a new focus target returns to its selector (page=%s)",
+  async (page) => {
+    render(
+      <>
+        {shell()}
+        {page && (
+          <main>
+            <h1>Current page</h1>
+          </main>
+        )}
+      </>,
+    );
+    const selector = screen.getByRole("button", { name: "Library" });
+    fireEvent.keyDown(selector, { key: "Enter" });
+    const menu = await screen.findByRole("menu", { name: "Workspace areas" });
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Work" }));
+    await waitFor(() => expect(selector).toHaveFocus());
+  },
+);
+
+// fails if: the menu covers the rail controls, or loses its anchored position below the expanded selector.
+it.each([
+  { expanded: true, side: "bottom" },
+  { expanded: false, side: "right" },
+])("the area menu opens to $side with expanded=$expanded", async ({ expanded, side }) => {
+  render(shell({ defaultOpen: expanded }));
+  fireEvent.keyDown(screen.getByRole("button", { name: "Library" }), { key: "Enter" });
+  const menu = await screen.findByRole("menu", { name: "Workspace areas" });
+  expect(menu).toHaveAttribute("data-side", side);
+  expect(
+    within(menu)
+      .getAllByRole("menuitem")
+      .map((item) => item.getAttribute("aria-label")),
+  ).toEqual(["Work", "Library", "Manage"]);
 });

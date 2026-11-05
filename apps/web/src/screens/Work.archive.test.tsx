@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
+import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import App from "../App.tsx";
 import { createApiClient } from "../lib/api.ts";
 import { fakeApiFetch } from "../testing/fake-api.ts";
@@ -186,7 +187,7 @@ it("a Room the Owner is in, archived from All rooms, leaves their Rooms", async 
   );
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Work" }));
+  await openSidebarArea("Work");
 
   await waitFor(() => expect(listed()).toEqual([ROOM_A.name]));
 });

@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
+import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import { NO_ROOMS, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
 
 const AS_MEMBER = { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "member" } } };
@@ -22,9 +23,7 @@ it("Library lists Agents and Collections, and Collections opens the list at its 
     "/api/collections": { status: 200, body: { collections: [DOCS], canCreate: false } },
   });
 
-  fireEvent.click(
-    within(await screen.findByRole("navigation", { name: "Sidebar" })).getByRole("button", { name: "Library" }),
-  );
+  await openSidebarArea("Library");
   const library = within(sidebar()).getByRole("list", { name: "Library" });
   // #425: the tree under Collections lists the Collections the person sees, on any page of Library.
   await within(library).findByRole("link", { name: "Product docs" });

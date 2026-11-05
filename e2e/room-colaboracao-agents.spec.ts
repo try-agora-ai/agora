@@ -262,8 +262,9 @@ test("both people can inspect citations and a removed Collection causes the held
   await access.getByRole("button", { name: "Give access" }).click();
   await expect(access).toHaveCount(0);
   await owner.page.goto(`/rooms/${roomId}`);
-  await owner.page.getByRole("button", { name: "Room settings", exact: true }).click();
-  const panel = owner.page.getByRole("complementary", { name: "Room settings" });
+  await owner.page.getByTitle("Open Room details", { exact: true }).click();
+  const panel = owner.page.getByRole("complementary", { name: "Room details" });
+  await panel.getByRole("button", { name: "Collections", exact: true }).click();
   await panel.getByRole("button", { name: "Add Collection" }).click();
   const add = panel.getByRole("region", { name: `Add Collections to ${name}` });
   await tick(add.getByRole("checkbox", { name: new RegExp(collection) }));
@@ -292,9 +293,9 @@ test("both people can inspect citations and a removed Collection causes the held
     await expect(working(page)).toHaveCount(0);
     // #435: the sources fold to their count, which opens them in Room context.
     await replies(page).getByRole("button", { name: "1 source" }).click();
-    const context = page.getByRole("complementary", { name: "Room context" });
+    const context = page.getByRole("complementary", { name: "Sources" });
     await expect(context.getByRole("region", { name: "Sources" })).toContainText("Partner terms");
-    await context.getByRole("button", { name: "Close Room context" }).click();
+    await context.getByRole("button", { name: "Close Sources" }).click();
     await expect(citation(page)).toHaveAttribute("href", PARTNER_TERMS_URL);
     await expect(citation(page)).toHaveAttribute("target", "_blank");
     await citation(page).hover();
@@ -337,7 +338,8 @@ test("both people can inspect citations and a removed Collection causes the held
   await mention(member.page, agents, "Check the discount again while access changes.");
   await expect.poll(() => firstRead).toEqual([true]);
   // #435: the sources opened Room context in the panel, in place of Room settings, and closing it closed the panel.
-  await owner.page.getByRole("button", { name: "Room settings", exact: true }).click();
+  await owner.page.getByTitle("Open Room details", { exact: true }).click();
+  await panel.getByRole("button", { name: "Collections", exact: true }).click();
   await panel.getByRole("button", { name: `Remove ${collection} from Room` }).click();
   await owner.page
     .getByRole("alertdialog", { name: `Remove ${collection}?` })

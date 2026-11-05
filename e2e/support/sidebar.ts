@@ -6,9 +6,17 @@ type Area = "Work" | "Library" | "Manage";
 export async function openSidebarArea(page: Page, area: Area) {
   const expand = page.getByRole("button", { name: "Expand sidebar", exact: true });
   if (await expand.isVisible()) await expand.click();
-  const button = page.getByRole("navigation", { name: "Sidebar" }).getByRole("button", { name: area, exact: true });
+  const button = page
+    .getByRole("navigation", { name: "Sidebar" })
+    .getByRole("button", { name: /^(Work|Library|Manage)$/ });
   await expect(button).toBeVisible();
-  if ((await button.getAttribute("aria-current")) !== "page") await button.click();
+  if ((await button.getAttribute("aria-label")) !== area) {
+    await button.click();
+    await page
+      .getByRole("menu", { name: "Workspace areas" })
+      .getByRole("menuitem", { name: area, exact: true })
+      .click();
+  }
 }
 
 /** Setup lives inside Library, but has its own Owner-only list (#416). */
