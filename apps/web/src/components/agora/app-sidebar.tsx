@@ -43,6 +43,7 @@ import {
   SKILLS_PATH,
   TOOLS_PATH,
 } from "@/lib/route.ts";
+import { cn } from "@/lib/utils.ts";
 import { CollectionNavigation } from "./collection-navigation.tsx";
 import { Item } from "./item.tsx";
 import { ProfileButton } from "./profile-button.tsx";
