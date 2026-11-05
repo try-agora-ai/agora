@@ -39,7 +39,6 @@ import {
   SKILLS_PATH,
   TOOLS_PATH,
 } from "@/lib/route.ts";
-import { cn } from "@/lib/utils.ts";
 import { CollectionNavigation } from "./collection-navigation.tsx";
 import { Item } from "./item.tsx";
 import { ProfileButton } from "./profile-button.tsx";
@@ -126,11 +125,8 @@ export function AppSidebar(props: Props) {
   useEffect(() => {
     setOpenMobile(false);
   }, [props.path, setOpenMobile]);
-  const areaButton = (area: typeof current) =>
-    cn(
-      "h-11 min-w-0 flex-col gap-0.5 rounded-md px-1 py-0 leading-3.5 font-normal hover:bg-sidebar-accent text-sidebar-foreground/70 hover:text-sidebar-foreground [&_svg]:size-4",
-      current === area && "font-medium",
-    );
+  const areaButton =
+    "h-11 min-w-0 flex-col gap-0.5 rounded-md px-1 py-0 leading-3.5 font-normal hover:bg-sidebar-accent text-sidebar-foreground/70 hover:text-sidebar-foreground [&_svg]:size-4";
 
   const bar = (
     <Sidebar
@@ -158,7 +154,7 @@ export function AppSidebar(props: Props) {
           <Button
             variant="ghost"
             size="default"
-            className={areaButton("work")}
+            className={areaButton}
             aria-label="Work"
             aria-current={current === "work" ? "page" : undefined}
             onClick={current === "work" ? undefined : onOpenWork}
@@ -169,7 +165,7 @@ export function AppSidebar(props: Props) {
           <Button
             variant="ghost"
             size="default"
-            className={areaButton("library")}
+            className={areaButton}
             aria-label="Library"
             aria-current={current === "library" ? "page" : undefined}
             onClick={onOpenLibrary}
@@ -181,7 +177,7 @@ export function AppSidebar(props: Props) {
             <Button
               variant="ghost"
               size="default"
-              className={areaButton("manage")}
+              className={areaButton}
               aria-label="Manage"
               aria-current={current === "manage" ? "page" : undefined}
               onClick={current === "manage" ? undefined : onOpenManage}
