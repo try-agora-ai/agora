@@ -269,7 +269,9 @@ model {
         #typescript #v1 #proprio #e1 #construindo
         description '''
           Decide quem responde sem usar LLM no v1: menções ∩ agents da Room.
-          Nos chats pessoais, mensagem sem menção vai ao Metis (DEC-022).
+          Nos chats pessoais, mensagem sem menção vai ao Metis (DEC-022), um run por vez:
+          o que chega durante ele fica pendente, e o fim dele cria um único run que responde
+          a todas juntas; o Stop não cria run (ADR-0097).
           Uma mensagem pode mencionar vários agents; cada um ganha o seu run.
           Uma agenda por Room (roomScheduleWorkflow, ADR-0066): o mesmo agent atende um
           pedido por vez; agents diferentes rodam em paralelo, até 3 runs por Room; quem

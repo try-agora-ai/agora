@@ -1,6 +1,6 @@
 # ADR-0094: A resposta pessoal do Metis cruza activities por referência e sai do Valkey após o post ou a exclusão da conversa
 
-Status: proposta
+Status: aceita (2026-11-05)
 Data: 2026-11-04
 Origem: #799, revisão independente B5 e N2; aplica a privacidade do ADR-0086 e emenda os ADRs 0035 e 0057 somente para conversas pessoais
 
