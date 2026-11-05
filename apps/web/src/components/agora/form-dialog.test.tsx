@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { expect, it } from "vitest";
+import { applyAppStyles } from "@/testing/styles.ts";
 import { FormDialog } from "./form-dialog.tsx";
 
 /** A Form dialog opened by state, as every screen opens it: no Radix trigger knows the button. */
@@ -79,4 +80,31 @@ it.each([
     .getAllByRole("button")
     .filter((button) => button.textContent !== "");
   expect(footer.map((button) => button.textContent)).toEqual(buttons);
+});
+
+// fails if: a long review pushes its confirmation outside the viewport or scrolls the actions away with the content
+it("a long review bounds its surface and scrolls only the content between the heading and actions", () => {
+  applyAppStyles();
+  render(
+    <FormDialog
+      open
+      onClose={() => undefined}
+      title="Review agent"
+      description="Confirm the configuration."
+      submitLabel="Create agent"
+      onSubmit={() => undefined}
+      submittingText="Creating…"
+      submitting={false}
+      submitError={null}
+    >
+      <p>{"Long instructions. ".repeat(200)}</p>
+    </FormDialog>,
+  );
+  const review = screen.getByRole("dialog", { name: "Review agent" });
+  expect(getComputedStyle(review).maxHeight).toBe("85dvh");
+  const content = within(review).getByText(/^Long instructions/).parentElement;
+  if (!content) throw new Error("The review has no content container.");
+  expect(getComputedStyle(content).overflowY).toBe("auto");
+  expect(content).not.toContainElement(within(review).getByRole("heading", { name: "Review agent" }));
+  expect(content).not.toContainElement(within(review).getByRole("button", { name: "Create agent" }));
 });

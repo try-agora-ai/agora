@@ -178,9 +178,19 @@ export function AgentCatalog({ client, failureText, onSignedOut, banner, onNew, 
                     <ChevronDown aria-hidden />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-44">
-                  <MenuItem icon={Bot} label="From scratch" onSelect={() => onNew(false)} />
-                  <MenuItem icon={Sparkles} label="With Metis" onSelect={() => onNew(true)} />
+                <DropdownMenuContent align="end" className="w-90 max-w-[calc(100vw-(--spacing(8)))]">
+                  <MenuItem
+                    icon={Bot}
+                    label="From scratch"
+                    description="Configure the agent yourself."
+                    onSelect={() => onNew(false)}
+                  />
+                  <MenuItem
+                    icon={Sparkles}
+                    label="With Metis"
+                    description="Draft with Metis in the editor, then review."
+                    onSelect={() => onNew(true)}
+                  />
                 </DropdownMenuContent>
               </DropdownMenu>
             )
