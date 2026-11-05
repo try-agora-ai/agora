@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
 import { AreaLoading } from "@/components/agora/area-loading.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
+import { ConversationList, NewConversationItem } from "@/components/agora/conversation-list.tsx";
 import { FirstAgentButton } from "@/components/agora/first-agent-button.tsx";
 import { LoadError } from "@/components/agora/load-error.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
@@ -20,6 +21,7 @@ import { focusWorkSearch, WorkSearchField, WorkSearchResults } from "@/component
 import { Button } from "@/components/ui/button";
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
+import { useConversations } from "@/hooks/use-conversations.ts";
 import { usePageFocus, usePageTitle } from "@/hooks/use-page-title.ts";
 import { useProviderReturn } from "@/hooks/use-provider-return.ts";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
@@ -52,10 +54,13 @@ import {
   COLLECTIONS_PATH,
   CONNECTIONS_PATH,
   collectionPath,
+  conversationIdOf,
+  conversationPath,
   editAgentPath,
   libraryPageOf,
   managePageOf,
   NEW_AGENT_PATH,
+  NEW_CONVERSATION_PATH,
   PEOPLE_PATH,
   pagePathOf,
   RUNS_PATH,
@@ -176,6 +181,14 @@ export function Work({
   const route = routeOf(path);
   // #474: Manage's page, for an Owner; anyone else's address under Manage is Work's home, as it was.
   const managePage = workspace.role === "owner" && route.kind === "manage" ? managePageOf(path) : null;
+  // #900: the history stays out of Work until the next delivery of #801 opens the home and the conversation it links to.
+  const personalChat = import.meta.env.VITE_PERSONAL_CHAT === "true";
+  const history = useConversations({
+    client,
+    enabled: personalChat && managePage === null && libraryPageOf(route) === null,
+    onSignedOut,
+    failureText,
+  });
   const roomId = route.kind === "room" ? route.roomId : route.kind === "home" ? reopening : null;
   // #475: the tab's name and, on a move to another page, the focus, from what `main` shows.
   const main = useRef<HTMLElement>(null);
@@ -622,6 +635,21 @@ export function Work({
       )}
       <AppSidebar
         path={path}
+        {...(personalChat && {
+          personalChat: {
+            start: (
+              <NewConversationItem active={path === NEW_CONVERSATION_PATH} onOpen={() => go(NEW_CONVERSATION_PATH)} />
+            ),
+            history: (
+              <ConversationList
+                history={history}
+                selectedId={conversationIdOf(path)}
+                onOpen={(id) => go(conversationPath(id))}
+                onDeleted={() => go(NEW_CONVERSATION_PATH)}
+              />
+            ),
+          },
+        })}
         {...(managePage === null
           ? { area: library ? ("library" as const) : ("work" as const) }
           : {
