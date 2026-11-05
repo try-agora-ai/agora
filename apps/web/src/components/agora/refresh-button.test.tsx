@@ -31,11 +31,14 @@ it("says what it refreshes in a tooltip on keyboard focus", async () => {
   expect(await screen.findByRole("tooltip", { name: "Refresh access" })).toBeVisible();
 });
 
-// fails if: the click does not refresh
+// fails if: the click does not refresh, or the button reads as busy or off when nothing is loading
 it("refreshes on a click when nothing is loading", () => {
   const onRefresh = vi.fn();
   render(<RefreshButton label="Refresh access" pending={false} onRefresh={onRefresh} />);
-  fireEvent.click(screen.getByRole("button", { name: "Refresh access" }));
+  const button = screen.getByRole("button", { name: "Refresh access" });
+  expect(button).not.toHaveAttribute("aria-disabled");
+  expect(button).not.toHaveAttribute("aria-busy");
+  fireEvent.click(button);
   expect(onRefresh).toHaveBeenCalledTimes(1);
 });
 

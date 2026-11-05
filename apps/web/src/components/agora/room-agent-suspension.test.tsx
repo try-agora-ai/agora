@@ -414,6 +414,7 @@ it("keeps About, Add and Remove working for distinct active and suspended agents
   expect(await within(panel).findByRole("checkbox", { name: /Nova/ })).toBeVisible();
   expect(within(panel).queryByRole("checkbox", { name: /^(Atlas|Beacon)\b/ })).toBeNull();
   fireEvent.click(within(panel).getByRole("button", { name: "Back" }));
+  await waitFor(() => expect(within(panel).getByRole("button", { name: "Add agent" })).toHaveFocus());
   const remove = within(await within(panel).findByRole("listitem", { name: "Atlas" })).getByRole("button", {
     name: "Actions for Atlas",
   });
