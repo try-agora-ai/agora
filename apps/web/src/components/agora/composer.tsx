@@ -429,13 +429,15 @@ export function Composer({
           {listOpen ? "Mention suggestions open." : "Mention suggestions closed."}
         </p>
       )}
-      {/* #434: transient feedback floats above the composer, so typing does not resize the conversation. */}
-      <div className="absolute inset-x-0 bottom-full mb-2 flex flex-col gap-2 bg-background">
-        <TypingLine names={typingNames} />
+      {/* #434: keep a typing row and room for feedback without painting over the scrollable conversation. */}
+      <div className="flex min-h-24 shrink-0 flex-col justify-end gap-2 bg-background">
+        <div className="h-7 shrink-0 bg-background">
+          <TypingLine names={typingNames} />
+        </div>
         {note !== null && (
           <div id={noteId} className="flex items-center justify-between gap-3 text-xs leading-normal">
             {note.error !== null ? (
-              <p role="alert" className="font-medium text-destructive">
+              <p role="alert" className="min-w-0 font-medium break-words text-destructive">
                 {note.error}
                 {/* Only while the refusal it came with is the line shown. */}
                 {refusalAction && note.error === refusal && (
@@ -452,7 +454,7 @@ export function Composer({
                 )}
               </p>
             ) : (
-              <p className="text-muted-foreground">{note.text}</p>
+              <p className="min-w-0 break-words text-muted-foreground">{note.text}</p>
             )}
             {note.counter !== null && (
               <p

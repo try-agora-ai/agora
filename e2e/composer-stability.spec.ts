@@ -230,5 +230,112 @@ for (const theme of ["Light", "Dark"] as const) {
       await expect(composer(member.page)).toBeVisible();
       await expect(composer(member.page)).toHaveValue(refusedDraft);
     });
+
+    // fails if: stable rectangles hide the last message behind typing or feedback, even at maximum scroll.
+    test(`${theme} ${width}: the last message remains readable at maximum scroll with typing and a limit notice`, async ({
+      signIn,
+    }, info) => {
+      const member = await signIn("Julia Reis");
+      const writer = await signIn("Igor Santos");
+      const me = await bodyOf<{ user: { id: string } }>(await api(member, "GET", "/me"), 200);
+      const room = await bodyOf<{ id: string }>(
+        await api(writer, "POST", "/rooms", { name: `Reading ${crypto.randomUUID()}` }),
+        201,
+      );
+      const path = `/rooms/${room.id}`;
+      expect(
+        (await api(writer, "POST", `${path}/members`, { eventId: crypto.randomUUID(), userId: me.user.id })).status(),
+      ).toBe(201);
+      for (let index = 0; index < 12; index++) {
+        expect(
+          (
+            await api(writer, "POST", `${path}/messages`, {
+              eventId: crypto.randomUUID(),
+              text: `History ${index}: ${"The end of this message must remain readable. ".repeat(6)}FINAL WORDS`,
+            })
+          ).status(),
+        ).toBe(201);
+      }
+      for (const person of [member, writer]) {
+        await person.page.setViewportSize({ width, height: 900 });
+        await person.page.evaluate((value) => localStorage.setItem("agora:theme", value), theme.toLowerCase());
+        await person.page.goto(path);
+        await expect(conversation(person.page)).toBeVisible();
+        await person.page.evaluate(() => document.fonts.ready);
+      }
+      await expect(conversation(member.page).getByTestId("message-text")).toHaveCount(12);
+      await conversation(member.page).evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+      });
+      await expect
+        .poll(() =>
+          conversation(member.page).evaluate(
+            (element) => element.scrollHeight - element.clientHeight - element.scrollTop,
+          ),
+        )
+        .toBeLessThan(1);
+
+      async function measure(phase: string) {
+        const tail = await conversation(member.page)
+          .getByTestId("message-text")
+          .last()
+          .evaluate((element) => {
+            const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+            let node = walker.nextNode();
+            let last: Node | null = null;
+            while (node) {
+              if (node.textContent?.trim()) last = node;
+              node = walker.nextNode();
+            }
+            if (!last) throw new Error("No final message glyph");
+            const length = last.textContent?.trimEnd().length ?? 0;
+            const range = document.createRange();
+            range.setStart(last, length - 1);
+            range.setEnd(last, length);
+            const { x, y, width, height } = range.getBoundingClientRect();
+            const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+            const log = element.closest('[role="log"]');
+            if (!log) throw new Error("No conversation for the final glyph");
+            const viewport = log.getBoundingClientRect();
+            return {
+              glyph: { x, y, width, height },
+              inside:
+                x >= viewport.x && x + width <= viewport.right && y >= viewport.y && y + height <= viewport.bottom,
+              readable: element.contains(hit),
+              hit: hit?.tagName,
+              scrollTop: log.scrollTop,
+              maxScroll: log.scrollHeight - log.clientHeight,
+            };
+          });
+        const dimensions = await geometry(member.page);
+        await info.attach(phase, { body: JSON.stringify({ dimensions, tail }), contentType: "application/json" });
+        await info.attach(`${phase}-capture`, { body: await member.page.screenshot(), contentType: "image/png" });
+        expect(tail.scrollTop).toBe(tail.maxScroll);
+        expect(tail.inside).toBe(true);
+        return { dimensions, tail };
+      }
+
+      const before = await measure("empty-feedback");
+      expect(before.tail.readable).toBe(true);
+      await composer(member.page).fill("Keep this draft");
+      await startTyping(writer.page, "Someone is writing");
+      const typing = member.page.getByRole("status", { name: "Typing", exact: true });
+      await expect(typing).toBeVisible();
+      const during = await measure("typing-feedback");
+      await composer(member.page).fill("x".repeat(20_001));
+      await expect(member.page.getByRole("alert")).toContainText("Shorten it to send");
+      const withNotice = await measure("typing-limit-feedback");
+      await composer(writer.page).fill("");
+      await expect(typing).toHaveCount(0);
+      const after = await measure("limit-feedback");
+      expect(during.dimensions).toEqual(before.dimensions);
+      expect(withNotice.dimensions).toEqual(before.dimensions);
+      expect(after.dimensions).toEqual(before.dimensions);
+      expect({
+        typing: during.tail.readable,
+        typingLimit: withNotice.tail.readable,
+        limit: after.tail.readable,
+      }).toEqual({ typing: true, typingLimit: true, limit: true });
+    });
   }
 }

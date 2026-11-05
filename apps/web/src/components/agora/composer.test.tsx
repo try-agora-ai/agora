@@ -37,8 +37,8 @@ it("Mention someone uses the same square control size as Send message", () => {
   expect({ width: mention.width, height: mention.height }).toEqual({ width: send.width, height: send.height });
 });
 
-// fails if: typing or message feedback takes space in the flex column instead of sharing its anchored overlay.
-it("typing and message feedback stay outside the composer flow while keeping their accessible content", () => {
+// fails if: typing has no reserved row, or feedback paints over the conversation instead of keeping its own area.
+it("typing and message feedback have their own stable area while keeping their accessible content", () => {
   applyAppStyles();
   const ref = createRef<ComposerHandle>();
   render(
@@ -53,14 +53,25 @@ it("typing and message feedback stay outside the composer flow while keeping the
     />,
   );
   const typing = screen.getByRole("status", { name: /^Typing$/ });
-  const overlay = typing.parentElement;
-  if (!overlay) throw new Error("No typing container");
-  expect(getComputedStyle(overlay).position).toBe("absolute");
-  expect(getComputedStyle(overlay).bottom).toBe("100%");
-  expect(getComputedStyle(overlay).display).toBe("flex");
-  expect(getComputedStyle(overlay).flexDirection).toBe("column");
-  expect(getComputedStyle(overlay).backgroundColor).toBe("var(--background)");
-  expect(overlay.contains(screen.getByRole("textbox", { name: "Message" }))).toBe(false);
+  const typingArea = typing.parentElement;
+  const feedback = typingArea?.parentElement;
+  if (!typingArea || !feedback) throw new Error("No message feedback area");
+  expect(getComputedStyle(typingArea)).toMatchObject({
+    height: "calc(var(--spacing) * 7)",
+    flexShrink: "0",
+    backgroundColor: "var(--background)",
+  });
+  const feedbackStyle = getComputedStyle(feedback);
+  expect(feedbackStyle.position).not.toBe("absolute");
+  expect(feedbackStyle.position).not.toBe("fixed");
+  expect(feedbackStyle).toMatchObject({
+    minHeight: "calc(var(--spacing) * 24)",
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "flex-end",
+    flexShrink: "0",
+  });
+  expect(feedback.contains(screen.getByRole("textbox", { name: "Message" }))).toBe(false);
 
   write("x".repeat(19_000));
   const textbox = screen.getByRole("textbox", { name: "Message" });
@@ -68,7 +79,7 @@ it("typing and message feedback stay outside the composer flow while keeping the
   if (!noteId) throw new Error("No message feedback description");
   const note = document.getElementById(noteId);
   if (!note) throw new Error("No message feedback");
-  expect(overlay.contains(note)).toBe(true);
+  expect(feedback.contains(note)).toBe(true);
   expect(getComputedStyle(note)).toMatchObject({
     display: "flex",
     alignItems: "center",
@@ -87,7 +98,7 @@ it("typing and message feedback stay outside the composer flow while keeping the
       onClick: onViewAgents,
     }),
   );
-  expect(overlay.contains(screen.getByRole("alert"))).toBe(true);
+  expect(feedback.contains(screen.getByRole("alert"))).toBe(true);
   expect(screen.getByRole("alert")).toHaveTextContent("Atlas is no longer available in this Room. View Room agents");
   const alertStyle = getComputedStyle(screen.getByRole("alert"));
   // jsdom preserves the compiled weight token; Chrome resolves it to its numeric value.
