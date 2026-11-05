@@ -56,8 +56,8 @@ type Props = {
   agents: Agent[];
   knowledge?: RoomAgentKnowledgeResponse | null;
   knowledgeError?: string | null;
-  knowledgePending?: boolean;
-  onRefreshKnowledge?: () => void;
+  knowledgePending: boolean;
+  onRefreshKnowledge: () => void;
   onRequestKnowledgeAccess?: (agentId: string) => Promise<string | null>;
   busyAgent: string | null;
   onRemoveAgent: (agent: Agent) => void;
@@ -352,13 +352,11 @@ export function RoomSettings(props: Props) {
                     title="Agents"
                     action={
                       <div className="flex shrink-0 items-center gap-2">
-                        {props.onRefreshKnowledge && (
-                          <RefreshButton
-                            label="Refresh access"
-                            pending={props.knowledgePending ?? false}
-                            onRefresh={props.onRefreshKnowledge}
-                          />
-                        )}
+                        <RefreshButton
+                          label="Refresh access"
+                          pending={props.knowledgePending}
+                          onRefresh={props.onRefreshKnowledge}
+                        />
                         {permissions.canManageAgents && (
                           <Button
                             ref={(element) => {

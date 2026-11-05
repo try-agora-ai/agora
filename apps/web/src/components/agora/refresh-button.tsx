@@ -31,7 +31,7 @@ export function RefreshButton({ label, pending, onRefresh }: Props) {
             }}
             className="relative text-muted-foreground after:absolute after:-inset-2.25 hover:text-foreground aria-disabled:cursor-progress! aria-disabled:opacity-50"
           >
-            <RefreshCw aria-hidden className={pending ? "motion-safe:animate-spin" : undefined} />
+            <RefreshCw aria-hidden className="motion-safe:group-aria-busy/button:animate-spin" />
           </Button>
         </TooltipTrigger>
         <TooltipContent side="top">{label}</TooltipContent>

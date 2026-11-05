@@ -402,19 +402,24 @@ it("keeps About, Add and Remove working for distinct active and suspended agents
   const active = within(panel).getByRole("listitem", { name: "Beacon" });
   expect(within(active).queryByText("Suspended")).toBeNull();
   expect(within(active).queryByText(/No access is currently missing/)).toBeNull();
-  expect(within(active).getAllByRole("button", { name: "About Beacon" })).toHaveLength(1);
-  expect(within(active).getAllByRole("button", { name: "Remove Beacon from Room" })).toHaveLength(1);
-  fireEvent.click(within(atlas).getByRole("button", { name: "About Atlas" }));
+  fireEvent.keyDown(within(active).getByRole("button", { name: "Actions for Beacon" }), { key: "Enter" });
+  expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["About Beacon", "Remove from Room"]);
+  fireEvent.keyDown(screen.getByRole("menuitem", { name: "About Beacon" }), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  fireEvent.keyDown(within(atlas).getByRole("button", { name: "Actions for Atlas" }), { key: "Enter" });
+  fireEvent.click(screen.getByRole("menuitem", { name: "About Atlas" }));
   expect(about()).toBe(1);
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   fireEvent.click(within(panel).getByRole("button", { name: "Add agent" }));
   expect(await within(panel).findByRole("checkbox", { name: /Nova/ })).toBeVisible();
   expect(within(panel).queryByRole("checkbox", { name: /^(Atlas|Beacon)\b/ })).toBeNull();
   fireEvent.click(within(panel).getByRole("button", { name: "Back" }));
   const remove = within(await within(panel).findByRole("listitem", { name: "Atlas" })).getByRole("button", {
-    name: "Remove Atlas from Room",
+    name: "Actions for Atlas",
   });
   expect(remove).toBeEnabled();
-  fireEvent.click(remove);
+  fireEvent.keyDown(remove, { key: "Enter" });
+  fireEvent.click(screen.getByRole("menuitem", { name: "Remove from Room" }));
   const dialog = await screen.findByRole("alertdialog", { name: "Remove Atlas from Launch plan?" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
   expect(remove).toBeDisabled();

@@ -251,32 +251,32 @@ it("the online faces in the header open Room settings at People, also from anoth
 
 // fails if: an agent or a Collection row lacks its information, or offers Remove from Room without the flag
 it.each([
-  [
-    "an admin with the flags",
-    ADA,
-    ALL_FLAGS,
-    ["About Atlas", "Remove Atlas from Room", "Remove Sales playbook from Room"],
-  ],
-  ["a member without them", BEA, NO_FLAGS, ["About Atlas"]],
-])("%s sees each agent's About and, only with the flag, Remove from Room", async (_who, user, flags, expected) => {
-  renderFull(user, flags);
-  fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
-  const settings = await panel();
-  fireEvent.click(within(settings).getByRole("button", { name: "Agents" }));
-  const agents = within(settings).getByRole("region", { name: "Agents" });
-  await within(agents).findByRole("button", { name: "About Atlas" });
-  const actions = (section: HTMLElement) =>
-    within(section)
-      .queryAllByRole("button")
-      .map((button) => button.getAttribute("aria-label"))
-      .filter((name) => name !== null && /^(About|Remove)/.test(name));
-  const agentActions = actions(agents);
-  fireEvent.click(within(settings).getByRole("button", { name: "Collections" }));
-  const collections = within(settings).getByRole("region", { name: "Collections" });
-  await within(collections).findByText("Sales playbook");
-  expect(within(collections).getByText("Added by Ada Lovelace")).toBeVisible();
-  expect([...agentActions, ...actions(collections)]).toEqual(expected);
-});
+  ["an admin with the flags", ADA, ALL_FLAGS, ["About Atlas", "Remove from Room"], ["Remove Sales playbook from Room"]],
+  ["a member without them", BEA, NO_FLAGS, ["About Atlas"], []],
+])(
+  "%s sees each agent's About and, only with the flag, Remove from Room",
+  async (_who, user, flags, inMenu, inCollections) => {
+    renderFull(user, flags);
+    fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
+    const settings = await panel();
+    fireEvent.click(within(settings).getByRole("button", { name: "Agents" }));
+    const agents = within(settings).getByRole("region", { name: "Agents" });
+    fireEvent.keyDown(await within(agents).findByRole("button", { name: "Actions for Atlas" }), { key: "Enter" });
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(inMenu);
+    fireEvent.keyDown(screen.getAllByRole("menuitem")[0] as HTMLElement, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    const actions = (section: HTMLElement) =>
+      within(section)
+        .queryAllByRole("button")
+        .map((button) => button.getAttribute("aria-label"))
+        .filter((name) => name !== null && /^(About|Remove)/.test(name));
+    fireEvent.click(within(settings).getByRole("button", { name: "Collections" }));
+    const collections = within(settings).getByRole("region", { name: "Collections" });
+    await within(collections).findByText("Sales playbook");
+    expect(within(collections).getByText("Added by Ada Lovelace")).toBeVisible();
+    expect(actions(collections)).toEqual(inCollections);
+  },
+);
 
 // #422: Tools and Access, read only, from the Room's own reading of its Tools.
 const LINEAR = "tool_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1";
