@@ -23,17 +23,24 @@ type Props = {
 /** pen.dev: Collections / Access row (Kind=Person|Owner), design/241-library-collections. Who has access. */
 export function AccessRow(props: Props) {
   return (
-    <li aria-label={props.name} className="flex h-16 items-center gap-4 rounded-md px-3">
+    <li
+      aria-label={props.name}
+      className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 rounded-md px-3 py-2 sm:h-16 sm:flex-nowrap sm:py-0"
+    >
       <Avatar kind="person" name={props.name} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-sm leading-normal font-medium">{props.name}</span>
-        <span className="truncate text-13 leading-normal text-muted-foreground">{props.email}</span>
+        <span className="truncate text-sm leading-normal font-medium max-sm:overflow-visible max-sm:wrap-anywhere max-sm:whitespace-normal">
+          {props.name}
+        </span>
+        <span className="truncate text-13 leading-normal text-muted-foreground max-sm:overflow-visible max-sm:wrap-anywhere max-sm:whitespace-normal">
+          {props.email}
+        </span>
       </span>
-      <span className="flex w-80 shrink-0 items-center gap-2 text-13 leading-normal text-muted-foreground">
+      <span className="flex w-full flex-wrap items-center gap-2 text-13 leading-normal text-muted-foreground sm:w-80 sm:shrink-0 sm:flex-nowrap">
         {props.kind === "owner" && <Badge variant="secondary">Owner</Badge>}
         {props.kind === "owner" ? "Owners always have access" : props.detail}
       </span>
-      <span className="flex w-30 shrink-0 justify-end">
+      <span className="flex w-full justify-end max-sm:empty:hidden sm:w-30 sm:shrink-0">
         {props.kind === "person" && (
           <Button variant="outline" onClick={props.onRemove} disabled={props.busy}>
             Remove
