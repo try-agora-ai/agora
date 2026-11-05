@@ -263,7 +263,7 @@ it.each([
     const agents = within(settings).getByRole("region", { name: "Agents" });
     fireEvent.keyDown(await within(agents).findByRole("button", { name: "Actions for Atlas" }), { key: "Enter" });
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(inMenu);
-    fireEvent.keyDown(screen.getAllByRole("menuitem")[0] as HTMLElement, { key: "Escape" });
+    fireEvent.keyDown(screen.getByRole("menuitem", { name: "About Atlas" }), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     const actions = (section: HTMLElement) =>
       within(section)
