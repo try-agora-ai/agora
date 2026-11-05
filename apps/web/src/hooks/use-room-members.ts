@@ -14,6 +14,7 @@ import {
   fetchRoomCollections,
   removeRoomAgent,
   removeRoomMember,
+  requestAgentAccess,
   requestRoomAccess,
 } from "@/lib/api.ts";
 import { agentsAfter, membersAfter, type OpenedMember } from "@/lib/room-members.ts";
@@ -167,6 +168,19 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
     return failureText(result.failure);
   }
 
+  async function requestKnowledgeAccess(agentId: string): Promise<string | null> {
+    const result = await attempt(`request-agent:${agentId}`, (eventId) =>
+      requestAgentAccess(client, agentId, { eventId }),
+    );
+    if (result.ok) return null;
+    if (result.failure === "refused") return result.message;
+    if (result.failure === "unauthenticated") {
+      onSignedOut();
+      return "Your session ended.";
+    }
+    return failureText(result.failure);
+  }
+
   /**
    * "Add agent" (#17): the catalog's active agents, or the message to show. The step reads it once and leaves out the
    * Room's agents as the log has them, so one removed while it is open can be added again (#421).
@@ -309,6 +323,7 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
     loadCandidates,
     addPerson,
     requestAccess,
+    requestKnowledgeAccess,
     act,
     confirm,
     cancelConfirm: () => setConfirming(null),

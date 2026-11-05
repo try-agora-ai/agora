@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useCitationStates } from "@/hooks/use-citation-states.ts";
 import { useLivePresent, useLiveTyping } from "@/hooks/use-live-room.ts";
 import { useReplyRuns } from "@/hooks/use-reply-runs.ts";
+import { useRoomAgentKnowledge } from "@/hooks/use-room-agent-knowledge.ts";
 import { useRoomArchive } from "@/hooks/use-room-archive.ts";
 import { useRoomCollections } from "@/hooks/use-room-collections.ts";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
@@ -351,6 +352,14 @@ export function RoomView({
     roomId: room.id,
     open: settings !== null,
     log,
+    failureText,
+    onSignedOut,
+  });
+  const knowledge = useRoomAgentKnowledge({
+    client,
+    roomId: room.id,
+    open: settings === "agents",
+    events: log.events,
     failureText,
     onSignedOut,
   });
@@ -768,7 +777,7 @@ export function RoomView({
             onAddPerson: people.addPerson,
             onRequestAccess: people.requestAccess,
             loadAgents: people.loadAgentCandidates,
-            agentsInRoom: people.agents.map((agent) => agent.agentId),
+            agentsInRoom: (knowledge.knowledge?.agents ?? people.agents).map((agent) => agent.agentId),
             onAddAgent: people.addAgent,
             loadCollections: collections.loadLinkable,
             collectionsInRoom: (collections.collections ?? []).map((collection) => collection.id),
@@ -783,6 +792,11 @@ export function RoomView({
           error={people.memberError}
           onAction={(action, member) => void people.act(action, member)}
           agents={people.agents}
+          knowledge={knowledge.knowledge}
+          knowledgeError={knowledge.error}
+          knowledgePending={knowledge.pending}
+          onRefreshKnowledge={knowledge.refresh}
+          onRequestKnowledgeAccess={people.requestKnowledgeAccess}
           busyAgent={people.busyAgent}
           onRemoveAgent={people.removeAgent}
           onAboutAgent={onOpenAgents}
