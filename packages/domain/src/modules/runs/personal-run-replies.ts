@@ -40,7 +40,7 @@ export async function readPersonalRunReply(
   if (!run) throw new Error("The run was not found");
   const text = await deps.redis.get(keyOf(auth, run, input.replyId));
   if (text === null) {
-    if (run.status !== "queued" && run.status !== "working" && run.status !== "awaiting_approval") return "";
+    if (run.outcome !== null) return "";
     if (!(await runMayAnswer(deps, auth, run)).ok) return "";
     throw new Error("The personal run's reply buffer is unavailable");
   }

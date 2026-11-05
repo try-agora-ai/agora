@@ -11,7 +11,5 @@ export async function clearConversationReplyBuffers(
   roomId: string,
   runId?: string,
 ): Promise<void> {
-  await deps.redis.deleteByPrefix(
-    `${conversationReplyBufferPrefix(auth, roomId)}${runId === undefined ? "" : `${runId}:`}`,
-  );
+  await deps.redis.deleteByPrefix(`${conversationReplyBufferPrefix(auth, roomId)}${runId ?? ""}`);
 }

@@ -106,14 +106,12 @@ export async function postMessage(
   }));
 
   // Who may write is decided before the Room is locked and again under the lock (#162), with the same answers.
-  let personal = false;
   const authorize = async (db: Db | Tx) => {
     const access = await requireRoomAccess({ db, logger: deps.logger }, auth, input.roomId);
     if (!access.ok) return access;
-    personal = access.value.personal;
     if (canPostMessage(auth, access.value)) {
       // #439: an archived Room is read-only until an admin restores it: no message, so no mention either.
-      return access.value.archived ? err({ code: "room_archived" } as const) : ok(undefined);
+      return access.value.archived ? err({ code: "room_archived" } as const) : ok(access.value);
     }
     // The source of the log of refused writes (#21): ids only.
     deps.logger.info("room write refused", {
@@ -133,7 +131,7 @@ export async function postMessage(
     found.filter((one) => one.id === id).map(({ name, kind, sizeBytes }) => ({ id, name, kind, sizeBytes })),
   );
   // ADR-0086: count before opening a database transaction. A resend of a stored event spends no quota.
-  if (personal && !(await findEventByEventId(deps.db, auth, input.roomId, input.eventId))) {
+  if (allowed.value.personal && !(await findEventByEventId(deps.db, auth, input.roomId, input.eventId))) {
     const hits = await deps.redis.countInWindow(`personal-message-limit:${auth.workspaceId}:${auth.userId}`, 60);
     if (hits.count > 100) return err({ code: "rate_limited", retryAfterSeconds: hits.secondsLeft });
   }

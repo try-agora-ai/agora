@@ -3,8 +3,16 @@ import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
-import { ATLAS } from "../../testing/runs.ts";
-import { archiveAgent, createAgent, editAgent, getAgent, listAgents, restoreAgent } from "../agents/index.ts";
+import { ATLAS, roomWithAgent } from "../../testing/runs.ts";
+import {
+  archiveAgent,
+  createAgent,
+  editAgent,
+  findAgentRecord,
+  getAgent,
+  listAgents,
+  restoreAgent,
+} from "../agents/index.ts";
 import { requestAgentAccess } from "../library/index.ts";
 import {
   addRoomAgent,
@@ -74,6 +82,10 @@ it("Metis is unavailable through catalog and Room management, even to the Owner"
   if (!conversation.ok) throw new Error(conversation.error.code);
   await postMessageAndRequestRuns(deps, auth, { roomId: conversation.value.id, eventId: randomUUID(), text: "Hello" });
   const agentId = deps.runLauncher.launched[0]?.agentId ?? "";
+  expect(await findAgentRecord(deps.db, auth, agentId)).toMatchObject({
+    name: "Metis",
+    current: { name: "Metis", description: "Your personal assistant in Agora." },
+  });
   const [room] = await listRooms(deps, auth);
   if (!room) throw new Error("no Room");
   for (const actor of [auth, other]) {
@@ -81,6 +93,7 @@ it("Metis is unavailable through catalog and Room management, even to the Owner"
     expect(await listAgentRooms(deps, actor, agentId)).toEqual({ ok: false, error: { code: "agent_not_found" } });
     expect(await editAgent(deps, actor, agentId, ATLAS)).toEqual({ ok: false, error: { code: "agent_not_found" } });
     expect(await archiveAgent(deps, actor, agentId)).toEqual({ ok: false, error: { code: "agent_not_found" } });
+    expect(await restoreAgent(deps, actor, agentId, {})).toEqual({ ok: false, error: { code: "agent_not_found" } });
   }
   expect(await addRoomAgent(deps, auth, { roomId: room.id, eventId: randomUUID(), agentId })).toEqual({
     ok: false,
@@ -223,8 +236,28 @@ it("Metis offers retry and dismiss without catalog or workspace-run links", asyn
       ok: false,
       error: { code: "agent_not_found" },
     });
+  const { auth: member } = await personIn(
+    deps,
+    auth.workspaceId,
+    { subject: "bea", email: "bea@test.dev", name: "Bea" },
+    "member",
+  );
+  for (const actor of [member, other])
+    expect(await retryRun(deps, actor, { roomId, runId: request.runId })).toEqual({
+      ok: false,
+      error: { code: "room_not_found" },
+    });
+  deps.modelProviders = [];
+  expect(await retryRun(deps, auth, { roomId, runId: request.runId })).toEqual({
+    ok: false,
+    error: { code: "agent_assist_unavailable" },
+  });
+  expect(deps.runLauncher.launched).toHaveLength(1);
+  deps.modelProviders = [new FakeModelProvider([{ id: "test-large", name: "Large", provider: "fake" }])];
   const retried = await retryRun(deps, auth, { roomId, runId: request.runId });
   if (!retried.ok) throw new Error(retried.error.code);
+  const retriedContext = await buildRunContext(deps, auth, { runId: retried.value.runId, contextTokens: 1000 });
+  expect(retriedContext.ok && retriedContext.value.model).toBe("test-large");
   await changeRunState(deps, auth, { runId: retried.value.runId, status: "working" });
   expect((await postRunReply(deps, auth, { runId: retried.value.runId, text: "A personal answer." })).ok).toBe(true);
   const log = await listRoomEvents(deps, auth, { roomId, limit: 50 });
@@ -234,4 +267,45 @@ it("Metis offers retry and dismiss without catalog or workspace-run links", asyn
   );
   const replies = await listReplyRuns(deps, auth, { roomId, seqs: replySeqs });
   expect(replies.ok && replies.value.map((reply) => reply.canSeeRun)).toEqual([false]);
+});
+
+// fails if: resending a stored personal message cannot recover the initial Temporal launch failure
+it("resending a personal question retries its lost launch without creating a second run", async () => {
+  const deps = makeTestDeps();
+  const { auth } = await ownerOfNewWorkspace(deps, { subject: "ada", email: "ada@test.dev", name: "Ada" });
+  const conversation = await createConversation(deps, auth, {});
+  if (!conversation.ok) throw new Error(conversation.error.code);
+  const input = { roomId: conversation.value.id, eventId: randomUUID(), text: "Hello" };
+  deps.runLauncher.failNext(new Error("Temporal unavailable"));
+  expect((await postMessageAndRequestRuns(deps, auth, input)).ok).toBe(true);
+  expect(deps.runLauncher.launched).toEqual([]);
+  expect(await postMessageAndRequestRuns(deps, auth, input)).toMatchObject({ ok: true, value: { resent: true } });
+  expect(deps.runLauncher.launched).toHaveLength(1);
+  const log = await listRoomEvents(deps, auth, { roomId: input.roomId, limit: 50 });
+  expect(log.ok && log.value.events.filter((event) => event.type === "run.state_changed")).toHaveLength(1);
+});
+
+// fails if: the shared Room's retry starts depending on availability of Metis's model catalog
+it("a Room retry keeps its catalog agent without discovering a Metis model", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, {
+    subject: "ada",
+    email: "ada@test.dev",
+    name: "Ada",
+  });
+  const { auth: other } = await ownerOfNewWorkspace(deps, { subject: "cy", email: "cy@test.dev", name: "Cy" });
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  if (!run) throw new Error("No run");
+  await changeRunState(deps, owner, { runId: run.runId, status: "working" });
+  await endRunWithoutReply(deps, owner, { runId: run.runId, outcome: "model_unavailable" });
+  deps.modelProviders = [];
+  expect(await retryRun(deps, other, { roomId, runId: run.runId })).toEqual({
+    ok: false,
+    error: { code: "room_not_found" },
+  });
+  expect(await retryRun(deps, owner, { roomId, runId: run.runId })).toMatchObject({
+    ok: true,
+    value: { retried: true },
+  });
+  expect(deps.runLauncher.launched.map((request) => request.agentId)).toEqual([agentId]);
 });

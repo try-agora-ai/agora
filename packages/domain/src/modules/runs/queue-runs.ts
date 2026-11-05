@@ -33,6 +33,7 @@ function queuedRun(deps: Pick<Deps, "clock" | "logger">, auth: AuthContext, inpu
     author: { type: "system" },
     payload: { runId, agentId, status: "queued", triggerSeq: input.triggerSeq },
   };
+  let personal: boolean;
   const steps = {
     // Asked by a message of the person, who may still write in the Room when the run is written (ADR-0030).
     // #440: nor while the Room is archived: an archive between the message and this queues nothing, so every run of an
@@ -41,16 +42,13 @@ function queuedRun(deps: Pick<Deps, "clock" | "logger">, auth: AuthContext, inpu
       const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
       if (!access.ok) return access;
       if (!canPostMessage(auth, access.value)) return err({ code: "not_room_admin" as const });
+      personal = access.value.personal;
       return access.value.archived ? err({ code: "room_archived" as const }) : ok(undefined);
     },
     change: async (tx: Tx) => {
       const agent = await findAgentRecord(tx, auth, agentId);
-      const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
-      if (
-        !agent ||
-        !access.ok ||
-        !canAgentAnswer(auth, { personal: access.value.personal, origin: agent.origin, inRoom: true })
-      )
+      // appendEvent runs change only after authorize succeeds, under the same Room lock.
+      if (!agent || !canAgentAnswer(auth, { personal, origin: agent.origin, inRoom: true }))
         return err({ code: "agent_not_found" as const });
       const inserted = await insertQueuedRun(tx, auth, {
         id: runId,

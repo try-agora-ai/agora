@@ -591,9 +591,9 @@ export async function findRunReport(db: Db, auth: AuthContext, runId: string) {
 
 /** The operational daily cost, including personal runs; separate from the Owner's visible totals (ADR-0086). */
 export async function sumRunCost(db: Db, auth: AuthContext, window: { from: Date; to: Date }): Promise<number> {
-  const [row] = await db
+  const rows = await db
     .select({ cost: sql<number>`coalesce(sum(${run.costMicroUsd}), 0)`.mapWith(Number) })
     .from(run)
     .where(and(inWorkspace(run.workspaceId, auth), gte(run.createdAt, window.from), lt(run.createdAt, window.to)));
-  return row?.cost ?? 0;
+  return rows.reduce((total, row) => total + row.cost, 0);
 }

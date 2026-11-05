@@ -23,7 +23,7 @@ async function buffers(deps: ReturnType<typeof makeTestDeps>) {
     await client.close();
   }
 }
-async function queued(deps: ReturnType<typeof makeTestDeps>, subject: string) {
+async function queued(deps: ReturnType<typeof makeTestDeps>, subject: string, working = true) {
   const { auth } = await ownerOfNewWorkspace(deps, { subject, email: `${subject}@test.dev`, name: subject });
   const conversation = await createConversation(deps, auth, {});
   if (!conversation.ok) throw new Error(conversation.error.code);
@@ -31,7 +31,7 @@ async function queued(deps: ReturnType<typeof makeTestDeps>, subject: string) {
   await postMessageAndRequestRuns(deps, auth, { roomId, eventId: randomUUID(), text: "private question" });
   const request = deps.runLauncher.launched.at(-1);
   if (!request) throw new Error("No run");
-  await changeRunState(deps, auth, { runId: request.runId, status: "working" });
+  if (working) await changeRunState(deps, auth, { runId: request.runId, status: "working" });
   return { auth, roomId, runId: request.runId };
 }
 
@@ -80,16 +80,90 @@ it("deleting a conversation clears its buffers and late generation does not recr
 });
 
 // fails if: cancellation without partial text leaves a buffer from an earlier model attempt
-it("ending a cancelled personal run without partial text clears its buffers and preserves another workspace", async () => {
+it.each(["", "  \n\t"])(
+  "a cancelled personal run with blank partial text %j clears its buffers and preserves another workspace",
+  async (text) => {
+    const deps = makeTestDeps();
+    const first = await queued(deps, "ada");
+    const other = await queued(deps, "cy");
+    await storePersonalRunReply(deps, first.auth, { runId: first.runId, text: "earlier private attempt" });
+    await storePersonalRunReply(deps, other.auth, { runId: other.runId, text: "other pending" });
+    expect(await buffers(deps)).toHaveLength(2);
+    expect(await endCancelledRun(deps, first.auth, { runId: first.runId, text })).toMatchObject({
+      ok: true,
+      value: { outcome: "nothing_posted" },
+    });
+    expect(await buffers(deps)).toHaveLength(1);
+  },
+);
+
+// fails if: private buffers expire earlier/later than the documented recovery window or are read from another workspace
+it("personal reply buffers expire in seven days and cannot be read or stored through another workspace", async () => {
   const deps = makeTestDeps();
   const first = await queued(deps, "ada");
   const other = await queued(deps, "cy");
-  await storePersonalRunReply(deps, first.auth, { runId: first.runId, text: "earlier private attempt" });
-  await storePersonalRunReply(deps, other.auth, { runId: other.runId, text: "other pending" });
-  expect(await buffers(deps)).toHaveLength(2);
-  expect(await endCancelledRun(deps, first.auth, { runId: first.runId, text: "" })).toMatchObject({
-    ok: true,
-    value: { outcome: "nothing_posted" },
+  const replyId = await storePersonalRunReply(deps, first.auth, { runId: first.runId, text: "private answer" });
+  if (!replyId) throw new Error("No buffer");
+  const client = createRedisClient(testWorker().redisUrl);
+  await client.connect();
+  try {
+    const [key] = await buffers(deps);
+    if (!key) throw new Error("No buffer key");
+    const ttl = await client.ttl(key);
+    expect(ttl).toBeGreaterThanOrEqual(604740);
+    expect(ttl).toBeLessThanOrEqual(604800);
+  } finally {
+    await client.close();
+  }
+  await expect(readPersonalRunReply(deps, other.auth, { runId: first.runId, replyId })).rejects.toThrow(
+    "The run was not found",
+  );
+  await expect(storePersonalRunReply(deps, other.auth, { runId: first.runId, text: "Intrusion" })).rejects.toThrow(
+    "The run was not found",
+  );
+  expect(await endCancelledRun(deps, other.auth, { runId: first.runId, text: "" })).toEqual({
+    ok: false,
+    error: { code: "run_not_found" },
   });
-  expect(await buffers(deps)).toHaveLength(1);
+  expect(await readPersonalRunReply(deps, first.auth, { runId: first.runId, replyId })).toBe("private answer");
+});
+
+// fails if: a missing buffer in a live run is treated as a successful empty answer, or deletion leaves readable content
+it.each([false, true])("a missing buffer in a live personal run fails closed, working: %s", async (working) => {
+  const deps = makeTestDeps();
+  const first = await queued(deps, "ada", working);
+  const other = await queued(deps, "cy");
+  await expect(readPersonalRunReply(deps, first.auth, { runId: first.runId, replyId: randomUUID() })).rejects.toThrow(
+    "The personal run's reply buffer is unavailable",
+  );
+  const replyId = await storePersonalRunReply(deps, other.auth, { runId: other.runId, text: "other pending" });
+  if (!replyId) throw new Error("No buffer");
+  expect(await readPersonalRunReply(deps, other.auth, { runId: other.runId, replyId })).toBe("other pending");
+  expect((await deleteConversation(deps, first.auth, { conversationId: first.roomId })).ok).toBe(true);
+  expect(await readPersonalRunReply(deps, first.auth, { runId: first.runId, replyId: randomUUID() })).toBe("");
+});
+
+// fails if: finishing one run clears another run of the same conversation or leaves an orphan from an earlier attempt
+it("posting clears all attempts of just that run and preserves another run of the conversation and another workspace", async () => {
+  const deps = makeTestDeps();
+  const first = await queued(deps, "ada");
+  const other = await queued(deps, "cy");
+  await postMessageAndRequestRuns(deps, first.auth, {
+    roomId: first.roomId,
+    eventId: randomUUID(),
+    text: "Next question",
+  });
+  const next = deps.runLauncher.launched.at(-1);
+  if (!next) throw new Error("No next run");
+  await changeRunState(deps, first.auth, { runId: next.runId, status: "working" });
+  await storePersonalRunReply(deps, first.auth, { runId: first.runId, text: "old attempt" });
+  await storePersonalRunReply(deps, first.auth, { runId: first.runId, text: "current answer" });
+  const nextId = await storePersonalRunReply(deps, first.auth, { runId: next.runId, text: "next answer" });
+  const otherId = await storePersonalRunReply(deps, other.auth, { runId: other.runId, text: "other answer" });
+  if (!nextId || !otherId) throw new Error("No buffers");
+  expect(await buffers(deps)).toHaveLength(4);
+  expect((await postRunReply(deps, first.auth, { runId: first.runId, text: "current answer" })).ok).toBe(true);
+  expect(await buffers(deps)).toHaveLength(2);
+  expect(await readPersonalRunReply(deps, first.auth, { runId: next.runId, replyId: nextId })).toBe("next answer");
+  expect(await readPersonalRunReply(deps, other.auth, { runId: other.runId, replyId: otherId })).toBe("other answer");
 });
