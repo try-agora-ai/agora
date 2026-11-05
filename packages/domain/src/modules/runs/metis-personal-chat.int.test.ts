@@ -172,6 +172,8 @@ it("each new personal run pins the current code configuration and the currently 
   await postMessageAndRequestRuns(deps, auth, { roomId, eventId: randomUUID(), text: "First" });
   const first = deps.runLauncher.launched[0];
   if (!first) throw new Error("No first run");
+  await changeRunState(deps, auth, { runId: first.runId, status: "working" });
+  await postRunReply(deps, auth, { runId: first.runId, text: "First answer" });
   deps.modelProviders = [new FakeModelProvider([{ id: "test-large", name: "Large", provider: "fake" }])];
   await postMessageAndRequestRuns(deps, auth, { roomId, eventId: randomUUID(), text: "Second" });
   const next = deps.runLauncher.launched[1];

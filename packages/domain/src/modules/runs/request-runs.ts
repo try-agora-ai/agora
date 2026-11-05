@@ -6,7 +6,7 @@ import { errorFields } from "../../platform/logger.ts";
 import { ensureMetis, findAgentSummaries } from "../agents/index.ts";
 import { listRoomAgentIds, type Mention, postMessage, type RoomEvent, requireRoomAccess } from "../rooms/index.ts";
 import { logRunCreated, type QueuedRun, queueRuns, queueRunsIn } from "./queue-runs.ts";
-import { countQueuedRuns } from "./runs.repo.ts";
+import { countQueuedRuns, findQueuedRunsOfRoom, hasRunInProgress } from "./runs.repo.ts";
 import { refuseAgentRequests, selectAgentsToRun } from "./select-agents.ts";
 
 type PostMessageDeps = Pick<
@@ -99,7 +99,9 @@ export async function postMessageAndRequestRuns(
     admit: (tx, mentions) => admitAgentRequests(deps, auth, roomId, tx, mentions),
     queue: async (tx, event) => {
       if (event.type !== "message.posted") return [];
-      const agentIds = metis ? [metis.id] : mentionedAgents(event.payload.mentions ?? []);
+      // ADR-0097: under the Room's lock, a message sent while a run works waits for that run's end.
+      const metisIds = metis && !(await hasRunInProgress(tx, auth, roomId)) ? [metis.id] : [];
+      const agentIds = metis ? metisIds : mentionedAgents(event.payload.mentions ?? []);
       const queued = await queueRunsIn(tx, deps, auth, { roomId, triggerSeq: event.seq, agentIds });
       created = queued;
       return queued.map((run) => run.seq);
@@ -109,7 +111,13 @@ export async function postMessageAndRequestRuns(
   for (const run of created) logRunCreated(deps.logger, roomId, run);
   const runs = posted.value.resent
     ? metis
-      ? await queueRuns(deps, auth, { roomId, triggerSeq: posted.value.event.seq, agentIds: [metis.id] })
+      ? // ADR-0097: its run, if it has one, was written with it; a waiting message gets none of its own.
+        (await findQueuedRunsOfRoom(deps.db, auth, roomId)).map((run) => ({
+          runId: run.id,
+          agentId: run.agentId,
+          created: false,
+          status: run.status,
+        }))
       : await requestRunsAgain(deps, auth, roomId, posted.value.event)
     : created;
   for (const run of runs) {

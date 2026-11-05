@@ -230,7 +230,8 @@ it("100 personal messages per minute share a person's quota across conversations
   });
   expect(Number(refused.headers.get("Retry-After"))).toBeGreaterThan(0);
   expect(Number(refused.headers.get("Retry-After"))).toBeLessThanOrEqual(60);
-  expect(deps.runLauncher.launched).toHaveLength(100);
+  // ADR-0097: one run at work per conversation; the others wait for it. The refused message counts for nothing.
+  expect(deps.runLauncher.launched).toHaveLength(2);
   const after = await expectJson(
     await app.request(`/conversations/${second.id}`, { headers: bea }),
     200,

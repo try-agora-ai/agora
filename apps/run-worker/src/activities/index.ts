@@ -138,7 +138,7 @@ type RedoWithReason = { redo: RedoReason };
 
 export type ActivityDeps = Pick<
   Deps,
-  "db" | "redis" | "clock" | "logger" | "libraryIndex" | "toolServer" | "messageAttachments"
+  "db" | "redis" | "clock" | "logger" | "libraryIndex" | "toolServer" | "messageAttachments" | "runLauncher"
 > & {
   agentRuntime: AgentRuntime;
   agoraHelp?: AgoraHelpPages;

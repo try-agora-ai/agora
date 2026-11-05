@@ -149,25 +149,29 @@ it.each([false, true])("a missing buffer in a live personal run fails closed, wo
 // fails if: finishing one run clears another run of the same conversation or leaves an orphan from an earlier attempt
 it("posting clears all attempts of just that run and preserves another run of the conversation and another workspace", async () => {
   const deps = makeTestDeps();
-  const first = await queued(deps, "ada");
+  const stopped = await queued(deps, "ada");
   const other = await queued(deps, "cy");
-  await postMessageAndRequestRuns(deps, first.auth, {
-    roomId: first.roomId,
+  const stoppedId = await storePersonalRunReply(deps, stopped.auth, { runId: stopped.runId, text: "stopped partial" });
+  // ADR-0097: only a run someone stopped, its workflow not ended yet, sits beside the next run of a conversation.
+  await stopRun(deps, stopped.auth, { roomId: stopped.roomId, runId: stopped.runId, eventId: randomUUID() });
+  await postMessageAndRequestRuns(deps, stopped.auth, {
+    roomId: stopped.roomId,
     eventId: randomUUID(),
     text: "Next question",
   });
   const next = deps.runLauncher.launched.at(-1);
   if (!next) throw new Error("No next run");
-  await changeRunState(deps, first.auth, { runId: next.runId, status: "working" });
-  await storePersonalRunReply(deps, first.auth, { runId: first.runId, text: "old attempt" });
-  await storePersonalRunReply(deps, first.auth, { runId: first.runId, text: "current answer" });
-  const nextId = await storePersonalRunReply(deps, first.auth, { runId: next.runId, text: "next answer" });
+  await changeRunState(deps, stopped.auth, { runId: next.runId, status: "working" });
+  await storePersonalRunReply(deps, stopped.auth, { runId: next.runId, text: "old attempt" });
+  await storePersonalRunReply(deps, stopped.auth, { runId: next.runId, text: "current answer" });
   const otherId = await storePersonalRunReply(deps, other.auth, { runId: other.runId, text: "other answer" });
-  if (!nextId || !otherId) throw new Error("No buffers");
+  if (!stoppedId || !otherId) throw new Error("No buffers");
   expect(await buffers(deps)).toHaveLength(4);
-  expect((await postRunReply(deps, first.auth, { runId: first.runId, text: "current answer" })).ok).toBe(true);
+  expect((await postRunReply(deps, stopped.auth, { runId: next.runId, text: "current answer" })).ok).toBe(true);
   expect(await buffers(deps)).toHaveLength(2);
-  expect(await readPersonalRunReply(deps, first.auth, { runId: next.runId, replyId: nextId })).toBe("next answer");
+  expect(await readPersonalRunReply(deps, stopped.auth, { runId: stopped.runId, replyId: stoppedId })).toBe(
+    "stopped partial",
+  );
   expect(await readPersonalRunReply(deps, other.auth, { runId: other.runId, replyId: otherId })).toBe("other answer");
 });
 
@@ -178,27 +182,18 @@ it.each(["signal", "post gate"] as const)(
     const deps = makeTestDeps();
     const first = await queued(deps, "ada");
     const other = await queued(deps, "cy");
-    await postMessageAndRequestRuns(deps, first.auth, {
-      roomId: first.roomId,
-      eventId: randomUUID(),
-      text: "Next question",
-    });
-    const next = deps.runLauncher.launched.at(-1);
-    if (!next) throw new Error("No next run");
-    expect((await changeRunState(deps, first.auth, { runId: next.runId, status: "working" })).ok).toBe(true);
     const replyId = await storePersonalRunReply(deps, first.auth, {
       runId: first.runId,
       text: "zqstop-buffered-partial",
     });
     await storePersonalRunReply(deps, first.auth, { runId: first.runId, text: "zqstop-earlier-attempt" });
-    const nextId = await storePersonalRunReply(deps, first.auth, { runId: next.runId, text: "zqstop-next-run" });
     const otherId = await storePersonalRunReply(deps, other.auth, {
       runId: other.runId,
       text: "zqstop-other-workspace",
     });
-    if (!replyId || !nextId || !otherId) throw new Error("No buffers");
+    if (!replyId || !otherId) throw new Error("No buffers");
     const input = { runId: first.runId, replyId };
-    expect(await buffers(deps)).toHaveLength(4);
+    expect(await buffers(deps)).toHaveLength(3);
     expect(
       await stopRun(deps, other.auth, { roomId: first.roomId, runId: first.runId, eventId: randomUUID() }),
     ).toEqual({ ok: false, error: { code: "room_not_found" } });
@@ -210,6 +205,18 @@ it.each(["signal", "post gate"] as const)(
     expect(
       await stopRun(deps, first.auth, { roomId: first.roomId, runId: first.runId, eventId: randomUUID() }),
     ).toMatchObject({ ok: true, value: { outcome: "stopped", stoppedFrom: "working" } });
+    // ADR-0097: the next run does not wait for a stopped run's workflow to end it.
+    await postMessageAndRequestRuns(deps, first.auth, {
+      roomId: first.roomId,
+      eventId: randomUUID(),
+      text: "Next question",
+    });
+    const next = deps.runLauncher.launched.at(-1);
+    if (!next) throw new Error("No next run");
+    expect((await changeRunState(deps, first.auth, { runId: next.runId, status: "working" })).ok).toBe(true);
+    const nextId = await storePersonalRunReply(deps, first.auth, { runId: next.runId, text: "zqstop-next-run" });
+    if (!nextId) throw new Error("No next buffer");
+    expect(await buffers(deps)).toHaveLength(4);
     const complete = async () =>
       route === "signal"
         ? endStoppedRun(deps, first.auth, { runId: first.runId })

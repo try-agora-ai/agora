@@ -166,6 +166,16 @@ export async function findAgentSummaries(
   );
 }
 
+/** ADR-0086: whether the agent is Agora's own, the workspace's Metis. */
+export async function isAgoraAgent(db: Db | Tx, auth: AuthContext, agentId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: agent.id })
+    .from(agent)
+    .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.id, agentId), eq(agent.origin, "agora")))
+    .limit(1);
+  return row !== undefined;
+}
+
 /** One version of the agent, by its number; `undefined` when the agent or the version is not in the workspace. */
 export async function findAgentVersion(
   db: Db | Tx,

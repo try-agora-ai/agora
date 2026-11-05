@@ -15,7 +15,7 @@ import { postRunReply } from "./post-run-reply.ts";
  * `permissionsVersion` is the one the generation that wrote it began with (G0); without it, the run's.
  */
 export async function endCancelledRun(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher">,
   auth: AuthContext,
   input: { runId: string; text: string; permissionsVersion?: number },
 ): Promise<Result<Ended, { code: "run_not_found" } | { code: "run_not_in_state" }>> {

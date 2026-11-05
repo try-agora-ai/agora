@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, notInArray, or, type SQL, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -175,6 +175,51 @@ export async function findRun(db: Db | Tx, auth: AuthContext, runId: string): Pr
     .where(and(inWorkspace(run.workspaceId, auth), eq(run.id, runId)))
     .limit(1);
   return row && toRecord(row);
+}
+
+/**
+ * ADR-0097: whether a run of the conversation is at work: not ended, and nobody stopped it. A run someone stopped no
+ * longer counts, though its workflow may not have ended it yet: what is written after the stop does not wait for it.
+ */
+export async function hasRunInProgress(db: Db | Tx, auth: AuthContext, roomId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: run.id })
+    .from(run)
+    .where(and(inWorkspace(run.workspaceId, auth), eq(run.roomId, roomId), isNull(run.outcome), isNull(run.stoppedBy)))
+    .limit(1);
+  return row !== undefined;
+}
+
+/** ADR-0097: the conversation's runs still queued, whose launch may have been lost (ADR-0034). */
+export async function findQueuedRunsOfRoom(db: Db | Tx, auth: AuthContext, roomId: string): Promise<RunRecord[]> {
+  const rows = await db
+    .select(runColumns)
+    .from(run)
+    .where(and(inWorkspace(run.workspaceId, auth), eq(run.roomId, roomId), eq(run.status, "queued")));
+  return rows.map(toRecord);
+}
+
+/** ADR-0097: the last message a run of the Room answers, 0 when none does yet. */
+export async function findLatestTriggerSeq(db: Db | Tx, auth: AuthContext, roomId: string): Promise<number> {
+  return triggerSeqWhere(db, auth, eq(run.roomId, roomId));
+}
+
+/** ADR-0097: the last message a run of the Room answers before `seq`, 0 when none does. */
+export async function findTriggerSeqBefore(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+  seq: number,
+): Promise<number> {
+  return triggerSeqWhere(db, auth, and(eq(run.roomId, roomId), lt(run.triggerSeq, seq)));
+}
+
+async function triggerSeqWhere(db: Db | Tx, auth: AuthContext, where: SQL | undefined): Promise<number> {
+  const [row] = await db
+    .select({ seq: sql<number>`coalesce(max(${run.triggerSeq}), 0)`.mapWith(Number) })
+    .from(run)
+    .where(and(inWorkspace(run.workspaceId, auth), where));
+  return row?.seq ?? 0;
 }
 
 /**
