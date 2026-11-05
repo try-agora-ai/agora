@@ -69,6 +69,52 @@ test("the same values on both sides pass, whatever the case of the hex", () => {
   assert.deepEqual(tokenProblems(lib, css, families), []);
 });
 
+// fails if: the dark palette is refused or its values bypass the same parity checks as Light.
+test("both declared theme palettes agree with their library modes", () => {
+  const modes = {
+    ...lib,
+    "color/primary": {
+      type: "color",
+      value: [
+        { theme: { mode: "Light" }, value: "#245cff" },
+        { theme: { mode: "Dark" }, value: "#8ca9ff" },
+      ],
+    },
+    "color/ring": {
+      type: "color",
+      value: [
+        { theme: { mode: "Light" }, value: "#245cff" },
+        { theme: { mode: "Dark" }, value: "#8ca9ff" },
+      ],
+    },
+    "color/ring-50": {
+      type: "color",
+      value: [
+        { theme: { mode: "Light" }, value: "#245cff80" },
+        { theme: { mode: "Dark" }, value: "#8ca9ff80" },
+      ],
+    },
+  };
+  const themed = `${css}\n[data-theme="dark"] { --primary: #8ca9ff; --ring: #8ca9ff; }`;
+  assert.deepEqual(tokenProblems(modes, themed, families), []);
+  assert.deepEqual(tokenProblems(modes, themed.replace("--primary: #8ca9ff", "--primary: #000000"), families), [
+    "--primary in [data-theme=dark] is #000000; the library has color/primary [Dark] = #8ca9ff.",
+  ]);
+  assert.deepEqual(tokenProblems(modes, themed.replace("--ring: #8ca9ff;", ""), families), [
+    "color/ring [Dark] in the library has no --ring in [data-theme=dark]; add --ring: #8ca9ff.",
+  ]);
+  assert.deepEqual(
+    tokenProblems(modes, themed.replace("--ring: #8ca9ff;", "--ring: #8ca9ff; --radius: 2rem;"), families),
+    ["--radius in [data-theme=dark] overrides a shared shape token; keep it in :root (ADR-0095)."],
+  );
+  assert.deepEqual(tokenProblems(modes, `${themed}\n.other { --primary: #ffffff; }`, families), [
+    "index.css must declare exactly one :root (Light) and one [data-theme=dark] (Dark) palette; other blocks may only reference declared tokens (ADR-0095).",
+  ]);
+  assert.deepEqual(tokenProblems(modes, css, families), [
+    "index.css must declare exactly one :root (Light) and one [data-theme=dark] (Dark) palette; other blocks may only reference declared tokens (ADR-0095).",
+  ]);
+});
+
 // fails if: a color changed on one side only slips by
 test("a color with another value in index.css is reported with the library value", () => {
   assert.deepEqual(tokenProblems(lib, css.replace("--primary: #245cff", "--primary: #1d4bd1"), families), [

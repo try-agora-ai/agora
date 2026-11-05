@@ -16,7 +16,7 @@ export function Wordmark({ color, as: Tag = "p", className, abbreviated = false 
       aria-label={abbreviated ? "Agora" : undefined}
       className={cn(
         "font-serif text-38 leading-wordmark",
-        color === "ivory" ? "text-sidebar-foreground" : "text-foreground",
+        color === "ivory" ? "text-brand-foreground" : "text-foreground",
         className,
       )}
     >

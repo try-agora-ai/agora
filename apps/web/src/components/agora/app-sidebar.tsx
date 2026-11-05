@@ -168,7 +168,7 @@ export function AppSidebar(props: Props) {
     >
       <SidebarHeader className="gap-2 p-0">
         <div className="flex h-7 items-center justify-between gap-2 px-2 group-data-[collapsed=true]/app-sidebar:h-auto group-data-[collapsed=true]/app-sidebar:flex-col group-data-[collapsed=true]/app-sidebar:px-0">
-          <Wordmark color="ivory" abbreviated={collapsed} className="text-lg leading-5" />
+          <Wordmark color="ink" abbreviated={collapsed} className="text-lg leading-5" />
           {!isMobile && (
             <Tooltip>
               <TooltipTrigger asChild>

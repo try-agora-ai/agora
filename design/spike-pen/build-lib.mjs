@@ -66,40 +66,91 @@ const colors = {
   "popover-foreground": "#252b28",
   primary: "#245cff",
   "primary-foreground": "#ffffff",
-  secondary: "#dcdad2",
+  secondary: "#e5e8e1",
   "secondary-foreground": "#252b28",
-  muted: "#f7f7f4",
+  muted: "#f5f6f3",
   "muted-foreground": "#5f6861",
   accent: "#edf2ff",
   "accent-foreground": "#245cff",
-  border: "#dedfd8",
-  input: "#dedfd8",
+  border: "#daddd5",
+  input: "#daddd5",
   ring: "#245cff",
   destructive: "#b42318",
-  sidebar: "#202522",
-  "sidebar-foreground": "#f3eee4",
+  sidebar: "#f3f4f1",
+  "sidebar-foreground": "#252b28",
   "sidebar-primary": "#245cff",
   "sidebar-primary-foreground": "#ffffff",
-  "sidebar-accent": "#2d3430",
-  "sidebar-accent-foreground": "#f3eee4",
-  "sidebar-border": "#424b45",
-  "sidebar-ring": "#8ca9ff",
-  "sidebar-muted-foreground": "#a3aaa5",
-  "sidebar-approval": "#f0b429",
-  "sidebar-mention": "#8ca9ff",
-  "sidebar-working": "#7fcf9f",
-  // #716: the destructive on the sidebar's warm surface, 5.5:1 on --sidebar (WCAG AA).
-  "sidebar-destructive": "#f97066",
-  "message-own": "#dcdad2",
+  "sidebar-accent": "#e1e5dc",
+  "sidebar-accent-foreground": "#252b28",
+  "sidebar-border": "#daddd5",
+  "sidebar-ring": "#245cff",
+  "sidebar-muted-foreground": "#5f6861",
+  "sidebar-approval": "#946700",
+  "sidebar-mention": "#245cff",
+  "sidebar-working": "#1d6a3e",
+  "sidebar-destructive": "#b42318",
+  "message-own": "#e4e8e2",
   "agent-tint": "#edf2ff",
-  // #728: an agent's mention in a message, apart from a person's (accent); the text is 5.6:1 on it (WCAG AA).
   "agent-mention": "#e4efe7",
   "agent-mention-foreground": "#1d6a3e",
   "action-hover": "#1d4bd1",
+  "brand-foreground": "#f3eee4",
+  "brand-scrim": "#202522",
+  scrim: "#000000",
 };
 
+// ADR-0095: every color role has a complete Light and Dark value; typography and shape are shared.
+const darkColors = {
+  background: "#252b28",
+  foreground: "#f3f3ec",
+  card: "#2a302d",
+  "card-foreground": "#f3f3ec",
+  popover: "#303732",
+  "popover-foreground": "#f3f3ec",
+  primary: "#8ca9ff",
+  "primary-foreground": "#202522",
+  secondary: "#3a433d",
+  "secondary-foreground": "#f3f3ec",
+  muted: "#2d3430",
+  "muted-foreground": "#adb7af",
+  accent: "#303e5b",
+  "accent-foreground": "#b3c6ff",
+  border: "#424b45",
+  input: "#515b54",
+  ring: "#8ca9ff",
+  destructive: "#ff938a",
+  sidebar: "#202522",
+  "sidebar-foreground": "#f3f3ec",
+  "sidebar-primary": "#8ca9ff",
+  "sidebar-primary-foreground": "#202522",
+  "sidebar-accent": "#343d36",
+  "sidebar-accent-foreground": "#f3f3ec",
+  "sidebar-border": "#424b45",
+  "sidebar-ring": "#8ca9ff",
+  "sidebar-muted-foreground": "#adb7af",
+  "sidebar-approval": "#f0c45a",
+  "sidebar-mention": "#8ca9ff",
+  "sidebar-working": "#8bd4a7",
+  "sidebar-destructive": "#ff938a",
+  "message-own": "#3b473e",
+  "agent-tint": "#303e5b",
+  "agent-mention": "#314638",
+  "agent-mention-foreground": "#9adbb3",
+  "action-hover": "#acc1ff",
+  "brand-foreground": "#f3eee4",
+  "brand-scrim": "#202522",
+  scrim: "#000000",
+};
+
+const colorModes = (light, dark) => ({
+  type: "color",
+  value: [
+    { theme: { mode: "Light" }, value: light },
+    { theme: { mode: "Dark" }, value: dark },
+  ],
+});
 const variables = {};
-for (const [name, value] of Object.entries(colors)) variables[`color/${name}`] = { type: "color", value };
+for (const [name, value] of Object.entries(colors)) variables[`color/${name}`] = colorModes(value, darkColors[name]);
 
 // --radius in px (1rem) and the shadcn multipliers of the @theme block of index.css.
 const radius = 16;
@@ -129,9 +180,12 @@ for (const [step, ratio] of Object.entries(lineHeights))
 
 // #179: pen.dev takes opacity only in the hex, so the Tailwind `ring/50` is a variable derived from `ring`
 // (docs/DESIGN.md).
-variables["color/ring-50"] = { type: "color", value: `${colors.ring}80` };
+variables["color/ring-50"] = colorModes(`${colors.ring}80`, `${darkColors.ring}80`);
 // #89: the Tailwind `sidebar-foreground/64` of "No Rooms yet" is a variable derived from the token (docs/DESIGN.md).
-variables["color/sidebar-foreground-64"] = { type: "color", value: `${colors["sidebar-foreground"]}a3` };
+variables["color/sidebar-foreground-64"] = colorModes(
+  `${colors["sidebar-foreground"]}a3`,
+  `${darkColors["sidebar-foreground"]}a3`,
+);
 
 // Lay the components out in rows so the library is readable on the canvas.
 // #228: the canvas when the generator was split. A new component goes in the `rows` of the module of its area, which
@@ -210,6 +264,6 @@ for (const row of rows) {
   y += 400;
 }
 
-const doc = { version: "2.21", variables, children: rows.flat() };
+const doc = { version: "2.21", themes: { mode: ["Light", "Dark"] }, variables, children: rows.flat() };
 writeFileSync(join(here, "agora.lib.pen"), `${JSON.stringify(doc, null, 2)}\n`);
 process.stdout.write(`agora.lib.pen: ${Object.keys(variables).length} variables, ${doc.children.length} components\n`);

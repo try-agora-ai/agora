@@ -16,7 +16,7 @@ export function EditorSurface({ onClose, children }: { onClose: () => void; chil
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogPortal>
-        <DialogOverlay className="bg-black/50" />
+        <DialogOverlay className="bg-scrim/50" />
         <ReturningContent
           aria-describedby={undefined}
           data-surface="floating"
