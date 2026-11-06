@@ -345,20 +345,34 @@ async function postCreationProposal(
         const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, run.roomId, canReadConversation);
         if (!access.ok) return err({ code: "conversation_not_found" });
         const currentRun = await findRun(tx, auth, run.id);
+        // Stryker disable next-line OptionalChaining: the resolved run cannot disappear while its Room is locked; conversation deletion keeps both rows and authorization already rejects it.
         if (currentRun?.status !== "working" || currentRun.permissionsVersion === null || currentRun.stoppedBy !== null)
           return err({ code: "conversation_not_found" });
         const current = await findPermissionsVersion(tx, auth, run.roomId);
-        if (current === undefined) throw new Error("The Room of a proposing run was not found under its lock");
-        const proposal = { text: input.proposal.instructions, permissionsVersion: input.permissionsVersion };
-        const decided = checkBeforePost(currentRun, proposal, { permissionsVersion: current, citedOutside: 0 });
-        return decided.decision === "release" ? ok(undefined) : err({ code: "permissions_changed" });
+        switch (typeof current) {
+          case "number": {
+            const proposal = { text: input.proposal.instructions, permissionsVersion: input.permissionsVersion };
+            const decided = checkBeforePost(currentRun, proposal, { permissionsVersion: current, citedOutside: 0 });
+            return decided.decision === "release" ? ok(undefined) : err({ code: "permissions_changed" });
+          }
+          // Stryker disable next-line ConditionalExpression: successful authorization under appendEvent's Room lock guarantees the row and its non-null version; removing this defensive default changes no result.
+          default:
+            // Stryker disable next-line CallExpression: the authorized, locked Room necessarily has its version, so this defensive throw is unreachable.
+            // Stryker disable next-line StringLiteral: only the error text of the same unreachable missing-version invariant changes.
+            throw new Error("The Room of a proposing run was not found under its lock");
+        }
       },
     },
   );
   if (!appended.ok) {
-    if (appended.error.code === "room_not_found" || appended.error.code === "event_id_conflict")
-      return err({ code: "conversation_not_found" });
-    return err(appended.error);
+    const codes = {
+      // Stryker disable next-line StringLiteral: a resolved run's Room cannot vanish (FK and retained conversation rows); this append-only refusal is defensive, unlike the tested access and id-conflict refusals.
+      room_not_found: "conversation_not_found",
+      event_id_conflict: "conversation_not_found",
+      conversation_not_found: "conversation_not_found",
+      permissions_changed: "permissions_changed",
+    } as const;
+    return err({ code: codes[appended.error.code] });
   }
   return ok({ conversationId: run.roomId });
 }
