@@ -4,6 +4,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
 import { createAgent } from "../agents/index.ts";
+import { removeMember } from "../identity/index.ts";
 import { addRoomAgent, addRoomMember, listRooms } from "../rooms/index.ts";
 import { createCollection } from "./create-collection.ts";
 import { entryAccess, findMissingCollections } from "./entry-requirement.ts";
@@ -51,6 +52,12 @@ it("a member reads an open Collection without a grant while restricted and forei
     error: { code: "collection_not_found" },
   });
   expect((await listCollections(deps, foreign)).collections).toEqual([]);
+  expect((await removeMember(deps, owner, { userId: member.userId }, async () => undefined)).ok).toBe(true);
+  expect(await getCollection(deps, member, open.value.id)).toEqual({
+    ok: false,
+    error: { code: "collection_not_found" },
+  });
+  expect((await listCollections(deps, member)).collections).toEqual([]);
 });
 
 // fails if: a maintainer cannot manage their Collection, can manage another, or keeps management after revocation
@@ -83,6 +90,11 @@ it("a maintainer edits only their Collection and manages its access without mana
   expect(await renameCollection(deps, reader, collectionId, "Changed")).toEqual({
     ok: false,
     error: { code: "forbidden" },
+  });
+  expect((await revokeAccess(deps, maintainer, { collectionId, userId: reader.userId })).ok).toBe(true);
+  expect(await getCollection(deps, reader, collectionId)).toEqual({
+    ok: false,
+    error: { code: "collection_not_found" },
   });
   expect(await renameCollection(deps, maintainer, other.value.id, "Changed")).toEqual({
     ok: false,
