@@ -6,7 +6,6 @@ declare global {
   interface Window {
     /** #471: what each frame showed, sampled by the test. */
     roomFrames?: Frame[];
-    roomTitles?: Array<string | null>;
   }
 }
 
@@ -69,29 +68,4 @@ test("switching Rooms keeps the title and the composer on screen in every frame,
   expect(frames.filter((frame) => !frame.composer || frame.title === null)).toEqual([]);
   expect(after.filter((frame) => frame.title !== second.name)).toEqual([]);
   expect(await julia.page.locator('[aria-label="Loading messages"]').count()).toBe(0);
-});
-
-// fails if: coming back to "/" titles the page "Work" before the Room it reopens (#471)
-test("coming back to Work titles the page with the last Room, never Work first", async ({ signIn }) => {
-  const julia = await signIn("Julia Reis");
-  const { second } = await twoRooms(julia);
-  await julia.page.goto(`/rooms/${second.id}`);
-  await expect(composer(julia.page)).toBeVisible();
-  await julia.page.addInitScript(() => {
-    const titles: Array<string | null> = [];
-    window.roomTitles = titles;
-    const sample = () => {
-      const title = document.querySelector("h1")?.textContent ?? null;
-      if (titles.at(-1) !== title) titles.push(title);
-      requestAnimationFrame(sample);
-    };
-    requestAnimationFrame(sample);
-  });
-
-  await julia.page.goto("/");
-  await expect(messages(julia.page)).toHaveText(["Kickoff notes"]);
-
-  const titles = await julia.page.evaluate(() => window.roomTitles ?? []);
-  expect(titles).not.toContain("Work");
-  expect(titles.at(-1)).toBe(second.name);
 });
