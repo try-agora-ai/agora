@@ -435,7 +435,9 @@ test("an agent mention delivers one formatted cited answer to all three people",
       const answer = conversation(page).locator('article[data-actor="agent"]');
       await expect(answer).toHaveCount(1);
       // #851: agents keep their identity in the open response, with Copy reachable by keyboard.
-      await expect(answer.getByText("Atlas", { exact: true })).toBeVisible();
+      const identity = answer.locator("p").filter({ has: page.getByText("Agent", { exact: true }) });
+      await expect(identity).toBeVisible();
+      await expect(identity).toHaveText(/^Atlas\s*Agent\s*v1/);
       await expect(answer.getByText("Agent", { exact: true })).toBeVisible();
       await answer.getByRole("button", { name: "Copy message" }).focus();
       await expect(answer.getByRole("button", { name: "Copy message" })).toHaveCSS("opacity", "1");
