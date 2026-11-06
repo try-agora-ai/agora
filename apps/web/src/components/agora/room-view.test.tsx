@@ -777,6 +777,38 @@ it("the older page is asked about a screen before the top, and the message read 
   expect(box.scrollTop).toBe(1390);
 });
 
+// fails if: the first message becomes a shorter continuation and preserving the distance from the end moves its anchor.
+it("loading earlier messages keeps the read message anchored when its group header disappears", async () => {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  const older = held();
+  renderRoom({
+    [EVENTS]: page([message(3, BEA_ID, "third")], 3),
+    [`${EVENTS}?before=3`]: older.reply,
+  });
+  const article = (await screen.findByText("third")).closest("article");
+  if (!article) throw new Error("The message has no anchor");
+  const box = { scrollHeight: 3000, clientHeight: 400, scrollTop: 900 };
+  const conversation = layOut(box);
+  let messageTop = 400;
+  let messageHeight = 65;
+  vi.spyOn(article, "getBoundingClientRect").mockImplementation(
+    () => new DOMRect(0, messageTop - box.scrollTop, 760, messageHeight),
+  );
+
+  box.scrollTop = 390;
+  fireEvent.scroll(conversation);
+  expect(await screen.findByText("Loading earlier messages…")).toBeVisible();
+  // The preceding page adds 1,000 px; grouping removes 24 px from the message being read.
+  messageTop = 1400;
+  messageHeight = 41;
+  box.scrollHeight = 3976;
+  older.release(page([message(1, BEA_ID, "first"), message(2, BEA_ID, "second")], 3));
+  await screen.findByText("first");
+
+  expect(box.scrollTop).toBe(1390);
+  expect(article.getBoundingClientRect().top).toBe(10);
+});
+
 // fails if: lines that take their height while the older page loads (guessed until they show, #468) leave the message
 // read off by what they changed
 it("lines that take their height while the older page loads keep the message read where it was", async () => {

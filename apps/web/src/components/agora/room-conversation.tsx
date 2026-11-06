@@ -142,6 +142,7 @@ export function RoomConversation({
   const conversation = useRef<HTMLElement>(null);
   // Distance from the bottom while older messages load, so the reading position does not jump when they arrive.
   const keepFromBottom = useRef<number | null>(null);
+  const readingAnchor = useRef<{ element: HTMLElement; top: number } | null>(null);
   const quotes = useQuoteNavigation({ log, conversation, stickToBottom });
   // #469: a height that changes without a render of the conversation ("Sending…" after a second, a font, a citation
   // that resolves) keeps it at the end while the person is there; each child of the log is observed.
@@ -173,9 +174,26 @@ export function RoomConversation({
     if (log.loadingOlder) {
       // The loading line lies over the top (#469), so only the older page is compensated (#111).
       keepFromBottom.current ??= element.scrollHeight - element.scrollTop;
+      if (readingAnchor.current === null) {
+        const top = element.getBoundingClientRect().top;
+        for (const message of element.querySelectorAll<HTMLElement>("article[data-seq]")) {
+          const bounds = message.getBoundingClientRect();
+          if (bounds.height > 0 && bounds.bottom > top && bounds.top < top + element.clientHeight) {
+            readingAnchor.current = { element: message, top: bounds.top };
+            break;
+          }
+        }
+      }
     } else if (keepFromBottom.current !== null) {
       // The older page is on screen: the message being read stays where it was (#111).
       element.scrollTop = element.scrollHeight - keepFromBottom.current;
+      // #927: the first message can become a shorter continuation. Distance from the end includes that change;
+      // compensate against the message itself so its anchor stays in place when the preceding page joins its group.
+      const anchor = readingAnchor.current;
+      if (anchor?.element.isConnected) {
+        element.scrollTop += anchor.element.getBoundingClientRect().top - anchor.top;
+      }
+      readingAnchor.current = null;
       keepFromBottom.current = null;
     } else if (stickToBottom.current) {
       element.scrollTop = element.scrollHeight;
