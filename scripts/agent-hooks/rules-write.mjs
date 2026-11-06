@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { isTextOnly } from "./rules-shared.mjs";
+import { isTextOnly, programIndex } from "./rules-shared.mjs";
 import { baseName } from "./shell.mjs";
 
 const WRITERS = [
@@ -52,8 +52,44 @@ function writeTargets({ words, redirects }) {
   return [...removed.map((path) => ({ path, removes: true })), ...written.map((path) => ({ path, removes: false }))];
 }
 
+function readsPathspecs(words) {
+  for (const { value } of words.slice(2)) {
+    if (value === "--") break;
+    const option = value.split("=")[0];
+    // Git accepts unambiguous long-option abbreviations, including forms that read stdin.
+    if (
+      option.startsWith("--") &&
+      ["--pathspec-from-file", "--pathspec-file-nul"].some((name) => name.startsWith(option))
+    )
+      return true;
+  }
+  return false;
+}
+
+function allowsSnapshotCleanup(words) {
+  let options = true;
+  return words.slice(2).every(({ value, dynamic }) => {
+    if (dynamic) return false;
+    if (options && value === "--") {
+      options = false;
+      return true;
+    }
+    if (options && value.startsWith("-")) return /^-[fq]+$/.test(value) || value === "--force" || value === "--quiet";
+    return !value.startsWith(":") && !/[*?[\]]/.test(value);
+  });
+}
+
 export function checkProtectedWrites(command, cwd, ctx) {
-  const gitRemove = command.words[0]?.value === "git" && command.words[1]?.value === "rm";
+  const gitAt = programIndex(command.words, "git");
+  const gitWords = gitAt === -1 ? [] : command.words.slice(gitAt);
+  const directGitRemove = command.words[0]?.value === "git" && command.words[1]?.value === "rm";
+  if (gitWords[1]?.value === "rm" && readsPathspecs(gitWords)) {
+    return {
+      reason: "git rm reads deletion targets from another source, so the migration cleanup cannot verify them.",
+      fix: "Use `git rm -fq -- <literal branch files>` and follow docs/DEVELOPMENT.md, 'Número repetido de migration ou de ADR'. Do not use pathspec files or stdin.",
+    };
+  }
+  const gitRemove = directGitRemove && allowsSnapshotCleanup(command.words);
   for (const { path, removes } of writeTargets(command)) {
     const found = ctx.protectedReason(resolve(cwd, path), { removes, gitRemove: removes && gitRemove });
     if (found) return found;

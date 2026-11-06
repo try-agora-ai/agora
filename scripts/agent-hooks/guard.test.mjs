@@ -175,6 +175,56 @@ test("git rm can discard the branch snapshot before generating the migration aga
   assert.deepEqual([result.status, result.stderr, result.stdout], [0, "", ""]);
 });
 
+test("git rm cannot use a branch snapshot as a file listing base paths to remove", () => {
+  // fails if: the exception protects the pathspec source while Git deletes the base snapshot named inside it
+  const root = repositoryWithOwnSnapshot();
+  const own = "packages/domain/migrations/meta/0002_snapshot.json";
+  const base = "packages/domain/migrations/meta/0001_snapshot.json";
+  writeFileSync(join(root, own), `${JSON.stringify(base)}\n`);
+  execFileSync("git", ["add", own], { cwd: root });
+  execFileSync("git", ["commit", "-qm", "pathspec source"], { cwd: root });
+  const command = `git rm -f --pathspec-from-file ${own}`;
+  const result = guard({ tool_name: "Bash", tool_input: { command }, cwd: root });
+  execFileSync("git", ["rm", "-f", "--pathspec-from-file", own], { cwd: root });
+  assert.equal(
+    execFileSync("git", ["diff", "--cached", "--name-status"], { cwd: root, encoding: "utf8" }),
+    `D\t${base}\n`,
+  );
+  assert.equal(result.status, 2);
+});
+
+for (const args of [
+  "-f --pathspec-from-file=packages/domain/migrations/meta/0002_snapshot.json",
+  "-f --pathspec-from-fi packages/domain/migrations/meta/0002_snapshot.json",
+  "-f --pathspec-from-file -",
+  "-f --pathspec-from-file=-",
+  "-f --pathspec-file-nul --pathspec-from-file=-",
+  "-f --pathspec-file-nul packages/domain/migrations/meta/0002_snapshot.json",
+  "-f --pathspec-file-n packages/domain/migrations/meta/0002_snapshot.json",
+  "--cached packages/domain/migrations/meta/0002_snapshot.json",
+  "-n packages/domain/migrations/meta/0002_snapshot.json",
+  "-f packages/domain/migrations/meta/0002_snapshot.json ':(literal)packages/domain/migrations/meta/0001_snapshot.json'",
+]) {
+  test(`snapshot cleanup refuses indirect paths and arguments outside its allowlist: ${args}`, () => {
+    // fails if: an option or pathspec changes the deletion targets behind the snapshot cleanup exception
+    const root = repositoryWithOwnSnapshot();
+    const command = `git rm ${args}`;
+    assert.equal(guard({ tool_name: "Bash", tool_input: { command }, cwd: root }).status, 2);
+  });
+}
+
+for (const command of [
+  "env git rm -f --pathspec-from-file=packages/domain/migrations/meta/0002_snapshot.json",
+  "/usr/bin/git rm -f --pathspec-from-file=-",
+  "git rm -f --pathspec-from-file=/dev/stdin <<'PATHS'\npackages/domain/migrations/meta/0001_snapshot.json\nPATHS",
+]) {
+  test(`git rm refuses pathspec input behind a wrapper or from stdin: ${command}`, () => {
+    // fails if: an attached pathspec option hides the source from the ordinary protected-path checks
+    const root = repositoryWithOwnSnapshot();
+    assert.equal(guard({ tool_name: "Bash", tool_input: { command }, cwd: root }).status, 2);
+  });
+}
+
 test("renumbering does not allow hand writes or removal of base and uncommitted snapshots", () => {
   // fails if: the cleanup exception permits editing metadata or deleting snapshots outside the branch's commits
   const root = repositoryWithOwnSnapshot();
