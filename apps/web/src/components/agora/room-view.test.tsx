@@ -777,23 +777,26 @@ it("the older page is asked about a screen before the top, and the message read 
   expect(box.scrollTop).toBe(1390);
 });
 
-// fails if: the first message becomes a shorter continuation and preserving the distance from the end moves its anchor.
-it("loading earlier messages keeps the read message anchored when its group header disappears", async () => {
+// fails if: anchoring the article moves the text being read when its group header disappears.
+it("loading earlier messages keeps the text being read in place when its group header disappears", async () => {
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);
   const older = held();
   renderRoom({
     [EVENTS]: page([message(3, BEA_ID, "third")], 3),
     [`${EVENTS}?before=3`]: older.reply,
   });
-  const article = (await screen.findByText("third")).closest("article");
+  const text = await screen.findByText("third");
+  const article = text.closest("article");
   if (!article) throw new Error("The message has no anchor");
   const box = { scrollHeight: 3000, clientHeight: 400, scrollTop: 900 };
   const conversation = layOut(box);
   let messageTop = 400;
   let messageHeight = 65;
+  let textTop = 436;
   vi.spyOn(article, "getBoundingClientRect").mockImplementation(
     () => new DOMRect(0, messageTop - box.scrollTop, 760, messageHeight),
   );
+  vi.spyOn(text, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, textTop - box.scrollTop, 74, 21));
 
   box.scrollTop = 390;
   fireEvent.scroll(conversation);
@@ -801,12 +804,13 @@ it("loading earlier messages keeps the read message anchored when its group head
   // The preceding page adds 1,000 px; grouping removes 24 px from the message being read.
   messageTop = 1400;
   messageHeight = 41;
+  textTop = 1412;
   box.scrollHeight = 3976;
   older.release(page([message(1, BEA_ID, "first"), message(2, BEA_ID, "second")], 3));
   await screen.findByText("first");
 
-  expect(box.scrollTop).toBe(1390);
-  expect(article.getBoundingClientRect().top).toBe(10);
+  expect(box.scrollTop).toBe(1366);
+  expect(text.getBoundingClientRect().top).toBe(46);
 });
 
 // fails if: lines that take their height while the older page loads (guessed until they show, #468) leave the message

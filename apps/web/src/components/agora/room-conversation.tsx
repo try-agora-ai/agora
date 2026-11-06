@@ -179,16 +179,21 @@ export function RoomConversation({
         for (const message of element.querySelectorAll<HTMLElement>("article[data-seq]")) {
           const bounds = message.getBoundingClientRect();
           if (bounds.height > 0 && bounds.bottom > top && bounds.top < top + element.clientHeight) {
-            readingAnchor.current = { element: message, top: bounds.top };
-            break;
+            // #468: inspect a body's layout only once its article is visible; off-screen lines keep their estimates.
+            const text = message.querySelector<HTMLElement>('[data-testid="message-text"]');
+            const textBounds = text?.getBoundingClientRect();
+            if (text && textBounds && textBounds.bottom > top && textBounds.top < top + element.clientHeight) {
+              readingAnchor.current = { element: text, top: textBounds.top };
+              break;
+            }
           }
         }
       }
     } else if (keepFromBottom.current !== null) {
       // The older page is on screen: the message being read stays where it was (#111).
       element.scrollTop = element.scrollHeight - keepFromBottom.current;
-      // #927: the first message can become a shorter continuation. Distance from the end includes that change;
-      // compensate against the message itself so its anchor stays in place when the preceding page joins its group.
+      // #927: joining the preceding group can remove the first article's header. Preserve the body's position,
+      // rather than the article's edge, so the text being read stays in place through that reflow.
       const anchor = readingAnchor.current;
       if (anchor?.element.isConnected) {
         element.scrollTop += anchor.element.getBoundingClientRect().top - anchor.top;
