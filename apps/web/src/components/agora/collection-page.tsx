@@ -184,7 +184,12 @@ export function CollectionPage({
   }
 
   const back = (
-    <Button variant="ghost" size="sm" className="w-fit gap-1 px-1 text-13 text-muted-foreground" onClick={onBack}>
+    <Button
+      variant="ghost"
+      size="sm"
+      className="w-fit gap-1 px-1 text-13 text-muted-foreground max-md:ml-6"
+      onClick={onBack}
+    >
       <ChevronLeft aria-hidden />
       Collections
     </Button>
@@ -291,7 +296,10 @@ export function CollectionPage({
                   <Skeleton className="h-16" />
                 ) : (
                   <>
-                    <ul aria-label="People with access" className="flex flex-col rounded-xl border border-border p-1">
+                    <ul
+                      aria-label="People with access"
+                      className="@container flex flex-col rounded-xl border border-border p-1"
+                    >
                       {owners.map((owner) => (
                         <AccessRow key={owner.userId} kind="owner" name={owner.name} email={owner.email} />
                       ))}
