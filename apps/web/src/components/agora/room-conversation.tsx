@@ -319,6 +319,8 @@ export function RoomConversation({
   /** #467: what an item shows besides its event; the item is drawn again when one of them changes. */
   function depsOf(event: (typeof shown)[number]): unknown[] {
     switch (event.type) {
+      case "creation.proposed":
+        return [log.events];
       case "approval.requested":
         return [log.events, viewer, agentName(event.author.id), ...names.values()];
       case "message.posted": {
