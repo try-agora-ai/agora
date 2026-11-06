@@ -1182,7 +1182,7 @@ export const renameCollection = (client: ApiClient, collectionId: string, name: 
     () =>
       client.collections[":collectionId"].$patch({
         param: { collectionId },
-        json: { name, ...(description === undefined ? {} : { description }) },
+        json: { name, description },
       }),
     noContent,
   );

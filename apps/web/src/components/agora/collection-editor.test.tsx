@@ -1,5 +1,5 @@
 import type { CollectionResponse } from "@agora/contracts";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { readFailureText } from "@/lib/read-failure.ts";
@@ -586,4 +586,119 @@ it("an ended session while reading tree nodes signs out", async () => {
   fireEvent.click(await screen.findByRole("button", { name: /Notion/ }));
   await waitFor(() => expect(saved).toEqual(["signed out"]));
   expect(screen.queryByText("Could not reach Agora.")).toBeNull();
+});
+
+// fails if: switching the mounted editor keeps the previous Collection and updates it instead of creating a new one
+it("switching from editing to creation clears the previous metadata and selection", async () => {
+  const api = fakeApiFetch({
+    "/api/library/data-sources": DATA_SOURCES,
+    [`/api/collections/${DOCS.id}`]: {
+      status: 200,
+      body: { ...DOCS, description: "Previous notes", audience: "open" },
+    },
+    "POST /api/collections": { status: 201, body: DOCS },
+  });
+  const saved: string[] = [];
+  const props = {
+    client: createApiClient({ fetch: api.fetch }),
+    failureText: () => "Could not reach Agora.",
+    onSignedOut: () => saved.push("signed out"),
+    onCancel: () => saved.push("cancel"),
+    onSaved: (id: string) => saved.push(id),
+  };
+  const view = render(<CollectionEditor {...props} collectionId={DOCS.id} />);
+  expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue("Product docs");
+  view.rerender(<CollectionEditor {...props} collectionId={null} />);
+  expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue("");
+  expect(screen.getByRole("textbox", { name: "Description" })).toHaveValue("");
+  expect(screen.getByRole("combobox", { name: "Audience" })).toHaveValue("");
+  expect(screen.getByText("Nothing selected")).toBeVisible();
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "New docs" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Audience" }), { target: { value: "restricted" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
+  await waitFor(() => expect(saved).toEqual([DOCS.id]));
+  expect(writes(api.requests)).toEqual(["POST /api/collections"]);
+  expect(api.bodies).toEqual([{ name: "New docs", description: "", audience: "restricted", items: [] }]);
+});
+
+// fails if: an old Collection, source tree or Connection selection overwrites the editor opened afterwards
+it.each(["collection", "sources", "connection"] as const)(
+  "ignores an old %s response after switching editors",
+  async (pending) => {
+    const old = Promise.withResolvers<{ status: number; body: unknown }>();
+    const next = {
+      ...DOCS,
+      id: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a4c2",
+      name: "Next docs",
+      description: "Next notes",
+      audience: "restricted",
+      canManageContent: false,
+    };
+    const api = fakeApiFetch({
+      "/api/library/data-sources": pending === "sources" ? old.promise : DATA_SOURCES,
+      [`/api/collections/${DOCS.id}`]: pending === "collection" ? old.promise : { status: 200, body: DOCS },
+      [`/api/collections/${next.id}`]: { status: 200, body: next },
+      "/api/library/connections": { status: 200, body: { connections: [CONNECTION] } },
+      [`/api/library/connections/${CONNECTION.id}/roots`]: old.promise,
+    });
+    const actions: string[] = [];
+    const props = {
+      client: createApiClient({ fetch: api.fetch }),
+      failureText: () => "Could not reach Agora.",
+      onSignedOut: () => actions.push("signed out"),
+      onCancel: () => actions.push("cancel"),
+      onSaved: () => actions.push("saved"),
+    };
+    const view = render(
+      <CollectionEditor
+        {...props}
+        collectionId={pending === "connection" ? null : DOCS.id}
+        fromConnectionId={pending === "connection" ? CONNECTION.id : null}
+      />,
+    );
+    const url =
+      pending === "sources"
+        ? "GET /api/library/data-sources"
+        : pending === "connection"
+          ? `GET /api/library/connections/${CONNECTION.id}/roots`
+          : `GET /api/collections/${DOCS.id}`;
+    await waitFor(() => expect(api.requests).toContain(url));
+    view.rerender(<CollectionEditor {...props} collectionId={next.id} />);
+    expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue("Next docs");
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "My draft" } });
+    await act(async () => {
+      old.resolve(
+        pending === "sources"
+          ? DATA_SOURCES
+          : pending === "connection"
+            ? CONNECTION_ROOTS
+            : { status: 200, body: DOCS },
+      );
+    });
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("My draft");
+    expect(screen.getByRole("textbox", { name: "Description" })).toHaveValue("Next notes");
+    expect(screen.getByRole("combobox", { name: "Audience" })).toHaveValue("restricted");
+    expect(screen.queryByRole("heading", { name: "Content" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(actions).toEqual([]);
+    expect(api.signals[api.requests.indexOf(url)]?.aborted).toBe(true);
+  },
+);
+// fails if: saving an unchanged Collection renames it or rewrites its content
+it("saving unchanged metadata and content completes without a write", async () => {
+  const { api, saved } = renderEditor({ [`/api/collections/${DOCS.id}`]: { status: 200, body: DOCS } }, DOCS.id);
+  fireEvent.click(await screen.findByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(saved).toEqual([DOCS.id]));
+  expect(writes(api.requests)).toEqual([]);
+});
+// fails if: invalid metadata outside the name is silently submitted or reported as a name error
+it("shows a description validation error without sending a request", async () => {
+  const { api } = renderEditor({});
+  fireEvent.change(await screen.findByRole("textbox", { name: "Name" }), { target: { value: "Docs" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Audience" }), { target: { value: "restricted" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Description" }), { target: { value: "x".repeat(2001) } });
+  fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
+  expect(await screen.findByText(/2000/)).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Name" })).toHaveAttribute("aria-invalid", "false");
+  expect(writes(api.requests)).toEqual([]);
 });

@@ -1,4 +1,4 @@
-import type { CollectionResponse, DataSourceListResponse } from "@agora/contracts";
+import { type CollectionResponse, CreateCollectionBody, type DataSourceListResponse } from "@agora/contracts";
 
 type Item = { dataSourceId: string; nodeId: string | null };
 type BodyItem = { dataSourceId: string; nodeId?: string };
@@ -9,8 +9,8 @@ export const collectionItems = (items: Item[]): BodyItem[] =>
       : { dataSourceId: item.dataSourceId, nodeId: item.nodeId },
   );
 export const collectionItemKey = (item: Item) => `${item.dataSourceId}/${item.nodeId ?? ""}`;
-export const collectionItemSource = (sources: DataSourceListResponse["dataSources"], id: string) =>
-  sources.find((source) => source.id === id)?.kind;
+export const collectionItemSource = (sources: DataSourceListResponse["dataSources"] | null, id: string) =>
+  sources?.find((source) => source.id === id)?.kind;
 export function collectionChanges(
   original: CollectionResponse,
   body: { name: string; description: string; items: BodyItem[] },
@@ -28,3 +28,5 @@ export function collectionChanges(
         : null,
   };
 }
+
+export const CollectionForm = CreateCollectionBody.required();

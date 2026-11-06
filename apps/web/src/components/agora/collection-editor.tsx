@@ -1,4 +1,4 @@
-import { type CollectionResponse, CreateCollectionBody, type DataSourceListResponse } from "@agora/contracts";
+import type { CollectionResponse, DataSourceListResponse } from "@agora/contracts";
 import { ChevronLeft, ListChecks, Plug } from "lucide-react";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ import { collectionFromConnection, itemPath, readConnectionChoice } from "@/lib/
 import { PROVIDER_NAMES } from "@/lib/connections.ts";
 import { cn } from "@/lib/utils.ts";
 import {
+  CollectionForm,
   collectionChanges,
   collectionItemKey,
   collectionItemSource,
@@ -98,6 +99,16 @@ export function CollectionEditor({
   );
 
   useEffect(() => {
+    setOriginal(null);
+    setDataSources(null);
+    setStartedFrom(null);
+    setName("");
+    setDescription("");
+    setAudience("");
+    setPicked([]);
+    setNameError(null);
+    setSaveError(null);
+    setLoadError(null);
     const controller = new AbortController();
     let current = true;
     // #739: the form shows once what the Connection syncs is picked too, so nothing typed is replaced. Without the
@@ -161,20 +172,21 @@ export function CollectionEditor({
 
   async function submit() {
     if (saving) return;
-    const parsed = CreateCollectionBody.safeParse({
+    const parsed = CollectionForm.safeParse({
       name,
       description,
       ...(audience === "" ? {} : { audience }),
       items: collectionItems(picked),
     });
     if (!parsed.success) {
-      const issue = parsed.error.issues[0];
-      if (issue?.path[0] === "name") setNameError(issue.message);
-      else setSaveError(issue ? { message: issue.message, retry: false } : null);
-      return;
-    }
-    if (original === null && audience === "") {
-      setSaveError({ message: "Choose who can read this Collection.", retry: false });
+      for (const issue of parsed.error.issues) {
+        if (issue.path[0] === "name") setNameError(issue.message);
+        else
+          setSaveError({
+            message: issue.path[0] === "audience" ? "Choose who can read this Collection." : issue.message,
+            retry: false,
+          });
+      }
       return;
     }
     setSaving(true);
@@ -230,7 +242,7 @@ export function CollectionEditor({
   }
 
   const editing = collectionId !== null;
-  const ready = (!editing || original !== null) && (original?.canManageContent === false || dataSources !== null);
+  const ready = original?.canManageContent === false || dataSources !== null;
   return (
     // #475: an editor, whose first field takes the focus when a move opens it.
     <form data-editor onSubmit={save} noValidate className="flex h-svh flex-col gap-5 overflow-y-auto px-7 pt-4 pb-5">
@@ -321,67 +333,66 @@ export function CollectionEditor({
             <p className="text-sm text-muted-foreground">
               An Owner chooses the connected content. You can edit this Collection and manage its access.
             </p>
-          ) : (
-            dataSources !== null && (
-              <div className="grid shrink-0 grid-cols-1 gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_--spacing(100)]">
-                <section aria-labelledby="content-label" className="flex min-h-0 min-w-0 flex-col gap-2">
-                  <h2 id="content-label" className="text-sm leading-normal font-medium">
-                    Content
-                  </h2>
-                  <div className="min-h-80 flex-1 overflow-y-auto rounded-xl border border-border p-1">
-                    {dataSources.length === 0 ? (
-                      <div className="flex h-full items-center justify-center p-6">
-                        <WorkEmptyState
-                          icon={Plug}
-                          title="No connections yet"
-                          description="Connect Notion or Google Drive, or upload files, in Connections. Then pick here what this Collection includes."
-                        />
-                      </div>
-                    ) : (
-                      <CollectionTree
-                        client={client}
-                        dataSources={dataSources}
-                        picked={picked}
-                        setPicked={setPicked}
-                        messageOf={(failure) => failureOf(failure)?.message ?? null}
+          ) : null}
+          {dataSources !== null && (
+            <div className="grid shrink-0 grid-cols-1 gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_--spacing(100)]">
+              <section aria-labelledby="content-label" className="flex min-h-0 min-w-0 flex-col gap-2">
+                <h2 id="content-label" className="text-sm leading-normal font-medium">
+                  Content
+                </h2>
+                <div className="min-h-80 flex-1 overflow-y-auto rounded-xl border border-border p-1">
+                  {dataSources.length === 0 ? (
+                    <div className="flex h-full items-center justify-center p-6">
+                      <WorkEmptyState
+                        icon={Plug}
+                        title="No connections yet"
+                        description="Connect Notion or Google Drive, or upload files, in Connections. Then pick here what this Collection includes."
                       />
-                    )}
-                  </div>
-                </section>
-                <section aria-labelledby="selected-label" className="flex min-h-0 min-w-0 flex-col gap-2">
-                  <h2 id="selected-label" className="text-sm leading-normal font-medium">
-                    {`Selected · ${picked.length}`}
-                  </h2>
-                  {picked.length === 0 ? (
-                    <div className="min-h-80 flex-1 overflow-y-auto rounded-xl border border-border p-1">
-                      <div className="flex h-full items-center justify-center p-6">
-                        <WorkEmptyState
-                          icon={ListChecks}
-                          title="Nothing selected"
-                          description="Pick a whole Connection, or pages, folders and files in it."
-                        />
-                      </div>
                     </div>
                   ) : (
-                    <ul aria-label="Selected" className="overflow-y-auto rounded-xl border border-border p-1">
-                      {picked.map((item) => (
-                        <SelectedItem
-                          key={collectionItemKey(item)}
-                          icon={itemIcon(item.nodeKind, collectionItemSource(dataSources, item.dataSourceId))}
-                          name={item.title}
-                          path={itemPath(
-                            item,
-                            dataSources,
-                            (item.ancestors ?? []).map((ancestor) => ancestor.title),
-                          )}
-                          onRemove={() => setPicked((current) => togglePicked(current, item))}
-                        />
-                      ))}
-                    </ul>
+                    <CollectionTree
+                      client={client}
+                      dataSources={dataSources}
+                      picked={picked}
+                      setPicked={setPicked}
+                      messageOf={(failure) => failureOf(failure)?.message ?? null}
+                    />
                   )}
-                </section>
-              </div>
-            )
+                </div>
+              </section>
+              <section aria-labelledby="selected-label" className="flex min-h-0 min-w-0 flex-col gap-2">
+                <h2 id="selected-label" className="text-sm leading-normal font-medium">
+                  {`Selected · ${picked.length}`}
+                </h2>
+                {picked.length === 0 ? (
+                  <div className="min-h-80 flex-1 overflow-y-auto rounded-xl border border-border p-1">
+                    <div className="flex h-full items-center justify-center p-6">
+                      <WorkEmptyState
+                        icon={ListChecks}
+                        title="Nothing selected"
+                        description="Pick a whole Connection, or pages, folders and files in it."
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <ul aria-label="Selected" className="overflow-y-auto rounded-xl border border-border p-1">
+                    {picked.map((item) => (
+                      <SelectedItem
+                        key={collectionItemKey(item)}
+                        icon={itemIcon(item.nodeKind, collectionItemSource(dataSources, item.dataSourceId))}
+                        name={item.title}
+                        path={itemPath(
+                          item,
+                          dataSources,
+                          (item.ancestors ?? []).map((ancestor) => ancestor.title),
+                        )}
+                        onRemove={() => setPicked((current) => togglePicked(current, item))}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </div>
           )}
           {saveError !== null && (
             <Notice

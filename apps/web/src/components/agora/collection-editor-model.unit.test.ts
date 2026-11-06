@@ -1,6 +1,7 @@
 import type { CollectionResponse, DataSourceListResponse } from "@agora/contracts";
 import { expect, it } from "vitest";
 import {
+  CollectionForm,
   collectionChanges,
   collectionItemKey,
   collectionItemSource,
@@ -73,4 +74,18 @@ it("finds only the selected item's source kind", () => {
   expect(collectionItemSource(sources, "one")).toBe("google_drive");
   expect(collectionItemSource(sources, "two")).toBe("notion");
   expect(collectionItemSource(sources, "absent")).toBeUndefined();
+  expect(collectionItemSource(null, "one")).toBeUndefined();
+});
+
+// fails if: the local form accepts the optional fields of the shared legacy request
+it("requires an explicit audience and description locally while accepting empty description", () => {
+  expect(CollectionForm.safeParse({ name: "Docs", items: [] }).success).toBe(false);
+  expect(CollectionForm.safeParse({ name: "Docs", items: [], audience: "open" }).success).toBe(false);
+  expect(CollectionForm.safeParse({ name: "Docs", items: [], description: "" }).success).toBe(false);
+  expect(CollectionForm.parse({ name: " Docs ", items: [], audience: "open", description: "" })).toEqual({
+    name: "Docs",
+    items: [],
+    audience: "open",
+    description: "",
+  });
 });

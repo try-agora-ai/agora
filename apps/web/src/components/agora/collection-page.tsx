@@ -21,6 +21,7 @@ import {
 } from "@/lib/api.ts";
 import { dayOf, itemPath, originOf } from "@/lib/collections.ts";
 import { AccessRow } from "./access-row.tsx";
+import { collectionItemKey, collectionItemSource } from "./collection-editor-model.ts";
 import {
   collectionAccess,
   collectionAudience,
@@ -208,7 +209,7 @@ export function CollectionPage({
   const delegated = collection?.canManageContent === false;
   useReadRetry(
     useCallback((signal: AbortSignal) => fetchDataSources(client, signal), [client, collectionId]),
-    setSourcesResult,
+    (result) => setSourcesResult(result),
     collection?.canManage === true && contentManagement(collection),
     () => setSourcesResult(null),
   );
@@ -263,8 +264,8 @@ export function CollectionPage({
     <ul aria-label="Content" className="flex flex-col rounded-xl border border-border p-1">
       {collection.items.map((item) => (
         <SelectedItem
-          key={`${item.dataSourceId}:${item.nodeId ?? ""}`}
-          icon={itemIcon(item.nodeKind, dataSources?.find((source) => source.id === item.dataSourceId)?.kind)}
+          key={collectionItemKey(item)}
+          icon={itemIcon(item.nodeKind, collectionItemSource(dataSources, item.dataSourceId))}
           name={item.title}
           path={itemPath(item, dataSources)}
         />
@@ -364,7 +365,7 @@ export function CollectionPage({
                       name={nameOf(grant.person)}
                       email={emailOf(grant.person.id)}
                       detail={`Given by ${grant.grantedBy.name ?? "a former member"} on ${dayOf(grant.grantedAt)}`}
-                      busy={revokeBusy && revoking?.person.id === grant.person.id}
+                      busy={revokeBusy}
                       onRemove={() => {
                         setRevokeError(null);
                         setRevoking(grant);

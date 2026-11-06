@@ -624,3 +624,103 @@ it("opens removal and preserves semantic description and multiple maintainer nam
   fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
   await waitFor(() => expect(went).toContain("removed"));
 });
+
+// fails if: legacy absent description/audience/maintainers creates empty paragraphs, or member email is discarded
+it("keeps legacy headers free of empty metadata and shows the actual grant email", async () => {
+  renderPage({ [GRANTS_URL]: { status: 200, body: { grants: [grantOf(BRUNO)] } } });
+  const bruno = await screen.findByRole("listitem", { name: "Bruno Costa" });
+  expect(within(bruno).getByText("bruno@acme.com")).toBeVisible();
+  expect([...document.querySelectorAll("p")].filter((element) => element.textContent === "")).toEqual([]);
+});
+// fails if: closing Give access or either removal leaves it mounted, or a dismissed revoke error leaks into the next confirmation
+it("cancels access and removal dialogs and clears the previous revoke error", async () => {
+  const { api } = renderPage({
+    [GRANTS_URL]: { status: 200, body: { grants: [grantOf(BRUNO)] } },
+    [`DELETE ${GRANTS_URL}/${BRUNO.userId}`]: { status: 500, body: {} },
+  });
+  const give = await screen.findByRole("button", { name: "Give access" });
+  await waitFor(() => expect(give).toBeEnabled());
+  fireEvent.click(give);
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Remove" }));
+  fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  const bruno = screen.getByRole("listitem", { name: "Bruno Costa" });
+  fireEvent.click(within(bruno).getByRole("button", { name: "Remove" }));
+  const dialog = await screen.findByRole("alertdialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove access" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Could not reach Agora.");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  fireEvent.click(within(bruno).getByRole("button", { name: "Remove" }));
+  expect(within(await screen.findByRole("alertdialog")).queryByRole("alert")).toBeNull();
+  expect(writes(api.requests)).toEqual([`DELETE ${GRANTS_URL}/${BRUNO.userId}`]);
+});
+
+// fails if: a pending grant removal allows changes or another confirmation before it completes
+it("holds the access confirmation while removal is pending", async () => {
+  const reply = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderPage({
+    [GRANTS_URL]: [
+      { status: 200, body: { grants: [{ ...grantOf(BRUNO), role: "reader" }] } },
+      { status: 200, body: { grants: [] } },
+    ],
+    [`DELETE ${GRANTS_URL}/${BRUNO.userId}`]: reply.promise,
+  });
+  const row = await screen.findByRole("listitem", { name: "Bruno Costa" });
+  fireEvent.click(within(row).getByRole("button", { name: "Remove" }));
+  const dialog = await screen.findByRole("alertdialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove access" }));
+  expect(within(dialog).getByRole("status")).toHaveTextContent("Removing access…");
+  expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled();
+  expect(within(row).getByRole("combobox", { name: "Role for Bruno Costa", hidden: true })).toBeDisabled();
+  await act(async () => {
+    reply.resolve({ status: 204, body: null });
+  });
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+});
+
+// fails if: a previous candidate list/error remains available while the next Collection's candidates are pending
+it("clears scoped candidates and their error when another Collection opens", async () => {
+  const next = {
+    ...DOCS,
+    id: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a4c2",
+    name: "Next docs",
+    canManageContent: false,
+  };
+  const pending = Promise.withResolvers<{ status: number; body: unknown }>();
+  const api = fakeApiFetch({
+    [`/api/collections/${DOCS.id}`]: { status: 200, body: { ...DOCS, canManageContent: false } },
+    [`/api/collections/${next.id}`]: { status: 200, body: next },
+    [GRANTS_URL]: { status: 200, body: { grants: [] } },
+    [`/api/collections/${next.id}/grants`]: { status: 200, body: { grants: [] } },
+    [`/api/collections/${DOCS.id}/people`]: { status: 500, body: {} },
+    [`/api/collections/${next.id}/people`]: pending.promise,
+    [`/api/collections/${DOCS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+    [`/api/collections/${next.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+  });
+  const props = {
+    client: createApiClient({ fetch: api.fetch }),
+    failureText: () => "Old candidates failed.",
+    onSignedOut: () => undefined,
+    onBack: () => undefined,
+    onEdit: () => undefined,
+    onRemoved: () => undefined,
+    onOpenRoom: () => undefined,
+  };
+  const view = render(<CollectionPage {...props} collectionId={DOCS.id} />);
+  expect(await screen.findByText("Old candidates failed.")).toBeVisible();
+  view.rerender(<CollectionPage {...props} collectionId={next.id} />);
+  expect(await screen.findByRole("heading", { name: "Next docs" })).toBeVisible();
+  expect(screen.queryByText("Old candidates failed.")).toBeNull();
+  expect(screen.getByRole("button", { name: "Give access" })).toBeDisabled();
+  await act(async () => {
+    pending.resolve({ status: 200, body: { people: [BRUNO] } });
+  });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Give access" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Give access" }));
+  expect(await screen.findByRole("checkbox", { name: /Bruno Costa/ })).toBeVisible();
+  expect(api.requests).not.toContain("GET /api/members");
+  expect(api.requests).not.toContain("GET /api/library/data-sources");
+});
