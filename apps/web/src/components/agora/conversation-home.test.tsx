@@ -304,5 +304,8 @@ it("the home fills only a supplied question and follows a new suggested question
   expect(box()).toHaveValue("Help me create a new skill");
   view.rerender(<ConversationHome {...props} asking="Help me write a review" />);
   expect(box()).toHaveValue("Help me write a review");
+  write("My unfinished draft");
+  view.rerender(<ConversationHome {...props} />);
+  expect(box()).toHaveValue("My unfinished draft");
   expect(api.requests).toEqual([]);
 });
