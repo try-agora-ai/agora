@@ -4,9 +4,11 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
+import { testWorker } from "../../testing/worker.ts";
 import { createAgent } from "../agents/index.ts";
 import { changeWorkspaceRole, createSkill, createTool, listSkills, retireTool } from "../library/index.ts";
 import { createConversation, deleteConversation, listRoomEvents } from "../rooms/index.ts";
+import { roomChannel } from "../rooms/room-channel.ts";
 import { acceptCreationProposal, declineCreationProposal, proposeCreation } from "./creation-proposals.ts";
 import { proposeSkillTools } from "./propose-skill-tool.ts";
 
@@ -284,6 +286,48 @@ it("a resend after losing the role is refused too", async () => {
   });
 });
 
+// fails if: the idempotency conflict is read before the current permission is checked
+it("losing the role also refuses Create after the proposal was declined", async () => {
+  const deps = makeTestDeps();
+  const { auth } = await ownerOfNewWorkspace(deps, ada);
+  const other = await personIn(deps, auth.workspaceId, uma, "owner");
+  const ref = await proposed(deps, other.auth);
+  expect(await declineCreationProposal(deps, other.auth, ref)).toEqual({ ok: true, value: undefined });
+  await changeWorkspaceRole(deps, auth, { userId: other.auth.userId, role: "member" });
+  expect(await acceptCreationProposal(deps, other.auth, ref)).toEqual({ ok: false, error: { code: "forbidden" } });
+});
+
+// fails if: a resend reveals the created Skill after permission was revoked between commit and response
+it("a resend rechecks the role when it reads its Skill after the transaction", async () => {
+  const deps = makeTestDeps();
+  const { auth } = await ownerOfNewWorkspace(deps, ada);
+  const other = await personIn(deps, auth.workspaceId, uma, "owner");
+  const ref = await proposed(deps, other.auth);
+  expect((await acceptCreationProposal(deps, other.auth, ref)).ok).toBe(true);
+  const committed = Promise.withResolvers<void>();
+  const continueResponse = Promise.withResolvers<void>();
+  // This barrier changes scheduling only: the transaction and every read still execute on the real Postgres.
+  const db = new Proxy(deps.db, {
+    get(target, key, receiver) {
+      if (key !== "transaction") return Reflect.get(target, key, receiver);
+      return async (...args: Parameters<typeof target.transaction>) => {
+        const result = await target.transaction(...args);
+        committed.resolve();
+        await continueResponse.promise;
+        return result;
+      };
+    },
+  });
+  const response = acceptCreationProposal({ ...deps, db }, other.auth, ref);
+  try {
+    await committed.promise;
+    expect((await changeWorkspaceRole(deps, auth, { userId: other.auth.userId, role: "member" })).ok).toBe(true);
+  } finally {
+    continueResponse.resolve();
+  }
+  expect(await response).toEqual({ ok: false, error: { code: "forbidden" } });
+});
+
 // fails if: the options are the proposal's moment, not the click's
 it("a Tool retired since the proposal refuses the creation, and the proposal stays open", async () => {
   const deps = withServer();
@@ -398,6 +442,86 @@ it("the tool of Metis writes one proposal per configuration of a run and creates
   expect(first.content).toContain("Nothing was created");
   expect(await typesIn(deps, auth, conversationId)).toEqual(["creation.proposed", "creation.proposed"]);
   expect(await skillNames(deps, auth)).toEqual([]);
+});
+
+// fails if: the encoding changes the identity of a proposal on a retried run after deployment (ADR-0040)
+it("a retried configuration keeps its proposal id across deployments", async () => {
+  const deps = makeTestDeps();
+  const { auth } = await ownerOfNewWorkspace(deps, ada);
+  const conversationId = await conversationOf(deps, auth);
+  const tool = await proposeTool(deps, auth, {
+    ...toolInput(conversationId, await metisOf(deps, auth)),
+    runId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  });
+  await tool.execute(ARGS, signal);
+  const read = await listRoomEvents(deps, auth, { roomId: conversationId, after: 0, limit: 10 });
+  expect(read.ok && read.value.events.map((event) => event.eventId)).toEqual(["a1fa97fe-2b38-83d6-b7d5-d9b1de7d1987"]);
+});
+
+// fails if: Create announces the wrong Room or sequence, so another tab never reads the decision
+it("Create announces the committed decision to the conversation's other readers", async () => {
+  const deps = makeTestDeps();
+  const { auth } = await ownerOfNewWorkspace(deps, ada);
+  const ref = await proposed(deps, auth);
+  const received = Promise.withResolvers<string>();
+  const stop = await deps.redis.subscribe(roomChannel(ref.conversationId), received.resolve);
+  try {
+    expect((await acceptCreationProposal(deps, auth, ref)).ok).toBe(true);
+    expect(JSON.parse(await received.promise)).toEqual({ roomId: ref.conversationId, seq: 2 });
+    expect(await typesIn(deps, auth, ref.conversationId)).toEqual(["creation.proposed", "creation.completed"]);
+  } finally {
+    await stop();
+  }
+});
+
+// fails if: a failed Skill write is accepted, swallowed, or leaves a decision behind
+it.each([
+  {
+    name: "a name constraint",
+    statement: "raise unique_violation using constraint = 'skill_workspace_id_name_active_key'",
+    conflict: true,
+  },
+  { name: "an unrelated database failure", statement: "raise exception 'skill rejected by the test'", conflict: false },
+])("Create rolls back on $name and only translates the name conflict", async ({ statement, conflict }) => {
+  const deps = makeTestDeps();
+  const { auth } = await ownerOfNewWorkspace(deps, ada);
+  const ref = await proposed(deps, auth);
+  const client = await testWorker().db.$client.connect();
+  try {
+    // The test worker's own Postgres refuses the insert, exercising the real driver error and transaction.
+    await client.query(`create function reject_proposed_skill() returns trigger language plpgsql as $$
+      begin ${statement}; end $$;
+      create trigger reject_proposed_skill before insert on skill for each row execute function reject_proposed_skill();`);
+    if (conflict)
+      expect(await acceptCreationProposal(deps, auth, ref)).toEqual({ ok: false, error: { code: "skill_name_taken" } });
+    else await expect(acceptCreationProposal(deps, auth, ref)).rejects.toThrow();
+    expect(await typesIn(deps, auth, ref.conversationId)).toEqual(["creation.proposed"]);
+    expect(await skillNames(deps, auth)).toEqual([]);
+  } finally {
+    await client.query("drop trigger if exists reject_proposed_skill on skill");
+    await client.query("drop function if exists reject_proposed_skill()");
+    client.release();
+  }
+});
+
+// fails if: a database trigger suppresses the version write and Create commits an unreadable Skill
+it("Create refuses an inserted Skill whose version was not written", async () => {
+  const deps = makeTestDeps();
+  const { auth } = await ownerOfNewWorkspace(deps, ada);
+  const ref = await proposed(deps, auth);
+  const client = await testWorker().db.$client.connect();
+  try {
+    await client.query(`create function omit_proposed_version() returns trigger language plpgsql as $$
+      begin return null; end $$;
+      create trigger omit_proposed_version before insert on skill_version for each row execute function omit_proposed_version();`);
+    await expect(acceptCreationProposal(deps, auth, ref)).rejects.toThrow("A Skill just written was not found");
+    expect(await typesIn(deps, auth, ref.conversationId)).toEqual(["creation.proposed"]);
+    expect(await skillNames(deps, auth)).toEqual([]);
+  } finally {
+    await client.query("drop trigger if exists omit_proposed_version on skill_version");
+    await client.query("drop function if exists omit_proposed_version()");
+    client.release();
+  }
 });
 
 // fails if: the model reads Tools outside the person's list, or its ids do not come back to their bare form
@@ -533,6 +657,7 @@ it("proposal audit facts identify decisions, edits and resends without configura
   );
   const declined = await proposed(deps, auth);
   await declineCreationProposal(deps, auth, declined);
+  expect(deps.logger.lines.filter((line) => line.msg === "creation proposal declined")).toHaveLength(1);
   await declineCreationProposal(deps, auth, declined);
   expect(deps.logger.lines.filter((line) => line.msg === "creation proposal declined")).toEqual([
     expect.objectContaining({
@@ -554,6 +679,14 @@ it("proposal id conflicts and deleted conversations do not become proposals", as
       eventId: ref.proposalId,
       agentId,
       draft: { ...REFUNDS, name: "Changed" },
+    }),
+  ).toEqual({ ok: false, error: { code: "conversation_not_found" } });
+  expect(
+    await proposeCreation(deps, auth, {
+      conversationId: randomUUID(),
+      eventId: randomUUID(),
+      agentId,
+      draft: REFUNDS,
     }),
   ).toEqual({ ok: false, error: { code: "conversation_not_found" } });
   await deleteConversation(deps, auth, { conversationId: ref.conversationId });
@@ -596,6 +729,11 @@ it("the model receives required fields and the limits it must respect", async ()
   expect(await tool.execute({ ...ARGS, toolIds: [null, 3, "outside"] }, signal)).toEqual({
     content:
       "The person now sees the proposal and decides on it. Nothing was created. 2 Tool ids were not in your list and were left out.",
+    resultCount: 1,
+  });
+  expect(await tool.execute({ ...ARGS, toolIds: [null, ""] }, signal)).toEqual({
+    content:
+      "The person now sees the proposal and decides on it. Nothing was created. 1 Tool ids were not in your list and were left out.",
     resultCount: 1,
   });
   expect(await tool.execute({ ...ARGS, toolIds: "not-a-list" }, signal)).toEqual({

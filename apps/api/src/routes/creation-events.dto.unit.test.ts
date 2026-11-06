@@ -88,3 +88,24 @@ it.each([completed, declined])("$type requires its system author", (event) => {
     `A ${event.type} event has no system as its author`,
   );
 });
+
+// fails if: the decision mapper consumes an older system event
+it("an approval cancellation keeps its original public payload beside creation decisions", () => {
+  expect(
+    PublicEvent.parse(
+      toRoomEventDto({
+        ...header,
+        type: "approval.cancelled",
+        author: { type: "system" },
+        payload: { approvalId: id, runId: id, stoppedBy: id },
+      }),
+    ),
+  ).toEqual({
+    seq: 2,
+    eventId: id,
+    createdAt: "2026-11-05T10:00:00.000Z",
+    type: "approval.cancelled",
+    author: { type: "system" },
+    payload: { approvalId: `approval_${id}`, runId: `run_${id}`, stoppedBy: `user_${id}` },
+  });
+});

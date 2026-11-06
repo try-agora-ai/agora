@@ -46,6 +46,18 @@ it("stored proposals and decisions keep their complete payloads", () => {
   });
 });
 
+// fails if: creation decisions consume an older action result in the same log
+it("an action result is still decoded beside creation decisions", () => {
+  expect(toRoomEvent(row("action.finished", { approvalId: id, runId: id, status: "executed" }))).toEqual({
+    seq: 3,
+    eventId: id,
+    type: "action.finished",
+    author: { type: "system" },
+    payload: { approvalId: id, runId: id, status: "executed", toolCalled: undefined },
+    createdAt: new Date("2026-11-05T10:00:00.000Z"),
+  });
+});
+
 it.each([
   undefined,
   null,

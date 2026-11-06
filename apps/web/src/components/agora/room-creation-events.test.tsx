@@ -85,3 +85,19 @@ it.each(creations)("$type changes no Room member", (event) => {
   const opened = [{ userId: USER.id, name: USER.name, role: "admin" as const, status: "active" as const }];
   expect(membersAfter(opened, [event])).toEqual(opened);
 });
+
+// fails if: recognizing creation decisions makes an existing cancellation look like a new member
+it("an approval cancellation still changes no Room member", () => {
+  const opened = [{ userId: USER.id, name: USER.name, role: "admin" as const, status: "active" as const }];
+  expect(
+    membersAfter(opened, [
+      {
+        ...base,
+        seq: 5,
+        type: "approval.cancelled",
+        author: { type: "system" },
+        payload: { approvalId: `approval_${id}`, runId: `run_${id}`, stoppedBy: USER.id },
+      },
+    ]),
+  ).toEqual(opened);
+});

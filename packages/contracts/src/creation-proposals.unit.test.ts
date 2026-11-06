@@ -137,20 +137,23 @@ const variants = [
   },
   { ...base, type: "creation.declined", author: { type: "system" }, payload: { proposalId, decidedBy: `user_${id}` } },
 ];
-it.each(variants)("the log validates $type with its author and payload", (event) => {
-  expect(RoomEvent.parse(event)).toEqual(event);
-  expect(RoomEventType.parse(event.type)).toBe(event.type);
-  for (const invalid of [
-    { ...event, type: "creation.invalid" },
-    { ...event, author: { type: "user", id: `user_${id}` } },
-    { ...event, payload: {} },
-    { ...event, payload: { ...event.payload, extra: true } },
-    { ...event, seq: 0 },
-    { ...event, eventId: "invalid" },
-    { ...event, createdAt: "yesterday" },
-    { ...event, extra: true },
-  ])
-    expect(RoomEvent.safeParse(invalid).success).toBe(false);
+// The lazy union resolves all variants on its first parse; check them in that same behavioral case.
+it("the log validates every creation variant with its author and payload", () => {
+  for (const event of variants) {
+    expect(RoomEvent.parse(event)).toEqual(event);
+    expect(RoomEventType.parse(event.type)).toBe(event.type);
+    for (const invalid of [
+      { ...event, type: "creation.invalid" },
+      { ...event, author: { type: "user", id: `user_${id}` } },
+      { ...event, payload: {} },
+      { ...event, payload: { ...event.payload, extra: true } },
+      { ...event, seq: 0 },
+      { ...event, eventId: "invalid" },
+      { ...event, createdAt: "yesterday" },
+      { ...event, extra: true },
+    ])
+      expect(RoomEvent.safeParse(invalid).success).toBe(false);
+  }
 });
 
 it("an already decided proposal has a stable public problem code", () => {

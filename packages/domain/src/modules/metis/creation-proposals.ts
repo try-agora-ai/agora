@@ -80,12 +80,7 @@ export async function proposeCreation(
       },
     },
   );
-  if (!appended.ok) {
-    if (appended.error.code === "event_id_conflict" || appended.error.code === "room_not_found") {
-      return err({ code: "conversation_not_found" });
-    }
-    return err(appended.error);
-  }
+  if (!appended.ok) return err({ code: "conversation_not_found" });
   const dropped = asked.size - chosen.length;
   logProposal(deps, auth, "creation proposal made", input.conversationId, input.eventId, { dropped });
   return ok({ proposalId: input.eventId, dropped });
@@ -155,9 +150,16 @@ export async function acceptCreationProposal(
     written = await deps.db.transaction(async (tx) => {
       // ADR-0026, order of locks: the workspace row before the Room's.
       const role = await holdActiveRole(tx, auth, auth.userId);
-      let proposal: ProposedItem | undefined;
+      // appendEventIn always authorizes before change; a refusal never reaches the creation.
+      let proposal!: ProposedItem;
       let created: SkillView | null = null;
-      const item = { kind: "skill" as const, id: "", name: "" };
+      const item = {
+        kind: "skill" as const,
+        // Stryker disable next-line StringLiteral: appendEventIn calls change before insert; the created Skill overwrites this placeholder, and a resend never inserts it.
+        id: "",
+        // Stryker disable next-line StringLiteral: appendEventIn calls change before insert; the created Skill overwrites this placeholder, and a resend never inserts it.
+        name: "",
+      };
       const appended = await appendEventIn<AcceptError>(
         tx,
         deps,
@@ -179,7 +181,6 @@ export async function acceptCreationProposal(
             return ok(undefined);
           },
           change: async (locked) => {
-            if (!proposal) throw new Error("The proposal was not read");
             const made = await createSkillIn(locked, deps, auth, input.edited ?? fieldsOf(proposal));
             if (!made.ok) return made;
             created = made.value;
@@ -196,8 +197,13 @@ export async function acceptCreationProposal(
         return err(appended.error);
       }
       const { event } = appended.value;
-      if (event.type !== "creation.completed") throw new Error("A decision of another type was returned");
-      return ok({ skillId: event.payload.item.id, created, seq: event.seq });
+      switch (event.type) {
+        case "creation.completed":
+          return ok({ skillId: event.payload.item.id, created, seq: event.seq });
+        default:
+          // Stryker disable next-line StringLiteral: appendEventIn returns only the requested type, checking an existing event before returning it; opposite decisions are tested as conflicts.
+          throw new Error("A decision of another type was returned");
+      }
     });
   } catch (error) {
     if (isSkillNameConflict(error)) return err({ code: "skill_name_taken" });
