@@ -92,7 +92,6 @@ function EditableMessageReactions({
   onChange,
 }: MessageReactionsProps & { onChange: NonNullable<MessageReactionsProps["onChange"]> }) {
   const [open, setOpen] = useState(false);
-  const [more, setMore] = useState(false);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState<{ emoji: ReactionEmoji | null; eventId: string }>();
   const own = reactions.find((reaction) => reaction.userId === userId)?.emoji;
@@ -102,7 +101,6 @@ function EditableMessageReactions({
     try {
       await onChange(emoji, eventId);
       setOpen(false);
-      setMore(false);
     } catch {
       setFailed({ emoji, eventId });
     } finally {
@@ -119,13 +117,7 @@ function EditableMessageReactions({
           disabled={pending}
           onChoose={(emoji) => void submit(emoji)}
         />
-        <Popover
-          open={open}
-          onOpenChange={(value) => {
-            setOpen(value);
-            setMore(false);
-          }}
-        >
+        <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
             <Button
               variant="ghost"
@@ -142,49 +134,7 @@ function EditableMessageReactions({
             className="w-72 max-w-[calc(100vw-(--spacing(4)))] gap-1"
             aria-label="Choose a reaction"
           >
-            <div className="grid grid-cols-6 gap-1">
-              {SHORTCUTS.map(([emoji, label]) => (
-                <Button
-                  key={emoji}
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`${emoji} ${label}`}
-                  title={label}
-                  disabled={pending}
-                  aria-pressed={own === emoji}
-                  onClick={() => void submit(own === emoji ? null : emoji)}
-                >
-                  {emoji}
-                </Button>
-              ))}
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-expanded={more}
-              onClick={() => setMore((value) => !value)}
-              disabled={pending}
-            >
-              <Plus data-icon="inline-start" aria-hidden="true" /> More reactions
-            </Button>
-            {more && (
-              <div className="grid grid-cols-5 gap-1">
-                {MORE.map(([emoji, label]) => (
-                  <Button
-                    key={emoji}
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`${emoji} ${label}`}
-                    title={label}
-                    disabled={pending}
-                    aria-pressed={own === emoji}
-                    onClick={() => void submit(own === emoji ? null : emoji)}
-                  >
-                    {emoji}
-                  </Button>
-                ))}
-              </div>
-            )}
+            <ReactionPicker own={own} pending={pending} onChoose={(emoji) => void submit(emoji)} />
           </PopoverContent>
         </Popover>
       </fieldset>
@@ -207,5 +157,65 @@ function EditableMessageReactions({
         </div>
       )}
     </div>
+  );
+}
+
+/** The extra palette belongs to the mounted picker, so every reopening starts collapsed. */
+function ReactionPicker({
+  own,
+  pending,
+  onChoose,
+}: {
+  own: ReactionEmoji | undefined;
+  pending: boolean;
+  onChoose: (emoji: ReactionEmoji | null) => void;
+}) {
+  const [more, setMore] = useState(false);
+  return (
+    <>
+      <div className="grid grid-cols-6 gap-1">
+        {SHORTCUTS.map(([emoji, label]) => (
+          <Button
+            key={emoji}
+            variant="ghost"
+            size="icon"
+            aria-label={`${emoji} ${label}`}
+            title={label}
+            disabled={pending}
+            aria-pressed={own === emoji}
+            onClick={() => onChoose(own === emoji ? null : emoji)}
+          >
+            {emoji}
+          </Button>
+        ))}
+      </div>
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-expanded={more}
+        onClick={() => setMore((value) => !value)}
+        disabled={pending}
+      >
+        <Plus data-icon="inline-start" aria-hidden="true" /> More reactions
+      </Button>
+      {more && (
+        <div className="grid grid-cols-5 gap-1">
+          {MORE.map(([emoji, label]) => (
+            <Button
+              key={emoji}
+              variant="ghost"
+              size="icon"
+              aria-label={`${emoji} ${label}`}
+              title={label}
+              disabled={pending}
+              aria-pressed={own === emoji}
+              onClick={() => onChoose(own === emoji ? null : emoji)}
+            >
+              {emoji}
+            </Button>
+          ))}
+        </div>
+      )}
+    </>
   );
 }

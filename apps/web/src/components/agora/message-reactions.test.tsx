@@ -155,7 +155,10 @@ it("choosing the own shortcut withdraws it and leaves the other shortcuts unpres
   const choices: unknown[] = [];
   render(
     <MessageReactions
-      reactions={[{ userId: "ada", emoji: "✅" }]}
+      reactions={[
+        { userId: "bea", emoji: "👍" },
+        { userId: "ada", emoji: "✅" },
+      ]}
       userId="ada"
       nameOf={() => "Ada"}
       onChange={async (emoji) => {
