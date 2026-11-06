@@ -53,8 +53,9 @@ function writeTargets({ words, redirects }) {
 }
 
 export function checkProtectedWrites(command, cwd, ctx) {
+  const gitRemove = command.words[0]?.value === "git" && command.words[1]?.value === "rm";
   for (const { path, removes } of writeTargets(command)) {
-    const found = ctx.protectedReason(resolve(cwd, path), { removes });
+    const found = ctx.protectedReason(resolve(cwd, path), { removes, gitRemove: removes && gitRemove });
     if (found) return found;
   }
   return null;
