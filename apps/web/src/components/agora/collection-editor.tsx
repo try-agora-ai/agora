@@ -6,7 +6,6 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { Textarea } from "@/components/ui/textarea";
 import {
   type ApiClient,
   type ApiFailure,
@@ -20,13 +19,6 @@ import {
 import { collectionFromConnection, itemPath, readConnectionChoice } from "@/lib/collections.ts";
 import { PROVIDER_NAMES } from "@/lib/connections.ts";
 import { cn } from "@/lib/utils.ts";
-import {
-  collectionChanges,
-  collectionItemKey,
-  collectionItemSource,
-  collectionItems,
-} from "./collection-editor-model.ts";
-import { editorAudience } from "./collection-presentation.ts";
 import { CollectionTree, type Picked, togglePicked } from "./collection-tree.tsx";
 import { LoadError } from "./load-error.tsx";
 import { Notice } from "./notice.tsx";
@@ -52,6 +44,13 @@ type DataSource = DataSourceListResponse["dataSources"][number];
 /** A failure to show, and whether trying again can fix it (#652). */
 type Failure = { message: string; retry: boolean };
 
+const bodyOf = (items: Picked[]) =>
+  items.map((item) =>
+    item.nodeId === null
+      ? { dataSourceId: item.dataSourceId }
+      : { dataSourceId: item.dataSourceId, nodeId: item.nodeId },
+  );
+
 /**
  * New collection and Edit, as `editor.pen` draws them (design/241-library-collections): a page, not a dialog, with the
  * name, the tree of the workspace's Connections (`CollectionTree`) and what is picked. Picking a node picks everything
@@ -75,8 +74,6 @@ export function CollectionEditor({
   // #652: Try again reads the page again.
   const [attempt, setAttempt] = useState(0);
   const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [audience, setAudience] = useState<"open" | "restricted" | "">("");
   const [nameError, setNameError] = useState<string | null>(null);
   const [picked, setPicked] = useState<Picked[]>([]);
   const [saving, setSaving] = useState(false);
@@ -103,22 +100,21 @@ export function CollectionEditor({
     // #739: the form shows once what the Connection syncs is picked too, so nothing typed is replaced. Without the
     // Connection or its roots, New collection opens empty, as from Create Collection.
     const choice = fromConnectionId === null ? null : readConnectionChoice(client, fromConnectionId, controller.signal);
-    if (collectionId === null)
-      void Promise.all([fetchDataSources(client, controller.signal), choice]).then(([result, chosen]) => {
-        if (!current) return;
-        if (chosen === "signed-out") {
-          onSignedOut();
-          return;
-        }
-        if (result.ok && chosen !== null) {
-          const start = collectionFromConnection(chosen.connection, chosen.roots, result.value.dataSources);
-          setName(start.name);
-          setPicked(start.items.map((item) => ({ ...item, ancestors: null })));
-          setStartedFrom(PROVIDER_NAMES[chosen.connection.kind]);
-        }
-        if (result.ok) setDataSources(result.value.dataSources);
-        else setLoadError(failureOf(result.failure));
-      });
+    void Promise.all([fetchDataSources(client, controller.signal), choice]).then(([result, chosen]) => {
+      if (!current) return;
+      if (chosen === "signed-out") {
+        onSignedOut();
+        return;
+      }
+      if (result.ok && chosen !== null) {
+        const start = collectionFromConnection(chosen.connection, chosen.roots, result.value.dataSources);
+        setName(start.name);
+        setPicked(start.items.map((item) => ({ ...item, ancestors: null })));
+        setStartedFrom(PROVIDER_NAMES[chosen.connection.kind]);
+      }
+      if (result.ok) setDataSources(result.value.dataSources);
+      else setLoadError(failureOf(result.failure));
+    });
     if (collectionId !== null) {
       void fetchCollection(client, collectionId, controller.signal).then((result) => {
         if (!current) return;
@@ -131,14 +127,6 @@ export function CollectionEditor({
           return;
         }
         setOriginal(result.value);
-        setDescription(result.value.description ?? "");
-        setAudience(result.value.audience ?? "restricted");
-        if (result.value.canManageContent !== false)
-          void fetchDataSources(client, controller.signal).then((sources) => {
-            if (!current) return;
-            if (sources.ok) setDataSources(sources.value.dataSources);
-            else setLoadError(failureOf(sources.failure));
-          });
         setName(result.value.name);
         setPicked(result.value.items.map((item) => ({ ...item, ancestors: null })));
       });
@@ -161,20 +149,11 @@ export function CollectionEditor({
 
   async function submit() {
     if (saving) return;
-    const parsed = CreateCollectionBody.safeParse({
-      name,
-      description,
-      ...(audience === "" ? {} : { audience }),
-      items: collectionItems(picked),
-    });
+    const parsed = CreateCollectionBody.safeParse({ name, items: bodyOf(picked) });
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
       if (issue?.path[0] === "name") setNameError(issue.message);
       else setSaveError(issue ? { message: issue.message, retry: false } : null);
-      return;
-    }
-    if (original === null && audience === "") {
-      setSaveError({ message: "Choose who can read this Collection.", retry: false });
       return;
     }
     setSaving(true);
@@ -187,12 +166,7 @@ export function CollectionEditor({
   }
 
   /** Sends the change; `null` when it went through (and the page left), or what to show. */
-  async function send(body: {
-    name: string;
-    description: string;
-    audience: "open" | "restricted";
-    items: ReturnType<typeof collectionItems>;
-  }) {
+  async function send(body: { name: string; items: ReturnType<typeof bodyOf> }) {
     if (original === null) {
       const created = await createCollection(client, body);
       if (created.ok) {
@@ -201,15 +175,15 @@ export function CollectionEditor({
       }
       return refusalOf(created);
     }
-    const changes = collectionChanges(original, body);
-    if (changes.rename !== null) {
-      const renamed = await renameCollection(client, original.id, changes.rename.name, changes.rename.description);
+    if (body.name !== original.name) {
+      const renamed = await renameCollection(client, original.id, body.name);
       if (!renamed.ok) return refusalOf(renamed);
-      // A successful rename stays stored if the later content update fails.
-      setOriginal({ ...original, name: body.name, description: body.description });
+      // The name is stored even if the items fail below: the next save compares with what the server has.
+      setOriginal({ ...original, name: body.name });
     }
-    if (changes.items !== null) {
-      const changed = await setCollectionItems(client, original.id, changes.items);
+    const before = bodyOf(original.items.map((item) => ({ ...item, ancestors: null })));
+    if (JSON.stringify(before) !== JSON.stringify(body.items)) {
+      const changed = await setCollectionItems(client, original.id, body.items);
       if (!changed.ok) return refusalOf(changed);
     }
     onSaved(original.id);
@@ -230,7 +204,7 @@ export function CollectionEditor({
   }
 
   const editing = collectionId !== null;
-  const ready = (!editing || original !== null) && (original?.canManageContent === false || dataSources !== null);
+  const ready = dataSources !== null && (!editing || original !== null);
   return (
     // #475: an editor, whose first field takes the focus when a move opens it.
     <form data-editor onSubmit={save} noValidate className="flex h-svh flex-col gap-5 overflow-y-auto px-7 pt-4 pb-5">
@@ -289,100 +263,71 @@ export function CollectionEditor({
               {nameError ?? "Shown in Library and in the Rooms it is linked to."}
             </FieldDescription>
           </Field>
-          <Field className="max-w-120 gap-2">
-            <FieldLabel htmlFor="collection-description">Description</FieldLabel>
-            <Textarea
-              id="collection-description"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              maxLength={2000}
-              readOnly={saving}
-              placeholder="What should people know about this Collection?"
-            />
-          </Field>
-          <Field className="max-w-120 gap-2">
-            <FieldLabel htmlFor="collection-audience">Audience</FieldLabel>
-            <select
-              id="collection-audience"
-              value={audience}
-              onChange={(event) => setAudience(event.target.value === "open" ? "open" : "restricted")}
-              disabled={editing || saving}
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-            >
-              <option value="" disabled>
-                Choose who can read
-              </option>
-              <option value="open">Open to everyone</option>
-              <option value="restricted">Restricted</option>
-            </select>
-            <FieldDescription>{editorAudience(audience, editing)}</FieldDescription>
-          </Field>
-          {original?.canManageContent === false ? (
-            <p className="text-sm text-muted-foreground">
-              An Owner chooses the connected content. You can edit this Collection and manage its access.
-            </p>
-          ) : (
-            dataSources !== null && (
-              <div className="grid shrink-0 grid-cols-1 gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_--spacing(100)]">
-                <section aria-labelledby="content-label" className="flex min-h-0 min-w-0 flex-col gap-2">
-                  <h2 id="content-label" className="text-sm leading-normal font-medium">
-                    Content
-                  </h2>
-                  <div className="min-h-80 flex-1 overflow-y-auto rounded-xl border border-border p-1">
-                    {dataSources.length === 0 ? (
-                      <div className="flex h-full items-center justify-center p-6">
-                        <WorkEmptyState
-                          icon={Plug}
-                          title="No connections yet"
-                          description="Connect Notion or Google Drive, or upload files, in Connections. Then pick here what this Collection includes."
-                        />
-                      </div>
-                    ) : (
-                      <CollectionTree
-                        client={client}
-                        dataSources={dataSources}
-                        picked={picked}
-                        setPicked={setPicked}
-                        messageOf={(failure) => failureOf(failure)?.message ?? null}
-                      />
-                    )}
+          <div className="grid shrink-0 grid-cols-1 gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_--spacing(100)]">
+            <section aria-labelledby="content-label" className="flex min-h-0 min-w-0 flex-col gap-2">
+              <h2 id="content-label" className="text-sm leading-normal font-medium">
+                Content
+              </h2>
+              <div className="min-h-80 flex-1 overflow-y-auto rounded-xl border border-border p-1">
+                {dataSources.length === 0 ? (
+                  <div className="flex h-full items-center justify-center p-6">
+                    <WorkEmptyState
+                      icon={Plug}
+                      title="No connections yet"
+                      description="Connect Notion or Google Drive, or upload files, in Connections. Then pick here what this Collection includes."
+                    />
                   </div>
-                </section>
-                <section aria-labelledby="selected-label" className="flex min-h-0 min-w-0 flex-col gap-2">
-                  <h2 id="selected-label" className="text-sm leading-normal font-medium">
-                    {`Selected · ${picked.length}`}
-                  </h2>
-                  {picked.length === 0 ? (
-                    <div className="min-h-80 flex-1 overflow-y-auto rounded-xl border border-border p-1">
-                      <div className="flex h-full items-center justify-center p-6">
-                        <WorkEmptyState
-                          icon={ListChecks}
-                          title="Nothing selected"
-                          description="Pick a whole Connection, or pages, folders and files in it."
-                        />
-                      </div>
-                    </div>
-                  ) : (
-                    <ul aria-label="Selected" className="overflow-y-auto rounded-xl border border-border p-1">
-                      {picked.map((item) => (
-                        <SelectedItem
-                          key={collectionItemKey(item)}
-                          icon={itemIcon(item.nodeKind, collectionItemSource(dataSources, item.dataSourceId))}
-                          name={item.title}
-                          path={itemPath(
-                            item,
-                            dataSources,
-                            (item.ancestors ?? []).map((ancestor) => ancestor.title),
-                          )}
-                          onRemove={() => setPicked((current) => togglePicked(current, item))}
-                        />
-                      ))}
-                    </ul>
-                  )}
-                </section>
+                ) : (
+                  <CollectionTree
+                    client={client}
+                    dataSources={dataSources}
+                    picked={picked}
+                    setPicked={setPicked}
+                    messageOf={(failure) => failureOf(failure)?.message ?? null}
+                  />
+                )}
               </div>
-            )
-          )}
+            </section>
+            <section aria-labelledby="selected-label" className="flex min-h-0 min-w-0 flex-col gap-2">
+              <h2 id="selected-label" className="text-sm leading-normal font-medium">
+                {`Selected · ${picked.length}`}
+              </h2>
+              <div
+                className={cn(
+                  "overflow-y-auto rounded-xl border border-border p-1",
+                  picked.length === 0 && "min-h-80 flex-1",
+                )}
+              >
+                {picked.length === 0 ? (
+                  <div className="flex h-full items-center justify-center p-6">
+                    <WorkEmptyState
+                      icon={ListChecks}
+                      title="Nothing selected"
+                      description="Pick a whole Connection, or pages, folders and files in it."
+                    />
+                  </div>
+                ) : null}
+                <ul aria-label="Selected" className={cn(picked.length === 0 && "hidden")}>
+                  {picked.map((item) => (
+                    <SelectedItem
+                      key={`${item.dataSourceId}/${item.nodeId ?? ""}`}
+                      icon={itemIcon(
+                        item.nodeKind,
+                        dataSources.find((source) => source.id === item.dataSourceId)?.kind,
+                      )}
+                      name={item.title}
+                      path={itemPath(
+                        item,
+                        dataSources,
+                        (item.ancestors ?? []).map((ancestor) => ancestor.title),
+                      )}
+                      onRemove={() => setPicked((current) => togglePicked(current, item))}
+                    />
+                  ))}
+                </ul>
+              </div>
+            </section>
+          </div>
           {saveError !== null && (
             <Notice
               action={
