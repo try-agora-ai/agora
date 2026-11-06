@@ -46,6 +46,7 @@ import { loadMarkdown } from "@/lib/load-markdown.ts";
 import { followLocation } from "@/lib/location.ts";
 import { forgetOutbox } from "@/lib/outbox.ts";
 import { personalChatOn } from "@/lib/personal-chat.ts";
+import { mayBeConversation } from "@/lib/personal-conversation.ts";
 import { openReadChannel } from "@/lib/read-across-tabs.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { withRoomMention } from "@/lib/room-mentions.ts";
@@ -108,20 +109,6 @@ type Props = {
 
 // How often the list of Rooms is read again while no Room is open (#17), or the one open is without access (#310).
 const LIST_POLL_MS = 30_000;
-
-/**
- * ADR-0086: what a Room's answer shows of a conversation: its owner alone, a plain member, with no agents and nothing to
- * change. A Room rarely reads so (its creator is an admin), and only this one asks `/conversations/:id`.
- */
-const mayBeConversation = (room: RoomResponse, userId: string) =>
-  room.members.length === 1 &&
-  // Stryker disable next-line OptionalChaining: the length check guarantees member zero exists; TypeScript still requires the guard.
-  room.members[0]?.userId === userId &&
-  room.members[0].role === "member" &&
-  room.agents.length === 0 &&
-  !room.canRename &&
-  !room.canManageMembers &&
-  !room.archived;
 
 /** Search stays reachable when the navigation is collapsed or in its mobile drawer. */
 function WorkShortcuts({
