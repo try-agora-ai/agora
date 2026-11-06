@@ -256,14 +256,17 @@ export const ReactionsResponse = z.strictObject({
   reactions: z.array(z.strictObject({ messageSeq: z.number().int().positive(), userId: UserId, emoji: ReactionEmoji })),
 });
 export type ReactionsResponse = z.infer<typeof ReactionsResponse>;
-const ReactionChanged = z.strictObject({
-  seq: z.number().int().positive(),
-  eventId: EventId,
-  type: z.literal("reaction.changed"),
-  author: z.strictObject({ type: z.literal("user"), id: UserId }),
-  payload: z.strictObject({ messageSeq: z.number().int().positive(), emoji: ReactionEmoji.nullable() }),
-  createdAt: z.iso.datetime(),
-});
+// ADR-0075: resolve the variant during validation so a malformed shape fails tests rather than module loading.
+const ReactionChanged = z.lazy(() =>
+  z.strictObject({
+    seq: z.number().int().positive(),
+    eventId: EventId,
+    type: z.literal("reaction.changed"),
+    author: z.strictObject({ type: z.literal("user"), id: UserId }),
+    payload: z.strictObject({ messageSeq: z.number().int().positive(), emoji: ReactionEmoji.nullable() }),
+    createdAt: z.iso.datetime(),
+  }),
+);
 
 const MESSAGE_MAX_LENGTH = 20_000;
 
