@@ -4,6 +4,7 @@ import {
   collectionAudience,
   collectionMaintainers,
   collectionRole,
+  collectionSummary,
   contentManagement,
   editorAudience,
   revokePresentation,
@@ -113,4 +114,20 @@ it.each(["restricted", undefined] as const)("removing %s access warns about read
     confirmLabel: "Remove access",
     submittingText: "Removing access…",
   });
+});
+
+// fails if: legacy/empty maintainers add a blank suffix, or present maintainers disappear from the row summary
+it.each([
+  { people: undefined, expected: "Useful knowledge" },
+  { people: [], expected: "Useful knowledge" },
+  { people: [{ id: "user_bruno", name: "Bruno Costa" }], expected: "Useful knowledge · Maintained by Bruno Costa" },
+  {
+    people: [
+      { id: "user_bruno", name: "Bruno Costa" },
+      { id: "user_gabriela", name: "Gabriela Melo" },
+    ],
+    expected: "Useful knowledge · Maintained by Bruno Costa, Gabriela Melo",
+  },
+])("presents the Collection summary as $expected", ({ people, expected }) => {
+  expect(collectionSummary("Useful knowledge", people)).toBe(expected);
 });

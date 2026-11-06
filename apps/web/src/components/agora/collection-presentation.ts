@@ -45,3 +45,8 @@ export function revokePresentation(collection: Knowledge, person: { name: string
     submittingText: `Removing ${kind}…`,
   };
 }
+
+export function collectionSummary(description: string, maintainers?: CollectionResponse["maintainers"]) {
+  const maintainedBy = collectionMaintainers(maintainers);
+  return maintainedBy === null ? description : `${description} · ${maintainedBy}`;
+}

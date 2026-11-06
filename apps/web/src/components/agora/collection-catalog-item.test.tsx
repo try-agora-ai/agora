@@ -72,3 +72,28 @@ it("keeps a reader's legacy row shared and without actions", () => {
     "Content from your Connections Sources: 0 items Access: Shared with you",
   );
 });
+
+// fails if: the Collection list drops its maintainers from the visible row and accessible summary
+it("names the people maintaining a Collection in its list row", () => {
+  render(
+    <CollectionCatalogItem
+      collection={{
+        ...docs,
+        audience: "open",
+        description: "Our product knowledge",
+        maintainers: [
+          { id: "user_bruno", name: "Bruno Costa" },
+          { id: "user_gabriela", name: "Gabriela Melo" },
+        ],
+      }}
+      dataSources={null}
+      onOpen={() => undefined}
+      onEdit={() => undefined}
+      onRemove={() => undefined}
+    />,
+  );
+  expect(screen.getByText("Our product knowledge · Maintained by Bruno Costa, Gabriela Melo")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Docs" })).toHaveAccessibleDescription(
+    "Our product knowledge · Maintained by Bruno Costa, Gabriela Melo Sources: 0 items Access: Open to everyone Used by: Not used yet",
+  );
+});

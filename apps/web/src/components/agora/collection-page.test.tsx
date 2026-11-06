@@ -723,6 +723,7 @@ it.each(["loaded", "failed"] as const)(
     });
     expect(screen.queryByText("Old candidates failed.")).toBeNull();
     expect(screen.getByRole("button", { name: "Give access" })).toBeDisabled();
+    expect(screen.queryByRole("list", { name: "People with access" })).toBeNull();
     await act(async () => {
       pending.resolve({ status: 200, body: { people: [BRUNO] } });
     });
