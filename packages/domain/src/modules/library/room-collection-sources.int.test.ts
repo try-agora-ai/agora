@@ -82,6 +82,7 @@ it("Add a Collection offers each one with the kinds of Connection of its items a
     offered.ok && offered.value.map(({ name, connectionKinds, itemCount }) => ({ name, connectionKinds, itemCount })),
   ).toEqual([
     { name: "Board materials", connectionKinds: ["google_drive"], itemCount: 1 },
+    { name: "Company", connectionKinds: [], itemCount: 0 },
     { name: "Sales playbook", connectionKinds: ["google_drive", "files"], itemCount: 2 },
   ]);
 });

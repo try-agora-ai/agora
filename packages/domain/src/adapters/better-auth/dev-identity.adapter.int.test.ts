@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { resolveViewer } from "../../modules/identity/index.ts";
-import { createWorkspaceWithDefaultRoom } from "../../modules/rooms/index.ts";
+import { createWorkspaceWithDefaultRoom } from "../../modules/library/index.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { cookiesOf } from "../../testing/sign-in.ts";
 

@@ -26,7 +26,7 @@ it("a member without a grant gets 404; with a grant they list and open it; once 
   const notFound = { ok: false, error: { code: "collection_not_found" } };
 
   expect(await getCollection(deps, member.auth, collectionId)).toEqual(notFound);
-  expect((await listCollections(deps, member.auth)).collections.map((c) => c.name)).toEqual([]);
+  expect((await listCollections(deps, member.auth)).collections.map((c) => c.name)).toEqual(["Company"]);
 
   const granted = await grantAccess(deps, owner.auth, { collectionId, userId: member.auth.userId });
   expect(granted.ok).toBe(true);
@@ -35,9 +35,12 @@ it("a member without a grant gets 404; with a grant they list and open it; once 
     name: "Sales playbook",
     canManage: false,
   });
-  expect((await listCollections(deps, member.auth)).collections.map((c) => c.name)).toEqual(["Sales playbook"]);
+  expect((await listCollections(deps, member.auth)).collections.map((c) => c.name)).toEqual([
+    "Company",
+    "Sales playbook",
+  ]);
 
   expect((await revokeAccess(deps, owner.auth, { collectionId, userId: member.auth.userId })).ok).toBe(true);
   expect(await getCollection(deps, member.auth, collectionId)).toEqual(notFound);
-  expect((await listCollections(deps, member.auth)).collections.map((c) => c.name)).toEqual([]);
+  expect((await listCollections(deps, member.auth)).collections.map((c) => c.name)).toEqual(["Company"]);
 });

@@ -6,8 +6,8 @@ import { joinWorkspace } from "../../testing/join-workspace.ts";
 import { signIn } from "../../testing/sign-in.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { resolveViewer } from "../identity/index.ts";
+import { createWorkspaceWithDefaultRoom } from "../library/index.ts";
 import { createRoom } from "./create-room.ts";
-import { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
 import { followRoom, type RoomFollow } from "./follow-room.ts";
 import { readRoomLiveState, renewPresence, signalTyping } from "./room-live.ts";
 

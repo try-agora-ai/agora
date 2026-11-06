@@ -296,8 +296,8 @@ function interruptingClock() {
   };
 }
 
-/** Calls to the clock in a seed from an empty database: ids of people, sessions, workspaces, Rooms and messages. */
-const SEED_STEPS = 34;
+/** Calls to the clock in a seed from an empty database: ids of people, sessions, workspaces, Company Collections, Rooms and messages. */
+const SEED_STEPS = 36;
 
 // fails if: the cases below stop covering every step of the seed, after it gains or loses steps
 it(

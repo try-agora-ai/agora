@@ -388,6 +388,9 @@ model {
       library = modulo 'Library & Connections' {
         #typescript #v1 #proprio #e2 #construindo
         description '''
+          #909: compõe o cadastro com Identity e Room Engine na mesma transação,
+          criando Company aberta junto de Owner e General. A migração preenche
+          workspaces existentes, preservando uma Company ativa já presente.
           ADR-0101: Collections têm público open/restricted e descrição. As existentes
           permanecem restritas; o público é definido na criação. canMaintainCollection
           delega gestão local; canManageLibrary reserva fontes, criação e remoção ao Owner.

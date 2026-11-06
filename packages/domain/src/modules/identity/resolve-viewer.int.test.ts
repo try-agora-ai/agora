@@ -3,7 +3,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { joinWorkspace } from "../../testing/join-workspace.ts";
 import { signIn } from "../../testing/sign-in.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { createWorkspaceWithDefaultRoom } from "../rooms/index.ts";
+import { createWorkspaceWithDefaultRoom } from "../library/index.ts";
 import { getWorkspace } from "./get-workspace.ts";
 import { resolveViewer } from "./resolve-viewer.ts";
 

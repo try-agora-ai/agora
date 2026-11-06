@@ -96,7 +96,7 @@ it("a member without a grant gets 404; with a grant they list and open it; once 
     CollectionListResponse,
   );
   expect({ names: listed.collections.map((c) => c.name), canCreate: listed.canCreate }).toEqual({
-    names: ["Sales playbook"],
+    names: ["Company", "Sales playbook"],
     canCreate: false,
   });
 
@@ -136,8 +136,14 @@ it("the list tells an Owner who has access and the Rooms of each Collection, and
   );
   const counts = (list: CollectionListResponse) =>
     list.collections.map((c) => ({ name: c.name, peopleWithAccess: c.peopleWithAccess, roomCount: c.roomCount }));
-  expect(counts(forOwner)).toEqual([{ name: "Sales playbook", peopleWithAccess: 1, roomCount: 1 }]);
-  expect(counts(forMember)).toEqual([{ name: "Sales playbook", peopleWithAccess: null, roomCount: null }]);
+  expect(counts(forOwner)).toEqual([
+    { name: "Company", peopleWithAccess: 0, roomCount: 0 },
+    { name: "Sales playbook", peopleWithAccess: 1, roomCount: 1 },
+  ]);
+  expect(counts(forMember)).toEqual([
+    { name: "Company", peopleWithAccess: null, roomCount: null },
+    { name: "Sales playbook", peopleWithAccess: null, roomCount: null },
+  ]);
 });
 
 // fails if: a member's attempt to create, rename, change items, grant or browse is not answered with 403
@@ -288,7 +294,7 @@ it("a person of another workspace gets 404 for the Collection", async () => {
     200,
     CollectionListResponse,
   );
-  expect(listed.collections).toEqual([]);
+  expect(listed.collections.map(({ name }) => name)).toEqual(["Company"]);
 });
 
 // fails if: a Collection's Used by names a Room to someone who is not its member, or answers anything but 404 to a
@@ -454,9 +460,12 @@ it.each(["open", "restricted"] as const)(
     expect(await expectJson(await app.request(path, { headers: owner.session }), 200, CollectionResponse)).toEqual(
       expected,
     );
-    expect(
-      await expectJson(await app.request("/collections", { headers: owner.session }), 200, CollectionListResponse),
-    ).toEqual({
+    const listed = await expectJson(
+      await app.request("/collections", { headers: owner.session }),
+      200,
+      CollectionListResponse,
+    );
+    expect({ ...listed, collections: listed.collections.filter(({ name }) => name !== "Company") }).toEqual({
       collections: [{ ...expected, peopleWithAccess: 0, roomCount: 0 }],
       canCreate: true,
     });
@@ -656,4 +665,44 @@ it("the server applies restricted audience and empty description to a legacy cre
     title: "Not found",
     requestId: expect.any(String),
   });
+});
+
+// fails if: a real signup/retry omits or duplicates Company, a newly invited member cannot read it, or another workspace can
+it("signup creates one open Company for the workspace and newly invited members read it through the current API", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const retry = await send(app, owner.session, "POST", "/workspaces", { name: "Acme" });
+  expect(retry.status).toBe(409);
+  const member = await memberOf(app, deps, owner.session, grace);
+  const foreign = await ownerOf(app, deps, linus, "Globex");
+  const listed = await expectJson(
+    await app.request("/collections", { headers: member.session }),
+    200,
+    CollectionListResponse,
+  );
+  expect(listed).toEqual({
+    canCreate: false,
+    collections: [
+      {
+        id: expect.stringMatching(/^collection_/),
+        name: "Company",
+        description: "",
+        audience: "open",
+        items: [],
+        createdAt: "2026-01-01T00:00:00.000Z",
+        canManage: false,
+        canManageContent: false,
+        maintainers: [],
+        peopleWithAccess: null,
+        roomCount: null,
+      },
+    ],
+  });
+  const company = listed.collections[0];
+  if (!company) throw new Error("Company was not created");
+  const path = `/collections/${company.id}`;
+  const opened = await expectJson(await app.request(path, { headers: member.session }), 200, CollectionResponse);
+  expect(opened).toMatchObject({ id: company.id, name: "Company", audience: "open", canManage: false });
+  await expectJson(await app.request(path, { headers: foreign.session }), 404, Problem);
 });
