@@ -89,3 +89,8 @@ it("requires an explicit audience and description locally while accepting empty 
     description: "",
   });
 });
+
+// fails if: any invalid initial audience can pass validation before a real choice is made
+it.each(["", "Stryker was here!"])("rejects the invalid audience %s before submission", (audience) => {
+  expect(CollectionForm.safeParse({ name: "Docs", description: "", audience, items: [] }).success).toBe(false);
+});

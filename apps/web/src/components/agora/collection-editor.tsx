@@ -58,7 +58,11 @@ type Failure = { message: string; retry: boolean };
  * name, the tree of the workspace's Connections (`CollectionTree`) and what is picked. Picking a node picks everything
  * under it, also what is added there later (#2).
  */
-export function CollectionEditor({
+export function CollectionEditor(props: Props) {
+  return <CollectionEditorForm key={props.collectionId ?? props.fromConnectionId} {...props} />;
+}
+
+function CollectionEditorForm({
   client,
   collectionId,
   fromConnectionId = null,
@@ -99,16 +103,6 @@ export function CollectionEditor({
   );
 
   useEffect(() => {
-    setOriginal(null);
-    setDataSources(null);
-    setStartedFrom(null);
-    setName("");
-    setDescription("");
-    setAudience("");
-    setPicked([]);
-    setNameError(null);
-    setSaveError(null);
-    setLoadError(null);
     const controller = new AbortController();
     let current = true;
     // #739: the form shows once what the Connection syncs is picked too, so nothing typed is replaced. Without the
@@ -175,7 +169,7 @@ export function CollectionEditor({
     const parsed = CollectionForm.safeParse({
       name,
       description,
-      ...(audience === "" ? {} : { audience }),
+      audience,
       items: collectionItems(picked),
     });
     if (!parsed.success) {
@@ -317,7 +311,10 @@ export function CollectionEditor({
             <select
               id="collection-audience"
               value={audience}
-              onChange={(event) => setAudience(event.target.value === "open" ? "open" : "restricted")}
+              onChange={(event) => {
+                setAudience(event.target.value === "open" ? "open" : "restricted");
+                setSaveError(null);
+              }}
               disabled={editing || saving}
               className="h-10 rounded-md border border-input bg-background px-3 text-sm"
             >

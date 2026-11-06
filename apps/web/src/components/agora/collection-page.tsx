@@ -245,9 +245,10 @@ export function CollectionPage({
       <div className="flex h-svh flex-col gap-5 overflow-y-auto px-7 pt-4 pb-5">
         {back}
         {banner}
-        {state.kind === "loading" && <Skeleton className="h-13" />}
-        {state.kind === "failed" && (
+        {state.kind === "failed" ? (
           <LoadError message={state.message} pending={reading.pending} onRetry={reading.retry} />
+        ) : (
+          <Skeleton role="status" aria-label="Loading Collection" className="h-13" />
         )}
       </div>
     );
@@ -326,7 +327,7 @@ export function CollectionPage({
         </TabsList>
         {collection.canManage && (
           <TabsContent value="access" className="flex flex-col gap-4">
-            <div className="flex items-center gap-4">
+            <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
               <p className="flex-1 text-sm leading-normal text-muted-foreground">{access.description}</p>
               <Button onClick={() => setGiving(true)} disabled={members === null || grants === null}>
                 <UserPlus aria-hidden />

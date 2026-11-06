@@ -682,45 +682,120 @@ it("holds the access confirmation while removal is pending", async () => {
 });
 
 // fails if: a previous candidate list/error remains available while the next Collection's candidates are pending
-it("clears scoped candidates and their error when another Collection opens", async () => {
-  const next = {
-    ...DOCS,
-    id: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a4c2",
-    name: "Next docs",
-    canManageContent: false,
-  };
-  const pending = Promise.withResolvers<{ status: number; body: unknown }>();
-  const api = fakeApiFetch({
-    [`/api/collections/${DOCS.id}`]: { status: 200, body: { ...DOCS, canManageContent: false } },
-    [`/api/collections/${next.id}`]: { status: 200, body: next },
-    [GRANTS_URL]: { status: 200, body: { grants: [] } },
-    [`/api/collections/${next.id}/grants`]: { status: 200, body: { grants: [] } },
-    [`/api/collections/${DOCS.id}/people`]: { status: 500, body: {} },
-    [`/api/collections/${next.id}/people`]: pending.promise,
-    [`/api/collections/${DOCS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
-    [`/api/collections/${next.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+it.each(["loaded", "failed"] as const)(
+  "clears previously %s scoped candidates when another Collection opens",
+  async (initial) => {
+    const next = {
+      ...DOCS,
+      id: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a4c2",
+      name: "Next docs",
+      canManageContent: false,
+    };
+    const pending = Promise.withResolvers<{ status: number; body: unknown }>();
+    const nextGrants = Promise.withResolvers<{ status: number; body: unknown }>();
+    const api = fakeApiFetch({
+      [`/api/collections/${DOCS.id}`]: { status: 200, body: { ...DOCS, canManageContent: false } },
+      [`/api/collections/${next.id}`]: { status: 200, body: next },
+      [GRANTS_URL]: { status: 200, body: { grants: [] } },
+      [`/api/collections/${next.id}/grants`]: nextGrants.promise,
+      [`/api/collections/${DOCS.id}/people`]:
+        initial === "failed" ? { status: 500, body: {} } : { status: 200, body: { people: [ANA, BRUNO] } },
+      [`/api/collections/${next.id}/people`]: pending.promise,
+      [`/api/collections/${DOCS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+      [`/api/collections/${next.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+    });
+    const props = {
+      client: createApiClient({ fetch: api.fetch }),
+      failureText: () => "Old candidates failed.",
+      onSignedOut: () => undefined,
+      onBack: () => undefined,
+      onEdit: () => undefined,
+      onRemoved: () => undefined,
+      onOpenRoom: () => undefined,
+    };
+    const view = render(<CollectionPage {...props} collectionId={DOCS.id} />);
+    if (initial === "failed") expect(await screen.findByText("Old candidates failed.")).toBeVisible();
+    else await waitFor(() => expect(screen.getByRole("button", { name: "Give access" })).toBeEnabled());
+    view.rerender(<CollectionPage {...props} collectionId={next.id} />);
+    expect(await screen.findByRole("heading", { name: "Next docs" })).toBeVisible();
+    await act(async () => {
+      nextGrants.resolve({ status: 200, body: { grants: [] } });
+    });
+    expect(screen.queryByText("Old candidates failed.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Give access" })).toBeDisabled();
+    await act(async () => {
+      pending.resolve({ status: 200, body: { people: [BRUNO] } });
+    });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Give access" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Give access" }));
+    expect(await screen.findByRole("checkbox", { name: /Bruno Costa/ })).toBeVisible();
+    expect(api.requests).not.toContain("GET /api/members");
+    expect(api.requests).not.toContain("GET /api/library/data-sources");
+  },
+);
+
+// fails if: an absent grant author produces an empty attribution instead of identifying the former member
+it("attributes access granted by a former member", async () => {
+  renderPage({
+    [GRANTS_URL]: { status: 200, body: { grants: [{ ...grantOf(BRUNO), grantedBy: { id: ANA.userId, name: null } }] } },
   });
+  expect(await screen.findByText(/Given by a former member on/)).toBeVisible();
+});
+// fails if: Give access is enabled while the list of existing grants is still being read
+it("waits for existing access before offering to give more", async () => {
+  const pending = Promise.withResolvers<{ status: number; body: unknown }>();
+  const members = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderPage({ [GRANTS_URL]: pending.promise, "/api/members": members.promise });
+  await screen.findByRole("heading", { name: "Product docs" });
+  await act(async () => {
+    members.resolve(MEMBERS);
+  });
+  expect(screen.getByRole("button", { name: "Give access" })).toBeDisabled();
+  await act(async () => {
+    pending.resolve({ status: 200, body: { grants: [] } });
+  });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Give access" })).toBeEnabled());
+});
+// fails if: source results are never published or the previous client's result leaks into the next pending read
+it("resets source names before reading from a changed client", async () => {
+  const pending = Promise.withResolvers<{ status: number; body: unknown }>();
+  const routes = {
+    [`/api/collections/${DOCS.id}`]: { status: 200, body: DOCS },
+    [GRANTS_URL]: { status: 200, body: { grants: [] } },
+    "/api/members": MEMBERS,
+    [`/api/collections/${DOCS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+  };
+  const first = fakeApiFetch({ ...routes, "/api/library/data-sources": DATA_SOURCES });
+  const next = fakeApiFetch({ ...routes, "/api/library/data-sources": pending.promise });
   const props = {
-    client: createApiClient({ fetch: api.fetch }),
-    failureText: () => "Old candidates failed.",
+    collectionId: DOCS.id,
+    failureText: () => "Could not reach Agora.",
     onSignedOut: () => undefined,
     onBack: () => undefined,
     onEdit: () => undefined,
     onRemoved: () => undefined,
     onOpenRoom: () => undefined,
   };
-  const view = render(<CollectionPage {...props} collectionId={DOCS.id} />);
-  expect(await screen.findByText("Old candidates failed.")).toBeVisible();
-  view.rerender(<CollectionPage {...props} collectionId={next.id} />);
-  expect(await screen.findByRole("heading", { name: "Next docs" })).toBeVisible();
-  expect(screen.queryByText("Old candidates failed.")).toBeNull();
-  expect(screen.getByRole("button", { name: "Give access" })).toBeDisabled();
+  const view = render(<CollectionPage {...props} client={createApiClient({ fetch: first.fetch })} />);
+  expect(await screen.findByText("From Notion and Files · 2 items")).toBeVisible();
+  view.rerender(<CollectionPage {...props} client={createApiClient({ fetch: next.fetch })} />);
+  await screen.findByRole("heading", { name: "Product docs" });
+  expect(screen.queryByText("From Notion and Files · 2 items")).toBeNull();
+  expect(screen.getByText("2 items")).toBeVisible();
   await act(async () => {
-    pending.resolve({ status: 200, body: { people: [BRUNO] } });
+    pending.resolve({ status: 200, body: { dataSources: [{ id: NOTION, name: "Renamed source", kind: "notion" }] } });
   });
-  await waitFor(() => expect(screen.getByRole("button", { name: "Give access" })).toBeEnabled());
-  fireEvent.click(screen.getByRole("button", { name: "Give access" }));
-  expect(await screen.findByRole("checkbox", { name: /Bruno Costa/ })).toBeVisible();
-  expect(api.requests).not.toContain("GET /api/members");
-  expect(api.requests).not.toContain("GET /api/library/data-sources");
+  expect(await screen.findByText("From Renamed source · 2 items")).toBeVisible();
+});
+
+// fails if: a failed reading keeps announcing loading, or a pending reading has no accessible loading state
+it("announces loading only while the Collection reading is pending", async () => {
+  const pending = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderPage({ [`/api/collections/${DOCS.id}`]: pending.promise });
+  expect(await screen.findByRole("status", { name: "Loading Collection" })).toBeVisible();
+  await act(async () => {
+    pending.resolve({ status: 500, body: {} });
+  });
+  expect(await screen.findByRole("button", { name: "Try again" })).toBeVisible();
+  expect(screen.queryByRole("status", { name: "Loading Collection" })).toBeNull();
 });
