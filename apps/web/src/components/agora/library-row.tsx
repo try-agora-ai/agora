@@ -30,9 +30,11 @@ export function LibraryRow({ title, description, metadata, icon, onOpen, columns
       <button
         type="button"
         aria-labelledby={`${id}-title`}
-        aria-describedby={[`${id}-description`, metadata && `${id}-metadata`, columns && `${id}-columns`]
-          .filter(Boolean)
-          .join(" ")}
+        aria-describedby={[
+          `${id}-description`,
+          metadata ? `${id}-metadata` : undefined,
+          columns ? `${id}-columns` : undefined,
+        ].join(" ")}
         onClick={onOpen}
         className="flex min-h-18 min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-ring max-sm:group-data-[stack-columns=true]/library-row:grid max-sm:group-data-[stack-columns=true]/library-row:grid-cols-[--spacing(8)_minmax(0,1fr)_--spacing(4)]"
       >
