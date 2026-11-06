@@ -1,11 +1,11 @@
 import type { MeResponse, RoomResponse } from "@agora/contracts";
-import { Hash, LockKeyhole, MessageSquare } from "lucide-react";
+import { LockKeyhole } from "lucide-react";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
 import { AreaLoading } from "@/components/agora/area-loading.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
-import { ConversationHome } from "@/components/agora/conversation-home.tsx";
+import { ConversationHome, type FirstMessage } from "@/components/agora/conversation-home.tsx";
 import { ConversationList, NewConversationItem, UNTITLED_CONVERSATION } from "@/components/agora/conversation-list.tsx";
 import { FirstAgentButton } from "@/components/agora/first-agent-button.tsx";
 import { LoadError } from "@/components/agora/load-error.tsx";
@@ -19,7 +19,6 @@ import { SkipLink } from "@/components/agora/skip-link.tsx";
 import { WorkEmptyState } from "@/components/agora/work-empty-state.tsx";
 import { WorkHeader } from "@/components/agora/work-header.tsx";
 import { focusWorkSearch, WorkSearchField, WorkSearchResults } from "@/components/agora/work-search.tsx";
-import { Button } from "@/components/ui/button";
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
 import { useConversations } from "@/hooks/use-conversations.ts";
@@ -35,17 +34,16 @@ import {
   addRoomAgent,
   createRoom,
   fetchCollections,
+  fetchConversation,
   type fetchRoomEvents,
   fetchRooms,
-  type MessageParts,
   markRoomRead,
 } from "@/lib/api.ts";
-import { readLastRoom, rememberLastRoom } from "@/lib/last-room.ts";
 import { lazyArea } from "@/lib/lazy-area.tsx";
 import { loadMarkdown } from "@/lib/load-markdown.ts";
 import { followLocation } from "@/lib/location.ts";
 import { forgetOutbox } from "@/lib/outbox.ts";
-import { personalChatOn } from "@/lib/personal-chat.ts";
+import { mayBeConversation } from "@/lib/personal-conversation.ts";
 import { openReadChannel } from "@/lib/read-across-tabs.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { withRoomMention } from "@/lib/room-mentions.ts";
@@ -159,9 +157,6 @@ export function Work({
 }: Props) {
   const { providerReturn, toolReturn, landing, dismiss } = useProviderReturn(initialPath, initialSearch);
   const [path, setPath] = useState(landing);
-  const [reopening, setReopening] = useState(() =>
-    routeOf(landing, personalChatOn()).kind === "home" ? readLastRoom(user.id, workspace.id) : null,
-  );
   const [rooms, setRooms] = useState<ListedRoom[] | null>(null);
   const [roomsError, setRoomsError] = useState<string | null>(null);
   const [room, setRoom] = useState<RoomState | null>(null);
@@ -181,26 +176,21 @@ export function Work({
   const connection = useConnectionBanner(realtime);
   // #651: the search of Work and its shortcuts; C is New Room.
   const search = useWorkSearch(client, onSignedOut);
-  const personalChat = personalChatOn();
-  const route = routeOf(path, personalChat);
+  const route = routeOf(path);
   // #474: Manage's page, for an Owner; anyone else's address under Manage is Work's home, as it was.
   const managePage = workspace.role === "owner" && route.kind === "manage" ? managePageOf(path) : null;
   const history = useConversations({
     client,
-    enabled: personalChat && managePage === null && libraryPageOf(route) === null,
+    enabled: managePage === null && libraryPageOf(route) === null,
     onSignedOut,
     failureText,
   });
   // ADR-0086: a conversation of the personal chat opens and is read as a Room is, by the same reading and the same view.
   const conversationOpen = route.kind === "conversation";
-  const roomId =
-    route.kind === "room"
-      ? route.roomId
-      : route.kind === "conversation"
-        ? route.conversationId
-        : route.kind === "home" && !personalChat
-          ? reopening
-          : null;
+  const roomId = route.kind === "room" ? route.roomId : route.kind === "conversation" ? route.conversationId : null;
+  // Founder's decision of 2026-11-05 (ADR-0086): opening Work leads to the home of the personal chat; a Room opens by a
+  // click or its link.
+  const chatHome = route.kind === "home" || route.kind === "new-conversation";
   // #475: the tab's name and, on a move to another page, the focus, from what `main` shows.
   const main = useRef<HTMLElement>(null);
   usePageTitle(main);
@@ -290,17 +280,7 @@ export function Work({
     [realtime, markMentioned],
   );
 
-  const showPath = useCallback(
-    (next: string) => {
-      const home = routeOf(next, personalChatOn()).kind === "home";
-      setReopening(home ? readLastRoom(user.id, workspace.id) : null);
-      // #108, #470: home rechecks membership even when it points at the Room that is already open.
-      if (home) setRoomReads((reads) => reads + 1);
-      setPath(next);
-    },
-    [user.id, workspace.id],
-  );
-  // Followed again at each render, with the `showPath` of that render: never one of a render before.
+  const showPath = setPath;
   useEffect(() => followLocation(showPath));
   // #474: Manage is only for Owners; anyone else at its address is at Work's home, with its address.
   useEffect(() => {
@@ -363,7 +343,7 @@ export function Work({
   // Read again at each address of Library, so a Collection created, renamed or removed shows in the tree. The list of
   // Collections reads them itself and tells the tree, without a second reading.
   useEffect(() => {
-    const shown = routeOf(path, personalChatOn());
+    const shown = routeOf(path);
     if (libraryPageOf(shown) !== null && shown.kind !== "collections") void loadCollections();
   }, [path, loadCollections]);
   const listCollections = useCallback(
@@ -424,37 +404,28 @@ export function Work({
             ? initial
             : startRoomOpening(client, roomId, signal);
         signal.addEventListener("abort", () => opening.controller.abort(), { once: true });
-        return { result: await opening.room, history: opening.history };
+        const result = await opening.room;
+        // ADR-0086: the address of a Room typed for a conversation of the person's goes to the conversation's address;
+        // the Room's answer does not say its kind, only `/conversations/:id` tells, and only what looks like one asks.
+        if (!conversationOpen && result.ok && mayBeConversation(result.value, user.id)) {
+          const conversation = await fetchConversation(client, roomId, signal);
+          if (conversation.ok) return { moved: conversationPath(roomId) };
+        }
+        return { result, history: opening.history };
       },
       [client, roomId, roomReads, initialOpening, conversationOpen, user],
     ),
     (answer) => {
       if (answer === null || roomId === null) return;
+      if (answer.moved !== undefined) {
+        // Stryker disable next-line StringLiteral: History's legacy second argument is unused by the HTML Standard.
+        window.history.replaceState(null, "", answer.moved);
+        setPath(answer.moved);
+        return;
+      }
       const { result, history } = answer;
-      if (route.kind === "home" && !result.ok && result.failure === "unauthenticated") {
-        onSignedOut();
-        return;
-      }
-      // #108: an Owner can read a Room without belonging to it; only active membership reopens it from home.
-      if (
-        route.kind === "home" &&
-        (!result.ok || !result.value.members.some((member) => member.userId === user.id && member.status === "active"))
-      ) {
-        setReopening(null);
-        setRoom(null);
-        return;
-      }
-      if (result.ok) {
-        if (route.kind === "home") {
-          const next = roomPath(result.value.id);
-          window.history.replaceState(null, "", next);
-          setPath(next);
-          setReopening(null);
-        }
-        // Work's home reopens the last Room (#108), never a conversation.
-        if (!conversationOpen) rememberLastRoom(user.id, workspace.id, result.value.id);
-        setRoom({ kind: "loaded", room: result.value, history });
-      } else if (result.failure === "not_found") setRoom({ kind: "not-found", roomId });
+      if (result.ok) setRoom({ kind: "loaded", room: result.value, history });
+      else if (result.failure === "not_found") setRoom({ kind: "not-found", roomId });
       else if (result.failure === "unauthenticated") onSignedOut();
       else setRoom({ kind: "failed", roomId, message: failureText(result.failure) });
     },
@@ -462,7 +433,6 @@ export function Work({
   );
   useEffect(() => {
     if (roomId === null || roomSuspended) setRoom(null);
-    if (roomSuspended) setReopening(null);
   }, [roomId, roomSuspended]);
 
   // The notice of a stream that ended is about that opening only: another Room, or this one opened again, goes without it.
@@ -613,14 +583,18 @@ export function Work({
     setRooms((listed) => listed?.map((other) => (other.id === id ? { ...other, name } : other)) ?? null);
   }
 
-  // #801: the message written on the home, until the conversation it started opens and sends it.
-  const firstMessage = useRef<{ roomId: string; messages: Array<{ text: string; parts: MessageParts }> } | null>(null);
-  const takeFirstMessage = useCallback(() => {
-    const first = firstMessage.current;
-    if (first === null || first.roomId !== openRoomId.current) return undefined;
-    firstMessage.current = null;
-    return first.messages;
-  }, []);
+  // #801: what was written on the home, until the conversation it started opens and sends it.
+  const firstMessages = useRef<{ roomId: string; messages: FirstMessage[] } | null>(null);
+  const takeFirstMessages = useCallback(
+    () => {
+      const first = firstMessages.current;
+      if (first === null || first.roomId !== openRoomId.current) return [];
+      firstMessages.current = null;
+      return first.messages;
+    },
+    // Stryker disable next-line ArrayDeclaration: an empty list and a constant string list both keep this callback stable.
+    [],
+  );
 
   async function signOut() {
     setSigningOut(true);
@@ -639,18 +613,12 @@ export function Work({
   const conversationShown = conversationOpen ? history.conversations?.find(({ id }) => id === roomId) : undefined;
   const libraryPage = libraryPageOf(route);
   const library = libraryPage !== null;
-  const chatHome = personalChat && (route.kind === "home" || route.kind === "new-conversation");
   // An area with a page of its own, where Work's empty states do not show.
   const paged = library || chatHome;
   // #471: the reading of the Room the address names has answered; until then, its shell stands in for it.
   const answered =
     room !== null && room.kind !== "loading" && (room.kind === "loaded" ? room.room.id : room.roomId) === roomId;
   const readingId = !roomSuspended && !answered ? roomId : null;
-  const newRoom = (variant: "default" | "outline") => (
-    <Button variant={variant} onClick={() => setCreatingRoom(true)}>
-      New room
-    </Button>
-  );
 
   return (
     <SidebarProvider className="min-h-svh">
@@ -665,22 +633,20 @@ export function Work({
       )}
       <AppSidebar
         path={path}
-        {...(personalChat && {
-          personalChat: {
-            start: <NewConversationItem active={chatHome} onOpen={() => go(NEW_CONVERSATION_PATH)} />,
-            history: (
-              <ConversationList
-                history={history}
-                selectedId={conversationOpen ? roomId : null}
-                onOpen={(id) => {
-                  if (id === roomId && room?.kind === "failed") void roomReading.retry();
-                  go(conversationPath(id));
-                }}
-                onDeleted={() => go(NEW_CONVERSATION_PATH)}
-              />
-            ),
-          },
-        })}
+        personalChat={{
+          start: <NewConversationItem active={chatHome} onOpen={() => go(NEW_CONVERSATION_PATH)} />,
+          history: (
+            <ConversationList
+              history={history}
+              selectedId={conversationOpen ? roomId : null}
+              onOpen={(id) => {
+                if (room?.kind === "failed" && id === roomId) void roomReading.retry();
+                go(conversationPath(id));
+              }}
+              onDeleted={() => go(NEW_CONVERSATION_PATH)}
+            />
+          ),
+        }}
         {...(managePage === null
           ? { area: library ? ("library" as const) : ("work" as const) }
           : {
@@ -785,7 +751,7 @@ export function Work({
                     title: conversationShown
                       ? (conversationShown.title ?? UNTITLED_CONVERSATION)
                       : room.room.name || UNTITLED_CONVERSATION,
-                    takeFirstMessage,
+                    takeFirstMessages,
                     onOpenItem: (item: { kind: "skill"; id: string }) => go(skillPath(item.id)),
                   }
                 : undefined
@@ -858,15 +824,15 @@ export function Work({
         {chatHome && (
           <ConversationHome
             key={route.kind === "new-conversation" ? (route.asking ?? "") : ""}
+            asking={route.kind === "new-conversation" ? route.asking : undefined}
             client={client}
             user={user}
             banner={banner}
-            asking={route.kind === "new-conversation" ? route.asking : undefined}
             failureText={failureText}
             onSignedOut={onSignedOut}
             firstAgent={<FirstAgentButton client={client} onCreate={() => go(NEW_AGENT_PATH)} />}
             onStarted={(conversation, messages) => {
-              firstMessage.current = { roomId: conversation.id, messages };
+              firstMessages.current = { roomId: conversation.id, messages };
               history.add(conversation);
               go(conversationPath(conversation.id));
             }}
@@ -893,26 +859,6 @@ export function Work({
                 ))}
               {room?.kind === "failed" && (
                 <LoadError message={room.message} pending={roomReading.pending} onRetry={roomReading.retry} />
-              )}
-              {route.kind === "home" && rooms?.length === 0 && (
-                <WorkEmptyState
-                  icon={MessageSquare}
-                  title="No Rooms yet"
-                  description="Rooms are where people and agents work on one topic together. Start one, or ask a Room admin to add you."
-                >
-                  {newRoom("default")}
-                  <FirstAgentButton client={client} onCreate={() => go(NEW_AGENT_PATH)} />
-                </WorkEmptyState>
-              )}
-              {route.kind === "home" && rooms !== null && rooms.length > 0 && reopening === null && (
-                <WorkEmptyState
-                  icon={Hash}
-                  title="Choose a Room"
-                  description="Pick a Room from the list to continue, or start a new one."
-                >
-                  {newRoom("outline")}
-                  <FirstAgentButton client={client} onCreate={() => go(NEW_AGENT_PATH)} />
-                </WorkEmptyState>
               )}
             </div>
           </div>

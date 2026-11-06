@@ -1,7 +1,6 @@
 import type { MeResponse } from "@agora/contracts";
 import type { ReactNode } from "react";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
-import { personalChatOn } from "@/lib/personal-chat.ts";
 import {
   AGENTS_PATH,
   editSkillPath,
@@ -56,7 +55,7 @@ export function skillsPageOf({ route, role, go, ...common }: Props): ReactNode {
         creating={route.kind !== "skills"}
         withMetis={route.kind === "new-skill"}
         onCreate={(withMetis) => go(withMetis ? NEW_SKILL_PATH : NEW_SKILL_FROM_SCRATCH_PATH)}
-        onFromConversation={personalChatOn() ? () => go(NEW_SKILL_CONVERSATION_PATH) : undefined}
+        onFromConversation={() => go(NEW_SKILL_CONVERSATION_PATH)}
         onCloseEditor={() => go(SKILLS_PATH)}
       />
     );

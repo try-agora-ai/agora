@@ -15,10 +15,8 @@ import {
   signOut,
 } from "@/lib/api.ts";
 import { forgetInviteToken, keepInviteToken, readInviteToken } from "@/lib/invite-token.ts";
-import { readLastRoom } from "@/lib/last-room.ts";
 import { keepListsOf } from "@/lib/list-memory.ts";
 import { followLocation } from "@/lib/location.ts";
-import { personalChatOn } from "@/lib/personal-chat.ts";
 import { readFailureText } from "@/lib/read-failure.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { type RoomOpening, startRoomOpening } from "@/lib/room-opening.ts";
@@ -141,7 +139,7 @@ function Screens({
   const reading = useReadRetry(
     useCallback(
       async (signal: AbortSignal) => {
-        const route = routeOf(openingPath, personalChatOn());
+        const route = routeOf(openingPath);
         // #470: a Room opened by its link is asked for with its events at once, beside /me, and the area's chunk starts
         // downloading too; neither waits for the session. The API still decides who reads the Room: without a session
         // or a workspace, the answers are dropped, and the Room is read again for whoever signs in.
@@ -155,12 +153,7 @@ function Screens({
         firstSession.current = undefined;
         let roomOpening: RoomOpening | undefined;
         if (result.ok && result.value.workspace && opening === work && !signal.aborted) {
-          // The remembered Room of `/` needs the person and the workspace, so it still waits for /me.
-          const remembered =
-            route.kind === "home" && !personalChatOn()
-              ? readLastRoom(result.value.user.id, result.value.workspace.id)
-              : null;
-          roomOpening = early ?? (remembered === null ? undefined : startRoomOpening(client, remembered, signal));
+          roomOpening = early;
         } else early?.controller.abort();
         if (result.ok && result.value.workspace && opening && !opening.loaded())
           await (preloading ?? opening.preload());

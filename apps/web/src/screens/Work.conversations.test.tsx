@@ -1,5 +1,5 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect, it } from "vitest";
 import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import {
   NO_ROOMS,
@@ -14,8 +14,6 @@ import {
 
 // ADR-0086, #801: the personal chat in Work: the home, the history in the sidebar and the conversation, drawn by the
 // Room's own components.
-
-beforeEach(() => vi.stubEnv("VITE_PERSONAL_CHAT", "true"));
 
 const OLDER = {
   id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1",
@@ -117,6 +115,7 @@ it("Work lists the person's conversations, the most recent first, and brings mor
 
   await openSidebarArea("Library");
   await screen.findByRole("searchbox", { name: "Search agents" });
+  expect(screen.queryByRole("heading", { level: 1, name: "Work" })).toBeNull();
   expect(within(await sidebar()).queryByRole("list", { name: "Conversations" })).toBeNull();
   expect(within(await sidebar()).queryByRole("link", { name: "New conversation" })).toBeNull();
 });
@@ -245,8 +244,6 @@ it("a conversation shows only its messages, with Metis answering and no action o
     "aria-current",
     "page",
   );
-  // Reopening Work goes to the last Room, never to a conversation.
-  expect(Object.keys(localStorage).filter((key) => key.startsWith("agora:last-room"))).toEqual([]);
 });
 
 // fails if: the address of Room settings opens its panel on a conversation
@@ -295,6 +292,76 @@ it("what was written while a run works waits for the next one, and says so on th
   act(() => source.emit("ready", { rooms: [] }));
   act(() => source.emit("room.event", { roomId: NEWER.id, event: run(5, "done", 1) }));
   await waitFor(async () => expect(within(await article("Third")).queryByText("Queued")).toBeNull());
+});
+
+// fails if: a completed run in the history hides what waits for the current run
+it("what waits for a new run stays queued when an earlier run has completed", async () => {
+  const next = {
+    ...run(5, "working", 4),
+    payload: { ...run(5, "working", 4).payload, runId: THIRD.id.replace("room_", "run_") },
+  };
+  renderApp(
+    {
+      ...base,
+      ...opened(NEWER, [
+        message(1, "First"),
+        run(2, "done", 1),
+        reply(3, "First answer"),
+        message(4, "Next question"),
+        next,
+        message(6, "One more point"),
+      ]),
+    },
+    `/conversations/${NEWER.id}`,
+  );
+
+  expect(within(await articleOf("One more point")).getByText("Queued")).toBeVisible();
+  expect(within(await articleOf("Next question")).queryByText("Queued")).toBeNull();
+});
+
+// fails if: a cancelled approval is drawn as a conversation line or creates a day without a message
+it("a cancelled approval adds neither a conversation line nor a new day", async () => {
+  const cancelled = {
+    seq: 4,
+    eventId: eventId(4),
+    type: "approval.cancelled",
+    author: { type: "system" },
+    payload: { approvalId: "approval_0199e5c2-7f3a-7b4c-8d5e-6f708192a3a1", runId: RUN, stoppedBy: USER.id },
+    createdAt: "2026-10-06T10:00:00.000Z",
+  };
+  renderApp(
+    {
+      ...base,
+      ...opened(NEWER, [message(1, "Question"), run(2, "working", 1), message(3, "Still waiting"), cancelled]),
+    },
+    `/conversations/${NEWER.id}`,
+  );
+
+  expect(within(await articleOf("Still waiting")).getByText("Queued")).toBeVisible();
+  expect(within(screen.getByRole("log", { name: "Conversation" })).getAllByRole("article")).toHaveLength(2);
+  expect(within(screen.getByRole("log", { name: "Conversation" })).getAllByRole("separator")).toHaveLength(1);
+});
+
+// fails if: a membership event after a pending message takes its Queued sign
+it("a newer membership line leaves Queued on the last message", async () => {
+  const joined = {
+    seq: 4,
+    eventId: eventId(4),
+    type: "member.added",
+    author: { type: "user", id: USER.id },
+    payload: { userId: USER.id, name: USER.name },
+    createdAt: at,
+  };
+  renderApp(
+    {
+      ...base,
+      ...opened(NEWER, [message(1, "Question"), run(2, "working", 1), message(3, "Waiting message"), joined]),
+    },
+    `/conversations/${NEWER.id}`,
+  );
+
+  expect(within(await articleOf("Waiting message")).getByText("Queued")).toBeVisible();
+  expect(screen.queryByText("Ada Lovelace joined")).toBeNull();
 });
 
 // fails if: a conversation that is not the person's, or a Room at a conversation's address, opens at all
@@ -424,72 +491,6 @@ it("a conversation reopens from the history, with its messages", async () => {
   expect(api.requests).not.toContain(`GET /api/rooms/${OLDER.id}`);
 });
 
-// fails if: From conversation sends by itself, or leaves no message ready
-it("From conversation opens the home with a message ready, and nothing is sent", async () => {
-  const { api } = renderApp(base, "/conversations/new/skill");
-
-  expect(await screen.findByRole("textbox", { name: "Message" })).toHaveValue("Help me create a new skill");
-
-  expect(api.requests.filter((request) => !request.startsWith("GET "))).toEqual([]);
-});
-
-// fails if: a proposal does not show in its conversation, or Create does not lead to the item's page
-it("a proposal of Metis shows on its card in the conversation, and Create leads to the Skill's page", async () => {
-  const SKILL = "skill_0199e5c2-7f3a-7b4c-8d5e-6f708192a3a1";
-  const PROPOSAL = "proposal_0199e5c2-7f3a-7b4c-8d5e-000000000002";
-  const proposed = {
-    seq: 2,
-    eventId: eventId(2),
-    type: "creation.proposed",
-    author: { type: "agent", id: METIS },
-    payload: {
-      proposalId: PROPOSAL,
-      proposal: {
-        kind: "skill",
-        name: "Refunds",
-        description: "",
-        whenToUse: "When a customer asks.",
-        instructions: "Check the order.",
-        tools: [],
-      },
-    },
-    createdAt: at,
-  };
-  const skill = {
-    id: SKILL,
-    name: "Refunds",
-    description: "",
-    whenToUse: "When a customer asks.",
-    instructions: "Check the order.",
-    version: 1,
-    archived: false,
-    editedAt: at,
-    tools: [],
-    usedBy: [],
-    origin: "workspace",
-  };
-  renderApp(
-    {
-      ...base,
-      ...opened(NEWER, [message(1, "Help me create a new skill"), proposed]),
-      [`POST /api/conversations/${NEWER.id}/proposals/${PROPOSAL}/accept`]: {
-        status: 200,
-        body: { kind: "skill", skill },
-      },
-      [`/api/library/skills/${SKILL}`]: { status: 200, body: skill },
-      "/api/library/skills": { status: 200, body: { skills: [skill] } },
-    },
-    `/conversations/${NEWER.id}`,
-  );
-
-  const card = await screen.findByRole("region", { name: "Skill proposal" });
-  expect(within(card).getByText("Not created")).toBeVisible();
-
-  fireEvent.click(within(card).getByRole("button", { name: "Create" }));
-
-  await waitFor(() => expect(window.location.pathname).toBe(`/library/skills/${SKILL}`));
-});
-
 // fails if: a file cannot be attached on the home for lack of a conversation, a second one is created for the message,
 // or the conversation keeps no title once the message names it
 it("a file on the home starts the conversation, and the message that goes with it names it", async () => {
@@ -543,23 +544,833 @@ it("a reply that failed says Metis couldn't respond, with Try again", async () =
   expect(line).toHaveTextContent(/^Metis couldn't respondTry againDismiss$/);
 });
 
-it("Work keeps the personal chat out while its release gate is off", async () => {
-  vi.stubEnv("VITE_PERSONAL_CHAT", "false");
-  const { api } = renderApp({ ...base, "/api/rooms": ROOMS });
-  const navigation = await sidebar();
-  await within(navigation).findByRole("link", { name: "Design team" });
-  expect(api.requests).not.toContain("GET /api/conversations");
-  expect(within(navigation).queryByRole("list", { name: "Conversations" })).toBeNull();
-  expect(within(navigation).queryByRole("link", { name: "New conversation" })).toBeNull();
+// fails if (review of #801): a message sent while the conversation is being created is lost in silence, either one, or
+// they go out of order
+it("what is sent while the home creates the conversation goes after the first, in order", async () => {
+  const created = { id: THIRD.id, title: "alpha", createdAt: at };
+  const creating = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api } = renderApp(
+    {
+      ...base,
+      "POST /api/conversations": creating.promise,
+      ...opened(created),
+      [`POST /api/rooms/${created.id}/messages`]: [
+        { status: 201, body: message(1, "alpha") },
+        { status: 201, body: message(2, "beta") },
+      ],
+    },
+    "/conversations",
+  );
+  const composer = await screen.findByRole("textbox", { name: "Message" });
+  for (const text of ["alpha", "beta"]) {
+    fireEvent.change(composer, { target: { value: text } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(composer).toHaveValue(""));
+  }
+  await act(async () => creating.resolve({ status: 201, body: created }));
+
+  await waitFor(() =>
+    expect(
+      api.bodies.flatMap((body) => (body && typeof body === "object" && "text" in body ? [body.text] : [])),
+    ).toEqual(["alpha", "beta"]),
+  );
+  expect(api.requests.filter((request) => request === "POST /api/conversations")).toHaveLength(1);
+  expect(await screen.findByRole("heading", { level: 1, name: "alpha" })).toBeVisible();
 });
 
-it.each(["/", "/conversations"])("with the chat on, %s opens its home without reading a Room", async (path) => {
-  const { api, live } = renderApp({ ...base, "/api/rooms": ROOMS }, path);
-  expect(await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" })).toBeVisible();
-  expect(within(await sidebar()).getByRole("link", { name: "New conversation" })).toHaveAttribute(
-    "aria-current",
-    "page",
+// fails if: leaving before the new conversation opens sends its first message to the next conversation instead
+it("the first message waits for its own conversation when another one opens first", async () => {
+  const created = { ...THIRD, title: "Keep this with the new conversation" };
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api } = renderApp({
+    ...base,
+    ...opened(OLDER),
+    "POST /api/conversations": { status: 201, body: created },
+    [`/api/conversations/${created.id}`]: [held.promise, { status: 200, body: { ...created, lastSeq: 0 } }],
+    [`/api/rooms/${created.id}/events`]: [held.promise, { status: 200, body: { events: [], lastSeq: 0 } }],
+    [`POST /api/rooms/${created.id}/messages`]: {
+      status: 201,
+      body: message(1, "Keep this with the new conversation"),
+    },
+    [`POST /api/rooms/${OLDER.id}/messages`]: { status: 201, body: message(1, "Keep this with the new conversation") },
+  });
+  try {
+    fireEvent.change(await screen.findByRole("textbox", { name: "Message" }), {
+      target: { value: "Keep this with the new conversation" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(api.requests).toContain(`GET /api/conversations/${created.id}`));
+    fireEvent.click(within(await sidebar()).getByRole("link", { name: "Older question" }));
+    await screen.findByRole("textbox", { name: "Message" });
+    expect(
+      within(screen.getByRole("log", { name: "Conversation" })).queryByText("Keep this with the new conversation"),
+    ).toBeNull();
+    expect(api.requests).not.toContain(`POST /api/rooms/${OLDER.id}/messages`);
+
+    fireEvent.click(within(await sidebar()).getByRole("link", { name: "Keep this with the new conversation" }));
+    await waitFor(() =>
+      expect(api.requests.filter((request) => request === `POST /api/rooms/${created.id}/messages`)).toHaveLength(1),
+    );
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("log", { name: "Conversation" })).getByText("Keep this with the new conversation"),
+      ).toBeVisible(),
+    );
+  } finally {
+    await act(async () => held.resolve({ status: 500, body: {} }));
+  }
+});
+
+// fails if (review of #801): a failure to create loses a message sent while waiting for it
+it("a conversation that could not be created gives back everything sent while waiting", async () => {
+  const creating = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderApp({ ...base, "POST /api/conversations": creating.promise }, "/conversations");
+  const composer = await screen.findByRole("textbox", { name: "Message" });
+  for (const text of ["alpha", "beta"]) {
+    fireEvent.change(composer, { target: { value: text } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(composer).toHaveValue(""));
+  }
+  await act(async () => creating.resolve({ status: 500, body: {} }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't start the conversation. Try again.");
+  expect(composer).toHaveValue("alpha\n\nbeta");
+});
+
+// fails if: a Room's address typed for the person's own conversation shows it as a Room, or a Room is asked about it
+it("the address of a Room typed for a conversation of the person's goes to the conversation", async () => {
+  const asRoom = {
+    status: 200,
+    body: {
+      ...NEWER,
+      name: NEWER.title,
+      title: undefined,
+      members: [{ userId: USER.id, name: USER.name, role: "member" }],
+      lastSeq: 0,
+    },
+  };
+  renderApp({ ...base, [`/api/rooms/${NEWER.id}`]: asRoom, ...opened(NEWER) }, `/rooms/${NEWER.id}`);
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Plan the launch" })).toBeVisible();
+  await waitFor(() => expect(window.location.pathname).toBe(`/conversations/${NEWER.id}`));
+  expect(screen.queryByRole("button", { description: "Open Room details" })).toBeNull();
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", "Ask Metis…");
+});
+
+// fails if: a Room with one plain member is taken for a conversation, or its reading stops at the question
+it("a Room that only looks like a conversation stays a Room", async () => {
+  const lone = {
+    status: 200,
+    body: { ...ROOM_A, members: [{ userId: USER.id, name: USER.name, role: "member" }], lastSeq: 0 },
+  };
+  renderApp(
+    {
+      ...base,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: lone,
+      [`/api/rooms/${ROOM_A.id}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
+      [`/api/conversations/${ROOM_A.id}`]: { status: 404, body: { code: "not_found", title: "Not found" } },
+    },
+    `/rooms/${ROOM_A.id}`,
   );
-  expect(api.requests.filter((request) => request.startsWith("GET /api/rooms/"))).toEqual([]);
-  expect(live.opened).toHaveLength(0);
+  expect(await screen.findByRole("button", { description: "Open Room details" })).toBeVisible();
+  expect(window.location.pathname).toBe(`/rooms/${ROOM_A.id}`);
+});
+
+// fails if (review of #801): a failure to create drops what was sent because the person is already writing something else
+it("a conversation that could not be created gives the message back ahead of what the person is writing", async () => {
+  const creating = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderApp({ ...base, "POST /api/conversations": creating.promise }, "/conversations");
+  const composer = await screen.findByRole("textbox", { name: "Message" });
+  fireEvent.change(composer, { target: { value: "alpha" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  await waitFor(() => expect(composer).toHaveValue(""));
+  fireEvent.change(composer, { target: { value: "still writing" } });
+  await act(async () => creating.resolve({ status: 500, body: {} }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't start the conversation. Try again.");
+  expect(composer).toHaveValue("alpha\n\nstill writing");
+});
+
+const signedOut = () => screen.findByRole("button", { name: "Sign in with Google" });
+const EXPIRED = { status: 401, body: {} };
+
+// fails if: the history reads as loading, empty or filled when it is not
+it("the history says when it is empty, only then, and shows no error", async () => {
+  renderApp({ ...base, "/api/conversations": { status: 200, body: { conversations: [] } } });
+  const navigation = await sidebar();
+  expect(await within(navigation).findByText("No conversations yet")).toBeVisible();
+  expect(within(navigation).queryByRole("alert")).toBeNull();
+  expect(within(navigation).queryByRole("button", { name: "Show more conversations" })).toBeNull();
+});
+
+it("while the history loads it shows neither empty nor error, then its conversations, with one selected", async () => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderApp({ ...base, ...opened(NEWER), "/api/conversations": held.promise }, `/conversations/${NEWER.id}`);
+  const navigation = await sidebar();
+  expect(within(navigation).queryByText("No conversations yet")).toBeNull();
+  await act(async () => held.resolve(LISTED));
+  expect(await within(navigation).findByRole("link", { name: "Older question" })).not.toHaveAttribute("aria-current");
+  expect(within(navigation).getByRole("link", { name: "Plan the launch" })).toHaveAttribute("aria-current", "page");
+  expect(within(navigation).queryByText("No conversations yet")).toBeNull();
+});
+
+// fails if: an error stays after the reading that fixed it
+it("Try again takes the error away", async () => {
+  renderApp({ ...base, "/api/conversations": [{ status: 500, body: {} }, LISTED] });
+  const navigation = await sidebar();
+  await within(navigation).findByText("Agora couldn't load this.");
+  fireEvent.click(within(navigation).getByRole("button", { name: "Try again" }));
+  await within(navigation).findByRole("link", { name: "Older question" });
+  expect(within(navigation).queryByText("Agora couldn't load this.")).toBeNull();
+});
+
+it("a session that ended while reading the history signs out", async () => {
+  renderApp({ ...base, "/api/conversations": EXPIRED });
+  expect(await signedOut()).toBeVisible();
+});
+
+// fails if: a failed page is added to the list, keeps Show more away for good, or reads an older page twice
+it("Show more says when it failed, tries again and adds only what the list does not have", async () => {
+  const { api } = renderApp({
+    ...base,
+    "/api/conversations": { status: 200, body: { conversations: [NEWER], next: NEWER.id } },
+    [`/api/conversations?before=${NEWER.id}`]: [
+      { status: 500, body: {} },
+      { status: 200, body: { conversations: [NEWER, OLDER] } },
+    ],
+  });
+  const navigation = await sidebar();
+  fireEvent.click(await within(navigation).findByRole("button", { name: "Show more conversations" }));
+  await within(navigation).findByText("Agora couldn't load this.");
+  expect(within(navigation).queryByRole("button", { name: "Show more conversations" })).toBeNull();
+  fireEvent.click(within(navigation).getByRole("button", { name: "Try again" }));
+  await within(navigation).findByRole("link", { name: "Older question" });
+  expect(within(navigation).queryByText("Agora couldn't load this.")).toBeNull();
+  expect(
+    within(within(navigation).getByRole("list", { name: "Conversations" }))
+      .getAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(["Plan the launch", "Older question"]);
+  expect(api.requests.filter((request) => request.includes("before="))).toHaveLength(2);
+});
+
+it("Show more is held while its page is on its way, and signs out when the session ended", async () => {
+  const page = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderApp({
+    ...base,
+    "/api/conversations": { status: 200, body: { conversations: [NEWER], next: NEWER.id } },
+    [`/api/conversations?before=${NEWER.id}`]: page.promise,
+  });
+  const navigation = await sidebar();
+  const more = await within(navigation).findByRole("button", { name: "Show more conversations" });
+  fireEvent.click(more);
+  await waitFor(() => expect(more).toBeDisabled());
+  await act(async () => page.resolve(EXPIRED));
+  expect(await signedOut()).toBeVisible();
+});
+
+// fails if: a conversation the list asked for before it existed goes away with the answer, or shows twice
+it("a conversation started while the history is read stays first when the list arrives", async () => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const created = { id: THIRD.id, title: "Started now", createdAt: at };
+  renderApp(
+    {
+      ...base,
+      "/api/conversations": held.promise,
+      "POST /api/conversations": { status: 201, body: created },
+      ...opened(created),
+      [`POST /api/rooms/${created.id}/messages`]: { status: 201, body: message(1, "Started now") },
+    },
+    "/conversations",
+  );
+  fireEvent.change(await screen.findByRole("textbox", { name: "Message" }), { target: { value: "Started now" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  await screen.findByRole("heading", { level: 1, name: "Started now" });
+  await act(async () => held.resolve({ status: 200, body: { conversations: [created, NEWER] } }));
+  const navigation = await sidebar();
+  await within(navigation).findByRole("link", { name: "Plan the launch" });
+  expect(
+    within(within(navigation).getByRole("list", { name: "Conversations" }))
+      .getAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(["Started now", "Plan the launch"]);
+});
+
+// fails if: rename and delete keep what the tab started out of date when the list is read again
+it("what was started here is read back with its new title, and not at all once deleted", async () => {
+  const created = { id: THIRD.id, title: "Started", createdAt: at };
+  const stale = { status: 200, body: { conversations: [OLDER] } };
+  renderApp(
+    {
+      ...base,
+      "/api/conversations": [LISTED, stale, stale],
+      "/api/agents": { status: 200, body: { agents: [], canCreate: false } },
+      "/api/agents/models": { status: 200, body: { models: [] } },
+      "POST /api/conversations": { status: 201, body: created },
+      ...opened(created),
+      [`POST /api/rooms/${created.id}/messages`]: { status: 201, body: message(1, "Started") },
+      [`PATCH /api/conversations/${created.id}`]: { status: 200, body: { ...created, title: "Renamed" } },
+      [`DELETE /api/conversations/${created.id}`]: { status: 204, body: null },
+    },
+    "/conversations",
+  );
+  fireEvent.change(await screen.findByRole("textbox", { name: "Message" }), { target: { value: "Started" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  await screen.findByRole("heading", { level: 1, name: "Started" });
+  fireEvent.click(within(await openMenuOf("Started")).getByRole("menuitem", { name: "Rename" }));
+  const dialog = await screen.findByRole("dialog", { name: "Rename conversation" });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Title" }), { target: { value: "Renamed" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
+  await screen.findByRole("heading", { level: 1, name: "Renamed" });
+
+  await openSidebarArea("Library");
+  await screen.findByRole("searchbox", { name: "Search agents" });
+  await openSidebarArea("Work");
+  let listed = await within(await sidebar()).findByRole("list", { name: "Conversations" });
+  await within(listed).findByRole("link", { name: "Older question" });
+  expect(
+    within(listed)
+      .getAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(["Renamed", "Older question"]);
+
+  fireEvent.click(within(await openMenuOf("Renamed")).getByRole("menuitem", { name: "Delete" }));
+  fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+  await waitFor(async () => expect(within(await sidebar()).queryByRole("link", { name: "Renamed" })).toBeNull());
+  await openSidebarArea("Library");
+  await screen.findByRole("searchbox", { name: "Search agents" });
+  await openSidebarArea("Work");
+  listed = await within(await sidebar()).findByRole("list", { name: "Conversations" });
+  await waitFor(() => expect(within(listed).queryByRole("link", { name: "Plan the launch" })).toBeNull());
+  expect(
+    within(listed)
+      .getAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(["Older question"]);
+});
+
+// fails if: the API's refusal of a title is replaced, or a session that ended leaves the dialog open
+it("Rename shows the API's refusal, and signs out when the session ended", async () => {
+  const refusal = {
+    status: 400,
+    body: { type: "about:blank", title: "No", status: 400, code: "validation_failed", detail: "Not that title." },
+  };
+  renderApp({ ...base, [`PATCH /api/conversations/${NEWER.id}`]: [refusal, EXPIRED] });
+  fireEvent.click(within(await openMenuOf("Plan the launch")).getByRole("menuitem", { name: "Rename" }));
+  const dialog = await screen.findByRole("dialog", { name: "Rename conversation" });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Title" }), { target: { value: "Better" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Not that title.");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
+  expect(await signedOut()).toBeVisible();
+});
+
+// fails if: the dialog of a title has not its own words, limit or counter
+it("Rename counts up to the contract's limit, in the words of a title", async () => {
+  renderApp(base);
+  fireEvent.click(within(await openMenuOf("Plan the launch")).getByRole("menuitem", { name: "Rename" }));
+  const dialog = await screen.findByRole("dialog", { name: "Rename conversation" });
+  const title = within(dialog).getByRole("textbox", { name: "Title" });
+  expect(title).toHaveAttribute("placeholder", "e.g. Launch notes");
+  expect(within(dialog).getByText("Up to 80 characters.")).toBeVisible();
+  fireEvent.change(title, { target: { value: "x".repeat(70) } });
+  expect(within(dialog).getByText("Up to 80 characters. (70/80)")).toBeVisible();
+  fireEvent.change(title, { target: { value: "x".repeat(81) } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
+  expect(await within(dialog).findByText("Use at most 80 characters for the title. (81/80)")).toBeVisible();
+});
+
+// fails if: a failure of Delete closes the dialog as if it were done, keeps the conversation out, or Cancel does nothing
+it("Delete keeps the dialog and the conversation on a failure, and Cancel leaves it", async () => {
+  renderApp({
+    ...base,
+    [`DELETE /api/conversations/${NEWER.id}`]: [
+      { status: 500, body: {} },
+      { status: 500, body: {} },
+    ],
+  });
+  fireEvent.click(within(await openMenuOf("Plan the launch")).getByRole("menuitem", { name: "Delete" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Delete Plan the launch?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Couldn't delete the conversation. Try again.");
+  expect(document.querySelector(`a[href$="${NEWER.id}"]`)).not.toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  fireEvent.click(within(await openMenuOf("Plan the launch")).getByRole("menuitem", { name: "Delete" }));
+  const again = await screen.findByRole("alertdialog");
+  expect(within(again).queryByRole("alert")).toBeNull();
+});
+
+// fails if: Delete is not held while on its way
+it("Delete says it is on its way and cannot be sent twice", async () => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api } = renderApp({ ...base, [`DELETE /api/conversations/${NEWER.id}`]: held.promise });
+  fireEvent.click(within(await openMenuOf("Plan the launch")).getByRole("menuitem", { name: "Delete" }));
+  const dialog = await screen.findByRole("alertdialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+  expect(await within(dialog).findByText("Deleting the conversation…")).toBeVisible();
+  expect(within(dialog).getByRole("button", { name: "Deleting…" })).toBeDisabled();
+  await act(async () => held.resolve({ status: 204, body: null }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(api.requests.filter((request) => request.startsWith("DELETE"))).toHaveLength(1);
+});
+
+// fails if: one already gone stays in the list, or a session that ended stays on the page
+it.each([
+  [{ status: 404, body: {} }, false],
+  [EXPIRED, true],
+])("Delete answered %j", async (reply, out) => {
+  renderApp({ ...base, [`DELETE /api/conversations/${NEWER.id}`]: reply });
+  fireEvent.click(within(await openMenuOf("Plan the launch")).getByRole("menuitem", { name: "Delete" }));
+  fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+  if (out) expect(await signedOut()).toBeVisible();
+  else await waitFor(() => expect(sidebarNow().querySelector(`a[href$="${NEWER.id}"]`)).toBeNull());
+});
+
+// fails if: a conversation with no title shows nothing where its name goes
+it("a conversation without a title reads as New conversation, in the history and in its header", async () => {
+  const untitled = { ...NEWER, title: null };
+  renderApp(
+    {
+      ...base,
+      "/api/conversations": { status: 200, body: { conversations: [untitled] } },
+      [`/api/conversations/${NEWER.id}`]: { status: 200, body: { ...untitled, lastSeq: 0 } },
+      [`/api/rooms/${NEWER.id}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
+    },
+    `/conversations/${NEWER.id}`,
+  );
+  expect(await screen.findByRole("heading", { level: 1, name: "New conversation" })).toBeVisible();
+  expect(await within(await sidebar()).findByRole("button", { name: "Actions for New conversation" })).toBeVisible();
+});
+
+// fails if: a conversation outside the first page of the history has no title in its header
+it("a conversation not in the list reads its own title", async () => {
+  const far = { ...THIRD, title: "Far back" };
+  renderApp({ ...base, ...opened(far) }, `/conversations/${far.id}`);
+  expect(await screen.findByRole("heading", { level: 1, name: "Far back" })).toBeVisible();
+});
+
+// fails if: a conversation empty at its start shows the start of a Room, with its actions
+it("an empty conversation says only its owner reads it, and nothing of a Room", async () => {
+  renderApp({ ...base, ...opened(NEWER) }, `/conversations/${NEWER.id}`);
+  expect(await screen.findByRole("heading", { level: 2, name: "Ask Metis anything" })).toBeVisible();
+  expect(screen.getByText("Only you can read this conversation.")).toBeVisible();
+  expect(screen.queryByText(/This is the start of/)).toBeNull();
+});
+
+// fails if: opening a personal conversation leaves keyboard input outside its composer
+it("opening a personal conversation focuses its composer", async () => {
+  renderApp({ ...base, ...opened(NEWER) }, `/conversations/${NEWER.id}`);
+  const composer = await screen.findByRole("textbox", { name: "Message" });
+  expect(document.activeElement).toBe(composer);
+});
+
+// fails if: while a conversation is read, its place shows a Room's name, composer text or its details
+it("while a conversation is read, its title, the box asking Metis and no details hold the place", async () => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { container } = renderApp(
+    {
+      ...base,
+      [`/api/conversations/${NEWER.id}`]: held.promise,
+      [`/api/rooms/${NEWER.id}/events`]: held.promise,
+    },
+    `/conversations/${NEWER.id}`,
+  );
+  await within(await sidebar()).findByRole("link", { name: "Plan the launch" });
+  const shell = container.querySelector("main [inert]");
+  await waitFor(() => expect(shell?.querySelector("h1")).toHaveTextContent("Plan the launch"));
+  expect(shell).toHaveTextContent("Ask Metis…");
+  expect(shell?.querySelector('[data-slot="composer"]')).not.toBeNull();
+  expect(shell?.querySelector('[title="Open Room details"]')).toBeNull();
+  await act(async () => held.resolve({ status: 500, body: {} }));
+});
+
+// fails if: an unavailable title is replaced with invented text while the conversation opens
+it.each(["untitled", "outside the history"])("a conversation %s holds an empty title while it opens", async (kind) => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { container } = renderApp(
+    {
+      ...base,
+      "/api/conversations": {
+        status: 200,
+        body: { conversations: kind === "untitled" ? [{ ...NEWER, title: null }] : [] },
+      },
+      [`/api/conversations/${NEWER.id}`]: held.promise,
+      [`/api/rooms/${NEWER.id}/events`]: held.promise,
+    },
+    `/conversations/${NEWER.id}`,
+  );
+  try {
+    await waitFor(() => expect(container.querySelector("main [inert] h1")).not.toBeNull());
+    expect(container.querySelector("main [inert] h1")).toHaveTextContent(/^$/);
+  } finally {
+    await act(async () => held.resolve({ status: 500, body: {} }));
+  }
+});
+
+// fails if: a failed reading has no way back from the history, or the same click reads nothing
+it("a conversation that could not be read says so, and its link in the history reads it again", async () => {
+  const { api } = renderApp(
+    {
+      ...base,
+      [`/api/conversations/${NEWER.id}`]: [
+        { status: 500, body: {} },
+        { status: 200, body: { ...NEWER, lastSeq: 0 } },
+      ],
+      [`/api/rooms/${NEWER.id}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
+    },
+    `/conversations/${NEWER.id}`,
+  );
+  expect(await within(await screen.findByRole("main")).findByText("Agora couldn't load this.")).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Conversation not found" })).toBeNull();
+  fireEvent.click(await within(await sidebar()).findByRole("link", { name: "Plan the launch" }));
+  expect(await screen.findByRole("heading", { level: 2, name: "Ask Metis anything" })).toBeVisible();
+  expect(api.requests.filter((request) => request === `GET /api/conversations/${NEWER.id}`)).toHaveLength(2);
+});
+
+// fails if: opening the already loaded conversation starts another read and discards its draft
+it("choosing an already loaded conversation keeps its reading and draft", async () => {
+  const { api } = renderApp({ ...base, ...opened(NEWER) }, `/conversations/${NEWER.id}`);
+  const composer = await screen.findByRole("textbox", { name: "Message" });
+  fireEvent.change(composer, { target: { value: "Still writing" } });
+  fireEvent.click(within(await sidebar()).getByRole("link", { name: "Plan the launch" }));
+  expect(api.requests.filter((request) => request === `GET /api/conversations/${NEWER.id}`)).toHaveLength(1);
+  expect(composer).toHaveValue("Still writing");
+});
+
+// fails if: choosing a different conversation retries the one that failed before leaving it
+it("choosing another conversation does not retry the failed one", async () => {
+  const { api } = renderApp(
+    {
+      ...base,
+      ...opened(OLDER),
+      [`/api/conversations/${NEWER.id}`]: { status: 500, body: {} },
+      [`/api/rooms/${NEWER.id}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
+    },
+    `/conversations/${NEWER.id}`,
+  );
+  await within(await screen.findByRole("main")).findByText("Agora couldn't load this.");
+  fireEvent.click(within(await sidebar()).getByRole("link", { name: "Older question" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Older question" })).toBeVisible();
+  expect(api.requests.filter((request) => request === `GET /api/conversations/${NEWER.id}`)).toHaveLength(1);
+});
+
+// fails if: the stream of a conversation ending leaves it on screen as if it were still there
+it.each(["not_a_member", "suspended"])("a stream that ends as %s leaves Conversation not found", async (reason) => {
+  const { live } = renderApp({ ...base, ...opened(NEWER, [message(1, "Secret")]) }, `/conversations/${NEWER.id}`);
+  await screen.findByText("Secret");
+  await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
+  act(() => live.latest().emit("ready", { rooms: [] }));
+  act(() => live.latest().emit("room.ended", { roomId: NEWER.id, reason }));
+  expect(await screen.findByRole("heading", { name: "Conversation not found" })).toBeVisible();
+  expect(screen.queryByText("Secret")).toBeNull();
+});
+
+// fails if: enabling the personal history also disconnects the shared Room's reading marks
+it("with the personal history available a shared Room still clears its mention and marks its reading", async () => {
+  const { api } = renderApp(
+    {
+      ...base,
+      "/api/rooms": { status: 200, body: { rooms: [{ ...ROOM_A, mentioned: true }] } },
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: {
+        status: 200,
+        body: { events: [message(1, "A shared question")], lastSeq: 1 },
+      },
+      [`POST /api/rooms/${ROOM_A.id}/read`]: { status: 204, body: null },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  await screen.findByText("A shared question");
+  await waitFor(() => expect(api.requests).toContain(`POST /api/rooms/${ROOM_A.id}/read`));
+  expect(api.bodies).toContainEqual({ seq: 1 });
+  expect(await within(await sidebar()).findByRole("link", { name: "Product launch" })).toBeVisible();
+  expect(within(await sidebar()).queryByRole("img", { name: "Mentioned" })).toBeNull();
+});
+
+// fails if: the personal history prevents a shared Room's live archive from removing it from the Rooms list
+it("with the personal history available a shared Room still leaves the sidebar when archived", async () => {
+  const detail = roomDetail(ROOM_A);
+  const { live } = renderApp(
+    {
+      ...base,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: [detail, { status: 200, body: { ...detail.body, archived: true } }],
+      [`/api/rooms/${ROOM_A.id}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  await screen.findByRole("textbox", { name: "Message" });
+  await within(await sidebar()).findByRole("link", { name: "Product launch" });
+  await waitFor(() => expect(live.opened).toHaveLength(1));
+  act(() =>
+    live.latest().emit(
+      "room.event",
+      {
+        roomId: ROOM_A.id,
+        event: {
+          seq: 1,
+          eventId: eventId(1),
+          type: "room.archived",
+          author: { type: "user", id: USER.id },
+          payload: {},
+          createdAt: at,
+        },
+      },
+      "1",
+    ),
+  );
+  expect(await screen.findByRole("region", { name: "Archived" })).toBeVisible();
+  await waitFor(() => expect(within(sidebarNow()).queryByRole("link", { name: "Product launch" })).toBeNull());
+  expect(within(await sidebar()).getByRole("list", { name: "Conversations" })).toBeVisible();
+});
+
+// fails if: a Room's marks of reading reach a conversation, which has no mention to clear
+it("reading a conversation tells the API nothing, unlike a Room", async () => {
+  const { api } = renderApp({ ...base, ...opened(NEWER, [message(1, "Hello")]) }, `/conversations/${NEWER.id}`);
+  await screen.findByText("Hello");
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 1_200)));
+  expect(api.requests.filter((request) => request.endsWith("/read"))).toEqual([]);
+});
+
+// fails if: a Room is asked about being a conversation when its shape already says no, or a conversation's first
+// message is not the one the home wrote
+it.each([
+  [
+    "several members",
+    {
+      members: [
+        { userId: USER.id, name: USER.name, role: "member" },
+        { userId: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Bea", role: "member" },
+      ],
+    },
+  ],
+  [
+    "another person alone",
+    { members: [{ userId: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Bea", role: "member" }] },
+  ],
+  ["an admin", { members: [{ userId: USER.id, name: USER.name, role: "admin" }] }],
+  [
+    "an agent",
+    {
+      members: [{ userId: USER.id, name: USER.name, role: "member" }],
+      agents: [{ agentId: METIS, name: "Atlas", archived: false }],
+    },
+  ],
+  ["a right to rename", { members: [{ userId: USER.id, name: USER.name, role: "member" }], canRename: true }],
+  [
+    "a right to manage members",
+    { members: [{ userId: USER.id, name: USER.name, role: "member" }], canManageMembers: true },
+  ],
+  ["being archived", { members: [{ userId: USER.id, name: USER.name, role: "member" }], archived: true }],
+])("a Room with %s never reads as a conversation", async (_case, shape) => {
+  const { api } = renderApp(
+    {
+      ...base,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: { status: 200, body: { ...ROOM_A, lastSeq: 0, ...shape } },
+      [`/api/rooms/${ROOM_A.id}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  await screen.findByRole("heading", { level: 1, name: ROOM_A.name });
+  expect(api.requests).not.toContain(`GET /api/conversations/${ROOM_A.id}`);
+});
+
+// fails if: the waiting sign reaches a Room, an agent's reply, or a message some run already answers
+it("in a Room, a message after the one a run works on has no sign of waiting", async () => {
+  const room = {
+    ...ROOM_A,
+    members: [{ userId: USER.id, name: USER.name, role: "admin" }],
+    canRename: true,
+    lastSeq: 3,
+  };
+  const old = (seq: number, text: string) => ({ ...message(seq, text), createdAt: "2026-10-05T10:00:00.000Z" });
+  renderApp(
+    {
+      ...base,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: { status: 200, body: room },
+      [`/api/rooms/${ROOM_A.id}/events`]: {
+        status: 200,
+        body: { events: [old(1, "First"), run(2, "working", 1), old(3, "Later")], lastSeq: 3 },
+      },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  expect(within(await articleOf("Later")).queryByText("Queued")).toBeNull();
+});
+
+it("an agent's reply after the last answered message does not wait, and neither does anything without a run going", async () => {
+  const old = (seq: number, text: string) => ({ ...message(seq, text), createdAt: "2026-10-05T10:00:00.000Z" });
+  const { live } = renderApp(
+    {
+      ...base,
+      ...opened(NEWER, [old(1, "First"), run(2, "working", 1), { ...reply(3, "Early reply"), createdAt: at }]),
+    },
+    `/conversations/${NEWER.id}`,
+  );
+  expect(within(await articleOf("Early reply")).queryByText("Queued")).toBeNull();
+  expect(within(await articleOf("First")).queryByText("Queued")).toBeNull();
+  await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
+  cleanup();
+
+  renderApp(
+    { ...base, ...opened(NEWER, [old(1, "First"), run(2, "done", 1), old(3, "After the end")]) },
+    `/conversations/${NEWER.id}`,
+  );
+  expect(within(await articleOf("After the end")).queryByText("Queued")).toBeNull();
+});
+
+it("a queued run counts as a run going: what comes after it waits", async () => {
+  const old = (seq: number, text: string) => ({ ...message(seq, text), createdAt: "2026-10-05T10:00:00.000Z" });
+  renderApp(
+    { ...base, ...opened(NEWER, [old(1, "First"), run(2, "queued", 1), old(3, "Second")]) },
+    `/conversations/${NEWER.id}`,
+  );
+  expect(within(await articleOf("Second")).getByText("Queued")).toBeVisible();
+  expect(within(await articleOf("First")).getByRole("button", { name: "Remove from queue" })).toBeVisible();
+});
+
+it("a run awaiting approval counts as a run going", async () => {
+  const old = (seq: number, text: string) => ({ ...message(seq, text), createdAt: "2026-10-05T10:00:00.000Z" });
+  renderApp(
+    { ...base, ...opened(NEWER, [old(1, "First"), run(2, "awaiting_approval", 1), old(3, "Second")]) },
+    `/conversations/${NEWER.id}`,
+  );
+  expect(within(await articleOf("Second")).getByText("Queued")).toBeVisible();
+});
+
+// fails if: a Room calls an unknown agent Metis, or leaves its working line without a name
+it("a Room names an unknown working agent Agent", async () => {
+  renderApp(
+    {
+      ...base,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: { status: 200, body: { ...roomDetail(ROOM_A).body, agents: [] } },
+      [`/api/rooms/${ROOM_A.id}/events`]: {
+        status: 200,
+        body: { events: [message(1, "Question"), run(2, "working", 1)], lastSeq: 2 },
+      },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  const working = await screen.findByRole("status", { name: "Agents working" });
+  expect(within(working).getByText("Agent")).toBeVisible();
+});
+
+// fails if: joining a Room loses its identity when Work adds it to the sidebar
+it("joining a Room adds its name and address to the sidebar", async () => {
+  const joined = {
+    seq: 1,
+    eventId: eventId(1),
+    type: "member.added",
+    author: { type: "user", id: USER.id },
+    payload: { userId: USER.id, name: USER.name },
+    createdAt: at,
+  };
+  renderApp(
+    {
+      ...base,
+      [`/api/rooms/${ROOM_A.id}`]: { status: 200, body: { ...ROOM_A, members: [] } },
+      [`/api/rooms/${ROOM_A.id}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
+      [`POST /api/rooms/${ROOM_A.id}/join`]: { status: 201, body: joined },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Join Room" }));
+  const link = await within(await sidebar()).findByRole("link", { name: "Product launch" });
+  expect(link).toHaveAttribute("href", "/rooms/room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1");
+  expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
+});
+
+// fails if: the history reads in Library or Manage, where it does not show
+it("the history is read in Work only", async () => {
+  const { api } = renderApp(
+    {
+      ...base,
+      "/api/agents": { status: 200, body: { agents: [], canCreate: false } },
+      "/api/agents/models": { status: 200, body: { models: [] } },
+      "/api/members": { status: 200, body: { members: [], invites: [] } },
+    },
+    "/library/agents",
+  );
+  await screen.findByRole("searchbox", { name: "Search agents" });
+  expect(api.requests).not.toContain("GET /api/conversations");
+});
+
+// fails if: Manage reads the person's private history even though it does not show it
+it("Manage does not read the personal conversation history", async () => {
+  const { api } = renderApp(
+    { ...base, "/api/members": { status: 200, body: { members: [], invites: [] } } },
+    "/manage/people",
+  );
+  await screen.findByRole("heading", { level: 1, name: "People" });
+  expect(api.requests).not.toContain("GET /api/conversations");
+});
+
+// fails if: the sources of a Metis reply speak of a Room's members, or offer a Room's details
+it("the sources of a reply speak of what the person reads, under the conversation's title, with no way to a Room's details", async () => {
+  const CITED = {
+    documentId: "doc-1",
+    dataSourceId: "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1",
+    number: 1,
+    sourceKind: "notion",
+    title: "Roadmap",
+    snippet: "A passage.",
+    sourceUrl: "https://www.notion.so/roadmap-1",
+  };
+  const cited = {
+    ...reply(2, "See this. :cite[1]"),
+    payload: { replyToSeq: 1, text: "See this. :cite[1]", citations: [CITED] },
+  };
+  renderApp(
+    {
+      ...base,
+      ...opened(NEWER, [message(1, "Question"), cited]),
+      [`/api/rooms/${NEWER.id}/citations?seqs=2`]: { status: 200, body: { citations: [] } },
+    },
+    `/conversations/${NEWER.id}`,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "1 source" }));
+  const panel = await screen.findByRole("complementary");
+  expect(panel).toHaveTextContent("Metis answers only from what you can read.");
+  expect(panel).not.toHaveTextContent("member of the Room");
+  expect(panel).toHaveTextContent("Plan the launch ·");
+  // A conversation has no details for the panel to go back to.
+  expect(within(panel).queryByRole("button", { name: /Room details/ })).toBeNull();
+  fireEvent.click(within(panel).getByRole("button", { name: "Close Sources" }));
+  await waitFor(() => expect(screen.queryByRole("complementary")).toBeNull());
+});
+
+// fails if: a Room's composer starts asking Metis, or its start stops being a Room's
+it("a Room keeps its own words: the composer names it, its start names it, with no word of Metis", async () => {
+  renderApp(
+    {
+      ...base,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  expect(await screen.findByRole("textbox", { name: "Message" })).toHaveAttribute(
+    "placeholder",
+    `Message ${ROOM_A.name}…`,
+  );
+  expect(await screen.findByRole("heading", { name: `This is the start of ${ROOM_A.name}` })).toBeVisible();
+  expect(screen.queryByText("Ask Metis anything")).toBeNull();
+  expect(screen.getByRole("button", { description: "Open Room details" })).toBeVisible();
+});
+
+// fails if (ADR-0097): an agent's reply or a line of the log, being the last event, takes the sign from the person's message
+it("what waits keeps its sign when a reply comes after it, with a run still going", async () => {
+  const old = (seq: number, text: string) => ({ ...message(seq, text), createdAt: "2026-10-05T10:00:00.000Z" });
+  renderApp(
+    { ...base, ...opened(NEWER, [old(1, "First"), run(2, "working", 1), old(3, "Second"), reply(4, "A reply")]) },
+    `/conversations/${NEWER.id}`,
+  );
+  await articleOf("A reply");
+  expect(within(await articleOf("Second")).getByText("Queued")).toBeVisible();
 });

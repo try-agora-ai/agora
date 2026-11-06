@@ -59,13 +59,17 @@ function LiveWorkHeader({
   live,
   members,
   userId,
+  personalTitle,
   ...props
 }: Omit<Extract<ComponentProps<typeof WorkHeader>, { context: "Room" }>, "online"> & {
   live: LiveRoom;
   members: Array<{ userId: string; name: string }>;
   userId: string;
+  /** ADR-0086, #903: a conversation has its title alone, with nothing of a Room's details nor who is present. */
+  personalTitle?: string | undefined;
 }) {
   const present = new Set(useLivePresent(live));
+  if (personalTitle !== undefined) return <WorkHeader context="Work" title={personalTitle} />;
   return (
     <WorkHeader
       {...props}
@@ -150,14 +154,14 @@ type Props = {
   onEditAgent?: (agentId: string) => void;
   /**
    * ADR-0086, #801: a conversation of the personal chat, drawn by this same view: its title in the header, Metis
-   * answering, and nothing of a Room (no details, people, mentions, Join). `takeFirstMessage` hands over, once, the
-   * message written on the home, which goes as any message of the composer.
+   * answering, and nothing of a Room (no details, people, mentions, Join). `takeFirstMessages` hands over, once, what
+   * was written on the home, which goes in order as any message of the composer.
    */
   personal?:
     | {
         title: string;
-        takeFirstMessage?: () => Array<{ text: string; parts: MessageParts }> | undefined;
-        /** #848: to the page of what a proposal of Metis created. */
+        takeFirstMessages?: () => Array<{ text: string; parts: MessageParts }>;
+        /** #848: opens the item created by a proposal. */
         onOpenItem: (item: { kind: "skill"; id: string }) => void;
       }
     | undefined;
@@ -355,19 +359,20 @@ export function RoomView({
     onRefused,
     onEnded,
   });
-  // #801: the message of the home goes once the conversation is open: from here it is any message of the composer,
+  // #801: what was written on the home goes once the conversation is open: from here it is any message of the composer,
   // sent, retried or given back by the same log.
-  const takeFirst = personal?.takeFirstMessage;
+  const takeFirst = personal?.takeFirstMessages;
   const { send } = log;
-  useEffect(() => {
-    const first = takeFirst?.();
-    if (!first) return;
-    stickToBottom.current = true;
-    for (const message of first) {
-      const { mentions, attachments } = message.parts;
-      send(message.text, mentions.length > 0 || attachments !== undefined ? message.parts : undefined);
-    }
-  }, [takeFirst, send]);
+  useEffect(
+    () => {
+      const first = takeFirst?.() ?? [];
+      for (const { text, parts } of first) {
+        send(text, parts);
+      }
+    },
+    // Stryker disable next-line ArrayDeclaration: both callbacks are stable for this mounted view; a Room change remounts it.
+    [takeFirst, send],
+  );
   const runControls = useRoomRuns({ client, roomId: room.id, events: log.events, onSignedOut, failureText });
   const people = useRoomMembers({ client, room, user, log, failureText, onSignedOut, onLeft: removed });
   const { confirming } = people;
@@ -655,31 +660,28 @@ export function RoomView({
         data-panel-open={settings !== null || contextOpen}
         className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-4 pt-4 pb-5 sm:px-6 max-xl:data-[panel-open=true]:hidden [&>:not(header)]:mx-auto [&>:not(header)]:w-full [&>:not(header)]:max-w-190"
       >
-        {personal ? (
-          <WorkHeader context="Work" title={personal.title} />
-        ) : (
-          <LiveWorkHeader
-            live={log.live}
-            members={active}
-            userId={user.id}
-            context="Room"
-            title={roomName}
-            settingsOpen={settings !== null}
-            settingsRef={settingsName}
-            toggleSettings={(trigger) => {
-              if (settings === null) showSettings("people", trigger);
-              else {
-                // #886: closing the panel keeps focus on the control that closed it.
-                settingsOpener.current = trigger;
-                closeSettings();
-              }
-            }}
-            showPeople={(trigger) => {
-              setStep(null);
-              showSettings("people", trigger);
-            }}
-          />
-        )}
+        <LiveWorkHeader
+          live={log.live}
+          members={active}
+          userId={user.id}
+          context="Room"
+          title={roomName}
+          personalTitle={personal?.title}
+          settingsOpen={settings !== null}
+          settingsRef={settingsName}
+          toggleSettings={(trigger) => {
+            if (settings === null) showSettings("people", trigger);
+            else {
+              // #886: the control that closed the panel stays on screen and keeps the focus, whichever opened it.
+              settingsOpener.current = trigger;
+              closeSettings();
+            }
+          }}
+          showPeople={(trigger) => {
+            setStep(null);
+            showSettings("people", trigger);
+          }}
+        />
         {banner}
         <RoomConversation
           openedAt={openedAt}
@@ -815,7 +817,7 @@ export function RoomView({
               scroll: true,
             };
           }}
-          onBack={() => (personal ? closeContext() : showSettings("people"))}
+          onBack={personal ? undefined : () => showSettings("people")}
           onClose={closeContext}
           sourcesOpened={sourcesOpened}
           onSourcesFocused={() => setSourcesOpened(0)}

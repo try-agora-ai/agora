@@ -105,6 +105,18 @@ const openSources = (article: HTMLElement, label: string) => {
   return within(panel).getByRole("region", { name: "Sources" });
 };
 
+// fails if: Sources in a Room loses its shared access explanation or uses the personal conversation's scope or title
+it("a Room's sources explain that answers use what every member can read, under the Room's name", async () => {
+  renderReply({ text: "Onboarding needs attention. :cite[1]", citations: [ROADMAP] });
+
+  openSources(await replyText(), "1 source");
+
+  const panel = screen.getByRole("complementary", { name: "Sources" });
+  expect(within(panel).getByText("Agents answer only from what every member of the Room can read.")).toBeVisible();
+  expect(panel).toHaveTextContent("Launch plan ·");
+  expect(within(panel).getByRole("button", { name: "Back to Room details" })).toBeVisible();
+});
+
 // fails if: the mark shows as text, or the citation does not show the passage kept in it on hover
 it("a message with a citation shows the number and, on hover, the passage", async () => {
   renderReply({ text: "Onboarding drop-off is above target. :cite[1]", citations: [ROADMAP] });

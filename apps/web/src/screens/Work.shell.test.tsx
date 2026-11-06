@@ -1,18 +1,7 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
-import { rememberLastRoom } from "@/lib/last-room.ts";
 import { openSidebarArea } from "@/testing/sidebar-area.ts";
-import {
-  NO_EVENTS,
-  ROOM_A,
-  ROOMS,
-  renderApp,
-  roomDetail,
-  SIGNED_IN,
-  sidebar,
-  USER,
-  WORKSPACE,
-} from "../testing/render-app.tsx";
+import { NO_EVENTS, ROOM_A, ROOMS, renderApp, roomDetail, SIGNED_IN, sidebar } from "../testing/render-app.tsx";
 
 // #474: one shell for Work, Library and Manage. Going from one area to another changes only what is beside the
 // sidebar: the list of Rooms, and the Room the person had open, stay in the shell.
@@ -28,7 +17,7 @@ const ROUTES = {
 const readsOf = (requests: string[], path: string) => requests.filter((request) => request === `GET ${path}`).length;
 
 // fails if: coming back from Manage to Work reads the list of Rooms again, or shows Work before the Room opened before
-it("going from a Room to Manage and back keeps the list of Rooms and opens the Room again, ready to write", async () => {
+it("going from a Room to Manage and back keeps the list of Rooms and leads to Work's home, ready to write", async () => {
   const { api } = renderApp(ROUTES, `/rooms/${ROOM_A.id}`);
   expect(await screen.findByRole("textbox", { name: "Message" })).toHaveFocus();
   expect(readsOf(api.requests, "/api/rooms")).toBe(1);
@@ -39,10 +28,10 @@ it("going from a Room to Manage and back keeps the list of Rooms and opens the R
   expect(readsOf(api.requests, `/api/rooms/${ROOM_A.id}`)).toBe(1);
   await openSidebarArea("Work");
 
-  expect(screen.queryByRole("heading", { level: 1, name: "Work" })).toBeNull();
-  expect(await screen.findByRole("textbox", { name: "Message" })).toHaveFocus();
-  expect(screen.getByRole("heading", { level: 1, name: "Product launch" })).toBeVisible();
-  expect(window.location.pathname).toBe(`/rooms/${ROOM_A.id}`);
+  expect(await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" })).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+  expect(window.location.pathname).toBe("/");
+  expect(readsOf(api.requests, `/api/rooms/${ROOM_A.id}`)).toBe(1);
   expect(readsOf(api.requests, "/api/rooms")).toBe(1);
 });
 
@@ -62,7 +51,7 @@ it("back and forward move between Work, Library and Manage without reading the l
   act(() => window.history.back());
   expect(await screen.findByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
   act(() => window.history.back());
-  expect(await screen.findByRole("heading", { level: 1, name: "Product launch" })).toBeVisible();
+  expect(await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" })).toBeVisible();
   act(() => window.history.forward());
   expect(await screen.findByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
   act(() => window.history.forward());
@@ -84,7 +73,7 @@ it("a member at an address of Manage gets Work's home, with nothing of Manage re
     "/manage/rooms",
   );
 
-  expect(await screen.findByRole("heading", { name: "Choose a Room" })).toBeVisible();
+  expect(await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" })).toBeVisible();
   expect(window.location.pathname).toBe("/");
   expect(within(sidebar()).queryByRole("button", { name: "Manage" })).toBeNull();
   expect(api.requests.filter((request) => request.includes("/rooms/all") || request.includes("/members"))).toEqual([]);
@@ -120,24 +109,6 @@ it("the address of Manage alone opens People", async () => {
   expect(within(sidebar()).getByRole("link", { name: "People" })).toHaveAttribute("aria-current", "page");
 });
 
-// fails if: a member at an address of Manage does not get the Room they had open last, as Work's home opens it (#474)
-it("a member at an address of Manage gets the Room they had open last, as Work's home opens it", async () => {
-  rememberLastRoom(USER.id, WORKSPACE.id, ROOM_A.id);
-  renderApp(
-    {
-      ...ROUTES,
-      "/api/me": {
-        status: 200,
-        body: { ...SIGNED_IN.body, workspace: { ...SIGNED_IN.body.workspace, role: "member" } },
-      },
-    },
-    "/manage/people",
-  );
-
-  expect(await screen.findByRole("heading", { level: 1, name: "Product launch" })).toBeVisible();
-  expect(window.location.pathname).toBe(`/rooms/${ROOM_A.id}`);
-});
-
 // fails if: a member who goes back to an address of Manage in the browser stays on an empty page, not Work's home (#474)
 it("a member who goes back to an address of Manage gets Work's home", async () => {
   renderApp(
@@ -157,6 +128,6 @@ it("a member who goes back to an address of Manage gets Work's home", async () =
     window.dispatchEvent(new PopStateEvent("popstate"));
   });
 
-  await waitFor(() => expect(window.location.pathname).toBe(`/rooms/${ROOM_A.id}`));
-  expect(await screen.findByRole("heading", { level: 1, name: "Product launch" })).toBeVisible();
+  expect(await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" })).toBeVisible();
+  expect(window.location.pathname).toBe("/");
 });

@@ -13,7 +13,8 @@ type Props = {
   /** The reply whose "N sources" opened the panel, with what its citations are now (#285); `null` before any. */
   reply: { agentName: string; text: string; createdAt: string; citations: CitedSource[] } | null;
   onViewAnswer: () => void;
-  onBack: () => void;
+  /** To Room details; a conversation (#801) has none. */
+  onBack?: (() => void) | undefined;
   onClose: () => void;
   /**
    * #687: the openings by "N sources" not yet answered; each one takes the focus to the sources, so a screen reader

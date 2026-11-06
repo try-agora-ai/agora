@@ -177,7 +177,11 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, user, bann
   const count = files?.length ?? 0;
   return (
     <div className="flex min-h-svh flex-col gap-5 px-7 pt-4 pb-5" {...dragHandlers}>
-      <Button variant="link" onClick={onBack} className="h-auto self-start p-0 text-13 text-muted-foreground">
+      <Button
+        variant="link"
+        onClick={onBack}
+        className="h-auto self-start p-0 text-13 text-muted-foreground max-md:ml-6"
+      >
         <ChevronLeft aria-hidden />
         Connections
       </Button>
@@ -219,7 +223,7 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, user, bann
         </p>
       )}
       {(uploads.length > 0 || (files !== null && files.length > 0)) && (
-        <ul aria-label="Files" className="flex flex-col rounded-lg border border-border p-1">
+        <ul aria-label="Files" className="@container flex flex-col rounded-lg border border-border p-1">
           {uploads.map((upload) => (
             <DocumentRow
               key={`upload-${upload.key}`}

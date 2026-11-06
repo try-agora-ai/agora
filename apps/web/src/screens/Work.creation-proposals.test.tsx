@@ -1,8 +1,11 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
-import { NO_ROOMS, renderApp, SIGNED_IN, USER } from "../testing/render-app.tsx";
+import { expect, it } from "vitest";
+import { NO_ROOMS, renderApp as renderAppAt, SIGNED_IN, USER } from "../testing/render-app.tsx";
 
-beforeEach(() => vi.stubEnv("VITE_PERSONAL_CHAT", "true"));
+const renderApp = (routes: Parameters<typeof renderAppAt>[0], path = "/") => {
+  window.history.replaceState(null, "", path);
+  return renderAppAt(routes, path);
+};
 
 const NEWER = {
   id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2",
@@ -86,8 +89,7 @@ it.each(["creation.completed", "creation.declined"] as const)("a live %s updates
   expect(within(card).getByText(type === "creation.completed" ? "Created" : "Declined")).toBeVisible();
 });
 
-it("From conversation waits for the personal chat release gate", async () => {
-  vi.stubEnv("VITE_PERSONAL_CHAT", "false");
+it("From conversation is offered with the released personal chat", async () => {
   renderApp(
     {
       ...base,
@@ -97,7 +99,73 @@ it("From conversation waits for the personal chat release gate", async () => {
   );
   fireEvent.keyDown(await screen.findByRole("button", { name: "Create skill" }), { key: "Enter" });
   const menu = await screen.findByRole("menu");
-  expect(within(menu).queryByRole("menuitem", { name: /From conversation/ })).toBeNull();
+  expect(within(menu).getByRole("menuitem", { name: /From conversation/ })).toBeVisible();
   expect(within(menu).getByRole("menuitem", { name: /From scratch/ })).toBeVisible();
   expect(within(menu).getByRole("menuitem", { name: /With Metis/ })).toBeVisible();
+});
+
+// fails if: From conversation sends by itself, or leaves no message ready
+it("From conversation opens the home with a message ready, and nothing is sent", async () => {
+  const { api } = renderApp(base, "/conversations/new/skill");
+
+  expect(await screen.findByRole("textbox", { name: "Message" })).toHaveValue("Help me create a new skill");
+
+  expect(api.requests.filter((request) => !request.startsWith("GET "))).toEqual([]);
+});
+
+// fails if: a proposal does not show in its conversation, or Create does not lead to the item's page
+it("a proposal of Metis shows on its card in the conversation, and Create leads to the Skill's page", async () => {
+  const SKILL = "skill_0199e5c2-7f3a-7b4c-8d5e-6f708192a3a1";
+  const PROPOSAL = "proposal_0199e5c2-7f3a-7b4c-8d5e-000000000002";
+  const proposed = {
+    seq: 2,
+    eventId: eventId(2),
+    type: "creation.proposed",
+    author: { type: "agent", id: METIS },
+    payload: {
+      proposalId: PROPOSAL,
+      proposal: {
+        kind: "skill",
+        name: "Refunds",
+        description: "",
+        whenToUse: "When a customer asks.",
+        instructions: "Check the order.",
+        tools: [],
+      },
+    },
+    createdAt: at,
+  };
+  const skill = {
+    id: SKILL,
+    name: "Refunds",
+    description: "",
+    whenToUse: "When a customer asks.",
+    instructions: "Check the order.",
+    version: 1,
+    archived: false,
+    editedAt: at,
+    tools: [],
+    usedBy: [],
+    origin: "workspace",
+  };
+  renderApp(
+    {
+      ...base,
+      ...opened(NEWER, [message(1, "Help me create a new skill"), proposed]),
+      [`POST /api/conversations/${NEWER.id}/proposals/${PROPOSAL}/accept`]: {
+        status: 200,
+        body: { kind: "skill", skill },
+      },
+      [`/api/library/skills/${SKILL}`]: { status: 200, body: skill },
+      "/api/library/skills": { status: 200, body: { skills: [skill] } },
+    },
+    `/conversations/${NEWER.id}`,
+  );
+
+  const card = await screen.findByRole("region", { name: "Skill proposal" });
+  expect(within(card).getByText("Not created")).toBeVisible();
+
+  fireEvent.click(within(card).getByRole("button", { name: "Create" }));
+
+  await waitFor(() => expect(window.location.pathname).toBe(`/library/skills/${SKILL}`));
 });

@@ -29,7 +29,7 @@ type Props = {
   onStarted: (conversation: ConversationSummary, messages: FirstMessage[]) => void;
 };
 
-type FirstMessage = { text: string; parts: MessageParts };
+export type FirstMessage = { text: string; parts: MessageParts };
 
 /**
  * Fixed questions Metis can answer today, with no Tool nor Collection of its own (P2). The last leads to the agent

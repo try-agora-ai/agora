@@ -102,6 +102,21 @@ it("a queued mention says so under its bubble, then works in the line below the 
   await waitFor(() => expect(workingLine()).toBeNull());
 });
 
+// fails if (review of #801): a retried run, with the agent and the trigger of the one that failed, loses its working line
+// and its Stop to that failed run, the first of the two
+it("a Room's retried run keeps its line and its Stop", async () => {
+  const RETRY = "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e2";
+  const failed = { ...state(2, "failed"), payload: { ...state(2, "failed").payload, requestedBy: USER.id } };
+  const retried = (seq: number, status: string) => {
+    const event = state(seq, status);
+    return { ...event, payload: { ...event.payload, runId: RETRY, ...(status === "queued" && { retryOf: RUN }) } };
+  };
+  await open([request, failed, retried(3, "queued"), retried(4, "working")]);
+  await screen.findByTestId("message-text");
+  const line = await screen.findByRole("status", { name: "Agents working" });
+  expect(within(line).getByRole("button", { name: "Stop" })).toBeVisible();
+});
+
 // fails if: the line's place is not held before the agent works, so its arrival pushes the message up
 it("the working line takes the place the conversation already holds for it", async () => {
   applyAppStyles();

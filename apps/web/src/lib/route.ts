@@ -42,6 +42,7 @@ export type Route =
 
 /** #801: the home of the personal chat, where the first message starts a conversation. */
 export const NEW_CONVERSATION_PATH = "/conversations";
+export const NEW_SKILL_CONVERSATION_PATH = `${NEW_CONVERSATION_PATH}/new/skill`;
 export const AGENTS_PATH = "/library/agents";
 /**
  * #647: Library → Agents with the editor of a new agent open, where "Create your first agent" leads; #763, New agent ▾
@@ -74,15 +75,12 @@ const EDIT_SKILL_PATH = /^\/library\/skills\/([^/]+)\/edit\/?$/;
 const EDIT_AGENT_PATH = /^\/library\/agents\/([^/]+)\/edit\/?$/;
 const AGENT_PATH = /^\/library\/agents\/([^/]+)\/?$/;
 
-export function routeOf(pathname: string, personalChat = true): Route {
+export function routeOf(pathname: string): Route {
   if (isManagePath(pathname)) return { kind: "manage" };
   const path = pathname.replace(/\/$/, "");
-  // #900/#901: until the chat is released, its addresses keep Work's previous home behavior.
-  if (!personalChat && (path === NEW_CONVERSATION_PATH || path.startsWith(`${NEW_CONVERSATION_PATH}/`)))
-    return { kind: "home" };
   if (path === NEW_CONVERSATION_PATH) return { kind: "new-conversation" };
-  // #848: Create skill ▾ From conversation: the home with a message ready, not sent.
-  if (path === NEW_SKILL_CONVERSATION_PATH) return { kind: "new-conversation", asking: ASK_FOR_SKILL };
+  // #848: opening the home prepares a message without sending it.
+  if (path === NEW_SKILL_CONVERSATION_PATH) return { kind: "new-conversation", asking: "Help me create a new skill" };
   const conversation = CONVERSATION_PATH.exec(pathname);
   if (conversation?.[1]) {
     const conversationId = safeDecode(conversation[1]);
@@ -177,18 +175,8 @@ export function libraryPageOf(
   }
 }
 
-/** #848: the message From conversation leaves in the composer. The person edits or sends it. */
-const ASK_FOR_SKILL = "Help me create a new skill";
-export const NEW_SKILL_CONVERSATION_PATH = `${NEW_CONVERSATION_PATH}/new/skill`;
-
 export const conversationPath = (conversationId: string) =>
   `${NEW_CONVERSATION_PATH}/${encodeURIComponent(conversationId)}`;
-
-/** #900: the conversation selected by an address, if it names one. */
-export function conversationIdOf(pathname: string): string | null {
-  const match = CONVERSATION_PATH.exec(pathname);
-  return match?.[1] ? safeDecode(match[1]) : null;
-}
 
 export const roomPath = (roomId: string) => `/rooms/${encodeURIComponent(roomId)}`;
 
