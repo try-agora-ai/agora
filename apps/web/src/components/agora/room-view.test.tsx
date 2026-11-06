@@ -777,41 +777,60 @@ it("the older page is asked about a screen before the top, and the message read 
   expect(box.scrollTop).toBe(1390);
 });
 
-// fails if: anchoring the article moves the text being read when its group header disappears.
-it("loading earlier messages keeps the text being read in place when its group header disappears", async () => {
-  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
-  const older = held();
-  renderRoom({
-    [EVENTS]: page([message(3, BEA_ID, "third")], 3),
-    [`${EVENTS}?before=3`]: older.reply,
-  });
-  const text = await screen.findByText("third");
-  const article = text.closest("article");
-  if (!article) throw new Error("The message has no anchor");
-  const box = { scrollHeight: 3000, clientHeight: 400, scrollTop: 900 };
-  const conversation = layOut(box);
-  let messageTop = 400;
-  let messageHeight = 65;
-  let textTop = 436;
-  vi.spyOn(article, "getBoundingClientRect").mockImplementation(
-    () => new DOMRect(0, messageTop - box.scrollTop, 760, messageHeight),
-  );
-  vi.spyOn(text, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, textTop - box.scrollTop, 74, 21));
+// fails if: anchoring the article or retaining an outdated scroll position moves the text being read after pagination.
+it.each([
+  { removeHeader: false, scrollWhileLoading: false, scrollTop: 1390, textTop: 46 },
+  { removeHeader: true, scrollWhileLoading: false, scrollTop: 1366, textTop: 46 },
+  { removeHeader: false, scrollWhileLoading: true, scrollTop: 1410, textTop: 26 },
+  { removeHeader: true, scrollWhileLoading: true, scrollTop: 1386, textTop: 26 },
+])(
+  "paging preserves the read text with a live arrival (remove header: $removeHeader, scroll: $scrollWhileLoading)",
+  async (next) => {
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    const older = held();
+    const api = renderRoom({
+      [EVENTS]: page([message(3, BEA_ID, "third")], 3),
+      [`${EVENTS}?before=3`]: older.reply,
+    });
+    const text = await screen.findByText("third");
+    const source = await connected(api.live);
+    const article = text.closest("article");
+    if (!article) throw new Error("The message has no anchor");
+    const box = { scrollHeight: 3000, clientHeight: 400, scrollTop: 900 };
+    const conversation = layOut(box);
+    let messageTop = 400;
+    let messageHeight = 65;
+    let textTop = 436;
+    vi.spyOn(article, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, messageTop - box.scrollTop, 760, messageHeight),
+    );
+    vi.spyOn(text, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, textTop - box.scrollTop, 74, 21));
 
-  box.scrollTop = 390;
-  fireEvent.scroll(conversation);
-  expect(await screen.findByText("Loading earlier messages…")).toBeVisible();
-  // The preceding page adds 1,000 px; grouping removes 24 px from the message being read.
-  messageTop = 1400;
-  messageHeight = 41;
-  textTop = 1412;
-  box.scrollHeight = 3976;
-  older.release(page([message(1, BEA_ID, "first"), message(2, BEA_ID, "second")], 3));
-  await screen.findByText("first");
+    box.scrollTop = 390;
+    fireEvent.scroll(conversation);
+    expect(await screen.findByText("Loading earlier messages…")).toBeVisible();
+    if (next.scrollWhileLoading) {
+      box.scrollTop = 410;
+      fireEvent.scroll(conversation);
+      act(() => FakeResizeObserver.resized());
+    }
+    // A live message arrives before the browser reports its new height, while the older page is still in transit.
+    box.scrollHeight = 3041;
+    act(() => source.emit("room.event", pushed(message(4, ADA.id, "live")), "4"));
+    await screen.findByText("live");
+    // The preceding page adds 1,000 px; grouping can remove 24 px from the message being read.
+    messageTop = 1400;
+    messageHeight = next.removeHeader ? 41 : 65;
+    textTop = next.removeHeader ? 1412 : 1436;
+    box.scrollHeight = next.removeHeader ? 4017 : 4041;
+    older.release(page([message(1, BEA_ID, "first"), message(2, next.removeHeader ? BEA_ID : ADA.id, "second")], 4));
+    await screen.findByText("first");
 
-  expect(box.scrollTop).toBe(1366);
-  expect(text.getBoundingClientRect().top).toBe(46);
-});
+    expect(box.scrollTop).toBe(next.scrollTop);
+    expect(text.getBoundingClientRect().top).toBe(next.textTop);
+    expect(textsOnScreen()).toEqual(["first", "second", "third", "live"]);
+  },
+);
 
 // fails if: lines that take their height while the older page loads (guessed until they show, #468) leave the message
 // read off by what they changed

@@ -269,6 +269,9 @@ export function RoomConversation({
   function onScroll() {
     const element = conversation.current;
     if (!element) return;
+    // #927: scrolling during the request chooses a new reading position; keep it when the page arrives.
+    const anchor = readingAnchor.current;
+    if (anchor) anchor.top = anchor.element.getBoundingClientRect().top;
     // #468: on the way to a quoted request the scroll starts from the end; that is not the person staying there, which
     // would bring the conversation back to the end under the smooth scroll.
     stickToBottom.current =
