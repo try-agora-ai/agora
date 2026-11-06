@@ -158,7 +158,7 @@ export function ConnectionDocuments({ client, connectionId, list, total, failure
         </p>
       )}
       {documents !== null && documents.length > 0 && (
-        <ul aria-label={label} className="flex flex-col rounded-lg border border-border p-1">
+        <ul aria-label={label} className="@container flex flex-col rounded-lg border border-border p-1">
           {documents.map(rowOf)}
         </ul>
       )}
