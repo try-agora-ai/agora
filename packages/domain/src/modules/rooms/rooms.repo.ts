@@ -1,4 +1,4 @@
-import { type AttachmentKind, StoredAttachmentRefs } from "@agora/contracts";
+import { type AttachmentKind, ChangeReactionBody, ReactionEmoji, StoredAttachmentRefs } from "@agora/contracts";
 import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
@@ -14,6 +14,7 @@ import {
   type Mention,
   type MentionSpan,
   type MessageCitation,
+  type ProposedItem,
   type RoomEvent,
   type RoomEventAuthor,
   type RunStatus,
@@ -552,6 +553,21 @@ export async function listRoomAgentIds(db: Db | Tx, auth: AuthContext, roomId: s
   return rows.map((row) => row.agentId);
 }
 
+/** ADR-0082: suspended agents remain present for the Knowledge panel, while workers use only active agents. */
+export async function listPresentRoomAgents(db: Db | Tx, auth: AuthContext, roomId: string) {
+  return db
+    .select({ agentId: roomAgent.agentId, suspended: sql<boolean>`${roomAgent.status} = 'suspended'` })
+    .from(roomAgent)
+    .where(
+      and(
+        inWorkspace(roomAgent.workspaceId, auth),
+        eq(roomAgent.roomId, roomId),
+        inArray(roomAgent.status, ["active", "suspended"]),
+      ),
+    )
+    .orderBy(asc(roomAgent.createdAt), asc(roomAgent.id));
+}
+
 export async function insertRoomAgent(
   tx: Tx,
   auth: AuthContext,
@@ -685,7 +701,7 @@ export async function lockRoomsOfAgent(tx: Tx, auth: AuthContext, agentId: strin
  * the ones the caller sees and only counts the others (#16, #17).
  */
 export async function listRoomsOfAgent(
-  db: Db,
+  db: Db | Tx,
   auth: AuthContext,
   agentId: string,
 ): Promise<Array<RoomView & { visible: boolean; suspended: boolean }>> {
@@ -995,11 +1011,34 @@ const isRunStatus = (status: unknown): status is RunStatus =>
   status === "failed" ||
   status === "cancelled";
 
-function toRoomEvent(row: EventRow): RoomEvent {
+const isText = (value: unknown): value is string => typeof value === "string";
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+/** #848: the configuration a `creation.proposed` keeps; its format only grows, as any event's. */
+function isProposedItem(value: unknown): value is ProposedItem {
+  if (!isRecord(value) || value.kind !== "skill") return false;
+  const { name, description, whenToUse, instructions, tools } = value;
+  return (
+    [name, description, whenToUse, instructions].every(isText) &&
+    Array.isArray(tools) &&
+    tools.every((tool: unknown) => isRecord(tool) && isText(tool.id) && isText(tool.name))
+  );
+}
+
+const isCreatedItem = (value: unknown): value is { kind: "skill"; id: string; name: string } =>
+  isRecord(value) && value.kind === "skill" && isText(value.id) && isText(value.name);
+
+export function toRoomEvent(row: EventRow): RoomEvent {
   const base = { seq: row.seq, eventId: row.eventId, author: authorOf(row), createdAt: row.createdAt };
   const { payload } = row;
   const field = (name: string): unknown =>
     typeof payload === "object" && payload !== null ? Object.getOwnPropertyDescriptor(payload, name)?.value : undefined;
+  if (row.type === "reaction.changed") {
+    const messageSeq = ChangeReactionBody.shape.messageSeq.safeParse(field("messageSeq"));
+    const emoji = ReactionEmoji.nullable().safeParse(field("emoji"));
+    if (!messageSeq.success || !emoji.success || row.authorType !== "user") throw new Error("Invalid stored reaction");
+    return { ...base, type: "reaction.changed", payload: { messageSeq: messageSeq.data, emoji: emoji.data } };
+  }
   if (row.type === "message.posted") {
     const text = field("text");
     if (typeof text !== "string") throw new Error("A message.posted event has no text");
@@ -1205,6 +1244,23 @@ function toRoomEvent(row: EventRow): RoomEvent {
     }
     return { ...base, type: "approval.cancelled", payload: { approvalId, runId, stoppedBy } };
   }
+  if (row.type === "creation.proposed") {
+    const proposalId = field("proposalId");
+    const proposal = field("proposal");
+    if (typeof proposalId !== "string" || !isProposedItem(proposal)) throw new Error("A proposal event is incomplete");
+    return { ...base, type: "creation.proposed", payload: { proposalId, proposal } };
+  }
+  if (row.type === "creation.completed" || row.type === "creation.declined") {
+    const proposalId = field("proposalId");
+    const decidedBy = field("decidedBy");
+    if (typeof proposalId !== "string" || typeof decidedBy !== "string") {
+      throw new Error(`A ${row.type} event has no proposal`);
+    }
+    if (row.type === "creation.declined") return { ...base, type: row.type, payload: { proposalId, decidedBy } };
+    const item = field("item");
+    if (!isCreatedItem(item)) throw new Error("A creation.completed event has no item");
+    return { ...base, type: row.type, payload: { proposalId, decidedBy, item } };
+  }
   if (row.type === "action.finished") {
     const approvalId = field("approvalId");
     const runId = field("runId");
@@ -1240,7 +1296,7 @@ function stoppedActionsOf(actions: unknown): StoppedAction[] {
 }
 
 export async function findEventByEventId(
-  tx: Tx,
+  tx: Db | Tx,
   auth: AuthContext,
   roomId: string,
   eventId: string,
@@ -1254,7 +1310,7 @@ export async function findEventByEventId(
 
 /** #250: the event at `seq` of the Room, read without deciding who may see it; the caller decides first. */
 export async function findEventBySeq(
-  db: Db,
+  db: Db | Tx,
   auth: AuthContext,
   roomId: string,
   seq: number,
@@ -1419,6 +1475,30 @@ export type RoomMessage = {
   attachments: Array<{ id: string; name: string; kind: AttachmentKind; sizeBytes: number }>;
 };
 
+/** ADR-0097: the seq of the last message a person wrote in the Room past `seq`; none when nobody did. */
+export async function findLastPersonMessageSeqAfter(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+  seq: number,
+): Promise<number | undefined> {
+  const [row] = await db
+    .select({ seq: roomEvent.seq })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, auth),
+        eq(roomEvent.roomId, roomId),
+        eq(roomEvent.type, "message.posted"),
+        eq(roomEvent.authorType, "user"),
+        gt(roomEvent.seq, seq),
+      ),
+    )
+    .orderBy(desc(roomEvent.seq))
+    .limit(1);
+  return row?.seq;
+}
+
 /**
  * The messages of the Room with seq up to `upTo`, the newest first, `limit` at a time: what a run reads back from
  * its request until its budget is full (#18). Other events are left out.
@@ -1426,7 +1506,7 @@ export type RoomMessage = {
 export async function listMessagesUpTo(
   db: Db | Tx,
   auth: AuthContext,
-  page: { roomId: string; upTo: number; limit: number },
+  page: { roomId: string; upTo: number; after: number; limit: number },
 ): Promise<RoomMessage[]> {
   const rows = await db
     .select({ ...eventColumns, roomId: roomEvent.roomId })
@@ -1437,6 +1517,7 @@ export async function listMessagesUpTo(
         eq(roomEvent.roomId, page.roomId),
         eq(roomEvent.type, "message.posted"),
         lte(roomEvent.seq, page.upTo),
+        gt(roomEvent.seq, page.after),
       ),
     )
     .orderBy(desc(roomEvent.seq))

@@ -1,6 +1,7 @@
 import { CircleAlert, OctagonPause } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils.ts";
+import { Avatar } from "./avatar.tsx";
 import { WorkingDots } from "./working-dots.tsx";
 
 type Limit = "step_limit" | "active_time_limit" | "cost_limit";
@@ -36,34 +37,32 @@ const FAILED_TEXT = {
 } as const;
 
 /**
- * #320: what the only agent working is doing, and when it started by this browser's clock (`useRoomLog`). #522: the
- * model's and the gate's steps too.
+ * #320, #522: a step of a run, and when it started by this browser's clock (`useRoomLog`). #873: one per agent, as each
+ * has its own line.
  */
 type AgentStep = {
   kind: "searching_library" | "waiting_for_model" | "writing" | "checking_reply" | "writing_again";
   startedAt: number;
 };
 
+/** #873: a line of the work going on: one agent, what it does and, for who may, Stop. */
+export type WorkingAgent = {
+  key: string;
+  name: string;
+  text: string;
+  /** The step whose time the line counts. */
+  startedAt?: number | undefined;
+  onStop?: (() => void) | undefined;
+};
+
 type Props = {
-  /** The agents whose run is working, each once (#19). */
-  names: string[];
-  waiting?: { agent: string; target: string }[];
-  queued?: number;
-  /** The step of the agent working when it is the only one; several agents are said only to write. */
-  step?: AgentStep | undefined;
+  /** #873: one line each, where its reply will show, as someone typing. */
+  agents: WorkingAgent[];
   /** The runs that stopped or failed and that nobody dismissed (#20), each on a line of its own. */
   notices?: RunNotice[];
   /** pen.dev Placement: after the last message, or pinned above the composer while the conversation is scrolled up. */
   placement: "inline" | "pinned";
 };
-
-/** #19: "Atlas", "Atlas and Iris", and from three agents on two names and how many more, so the line never wraps. */
-function agentsOf(names: string[]): string {
-  const [first = "", second = ""] = names;
-  if (names.length === 1) return first;
-  if (names.length === 2) return `${first} and ${second}`;
-  return `${first}, ${second} and ${names.length - 2} more`;
-}
 
 /**
  * What the line says, always in English, whatever the conversation's language. #233 (founder's decision of
@@ -90,7 +89,7 @@ const LIMIT_SENTENCE: Record<Limit, string> = {
  * #320: what the line says of each step, in place of "is writing…". Never what the tool was asked. #522 (ADR-0079, as
  * Dust's "Thinking"): never a piece of the reply nor its length either.
  */
-const STEP_TEXT: Record<AgentStep["kind"], string> = {
+export const STEP_TEXT: Record<AgentStep["kind"], string> = {
   searching_library: "is searching the Library",
   waiting_for_model: "is thinking",
   writing: "is writing",
@@ -108,16 +107,16 @@ function clockOf(ms: number): string {
  * The time of the step, counted on each second from its start. The start lives outside the line, so the line moving
  * between the conversation and above the composer, which mounts it again, does not count the time over.
  */
-function useElapsed(step: AgentStep | undefined): number | undefined {
+function useElapsed(startedAt: number | undefined): number | undefined {
   const [, setTicks] = useState(0);
-  const counting = step !== undefined;
+  const counting = startedAt !== undefined;
   useEffect(() => {
     if (!counting) return;
     const tick = setInterval(() => setTicks((ticks) => ticks + 1), 1_000);
     return () => clearInterval(tick);
   }, [counting]);
-  if (!step) return undefined;
-  return Math.max(0, Date.now() - step.startedAt);
+  if (startedAt === undefined) return undefined;
+  return Math.max(0, Date.now() - startedAt);
 }
 
 const action = "shrink-0 font-medium text-primary hover:underline";
@@ -192,48 +191,60 @@ function NoticeLine({ notice, placement }: { notice: RunNotice; placement: Props
   );
 }
 
+function AgentRow({ agent, placement }: { agent: WorkingAgent; placement: Props["placement"] }) {
+  const elapsed = useElapsed(agent.startedAt);
+  return (
+    <div data-run="" className="flex min-w-0 items-center gap-2 text-13 leading-5">
+      {placement === "inline" && <Avatar kind="agent" name={agent.name} className="mr-1 size-7 shrink-0" />}
+      <WorkingDots />
+      {/* #873: one line tall at any width: a line that grew would move the messages above it. */}
+      <p className="flex min-w-0 items-center gap-x-1">
+        <span className="min-w-0 truncate font-medium text-foreground">{agent.name}</span>{" "}
+        <span data-run-text="" title={agent.text} className="min-w-0 truncate text-muted-foreground">
+          {agent.text}
+        </span>
+        {elapsed !== undefined && (
+          <>
+            {" "}
+            <span className="shrink-0 text-muted-foreground">· {clockOf(elapsed)}</span>
+          </>
+        )}
+      </p>
+      {agent.onStop && (
+        <button type="button" onClick={agent.onStop} className={action}>
+          Stop
+        </button>
+      )}
+    </div>
+  );
+}
+
 /**
- * pen.dev: Conversation / Working line (State=One|Several, Placement=Inline|Pinned; #176). The only sign of agent
- * work in the conversation, one line for the whole Room: the dots, the agents in medium and what they do muted, 13 px.
+ * pen.dev: Conversation / Working line (Placement=Inline|Pinned; #176). The only sign of agent work in the conversation
+ * (#873: a line per agent, not a mark in the message that asked): the agent, what it does muted, its time and Stop, 13 px.
  * Nothing of it enters the Room's log. Nothing is shown while no agent works. View, which opens the Activity panel,
  * comes with the panel. Above it, a line for each run that stopped or failed (#20).
  */
-export function WorkingLine({ names, step, waiting = [], queued = 0, notices = [], placement }: Props) {
-  const shown = names.length === 1 ? step : undefined;
-  const elapsed = useElapsed(shown);
+export function WorkingLine({ agents, notices = [], placement }: Props) {
   return (
     <>
       {notices.map((notice) => (
         <NoticeLine key={notice.runId} notice={notice} placement={placement} />
       ))}
-      {names.length > 0 && (
-        <div role="status" aria-label="Agents working" data-placement={placement} className={frame(placement)}>
-          <WorkingDots />
-          <p className="flex min-w-0 items-center gap-1">
-            <span className="truncate font-medium text-foreground">{agentsOf(names)}</span>{" "}
-            <span className="shrink-0 text-muted-foreground">
-              {names.length > 1
-                ? "are working"
-                : waiting.length > 0 || queued > 0
-                  ? "is working"
-                  : shown
-                    ? STEP_TEXT[shown.kind]
-                    : "is writing…"}
-              {waiting.map(({ agent, target }) => (
-                <span key={agent}>
-                  {" "}
-                  · {agent} is waiting for @{target}
-                </span>
-              ))}
-              {queued > 0 && <span> · {queued} waiting</span>}
-            </span>
-            {elapsed !== undefined && (
-              <>
-                {" "}
-                <span className="shrink-0 text-muted-foreground">· {clockOf(elapsed)}</span>
-              </>
-            )}
-          </p>
+      {agents.length > 0 && (
+        <div
+          role="status"
+          aria-label="Agents working"
+          data-placement={placement}
+          className={cn(
+            "flex min-w-0 flex-col gap-1",
+            placement === "pinned" &&
+              "self-center rounded-lg border border-border bg-background px-3 py-2 shadow-pinned",
+          )}
+        >
+          {agents.map((agent) => (
+            <AgentRow key={agent.key} agent={agent} placement={placement} />
+          ))}
         </div>
       )}
     </>

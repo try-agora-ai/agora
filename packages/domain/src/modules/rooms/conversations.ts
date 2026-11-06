@@ -6,6 +6,7 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { holdActiveMembership } from "../identity/index.ts";
 import { canChangeConversation, canJoin, canReadConversation, type JoinPerson } from "../policy/index.ts";
+import { clearConversationReplyBuffers } from "./conversation-reply-buffer.ts";
 import {
   type ConversationRow,
   listConversationsOfCaller,
@@ -177,7 +178,7 @@ export async function renameConversation(
  * the separate purge removes them. Deleting it twice answers as for one that does not exist.
  */
 export async function deleteConversation(
-  deps: Pick<Deps, "db" | "clock" | "logger">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
   auth: AuthContext,
   input: { conversationId: string },
 ): Promise<Result<void, ConversationNotFound>> {
@@ -193,6 +194,7 @@ export async function deleteConversation(
     return true;
   });
   if (!deleted) return err({ code: "conversation_not_found" });
+  await clearConversationReplyBuffers(deps, auth, input.conversationId);
   logConversation(deps, auth, "conversation deleted", input.conversationId);
   return ok(undefined);
 }

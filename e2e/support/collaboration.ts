@@ -78,9 +78,9 @@ export async function leaveCitation(page: Page) {
   await expect(citationCard(page)).toHaveCount(0);
 }
 
-/** Creates a Room through the main page's "New room" and returns its address. */
+/** Creates a Room through the sidebar's "New Room" and returns its address. */
 export async function createRoom(page: Page, name: string) {
-  await page.getByRole("main").getByRole("button", { name: "New room" }).click();
+  await page.getByRole("navigation", { name: "Sidebar" }).getByRole("button", { name: "New Room" }).click();
   const dialog = page.getByRole("dialog", { name: "New room" });
   await dialog.getByRole("textbox", { name: "Name" }).fill(name);
   await dialog.getByRole("button", { name: "Create room" }).click();

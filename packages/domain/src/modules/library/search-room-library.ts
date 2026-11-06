@@ -2,7 +2,8 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import type { SearchHit, SearchSlice } from "../../ports/library-index.ts";
-import { findPermissionsVersion } from "../rooms/index.ts";
+import { canRunAnswerFor } from "../policy/index.ts";
+import { findPermissionsVersion, requireRoomAccess } from "../rooms/index.ts";
 import { type ConnectionAccount, listConnectionAccounts, locationOf } from "./connections.repo.ts";
 import { holdRoomCollections, listRoomSearchItems } from "./room-collections.repo.ts";
 import { listRoomTools, type RoomTool } from "./room-tools.ts";
@@ -44,13 +45,17 @@ function connectionOf(account: ConnectionAccount | undefined): string | null {
  * reaches in the Room, never another agent's.
  */
 export async function readRoomSearchScope(
-  deps: Pick<Deps, "db">,
+  deps: Pick<Deps, "db" | "logger">,
   auth: AuthContext,
   input: { roomId: string; agentId: string; agentToolIds: string[] },
 ): Promise<RoomSearchScope | undefined> {
   const { roomId, agentId, agentToolIds } = input;
   return deps.db.transaction(
     async (tx) => {
+      // #862: an offered closure outlives membership. Authorize the requester in the same snapshot as its scope;
+      // canRunAnswerFor deliberately allows suspended members and Owners outside the Room (#304).
+      const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, roomId, canRunAnswerFor);
+      if (!access.ok) return undefined;
       const permissionsVersion = await findPermissionsVersion(tx, auth, roomId);
       if (permissionsVersion === undefined) return undefined;
       const items = await listRoomSearchItems(tx, auth, roomId, agentId);

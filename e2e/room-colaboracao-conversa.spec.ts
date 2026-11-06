@@ -319,13 +319,18 @@ test("long history paginates to the start while live messages keep arriving in t
   const read = await conversation(julia.page).evaluate((element) => {
     element.scrollTop = 0;
     const first = element.querySelector("article[data-seq]");
-    return { seq: first?.getAttribute("data-seq"), top: first?.getBoundingClientRect().top ?? Number.NaN };
+    return {
+      seq: first?.getAttribute("data-seq"),
+      top: first?.querySelector('[data-testid="message-text"]')?.getBoundingClientRect().top ?? Number.NaN,
+    };
   });
   await expect(messages(julia.page)).toHaveCount(100);
-  // #111, #468: the message read stays where it was, to the pixel, though the lines off screen were only guessed.
+  // #111, #468, #927: anchor the text being read; joining the preceding group can remove the article's header.
+  // The same 1 px guarantee applies even though the lines off screen were only guessed.
   const after = await conversation(julia.page)
     .locator(`article[data-seq="${read.seq}"]`)
-    .evaluate((article) => article.getBoundingClientRect().top);
+    .getByTestId("message-text")
+    .evaluate((text) => text.getBoundingClientRect().top);
   expect(Math.abs(after - read.top)).toBeLessThanOrEqual(1);
   await send(helena.page, "Live during the paging");
   await expect(messages(julia.page)).toHaveCount(101);
@@ -385,7 +390,12 @@ test("an agent mention delivers one formatted cited answer to all three people",
     await tick(collections.getByRole("checkbox", { name: new RegExp(collection) }));
     await collections.getByRole("button", { name: "Add 1 Collection" }).click();
     await expect(collections).toHaveCount(0);
-    await igor.page.getByTitle("Open Room details", { exact: true }).click();
+    // #886: the panel icon, with the panel open: it closes, and says so.
+    const detailsIcon = igor.page.getByRole("button", { name: "Room details", exact: true });
+    await expect(detailsIcon).toHaveAttribute("aria-expanded", "true");
+    await detailsIcon.click();
+    await expect(settings).toHaveCount(0);
+    await expect(detailsIcon).toHaveAttribute("aria-expanded", "false");
     await helena.page.goto(path);
     await expect(composer(helena.page)).toBeVisible();
 
@@ -424,6 +434,14 @@ test("an agent mention delivers one formatted cited answer to all three people",
     for (const page of [igor.page, julia.page, helena.page]) {
       const answer = conversation(page).locator('article[data-actor="agent"]');
       await expect(answer).toHaveCount(1);
+      // #851: agents keep their identity in the open response, with Copy reachable by keyboard.
+      const identity = answer.locator("p").filter({ has: page.getByText("Agent", { exact: true }) });
+      await expect(identity).toBeVisible();
+      await expect(identity).toHaveText(/^Atlas\s*Agent\s*v1/);
+      await expect(answer.getByText("Agent", { exact: true })).toBeVisible();
+      await answer.getByRole("button", { name: "Copy message" }).focus();
+      await expect(answer.getByRole("button", { name: "Copy message" })).toHaveCSS("opacity", "1");
+      expect(await conversation(page).evaluate((log) => log.getBoundingClientRect().width)).toBeLessThanOrEqual(760);
       await expect(answer.getByRole("heading", { name: "Shared plan" })).toBeVisible();
       await expect(answer.locator("strong")).toHaveText("Read");
       await expect(answer.getByRole("blockquote")).toHaveText("A shared quotation");

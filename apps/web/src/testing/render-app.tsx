@@ -24,11 +24,12 @@ export const sidebar = () => screen.getByRole("navigation", { name: "Sidebar" })
  * `live` is the tab's realtime connection. `container` holds this tab alone, when a test renders two of them.
  */
 export function renderApp(routes: Parameters<typeof fakeApiFetch>[0], path = "/") {
-  const api = fakeApiFetch(routes);
+  // ADR-0086: every Work reads the person's conversations; a test about them scripts its own.
+  const api = fakeApiFetch({ "/api/conversations": { status: 200, body: { conversations: [] } }, ...routes });
   const visited: string[] = [];
   const live = fakeRealtime();
   const url = new URL(path, "http://web.test");
-  const { container } = render(
+  const { container, unmount } = render(
     <App
       client={createApiClient({ fetch: api.fetch, progressFetch: api.progressFetch })}
       realtime={live.realtime}
@@ -36,5 +37,5 @@ export function renderApp(routes: Parameters<typeof fakeApiFetch>[0], path = "/"
       navigate={(to) => visited.push(to)}
     />,
   );
-  return { api, visited, live, container };
+  return { api, visited, live, container, unmount };
 }

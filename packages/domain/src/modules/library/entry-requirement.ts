@@ -13,8 +13,9 @@ import {
   type RoomNotFound,
   requireRoomAccess,
 } from "../rooms/index.ts";
+import { collectionAccessFor } from "./collection-access-facts.ts";
 import { findGrantedCollectionIdsOfEach, holdGrantedCollectionIds } from "./grants.repo.ts";
-import { findCollectionNames } from "./library.repo.ts";
+import { findCollectionNames, findOpenCollectionIds } from "./library.repo.ts";
 import { listRoomCollectionRecords } from "./room-collections.repo.ts";
 
 /** In the transaction that holds the Room's lock: the requirement and what the person reads, grants held `FOR SHARE`. */
@@ -42,13 +43,11 @@ export const entryAccess: EntryAccess = {
     const required = await findRequiredCollectionIds(db, auth, roomId);
     const roles = await findActiveRoles(db, auth, userIds);
     const grants = await findGrantedCollectionIdsOfEach(db, auth, userIds);
+    const openCollectionIds = await findOpenCollectionIds(db, auth);
     const missing = new Map<string, NamedCollection[]>();
     const named = new Map((await nameCollections(db, auth, required)).map((c) => [c.collectionId, c]));
     for (const userId of userIds) {
-      const lacking = missingCollections(
-        { role: roles.get(userId) ?? null, grantedCollectionIds: grants.get(userId) ?? [] },
-        required,
-      );
+      const lacking = missingCollections(collectionAccessFor(userId, roles, grants, openCollectionIds), required);
       missing.set(
         userId,
         lacking.map((collectionId) => named.get(collectionId) ?? { collectionId, name: "" }),
@@ -95,7 +94,7 @@ async function holdPersonAccess(tx: Tx, auth: AuthContext, userId: string): Prom
   const role = await findActiveRole(tx, auth, userId);
   // An Owner reads every Collection by role: their grants are not read.
   const granted = role === "member" ? await holdGrantedCollectionIds(tx, auth, userId) : [];
-  return { role, grantedCollectionIds: granted };
+  return { role, grantedCollectionIds: granted, openCollectionIds: await findOpenCollectionIds(tx, auth) };
 }
 
 /** Those of `required` the person does not read now, with their grants held `FOR SHARE` until the transaction ends. */

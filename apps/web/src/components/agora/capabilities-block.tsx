@@ -61,7 +61,7 @@ const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
 ];
 
 /** The logos of the Tools' catalog (public/assets/providers/README.md), for the strip of the empty block. */
-const LOGOS = ["notion", "github", "linear", "atlassian", "intercom", "gitlab", "asana", "canva", "supabase"];
+const LOGOS = ["notion", "github", "linear", "atlassian", "intercom", "gitlab", "asana", "supabase"];
 
 const SKILL_MARK = (
   <span
@@ -199,7 +199,7 @@ export function CapabilitiesBlock({
 
   return (
     <section aria-labelledby="agent-capabilities-label" className="flex flex-col gap-3">
-      <header className="flex items-start justify-between gap-3">
+      <header className="flex flex-col items-start justify-between gap-3 sm:flex-row">
         <div className="flex min-w-0 flex-col gap-1">
           <h2 id="agent-capabilities-label" className="text-sm leading-normal font-semibold">
             Capabilities and knowledge
@@ -208,7 +208,7 @@ export function CapabilitiesBlock({
             Add skills, tools, and knowledge to enhance your agent's abilities.
           </p>
         </div>
-        {body === "chosen" && <div className="flex shrink-0 items-center gap-2">{buttons}</div>}
+        {body === "chosen" && <div className="flex shrink-0 flex-wrap items-center gap-2">{buttons}</div>}
       </header>
       {hidden > 0 && (
         <p role="alert" className="text-xs leading-normal text-destructive">

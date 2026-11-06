@@ -15,7 +15,7 @@ export {
 export { user, workspace, workspaceMember } from "./identity.schema.ts";
 export type { InviteView } from "./invite.repo.ts";
 export { invitePerson } from "./invite-person.ts";
-export { listMembers, type MemberView } from "./list-members.ts";
+export { listMembers, type MemberView, toMemberView } from "./list-members.ts";
 export { resendInvite, revokeInvite } from "./manage-invite.ts";
 export {
   dangerouslyListWorkspaceOwners,
@@ -27,6 +27,7 @@ export {
   holdActiveMembership,
   holdActiveRole,
   holdAgentManager,
+  listMemberRecords,
 } from "./member.repo.ts";
 export { type RemoveMemberError, removeMember } from "./remove-member.ts";
 export { resolveViewer, type Viewer } from "./resolve-viewer.ts";

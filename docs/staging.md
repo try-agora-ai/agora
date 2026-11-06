@@ -2,7 +2,7 @@
 
 O `staging` é o ambiente em que os fundadores fazem QA antes da produção (#141). Fica no projeto `agora` do Railway, em US East (Virginia), o destino de produção do [ADR-0021](adr/0021-railway-production-hosting.md), e responde em `https://staging.tryagora.ai`. Este roteiro diz como o ambiente é montado e como operá-lo. A montagem da Library foi verificada pelo orquestrador em 2026-10-29 na [#256](https://github.com/try-agora-ai/agora/issues/256#issuecomment-6510354509). As fontes da escolha do Railway estão em [`research/railway-hosting.md`](research/railway-hosting.md); os preços abaixo foram conferidos em 2026-10-29.
 
-O código não sabe que roda no Railway (ADR-0021): nada em `apps/`, `packages/` ou `rust/` menciona o fornecedor, e o repositório não tem arquivo de configuração dele. Tudo o que é do Railway mora no próprio Railway e neste documento. Se um dia a configuração virar código, ela entra fora de `apps/` e `packages/`, com a decisão registrada no pull request.
+O código não sabe que roda no Railway (ADR-0021): nada em `apps/`, `packages/` ou `rust/` menciona o fornecedor, e o repositório não tem arquivo de configuração dele. Tudo o que é do Railway mora no próprio Railway e neste documento; a exceção é `scripts/staging-rust.mjs`, a ferramenta de operação do ADR-0099, fora de `apps/` e `packages/`.
 
 ## Peças
 
@@ -26,9 +26,28 @@ O sono automático dos bancos fica desligado. Isso é diferente do desligamento 
 
 - **Imagem por serviço.** `web`, `api`, `run-worker` e `connectors` constroem a partir da raiz do repositório, com Root Directory `/` e `RAILWAY_DOCKERFILE_PATH` apontando para `apps/<serviço>/Dockerfile`. Os dois serviços Rust usam contexto `rust/`.
 - **Origem:** `web`, `api`, `run-worker` e `connectors` continuam com deploy automático da branch `development` no GitHub. O "Wait for CI" está desligado nos serviços ligados ao GitHub, conforme o registro de 2026-10-20 na #256. O GitHub Actions está suspenso por cobrança desde 2026-10-16; a verificação completa antes do merge fica com o CI local ([DEVELOPMENT.md](DEVELOPMENT.md#antes-do-merge)).
-- **Exceção temporária do Rust (#600).** O Railway monta a partir da raiz e exige o id do serviço nas cache mounts. Os Dockerfiles de Core e Credentials constroem a partir de `rust/` e não citam o fornecedor (ADR-0021). Por isso `core` e `credentials` estão desligados do GitHub. O script externo do orquestrador envia por upload o conteúdo de `rust/` no commit escolhido e reescreve o id apenas na cópia de build. O repositório mantém os Dockerfiles portáteis; o caminho automático será entregue na [#600](https://github.com/try-agora-ai/agora/issues/600).
-- **Watch paths** (opcional, para não reconstruir à toa): `web` observa `apps/web/**`, `packages/contracts/**`, `apps/api/**` (a web compila contra o tipo da API), `package.json` e `bun.lock`; `api` observa `apps/api/**`, `packages/**`, `package.json` e `bun.lock`.
+- **Core e Credentials (#600, [ADR-0099](adr/0099-rust-services-reach-staging-through-the-github-trigger.md)).** Veja a seção ["Core e Credentials"](#core-e-credentials): o caminho automático depende de um passo no painel, ainda não feito.
+- **Watch paths** (opcional, para não reconstruir à toa): `web` observa `apps/web/**`, `packages/contracts/**`, `apps/api/**` (a web compila contra o tipo da API), `package.json` e `bun.lock`; `api` observa `apps/api/**`, `packages/**`, `package.json` e `bun.lock`; `core` e `credentials` observam `rust/**`.
 - **Migrations antes de cada deploy da API.** O Pre-deploy Command do serviço `api` é `node dist/migrate.mjs`, o comando de migrations embutido na imagem (`MIGRATIONS_DIR` já vem dela). Ele roda num contêiner à parte, com as variáveis e a rede privada do serviço, entre o build e a troca de versão. Se falhar, a versão nova não sobe e a anterior continua no ar. Rodar duas vezes não faz nada (ADR-0003). O comando não cria o banco (#28): se `agora_api` não existir, ele sai com código 1 e o log mostra `migrations refused to run` com o nome do banco; crie-o como no passo 2 de "Montar do zero" e faça "Redeploy". Não acrescente `--create-database` ao Pre-deploy Command: com ele, um nome errado em `API_DATABASE_URL` criaria um banco vazio e a API subiria sem dado nenhum. O comando também sai com código 1, com `migrations refused to run` e o arquivo no log, sem aplicar nada (#29), quando a pasta da imagem e a tabela `agora_migrations` não combinam: uma migration pendente com nome anterior à última aplicada, uma aplicada que não está mais na imagem, um arquivo aplicado que foi editado, ou nenhum `.sql` em `MIGRATIONS_DIR`. Nenhum desses casos se resolve com "Redeploy": corrija o arquivo no repositório (README, seção "Migrations") e publique de novo.
+
+### Core e Credentials
+
+**Estado em 2026-11-05: o gatilho ainda não está ligado.** Os dois serviços têm Root Directory `rust` e `watchPatterns: ['rust/**']`, seguem sem origem no GitHub e rodam o `rust/` publicado por `staging:rust deploy`. Até o passo abaixo, um merge em `rust/` não chega ao staging. O `drift` abaixo mostra quando isso acontecer.
+
+**Passo único, depois do merge da #600, só no ambiente `staging`.** No painel, em cada um dos dois serviços, Settings: Source no repositório `try-agora-ai/agora`, branch `development`. O Root Directory `rust`, o `dockerfilePath` (`crates/<serviço>/Dockerfile`) e o `watchPatterns` já estão certos. Faça pelo painel: `railway environment edit --service-config` respondeu "No changes to apply" no Root Directory e na origem (o Root Directory foi gravado pela API, com o id do ambiente `staging`), e `railway service source connect` avisa que cria gatilhos nos ambientes correspondentes, o que não pode alcançar a produção. Depois, confira com `bun run staging:rust drift`, e registre na #600 o próximo merge em `rust/crates/core` chegando ao Core: esse é o critério de aceite. O contexto de build `rust/` é o mesmo do `docker build` do [DEVELOPMENT.md](DEVELOPMENT.md); os Dockerfiles não têm cache mount, para não precisar do id do serviço.
+
+**Por que o upload antigo não publicava.** Com `--path-as-root` a partir de `rust/`, o pacote não tem caminho `rust/…`, então `rust/**` não casa e o deploy termina `SKIPPED` ("No changes to watched files"). O `--detach` escondia isso. Foi assim em 11-01 e em 11-05, e o cofre ficou 7 dias atrás da API. `~/.config/agora/rw256/deploy-rust.sh` está obsoleto.
+
+| Tarefa | Comando |
+| --- | --- |
+| Publicar um commit à mão, para repetir ou corrigir | `bun run staging:rust deploy <core\|credentials> [commit]`. Exige o Root Directory `rust`: o pacote leva `rust/…`, a mesma forma do repositório, e sem ele o deploy termina `FAILED` por não achar o Dockerfile. Aguarda o estado final e mantém 60 s de observação, para pegar uma imagem que cai logo depois de subir |
+| Conferir se o que roda é o `rust/` da `development` | `bun run staging:rust drift`. Compara a árvore `rust/`, não o commit, porque um merge fora de `rust/` não muda o que esses serviços rodam |
+
+Os dois saem com 0 só no caso confirmado, com 1 em `SKIPPED`, `FAILED`, `CRASHED`, `REMOVED`, tempo limite ou divergência (inclusive com o staging desligado: a mensagem diz) e com 2 em argumento recusado. Nada agenda o `drift` por enquanto: rode-o ao ligar o staging para QA.
+
+**Ordem.** O gatilho não ordena os serviços: um merge que muda `rust/` e `apps/` constrói tudo em paralelo, e o Rust costuma terminar depois. Mudança que quebra contrato vai em dois pull requests, o Rust primeiro.
+
+**Rollback não atravessa migration.** Core e Credentials aplicam migrations na partida, e uma imagem antiga deve recusar subir diante de uma migration que não conhece (inferido do sqlx; não ensaiado). Depois de uma migration nova, "Rollback" no painel deixa de ser saída: publique a correção adiante.
 
 Core e Credentials aplicam suas migrations embutidas na partida; Connectors aplica as de `apps/connectors/migrations` na partida, antes dos workers (ADR-0042). Os três bancos precisam existir antes. Publique o Core antes dos Connectors: a versão antiga do Core recusa o campo `version` dos upserts (#288). Depois de restaurar o banco dos Connectors, ajuste com `setval` a sequence `core_write_version` acima da maior versão guardada no Core (ADR-0044).
 
@@ -54,6 +73,7 @@ Só os nomes. Os valores ficam nas variáveis do Railway e em lugar nenhum do re
 | `web` | `API_ORIGIN` | `http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3000` |
 | `web` | `NGINX_RESOLVER` | `[fd12::10]`, o DNS da rede privada |
 | `web` | `PORT` | Não definir: `8080`, a porta do domínio público |
+| `web` | `ATTACHMENT_IMAGE_ORIGIN` | Origem das URLs assinadas do bucket `connectors`: esquema e host de uma delas, sem caminho. Conforme `CONNECTORS_S3_FORCE_PATH_STYLE`, é a de `CONNECTORS_S3_ENDPOINT` ou a mesma com o bucket no início do host. Sem ela, imagem de mensagem aparece como cartão de arquivo. |
 | `web` | `RAILWAY_DOCKERFILE_PATH` | `apps/web/Dockerfile` |
 | `valkey` | `VALKEY_PASSWORD` | Gerada só para o staging |
 
@@ -174,7 +194,7 @@ A ordem que o ambiente foi montado, para refazer ou criar outro igual:
 2. `Postgres` pelo template oficial. Uma vez, crie os bancos `agora_api`, `agora_core`, `agora_credentials` e `agora_connectors` (ADR-0004: um banco por serviço), pelo Data do serviço no painel ou com `psql` na URL do Postgres. O Pre-deploy Command da `api` não cria o banco e falha até ele existir.
 3. `valkey` com a imagem, o volume e o Start Command acima.
 4. `qdrant` com a imagem oficial, volume e variáveis acima; bucket `connectors` com as credenciais S3 só nas variáveis.
-5. `core` e `credentials` pelo upload do orquestrador, com contexto `rust/` e as variáveis acima.
+5. `core` e `credentials` a partir da `development`, com Root Directory `rust`, Dockerfile `crates/<serviço>/Dockerfile`, watch path `rust/**` e as variáveis acima.
 6. `api`, `run-worker`, `connectors` e `web` a partir da `development`, com as variáveis da tabela e o Pre-deploy Command da `api`. Workers conectados ao Temporal Cloud. Instalar o app do Railway no GitHub é um passo único pelo navegador.
 7. Domínio só da `web` e registros no Cloudflare. Serverless em `web`, `api`, `core` e `credentials`.
 8. Desligar todo o ambiente pelo comando do orquestrador após conferir o funcionamento.

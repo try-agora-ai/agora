@@ -1,9 +1,7 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it } from "vitest";
-import { rememberLastRoom } from "@/lib/last-room.ts";
 import {
   NO_EVENTS,
-  NO_ROOMS,
   ROOM_A,
   ROOM_B,
   ROOMS,
@@ -49,62 +47,9 @@ it("switching Rooms requests the Room and its events before either answers", asy
   expect(api.requests.filter((request) => request === `GET /api/rooms/${ROOM_B.id}/events`)).toHaveLength(1);
 });
 
-const NOT_FOUND = { status: 404, body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" } };
-
-// fails if: a 401 from the remembered Room silently returns home instead of ending the session.
-it("a remembered Room that returns 401 shows the sign-in page even when the list succeeds", async () => {
-  rememberLastRoom(USER.id, WORKSPACE.id, ROOM_B.id);
-  const room = Promise.withResolvers<Reply>();
-  const { api, live } = renderApp({
-    "/api/me": SIGNED_IN,
-    "/api/rooms": ROOMS,
-    [`/api/rooms/${ROOM_B.id}`]: room.promise,
-    [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
-  });
-  await within(await screen.findByRole("navigation", { name: "Sidebar" })).findByRole("link", { name: "Design team" });
-  expect(api.requests).toContain(`GET /api/rooms/${ROOM_B.id}`);
-  await act(async () =>
-    room.resolve({
-      status: 401,
-      body: { type: "about:blank", title: "Unauthorized", status: 401, code: "unauthenticated" },
-    }),
-  );
-
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Sign in with Google" })).not.toBeNull());
-  expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
-  expect(screen.queryByRole("navigation", { name: "Sidebar" })).toBeNull();
-  expect(screen.queryByRole("heading", { name: "Choose a Room" })).toBeNull();
-  expect(live.opened).toHaveLength(0);
-});
-
-// fails if: an unsolicited reopening failure replaces home with an error or keeps a Room selected.
-it.each([
-  ["503", { status: 503, body: {} }],
-  ["a network failure", new TypeError("Failed to fetch")],
-])("a remembered Room that returns %s silently leaves Work at home", async (_case, reply) => {
-  rememberLastRoom(USER.id, WORKSPACE.id, ROOM_B.id);
-  const room = Promise.withResolvers<Reply | Error>();
-  const { api, live } = renderApp({
-    "/api/me": SIGNED_IN,
-    "/api/rooms": ROOMS,
-    [`/api/rooms/${ROOM_B.id}`]: room.promise,
-    [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
-  });
-  await waitFor(() => expect(api.requests).toContain(`GET /api/rooms/${ROOM_B.id}`));
-  await act(async () => room.resolve(reply));
-
-  await waitFor(() => expect(screen.queryByRole("heading", { name: "Choose a Room" })).not.toBeNull());
-  expect(window.location.pathname).toBe("/");
-  expect(screen.getByRole("heading", { name: "Work", level: 1 })).toBeVisible();
-  expect(within(sidebar()).getByRole("link", { name: "Design team" })).not.toHaveAttribute("aria-current");
-  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
-  expect(live.opened).toHaveLength(0);
-});
-
-// fails if: returning home skips the remembered Room, or reuses its old membership instead of reading it again.
+// fails if: returning home reopens the Room (founder's decision of 2026-11-05) or leaves it on screen.
 it.each(["browser history", "Work button"])(
-  "returning home through %s rechecks the remembered Room",
+  "returning home through %s shows the home of the chat, without reading the Room again",
   async (navigation) => {
     const { api, live } = renderApp(
       {
@@ -130,87 +75,13 @@ it.each(["browser history", "Work button"])(
       await openSidebarArea("Work");
     }
 
-    await waitFor(() =>
-      expect(api.requests.filter((request) => request === `GET /api/rooms/${ROOM_A.id}`)).toHaveLength(2),
-    );
-    await waitFor(() => expect(screen.queryByRole("heading", { name: "Choose a Room" })).not.toBeNull());
+    await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
+    expect(api.requests.filter((request) => request === `GET /api/rooms/${ROOM_A.id}`)).toHaveLength(1);
     expect(window.location.pathname).toBe("/");
-    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", "Ask Metis…");
     expect(live.opened).toHaveLength(1);
   },
 );
-
-// fails if: a stale sidebar membership makes an Owner reopen a Room they can only read, or a 404 reveals it.
-it.each([
-  [
-    "an Owner who is not a member",
-    {
-      ...roomDetail(ROOM_B),
-      body: {
-        ...ROOM_B,
-        members: [{ userId: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Grace Hopper", role: "admin" }],
-      },
-    },
-  ],
-  ["a Room that returns 404", NOT_FOUND],
-  [
-    "a suspended member",
-    {
-      ...roomDetail(ROOM_B),
-      body: { ...ROOM_B, members: [{ userId: USER.id, name: USER.name, role: "member", status: "suspended" }] },
-    },
-  ],
-])("the remembered Room leaves Work at home for %s", async (_case, reply) => {
-  rememberLastRoom(USER.id, WORKSPACE.id, ROOM_B.id);
-  const room = Promise.withResolvers<Reply>();
-  const { api, live } = renderApp({
-    "/api/me": SIGNED_IN,
-    "/api/rooms": ROOMS,
-    [`/api/rooms/${ROOM_B.id}`]: room.promise,
-    [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
-  });
-  await waitFor(() => expect(api.requests).toContain("GET /api/rooms"));
-  const link = await within(sidebar()).findByRole("link", { name: "Design team" });
-  expect(link).not.toHaveAttribute("aria-current");
-  await act(async () => room.resolve(reply));
-
-  await waitFor(() => expect(screen.queryByRole("heading", { name: "Choose a Room" })).not.toBeNull());
-  expect(window.location.pathname).toBe("/");
-  expect(screen.queryByRole("heading", { level: 1, name: "Design team" })).toBeNull();
-  expect(screen.queryByRole("heading", { name: "Room not found" })).toBeNull();
-  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
-  expect(link).not.toHaveAttribute("aria-current");
-  expect(live.opened).toHaveLength(0);
-});
-
-// fails if: a remembered Room crosses the workspace boundary before or after the new workspace's list answers.
-it("never requests a Room remembered in another workspace", async () => {
-  rememberLastRoom(USER.id, WORKSPACE.id, ROOM_B.id);
-  const other = { ...WORKSPACE, id: "workspace_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b7" };
-  const { api } = renderApp({
-    "/api/me": { status: 200, body: { user: USER, workspace: { ...other, role: "owner" } } },
-    "/api/rooms": NO_ROOMS,
-  });
-  await screen.findByRole("heading", { name: "No Rooms yet" });
-  // #647: "No Rooms yet" reads the agents, for Create your first agent, from an effect that runs after the heading
-  // shows: on a loaded machine the list was compared before that reading, and the test failed without a cause.
-  await waitFor(() => expect(api.requests).toContain("GET /api/agents"));
-  expect(api.requests).toEqual(["GET /api/me", "GET /api/rooms", "GET /api/agents"]);
-});
-
-// fails if: a list that already knows the remembered Room is suspended leaves home waiting for its cancelled read.
-it("stays home when the list reports a suspension before the remembered Room answers", async () => {
-  rememberLastRoom(USER.id, WORKSPACE.id, ROOM_B.id);
-  renderApp({
-    "/api/me": SIGNED_IN,
-    "/api/rooms": { status: 200, body: { rooms: [{ id: ROOM_B.id, name: ROOM_B.name, access: "suspended" }] } },
-    [`/api/rooms/${ROOM_B.id}`]: Promise.withResolvers<Reply>().promise,
-    [`/api/rooms/${ROOM_B.id}/events`]: Promise.withResolvers<Reply>().promise,
-  });
-  await waitFor(() => expect(screen.queryByRole("heading", { name: "Choose a Room" })).not.toBeNull());
-  expect(screen.queryByRole("heading", { name: "No access" })).toBeNull();
-  expect(window.location.pathname).toBe("/");
-});
 
 // fails if: navigating away leaves a prefetched page alive, or a late 401 from it ends the newer Room's session.
 it("cancels the old Room and events together and ignores their late answers", async () => {
@@ -246,27 +117,6 @@ it("cancels the old Room and events together and ignores their late answers", as
   expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
 });
 
-// fails if: reopening waits for the sidebar list to confirm membership, or never selects the opened Room.
-it("a remembered Room opens for a member while the list of Rooms is still pending", async () => {
-  rememberLastRoom(USER.id, WORKSPACE.id, ROOM_B.id);
-  const list = Promise.withResolvers<Reply>();
-  const { api } = renderApp({
-    "/api/me": SIGNED_IN,
-    "/api/rooms": list.promise,
-    [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
-    [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
-  });
-
-  await waitFor(() => expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeNull());
-  expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
-  expect(screen.getByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
-  expect(window.location.pathname).toBe(`/rooms/${ROOM_B.id}`);
-  expect(api.requests.filter((request) => request === `GET /api/rooms/${ROOM_B.id}`)).toHaveLength(1);
-  await act(async () => list.resolve(ROOMS));
-  expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
-  expect(within(sidebar()).getByRole("link", { name: "Design team" })).toHaveAttribute("aria-current", "page");
-});
-
 // fails if: retrying a failed prefetched history reuses that failed promise instead of fetching a fresh page.
 it("Try again reads a fresh history after the prefetched page fails", async () => {
   const { api } = renderApp(
@@ -282,4 +132,43 @@ it("Try again reads a fresh history after the prefetched page fails", async () =
   await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull());
   expect(api.requests.filter((request) => request === `GET /api/rooms/${ROOM_B.id}/events`)).toHaveLength(2);
   expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
+});
+
+// fails if (founder's decision of 2026-11-05, ADR-0086): opening Work reads or reopens a Room, even one the browser still
+// remembers from before the decision, instead of the home of the personal chat
+it("opening Work leads to the home of the personal chat, and never to a Room", async () => {
+  localStorage.setItem(`agora:last-room:${WORKSPACE.id}:${USER.id}`, ROOM_B.id);
+  const { api, live } = renderApp({ "/api/me": SIGNED_IN, "/api/rooms": ROOMS });
+
+  expect(await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" })).toBeVisible();
+  expect(window.location.pathname).toBe("/");
+  const navigation = await screen.findByRole("navigation", { name: "Sidebar" });
+  expect(within(navigation).getByRole("link", { name: "New conversation" })).toHaveAttribute("aria-current", "page");
+  await within(navigation).findByRole("link", { name: "Design team" });
+  expect(api.requests.filter((request) => request.startsWith("GET /api/rooms/"))).toEqual([]);
+  expect(live.opened).toHaveLength(0);
+});
+
+// fails if: a Room stops opening by its link or by a click, or the click from the home does not show the Room
+it("a Room still opens by its link and by a click from the home", async () => {
+  const routes = {
+    "/api/me": SIGNED_IN,
+    "/api/rooms": ROOMS,
+    [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
+    [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
+  };
+  renderApp(routes);
+  fireEvent.click(
+    await within(await screen.findByRole("navigation", { name: "Sidebar" })).findByRole("link", {
+      name: "Design team",
+    }),
+  );
+  expect(await screen.findByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
+  expect(window.location.pathname).toBe(`/rooms/${ROOM_B.id}`);
+  cleanup();
+
+  window.history.replaceState(null, "", `/rooms/${ROOM_B.id}`);
+  renderApp(routes, `/rooms/${ROOM_B.id}`);
+  expect(await screen.findByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
+  expect(window.location.pathname).toBe(`/rooms/${ROOM_B.id}`);
 });

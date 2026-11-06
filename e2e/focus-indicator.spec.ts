@@ -75,5 +75,5 @@ test("the focus indicator on the sidebar uses its own ring color", async ({ sign
   });
   expect(colors).not.toBeNull();
   // The sidebar has its own ring color, --sidebar-ring.
-  expect(colors?.outline).toBe("rgb(140, 169, 255)");
+  expect(colors?.outline).toBe("rgb(36, 92, 255)");
 });

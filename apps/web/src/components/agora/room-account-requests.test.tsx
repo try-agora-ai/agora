@@ -1,3 +1,4 @@
+import { RoomEvent } from "@agora/contracts";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
@@ -86,7 +87,16 @@ function setup(
     members?: Array<{ userId: string; name: string; role: "member" }>;
   } = {},
 ) {
+  const stored = RoomEvent.array().parse(events);
+  const reactionSeqs = stored
+    .filter((event) => event.type === "message.posted")
+    .map((event) => event.seq)
+    .join(",");
   const api = fakeApiFetch({
+    [`/api/rooms/${ROOM}/reactions?seqs=${reactionSeqs}`]: {
+      status: 200,
+      body: { lastSeq: stored.at(-1)?.seq ?? 0, reactions: [] },
+    },
     [`/api/rooms/${ROOM}/events`]: { status: 200, body: { events, lastSeq: events.length } },
     ...routes,
   });
@@ -404,22 +414,20 @@ const OTHER_RUN = "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2";
 const OTHER_APPROVAL = "approval_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f3";
 const QUEUED_RUN = "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d3";
 
-/** The label beside each mention, in order. */
-const labels = async () => {
+/** What the working line says of each run, and whether a queued message says Queued under its bubble. */
+const says = async () => {
   await screen.findAllByTestId("message-text");
-  return screen
-    .getAllByTestId("message-text")
-    .map(
-      (text) =>
-        ["Waiting for an account", "Awaiting approval", "Queued", "Working"].find((label) =>
-          text.closest("article")?.textContent?.includes(label),
-        ) ?? null,
-    );
+  return {
+    line: Array.from(
+      screen.queryByRole("status", { name: "Agents working" })?.querySelectorAll("[data-run]") ?? [],
+    ).map((row) => row.querySelector("[data-run-text]")?.textContent),
+    queued: screen.queryAllByText("Queued", { exact: true }).length,
+  };
 };
 
-// fails if: a run's label beside its mention says it waits for an account when its own last request is a write, or
-// a run that went on, or one without a request, reads as waiting
-it("each run's label says what it waits for, from its own last request", async () => {
+// fails if: a run's line says it waits for an account when its own last request is a write, or a run that went on, or
+// one without a request, reads as waiting
+it("each run's line says what it waits for, from its own last request", async () => {
   setup(BRUNO, {
     events: [
       ...BASE,
@@ -435,7 +443,9 @@ it("each run's label says what it waits for, from its own last request", async (
     ],
   });
 
-  await waitFor(async () => expect(await labels()).toEqual(["Waiting for an account", "Awaiting approval", "Queued"]));
+  await waitFor(async () =>
+    expect(await says()).toEqual({ line: ["is waiting for an account", "is awaiting approval"], queued: 1 }),
+  );
   expect(screen.getByRole("article", { name: "Atlas approval request" })).toBeVisible();
 });
 
@@ -445,7 +455,7 @@ it("a run that went on once connected reads as working", async () => {
     events: [...BASE, after(4, "approval.approved", { type: "user", id: ANA.id }), stateOf(5, RUN, 1, "working")],
   });
 
-  await waitFor(async () => expect(await labels()).toEqual(["Working"]));
+  await waitFor(async () => expect(await says()).toEqual({ line: ["is working"], queued: 0 }));
 });
 
 // fails if: who asked for the run, reading the Room without being in it now, can connect or dismiss from it (#626

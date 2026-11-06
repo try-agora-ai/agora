@@ -3,10 +3,11 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
+import { user, workspaceMember } from "../identity/index.ts";
 import { collectionGrant } from "./library.schema.ts";
 
 /** An active grant: who has access, who granted it and when. */
-export type GrantRecord = { userId: string; grantedBy: string; grantedAt: Date };
+export type GrantRecord = { userId: string; grantedBy: string; grantedAt: Date; role: string };
 
 const isActive = eq(collectionGrant.status, "active");
 
@@ -173,6 +174,7 @@ export async function listGrantRecords(db: Db | Tx, auth: AuthContext, collectio
       userId: collectionGrant.userId,
       grantedBy: collectionGrant.grantedBy,
       grantedAt: collectionGrant.createdAt,
+      role: collectionGrant.role,
     })
     .from(collectionGrant)
     .where(
@@ -184,7 +186,7 @@ export async function listGrantRecords(db: Db | Tx, auth: AuthContext, collectio
 export async function insertGrant(
   tx: Tx,
   auth: AuthContext,
-  values: { id: string; collectionId: string; userId: string; now: Date },
+  values: { id: string; collectionId: string; userId: string; role?: "reader" | "maintainer"; now: Date },
 ): Promise<void> {
   await tx.insert(collectionGrant).values({
     id: values.id,
@@ -192,6 +194,7 @@ export async function insertGrant(
     collectionId: values.collectionId,
     userId: values.userId,
     grantedBy: auth.userId,
+    role: values.role ?? "reader",
     createdAt: values.now,
     status: "active",
   });
@@ -225,4 +228,60 @@ export async function countActiveGrants(db: Db | Tx, auth: AuthContext): Promise
     .from(collectionGrant)
     .where(and(inWorkspace(collectionGrant.workspaceId, auth), isActive));
   return row?.n ?? 0;
+}
+
+/** The caller already holds the Collection for changes, which serialize all grant writers. */
+export async function findGrantRole(
+  db: Db | Tx,
+  auth: AuthContext,
+  collectionId: string,
+  userId: string,
+): Promise<string | undefined> {
+  const [row] = await db
+    .select({ role: collectionGrant.role })
+    .from(collectionGrant)
+    .where(and(ofPerson(auth, userId), eq(collectionGrant.collectionId, collectionId)))
+    .limit(1);
+  return row?.role;
+}
+
+export async function setGrantRole(
+  tx: Tx,
+  auth: AuthContext,
+  input: { collectionId: string; userId: string; role: "reader" | "maintainer" },
+): Promise<void> {
+  await tx
+    .update(collectionGrant)
+    .set({ role: input.role })
+    .where(and(ofPerson(auth, input.userId), eq(collectionGrant.collectionId, input.collectionId)));
+}
+
+/** Readers may learn who maintains the Collection they already see; departed people are not listed. */
+export async function listMaintainers(
+  db: Db | Tx,
+  auth: AuthContext,
+  collectionIds: string[],
+): Promise<Array<{ collectionId: string; id: string; name: string }>> {
+  if (collectionIds.length === 0) return [];
+  return db
+    .select({ collectionId: collectionGrant.collectionId, id: user.id, name: user.name })
+    .from(collectionGrant)
+    .innerJoin(
+      workspaceMember,
+      and(
+        eq(workspaceMember.workspaceId, collectionGrant.workspaceId),
+        eq(workspaceMember.userId, collectionGrant.userId),
+        eq(workspaceMember.status, "active"),
+      ),
+    )
+    .innerJoin(user, eq(user.id, collectionGrant.userId))
+    .where(
+      and(
+        inWorkspace(collectionGrant.workspaceId, auth),
+        isActive,
+        eq(collectionGrant.role, "maintainer"),
+        inArray(collectionGrant.collectionId, collectionIds),
+      ),
+    )
+    .orderBy(asc(user.name), asc(user.id));
 }

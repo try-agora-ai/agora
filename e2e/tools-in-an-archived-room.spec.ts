@@ -79,7 +79,13 @@ test("the five steps of archiving and restoring a Room", async ({ signIn }) => {
     await askAtlas(ana.page, REQUEST);
     await expect(cards(ana.page).last()).toHaveAttribute("data-state", "pending");
     await askAtlas(ana.page, WORKING);
-    await expect(requestArticle(ana.page, WORKING).getByText("Working", { exact: true })).toBeVisible();
+    // #873: one line for the run waiting for its approval, and this one, at work, out of the message that asked.
+    await expect(
+      ana.page
+        .getByRole("status", { name: "Agents working" })
+        .locator("[data-run]")
+        .filter({ hasNotText: "is awaiting approval" }),
+    ).toHaveCount(1);
     await askAtlas(ana.page, QUEUED);
     await expect(requestArticle(ana.page, QUEUED).getByText("Queued", { exact: true })).toBeVisible();
     await composer(bruno.page).fill(DRAFT);

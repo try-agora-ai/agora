@@ -73,6 +73,7 @@ export {
   listAgentSkillChoices,
   listAgentToolChoices,
   listCitationStates,
+  listCollectionPeople,
   listCollectionRooms,
   listCollections,
   listConnectionChildren,
@@ -87,6 +88,7 @@ export {
   listLibraryNodes,
   listLinkableCollections,
   listOwnToolAccountViews,
+  listRoomAgentKnowledge,
   listRoomCollections,
   listRoomSettingsTools,
   listSkills,
@@ -94,6 +96,7 @@ export {
   listTools,
   listToolUsers,
   openCitedFile,
+  previewAgentKnowledgeImpact,
   readableCollections,
   reconcileRoomAccess,
   refreshConnectionRoots,
@@ -122,7 +125,14 @@ export {
   uploadLibraryFile,
   withAgentLibrary,
 } from "./modules/library/index.ts";
-export { type AgoraHelpPages, assistAgent, assistSkill, writeAgentAssist } from "./modules/metis/index.ts";
+export {
+  type AgoraHelpPages,
+  acceptCreationProposal,
+  assistAgent,
+  assistSkill,
+  declineCreationProposal,
+  writeAgentAssist,
+} from "./modules/metis/index.ts";
 export {
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_MAX_NAME_LENGTH,
@@ -178,6 +188,7 @@ export {
   uploadAttachment,
   writeDraftRewrite,
 } from "./modules/rooms/index.ts";
+export { changeReaction, listReactions } from "./modules/rooms/reactions.ts";
 export {
   type ActionResult,
   afterWork,
@@ -206,12 +217,14 @@ export {
   type PendingAction,
   postMessageAndRequestRuns,
   postRunReply,
+  proposeCreation,
   queueRuns,
   type ResumedReply,
   type RetrievedSource,
   type RunNeedingAttention,
   type RunOutcome,
   type RunSpent,
+  readPersonalRunReply,
   readRunStart,
   relaunchQueuedRuns,
   reportFinishedRun,
@@ -223,6 +236,7 @@ export {
   runSpentSoFar,
   startRunWorking,
   stopRun,
+  storePersonalRunReply,
   type WorkspaceRun,
   type WorkspaceRunDetail,
 } from "./modules/runs/index.ts";

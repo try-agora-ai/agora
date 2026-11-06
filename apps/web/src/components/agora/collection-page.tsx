@@ -184,7 +184,12 @@ export function CollectionPage({
   }
 
   const back = (
-    <Button variant="ghost" size="sm" className="w-fit gap-1 px-1 text-13 text-muted-foreground" onClick={onBack}>
+    <Button
+      variant="ghost"
+      size="sm"
+      className="w-fit gap-1 px-1 text-13 text-muted-foreground max-md:ml-6"
+      onClick={onBack}
+    >
       <ChevronLeft aria-hidden />
       Collections
     </Button>
@@ -223,13 +228,15 @@ export function CollectionPage({
       )}
       {collection !== null && (
         <>
-          <header className="flex items-center gap-4">
+          <header className="flex flex-wrap items-center gap-4 sm:flex-nowrap">
             <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted">
               <Layers className="size-5 text-muted-foreground" />
             </span>
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <h1 className="truncate text-lg leading-normal font-semibold">{collection.name}</h1>
-              <p className="truncate text-13 leading-normal text-muted-foreground">
+            <div className="flex min-w-0 flex-1 basis-3/4 flex-col gap-0.5 sm:basis-auto">
+              <h1 className="min-w-0 text-lg leading-normal font-semibold wrap-anywhere sm:truncate">
+                {collection.name}
+              </h1>
+              <p className="text-13 leading-normal wrap-anywhere text-muted-foreground sm:truncate">
                 {originOf(collection.items, dataSources)}
               </p>
             </div>
@@ -289,7 +296,10 @@ export function CollectionPage({
                   <Skeleton className="h-16" />
                 ) : (
                   <>
-                    <ul aria-label="People with access" className="flex flex-col rounded-xl border border-border p-1">
+                    <ul
+                      aria-label="People with access"
+                      className="@container flex flex-col rounded-xl border border-border p-1"
+                    >
                       {owners.map((owner) => (
                         <AccessRow key={owner.userId} kind="owner" name={owner.name} email={owner.email} />
                       ))}

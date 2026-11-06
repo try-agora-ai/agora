@@ -29,7 +29,9 @@ export async function listLinkableCollections(
   const granted = new Set(await findGrantedCollectionIds(deps.db, auth, auth.userId));
   const linked = new Set((await listRoomCollectionRecords(deps.db, auth, roomId)).map((record) => record.collectionId));
   const offered = (await listCollectionRecords(deps.db, auth)).filter(
-    (record) => !linked.has(record.id) && canSeeCollection({ role }, { hasActiveGrant: granted.has(record.id) }),
+    (record) =>
+      !linked.has(record.id) &&
+      canSeeCollection({ role }, { hasActiveGrant: granted.has(record.id), audience: record.audience }),
   );
   const origins = await listCollectionOrigins(
     deps.db,

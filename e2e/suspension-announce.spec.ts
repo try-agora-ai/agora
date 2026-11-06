@@ -24,7 +24,7 @@ async function signedIn(browser: Browser, name: string): Promise<Person> {
 }
 
 async function createRoom(page: Page, name: string) {
-  await page.getByRole("main").getByRole("button", { name: "New room" }).click();
+  await page.getByRole("navigation", { name: "Sidebar" }).getByRole("button", { name: "New Room" }).click();
   const dialog = page.getByRole("dialog", { name: "New room" });
   await dialog.getByRole("textbox", { name: "Name" }).fill(name);
   await dialog.getByRole("button", { name: "Create room" }).click();
@@ -113,7 +113,7 @@ test("suspension announces the loss of access to assistive technology", async ({
   await expectRoomMark(
     member.page.getByRole("list", { name: "Rooms" }).locator(`a[href="${path}"]`),
     "No access",
-    "rgb(163, 170, 165)",
+    "rgb(95, 104, 97)",
     "suspended-sidebar.png",
   );
   const notice = member.page.getByText("Your access to QA access announced suspension changed while you had it open.", {

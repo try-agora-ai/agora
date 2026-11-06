@@ -32,6 +32,7 @@ export {
   type OutputCheckEntry,
 } from "./audit.repo.ts";
 export { changeMemberRole } from "./change-member-role.ts";
+export { clearConversationReplyBuffers, conversationReplyBufferPrefix } from "./conversation-reply-buffer.ts";
 export {
   type ConversationView,
   createConversation,
@@ -59,13 +60,15 @@ export { announceMemberAccessChanges, changeMemberAccessIn, type MemberAccessCha
 export { authorizeInOpenRoom } from "./member-change.ts";
 export { openRoomForReading } from "./owner-opening.ts";
 export { type AgentRequestRefusal, postMessage } from "./post-message.ts";
+export { changeReaction, listReactions } from "./reactions.ts";
 export { removeFromWorkspace } from "./remove-from-workspace.ts";
 export { removeRoomAgent } from "./remove-room-agent.ts";
 export { removeRoomMember } from "./remove-room-member.ts";
 export { renameRoom } from "./rename-room.ts";
 export { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 export { rewriteDraft } from "./rewrite-draft.ts";
-export { announceAttention, announceRoomEvent, announceRunEndTo } from "./room-channel.ts";
+export { announceAttention, announceRoomEvent, announceRunEndTo, roomChannel } from "./room-channel.ts";
+export type { ProposedItem } from "./room-event.ts";
 export {
   type ActionStatus,
   type ArchiveCancelled,
@@ -105,6 +108,7 @@ export {
   findEventSeqs,
   findEventsBySeqs,
   findLastAgentSuspension,
+  findLastPersonMessageSeqAfter,
   findLastSeq,
   findMembership,
   findPermissionsVersion,
@@ -114,9 +118,11 @@ export {
   isSharedRoom,
   listActiveMemberIds,
   listMessagesUpTo,
+  listPresentRoomAgents,
   listRoomAgentIds,
   listRoomIdsOfPerson,
   listRoomIdsOfWorkspace,
+  listRoomsOfAgent,
   listRoomsSeenByCaller,
   listSuspendedRoomAgentIds,
   lockRoom,

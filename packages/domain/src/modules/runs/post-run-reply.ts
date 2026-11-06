@@ -1,17 +1,21 @@
-import { toPublicId } from "@agora/contracts";
+import { ProposalDraft, toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentVersionById } from "../agents/index.ts";
-import { countOutsideRoomSlices } from "../library/index.ts";
+import { countOutsideRoomSlices, listSkillMetisTools } from "../library/index.ts";
+import { canReadConversation } from "../policy/index.ts";
 import {
   announceAttention,
   announceRunEndTo,
   appendEvent,
+  clearConversationReplyBuffers,
   endAgentStep,
   findPermissionsVersion,
   isRoomArchived,
+  type ProposedItem,
+  requireRoomAccess,
   startAgentStep,
   stopAgentWriting,
 } from "../rooms/index.ts";
@@ -20,11 +24,12 @@ import { citeSources, markedSources, originsOf, type RetrievedSource } from "./c
 import { type Ended, endRun } from "./end-run-without-reply.ts";
 import { endStoppedRun } from "./end-stopped-run.ts";
 import { recordGateDecision } from "./gate-audit.ts";
+import { launchQueuedPersonalRun, queueNextPersonalRun } from "./next-personal-run.ts";
 import { runMayAnswer } from "./run-access.ts";
 import { replyEventId, stateEventId } from "./run-event-id.ts";
 import { findRun, isRunStopped, type RunRecord, transitionRun } from "./runs.repo.ts";
 
-type PostDeps = Pick<Deps, "db" | "redis" | "clock" | "logger">;
+type PostDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher">;
 /**
  * #305: `permissions_changed`, the Room's permissions are no longer the version the reply was generated with; #308:
  * `citation_outside_room`, the reply cites a document none of the Room's slices covers now. Either way nothing was
@@ -78,7 +83,13 @@ type PostRefusal =
 export async function postRunReply(
   deps: PostDeps,
   auth: AuthContext,
-  input: { runId: string; text: string; cancelled?: boolean; sources?: RetrievedSource[]; permissionsVersion?: number },
+  input: {
+    runId: string;
+    text: string;
+    cancelled?: boolean;
+    sources?: RetrievedSource[];
+    permissionsVersion?: number;
+  },
 ): Promise<Result<Ended & { citations?: { cited: number; dropped: number } }, PostRunReplyError>> {
   const run = await findRun(deps.db, auth, input.runId);
   if (!run) return err({ code: "run_not_found" });
@@ -163,6 +174,8 @@ export async function postRunReply(
             await recordGateDecision(tx, deps, auth, run, { type: "gate.released", redoCount: null, reason: null });
             return ok(undefined);
           },
+          // ADR-0097: after the reply in the log, so the next run reads it, and in the commit that ends this run.
+          after: (tx) => queueNextPersonalRun(tx, deps, auth, run),
         },
       );
     } finally {
@@ -228,6 +241,8 @@ export async function postRunReply(
   }
   const finished = await findRun(deps.db, auth, run.id);
   if (finished === undefined || finished.outcome === null) throw new Error("A posted run is not finished");
+  await clearConversationReplyBuffers(deps, auth, run.roomId, run.id);
+  await launchQueuedPersonalRun(deps, auth, run);
   if (finished.outcome !== ending.outcome) return ok({ outcome: finished.outcome, resent: true });
   await recordEnd(deps, auth, run, ending.status);
   if (ending.status === "cancelled") return ok({ outcome: ending.outcome, resent });
@@ -302,4 +317,106 @@ async function recordEnd(
     });
   }
   await stopAgentWriting(deps, { roomId: run.roomId, agentId: run.agentId, runId: run.id });
+}
+
+/**
+ * ADR-0098, ADR-0010: a proposal is agent output, so this publication port asks the gate under the Room's lock.
+ * Its author and private conversation come from the real run. Proposing neither finishes nor parks that run.
+ */
+async function postCreationProposal(
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
+  auth: AuthContext,
+  input: { runId: string; permissionsVersion: number; eventId: string; proposal: ProposedItem },
+): Promise<Result<{ conversationId: string }, { code: "conversation_not_found" | "permissions_changed" }>> {
+  const run = await findRun(deps.db, auth, input.runId);
+  if (!run) return err({ code: "conversation_not_found" });
+  const appended = await appendEvent<{ code: "conversation_not_found" | "permissions_changed" }>(
+    deps,
+    auth,
+    {
+      roomId: run.roomId,
+      eventId: input.eventId,
+      author: { type: "agent", id: run.agentId },
+      type: "creation.proposed",
+      payload: { proposalId: input.eventId, proposal: input.proposal },
+    },
+    {
+      authorize: async (tx) => {
+        const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, run.roomId, canReadConversation);
+        if (!access.ok) return err({ code: "conversation_not_found" });
+        const currentRun = await findRun(tx, auth, run.id);
+        // Stryker disable next-line OptionalChaining: the resolved run cannot disappear while its Room is locked; conversation deletion keeps both rows and authorization already rejects it.
+        if (currentRun?.status !== "working" || currentRun.permissionsVersion === null || currentRun.stoppedBy !== null)
+          return err({ code: "conversation_not_found" });
+        const current = await findPermissionsVersion(tx, auth, run.roomId);
+        switch (typeof current) {
+          case "number": {
+            const proposal = { text: input.proposal.instructions, permissionsVersion: input.permissionsVersion };
+            const decided = checkBeforePost(currentRun, proposal, { permissionsVersion: current, citedOutside: 0 });
+            return decided.decision === "release" ? ok(undefined) : err({ code: "permissions_changed" });
+          }
+          // Stryker disable next-line ConditionalExpression: successful authorization under appendEvent's Room lock guarantees the row and its non-null version; removing this defensive default changes no result.
+          default:
+            // Stryker disable next-line CallExpression: the authorized, locked Room necessarily has its version, so this defensive throw is unreachable.
+            // Stryker disable next-line StringLiteral: only the error text of the same unreachable missing-version invariant changes.
+            throw new Error("The Room of a proposing run was not found under its lock");
+        }
+      },
+    },
+  );
+  if (!appended.ok) {
+    const codes = {
+      room_not_found: "conversation_not_found",
+      event_id_conflict: "conversation_not_found",
+      conversation_not_found: "conversation_not_found",
+      permissions_changed: "permissions_changed",
+    } as const;
+    return err({ code: codes[appended.error.code] });
+  }
+  return ok({ conversationId: run.roomId });
+}
+
+type ProposeError =
+  | { code: "forbidden" | "conversation_not_found" | "permissions_changed" }
+  | { code: "invalid_proposal"; fields: string[] };
+
+/**
+ * Metis puts a proposal in the conversation of the person it answers, with their permissions (ADR-0083): only who may
+ * create it gets one, and each id outside their list is dropped and counted. Nothing reaches the Library. `eventId`
+ * comes derived from the step of the run that proposes, so a repeated step finds its proposal.
+ */
+export async function proposeCreation(
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
+  auth: AuthContext,
+  input: { runId: string; permissionsVersion: number; eventId: string; draft: unknown },
+): Promise<Result<{ proposalId: string; dropped: number }, ProposeError>> {
+  const tools = await listSkillMetisTools(deps, auth);
+  if (!tools) return err({ code: "forbidden" });
+  const parsed = ProposalDraft.safeParse(input.draft);
+  if (!parsed.success) {
+    return err({
+      code: "invalid_proposal",
+      fields: [...new Set(parsed.error.issues.map((issue) => String(issue.path[0])))],
+    });
+  }
+  const { toolIds, ...skill } = parsed.data;
+  const asked = new Set(toolIds);
+  const chosen = tools.filter((tool) => asked.has(tool.id));
+  const proposal: ProposedItem = { ...skill, tools: chosen };
+  const appended = await postCreationProposal(deps, auth, {
+    runId: input.runId,
+    permissionsVersion: input.permissionsVersion,
+    eventId: input.eventId,
+    proposal,
+  });
+  if (!appended.ok) return appended;
+  const dropped = asked.size - chosen.length;
+  deps.logger.info("creation proposal made", {
+    roomId: toPublicId("room", appended.value.conversationId),
+    proposalId: toPublicId("proposal", input.eventId),
+    workspaceId: toPublicId("workspace", auth.workspaceId),
+    userId: toPublicId("user", auth.userId),
+    dropped,
+  });
+  return ok({ proposalId: input.eventId, dropped });
 }

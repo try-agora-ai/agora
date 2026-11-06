@@ -56,6 +56,23 @@ it("the database keeps the rules of a personal conversation", () => {
   );
 });
 
+// fails if: a rule of Metis's identity (ADR-0086) leaves the database: one per workspace, outside the catalog's names
+it("the database keeps the rules of Metis's identity", () => {
+  const meta = new URL("../migrations/meta/", import.meta.url);
+  const last = readdirSync(meta)
+    .filter((file) => file.endsWith("_snapshot.json"))
+    .sort()
+    .at(-1);
+  if (last === undefined) throw new Error("no snapshot of the migrations");
+  const { tables } = JSON.parse(readFileSync(new URL(last, meta), "utf8"));
+
+  expect(Object.keys(tables["public.agent"].checkConstraints)).toEqual(expect.arrayContaining(["agent_origin_check"]));
+  expect(tables["public.agent"].indexes.agent_workspace_id_agora_key).toMatchObject({
+    isUnique: true,
+    where: '"agent"."origin" = \'agora\'',
+  });
+});
+
 // fails if: a migration renumbered after another branch's (as #757's 0049 after the 0048 of #756) keeps its old tag in
 // the journal, so `db:generate` and the snapshot test above read another order than the files
 it("the journal lists every migration by its file name, in order", () => {
@@ -70,4 +87,46 @@ it("the journal lists every migration by its file name, in order", () => {
 
   expect(journal.entries.map((entry) => entry.tag)).toEqual(files);
   expect(journal.entries.map((entry) => entry.idx)).toEqual(files.map((_, index) => index));
+});
+
+// fails if: old Collections or grants become open/maintainers by default, nullable metadata loses its default, or a database enum check disappears
+it("Collection metadata defaults and allowed audiences and grant roles are enforced by the schema", () => {
+  const { tables } = generateDrizzleJson(schema);
+  expect(tables["public.collection"]?.columns.description).toMatchObject({
+    name: "description",
+    notNull: true,
+    default: "''",
+  });
+  expect(tables["public.collection"]?.columns.audience).toMatchObject({
+    name: "audience",
+    notNull: true,
+    default: "'restricted'",
+  });
+  expect(tables["public.collection_grant"]?.columns.role).toMatchObject({
+    name: "role",
+    notNull: true,
+    default: "'reader'",
+  });
+  expect(tables["public.collection"]?.checkConstraints.collection_audience_check).toEqual({
+    name: "collection_audience_check",
+    value: "\"collection\".\"audience\" in ('open', 'restricted')",
+  });
+  expect(tables["public.collection_grant"]?.checkConstraints.collection_grant_role_check).toEqual({
+    name: "collection_grant_role_check",
+    value: "\"collection_grant\".\"role\" in ('reader', 'maintainer')",
+  });
+});
+
+// fails if: regenerating the event constraint drops reactions or any proposal decision.
+it("the database keeps proposal and reaction event types together", () => {
+  const meta = new URL("../migrations/meta/", import.meta.url);
+  const last = readdirSync(meta)
+    .filter((file) => file.endsWith("_snapshot.json"))
+    .sort()
+    .at(-1);
+  if (last === undefined) throw new Error("no snapshot of the migrations");
+  const { tables } = JSON.parse(readFileSync(new URL(last, meta), "utf8"));
+  const allowed = tables["public.room_event"].checkConstraints.room_event_type_check.value;
+  for (const type of ["reaction.changed", "creation.proposed", "creation.completed", "creation.declined"])
+    expect(allowed).toContain(`'${type}'`);
 });

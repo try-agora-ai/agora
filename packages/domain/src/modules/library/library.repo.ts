@@ -16,7 +16,7 @@ import {
 } from "./library.schema.ts";
 
 /** An active Collection of the workspace, without its items. */
-export type CollectionRecord = { id: string; name: string; createdAt: Date };
+export type CollectionRecord = { id: string; name: string; description: string; audience: string; createdAt: Date };
 
 /** One choice of a Collection, as the Core had it when it was chosen. */
 export type CollectionItemRecord = {
@@ -28,7 +28,13 @@ export type CollectionItemRecord = {
   nodeKind: string | null;
 };
 
-const collectionColumns = { id: collection.id, name: collection.name, createdAt: collection.createdAt };
+const collectionColumns = {
+  id: collection.id,
+  name: collection.name,
+  description: collection.description,
+  audience: collection.audience,
+  createdAt: collection.createdAt,
+};
 const isActive = eq(collection.status, "active");
 const isActiveItem = eq(collectionItem.status, "active");
 
@@ -132,22 +138,30 @@ export async function isCollectionNameTaken(
 export async function insertCollection(
   tx: Tx,
   auth: AuthContext,
-  values: { id: string; name: string; now: Date },
+  values: { id: string; name: string; description: string; audience: "open" | "restricted"; now: Date },
 ): Promise<void> {
   await tx.insert(collection).values({
     id: values.id,
     workspaceId: auth.workspaceId,
     name: values.name,
+    description: values.description,
+    audience: values.audience,
     createdBy: auth.userId,
     createdAt: values.now,
     status: "active",
   });
 }
 
-export async function setCollectionName(tx: Tx, auth: AuthContext, collectionId: string, name: string): Promise<void> {
+export async function setCollectionName(
+  tx: Tx,
+  auth: AuthContext,
+  collectionId: string,
+  name: string,
+  description?: string,
+): Promise<void> {
   await tx
     .update(collection)
-    .set({ name })
+    .set({ name, description })
     .where(and(inWorkspace(collection.workspaceId, auth), eq(collection.id, collectionId)));
 }
 
@@ -395,9 +409,9 @@ export async function findCollectionStates(
   db: Db | Tx,
   auth: AuthContext,
   collectionIds: string[],
-): Promise<Array<{ id: string; name: string; status: string }>> {
+): Promise<Array<{ id: string; name: string; status: string; audience: string }>> {
   return db
-    .select({ id: collection.id, name: collection.name, status: collection.status })
+    .select({ id: collection.id, name: collection.name, status: collection.status, audience: collection.audience })
     .from(collection)
     .where(and(inWorkspace(collection.workspaceId, auth), inArray(collection.id, collectionIds)));
 }
@@ -480,9 +494,9 @@ export async function holdCollectionStates(
   tx: Tx,
   auth: AuthContext,
   collectionIds: string[],
-): Promise<Array<{ id: string; name: string; status: string }>> {
+): Promise<Array<{ id: string; name: string; status: string; audience: string }>> {
   return tx
-    .select({ id: collection.id, name: collection.name, status: collection.status })
+    .select({ id: collection.id, name: collection.name, status: collection.status, audience: collection.audience })
     .from(collection)
     .where(and(inWorkspace(collection.workspaceId, auth), inArray(collection.id, collectionIds)))
     .orderBy(asc(collection.id))
@@ -508,4 +522,13 @@ export async function listAgentCurrentCollectionIds(
     .where(and(inWorkspace(agentVersionCollection.workspaceId, auth), eq(agent.id, agentId)))
     .orderBy(asc(agentVersionCollection.collectionId));
   return rows.map((row) => row.collectionId);
+}
+
+/** ADR-0101: audience is immutable in this slice; removed Collections still guard historical Room knowledge. */
+export async function findOpenCollectionIds(db: Db | Tx, auth: AuthContext): Promise<string[]> {
+  const rows = await db
+    .select({ id: collection.id })
+    .from(collection)
+    .where(and(inWorkspace(collection.workspaceId, auth), eq(collection.audience, "open")));
+  return rows.map((row) => row.id);
 }

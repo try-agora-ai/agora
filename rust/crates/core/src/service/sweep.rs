@@ -5,6 +5,7 @@
 
 use std::time::Duration;
 
+use opentelemetry::KeyValue;
 use uuid::Uuid;
 
 use super::{Core, CoreError};
@@ -50,7 +51,19 @@ impl Core {
                 Taken::Skipped => sweep.skipped += 1,
             }
         }
+        if sweep.writes > 0 {
+            self.swept
+                .add(sweep.writes, &[KeyValue::new("kind", "abandoned_write")]);
+        }
+        if sweep.cleanups > 0 {
+            self.swept
+                .add(sweep.cleanups, &[KeyValue::new("kind", "pending_cleanup")]);
+        }
         self.measure_pending_cleanups().await;
+        match store::dangerously_recorded_index_writes(&self.pool).await {
+            Ok(recorded) => self.recorded_writes.record(u64::try_from(recorded).unwrap_or(0), &[]),
+            Err(error) => tracing::warn!(error = %CoreError::from(error), "recorded writes not measured"),
+        }
         Ok(sweep)
     }
 

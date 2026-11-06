@@ -12,7 +12,7 @@ async function roomWithJulia(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: /^Igor Santos/ }).click();
   await expect(page.getByRole("navigation", { name: "Sidebar" })).toBeVisible();
-  await page.getByRole("main").getByRole("button", { name: "New room" }).click();
+  await page.getByRole("navigation", { name: "Sidebar" }).getByRole("button", { name: "New Room" }).click();
   const dialog = page.getByRole("dialog", { name: "New room" });
   await dialog.getByRole("textbox", { name: "Name" }).fill(`Mention picker ${crypto.randomUUID().slice(0, 8)}`);
   await dialog.getByRole("button", { name: "Create room" }).click();

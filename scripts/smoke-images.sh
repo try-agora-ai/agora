@@ -269,6 +269,17 @@ for path in / "$asset"; do
   expect_header "$headers" "Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
 done
 check_security_headers "$api/health"
+# fails if: the image takes a wildcard into img-src, or the one origin it is given does not reach the header
+echo "== web: img-src takes the one origin of the attachments' storage"
+docker run --rm --entrypoint /docker-entrypoint.sh -e API_ORIGIN=http://api:3000 -e NGINX_RESOLVER=127.0.0.11 \
+  -e ATTACHMENT_IMAGE_ORIGIN=https://storage.example.com "agora-web:$id" nginx -T 2>&1 |
+  grep -qF 'set $attachment_image_src " https://storage.example.com";' ||
+  { echo "the web did not take ATTACHMENT_IMAGE_ORIGIN into its configuration" >&2; exit 1; }
+if docker run --rm --entrypoint /docker-entrypoint.sh -e API_ORIGIN=http://api:3000 -e NGINX_RESOLVER=127.0.0.11 \
+  -e ATTACHMENT_IMAGE_ORIGIN='https://*.example.com' "agora-web:$id" nginx -t >/dev/null 2>&1; then
+  echo "the web started with a wildcard in ATTACHMENT_IMAGE_ORIGIN" >&2
+  exit 1
+fi
 # fails if: nginx adds its own security headers on top of the ones the API sends through the proxy
 proxied=$(curl -fsSI "$web/api/health" | tr -d '\r')
 for name in X-Content-Type-Options X-Frame-Options Referrer-Policy; do

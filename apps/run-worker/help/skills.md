@@ -33,6 +33,7 @@ A Skill's page shows **Info** and **Used by** (the agents that use it).
 
 ## Skills by Agora
 
-Library → Skills also lists **Agora help**, marked **By Agora**. Agora writes and keeps it, the same in every
-workspace: an Owner can read it, but not edit or archive it, and it can't be given to an agent. Metis uses it to
-answer questions about how to use Agora, from this guide.
+Library → Skills also lists **Agora help** and **Build Agents and Skills**, marked **By Agora**. Agora writes and keeps it, the same in every
+workspace: an Owner can read them, but not edit or archive them, and they can't be given to an agent. Metis uses them
+to answer questions about how to use Agora and to help draft a Skill's configuration as text. The person reviews and
+saves it in the Library editor; the personal chat does not offer creation or an approval card yet.

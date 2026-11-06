@@ -4,7 +4,7 @@ import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
 import { createAgent } from "../agents/index.ts";
 import { listAgentSkillChoices } from "./agent-skill-choices.ts";
-import { AGORA_HELP } from "./agora-skills.ts";
+import { AGORA_HELP, BUILD_AGENTS_AND_SKILLS } from "./agora-skills.ts";
 import { archiveSkill } from "./archive-skill.ts";
 import { createSkill } from "./create-skill.ts";
 import { editSkill } from "./edit-skill.ts";
@@ -37,6 +37,7 @@ it("an Owner of any workspace reads Agora help, of origin Agora, and their own S
 
   expect(listed.ok && listed.value.map((skill) => [skill.name, skill.origin])).toEqual([
     ["Agora help", "agora"],
+    ["Build Agents and Skills", "agora"],
     ["Customer research", "workspace"],
   ]);
   expect(await getSkill(deps, owner.auth, AGORA_HELP.id)).toEqual({ ok: true, value: AGORA_HELP });
@@ -86,4 +87,29 @@ it("Agora help is no choice of an agent, and an agent is refused it", async () =
 
   expect(choices).toEqual({ ok: true, value: [] });
   expect(created).toEqual(notFound);
+});
+
+it("the built-in creation Skill is readable, immutable and explicit about validation", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const read = await getSkill(deps, owner.auth, "00000000-0000-4000-8000-00000000a902");
+  expect(read).toEqual({ ok: true, value: BUILD_AGENTS_AND_SKILLS });
+  expect(BUILD_AGENTS_AND_SKILLS).toMatchObject({
+    id: "00000000-0000-4000-8000-00000000a902",
+    name: "Build Agents and Skills",
+    version: 1,
+    archived: false,
+    editedAt: new Date("2026-11-05T00:00:00.000Z"),
+    origin: "agora",
+    tools: [],
+    usedBy: [],
+  });
+  expect(BUILD_AGENTS_AND_SKILLS.description).toContain("validate");
+  expect(BUILD_AGENTS_AND_SKILLS.whenToUse).toContain("create a Skill");
+  // #914: the proposal tool and its instructions wait for the visible approval card in #932.
+  expect(BUILD_AGENTS_AND_SKILLS.instructions).not.toContain("propose_skill");
+  expect(BUILD_AGENTS_AND_SKILLS.instructions).toContain("Library, then Skills");
+  expect(BUILD_AGENTS_AND_SKILLS.instructions).not.toContain("sees your proposal on a card");
+  expect(BUILD_AGENTS_AND_SKILLS.instructions).toContain("You never create anything");
+  expect(BUILD_AGENTS_AND_SKILLS.instructions).toContain("grants no access to knowledge");
 });

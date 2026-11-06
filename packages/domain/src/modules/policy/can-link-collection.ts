@@ -23,7 +23,7 @@ export type LinkCollectionDecision =
  */
 export function canLinkCollection(
   person: { role: WorkspaceRole; membership: RoomMembershipFact | null },
-  collection: { id: string; hasActiveGrant: boolean } | null,
+  collection: { id: string; hasActiveGrant: boolean; audience?: string } | null,
   room: { activeMembers: ReadonlyArray<CollectionAccessFacts & { userId: string }> },
 ): LinkCollectionDecision {
   if (!canManageRoomCollections(person)) return { allowed: false, reason: "not_room_admin" };

@@ -1,4 +1,4 @@
-import type { AttachmentKind } from "@agora/contracts";
+import type { AttachmentKind, ReactionEmoji } from "@agora/contracts";
 /**
  * Who wrote an event: a person, an agent for the reply of its run (#19), or the system for a change of state nobody
  * typed (#18).
@@ -232,6 +232,7 @@ type RoomEventBody =
         attachments?: MessageAttachmentRef[];
       };
     }
+  | { type: "reaction.changed"; payload: { messageSeq: number; emoji: ReactionEmoji | null } }
   | MemberChange
   | MemberAccessChange
   | AgentAccessChange
@@ -246,7 +247,27 @@ type RoomEventBody =
   | ApprovalDecided<"approval.declined">
   | ApprovalDecided<"approval.expired">
   | ActionFinished
-  | ApprovalCancelled;
+  | ApprovalCancelled
+  | CreationProposal;
+
+/** #848: what Metis proposed to create, with its bare ids; the Tools with their names when proposed. */
+export type ProposedItem = {
+  kind: "skill";
+  name: string;
+  description: string;
+  whenToUse: string;
+  instructions: string;
+  tools: Array<{ id: string; name: string }>;
+};
+
+/** #848: the proposal of a personal conversation, whose id is its event's `eventId`, and its one decision. */
+type CreationProposal =
+  | { type: "creation.proposed"; payload: { proposalId: string; proposal: ProposedItem } }
+  | {
+      type: "creation.completed";
+      payload: { proposalId: string; decidedBy: string; item: { kind: "skill"; id: string; name: string } };
+    }
+  | { type: "creation.declined"; payload: { proposalId: string; decidedBy: string } };
 
 export type NewRoomEvent = RoomEventBody & {
   roomId: string;

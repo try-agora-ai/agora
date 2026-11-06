@@ -62,14 +62,14 @@ export function FilterSelect({
             <div key={option.value} className="contents">
               <DropdownMenuPrimitive.RadioItem
                 value={option.value}
-                className="relative flex h-8.75 cursor-default items-center rounded-md pr-2 pl-8 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground"
+                className="relative flex min-h-8.75 cursor-default items-center rounded-md py-1.5 pr-2 pl-8 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground"
               >
                 <span className="pointer-events-none absolute left-2.5 flex items-center">
                   <DropdownMenuPrimitive.ItemIndicator>
                     <CheckIcon aria-hidden className="size-4" />
                   </DropdownMenuPrimitive.ItemIndicator>
                 </span>
-                {option.name}
+                <span className="min-w-0 flex-1 wrap-anywhere">{option.name}</span>
               </DropdownMenuPrimitive.RadioItem>
               {separateFirst && index === 0 && options.length > 1 && <DropdownMenuSeparator />}
             </div>

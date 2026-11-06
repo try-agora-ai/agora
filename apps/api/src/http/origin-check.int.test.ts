@@ -180,6 +180,8 @@ const WRITE_ROUTES = [
   "POST /workspaces",
   "POST /rooms",
   "POST /conversations",
+  "POST /conversations/:conversationId/proposals/:proposalId/accept",
+  "POST /conversations/:conversationId/proposals/:proposalId/decline",
   "PATCH /conversations/:conversationId",
   "DELETE /conversations/:conversationId",
   "PATCH /rooms/:roomId",
@@ -188,6 +190,7 @@ const WRITE_ROUTES = [
   "POST /rooms/:roomId/attachments",
   "POST /rooms/:roomId/draft-rewrites",
   "POST /rooms/:roomId/messages",
+  "POST /rooms/:roomId/reactions",
   "POST /rooms/:roomId/read",
   "POST /rooms/:roomId/agents",
   "DELETE /rooms/:roomId/agents/:agentId",
@@ -213,6 +216,7 @@ const WRITE_ROUTES = [
   "POST /invites/:inviteId/resend",
   "POST /invites/:inviteId/revoke",
   "POST /agents",
+  "POST /agents/:agentId/knowledge-impact",
   "POST /agents/assist",
   "PUT /agents/:agentId",
   "POST /agents/:agentId/access-requests",
@@ -223,6 +227,7 @@ const WRITE_ROUTES = [
   "PUT /collections/:collectionId/items",
   "DELETE /collections/:collectionId",
   "PUT /collections/:collectionId/grants/:userId",
+  "PATCH /collections/:collectionId/grants/:userId",
   "DELETE /collections/:collectionId/grants/:userId",
   "POST /library/files",
   "POST /library/skills",
@@ -271,6 +276,7 @@ const PARAMS: Record<string, string> = {
   toolId: `tool_${ID}`,
   fileId: `file_${ID}`,
   conversationId: `room_${ID}`,
+  proposalId: `proposal_${ID}`,
 };
 
 /** `route` sent with Ada's cookie from `origin`, its parameters filled with ids of the right shape. */

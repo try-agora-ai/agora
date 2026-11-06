@@ -13,6 +13,78 @@ export function lineRanges(patch) {
   );
 }
 
+const MARK_WORDS = /\bStryker (?:disable|restore)\b/;
+const JUSTIFIED_MARK = /^\s*\/\/ Stryker disable next-line ([A-Za-z]+): (\S.*?)\s*$/;
+
+/**
+ * ADR-0075, #883: every Stryker comment of a source, as marks in the one accepted form and the lines of all the others.
+ * A mark's target is the line right below it, or below the marks stacked with it, one per mutator.
+ */
+function readMarks(text) {
+  const lines = text.split("\n");
+  const marks = [];
+  const malformed = [];
+  lines.forEach((line, index) => {
+    if (!MARK_WORDS.test(line)) return;
+    const [, mutator, reason] = JUSTIFIED_MARK.exec(line) ?? [];
+    // Stryker compares mutator names in lower case, so `ALL` also means every mutator.
+    if (!mutator || mutator.toLowerCase() === "all") {
+      malformed.push(index + 1);
+      return;
+    }
+    let below = index + 1;
+    while (MARK_WORDS.test(lines[below] ?? "")) below += 1;
+    marks.push({ line: index + 1, mutator, reason, target: below + 1 });
+  });
+  return { marks, malformed };
+}
+
+const rangesCover = (ranges, line) =>
+  ranges.some((range) => {
+    const [start, end] = range.split("-").map(Number);
+    return start <= line && line <= end;
+  });
+
+/** ADR-0075, #883: a mark in the diff is judged on the mutants of its code, even when that code did not change. */
+function withMarkedCode(text, ranges) {
+  const added = readMarks(text)
+    .marks.filter(({ line, target }) => rangesCover(ranges, line) && !rangesCover(ranges, target))
+    .map(({ target }) => `${target}-${target}`);
+  return [...ranges, ...new Set(added)];
+}
+
+/** ADR-0075, #883: which Ignored results a mark justifies, and what is refused: other forms, unmarked and dead marks. */
+function auditExceptions(sources, results) {
+  const justified = new Set();
+  const refused = [];
+  const ignored = results.filter(({ status }) => status === "Ignored");
+  const fileOf = (result) => relative(process.cwd(), result.fileName);
+  const hides = (file, mark, result) =>
+    fileOf(result) === file &&
+    result.location.start.line === mark.target &&
+    result.mutatorName === mark.mutator &&
+    result.statusReason === mark.reason;
+  for (const [file, { text, ranges }] of sources) {
+    const { marks, malformed } = readMarks(text);
+    for (const line of malformed) {
+      refused.push(`${file}:${line} only "// Stryker disable next-line <mutator>: <reason>" is accepted`);
+    }
+    for (const mark of marks) {
+      const hidden = ignored.filter((result) => hides(file, mark, result));
+      for (const result of hidden) justified.add(result);
+      if (hidden.length === 0 && rangesCover(ranges, mark.target)) {
+        refused.push(`${file}:${mark.line} no ${mark.mutator} mutant on line ${mark.target} for this mark`);
+      }
+    }
+  }
+  for (const result of ignored) {
+    if (justified.has(result)) continue;
+    const place = `${fileOf(result)}:${result.location.start.line}`;
+    refused.push(`${place} ${result.mutatorName} ignored without an accepted mark right above the line`);
+  }
+  return { justified, refused };
+}
+
 export function mutationPlan(root, base) {
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
   const ancestor = git("merge-base", base, "HEAD").trim();
@@ -36,13 +108,15 @@ export function mutationPlan(root, base) {
     const ranges = untracked.includes(path)
       ? [`1-${text.split("\n").length - Number(text.endsWith("\n"))}`]
       : lineRanges(git("diff", "--no-ext-diff", "--no-renames", "--unified=0", ancestor, "--", path));
-    group.mutate.push(...ranges.map((range) => `${file}:${range}`));
+    group.mutate.push(...withMarkedCode(text, ranges).map((range) => `${file}:${range}`));
   }
   return [...groups.values()].filter((group) => group.mutate.length > 0);
 }
 
-export function resultCode(results) {
-  if (results.some(({ status }) => !["Killed", "Timeout", "Survived", "NoCoverage"].includes(status))) return 2;
+export function resultCode(results, audit = { justified: new Set(), refused: [] }) {
+  const decided = ["Killed", "Timeout", "Survived", "NoCoverage"];
+  const undecided = (result) => !decided.includes(result.status) && !audit.justified.has(result);
+  if (audit.refused.length > 0 || results.some(undecided)) return 2;
   return results.some(({ status }) => ["Survived", "NoCoverage"].includes(status)) ? 1 : 0;
 }
 
@@ -59,6 +133,13 @@ async function worker({ directory, mutate, tests, configFile, tempDirName, dryRu
     dryRunTimeoutMinutes: minutes,
     vitest: { configFile, pool: "forks" },
   };
+  // Read before the run: Stryker instruments these same files in place.
+  const sources = new Map();
+  for (const target of mutate) {
+    const [, file, range] = /^(.*):(\d+-\d+)$/.exec(target) ?? [];
+    if (!sources.has(file)) sources.set(file, { text: readFileSync(file, "utf8"), ranges: [] });
+    sources.get(file).ranges.push(range);
+  }
   const startedAt = performance.now();
   let results;
   try {
@@ -79,7 +160,14 @@ async function worker({ directory, mutate, tests, configFile, tempDirName, dryRu
       `${result.status} ${directory}/${relative(process.cwd(), result.fileName)}:${result.location.start.line} ${result.mutatorName}`,
     );
   }
-  return resultCode(results);
+  const audit = auditExceptions(sources, results);
+  for (const result of audit.justified) {
+    console.log(
+      `mutation: exception ${directory}/${relative(process.cwd(), result.fileName)}:${result.location.start.line} ${result.mutatorName} ${JSON.stringify(result.replacement)}: ${result.statusReason}`,
+    );
+  }
+  for (const refusal of audit.refused) console.error(`mutation: refused exception ${directory}/${refusal}`);
+  return resultCode(results, audit);
 }
 
 // #769: one handler for the whole run, installed before any work and never removed: a second signal while the source

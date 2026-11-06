@@ -12,10 +12,10 @@ import {
 } from "../testing/render-app.tsx";
 
 const nameField = () => screen.getByRole("textbox", { name: "Name" });
-/** Waits for Work to say it has no Rooms, so the button is there, then opens New room from the center. */
+/** Waits for Work's home, so the sidebar's button is there, then opens New room from it. */
 async function openNewRoomFromEmptyWork() {
-  await screen.findByRole("heading", { level: 2, name: "No Rooms yet" });
-  fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "New room" }));
+  await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
+  fireEvent.click(within(sidebar()).getByRole("button", { name: "New Room" }));
   return screen.findByRole("dialog", { name: "New room" });
 }
 
@@ -197,7 +197,7 @@ it("the composer keeps the focus when the dialog of New room finishes closing af
     });
     // The sidebar's button stays in the page after the Room opens, so a late give-back would land on it. A click in the
     // browser focuses the button; fireEvent does not.
-    await screen.findByRole("heading", { level: 2, name: "No Rooms yet" });
+    await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
     const opener = within(sidebar()).getByRole("button", { name: "New Room" });
     opener.focus();
     fireEvent.click(opener);
@@ -205,6 +205,7 @@ it("the composer keeps the focus when the dialog of New room finishes closing af
     fireEvent.change(nameField(), { target: { value: "Launch plan" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Create room" }));
     // The dialog is still in the page, closing, so the rest of the page is still hidden from the queries.
+    await screen.findByRole("heading", { level: 1, name: "Launch plan", hidden: true });
     const composer = await screen.findByRole("textbox", { name: "Message", hidden: true });
     await waitFor(() => expect(composer).toHaveFocus());
     expect(dialog).toHaveAttribute("data-state", "closed");

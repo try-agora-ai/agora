@@ -1,9 +1,11 @@
 import type { AttachmentResponse, MeResponse, ProblemCode, RoomResponse } from "@agora/contracts";
+import { MessageSquare } from "lucide-react";
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useCitationStates } from "@/hooks/use-citation-states.ts";
 import { useLivePresent, useLiveTyping } from "@/hooks/use-live-room.ts";
 import { useReplyRuns } from "@/hooks/use-reply-runs.ts";
+import { useRoomAgentKnowledge } from "@/hooks/use-room-agent-knowledge.ts";
 import { useRoomArchive } from "@/hooks/use-room-archive.ts";
 import { useRoomCollections } from "@/hooks/use-room-collections.ts";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
@@ -17,6 +19,7 @@ import {
   type ApiFailure,
   type fetchRoomEvents,
   joinRoom,
+  type MessageParts,
   type RefusedMention,
   renameRoom,
   rewriteDraft,
@@ -45,6 +48,7 @@ import { ReadOnlyBar } from "./read-only-bar.tsx";
 import { ROOM_CONTEXT_SOURCES_ID, RoomContext } from "./room-context.tsx";
 import { RoomConversation } from "./room-conversation.tsx";
 import { RoomSettings } from "./room-settings.tsx";
+import { WorkEmptyState } from "./work-empty-state.tsx";
 import { WorkHeader } from "./work-header.tsx";
 
 /**
@@ -55,13 +59,17 @@ function LiveWorkHeader({
   live,
   members,
   userId,
+  personalTitle,
   ...props
 }: Omit<Extract<ComponentProps<typeof WorkHeader>, { context: "Room" }>, "online"> & {
   live: LiveRoom;
   members: Array<{ userId: string; name: string }>;
   userId: string;
+  /** ADR-0086, #903: a conversation has its title alone, with nothing of a Room's details nor who is present. */
+  personalTitle?: string | undefined;
 }) {
   const present = new Set(useLivePresent(live));
+  if (personalTitle !== undefined) return <WorkHeader context="Work" title={personalTitle} />;
   return (
     <WorkHeader
       {...props}
@@ -144,6 +152,17 @@ type Props = {
   /** #648: where the line of a run that did not respond leads, for who the API says may go: the run in Runs, the agent's editor. */
   onOpenRun?: (runId: string) => void;
   onEditAgent?: (agentId: string) => void;
+  /**
+   * ADR-0086, #801: a conversation of the personal chat, drawn by this same view: its title in the header, Metis
+   * answering, and nothing of a Room (no details, people, mentions, Join). `takeFirstMessages` hands over, once, what
+   * was written on the home, which goes in order as any message of the composer.
+   */
+  personal?:
+    | {
+        title: string;
+        takeFirstMessages?: () => Array<{ text: string; parts: MessageParts }>;
+      }
+    | undefined;
 };
 
 // How long a read the API did not take waits before it is sent again (#17).
@@ -178,10 +197,13 @@ export function RoomView({
   onOpenTools,
   onOpenRun,
   onEditAgent,
+  personal,
 }: Props) {
   // #420: Room settings beside the conversation, at the section the address names; closing it gives the focus back to
   // what opened it (the name or the faces).
-  const [settings, setSettings] = useState<SettingsSection | null>(() => settingsSectionOf(window.location.search));
+  const [settings, setSettings] = useState<SettingsSection | null>(() =>
+    personal ? null : settingsSectionOf(window.location.search),
+  );
   const settingsOpener = useRef<HTMLElement | null>(null);
   const settingsName = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<{ target: HTMLElement; scroll?: boolean } | null>(null);
@@ -335,6 +357,20 @@ export function RoomView({
     onRefused,
     onEnded,
   });
+  // #801: what was written on the home goes once the conversation is open: from here it is any message of the composer,
+  // sent, retried or given back by the same log.
+  const takeFirst = personal?.takeFirstMessages;
+  const { send } = log;
+  useEffect(
+    () => {
+      const first = takeFirst?.() ?? [];
+      for (const { text, parts } of first) {
+        send(text, parts);
+      }
+    },
+    // Stryker disable next-line ArrayDeclaration: both callbacks are stable for this mounted view; a Room change remounts it.
+    [takeFirst, send],
+  );
   const runControls = useRoomRuns({ client, roomId: room.id, events: log.events, onSignedOut, failureText });
   const people = useRoomMembers({ client, room, user, log, failureText, onSignedOut, onLeft: removed });
   const { confirming } = people;
@@ -351,6 +387,14 @@ export function RoomView({
     roomId: room.id,
     open: settings !== null,
     log,
+    failureText,
+    onSignedOut,
+  });
+  const knowledge = useRoomAgentKnowledge({
+    client,
+    roomId: room.id,
+    open: settings === "agents",
+    events: log.events,
     failureText,
     onSignedOut,
   });
@@ -447,7 +491,8 @@ export function RoomView({
       formerAgentNames.set(event.payload.agentId, event.payload.name);
     }
   }
-  const agentName = (agentId: string) => agentNames.get(agentId) ?? formerAgentNames.get(agentId) ?? "Agent";
+  const agentName = (agentId: string) =>
+    agentNames.get(agentId) ?? formerAgentNames.get(agentId) ?? (personal ? "Metis" : "Agent");
   // #20: a line for each run that stopped or failed, for everyone; Dismiss and, #233, Try again only where the API
   // says the person may (#632).
   const attention = useRunsNeedingAttention({ client, roomId: room.id, userId: user.id, events: log.events });
@@ -611,7 +656,7 @@ export function RoomView({
     <div className="relative flex h-svh">
       <div
         data-panel-open={settings !== null || contextOpen}
-        className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-7 pt-4 pb-5 max-xl:data-[panel-open=true]:hidden"
+        className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-4 pt-4 pb-5 sm:px-6 max-xl:data-[panel-open=true]:hidden [&>:not(header)]:mx-auto [&>:not(header)]:w-full [&>:not(header)]:max-w-190"
       >
         <LiveWorkHeader
           live={log.live}
@@ -619,9 +664,17 @@ export function RoomView({
           userId={user.id}
           context="Room"
           title={roomName}
+          personalTitle={personal?.title}
           settingsOpen={settings !== null}
           settingsRef={settingsName}
-          toggleSettings={(trigger) => (settings === null ? showSettings("people", trigger) : closeSettings())}
+          toggleSettings={(trigger) => {
+            if (settings === null) showSettings("people", trigger);
+            else {
+              // #886: the control that closed the panel stays on screen and keeps the focus, whichever opened it.
+              settingsOpener.current = trigger;
+              closeSettings();
+            }
+          }}
           showPeople={(trigger) => {
             setStep(null);
             showSettings("people", trigger);
@@ -629,7 +682,19 @@ export function RoomView({
         />
         {banner}
         <RoomConversation
+          readOnly={readOnly}
           openedAt={openedAt}
+          personal={
+            personal && {
+              start: (
+                <WorkEmptyState
+                  icon={MessageSquare}
+                  title="Ask Metis anything"
+                  description="Only you can read this conversation."
+                />
+              ),
+            }
+          }
           client={client}
           navigate={navigate}
           onSignedOut={onSignedOut}
@@ -705,6 +770,7 @@ export function RoomView({
             ref={composer}
             roomName={roomName}
             initialMention={initialMention}
+            {...(personal && { mentionable: false, autoFocus: true, placeholder: "Ask Metis…" })}
             onDraftChange={(text) => {
               draft.current = text;
               typingSignal.changed(text);
@@ -738,7 +804,8 @@ export function RoomView({
       </div>
       {settings === null && contextOpen && (
         <RoomContext
-          roomName={roomName}
+          roomName={personal?.title ?? roomName}
+          {...(personal && { scope: "Metis answers only from what you can read." })}
           reply={contextReply}
           onViewAnswer={() => {
             closeContext();
@@ -747,7 +814,7 @@ export function RoomView({
               scroll: true,
             };
           }}
-          onBack={() => showSettings("people")}
+          onBack={personal ? undefined : () => showSettings("people")}
           onClose={closeContext}
           sourcesOpened={sourcesOpened}
           onSourcesFocused={() => setSourcesOpened(0)}
@@ -768,7 +835,7 @@ export function RoomView({
             onAddPerson: people.addPerson,
             onRequestAccess: people.requestAccess,
             loadAgents: people.loadAgentCandidates,
-            agentsInRoom: people.agents.map((agent) => agent.agentId),
+            agentsInRoom: (knowledge.knowledge?.agents ?? people.agents).map((agent) => agent.agentId),
             onAddAgent: people.addAgent,
             loadCollections: collections.loadLinkable,
             collectionsInRoom: (collections.collections ?? []).map((collection) => collection.id),
@@ -783,6 +850,11 @@ export function RoomView({
           error={people.memberError}
           onAction={(action, member) => void people.act(action, member)}
           agents={people.agents}
+          knowledge={knowledge.knowledge}
+          knowledgeError={knowledge.error}
+          knowledgePending={knowledge.pending}
+          onRefreshKnowledge={knowledge.refresh}
+          onRequestKnowledgeAccess={people.requestKnowledgeAccess}
           busyAgent={people.busyAgent}
           onRemoveAgent={people.removeAgent}
           onAboutAgent={onOpenAgents}

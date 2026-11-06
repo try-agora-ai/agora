@@ -15,6 +15,7 @@ import {
 } from "../rooms/index.ts";
 import type { RedoReason } from "./check-before-post.ts";
 import { recordGateDecision } from "./gate-audit.ts";
+import { queueNextPersonalRun } from "./next-personal-run.ts";
 import { stateEventId } from "./run-event-id.ts";
 import { type DoneOutcome, findRun, type RunRecord, transitionRun } from "./runs.repo.ts";
 
@@ -94,6 +95,10 @@ export async function changeRunState(
           await recordGateDecision(tx, deps, auth, found, { type: "gate.held", redoCount: null, reason: input.heldBy });
         }
         return ok(undefined);
+      },
+      // ADR-0097: every end that comes here answers the waiting messages; a stopped run ends elsewhere, and does not.
+      after: async (tx) => {
+        if (input.status !== "working") await queueNextPersonalRun(tx, deps, auth, found);
       },
     },
   );

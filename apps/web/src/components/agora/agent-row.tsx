@@ -1,5 +1,14 @@
-import { Info } from "lucide-react";
+import { BotOff, Ellipsis, Info, type LucideIcon } from "lucide-react";
+import { Fragment, type ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { AgentBadge } from "./agent-badge.tsx";
 import { Avatar } from "./avatar.tsx";
 
@@ -14,43 +23,62 @@ type Props = {
   onRemove: () => void;
   /** "About", which opens the agent in Library; without it, the row has no About. */
   onAbout?: () => void;
+  suspended?: boolean;
+  children?: ReactNode;
 };
 
 /**
  * agora-design-system, RoomAgents (#419): an agent in Room settings, with the Agent badge, or Archived for one
- * archived in Library, "About" and, for who may, "Remove from Room" in the row, without a menu (#635).
+ * archived in Library. #887: like a row of People, what the viewer may do sits in the menu at the row's end.
  */
-export function AgentRow({ name, archived, canRemove, busy, onRemove, onAbout }: Props) {
+export function AgentRow({ name, archived, canRemove, busy, onRemove, onAbout, suspended, children }: Props) {
+  const items: { label: string; icon: LucideIcon; destructive: boolean; onSelect: () => void }[] = [];
+  if (onAbout) items.push({ label: `About ${name}`, icon: Info, destructive: false, onSelect: onAbout });
+  if (canRemove) items.push({ label: "Remove from Room", icon: BotOff, destructive: true, onSelect: onRemove });
   return (
-    <li aria-label={name} className="flex items-center gap-3 rounded-md py-2">
+    <li
+      aria-label={name}
+      data-suspended={suspended}
+      className="flex items-center gap-3 rounded-md px-3 py-2 has-aria-expanded:bg-muted data-[suspended=true]:items-start"
+    >
       <Avatar kind="agent" name={name} />
-      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-        <span className="truncate text-sm leading-normal font-medium">{name}</span>
-        {archived ? <AgentBadge kind="archived" /> : <AgentBadge />}
-      </span>
-      {onAbout && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={`About ${name}`}
-          title={`About ${name}`}
-          onClick={onAbout}
-          className="text-muted-foreground"
-        >
-          <Info />
-        </Button>
-      )}
-      {canRemove && (
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label={`Remove ${name} from Room`}
-          disabled={busy}
-          onClick={onRemove}
-          className="text-muted-foreground"
-        >
-          Remove from Room
-        </Button>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <span className="truncate text-sm leading-normal font-medium">{name}</span>
+          {archived ? <AgentBadge kind="archived" /> : <AgentBadge />}
+          {suspended && <Badge variant="outline">Suspended</Badge>}
+        </div>
+        {children}
+      </div>
+      {items.length > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Actions for ${name}`}
+              disabled={busy}
+              className="text-muted-foreground aria-expanded:bg-secondary"
+            >
+              <Ellipsis />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-70">
+            {items.map(({ label, icon: Icon, destructive, onSelect }, index) => (
+              <Fragment key={label}>
+                {index > 0 && <DropdownMenuSeparator />}
+                <DropdownMenuItem
+                  variant={destructive ? "destructive" : "default"}
+                  onSelect={onSelect}
+                  className="items-start gap-2 p-2"
+                >
+                  <Icon aria-hidden className="mt-0.5" />
+                  <span className="text-13 leading-5 font-medium">{label}</span>
+                </DropdownMenuItem>
+              </Fragment>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       )}
     </li>
   );

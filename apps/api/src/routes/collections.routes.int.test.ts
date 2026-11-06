@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import {
+  AgentResponse,
   CollectionGrantListResponse,
   CollectionListResponse,
+  CollectionPeopleResponse,
   CollectionResponse,
   CollectionRoomsResponse,
   DataSourceListResponse,
@@ -11,9 +13,12 @@ import {
   NodeListResponse,
   Problem,
   RoomCreatedResponse,
+  RoomEvent,
+  RoomResponse,
   WorkspaceResponse,
 } from "@agora/contracts";
 import { makeTestDeps, signIn } from "@agora/domain/testing";
+import { recordMetricsInMemory } from "@agora/telemetry/testing/metrics";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
@@ -384,3 +389,271 @@ it.each([
     ]);
   },
 );
+
+// fails if: maintaining a Collection cannot list candidates without workspace administration, or leaks across Collections
+it("a maintainer lists people through their Collection and edits it while global membership administration stays forbidden", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, member, collection } = await scenario(app, deps);
+  const path = `/collections/${collection.id}`;
+  expect(
+    (await send(app, owner.session, "PATCH", `${path}/grants/${member.userId}`, { role: "maintainer" })).status,
+  ).toBe(204);
+  expect((await app.request("/members", { headers: member.session })).status).toBe(403);
+  const people = await app.request(`${path}/people`, { headers: member.session });
+  expect(people.status).toBe(200);
+  const body = await expectJson(people, 200, CollectionPeopleResponse);
+  expect(body.people.map((person: { name: string }) => person.name)).toEqual(["Ada", "Grace"]);
+  expect((await send(app, member.session, "PATCH", path, { name: "Sales", description: "Our playbook" })).status).toBe(
+    204,
+  );
+  const opened = await expectJson(await app.request(path, { headers: member.session }), 200, CollectionResponse);
+  expect(opened).toMatchObject({
+    name: "Sales",
+    description: "Our playbook",
+    canManage: true,
+    canManageContent: false,
+  });
+  const foreign = await ownerOf(app, deps, linus, "Globex");
+  const denied = await expectJson(await app.request(`${path}/people`, { headers: foreign.session }), 404, Problem);
+  expect(denied.code).toBe("not_found");
+});
+
+// fails if: creation, detail or list replaces either audience, drops its description, or exposes another workspace
+it.each(["open", "restricted"] as const)(
+  "the %s audience is preserved in creation, detail and list bodies",
+  async (audience) => {
+    const deps = makeTestDeps();
+    const app = createApp(deps);
+    const owner = await ownerOf(app, deps, ada, "Acme");
+    const member = await memberOf(app, deps, owner.session, grace);
+    const foreign = await ownerOf(app, deps, linus, "Globex");
+    const created = await expectJson(
+      await send(app, owner.session, "POST", "/collections", {
+        name: "People policies",
+        description: "Policies for our workspace",
+        audience,
+        items: [],
+      }),
+      201,
+      CollectionResponse,
+    );
+    const expected = {
+      id: created.id,
+      name: "People policies",
+      description: "Policies for our workspace",
+      audience,
+      items: [],
+      createdAt: expect.any(String),
+      canManage: true,
+      canManageContent: true,
+      maintainers: [],
+    };
+    expect(created).toEqual(expected);
+    const path = `/collections/${created.id}`;
+    expect(await expectJson(await app.request(path, { headers: owner.session }), 200, CollectionResponse)).toEqual(
+      expected,
+    );
+    expect(
+      await expectJson(await app.request("/collections", { headers: owner.session }), 200, CollectionListResponse),
+    ).toEqual({
+      collections: [{ ...expected, peopleWithAccess: 0, roomCount: 0 }],
+      canCreate: true,
+    });
+    const visible = await app.request(path, { headers: member.session });
+    if (audience === "open") {
+      expect(await expectJson(visible, 200, CollectionResponse)).toEqual({
+        ...expected,
+        canManage: false,
+        canManageContent: false,
+      });
+    } else {
+      expect(await expectJson(visible, 404, Problem)).toEqual({
+        type: "about:blank",
+        status: 404,
+        code: "not_found",
+        title: "Not found",
+        requestId: expect.any(String),
+      });
+    }
+    expect(await expectJson(await app.request(path, { headers: foreign.session }), 404, Problem)).toEqual({
+      type: "about:blank",
+      status: 404,
+      code: "not_found",
+      title: "Not found",
+      requestId: expect.any(String),
+    });
+  },
+);
+
+// fails if: PATCH hides a domain refusal, reveals another workspace, or omits the explanation of visible-but-forbidden
+it("changing a grant returns complete not-found and forbidden bodies without changing access", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, member, collection } = await scenario(app, deps);
+  const foreign = await ownerOf(app, deps, linus, "Globex");
+  const path = `/collections/${collection.id}`;
+  const grant = `${path}/grants/${member.userId}`;
+  for (const [session, deniedPath] of [
+    [member.session, grant],
+    [foreign.session, grant],
+    [owner.session, `${path}/grants/${foreign.userId}`],
+    [owner.session, `/collections/collection_${randomUUID()}/grants/${member.userId}`],
+  ] as const) {
+    expect(
+      await expectJson(await send(app, session, "PATCH", deniedPath, { role: "maintainer" }), 404, Problem),
+    ).toEqual({
+      type: "about:blank",
+      status: 404,
+      code: "not_found",
+      title: "Not found",
+      requestId: expect.any(String),
+    });
+  }
+  expect((await send(app, owner.session, "PUT", grant)).status).toBe(204);
+  expect(
+    await expectJson(await send(app, member.session, "PATCH", grant, { role: "maintainer" }), 403, Problem),
+  ).toEqual({
+    type: "about:blank",
+    status: 403,
+    code: "forbidden",
+    title: "You cannot manage this Collection",
+    detail: "Ask an Owner of the workspace.",
+    requestId: expect.any(String),
+  });
+  const grants = await expectJson(
+    await app.request(`${path}/grants`, { headers: owner.session }),
+    200,
+    CollectionGrantListResponse,
+  );
+  expect(grants.grants.map(({ person, role }) => ({ person, role }))).toEqual([
+    { person: { id: member.userId, name: "Grace" }, role: "reader" },
+  ]);
+});
+
+// fails if: PATCH changes or repeats a role incorrectly, maps every grant to one role, or counts role changes as new access
+it("PATCH grants and changes Reader and Maintainer roles with empty 204 bodies and one active-grant increment", async () => {
+  const counted = recordMetricsInMemory();
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, member, collection } = await scenario(app, deps);
+  const path = `/collections/${collection.id}`;
+  const grant = `${path}/grants/${member.userId}`;
+  for (const role of ["reader", "reader", "maintainer", "maintainer", "reader"] as const) {
+    const response = await send(app, owner.session, "PATCH", grant, { role });
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe("");
+    const grants = await expectJson(
+      await app.request(`${path}/grants`, { headers: owner.session }),
+      200,
+      CollectionGrantListResponse,
+    );
+    expect(grants).toEqual({
+      grants: [
+        {
+          person: { id: member.userId, name: "Grace" },
+          grantedBy: { id: owner.userId, name: "Ada" },
+          grantedAt: expect.any(String),
+          role,
+        },
+      ],
+    });
+    const opened = await expectJson(await app.request(path, { headers: member.session }), 200, CollectionResponse);
+    expect(opened.canManage).toBe(role === "maintainer");
+    expect(opened.maintainers).toEqual(role === "maintainer" ? [{ id: member.userId, name: "Grace" }] : []);
+    expect((await counted("agora.library.grant.active")).flatMap((metric) => metric.points)).toEqual([
+      { attributes: {}, value: 1 },
+    ]);
+  }
+});
+
+// fails if: PATCH restores access without reporting the reinstated member or repeats the grant and return metrics
+it("PATCH restores a suspended Room member and records exactly one return", async () => {
+  const counted = recordMetricsInMemory();
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, member, collection } = await scenario(app, deps);
+  const grant = `/collections/${collection.id}/grants/${member.userId}`;
+  expect((await send(app, owner.session, "PUT", grant)).status).toBe(204);
+  const room = await expectJson(
+    await send(app, owner.session, "POST", "/rooms", { name: "Sales" }),
+    201,
+    RoomCreatedResponse,
+  );
+  await expectJson(
+    await send(app, owner.session, "POST", `/rooms/${room.id}/members`, {
+      eventId: randomUUID(),
+      userId: member.userId,
+    }),
+    201,
+    RoomEvent,
+  );
+  const agent = await expectJson(
+    await send(app, owner.session, "POST", "/agents", {
+      name: "Sales assistant",
+      description: "Sales help",
+      instructions: "Be brief.",
+      model: "test-small",
+      collectionIds: [collection.id],
+    }),
+    201,
+    AgentResponse,
+  );
+  await expectJson(
+    await send(app, owner.session, "POST", `/rooms/${room.id}/agents`, {
+      eventId: randomUUID(),
+      agentId: agent.id,
+    }),
+    201,
+    RoomEvent,
+  );
+  expect((await send(app, owner.session, "DELETE", grant)).status).toBe(204);
+  const suspended = await expectJson(
+    await app.request(`/rooms/${room.id}`, { headers: owner.session }),
+    200,
+    RoomResponse,
+  );
+  expect(suspended.members.find((person) => person.userId === member.userId)?.status).toBe("suspended");
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const response = await send(app, owner.session, "PATCH", grant, { role: "reader" });
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe("");
+    const restored = await expectJson(
+      await app.request(`/rooms/${room.id}`, { headers: member.session }),
+      200,
+      RoomResponse,
+    );
+    expect(restored.members.find((person) => person.userId === member.userId)?.status).toBe("active");
+    expect((await counted("agora.room.member.reinstated")).flatMap((metric) => metric.points)).toEqual([
+      { attributes: {}, value: 1 },
+    ]);
+    expect((await counted("agora.room.member.suspended")).flatMap((metric) => metric.points)).toEqual([
+      { attributes: {}, value: 1 },
+    ]);
+    expect((await counted("agora.library.grant.active")).flatMap((metric) => metric.points)).toEqual([
+      { attributes: {}, value: 1 },
+    ]);
+  }
+});
+
+// fails if: a legacy creation without metadata becomes open, loses its empty description or needs client-side defaults
+it("the server applies restricted audience and empty description to a legacy creation", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { member, collection } = await scenario(app, deps);
+  expect(collection).toMatchObject({
+    audience: "restricted",
+    description: "",
+    maintainers: [],
+    canManageContent: true,
+  });
+  expect(
+    await expectJson(await app.request(`/collections/${collection.id}`, { headers: member.session }), 404, Problem),
+  ).toEqual({
+    type: "about:blank",
+    status: 404,
+    code: "not_found",
+    title: "Not found",
+    requestId: expect.any(String),
+  });
+});

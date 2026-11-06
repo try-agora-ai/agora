@@ -12,10 +12,11 @@ import {
 import { changeRunState } from "./change-run-state.ts";
 import type { RedoReason } from "./check-before-post.ts";
 import { endStoppedRun } from "./end-stopped-run.ts";
+import { launchQueuedPersonalRun } from "./next-personal-run.ts";
 import type { RunSpent } from "./run-budget.ts";
 import { findRun, type RunOutcome, type RunRecord, recordRunSpent } from "./runs.repo.ts";
 
-type EndDeps = Pick<Deps, "db" | "redis" | "clock" | "logger">;
+type EndDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher">;
 
 /** The run finished: what it ended with, and whether an earlier call had already ended it. */
 export type Ended = { outcome: RunOutcome; resent: boolean };
@@ -85,5 +86,6 @@ export async function endRun(
     return endStoppedRun(deps, auth, { runId: run.id });
   }
   if (finished === undefined || finished.outcome === null) throw new Error("An ended run is not finished");
+  await launchQueuedPersonalRun(deps, auth, run);
   return ok({ outcome: finished.outcome, resent: !ended.ok || ended.value.resent || finished.outcome !== outcome });
 }

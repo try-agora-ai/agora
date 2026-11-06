@@ -44,7 +44,7 @@ export async function requestAgentAccess(
   const decided = await deps.db.transaction(async (tx): Promise<Result<Decided, RequestAgentAccessError>> => {
     const role = await findActiveRole(tx, auth, auth.userId);
     const agent = (await findAgentSummaries(tx, auth, [input.agentId])).get(input.agentId);
-    if (!role || !agent) return err({ code: "agent_not_found" });
+    if (!role || agent?.origin !== "workspace") return err({ code: "agent_not_found" });
     // ADR-0053: an `eventId` is unique in the workspace; two sends of it take turns, and the second finds the first.
     const stored = await holdAccessRequest(tx, auth, input.eventId);
     // The entries of one eventId are one request's: the first says whose and of what.
@@ -59,7 +59,9 @@ export async function requestAgentAccess(
     const states = await holdCollectionStates(tx, auth, await listAgentCurrentCollectionIds(tx, auth, input.agentId));
     const granted = new Set(await holdGrantedCollectionIds(tx, auth, auth.userId));
     // A Collection an agent knows is never removed (#754): every one of them is active.
-    const missing = states.filter((state) => !canSeeCollection({ role }, { hasActiveGrant: granted.has(state.id) }));
+    const missing = states.filter(
+      (state) => !canSeeCollection({ role }, { hasActiveGrant: granted.has(state.id), audience: state.audience }),
+    );
     if (missing.length === 0) return err({ code: "nothing_to_request" });
     await insertAccessRequest(tx, auth, {
       eventId: input.eventId,

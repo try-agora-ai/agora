@@ -10,3 +10,12 @@ it.each([
 ])("seeing a Collection, $name: $expected", ({ role, hasActiveGrant, expected }) => {
   expect(canSeeCollection({ role }, { hasActiveGrant })).toBe(expected);
 });
+
+// fails if: an open Collection requires a grant or a departed member can read it
+it.each([
+  { role: "member" as const, expected: true },
+  { role: "owner" as const, expected: true },
+  { role: null, expected: false },
+])("an open Collection with role $role is readable: $expected", ({ role, expected }) => {
+  expect(canSeeCollection({ role }, { hasActiveGrant: false, audience: "open" })).toBe(expected);
+});
