@@ -219,7 +219,7 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, user, bann
         </p>
       )}
       {(uploads.length > 0 || (files !== null && files.length > 0)) && (
-        <ul aria-label="Files" className="flex flex-col rounded-lg border border-border p-1">
+        <ul aria-label="Files" className="@container flex flex-col rounded-lg border border-border p-1">
           {uploads.map((upload) => (
             <DocumentRow
               key={`upload-${upload.key}`}

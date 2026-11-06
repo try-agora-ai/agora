@@ -50,16 +50,16 @@ export function DocumentRow({ state, name, meta, detail, kind, progress, onRemov
   return (
     <li
       aria-label={name}
-      className="grid min-h-15 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-md px-4 py-2 sm:flex"
+      className="grid min-h-15 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-md px-4 py-2 @min-[720px]:flex"
     >
       <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
         <Icon className="size-4 text-muted-foreground" />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-sm leading-normal font-medium wrap-anywhere sm:truncate">{name}</span>
-        <span className="text-xs leading-normal text-muted-foreground max-sm:wrap-anywhere">{meta}</span>
+        <span className="text-sm leading-normal font-medium wrap-anywhere @min-[720px]:truncate">{name}</span>
+        <span className="text-xs leading-normal wrap-anywhere text-muted-foreground">{meta}</span>
       </div>
-      <div className="col-span-3 row-start-2 flex min-w-0 flex-col items-start gap-1 sm:w-90 sm:shrink-0">
+      <div className="col-span-3 row-start-2 flex min-w-0 flex-col items-start gap-1 @min-[720px]:w-90 @min-[720px]:shrink-0">
         <Badge variant={look.variant} icon={look.icon}>
           {look.label}
         </Badge>
