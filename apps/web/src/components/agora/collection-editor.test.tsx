@@ -57,7 +57,7 @@ function renderEditor(
       client={createApiClient({ fetch: api.fetch })}
       collectionId={collectionId}
       failureText={failureText}
-      onSignedOut={() => undefined}
+      onSignedOut={() => saved.push("signed out")}
       onCancel={() => saved.push("cancel")}
       onSaved={(id) => saved.push(id)}
     />,
@@ -95,11 +95,19 @@ it("expanding a node loads its children, and the Collection is created with the 
   expect(screen.getByText("Selected · 2")).toBeInTheDocument();
 
   fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Product docs" } });
+  const audience = screen.queryByRole("combobox", { name: "Audience" });
+  if (audience instanceof HTMLSelectElement && audience.value === "")
+    fireEvent.change(audience, { target: { value: "restricted" } });
   fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
 
   await waitFor(() => expect(saved).toEqual([DOCS.id]));
   expect(api.bodies).toEqual([
-    { name: "Product docs", items: [{ dataSourceId: NOTION, nodeId: "roadmap" }, { dataSourceId: FILES }] },
+    {
+      name: "Product docs",
+      audience: "restricted",
+      description: "",
+      items: [{ dataSourceId: NOTION, nodeId: "roadmap" }, { dataSourceId: FILES }],
+    },
   ]);
 });
 
@@ -122,7 +130,11 @@ it("picking a node takes out what was picked under it, and its children show as 
 it("creating without a name says so under the field and sends nothing", async () => {
   const { api } = renderEditor({});
 
-  fireEvent.click(await screen.findByRole("button", { name: "Create collection" }));
+  await screen.findByRole("button", { name: "Create collection" });
+  const audience = screen.queryByRole("combobox", { name: "Audience" });
+  if (audience instanceof HTMLSelectElement && audience.value === "")
+    fireEvent.change(audience, { target: { value: "restricted" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
 
   expect(await screen.findByText("Enter a name for the Collection.")).toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "Name" })).toHaveAttribute("aria-invalid", "true");
@@ -211,6 +223,9 @@ it("a name another Collection has is refused under the field", async () => {
   });
 
   fireEvent.change(await screen.findByRole("textbox", { name: "Name" }), { target: { value: "Product docs" } });
+  const audience = screen.queryByRole("combobox", { name: "Audience" });
+  if (audience instanceof HTMLSelectElement && audience.value === "")
+    fireEvent.change(audience, { target: { value: "restricted" } });
   fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
 
   expect(await screen.findByText("Another Collection in this workspace has this name.")).toBeInTheDocument();
@@ -269,6 +284,9 @@ it("creating while the Library is down says so with Try again, which sends the C
   );
   fireEvent.click(await screen.findByRole("checkbox", { name: "Files" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Product docs" } });
+  const audience = screen.queryByRole("combobox", { name: "Audience" });
+  if (audience instanceof HTMLSelectElement && audience.value === "")
+    fireEvent.change(audience, { target: { value: "restricted" } });
   fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
 
   const alert = await screen.findByRole("alert");
@@ -277,8 +295,8 @@ it("creating while the Library is down says so with Try again, which sends the C
 
   await waitFor(() => expect(saved).toEqual([DOCS.id]));
   expect(api.bodies).toEqual([
-    { name: "Product docs", items: [{ dataSourceId: FILES }] },
-    { name: "Product docs", items: [{ dataSourceId: FILES }] },
+    { name: "Product docs", audience: "restricted", description: "", items: [{ dataSourceId: FILES }] },
+    { name: "Product docs", audience: "restricted", description: "", items: [{ dataSourceId: FILES }] },
   ]);
 });
 
@@ -339,12 +357,17 @@ it("from a Connection, New collection opens with the roots it syncs picked and a
   expect(selected()).toEqual(["Product wikiNotion · Page", "Meeting notesNotion · Database"]);
   expect(screen.getByText("Selected · 2")).toBeInTheDocument();
 
+  const audience = screen.queryByRole("combobox", { name: "Audience" });
+  if (audience instanceof HTMLSelectElement && audience.value === "")
+    fireEvent.change(audience, { target: { value: "restricted" } });
   fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
 
   await waitFor(() => expect(saved).toEqual([DOCS.id]));
   expect(api.bodies).toEqual([
     {
       name: "Notion · Product wiki and Meeting notes",
+      audience: "restricted",
+      description: "",
       items: [
         { dataSourceId: NOTION, nodeId: WIKI },
         { dataSourceId: NOTION, nodeId: MEETINGS },
@@ -368,7 +391,11 @@ it("from a Connection whose first sync has not reached a root yet, creating says
     },
   });
 
-  fireEvent.click(await screen.findByRole("button", { name: "Create collection" }));
+  await screen.findByRole("button", { name: "Create collection" });
+  const audience = screen.queryByRole("combobox", { name: "Audience" });
+  if (audience instanceof HTMLSelectElement && audience.value === "")
+    fireEvent.change(audience, { target: { value: "restricted" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
 
   expect(
     await screen.findByText(
@@ -395,6 +422,9 @@ it("New collection from Create Collection reads no Connection, and a node gone i
   fireEvent.click(await screen.findByRole("button", { name: "Expand Notion" }));
   fireEvent.click(await screen.findByRole("checkbox", { name: "Product wiki" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Docs" } });
+  const audience = screen.queryByRole("combobox", { name: "Audience" });
+  if (audience instanceof HTMLSelectElement && audience.value === "")
+    fireEvent.change(audience, { target: { value: "restricted" } });
   fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
 
   expect(await screen.findByText("One of the pages or folders chosen is no longer in its data source.")).toBeVisible();
@@ -406,7 +436,11 @@ it("New collection from Create Collection reads no Connection, and a node gone i
 it("a refusal that names no field shows its message, without Try again", async () => {
   renderFromConnection({ "POST /api/collections": refused(403, "forbidden", "Only Owners manage Collections.") });
 
-  fireEvent.click(await screen.findByRole("button", { name: "Create collection" }));
+  await screen.findByRole("button", { name: "Create collection" });
+  const audience = screen.queryByRole("combobox", { name: "Audience" });
+  if (audience instanceof HTMLSelectElement && audience.value === "")
+    fireEvent.change(audience, { target: { value: "restricted" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
 
   expect(await screen.findByText("Only Owners manage Collections.")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
@@ -446,4 +480,110 @@ it("from a Connection, the form waits for what the Connection syncs", async () =
   await waitFor(() => expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull());
   answer(CONNECTION_ROOTS);
   expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue("Notion · Product wiki and Meeting notes");
+});
+
+// fails if: an Owner cannot explicitly choose the audience and describe a new Collection
+it("creating a Collection sends its explicit audience and description", async () => {
+  const { api, saved } = renderEditor({ "POST /api/collections": { status: 201, body: DOCS } });
+  await screen.findByRole("textbox", { name: "Name" });
+  expect(screen.queryByRole("textbox", { name: "Description" })).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "People policies" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Description" }), {
+    target: { value: "Policies for everyone" },
+  });
+  fireEvent.change(screen.getByRole("combobox", { name: "Audience" }), { target: { value: "open" } });
+  const audience = screen.queryByRole("combobox", { name: "Audience" });
+  if (audience instanceof HTMLSelectElement && audience.value === "")
+    fireEvent.change(audience, { target: { value: "restricted" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
+  await waitFor(() => expect(saved).toEqual([DOCS.id]));
+  expect(api.bodies).toEqual([
+    { name: "People policies", items: [], audience: "open", description: "Policies for everyone" },
+  ]);
+});
+
+// fails if: creation silently defaults the audience, or saving lets it change while the request is pending
+it("requires an explicit audience and locks it while creating", async () => {
+  const reply = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api, saved } = renderEditor({ "POST /api/collections": reply.promise });
+  fireEvent.change(await screen.findByRole("textbox", { name: "Name" }), { target: { value: "People policies" } });
+  const audience = screen.getByRole("combobox", { name: "Audience" });
+  expect(audience).toBeEnabled();
+  expect(audience).toHaveValue("");
+  fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
+  expect(await screen.findByText("Choose who can read this Collection.")).toBeVisible();
+  expect(writes(api.requests)).toEqual([]);
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  fireEvent.change(audience, { target: { value: "open" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
+  expect(audience).toBeDisabled();
+  await waitFor(() =>
+    expect(api.bodies).toEqual([{ name: "People policies", description: "", audience: "open", items: [] }]),
+  );
+  reply.resolve({ status: 201, body: DOCS });
+  await waitFor(() => expect(saved).toEqual([DOCS.id]));
+});
+// fails if: a maintainer reads global sources, loses the description or writes content while editing metadata
+it("a maintainer edits only metadata and keeps the original audience locked", async () => {
+  const { api, saved } = renderEditor(
+    {
+      [`/api/collections/${DOCS.id}`]: {
+        status: 200,
+        body: { ...DOCS, description: "Our knowledge", audience: "open", canManageContent: false },
+      },
+      [`PATCH /api/collections/${DOCS.id}`]: { status: 204, body: null },
+    },
+    DOCS.id,
+  );
+  expect(await screen.findByRole("textbox", { name: "Description" })).toHaveValue("Our knowledge");
+  expect(screen.getByRole("combobox", { name: "Audience" })).toHaveValue("open");
+  expect(screen.getByRole("combobox", { name: "Audience" })).toBeDisabled();
+  expect(
+    screen.getByText("An Owner chooses the connected content. You can edit this Collection and manage its access."),
+  ).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Content" })).toBeNull();
+  expect(api.requests).not.toContain("GET /api/library/data-sources");
+  fireEvent.change(screen.getByRole("textbox", { name: "Description" }), { target: { value: "Updated knowledge" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(saved).toEqual([DOCS.id]));
+  expect(writes(api.requests)).toEqual([`PATCH /api/collections/${DOCS.id}`]);
+  expect(api.bodies).toEqual([{ name: "Product docs", description: "Updated knowledge" }]);
+});
+// fails if: a legacy Collection loses its restricted default or cannot save only a description
+it("an Owner edits a legacy Collection's description without changing its audience or items", async () => {
+  const { api, saved } = renderEditor(
+    {
+      [`/api/collections/${DOCS.id}`]: { status: 200, body: DOCS },
+      [`PATCH /api/collections/${DOCS.id}`]: { status: 204, body: null },
+    },
+    DOCS.id,
+  );
+  expect(await screen.findByRole("textbox", { name: "Description" })).toHaveValue("");
+  expect(screen.getByRole("combobox", { name: "Audience" })).toHaveValue("restricted");
+  expect(screen.getByRole("combobox", { name: "Audience" })).toBeDisabled();
+  fireEvent.change(screen.getByRole("textbox", { name: "Description" }), { target: { value: "Notes" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(saved).toEqual([DOCS.id]));
+  expect(api.bodies).toEqual([{ name: "Product docs", description: "Notes" }]);
+});
+// fails if: an editing source failure is ignored, or the retry does not read the sources again
+it("an Owner retries sources that failed after the Collection loaded", async () => {
+  const { api } = renderEditor(
+    {
+      [`/api/collections/${DOCS.id}`]: { status: 200, body: DOCS },
+      "/api/library/data-sources": [LIBRARY_DOWN, DATA_SOURCES],
+    },
+    DOCS.id,
+    readFailureText,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue("Product docs");
+  expect(api.requests.filter((r) => r === "GET /api/library/data-sources")).toHaveLength(2);
+});
+// fails if: a tree request ending the session neither signs out nor suppresses a misleading error
+it("an ended session while reading tree nodes signs out", async () => {
+  const { saved } = renderEditor({ [NODES]: { status: 401, body: {} } });
+  fireEvent.click(await screen.findByRole("button", { name: /Notion/ }));
+  await waitFor(() => expect(saved).toEqual(["signed out"]));
+  expect(screen.queryByText("Could not reach Agora.")).toBeNull();
 });

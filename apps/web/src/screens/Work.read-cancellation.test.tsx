@@ -20,7 +20,7 @@ const cases = [
   { path: `/library/collections/${collection}`, pending: [`/api/collections/${collection}`] },
   {
     path: `/library/collections/${collection}/edit`,
-    pending: [`/api/collections/${collection}`, "/api/library/data-sources"],
+    pending: [`/api/collections/${collection}`],
   },
   { path: "/library/collections/new", pending: ["/api/library/data-sources"] },
   { path: "/library/connections", pending: ["/api/library/connections", "/api/library/files"] },
@@ -55,6 +55,43 @@ it.each(cases)("leaving $path cancels $pending", async ({ path, pending }) => {
   expect(signals.every((signal) => signal && !signal.aborted)).toBe(true);
   cleanup();
   expect(signals.map((signal) => signal?.aborted)).toEqual(pending.map(() => true));
+  await act(async () => undefined);
+});
+
+// fails if: the editor reads global sources before learning its permission, or leaves that reading alive on exit
+it("leaving an Owner's Collection editor cancels sources read after the Collection allows content management", async () => {
+  const collectionReply = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      [`/api/collections/${collection}`]: collectionReply.promise,
+      "/api/library/data-sources": Promise.withResolvers<never>().promise,
+    },
+    `/library/collections/${collection}/edit`,
+  );
+  await waitFor(() => expect(api.requests).toContain(`GET /api/collections/${collection}`));
+  expect(api.requests).not.toContain("GET /api/library/data-sources");
+  collectionReply.resolve({
+    status: 200,
+    body: {
+      id: collection,
+      name: "Docs",
+      description: "Product documentation",
+      audience: "restricted",
+      items: [],
+      createdAt: "2026-10-05T10:00:00.000Z",
+      canManage: true,
+      canManageContent: true,
+    },
+  });
+  await waitFor(() => expect(api.requests).toContain("GET /api/library/data-sources"));
+  const signals = [`GET /api/collections/${collection}`, "GET /api/library/data-sources"].map(
+    (request) => api.signals[api.requests.indexOf(request)],
+  );
+  expect(signals.map((signal) => signal?.aborted)).toEqual([false, false]);
+  cleanup();
+  expect(signals.map((signal) => signal?.aborted)).toEqual([true, true]);
   await act(async () => undefined);
 });
 

@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Avatar } from "./avatar.tsx";
 import { Badge } from "./badge.tsx";
+import { collectionRole } from "./collection-presentation.ts";
 
 type Props = {
   name: string;
@@ -15,6 +16,8 @@ type Props = {
       kind: "person";
       /** "Given by Ana Lima on Oct 5, 2026". */
       detail: string;
+      accessRole?: "reader" | "maintainer" | undefined;
+      onRoleChange: (role: "reader" | "maintainer") => void;
       onRemove: () => void;
       busy: boolean;
     }
@@ -40,7 +43,19 @@ export function AccessRow(props: Props) {
         {props.kind === "owner" && <Badge variant="secondary">Owner</Badge>}
         {props.kind === "owner" ? "Owners always have access" : props.detail}
       </span>
-      <span className="flex w-full justify-end @max-[720px]:empty:hidden @min-[720px]:w-30 @min-[720px]:shrink-0">
+      <span className="flex w-full gap-2 justify-end @max-[720px]:empty:hidden @min-[720px]:w-auto @min-[720px]:shrink-0">
+        {props.kind === "person" && props.accessRole !== undefined && (
+          <select
+            aria-label={`Role for ${props.name}`}
+            value={props.accessRole}
+            onChange={(event) => props.onRoleChange(collectionRole(event.target.value))}
+            disabled={props.busy}
+            className="h-9 rounded-md border border-input bg-background px-2 text-13"
+          >
+            <option value="reader">Reader</option>
+            <option value="maintainer">Maintainer</option>
+          </select>
+        )}
         {props.kind === "person" && (
           <Button variant="outline" onClick={props.onRemove} disabled={props.busy}>
             Remove

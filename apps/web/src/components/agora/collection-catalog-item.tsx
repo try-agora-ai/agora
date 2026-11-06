@@ -3,6 +3,7 @@ import { Folder } from "lucide-react";
 import { Fragment, useState } from "react";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { connectionsOf, countOf } from "@/lib/collections.ts";
+import { contentManagement } from "./collection-presentation.ts";
 import { LibraryRow } from "./library-row.tsx";
 import { RowMenu } from "./row-menu.tsx";
 
@@ -41,13 +42,22 @@ export function CollectionCatalogItem({ collection, dataSources, onOpen, onEdit,
   const [menuOpen, setMenuOpen] = useState(false);
   const cells = [
     ["Sources", countOf(collection.items)],
-    ["Access", accessText(collection.peopleWithAccess) ?? (collection.canManage ? "" : "Shared with you")],
+    [
+      "Access",
+      collection.audience === "open"
+        ? "Open to everyone"
+        : collection.audience === "restricted"
+          ? "Restricted"
+          : (accessText(collection.peopleWithAccess) ?? (collection.canManage ? "" : "Shared with you")),
+    ],
     ["Used by", usedByText(collection.roomCount) ?? ""],
   ] as const;
   return (
     <LibraryRow
       title={collection.name}
-      description={connectionsOf(collection.items, dataSources) ?? "Content from your Connections"}
+      description={
+        collection.description || connectionsOf(collection.items, dataSources) || "Content from your Connections"
+      }
       icon={
         <span className="flex size-8 items-center justify-center rounded-lg bg-muted text-muted-foreground">
           <Folder aria-hidden className="size-4.5" />
@@ -71,9 +81,11 @@ export function CollectionCatalogItem({ collection, dataSources, onOpen, onEdit,
         collection.canManage && (
           <RowMenu label={collection.name} open={menuOpen} onOpenChange={setMenuOpen} busy={false}>
             <DropdownMenuItem onSelect={onEdit}>Edit</DropdownMenuItem>
-            <DropdownMenuItem variant="destructive" onSelect={onRemove}>
-              Remove
-            </DropdownMenuItem>
+            {contentManagement(collection) && (
+              <DropdownMenuItem variant="destructive" onSelect={onRemove}>
+                Remove
+              </DropdownMenuItem>
+            )}
           </RowMenu>
         )
       }
