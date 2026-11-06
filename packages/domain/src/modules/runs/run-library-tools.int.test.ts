@@ -4,9 +4,10 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { collectionInRoom, connectedCollectionInRoom } from "../../testing/library.ts";
-import { roomWithAgent } from "../../testing/runs.ts";
-import { unlinkCollection } from "../library/index.ts";
-import { listRoomEvents, readRoomLiveState } from "../rooms/index.ts";
+import { ownerOfNewWorkspace } from "../../testing/people.ts";
+import { memberOfRoom, mentionOf, roomWithAgent } from "../../testing/runs.ts";
+import { createCollection, grantAccess, linkCollection, revokeAccess, unlinkCollection } from "../library/index.ts";
+import { listRoomEvents, postMessage, readRoomLiveState } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
 import { postRunReply } from "./post-run-reply.ts";
@@ -418,4 +419,36 @@ it("each chunk says when its document changed, its Connection and its path, and 
   expect(logged).not.toContain("Zebrafolder");
   expect(logged).not.toContain("Product wiki");
   expect(logged).not.toContain("2025-12-30");
+});
+
+// fails if: a requester's suspension removes the search offered to their already-running Room run (ADR-0054)
+it("a Room run keeps its search after its requester is suspended", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
+  const member = await memberOfRoom(deps, owner, roomId, { subject: "bea", email: "bea@test.dev", name: "Bea" });
+  const collection = await createCollection(deps, owner, { name: "Knowledge", items: [] });
+  if (!collection.ok) throw new Error(collection.error.code);
+  expect((await grantAccess(deps, owner, { collectionId: collection.value.id, userId: member.userId })).ok).toBe(true);
+  expect(
+    (await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: collection.value.id })).ok,
+  ).toBe(true);
+  const posted = await postMessage(deps, member, {
+    roomId,
+    eventId: randomUUID(),
+    text: "@Atlas answer",
+    ...mentionOf("@Atlas answer", agentId),
+  });
+  if (!posted.ok) throw new Error(posted.error.code);
+  const [run] = await queueRuns(deps, member, { roomId, triggerSeq: posted.value.event.seq, agentIds: [agentId] });
+  if (!run) throw new Error("No run");
+  expect((await changeRunState(deps, member, { runId: run.runId, status: "working" })).ok).toBe(true);
+  expect(await revokeAccess(deps, owner, { collectionId: collection.value.id, userId: member.userId })).toMatchObject({
+    ok: true,
+    value: { suspended: 1 },
+  });
+  const runtime = new FakeAgentRuntime().willReply("A reply under the Room's permissions.");
+  expect((await generate(deps, runtime, member, run.runId)).ok).toBe(true);
+  expect(runtime.toolsOffered).toEqual([["search_library"]]);
+  const other = await ownerOfNewWorkspace(deps, { subject: "cy", email: "cy@test.dev", name: "Cy" });
+  expect(await generate(deps, runtime, other.auth, run.runId)).toEqual({ ok: false, error: { code: "run_not_found" } });
 });

@@ -1,5 +1,5 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { rememberLastRoom } from "@/lib/last-room.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
@@ -192,4 +192,17 @@ it("a Room link opened without a session shows the sign-in page and drops the Ro
     `GET /api/rooms/${ROOM_A.id}`,
     `GET /api/rooms/${ROOM_A.id}/events`,
   ]);
+});
+
+// fails if (#901): with the personal chat on, the session's opening still reads the Room the browser remembers
+it("with the personal chat on, opening / starts no remembered Room", async () => {
+  vi.stubEnv("VITE_PERSONAL_CHAT", "true");
+  rememberLastRoom(USER.id, WORKSPACE.id, ROOM_A.id);
+  const { api } = renderApp({
+    "/api/me": SIGNED_IN,
+    "/api/rooms": ROOMS,
+    "/api/conversations": { status: 200, body: { conversations: [] } },
+  });
+  await waitFor(() => expect(api.requests).toContain("GET /api/rooms"));
+  expect(api.requests.filter((request) => request.startsWith(`GET /api/rooms/${ROOM_A.id}`))).toEqual([]);
 });

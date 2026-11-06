@@ -269,7 +269,9 @@ model {
         #typescript #v1 #proprio #e1 #construindo
         description '''
           Decide quem responde sem usar LLM no v1: menções ∩ agents da Room.
-          Nos chats pessoais, mensagem sem menção vai ao Metis (DEC-022).
+          Nos chats pessoais, mensagem sem menção vai ao Metis (DEC-022), um run por vez:
+          o que chega durante ele fica pendente, e o fim dele cria um único run que responde
+          a todas juntas; o Stop não cria run (ADR-0097).
           Uma mensagem pode mencionar vários agents; cada um ganha o seu run.
           Uma agenda por Room (roomScheduleWorkflow, ADR-0066): o mesmo agent atende um
           pedido por vez; agents diferentes rodam em paralelo, até 3 runs por Room; quem
@@ -540,6 +542,14 @@ model {
           Skill, num workflow curto que recebe o rascunho e as listas do que a pessoa
           pode escolher e devolve só sugestões; nunca grava, nunca entra numa Room. A
           ajuda do produto é a Skill de origem Ágora "Agora help".
+          #799 entrega respostas no chat pessoal, sem menção: identidade de origem
+          Ágora por workspace, fora do catálogo e das Rooms, com histórico e anexos
+          da conversa, ajuda do produto, limites, Stop e Try again. A resposta passa
+          entre activities por referência no Valkey; o histórico do Temporal guarda
+          ids e contagens. O buffer expira em sete dias e sai depois do post ou
+          da exclusão (ADR-0094); a configuração em código cria nova agent version
+          quando muda, sem reescrever runs anteriores. O custo pessoal entra nas
+          métricas e no alerta, sem aparecer nas telas do Owner. A busca pessoal nas Collections e as Tools ficam para P3 e P6.
         '''
       }
 

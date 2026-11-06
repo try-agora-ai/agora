@@ -112,6 +112,8 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0091](0091-grants-de-terceiros-em-share-no-retorno-do-agent.md) | O retorno trava os grants do destinatário para escrita e os de terceiros para leitura, numa passagem por id | aceita (2026-11-04) | 2026-11-04 |
 | [0092](0092-e2e-nightly-only-until-dedicated-ci.md) | O e2e roda só na noturna até existir um servidor dedicado de CI | aceita | 2026-11-04 |
 | [0093](0093-serif-only-in-the-wordmark.md) | Serifa só na marca | aceita (2026-11-04) | 2026-11-04 |
+| [0094](0094-personal-run-reply-buffer.md) | Resposta pessoal do Metis por referência, com prazo e limpeza do buffer no Valkey | aceita (2026-11-05) | 2026-11-04 |
 | [0095](0095-light-and-dark-theme-palettes.md) | Duas paletas completas com preferência no navegador | aceita | 2026-11-05 |
 | [0096](0096-figtree-for-interface-text.md) | Figtree é a fonte da interface; Instrument Serif permanece só na marca | aceita (2026-11-05) | 2026-11-05 |
+| [0097](0097-personal-conversation-one-run-at-a-time.md) | Na conversa pessoal, um run trabalha por vez, e o que chega durante ele é respondido junto ao fim | aceita (2026-11-05) | 2026-11-05 |
 | [0099](0099-rust-services-reach-staging-through-the-github-trigger.md) | Core e Credentials chegam ao staging pelo mesmo gatilho do GitHub dos outros serviços | proposta | 2026-11-05 |

@@ -385,7 +385,12 @@ test("an agent mention delivers one formatted cited answer to all three people",
     await tick(collections.getByRole("checkbox", { name: new RegExp(collection) }));
     await collections.getByRole("button", { name: "Add 1 Collection" }).click();
     await expect(collections).toHaveCount(0);
-    await igor.page.getByTitle("Open Room details", { exact: true }).click();
+    // #886: the panel icon, with the panel open: it closes, and says so.
+    const detailsIcon = igor.page.getByRole("button", { name: "Room details", exact: true });
+    await expect(detailsIcon).toHaveAttribute("aria-expanded", "true");
+    await detailsIcon.click();
+    await expect(settings).toHaveCount(0);
+    await expect(detailsIcon).toHaveAttribute("aria-expanded", "false");
     await helena.page.goto(path);
     await expect(composer(helena.page)).toBeVisible();
 

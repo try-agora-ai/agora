@@ -9,3 +9,15 @@ import { canReadRoom, type RoomReadFacts } from "./can-read-room.ts";
 export function canRunAnswerFor(requester: AuthContext, facts: RoomReadFacts): boolean {
   return facts.membership?.status === "suspended" || canReadRoom(requester, facts);
 }
+
+/** ADR-0086: Metis belongs only to personal conversations; catalog agents answer only in their Rooms. */
+export function canAgentAnswer(
+  _actor: AuthContext,
+  facts: {
+    personal: boolean;
+    origin: string | null;
+    inRoom: boolean;
+  },
+): boolean {
+  return facts.personal ? facts.origin === "agora" : facts.origin === "workspace" && facts.inRoom;
+}

@@ -1,14 +1,19 @@
+import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
+import { createConversation } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { endCancelledRun } from "./end-cancelled-run.ts";
 import { endRunWithoutReply } from "./end-run-without-reply.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
+import { getWorkspaceRun } from "./get-workspace-run.ts";
+import { listWorkspaceRuns } from "./list-workspace-runs.ts";
 import { queueRuns } from "./queue-runs.ts";
 import { reportFinishedRun } from "./report-finished-run.ts";
+import { postMessageAndRequestRuns } from "./request-runs.ts";
 
 // #22: a finished run is reported once it ends: what the metrics count, and the alert of the workspace's daily cost.
 
@@ -170,4 +175,48 @@ it("the workspace's daily cost alert is raised once a day, when its runs of the 
   at("2026-03-02T09:00:00.000Z");
   await report(acme, await runThatCost(deps, acme, acme.requestSeq + 3, 1.5));
   expect(alerts(deps).map((alert) => alert.day)).toEqual(["2026-03-01", "2026-03-02"]);
+});
+
+// fails if: personal runs disappear from metrics/daily spend, or become visible in the Owner's run list
+it("personal runs contribute to metrics and the daily cost alert while staying outside the Owner's screens", async () => {
+  const { deps } = depsAt("2026-03-01T10:00:00.000Z");
+  const acme = await roomWithAgent(deps, ada);
+  const other = await roomWithAgent(deps, linus);
+  await runThatCost(deps, other, other.requestSeq, 0.9);
+  await runThatCost(deps, acme, acme.requestSeq, 0.5);
+  const conversation = await createConversation(deps, acme.owner, {});
+  if (!conversation.ok) throw new Error(conversation.error.code);
+  await postMessageAndRequestRuns(deps, acme.owner, {
+    roomId: conversation.value.id,
+    eventId: randomUUID(),
+    text: "private cost question",
+  });
+  const request = deps.runLauncher.launched.at(-1);
+  if (!request) throw new Error("No personal run");
+  const runId = await runThatCost(
+    deps,
+    { owner: acme.owner, roomId: conversation.value.id, agentId: request.agentId },
+    1,
+    0.6,
+  );
+  const report = await reportFinishedRun(deps, acme.owner, { runId, dailyCostAlertMicroUsd: 1_000_000 });
+  expect(report).toMatchObject({
+    workspaceId: `workspace_${acme.owner.workspaceId}`,
+    steps: 1,
+    costMicroUsd: 600_000,
+    model: "test-small",
+  });
+  expect(alerts(deps)).toEqual([
+    {
+      workspaceId: `workspace_${acme.owner.workspaceId}`,
+      day: "2026-03-01",
+      costMicroUsd: 1_100_000,
+      thresholdMicroUsd: 1_000_000,
+    },
+  ]);
+  const list = await listWorkspaceRuns(deps, acme.owner, { limit: 50 });
+  expect(list.ok && list.value.runs.map((run) => run.id)).not.toContain(runId);
+  expect(await getWorkspaceRun(deps, acme.owner, { runId })).toEqual({ ok: false, error: { code: "run_not_found" } });
+  expect(await reportFinishedRun(deps, other.owner, { runId, dailyCostAlertMicroUsd: 1 })).toBeUndefined();
+  expect(JSON.stringify(deps.logger.lines)).not.toContain("private cost question");
 });

@@ -29,3 +29,10 @@ it.each([
 ])("changing an agent, $name: $expected", ({ person, createdBy, expected }) => {
   expect(canManageAgents(person, { createdBy })).toBe(expected);
 });
+
+// fails if: an Owner can edit the Agora-owned Metis through a run's UI links
+it("an Owner cannot manage an Agora-owned agent", () => {
+  const actor = { userId: "owner", role: "owner" as const, canManageAgents: true };
+  const metis = { createdBy: "owner", origin: "agora" };
+  expect(canManageAgents(actor, metis)).toBe(false);
+});

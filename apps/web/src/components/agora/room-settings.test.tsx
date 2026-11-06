@@ -1,6 +1,6 @@
 import type { RoomResponse } from "@agora/contracts";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
@@ -58,6 +58,18 @@ function renderRoom(user: typeof ADA, flags: Pick<RoomResponse, keyof typeof NO_
   );
   return live;
 }
+
+// jsdom has no ResizeObserver; closing gives the focus back to the panel icon, whose tooltip measures its arrow with one.
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe = () => undefined;
+      unobserve = () => undefined;
+      disconnect = () => undefined;
+    },
+  );
+});
 
 const panel = () => screen.findByRole("complementary", { name: "Room details" });
 const controls = (within_: HTMLElement) =>
@@ -177,6 +189,68 @@ it.each(["X", "Esc"])("opened by the address, closing with %s gives the focus to
   );
 });
 
+// fails if: the panel icon does not open at People and close with the address following, or leaves no state on the name
+it("the panel icon opens Room details at People and closes them, with the address following", async () => {
+  renderRoom(BEA, NO_FLAGS);
+  const icon = await screen.findByRole("button", { name: "Room details" });
+  expect(icon).toHaveAttribute("aria-expanded", "false");
+
+  fireEvent.click(icon);
+
+  const settings = await panel();
+  expect(within(settings).getByRole("button", { name: "People" })).toHaveAttribute("aria-current", "location");
+  expect(window.location.search).toBe("?panel=settings&section=people");
+  expect(icon).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("button", { name: "Launch plan" })).toHaveAttribute("aria-expanded", "true");
+
+  fireEvent.click(icon);
+
+  await waitFor(() => expect(screen.queryByRole("complementary", { name: "Room details" })).toBeNull());
+  expect(window.location.search).toBe("");
+  expect(icon).toHaveAttribute("aria-expanded", "false");
+});
+
+// fails if: the icon that closed the panel sends the focus away from itself, to the name that opened it or to the page
+it.each(["the name", "the address"])("opened by %s, closing with the panel icon leaves the focus on it", async (by) => {
+  if (by === "the address") window.history.replaceState(null, "", `/rooms/${ROOM_ID}?panel=settings&section=people`);
+  renderRoom(BEA, NO_FLAGS);
+  const icon = await screen.findByRole("button", { name: "Room details" });
+  if (by === "the name") fireEvent.click(screen.getByRole("button", { name: "Launch plan" }));
+  await panel();
+
+  fireEvent.click(icon);
+
+  await waitFor(() => expect(screen.queryByRole("complementary", { name: "Room details" })).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(icon));
+});
+
+// fails if: opened by the icon, the X or Esc drop the focus instead of giving it back to the icon
+it.each(["X", "Esc"])("opened by the panel icon, closing with %s gives the focus back to it", async (how) => {
+  renderRoom(BEA, NO_FLAGS);
+  const icon = await screen.findByRole("button", { name: "Room details" });
+  fireEvent.click(icon);
+  const settings = await panel();
+
+  if (how === "X") fireEvent.click(within(settings).getByRole("button", { name: "Close Room details" }));
+  else fireEvent.keyDown(settings, { key: "Escape" });
+
+  await waitFor(() => expect(screen.queryByRole("complementary", { name: "Room details" })).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(icon));
+});
+
+// fails if: the header control is drawn or named as a second X beside the panel's
+it("with the panel open, the only control named to close it is the panel's X", async () => {
+  renderRoom(BEA, NO_FLAGS);
+  const icon = await screen.findByRole("button", { name: "Room details" });
+  fireEvent.click(icon);
+  const settings = await panel();
+
+  const close = within(settings).getByRole("button", { name: "Close Room details" });
+  expect(screen.getAllByRole("button", { name: "Close Room details" })).toEqual([close]);
+  expect(close.querySelector("svg")?.innerHTML).toBeTruthy();
+  expect(icon.querySelector("svg")?.innerHTML).not.toBe(close.querySelector("svg")?.innerHTML);
+});
+
 // fails if: Esc in the name field closes the panel, or keeps the name being typed
 it("Esc in the Room name field cancels the rename and keeps the panel open where it was", async () => {
   window.history.replaceState(null, "", `/rooms/${ROOM_ID}?panel=settings&section=collections`);
@@ -251,32 +325,32 @@ it("the online faces in the header open Room settings at People, also from anoth
 
 // fails if: an agent or a Collection row lacks its information, or offers Remove from Room without the flag
 it.each([
-  [
-    "an admin with the flags",
-    ADA,
-    ALL_FLAGS,
-    ["About Atlas", "Remove Atlas from Room", "Remove Sales playbook from Room"],
-  ],
-  ["a member without them", BEA, NO_FLAGS, ["About Atlas"]],
-])("%s sees each agent's About and, only with the flag, Remove from Room", async (_who, user, flags, expected) => {
-  renderFull(user, flags);
-  fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
-  const settings = await panel();
-  fireEvent.click(within(settings).getByRole("button", { name: "Agents" }));
-  const agents = within(settings).getByRole("region", { name: "Agents" });
-  await within(agents).findByRole("button", { name: "About Atlas" });
-  const actions = (section: HTMLElement) =>
-    within(section)
-      .queryAllByRole("button")
-      .map((button) => button.getAttribute("aria-label"))
-      .filter((name) => name !== null && /^(About|Remove)/.test(name));
-  const agentActions = actions(agents);
-  fireEvent.click(within(settings).getByRole("button", { name: "Collections" }));
-  const collections = within(settings).getByRole("region", { name: "Collections" });
-  await within(collections).findByText("Sales playbook");
-  expect(within(collections).getByText("Added by Ada Lovelace")).toBeVisible();
-  expect([...agentActions, ...actions(collections)]).toEqual(expected);
-});
+  ["an admin with the flags", ADA, ALL_FLAGS, ["About Atlas", "Remove from Room"], ["Remove Sales playbook from Room"]],
+  ["a member without them", BEA, NO_FLAGS, ["About Atlas"], []],
+])(
+  "%s sees each agent's About and, only with the flag, Remove from Room",
+  async (_who, user, flags, inMenu, inCollections) => {
+    renderFull(user, flags);
+    fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
+    const settings = await panel();
+    fireEvent.click(within(settings).getByRole("button", { name: "Agents" }));
+    const agents = within(settings).getByRole("region", { name: "Agents" });
+    fireEvent.keyDown(await within(agents).findByRole("button", { name: "Actions for Atlas" }), { key: "Enter" });
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(inMenu);
+    fireEvent.keyDown(screen.getByRole("menuitem", { name: "About Atlas" }), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    const actions = (section: HTMLElement) =>
+      within(section)
+        .queryAllByRole("button")
+        .map((button) => button.getAttribute("aria-label"))
+        .filter((name) => name !== null && /^(About|Remove)/.test(name));
+    fireEvent.click(within(settings).getByRole("button", { name: "Collections" }));
+    const collections = within(settings).getByRole("region", { name: "Collections" });
+    await within(collections).findByText("Sales playbook");
+    expect(within(collections).getByText("Added by Ada Lovelace")).toBeVisible();
+    expect(actions(collections)).toEqual(inCollections);
+  },
+);
 
 // #422: Tools and Access, read only, from the Room's own reading of its Tools.
 const LINEAR = "tool_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1";
