@@ -34,6 +34,7 @@
     "check:agents": "node scripts/check-agents-md.mjs",
     "check:tokens": "node scripts/check-tokens.mjs",
     "check:docs": "node scripts/check-docs.mjs",
+    "staging:rust": "node scripts/staging-rust.mjs",
     "check:pr": "node scripts/check-pr.mjs",
     "check:core-schemas": "node scripts/core-schemas.mjs --check",
     "check:dust": "node scripts/check-dust.mjs",
