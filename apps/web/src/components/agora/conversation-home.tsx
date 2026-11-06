@@ -19,6 +19,8 @@ type Props = {
   user: MeResponse["user"];
   /** The connection band, above the page. */
   banner?: ReactNode;
+  /** #848: a suggestion to edit or send; opening never sends it. */
+  asking?: string | undefined;
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
   /** "Create your first agent", while the workspace has none (#647). */
@@ -48,8 +50,20 @@ const FAILED_TO_START = "Couldn't start the conversation. Try again.";
  * since both act on a Room's id; that one has no title until the message goes. Nothing written is lost: what is sent
  * while the conversation is being created waits for it and goes after the first; a failure gives it all back.
  */
-export function ConversationHome({ client, user, banner, failureText, firstAgent, onSignedOut, onStarted }: Props) {
+export function ConversationHome({
+  client,
+  user,
+  banner,
+  asking,
+  failureText,
+  firstAgent,
+  onSignedOut,
+  onStarted,
+}: Props) {
   const composer = useRef<ComposerHandle>(null);
+  useEffect(() => {
+    if (asking) composer.current?.fill(asking);
+  }, [asking]);
   const started = useRef<ReturnType<typeof createConversation> | null>(null);
   const [back, setBack] = useState<{ text: string } | null>(null);
   useEffect(() => {

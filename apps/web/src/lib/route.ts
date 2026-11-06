@@ -10,7 +10,7 @@ export type Route =
   | { kind: "home" }
   | { kind: "room"; roomId: string }
   | { kind: "room-not-found" }
-  | { kind: "new-conversation" }
+  | { kind: "new-conversation"; asking?: string }
   | { kind: "conversation"; conversationId: string }
   | { kind: "conversation-not-found" }
   | { kind: "agents" }
@@ -42,6 +42,7 @@ export type Route =
 
 /** #801: the home of the personal chat, where the first message starts a conversation. */
 export const NEW_CONVERSATION_PATH = "/conversations";
+export const NEW_SKILL_CONVERSATION_PATH = `${NEW_CONVERSATION_PATH}/new/skill`;
 export const AGENTS_PATH = "/library/agents";
 /**
  * #647: Library → Agents with the editor of a new agent open, where "Create your first agent" leads; #763, New agent ▾
@@ -78,6 +79,8 @@ export function routeOf(pathname: string): Route {
   if (isManagePath(pathname)) return { kind: "manage" };
   const path = pathname.replace(/\/$/, "");
   if (path === NEW_CONVERSATION_PATH) return { kind: "new-conversation" };
+  // #848: opening the home prepares a message without sending it.
+  if (path === NEW_SKILL_CONVERSATION_PATH) return { kind: "new-conversation", asking: "Help me create a new skill" };
   const conversation = CONVERSATION_PATH.exec(pathname);
   if (conversation?.[1]) {
     const conversationId = safeDecode(conversation[1]);

@@ -4,7 +4,7 @@ import type { AgentTool } from "../../ports/agent-runtime.ts";
 import type { ToolServer } from "../../ports/tool-server.ts";
 import type { ToolTokens } from "../../ports/tool-tokens.ts";
 import { hasRoomCollections, readRoomSearchScope, runToolIds } from "../library/index.ts";
-import { type AgoraHelpPages, METIS_PLATFORM_SKILLS } from "../metis/index.ts";
+import { type AgoraHelpPages, METIS_PLATFORM_SKILLS, proposeSkillTools } from "../metis/index.ts";
 import { canRunAnswerFor } from "../policy/index.ts";
 import { requireRoomAccess } from "../rooms/index.ts";
 import type { RetrievedSource } from "./citations.ts";
@@ -83,14 +83,17 @@ export async function runTools(
   if (access.value.personal) {
     const offered = METIS_PLATFORM_SKILLS.flatMap(({ tools }) => tools(deps.agoraHelp ?? new Map()));
     return {
-      // #914: propose_skill is registered with its visible approval card in #932.
-      tools: offered.map((tool) => ({
-        ...tool,
-        execute: async (args: Record<string, string>, signal: AbortSignal) => {
-          if (!input.step()) return { content: "The run reached its step limit.", resultCount: 0 };
-          return tool.execute(args, signal);
-        },
-      })),
+      tools: [
+        ...offered.map((tool) => ({
+          ...tool,
+          execute: async (args: Record<string, string>, signal: AbortSignal) => {
+            if (!input.step()) return { content: "The run reached its step limit.", resultCount: 0 };
+            return tool.execute(args, signal);
+          },
+        })),
+        // #848: only for who may create a Skill; it writes the proposal in this conversation, and nothing else.
+        ...(await proposeSkillTools(deps, auth, input)),
+      ],
       instructions: null,
     };
   }
