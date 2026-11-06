@@ -10,6 +10,8 @@ O ADR-0083 proíbe o Metis de gravar configuração: a sugestão volta ao formul
 
 ## Decisão
 
+A entrega foi dividida em 2026-11-06: a #914 entrega contratos, domínio, API e migration; a #932 entrega cartão, editor e entrada da conversa, preservados em branch própria. Até a #932, a web reconhece os eventos novos sem mostrar linha, cartão ou data extra. A jornada de agent continua na #848. Essa divisão não altera as regras de produto abaixo.
+
 - **O que muda no ADR-0083.** O Metis continua sem gravar configuração, mas pode pôr uma proposta na conversa privada. O clique da pessoa cria, com as permissões dela, lidas nesse momento. A proibição do ADR-0083 continua para todo o resto: conceder acesso, conectar conta, postar numa Room, entrar numa Room.
 - **Onde fica a proposta.** Num evento `creation.proposed` do log da conversa, gravado por `appendEvent`, de autoria do Metis. O id da proposta (`proposal_…`) é o `eventId` desse evento. Não há tabela: a conversa já é privada, ordenada, em tempo real, e sai junto com a exclusão física (ADR-0086). A migration só acrescenta os tipos à constraint de `room_event.type`.
 - **Só na conversa, só para quem pode.** Vale só em `kind = 'personal'`, para o dono (`canReadConversation`): qualquer outra pessoa, inclusive o Owner, e outro workspace recebem 404. A tool `propose_skill` só é oferecida a quem passa em `canManageSkills`, e o id de Tool fora da lista da pessoa é descartado e contado, como no ADR-0083.
@@ -38,7 +40,9 @@ O ADR-0083 proíbe o Metis de gravar configuração: a sugestão volta ao formul
 
 ## Como é conferido
 
-`packages/domain/src/modules/metis/creation-proposals.int.test.ts` (Postgres e Valkey reais): proposta sem item, ids descartados, dois workspaces, Owner recebe não encontrado, dez aceites simultâneos criam um, reenvio, Decline, papel perdido, Tool retirada, nome tomado, conversa apagada, texto fora dos logs, tool do Metis. `apps/api/src/routes/creation-proposals.routes.int.test.ts`: contrato, 404, 409, 401. `apps/web/src/components/agora/creation-proposal-card.test.tsx` e `apps/web/src/screens/Work.conversations.test.tsx`: cartão, editor, cancelar, e a mensagem pronta não enviada.
+Na #914, `packages/domain/src/modules/metis/creation-proposals.int.test.ts` (Postgres e Valkey reais): proposta sem item, ids descartados, dois workspaces, Owner recebe não encontrado, dez aceites simultâneos criam um, reenvio, Decline, papel perdido antes da decisão e entre commit e resposta, Tool retirada, nome tomado, conversa apagada, texto fora dos logs, tool do Metis, aviso da decisão após commit e rollback diante de falha real do banco. `apps/api/src/routes/creation-proposals.routes.int.test.ts`: contrato, 404, 409, 401. Contratos e leitores de eventos têm testes unitários próprios; `apps/web/src/components/agora/room-creation-events.test.tsx` confere mensagens e membros preservados, sem linha ou data dos eventos novos.
+
+Na #932, os testes do cartão e da conversa pessoal cobrirão cartão, editor, cancelar, mensagem pronta não enviada e decisão recebida por SSE em outra aba. O código anterior desses testes foi preservado junto da tela e não integra a #914.
 
 ## Quando rever
 
@@ -46,4 +50,4 @@ Quando agents entrarem na jornada, quando a aba Metis sair, se o Metis precisar 
 
 ## Em linguagem simples
 
-O Metis agora pode preparar uma Skill inteira na sua conversa privada e mostrá-la num cartão. Nada aparece na Library enquanto você não clicar. Create cria, Edit abre o editor de sempre já preenchido, Decline descarta. O servidor confere de novo se você pode criar, e uma proposta só vira um item, mesmo com dois cliques. Só você vê a proposta, nem o Owner a lê.
+O servidor pode preparar uma Skill inteira na conversa privada e só cria após a decisão explícita da pessoa, conferindo de novo sua permissão. Uma proposta só vira um item, mesmo com dois cliques, e só o dono da conversa pode lê-la. A tela da #932 apresentará a proposta num cartão: Create cria, Edit abre o editor preenchido e Decline descarta. Nada aparece na Library antes da decisão.

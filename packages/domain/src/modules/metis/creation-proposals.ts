@@ -69,15 +69,8 @@ export async function proposeCreation(
       payload: { proposalId: input.eventId, proposal },
     },
     {
-      authorize: async (tx) => {
-        const access = await requireRoomAccess(
-          { db: tx, logger: deps.logger },
-          auth,
-          input.conversationId,
-          canReadConversation,
-        );
-        return access.ok ? ok(undefined) : err({ code: "conversation_not_found" as const });
-      },
+      authorize: (tx) =>
+        requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.conversationId, canReadConversation),
     },
   );
   if (!appended.ok) return err({ code: "conversation_not_found" });
@@ -200,7 +193,9 @@ export async function acceptCreationProposal(
       switch (event.type) {
         case "creation.completed":
           return ok({ skillId: event.payload.item.id, created, seq: event.seq });
+        // Stryker disable next-line ConditionalExpression: appendEventIn only returns the requested event type; removing this unreachable default changes no result.
         default:
+          // Stryker disable next-line CallExpression: appendEventIn refuses a resend of another type before returning an event, so this defensive throw cannot run.
           // Stryker disable next-line StringLiteral: appendEventIn returns only the requested type, checking an existing event before returning it; opposite decisions are tested as conflicts.
           throw new Error("A decision of another type was returned");
       }
