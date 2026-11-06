@@ -1,5 +1,6 @@
 import type { MemberResponse } from "@agora/contracts";
 import { useState } from "react";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { FormDialog } from "./form-dialog.tsx";
 import { PersonOption } from "./person-option.tsx";
 
@@ -12,7 +13,7 @@ type Props = {
   /** Who already has access: listed checked and dimmed, so it is not given twice. */
   withAccess: string[];
   /** Gives one person access; resolves with the message to show when it was not given, or `null`. */
-  onGive: (userId: string) => Promise<string | null>;
+  onGive: (userId: string, role?: "reader" | "maintainer") => Promise<string | null>;
 };
 
 const selectedText = (count: number) =>
@@ -23,12 +24,14 @@ const selectedText = (count: number) =>
  * Size=Medium): the people of the workspace, a Collections / Person option each.
  */
 export function GiveAccessDialog({ open, onClose, collectionName, people, withAccess, onGive }: Props) {
+  const [role, setRole] = useState<"reader" | "maintainer">("reader");
   const [chosen, setChosen] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   function close() {
     setChosen([]);
+    setRole("reader");
     setSubmitError(null);
     onClose();
   }
@@ -41,7 +44,7 @@ export function GiveAccessDialog({ open, onClose, collectionName, people, withAc
     setSubmitError(null);
     // One at a time, in the order chosen: whoever got access leaves the selection, so trying again sends the rest.
     for (const userId of chosen) {
-      const failure = await onGive(userId);
+      const failure = await onGive(userId, role);
       if (failure !== null) {
         setSubmitting(false);
         setSubmitError(failure);
@@ -70,6 +73,22 @@ export function GiveAccessDialog({ open, onClose, collectionName, people, withAc
       size="medium"
     >
       <div className="flex min-h-0 flex-col gap-3">
+        <Field>
+          <FieldLabel htmlFor="collection-access-role">Access role</FieldLabel>
+          <select
+            id="collection-access-role"
+            value={role}
+            onChange={(event) => setRole(event.target.value === "maintainer" ? "maintainer" : "reader")}
+            disabled={submitting}
+            className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+          >
+            <option value="reader">Reader</option>
+            <option value="maintainer">Maintainer</option>
+          </select>
+          <p className="text-13 text-muted-foreground">
+            Maintainers can edit the name and description and manage access to this Collection.
+          </p>
+        </Field>
         {offered.length === 0 ? (
           <p className="text-sm text-muted-foreground">Everyone in the workspace is an Owner.</p>
         ) : (

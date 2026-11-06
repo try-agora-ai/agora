@@ -95,11 +95,19 @@ it("expanding a node loads its children, and the Collection is created with the 
   expect(screen.getByText("Selected · 2")).toBeInTheDocument();
 
   fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Product docs" } });
+  const audience = screen.queryByRole("combobox", { name: "Audience" });
+  if (audience instanceof HTMLSelectElement && audience.value === "")
+    fireEvent.change(audience, { target: { value: "restricted" } });
   fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
 
   await waitFor(() => expect(saved).toEqual([DOCS.id]));
   expect(api.bodies).toEqual([
-    { name: "Product docs", items: [{ dataSourceId: NOTION, nodeId: "roadmap" }, { dataSourceId: FILES }] },
+    {
+      name: "Product docs",
+      audience: "restricted",
+      description: "",
+      items: [{ dataSourceId: NOTION, nodeId: "roadmap" }, { dataSourceId: FILES }],
+    },
   ]);
 });
 
@@ -122,7 +130,11 @@ it("picking a node takes out what was picked under it, and its children show as 
 it("creating without a name says so under the field and sends nothing", async () => {
   const { api } = renderEditor({});
 
-  fireEvent.click(await screen.findByRole("button", { name: "Create collection" }));
+  await screen.findByRole("button", { name: "Create collection" });
+  const audience = screen.queryByRole("combobox", { name: "Audience" });
+  if (audience instanceof HTMLSelectElement && audience.value === "")
+    fireEvent.change(audience, { target: { value: "restricted" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
 
   expect(await screen.findByText("Enter a name for the Collection.")).toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "Name" })).toHaveAttribute("aria-invalid", "true");
@@ -211,6 +223,9 @@ it("a name another Collection has is refused under the field", async () => {
   });
 
   fireEvent.change(await screen.findByRole("textbox", { name: "Name" }), { target: { value: "Product docs" } });
+  const audience = screen.queryByRole("combobox", { name: "Audience" });
+  if (audience instanceof HTMLSelectElement && audience.value === "")
+    fireEvent.change(audience, { target: { value: "restricted" } });
   fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
 
   expect(await screen.findByText("Another Collection in this workspace has this name.")).toBeInTheDocument();
@@ -269,6 +284,9 @@ it("creating while the Library is down says so with Try again, which sends the C
   );
   fireEvent.click(await screen.findByRole("checkbox", { name: "Files" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Product docs" } });
+  const audience = screen.queryByRole("combobox", { name: "Audience" });
+  if (audience instanceof HTMLSelectElement && audience.value === "")
+    fireEvent.change(audience, { target: { value: "restricted" } });
   fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
 
   const alert = await screen.findByRole("alert");
@@ -277,8 +295,8 @@ it("creating while the Library is down says so with Try again, which sends the C
 
   await waitFor(() => expect(saved).toEqual([DOCS.id]));
   expect(api.bodies).toEqual([
-    { name: "Product docs", items: [{ dataSourceId: FILES }] },
-    { name: "Product docs", items: [{ dataSourceId: FILES }] },
+    { name: "Product docs", audience: "restricted", description: "", items: [{ dataSourceId: FILES }] },
+    { name: "Product docs", audience: "restricted", description: "", items: [{ dataSourceId: FILES }] },
   ]);
 });
 
@@ -339,12 +357,17 @@ it("from a Connection, New collection opens with the roots it syncs picked and a
   expect(selected()).toEqual(["Product wikiNotion · Page", "Meeting notesNotion · Database"]);
   expect(screen.getByText("Selected · 2")).toBeInTheDocument();
 
+  const audience = screen.queryByRole("combobox", { name: "Audience" });
+  if (audience instanceof HTMLSelectElement && audience.value === "")
+    fireEvent.change(audience, { target: { value: "restricted" } });
   fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
 
   await waitFor(() => expect(saved).toEqual([DOCS.id]));
   expect(api.bodies).toEqual([
     {
       name: "Notion · Product wiki and Meeting notes",
+      audience: "restricted",
+      description: "",
       items: [
         { dataSourceId: NOTION, nodeId: WIKI },
         { dataSourceId: NOTION, nodeId: MEETINGS },
@@ -368,7 +391,11 @@ it("from a Connection whose first sync has not reached a root yet, creating says
     },
   });
 
-  fireEvent.click(await screen.findByRole("button", { name: "Create collection" }));
+  await screen.findByRole("button", { name: "Create collection" });
+  const audience = screen.queryByRole("combobox", { name: "Audience" });
+  if (audience instanceof HTMLSelectElement && audience.value === "")
+    fireEvent.change(audience, { target: { value: "restricted" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
 
   expect(
     await screen.findByText(
@@ -395,6 +422,9 @@ it("New collection from Create Collection reads no Connection, and a node gone i
   fireEvent.click(await screen.findByRole("button", { name: "Expand Notion" }));
   fireEvent.click(await screen.findByRole("checkbox", { name: "Product wiki" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Docs" } });
+  const audience = screen.queryByRole("combobox", { name: "Audience" });
+  if (audience instanceof HTMLSelectElement && audience.value === "")
+    fireEvent.change(audience, { target: { value: "restricted" } });
   fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
 
   expect(await screen.findByText("One of the pages or folders chosen is no longer in its data source.")).toBeVisible();
@@ -406,7 +436,11 @@ it("New collection from Create Collection reads no Connection, and a node gone i
 it("a refusal that names no field shows its message, without Try again", async () => {
   renderFromConnection({ "POST /api/collections": refused(403, "forbidden", "Only Owners manage Collections.") });
 
-  fireEvent.click(await screen.findByRole("button", { name: "Create collection" }));
+  await screen.findByRole("button", { name: "Create collection" });
+  const audience = screen.queryByRole("combobox", { name: "Audience" });
+  if (audience instanceof HTMLSelectElement && audience.value === "")
+    fireEvent.change(audience, { target: { value: "restricted" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
 
   expect(await screen.findByText("Only Owners manage Collections.")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
@@ -446,4 +480,24 @@ it("from a Connection, the form waits for what the Connection syncs", async () =
   await waitFor(() => expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull());
   answer(CONNECTION_ROOTS);
   expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue("Notion · Product wiki and Meeting notes");
+});
+
+// fails if: an Owner cannot explicitly choose the audience and describe a new Collection
+it("creating a Collection sends its explicit audience and description", async () => {
+  const { api, saved } = renderEditor({ "POST /api/collections": { status: 201, body: DOCS } });
+  await screen.findByRole("textbox", { name: "Name" });
+  expect(screen.queryByRole("textbox", { name: "Description" })).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "People policies" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Description" }), {
+    target: { value: "Policies for everyone" },
+  });
+  fireEvent.change(screen.getByRole("combobox", { name: "Audience" }), { target: { value: "open" } });
+  const audience = screen.queryByRole("combobox", { name: "Audience" });
+  if (audience instanceof HTMLSelectElement && audience.value === "")
+    fireEvent.change(audience, { target: { value: "restricted" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
+  await waitFor(() => expect(saved).toEqual([DOCS.id]));
+  expect(api.bodies).toEqual([
+    { name: "People policies", items: [], audience: "open", description: "Policies for everyone" },
+  ]);
 });

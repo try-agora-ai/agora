@@ -386,3 +386,28 @@ it("another Collection reads its own Used by", async () => {
   await screen.findByRole("tab", { name: "Used by · 0" });
   expect(api.requests).toContain(`GET /api/collections/${next.id}/rooms`);
 });
+
+// fails if: a maintainer is sent to the workspace's source tree or can remove the Collection
+it("a maintainer sees the audience and description and manages access without global Library actions", async () => {
+  const { api } = renderPage(
+    {
+      [`/api/collections/${DOCS.id}/people`]: { status: 200, body: { people: [ANA, BRUNO, GABRIELA] } },
+      [GRANTS_URL]: { status: 200, body: { grants: [{ ...grantOf(BRUNO), role: "maintainer" }] } },
+    },
+    {
+      ...DOCS,
+      audience: "open",
+      description: "Policies for everyone",
+      canManageContent: false,
+      maintainers: [{ id: BRUNO.userId, name: BRUNO.name }],
+    },
+  );
+  await screen.findByRole("heading", { name: "Product docs" });
+  expect(screen.queryByText("Policies for everyone")).toBeInTheDocument();
+  expect(screen.getByText("Open to everyone")).toBeInTheDocument();
+  expect(within(screen.getByRole("banner")).queryByRole("button", { name: "Remove" })).toBeNull();
+  expect(wasRead(api.requests, "/api/library/data-sources")).toBe(false);
+  expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+  await screen.findByRole("listitem", { name: "Bruno Costa" });
+  expect(screen.getByRole("combobox", { name: "Role for Bruno Costa" })).toHaveValue("maintainer");
+});

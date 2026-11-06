@@ -16,6 +16,7 @@ import {
   type ApiClient,
   type ApiFailure,
   fetchCollection,
+  fetchCollectionPeople,
   fetchCollectionRooms,
   fetchDataSources,
   fetchGrants,
@@ -23,6 +24,7 @@ import {
   grantAccess,
   removeCollection,
   revokeAccess,
+  setCollectionGrantRole,
 } from "@/lib/api.ts";
 import { dayOf, itemPath, originOf } from "@/lib/collections.ts";
 import { AccessRow } from "./access-row.tsx";
@@ -135,12 +137,19 @@ export function CollectionPage({
         setState({ kind: "loaded", collection: result.value });
         // Only an Owner manages: these auxiliary readings belong to their loaded Collection.
         if (!result.value.canManage) return;
-        void fetchDataSources(client, readSignal()).then((sources) => {
-          if (current() && sources.ok) setDataSources(sources.value.dataSources);
-        });
-        void fetchMembers(client, readSignal()).then((people) => {
-          if (current() && people.ok) setMembers(people.value.members);
-        });
+        if (result.value.canManageContent !== false)
+          void fetchDataSources(client, readSignal()).then((sources) => {
+            if (current() && sources.ok) setDataSources(sources.value.dataSources);
+          });
+        if (result.value.canManageContent === false)
+          void fetchCollectionPeople(client, collectionId, readSignal()).then((people) => {
+            if (current() && people.ok) setMembers(people.value.people);
+            else if (current() && !people.ok) setGrantsError(messageOf(people.failure));
+          });
+        else
+          void fetchMembers(client, readSignal()).then((people) => {
+            if (current() && people.ok) setMembers(people.value.members);
+          });
         void loadGrants();
       } else if (result.failure === "not_found") setState({ kind: "not-found" });
       else {
@@ -154,13 +163,23 @@ export function CollectionPage({
     },
   );
 
-  async function give(userId: string): Promise<string | null> {
-    const result = await grantAccess(client, collectionId, userId);
+  async function give(userId: string, role: "reader" | "maintainer" = "reader"): Promise<string | null> {
+    const result =
+      role === "reader"
+        ? await grantAccess(client, collectionId, userId)
+        : await setCollectionGrantRole(client, collectionId, userId, role);
     if (result.ok) {
-      await loadGrants();
+      await reading.retry();
       return null;
     }
     return result.failure === "refused" ? result.message : messageOf(result.failure);
+  }
+
+  async function changeRole(grant: Grant, role: "reader" | "maintainer") {
+    const result = await setCollectionGrantRole(client, collectionId, grant.person.id, role);
+    if (result.ok) {
+      await reading.retry();
+    } else setGrantsError(result.failure === "refused" ? result.message : messageOf(result.failure));
   }
 
   async function revoke(grant: Grant) {
@@ -241,20 +260,36 @@ export function CollectionPage({
                   <Pencil aria-hidden />
                   Edit
                 </Button>
-                <Button variant="outline" onClick={() => setRemoving(true)}>
-                  <Trash2 aria-hidden />
-                  Remove
-                </Button>
+                {(collection.canManageContent ?? collection.canManage) && (
+                  <Button variant="outline" onClick={() => setRemoving(true)}>
+                    <Trash2 aria-hidden />
+                    Remove
+                  </Button>
+                )}
               </>
             )}
           </header>
+          {collection.description && (
+            <p className="max-w-180 text-sm leading-normal whitespace-pre-wrap text-muted-foreground">
+              {collection.description}
+            </p>
+          )}
+          {collection.audience && (
+            <p className="text-13 text-muted-foreground">
+              {collection.audience === "open" ? "Open to everyone" : "Restricted"}
+            </p>
+          )}
+          {collection.maintainers && collection.maintainers.length > 0 && (
+            <p className="text-13 text-muted-foreground">
+              Maintained by {collection.maintainers.map((person) => person.name).join(", ")}
+            </p>
+          )}
           <Tabs defaultValue={collection.canManage ? "access" : "content"} className="gap-5">
             <TabsList className="w-fit">
               {collection.canManage && (
-                <TabsTrigger
-                  className="text-muted-foreground"
-                  value="access"
-                >{`Access · ${owners.length + given.length}`}</TabsTrigger>
+                <TabsTrigger className="text-muted-foreground" value="access">
+                  {collection.audience === "open" ? "Access" : `Access · ${owners.length + given.length}`}
+                </TabsTrigger>
               )}
               <TabsTrigger
                 className="text-muted-foreground"
@@ -268,7 +303,9 @@ export function CollectionPage({
               <TabsContent value="access" className="flex flex-col gap-4">
                 <div className="flex items-center gap-4">
                   <p className="flex-1 text-sm leading-normal text-muted-foreground">
-                    {`People with access can use ${collection.name} and link it to the Rooms they admin. Owners always have access.`}
+                    {collection.audience === "open"
+                      ? "Everyone in this workspace can read this Collection, including people who join later. Maintainers manage its name, description and access."
+                      : `People with access can use ${collection.name} and link it to the Rooms they admin. Owners always have access.`}
                   </p>
                   <Button onClick={() => setGiving(true)} disabled={members === null || grants === null}>
                     <UserPlus aria-hidden />
@@ -299,6 +336,8 @@ export function CollectionPage({
                         <AccessRow
                           key={grant.person.id}
                           kind="person"
+                          role={grant.role}
+                          onRoleChange={(role) => void changeRole(grant, role)}
                           name={nameOf(grant.person)}
                           email={emailOf(grant.person.id)}
                           detail={`Given by ${grant.grantedBy.name ?? "a former member"} on ${dayOf(grant.grantedAt)}`}
@@ -310,7 +349,7 @@ export function CollectionPage({
                         />
                       ))}
                     </ul>
-                    {given.length === 0 && (
+                    {given.length === 0 && collection.audience !== "open" && (
                       <p className="text-center text-13 leading-normal text-muted-foreground">
                         {`Only Owners have access to ${collection.name}. Give access to people of the workspace so they can use it in their Rooms.`}
                       </p>
