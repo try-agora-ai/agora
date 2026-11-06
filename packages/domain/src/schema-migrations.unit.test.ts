@@ -116,3 +116,17 @@ it("Collection metadata defaults and allowed audiences and grant roles are enfor
     value: "\"collection_grant\".\"role\" in ('reader', 'maintainer')",
   });
 });
+
+// fails if: regenerating the event constraint drops reactions or any proposal decision.
+it("the database keeps proposal and reaction event types together", () => {
+  const meta = new URL("../migrations/meta/", import.meta.url);
+  const last = readdirSync(meta)
+    .filter((file) => file.endsWith("_snapshot.json"))
+    .sort()
+    .at(-1);
+  if (last === undefined) throw new Error("no snapshot of the migrations");
+  const { tables } = JSON.parse(readFileSync(new URL(last, meta), "utf8"));
+  const allowed = tables["public.room_event"].checkConstraints.room_event_type_check.value;
+  for (const type of ["reaction.changed", "creation.proposed", "creation.completed", "creation.declined"])
+    expect(allowed).toContain(`'${type}'`);
+});

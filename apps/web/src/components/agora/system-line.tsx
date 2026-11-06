@@ -91,6 +91,13 @@ function lineOf(
     if (agentId) return { icon: LayersMinus, text: `${nameOfAgent(agentId)} took ${event.payload.name} out` };
     return { icon: LayersMinus, text: `${authorName} removed the Collection ${event.payload.name}` };
   }
+  switch (event.type) {
+    // #932: proposal cards arrive separately; these events have no system line.
+    case "creation.proposed":
+    case "creation.completed":
+    case "creation.declined":
+      return null;
+  }
   const person = event.payload.name;
   switch (event.type) {
     // #304: the texts of #3, P5; the screens of the suspension, with their design, are #310.

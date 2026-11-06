@@ -180,6 +180,8 @@ const WRITE_ROUTES = [
   "POST /workspaces",
   "POST /rooms",
   "POST /conversations",
+  "POST /conversations/:conversationId/proposals/:proposalId/accept",
+  "POST /conversations/:conversationId/proposals/:proposalId/decline",
   "PATCH /conversations/:conversationId",
   "DELETE /conversations/:conversationId",
   "PATCH /rooms/:roomId",
@@ -274,6 +276,7 @@ const PARAMS: Record<string, string> = {
   toolId: `tool_${ID}`,
   fileId: `file_${ID}`,
   conversationId: `room_${ID}`,
+  proposalId: `proposal_${ID}`,
 };
 
 /** `route` sent with Ada's cookie from `origin`, its parameters filled with ids of the right shape. */

@@ -67,7 +67,8 @@ export { removeRoomMember } from "./remove-room-member.ts";
 export { renameRoom } from "./rename-room.ts";
 export { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 export { rewriteDraft } from "./rewrite-draft.ts";
-export { announceAttention, announceRoomEvent, announceRunEndTo } from "./room-channel.ts";
+export { announceAttention, announceRoomEvent, announceRunEndTo, roomChannel } from "./room-channel.ts";
+export type { ProposedItem } from "./room-event.ts";
 export {
   type ActionStatus,
   type ArchiveCancelled,

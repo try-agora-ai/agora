@@ -6,7 +6,7 @@ import { giveSkillOldCollections } from "../../testing/library.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
 import { createAgent } from "../agents/index.ts";
-import { AGORA_HELP } from "./agora-skills.ts";
+import { AGORA_HELP, BUILD_AGENTS_AND_SKILLS } from "./agora-skills.ts";
 import { archiveSkill } from "./archive-skill.ts";
 import { createCollection } from "./create-collection.ts";
 import { createSkill } from "./create-skill.ts";
@@ -44,7 +44,11 @@ it("an Owner creates a Skill and the list shows it", async () => {
   ).toEqual({ name: "Customer research", version: 1, archived: false });
   const listed = await listSkills(deps, owner.auth);
   // #766: the Skills of origin Agora come first, in every workspace.
-  expect(listed.ok && listed.value.map((skill) => skill.name)).toEqual(["Agora help", "Customer research"]);
+  expect(listed.ok && listed.value.map((skill) => skill.name)).toEqual([
+    "Agora help",
+    "Build Agents and Skills",
+    "Customer research",
+  ]);
 });
 
 // fails if: a Skill saved with Collections before ADR-0082 still shows them, its next version is written with them,
@@ -97,6 +101,7 @@ it("the list gives each Skill its own Tools", async () => {
 
   expect(listed.ok && listed.value.map((each) => [each.name, each.tools.map((t) => t.name)])).toEqual([
     ["Agora help", []],
+    ["Build Agents and Skills", []],
     ["With Linear", ["Linear"]],
     ["Without tools", []],
   ]);
@@ -176,7 +181,7 @@ it("the Owner of another workspace does not see the Skill nor give it a Collecti
   expect(await editSkill(deps, other.auth, created.value.id, research)).toEqual(notFound);
   expect(await archiveSkill(deps, other.auth, created.value.id)).toEqual(notFound);
   // #766: only the Skills of origin Agora, which every workspace has.
-  expect(await listSkills(deps, other.auth)).toEqual({ ok: true, value: [AGORA_HELP] });
+  expect(await listSkills(deps, other.auth)).toEqual({ ok: true, value: [AGORA_HELP, BUILD_AGENTS_AND_SKILLS] });
 });
 
 // fails if: "Used by" leaves out the agent that uses the Skill

@@ -89,6 +89,7 @@ it("the real migrations build the database from scratch and record each one in t
     "0051_metis_personal_chat.sql",
     "0052_real_hannibal_king.sql",
     "0053_collection_audience.sql",
+    "0054_creation_proposal_events.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);

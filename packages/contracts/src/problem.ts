@@ -99,6 +99,8 @@ export const ProblemCode = z.enum([
   "approval_not_pending",
   // #386: the approval waited past its time (24 h by default) and expired, which counted as declined.
   "approval_expired",
+  // #848: the proposal was already declined, or created; it takes no other decision.
+  "proposal_decided",
   // #387: the run already ended, so there is nothing to stop nor to remove from the queue.
   "run_not_stoppable",
   // #365: the message was written in an opening of the Room read before the author's suspension in it; it is not sent.

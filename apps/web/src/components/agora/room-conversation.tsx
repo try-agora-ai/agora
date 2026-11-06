@@ -320,6 +320,10 @@ export function RoomConversation({
       event.type !== "approval.expired" &&
       event.type !== "action.finished" &&
       event.type !== "approval.cancelled" &&
+      // #932: these events have no conversation line until proposal cards are delivered.
+      event.type !== "creation.proposed" &&
+      event.type !== "creation.completed" &&
+      event.type !== "creation.declined" &&
       // Founder's decision of 2026-11-04: leaving the workspace and coming back stay in the log, not in the conversation.
       !(personal && event.type.startsWith("member.")),
   );
