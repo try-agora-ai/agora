@@ -390,8 +390,10 @@ test("a mentioned agent reacts instead of replying", async ({ signIn }, testInfo
     await owner.page.setViewportSize({ width, height: 900 });
     for (const colorScheme of ["light", "dark"] as const) {
       await owner.page.emulateMedia({ colorScheme });
+      await expect(owner.page.locator("html")).toHaveAttribute("data-theme", colorScheme);
       await expect(reaction).toBeVisible();
       await owner.page.screenshot({
+        animations: "disabled",
         path: testInfo.outputPath(`agent-reaction-${width}-${colorScheme}.png`),
         fullPage: true,
       });
