@@ -18,7 +18,7 @@ import {
   Users,
   Wrench,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import {
@@ -141,6 +141,7 @@ export function AppSidebar(props: Props) {
   const current = props.area;
   const { isMobile, openMobile, setOpenMobile, open, setOpen } = useSidebar();
   const collapsed = !isMobile && !open;
+  const areaMenuOpen = useRef(false);
   const setupKey = `agora:sidebar-setup:${workspace.id}:${user.id}`;
   const [setupExpanded, setSetupExpanded] = useState(() => {
     try {
@@ -221,7 +222,12 @@ export function AppSidebar(props: Props) {
             <span className="min-w-0 flex-1 truncate text-13 font-medium">{workspace.name}</span>
           </div>
         )}
-        <DropdownMenu modal={false}>
+        <DropdownMenu
+          modal={false}
+          onOpenChange={(next) => {
+            areaMenuOpen.current = next;
+          }}
+        >
           <Tooltip>
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild>
@@ -249,8 +255,10 @@ export function AppSidebar(props: Props) {
             aria-labelledby={undefined}
             aria-label="Workspace areas"
             onCloseAutoFocus={(event) => {
+              // #928: an earlier close can finish after reopening; restoring its focus dismisses the new menu.
               // The page owns focus after navigation; otherwise Radix returns to the selector.
               if (
+                areaMenuOpen.current ||
                 Array.from(document.getElementsByTagName("main")).some((main) => main.contains(document.activeElement))
               ) {
                 event.preventDefault();

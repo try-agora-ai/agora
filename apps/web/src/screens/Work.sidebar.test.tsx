@@ -1,7 +1,73 @@
-import { fireEvent, screen, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import { ROOMS, renderApp, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
+
+// fails if: a pointer click loses the area menu after navigation, Escape or collapsing the sidebar.
+it("a single pointer click opens the area selector after navigating and collapsing", async () => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+    },
+  );
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  renderApp({
+    "/api/me": { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "owner" } } },
+    "/api/rooms": ROOMS,
+    "/api/agents": { status: 200, body: { agents: [], canCreate: true } },
+    "/api/members": { status: 200, body: { members: [], invites: [] } },
+  });
+  await screen.findByRole("list", { name: "Rooms" });
+  const click = (element: HTMLElement) => {
+    fireEvent.pointerMove(element, { pointerType: "mouse" });
+    fireEvent.pointerDown(element, { button: 0, ctrlKey: false, pointerType: "mouse" });
+    fireEvent.pointerUp(element, { button: 0, pointerType: "mouse" });
+    fireEvent.click(element);
+  };
+  for (const area of ["Work", "Library", "Manage"]) {
+    const selector = within(sidebar()).getByRole("button", { name: /^(Work|Library|Manage)$/ });
+    click(selector);
+    expect(selector).toHaveAttribute("aria-expanded", "true");
+    const menu = await screen.findByRole("menu", { name: "Workspace areas" });
+    for (const name of ["Work", "Library", "Manage"]) {
+      expect(within(menu).getByRole("menuitem", { name })).toBeVisible();
+    }
+    fireEvent.keyDown(menu, { key: "Escape" });
+    await waitFor(() => expect(selector).toHaveFocus());
+    click(selector);
+    expect(selector).toHaveAttribute("aria-expanded", "true");
+    const destination = within(await screen.findByRole("menu", { name: "Workspace areas" })).getByRole("menuitem", {
+      name: area,
+    });
+    // Radix restores focus in a queued callback; hold it until the next pointer click has reopened the menu.
+    vi.useFakeTimers();
+    try {
+      click(destination);
+      click(selector);
+      expect(selector).toHaveAttribute("aria-expanded", "true");
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(selector).toHaveAttribute("aria-expanded", "true");
+      fireEvent.keyDown(screen.getByRole("menu", { name: "Workspace areas" }), { key: "Escape" });
+      await act(() => vi.runOnlyPendingTimersAsync());
+    } finally {
+      vi.useRealTimers();
+    }
+    await waitFor(() => expect(selector).toHaveAttribute("aria-expanded", "false"));
+    await waitFor(() => expect(selector).toHaveAccessibleName(area));
+    click(within(sidebar()).getByRole("button", { name: "Collapse sidebar" }));
+    click(within(sidebar()).getByRole("button", { name: "Expand sidebar" }));
+    expect(selector).toHaveAttribute("aria-current", "page");
+    click(selector);
+    expect(selector).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(await screen.findByRole("menu", { name: "Workspace areas" }), { key: "Escape" });
+    await waitFor(() => expect(selector).toHaveFocus());
+  }
+});
 
 // fails if: Library lists a Room, mixes Setup with everyday pages, or gives agent managers Owner navigation.
 it.each([
