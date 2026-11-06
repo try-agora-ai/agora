@@ -1512,7 +1512,7 @@ export async function findLastPersonMessageSeqAfter(
 export async function findLastAgentMessageText(
   db: Db | Tx,
   auth: AuthContext,
-  input: { roomId: string; agentId: string; upTo: number },
+  input: { roomId: string; agentId: string },
 ): Promise<string | undefined> {
   const [row] = await db
     .select({ text: sql<string>`${roomEvent.payload}->>'text'` })
@@ -1524,7 +1524,6 @@ export async function findLastAgentMessageText(
         eq(roomEvent.type, "message.posted"),
         eq(roomEvent.authorType, "agent"),
         eq(roomEvent.authorId, input.agentId),
-        lte(roomEvent.seq, input.upTo),
       ),
     )
     .orderBy(desc(roomEvent.seq))

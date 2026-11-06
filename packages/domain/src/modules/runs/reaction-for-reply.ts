@@ -11,10 +11,10 @@ export async function reactionForReply(db: Db | Tx, auth: AuthContext, run: RunR
   if (emoji !== "👍" && emoji !== "🙏" && emoji !== "🎉" && emoji !== "👋") return undefined;
   if ((await findOpenRuns(db, auth, run.roomId)).some((other) => other.status === "awaiting_approval"))
     return undefined;
+  // ADR-0097: the previous run may ask its question after this run's pending trigger was written.
   const previous = await findLastAgentMessageText(db, auth, {
     roomId: run.roomId,
     agentId: run.agentId,
-    upTo: run.triggerSeq,
   });
   if (previous?.includes("?")) return undefined;
   return emoji;

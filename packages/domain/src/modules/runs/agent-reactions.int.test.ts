@@ -375,3 +375,26 @@ it("the last statement of this agent allows closure despite other questions", as
     { author: { type: "agent", id: agentId }, payload: { messageSeq: message.value.event.seq, emoji: "👍" } },
   ]);
 });
+
+// fails if: the pending message's older sequence hides the question posted by the previous personal run
+it("a question posted after a pending personal message still prevents its reaction", async () => {
+  const deps = makeTestDeps();
+  const { auth } = await ownerOfNewWorkspace(deps, { subject: "ada", email: "ada@test.dev", name: "Ada" });
+  const conversation = await createConversation(deps, auth, {});
+  if (!conversation.ok) throw new Error(conversation.error.code);
+  const roomId = conversation.value.id;
+  await postMessageAndRequestRuns(deps, auth, { roomId, eventId: randomUUID(), text: "Plan a date" });
+  const first = deps.runLauncher.launched.at(-1);
+  if (!first) throw new Error("No run");
+  await changeRunState(deps, auth, { runId: first.runId, status: "working" });
+  await postMessageAndRequestRuns(deps, auth, { roomId, eventId: randomUUID(), text: "Thanks!" });
+  await postRunReply(deps, auth, { runId: first.runId, text: "Which day works?" });
+  const next = deps.runLauncher.launched.at(-1);
+  if (!next || next.runId === first.runId) throw new Error("No next run");
+  await changeRunState(deps, auth, { runId: next.runId, status: "working" });
+  await postRunReply(deps, auth, { runId: next.runId, text: "🙏" });
+  const events = await listRoomEvents(deps, auth, { roomId, limit: 50 });
+  if (!events.ok) throw new Error(events.error.code);
+  expect(events.value.events.filter((event) => event.type === "reaction.changed")).toEqual([]);
+  expect(events.value.events.filter((event) => event.type === "message.posted").at(-1)?.payload.text).toBe("🙏");
+});
