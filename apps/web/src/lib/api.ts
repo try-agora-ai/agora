@@ -254,11 +254,7 @@ export async function fetchRoom(
 
 /** ADR-0086: a page of the person's conversations, the most recent first; `before` is the cursor of the next page. */
 export const fetchConversations = (client: ApiClient, before: string | undefined, signal?: AbortSignal) =>
-  read(
-    () => client.conversations.$get({ query: before === undefined ? {} : { before } }, { init: { signal } }),
-    200,
-    ConversationListResponse,
-  );
+  read(() => client.conversations.$get({ query: { before } }, { init: { signal } }), 200, ConversationListResponse);
 
 /**
  * ADR-0086: one conversation of the person. `not_found`: it does not exist, it is not theirs or it is a Room; the API
@@ -282,7 +278,7 @@ export async function fetchConversation(
 
 /** ADR-0086: a new conversation of the person, with its title when it has one. */
 export const createConversation = (client: ApiClient, title: string | undefined) =>
-  read(() => client.conversations.$post({ json: title === undefined ? {} : { title } }), 201, ConversationSummary);
+  read(() => client.conversations.$post({ json: { title } }), 201, ConversationSummary);
 
 /** ADR-0086: the owner gives the conversation a title. A refusal carries the message to show. */
 export async function renameConversation(
@@ -1635,6 +1631,7 @@ export async function declineProposal(
     return { ok: false, failure: "unreachable" };
   }
   if (res.status === 204) return { ok: true, value: null };
+  if (res.status === 401) return { ok: false, failure: "unauthenticated" };
   if (REFUSED.includes(res.status)) return skillRefusalOf(res);
   return { ok: false, failure: "unexpected" };
 }

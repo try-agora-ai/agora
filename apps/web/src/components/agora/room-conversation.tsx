@@ -327,7 +327,8 @@ export function RoomConversation({
       event.type !== "approval.expired" &&
       event.type !== "action.finished" &&
       event.type !== "approval.cancelled" &&
-      // #848: the proposal card shows its decision.
+      // #932: proposals belong only to personal conversations; their decisions stay in the card.
+      !(event.type === "creation.proposed" && !personal) &&
       event.type !== "creation.completed" &&
       event.type !== "creation.declined" &&
       // Founder's decision of 2026-11-04: leaving the workspace and coming back stay in the log, not in the conversation.

@@ -4,11 +4,12 @@ import type { AgentTool } from "../../ports/agent-runtime.ts";
 import type { ToolServer } from "../../ports/tool-server.ts";
 import type { ToolTokens } from "../../ports/tool-tokens.ts";
 import { hasRoomCollections, readRoomSearchScope, runToolIds } from "../library/index.ts";
-import { type AgoraHelpPages, METIS_PLATFORM_SKILLS, proposeSkillTools } from "../metis/index.ts";
+import { type AgoraHelpPages, METIS_PLATFORM_SKILLS } from "../metis/index.ts";
 import { canRunAnswerFor } from "../policy/index.ts";
 import { requireRoomAccess } from "../rooms/index.ts";
 import type { RetrievedSource } from "./citations.ts";
 import { operationTools, TOOL_INSTRUCTIONS } from "./operation-tools.ts";
+import { proposeSkillTools } from "./propose-skill-tool.ts";
 import { CITATION_INSTRUCTIONS, searchTool } from "./search-tool.ts";
 import { WAIT_INSTRUCTIONS, waitForRunTool } from "./wait-for-run.ts";
 
@@ -83,6 +84,7 @@ export async function runTools(
   if (access.value.personal) {
     const offered = METIS_PLATFORM_SKILLS.flatMap(({ tools }) => tools(deps.agoraHelp ?? new Map()));
     return {
+      // #932: the proposal must carry the permissions snapshot captured by this generation.
       tools: [
         ...offered.map((tool) => ({
           ...tool,
@@ -91,8 +93,9 @@ export async function runTools(
             return tool.execute(args, signal);
           },
         })),
-        // #848: only for who may create a Skill; it writes the proposal in this conversation, and nothing else.
-        ...(await proposeSkillTools(deps, auth, input)),
+        ...(input.permissionsVersion === null
+          ? []
+          : await proposeSkillTools(deps, auth, { ...input, permissionsVersion: input.permissionsVersion })),
       ],
       instructions: null,
     };
