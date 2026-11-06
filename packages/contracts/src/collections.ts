@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { CollectionId, DataSourceId, EventId, RoomId, UserId } from "./ids.ts";
+import { MemberResponse } from "./members.ts";
 
-// Collections and the access to them, person by person (#245): Library → Collections, managed by Owners.
+// Collections and the access to them, person by person (#245): Library → Collections, created by Owners and maintained per Collection (ADR-0101).
 
 /** The name of a Collection: one line, unique among the active Collections of the workspace in any case. */
 const CollectionName = z
@@ -21,16 +22,26 @@ const CollectionItemBody = z.strictObject({
 
 const CollectionItems = z.array(CollectionItemBody).max(100, { error: "Choose at most 100 items." });
 
-/** Body of `POST /collections`. */
-export const CreateCollectionBody = z.strictObject({ name: CollectionName, items: CollectionItems });
+/** Body of `POST /collections`. Defaults belong to the server: clients also parse this before sending. */
+export const CreateCollectionBody = z.strictObject({
+  name: CollectionName,
+  items: CollectionItems,
+  audience: z.enum(["open", "restricted"]).optional(),
+  description: z.string().trim().max(2000).optional(),
+});
 
 /** Body of `PATCH /collections/:collectionId`. */
-export const RenameCollectionBody = z.strictObject({ name: CollectionName });
+export const RenameCollectionBody = z.strictObject({
+  name: CollectionName,
+  description: z.string().trim().max(2000).optional(),
+});
 
 /** Body of `PUT /collections/:collectionId/items`: every item the Collection has after it, the kept ones included. */
 export const CollectionItemsBody = z.strictObject({ items: CollectionItems });
 
 export const CollectionParam = z.strictObject({ collectionId: CollectionId });
+export const CollectionGrantBody = z.strictObject({ role: z.enum(["reader", "maintainer"]) });
+
 export const CollectionGrantParam = z.strictObject({ collectionId: CollectionId, userId: UserId });
 
 /** An item, with the title and type the Core gave when it was chosen; `nodeId` and `nodeKind` are `null` for the whole data source. */
@@ -46,8 +57,12 @@ export const CollectionResponse = z.strictObject({
   name: z.string(),
   items: z.array(CollectionItemResponse),
   createdAt: z.iso.datetime(),
-  /** Whether the person asking may rename it, change its items, grant access to it and remove it. */
+  /** Whether the person asking may edit its name/description and manage access. */
   canManage: z.boolean(),
+  audience: z.enum(["open", "restricted"]).optional(),
+  description: z.string().optional(),
+  canManageContent: z.boolean().optional(),
+  maintainers: z.array(z.strictObject({ id: UserId, name: z.string() })).optional(),
 });
 export type CollectionResponse = z.infer<typeof CollectionResponse>;
 
@@ -82,9 +97,16 @@ export type CollectionRoomsResponse = z.infer<typeof CollectionRoomsResponse>;
 /** A person as the list names them; `name` is `null` once they left the workspace. */
 const Person = z.strictObject({ id: UserId, name: z.string().nullable() });
 
-/** Response of `GET /collections/:collectionId/grants`, only for Owners: who has access, the oldest grant first. */
+/** Response of `GET /collections/:collectionId/grants`, for Owners and maintainers: who has access, the oldest grant first. */
 export const CollectionGrantListResponse = z.strictObject({
-  grants: z.array(z.strictObject({ person: Person, grantedBy: Person, grantedAt: z.iso.datetime() })),
+  grants: z.array(
+    z.strictObject({
+      person: Person,
+      grantedBy: Person,
+      grantedAt: z.iso.datetime(),
+      role: z.enum(["reader", "maintainer"]).optional(),
+    }),
+  ),
 });
 export type CollectionGrantListResponse = z.infer<typeof CollectionGrantListResponse>;
 
@@ -160,3 +182,8 @@ export const LinkableCollectionListResponse = z.strictObject({
   ),
 });
 export type LinkableCollectionListResponse = z.infer<typeof LinkableCollectionListResponse>;
+
+/** Active workspace people offered only to a manager of this Collection. No invites. */
+export const CollectionPeopleResponse = z.strictObject({ people: z.array(MemberResponse) });
+
+export type CollectionPeopleResponse = z.infer<typeof CollectionPeopleResponse>;

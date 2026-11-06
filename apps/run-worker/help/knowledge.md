@@ -7,7 +7,7 @@ Agents answer from the documents of your workspace. Three things work together:
 3. An **agent** knows Collections, and brings them into each Room it is added to. In a Room, each agent searches only
    the Collections it knows, never those another agent of the Room brought.
 
-Only Owners manage Connections and Collections.
+Only Owners manage Connections and choose content. Owners and a Collection's maintainers manage its name, description and access. Maintaining one Collection never gives access to another.
 
 ## Connections
 
@@ -31,12 +31,14 @@ A Connection's page shows **Info** (when it last synced, what it syncs, document
 ## Collections
 
 Library → Collections lists the Collections you can see: an Owner sees all of them, a member only those they were given
-access to.
+access to, and all Collections open to everyone in their workspace.
 
-- **Create Collection**: give it a name and pick its content, a whole Connection ("Everything in this Connection") or
+- **Create Collection** (Owners): give it a name and description, explicitly choose **Open to everyone** or **Restricted**, and pick its content, a whole Connection ("Everything in this Connection") or
   pages, folders and files. Agora searches what you pick and everything under it, also what is added there later.
 - A Collection's page has **Access** (who can use it), **Content** (what it picks) and **Used by** (the Rooms it is in;
   you see by name only the Rooms you are a member of).
+- **Access role** is **Reader** or **Maintainer**. Maintainers edit the name and description and manage access only to this Collection. Only Owners choose content or remove it. The audience cannot change after creation yet.
+- **Open to everyone** includes people who join the workspace later, without individual grants; leaving the workspace removes access.
 - **Give access** lets people of the workspace use the Collection and link it to the Rooms they admin. Owners always
   have access. Removing someone's access can suspend them in Rooms that use the Collection (see
   [Access and suspension](access.md)).

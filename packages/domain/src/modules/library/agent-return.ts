@@ -22,7 +22,7 @@ import {
   setRoomAgentSuspended,
 } from "../rooms/index.ts";
 import { holdGrantsTo } from "./grants.repo.ts";
-import { holdCollectionStates, listAgentCurrentCollectionIds } from "./library.repo.ts";
+import { findOpenCollectionIds, holdCollectionStates, listAgentCurrentCollectionIds } from "./library.repo.ts";
 import { insertAgentRoomCollections, listRoomCollectionIds } from "./room-collections.repo.ts";
 
 type Named = { collectionId: string; name: string };
@@ -134,10 +134,12 @@ export const agentReturns: AgentReturns = {
       everyone,
     );
     const roles = await findActiveRoles(tx, auth, everyone);
+    const openCollectionIds = await findOpenCollectionIds(tx, auth);
     const returns: AgentReturn[] = [];
     for (const [roomId, memberIds] of membersOf) {
       const activeMembers = memberIds.map((userId) => ({
         userId,
+        openCollectionIds,
         role: roles.get(userId) ?? null,
         grantedCollectionIds: grants.filter((grant) => grant.userId === userId).map((grant) => grant.collectionId),
       }));

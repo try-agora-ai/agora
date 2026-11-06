@@ -11,6 +11,7 @@ type CollectionFacts = {
   active: boolean;
   /** Whether the person asking holds an active grant to it; an Owner reads it either way (`canSeeCollection`). */
   hasActiveGrant: boolean;
+  audience?: string;
 };
 
 /**

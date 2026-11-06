@@ -1,9 +1,10 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import { mustExist } from "../../platform/must-exist.ts";
 import { findActiveRole } from "../identity/index.ts";
 import { canManageLibrary, canSeeCollection } from "../policy/index.ts";
 import { type CollectionView, toCollectionView } from "./collection-view.ts";
-import { findGrantedCollectionIds } from "./grants.repo.ts";
+import { findGrantedCollectionIds, listMaintainers } from "./grants.repo.ts";
 import { countCollectionReach, listCollectionRecords, listItemRecords } from "./library.repo.ts";
 
 /**
@@ -24,9 +25,14 @@ export async function listCollections(
   if (!role) return { collections: [], canCreate: false };
   const granted = new Set(await findGrantedCollectionIds(deps.db, auth, auth.userId));
   const records = (await listCollectionRecords(deps.db, auth)).filter((record) =>
-    canSeeCollection({ role }, { hasActiveGrant: granted.has(record.id) }),
+    canSeeCollection({ role }, { hasActiveGrant: granted.has(record.id), audience: record.audience }),
   );
   const items = await listItemRecords(
+    deps.db,
+    auth,
+    records.map((record) => record.id),
+  );
+  const maintainers = await listMaintainers(
     deps.db,
     auth,
     records.map((record) => record.id),
@@ -35,7 +41,13 @@ export async function listCollections(
   const reach = owner ? await countCollectionReach(deps.db, auth) : new Map();
   return {
     collections: records.map((record) => ({
-      ...toCollectionView(record, items.get(record.id) ?? [], role),
+      ...toCollectionView(
+        record,
+        mustExist(items.get(record.id)),
+        role,
+        maintainers.some((person) => person.collectionId === record.id && person.id === auth.userId),
+        maintainers.filter((person) => person.collectionId === record.id).map(({ id, name }) => ({ id, name })),
+      ),
       peopleWithAccess: reach.get(record.id)?.peopleWithAccess ?? null,
       roomCount: reach.get(record.id)?.roomCount ?? null,
     })),

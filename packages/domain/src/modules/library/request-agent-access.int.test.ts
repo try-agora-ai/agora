@@ -208,3 +208,37 @@ it("a person of another workspace gets the agent as not found, and nothing is wr
   expect(deps.mailer.sent).toEqual([]);
   expect(await findAccessRequest(deps.db, outsider, eventId)).toEqual([]);
 });
+
+// fails if: the agent requests open knowledge, omits restricted knowledge, or answers an Owner with an access request
+it("a member requests only restricted knowledge while open-only agents need no access request", async () => {
+  const deps = makeTestDeps();
+  const { auth: owner } = await ownerOfNewWorkspace(deps, ada);
+  const { auth: member } = await personIn(deps, owner.workspaceId, bea, "member");
+  const { auth: foreign } = await ownerOfNewWorkspace(deps, zed);
+  const open = await createCollection(deps, owner, { name: "Policies", audience: "open", items: [] });
+  const restricted = await createCollection(deps, owner, { name: "Payroll", items: [] });
+  if (!open.ok || !restricted.ok) throw new Error("Collection creation failed");
+  const mixed = await createAgent(deps, owner, { ...ATLAS, collectionIds: [open.value.id, restricted.value.id] });
+  const publicOnly = await createAgent(deps, owner, {
+    ...ATLAS,
+    name: "Policies helper",
+    collectionIds: [open.value.id],
+  });
+  if (!mixed.ok || !publicOnly.ok) throw new Error("Agent creation failed");
+  const eventId = randomUUID();
+  expect(await ask(deps, member, mixed.value.id, eventId)).toEqual({
+    ok: true,
+    value: { requested: 1, resent: false },
+  });
+  expect(await findAccessRequest(deps.db, member, eventId)).toEqual([
+    { roomId: null, agentId: mixed.value.id, subjectId: member.userId, collectionId: restricted.value.id },
+  ]);
+  expect(deps.mailer.sent).toHaveLength(1);
+  expect(deps.mailer.sent[0]?.text).toContain("Payroll");
+  expect(deps.mailer.sent[0]?.text).not.toContain("Policies");
+  expect(await ask(deps, member, publicOnly.value.id)).toEqual({ ok: false, error: { code: "nothing_to_request" } });
+  expect(await ask(deps, owner, mixed.value.id)).toEqual({ ok: false, error: { code: "nothing_to_request" } });
+  expect(await ask(deps, foreign, mixed.value.id)).toEqual({ ok: false, error: { code: "agent_not_found" } });
+  expect((await grantAccess(deps, owner, { collectionId: restricted.value.id, userId: member.userId })).ok).toBe(true);
+  expect(await ask(deps, member, mixed.value.id)).toEqual({ ok: false, error: { code: "nothing_to_request" } });
+});

@@ -1,7 +1,7 @@
 import { findActiveRoles } from "../identity/index.ts";
 import { type AgentKnowledge, listActiveMemberIds } from "../rooms/index.ts";
 import { holdGrantsTo } from "./grants.repo.ts";
-import { holdCollectionStates, listAgentCurrentCollectionIds } from "./library.repo.ts";
+import { findOpenCollectionIds, holdCollectionStates, listAgentCurrentCollectionIds } from "./library.repo.ts";
 import {
   insertAgentRoomCollections,
   listRoomCollectionIds,
@@ -22,10 +22,12 @@ export const agentKnowledge: AgentKnowledge = {
       .filter((collectionId) => !inRoom.has(collectionId));
     const userIds = await listActiveMemberIds(tx, auth, input.roomId);
     const roles = await findActiveRoles(tx, auth, userIds);
+    const openCollectionIds = await findOpenCollectionIds(tx, auth);
     // ADR-0054: in one call, by grant id, after the Collections' rows.
     const grants = await holdGrantsTo(tx, auth, newCollectionIds, userIds);
     const activeMembers = userIds.map((userId) => ({
       userId,
+      openCollectionIds,
       role: roles.get(userId) ?? null,
       grantedCollectionIds: grants.filter((grant) => grant.userId === userId).map((grant) => grant.collectionId),
     }));

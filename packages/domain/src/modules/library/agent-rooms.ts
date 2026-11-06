@@ -18,7 +18,7 @@ import {
 } from "../rooms/index.ts";
 import { bringKnowledge, reinstateAgent } from "./agent-return.ts";
 import { holdGrantsTo } from "./grants.repo.ts";
-import { holdCollectionStates } from "./library.repo.ts";
+import { findOpenCollectionIds, holdCollectionStates } from "./library.repo.ts";
 import {
   listAgentRoomCollectionIds,
   listRoomCollectionIds,
@@ -63,10 +63,12 @@ export const agentRooms: AgentRooms = {
     const everyone = [...new Set(rooms.flatMap((one) => one.userIds))];
     const grants = await holdGrantsTo(tx, auth, knownIds, everyone);
     const roles = await findActiveRoles(tx, auth, everyone);
+    const openCollectionIds = await findOpenCollectionIds(tx, auth);
     const notices: RoomNotice[] = [];
     for (const { roomId, status, kept, newToRoom, userIds } of rooms) {
       const activeMembers = userIds.map((userId) => ({
         userId,
+        openCollectionIds,
         role: roles.get(userId) ?? null,
         grantedCollectionIds: grants.filter((grant) => grant.userId === userId).map((grant) => grant.collectionId),
       }));

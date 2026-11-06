@@ -88,3 +88,31 @@ it("the journal lists every migration by its file name, in order", () => {
   expect(journal.entries.map((entry) => entry.tag)).toEqual(files);
   expect(journal.entries.map((entry) => entry.idx)).toEqual(files.map((_, index) => index));
 });
+
+// fails if: old Collections or grants become open/maintainers by default, nullable metadata loses its default, or a database enum check disappears
+it("Collection metadata defaults and allowed audiences and grant roles are enforced by the schema", () => {
+  const { tables } = generateDrizzleJson(schema);
+  expect(tables["public.collection"]?.columns.description).toMatchObject({
+    name: "description",
+    notNull: true,
+    default: "''",
+  });
+  expect(tables["public.collection"]?.columns.audience).toMatchObject({
+    name: "audience",
+    notNull: true,
+    default: "'restricted'",
+  });
+  expect(tables["public.collection_grant"]?.columns.role).toMatchObject({
+    name: "role",
+    notNull: true,
+    default: "'reader'",
+  });
+  expect(tables["public.collection"]?.checkConstraints.collection_audience_check).toEqual({
+    name: "collection_audience_check",
+    value: "\"collection\".\"audience\" in ('open', 'restricted')",
+  });
+  expect(tables["public.collection_grant"]?.checkConstraints.collection_grant_role_check).toEqual({
+    name: "collection_grant_role_check",
+    value: "\"collection_grant\".\"role\" in ('reader', 'maintainer')",
+  });
+});

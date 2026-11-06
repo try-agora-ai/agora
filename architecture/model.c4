@@ -307,7 +307,9 @@ model {
         #typescript #v1 #fork-dust #gate #e1 #construindo
         description '''
           Pessoas, papéis e grants por Collection, concedidos pessoa por pessoa: não
-          há grupos na v1 (DEC-061). Guarda só collection_id. No código, os grants
+          há grupos na v1 (DEC-061). Grants têm papel reader ou maintainer: quem cuida
+          gerencia nome, descrição e acessos só daquela Collection (ADR-0101). Aberta
+          é legível por todo membro ativo do workspace sem grant artificial. Guarda collection_id. No código, os grants
           ficam no módulo library do domínio, com a Collection (ADR-0045); conceder e
           retirar gravam access.granted e access.revoked no log de auditoria.
           Responde ao admin da Room, e a quem a lê sobre si, o requisito de entrada: as
@@ -386,6 +388,9 @@ model {
       library = modulo 'Library & Connections' {
         #typescript #v1 #proprio #e2 #construindo
         description '''
+          ADR-0101: Collections têm público open/restricted e descrição. As existentes
+          permanecem restritas; o público é definido na criação. canMaintainCollection
+          delega gestão local; canManageLibrary reserva fontes, criação e remoção ao Owner.
           Gestão da Library: conexões de fontes (criar via OAuth, escolher o que
           sincronizar, iniciar e pausar sync, status e reconexão), Folders e uploads.
           Websites como fonte ficam para a v1.5 (DEC-054). Única dona de Collection e View (recorte por parents), com versão e
