@@ -7,6 +7,7 @@ import { editAgent } from "../agents/index.ts";
 import { createSkill } from "../library/index.ts";
 import { createConversation, postMessage } from "../rooms/index.ts";
 import { queueRuns } from "./queue-runs.ts";
+import { postMessageAndRequestRuns } from "./request-runs.ts";
 import { buildRunContext } from "./run-context.ts";
 
 // #875: every run, in a Room or in a personal conversation, tells the agent how to talk with people, before the agent's
@@ -21,7 +22,7 @@ const TONE = [
   "- Write like a colleague at work: a few short sentences, in the first person, in plain language, with no report-style headings.",
   "- Leave out ids, tool names and internal terms unless the person needs them.",
   "- A question gets just its answer. Asked about the state of the work, say what is done, what is left and what you need from the person, as the conversation shows it.",
-  "- Say you did something only if a tool did it in this run, and offer only what your tools can do.",
+  "- Never claim an external action happened unless a tool succeeded in this run. Before offering an action, check the tools actually available: with no tools, you can only answer or draft text here, not send, schedule, update records, run tests or follow up. Say that limit plainly when relevant.",
   "- Ask at most one question, and only when you need the answer to go on.",
   "- Reply in the language of whoever wrote to you.",
   "- If your own instructions below differ on any of this, follow them.",
@@ -72,6 +73,27 @@ it("a run in a personal conversation has the section before the agent's instruct
   const prompt = await promptOf(deps, owner, runId);
 
   expect(prompt.endsWith(`\n\n${TONE}\n\n${INSTRUCTIONS}`)).toBe(true);
+});
+
+// fails if: Metis's real personal run omits the tone or the explicit limit against promising actions without tools
+it("Metis receives the tone and the limits on external actions in its personal run", async () => {
+  const deps = makeTestDeps();
+  const { owner } = await roomWithAgent(deps, ada);
+  const conversation = await createConversation(deps, owner, { title: "Launch" });
+  if (!conversation.ok) throw new Error(conversation.error.code);
+  const posted = await postMessageAndRequestRuns(deps, owner, {
+    roomId: conversation.value.id,
+    eventId: randomUUID(),
+    text: "How is the launch going?",
+  });
+  if (!posted.ok) throw new Error(posted.error.code);
+  const runId = deps.runLauncher.launched[0]?.runId ?? "";
+
+  const prompt = await promptOf(deps, owner, runId);
+
+  expect(prompt).toContain("You are Metis, the assistant in this private conversation.");
+  expect(prompt).toContain(`\n\n${TONE}\n\n`);
+  expect(prompt.indexOf(TONE)).toBeLessThan(prompt.indexOf("Skills you have."));
 });
 
 // fails if: the section comes before the Room's activity board, or after an item of the agent's version
