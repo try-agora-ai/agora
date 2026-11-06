@@ -14,11 +14,6 @@ Library → Skills → **Create skill**. A Skill has:
 
 **Review configuration** shows the Skill before it is created.
 
-**From conversation** opens the personal chat with a message ready, which you edit or send. Metis asks what it needs and
-shows the whole Skill on a card, **Not created**. **Create** creates it, **Edit** opens the editor filled in, and
-**Decline** creates nothing. Nothing appears in the Library before that, and only you read the conversation. **From
-scratch** opens the empty editor.
-
 ## Giving a Skill to an agent
 
 In the agent editor, **Add capabilities** lists the Skills and Tools of the workspace. An agent with a Skill reads its
@@ -40,4 +35,5 @@ A Skill's page shows **Info** and **Used by** (the agents that use it).
 
 Library → Skills also lists **Agora help** and **Build Agents and Skills**, marked **By Agora**. Agora writes and keeps it, the same in every
 workspace: an Owner can read them, but not edit or archive them, and they can't be given to an agent. Metis uses them
-to answer questions about how to use Agora, from this guide, and to propose a Skill in a conversation.
+to answer questions about how to use Agora and to help draft a Skill's configuration as text. The person reviews and
+saves it in the Library editor; the personal chat does not offer creation or an approval card yet.
