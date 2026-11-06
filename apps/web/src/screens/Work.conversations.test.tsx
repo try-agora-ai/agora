@@ -962,7 +962,7 @@ it("an empty conversation says only its owner reads it, and nothing of a Room", 
 it("opening a personal conversation focuses its composer", async () => {
   renderApp({ ...base, ...opened(NEWER) }, `/conversations/${NEWER.id}`);
   const composer = await screen.findByRole("textbox", { name: "Message" });
-  await waitFor(() => expect(document.activeElement).toBe(composer));
+  expect(document.activeElement).toBe(composer);
 });
 
 // fails if: while a conversation is read, its place shows a Room's name, composer text or its details

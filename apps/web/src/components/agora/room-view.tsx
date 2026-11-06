@@ -361,13 +361,16 @@ export function RoomView({
   // sent, retried or given back by the same log.
   const takeFirst = personal?.takeFirstMessages;
   const { send } = log;
-  useEffect(() => {
-    const first = takeFirst?.() ?? [];
-    for (const { text, parts } of first) {
-      send(text, parts);
-    }
+  useEffect(
+    () => {
+      const first = takeFirst?.() ?? [];
+      for (const { text, parts } of first) {
+        send(text, parts);
+      }
+    },
     // Stryker disable next-line ArrayDeclaration: both callbacks are stable for this mounted view; a Room change remounts it.
-  }, [takeFirst, send]);
+    [takeFirst, send],
+  );
   const runControls = useRoomRuns({ client, roomId: room.id, events: log.events, onSignedOut, failureText });
   const people = useRoomMembers({ client, room, user, log, failureText, onSignedOut, onLeft: removed });
   const { confirming } = people;

@@ -597,13 +597,16 @@ export function Work({
 
   // #801: what was written on the home, until the conversation it started opens and sends it.
   const firstMessages = useRef<{ roomId: string; messages: FirstMessage[] } | null>(null);
-  const takeFirstMessages = useCallback(() => {
-    const first = firstMessages.current;
-    if (first === null || first.roomId !== openRoomId.current) return [];
-    firstMessages.current = null;
-    return first.messages;
+  const takeFirstMessages = useCallback(
+    () => {
+      const first = firstMessages.current;
+      if (first === null || first.roomId !== openRoomId.current) return [];
+      firstMessages.current = null;
+      return first.messages;
+    },
     // Stryker disable next-line ArrayDeclaration: an empty list and a constant string list both keep this callback stable.
-  }, []);
+    [],
+  );
 
   async function signOut() {
     setSigningOut(true);
