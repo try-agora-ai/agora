@@ -177,16 +177,14 @@ it("a member gets Page not found at Library → Skills, without asking the API",
   const api = fakeApiFetch({});
   const opened: string[] = [];
   render(
-    <>
-      {skillsPageOf({
-        route: routeOf("/library/skills"),
-        role: "member",
-        client: createApiClient({ fetch: api.fetch }),
-        failureText: () => "",
-        onSignedOut: () => undefined,
-        go: (path) => opened.push(path),
-      })}
-    </>,
+    skillsPageOf({
+      route: routeOf("/library/skills"),
+      role: "member",
+      client: createApiClient({ fetch: api.fetch }),
+      failureText: () => "",
+      onSignedOut: () => undefined,
+      go: (path) => opened.push(path),
+    }),
   );
 
   expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();

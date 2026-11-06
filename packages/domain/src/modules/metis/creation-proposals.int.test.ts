@@ -7,8 +7,7 @@ import { ATLAS } from "../../testing/runs.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { createAgent } from "../agents/index.ts";
 import { changeWorkspaceRole, createSkill, createTool, listSkills, retireTool } from "../library/index.ts";
-import { createConversation, deleteConversation, listRoomEvents } from "../rooms/index.ts";
-import { roomChannel } from "../rooms/room-channel.ts";
+import { createConversation, deleteConversation, listRoomEvents, roomChannel } from "../rooms/index.ts";
 import { acceptCreationProposal, declineCreationProposal, proposeCreation } from "./creation-proposals.ts";
 import { proposeSkillTools } from "./propose-skill-tool.ts";
 
