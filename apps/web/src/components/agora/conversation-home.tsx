@@ -19,13 +19,17 @@ type Props = {
   user: MeResponse["user"];
   /** The connection band, above the page. */
   banner?: ReactNode;
-  /** #848: a message left ready in the composer, for the person to edit or send; it never goes by itself. */
+  /** #848: a suggestion to edit or send; opening never sends it. */
   asking?: string | undefined;
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
-  /** The first message started a conversation: it opens, and the message goes there. */
-  onStarted: (conversation: ConversationSummary, message: { text: string; parts: MessageParts }) => void;
+  /** "Create your first agent", while the workspace has none (#647). */
+  firstAgent?: ReactNode;
+  /** The first message started a conversation: it opens, and what was written goes there, in order. */
+  onStarted: (conversation: ConversationSummary, messages: FirstMessage[]) => void;
 };
+
+type FirstMessage = { text: string; parts: MessageParts };
 
 /**
  * Fixed questions Metis can answer today, with no Tool nor Collection of its own (P2). The last leads to the agent
@@ -43,17 +47,32 @@ const FAILED_TO_START = "Couldn't start the conversation. Try again.";
 /**
  * ADR-0086, #801: the home of the personal chat, as the Dust's capture 03: the welcome, the Room's composer and fixed
  * first questions. The first message creates the conversation, titled by it. A file or "Write with AI" needs one sooner,
- * since both act on a Room's id; that one has no title until the message goes.
+ * since both act on a Room's id; that one has no title until the message goes. Nothing written is lost: what is sent
+ * while the conversation is being created waits for it and goes after the first; a failure gives it all back.
  */
-export function ConversationHome({ client, user, banner, asking, failureText, onSignedOut, onStarted }: Props) {
+export function ConversationHome({
+  client,
+  user,
+  banner,
+  asking,
+  failureText,
+  firstAgent,
+  onSignedOut,
+  onStarted,
+}: Props) {
   const composer = useRef<ComposerHandle>(null);
-  const [filesBack, setFilesBack] = useState<MessageParts["attachments"]>();
-  const started = useRef<ReturnType<typeof createConversation> | null>(null);
-  const firstName = user.name.split(" ")[0] ?? user.name;
-
   useEffect(() => {
     if (asking) composer.current?.fill(asking);
   }, [asking]);
+  const started = useRef<ReturnType<typeof createConversation> | null>(null);
+  const [back, setBack] = useState<{ text: string } | null>(null);
+  useEffect(() => {
+    // Stryker disable next-line OptionalChaining: an effect runs only while the home, and so its composer, is mounted.
+    if (back) composer.current?.restore(back.text, FAILED_TO_START);
+  }, [back]);
+  // What was sent and has not gone yet; the first one is the one creating the conversation.
+  const outgoing = useRef<FirstMessage[]>([]);
+  const firstName = user.name.split(" ")[0] ?? user.name;
 
   /** The conversation of this home, created once; a failure leaves it to the next try. */
   function conversation(title?: string) {
@@ -66,23 +85,27 @@ export function ConversationHome({ client, user, banner, asking, failureText, on
   }
 
   async function send(text: string, parts: MessageParts) {
-    const title = conversationTitleOf(text, parts.attachments?.[0]?.name);
+    outgoing.current.push({ text, parts });
+    if (outgoing.current.length > 1) return;
+    const title = conversationTitleOf(text, parts.attachments?.map((file) => file.name)[0]);
     const already = started.current !== null;
     const result = await conversation(title);
     if (!result.ok) {
+      const back = outgoing.current.splice(0);
       if (result.failure === "unauthenticated") return;
-      composer.current?.giveBack(text, FAILED_TO_START, parts.mentionSpans);
-      setFilesBack(parts.attachments);
+      // A file needs the conversation first, so what comes back here has none. Given back once the home renders again:
+      // a home left meanwhile has no composer, and nothing to give back to.
+      setBack({ text: back.map((message) => message.text).join("\n\n") });
       return;
     }
     let { title: shown } = result.value;
-    if (already && title !== undefined) {
+    if (already) {
       // Started by a file or a rewrite, before there was a message to name it. A failure here leaves it untitled, which
       // the person can rename: the message still goes.
       const renamed = await renameConversation(client, result.value.id, title);
       if (renamed.ok) shown = renamed.value.title;
     }
-    onStarted({ ...result.value, title: shown }, { text, parts });
+    onStarted({ ...result.value, title: shown }, outgoing.current.splice(0));
   }
 
   return (
@@ -100,9 +123,9 @@ export function ConversationHome({ client, user, banner, asking, failureText, on
             mentionable={false}
             placeholder="Ask Metis…"
             roomName="Metis"
+            // Stryker disable next-line ArrayDeclaration: a compact composer draws no typing row, so it never reads these.
             typingNames={[]}
             candidates={[]}
-            filesBack={filesBack}
             onViewMembers={() => undefined}
             onDraftChange={() => undefined}
             onSend={(text, parts) => void send(text, parts)}
@@ -131,6 +154,7 @@ export function ConversationHome({ client, user, banner, asking, failureText, on
               <li key={suggestion}>
                 <Button
                   variant="ghost"
+                  // Stryker disable next-line OptionalChaining: the button is drawn with the composer, so its handle is there.
                   onClick={() => composer.current?.fill(suggestion)}
                   className="h-auto min-h-9 w-full justify-start gap-3 py-2 text-left text-13 font-normal whitespace-normal text-muted-foreground hover:text-foreground"
                 >
@@ -140,6 +164,7 @@ export function ConversationHome({ client, user, banner, asking, failureText, on
               </li>
             ))}
           </ul>
+          {firstAgent}
         </div>
       </div>
     </div>

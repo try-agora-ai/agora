@@ -163,8 +163,8 @@ test("a catch that does something, and an empty one left to Biome, are not repor
 });
 
 test("experiments stay outside the catch rule, as they are outside the empty block rule", () => {
-  assert.deepEqual(findSilentCatches("experiments/otel/src/a.ts", "try { run(); } catch { /* ignore */ }"), []);
-  assert.equal(findDisabledTests("experiments/otel/src/a.test.ts", 'it.todo("x");').length, 1);
+  assert.deepEqual(findSilentCatches("experiments/latency-lab/a.ts", "try { run(); } catch { /* ignore */ }"), []);
+  assert.equal(findDisabledTests("experiments/latency-lab/a.test.ts", 'it.todo("x");').length, 1);
 });
 
 test("isChecked covers our source files and leaves out copied code, build output and the tests of the checks", () => {

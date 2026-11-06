@@ -195,13 +195,7 @@ it("never requests a Room remembered in another workspace", async () => {
   // #647: "No Rooms yet" reads the agents, for Create your first agent, from an effect that runs after the heading
   // shows: on a loaded machine the list was compared before that reading, and the test failed without a cause.
   await waitFor(() => expect(api.requests).toContain("GET /api/agents"));
-  // ADR-0086: Work also reads the person's conversations, in either order with the Rooms.
-  expect([...api.requests].sort()).toEqual([
-    "GET /api/agents",
-    "GET /api/conversations",
-    "GET /api/me",
-    "GET /api/rooms",
-  ]);
+  expect(api.requests).toEqual(["GET /api/me", "GET /api/rooms", "GET /api/agents"]);
 });
 
 // fails if: a list that already knows the remembered Room is suspended leaves home waiting for its cancelled read.

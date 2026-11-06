@@ -50,6 +50,8 @@ export type ComposerHandle = {
     mentionSpans?: MessageParts["mentionSpans"],
     action?: RefusalAction,
   ) => void;
+  /** #801: what was sent and could not go comes back ahead of what the person is writing now, neither lost. */
+  restore: (text: string, message: string) => void;
   /** #801: puts a text in the message, as a suggestion of the home does, ready to edit or send. */
   fill: (text: string) => void;
 };
@@ -231,11 +233,17 @@ export function Composer({
         // Give the message back, unless the person already started another one.
         setDraft((current) => (current.text === "" ? draftFromMessage(text, mentionSpans) : current));
       },
+      restore(text, message) {
+        setRefusal(message);
+        setRefusalAction(null);
+        setDraft((current) => ({ ...emptyDraft, text: current.text === "" ? text : `${text}\n\n${current.text}` }));
+      },
       fill(text) {
         moveCaret.current = text.length;
-        setDraft(draftFromMessage(text, []));
-        setCaret(text.length);
+        // The caret follows the selection the layout effect sets, as after any change the composer makes.
+        setDraft({ ...emptyDraft, text });
         setRefusal(null);
+        // Stryker disable next-line OptionalChaining: this handle exists only while the composer, with its textarea, is mounted.
         textarea.current?.focus();
       },
     }),

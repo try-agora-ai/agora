@@ -99,10 +99,14 @@ export async function postMessageAndRequestRuns(
     admit: (tx, mentions) => admitAgentRequests(deps, auth, roomId, tx, mentions),
     queue: async (tx, event) => {
       if (event.type !== "message.posted") return [];
+      const agentIds = mentionedAgents(event.payload.mentions ?? []);
       // ADR-0097: under the Room's lock, a message sent while a run works waits for that run's end.
       const metisIds = metis && !(await hasRunInProgress(tx, auth, roomId)) ? [metis.id] : [];
-      const agentIds = metis ? metisIds : mentionedAgents(event.payload.mentions ?? []);
-      const queued = await queueRunsIn(tx, deps, auth, { roomId, triggerSeq: event.seq, agentIds });
+      const queued = await queueRunsIn(tx, deps, auth, {
+        roomId,
+        triggerSeq: event.seq,
+        agentIds: metis ? metisIds : agentIds,
+      });
       created = queued;
       return queued.map((run) => run.seq);
     },

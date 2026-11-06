@@ -156,7 +156,7 @@ type Props = {
   personal?:
     | {
         title: string;
-        takeFirstMessage?: () => { text: string; parts: MessageParts } | undefined;
+        takeFirstMessage?: () => Array<{ text: string; parts: MessageParts }> | undefined;
         /** #848: to the page of what a proposal of Metis created. */
         onOpenItem: (item: { kind: "skill"; id: string }) => void;
       }
@@ -363,8 +363,10 @@ export function RoomView({
     const first = takeFirst?.();
     if (!first) return;
     stickToBottom.current = true;
-    const { mentions, attachments } = first.parts;
-    send(first.text, mentions.length > 0 || attachments !== undefined ? first.parts : undefined);
+    for (const message of first) {
+      const { mentions, attachments } = message.parts;
+      send(message.text, mentions.length > 0 || attachments !== undefined ? message.parts : undefined);
+    }
   }, [takeFirst, send]);
   const runControls = useRoomRuns({ client, roomId: room.id, events: log.events, onSignedOut, failureText });
   const people = useRoomMembers({ client, room, user, log, failureText, onSignedOut, onLeft: removed });
@@ -664,7 +666,14 @@ export function RoomView({
             title={roomName}
             settingsOpen={settings !== null}
             settingsRef={settingsName}
-            toggleSettings={(trigger) => (settings === null ? showSettings("people", trigger) : closeSettings())}
+            toggleSettings={(trigger) => {
+              if (settings === null) showSettings("people", trigger);
+              else {
+                // #886: closing the panel keeps focus on the control that closed it.
+                settingsOpener.current = trigger;
+                closeSettings();
+              }
+            }}
             showPeople={(trigger) => {
               setStep(null);
               showSettings("people", trigger);

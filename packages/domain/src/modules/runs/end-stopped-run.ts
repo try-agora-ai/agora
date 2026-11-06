@@ -81,7 +81,6 @@ export async function endStoppedRun(
     },
   );
   await stopAgentWriting(deps, { roomId: run.roomId, agentId: run.agentId, runId: run.id });
-  let result: Ended;
   if (written.ok) {
     if (!written.value.resent) {
       await announceAttention(deps, auth, run.roomId, "working");
@@ -96,20 +95,17 @@ export async function endStoppedRun(
         ...(run.retryOf !== null && { retryOf: toPublicId("run", run.retryOf) }),
       });
     }
-    result = { outcome: "stopped", resent: written.value.resent };
-  } else {
-    // The Room is never deleted (ADR-0024), the run points at it, and the event id is the run's own.
-    if (written.error.code !== "run_not_in_state")
-      throw new Error(`A stopped run could not end: ${written.error.code}`);
-    // It ended already, by an earlier call or another step: as it ended.
-    const ended = await findRun(deps.db, auth, run.id);
-    if (ended?.outcome === null || ended === undefined)
-      throw new Error("A stopped run is neither working nor finished");
-    result = { outcome: ended.outcome, resent: true };
+    // ADR-0094: the Stop signal and the post gate both end here, after the transaction has committed.
+    await clearConversationReplyBuffers(deps, auth, run.roomId, run.id);
+    return ok({ outcome: "stopped", resent: written.value.resent });
   }
-  // Both the Stop signal and the post gate end here, after the transaction has committed.
+  // The Room is never deleted (ADR-0024), the run points at it, and the event id is the run's own.
+  if (written.error.code !== "run_not_in_state") throw new Error(`A stopped run could not end: ${written.error.code}`);
+  // It ended already, by an earlier call or another step: as it ended.
+  const ended = await findRun(deps.db, auth, run.id);
+  if (ended?.outcome === null || ended === undefined) throw new Error("A stopped run is neither working nor finished");
   await clearConversationReplyBuffers(deps, auth, run.roomId, run.id);
-  return ok(result);
+  return ok({ outcome: ended.outcome, resent: true });
 }
 
 /**

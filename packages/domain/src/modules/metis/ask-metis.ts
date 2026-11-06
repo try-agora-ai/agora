@@ -3,6 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import type { RunSkill } from "../library/index.ts";
 import { ASK_TTL_SECONDS, answerKey, askKey } from "./agent-assists.ts";
 import { METIS_PLATFORM_SKILLS } from "./platform-skills.ts";
 
@@ -14,10 +15,10 @@ import { METIS_PLATFORM_SKILLS } from "./platform-skills.ts";
  * #766, ADR-0083: the Skill of origin Agora equipped on Metis, in both editors, as a run gives an agent its Skills; the
  * Run Worker gives Metis its tool (`writeAgentAssist`).
  */
-export const metisSkills = () =>
-  METIS_PLATFORM_SKILLS.map(
-    ({ skill }) => `Your Skill "${skill.name}". When to use: ${skill.whenToUse}\n${skill.instructions}`,
-  ).join("\n\n");
+export const metisSkills = (entries: ReadonlyArray<{ skill: RunSkill }> = METIS_PLATFORM_SKILLS) =>
+  entries
+    .map(({ skill }) => `Your Skill "${skill.name}". When to use: ${skill.whenToUse}\n${skill.instructions}`)
+    .join("\n\n");
 
 export type AssistError =
   | { code: "not_found" }

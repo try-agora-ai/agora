@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import {
   NO_ROOMS,
@@ -14,6 +14,8 @@ import {
 
 // ADR-0086, #801: the personal chat in Work: the home, the history in the sidebar and the conversation, drawn by the
 // Room's own components.
+
+beforeEach(() => vi.stubEnv("VITE_PERSONAL_CHAT", "true"));
 
 const OLDER = {
   id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1",
@@ -255,19 +257,18 @@ it("the address of Room settings opens nothing on a conversation", async () => {
   expect(screen.queryByRole("heading", { name: "People" })).toBeNull();
 });
 
-// fails if: a conversation's run has no Stop because no mention carries it, or a stopped one leaves it
-it("the message a run answers shows its state and Stop, without a mention", async () => {
+// fails if: a conversation's run has no Stop, or it does not name Metis, since no agent of the Room is there to name it
+it("a run at work says Metis on its line, with Stop", async () => {
   const { api } = renderApp(
     {
       ...base,
       ...opened(NEWER, [message(1, "Long question"), run(2, "working", 1)]),
-      [`POST /api/rooms/${NEWER.id}/runs/${RUN}/stop`]: { status: 202, body: run(3, "done", 1) },
     },
     `/conversations/${NEWER.id}`,
   );
-  const bubble = await articleOf("Long question");
-  expect(within(bubble).getByText("Working")).toBeVisible();
-  fireEvent.click(within(bubble).getByRole("button", { name: "Stop" }));
+  const line = await screen.findByRole("status", { name: "Agents working" });
+  expect(line).toHaveTextContent("Metis");
+  fireEvent.click(within(line).getByRole("button", { name: "Stop" }));
   const dialog = await screen.findByRole("alertdialog", { name: "Stop Metis?" });
   expect(within(dialog).getByRole("button", { name: "Stop" })).toBeVisible();
   expect(api.requests.some((request) => request.includes("/stop"))).toBe(false);
@@ -276,15 +277,15 @@ it("the message a run answers shows its state and Stop, without a mention", asyn
 // fails if (ADR-0097): what was written during a run has no sign that it waits, the run's message loses its Stop, or
 // the sign stays when no run works anymore
 it("what was written while a run works waits for the next one, and says so on the last message only", async () => {
+  // Written long enough ago that the label's quick wait (#873) is over.
+  const old = (seq: number, text: string) => ({ ...message(seq, text), createdAt: "2026-10-05T10:00:00.000Z" });
   const { live } = renderApp(
-    {
-      ...base,
-      ...opened(NEWER, [message(1, "First"), run(2, "working", 1), message(3, "Second"), message(4, "Third")]),
-    },
+    { ...base, ...opened(NEWER, [old(1, "First"), run(2, "working", 1), old(3, "Second"), old(4, "Third")]) },
     `/conversations/${NEWER.id}`,
   );
   const article = articleOf;
-  expect(within(await article("First")).getByText("Working")).toBeVisible();
+  expect(await screen.findByRole("status", { name: "Agents working" })).toHaveTextContent("Metis");
+  expect(within(await article("First")).queryByText("Queued")).toBeNull();
   expect(within(await article("Second")).queryByText("Queued")).toBeNull();
   expect(within(await article("Third")).getByText("Queued")).toBeVisible();
   expect(within(await article("Third")).queryByRole("button", { name: /Stop|Remove from queue/ })).toBeNull();
@@ -540,4 +541,25 @@ it("a reply that failed says Metis couldn't respond, with Try again", async () =
   );
   const line = await screen.findByRole("status", { name: "Metis needs attention" });
   expect(line).toHaveTextContent(/^Metis couldn't respondTry againDismiss$/);
+});
+
+it("Work keeps the personal chat out while its release gate is off", async () => {
+  vi.stubEnv("VITE_PERSONAL_CHAT", "false");
+  const { api } = renderApp({ ...base, "/api/rooms": ROOMS });
+  const navigation = await sidebar();
+  await within(navigation).findByRole("link", { name: "Design team" });
+  expect(api.requests).not.toContain("GET /api/conversations");
+  expect(within(navigation).queryByRole("list", { name: "Conversations" })).toBeNull();
+  expect(within(navigation).queryByRole("link", { name: "New conversation" })).toBeNull();
+});
+
+it.each(["/", "/conversations"])("with the chat on, %s opens its home without reading a Room", async (path) => {
+  const { api, live } = renderApp({ ...base, "/api/rooms": ROOMS }, path);
+  expect(await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" })).toBeVisible();
+  expect(within(await sidebar()).getByRole("link", { name: "New conversation" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  expect(api.requests.filter((request) => request.startsWith("GET /api/rooms/"))).toEqual([]);
+  expect(live.opened).toHaveLength(0);
 });

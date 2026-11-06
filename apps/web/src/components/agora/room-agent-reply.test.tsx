@@ -93,6 +93,8 @@ async function connected(live: ReturnType<typeof fakeRealtime>) {
 const working = (source: ReturnType<typeof fakeRealtime>["opened"][number], authors: Array<[string, string]>) =>
   act(() => source.emit("room.typing", { roomId: ROOM_ID, typing: authors.map(([type, id]) => ({ type, id })) }));
 const workingLine = () => screen.queryByRole("status", { name: "Agents working" });
+const lines = () =>
+  Array.from(workingLine()?.querySelectorAll("[data-run]") ?? [], (row) => row.querySelector("p")?.textContent);
 const typingLine = () => screen.queryByRole("status", { name: "Typing" });
 
 // fails if: the agents working are not one line in the conversation, put together, apart from the people typing; or
@@ -112,14 +114,14 @@ it("one line after the conversation names the agents writing, apart from the peo
     ["agent", ATLAS],
     ["agent", IRIS],
   ]);
-  expect(workingLine()).toHaveTextContent("Atlas and Iris are working");
+  expect(lines()).toEqual(["Atlas is writing…", "Iris is writing…"]);
   expect(typingLine()).toHaveTextContent("Bea Souza is typing…");
   working(source, [
     ["agent", ATLAS],
     ["agent", IRIS],
     ["agent", NOVA],
   ]);
-  expect(workingLine()).toHaveTextContent("Atlas, Iris and 1 more are working");
+  expect(lines()).toEqual(["Atlas is writing…", "Iris is writing…", "Nova is writing…"]);
   expect(typingLine()).toBeNull();
   working(source, [["agent", IRIS]]);
   expect(workingLine()).toHaveTextContent("Iris is writing…");
@@ -153,9 +155,9 @@ it("while an agent searches the Library the line says so with the time, and goes
   searching(65_000);
   expect(workingLine()).toHaveTextContent("Atlas is searching the Library · 1:05");
   searching(3_000, [IRIS]);
-  expect(workingLine()).toHaveTextContent("Atlas and Iris are working");
+  expect(lines()).toEqual(["Atlas is searching the Library · 1:05", "Iris is writing…"]);
   working(source, [["agent", ATLAS]]);
-  expect(workingLine()).toHaveTextContent(/^Atlas is writing…$/);
+  expect(lines()).toEqual(["Atlas is writing…"]);
 });
 
 // fails if: the line does not say what the run does at each step of the model and the gate, with each step's time
@@ -202,7 +204,7 @@ it("a wait for another run says who it waits for, without a time of its own", as
     }),
   );
 
-  expect(workingLine()).toHaveTextContent(/^Atlas is working · Atlas is waiting for @Iris$/);
+  expect(lines()).toEqual(["Atlas is waiting for @Iris"]);
 });
 
 // fails if: the time of the step starts again from what the server said when the line moves between the conversation
@@ -279,7 +281,7 @@ it("two agents with the same name working are two in the line", async () => {
     ["agent", ATLAS],
   ]);
 
-  expect(workingLine()).toHaveTextContent("Atlas and Atlas are working");
+  expect(lines()).toEqual(["Atlas is writing…", "Atlas is writing…"]);
 });
 
 // fails if: the line does not move above the composer when the conversation is scrolled up, or does not come back
@@ -310,6 +312,108 @@ it("scrolled up, the line is pinned above the composer; back at the bottom, it f
   scrollTop = 600;
   fireEvent.scroll(log);
   expect(within(log).getByRole("status", { name: "Agents working" })).toHaveAttribute("data-placement", "inline");
+});
+
+// fails if: the line moving above the composer drops the focus of its Stop to the page, where the keys no longer scroll
+it("scrolling up from Stop leaves the focus in the conversation, which goes on scrolling", async () => {
+  const { live } = renderRoom({
+    [EVENTS]: page(
+      [
+        message(1, ADA.id, "@Atlas sum it up"),
+        {
+          seq: 2,
+          eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000002",
+          type: "run.state_changed",
+          author: { type: "system" },
+          payload: {
+            runId: "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1",
+            agentId: ATLAS,
+            triggerSeq: 1,
+            status: "working",
+          },
+          createdAt: "2026-10-02T10:00:00.000Z",
+        },
+      ],
+      2,
+    ),
+  });
+  await connected(live);
+  const stop = await screen.findByRole("button", { name: "Stop" });
+  const log = screen.getByRole("log", { name: "Conversation" });
+  let scrollTop = 600;
+  Object.defineProperties(log, {
+    scrollHeight: { configurable: true, get: () => 1000 },
+    clientHeight: { configurable: true, get: () => 400 },
+    scrollTop: { configurable: true, get: () => scrollTop, set: () => undefined },
+  });
+  stop.focus();
+  const focus = vi.spyOn(log, "focus");
+
+  // Still at the end: the line stays, and so does the focus.
+  scrollTop = 580;
+  fireEvent.scroll(log);
+  expect(stop).toHaveFocus();
+
+  scrollTop = 200;
+  fireEvent.scroll(log);
+
+  expect(workingLine()).toHaveAttribute("data-placement", "pinned");
+  expect(log).toHaveFocus();
+  expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+});
+
+// fails if: scrolling takes the focus from wherever it is when it is not on the line's Stop
+it("scrolling up from elsewhere leaves the focus where it is", async () => {
+  renderRoom({ [EVENTS]: page([message(1, ADA.id, "Hello")], 1) });
+  const box = await screen.findByRole("textbox", { name: "Message" });
+  await screen.findByText("Hello");
+  const log = screen.getByRole("log", { name: "Conversation" });
+  Object.defineProperties(log, {
+    scrollHeight: { configurable: true, get: () => 1000 },
+    clientHeight: { configurable: true, get: () => 400 },
+    scrollTop: { configurable: true, get: () => 200, set: () => undefined },
+  });
+  box.focus();
+
+  fireEvent.scroll(log);
+
+  expect(box).toHaveFocus();
+});
+
+// fails if: a run takes another agent's step, or an agent with no run read yet is lost beside one that has it
+it("each agent keeps its own step, with or without a run", async () => {
+  const { live } = renderRoom({
+    [EVENTS]: page(
+      [
+        message(1, ADA.id, "@Atlas sum it up"),
+        {
+          seq: 2,
+          eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000002",
+          type: "run.state_changed",
+          author: { type: "system" },
+          payload: {
+            runId: "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1",
+            agentId: ATLAS,
+            triggerSeq: 1,
+            status: "working",
+          },
+          createdAt: "2026-10-02T10:00:00.000Z",
+        },
+      ],
+      2,
+    ),
+  });
+  const source = await connected(live);
+  await screen.findByText("@Atlas sum it up");
+
+  act(() =>
+    source.emit("room.typing", {
+      roomId: ROOM_ID,
+      typing: [{ type: "agent", id: IRIS, step: { kind: "waiting_for_model", elapsedMs: 0 } }],
+    }),
+  );
+
+  expect(lines()).toEqual(["Atlas is working", "Iris is thinking · 0:00"]);
 });
 
 // fails if: the composer is blocked while an agent works, or a message sent meanwhile does not go

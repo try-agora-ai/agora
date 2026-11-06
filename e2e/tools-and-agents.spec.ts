@@ -28,10 +28,6 @@ test.afterAll(() => runtime.close());
 const replies = (page: Page) => conversation(page).locator('[data-actor="agent"]').getByTestId("message-text");
 const cards = (page: Page) => page.getByRole("article", { name: "Atlas approval request", exact: true });
 const roomLink = (page: Page, path: string) => page.getByRole("list", { name: "Rooms" }).locator(`a[href="${path}"]`);
-const requestArticle = (page: Page, text: string) =>
-  conversation(page)
-    .locator("article[data-seq]")
-    .filter({ has: page.getByTestId("message-text").filter({ hasText: text }) });
 
 async function compose(page: Page, names: string[], text: string) {
   for (const name of names) {
@@ -291,7 +287,7 @@ async function collaborateWithAgents({ ana, bruno, owner }: Journey) {
   const request = "Compute the handoffs and summarize the verified number.";
   await mention(ana.page, ["Analista", "Redator"], request);
   for (const person of [ana, bruno, owner]) {
-    await expect(requestArticle(person.page, request)).toContainText("Waiting for @Analista");
+    await expect(person.page.getByRole("status", { name: "Agents working" })).toContainText("is waiting for @Analista");
     await expect(person.page.getByRole("status", { name: "Agents working" })).toContainText("Analista");
     await expect(person.page.getByRole("status", { name: "Agents working" })).toContainText("Redator");
     await expect(replies(person.page)).toHaveCount(2);
@@ -336,13 +332,16 @@ async function queueConcurrentRequests({ ana, bruno, owner }: Journey) {
     conversation(page)
       .locator("article[data-seq]")
       .filter({ has: page.getByTestId("message-text").filter({ hasText: /(?:Ana|Bruno)'s queue request\./ }) });
+  // #873: the run at work has its line below the conversation, not a mark in the message that asked.
+  const agentAtWork = (page: Page) =>
+    page.getByRole("status", { name: "Agents working" }).locator("[data-run]").filter({ hasText: "Atlas" });
   for (const person of [ana, bruno, owner]) {
     await expect(requests(person.page)).toHaveCount(2);
     await expect(requests(person.page).getByText("Queued", { exact: true })).toHaveCount(1);
-    await expect(requests(person.page).getByText("Working", { exact: true })).toHaveCount(1);
+    await expect(agentAtWork(person.page)).toHaveCount(1);
     await expect(replies(person.page)).toHaveCount(4);
   }
-  // #590: the Room shows Working when the run starts, a moment before it calls the model. Only then does the count say
+  // #590: the Room shows the agent at work when the run starts, a moment before it calls the model. Only then does the count say
   // that the request behind it stayed in the queue.
   await model.requestArrived(before + 1);
   expect(model.received).toBe(before + 1);
@@ -351,7 +350,7 @@ async function queueConcurrentRequests({ ana, bruno, owner }: Journey) {
   for (const person of [ana, bruno, owner]) {
     await expect(replies(person.page)).toHaveCount(5);
     await expect(requests(person.page).getByText("Queued", { exact: true })).toHaveCount(0);
-    await expect(requests(person.page).getByText("Working", { exact: true })).toHaveCount(1);
+    await expect(agentAtWork(person.page)).toHaveCount(1);
   }
   second.open();
   for (const person of [ana, bruno, owner]) {
@@ -402,8 +401,12 @@ async function stopAfterAction({ ana, bruno, owner, path }: Journey) {
     { operation: "create_issue", args: { title: TITLE, team: "ENG" } },
     { operation: "create_issue", args: { title: "Record the completed handoff", team: "ENG" } },
   ]);
-  await expect(requestArticle(owner.page, request).getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
-  await requestArticle(bruno.page, request).getByRole("button", { name: "Stop", exact: true }).click();
+  // #873: Stop is on the agent's line. The owner reads that the agent works and is offered no Stop.
+  const atlasAtWork = (page: Page) =>
+    page.getByRole("status", { name: "Agents working" }).locator("[data-run]").filter({ hasText: "Atlas" });
+  await expect(atlasAtWork(owner.page)).toBeVisible();
+  await expect(atlasAtWork(owner.page).getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
+  await atlasAtWork(bruno.page).getByRole("button", { name: "Stop", exact: true }).click();
   const dialog = bruno.page.getByRole("alertdialog", { name: "Stop Atlas?", exact: true });
   const stoppedResponse = bruno.page.waitForResponse(
     (response) => response.url().endsWith("/stop") && response.request().method() === "POST",

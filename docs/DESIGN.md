@@ -111,7 +111,7 @@ O [ADR-0079](adr/0079-tela-nova-vai-direto-ao-app-com-a-dust-e-o-prototipo-como-
 2. **Implementação e prova.** Siga a skill `componentes`, os tokens, a escala tipográfica, os nomes do glossário, as regras de diálogo, Sheet e página e a acessibilidade. O pull request diz qual referência seguiu, fixa a revisão quando houver e mostra a captura real do app, estado por estado, com o cenário de quem vê a tela.
 3. **Revisão e iteração.** Confira comportamento, coerência visual e regras do Ágora no pull request do app. O fundador avalia no staging; ajustes viram a próxima issue.
 
-A captura vem do app rodando de verdade, com `NODE_ENV=development DEV_SIGN_IN=true bun run dev` e "Sign in as…" na página de entrada ([README](../README.md#entrar-sem-oauth-só-na-sua-máquina)); não monte uma prévia falsa com a API de teste. Quando houver captura de referência, apresente-a junto da captura do app.
+A captura vem do app rodando de verdade, com `NODE_ENV=development DEV_SIGN_IN=true bun run dev` e "Sign in as…" na página de entrada ([Entrar sem OAuth, só na sua máquina](DEVELOPMENT.md#entrar-sem-oauth-só-na-sua-máquina)); não monte uma prévia falsa com a API de teste. Quando houver captura de referência, apresente-a junto da captura do app.
 
 **Histórico preservado.** O [ADR-0065](adr/0065-tela-nova-validada-navegando-no-agora-design-system.md) registra o fluxo de aprovação prévia suspenso pelo ADR-0079. As telas do épico #4 aprovadas no pen.dev (#379, #380 e #381) continuam como referência em `design/` até serem reorganizadas, sem retornar a um gate de protótipo.
 

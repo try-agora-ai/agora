@@ -25,6 +25,14 @@ const MAX_LENGTH = CreateRoomBody.shape.name.maxLength ?? 80;
 // Figma: the n/80 counter shows from 70 characters on, and with the error.
 const COUNTER_FROM = 70;
 
+function roomNameProblem(name: string) {
+  const checked = CreateRoomBody.safeParse({ name });
+  if (checked.success) return null;
+  // Stryker disable next-line OptionalChaining: a failed parse always has an issue, so the first one is never missing.
+  // Stryker disable next-line StringLiteral: the same: this default is only for the type, and no parse reaches it.
+  return checked.error.issues[0]?.message ?? "Check the Room name.";
+}
+
 /**
  * Figma: Room / New room dialog, on Overlay / Dialog: the name of a Room, to create it (#109) or to rename it (#115,
  * which has no design of its own and reuses this one, as the founder decided on 2026-10-15).
@@ -57,12 +65,7 @@ export function RoomNameDialog({
 
   async function submit() {
     // The same rule the API applies, so a refused name never leaves the dialog.
-    const checked = CreateRoomBody.safeParse({ name });
-    const problem = field
-      ? field.check(name)
-      : checked.success
-        ? null
-        : (checked.error.issues[0]?.message ?? "Check the Room name.");
+    const problem = field ? field.check(name) : roomNameProblem(name);
     if (problem !== null) {
       setRefusal(length > maxLength ? problem + counter : problem);
       return;

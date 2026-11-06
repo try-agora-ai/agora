@@ -174,8 +174,22 @@ it("N sources at the end of the message opens Room context with each cited sourc
     within(sources)
       .getAllByRole("listitem")
       .map((item) => item.textContent),
-  ).toEqual(["1NRoadmapNotion", "2Pricing reviewGoogle Drive", "3Support plan.pdfFiles"]);
+  ).toEqual(["1RoadmapNotion", "2Pricing reviewGoogle Drive", "3Support plan.pdfFiles"]);
   expect(screen.getByRole("heading", { name: "Sources", level: 2 })).toBeVisible();
+});
+
+// fails if: with Sources in the panel, the panel icon claims Room details are open, or does not bring them
+it("with Sources in the panel, the panel icon says Room details are closed and opens them in its place", async () => {
+  renderReply({ text: "Onboarding drop-off is above target. :cite[1]", citations: [ROADMAP] });
+  openSources(await replyText(), "1 source");
+  const icon = screen.getByRole("button", { name: "Room details" });
+  expect(icon).toHaveAttribute("aria-expanded", "false");
+
+  fireEvent.click(icon);
+
+  expect(await screen.findByRole("complementary", { name: "Room details" })).toBeVisible();
+  expect(screen.queryByRole("complementary", { name: "Sources" })).toBeNull();
+  expect(icon).toHaveAttribute("aria-expanded", "true");
 });
 
 // fails if: a reply posted before #250, without citations, reads differently than it did
@@ -226,7 +240,7 @@ it("a citation of a document deleted at the source says so and opens nothing; ea
 
   const sources = openSources(article, "2 sources");
   const [first, second] = within(sources).getAllByRole("listitem");
-  expect(first?.textContent).toBe("1NRoadmapNotion · Product wikiDeleted in Notion");
+  expect(first?.textContent).toBe("1RoadmapNotion · Product wikiDeleted in Notion");
   expect(first?.querySelector("a")).toBeNull();
   expect(second?.textContent).toBe("2Pricing reviewGoogle Drive · agora-admin@acme.test");
   expect(second?.querySelector("a")?.getAttribute("href")).toBe("https://docs.google.com/document/d/pricing");

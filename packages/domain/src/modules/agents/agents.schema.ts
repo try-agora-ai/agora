@@ -26,7 +26,7 @@ export const agent = pgTable(
       .references(() => workspace.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     /** ADR-0086: Metis is Agora-owned and never part of the workspace catalog. */
-    origin: text("origin").default("workspace"),
+    origin: text().default("workspace"),
     // The version in use. Written in the same transaction as the version it points to: the foreign key below is
     // checked at commit (DEFERRABLE INITIALLY DEFERRED in migration 0006), because the agent and its first version
     // point at each other.

@@ -181,6 +181,12 @@ export const NEW_SKILL_CONVERSATION_PATH = `${NEW_CONVERSATION_PATH}/new/skill`;
 export const conversationPath = (conversationId: string) =>
   `${NEW_CONVERSATION_PATH}/${encodeURIComponent(conversationId)}`;
 
+/** #900: the conversation selected by an address, if it names one. */
+export function conversationIdOf(pathname: string): string | null {
+  const match = CONVERSATION_PATH.exec(pathname);
+  return match?.[1] ? safeDecode(match[1]) : null;
+}
+
 export const roomPath = (roomId: string) => `/rooms/${encodeURIComponent(roomId)}`;
 
 export const collectionPath = (collectionId: string) => `${COLLECTIONS_PATH}/${encodeURIComponent(collectionId)}`;

@@ -56,6 +56,23 @@ it("the database keeps the rules of a personal conversation", () => {
   );
 });
 
+// fails if: a rule of Metis's identity (ADR-0086) leaves the database: one per workspace, outside the catalog's names
+it("the database keeps the rules of Metis's identity", () => {
+  const meta = new URL("../migrations/meta/", import.meta.url);
+  const last = readdirSync(meta)
+    .filter((file) => file.endsWith("_snapshot.json"))
+    .sort()
+    .at(-1);
+  if (last === undefined) throw new Error("no snapshot of the migrations");
+  const { tables } = JSON.parse(readFileSync(new URL(last, meta), "utf8"));
+
+  expect(Object.keys(tables["public.agent"].checkConstraints)).toEqual(expect.arrayContaining(["agent_origin_check"]));
+  expect(tables["public.agent"].indexes.agent_workspace_id_agora_key).toMatchObject({
+    isUnique: true,
+    where: '"agent"."origin" = \'agora\'',
+  });
+});
+
 // fails if: a migration renumbered after another branch's (as #757's 0049 after the 0048 of #756) keeps its old tag in
 // the journal, so `db:generate` and the snapshot test above read another order than the files
 it("the journal lists every migration by its file name, in order", () => {

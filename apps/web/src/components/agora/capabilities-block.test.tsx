@@ -113,7 +113,6 @@ it("keeps the logos out of the focus order and of what a screen reader names", (
     "/assets/providers/intercom.svg",
     "/assets/providers/gitlab.svg",
     "/assets/providers/asana.svg",
-    "/assets/providers/canva.svg",
     "/assets/providers/supabase.svg",
   ]);
   for (const image of images) expect(image).toHaveAttribute("alt", "");
@@ -452,7 +451,7 @@ it("Add knowledge adds several Collections at once, which show as cards", () => 
 
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(cards()).toEqual(["Sales playbook", "Handbook"]);
-  expect(card("Sales playbook")).toHaveTextContent(/^NSales playbookFrom Notion · 2 pages$/);
+  expect(card("Sales playbook")).toHaveTextContent(/^Sales playbookFrom Notion · 2 pages$/);
   expect(screen.getByLabelText("Tools picked")).toHaveTextContent("");
 });
 

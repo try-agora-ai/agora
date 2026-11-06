@@ -45,6 +45,7 @@ import { lazyArea } from "@/lib/lazy-area.tsx";
 import { loadMarkdown } from "@/lib/load-markdown.ts";
 import { followLocation } from "@/lib/location.ts";
 import { forgetOutbox } from "@/lib/outbox.ts";
+import { personalChatOn } from "@/lib/personal-chat.ts";
 import { openReadChannel } from "@/lib/read-across-tabs.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { withRoomMention } from "@/lib/room-mentions.ts";
@@ -180,12 +181,17 @@ export function Work({
   const connection = useConnectionBanner(realtime);
   // #651: the search of Work and its shortcuts; C is New Room.
   const search = useWorkSearch(client, onSignedOut);
-  const route = routeOf(path);
+  const personalChat = personalChatOn();
+  const parsedRoute = routeOf(path);
+  const route =
+    !personalChat && ["new-conversation", "conversation", "conversation-not-found"].includes(parsedRoute.kind)
+      ? { kind: "home" as const }
+      : parsedRoute;
   // #474: Manage's page, for an Owner; anyone else's address under Manage is Work's home, as it was.
   const managePage = workspace.role === "owner" && route.kind === "manage" ? managePageOf(path) : null;
   const history = useConversations({
     client,
-    enabled: managePage === null && libraryPageOf(route) === null,
+    enabled: personalChat && managePage === null && libraryPageOf(route) === null,
     onSignedOut,
     failureText,
   });
@@ -196,7 +202,7 @@ export function Work({
       ? route.roomId
       : route.kind === "conversation"
         ? route.conversationId
-        : route.kind === "home"
+        : route.kind === "home" && !personalChat
           ? reopening
           : null;
   // #475: the tab's name and, on a move to another page, the focus, from what `main` shows.
@@ -612,12 +618,12 @@ export function Work({
   }
 
   // #801: the message written on the home, until the conversation it started opens and sends it.
-  const firstMessage = useRef<{ roomId: string; text: string; parts: MessageParts } | null>(null);
+  const firstMessage = useRef<{ roomId: string; messages: Array<{ text: string; parts: MessageParts }> } | null>(null);
   const takeFirstMessage = useCallback(() => {
     const first = firstMessage.current;
     if (first === null || first.roomId !== openRoomId.current) return undefined;
     firstMessage.current = null;
-    return { text: first.text, parts: first.parts };
+    return first.messages;
   }, []);
 
   async function signOut() {
@@ -637,6 +643,9 @@ export function Work({
   const conversationShown = conversationOpen ? history.conversations?.find(({ id }) => id === roomId) : undefined;
   const libraryPage = libraryPageOf(route);
   const library = libraryPage !== null;
+  const chatHome = personalChat && (route.kind === "home" || route.kind === "new-conversation");
+  // An area with a page of its own, where Work's empty states do not show.
+  const paged = library || chatHome;
   // #471: the reading of the Room the address names has answered; until then, its shell stands in for it.
   const answered =
     room !== null && room.kind !== "loading" && (room.kind === "loaded" ? room.room.id : room.roomId) === roomId;
@@ -660,22 +669,22 @@ export function Work({
       )}
       <AppSidebar
         path={path}
-        personalChat={{
-          start: (
-            <NewConversationItem active={route.kind === "new-conversation"} onOpen={() => go(NEW_CONVERSATION_PATH)} />
-          ),
-          history: (
-            <ConversationList
-              history={history}
-              selectedId={conversationOpen ? roomId : null}
-              onOpen={(id) => {
-                if (id === roomId && room?.kind === "failed") void roomReading.retry();
-                go(conversationPath(id));
-              }}
-              onDeleted={() => go(NEW_CONVERSATION_PATH)}
-            />
-          ),
-        }}
+        {...(personalChat && {
+          personalChat: {
+            start: <NewConversationItem active={chatHome} onOpen={() => go(NEW_CONVERSATION_PATH)} />,
+            history: (
+              <ConversationList
+                history={history}
+                selectedId={conversationOpen ? roomId : null}
+                onOpen={(id) => {
+                  if (id === roomId && room?.kind === "failed") void roomReading.retry();
+                  go(conversationPath(id));
+                }}
+                onDeleted={() => go(NEW_CONVERSATION_PATH)}
+              />
+            ),
+          },
+        })}
         {...(managePage === null
           ? { area: library ? ("library" as const) : ("work" as const) }
           : {
@@ -850,71 +859,68 @@ export function Work({
             onRoomArchived={(archived) => archivedRoom(archived.id, archived.name, true)}
           />
         )}
-        {route.kind === "new-conversation" && (
+        {chatHome && (
           <ConversationHome
-            key={route.asking ?? ""}
+            key={route.kind === "new-conversation" ? (route.asking ?? "") : ""}
             client={client}
             user={user}
             banner={banner}
-            asking={route.asking}
+            asking={route.kind === "new-conversation" ? route.asking : undefined}
             failureText={failureText}
             onSignedOut={onSignedOut}
-            onStarted={(conversation, message) => {
-              firstMessage.current = { roomId: conversation.id, ...message };
+            firstAgent={<FirstAgentButton client={client} onCreate={() => go(NEW_AGENT_PATH)} />}
+            onStarted={(conversation, messages) => {
+              firstMessage.current = { roomId: conversation.id, messages };
               history.add(conversation);
               go(conversationPath(conversation.id));
             }}
           />
         )}
-        {!library &&
-          managePage === null &&
-          route.kind !== "new-conversation" &&
-          !roomSuspended &&
-          (room === null || notFound || room.kind === "failed") && (
-            <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
-              <WorkHeader context="Work" title="Work" />
-              {banner}
-              <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
-                {notFound &&
-                  (conversationNotFound ? (
-                    <WorkEmptyState
-                      icon={LockKeyhole}
-                      title="Conversation not found"
-                      description="This conversation doesn't exist or isn't yours."
-                    />
-                  ) : (
-                    <WorkEmptyState
-                      icon={LockKeyhole}
-                      title="Room not found"
-                      description="This Room doesn't exist or you don't have access to it. If someone sent you a link, ask a Room admin to add you."
-                    />
-                  ))}
-                {room?.kind === "failed" && (
-                  <LoadError message={room.message} pending={roomReading.pending} onRetry={roomReading.retry} />
-                )}
-                {route.kind === "home" && rooms?.length === 0 && (
+        {!paged && managePage === null && !roomSuspended && (room === null || notFound || room.kind === "failed") && (
+          <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
+            <WorkHeader context="Work" title="Work" />
+            {banner}
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
+              {notFound &&
+                (conversationNotFound ? (
                   <WorkEmptyState
-                    icon={MessageSquare}
-                    title="No Rooms yet"
-                    description="Rooms are where people and agents work on one topic together. Start one, or ask a Room admin to add you."
-                  >
-                    {newRoom("default")}
-                    <FirstAgentButton client={client} onCreate={() => go(NEW_AGENT_PATH)} />
-                  </WorkEmptyState>
-                )}
-                {route.kind === "home" && rooms !== null && rooms.length > 0 && reopening === null && (
+                    icon={LockKeyhole}
+                    title="Conversation not found"
+                    description="This conversation doesn't exist or isn't yours."
+                  />
+                ) : (
                   <WorkEmptyState
-                    icon={Hash}
-                    title="Choose a Room"
-                    description="Pick a Room from the list to continue, or start a new one."
-                  >
-                    {newRoom("outline")}
-                    <FirstAgentButton client={client} onCreate={() => go(NEW_AGENT_PATH)} />
-                  </WorkEmptyState>
-                )}
-              </div>
+                    icon={LockKeyhole}
+                    title="Room not found"
+                    description="This Room doesn't exist or you don't have access to it. If someone sent you a link, ask a Room admin to add you."
+                  />
+                ))}
+              {room?.kind === "failed" && (
+                <LoadError message={room.message} pending={roomReading.pending} onRetry={roomReading.retry} />
+              )}
+              {route.kind === "home" && rooms?.length === 0 && (
+                <WorkEmptyState
+                  icon={MessageSquare}
+                  title="No Rooms yet"
+                  description="Rooms are where people and agents work on one topic together. Start one, or ask a Room admin to add you."
+                >
+                  {newRoom("default")}
+                  <FirstAgentButton client={client} onCreate={() => go(NEW_AGENT_PATH)} />
+                </WorkEmptyState>
+              )}
+              {route.kind === "home" && rooms !== null && rooms.length > 0 && reopening === null && (
+                <WorkEmptyState
+                  icon={Hash}
+                  title="Choose a Room"
+                  description="Pick a Room from the list to continue, or start a new one."
+                >
+                  {newRoom("outline")}
+                  <FirstAgentButton client={client} onCreate={() => go(NEW_AGENT_PATH)} />
+                </WorkEmptyState>
+              )}
             </div>
-          )}
+          </div>
+        )}
       </main>
       <NewRoomDialog open={creatingRoom} onClose={() => setCreatingRoom(false)} onCreate={addRoom} />
     </SidebarProvider>

@@ -43,6 +43,7 @@ export function RoomShell({ roomName, since, member, banner, personal = false }:
         <section
           aria-label="Conversation"
           aria-busy
+          data-no-scrollbar=""
           className="flex min-h-0 flex-1 flex-col justify-end-safe gap-5 overflow-y-auto"
         >
           <HistoryLoader kind="opening" since={since} />

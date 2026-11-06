@@ -46,17 +46,17 @@ it("the own message has the color of its token, and the bubble's width comes fro
   if (!own.parentElement || !other.parentElement) throw new Error("A bubble has no column");
   expect(style(own.parentElement).maxWidth).toBe("calc(var(--spacing) * 140)");
   expect(style(other.parentElement).maxWidth).toBe("calc(var(--spacing) * 140)");
-  // #851: people share the left reading axis, including the current person.
-  expect(style(own.parentElement).alignItems).not.toBe("flex-end");
+  // #873: the current person's messages go to the end; everyone else keeps the left reading axis.
+  expect(style(own.parentElement).alignItems).toBe("flex-end");
   expect(style(other.parentElement).alignItems).not.toBe("flex-end");
 });
 
 // fails if: the letter of a provider's mark leaves the type scale
-it.each(["notion", "linear"] as const)("the letter of the %s mark is a step of the type scale", (provider) => {
+it("the letter of the Linear mark is a step of the type scale", () => {
   applyAppStyles();
-  const { container } = render(<ProviderMark provider={provider} />);
+  const { container } = render(<ProviderMark provider="linear" />);
 
-  const mark = container.querySelector(`[data-provider="${provider}"]`);
+  const mark = container.querySelector('[data-provider="linear"]');
   if (!mark) throw new Error("No mark");
   expect(style(mark).fontSize).toBe("var(--text-lg)");
 });
@@ -64,11 +64,11 @@ it.each(["notion", "linear"] as const)("the letter of the %s mark is a step of t
 // fails if: a mark without a letter takes the letter's size or another provider's colors
 it("a mark without a letter keeps its own colors and no letter size", () => {
   applyAppStyles();
-  const { container } = render(<ProviderMark provider="google_drive" />);
+  const { container } = render(<ProviderMark provider="files" />);
 
-  const mark = container.querySelector('[data-provider="google_drive"]');
+  const mark = container.querySelector('[data-provider="files"]');
   if (!mark) throw new Error("No mark");
-  expect(style(mark).backgroundColor).toBe("var(--accent)");
+  expect(style(mark).backgroundColor).toBe("var(--muted)");
   expect(style(mark).fontSize).not.toBe("var(--text-lg)");
 });
 

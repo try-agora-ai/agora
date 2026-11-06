@@ -1,6 +1,6 @@
 import { RenameConversationBody } from "@agora/contracts";
 import { MessageSquare, SquarePen } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu } from "@/components/ui/sidebar";
@@ -17,11 +17,15 @@ import { RowMenu } from "./row-menu.tsx";
 export const UNTITLED_CONVERSATION = "New conversation";
 
 // The limit of the contract, so the counter and the API never disagree.
+// Stryker disable next-line LogicalOperator: the contract sets the limit, 80, and both `80 ?? 80` and `80 && 80` read 80.
 const MAX_TITLE = RenameConversationBody.shape.title.maxLength ?? 80;
 
 function checkTitle(title: string) {
   const checked = RenameConversationBody.safeParse({ title });
-  return checked.success ? null : (checked.error.issues[0]?.message ?? "Check the title.");
+  if (checked.success) return null;
+  // Stryker disable next-line OptionalChaining: a failed parse always has an issue, so the first one is never missing.
+  // Stryker disable next-line StringLiteral: the same: this default is only for the type, and no parse reaches it.
+  return checked.error.issues[0]?.message ?? "Check the title.";
 }
 
 /** #801: where a new conversation starts, the first link of Work: its home. */
@@ -29,7 +33,7 @@ export function NewConversationItem({ active, onOpen }: { active: boolean; onOpe
   return (
     <SidebarMenu aria-label="Personal chat" className="pb-4">
       <Item
-        state={active ? "active" : "default"}
+        state={active ? "active" : undefined}
         icon={SquarePen}
         label={UNTITLED_CONVERSATION}
         href={NEW_CONVERSATION_PATH}
@@ -58,37 +62,34 @@ export function ConversationList({ history, selectedId, onOpen, onDeleted }: Pro
   const [menuOf, setMenuOf] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<Row | null>(null);
   const [deleting, setDeleting] = useState<Row | null>(null);
+  // Apart from the row, which stays for the dialog's title while it animates out.
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const group = useRef<HTMLDivElement>(null);
 
-  async function confirmDelete() {
-    if (!deleting) return;
-    const { id } = deleting;
+  async function confirmDelete(id: string) {
     setDeletingBusy(true);
-    setDeleteError(null);
     const failure = await history.remove(id);
     setDeletingBusy(false);
     if (failure !== null) {
       setDeleteError(failure);
       return;
     }
-    setDeleting(null);
+    setDeleteOpen(false);
     if (id === selectedId) onDeleted(id);
     else {
       // The row that opened the menu is gone: the focus goes to the link above the history, after the dialog gives it
       // back to nothing (Radix returns it on the next task).
+      // None when the person left Work while the Delete was on its way: the focus stays where it is.
+      const links = document.querySelectorAll<HTMLElement>(`a[href="${NEW_CONVERSATION_PATH}"]`);
       setTimeout(() => {
-        group.current
-          ?.closest('[role="navigation"]')
-          ?.querySelector<HTMLElement>(`a[href="${NEW_CONVERSATION_PATH}"]`)
-          ?.focus();
+        for (const link of links) link.focus();
       }, 0);
     }
   }
 
   return (
-    <SidebarGroup ref={group} className="gap-1 p-0 pt-4">
+    <SidebarGroup className="gap-1 p-0 pt-4">
       <SidebarGroupLabel
         id="conversations-label"
         className="h-auto px-2 text-xs leading-normal font-normal text-sidebar-foreground"
@@ -116,7 +117,7 @@ export function ConversationList({ history, selectedId, onOpen, onDeleted }: Pro
             return (
               <Item
                 key={conversation.id}
-                state={conversation.id === selectedId ? "active" : "default"}
+                state={conversation.id === selectedId ? "active" : undefined}
                 icon={MessageSquare}
                 label={title}
                 href={conversationPath(conversation.id)}
@@ -140,6 +141,7 @@ export function ConversationList({ history, selectedId, onOpen, onDeleted }: Pro
                       onSelect={() => {
                         setDeleteError(null);
                         setDeleting({ id: conversation.id, title });
+                        setDeleteOpen(true);
                       }}
                     >
                       Delete
@@ -186,14 +188,14 @@ export function ConversationList({ history, selectedId, onOpen, onDeleted }: Pro
         />
       )}
       <ConfirmDialog
-        open={deleting !== null}
-        onClose={() => setDeleting(null)}
-        title={`Delete ${deleting?.title ?? ""}?`}
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        title={`Delete ${deleting?.title}?`}
         description="The conversation and its messages are deleted for you right away, and removed for good later. This can't be undone."
         confirmLabel="Delete"
         submittingLabel="Deleting…"
         submittingText="Deleting the conversation…"
-        onConfirm={() => void confirmDelete()}
+        onConfirm={() => deleting && void confirmDelete(deleting.id)}
         submitting={deletingBusy}
         submitError={deleteError}
       />

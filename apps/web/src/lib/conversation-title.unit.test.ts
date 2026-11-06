@@ -16,7 +16,12 @@ it.each([
   { text: "x".repeat(100), file: undefined, title: `${"x".repeat(79)}…` },
   { text: "", file: "Report.pdf", title: "Report.pdf" },
   { text: "   ", file: `${"y".repeat(90)}.pdf`, title: `${"y".repeat(79)}…` },
-  { text: "", file: undefined, title: undefined },
+  { text: "", file: undefined, title: "" },
+  // Exactly the limit stays whole.
+  { text: "x".repeat(80), file: undefined, title: "x".repeat(80) },
+  // A word ending past half of the limit is where it cuts; one ending before it, or at nothing, cuts at the limit.
+  { text: `${"a".repeat(40)} ${"b".repeat(60)}`, file: undefined, title: `${"a".repeat(40)}…` },
+  { text: `${"a".repeat(39)} ${"b".repeat(60)}`, file: undefined, title: `${"a".repeat(39)} ${"b".repeat(39)}…` },
 ])("the title of $text with file $file is $title", ({ text, file, title }) => {
   expect(conversationTitleOf(text, file)).toBe(title);
 });

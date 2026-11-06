@@ -4,7 +4,7 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { isAgoraAgent } from "../agents/index.ts";
 import { clearConversationReplyBuffers, conversationReplyBufferPrefix, requireRoomAccess } from "../rooms/index.ts";
 import { runMayAnswer } from "./run-access.ts";
-import { findRun } from "./runs.repo.ts";
+import { findRun, hasRunEnded } from "./runs.repo.ts";
 
 // ADR-0094: personal replies cross activity boundaries by id and leave the buffer after post or deletion.
 // Seven days cover interrupted workers and retried posts; a missing buffer fails closed, never posts an empty reply.
@@ -25,8 +25,8 @@ export async function storePersonalRunReply(
   await deps.redis.putExpiring(keyOf(auth, run, replyId), input.text, REPLY_TTL_SECONDS);
   // ADR-0094: deletion before the SET is caught here; deletion after this read clears the already-existing key.
   const access = await requireRoomAccess(deps, auth, run.roomId);
-  const current = await findRun(deps.db, auth, run.id);
-  if (!access.ok || current?.outcome !== null) await clearConversationReplyBuffers(deps, auth, run.roomId, run.id);
+  if (!access.ok || (await hasRunEnded(deps.db, auth, run.id)))
+    await clearConversationReplyBuffers(deps, auth, run.roomId, run.id);
   return replyId;
 }
 

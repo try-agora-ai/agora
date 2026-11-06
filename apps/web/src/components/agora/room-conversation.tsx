@@ -10,6 +10,7 @@ import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import { type CitationState, citedSources } from "@/lib/citations.ts";
 import { dayBreaks } from "@/lib/day.ts";
 import { runStepLines } from "@/lib/run-steps.ts";
+import { cn } from "@/lib/utils.ts";
 import { ApprovalCard } from "./approval-card.tsx";
 import { CreationProposalCard } from "./creation-proposal-card.tsx";
 import { DaySeparator } from "./day-separator.tsx";
@@ -20,9 +21,7 @@ import { ReplyQuote } from "./reply-quote.tsx";
 import { RunLabel } from "./run-label.tsx";
 import { SystemLine } from "./system-line.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
-import { type RunNotice, WorkingLine } from "./working-line.tsx";
-
-type Run = Extract<RoomEvent, { type: "run.state_changed" }>["payload"];
+import { type RunNotice, STEP_TEXT, type WorkingAgent, WorkingLine } from "./working-line.tsx";
 
 type Props = {
   client: ApiClient;
@@ -31,8 +30,8 @@ type Props = {
   viewer: "member" | "reader";
   onSignedOut: () => void;
   log: ReturnType<typeof useRoomLog>;
-  runs: ReadonlyMap<string, Run>;
-  onRunAction?: ((run: Run) => void) | undefined;
+  runs: ReadonlyMap<string, Extract<RoomEvent, { type: "run.state_changed" }>["payload"]>;
+  onRunAction?: ((run: Extract<RoomEvent, { type: "run.state_changed" }>["payload"]) => void) | undefined;
   /** #285: what the citations of the replies are now, by seq and number. */
   citationStates: ReadonlyMap<number, ReadonlyMap<number, CitationState>>;
   /** #666: the run behind each agent's reply, by seq, and where the reader may open a run, if anywhere. */
@@ -189,21 +188,39 @@ export function RoomConversation({
     }
   }, [log.events, log.pending, log.loadingOlder, log.olderFailed, log.history.kind, log.typing, stickToBottom]);
 
-  // Counted by agent, not by name: an archived Atlas still working and the new Atlas are two.
-  const working = log.typing.flatMap((author) => (author.type === "agent" ? [author] : []));
-  const writingAgents = [...new Set(working.map((author) => author.id))].map(agentName);
-  // #522: every step but a wait for another run, which the line says on its own.
-  const [step] = working.flatMap((author) =>
-    author.step !== undefined && author.step.kind !== "waiting_for_run"
-      ? [{ kind: author.step.kind, startedAt: author.step.startedAt }]
-      : [],
-  );
-  const waiting = log.typing.flatMap((author) =>
-    author.type === "agent" && author.step?.kind === "waiting_for_run" && author.step.agentId
-      ? [{ agent: agentName(author.id), target: agentName(author.step.agentId) }]
-      : [],
-  );
-  const queued = [...runs.values()].filter((run) => run.status === "queued").length;
+  // #873: a line per run at work, with its Stop, and one for an agent the live signal says works before its run reads.
+  // By id, not by name: an archived Atlas still working and the new Atlas are two.
+  const typingAgents = log.typing;
+  const runsAtWork = [...runs.values()].filter((run) => run.status === "working" || run.status === "awaiting_approval");
+  function textOf(author: (typeof typingAgents)[number] | undefined, run: (typeof runsAtWork)[number] | undefined) {
+    if (run?.status === "awaiting_approval") {
+      // #626: the request the run paused on asks who asked for it to connect their own account.
+      const forAccount =
+        log.events.findLast(
+          (each): each is Extract<RoomEvent, { type: "approval.requested" }> =>
+            each.type === "approval.requested" && each.payload.runId === run.runId,
+        )?.payload.needsAccount === true;
+      return { text: forAccount ? "is waiting for an account" : "is awaiting approval" };
+    }
+    const step = author?.step;
+    if (step?.kind === "waiting_for_run") return { text: `is waiting for @${agentName(step.agentId)}` };
+    if (step) return { text: STEP_TEXT[step.kind], startedAt: step.startedAt };
+    return { text: author ? "is writing…" : "is working" };
+  }
+  const agentsAtWork: WorkingAgent[] = [
+    ...runsAtWork.map((run) => ({
+      key: run.runId,
+      name: agentName(run.agentId),
+      ...textOf(
+        typingAgents.find((author) => author.id === run.agentId),
+        run,
+      ),
+      onStop: onRunAction && (() => onRunAction(run)),
+    })),
+    ...typingAgents
+      .filter((author) => !runsAtWork.some((run) => run.agentId === author.id))
+      .map((author) => ({ key: author.id, name: agentName(author.id), ...textOf(author, undefined) })),
+  ];
   const [atBottom, setAtBottom] = useState(true);
   // #473: the messages of others that arrived while the person read above, until they reach the end. The person's own
   // messages and the lines of the log do not count; older pages have lower seqs, so they never do.
@@ -239,6 +256,9 @@ export function RoomConversation({
     // would bring the conversation back to the end under the smooth scroll.
     stickToBottom.current =
       !quotes.travelling() && element.scrollHeight - element.scrollTop - element.clientHeight < AT_END_PX;
+    // #873: the line is about to move out of the conversation with the focus of its Stop; on the page the keys would stop
+    // scrolling. The conversation keeps it, and Tab still reaches Stop.
+    if (!stickToBottom.current && element.querySelector("[data-run] :focus")) element.focus({ preventScroll: true });
     setAtBottom(stickToBottom.current);
     if (stickToBottom.current) setUnseen(0);
     // #469: about a screen before the top, so the older page is often there before the person reaches it.
@@ -300,21 +320,16 @@ export function RoomConversation({
 
   // ADR-0097: with a run at work, what came after the last message any run answers waits for the next run. Only the last
   // of those says so: one run reads them all. Derived from the log, as the ADR decides.
-  const runsAtWork = [...runs.values()].filter((run) =>
+  const personalRunsAtWork = [...runs.values()].filter((run) =>
     ["queued", "working", "awaiting_approval"].includes(run.status),
   );
   const lastAnswered = Math.max(0, ...[...runs.values()].map((run) => run.triggerSeq));
   const lastWaiting =
-    personal && runsAtWork.length > 0
+    personal && personalRunsAtWork.length > 0
       ? log.events.findLast(
           (event) => event.type === "message.posted" && event.author.type === "user" && event.seq > lastAnswered,
         )?.seq
       : undefined;
-
-  // #385: whom each agent's run waits for, as the typing line says, for the labels of the runs.
-  const waitingFor = new Map(
-    log.typing.map((author) => [author.id, Reflect.get(Object(Reflect.get(author, "step")), "agentId")]),
-  );
 
   /** #467: what an item shows besides its event; the item is drawn again when one of them changes. */
   function depsOf(event: (typeof shown)[number]): unknown[] {
@@ -341,7 +356,6 @@ export function RoomConversation({
               Boolean(onRunAction),
               event.payload.mentions?.map(nameOf).join(),
               ...going,
-              ...going.map((run) => waitingFor.get(run.agentId)),
               lastWaiting === event.seq,
               ...names.values(),
             ];
@@ -349,31 +363,6 @@ export function RoomConversation({
       default:
         return [...names.values()];
     }
-  }
-
-  /** The label of a run until it ends, with its action for who may. */
-  function labelOf(run: Run | undefined) {
-    if (!run || (run.status !== "queued" && run.status !== "working" && run.status !== "awaiting_approval"))
-      return null;
-    const author = log.typing.find((author) => author.type === "agent" && author.id === run.agentId);
-    const target =
-      run.status === "working" && author?.type === "agent" && author.step?.kind === "waiting_for_run"
-        ? author.step.agentId
-        : undefined;
-    // #626: the request the run paused on asks who asked for it to connect their own account.
-    const forAccount =
-      log.events.findLast(
-        (each): each is Extract<RoomEvent, { type: "approval.requested" }> =>
-          each.type === "approval.requested" && each.payload.runId === run.runId,
-      )?.payload.needsAccount === true;
-    return (
-      <RunLabel
-        onAction={onRunAction ? () => onRunAction(run) : undefined}
-        state={target ? "waiting" : run.status}
-        forAccount={forAccount}
-        waitingFor={target ? agentName(target) : undefined}
-      />
-    );
   }
 
   function itemOf(event: (typeof shown)[number]) {
@@ -450,6 +439,12 @@ export function RoomConversation({
     }
     if (event.type === "message.posted") {
       const own = event.author.id === user.id;
+      const queuedOn = [...runs.values()].filter((run) => run.triggerSeq === event.seq && run.status === "queued");
+      // #873: with one agent asked, the message already says whose run waits.
+      const agentsAsked = Math.max(
+        queuedOn.length,
+        event.payload.mentions?.filter((each) => each.type === "agent").length ?? 0,
+      );
       const mentionsYou =
         !own && (event.payload.mentions ?? []).some((mention) => mention.type === "user" && mention.id === user.id);
       return (
@@ -466,16 +461,19 @@ export function RoomConversation({
           mentionSpans={event.payload.mentionSpans}
           attachments={attachmentLinks(roomId, event.payload.attachments)}
           nameOf={nameOf}
-          runLabel={(agentId) =>
-            labelOf([...runs.values()].find((run) => run.agentId === agentId && run.triggerSeq === event.seq))
-          }
-          runStatus={
-            personal &&
-            (lastWaiting === event.seq ? (
-              <RunLabel state="queued" />
-            ) : (
-              labelOf(runsAtWork.find((run) => run.triggerSeq === event.seq))
-            ))
+          below={
+            <>
+              {" "}
+              {queuedOn.map((run) => (
+                <RunLabel
+                  key={run.runId}
+                  agentName={agentsAsked > 1 ? agentName(run.agentId) : undefined}
+                  since={new Date(event.createdAt).getTime()}
+                  onRemove={onRunAction && (() => onRunAction(run))}
+                />
+              ))}
+              {lastWaiting === event.seq && <RunLabel since={new Date(event.createdAt).getTime()} />}
+            </>
           }
         />
       );
@@ -496,7 +494,6 @@ export function RoomConversation({
       event.type === "approval.declined" ||
       event.type === "approval.expired" ||
       event.type === "approval.cancelled" ||
-      // #848: its card shows what became of the proposal.
       event.type === "creation.completed" ||
       event.type === "creation.declined"
     )
@@ -519,6 +516,7 @@ export function RoomConversation({
         onScrollEnd={quotes.arrived}
         // #468: each line off screen costs no layout nor paint (index.css).
         data-conversation=""
+        data-no-scrollbar=""
         className="flex min-h-0 flex-1 flex-col justify-end-safe gap-4 overflow-y-auto outline-none"
       >
         {/* #469: the loading line lies over the top and takes no room, so it does not push what is read; always there,
@@ -573,16 +571,11 @@ export function RoomConversation({
             />
           </Fragment>
         ))}
-        {atBottom && (
-          <WorkingLine
-            names={writingAgents}
-            step={step}
-            waiting={waiting}
-            queued={queued}
-            notices={notices}
-            placement="inline"
-          />
-        )}
+        {/* #873: its place is held, so the first line of an agent starting moves no message up; only a second agent's
+            does. Pulled up against the last message, so the end of the conversation keeps little empty. */}
+        <div data-working-slot="" className={cn("-mt-2 flex shrink-0 flex-col gap-1", !atStart && "min-h-7")}>
+          {atBottom && <WorkingLine agents={agentsAtWork} notices={notices} placement="inline" />}
+        </div>
       </section>
       {/* #473 (#472, ADR-0079): floating over the end of the conversation, above the pinned working line, so it covers
           neither it nor the composer; always there, with the column's gap taken back, and announced politely. */}
@@ -599,16 +592,7 @@ export function RoomConversation({
           </Button>
         )}
       </div>
-      {!atBottom && (
-        <WorkingLine
-          names={writingAgents}
-          step={step}
-          waiting={waiting}
-          queued={queued}
-          notices={notices}
-          placement="pinned"
-        />
-      )}
+      {!atBottom && <WorkingLine agents={agentsAtWork} notices={notices} placement="pinned" />}
     </>
   );
 }

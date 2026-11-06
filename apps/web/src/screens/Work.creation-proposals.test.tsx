@@ -1,6 +1,8 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
 import { NO_ROOMS, renderApp, SIGNED_IN, USER } from "../testing/render-app.tsx";
+
+beforeEach(() => vi.stubEnv("VITE_PERSONAL_CHAT", "true"));
 
 const NEWER = {
   id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2",
@@ -60,21 +62,42 @@ it.each(["creation.completed", "creation.declined"] as const)("a live %s updates
       : {}),
   };
   await act(async () =>
-    live
-      .latest()
-      .emit(
-        "room.event",
-        {
-          roomId: NEWER.id,
-          event: { seq: 2, eventId: eventId(2), type, author: { type: "system" }, payload, createdAt: at },
-        },
-        "2",
-      ),
+    live.latest().emit(
+      "room.event",
+      {
+        roomId: NEWER.id,
+        event: { seq: 2, eventId: eventId(2), type, author: { type: "system" }, payload, createdAt: at },
+      },
+      "2",
+    ),
   );
+  await waitFor(() => expect(within(card).queryByRole("button", { name: "Create" })).toBeNull());
+  for (const name of ["Edit", "Decline"]) expect(within(card).queryByRole("button", { name })).toBeNull();
+  if (type === "creation.completed")
+    expect(within(card).getByRole("link", { name: "Open Refunds" })).toHaveAttribute(
+      "href",
+      "/library/skills/skill_0199e5c2-7f3a-7b4c-8d5e-000000000009",
+    );
   await act(async () =>
     live.latest().emit("room.event", { roomId: NEWER.id, event: message(3, "The stream is current") }, "3"),
   );
   expect(await screen.findByText("The stream is current")).toBeVisible();
   expect(within(card).queryByRole("button", { name: "Create" })).toBeNull();
   expect(within(card).getByText(type === "creation.completed" ? "Created" : "Declined")).toBeVisible();
+});
+
+it("From conversation waits for the personal chat release gate", async () => {
+  vi.stubEnv("VITE_PERSONAL_CHAT", "false");
+  renderApp(
+    {
+      ...base,
+      "/api/library/skills": { status: 200, body: { skills: [] } },
+    },
+    "/library/skills",
+  );
+  fireEvent.keyDown(await screen.findByRole("button", { name: "Create skill" }), { key: "Enter" });
+  const menu = await screen.findByRole("menu");
+  expect(within(menu).queryByRole("menuitem", { name: /From conversation/ })).toBeNull();
+  expect(within(menu).getByRole("menuitem", { name: /From scratch/ })).toBeVisible();
+  expect(within(menu).getByRole("menuitem", { name: /With Metis/ })).toBeVisible();
 });

@@ -50,10 +50,11 @@ export function useConversations({ client, enabled, onSignedOut, failureText }: 
     setLoadingMore(false);
     if (result.ok) {
       const page = result.value.conversations;
-      setConversations((shown) => [
-        ...(shown ?? []),
-        ...page.filter((conversation) => !shown?.some(({ id }) => id === conversation.id)),
-      ]);
+      // There is a next page only once the list was read, so `shown` is there.
+      setConversations(
+        (shown) =>
+          shown && [...shown, ...page.filter((conversation) => !shown.some(({ id }) => id === conversation.id))],
+      );
       setNext(result.value.next);
     } else if (result.failure === "unauthenticated") onSignedOut();
     else setMoreError(failureText(result.failure));

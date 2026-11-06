@@ -115,6 +115,10 @@ pub struct Core {
     revision_repairs: Counter<u64>,
     pending_cleanups: Gauge<u64>,
     oldest_pending_cleanup: Gauge<f64>,
+    /// #507: what the sweep of the index took out, by kind.
+    swept: Counter<u64>,
+    /// #507: the writes recorded and not published, measured by each round of the sweep.
+    recorded_writes: Gauge<u64>,
     /// Extractions running at once: each holds a file of up to 50 MB and what its reader makes of it.
     extractions: Arc<Semaphore>,
 }
@@ -164,6 +168,14 @@ impl Core {
             .with_unit("s")
             .with_description("How long the oldest pending cleanup of a removed document has waited (#324)")
             .build();
+        let swept = opentelemetry::global::meter("agora-core")
+            .u64_counter("core.index_sweep.cleaned")
+            .with_description("Recorded writes and pending cleanups the sweep of the index took out, by kind (#507)")
+            .build();
+        let recorded_writes = opentelemetry::global::meter("agora-core")
+            .u64_gauge("core.index_write.pending")
+            .with_description("Writes recorded before Qdrant and not published yet (#507)")
+            .build();
         Ok(Self {
             pool,
             index,
@@ -177,6 +189,8 @@ impl Core {
             revision_repairs,
             pending_cleanups,
             oldest_pending_cleanup,
+            swept,
+            recorded_writes,
             extractions: Arc::new(Semaphore::new(EXTRACTIONS_AT_ONCE)),
         })
     }

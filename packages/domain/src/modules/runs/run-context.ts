@@ -2,6 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
+import { mustExist } from "../../platform/must-exist.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import type { AttachmentContent } from "../../ports/message-attachments.ts";
 import { findAgentSummaries, findAgentVersionById, isAgoraAgent } from "../agents/index.ts";
@@ -200,19 +201,24 @@ export async function buildRunContext(
   const isRequest = (message: RoomMessage) => message.seq > window.after && message.seq <= run.triggerSeq;
   // ADR-0097: what the run was asked goes last, and first into the budget: the reply a waiting message did not get to
   // read comes before it. In a Room this is only the message that called the agent.
-  const recent = await listMessagesUpTo(deps.db, auth, {
+  const requests = await listMessagesUpTo(deps.db, auth, {
     roomId: run.roomId,
-    upTo: window.upTo,
+    upTo: run.triggerSeq,
     after: window.after,
     limit: RECENT_MESSAGES,
   });
-  let asked: RoomMessage[] | undefined = [
-    ...recent.filter(isRequest),
-    ...recent.filter((message) => !isRequest(message)),
-  ];
+  // Read apart, so that no number of messages after a run tried again takes its request out of the window.
+  const later = await listMessagesUpTo(deps.db, auth, {
+    roomId: run.roomId,
+    upTo: window.upTo,
+    after: run.triggerSeq,
+    limit: RECENT_MESSAGES,
+  });
+  let asked: RoomMessage[] | undefined = [...requests, ...later];
+  const filesRead = new Set<string>();
   let upTo = window.after;
   reading: for (;;) {
-    const page = asked ?? (await listMessagesUpTo(deps.db, auth, { roomId: run.roomId, upTo, limit: PAGE }));
+    const page = asked ?? (await listMessagesUpTo(deps.db, auth, { roomId: run.roomId, upTo, after: 0, limit: PAGE }));
     const unknown = (type: "user" | "agent") => [
       ...new Set(
         page.flatMap((message) =>
@@ -224,17 +230,23 @@ export async function buildRunContext(
     for (const [id, agent] of await findAgentSummaries(deps.db, auth, unknown("agent"))) names.set(id, agent.name);
     for (const message of page) {
       let line = named(message);
+      let files: Awaited<ReturnType<typeof requestFiles>> | undefined;
       if (isRequest(message) && message.attachments.length > 0) {
         // The request always goes; its files get what the budget leaves after it.
-        const files = await requestFiles(deps, auth, run, message, {
+        files = await requestFiles(deps, auth, run, message, {
           budget: input.contextTokens - tokens - tokensOf(lineOf(message)),
           readsImages: input.readsImages?.(version.model) === true,
+          filesRead,
+          imagesLeft: MOST_IMAGES - images.length,
         });
-        attached = true;
         line = [lineOf(message), ...files.blocks].join("\n");
-        images = [...images, ...files.images];
       }
       if (lines.length > 0 && tokens + tokensOf(line) > input.contextTokens) break reading;
+      if (files) {
+        attached = true;
+        // Newest first into the limit; to the model in the order they were written.
+        images = [...files.images, ...images];
+      }
       lines.push({ origin: { kind: "room", roomId: message.roomId }, text: line });
       tokens += tokensOf(line);
     }
@@ -272,8 +284,7 @@ async function personalRunWindow(db: Db, auth: AuthContext, run: RunRecord) {
     run.retryOf === null ? queuedEventId(run.roomId, run.triggerSeq, run.agentId) : retryEventId(run.retryOf),
   );
   // The run and its queued event are written together (`queueRuns`, `retryRun`).
-  if (!queued) throw new Error("The queued event of a run was not found");
-  return { after: await findTriggerSeqBefore(db, auth, run.roomId, run.triggerSeq), upTo: queued.seq };
+  return { after: await findTriggerSeqBefore(db, auth, run.roomId, run.triggerSeq), upTo: mustExist(queued).seq };
 }
 
 /** #709 (c2b): a file the Connectors no longer have reads as one they cannot give now. */
@@ -289,6 +300,9 @@ const IMAGE_KINDS = new Set<string>(["png", "jpg", "gif", "webp"]);
 /** #709 (c2b), review: the largest image shown to the model. */
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
+/** ADR-0097: what one message may carry (`contracts/src/rooms.ts`), also for a run that answers several. */
+const MOST_IMAGES = 5;
+
 /**
  * #709 (c2b): the request's files, read at the time of the run: each text in its tag, cut to `budget` tokens in all and
  * said so, with its own tags made inert so a file cannot close one; each image for the runtime, fetched only when the
@@ -300,7 +314,7 @@ async function requestFiles(
   auth: AuthContext,
   run: { id: string; roomId: string },
   message: RoomMessage,
-  options: { budget: number; readsImages: boolean },
+  options: { budget: number; readsImages: boolean; filesRead: Set<string>; imagesLeft: number },
 ): Promise<{ blocks: string[]; images: RunImage[] }> {
   const blocks: string[] = [];
   const images: RunImage[] = [];
@@ -310,6 +324,12 @@ async function requestFiles(
   for (const file of message.attachments) {
     const name = JSON.stringify(file.name);
     const image = IMAGE_KINDS.has(file.kind);
+    // ADR-0097: messages are read newest first, so the newest that has the file sends it.
+    if (options.filesRead.has(file.id)) {
+      blocks.push(`<attachment name=${name} repeated="sent with a later message" />`);
+      continue;
+    }
+    options.filesRead.add(file.id);
     if (image && !options.readsImages) {
       unreadable += 1;
       blocks.push(`<attachment name=${name} image="this model cannot see images" />`);
@@ -318,6 +338,10 @@ async function requestFiles(
     if (image && file.sizeBytes > MAX_IMAGE_BYTES) {
       unreadable += 1;
       blocks.push(`<attachment name=${name} image="too large to show the model" />`);
+      continue;
+    }
+    if (image && images.length >= options.imagesLeft) {
+      blocks.push(`<attachment name=${name} image="over the limit of ${MOST_IMAGES} images a run can send" />`);
       continue;
     }
     const content =

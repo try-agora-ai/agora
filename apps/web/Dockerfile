@@ -37,6 +37,8 @@ ENV LIBRARY_UPLOAD_MAX_BYTES=52428800
 COPY apps/web/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY apps/web/api-proxy.conf /etc/nginx/snippets/api-proxy.conf
 COPY --chmod=755 apps/web/library-upload-limit.envsh /docker-entrypoint.d/15-library-upload-limit.envsh
+# #873: the one origin img-src takes besides this one, where a message's images are stored; none by default.
+COPY --chmod=755 apps/web/attachment-image-origin.envsh /docker-entrypoint.d/16-attachment-image-origin.envsh
 # #321: socat receives nginx's errors on a local UDP port, so they never touch the disk (entrypoint.sh). BusyBox's nc
 # answers only the first sender, and every nginx worker sends from its own port.
 USER root

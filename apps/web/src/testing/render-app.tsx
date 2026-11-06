@@ -29,7 +29,7 @@ export function renderApp(routes: Parameters<typeof fakeApiFetch>[0], path = "/"
   const visited: string[] = [];
   const live = fakeRealtime();
   const url = new URL(path, "http://web.test");
-  const { container } = render(
+  const { container, unmount } = render(
     <App
       client={createApiClient({ fetch: api.fetch, progressFetch: api.progressFetch })}
       realtime={live.realtime}
@@ -37,5 +37,5 @@ export function renderApp(routes: Parameters<typeof fakeApiFetch>[0], path = "/"
       navigate={(to) => visited.push(to)}
     />,
   );
-  return { api, visited, live, container };
+  return { api, visited, live, container, unmount };
 }

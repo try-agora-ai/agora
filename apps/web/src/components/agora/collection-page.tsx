@@ -223,13 +223,15 @@ export function CollectionPage({
       )}
       {collection !== null && (
         <>
-          <header className="flex items-center gap-4">
+          <header className="flex flex-wrap items-center gap-4 sm:flex-nowrap">
             <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted">
               <Layers className="size-5 text-muted-foreground" />
             </span>
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <h1 className="truncate text-lg leading-normal font-semibold">{collection.name}</h1>
-              <p className="truncate text-13 leading-normal text-muted-foreground">
+            <div className="flex min-w-0 flex-1 basis-3/4 flex-col gap-0.5 sm:basis-auto">
+              <h1 className="min-w-0 text-lg leading-normal font-semibold wrap-anywhere sm:truncate">
+                {collection.name}
+              </h1>
+              <p className="text-13 leading-normal wrap-anywhere text-muted-foreground sm:truncate">
                 {originOf(collection.items, dataSources)}
               </p>
             </div>

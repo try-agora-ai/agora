@@ -3,6 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
+import { mustExist } from "../../platform/must-exist.ts";
 import { agent, agentVersion } from "./agents.schema.ts";
 
 type AgentStatus = "active" | "archived";
@@ -169,7 +170,7 @@ export async function findAgentSummaries(
 /** ADR-0086: whether the agent is Agora's own, the workspace's Metis. */
 export async function isAgoraAgent(db: Db | Tx, auth: AuthContext, agentId: string): Promise<boolean> {
   const [row] = await db
-    .select({ id: agent.id })
+    .select()
     .from(agent)
     .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.id, agentId), eq(agent.origin, "agora")))
     .limit(1);
@@ -350,8 +351,7 @@ export async function ensureMetisRecord(
     .from(agent)
     .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.origin, "agora")))
     .for("no key update");
-  if (!existing) throw new Error("The workspace's Metis identity was not found");
-  const current = await findWrittenAgentRecord(tx, auth, existing.id);
+  const current = await findWrittenAgentRecord(tx, auth, mustExist(existing).id);
   const { fields } = input;
   if (
     current.current.name === fields.name &&

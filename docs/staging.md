@@ -54,6 +54,7 @@ Só os nomes. Os valores ficam nas variáveis do Railway e em lugar nenhum do re
 | `web` | `API_ORIGIN` | `http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3000` |
 | `web` | `NGINX_RESOLVER` | `[fd12::10]`, o DNS da rede privada |
 | `web` | `PORT` | Não definir: `8080`, a porta do domínio público |
+| `web` | `ATTACHMENT_IMAGE_ORIGIN` | Origem das URLs assinadas do bucket `connectors`: esquema e host de uma delas, sem caminho. Conforme `CONNECTORS_S3_FORCE_PATH_STYLE`, é a de `CONNECTORS_S3_ENDPOINT` ou a mesma com o bucket no início do host. Sem ela, imagem de mensagem aparece como cartão de arquivo. |
 | `web` | `RAILWAY_DOCKERFILE_PATH` | `apps/web/Dockerfile` |
 | `valkey` | `VALKEY_PASSWORD` | Gerada só para o staging |
 
