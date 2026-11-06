@@ -1508,6 +1508,30 @@ export async function findLastPersonMessageSeqAfter(
   return row?.seq;
 }
 
+/** #876: the agent's last statement is independent of other authors and the context's size limit. */
+export async function findLastAgentMessageText(
+  db: Db | Tx,
+  auth: AuthContext,
+  input: { roomId: string; agentId: string; upTo: number },
+): Promise<string | undefined> {
+  const [row] = await db
+    .select({ text: sql<string>`${roomEvent.payload}->>'text'` })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, auth),
+        eq(roomEvent.roomId, input.roomId),
+        eq(roomEvent.type, "message.posted"),
+        eq(roomEvent.authorType, "agent"),
+        eq(roomEvent.authorId, input.agentId),
+        lte(roomEvent.seq, input.upTo),
+      ),
+    )
+    .orderBy(desc(roomEvent.seq))
+    .limit(1);
+  return row?.text;
+}
+
 /**
  * The messages of the Room with seq up to `upTo`, the newest first, `limit` at a time: what a run reads back from
  * its request until its budget is full (#18). Other events are left out.

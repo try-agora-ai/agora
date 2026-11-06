@@ -22,6 +22,14 @@ const header = {
 // fails if: one curated emoji is lost from the write, log event or current projection contract
 it.each(palette)("the curated reaction %s survives every public boundary", (emoji) => {
   expect(ReactionEmoji.parse(emoji)).toBe(emoji);
+  // ADR-0075: the first parse builds the lazy schema, so this test verifies both author variants.
+  expect(
+    RoomEvent.safeParse({
+      ...header,
+      author: { type: "agent", id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1" },
+      payload: { messageSeq: 1, emoji: "🙏" },
+    }).success,
+  ).toBe(true);
   expect(ChangeReactionBody.parse({ eventId: ID, messageSeq: 1, emoji })).toEqual({
     eventId: ID,
     messageSeq: 1,

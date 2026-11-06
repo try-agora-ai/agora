@@ -161,8 +161,7 @@ export async function postRunReply(
           // ADR-0102: decide the event under the same lock as approvals and replies; retries keep the first choice.
           const existing = await findEventByEventId(tx, auth, run.roomId, output.eventId);
           if (existing) {
-            Object.assign(output, { type: existing.type, payload: existing.payload });
-            reacted = existing.type === "reaction.changed";
+            Object.assign(output, { type: existing.type });
           } else if (input.cancelled !== true) {
             const reaction = await reactionForReply(tx, auth, run, input.text);
             if (reaction !== undefined) {

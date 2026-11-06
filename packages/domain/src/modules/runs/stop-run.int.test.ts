@@ -403,3 +403,16 @@ it.each([false, true])(
     expect(events.filter((e) => e.type === "action.finished").map((e) => e.payload.status)).toEqual(["interrupted"]);
   },
 );
+
+// fails if: the reaction branch publishes after the person stopped the run
+it("a stopped run posts no reaction", async () => {
+  const deps = makeTestDeps();
+  const run = await workingRun(deps);
+  expect(codeOf(await stop(deps, run.member, run))).toBe("ok");
+  expect(
+    await postRunReply(deps, run.owner, { runId: run.runId, text: "🙏", permissionsVersion: run.permissionsVersion }),
+  ).toEqual({ ok: true, value: { outcome: "stopped", resent: false } });
+  expect((await eventsOf(deps, run.owner, run.roomId)).filter((event) => event.type === "reaction.changed")).toEqual(
+    [],
+  );
+});

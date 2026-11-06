@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
+import { holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
-import { roomWithAgent } from "../../testing/runs.ts";
+import { roomWithAgent, roomWithAgents } from "../../testing/runs.ts";
 import { askApproval, giveAtlasTools, linearTool, toolServerFor } from "../../testing/tools.ts";
 import {
   addRoomAgent,
@@ -164,17 +165,17 @@ it("a personal conversation ends with a reaction and accepts the next message", 
   const request = deps.runLauncher.launched.at(-1);
   if (!request) throw new Error("No run");
   await changeRunState(deps, auth, { runId: request.runId, status: "working" });
+  await postMessageAndRequestRuns(deps, auth, { roomId, eventId: randomUUID(), text: "Another thanks!" });
+  expect(deps.runLauncher.launched).toHaveLength(1);
   await postRunReply(deps, auth, { runId: request.runId, text: "👋" });
   const log = await listRoomEvents(deps, auth, { roomId, limit: 50 });
   if (!log.ok) throw new Error(log.error.code);
   expect(
     log.value.events.filter((event) => event.type === "message.posted").map((event) => event.payload.text),
-  ).toEqual(["Thanks!"]);
+  ).toEqual(["Thanks!", "Another thanks!"]);
   expect(log.value.events.filter((event) => event.type === "reaction.changed")).toMatchObject([
     { payload: { emoji: "👋" } },
   ]);
-  expect(deps.runLauncher.launched).toHaveLength(1);
-  await postMessageAndRequestRuns(deps, auth, { roomId, eventId: randomUUID(), text: "Next task" });
   expect(deps.runLauncher.launched).toHaveLength(2);
 });
 
@@ -265,4 +266,112 @@ it("concurrent reaction posts publish once without marking a mention", async () 
   if (!events.ok) throw new Error(events.error.code);
   expect(events.value.events.filter((event) => event.type === "reaction.changed")).toHaveLength(1);
   expect((await listRooms(deps, owner)).filter((room) => room.mentioned)).toEqual([]);
+});
+
+// fails if: a reaction sends a mention notice, or suppressing it also suppresses ordinary reply notices
+it.each([
+  ["🙏", 0],
+  ["A normal reply.", 1],
+] as const)("%s publishes %s mention notices", async (text, count) => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(
+    deps,
+    { subject: "ada", email: "ada@acme.test", name: "Ada" },
+    "@Atlas thanks!",
+  );
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  if (!run) throw new Error("No run");
+  await changeRunState(deps, owner, { runId: run.runId, status: "working" });
+  const channel = `person:${owner.userId}`;
+  const messages: string[] = [];
+  const barrier = Promise.withResolvers<void>();
+  const stop = await deps.redis.subscribe(channel, (message) => {
+    if (message === "proof barrier") barrier.resolve();
+    else messages.push(message);
+  });
+  try {
+    await postRunReply(deps, owner, { runId: run.runId, text });
+    await deps.redis.publish(channel, "proof barrier");
+    await barrier.promise;
+    expect(messages.filter((message) => message.includes('"seq":'))).toHaveLength(count);
+  } finally {
+    await stop();
+  }
+});
+
+// fails if: stale completions with different decisions conflict after the first completion already committed
+it("a concurrent textual completion respects the reaction committed first", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(
+    deps,
+    { subject: "ada", email: "ada@acme.test", name: "Ada" },
+    "@Atlas thanks!",
+  );
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  if (!run) throw new Error("No run");
+  await changeRunState(deps, owner, { runId: run.runId, status: "working" });
+  const race = await holdingRoom(roomId, async () => {
+    const first = await startAndWait(1, () => postRunReply(deps, owner, { runId: run.runId, text: "🙏" }));
+    const late = await startAndWait(2, () => postRunReply(deps, owner, { runId: run.runId, text: "A late answer" }));
+    return [first.pending, late.pending];
+  });
+  expect(await Promise.all(race)).toEqual([
+    { ok: true, value: { outcome: "posted", resent: false } },
+    { ok: true, value: { outcome: "posted", resent: true } },
+  ]);
+});
+
+// fails if: a completion that lost to a failure still publishes its reaction
+it("a failure committed before a stale reaction prevents the reaction", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(
+    deps,
+    { subject: "ada", email: "ada@acme.test", name: "Ada" },
+    "@Atlas thanks!",
+  );
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  if (!run) throw new Error("No run");
+  await changeRunState(deps, owner, { runId: run.runId, status: "working" });
+  const race = await holdingRoom(roomId, async () => {
+    const first = await startAndWait(1, () =>
+      changeRunState(deps, owner, { runId: run.runId, status: "failed", outcome: "model_unavailable" }),
+    );
+    const late = await startAndWait(2, () => postRunReply(deps, owner, { runId: run.runId, text: "🙏" }));
+    return { first: first.pending, late: late.pending };
+  });
+  await race.first;
+  expect(await race.late).toEqual({ ok: true, value: { outcome: "model_unavailable", resent: true } });
+  const events = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+  if (!events.ok) throw new Error(events.error.code);
+  expect(events.value.events.filter((event) => event.type === "reaction.changed")).toEqual([]);
+});
+
+// fails if: whitespace, a person's question or another agent's question prevents social closure after our own statement
+it("the last statement of this agent allows closure despite other questions", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentIds, requestSeq } = await roomWithAgents(
+    deps,
+    { subject: "ada", email: "ada@acme.test", name: "Ada" },
+    ["Atlas", "Boreas"],
+  );
+  for (const [index, agentId] of agentIds.entries()) {
+    const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+    if (!run) throw new Error("No run");
+    await changeRunState(deps, owner, { runId: run.runId, status: "working" });
+    await postRunReply(deps, owner, { runId: run.runId, text: index === 0 ? "All set." : "Which day?" });
+  }
+  await postMessage(deps, owner, { roomId, eventId: randomUUID(), text: "A different question?" });
+  const message = await postMessage(deps, owner, { roomId, eventId: randomUUID(), text: "@Atlas thanks!" });
+  if (!message.ok) throw new Error(message.error.code);
+  const [agentId] = agentIds;
+  if (!agentId) throw new Error("No agent");
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: message.value.event.seq, agentIds: [agentId] });
+  if (!run) throw new Error("No run");
+  await changeRunState(deps, owner, { runId: run.runId, status: "working" });
+  await postRunReply(deps, owner, { runId: run.runId, text: "  👍 \n" });
+  const events = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+  if (!events.ok) throw new Error(events.error.code);
+  expect(events.value.events.filter((event) => event.type === "reaction.changed")).toMatchObject([
+    { author: { type: "agent", id: agentId }, payload: { messageSeq: message.value.event.seq, emoji: "👍" } },
+  ]);
 });

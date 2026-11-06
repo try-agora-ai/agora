@@ -45,7 +45,7 @@ export async function readReactions(db: Db | Tx, auth: AuthContext, roomId: stri
     .selectDistinctOn([target, roomEvent.authorId], {
       messageSeq: target,
       agentId: sql<string>`${roomEvent.authorId}`,
-      payload: roomEvent.payload,
+      emoji: sql<unknown>`${roomEvent.payload}->>'emoji'`,
     })
     .from(roomEvent)
     .where(
@@ -61,7 +61,7 @@ export async function readReactions(db: Db | Tx, auth: AuthContext, roomId: stri
   return [
     ...people,
     ...agents.map((row) => {
-      const payload = AgentReactionEmoji.parse(Object.getOwnPropertyDescriptor(row.payload, "emoji")?.value);
+      const payload = AgentReactionEmoji.parse(row.emoji);
       return { messageSeq: Number(row.messageSeq), agentId: row.agentId, emoji: payload };
     }),
   ];

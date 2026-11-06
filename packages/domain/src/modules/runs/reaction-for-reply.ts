@@ -1,7 +1,7 @@
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import { listMessagesUpTo } from "../rooms/index.ts";
+import { findLastAgentMessageText } from "../rooms/index.ts";
 import type { RunRecord } from "./runs.repo.ts";
 import { findOpenRuns } from "./runs.repo.ts";
 
@@ -11,13 +11,11 @@ export async function reactionForReply(db: Db | Tx, auth: AuthContext, run: RunR
   if (emoji !== "👍" && emoji !== "🙏" && emoji !== "🎉" && emoji !== "👋") return undefined;
   if ((await findOpenRuns(db, auth, run.roomId)).some((other) => other.status === "awaiting_approval"))
     return undefined;
-  const messages = await listMessagesUpTo(db, auth, {
+  const previous = await findLastAgentMessageText(db, auth, {
     roomId: run.roomId,
-    upTo: run.triggerSeq - 1,
-    after: 0,
-    limit: 1000,
+    agentId: run.agentId,
+    upTo: run.triggerSeq,
   });
-  const previous = messages.find((message) => message.author.type === "agent" && message.author.id === run.agentId);
-  if (previous?.text.includes("?")) return undefined;
+  if (previous?.includes("?")) return undefined;
   return emoji;
 }
