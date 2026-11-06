@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
-export type MessageReaction = { userId: string; emoji: ReactionEmoji };
+type MessageReaction = { userId: string; emoji: ReactionEmoji };
 export type MessageReactionsProps = {
   reactions: MessageReaction[];
   userId: string;
