@@ -1,5 +1,5 @@
 import type { RoomEvent } from "@agora/contracts";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
@@ -115,4 +115,43 @@ it("a history without messages stops at the start of the log", async () => {
   const api = openRoom({ [EVENTS]: page([renamed], 1) }, 1);
   expect(await screen.findByText("This is the start of Launch")).toBeVisible();
   expect(api.requests.filter((request) => request.startsWith(`GET ${EVENTS}`))).toEqual([`GET ${EVENTS}`]);
+});
+
+// fails if: reaction pagination also prefetches visible system-only history before the person scrolls
+it("visible system lines keep scroll pagination and learn the author only after the older page arrives", async () => {
+  const older = Promise.withResolvers<{ status: number; body: unknown }>();
+  const authorId = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b7";
+  const renamed: RoomEvent = {
+    ...message,
+    seq: 51,
+    type: "room.renamed",
+    author: { type: "user", id: authorId },
+    payload: { name: "Launch" },
+  };
+  const added: RoomEvent = {
+    ...message,
+    seq: 50,
+    type: "member.added",
+    author: { type: "user", id: USER.id },
+    payload: { userId: authorId, name: "Xavier Lima" },
+  };
+  const api = openRoom({ [EVENTS]: page([renamed], 51), [`${EVENTS}?before=51`]: older.promise }, 51);
+  try {
+    expect(await screen.findByText("Someone renamed the Room to Launch")).toBeVisible();
+    expect(api.requests.filter((request) => request === `GET ${EVENTS}?before=51`)).toEqual([]);
+    fireEvent.scroll(screen.getByRole("log", { name: "Conversation" }));
+    await waitFor(() =>
+      expect(api.requests.filter((request) => request === `GET ${EVENTS}?before=51`)).toHaveLength(1),
+    );
+    expect(screen.getByText("Someone renamed the Room to Launch")).toBeVisible();
+    await act(async () => {
+      older.resolve(page([added], 51));
+    });
+    expect(await screen.findByText("Xavier Lima renamed the Room to Launch")).toBeVisible();
+    expect(screen.queryByText("Someone renamed the Room to Launch")).toBeNull();
+  } finally {
+    await act(async () => {
+      older.resolve(page([added], 51));
+    });
+  }
 });
