@@ -162,29 +162,31 @@ export function ConnectionPage({
           <p role="alert">{loadError}</p>
         )
       ) : (
-        <header className="flex flex-wrap items-center gap-4 sm:flex-nowrap">
-          <ProviderMark provider={connection.kind} size="catalog" />
-          <div className="flex min-w-0 flex-1 basis-3/4 flex-col gap-0.5 sm:basis-auto">
-            <h1 className="min-w-0 text-lg leading-normal font-semibold wrap-anywhere sm:truncate">{provider}</h1>
-            <p className="text-13 leading-5 text-muted-foreground max-sm:wrap-anywhere">
-              {connectedByText(connection)}
-            </p>
-          </div>
-          <Button variant="outline" onClick={() => setEditing(true)}>
-            <ListChecks aria-hidden />
-            Edit selection
-          </Button>
-          {needsReconnecting && (
-            <Button onClick={() => setReconnecting(true)}>
-              <RefreshCw aria-hidden />
-              Reconnect
+        <div className="@container">
+          <header className="flex flex-wrap items-center gap-4 @min-[720px]:flex-nowrap">
+            <ProviderMark provider={connection.kind} size="catalog" />
+            <div className="flex min-w-0 flex-1 basis-3/4 flex-col gap-0.5 @min-[720px]:basis-auto">
+              <h1 className="min-w-0 text-lg leading-normal font-semibold wrap-anywhere @min-[720px]:truncate">
+                {provider}
+              </h1>
+              <p className="text-13 leading-5 wrap-anywhere text-muted-foreground">{connectedByText(connection)}</p>
+            </div>
+            <Button variant="outline" onClick={() => setEditing(true)}>
+              <ListChecks aria-hidden />
+              Edit selection
             </Button>
-          )}
-          <Button variant="outline" onClick={() => setRemoving(true)}>
-            <Trash2 aria-hidden />
-            Remove
-          </Button>
-        </header>
+            {needsReconnecting && (
+              <Button onClick={() => setReconnecting(true)}>
+                <RefreshCw aria-hidden />
+                Reconnect
+              </Button>
+            )}
+            <Button variant="outline" onClick={() => setRemoving(true)}>
+              <Trash2 aria-hidden />
+              Remove
+            </Button>
+          </header>
+        </div>
       )}
       {banner}
       {connection !== null && returnedError !== null && (

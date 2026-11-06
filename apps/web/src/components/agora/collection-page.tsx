@@ -296,7 +296,10 @@ export function CollectionPage({
                   <Skeleton className="h-16" />
                 ) : (
                   <>
-                    <ul aria-label="People with access" className="flex flex-col rounded-xl border border-border p-1">
+                    <ul
+                      aria-label="People with access"
+                      className="@container flex flex-col rounded-xl border border-border p-1"
+                    >
                       {owners.map((owner) => (
                         <AccessRow key={owner.userId} kind="owner" name={owner.name} email={owner.email} />
                       ))}
