@@ -7,7 +7,6 @@ import {
   type ConversationResponse,
   type ConversationSummary,
   CreateConversationBody,
-  fromPublicId,
   ProposalParam,
   RenameConversationBody,
   toPublicId,
@@ -36,7 +35,7 @@ const bareId = (conversationId: string) => conversationId.slice("room_".length);
 /** The bare ids of a proposal's routes; the schema already checked their prefixes. */
 const proposalOf = (param: { conversationId: string; proposalId: string }) => ({
   conversationId: bareId(param.conversationId),
-  proposalId: fromPublicId("proposal", param.proposalId) ?? "",
+  proposalId: param.proposalId.slice("proposal_".length),
 });
 
 const PROPOSAL_DECIDED = {
@@ -108,7 +107,7 @@ export const conversationRoutes = (deps: Deps) =>
         const { skill } = c.req.valid("json");
         const result = await acceptCreationProposal({ ...deps, logger: c.get("logger") }, c.get("auth"), {
           ...proposalOf(c.req.valid("param")),
-          edited: skill && { kind: "skill", fields: fieldsOf(skill) },
+          edited: skill && fieldsOf(skill),
         });
         if (!result.ok) {
           switch (result.error.code) {

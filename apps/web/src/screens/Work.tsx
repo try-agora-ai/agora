@@ -68,7 +68,6 @@ import {
   routeOf,
   runPath,
   SKILLS_PATH,
-  skillPath,
   TOOLS_PATH,
 } from "@/lib/route.ts";
 import { ManageArea } from "./ManageArea.tsx";
@@ -752,7 +751,6 @@ export function Work({
                       ? (conversationShown.title ?? UNTITLED_CONVERSATION)
                       : room.room.name || UNTITLED_CONVERSATION,
                     takeFirstMessages,
-                    onOpenItem: (item: { kind: "skill"; id: string }) => go(skillPath(item.id)),
                   }
                 : undefined
             }
@@ -823,8 +821,6 @@ export function Work({
         )}
         {chatHome && (
           <ConversationHome
-            key={route.kind === "new-conversation" ? (route.asking ?? "") : ""}
-            asking={route.kind === "new-conversation" ? route.asking : undefined}
             client={client}
             user={user}
             banner={banner}

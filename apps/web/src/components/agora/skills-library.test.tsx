@@ -41,7 +41,6 @@ function List({ client, onOpen }: { client: ReturnType<typeof createApiClient>; 
       creating={creating !== null}
       withMetis={creating === true}
       onCreate={setCreating}
-      onFromConversation={() => undefined}
       onCloseEditor={() => setCreating(null)}
     />
   );
@@ -154,7 +153,7 @@ it("Create skill opens a menu: From scratch opens the editor on Summary, With Me
     within(menu)
       .getAllByRole("menuitem")
       .map((item) => item.getAttribute("aria-label")),
-  ).toEqual(["From scratch", "From conversation", "With Metis"]);
+  ).toEqual(["From scratch", "With Metis"]);
   expect(within(menu).getByText("Configure the skill yourself.")).toBeVisible();
   expect(within(menu).getByRole("menuitem", { name: "From scratch" })).toHaveAccessibleDescription(
     "Configure the skill yourself.",
@@ -251,7 +250,6 @@ it("With Metis leaves the focus in Metis's composer, and closing the editor brin
 // fails if: closing the menu without choosing opens the editor, or asks for it with no choice at all
 it("closing the menu with Escape opens no editor", async () => {
   const asked: boolean[] = [];
-  const fromConversation: true[] = [];
   const api = fakeApiFetch({ "/api/library/skills": { status: 200, body: { skills: [] } } });
   render(
     <SkillsLibrary
@@ -262,7 +260,6 @@ it("closing the menu with Escape opens no editor", async () => {
       creating={false}
       withMetis={false}
       onCreate={(withMetis) => asked.push(withMetis)}
-      onFromConversation={() => fromConversation.push(true)}
       onCloseEditor={() => undefined}
     />,
   );
@@ -273,33 +270,5 @@ it("closing the menu with Escape opens no editor", async () => {
 
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   await waitFor(() => expect(button).toHaveFocus());
-  expect(asked).toEqual([]);
-  expect(fromConversation).toEqual([]);
-});
-
-// fails if: From conversation opens the editor, or nothing (#848); From scratch stays as it was
-it("From conversation leaves for the personal chat instead of opening the editor", async () => {
-  const asked: boolean[] = [];
-  const fromConversation: true[] = [];
-  const api = fakeApiFetch({ "/api/library/skills": { status: 200, body: { skills: [] } } });
-  render(
-    <SkillsLibrary
-      client={createApiClient({ fetch: api.fetch })}
-      failureText={() => "Could not reach Agora."}
-      onSignedOut={() => undefined}
-      onOpen={() => undefined}
-      creating={false}
-      withMetis={false}
-      onCreate={(withMetis) => asked.push(withMetis)}
-      onFromConversation={() => fromConversation.push(true)}
-      onCloseEditor={() => undefined}
-    />,
-  );
-  const button = await screen.findByRole("button", { name: "Create skill" });
-
-  fireEvent.pointerDown(button, { button: 0, ctrlKey: false });
-  fireEvent.click(await screen.findByRole("menuitem", { name: /From conversation/ }));
-
-  await waitFor(() => expect(fromConversation).toEqual([true]));
   expect(asked).toEqual([]);
 });

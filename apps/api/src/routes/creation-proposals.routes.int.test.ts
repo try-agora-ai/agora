@@ -168,6 +168,7 @@ it("who may no longer create gets the policy's refusal, and nothing is created",
 
   const refused = await expectJson(await send(app, second.headers, `${base}/accept`), 404, Problem);
 
+  expect(refused.title).toBe("Not found");
   expect(refused.detail).toBe("Your role in this workspace doesn't let you create this.");
   const listed = await listSkills(deps, auth);
   expect(listed.ok && listed.value.filter((skill) => skill.origin === "workspace")).toEqual([]);
@@ -179,4 +180,27 @@ it("without a session the routes answer 401", async () => {
   const app = createApp(deps);
   const path = `/conversations/${toPublicId("room", randomUUID())}/proposals/${toPublicId("proposal", randomUUID())}`;
   expect((await send(app, new Headers({ origin: deps.webOrigin }), `${path}/accept`)).status).toBe(401);
+});
+
+it("a completed proposal cannot be declined, and a missing one stays hidden", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { headers: session, auth } = await ownerOfNewWorkspace(deps, ada);
+  const { base, room } = await proposal(deps, auth);
+  await expectJson(await send(app, session, `${base}/accept`), 200, AcceptedProposal);
+  expect((await expectJson(await send(app, session, `${base}/decline`), 409, Problem)).code).toBe("proposal_decided");
+  const missing = `/conversations/${room}/proposals/${toPublicId("proposal", randomUUID())}/decline`;
+  expect((await expectJson(await send(app, session, missing), 404, Problem)).code).toBe("not_found");
+  const other = await proposal(deps, auth);
+  await send(app, session, `${other.base}/decline`);
+  const after = await expectJson(
+    await app.request(`/rooms/${other.room}/events`, { headers: session }),
+    200,
+    RoomEventsResponse,
+  );
+  expect(after.events[1]).toMatchObject({
+    type: "creation.declined",
+    author: { type: "system" },
+    payload: { decidedBy: toPublicId("user", auth.userId) },
+  });
 });

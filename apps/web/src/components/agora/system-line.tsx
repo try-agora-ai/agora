@@ -41,11 +41,7 @@ type ApprovalLine =
   | "approval.declined"
   | "approval.expired"
   | "action.finished"
-  | "approval.cancelled"
-  // #848: the card of the proposal, in a personal conversation, shows these.
-  | "creation.proposed"
-  | "creation.completed"
-  | "creation.declined";
+  | "approval.cancelled";
 
 /**
  * What a change of members (#14), of agents (#17), of Collections (#248) or of the Room's name (#115) reads as in the
@@ -94,6 +90,13 @@ function lineOf(
     const { agentId } = event.payload;
     if (agentId) return { icon: LayersMinus, text: `${nameOfAgent(agentId)} took ${event.payload.name} out` };
     return { icon: LayersMinus, text: `${authorName} removed the Collection ${event.payload.name}` };
+  }
+  switch (event.type) {
+    // #932: proposal cards arrive separately; these events have no system line.
+    case "creation.proposed":
+    case "creation.completed":
+    case "creation.declined":
+      return null;
   }
   const person = event.payload.name;
   switch (event.type) {

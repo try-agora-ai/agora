@@ -707,34 +707,40 @@ const ActionFinished = z.strictObject({
  * #848: Metis proposes a configuration in the owner's personal conversation; nothing exists in the Library yet. The
  * configuration lives only here, in the conversation only they read.
  */
-const CreationProposed = z.strictObject({
-  seq: z.number().int().positive(),
-  eventId: EventId,
-  type: z.literal("creation.proposed"),
-  author: z.strictObject({ type: z.literal("agent"), id: AgentId }),
-  payload: z.strictObject({ proposalId: ProposalId, proposal: ProposedItem }),
-  createdAt: z.iso.datetime(),
-});
+const CreationProposed = z.lazy(() =>
+  z.strictObject({
+    seq: z.number().int().positive(),
+    eventId: EventId,
+    type: z.literal("creation.proposed"),
+    author: z.strictObject({ type: z.literal("agent"), id: AgentId }),
+    payload: z.strictObject({ proposalId: ProposalId, proposal: ProposedItem }),
+    createdAt: z.iso.datetime(),
+  }),
+);
 
 /** #848: the proposal became an item of the Library, once. The system writes it; `decidedBy` is who validated it. */
-const CreationCompleted = z.strictObject({
-  seq: z.number().int().positive(),
-  eventId: EventId,
-  type: z.literal("creation.completed"),
-  author: z.strictObject({ type: z.literal("system") }),
-  payload: z.strictObject({ proposalId: ProposalId, decidedBy: UserId, item: CreatedItem }),
-  createdAt: z.iso.datetime(),
-});
+const CreationCompleted = z.lazy(() =>
+  z.strictObject({
+    seq: z.number().int().positive(),
+    eventId: EventId,
+    type: z.literal("creation.completed"),
+    author: z.strictObject({ type: z.literal("system") }),
+    payload: z.strictObject({ proposalId: ProposalId, decidedBy: UserId, item: CreatedItem }),
+    createdAt: z.iso.datetime(),
+  }),
+);
 
 /** #848: the owner declined the proposal; nothing was created. */
-const CreationDeclined = z.strictObject({
-  seq: z.number().int().positive(),
-  eventId: EventId,
-  type: z.literal("creation.declined"),
-  author: z.strictObject({ type: z.literal("system") }),
-  payload: z.strictObject({ proposalId: ProposalId, decidedBy: UserId }),
-  createdAt: z.iso.datetime(),
-});
+const CreationDeclined = z.lazy(() =>
+  z.strictObject({
+    seq: z.number().int().positive(),
+    eventId: EventId,
+    type: z.literal("creation.declined"),
+    author: z.strictObject({ type: z.literal("system") }),
+    payload: z.strictObject({ proposalId: ProposalId, decidedBy: UserId }),
+    createdAt: z.iso.datetime(),
+  }),
+);
 
 /** One event of the log of the Room. Its schema only grows: old events are never rewritten. */
 export const RoomEvent = z.discriminatedUnion("type", [

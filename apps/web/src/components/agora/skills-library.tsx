@@ -1,5 +1,5 @@
 import type { SkillResponse } from "@agora/contracts";
-import { Blocks, ChevronDown, MessageSquare, Sparkles } from "lucide-react";
+import { Blocks, ChevronDown, Sparkles } from "lucide-react";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -28,8 +28,6 @@ type Props = {
   withMetis: boolean;
   /** Opens it: Create skill ▾ With Metis or From scratch. */
   onCreate: (withMetis: boolean) => void;
-  /** #848: Create skill ▾ From conversation: to the personal chat, with a message ready. */
-  onFromConversation?: (() => void) | undefined;
   /** Closes it, back to the list. */
   onCloseEditor: () => void;
   /** The connection band, under the header (#121). */
@@ -60,7 +58,6 @@ export function SkillsLibrary({
   creating,
   withMetis,
   onCreate,
-  onFromConversation,
   onCloseEditor,
   banner,
 }: Props) {
@@ -69,7 +66,6 @@ export function SkillsLibrary({
   const [tab, setTab] = useState<SkillTab>("Workspace");
   const [query, setQuery] = useState("");
   const chosen = useRef<boolean | null>(null);
-  const fromConversation = useRef(false);
 
   const reading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchSkills(client, signal), [client]),
@@ -106,9 +102,7 @@ export function SkillsLibrary({
                 // focus, and refuses it to the editor. The menu has given it back to Create skill by now, which is where
                 // the editor returns it when it closes.
                 onCloseAutoFocus={() => {
-                  if (fromConversation.current) onFromConversation?.();
-                  else if (chosen.current !== null) onCreate(chosen.current);
-                  fromConversation.current = false;
+                  if (chosen.current !== null) onCreate(chosen.current);
                   chosen.current = null;
                 }}
               >
@@ -120,16 +114,6 @@ export function SkillsLibrary({
                     chosen.current = false;
                   }}
                 />
-                {onFromConversation && (
-                  <MenuItem
-                    icon={MessageSquare}
-                    label="From conversation"
-                    description="Tell Metis what you need, then validate its proposal."
-                    onSelect={() => {
-                      fromConversation.current = true;
-                    }}
-                  />
-                )}
                 <MenuItem
                   icon={Sparkles}
                   label="With Metis"

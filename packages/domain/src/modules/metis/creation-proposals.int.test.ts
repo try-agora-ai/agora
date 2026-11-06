@@ -195,7 +195,7 @@ it("accepting with what the editor saved creates that, not what was proposed", a
   await acceptCreationProposal(deps, auth, {
     conversationId,
     proposalId,
-    edited: { kind: "skill", fields: { ...fields, name: "Refunds, edited" } },
+    edited: { ...fields, name: "Refunds, edited" },
   });
 
   expect(await skillNames(deps, auth)).toEqual(["Refunds, edited"]);
@@ -452,4 +452,177 @@ it("the tool respects the run's step limit", async () => {
 
   expect(await tool.execute(ARGS, signal)).toEqual({ content: "The run reached its step limit.", resultCount: 0 });
   expect(await typesIn(deps, auth, conversationId)).toEqual([]);
+});
+
+it("two proposals in the same conversation have independent decisions and keep their Tools", async () => {
+  const deps = withServer();
+  const { auth } = await ownerOfNewWorkspace(deps, ada);
+  const toolId = await toolIn(deps, auth, "Linear");
+  const conversationId = await conversationOf(deps, auth);
+  const agentId = await metisOf(deps, auth);
+  const proposalIds = [randomUUID(), randomUUID()];
+  for (const [index, eventId] of proposalIds.entries()) {
+    expect(
+      (
+        await proposeCreation(deps, auth, {
+          conversationId,
+          eventId,
+          agentId,
+          draft: { ...REFUNDS, name: `Refunds ${index}`, toolIds: [toolId] },
+        })
+      ).ok,
+    ).toBe(true);
+    const accepted = await acceptCreationProposal(deps, auth, { conversationId, proposalId: eventId });
+    expect(accepted).toMatchObject({
+      ok: true,
+      value: { kind: "skill", skill: { name: `Refunds ${index}`, tools: [{ id: toolId, name: "Linear" }] } },
+    });
+  }
+  const read = await listRoomEvents(deps, auth, { roomId: conversationId, after: 0, limit: 10 });
+  if (!read.ok) throw new Error(read.error.code);
+  expect(read.value.events.map((event) => event.type)).toEqual([
+    "creation.proposed",
+    "creation.completed",
+    "creation.proposed",
+    "creation.completed",
+  ]);
+});
+
+it("proposal audit facts identify decisions, edits and resends without configuration", async () => {
+  const deps = makeTestDeps();
+  const { auth } = await ownerOfNewWorkspace(deps, ada);
+  const ref = await proposed(deps, auth);
+  const made = await acceptCreationProposal(deps, auth, ref);
+  if (!made.ok) throw new Error(made.error.code);
+  const facts = {
+    roomId: `room_${ref.conversationId}`,
+    proposalId: `proposal_${ref.proposalId}`,
+    workspaceId: `workspace_${auth.workspaceId}`,
+    userId: `user_${auth.userId}`,
+  };
+  expect(deps.logger.lines).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ msg: "creation proposal made", ...facts, dropped: 0 }),
+      expect.objectContaining({
+        msg: "creation proposal accepted",
+        ...facts,
+        skillId: `skill_${made.value.skill.id}`,
+        edited: false,
+      }),
+      expect.objectContaining({
+        msg: "skill created",
+        skillId: `skill_${made.value.skill.id}`,
+        workspaceId: `workspace_${auth.workspaceId}`,
+        actorId: `user_${auth.userId}`,
+        version: 1,
+      }),
+    ]),
+  );
+  expect(await acceptCreationProposal(deps, auth, ref)).toMatchObject({ ok: true, value: { kind: "skill" } });
+  const other = await proposed(deps, auth);
+  await acceptCreationProposal(deps, auth, {
+    ...other,
+    edited: { ...REFUNDS, name: "Edited", toolIds: [] },
+  });
+  expect(deps.logger.lines).toContainEqual(
+    expect.objectContaining({
+      msg: "creation proposal accepted",
+      proposalId: `proposal_${other.proposalId}`,
+      edited: true,
+    }),
+  );
+  const declined = await proposed(deps, auth);
+  await declineCreationProposal(deps, auth, declined);
+  await declineCreationProposal(deps, auth, declined);
+  expect(deps.logger.lines.filter((line) => line.msg === "creation proposal declined")).toEqual([
+    expect.objectContaining({
+      msg: "creation proposal declined",
+      roomId: `room_${declined.conversationId}`,
+      proposalId: `proposal_${declined.proposalId}`,
+    }),
+  ]);
+});
+
+it("proposal id conflicts and deleted conversations do not become proposals", async () => {
+  const deps = makeTestDeps();
+  const { auth } = await ownerOfNewWorkspace(deps, ada);
+  const ref = await proposed(deps, auth);
+  const agentId = await metisOf(deps, auth);
+  expect(
+    await proposeCreation(deps, auth, {
+      conversationId: ref.conversationId,
+      eventId: ref.proposalId,
+      agentId,
+      draft: { ...REFUNDS, name: "Changed" },
+    }),
+  ).toEqual({ ok: false, error: { code: "conversation_not_found" } });
+  await deleteConversation(deps, auth, { conversationId: ref.conversationId });
+  expect(
+    await proposeCreation(deps, auth, {
+      conversationId: ref.conversationId,
+      eventId: randomUUID(),
+      agentId,
+      draft: REFUNDS,
+    }),
+  ).toEqual({ ok: false, error: { code: "conversation_not_found" } });
+});
+
+it("the model receives required fields and the limits it must respect", async () => {
+  const deps = makeTestDeps();
+  const { auth } = await ownerOfNewWorkspace(deps, ada);
+  const conversationId = await conversationOf(deps, auth);
+  const input = toolInput(conversationId, await metisOf(deps, auth));
+  const tool = await proposeTool(deps, auth, input);
+  expect(tool.name).toBe("propose_skill");
+  expect(tool.inputSchema).toEqual({
+    type: "object",
+    properties: {
+      name: { type: "string", description: "At most 60 characters, with no line break." },
+      description: { type: "string", description: "What it helps with, at most 180 characters. May be empty." },
+      whenToUse: { type: "string", description: "When an agent follows it, at most 2,000 characters." },
+      instructions: { type: "string", description: "The steps, the output and the limits, at most 20,000 characters." },
+      toolIds: {
+        type: "array",
+        items: { type: "string" },
+        description: "The ids of the Tools it needs, from the list. May be empty.",
+      },
+    },
+    required: ["name", "description", "whenToUse", "instructions", "toolIds"],
+  });
+  expect(await tool.execute(ARGS, signal)).toEqual({
+    content: "The person now sees the proposal and decides on it. Nothing was created.",
+    resultCount: 1,
+  });
+  expect(await tool.execute({ ...ARGS, toolIds: [null, 3, "outside"] }, signal)).toEqual({
+    content:
+      "The person now sees the proposal and decides on it. Nothing was created. 2 Tool ids were not in your list and were left out.",
+    resultCount: 1,
+  });
+  expect(await tool.execute({ ...ARGS, toolIds: "not-a-list" }, signal)).toEqual({
+    content: "The person now sees the proposal and decides on it. Nothing was created.",
+    resultCount: 1,
+  });
+  expect(await tool.execute({ ...ARGS, name: "", instructions: "" }, signal)).toEqual({
+    content: "Nothing was proposed. Fix these fields and call again: name, instructions.",
+    resultCount: 0,
+  });
+  await deleteConversation(deps, auth, { conversationId });
+  expect(await tool.execute(ARGS, signal)).toEqual({
+    content: "Nothing was proposed: this person may not create Skills here.",
+    resultCount: 0,
+  });
+});
+
+it("a name conflict wins before an invalid Tool and direct creation writes its audit facts", async () => {
+  const deps = makeTestDeps();
+  const { auth } = await ownerOfNewWorkspace(deps, ada);
+  const made = await createSkill(deps, auth, { ...REFUNDS, toolIds: [] });
+  if (!made.ok) throw new Error(made.error.code);
+  expect(deps.logger.lines).toContainEqual(
+    expect.objectContaining({ msg: "skill created", skillId: `skill_${made.value.id}`, version: 1 }),
+  );
+  expect(await createSkill(deps, auth, { ...REFUNDS, toolIds: [randomUUID()] })).toEqual({
+    ok: false,
+    error: { code: "skill_name_taken" },
+  });
 });

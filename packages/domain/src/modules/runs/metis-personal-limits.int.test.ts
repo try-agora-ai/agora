@@ -4,6 +4,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
 import { createAgent, findAgentRecord } from "../agents/index.ts";
+import { METIS_PLATFORM_SKILLS } from "../metis/index.ts";
 import {
   addRoomAgent,
   archiveRoom,
@@ -158,4 +159,10 @@ it("a person's 101st personal message in a minute is refused and stored nowhere;
       true,
     );
   }
+});
+
+it("Metis equips the creation instructions while proposal tools stay scoped to each run", () => {
+  expect(METIS_PLATFORM_SKILLS.map((entry) => entry.skill.name)).toEqual(["Agora help", "Build Agents and Skills"]);
+  const build = METIS_PLATFORM_SKILLS.find((entry) => entry.skill.name === "Build Agents and Skills");
+  expect(build?.tools(new Map())).toEqual([]);
 });

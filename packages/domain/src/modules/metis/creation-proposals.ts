@@ -147,7 +147,7 @@ type AcceptError =
 export async function acceptCreationProposal(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
   auth: AuthContext,
-  input: ProposalRef & { edited?: { kind: "skill"; fields: SkillFields } | undefined },
+  input: ProposalRef & { edited?: SkillFields | undefined },
 ): Promise<Result<{ kind: "skill"; skill: SkillView }, AcceptError>> {
   const { conversationId, proposalId } = input;
   let written: Result<{ skillId: string; created: SkillView | null; seq: number }, AcceptError>;
@@ -180,7 +180,7 @@ export async function acceptCreationProposal(
           },
           change: async (locked) => {
             if (!proposal) throw new Error("The proposal was not read");
-            const made = await createSkillIn(locked, deps, auth, input.edited?.fields ?? fieldsOf(proposal));
+            const made = await createSkillIn(locked, deps, auth, input.edited ?? fieldsOf(proposal));
             if (!made.ok) return made;
             created = made.value;
             item.id = made.value.id;

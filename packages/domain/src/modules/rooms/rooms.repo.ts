@@ -1028,7 +1028,7 @@ function isProposedItem(value: unknown): value is ProposedItem {
 const isCreatedItem = (value: unknown): value is { kind: "skill"; id: string; name: string } =>
   isRecord(value) && value.kind === "skill" && isText(value.id) && isText(value.name);
 
-function toRoomEvent(row: EventRow): RoomEvent {
+export function toRoomEvent(row: EventRow): RoomEvent {
   const base = { seq: row.seq, eventId: row.eventId, author: authorOf(row), createdAt: row.createdAt };
   const { payload } = row;
   const field = (name: string): unknown =>

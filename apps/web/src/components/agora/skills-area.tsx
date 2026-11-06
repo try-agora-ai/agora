@@ -4,7 +4,6 @@ import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import {
   AGENTS_PATH,
   editSkillPath,
-  NEW_SKILL_CONVERSATION_PATH,
   NEW_SKILL_FROM_SCRATCH_PATH,
   NEW_SKILL_PATH,
   type Route,
@@ -55,7 +54,6 @@ export function skillsPageOf({ route, role, go, ...common }: Props): ReactNode {
         creating={route.kind !== "skills"}
         withMetis={route.kind === "new-skill"}
         onCreate={(withMetis) => go(withMetis ? NEW_SKILL_PATH : NEW_SKILL_FROM_SCRATCH_PATH)}
-        onFromConversation={() => go(NEW_SKILL_CONVERSATION_PATH)}
         onCloseEditor={() => go(SKILLS_PATH)}
       />
     );
