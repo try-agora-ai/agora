@@ -181,8 +181,9 @@ export function RoomConversation({
           if (bounds.height > 0 && bounds.bottom > top && bounds.top < top + element.clientHeight) {
             // #468: inspect a body's layout only once its article is visible; off-screen lines keep their estimates.
             const text = message.querySelector<HTMLElement>('[data-testid="message-text"]');
-            const textBounds = text?.getBoundingClientRect();
-            if (text && textBounds && textBounds.bottom > top && textBounds.top < top + element.clientHeight) {
+            if (!text) continue;
+            const textBounds = text.getBoundingClientRect();
+            if (textBounds.bottom > top && textBounds.top < top + element.clientHeight) {
               readingAnchor.current = { element: text, top: textBounds.top };
               break;
             }
