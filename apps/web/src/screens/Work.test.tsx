@@ -1017,6 +1017,36 @@ it("the header and the composer stay when switching Rooms, while the Room is rea
   expect(screen.queryByRole("heading", { level: 1, name: "Work", hidden: true })).toBeNull();
 });
 
+// fails if: choosing a Room from the staged chat loses its loading header, composer place or remembered entry
+it("choosing a Room from the chat home keeps its opening and remembers the shared Room", async () => {
+  vi.stubEnv("VITE_PERSONAL_CHAT", "true");
+  const detail = Promise.withResolvers<{ status: number; body: unknown }>();
+  const key = `agora:last-room:${WORKSPACE.id}:${USER.id}`;
+  localStorage.setItem(key, ROOM_B.id);
+  renderApp({
+    "/api/me": SIGNED_IN,
+    "/api/rooms": ROOMS,
+    "/api/conversations": { status: 200, body: { conversations: [] } },
+    [`/api/rooms/${ROOM_A.id}`]: detail.promise,
+    [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+  });
+  try {
+    await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
+    fireEvent.click(await within(sidebar()).findByRole("link", { name: "Product launch" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Product launch", hidden: true })).toBeVisible();
+    expect(document.querySelector('[data-slot="composer"]')).toHaveTextContent("Message Product launch…");
+    expect(screen.getByRole("button", { description: "Open Room details", hidden: true })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await act(async () => detail.resolve(roomDetail(ROOM_A)));
+    await screen.findByRole("textbox", { name: "Message" });
+    expect(localStorage.getItem(key)).toBe("room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1");
+  } finally {
+    await act(async () => detail.resolve(roomDetail(ROOM_A)));
+  }
+});
+
 // fails if: the shell of a Room the list does not know names it or offers its composer, or a Room not found says
 // anything about it (#471)
 it("the address of a Room the list does not know waits without a name nor a composer, then says it was not found", async () => {

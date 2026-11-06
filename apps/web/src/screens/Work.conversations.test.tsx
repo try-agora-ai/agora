@@ -126,6 +126,7 @@ it("Work lists the person's conversations, the most recent first, and brings mor
 
   await openSidebarArea("Library");
   await screen.findByRole("searchbox", { name: "Search agents" });
+  expect(screen.queryByRole("heading", { level: 1, name: "Work" })).toBeNull();
   expect(within(await sidebar()).queryByRole("list", { name: "Conversations" })).toBeNull();
   expect(within(await sidebar()).queryByRole("link", { name: "New conversation" })).toBeNull();
 });
@@ -1084,6 +1085,65 @@ it("a personal conversation does not replace the remembered Room", async () => {
   renderApp({ ...base, ...opened(NEWER) }, `/conversations/${NEWER.id}`);
   await screen.findByRole("textbox", { name: "Message" });
   expect(localStorage.getItem(key)).toBe("room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1");
+});
+
+// fails if: enabling the personal history also disconnects the shared Room's reading marks
+it("with the personal history available a shared Room still clears its mention and marks its reading", async () => {
+  const { api } = renderApp(
+    {
+      ...base,
+      "/api/rooms": { status: 200, body: { rooms: [{ ...ROOM_A, mentioned: true }] } },
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: {
+        status: 200,
+        body: { events: [message(1, "A shared question")], lastSeq: 1 },
+      },
+      [`POST /api/rooms/${ROOM_A.id}/read`]: { status: 204, body: null },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  await screen.findByText("A shared question");
+  await waitFor(() => expect(api.requests).toContain(`POST /api/rooms/${ROOM_A.id}/read`));
+  expect(api.bodies).toContainEqual({ seq: 1 });
+  expect(await within(await sidebar()).findByRole("link", { name: "Product launch" })).toBeVisible();
+  expect(within(await sidebar()).queryByRole("img", { name: "Mentioned" })).toBeNull();
+});
+
+// fails if: the personal history prevents a shared Room's live archive from removing it from the Rooms list
+it("with the personal history available a shared Room still leaves the sidebar when archived", async () => {
+  const detail = roomDetail(ROOM_A);
+  const { live } = renderApp(
+    {
+      ...base,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: [detail, { status: 200, body: { ...detail.body, archived: true } }],
+      [`/api/rooms/${ROOM_A.id}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  await screen.findByRole("textbox", { name: "Message" });
+  await within(await sidebar()).findByRole("link", { name: "Product launch" });
+  await waitFor(() => expect(live.opened).toHaveLength(1));
+  act(() =>
+    live.latest().emit(
+      "room.event",
+      {
+        roomId: ROOM_A.id,
+        event: {
+          seq: 1,
+          eventId: eventId(1),
+          type: "room.archived",
+          author: { type: "user", id: USER.id },
+          payload: {},
+          createdAt: at,
+        },
+      },
+      "1",
+    ),
+  );
+  expect(await screen.findByRole("region", { name: "Archived" })).toBeVisible();
+  await waitFor(() => expect(within(sidebarNow()).queryByRole("link", { name: "Product launch" })).toBeNull());
+  expect(within(await sidebar()).getByRole("list", { name: "Conversations" })).toBeVisible();
 });
 
 // fails if: a Room's marks of reading reach a conversation, which has no mention to clear
