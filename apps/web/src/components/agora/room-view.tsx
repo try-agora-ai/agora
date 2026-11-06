@@ -645,6 +645,7 @@ export function RoomView({
         />
         {banner}
         <RoomConversation
+          readOnly={readOnly}
           openedAt={openedAt}
           client={client}
           navigate={navigate}

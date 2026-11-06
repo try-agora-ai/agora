@@ -43,6 +43,8 @@ import {
   OwnToolAccountListResponse,
   Problem,
   type ProblemCode,
+  type ReactionEmoji,
+  ReactionsResponse,
   ReplyRunsResponse,
   RewriteDraftResponse,
   RoomAgentKnowledgeResponse,
@@ -1613,3 +1615,30 @@ export const decideApproval = (
     () => client.rooms[":roomId"].approvals[":approvalId"].decision.$post({ param: { roomId, approvalId }, json }),
     noContent,
   );
+
+/** #905: read a page's current reactions independently of how old its messages are. */
+export async function fetchReactions(client: ApiClient, roomId: string, seqs: number[], signal?: AbortSignal) {
+  return read(
+    () =>
+      client.rooms[":roomId"].reactions.$get(
+        { param: { roomId }, query: { seqs: seqs.join(",") } },
+        { init: { signal } },
+      ),
+    200,
+    ReactionsResponse,
+  );
+}
+
+export async function changeReaction(
+  client: ApiClient,
+  roomId: string,
+  input: { eventId: string; messageSeq: number; emoji: ReactionEmoji | null },
+) {
+  let res: Response;
+  try {
+    res = await client.rooms[":roomId"].reactions.$post({ param: { roomId }, json: input });
+  } catch {
+    return { ok: false as const, failure: "unreachable" as const };
+  }
+  return read(async () => res, res.status === 200 ? 200 : 201, RoomEvent);
+}

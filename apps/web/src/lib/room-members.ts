@@ -17,6 +17,7 @@ export function membersAfter(opened: OpenedMember[], events: RoomEvent[]): Membe
   for (const event of events) {
     if (
       event.type === "message.posted" ||
+      event.type === "reaction.changed" ||
       event.type === "room.renamed" ||
       event.type === "room.archived" ||
       event.type === "room.restored" ||

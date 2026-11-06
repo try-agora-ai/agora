@@ -60,6 +60,7 @@ export { announceMemberAccessChanges, changeMemberAccessIn, type MemberAccessCha
 export { authorizeInOpenRoom } from "./member-change.ts";
 export { openRoomForReading } from "./owner-opening.ts";
 export { type AgentRequestRefusal, postMessage } from "./post-message.ts";
+export { changeReaction, listReactions } from "./reactions.ts";
 export { removeFromWorkspace } from "./remove-from-workspace.ts";
 export { removeRoomAgent } from "./remove-room-agent.ts";
 export { removeRoomMember } from "./remove-room-member.ts";
