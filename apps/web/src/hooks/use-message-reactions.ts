@@ -15,16 +15,10 @@ export function useMessageReactions(client: ApiClient, roomId: string, events: R
   const scope = useMemo(() => ({}), [client, roomId]);
   const activeScope = useRef(scope);
   activeScope.current = scope;
-  const [stored, setSnapshots] = useState<{ scope: typeof scope; value: ReadonlyMap<number, ReactionSnapshot> }>({
-    scope,
-    value: new Map(),
-  });
-  const [written, setLocal] = useState<{ scope: typeof scope; value: ReadonlyMap<string, RoomEvent> }>({
-    scope,
-    value: new Map(),
-  });
-  const snapshots = stored.scope === scope ? stored.value : new Map<number, ReactionSnapshot>();
-  const local = written.scope === scope ? written.value : new Map<string, RoomEvent>();
+  const [stored, setSnapshots] = useState<{ scope: typeof scope; value: ReadonlyMap<number, ReactionSnapshot> }>();
+  const [written, setLocal] = useState<{ scope: typeof scope; value: ReadonlyMap<string, RoomEvent> }>();
+  const snapshots = stored?.scope === scope ? stored.value : new Map<number, ReactionSnapshot>();
+  const local = written?.scope === scope ? written.value : new Map<string, RoomEvent>();
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState({});
   const callbacks = useRef(onSignedOut);
@@ -52,7 +46,7 @@ export function useMessageReactions(client: ApiClient, roomId: string, events: R
         }
         setSnapshots((known) => ({
           scope,
-          value: mergeReactionSnapshot(known.scope === scope ? known.value : new Map(), page, result.value),
+          value: mergeReactionSnapshot(known?.scope === scope ? known.value : new Map(), page, result.value),
         }));
       });
     }
@@ -69,13 +63,13 @@ export function useMessageReactions(client: ApiClient, roomId: string, events: R
     change: async (messageSeq: number, emoji: ReactionEmoji | null, eventId: string) => {
       const result = await changeReaction(client, roomId, { messageSeq, emoji, eventId });
       if (!result.ok) {
-        if (result.failure === "unauthenticated") onSignedOut();
+        if (result.failure === "unauthenticated") callbacks.current();
         throw new Error("Could not save reaction");
       }
       if (activeScope.current !== scope) return;
       setLocal((known) => ({
         scope,
-        value: new Map(known.scope === scope ? known.value : []).set(result.value.eventId, result.value),
+        value: new Map(known?.scope === scope ? known.value : []).set(result.value.eventId, result.value),
       }));
     },
   };

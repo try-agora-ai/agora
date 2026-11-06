@@ -387,3 +387,172 @@ it("rapid writes and live events are reconciled by seq rather than arrival order
     { messageSeq: 1, userId: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b7", emoji: "👀" },
   ]);
 });
+
+// fails if: a failed sequence remains marked as read when an older/newer message causes another snapshot request
+it("a failed sequence is requested again together with newly loaded messages", async () => {
+  const api = fakeApiFetch({
+    "/api/rooms/room_a/reactions?seqs=1": new TypeError("offline"),
+    "/api/rooms/room_a/reactions?seqs=1%2C2": {
+      status: 200,
+      body: {
+        lastSeq: 10,
+        reactions: [
+          { messageSeq: 1, userId, emoji: "👍" },
+          { messageSeq: 2, userId, emoji: "👀" },
+        ],
+      },
+    },
+  });
+  const client = createApiClient({ fetch: api.fetch });
+  const initialEvents: RoomEvent[] = [message];
+  const { result, rerender } = renderHook(
+    ({ events }) => useMessageReactions(client, "room_a", events, () => undefined),
+    { initialProps: { events: initialEvents } },
+  );
+  await waitFor(() => expect(result.current.failed).toBe(true));
+  rerender({ events: [message, { ...message, seq: 2 }] });
+  await waitFor(() => expect(result.current.current.get(1)).toEqual([{ messageSeq: 1, userId, emoji: "👍" }]));
+  expect(result.current.current.get(2)).toEqual([{ messageSeq: 2, userId, emoji: "👀" }]);
+  expect(api.requests).toEqual([
+    "GET /api/rooms/room_a/reactions?seqs=1",
+    "GET /api/rooms/room_a/reactions?seqs=1%2C2",
+  ]);
+});
+
+// fails if: changing the API client for the same Room preserves the previous session's snapshots or confirmations
+it("changing clients scopes both snapshots and confirmed choices to the new reading", async () => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const before = fakeApiFetch({
+    "/api/rooms/room_a/reactions?seqs=1": {
+      status: 200,
+      body: { lastSeq: 10, reactions: [{ messageSeq: 1, userId, emoji: "👍" }] },
+    },
+    "POST /api/rooms/room_a/reactions": { status: 201, body: changed },
+  });
+  const after = fakeApiFetch({
+    "/api/rooms/room_a/reactions?seqs=1": held.promise,
+    "POST /api/rooms/room_a/reactions": {
+      status: 201,
+      body: {
+        ...changed,
+        seq: 2,
+        author: { type: "user", id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b7" },
+        payload: { messageSeq: 1, emoji: "👀" },
+      },
+    },
+  });
+  const { result, rerender } = renderHook(
+    ({ client }) => useMessageReactions(client, "room_a", [message], () => undefined),
+    { initialProps: { client: createApiClient({ fetch: before.fetch }) } },
+  );
+  await waitFor(() => expect(result.current.current.get(1)).toEqual([{ messageSeq: 1, userId, emoji: "👍" }]));
+  await act(async () => {
+    await result.current.change(1, "✅", changed.eventId);
+  });
+  rerender({ client: createApiClient({ fetch: after.fetch }) });
+  expect(result.current.current.get(1)).toEqual([]);
+  await act(async () => {
+    await result.current.change(1, "👀", "0199e5c2-7f3a-7b4c-8d5e-000000000002");
+  });
+  expect(result.current.current.get(1)).toEqual([
+    { messageSeq: 1, userId: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b7", emoji: "👀" },
+  ]);
+  await act(async () => {
+    held.resolve({ status: 200, body: { lastSeq: 1, reactions: [] } });
+  });
+  expect(result.current.current.get(1)).toEqual([
+    { messageSeq: 1, userId: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b7", emoji: "👀" },
+  ]);
+});
+
+// fails if: a pending write uses an obsolete signed-out callback after a rerender
+it("an expired write uses the current signed-out callback", async () => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const api = fakeApiFetch({
+    "/api/rooms/room_a/reactions?seqs=1": { status: 200, body: { lastSeq: 1, reactions: [] } },
+    "POST /api/rooms/room_a/reactions": held.promise,
+  });
+  const client = createApiClient({ fetch: api.fetch });
+  let oldCalls = 0;
+  let newCalls = 0;
+  const { result, rerender } = renderHook(
+    ({ onSignedOut }) => useMessageReactions(client, "room_a", [message], onSignedOut),
+    {
+      initialProps: {
+        onSignedOut: () => {
+          oldCalls++;
+        },
+      },
+    },
+  );
+  let saved: Promise<void> | undefined;
+  act(() => {
+    saved = result.current.change(1, "✅", changed.eventId);
+  });
+  const settled = saved?.catch(() => undefined);
+  rerender({
+    onSignedOut: () => {
+      newCalls++;
+    },
+  });
+  await act(async () => {
+    held.resolve({ status: 401, body: {} });
+    await settled;
+  });
+  expect(oldCalls).toBe(0);
+  expect(newCalls).toBe(1);
+});
+
+// fails if: the initial pending read flashes a failure before any response has arrived
+it("a pending initial read never reports a failure on any render", async () => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const api = fakeApiFetch({ "/api/rooms/room_a/reactions?seqs=1": held.promise });
+  const client = createApiClient({ fetch: api.fetch });
+  const failures: boolean[] = [];
+  renderHook(() => {
+    const state = useMessageReactions(client, "room_a", [message], () => undefined);
+    failures.push(state.failed);
+  });
+  expect(failures.length).toBeGreaterThan(0);
+  expect(failures).not.toContain(true);
+  await act(async () => {
+    held.resolve({ status: 200, body: { lastSeq: 1, reactions: [] } });
+  });
+  expect(failures).not.toContain(true);
+});
+
+// fails if: a late confirmation from the old Room erases a choice confirmed in the newly opened Room
+it("an old confirmation cannot erase the new conversation's confirmed choice", async () => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const newer: RoomEvent = {
+    ...changed,
+    seq: 2,
+    eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000002",
+    payload: { messageSeq: 1, emoji: "👀" },
+  };
+  const api = fakeApiFetch({
+    "/api/rooms/room_a/reactions?seqs=1": { status: 200, body: { lastSeq: 1, reactions: [] } },
+    "/api/rooms/room_b/reactions?seqs=1": { status: 200, body: { lastSeq: 1, reactions: [] } },
+    "POST /api/rooms/room_a/reactions": held.promise,
+    "POST /api/rooms/room_b/reactions": { status: 201, body: newer },
+  });
+  const client = createApiClient({ fetch: api.fetch });
+  const { result, rerender } = renderHook(
+    ({ roomId }) => useMessageReactions(client, roomId, [message], () => undefined),
+    { initialProps: { roomId: "room_a" } },
+  );
+  let oldSave: Promise<void> | undefined;
+  act(() => {
+    oldSave = result.current.change(1, "✅", changed.eventId);
+  });
+  rerender({ roomId: "room_b" });
+  await act(async () => {
+    await result.current.change(1, "👀", newer.eventId);
+  });
+  expect(result.current.current.get(1)).toEqual([{ messageSeq: 1, userId, emoji: "👀" }]);
+  await act(async () => {
+    held.resolve({ status: 201, body: changed });
+    await oldSave;
+  });
+  expect(result.current.current.get(1)).toEqual([{ messageSeq: 1, userId, emoji: "👀" }]);
+});

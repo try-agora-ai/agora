@@ -29,7 +29,16 @@ export function reactionProjection(
   snapshots: ReadonlyMap<number, ReactionSnapshot>,
   events: RoomEvent[],
 ): ReadonlyMap<number, Reaction[]> {
-  const changes = events.filter((event) => event.type === "reaction.changed").sort((a, b) => a.seq - b.seq);
+  const changes = events
+    .flatMap((event) => {
+      switch (event.type) {
+        case "reaction.changed":
+          return [event];
+        default:
+          return [];
+      }
+    })
+    .sort((a, b) => a.seq - b.seq);
   const current = new Map<number, Reaction[]>();
   for (const seq of messages) {
     const snapshot = snapshots.get(seq);
@@ -42,4 +51,29 @@ export function reactionProjection(
     current.set(seq, [...people.values()]);
   }
   return current;
+}
+
+/** A message outside the loaded projection has no reaction to show yet. */
+export function reactionsFor(current: ReadonlyMap<number, Reaction[]>, messageSeq: number): Reaction[] {
+  return current.get(messageSeq) ?? [];
+}
+
+type HistoryPage = {
+  events: RoomEvent[];
+  history: { kind: string };
+  hasOlder: boolean;
+  loadingOlder: boolean;
+  olderFailed: boolean;
+};
+
+/** Hidden reaction-only pages need another page; visible lines and a failed/in-flight read keep ordinary pagination. */
+export function shouldReadReactionHistory(page: HistoryPage): boolean {
+  return (
+    page.history.kind === "loaded" &&
+    page.hasOlder &&
+    !page.loadingOlder &&
+    !page.olderFailed &&
+    page.events.some((event) => event.type === "reaction.changed") &&
+    !page.events.some((event) => event.type === "message.posted")
+  );
 }

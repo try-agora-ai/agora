@@ -33,19 +33,70 @@ const MORE = [
   ["😢", "Sad"],
 ] as const;
 
-/** The controls stay outside the message text and use the same surface on either side of the conversation. */
-export function MessageReactions({ reactions, userId, nameOf, onChange }: MessageReactionsProps) {
-  const [open, setOpen] = useState(false);
-  const [more, setMore] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState<{ emoji: ReactionEmoji | null; eventId: string }>();
+/** Shared summary: selection styling follows the same aria-pressed state that announces the person's choice. */
+function ReactionGroups({
+  reactions,
+  userId,
+  nameOf,
+  disabled,
+  onChoose,
+}: Pick<MessageReactionsProps, "reactions" | "userId" | "nameOf"> & {
+  disabled: boolean;
+  onChoose: (emoji: ReactionEmoji | null) => void;
+}) {
   const own = reactions.find((reaction) => reaction.userId === userId)?.emoji;
   const groups = [...new Set(reactions.map((reaction) => reaction.emoji))].map((emoji) => ({
     emoji,
     people: reactions.filter((reaction) => reaction.emoji === emoji).map((reaction) => reaction.userId),
   }));
+  return (
+    <>
+      {groups.map(({ emoji, people }) => (
+        <Button
+          key={emoji}
+          variant="outline"
+          size="sm"
+          disabled={disabled}
+          aria-pressed={own === emoji}
+          aria-label={`${emoji} ${people.length} reaction${people.length === 1 ? "" : "s"}${own === emoji ? ", including you. Remove reaction" : ". React"}`}
+          title={people.map((id) => (id === userId ? "You" : nameOf(id))).join(", ")}
+          onClick={() => onChoose(own === emoji ? null : emoji)}
+          className="min-h-9 gap-1 rounded-full px-2.5 aria-pressed:border-transparent aria-pressed:bg-secondary aria-pressed:text-secondary-foreground aria-pressed:hover:bg-secondary/80"
+        >
+          <span aria-hidden="true">{emoji}</span>
+          <span aria-hidden="true">{people.length}</span>
+        </Button>
+      ))}
+    </>
+  );
+}
+
+/** People who can only read get the same counts; only the editor owns a picker and sends changes. */
+export function MessageReactions(props: MessageReactionsProps) {
+  if (props.onChange) return <EditableMessageReactions {...props} onChange={props.onChange} />;
+  if (props.reactions.length === 0) return null;
+  return (
+    <div className="flex max-w-full flex-col gap-1">
+      <fieldset className="flex min-w-0 flex-wrap items-center gap-1" aria-label="Reactions">
+        <ReactionGroups {...props} disabled onChoose={() => undefined} />
+      </fieldset>
+    </div>
+  );
+}
+
+/** The controls stay outside the message text and use the same surface on either side of the conversation. */
+function EditableMessageReactions({
+  reactions,
+  userId,
+  nameOf,
+  onChange,
+}: MessageReactionsProps & { onChange: NonNullable<MessageReactionsProps["onChange"]> }) {
+  const [open, setOpen] = useState(false);
+  const [more, setMore] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState<{ emoji: ReactionEmoji | null; eventId: string }>();
+  const own = reactions.find((reaction) => reaction.userId === userId)?.emoji;
   async function submit(emoji: ReactionEmoji | null, eventId: string = crypto.randomUUID()) {
-    if (!onChange || pending) return;
     setPending(true);
     setFailed(undefined);
     try {
@@ -58,52 +109,67 @@ export function MessageReactions({ reactions, userId, nameOf, onChange }: Messag
       setPending(false);
     }
   }
-  if (!onChange && groups.length === 0) return null;
   return (
     <div className="flex max-w-full flex-col gap-1">
       <fieldset className="flex min-w-0 flex-wrap items-center gap-1" aria-label="Reactions">
-        {groups.map(({ emoji, people }) => (
-          <Button
-            key={emoji}
-            variant={own === emoji ? "secondary" : "outline"}
-            size="sm"
-            disabled={!onChange || pending}
-            aria-pressed={own === emoji}
-            aria-label={`${emoji} ${people.length} reaction${people.length === 1 ? "" : "s"}${own === emoji ? ", including you. Remove reaction" : ". React"}`}
-            title={people.map((id) => (id === userId ? "You" : nameOf(id))).join(", ")}
-            onClick={() => void submit(own === emoji ? null : emoji)}
-            className="min-h-9 gap-1 rounded-full px-2.5"
-          >
-            <span aria-hidden="true">{emoji}</span>
-            <span aria-hidden="true">{people.length}</span>
-          </Button>
-        ))}
-        {onChange && (
-          <Popover
-            open={open}
-            onOpenChange={(value) => {
-              setOpen(value);
-              if (!value) setMore(false);
-            }}
-          >
-            <PopoverTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Add reaction"
-                disabled={pending}
-                className="size-9 rounded-full"
-              >
-                <SmilePlus data-icon="inline-start" aria-hidden="true" />
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent
-              align="end"
-              className="w-72 max-w-[calc(100vw-(--spacing(4)))] gap-1"
-              aria-label="Choose a reaction"
+        <ReactionGroups
+          reactions={reactions}
+          userId={userId}
+          nameOf={nameOf}
+          disabled={pending}
+          onChoose={(emoji) => void submit(emoji)}
+        />
+        <Popover
+          open={open}
+          onOpenChange={(value) => {
+            setOpen(value);
+            setMore(false);
+          }}
+        >
+          <PopoverTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Add reaction"
+              disabled={pending}
+              className="size-9 rounded-full"
             >
-              <div className="grid grid-cols-6 gap-1">
-                {SHORTCUTS.map(([emoji, label]) => (
+              <SmilePlus data-icon="inline-start" aria-hidden="true" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent
+            align="end"
+            className="w-72 max-w-[calc(100vw-(--spacing(4)))] gap-1"
+            aria-label="Choose a reaction"
+          >
+            <div className="grid grid-cols-6 gap-1">
+              {SHORTCUTS.map(([emoji, label]) => (
+                <Button
+                  key={emoji}
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`${emoji} ${label}`}
+                  title={label}
+                  disabled={pending}
+                  aria-pressed={own === emoji}
+                  onClick={() => void submit(own === emoji ? null : emoji)}
+                >
+                  {emoji}
+                </Button>
+              ))}
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-expanded={more}
+              onClick={() => setMore((value) => !value)}
+              disabled={pending}
+            >
+              <Plus data-icon="inline-start" aria-hidden="true" /> More reactions
+            </Button>
+            {more && (
+              <div className="grid grid-cols-5 gap-1">
+                {MORE.map(([emoji, label]) => (
                   <Button
                     key={emoji}
                     variant="ghost"
@@ -118,36 +184,9 @@ export function MessageReactions({ reactions, userId, nameOf, onChange }: Messag
                   </Button>
                 ))}
               </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-expanded={more}
-                onClick={() => setMore((value) => !value)}
-                disabled={pending}
-              >
-                <Plus data-icon="inline-start" aria-hidden="true" /> More reactions
-              </Button>
-              {more && (
-                <div className="grid grid-cols-5 gap-1">
-                  {MORE.map(([emoji, label]) => (
-                    <Button
-                      key={emoji}
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`${emoji} ${label}`}
-                      title={label}
-                      disabled={pending}
-                      aria-pressed={own === emoji}
-                      onClick={() => void submit(own === emoji ? null : emoji)}
-                    >
-                      {emoji}
-                    </Button>
-                  ))}
-                </div>
-              )}
-            </PopoverContent>
-          </Popover>
-        )}
+            )}
+          </PopoverContent>
+        </Popover>
       </fieldset>
       {pending && (
         <p role="status" className="text-xs text-muted-foreground">

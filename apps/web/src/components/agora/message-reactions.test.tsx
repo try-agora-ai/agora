@@ -206,3 +206,16 @@ it("a reader sees no reaction area until someone has reacted", () => {
   expect(screen.queryByRole("group", { name: "Reactions" })).toBeNull();
   expect(screen.queryByRole("button")).toBeNull();
 });
+
+// fails if: dismissing the extended picker with Escape keeps the extra choices expanded when reopened
+it("Escape closes an expanded picker and reopening starts with only shortcuts", async () => {
+  render(<MessageReactions reactions={[]} userId="ada" nameOf={(id) => id} onChange={async () => undefined} />);
+  fireEvent.click(screen.getByRole("button", { name: "Add reaction" }));
+  fireEvent.click(await screen.findByRole("button", { name: "More reactions" }));
+  expect(screen.getByRole("button", { name: "🎉 Congratulations" })).toBeVisible();
+  fireEvent.keyDown(screen.getByRole("dialog", { name: "Choose a reaction" }), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Add reaction" }));
+  expect(await screen.findByRole("button", { name: "More reactions" })).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("button", { name: "🎉 Congratulations" })).toBeNull();
+});

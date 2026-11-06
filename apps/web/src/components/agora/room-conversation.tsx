@@ -10,6 +10,7 @@ import type { useRoomLog } from "@/hooks/use-room-log.ts";
 import type { ApiClient } from "@/lib/api.ts";
 import { type CitationState, citedSources } from "@/lib/citations.ts";
 import { dayBreaks } from "@/lib/day.ts";
+import { reactionsFor, shouldReadReactionHistory } from "@/lib/message-reactions.ts";
 import { runStepLines } from "@/lib/run-steps.ts";
 import { cn } from "@/lib/utils.ts";
 import { ApprovalCard } from "./approval-card.tsx";
@@ -136,7 +137,7 @@ export function RoomConversation({
   const reactions = useMessageReactions(client, roomId, log.events, onSignedOut);
   const reactionControls = (seq: number) => (
     <MessageReactions
-      reactions={reactions.current.get(seq) ?? []}
+      reactions={reactionsFor(reactions.current, seq)}
       userId={user.id}
       nameOf={(id) => names.get(id) ?? "Unknown person"}
       onChange={
@@ -278,12 +279,14 @@ export function RoomConversation({
 
   // P10: a member stopping a run writes a system line. Other run states stay beside their mentions.
   // Approval decisions and results update the request card instead of adding conversation lines.
-  const shown = log.events.filter(
+  const withoutReactions = log.events.filter(
+    (event): event is Exclude<RoomEvent, { type: "reaction.changed" }> => event.type !== "reaction.changed",
+  );
+  const shown = withoutReactions.filter(
     (event) =>
       (event.type !== "run.state_changed" ||
         (event.payload.status === "cancelled" &&
           (event.payload.reason === "stopped" || event.payload.reason === "removed_from_queue"))) &&
-      event.type !== "reaction.changed" &&
       event.type !== "run.dismissed" &&
       event.type !== "approval.approved" &&
       event.type !== "approval.declined" &&
@@ -293,21 +296,11 @@ export function RoomConversation({
       // Founder's decision of 2026-11-04: leaving the workspace and coming back stay in the log, not in the conversation.
       !(personal && event.type.startsWith("member.")),
   );
-  const needsReactionHistory =
-    log.events.some((event) => event.type === "reaction.changed") &&
-    !log.events.some((event) => event.type === "message.posted");
+  const needsReactionHistory = shouldReadReactionHistory(log);
   // #905: hidden reaction pages cannot produce scroll events; continue until a message or the log's start.
   useEffect(() => {
-    if (
-      log.history.kind === "loaded" &&
-      needsReactionHistory &&
-      log.hasOlder &&
-      !log.loadingOlder &&
-      !log.olderFailed
-    ) {
-      void log.loadOlder();
-    }
-  }, [needsReactionHistory, log.history.kind, log.hasOlder, log.loadingOlder, log.olderFailed, log.loadOlder]);
+    if (needsReactionHistory) void log.loadOlder();
+  }, [needsReactionHistory, log.loadOlder]);
   // #221: the lines of the log (who was added, a rename) keep the start; the first message, even one still on its way,
   // takes it away. Limit: the API does not say whether a Room has messages, so while older pages are still to load
   // (over 50 lines of the log) there may be one above and the start stays hidden until they are loaded.
@@ -497,8 +490,7 @@ export function RoomConversation({
         />
       );
     }
-    if (event.type === "reaction.changed" || event.type === "run.dismissed" || event.type === "action.finished")
-      return null;
+    if (event.type === "run.dismissed" || event.type === "action.finished") return null;
     if (
       event.type === "approval.approved" ||
       event.type === "approval.declined" ||

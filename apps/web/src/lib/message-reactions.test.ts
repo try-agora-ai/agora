@@ -5,6 +5,8 @@ import {
   type ReactionSnapshot,
   reactionPages,
   reactionProjection,
+  reactionsFor,
+  shouldReadReactionHistory,
 } from "./message-reactions.ts";
 
 const ADA = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1";
@@ -118,4 +120,106 @@ it("each snapshot's cursor fences its message independently and system/message e
     [2, [{ messageSeq: 2, userId: ADA, emoji: "✅" }]],
   ]);
   expect([...reactionProjection([], snapshots, [event(13, 1, BEA, "👀")])]).toEqual([]);
+});
+
+// fails if: a message not yet loaded is shown with another message's reactions or as an undefined list
+it("reaction lookup returns an empty list until that message has a projection", () => {
+  const current = reactionProjection([1], new Map(), [event(11, 1, ADA, "👍")]);
+  expect(reactionsFor(current, 1)).toEqual([{ messageSeq: 1, userId: ADA, emoji: "👍" }]);
+  expect(reactionsFor(current, 2)).toEqual([]);
+});
+
+// fails if: pagination runs while reading/failed/finished, skips an invisible page, or prefetches visible system-only pages
+it.each([
+  {
+    name: "hidden reaction page",
+    history: "loaded",
+    hasOlder: true,
+    loadingOlder: false,
+    olderFailed: false,
+    events: [event(11, 1, ADA, "👍")],
+    expected: true,
+  },
+  {
+    name: "loading history",
+    history: "loading",
+    hasOlder: true,
+    loadingOlder: false,
+    olderFailed: false,
+    events: [event(11, 1, ADA, "👍")],
+    expected: false,
+  },
+  {
+    name: "end of history",
+    history: "loaded",
+    hasOlder: false,
+    loadingOlder: false,
+    olderFailed: false,
+    events: [event(11, 1, ADA, "👍")],
+    expected: false,
+  },
+  {
+    name: "page in flight",
+    history: "loaded",
+    hasOlder: true,
+    loadingOlder: true,
+    olderFailed: false,
+    events: [event(11, 1, ADA, "👍")],
+    expected: false,
+  },
+  {
+    name: "failed page",
+    history: "loaded",
+    hasOlder: true,
+    loadingOlder: false,
+    olderFailed: true,
+    events: [event(11, 1, ADA, "👍")],
+    expected: false,
+  },
+  {
+    name: "empty history",
+    history: "loaded",
+    hasOlder: true,
+    loadingOlder: false,
+    olderFailed: false,
+    events: [],
+    expected: false,
+  },
+])("$name continues reading=$expected", ({ history, expected, ...page }) => {
+  expect(shouldReadReactionHistory({ ...page, history: { kind: history } })).toBe(expected);
+});
+
+it("a visible message stops automatic reaction pagination", () => {
+  const message: RoomEvent = {
+    seq: 1,
+    eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000001",
+    type: "message.posted",
+    author: { type: "user", id: ADA },
+    payload: { text: "Ready" },
+    createdAt: "2026-11-01T00:00:00.000Z",
+  };
+  expect(
+    shouldReadReactionHistory({
+      events: [event(11, 1, ADA, "👍"), message],
+      history: { kind: "loaded" },
+      hasOlder: true,
+      loadingOlder: false,
+      olderFailed: false,
+    }),
+  ).toBe(false);
+  const renamed: RoomEvent = {
+    ...message,
+    type: "room.renamed",
+    author: { type: "user", id: ADA },
+    payload: { name: "Plan" },
+  };
+  expect(
+    shouldReadReactionHistory({
+      events: [renamed],
+      history: { kind: "loaded" },
+      hasOlder: true,
+      loadingOlder: false,
+      olderFailed: false,
+    }),
+  ).toBe(false);
 });
