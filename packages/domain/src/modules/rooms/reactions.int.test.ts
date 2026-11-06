@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
+import type pg from "pg";
 import { expect, it } from "vitest";
+import { ok } from "../../platform/result.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { entryAccess } from "../library/index.ts";
 import { addRoomMember } from "./add-room-member.ts";
+import { appendEvent } from "./append-event.ts";
 import { archiveRoom } from "./archive-room.ts";
 import { createConversation, deleteConversation } from "./conversations.ts";
 import { createRoom } from "./create-room.ts";
@@ -208,4 +211,160 @@ it("rapid different choices and withdrawals by one person match their last commi
   expect(read.ok && read.value.reactions).toEqual(
     latest.payload.emoji === null ? [] : [{ messageSeq, userId: ada.userId, emoji: latest.payload.emoji }],
   );
+});
+
+// fails if: the domain trusts a caller's static emoji type and persists an uncurated choice
+it("an uncurated reaction is refused without adding an event or changing the projection", async () => {
+  const { deps, ada, roomId, messageSeq } = await scenario();
+  // Exercise the runtime boundary with the same untyped input a JavaScript caller can send.
+  expect(
+    await Reflect.apply(changeReaction, undefined, [
+      deps,
+      ada,
+      {
+        roomId,
+        messageSeq,
+        eventId: randomUUID(),
+        emoji: "🔥",
+      },
+    ]),
+  ).toEqual({ ok: false, error: { code: "invalid_reaction" } });
+  expect(await listReactions(deps, ada, { roomId, seqs: [messageSeq] })).toEqual({
+    ok: true,
+    value: { lastSeq: 1, reactions: [] },
+  });
+});
+
+// fails if: a same-workspace nonmember reaches reaction authorization as though access had succeeded
+it("a person outside the Room gets the same not-found result for reaction reads and writes", async () => {
+  const { deps, ada, roomId, messageSeq } = await scenario();
+  const other = await personIn(
+    deps,
+    ada.workspaceId,
+    { subject: "outsider", email: "outsider@acme.test", name: "Other" },
+    "member",
+  );
+  expect(await changeReaction(deps, other.auth, { roomId, messageSeq, eventId: randomUUID(), emoji: "👍" })).toEqual({
+    ok: false,
+    error: { code: "room_not_found" },
+  });
+  expect(await listReactions(deps, other.auth, { roomId, seqs: [messageSeq] })).toEqual({
+    ok: false,
+    error: { code: "room_not_found" },
+  });
+});
+
+// fails if: an empty page returns a reaction, or its cursor is lost when no targets were requested
+it("an empty target page returns no reactions and keeps the current log cursor", async () => {
+  const { deps, ada, roomId, messageSeq } = await scenario();
+  expect((await changeReaction(deps, ada, { roomId, messageSeq, eventId: randomUUID(), emoji: "👍" })).ok).toBe(true);
+  expect(await listReactions(deps, ada, { roomId, seqs: [] })).toEqual({
+    ok: true,
+    value: { lastSeq: 2, reactions: [] },
+  });
+});
+
+// fails if: a damaged projection leaks an uncurated emoji instead of failing closed
+it("reading a damaged reaction projection fails instead of returning an uncurated emoji", async () => {
+  const { deps, ada, roomId, messageSeq } = await scenario();
+  expect((await changeReaction(deps, ada, { roomId, messageSeq, eventId: randomUUID(), emoji: "👍" })).ok).toBe(true);
+  // Deliberate storage fault; the assertion still reads through the public use case.
+  await deps.db.$client.query("update message_reaction set emoji = $1 where workspace_id = $2 and room_id = $3", [
+    "🔥",
+    ada.workspaceId,
+    roomId,
+  ]);
+  await expect(listReactions(deps, ada, { roomId, seqs: [messageSeq] })).rejects.toThrow("Invalid stored reaction");
+});
+
+// fails if: a malformed reaction event is decoded or committed as valid; only appendEvent writes the log
+it.each([
+  { messageSeq: "1", emoji: "👍", authorType: "user" },
+  { messageSeq: 0, emoji: "👍", authorType: "user" },
+  { messageSeq: -1, emoji: "👍", authorType: "user" },
+  { messageSeq: 1.5, emoji: "👍", authorType: "user" },
+  { messageSeq: 9007199254740992, emoji: "👍", authorType: "user" },
+  { messageSeq: 1, emoji: "🔥", authorType: "user" },
+  { messageSeq: 1, emoji: "👍", authorType: "agent" },
+  { messageSeq: 1, emoji: "👍", authorType: "system" },
+])("the log rejects a malformed stored reaction %j", async ({ messageSeq, emoji, authorType }) => {
+  const { deps, ada, roomId } = await scenario();
+  await expect(
+    Reflect.apply(appendEvent, undefined, [
+      deps,
+      ada,
+      {
+        roomId,
+        eventId: randomUUID(),
+        type: "reaction.changed",
+        author: authorType === "system" ? { type: authorType } : { type: authorType, id: ada.userId },
+        payload: { messageSeq, emoji },
+      },
+      { authorize: async () => ok(undefined) },
+    ]),
+  ).rejects.toThrow("Invalid stored reaction");
+  const log = await listRoomEvents(deps, ada, { roomId, limit: 50 });
+  expect(log.ok && log.value.events.map((event) => event.type)).toEqual(["message.posted"]);
+});
+
+// fails if: a committed choice lands between snapshot reads, pairing old reactions with a new cursor
+it("a reaction snapshot keeps its choices and cursor together while another choice commits", async () => {
+  const { deps, ada, roomId, messageSeq } = await scenario();
+  expect((await changeReaction(deps, ada, { roomId, messageSeq, eventId: randomUUID(), emoji: "👍" })).ok).toBe(true);
+  const reader = makeTestDeps();
+  const reached = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  let paused = false;
+  let readOnly: unknown;
+  // Delay a real PostgreSQL result; a second pool commits while this transaction holds its snapshot.
+  const barrier = (query: pg.PoolClient["query"]): pg.PoolClient["query"] =>
+    new Proxy(query, {
+      apply(target, client, args) {
+        const result = Reflect.apply(target, client, args);
+        const sql = typeof args[0] === "string" ? args[0] : args[0]?.text;
+        if (
+          result instanceof Promise &&
+          sql?.startsWith("select ") &&
+          sql.includes('from "message_reaction"') &&
+          !paused
+        ) {
+          paused = true;
+          return result.then(async (rows) => {
+            const setting = await Reflect.apply(target, client, ["show transaction_read_only"]);
+            readOnly = setting.rows[0]?.transaction_read_only;
+            reached.resolve();
+            await resume.promise;
+            return rows;
+          });
+        }
+        return result;
+      },
+    });
+  reader.db.$client.on("connect", (client) => {
+    client.query = barrier(client.query);
+  });
+  const input = { roomId, seqs: [messageSeq] };
+  const reading = listReactions(reader, ada, input);
+  try {
+    await reached.promise;
+    expect((await changeReaction(deps, ada, { roomId, messageSeq, eventId: randomUUID(), emoji: "✅" })).ok).toBe(true);
+  } finally {
+    resume.resolve();
+    await reading;
+  }
+  expect(readOnly).toBe("on");
+  expect(await reading).toEqual({
+    ok: true,
+    value: {
+      lastSeq: 2,
+      reactions: [{ messageSeq, userId: ada.userId, emoji: "👍" }],
+    },
+  });
+  expect(await listReactions(reader, ada, input)).toEqual({
+    ok: true,
+    value: {
+      lastSeq: 3,
+      reactions: [{ messageSeq, userId: ada.userId, emoji: "✅" }],
+    },
+  });
 });
