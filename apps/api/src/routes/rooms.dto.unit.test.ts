@@ -84,9 +84,12 @@ it.each([{ type: "agent", id: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1" }, { type: 
       expect(() => toRoomEventDto(event)).toThrowError("A reaction has a system author");
     } else {
       expect(RoomEventSchema.parse(toRoomEventDto(event))).toEqual({
-        seq: 12, eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", type: "reaction.changed",
+        seq: 12,
+        eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1",
+        type: "reaction.changed",
         author: { type: "agent", id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1" },
-        payload: { messageSeq: 7, emoji: "👍" }, createdAt: "2026-11-01T10:00:00.000Z",
+        payload: { messageSeq: 7, emoji: "👍" },
+        createdAt: "2026-11-01T10:00:00.000Z",
       });
     }
   },
