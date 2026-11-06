@@ -22,16 +22,26 @@ test("the compact sidebar widths and named areas apply in every area", async ({ 
         await openSidebarPage(page, "Work", { href: (await room.getAttribute("href")) ?? "" });
         await expect(room).toHaveAttribute("aria-current", "page");
         await expect(page.getByRole("log", { name: "Conversation" })).toBeVisible();
+      } else {
+        await expect(
+          page.getByRole("heading", {
+            level: 1,
+            name: area === "Library" ? "Agents" : "People",
+            exact: true,
+          }),
+        ).toBeVisible();
       }
       await page.mouse.move(1000, 850);
       await expect(sidebar.getByRole("button", { name: area, exact: true })).toHaveAttribute("aria-current", "page");
       await expect(sidebar).toHaveCSS("width", `${width}px`);
-      await expect(sidebar).toHaveCSS("background-color", "rgb(32, 37, 34)");
+      await expect(sidebar).toHaveCSS("background-color", "rgb(243, 244, 241)");
       const selector = sidebar.getByRole("button", { name: area, exact: true });
       await expect(selector).toHaveText(area);
       await expect(selector).toHaveAttribute("aria-haspopup", "menu");
       await expect(selector).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(selector).toHaveAttribute("aria-expanded", "false");
       await selector.click();
+      await expect(selector).toHaveAttribute("aria-expanded", "true");
       const menu = page.getByRole("menu", { name: "Workspace areas" });
       for (const name of ["Work", "Library", "Manage"])
         await expect(menu.getByRole("menuitem", { name, exact: true })).toBeVisible();
@@ -40,7 +50,7 @@ test("the compact sidebar widths and named areas apply in every area", async ({ 
       const currentLink = sidebar.locator('a[aria-current="page"]');
       await expect(currentLink).toHaveCount(1);
       await expect(sidebar.locator('a[data-active="true"]')).toHaveCount(1);
-      await expect(currentLink).toHaveCSS("background-color", "rgb(45, 52, 48)");
+      await expect(currentLink).toHaveCSS("background-color", "rgb(225, 229, 220)");
       await expect(currentLink).not.toHaveCSS("background-color", "rgb(36, 92, 255)");
       await expect(currentLink).toHaveCSS("font-weight", "500");
       await expect(currentLink).toHaveCSS("box-shadow", "none");

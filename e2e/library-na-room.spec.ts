@@ -326,11 +326,22 @@ test("the six steps of the Library demo", async ({ browser }) => {
     await mentionAtlas(julia.page, "how long is parental leave?");
     await replied(julia.page, 2);
 
-    // A citation of Notion reads with Notion's mark, "N", before its number.
-    expect((await agentTexts(julia.page))[1]).toBe(`${NEW_PAGE.text} N 1`);
+    // #889: the Notion logo replaces the letter; its citation still identifies the source and number.
+    expect((await agentTexts(julia.page))[1]).toBe(`${NEW_PAGE.text} 1`);
     await expect(
       agentMessages(julia.page).nth(1).getByRole("link", { name: "Source 1: Parental leave, Notion" }),
     ).toBeVisible();
+    const notionLogo = agentMessages(julia.page)
+      .nth(1)
+      .getByRole("link", { name: "Source 1: Parental leave, Notion" })
+      .locator("img");
+    await expect(notionLogo).toBeVisible();
+    await expect(notionLogo).toHaveAttribute("src", "/assets/providers/notion.svg");
+    await expect
+      .poll(() =>
+        notionLogo.evaluate((image) => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0),
+      )
+      .toBe(true);
   });
 
   // fails if: a page deleted at the source still reaches the agent's search, or its citation does not say it is gone
@@ -390,13 +401,16 @@ test("Add tool sits where the approved screens put it, at 1440 × 900, in each s
   await expect(helena.page.getByRole("heading", { level: 1, name: "Tools" })).toBeVisible();
   await helena.page.getByRole("button", { name: "Add tool" }).first().click();
 
-  // Add tools · Catalog (#708): from y 40, 760 wide; #717, min(85vh, 760px) high whatever the search leaves, with 9
-  // servers, 1 and none, as the captures of the description show.
+  // #892 removes Canva until its redirect is approved. The other eight servers keep their order.
+  // #708, #717: y 40, 760 wide, min(85vh, 760px) high, independent of search results.
   const add = helena.page.getByRole("dialog", { name: "Add tools" });
-  await expect(add.getByRole("listitem")).toHaveCount(9);
+  await expect(add.getByRole("listitem")).toHaveCount(8);
+  expect(
+    await add.getByRole("listitem").evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))),
+  ).toEqual(["Linear", "GitHub", "Notion", "Atlassian", "Asana", "GitLab", "Intercom", "Supabase"]);
   const catalog = await settledBox(add);
   expect(catalog).toEqual({ top: 40, width: 760, height: 760 });
-  await add.screenshot({ path: testInfo.outputPath("add-tools-9.png") });
+  await add.screenshot({ path: testInfo.outputPath("add-tools-8.png") });
   const search = add.getByRole("searchbox", { name: "Search tools" });
   for (const [query, shown] of [
     ["linear", 1],
