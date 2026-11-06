@@ -51,6 +51,7 @@ export function MessageReactions({ reactions, userId, nameOf, onChange }: Messag
     try {
       await onChange(emoji, eventId);
       setOpen(false);
+      setMore(false);
     } catch {
       setFailed({ emoji, eventId });
     } finally {

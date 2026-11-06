@@ -30,7 +30,7 @@ it("a live reaction wins over a delayed older snapshot, including under StrictMo
   const api = fakeApiFetch({ "/api/rooms/room_a/reactions?seqs=1": held.promise });
   const client = createApiClient({ fetch: api.fetch });
   const { result, rerender } = renderHook(
-    ({ events }) => useMessageReactions(client, "room_a", events, () => undefined),
+    ({ events }: { events: RoomEvent[] }) => useMessageReactions(client, "room_a", events, () => undefined),
     { initialProps: { events: Array<RoomEvent>(message) }, wrapper: StrictMode },
   );
   rerender({ events: [message, changed] });
@@ -80,7 +80,7 @@ it("HTTP confirmation shows a choice and its withdrawal before either SSE event 
   });
   const client = createApiClient({ fetch: api.fetch });
   const { result, rerender } = renderHook(
-    ({ events }) => useMessageReactions(client, "room_a", events, () => undefined),
+    ({ events }: { events: RoomEvent[] }) => useMessageReactions(client, "room_a", events, () => undefined),
     { initialProps: { events: Array<RoomEvent>(message) } },
   );
   await waitFor(() => expect(api.requests).toHaveLength(1));
@@ -167,4 +167,223 @@ it("a delayed write confirmation from the previous conversation is discarded", a
   });
   expect(result.current.current.get(1)).toEqual([]);
   expect(api.bodies).toEqual([{ eventId: changed.eventId, messageSeq: 1, emoji: "✅" }]);
+});
+
+// fails if: empty/system-only history triggers reads, or a live update reloads messages already requested
+it("only new message sequences are read, including messages in older pages", async () => {
+  const second: RoomEvent = { ...message, seq: 2, eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000002" };
+  const renamed: RoomEvent = {
+    ...message,
+    type: "room.renamed",
+    author: { type: "user", id: userId },
+    payload: { name: "Plan" },
+  };
+  const api = fakeApiFetch({
+    "/api/rooms/room_a/reactions?seqs=2": {
+      status: 200,
+      body: { lastSeq: 10, reactions: [{ messageSeq: 2, userId, emoji: "👀" }] },
+    },
+    "/api/rooms/room_a/reactions?seqs=1": {
+      status: 200,
+      body: { lastSeq: 10, reactions: [{ messageSeq: 1, userId, emoji: "👍" }] },
+    },
+  });
+  const client = createApiClient({ fetch: api.fetch });
+  const noEvents: RoomEvent[] = [];
+  const { result, rerender } = renderHook(
+    ({ events }: { events: RoomEvent[] }) => useMessageReactions(client, "room_a", events, () => undefined),
+    { initialProps: { events: noEvents } },
+  );
+  expect([...result.current.current]).toEqual([]);
+  expect(result.current.failed).toBe(false);
+  expect(api.requests).toEqual([]);
+  rerender({ events: [renamed, second] });
+  await waitFor(() => expect(result.current.current.get(2)).toEqual([{ messageSeq: 2, userId, emoji: "👀" }]));
+  rerender({ events: [message, renamed, second, changed] });
+  await waitFor(() => expect(result.current.current.get(1)).toEqual([{ messageSeq: 1, userId, emoji: "✅" }]));
+  expect(result.current.current.get(2)).toEqual([{ messageSeq: 2, userId, emoji: "👀" }]);
+  expect(api.requests).toEqual(["GET /api/rooms/room_a/reactions?seqs=2", "GET /api/rooms/room_a/reactions?seqs=1"]);
+});
+
+// fails if: one batch is dropped, too large, mixed with another message's rows, or requested again on rerender
+it("51 messages read two bounded batches and keep each person's reaction on its message", async () => {
+  const events: RoomEvent[] = Array.from({ length: 51 }, (_, index) => ({ ...message, seq: index + 1 }));
+  const first = Promise.withResolvers<{ status: number; body: unknown }>();
+  const last = Promise.withResolvers<{ status: number; body: unknown }>();
+  const seqs = Array.from({ length: 50 }, (_, index) => index + 1).join("%2C");
+  const api = fakeApiFetch({
+    [`/api/rooms/room_a/reactions?seqs=${seqs}`]: first.promise,
+    "/api/rooms/room_a/reactions?seqs=51": last.promise,
+  });
+  const client = createApiClient({ fetch: api.fetch });
+  const { result, rerender } = renderHook(
+    ({ events }: { events: RoomEvent[] }) => useMessageReactions(client, "room_a", events, () => undefined),
+    { initialProps: { events } },
+  );
+  await act(async () => {
+    last.resolve({ status: 200, body: { lastSeq: 100, reactions: [{ messageSeq: 51, userId, emoji: "🙏" }] } });
+  });
+  await waitFor(() => expect(result.current.current.get(51)).toEqual([{ messageSeq: 51, userId, emoji: "🙏" }]));
+  await act(async () => {
+    first.resolve({
+      status: 200,
+      body: {
+        lastSeq: 99,
+        reactions: [
+          { messageSeq: 1, userId, emoji: "👍" },
+          { messageSeq: 50, userId, emoji: "👀" },
+        ],
+      },
+    });
+  });
+  await waitFor(() => expect(result.current.current.get(1)).toEqual([{ messageSeq: 1, userId, emoji: "👍" }]));
+  expect(result.current.current.get(2)).toEqual([]);
+  expect(result.current.current.get(50)).toEqual([{ messageSeq: 50, userId, emoji: "👀" }]);
+  expect(result.current.current.get(51)).toEqual([{ messageSeq: 51, userId, emoji: "🙏" }]);
+  rerender({ events: [...events, changed] });
+  expect(api.requests).toHaveLength(2);
+});
+
+// fails if: a failed reading cannot be retried, remains failed while retrying, or clears the previous visible state
+it("a failed snapshot is retried and clears its error while the new reading is pending", async () => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const api = fakeApiFetch({ "/api/rooms/room_a/reactions?seqs=1": [new TypeError("offline"), held.promise] });
+  const client = createApiClient({ fetch: api.fetch });
+  const { result } = renderHook(() => useMessageReactions(client, "room_a", [message, changed], () => undefined));
+  await waitFor(() => expect(result.current.failed).toBe(true));
+  expect(result.current.current.get(1)).toEqual([{ messageSeq: 1, userId, emoji: "✅" }]);
+  act(() => result.current.retry());
+  expect(result.current.failed).toBe(false);
+  await waitFor(() => expect(api.requests).toHaveLength(2));
+  await act(async () => {
+    held.resolve({ status: 200, body: { lastSeq: 12, reactions: [{ messageSeq: 1, userId, emoji: "🙏" }] } });
+  });
+  await waitFor(() => expect(result.current.current.get(1)).toEqual([{ messageSeq: 1, userId, emoji: "🙏" }]));
+  expect(result.current.failed).toBe(false);
+});
+
+// fails if: an expired read signs out an obsolete callback or a server failure signs anyone out
+it.each([
+  { status: 401, signedOut: 1 },
+  { status: 503, signedOut: 0 },
+])("a read answered $status uses the current signed-out callback", async ({ status, signedOut }) => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const api = fakeApiFetch({ "/api/rooms/room_a/reactions?seqs=1": held.promise });
+  const client = createApiClient({ fetch: api.fetch });
+  let oldCalls = 0;
+  let currentCalls = 0;
+  const { result, rerender } = renderHook(
+    ({ onSignedOut }) => useMessageReactions(client, "room_a", [message], onSignedOut),
+    {
+      initialProps: {
+        onSignedOut: () => {
+          oldCalls++;
+        },
+      },
+    },
+  );
+  rerender({
+    onSignedOut: () => {
+      currentCalls++;
+    },
+  });
+  await act(async () => {
+    held.resolve({ status, body: {} });
+  });
+  await waitFor(() => expect(result.current.failed).toBe(true));
+  expect(oldCalls).toBe(0);
+  expect(currentCalls).toBe(signedOut);
+  expect(api.requests).toHaveLength(1);
+});
+
+// fails if: an obsolete read reports an error or signs out after the person has switched conversations
+it("switching conversations aborts the old read and ignores its failure", async () => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const api = fakeApiFetch({
+    "/api/rooms/room_a/reactions?seqs=1": held.promise,
+    "/api/rooms/room_b/reactions?seqs=1": { status: 200, body: { lastSeq: 1, reactions: [] } },
+  });
+  const client = createApiClient({ fetch: api.fetch });
+  let signedOut = 0;
+  const { result, rerender } = renderHook(
+    ({ roomId }) =>
+      useMessageReactions(client, roomId, [message], () => {
+        signedOut++;
+      }),
+    { initialProps: { roomId: "room_a" } },
+  );
+  rerender({ roomId: "room_b" });
+  expect(api.signals[0]?.aborted).toBe(true);
+  await act(async () => {
+    held.resolve({ status: 401, body: {} });
+  });
+  await waitFor(() => expect(api.requests).toHaveLength(2));
+  expect(result.current.failed).toBe(false);
+  expect(signedOut).toBe(0);
+  expect(result.current.current.get(1)).toEqual([]);
+});
+
+// fails if: retry responses overwrite a snapshot with a greater cursor merely because the old request finished later
+it("a newer snapshot wins when two retries finish in reverse order", async () => {
+  const old = Promise.withResolvers<{ status: number; body: unknown }>();
+  const api = fakeApiFetch({
+    "/api/rooms/room_a/reactions?seqs=1": [
+      old.promise,
+      { status: 200, body: { lastSeq: 12, reactions: [{ messageSeq: 1, userId, emoji: "🙏" }] } },
+    ],
+  });
+  const client = createApiClient({ fetch: api.fetch });
+  const { result } = renderHook(() => useMessageReactions(client, "room_a", [message], () => undefined));
+  act(() => result.current.retry());
+  await waitFor(() => expect(result.current.current.get(1)).toEqual([{ messageSeq: 1, userId, emoji: "🙏" }]));
+  await act(async () => {
+    old.resolve({ status: 200, body: { lastSeq: 10, reactions: [{ messageSeq: 1, userId, emoji: "👍" }] } });
+  });
+  expect(result.current.current.get(1)).toEqual([{ messageSeq: 1, userId, emoji: "🙏" }]);
+});
+
+// fails if: the first HTTP request finishing last replaces a later choice or withdrawal from the same person
+it("rapid writes and live events are reconciled by seq rather than arrival order", async () => {
+  const early = Promise.withResolvers<{ status: number; body: unknown }>();
+  const later = Promise.withResolvers<{ status: number; body: unknown }>();
+  const removed: RoomEvent = {
+    ...changed,
+    seq: 12,
+    eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000012",
+    payload: { messageSeq: 1, emoji: null },
+  };
+  const other: RoomEvent = {
+    ...changed,
+    seq: 13,
+    eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000013",
+    author: { type: "user", id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b7" },
+    payload: { messageSeq: 1, emoji: "👀" },
+  };
+  const api = fakeApiFetch({
+    "/api/rooms/room_a/reactions?seqs=1": { status: 200, body: { lastSeq: 1, reactions: [] } },
+    "POST /api/rooms/room_a/reactions": [early.promise, later.promise],
+  });
+  const client = createApiClient({ fetch: api.fetch });
+  const initialEvents: RoomEvent[] = [message];
+  const { result, rerender } = renderHook(
+    ({ events }: { events: RoomEvent[] }) => useMessageReactions(client, "room_a", events, () => undefined),
+    { initialProps: { events: initialEvents } },
+  );
+  const saves: Promise<void>[] = [];
+  act(() => {
+    saves.push(result.current.change(1, "✅", changed.eventId), result.current.change(1, null, removed.eventId));
+  });
+  await act(async () => {
+    later.resolve({ status: 201, body: removed });
+    await saves[1];
+  });
+  await act(async () => {
+    early.resolve({ status: 201, body: changed });
+    await saves[0];
+  });
+  expect(result.current.current.get(1)).toEqual([]);
+  rerender({ events: [message, other, removed, changed] });
+  expect(result.current.current.get(1)).toEqual([
+    { messageSeq: 1, userId: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b7", emoji: "👀" },
+  ]);
 });
