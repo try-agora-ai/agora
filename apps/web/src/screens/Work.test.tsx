@@ -1,5 +1,5 @@
 import { PostMessageBody } from "@agora/contracts";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { wasRead, writes } from "@/testing/requests.ts";
 import {
@@ -1120,17 +1120,81 @@ it.each(["/rooms/%", "/rooms/%E0%A4%A"])("the malformed address %s says the Room
   expect(api.requests.some((request) => request.startsWith("GET /api/rooms/"))).toBe(false);
   expect(writes(api.requests)).toEqual([]);
 });
-// fails if: a person with no Rooms has no word of it, or no way to start one from Work (the home of the chat is Work's
-// center now, founder's decision of 2026-11-05)
-it("with no Rooms, the sidebar says so and New Room opens the dialog", async () => {
+// fails if: a person with no Rooms sees a blank Work, or has no way to start one from there
+it("with no Rooms, Work says so in the center and in the sidebar, and New room there opens the dialog", async () => {
   renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS });
 
+  expect(await screen.findByRole("heading", { level: 2, name: "No Rooms yet" })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1, name: "Work" })).toBeVisible();
   expect(
-    await within(await screen.findByRole("navigation", { name: "Sidebar" })).findByText("No Rooms yet"),
+    screen.getByText(
+      "Rooms are where people and agents work on one topic together. Start one, or ask a Room admin to add you.",
+    ),
   ).toBeVisible();
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "New Room" }));
+  expect(within(sidebar()).getByText("No Rooms yet")).toBeVisible();
+  expect(screen.queryByText("Choose a Room")).toBeNull();
+
+  fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "New room" }));
 
   expect(await screen.findByRole("dialog", { name: "New room" })).toBeVisible();
+});
+
+// fails if: someone who never opened a Room sees a blank center instead of being asked to choose one
+it("on a first visit with Rooms, Work asks to choose a Room and offers New room", async () => {
+  renderApp({ "/api/me": SIGNED_IN, "/api/rooms": ROOMS });
+
+  expect(await screen.findByRole("heading", { level: 2, name: "Choose a Room" })).toBeVisible();
+  expect(screen.getByText("Pick a Room from the list to continue, or start a new one.")).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1, name: "Work" })).toBeVisible();
+  fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "New room" }));
+  expect(await screen.findByRole("dialog", { name: "New room" })).toBeVisible();
+});
+
+// fails if: coming back to Work does not reopen the Room the person had open
+it("coming back to Work opens the last Room opened", async () => {
+  const routes = {
+    "/api/me": SIGNED_IN,
+    "/api/rooms": ROOMS,
+    [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
+    [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
+  };
+  renderApp(routes, `/rooms/${ROOM_B.id}`);
+  expect(await screen.findByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
+  cleanup();
+
+  const { api } = renderApp(routes, "/");
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
+  expect(window.location.pathname).toBe(`/rooms/${ROOM_B.id}`);
+  expect(screen.queryByText("Choose a Room")).toBeNull();
+  await waitFor(() => expect(api.requests).toContain(`GET /api/rooms/${ROOM_B.id}/events`));
+});
+
+// fails if: Work reopens a remembered Room whose own reading no longer includes the person.
+it("a last Room the person is no longer in is not reopened", async () => {
+  const left = {
+    "/api/me": SIGNED_IN,
+    "/api/rooms": ROOMS,
+    [`/api/rooms/${ROOM_NEW.id}`]: roomDetail(ROOM_NEW),
+    [`/api/rooms/${ROOM_NEW.id}/events`]: NO_EVENTS,
+  };
+  renderApp(left, `/rooms/${ROOM_NEW.id}`);
+  expect(await screen.findByRole("heading", { level: 1, name: "Launch plan" })).toBeVisible();
+  cleanup();
+
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_NEW.id}`]: { status: 200, body: { ...ROOM_NEW, members: [] } },
+      [`/api/rooms/${ROOM_NEW.id}/events`]: NO_EVENTS,
+    },
+    "/",
+  );
+
+  expect(await screen.findByRole("heading", { level: 2, name: "Choose a Room" })).toBeVisible();
+  expect(wasRead(api.requests, `/api/rooms/${ROOM_NEW.id}`)).toBe(true);
+  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
 });
 
 // fails if: a person removed while the Room is open keeps the conversation on screen or the Room in the list

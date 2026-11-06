@@ -428,10 +428,7 @@ test("missing Collection access blocks entry and suspension cuts an open Room un
 test("two people create and join a shared Room using only the keyboard controls", async ({ signIn }) => {
   const admin = await signIn("Igor Santos");
   const member = await signIn("Julia Reis");
-  await tabTo(
-    admin.page,
-    admin.page.getByRole("navigation", { name: "Sidebar" }).getByRole("button", { name: "New Room" }),
-  );
+  await tabTo(admin.page, admin.page.getByRole("main").getByRole("button", { name: "New room", exact: true }));
   await admin.page.keyboard.press("Enter");
   const dialog = admin.page.getByRole("dialog", { name: "New room", exact: true });
   await expect(dialog.getByRole("textbox", { name: "Name", exact: true })).toBeFocused();

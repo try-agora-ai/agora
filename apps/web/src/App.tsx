@@ -15,8 +15,10 @@ import {
   signOut,
 } from "@/lib/api.ts";
 import { forgetInviteToken, keepInviteToken, readInviteToken } from "@/lib/invite-token.ts";
+import { readLastRoom } from "@/lib/last-room.ts";
 import { keepListsOf } from "@/lib/list-memory.ts";
 import { followLocation } from "@/lib/location.ts";
+import { personalChatOn } from "@/lib/personal-chat.ts";
 import { readFailureText } from "@/lib/read-failure.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { type RoomOpening, startRoomOpening } from "@/lib/room-opening.ts";
@@ -153,7 +155,12 @@ function Screens({
         firstSession.current = undefined;
         let roomOpening: RoomOpening | undefined;
         if (result.ok && result.value.workspace && opening === work && !signal.aborted) {
-          roomOpening = early;
+          // The remembered Room of `/` needs the person and the workspace, so it still waits for /me.
+          const remembered =
+            route.kind === "home" && !personalChatOn()
+              ? readLastRoom(result.value.user.id, result.value.workspace.id)
+              : null;
+          roomOpening = early ?? (remembered === null ? undefined : startRoomOpening(client, remembered, signal));
         } else early?.controller.abort();
         if (result.ok && result.value.workspace && opening && !opening.loaded())
           await (preloading ?? opening.preload());

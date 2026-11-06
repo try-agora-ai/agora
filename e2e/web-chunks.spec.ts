@@ -142,8 +142,6 @@ test("a Room opened before the Markdown parser arrives shows its replies formatt
   const { context, page, unscripted } = await withFakeApi(browser, {
     "GET /api/me": SIGNED_IN,
     "GET /api/rooms": { status: 200, body: { rooms: [ROOM] } },
-    // ADR-0086: Work also reads the person's conversations, for the sidebar.
-    "GET /api/conversations": { status: 200, body: { conversations: [] } },
     [`GET /api/rooms/${ROOM.id}`]: { status: 200, body: ROOM_DETAIL },
     [`GET /api/rooms/${ROOM.id}/events`]: { status: 200, body: { events: EVENTS, lastSeq: 3 } },
     [`GET /api/rooms/${ROOM.id}/runs/attention`]: { status: 200, body: { runs: [] } },
@@ -216,8 +214,6 @@ for (const { answer, reply, shows } of HISTORY_REFUSALS) {
     const { context, page, unscripted } = await withFakeApi(browser, {
       "GET /api/me": SIGNED_IN_AS_MEMBER,
       "GET /api/rooms": { status: 200, body: { rooms: [ROOM] } },
-      // ADR-0086: Work also reads the person's conversations, for the sidebar.
-      "GET /api/conversations": { status: 200, body: { conversations: [] } },
       [`GET /api/rooms/${ROOM.id}`]: { status: 200, body: ROOM_DETAIL },
       [`GET /api/rooms/${ROOM.id}/events`]: reply,
       [`GET /api/rooms/${ROOM.id}/runs/attention`]: { status: 200, body: { runs: [] } },
@@ -248,10 +244,8 @@ test("an Owner going to Manage gets People beside the same sidebar, with no othe
   const { context, page, unscripted } = await withFakeApi(browser, {
     "GET /api/me": SIGNED_IN,
     "GET /api/rooms": { status: 200, body: { rooms: [] } },
-    // ADR-0086: Work also reads the person's conversations, for the sidebar.
-    "GET /api/conversations": { status: 200, body: { conversations: [] } },
     "GET /api/members": { status: 200, body: { members: [], invites: [] } },
-    // #647: Work's home reads the agents, for "Create your first agent".
+    // #647: Work without Rooms reads the agents, for "Create your first agent".
     "GET /api/agents": { status: 200, body: { agents: [], canCreate: true } },
   });
   await page.goto("/");

@@ -1,5 +1,5 @@
 import type { AgentResponse } from "@agora/contracts";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { NO_EVENTS, NO_ROOMS, ROOM_A, ROOMS, renderApp, roomDetail, SIGNED_IN, USER } from "../testing/render-app.tsx";
 
@@ -38,11 +38,21 @@ it("with no agents, the home of Work offers Create your first agent, which opens
     "/api/agents/skills": { status: 200, body: { skills: [] } },
   });
 
-  await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
+  await screen.findByRole("heading", { level: 2, name: "No Rooms yet" });
   fireEvent.click(await within(screen.getByRole("main")).findByRole("button", { name: "Create your first agent" }));
 
   expect(await screen.findByRole("form", { name: "Create new agent" })).toBeVisible();
   expect(window.location.pathname).toBe("/library/agents/new");
+});
+
+// fails if: the offer shows only on the home without Rooms, not on Choose a Room
+it("on Choose a Room, a workspace without agents also offers Create your first agent", async () => {
+  renderApp({ "/api/me": SIGNED_IN, "/api/rooms": ROOMS, "/api/agents": catalog([], true) });
+
+  await screen.findByRole("heading", { level: 2, name: "Choose a Room" });
+  expect(
+    await within(screen.getByRole("main")).findByRole("button", { name: "Create your first agent" }),
+  ).toBeVisible();
 });
 
 // fails if: the offer ignores the server's flag, or shows in a workspace that already has an agent
@@ -52,10 +62,10 @@ it.each([
 ])("the home of Work does not offer Create your first agent to %s", async (_, agents) => {
   const { api } = renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, "/api/agents": agents });
 
-  await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
+  await screen.findByRole("heading", { level: 2, name: "No Rooms yet" });
   await waitFor(() => expect(api.requests).toContain("GET /api/agents"));
-  // The reading answered: what it decided is on screen by the next task.
-  await act(async () => undefined);
+  // The reading answered: what it decided is on screen.
+  await waitFor(() => expect(within(screen.getByRole("main")).getByRole("button", { name: "New room" })).toBeVisible());
   expect(screen.queryByRole("button", { name: "Create your first agent" })).toBeNull();
 });
 

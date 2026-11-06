@@ -103,7 +103,7 @@ it("Library and Manage's pages name the tab, and going there puts the focus on t
 
   await openSidebarArea("Work");
   expect(await screen.findByRole("textbox", { name: "Message" })).toHaveFocus();
-  await waitFor(() => expect(document.title).toBe("What are we working on, Ada? · Agora"));
+  await waitFor(() => expect(document.title).toBe("Product launch · Agora"));
 });
 
 // fails if: an editor opened from a page leaves the focus on the button that opened it, not on its first field
