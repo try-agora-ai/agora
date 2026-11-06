@@ -102,6 +102,9 @@ it("From conversation is offered with the released personal chat", async () => {
   expect(within(menu).getByRole("menuitem", { name: /From conversation/ })).toBeVisible();
   expect(within(menu).getByRole("menuitem", { name: /From scratch/ })).toBeVisible();
   expect(within(menu).getByRole("menuitem", { name: /With Metis/ })).toBeVisible();
+  fireEvent.click(within(menu).getByRole("menuitem", { name: /From conversation/ }));
+  await waitFor(() => expect(window.location.pathname).toBe("/conversations/new/skill"));
+  expect(await screen.findByRole("textbox", { name: "Message" })).toHaveValue("Help me create a new skill");
 });
 
 // fails if: From conversation sends by itself, or leaves no message ready
@@ -168,4 +171,16 @@ it("a proposal of Metis shows on its card in the conversation, and Create leads 
   fireEvent.click(within(card).getByRole("button", { name: "Create" }));
 
   await waitFor(() => expect(window.location.pathname).toBe(`/library/skills/${SKILL}`));
+});
+
+// fails if: the ordinary chat inherits a Skill draft, or changing home routes fails to start a fresh composer
+it("opening a new ordinary conversation clears the Skill question without sending it", async () => {
+  const { api } = renderApp(base, "/conversations/new/skill");
+  const box = await screen.findByRole("textbox", { name: "Message" });
+  expect(box).toHaveValue("Help me create a new skill");
+  fireEvent.change(box, { target: { value: "A private draft" } });
+  fireEvent.click(screen.getByRole("link", { name: "New conversation" }));
+  await waitFor(() => expect(window.location.pathname).toBe("/conversations"));
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("");
+  expect(api.requests.filter((request) => !request.startsWith("GET "))).toEqual([]);
 });

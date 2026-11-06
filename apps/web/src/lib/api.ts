@@ -1020,9 +1020,15 @@ async function agentChange(
     const problem = Problem.safeParse(await res.json().catch(() => undefined));
     if (!problem.success) return { ok: false, failure: "unexpected" };
     // The field errors start with the field (`name: …`), as the API writes them for the contract and the name.
+    // Stryker disable next-line StringLiteral: an absent detail and the fallback mutant both have no field prefix, so both use the Problem title below.
+    // Stryker disable next-line ArrayDeclaration: the fallback has no prefix or message captures, even when Stryker inserts its one placeholder element.
     const [, prefix, message] = /^(\w+): (.*)$/.exec(problem.data.detail ?? "") ?? [];
     const field = REFUSABLE_FIELDS.find((known) => known === prefix);
-    if (field !== undefined && message !== undefined) return { ok: false, failure: "refused", field, message };
+    if (field !== undefined) {
+      // Stryker disable next-line StringLiteral: a recognized field comes from a successful regex match, whose second capture always exists, including the empty string.
+      const text = message ?? "";
+      return { ok: false, failure: "refused", field, message: text };
+    }
     return { ok: false, failure: "refused", field: null, message: problem.data.detail ?? problem.data.title };
   }
   return read(async () => res, accepted, AgentResponse);
@@ -1160,6 +1166,8 @@ async function collectionChange<T>(
     const problem = Problem.safeParse(await res.json().catch(() => undefined));
     if (!problem.success) return { ok: false, failure: "unexpected" };
     // The field errors start with the field (`name: …`), as the API writes them for the contract and the name.
+    // Stryker disable next-line StringLiteral: an absent detail and the fallback mutant both have no field prefix, so both use the Problem title below.
+    // Stryker disable next-line ArrayDeclaration: the fallback has no prefix or message captures, even when Stryker inserts its one placeholder element.
     const [, prefix, message] = /^(\w+): (.*)$/.exec(problem.data.detail ?? "") ?? [];
     const field = prefix === "name" || prefix === "items" ? prefix : null;
     const code = problem.data.code;
@@ -1577,9 +1585,15 @@ async function skillRefusalOf(res: Response): Promise<{ ok: false; failure: "une
   const problem = Problem.safeParse(await res.json().catch(() => undefined));
   if (!problem.success) return { ok: false, failure: "unexpected" };
   // The field errors start with the field (`name: …`), as the API writes them.
+  // Stryker disable next-line StringLiteral: an absent detail and the fallback mutant both have no field prefix, so both use the Problem title below.
+  // Stryker disable next-line ArrayDeclaration: the fallback has no prefix or message captures, even when Stryker inserts its one placeholder element.
   const [, prefix, message] = /^(\w+): (.*)$/.exec(problem.data.detail ?? "") ?? [];
   const field = SKILL_FIELDS.find((known) => known === prefix);
-  if (field !== undefined && message !== undefined) return { ok: false, failure: "refused", field, message };
+  if (field !== undefined) {
+    // Stryker disable next-line StringLiteral: a recognized field comes from a successful regex match, whose second capture always exists, including the empty string.
+    const text = message ?? "";
+    return { ok: false, failure: "refused", field, message: text };
+  }
   return { ok: false, failure: "refused", field: null, message: problem.data.detail ?? problem.data.title };
 }
 
@@ -1610,7 +1624,7 @@ export const acceptProposal = (client: ApiClient, conversationId: string, propos
     () =>
       client.conversations[":conversationId"].proposals[":proposalId"].accept.$post({
         param: { conversationId, proposalId },
-        json: skill === undefined ? {} : { skill },
+        json: { skill },
       }),
     200,
     AcceptedProposal,

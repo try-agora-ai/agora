@@ -74,6 +74,7 @@ it("a new Skill picks Tools from the workspace's, reviews them by name and sends
     "POST /api/library/skills": { status: 201, body: RESEARCH },
   });
 
+  expect(screen.queryByText("A Tool Metis proposed is no longer available, so it was left out.")).toBeNull();
   expect(tools().querySelector('[data-slot="skeleton"]')).toBeInTheDocument();
   held.resolve({ status: 200, body: { tools: [LINEAR, TRACKER] } });
   const list = await screen.findByRole("list", { name: "Tools of the workspace" });

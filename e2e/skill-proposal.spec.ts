@@ -43,6 +43,7 @@ test("a personal Skill proposal is reviewed, created once, or declined live acro
       name: "propose_skill",
       args: {
         name,
+        toolIds: [],
         description: "Review incoming reports.",
         whenToUse: "When someone reports a bug.",
         instructions: "Read the report, identify the product area and write reproduction steps.",

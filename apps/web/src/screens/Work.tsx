@@ -63,6 +63,7 @@ import {
   NEW_CONVERSATION_PATH,
   PEOPLE_PATH,
   pagePathOf,
+  type Route,
   RUNS_PATH,
   roomPath,
   routeOf,
@@ -139,6 +140,15 @@ type RoomState =
   | { kind: "loaded"; room: RoomResponse; history: ReturnType<typeof fetchRoomEvents> }
   | { kind: "not-found"; roomId: string }
   | { kind: "failed"; roomId: string; message: string };
+
+function questionFor(route: Route): string | undefined {
+  switch (route.kind) {
+    case "new-conversation":
+      return route.asking;
+    default:
+      return undefined;
+  }
+}
 
 /** Work: the sidebar with the person's Rooms and, in the center, the Room the address points to. */
 export function Work({
@@ -823,8 +833,8 @@ export function Work({
         )}
         {chatHome && (
           <ConversationHome
-            key={route.kind === "new-conversation" ? (route.asking ?? "") : ""}
-            asking={route.kind === "new-conversation" ? route.asking : undefined}
+            key={path}
+            asking={questionFor(route)}
             client={client}
             user={user}
             banner={banner}

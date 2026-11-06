@@ -66,3 +66,32 @@ it.each(["accept", "decline"] as const)(
     expect(api.requests).toEqual(Array(cases.length).fill(`POST ${path}/${action}`));
   },
 );
+
+// fails if: a successful decline cannot be distinguished from an unexpected HTTP response
+it.each([
+  [204, null, { ok: true, value: null }],
+  [200, {}, { ok: false, failure: "unexpected" }],
+  [500, {}, { ok: false, failure: "unexpected" }],
+])("decline status %i returns the documented decision result", async (status, body, expected) => {
+  const api = fakeApiFetch({ [`POST ${path}/decline`]: { status, body } });
+  expect(await declineProposal(createApiClient({ fetch: api.fetch }), ROOM, PROPOSAL)).toEqual(expected);
+});
+
+// fails if: a field marker embedded in prose or followed by another line is mistaken for the field's validation error
+it.each(["Prefix name: Keep the whole detail.", "name: First line.\nAnother line."])(
+  "validation preserves non-field detail %j",
+  async (detail) => {
+    const api = fakeApiFetch({
+      [`POST ${path}/accept`]: {
+        status: 422,
+        body: { type: "about:blank", title: "Invalid", status: 422, code: "validation_failed", detail },
+      },
+    });
+    expect(await acceptProposal(createApiClient({ fetch: api.fetch }), ROOM, PROPOSAL)).toEqual({
+      ok: false,
+      failure: "refused",
+      field: null,
+      message: detail,
+    });
+  },
+);

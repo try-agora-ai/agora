@@ -47,7 +47,8 @@ export function CreationProposalCard({
   const fromLog = proposalAfter(proposal, events);
   // What this card just decided, in case the log has not come yet, or cannot be read again.
   const [decided, setDecided] = useState<ProposalState | null>(null);
-  const shown = fromLog.state === "open" && decided ? decided : fromLog;
+  // ADR-0098: the first decision is immutable; the local result and the log describe the same decision.
+  const shown = decided ?? fromLog;
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const [error, setError] = useState<string | null>(null);

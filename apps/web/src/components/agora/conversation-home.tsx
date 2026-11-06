@@ -62,6 +62,7 @@ export function ConversationHome({
 }: Props) {
   const composer = useRef<ComposerHandle>(null);
   useEffect(() => {
+    // Stryker disable next-line OptionalChaining: the effect runs after the mounted Composer attaches its imperative handle.
     if (asking) composer.current?.fill(asking);
   }, [asking]);
   const started = useRef<ReturnType<typeof createConversation> | null>(null);

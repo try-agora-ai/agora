@@ -1,5 +1,5 @@
 import type { RoomEvent, SkillResponse } from "@agora/contracts";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import type { ProposalEvent } from "@/lib/creation-proposals.ts";
@@ -36,7 +36,9 @@ const PROPOSED: ProposalEvent = {
   createdAt: "2026-11-05T09:41:00.000Z",
 };
 
-const decision = (type: "creation.completed" | "creation.declined"): RoomEvent =>
+const decision = (
+  type: "creation.completed" | "creation.declined",
+): Extract<RoomEvent, { type: "creation.completed" | "creation.declined" }> =>
   type === "creation.completed"
     ? {
         seq: 3,
@@ -88,26 +90,33 @@ const LINEAR = {
   operations: [],
 };
 
-function renderCard(routes: Parameters<typeof fakeApiFetch>[0], events: RoomEvent[] = [PROPOSED]) {
+function renderCard(routes: Parameters<typeof fakeApiFetch>[0], events: RoomEvent[] = [PROPOSED], proposal = PROPOSED) {
   const api = fakeApiFetch(routes);
   const opened: string[] = [];
+  const openedItems: Array<{ kind: "skill"; id: string }> = [];
+  let signouts = 0;
   let refreshes = 0;
   render(
     <CreationProposalCard
-      proposal={PROPOSED}
+      proposal={proposal}
       events={events}
       conversationId={CONVERSATION}
       client={createApiClient({ fetch: api.fetch })}
       failureText={() => "Could not reach Agora."}
-      onSignedOut={() => undefined}
-      onOpenItem={(item) => opened.push(item.id)}
+      onSignedOut={() => {
+        signouts += 1;
+      }}
+      onOpenItem={(item) => {
+        opened.push(item.id);
+        openedItems.push(item);
+      }}
       refresh={async () => {
         refreshes += 1;
         return true;
       }}
     />,
   );
-  return { api, opened, refreshes: () => refreshes };
+  return { api, opened, openedItems, refreshes: () => refreshes, signedOut: () => signouts };
 }
 
 const card = () => screen.getByRole("region", { name: "Skill proposal" });
@@ -177,6 +186,8 @@ it("Decline tells the server, and the card follows the log", async () => {
 
   await waitFor(() => expect(refreshes()).toBe(1));
   expect(api.requests).toEqual([DECLINE]);
+  expect(within(card()).getByText("Declined", { exact: true })).toBeVisible();
+  expect(within(card()).queryByRole("button")).toBeNull();
 });
 
 // fails if: a created proposal still offers actions, or has no way to the item
@@ -187,7 +198,7 @@ it("from the log, a created proposal shows Created with a link and no actions", 
   for (const name of ["Create", "Edit", "Decline"]) {
     expect(within(card()).queryByRole("button", { name })).toBeNull();
   }
-  fireEvent.click(within(card()).getByRole("link", { name: "Open Refunds, edited" }));
+  expect(fireEvent.click(within(card()).getByRole("link", { name: "Open Refunds, edited" }))).toBe(false);
   expect(opened).toEqual([SKILL]);
 });
 
@@ -264,4 +275,141 @@ it("in the editor, a Tool retired since the proposal is left out, and said so", 
   expect(screen.getByText("0 selected")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(screen.queryByLabelText("Name")).toBeNull();
+});
+
+// fails if: labels or the no-value explanation disappear, or multiple Tools become an unreadable joined name
+it("names every field and distinguishes empty values from the proposed Tools", () => {
+  const proposal = {
+    ...PROPOSED,
+    payload: { ...PROPOSED.payload, proposal: { ...PROPOSED.payload.proposal, description: "", tools: [] } },
+  };
+  renderCard({}, [proposal], proposal);
+  for (const label of ["Name", "Description", "When to use", "Instructions", "Tools"]) {
+    expect(within(card()).getByText(label, { exact: true })).toBeVisible();
+  }
+  expect(within(card()).getAllByText("None", { exact: true })).toHaveLength(2);
+  expect(within(card()).queryByRole("alert")).toBeNull();
+});
+
+// fails if: a server refusal is not cleared for a retry, a pending decision allows a second action, or its link loses the created name
+it("a failed creation can be retried once, showing progress and the created item's link", async () => {
+  const pending = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api, openedItems } = renderCard({
+    [ACCEPT]: [
+      { status: 409, body: { type: "about:blank", title: "Name taken", status: 409, code: "skill_name_taken" } },
+      pending.promise,
+    ],
+  });
+  fireEvent.click(button("Create"));
+  expect(await within(card()).findByRole("alert")).toHaveTextContent("Name taken");
+  fireEvent.click(button("Create"));
+  expect(within(card()).queryByRole("alert")).toBeNull();
+  for (const name of ["Create", "Edit", "Decline"]) expect(button(name)).toBeDisabled();
+  fireEvent.click(button("Decline"));
+  expect(api.requests).toEqual([ACCEPT, ACCEPT]);
+  await act(async () => pending.resolve({ status: 200, body: { kind: "skill", skill: CREATED } }));
+  expect(await within(card()).findByRole("link", { name: "Open Refunds" })).toHaveAttribute(
+    "href",
+    `/library/skills/${SKILL}`,
+  );
+  fireEvent.click(within(card()).getByRole("link", { name: "Open Refunds" }));
+  expect(openedItems).toEqual([
+    { kind: "skill", id: SKILL },
+    { kind: "skill", id: SKILL, name: "Refunds" },
+  ]);
+  expect(within(card()).queryByRole("button")).toBeNull();
+});
+
+// fails if: Create or Decline forgets to sign out on session expiry, or substitutes validation text for a transport failure
+it.each(["Create", "Decline"])("%s reports connection failure, and session expiry signs out", async (name) => {
+  const request = name === "Create" ? ACCEPT : DECLINE;
+  const { signedOut, refreshes } = renderCard({ [request]: [new TypeError("Offline"), { status: 401, body: {} }] });
+  fireEvent.click(button(name));
+  expect(await within(card()).findByRole("alert")).toHaveTextContent("Could not reach Agora.");
+  expect(refreshes()).toBe(1);
+  expect(button(name)).toBeEnabled();
+  fireEvent.click(button(name));
+  await waitFor(() => expect(signedOut()).toBe(1));
+  expect(refreshes()).toBe(1);
+});
+
+// fails if: the editor opens the Metis tab instead of the filled Summary, or remains open after creating
+it("the proposed editor opens its visible fields and closes after creating", async () => {
+  renderCard({
+    "/api/library/tools": { status: 200, body: { tools: [LINEAR] } },
+    [ACCEPT]: { status: 200, body: { kind: "skill", skill: CREATED } },
+  });
+  fireEvent.click(button("Edit"));
+  expect(await screen.findByLabelText("Name")).toBeVisible();
+  expect(screen.queryByText("A Tool Metis proposed is no longer available, so it was left out.")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Review configuration" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Create skill" }));
+  await waitFor(() => expect(screen.queryByRole("form", { name: "Create new skill" })).toBeNull());
+  expect(within(card()).getByRole("link", { name: "Open Refunds" })).toBeVisible();
+});
+
+// fails if: retiring one of several proposed Tools removes valid ones, or makes the untouched editor dirty
+it("a partially retired Tool selection preserves the available Tool and cancels without discarding changes", async () => {
+  const retired = "tool_0199e5c2-7f3a-7b4c-8d5e-6f708192a009";
+  const proposal = {
+    ...PROPOSED,
+    payload: {
+      ...PROPOSED.payload,
+      proposal: {
+        ...PROPOSED.payload.proposal,
+        tools: [
+          { id: TOOL, name: "Linear" },
+          { id: retired, name: "Retired" },
+        ],
+      },
+    },
+  };
+  const { api } = renderCard(
+    { "/api/library/tools": { status: 200, body: { tools: [LINEAR] } } },
+    [proposal],
+    proposal,
+  );
+  expect(within(card()).getByText("Linear, Retired")).toBeVisible();
+  fireEvent.click(button("Edit"));
+  expect(await screen.findByText("A Tool Metis proposed is no longer available, so it was left out.")).toBeVisible();
+  expect(screen.getByText("1 selected")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(screen.queryByLabelText("Name")).toBeNull();
+  expect(api.bodies).toEqual([]);
+});
+
+// fails if: Created/Declined loses its status glyph or semantic badge, or a second proposal decides this one
+it.each(["creation.completed", "creation.declined"] as const)(
+  "%s keeps its status and the decision belongs to this proposal",
+  (type) => {
+    const another = decision(type);
+    another.payload.proposalId = "proposal_0199e5c2-7f3a-7b4c-8d5e-6f708192a009";
+    renderCard({}, [PROPOSED, another, decision(type)]);
+    const status = within(card()).getByText(type === "creation.completed" ? "Created" : "Declined", { exact: true });
+    expect(status).toHaveAttribute("data-variant", type === "creation.completed" ? "secondary" : "outline");
+    expect(status.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+  },
+);
+
+// fails if: another proposal's completion hides this card's actions
+it("another proposal's decision leaves this proposal open", () => {
+  const another = decision("creation.completed");
+  another.payload.proposalId = "proposal_0199e5c2-7f3a-7b4c-8d5e-6f708192a009";
+  renderCard({}, [PROPOSED, another]);
+  expect(within(card()).getByText("Not created")).toBeVisible();
+  expect(button("Create")).toBeEnabled();
+});
+
+// fails if: two clicks delivered before the busy render produce two concurrent requests
+it("two creation clicks in the same event batch send one decision", async () => {
+  const pending = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api } = renderCard({ [ACCEPT]: pending.promise });
+  const create = button("Create");
+  act(() => {
+    create.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    create.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  expect(api.requests).toEqual([ACCEPT]);
+  await act(async () => pending.resolve({ status: 200, body: { kind: "skill", skill: CREATED } }));
 });

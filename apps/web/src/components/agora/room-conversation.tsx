@@ -385,7 +385,6 @@ export function RoomConversation({
   function depsOf(event: (typeof shown)[number]): unknown[] {
     switch (event.type) {
       case "creation.proposed":
-        return [log.events];
       case "approval.requested":
         return [log.events, viewer, agentName(event.author.id), ...names.values()];
       case "message.posted": {
@@ -422,11 +421,8 @@ export function RoomConversation({
     }
   }
 
-  function itemOf(event: (typeof shown)[number]) {
-    if (event.type === "creation.proposed") {
-      // Only a personal conversation holds one.
-      if (!personal) return null;
-      return (
+  const proposalCard = personal
+    ? (event: Extract<RoomEvent, { type: "creation.proposed" }>) => (
         <CreationProposalCard
           proposal={event}
           events={log.events}
@@ -437,8 +433,11 @@ export function RoomConversation({
           onOpenItem={personal.onOpenItem}
           refresh={log.refresh}
         />
-      );
-    }
+      )
+    : () => null;
+
+  function itemOf(event: (typeof shown)[number]) {
+    if (event.type === "creation.proposed") return proposalCard(event);
     if (event.type === "approval.requested")
       return (
         <ApprovalCard
@@ -551,9 +550,7 @@ export function RoomConversation({
       event.type === "approval.approved" ||
       event.type === "approval.declined" ||
       event.type === "approval.expired" ||
-      event.type === "approval.cancelled" ||
-      event.type === "creation.completed" ||
-      event.type === "creation.declined"
+      event.type === "approval.cancelled"
     )
       return null;
     // #304: the system writes a suspension the reconciliation found; no line names it.

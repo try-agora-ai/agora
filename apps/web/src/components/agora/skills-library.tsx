@@ -106,6 +106,7 @@ export function SkillsLibrary({
                 // focus, and refuses it to the editor. The menu has given it back to Create skill by now, which is where
                 // the editor returns it when it closes.
                 onCloseAutoFocus={() => {
+                  // Stryker disable next-line OptionalChaining: only the menu item rendered with this callback can select From conversation before this close handler.
                   if (fromConversation.current) onFromConversation?.();
                   else if (chosen.current !== null) onCreate(chosen.current);
                   fromConversation.current = false;
