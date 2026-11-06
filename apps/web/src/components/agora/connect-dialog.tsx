@@ -32,7 +32,7 @@ function textsOf(target: NonNullable<Props["target"]>) {
           description:
             "Agora reads Google Drive, read-only, with the access of the account you sign in with, for the whole workspace.",
           notice: DEDICATED,
-          next: "Google asks you to allow read-only access to Drive. Back here, you choose the folders and shared drives to sync.",
+          next: "Google asks you to allow read-only access to Google Drive. Back here, you choose the folders and shared drives to sync.",
         };
   }
   const { account, kind } = target.connection;
@@ -50,7 +50,7 @@ function textsOf(target: NonNullable<Props["target"]>) {
   return {
     title: "Reconnect Google Drive",
     description: "Sign in with the Google account this Connection reads with, for the whole workspace.",
-    notice: `${who} connected it. Signing in with the same account keeps what it can see in Drive.`,
+    notice: `${who} connected it. Signing in with the same account keeps what it can see in Google Drive.`,
     next: "Back here, the Connection syncs again from where it stopped.",
   };
 }

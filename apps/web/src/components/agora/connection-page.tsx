@@ -147,7 +147,11 @@ export function ConnectionPage({
 
   return (
     <div className="flex min-h-svh flex-col gap-5 px-7 pt-4 pb-5 max-sm:wrap-anywhere">
-      <Button variant="link" onClick={onBack} className="h-auto self-start p-0 text-13 text-muted-foreground">
+      <Button
+        variant="link"
+        onClick={onBack}
+        className="h-auto self-start p-0 text-13 text-muted-foreground max-md:ml-6"
+      >
         <ChevronLeft aria-hidden />
         Connections
       </Button>

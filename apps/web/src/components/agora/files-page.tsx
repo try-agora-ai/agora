@@ -177,7 +177,11 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, user, bann
   const count = files?.length ?? 0;
   return (
     <div className="flex min-h-svh flex-col gap-5 px-7 pt-4 pb-5" {...dragHandlers}>
-      <Button variant="link" onClick={onBack} className="h-auto self-start p-0 text-13 text-muted-foreground">
+      <Button
+        variant="link"
+        onClick={onBack}
+        className="h-auto self-start p-0 text-13 text-muted-foreground max-md:ml-6"
+      >
         <ChevronLeft aria-hidden />
         Connections
       </Button>
