@@ -366,7 +366,6 @@ async function postCreationProposal(
   );
   if (!appended.ok) {
     const codes = {
-      // Stryker disable next-line StringLiteral: a resolved run's Room cannot vanish (FK and retained conversation rows); this append-only refusal is defensive, unlike the tested access and id-conflict refusals.
       room_not_found: "conversation_not_found",
       event_id_conflict: "conversation_not_found",
       conversation_not_found: "conversation_not_found",
