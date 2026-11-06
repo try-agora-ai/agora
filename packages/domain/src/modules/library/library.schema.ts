@@ -32,8 +32,8 @@ export const collection = pgTable(
       .notNull()
       .references(() => workspace.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    description: text("description").notNull().default(""),
-    audience: text("audience").notNull().default("restricted"),
+    description: text().notNull().default(""),
+    audience: text().notNull().default("restricted"),
     createdBy: uuid("created_by").notNull(),
     // Set from deps.clock, not by the database default: tests control it.
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
@@ -110,7 +110,7 @@ export const collectionGrant = pgTable(
     collectionId: uuid("collection_id").notNull(),
     userId: uuid("user_id").notNull(),
     grantedBy: uuid("granted_by").notNull(),
-    role: text("role").notNull().default("reader"),
+    role: text().notNull().default("reader"),
     // When it was granted; set from deps.clock.
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     status: text("status").notNull(),

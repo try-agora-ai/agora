@@ -1,5 +1,6 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import { mustExist } from "../../platform/must-exist.ts";
 import { findActiveRole } from "../identity/index.ts";
 import { canManageLibrary, canSeeCollection } from "../policy/index.ts";
 import { type CollectionView, toCollectionView } from "./collection-view.ts";
@@ -42,7 +43,7 @@ export async function listCollections(
     collections: records.map((record) => ({
       ...toCollectionView(
         record,
-        items.get(record.id) ?? [],
+        mustExist(items.get(record.id)),
         role,
         maintainers.some((person) => person.collectionId === record.id && person.id === auth.userId),
         maintainers.filter((person) => person.collectionId === record.id).map(({ id, name }) => ({ id, name })),

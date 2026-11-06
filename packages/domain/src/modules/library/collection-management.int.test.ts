@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
+import type { LibraryIndex } from "../../ports/library-index.ts";
 import { makeTestDeps, unreachableDb } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
 import { createAgent, editAgent } from "../agents/index.ts";
-import { removeMember } from "../identity/index.ts";
+import { removeMember, setWorkspaceRole } from "../identity/index.ts";
 import { addRoomAgent, addRoomMember, createRoom } from "../rooms/index.ts";
 import { agentCollections } from "./agent-collections.ts";
 import { listCollectionPeople } from "./collection-people.ts";
@@ -13,6 +14,7 @@ import { entryAccess } from "./entry-requirement.ts";
 import { getCollection } from "./get-collection.ts";
 import { grantAccess } from "./grant-access.ts";
 import { listMaintainers } from "./grants.repo.ts";
+import { listItemRecords } from "./library.repo.ts";
 import { linkCollection } from "./link-collection.ts";
 import { listCollections } from "./list-collections.ts";
 import { listLinkableCollections } from "./list-linkable-collections.ts";
@@ -401,4 +403,98 @@ it("missing knowledge names only readable Collections and agent facts retain ope
   );
   expect((await removeMember(deps, owner, { userId: member.userId }, async () => undefined)).ok).toBe(true);
   expect(await deps.db.transaction((tx) => readableCollections(tx, member, [openId, privateId]))).toEqual(new Set());
+});
+
+// fails if: populated items disappear from list/detail or batching stops returning an empty entry for an empty Collection
+it("open Collection lists and details retain the chosen content, including empty batches", async () => {
+  const deps = makeTestDeps();
+  const { auth: owner } = await ownerOfNewWorkspace(deps, ada);
+  const { auth: member } = await personIn(deps, owner.workspaceId, grace, "member");
+  const source = deps.libraryIndex.addDataSource(owner.workspaceId, { name: "Handbook", kind: "notion" });
+  const created = await createCollection(deps, owner, {
+    name: "People",
+    audience: "open",
+    items: [{ dataSourceId: source }],
+  });
+  const empty = await createCollection(deps, owner, { name: "Empty", items: [] });
+  if (!created.ok || !empty.ok) throw new Error("Collection creation failed");
+  const items = [{ dataSourceId: source, nodeId: null, title: "Handbook", nodeKind: null }];
+  expect(await getCollection(deps, member, created.value.id)).toMatchObject({ ok: true, value: { items } });
+  expect((await listCollections(deps, member)).collections).toMatchObject([{ id: created.value.id, items }]);
+  expect(await listItemRecords(deps.db, owner, [created.value.id, empty.value.id])).toEqual(
+    new Map([
+      [created.value.id, items],
+      [empty.value.id, []],
+    ]),
+  );
+  expect(await listItemRecords(unreachableDb(), owner, [])).toEqual(new Map());
+});
+
+// fails if: an Owner is offered only public/granted knowledge or entry checks discard an individual restricted grant
+it("an Owner admin is offered restricted knowledge and a granted member meets the Room's entry requirement", async () => {
+  const deps = makeTestDeps();
+  const { auth: owner } = await ownerOfNewWorkspace(deps, ada);
+  const { auth: member } = await personIn(deps, owner.workspaceId, grace, "member");
+  const privateCollection = await createCollection(deps, owner, { name: "Payroll", items: [] });
+  const room = await createRoom(deps, owner, { name: "People team" });
+  if (!privateCollection.ok || !room.ok) throw new Error("Scenario creation failed");
+  const id = privateCollection.value.id;
+  expect(await listLinkableCollections(deps, owner, room.value.id)).toEqual({
+    ok: true,
+    value: [
+      {
+        id,
+        name: "Payroll",
+        description: "",
+        audience: "restricted",
+        createdAt: expect.any(Date),
+        connectionKinds: [],
+        itemCount: 0,
+      },
+    ],
+  });
+  expect(
+    (await linkCollection(deps, owner, { roomId: room.value.id, collectionId: id, eventId: randomUUID() })).ok,
+  ).toBe(true);
+  expect(await entryAccess.missingForEach(deps.db, owner, room.value.id, [member.userId])).toEqual(
+    new Map([[member.userId, [{ collectionId: id, name: "Payroll" }]]]),
+  );
+  expect((await grantAccess(deps, owner, { collectionId: id, userId: member.userId })).ok).toBe(true);
+  expect(await entryAccess.missingForEach(deps.db, owner, room.value.id, [member.userId])).toEqual(
+    new Map([[member.userId, []]]),
+  );
+});
+
+// fails if: an Owner demoted while the Core answers keeps content management through a maintainer role
+it("content replacement rechecks Library management after the Core answers, even for a maintainer", async () => {
+  const deps = makeTestDeps();
+  const { auth: owner } = await ownerOfNewWorkspace(deps, ada);
+  const { auth: otherOwner } = await personIn(deps, owner.workspaceId, grace, "owner");
+  const created = await createCollection(deps, owner, { name: "People", audience: "open", items: [] });
+  if (!created.ok) throw new Error("Collection creation failed");
+  const id = created.value.id;
+  expect((await grantAccess(deps, owner, { collectionId: id, userId: owner.userId, role: "maintainer" })).ok).toBe(
+    true,
+  );
+  const source = deps.libraryIndex.addDataSource(owner.workspaceId, { name: "Handbook", kind: "notion" });
+  const index = deps.libraryIndex;
+  const answering: LibraryIndex = {
+    ensureDataSource: (...args) => index.ensureDataSource(...args),
+    listNodes: (...args) => index.listNodes(...args),
+    findNodes: (...args) => index.findNodes(...args),
+    search: (...args) => index.search(...args),
+    async listDataSources(workspaceId) {
+      expect(
+        (await setWorkspaceRole(deps, otherOwner, { userId: owner.userId, role: "member" }, async () => undefined)).ok,
+      ).toBe(true);
+      return index.listDataSources(workspaceId);
+    },
+  };
+  expect(await setCollectionItems({ ...deps, libraryIndex: answering }, owner, id, [{ dataSourceId: source }])).toEqual(
+    { ok: false, error: { code: "forbidden" } },
+  );
+  expect(await getCollection(deps, owner, id)).toMatchObject({
+    ok: true,
+    value: { items: [], canManage: true, canManageContent: false },
+  });
 });
