@@ -1,6 +1,7 @@
 import type { MemberResponse } from "@agora/contracts";
 import { useState } from "react";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { collectionRole } from "./collection-presentation.ts";
 import { FormDialog } from "./form-dialog.tsx";
 import { PersonOption } from "./person-option.tsx";
 
@@ -13,7 +14,7 @@ type Props = {
   /** Who already has access: listed checked and dimmed, so it is not given twice. */
   withAccess: string[];
   /** Gives one person access; resolves with the message to show when it was not given, or `null`. */
-  onGive: (userId: string, role?: "reader" | "maintainer") => Promise<string | null>;
+  onGive: (userId: string, role: "reader" | "maintainer") => Promise<string | null>;
 };
 
 const selectedText = (count: number) =>
@@ -78,7 +79,7 @@ export function GiveAccessDialog({ open, onClose, collectionName, people, withAc
           <select
             id="collection-access-role"
             value={role}
-            onChange={(event) => setRole(event.target.value === "maintainer" ? "maintainer" : "reader")}
+            onChange={(event) => setRole(collectionRole(event.target.value))}
             disabled={submitting}
             className="h-10 rounded-md border border-input bg-background px-3 text-sm"
           >

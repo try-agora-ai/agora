@@ -57,7 +57,7 @@ function renderEditor(
       client={createApiClient({ fetch: api.fetch })}
       collectionId={collectionId}
       failureText={failureText}
-      onSignedOut={() => undefined}
+      onSignedOut={() => saved.push("signed out")}
       onCancel={() => saved.push("cancel")}
       onSaved={(id) => saved.push(id)}
     />,
@@ -500,4 +500,90 @@ it("creating a Collection sends its explicit audience and description", async ()
   expect(api.bodies).toEqual([
     { name: "People policies", items: [], audience: "open", description: "Policies for everyone" },
   ]);
+});
+
+// fails if: creation silently defaults the audience, or saving lets it change while the request is pending
+it("requires an explicit audience and locks it while creating", async () => {
+  const reply = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api, saved } = renderEditor({ "POST /api/collections": reply.promise });
+  fireEvent.change(await screen.findByRole("textbox", { name: "Name" }), { target: { value: "People policies" } });
+  const audience = screen.getByRole("combobox", { name: "Audience" });
+  expect(audience).toBeEnabled();
+  expect(audience).toHaveValue("");
+  fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
+  expect(await screen.findByText("Choose who can read this Collection.")).toBeVisible();
+  expect(writes(api.requests)).toEqual([]);
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  fireEvent.change(audience, { target: { value: "open" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
+  expect(audience).toBeDisabled();
+  await waitFor(() =>
+    expect(api.bodies).toEqual([{ name: "People policies", description: "", audience: "open", items: [] }]),
+  );
+  reply.resolve({ status: 201, body: DOCS });
+  await waitFor(() => expect(saved).toEqual([DOCS.id]));
+});
+// fails if: a maintainer reads global sources, loses the description or writes content while editing metadata
+it("a maintainer edits only metadata and keeps the original audience locked", async () => {
+  const { api, saved } = renderEditor(
+    {
+      [`/api/collections/${DOCS.id}`]: {
+        status: 200,
+        body: { ...DOCS, description: "Our knowledge", audience: "open", canManageContent: false },
+      },
+      [`PATCH /api/collections/${DOCS.id}`]: { status: 204, body: null },
+    },
+    DOCS.id,
+  );
+  expect(await screen.findByRole("textbox", { name: "Description" })).toHaveValue("Our knowledge");
+  expect(screen.getByRole("combobox", { name: "Audience" })).toHaveValue("open");
+  expect(screen.getByRole("combobox", { name: "Audience" })).toBeDisabled();
+  expect(
+    screen.getByText("An Owner chooses the connected content. You can edit this Collection and manage its access."),
+  ).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Content" })).toBeNull();
+  expect(api.requests).not.toContain("GET /api/library/data-sources");
+  fireEvent.change(screen.getByRole("textbox", { name: "Description" }), { target: { value: "Updated knowledge" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(saved).toEqual([DOCS.id]));
+  expect(writes(api.requests)).toEqual([`PATCH /api/collections/${DOCS.id}`]);
+  expect(api.bodies).toEqual([{ name: "Product docs", description: "Updated knowledge" }]);
+});
+// fails if: a legacy Collection loses its restricted default or cannot save only a description
+it("an Owner edits a legacy Collection's description without changing its audience or items", async () => {
+  const { api, saved } = renderEditor(
+    {
+      [`/api/collections/${DOCS.id}`]: { status: 200, body: DOCS },
+      [`PATCH /api/collections/${DOCS.id}`]: { status: 204, body: null },
+    },
+    DOCS.id,
+  );
+  expect(await screen.findByRole("textbox", { name: "Description" })).toHaveValue("");
+  expect(screen.getByRole("combobox", { name: "Audience" })).toHaveValue("restricted");
+  expect(screen.getByRole("combobox", { name: "Audience" })).toBeDisabled();
+  fireEvent.change(screen.getByRole("textbox", { name: "Description" }), { target: { value: "Notes" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(saved).toEqual([DOCS.id]));
+  expect(api.bodies).toEqual([{ name: "Product docs", description: "Notes" }]);
+});
+// fails if: an editing source failure is ignored, or the retry does not read the sources again
+it("an Owner retries sources that failed after the Collection loaded", async () => {
+  const { api } = renderEditor(
+    {
+      [`/api/collections/${DOCS.id}`]: { status: 200, body: DOCS },
+      "/api/library/data-sources": [LIBRARY_DOWN, DATA_SOURCES],
+    },
+    DOCS.id,
+    readFailureText,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue("Product docs");
+  expect(api.requests.filter((r) => r === "GET /api/library/data-sources")).toHaveLength(2);
+});
+// fails if: a tree request ending the session neither signs out nor suppresses a misleading error
+it("an ended session while reading tree nodes signs out", async () => {
+  const { saved } = renderEditor({ [NODES]: { status: 401, body: {} } });
+  fireEvent.click(await screen.findByRole("button", { name: /Notion/ }));
+  await waitFor(() => expect(saved).toEqual(["signed out"]));
+  expect(screen.queryByText("Could not reach Agora.")).toBeNull();
 });

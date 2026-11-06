@@ -63,7 +63,7 @@ function renderPage(routes: Parameters<typeof fakeApiFetch>[0], collection = DOC
       client={createApiClient({ fetch: api.fetch })}
       collectionId={collection.id}
       failureText={() => "Could not reach Agora."}
-      onSignedOut={() => undefined}
+      onSignedOut={() => went.push("signed out")}
       onBack={() => went.push("back")}
       onEdit={() => went.push("edit")}
       onRemoved={() => went.push("removed")}
@@ -150,7 +150,9 @@ it("Give access lists the members, marks who already has access, and grants the 
     [`PUT ${GRANTS_URL}/${GABRIELA.userId}`]: { status: 204, body: null },
   });
 
-  fireEvent.click(await screen.findByRole("button", { name: "Give access" }));
+  const giveAccess = await screen.findByRole("button", { name: "Give access" });
+  await waitFor(() => expect(giveAccess).toBeEnabled());
+  fireEvent.click(giveAccess);
   const dialog = await screen.findByRole("dialog", { name: "Give access to Product docs" });
   expect(within(dialog).queryByRole("checkbox", { name: /Ana Lima/ })).toBeNull();
   const bruno = within(dialog).getByRole("checkbox", { name: /Bruno Costa/ });
@@ -493,4 +495,132 @@ it("removing one's own role from an open Collection refreshes management while p
   expect(screen.queryByRole("button", { name: "Give access" })).toBeNull();
   expect(screen.queryByRole("tab", { name: "Access" })).toBeNull();
   expect(screen.queryByText("Maintained by Bruno Costa")).toBeNull();
+});
+
+// fails if: a maintainer browses global membership/sources or cannot retry scoped candidates after a failure
+it("a maintainer retries scoped candidates while keeping global Library administration unread", async () => {
+  const scoped = {
+    ...DOCS,
+    canManageContent: false,
+    audience: "open" as const,
+    maintainers: [{ id: BRUNO.userId, name: BRUNO.name }],
+  };
+  const { api } = renderPage(
+    {
+      [GRANTS_URL]: { status: 200, body: { grants: [{ ...grantOf(BRUNO), role: "maintainer" }] } },
+      [`/api/collections/${DOCS.id}/people`]: [
+        { status: 500, body: {} },
+        { status: 200, body: { people: [ANA, BRUNO, GABRIELA] } },
+      ],
+    },
+    scoped,
+  );
+  expect(await screen.findByText("Could not reach Agora.")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Give access" })).toBeEnabled());
+  expect(api.requests.filter((r) => r === `GET /api/collections/${DOCS.id}/people`)).toHaveLength(2);
+  expect(api.requests).not.toContain("GET /api/members");
+  expect(api.requests).not.toContain("GET /api/library/data-sources");
+  expect(screen.getByRole("tab", { name: "Access" })).toBeVisible();
+  expect(screen.queryByText(/Only Owners have access to/)).toBeNull();
+});
+// fails if: role changes do not PATCH the selected person, refresh the grant/header or explain failures
+it("changing a role refreshes access and the maintainer header", async () => {
+  const updated = {
+    ...DOCS,
+    maintainers: [
+      { id: BRUNO.userId, name: BRUNO.name },
+      { id: GABRIELA.userId, name: GABRIELA.name },
+    ],
+  };
+  const { api } = renderPage({
+    [`/api/collections/${DOCS.id}`]: [
+      { status: 200, body: DOCS },
+      { status: 200, body: updated },
+    ],
+    [GRANTS_URL]: [
+      { status: 200, body: { grants: [{ ...grantOf(BRUNO), role: "reader" }] } },
+      { status: 200, body: { grants: [{ ...grantOf(BRUNO), role: "maintainer" }] } },
+    ],
+    [`PATCH /api/collections/${DOCS.id}/grants/${BRUNO.userId}`]: { status: 204, body: null },
+  });
+  fireEvent.change(await screen.findByRole("combobox", { name: "Role for Bruno Costa" }), {
+    target: { value: "maintainer" },
+  });
+  expect(await screen.findByText("Maintained by Bruno Costa, Gabriela Melo")).toBeVisible();
+  expect(await screen.findByRole("combobox", { name: "Role for Bruno Costa" })).toHaveValue("maintainer");
+  expect(writes(api.requests)).toEqual([`PATCH /api/collections/${DOCS.id}/grants/${BRUNO.userId}`]);
+  expect(api.bodies).toEqual([{ role: "maintainer" }]);
+});
+// fails if: a refusal or transport failure in a role change is lost, or an ended session is not followed by sign-out
+it.each([
+  [
+    {
+      status: 403,
+      body: {
+        type: "about:blank",
+        status: 403,
+        code: "forbidden",
+        title: "Cannot change role",
+        detail: "Ask the Owner.",
+      },
+    },
+    "Ask the Owner.",
+  ],
+  [{ status: 500, body: {} }, "Could not reach Agora."],
+] as const)("role change failure %j is shown", async (reply, message) => {
+  renderPage({
+    [GRANTS_URL]: { status: 200, body: { grants: [{ ...grantOf(BRUNO), role: "reader" }] } },
+    [`PATCH /api/collections/${DOCS.id}/grants/${BRUNO.userId}`]: reply,
+  });
+  fireEvent.change(await screen.findByRole("combobox", { name: "Role for Bruno Costa" }), {
+    target: { value: "maintainer" },
+  });
+  expect(await screen.findByText(message)).toBeVisible();
+});
+// fails if: assigning Maintainer uses the old reader grant endpoint or loses the chosen role
+it("Give access assigns a Maintainer through PATCH and refreshes the header", async () => {
+  const changed = { ...DOCS, maintainers: [{ id: GABRIELA.userId, name: GABRIELA.name }] };
+  const { api } = renderPage({
+    [`/api/collections/${DOCS.id}`]: [
+      { status: 200, body: DOCS },
+      { status: 200, body: changed },
+    ],
+    [GRANTS_URL]: { status: 200, body: { grants: [] } },
+    [`PATCH /api/collections/${DOCS.id}/grants/${GABRIELA.userId}`]: { status: 204, body: null },
+  });
+  const button = await screen.findByRole("button", { name: "Give access" });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+  const dialog = await screen.findByRole("dialog", { name: "Give access to Product docs" });
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Access role" }), { target: { value: "maintainer" } });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Gabriela Melo/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Give access" }));
+  expect(await screen.findByText("Maintained by Gabriela Melo")).toBeVisible();
+  expect(api.bodies).toEqual([{ role: "maintainer" }]);
+});
+// fails if: an Owner cannot open removal, or empty metadata creates misleading description/maintainer paragraphs
+it("opens removal and preserves semantic description and multiple maintainer names", async () => {
+  const { went } = renderPage(
+    {
+      [GRANTS_URL]: { status: 200, body: { grants: [] } },
+      [`DELETE /api/collections/${DOCS.id}`]: { status: 204, body: null },
+    },
+    {
+      ...DOCS,
+      description: "Read this first",
+      audience: "restricted",
+      maintainers: [
+        { id: BRUNO.userId, name: BRUNO.name },
+        { id: GABRIELA.userId, name: GABRIELA.name },
+      ],
+    },
+  );
+  expect((await screen.findByText("Read this first")).tagName).toBe("P");
+  expect(screen.getByText("Maintained by Bruno Costa, Gabriela Melo").tagName).toBe("P");
+  expect(screen.getByText("Restricted")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Remove Product docs?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(went).toContain("removed"));
 });
