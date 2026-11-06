@@ -66,6 +66,7 @@ export function MentionList({ id, options, activeIndex, hasAgents, onChoose, onV
             className="flex cursor-pointer rounded-md"
           >
             <MentionOption
+              agentId={option.id}
               kind={option.type === "agent" ? "agent" : "person"}
               state={index === activeIndex ? "active" : "default"}
               name={option.name}

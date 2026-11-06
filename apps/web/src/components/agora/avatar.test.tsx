@@ -1,9 +1,22 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { Mail } from "lucide-react";
 import { expect, it } from "vitest";
+import { portraitImages } from "@/testing/portrait-images.ts";
 import { Avatar } from "./avatar.tsx";
 
 const avatar = () => document.querySelector("[data-slot=avatar]");
+
+// fails if: a saved agent keeps initials instead of its decorative portrait or loses its 2x image
+it("a saved agent shows its stable portrait with an empty alt and a 2x source", async () => {
+  portraitImages();
+  render(<Avatar kind="agent" name="Atlas" {...{ agentId: "agent_atlas" }} />);
+
+  const portrait = await screen.findByRole("presentation");
+  expect(portrait).toHaveAttribute("src", "/agent-portraits/10.webp");
+  expect(portrait).toHaveAttribute("srcset", "/agent-portraits/10.webp 1x, /agent-portraits/10@2x.webp 2x");
+  expect(portrait).toHaveAttribute("alt", "");
+  expect(screen.queryByText("AT")).toBeNull();
+});
 
 // fails if: a person or agent gets the wrong kind or loses their initials
 it.each([
@@ -45,4 +58,42 @@ it("Presence=Online puts a dot named Online on the face; Presence=None has none"
 
   render(<Avatar kind="person" name="Ada Lovelace" />);
   expect(screen.queryByRole("img", { name: "Online" })).toBeNull();
+});
+
+// fails if: renaming changes a face or switching ids leaves the previous portrait mounted
+it("renaming keeps the portrait while a different identity selects a new one", async () => {
+  portraitImages();
+  const { rerender } = render(<Avatar kind="agent" name="Atlas" agentId="agent_atlas" />);
+  expect(await screen.findByRole("presentation")).toHaveAttribute("src", "/agent-portraits/10.webp");
+  rerender(<Avatar kind="agent" name="Renamed" agentId="agent_atlas" />);
+  expect(screen.getByRole("presentation")).toHaveAttribute("src", "/agent-portraits/10.webp");
+  rerender(<Avatar kind="agent" name="Atlas" agentId="agent_iris" />);
+  expect(await screen.findByRole("presentation")).toHaveAttribute("src", "/agent-portraits/06.webp");
+});
+
+// fails if: people or invitations use a portrait merely because their wrapper knows an id
+it.each(["person", "invite"] as const)("%s never uses an agent portrait", (kind) => {
+  const images = portraitImages();
+  render(
+    kind === "person" ? (
+      <Avatar kind="person" name="Ada" agentId="agent_atlas" />
+    ) : (
+      <Avatar kind="invite" agentId="agent_atlas" />
+    ),
+  );
+  expect(images).toHaveLength(0);
+  expect(screen.queryByRole("presentation")).toBeNull();
+});
+
+// fails if: a failed request leaves a blank face instead of initials, or drops the caller's dimensions
+it("a failed portrait falls back to initials inside the same size", async () => {
+  const images = portraitImages();
+  const { rerender } = render(<Avatar kind="agent" name="Atlas" agentId="agent_atlas" className="size-24" />);
+  await screen.findByRole("presentation");
+  rerender(<Avatar kind="agent" name="Atlas" agentId="agent_iris" className="size-24" />);
+  await screen.findByRole("presentation");
+  await act(async () => images.at(-1)?.dispatchEvent(new Event("error")));
+  expect(screen.getByText("AT")).toBeInTheDocument();
+  expect(screen.queryByRole("presentation")).toBeNull();
+  expect(avatar()).toHaveClass("size-24");
 });

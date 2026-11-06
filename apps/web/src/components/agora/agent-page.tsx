@@ -125,7 +125,7 @@ export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, o
       <div className="mx-auto flex w-full max-w-230 flex-col gap-6">
         {back}
         <div className="flex items-start gap-4">
-          <Avatar kind="agent" name={agent.name} />
+          <Avatar kind="agent" agentId={agent.id} name={agent.name} />
           <div className="min-w-0 flex-1">
             <LibraryHeading
               title={agent.name}
