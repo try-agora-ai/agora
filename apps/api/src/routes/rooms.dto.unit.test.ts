@@ -68,9 +68,9 @@ it.each(["👍", null] as const)("a person's reaction preserves the full DTO wit
   });
 });
 
-// fails if: a reaction attributed to an agent or the system crosses the person's-only DTO boundary
+// fails if: agent identity is lost or a system-authored reaction crosses the public boundary
 it.each([{ type: "agent", id: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1" }, { type: "system" }] as const)(
-  "a reaction with a non-person author $type is rejected",
+  "a reaction with author $type keeps its identity or is refused",
   (author) => {
     const event: RoomEvent = {
       seq: 12,
@@ -80,6 +80,14 @@ it.each([{ type: "agent", id: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1" }, { type: 
       payload: { messageSeq: 7, emoji: "👍" },
       createdAt: new Date("2026-11-01T10:00:00.000Z"),
     };
-    expect(() => toRoomEventDto(event)).toThrowError("A reaction has a non-person author");
+    if (author.type === "system") {
+      expect(() => toRoomEventDto(event)).toThrowError("A reaction has a system author");
+    } else {
+      expect(RoomEventSchema.parse(toRoomEventDto(event))).toEqual({
+        seq: 12, eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", type: "reaction.changed",
+        author: { type: "agent", id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1" },
+        payload: { messageSeq: 7, emoji: "👍" }, createdAt: "2026-11-01T10:00:00.000Z",
+      });
+    }
   },
 );
