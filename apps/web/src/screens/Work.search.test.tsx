@@ -49,7 +49,7 @@ it("Ctrl+K puts the cursor in Search Work, which shows the Rooms and messages fo
     [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
     [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
   });
-  await screen.findByRole("heading", { level: 2, name: "Choose a Room" });
+  await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
 
   fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
   expect(field()).toHaveFocus();
@@ -75,7 +75,7 @@ it("Ctrl+K puts the cursor in Search Work, which shows the Rooms and messages fo
 // fails if: a search that finds nothing leaves the list of Rooms, or does not say so
 it("a search that finds nothing says so, and Escape brings the Rooms back", async () => {
   renderWork({ "/api/rooms/search?q=zebra": NOTHING });
-  await screen.findByRole("heading", { level: 2, name: "Choose a Room" });
+  await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
 
   fireEvent.change(field(), { target: { value: "zebra" } });
 
@@ -89,7 +89,7 @@ it("a search that finds nothing says so, and Escape brings the Rooms back", asyn
 // fails if: ⌘K does not work on a Mac keyboard, or C does not open New Room
 it("⌘K also leads to the search, and C opens New Room", async () => {
   renderWork();
-  await screen.findByRole("heading", { level: 2, name: "Choose a Room" });
+  await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
 
   fireEvent.keyDown(document.body, { key: "k", metaKey: true });
   expect(field()).toHaveFocus();
@@ -108,8 +108,8 @@ it("neither shortcut fires inside a text field", async () => {
     [`/api/rooms/${ROOM_A.id}/runs/attention`]: { status: 200, body: { runs: [] } },
     [`/api/rooms/${ROOM_A.id}/collections`]: { status: 200, body: { collections: [] } },
   });
-  await screen.findByRole("heading", { level: 2, name: "Choose a Room" });
-  fireEvent.click(within(sidebar()).getByRole("link", { name: "Product launch" }));
+  await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
+  fireEvent.click(await within(sidebar()).findByRole("link", { name: "Product launch" }));
   const composer = await screen.findByRole("textbox", { name: "Message" });
   act(() => composer.focus());
 
@@ -124,7 +124,7 @@ it("neither shortcut fires inside a text field", async () => {
 // fails if: the sidebar does not tell the shortcuts
 it("the sidebar shows the hint of each shortcut", async () => {
   renderWork();
-  await screen.findByRole("heading", { level: 2, name: "Choose a Room" });
+  await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
 
   expect(field()).toHaveAttribute("aria-keyshortcuts", "Control+K Meta+K");
   expect(within(sidebar()).getByText("Ctrl K")).toBeVisible();
@@ -136,7 +136,7 @@ it("the sidebar shows the hint of each shortcut", async () => {
 // fails if: the search asks the API at every key, or for a single character
 it("the search waits for 2 characters and asks the API once the person stops typing", async () => {
   const { api } = renderWork({ "/api/rooms/search?q=lau": NOTHING });
-  await screen.findByRole("heading", { level: 2, name: "Choose a Room" });
+  await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
 
   fireEvent.change(field(), { target: { value: "l" } });
   fireEvent.change(field(), { target: { value: "la" } });
@@ -153,7 +153,7 @@ it("the search waits for 2 characters and asks the API once the person stops typ
 // fails if: Ctrl+K focuses a hidden field instead of expanding the compact sidebar.
 it("Ctrl+K expands the collapsed sidebar and focuses Search Work", async () => {
   renderWork();
-  await screen.findByRole("heading", { level: 2, name: "Choose a Room" });
+  await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
   fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
   expect(screen.queryByRole("searchbox", { name: "Search Work" })).toBeNull();
   fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
@@ -164,7 +164,7 @@ it("Ctrl+K expands the collapsed sidebar and focuses Search Work", async () => {
 // fails if: the collapsed search button opens the navigation without focusing the existing field.
 it("the collapsed search control expands and focuses the existing search", async () => {
   renderWork();
-  await screen.findByRole("heading", { level: 2, name: "Choose a Room" });
+  await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
   fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
   fireEvent.click(screen.getByRole("button", { name: "Search Work" }));
   await waitFor(() => expect(field()).toHaveFocus());
@@ -192,7 +192,7 @@ it("Ctrl+K opens the mobile drawer and focuses Search Work", async () => {
   window.innerWidth = 390;
   try {
     renderWork();
-    await screen.findByRole("heading", { level: 2, name: "Choose a Room" });
+    await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
     expect(screen.queryByRole("searchbox", { name: "Search Work" })).toBeNull();
     fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
     await waitFor(() => expect(field()).toHaveFocus());
@@ -205,7 +205,7 @@ it("Ctrl+K opens the mobile drawer and focuses Search Work", async () => {
 // fails if: Search Work focuses correctly but leaves Ctrl+K to the browser as well.
 it("opening Search Work consumes the browser shortcut", async () => {
   renderWork();
-  await screen.findByRole("heading", { level: 2, name: "Choose a Room" });
+  await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
   const event = new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true, cancelable: true });
   fireEvent(document.body, event);
   expect(event.defaultPrevented).toBe(true);

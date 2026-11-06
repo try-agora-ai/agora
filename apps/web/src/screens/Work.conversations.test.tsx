@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import {
   NO_ROOMS,
@@ -14,17 +14,6 @@ import {
 
 // ADR-0086, #801: the personal chat in Work: the home, the history in the sidebar and the conversation, drawn by the
 // Room's own components.
-beforeEach(() => vi.stubEnv("VITE_PERSONAL_CHAT", "true"));
-
-// fails if: the staged conversation screen changes Work's entry before the chat is opened to everyone (#921)
-it("with the chat off Work keeps its Room entry and reads no personal history", async () => {
-  vi.stubEnv("VITE_PERSONAL_CHAT", "false");
-  const { api } = renderApp({ ...base, "/api/rooms": ROOMS });
-  await within(await sidebar()).findByRole("link", { name: "Product launch" });
-  expect(screen.getByRole("heading", { level: 2, name: "Choose a Room" })).toBeVisible();
-  expect(api.requests).not.toContain("GET /api/conversations");
-  expect(within(await sidebar()).queryByRole("link", { name: "New conversation" })).toBeNull();
-});
 
 const OLDER = {
   id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1",
@@ -1076,15 +1065,6 @@ it.each(["not_a_member", "suspended"])("a stream that ends as %s leaves Conversa
   act(() => live.latest().emit("room.ended", { roomId: NEWER.id, reason }));
   expect(await screen.findByRole("heading", { name: "Conversation not found" })).toBeVisible();
   expect(screen.queryByText("Secret")).toBeNull();
-});
-
-// fails if: reading a personal conversation replaces the remembered shared Room during staged activation
-it("a personal conversation does not replace the remembered Room", async () => {
-  const key = `agora:last-room:${SIGNED_IN.body.workspace.id}:${USER.id}`;
-  localStorage.setItem(key, ROOM_A.id);
-  renderApp({ ...base, ...opened(NEWER) }, `/conversations/${NEWER.id}`);
-  await screen.findByRole("textbox", { name: "Message" });
-  expect(localStorage.getItem(key)).toBe("room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1");
 });
 
 // fails if: enabling the personal history also disconnects the shared Room's reading marks
