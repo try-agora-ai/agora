@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Mail } from "lucide-react";
 import { expect, it } from "vitest";
 import { portraitImages } from "@/testing/portrait-images.ts";
+import { applyAppStyles } from "@/testing/styles.ts";
 import { Avatar } from "./avatar.tsx";
 
 const avatar = () => document.querySelector("[data-slot=avatar]");
@@ -87,6 +88,7 @@ it.each(["person", "invite"] as const)("%s never uses an agent portrait", (kind)
 
 // fails if: a failed request leaves a blank face instead of initials, or drops the caller's dimensions
 it("a failed portrait falls back to initials inside the same size", async () => {
+  applyAppStyles();
   const images = portraitImages();
   const { rerender } = render(<Avatar kind="agent" name="Atlas" agentId="agent_atlas" className="size-24" />);
   await screen.findByRole("presentation");
@@ -95,7 +97,10 @@ it("a failed portrait falls back to initials inside the same size", async () => 
   await act(async () => images.at(-1)?.dispatchEvent(new Event("error")));
   expect(screen.getByText("AT")).toBeInTheDocument();
   expect(screen.queryByRole("presentation")).toBeNull();
-  expect(avatar()).toHaveClass("size-24");
+  const face = avatar();
+  if (!face) throw new Error("No avatar");
+  expect(getComputedStyle(face).width).toBe("calc(var(--spacing) * 24)");
+  expect(getComputedStyle(face).height).toBe("calc(var(--spacing) * 24)");
 });
 
 // fails if: src loads but the browser cannot load the selected 2x resource and leaves a broken image
