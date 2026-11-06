@@ -23,7 +23,6 @@ export async function writeReaction(
 }
 
 export async function readReactions(db: Db | Tx, auth: AuthContext, roomId: string, seqs: number[]) {
-  if (seqs.length === 0) return [];
   const rows = await db
     .select({ messageSeq: messageReaction.messageSeq, userId: messageReaction.userId, emoji: messageReaction.emoji })
     .from(messageReaction)

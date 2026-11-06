@@ -395,13 +395,14 @@ export const auditEntry = pgTable(
 /** ADR-0100: one current reaction per person and message; null preserves a removal without DELETE. */
 export const messageReaction = pgTable(
   "message_reaction",
+  // Stryker disable next-line ObjectLiteral: An empty column shape makes Drizzle read undefined.name in its index builder during createDb/setup, before tests run; the isolated startup proof is recorded in #905.
   {
-    id: uuid("id").primaryKey(),
+    id: uuid().primaryKey(),
     workspaceId: uuid("workspace_id").notNull(),
     roomId: uuid("room_id").notNull(),
     messageSeq: bigint("message_seq", { mode: "number" }).notNull(),
     userId: uuid("user_id").notNull(),
-    emoji: text("emoji"),
+    emoji: text(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table) => [
