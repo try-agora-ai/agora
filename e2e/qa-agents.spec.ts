@@ -268,7 +268,8 @@ test("a short conversation rests above the composer while its agent works", asyn
   await send(owner, agents, "Summarize the launch risks.");
   await expect(working(owner)).toBeVisible();
   const line = await working(owner).boundingBox();
-  const composerBox = await composer(owner).boundingBox();
+  // #434 reserves feedback above the field; measure the whole composer, including that space.
+  const composerBox = await composer(owner).locator("xpath=ancestor::form/parent::*").boundingBox();
   if (!line || !composerBox) throw new Error("Missing conversation layout");
   expect(composerBox.y - line.y - line.height).toBeLessThan(60);
   held.open();
@@ -281,7 +282,8 @@ test("a short conversation rests above the composer while its agent works", asyn
   await expect(conversation(owner).locator('[data-highlighted="true"]')).toBeVisible();
   const highlighted = await request.boundingBox();
   if (!before || !highlighted) throw new Error("Missing highlighted request layout");
-  expect(highlighted.x - before.x).toBe(-8);
+  // #873 highlights the request without shifting its text or changing the reading axis.
+  expect(highlighted.x - before.x).toBe(0);
 });
 
 // fails if: a request far above, its line off screen and not laid out (#468), is not where its reply's quote leads
@@ -371,8 +373,8 @@ test("presence tracks each browser and the sidebar marks an agent working in ano
       const rect = element.getBoundingClientRect();
       return { width: rect.width, height: rect.height, color: getComputedStyle(element).color };
     }),
-  ).toEqual({ width: 16, height: 16, color: "rgb(127, 207, 159)" });
-  await expectRoomDot(mark, "rgb(127, 207, 159)");
+  ).toEqual({ width: 16, height: 16, color: "rgb(29, 106, 62)" });
+  await expectRoomDot(mark, "rgb(29, 106, 62)");
   const screenshot = testInfo.outputPath("working-sidebar.png");
   await member.screenshot({ path: screenshot });
   await testInfo.attach("working-sidebar", { path: screenshot, contentType: "image/png" });

@@ -37,6 +37,7 @@ type Props = Variant & {
   mentionSpans?: MentionSpan[];
   /** #873: under the bubble and out of the text: the runs of this message still waiting. */
   below?: ReactNode;
+  reactions?: ReactNode;
   nameOf?: (mention: { type: "agent" | "user"; id: string }) => string | undefined;
   /** Above the message: the quote of the request an agent's reply answers (#19). */
   quote?: ReactNode;
@@ -295,6 +296,7 @@ function MessageContent(props: Props) {
           {own && actions}
         </div>
         {!own && actions}
+        {props.reactions}
         {below}
         {props.state === "sending" && <Sending writtenAt={props.writtenAt} />}
         {props.state === "notSent" && (

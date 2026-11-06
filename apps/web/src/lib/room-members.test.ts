@@ -100,3 +100,33 @@ it("an add or a return of an agent already listed keeps the list as it was, and 
     { userId: bea, name: "Bea", role: "member", status: "active" },
   ]);
 });
+
+// fails if: reacting changes a member's role/status, adds a nameless member, or changes the agents list
+it("a reaction changes neither the people nor the agents, before and after a person joins", () => {
+  const people = [{ userId: ADA, name: "Ada", role: "admin" as const, status: "suspended" as const }];
+  const agents = [{ agentId: ATLAS, name: "Atlas", archived: false }];
+  const reaction: RoomEvent = {
+    seq: 12,
+    eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000012",
+    type: "reaction.changed",
+    author: { type: "user", id: ADA },
+    payload: { messageSeq: 1, emoji: "👍" },
+    createdAt: "2026-11-01T00:00:00.000Z",
+  };
+  const joined: RoomEvent = {
+    seq: 13,
+    eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000013",
+    type: "member.added",
+    author: { type: "user", id: ADA },
+    payload: { userId: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e2", name: "Bea" },
+    createdAt: "2026-11-01T00:00:00.000Z",
+  };
+  expect(membersAfter(people, [reaction])).toEqual([{ userId: ADA, name: "Ada", role: "admin", status: "suspended" }]);
+  expect(
+    membersAfter(people, [reaction, joined, { ...reaction, seq: 14, payload: { messageSeq: 1, emoji: null } }]),
+  ).toEqual([
+    { userId: ADA, name: "Ada", role: "admin", status: "suspended" },
+    { userId: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e2", name: "Bea", role: "member", status: "active" },
+  ]);
+  expect(agentsAfter(agents, [reaction])).toEqual([{ agentId: ATLAS, name: "Atlas", archived: false }]);
+});

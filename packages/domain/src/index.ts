@@ -181,6 +181,7 @@ export {
   uploadAttachment,
   writeDraftRewrite,
 } from "./modules/rooms/index.ts";
+export { changeReaction, listReactions } from "./modules/rooms/reactions.ts";
 export {
   type ActionResult,
   afterWork,

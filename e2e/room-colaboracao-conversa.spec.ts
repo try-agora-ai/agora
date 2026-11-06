@@ -319,13 +319,18 @@ test("long history paginates to the start while live messages keep arriving in t
   const read = await conversation(julia.page).evaluate((element) => {
     element.scrollTop = 0;
     const first = element.querySelector("article[data-seq]");
-    return { seq: first?.getAttribute("data-seq"), top: first?.getBoundingClientRect().top ?? Number.NaN };
+    return {
+      seq: first?.getAttribute("data-seq"),
+      top: first?.querySelector('[data-testid="message-text"]')?.getBoundingClientRect().top ?? Number.NaN,
+    };
   });
   await expect(messages(julia.page)).toHaveCount(100);
-  // #111, #468: the message read stays where it was, to the pixel, though the lines off screen were only guessed.
+  // #111, #468, #927: anchor the text being read; joining the preceding group can remove the article's header.
+  // The same 1 px guarantee applies even though the lines off screen were only guessed.
   const after = await conversation(julia.page)
     .locator(`article[data-seq="${read.seq}"]`)
-    .evaluate((article) => article.getBoundingClientRect().top);
+    .getByTestId("message-text")
+    .evaluate((text) => text.getBoundingClientRect().top);
   expect(Math.abs(after - read.top)).toBeLessThanOrEqual(1);
   await send(helena.page, "Live during the paging");
   await expect(messages(julia.page)).toHaveCount(101);
@@ -430,7 +435,9 @@ test("an agent mention delivers one formatted cited answer to all three people",
       const answer = conversation(page).locator('article[data-actor="agent"]');
       await expect(answer).toHaveCount(1);
       // #851: agents keep their identity in the open response, with Copy reachable by keyboard.
-      await expect(answer.getByText("Atlas", { exact: true })).toBeVisible();
+      const identity = answer.locator("p").filter({ has: page.getByText("Agent", { exact: true }) });
+      await expect(identity).toBeVisible();
+      await expect(identity).toHaveText(/^Atlas\s*Agent\s*v1/);
       await expect(answer.getByText("Agent", { exact: true })).toBeVisible();
       await answer.getByRole("button", { name: "Copy message" }).focus();
       await expect(answer.getByRole("button", { name: "Copy message" })).toHaveCSS("opacity", "1");

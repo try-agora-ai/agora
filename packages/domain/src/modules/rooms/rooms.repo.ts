@@ -1,4 +1,4 @@
-import { type AttachmentKind, StoredAttachmentRefs } from "@agora/contracts";
+import { type AttachmentKind, ChangeReactionBody, ReactionEmoji, StoredAttachmentRefs } from "@agora/contracts";
 import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
@@ -1015,6 +1015,12 @@ function toRoomEvent(row: EventRow): RoomEvent {
   const { payload } = row;
   const field = (name: string): unknown =>
     typeof payload === "object" && payload !== null ? Object.getOwnPropertyDescriptor(payload, name)?.value : undefined;
+  if (row.type === "reaction.changed") {
+    const messageSeq = ChangeReactionBody.shape.messageSeq.safeParse(field("messageSeq"));
+    const emoji = ReactionEmoji.nullable().safeParse(field("emoji"));
+    if (!messageSeq.success || !emoji.success || row.authorType !== "user") throw new Error("Invalid stored reaction");
+    return { ...base, type: "reaction.changed", payload: { messageSeq: messageSeq.data, emoji: emoji.data } };
+  }
   if (row.type === "message.posted") {
     const text = field("text");
     if (typeof text !== "string") throw new Error("A message.posted event has no text");
@@ -1269,7 +1275,7 @@ export async function findEventByEventId(
 
 /** #250: the event at `seq` of the Room, read without deciding who may see it; the caller decides first. */
 export async function findEventBySeq(
-  db: Db,
+  db: Db | Tx,
   auth: AuthContext,
   roomId: string,
   seq: number,

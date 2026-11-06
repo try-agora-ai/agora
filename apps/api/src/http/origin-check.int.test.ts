@@ -188,6 +188,7 @@ const WRITE_ROUTES = [
   "POST /rooms/:roomId/attachments",
   "POST /rooms/:roomId/draft-rewrites",
   "POST /rooms/:roomId/messages",
+  "POST /rooms/:roomId/reactions",
   "POST /rooms/:roomId/read",
   "POST /rooms/:roomId/agents",
   "DELETE /rooms/:roomId/agents/:agentId",
