@@ -3,8 +3,8 @@ import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findActiveRole, holdActiveRole } from "../identity/index.ts";
-import { canManageLibrary, canSeeCollection } from "../policy/index.ts";
-import { hasActiveGrant } from "./grants.repo.ts";
+import { canMaintainCollection, canManageLibrary, canSeeCollection } from "../policy/index.ts";
+import { findGrantRole, hasActiveGrant } from "./grants.repo.ts";
 import {
   type CollectionRecord,
   findCollectionRecord,
@@ -15,10 +15,16 @@ import {
 type NotFound = { code: "collection_not_found" };
 export type ChangeRefusal = NotFound | { code: "forbidden" };
 
-async function canSee(db: Db | Tx, auth: AuthContext, role: WorkspaceRole, collectionId: string): Promise<boolean> {
+async function canSee(
+  db: Db | Tx,
+  auth: AuthContext,
+  role: WorkspaceRole,
+  collectionId: string,
+  audience: string,
+): Promise<boolean> {
   // An Owner sees every Collection: the grant is read only for a member.
   const granted = role === "owner" ? false : await hasActiveGrant(db, auth, collectionId, auth.userId);
-  return canSeeCollection({ role }, { hasActiveGrant: granted });
+  return canSeeCollection({ role }, { hasActiveGrant: granted, audience });
 }
 
 /**
@@ -29,12 +35,12 @@ export async function findVisibleCollection(
   db: Db | Tx,
   auth: AuthContext,
   collectionId: string,
-): Promise<{ record: CollectionRecord; role: WorkspaceRole } | undefined> {
+): Promise<{ record: CollectionRecord; role: WorkspaceRole; isMaintainer: boolean } | undefined> {
   const role = await findActiveRole(db, auth, auth.userId);
   if (!role) return undefined;
   const record = await findCollectionRecord(db, auth, collectionId);
-  if (!record || !(await canSee(db, auth, role, collectionId))) return undefined;
-  return { record, role };
+  if (!record || !(await canSee(db, auth, role, collectionId, record.audience))) return undefined;
+  return { record, role, isMaintainer: (await findGrantRole(db, auth, collectionId, auth.userId)) === "maintainer" };
 }
 
 /**
@@ -49,15 +55,16 @@ export async function checkCollectionChange(
 ): Promise<Result<void, ChangeRefusal>> {
   const role = await findActiveRole(db, auth, auth.userId);
   const record = role && (await findCollectionRecord(db, auth, collectionId));
-  if (!role || !record || !(await canSee(db, auth, role, collectionId))) return err({ code: "collection_not_found" });
+  if (!role || !record || !(await canSee(db, auth, role, collectionId, record.audience)))
+    return err({ code: "collection_not_found" });
   if (!canManageLibrary({ role })) return err({ code: "forbidden" });
   return ok(undefined);
 }
 
 /**
- * The Collection locked for a change by the caller, who must manage the Library. The workspace row is held first, so
+ * The Collection locked for a change by its Owner or maintainer (ADR-0101); global content/removal require Library management. The workspace row is held first, so
  * a change of role in progress finishes before (ADR-0026, order of locks). A member who does not see the Collection
- * gets `collection_not_found`; one who sees it, through a grant, `forbidden`. `lockRooms`, when given, runs between
+ * gets `collection_not_found`; a reader who sees it gets `forbidden`. `lockRooms`, when given, runs between
  * the two, where the Rooms' locks go (#304). #757: it answers with the other Collections the change needs to read,
  * held `FOR SHARE`; every row goes by id, this Collection's among them, so two changes meet at the first they share.
  */
@@ -66,6 +73,7 @@ export async function holdCollectionForChange(
   auth: AuthContext,
   collectionId: string,
   lockRooms?: () => Promise<readonly string[]>,
+  management: "library" | "collection" = "collection",
 ): Promise<Result<CollectionRecord, ChangeRefusal>> {
   const role = await holdActiveRole(tx, auth, auth.userId);
   const others = (await lockRooms?.()) ?? [];
@@ -75,7 +83,10 @@ export async function holdCollectionForChange(
     if (id === collectionId) record = await lockCollectionRecord(tx, auth, id);
     else await holdCollectionStates(tx, auth, [id]);
   }
-  if (!role || !record || !(await canSee(tx, auth, role, collectionId))) return err({ code: "collection_not_found" });
-  if (!canManageLibrary({ role })) return err({ code: "forbidden" });
+  if (!role || !record || !(await canSee(tx, auth, role, collectionId, record.audience)))
+    return err({ code: "collection_not_found" });
+  const isMaintainer = (await findGrantRole(tx, auth, collectionId, auth.userId)) === "maintainer";
+  if (!(management === "library" ? canManageLibrary({ role }) : canMaintainCollection({ role }, { isMaintainer })))
+    return err({ code: "forbidden" });
   return ok(record);
 }

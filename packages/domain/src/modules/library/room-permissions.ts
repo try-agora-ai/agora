@@ -4,6 +4,7 @@ import { findActiveRoles } from "../identity/index.ts";
 import type { CollectionAccessFacts } from "../policy/index.ts";
 import { listActiveMemberIds } from "../rooms/index.ts";
 import { holdGrantHolders } from "./grants.repo.ts";
+import { findOpenCollectionIds } from "./library.repo.ts";
 
 /**
  * #301: whether each active member of the Room reads the Collection, the facts of `canChangeRoomPermissions`. Called
@@ -19,8 +20,10 @@ export async function holdMembersAccess(
   const userIds = await listActiveMemberIds(tx, auth, roomId);
   const roles = await findActiveRoles(tx, auth, userIds);
   const holders = await holdGrantHolders(tx, auth, collectionId, userIds);
+  const openCollectionIds = await findOpenCollectionIds(tx, auth);
   return userIds.map((userId) => ({
     userId,
+    openCollectionIds,
     role: roles.get(userId) ?? null,
     grantedCollectionIds: holders.has(userId) ? [collectionId] : [],
   }));

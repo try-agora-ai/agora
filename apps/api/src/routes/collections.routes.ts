@@ -1,9 +1,11 @@
 import {
+  CollectionGrantBody,
   type CollectionGrantListResponse,
   CollectionGrantParam,
   CollectionItemsBody,
   type CollectionListResponse,
   CollectionParam,
+  type CollectionPeopleResponse,
   type CollectionResponse,
   type CollectionRoomsResponse,
   CreateCollectionBody,
@@ -17,6 +19,7 @@ import {
   type Deps,
   getCollection,
   grantAccess,
+  listCollectionPeople,
   listCollectionRooms,
   listCollections,
   listGrants,
@@ -35,6 +38,10 @@ import { validate } from "../http/validate.ts";
 const toCollectionDto = (collection: CollectionView): CollectionResponse => ({
   id: toPublicId("collection", collection.id),
   name: collection.name,
+  description: collection.description,
+  audience: collection.audience === "open" ? "open" : "restricted",
+  canManageContent: collection.canManageContent,
+  maintainers: collection.maintainers.map((person) => ({ id: toPublicId("user", person.id), name: person.name })),
   items: collection.items.map((item) => ({
     dataSourceId: toPublicId("dataSource", item.dataSourceId),
     nodeId: item.nodeId,
@@ -81,7 +88,7 @@ function collectionProblem(c: Context, error: CollectionError) {
       return problem(c, {
         status: 403,
         code: "forbidden",
-        title: "Only Owners manage Collections and the access to them",
+        title: "You cannot manage this Collection",
         detail: "Ask an Owner of the workspace.",
       });
     case "collection_name_taken":
@@ -149,6 +156,8 @@ export const collectionRoutes = (deps: Deps) =>
       const body = c.req.valid("json");
       const result = await createCollection({ ...deps, logger: c.get("logger") }, c.get("auth"), {
         name: body.name,
+        description: body.description,
+        audience: body.audience,
         items: itemsOf(body),
       });
       if (!result.ok) return collectionProblem(c, result.error);
@@ -165,6 +174,7 @@ export const collectionRoutes = (deps: Deps) =>
         c.get("auth"),
         collectionIdOf(c.req.valid("param")),
         c.req.valid("json").name,
+        c.req.valid("json").description,
       );
       if (!result.ok) return collectionProblem(c, result.error);
       return c.body(null, 204);
@@ -203,6 +213,20 @@ export const collectionRoutes = (deps: Deps) =>
       };
       return c.json(body, 200);
     })
+    .get("/:collectionId/people", validate("param", CollectionParam), async (c) => {
+      const result = await listCollectionPeople(deps, c.get("auth"), collectionIdOf(c.req.valid("param")));
+      if (!result.ok) return collectionProblem(c, result.error);
+      const body: CollectionPeopleResponse = {
+        people: result.value.map((person) => ({
+          userId: toPublicId("user", person.userId),
+          name: person.name,
+          email: person.email,
+          role: person.role,
+          canCreateAgents: person.canCreateAgents,
+        })),
+      };
+      return c.json(body, 200);
+    })
     .get("/:collectionId/grants", validate("param", CollectionParam), async (c) => {
       const result = await listGrants(deps, c.get("auth"), collectionIdOf(c.req.valid("param")));
       if (!result.ok) return collectionProblem(c, result.error);
@@ -211,10 +235,28 @@ export const collectionRoutes = (deps: Deps) =>
           person: { id: toPublicId("user", grant.userId), name: grant.name },
           grantedBy: { id: toPublicId("user", grant.grantedBy.id), name: grant.grantedBy.name },
           grantedAt: grant.grantedAt.toISOString(),
+          role: grant.role === "maintainer" ? "maintainer" : "reader",
         })),
       };
       return c.json(body, 200);
     })
+    .patch(
+      "/:collectionId/grants/:userId",
+      validate("param", CollectionGrantParam),
+      validate("json", CollectionGrantBody),
+      async (c) => {
+        const param = c.req.valid("param");
+        const result = await grantAccess({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+          collectionId: collectionIdOf(param),
+          userId: userIdOf(param),
+          role: c.req.valid("json").role,
+        });
+        if (!result.ok) return collectionProblem(c, result.error);
+        if (result.value.granted) recordGrantChange("grant");
+        recordMemberAccessChanges({ suspended: 0, reinstated: result.value.reinstated });
+        return c.body(null, 204);
+      },
+    )
     // PUT and DELETE on the person's grant: both idempotent, as granting and revoking again change nothing.
     .put("/:collectionId/grants/:userId", validate("param", CollectionGrantParam), async (c) => {
       const param = c.req.valid("param");

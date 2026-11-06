@@ -32,6 +32,8 @@ export const collection = pgTable(
       .notNull()
       .references(() => workspace.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    audience: text("audience").notNull().default("restricted"),
     createdBy: uuid("created_by").notNull(),
     // Set from deps.clock, not by the database default: tests control it.
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
@@ -50,6 +52,7 @@ export const collection = pgTable(
     uniqueIndex("collection_workspace_id_name_active_key")
       .on(table.workspaceId, sql`lower(${table.name})`)
       .where(sql`${table.status} = 'active'`),
+    check("collection_audience_check", sql`${table.audience} in ('open', 'restricted')`),
     check("collection_status_check", sql`${table.status} in ('active', 'removed')`),
     check("collection_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
   ],
@@ -95,7 +98,7 @@ export const collectionItem = pgTable(
 );
 
 /**
- * A grant (glossary): a person has access to a Collection, given by an Owner, person by person, without groups
+ * A grant (glossary): a person has access to a Collection, given by an Owner or maintainer, person by person, without groups
  * (DEC-061). Named `collection_grant` because `grant` is a reserved word of SQL. Revoking marks the row (ADR-0024), and
  * granting again inserts a new one, so the table keeps who had access to what, and from when to when.
  */
@@ -107,6 +110,7 @@ export const collectionGrant = pgTable(
     collectionId: uuid("collection_id").notNull(),
     userId: uuid("user_id").notNull(),
     grantedBy: uuid("granted_by").notNull(),
+    role: text("role").notNull().default("reader"),
     // When it was granted; set from deps.clock.
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     status: text("status").notNull(),
@@ -143,6 +147,7 @@ export const collectionGrant = pgTable(
     index("collection_grant_workspace_id_user_id_idx")
       .on(table.workspaceId, table.userId)
       .where(sql`${table.status} = 'active'`),
+    check("collection_grant_role_check", sql`${table.role} in ('reader', 'maintainer')`),
     check("collection_grant_status_check", sql`${table.status} in ('active', 'revoked')`),
     check("collection_grant_revoked_at_check", sql`(${table.status} = 'revoked') = (${table.revokedAt} is not null)`),
     check("collection_grant_revoked_by_check", sql`(${table.revokedAt} is null) = (${table.revokedBy} is null)`),

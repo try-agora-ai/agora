@@ -79,7 +79,7 @@ export async function linkCollection(
         const activeMembers = collection ? await holdMembersAccess(tx, auth, input.roomId, input.collectionId) : [];
         const decision = canLinkCollection(
           { role, membership: room.value.membership },
-          collection ? { id: input.collectionId, hasActiveGrant: granted } : null,
+          collection ? { id: input.collectionId, hasActiveGrant: granted, audience: collection.audience } : null,
           { activeMembers },
         );
         // Who may not link it is told so first; #439, then the archived Room, before what its members lack, which is

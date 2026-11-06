@@ -20,7 +20,7 @@ export async function removeCollection(
 ): Promise<Result<void, ChangeRefusal | { code: "collection_in_use"; roomCount: number; agentCount: number }>> {
   const now = deps.clock.now();
   const outcome = await deps.db.transaction(async (tx) => {
-    const held = await holdCollectionForChange(tx, auth, collectionId);
+    const held = await holdCollectionForChange(tx, auth, collectionId, undefined, "library");
     if (!held.ok) return held;
     const roomCount = await countRoomsUsing(tx, auth, collectionId);
     const agentCount = await countAgentsKnowing(tx, auth, collectionId);

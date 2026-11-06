@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   CollectionGrantListResponse,
   CollectionListResponse,
+  CollectionPeopleResponse,
   CollectionResponse,
   CollectionRoomsResponse,
   DataSourceListResponse,
@@ -384,3 +385,32 @@ it.each([
     ]);
   },
 );
+
+// fails if: maintaining a Collection cannot list candidates without workspace administration, or leaks across Collections
+it("a maintainer lists people through their Collection and edits it while global membership administration stays forbidden", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, member, collection } = await scenario(app, deps);
+  const path = `/collections/${collection.id}`;
+  expect(
+    (await send(app, owner.session, "PATCH", `${path}/grants/${member.userId}`, { role: "maintainer" })).status,
+  ).toBe(204);
+  expect((await app.request("/members", { headers: member.session })).status).toBe(403);
+  const people = await app.request(`${path}/people`, { headers: member.session });
+  expect(people.status).toBe(200);
+  const body = await expectJson(people, 200, CollectionPeopleResponse);
+  expect(body.people.map((person: { name: string }) => person.name)).toEqual(["Ada", "Grace"]);
+  expect((await send(app, member.session, "PATCH", path, { name: "Sales", description: "Our playbook" })).status).toBe(
+    204,
+  );
+  const opened = await expectJson(await app.request(path, { headers: member.session }), 200, CollectionResponse);
+  expect(opened).toMatchObject({
+    name: "Sales",
+    description: "Our playbook",
+    canManage: true,
+    canManageContent: false,
+  });
+  const foreign = await ownerOf(app, deps, linus, "Globex");
+  const denied = await expectJson(await app.request(`${path}/people`, { headers: foreign.session }), 404, Problem);
+  expect(denied.code).toBe("not_found");
+});

@@ -17,11 +17,13 @@ export {
 } from "./agents.ts";
 export { AttachmentKind, StoredAttachmentRefs } from "./attachments.ts";
 export {
+  CollectionGrantBody,
   CollectionGrantListResponse,
   CollectionGrantParam,
   CollectionItemsBody,
   CollectionListResponse,
   CollectionParam,
+  CollectionPeopleResponse,
   CollectionResponse,
   CollectionRoomsResponse,
   CreateCollectionBody,

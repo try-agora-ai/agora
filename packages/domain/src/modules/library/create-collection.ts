@@ -18,12 +18,14 @@ type CreateCollectionError = { code: "forbidden" } | { code: "collection_name_ta
 export async function createCollection(
   deps: Pick<Deps, "db" | "clock" | "logger" | "libraryIndex">,
   auth: AuthContext,
-  input: { name: string; items: CollectionItemInput[] },
+  input: { name: string; items: CollectionItemInput[]; description?: string; audience?: "open" | "restricted" },
 ): Promise<Result<CollectionView, CreateCollectionError>> {
   // A person who cannot create learns it before the Core is asked about the items.
   if (!canManageLibrary(auth)) return err({ code: "forbidden" });
   const items = await resolveItems(deps, auth, input.items);
   if (!items.ok) return items;
+  const description = input.description ?? "";
+  const audience = input.audience ?? "restricted";
   const now = deps.clock.now();
   const id = uuidv7(now);
   try {
@@ -33,7 +35,7 @@ export async function createCollection(
       if (!role || !canManageLibrary({ role })) return err({ code: "forbidden" as const });
       // A readable answer; the unique index is what guarantees it under concurrency.
       if (await isCollectionNameTaken(tx, auth, input.name)) return err({ code: "collection_name_taken" as const });
-      await insertCollection(tx, auth, { id, name: input.name, now });
+      await insertCollection(tx, auth, { id, name: input.name, description, audience, now });
       await insertItems(
         tx,
         auth,
@@ -41,7 +43,7 @@ export async function createCollection(
         items.value.map((item) => ({ ...item, id: uuidv7(now) })),
         now,
       );
-      return ok(toCollectionView({ id, name: input.name, createdAt: now }, items.value, role));
+      return ok(toCollectionView({ id, name: input.name, description, audience, createdAt: now }, items.value, role));
     });
     if (outcome.ok) logCollectionChange(deps, auth, "create", { collectionId: id, items: items.value.length });
     return outcome;

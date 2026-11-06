@@ -4,6 +4,7 @@ import { findActiveRole, findActiveRoles, findPeopleNames } from "../identity/in
 import { missingCollections } from "../policy/index.ts";
 import { listActiveMemberIds } from "../rooms/index.ts";
 import { findGrantedCollectionIdsOfEach } from "./grants.repo.ts";
+import { findOpenCollectionIds } from "./library.repo.ts";
 
 export type MissingKnowledgeAccess = {
   userId: string;
@@ -22,18 +23,23 @@ export async function missingKnowledgeAccess(
   const userIds = await listActiveMemberIds(tx, auth, roomId);
   const roles = await findActiveRoles(tx, auth, userIds);
   const grants = await findGrantedCollectionIdsOfEach(tx, auth, [...new Set([...userIds, auth.userId])]);
+  const openCollectionIds = await findOpenCollectionIds(tx, auth);
   const names = await findPeopleNames(tx, auth, userIds);
   const collectionIds = collections.map((collection) => collection.id);
   const grantedTo = (userId: string) => collectionIds.filter((id) => grants.get(userId)?.includes(id));
   const hidden = new Set(
     missingCollections(
-      { role: await findActiveRole(tx, auth, auth.userId), grantedCollectionIds: grantedTo(auth.userId) },
+      {
+        role: await findActiveRole(tx, auth, auth.userId),
+        grantedCollectionIds: grantedTo(auth.userId),
+        openCollectionIds,
+      },
       collectionIds,
     ),
   );
   return [...names].flatMap(([userId, name]) => {
     const missing = missingCollections(
-      { role: roles.get(userId) ?? null, grantedCollectionIds: grantedTo(userId) },
+      { role: roles.get(userId) ?? null, grantedCollectionIds: grantedTo(userId), openCollectionIds },
       collectionIds,
     );
     if (missing.length === 0) return [];
