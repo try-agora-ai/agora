@@ -188,8 +188,8 @@ export function CollectionPage({
     const result = await revokeAccess(client, collectionId, grant.person.id);
     setRevokeBusy(false);
     if (result.ok) {
-      setGrants((shown) => shown?.filter((other) => other.person.id !== grant.person.id) ?? null);
       setRevoking(null);
+      await reading.retry();
       return;
     }
     setRevokeError(result.failure === "refused" ? result.message : messageOf(result.failure));
@@ -214,6 +214,7 @@ export function CollectionPage({
   }
 
   const collection = state.kind === "loaded" ? state.collection : null;
+  const revokeKind = collection?.audience === "open" ? "role" : "access";
   const owners = (members ?? []).filter((person) => person.role === "owner");
   // A member made Owner keeps the grant they had; as an Owner they already have access, so the grant is not shown.
   const given = (grants ?? []).filter((grant) => !owners.some((owner) => owner.userId === grant.person.id));
@@ -384,11 +385,15 @@ export function CollectionPage({
           <ConfirmDialog
             open={revoking !== null}
             onClose={() => setRevoking(null)}
-            title={`Remove ${revoking ? nameOf(revoking.person) : ""}'s access?`}
-            description={`${revoking ? nameOf(revoking.person) : ""} can't use ${collection.name} or link it to Rooms anymore. You can give access again later.`}
-            confirmLabel="Remove access"
+            title={`Remove ${revoking ? nameOf(revoking.person) : ""}'s ${revokeKind}?`}
+            description={
+              revokeKind === "role"
+                ? `${revoking ? nameOf(revoking.person) : ""}'s individual role in ${collection.name} will be removed. They can still read it and link it to Rooms because it is open to everyone in this workspace.`
+                : `${revoking ? nameOf(revoking.person) : ""} can't use ${collection.name} or link it to Rooms anymore. You can give access again later.`
+            }
+            confirmLabel={`Remove ${revokeKind}`}
             submittingLabel="Removing…"
-            submittingText="Removing access…"
+            submittingText={`Removing ${revokeKind}…`}
             onConfirm={() => revoking && void revoke(revoking)}
             submitting={revokeBusy}
             submitError={revokeError}

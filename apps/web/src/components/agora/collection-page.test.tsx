@@ -167,7 +167,10 @@ it("Give access lists the members, marks who already has access, and grants the 
 // fails if: removing the access skips the confirmation, or the person stays on the list after it
 it("removing a person's access, after the confirmation, takes them off the list", async () => {
   const { api } = renderPage({
-    [GRANTS_URL]: { status: 200, body: { grants: [grantOf(BRUNO)] } },
+    [GRANTS_URL]: [
+      { status: 200, body: { grants: [grantOf(BRUNO)] } },
+      { status: 200, body: { grants: [] } },
+    ],
     [`DELETE ${GRANTS_URL}/${BRUNO.userId}`]: { status: 204, body: null },
   });
 
@@ -176,6 +179,9 @@ it("removing a person's access, after the confirmation, takes them off the list"
     within(screen.getByRole("listitem", { name: "Bruno Costa" })).getByRole("button", { name: "Remove" }),
   );
   const dialog = await screen.findByRole("alertdialog", { name: "Remove Bruno Costa's access?" });
+  expect(dialog).toHaveTextContent(
+    "Bruno Costa can't use Product docs or link it to Rooms anymore. You can give access again later.",
+  );
   expect(api.requests).not.toContain(`DELETE ${GRANTS_URL}/${BRUNO.userId}`);
   fireEvent.click(within(dialog).getByRole("button", { name: "Remove access" }));
 
@@ -410,4 +416,81 @@ it("a maintainer sees the audience and description and manages access without gl
   expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
   await screen.findByRole("listitem", { name: "Bruno Costa" });
   expect(screen.getByRole("combobox", { name: "Role for Bruno Costa" })).toHaveValue("maintainer");
+});
+
+// fails if: removing an individual role from an open Collection promises to remove reading granted to everyone
+it.each(["reader", "maintainer"] as const)(
+  "removing an open Collection's %s explains that reading stays open",
+  async (role) => {
+    const grant = { ...grantOf(BRUNO), role };
+    const collection = { ...DOCS, audience: "open" as const, maintainers: [{ id: BRUNO.userId, name: BRUNO.name }] };
+    const { api } = renderPage({ [GRANTS_URL]: { status: 200, body: { grants: [grant] } } }, collection);
+    const person = await screen.findByRole("listitem", { name: "Bruno Costa" });
+    fireEvent.click(within(person).getByRole("button", { name: "Remove" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveAccessibleName("Remove Bruno Costa's role?");
+    expect(dialog).toHaveTextContent(
+      "Bruno Costa's individual role in Product docs will be removed. They can still read it and link it to Rooms because it is open to everyone in this workspace.",
+    );
+    expect(within(dialog).getByRole("button", { name: "Remove role" })).toBeInTheDocument();
+    expect(api.requests).not.toContain(`DELETE ${GRANTS_URL}/${BRUNO.userId}`);
+  },
+);
+
+// fails if: a revoked maintainer disappears from Access but remains named in the Collection header
+it("revoking a maintainer refreshes Maintained by from the Collection", async () => {
+  const collection = { ...DOCS, audience: "open" as const, maintainers: [{ id: BRUNO.userId, name: BRUNO.name }] };
+  const { api } = renderPage(
+    {
+      [`/api/collections/${DOCS.id}`]: [
+        { status: 200, body: collection },
+        { status: 200, body: { ...collection, maintainers: [] } },
+      ],
+      [GRANTS_URL]: [
+        { status: 200, body: { grants: [{ ...grantOf(BRUNO), role: "maintainer" }] } },
+        { status: 200, body: { grants: [] } },
+      ],
+      [`DELETE ${GRANTS_URL}/${BRUNO.userId}`]: { status: 204, body: null },
+    },
+    collection,
+  );
+  expect(await screen.findByText("Maintained by Bruno Costa")).toBeInTheDocument();
+  const person = await screen.findByRole("listitem", { name: "Bruno Costa" });
+  fireEvent.click(within(person).getByRole("button", { name: "Remove" }));
+  const dialog = await screen.findByRole("alertdialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: /Remove (role|access)/ }));
+  await waitFor(() => expect(screen.queryByText("Maintained by Bruno Costa")).toBeNull());
+  expect(api.requests.filter((request) => request === `GET /api/collections/${DOCS.id}`)).toHaveLength(2);
+});
+
+// fails if: a maintainer removes their own role but keeps Edit or Access actions until navigation
+it("removing one's own role from an open Collection refreshes management while preserving reading", async () => {
+  const collection = {
+    ...DOCS,
+    canManageContent: false,
+    audience: "open" as const,
+    maintainers: [{ id: BRUNO.userId, name: BRUNO.name }],
+  };
+  renderPage(
+    {
+      [`/api/collections/${DOCS.id}`]: [
+        { status: 200, body: collection },
+        { status: 200, body: { ...collection, canManage: false, maintainers: [] } },
+      ],
+      [`/api/collections/${DOCS.id}/people`]: { status: 200, body: { people: [ANA, BRUNO, GABRIELA] } },
+      [GRANTS_URL]: { status: 200, body: { grants: [{ ...grantOf(BRUNO), role: "maintainer" }] } },
+      [`DELETE ${GRANTS_URL}/${BRUNO.userId}`]: { status: 204, body: null },
+    },
+    collection,
+  );
+  const person = await screen.findByRole("listitem", { name: "Bruno Costa" });
+  fireEvent.click(within(person).getByRole("button", { name: "Remove" }));
+  const dialog = await screen.findByRole("alertdialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: /Remove (role|access)/ }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Edit" })).toBeNull());
+  expect(screen.getByRole("heading", { name: "Product docs" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Give access" })).toBeNull();
+  expect(screen.queryByRole("tab", { name: "Access" })).toBeNull();
+  expect(screen.queryByText("Maintained by Bruno Costa")).toBeNull();
 });
