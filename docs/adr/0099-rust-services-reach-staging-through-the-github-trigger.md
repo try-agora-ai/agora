@@ -1,6 +1,6 @@
 # ADR-0099: Core e Credentials chegam ao staging pelo mesmo gatilho do GitHub dos outros serviços
 
-Status: proposta
+Status: aceita (2026-11-05)
 Data: 2026-11-05
 Origem: #600
 
