@@ -8,10 +8,13 @@ import { SourceItem } from "./source-item.tsx";
 
 type Props = {
   roomName: string;
+  /** #801: where the answers come from, in a conversation, which has no members. */
+  scope?: string;
   /** The reply whose "N sources" opened the panel, with what its citations are now (#285); `null` before any. */
   reply: { agentName: string; text: string; createdAt: string; citations: CitedSource[] } | null;
   onViewAnswer: () => void;
-  onBack: () => void;
+  /** To Room details; a conversation (#801) has none. */
+  onBack?: (() => void) | undefined;
   onClose: () => void;
   /**
    * #687: the openings by "N sources" not yet answered; each one takes the focus to the sources, so a screen reader
@@ -31,6 +34,7 @@ export const ROOM_CONTEXT_SOURCES_ID = "room-context-sources";
  */
 export function RoomContext({
   roomName,
+  scope = "Agents answer only from what every member of the Room can read.",
   reply,
   onBack,
   onClose,
@@ -84,7 +88,7 @@ export function RoomContext({
         )}
         <p className="mt-auto flex gap-2 border-t border-border p-5 text-muted-foreground">
           <LockKeyhole aria-hidden className="mt-0.5 size-4 shrink-0" />
-          Agents answer only from what every member of the Room can read.
+          {scope}
         </p>
       </div>
     </aside>

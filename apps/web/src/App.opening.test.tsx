@@ -9,6 +9,24 @@ import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import { NO_EVENTS, ROOM_A, ROOM_B, ROOMS, roomDetail, SIGNED_IN, USER, WORKSPACE } from "@/testing/web-fixtures.ts";
 import App from "./App.tsx";
 
+// fails if: enabling the personal chat duplicates a shared Room's startup reads instead of reusing its opening
+it("the staged personal chat reuses a shared Room's cold opening", async () => {
+  vi.stubEnv("VITE_PERSONAL_CHAT", "true");
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": ROOMS,
+      "/api/conversations": { status: 200, body: { conversations: [] } },
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  expect(await screen.findByRole("textbox", { name: "Message" })).toBeEnabled();
+  expect(api.requests.filter((request) => request === `GET /api/rooms/${ROOM_A.id}`)).toHaveLength(1);
+  expect(api.requests.filter((request) => request === `GET /api/rooms/${ROOM_A.id}/events`)).toHaveLength(1);
+});
+
 // fails if: the initial Room and its events wait for Work to mount, after its chunk finishes downloading.
 it("starts the initial Room and events before rendering Work", async () => {
   const api = fakeApiFetch({

@@ -14,7 +14,7 @@ import { RoomNameDialog } from "./room-name-dialog.tsx";
 import { RowMenu } from "./row-menu.tsx";
 
 /** What a conversation reads as in the history and in its header until it has a title. */
-const UNTITLED_CONVERSATION = "New conversation";
+export const UNTITLED_CONVERSATION = "New conversation";
 
 // The limit of the contract, so the counter and the API never disagree.
 // Stryker disable next-line LogicalOperator: the contract sets the limit, 80, and both `80 ?? 80` and `80 && 80` read 80.

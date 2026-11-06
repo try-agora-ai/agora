@@ -24,6 +24,8 @@ import { SystemLine } from "./system-line.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 import { type RunNotice, STEP_TEXT, type WorkingAgent, WorkingLine } from "./working-line.tsx";
 
+type Run = Extract<RoomEvent, { type: "run.state_changed" }>["payload"];
+
 type Props = {
   client: ApiClient;
   /** #626: to the Tool's server, where the person connects their own account. */
@@ -32,8 +34,8 @@ type Props = {
   readOnly?: boolean | undefined;
   onSignedOut: () => void;
   log: ReturnType<typeof useRoomLog>;
-  runs: ReadonlyMap<string, Extract<RoomEvent, { type: "run.state_changed" }>["payload"]>;
-  onRunAction?: ((run: Extract<RoomEvent, { type: "run.state_changed" }>["payload"]) => void) | undefined;
+  runs: ReadonlyMap<string, Run>;
+  onRunAction?: ((run: Run) => void) | undefined;
   /** #285: what the citations of the replies are now, by seq and number. */
   citationStates: ReadonlyMap<number, ReadonlyMap<number, CitationState>>;
   /** #666: the run behind each agent's reply, by seq, and where the reader may open a run, if anywhere. */
@@ -61,6 +63,11 @@ type Props = {
   stickToBottom: RefObject<boolean>;
   /** #471: when the person chose the Room, from which the skeleton's second is counted. */
   openedAt?: number | undefined;
+  /**
+   * ADR-0086, #801: a conversation of the personal chat: only its messages, Queued on what waits for the next run
+   * (ADR-0097), and `start` in place of a Room's start.
+   */
+  personal?: { start: ReactNode } | undefined;
 };
 
 // How close to the end the conversation must be to follow new messages.
@@ -121,6 +128,7 @@ export function RoomConversation({
   sourcesShown = null,
   stickToBottom,
   openedAt,
+  personal,
 }: Props) {
   // #467: the agents working, read here and not by the Room's view, so they draw the conversation without the rest,
   // and a person typing draws none of it; its items only where they show (the labels of runs).
@@ -281,7 +289,9 @@ export function RoomConversation({
       event.type !== "approval.declined" &&
       event.type !== "approval.expired" &&
       event.type !== "action.finished" &&
-      event.type !== "approval.cancelled",
+      event.type !== "approval.cancelled" &&
+      // Founder's decision of 2026-11-04: leaving the workspace and coming back stay in the log, not in the conversation.
+      !(personal && event.type.startsWith("member.")),
   );
   const needsReactionHistory =
     log.events.some((event) => event.type === "reaction.changed") &&
@@ -330,6 +340,16 @@ export function RoomConversation({
     );
   }
 
+  // ADR-0097: with a run going, what came after the last message any run answers waits for the next run. Only the last of
+  // those says so: one run reads them all. Derived from the log, as the ADR decides.
+  const lastAnswered = Math.max(0, ...[...runs.values()].map((run) => run.triggerSeq));
+  const lastWaiting =
+    personal && [...runs.values()].some((run) => ["queued", "working", "awaiting_approval"].includes(run.status))
+      ? log.events.findLast(
+          (event) => event.type === "message.posted" && event.author.type === "user" && event.seq > lastAnswered,
+        )?.seq
+      : undefined;
+
   /** #467: what an item shows besides its event; the item is drawn again when one of them changes. */
   function depsOf(event: (typeof shown)[number]): unknown[] {
     switch (event.type) {
@@ -359,6 +379,8 @@ export function RoomConversation({
               Boolean(onRunAction),
               event.payload.mentions?.map(nameOf).join(),
               ...going,
+              // Stryker disable next-line EqualityOperator: this boolean is only a memo key; negating it preserves exactly when it changes.
+              lastWaiting === event.seq,
               ...names.values(),
             ];
       }
@@ -449,14 +471,19 @@ export function RoomConversation({
           mentionSpans={event.payload.mentionSpans}
           attachments={attachmentLinks(roomId, event.payload.attachments)}
           nameOf={nameOf}
-          below={queuedOn.map((run) => (
-            <RunLabel
-              key={run.runId}
-              agentName={agentsAsked > 1 ? agentName(run.agentId) : undefined}
-              since={new Date(event.createdAt).getTime()}
-              onRemove={onRunAction && (() => onRunAction(run))}
-            />
-          ))}
+          below={
+            <>
+              {queuedOn.map((run) => (
+                <RunLabel
+                  key={run.runId}
+                  agentName={agentsAsked > 1 ? agentName(run.agentId) : undefined}
+                  since={new Date(event.createdAt).getTime()}
+                  onRemove={onRunAction && (() => onRunAction(run))}
+                />
+              ))}
+              {lastWaiting === event.seq && <RunLabel since={new Date(event.createdAt).getTime()} />}
+            </>
+          }
         />
       );
     }
@@ -508,7 +535,8 @@ export function RoomConversation({
         </div>
         {log.history.kind === "loading" && <HistoryLoader kind="opening" since={openedAt} />}
         {log.history.kind === "failed" && <LoadError message={log.history.message} onRetry={log.retryHistory} />}
-        {atStart && (
+        {atStart && personal && <div className="flex flex-1 items-center justify-center">{personal.start}</div>}
+        {atStart && !personal && (
           <div className="flex flex-1 items-center justify-center">
             <WorkEmptyState
               icon={Hash}

@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 import {
   agentPath,
-  conversationIdOf,
   conversationPath,
   editSkillPath,
   NEW_AGENT_FROM_SCRATCH_PATH,
@@ -118,21 +117,22 @@ it.each([
   expect(pagePathOf(path)).toBe(page);
 });
 
-// fails if (#900): the address of another page, or one that only contains a conversation's, reads as a conversation
+// fails if: the home of the personal chat or a conversation reads as Work's home, as a Room or as nothing
 it.each([
-  ["/conversations/room_1", "room_1"],
-  ["/conversations/room%5F1/", "room_1"],
-  ["/conversations", null],
-  ["/conversations/", null],
-  ["/conversations/%E0%A4%A", null],
-  ["/shared/conversations/room_1", null],
-  ["/conversations/room_1/more", null],
-  ["/rooms/room_1", null],
-])("%s names the conversation %s", (path, id) => {
-  expect(conversationIdOf(path)).toBe(id);
+  ["/conversations", { kind: "new-conversation" }],
+  ["/conversations/", { kind: "new-conversation" }],
+  ["/conversations/room_1", { kind: "conversation", conversationId: "room_1" }],
+  ["/conversations/room%5F1/", { kind: "conversation", conversationId: "room_1" }],
+  ["/conversations/%E0%A4%A", { kind: "conversation-not-found" }],
+  ["/rooms/room_1", { kind: "room", roomId: "room_1" }],
+  // Only that address: not one that contains it, nor goes on past it.
+  ["/shared/conversations/room_1", { kind: "home" }],
+  ["/conversations/room_1/more", { kind: "home" }],
+])("%s is %j", (path, route) => {
+  expect(routeOf(path)).toEqual(route);
 });
 
 it("a conversation's address reads back as the conversation", () => {
-  expect(conversationPath("room/1")).toBe("/conversations/room%2F1");
-  expect(conversationIdOf(conversationPath("room/1"))).toBe("room/1");
+  expect(conversationPath("room_1")).toBe("/conversations/room_1");
+  expect(routeOf(conversationPath("room_1"))).toEqual({ kind: "conversation", conversationId: "room_1" });
 });
