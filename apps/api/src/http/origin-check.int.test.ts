@@ -224,6 +224,7 @@ const WRITE_ROUTES = [
   "PUT /collections/:collectionId/items",
   "DELETE /collections/:collectionId",
   "PUT /collections/:collectionId/grants/:userId",
+  "PATCH /collections/:collectionId/grants/:userId",
   "DELETE /collections/:collectionId/grants/:userId",
   "POST /library/files",
   "POST /library/skills",
