@@ -1,5 +1,5 @@
 /**
- * #900, #901: the personal chat stays out of Work until the last delivery of #801 gives it its conversation. With it on,
+ * #903: the functional conversation stays behind staged activation until #921 opens it to everyone. With it on,
  * Work opens on the chat's home and keeps no last Room.
  */
 export const personalChatOn = () => import.meta.env.VITE_PERSONAL_CHAT === "true";
