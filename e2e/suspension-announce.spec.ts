@@ -24,7 +24,7 @@ async function signedIn(browser: Browser, name: string): Promise<Person> {
 }
 
 async function createRoom(page: Page, name: string) {
-  await page.getByRole("main").getByRole("button", { name: "New room" }).click();
+  await page.getByRole("navigation", { name: "Sidebar" }).getByRole("button", { name: "New Room" }).click();
   const dialog = page.getByRole("dialog", { name: "New room" });
   await dialog.getByRole("textbox", { name: "Name" }).fill(name);
   await dialog.getByRole("button", { name: "Create room" }).click();
