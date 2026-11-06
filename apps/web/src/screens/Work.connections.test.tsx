@@ -1680,7 +1680,7 @@ it("the catalog's search filters by name and description, and says when nothing 
       .map((item) => item.textContent),
   ).toEqual([
     "NotionPages and databases your workspace keeps in Notion.",
-    "Google DriveDocs, Sheets, Slides and files in Drive and shared drives.",
+    "Google DriveDocs, Sheets, Slides and files in Google Drive and shared drives.",
     "FilesConnectedFiles you upload to Agora, for every Collection to use.",
   ]);
   expect(within(card(catalog, "Files")).getByText("Connected").closest("[data-look]")).toHaveAttribute(
