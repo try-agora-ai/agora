@@ -1,4 +1,5 @@
 import { Mail } from "lucide-react";
+import { useState } from "react";
 import { AvatarBadge, AvatarFallback, AvatarImage, Avatar as AvatarRoot } from "@/components/ui/avatar";
 import { initialsOf } from "@/lib/initials.ts";
 import { cn } from "@/lib/utils.ts";
@@ -26,14 +27,20 @@ type Props = (
  * no photo. It sits beside a name, so the face is decorative and only the presence has an accessible name.
  */
 export function Avatar(props: Props) {
+  const [failedPortrait, setFailedPortrait] = useState<string>();
   const portrait = props.kind === "agent" && props.agentId ? portraitOf(props.agentId) : undefined;
   return (
     <AvatarRoot
       data-kind={props.kind}
       className={cn("after:hidden", props.kind === "agent" ? "text-primary" : "text-foreground", props.className)}
     >
-      {portrait && (
-        <AvatarImage src={`${portrait}.webp`} srcSet={`${portrait}.webp 1x, ${portrait}@2x.webp 2x`} alt="" />
+      {portrait && failedPortrait !== portrait && (
+        <AvatarImage
+          src={`${portrait}.webp`}
+          srcSet={`${portrait}.webp 1x, ${portrait}@2x.webp 2x`}
+          alt=""
+          onError={() => setFailedPortrait(portrait)}
+        />
       )}
       {props.kind === "invite" ? (
         <AvatarFallback aria-hidden className="border border-border bg-muted">

@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Mail } from "lucide-react";
 import { expect, it } from "vitest";
 import { portraitImages } from "@/testing/portrait-images.ts";
@@ -96,4 +96,13 @@ it("a failed portrait falls back to initials inside the same size", async () => 
   expect(screen.getByText("AT")).toBeInTheDocument();
   expect(screen.queryByRole("presentation")).toBeNull();
   expect(avatar()).toHaveClass("size-24");
+});
+
+// fails if: src loads but the browser cannot load the selected 2x resource and leaves a broken image
+it("a failed displayed 2x image falls back to initials", async () => {
+  portraitImages();
+  render(<Avatar kind="agent" name="Atlas" agentId="agent_atlas" />);
+  fireEvent.error(await screen.findByRole("presentation"));
+  expect(screen.getByText("AT")).toBeInTheDocument();
+  expect(screen.queryByRole("presentation")).toBeNull();
 });
