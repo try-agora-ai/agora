@@ -777,6 +777,142 @@ it("the older page is asked about a screen before the top, and the message read 
   expect(box.scrollTop).toBe(1390);
 });
 
+// fails if: anchoring the article or retaining an outdated scroll position moves the text being read after pagination.
+it.each([
+  { removeHeader: false, scrollWhileLoading: false, scrollTop: 1390, textTop: 46 },
+  { removeHeader: true, scrollWhileLoading: false, scrollTop: 1366, textTop: 46 },
+  { removeHeader: false, scrollWhileLoading: true, scrollTop: 1410, textTop: 26 },
+  { removeHeader: true, scrollWhileLoading: true, scrollTop: 1386, textTop: 26 },
+])(
+  "paging preserves the read text with a live arrival (remove header: $removeHeader, scroll: $scrollWhileLoading)",
+  async (next) => {
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    const older = held();
+    const api = renderRoom({
+      [EVENTS]: page([message(3, BEA_ID, "third")], 3),
+      [`${EVENTS}?before=3`]: older.reply,
+    });
+    const text = await screen.findByText("third");
+    const source = await connected(api.live);
+    const article = text.closest("article");
+    if (!article) throw new Error("The message has no anchor");
+    const box = { scrollHeight: 3000, clientHeight: 400, scrollTop: 900 };
+    const conversation = layOut(box);
+    let messageTop = 400;
+    let messageHeight = 65;
+    let textTop = 436;
+    vi.spyOn(article, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, messageTop - box.scrollTop, 760, messageHeight),
+    );
+    vi.spyOn(text, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, textTop - box.scrollTop, 74, 21));
+
+    box.scrollTop = 390;
+    fireEvent.scroll(conversation);
+    expect(await screen.findByText("Loading earlier messages…")).toBeVisible();
+    if (next.scrollWhileLoading) {
+      box.scrollTop = 410;
+      fireEvent.scroll(conversation);
+      act(() => FakeResizeObserver.resized());
+    }
+    // A live message arrives before the browser reports its new height, while the older page is still in transit.
+    box.scrollHeight = 3041;
+    // A body reflow during the request must not replace the position captured before it.
+    textTop += 8;
+    act(() => source.emit("room.event", pushed(message(4, ADA.id, "live")), "4"));
+    await screen.findByText("live");
+    // The preceding page adds 1,000 px; grouping can remove 24 px from the message being read.
+    messageTop = 1400;
+    messageHeight = next.removeHeader ? 41 : 65;
+    textTop = next.removeHeader ? 1412 : 1436;
+    box.scrollHeight = next.removeHeader ? 4017 : 4041;
+    older.release(page([message(1, BEA_ID, "first"), message(2, next.removeHeader ? BEA_ID : ADA.id, "second")], 4));
+    await screen.findByText("first");
+
+    expect(box.scrollTop).toBe(next.scrollTop);
+    expect(text.getBoundingClientRect().top).toBe(next.textTop);
+    expect(textsOnScreen()).toEqual(["first", "second", "third", "live"]);
+  },
+);
+
+// fails if: a skipped or unread message becomes the anchor, or inspecting an off-screen body forces its layout.
+it.each([
+  { name: "a zero-height placeholder", articleTop: 200, articleHeight: 0, bodyTop: 210, bodyRead: false },
+  { name: "an article above the viewport", articleTop: 34, articleHeight: 65, bodyTop: 70, bodyRead: false },
+  { name: "an article touching the viewport's top", articleTop: 35, articleHeight: 65, bodyTop: 71, bodyRead: false },
+  { name: "an article below the viewport", articleTop: 501, articleHeight: 65, bodyTop: 537, bodyRead: false },
+  {
+    name: "an article touching the viewport's bottom",
+    articleTop: 500,
+    articleHeight: 65,
+    bodyTop: 536,
+    bodyRead: false,
+  },
+  { name: "a body above the viewport", articleTop: 50, articleHeight: 150, bodyTop: 78, bodyRead: true },
+  { name: "a body touching the viewport's top", articleTop: 50, articleHeight: 150, bodyTop: 79, bodyRead: true },
+  { name: "a body below the viewport", articleTop: 490, articleHeight: 65, bodyTop: 501, bodyRead: true },
+  { name: "a body touching the viewport's bottom", articleTop: 490, articleHeight: 65, bodyTop: 500, bodyRead: true },
+  { name: "a message of files only", articleTop: 120, articleHeight: 65, bodyTop: null, bodyRead: false },
+])("paging preserves the visible text after $name", async (candidate) => {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  const older = held();
+  const first = message(3, BEA_ID, candidate.bodyTop === null ? "" : "unread");
+  const api = renderRoom({
+    [EVENTS]: page(
+      [
+        {
+          ...first,
+          payload: {
+            ...first.payload,
+            attachments: [
+              { id: "file_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1", name: "Plan.md", kind: "md", sizeBytes: 6 },
+            ],
+          },
+        },
+        message(4, ADA.id, "reading"),
+      ],
+      4,
+    ),
+    [`${EVENTS}?before=3`]: older.reply,
+  });
+  const text = await screen.findByText("reading");
+  const source = await connected(api.live);
+  const box = { scrollHeight: 3000, clientHeight: 400, scrollTop: 900 };
+  const conversation = layOut(box);
+  vi.spyOn(conversation, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 760, 400));
+  const unread = conversation.querySelector<HTMLElement>('article[data-seq="3"]');
+  const reading = text.closest("article");
+  if (!unread || !reading) throw new Error("The messages have no anchors");
+  let inserted = 0;
+  const offset = () => inserted - (box.scrollTop - 390);
+  vi.spyOn(unread, "getBoundingClientRect").mockImplementation(
+    () => new DOMRect(0, candidate.articleTop + offset(), 760, candidate.articleHeight),
+  );
+  const body = unread.querySelector<HTMLElement>('[data-testid="message-text"]');
+  const bodyBounds =
+    body &&
+    vi.spyOn(body, "getBoundingClientRect").mockImplementation(
+      // The unread message can settle differently; its body is not the visible reading position.
+      () => new DOMRect(0, (candidate.bodyTop ?? 0) + offset() + (inserted > 0 ? 24 : 0), 74, 21),
+    );
+  vi.spyOn(reading, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 120 + offset(), 760, 65));
+  vi.spyOn(text, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 156 + offset(), 74, 21));
+
+  box.scrollTop = 390;
+  fireEvent.scroll(conversation);
+  expect(await screen.findByText("Loading earlier messages…")).toBeVisible();
+  if (bodyBounds) expect(bodyBounds).toHaveBeenCalledTimes(candidate.bodyRead ? 1 : 0);
+  box.scrollHeight = 3041;
+  act(() => source.emit("room.event", pushed(message(5, BEA_ID, "live")), "5"));
+  await screen.findByText("live");
+  inserted = 1000;
+  box.scrollHeight = 4041;
+  older.release(page([message(1, BEA_ID, "first"), message(2, BEA_ID, "second")], 5));
+  await screen.findByText("first");
+
+  expect(box.scrollTop).toBe(1390);
+  expect(text.getBoundingClientRect().top).toBe(156);
+});
+
 // fails if: lines that take their height while the older page loads (guessed until they show, #468) leave the message
 // read off by what they changed
 it("lines that take their height while the older page loads keep the message read where it was", async () => {

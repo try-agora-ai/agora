@@ -142,6 +142,7 @@ export function RoomConversation({
   const conversation = useRef<HTMLElement>(null);
   // Distance from the bottom while older messages load, so the reading position does not jump when they arrive.
   const keepFromBottom = useRef<number | null>(null);
+  const readingAnchor = useRef<{ element: HTMLElement; top: number } | null>(null);
   const quotes = useQuoteNavigation({ log, conversation, stickToBottom });
   // #469: a height that changes without a render of the conversation ("Sending…" after a second, a font, a citation
   // that resolves) keeps it at the end while the person is there; each child of the log is observed.
@@ -173,9 +174,32 @@ export function RoomConversation({
     if (log.loadingOlder) {
       // The loading line lies over the top (#469), so only the older page is compensated (#111).
       keepFromBottom.current ??= element.scrollHeight - element.scrollTop;
+      if (readingAnchor.current === null) {
+        const top = element.getBoundingClientRect().top;
+        for (const message of element.querySelectorAll<HTMLElement>("article[data-seq]")) {
+          const bounds = message.getBoundingClientRect();
+          if (bounds.height > 0 && bounds.bottom > top && bounds.top < top + element.clientHeight) {
+            // #468: inspect a body's layout only once its article is visible; off-screen lines keep their estimates.
+            const text = message.querySelector<HTMLElement>('[data-testid="message-text"]');
+            if (!text) continue;
+            const textBounds = text.getBoundingClientRect();
+            if (textBounds.bottom > top && textBounds.top < top + element.clientHeight) {
+              readingAnchor.current = { element: text, top: textBounds.top };
+              break;
+            }
+          }
+        }
+      }
     } else if (keepFromBottom.current !== null) {
       // The older page is on screen: the message being read stays where it was (#111).
       element.scrollTop = element.scrollHeight - keepFromBottom.current;
+      // #927: joining the preceding group can remove the first article's header. Preserve the body's position,
+      // rather than the article's edge, so the text being read stays in place through that reflow.
+      const anchor = readingAnchor.current;
+      if (anchor?.element.isConnected) {
+        element.scrollTop += anchor.element.getBoundingClientRect().top - anchor.top;
+      }
+      readingAnchor.current = null;
       keepFromBottom.current = null;
     } else if (stickToBottom.current) {
       element.scrollTop = element.scrollHeight;
@@ -246,6 +270,9 @@ export function RoomConversation({
   function onScroll() {
     const element = conversation.current;
     if (!element) return;
+    // #927: scrolling during the request chooses a new reading position; keep it when the page arrives.
+    const anchor = readingAnchor.current;
+    if (anchor) anchor.top = anchor.element.getBoundingClientRect().top;
     // #468: on the way to a quoted request the scroll starts from the end; that is not the person staying there, which
     // would bring the conversation back to the end under the smooth scroll.
     stickToBottom.current =
