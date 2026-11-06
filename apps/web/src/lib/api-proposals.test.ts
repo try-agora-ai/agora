@@ -71,7 +71,11 @@ it.each(["accept", "decline"] as const)(
 it.each([
   [204, null, { ok: true, value: null }],
   [200, {}, { ok: false, failure: "unexpected" }],
-  [500, {}, { ok: false, failure: "unexpected" }],
+  [
+    500,
+    { type: "about:blank", title: "Server failed", status: 500, code: "validation_failed" },
+    { ok: false, failure: "unexpected" },
+  ],
 ])("decline status %i returns the documented decision result", async (status, body, expected) => {
   const api = fakeApiFetch({ [`POST ${path}/decline`]: { status, body } });
   expect(await declineProposal(createApiClient({ fetch: api.fetch }), ROOM, PROPOSAL)).toEqual(expected);

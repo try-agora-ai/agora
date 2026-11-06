@@ -341,6 +341,7 @@ it("the proposed editor opens its visible fields and closes after creating", asy
   });
   fireEvent.click(button("Edit"));
   expect(await screen.findByLabelText("Name")).toBeVisible();
+  expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
   expect(screen.queryByText("A Tool Metis proposed is no longer available, so it was left out.")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Review configuration" }));
   fireEvent.click(await screen.findByRole("button", { name: "Create skill" }));

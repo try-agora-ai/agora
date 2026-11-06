@@ -145,8 +145,6 @@ function questionFor(route: Route): string | undefined {
   switch (route.kind) {
     case "new-conversation":
       return route.asking;
-    default:
-      return undefined;
   }
 }
 

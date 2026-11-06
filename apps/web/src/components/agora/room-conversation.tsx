@@ -434,7 +434,7 @@ export function RoomConversation({
           refresh={log.refresh}
         />
       )
-    : () => null;
+    : () => undefined;
 
   function itemOf(event: (typeof shown)[number]) {
     if (event.type === "creation.proposed") return proposalCard(event);
