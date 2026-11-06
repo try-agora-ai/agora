@@ -755,3 +755,31 @@ it("hides the previous form until the next Collection is loaded", async () => {
   });
   expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue("Next docs");
 });
+
+// fails if: an aborted source read leaves an error in the same mounted editor after its client is replaced
+it.each([null, DOCS.id])(
+  "replacing the client of editor %s ignores the old source cancellation",
+  async (collectionId) => {
+    const pending = Promise.withResolvers<{ status: number; body: unknown }>();
+    const routes = { [`/api/collections/${DOCS.id}`]: { status: 200, body: DOCS } };
+    const old = fakeApiFetch({ ...routes, "/api/library/data-sources": pending.promise });
+    const next = fakeApiFetch({ ...routes, "/api/library/data-sources": DATA_SOURCES });
+    const props = {
+      collectionId,
+      failureText: () => "Could not reach Agora.",
+      onSignedOut: () => undefined,
+      onCancel: () => undefined,
+      onSaved: () => undefined,
+    };
+    const view = render(<CollectionEditor {...props} client={createApiClient({ fetch: old.fetch })} />);
+    await waitFor(() => expect(old.requests).toContain("GET /api/library/data-sources"));
+    view.rerender(<CollectionEditor {...props} client={createApiClient({ fetch: next.fetch })} />);
+    await screen.findByRole("textbox", { name: "Name" });
+    expect(screen.queryByText("Could not reach Agora.")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => {
+      pending.resolve(DATA_SOURCES);
+    });
+    expect(screen.queryByText("Could not reach Agora.")).toBeNull();
+  },
+);
