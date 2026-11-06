@@ -142,6 +142,7 @@ export function AppSidebar(props: Props) {
   const { isMobile, openMobile, setOpenMobile, open, setOpen } = useSidebar();
   const collapsed = !isMobile && !open;
   const areaMenuOpen = useRef(false);
+  const areaSelector = useRef<HTMLButtonElement>(null);
   const setupKey = `agora:sidebar-setup:${workspace.id}:${user.id}`;
   const [setupExpanded, setSetupExpanded] = useState(() => {
     try {
@@ -232,6 +233,7 @@ export function AppSidebar(props: Props) {
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild>
                 <Button
+                  ref={areaSelector}
                   variant="outline"
                   aria-label={activeArea.label}
                   aria-current="page"
@@ -254,6 +256,10 @@ export function AppSidebar(props: Props) {
           <DropdownMenuContent
             aria-labelledby={undefined}
             aria-label="Workspace areas"
+            onPointerDownOutside={(event) => {
+              // #928: the exiting menu must not cancel the trigger's next toggle as an outside click.
+              if (event.target instanceof Node && areaSelector.current?.contains(event.target)) event.preventDefault();
+            }}
             onCloseAutoFocus={(event) => {
               // #928: an earlier close can finish after reopening; restoring its focus dismisses the new menu.
               // The page owns focus after navigation; otherwise Radix returns to the selector.

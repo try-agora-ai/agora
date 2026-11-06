@@ -69,6 +69,57 @@ it("a single pointer click opens the area selector after navigating and collapsi
   }
 });
 
+// fails if: the closing menu treats a click on its own selector as an outside dismissal of the next opening.
+it("clicking the area selector during the previous menu's exit animation opens it", async () => {
+  // jsdom does not run CSS animations; keep the real Presence lifecycle until animationend, as Chrome does.
+  const motion = document.createElement("style");
+  motion.textContent =
+    '[role="menu"][data-state="open"] { animation-name: area-enter; } [role="menu"][data-state="closed"] { animation-name: area-exit; }';
+  document.head.append(motion);
+  onTestFinished(() => motion.remove());
+  // Chrome's computed styles are live; jsdom's snapshot otherwise hides the exit animation from Radix Presence.
+  const computedStyle = window.getComputedStyle.bind(window);
+  const styleSpy = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+    const style = computedStyle(element, pseudo);
+    Object.defineProperty(style, "animationName", { get: () => computedStyle(element, pseudo).animationName });
+    return style;
+  });
+  onTestFinished(() => {
+    styleSpy.mockRestore();
+  });
+  renderApp({
+    "/api/me": { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "owner" } } },
+    "/api/rooms": ROOMS,
+    "/api/agents": { status: 200, body: { agents: [], canCreate: true } },
+  });
+  await screen.findByRole("list", { name: "Rooms" });
+  const selector = within(sidebar()).getByRole("button", { name: "Work" });
+  vi.useFakeTimers();
+  try {
+    fireEvent.pointerDown(selector, { button: 0, ctrlKey: false });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    const menu = screen.getByRole("menu", { name: "Workspace areas" });
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Library" }));
+    await act(() => Promise.resolve());
+    expect(selector).toHaveAccessibleName("Library");
+    expect(selector).toHaveAttribute("aria-expanded", "false");
+    expect(menu).toBeInTheDocument();
+    fireEvent.pointerDown(selector, { button: 0, ctrlKey: false });
+    fireEvent.pointerUp(selector, { button: 0 });
+    fireEvent.click(selector);
+    expect(selector).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("menu", { name: "Workspace areas" })).toBeVisible();
+    fireEvent.pointerDown(selector, { button: 0, ctrlKey: false });
+    expect(selector).toHaveAttribute("aria-expanded", "false");
+    fireEvent.pointerDown(selector, { button: 0, ctrlKey: false });
+    expect(selector).toHaveAttribute("aria-expanded", "true");
+    fireEvent.pointerDown(screen.getByRole("main"), { button: 0, ctrlKey: false });
+    expect(selector).toHaveAttribute("aria-expanded", "false");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 // fails if: Library lists a Room, mixes Setup with everyday pages, or gives agent managers Owner navigation.
 it.each([
   { scenario: "Owner", role: "owner", canCreate: true, setup: true },
