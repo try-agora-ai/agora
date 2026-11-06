@@ -143,6 +143,7 @@ export function AppSidebar(props: Props) {
   const collapsed = !isMobile && !open;
   const areaMenuOpen = useRef(false);
   const areaSelector = useRef<HTMLButtonElement>(null);
+  const areaMenuEscaped = useRef(false);
   const setupKey = `agora:sidebar-setup:${workspace.id}:${user.id}`;
   const [setupExpanded, setSetupExpanded] = useState(() => {
     try {
@@ -256,15 +257,30 @@ export function AppSidebar(props: Props) {
           <DropdownMenuContent
             aria-labelledby={undefined}
             aria-label="Workspace areas"
-            onPointerDownOutside={(event) => {
+            onInteractOutside={(event) => {
               // #928: the exiting menu must not cancel the trigger's next toggle as an outside click.
-              if (event.target instanceof Node && areaSelector.current?.contains(event.target)) event.preventDefault();
+              if (
+                event.detail.originalEvent.type === "pointerdown" &&
+                event.target instanceof Node &&
+                areaSelector.current?.contains(event.target)
+              )
+                event.preventDefault();
+            }}
+            onEscapeKeyDown={() => {
+              areaMenuEscaped.current = true;
             }}
             onCloseAutoFocus={(event) => {
+              const escaped = areaMenuEscaped.current;
+              areaMenuEscaped.current = false;
               // #928: an earlier close can finish after reopening; restoring its focus dismisses the new menu.
               // The page owns focus after navigation; otherwise Radix returns to the selector.
-              if (
-                areaMenuOpen.current ||
+              if (areaMenuOpen.current) {
+                event.preventDefault();
+              } else if (escaped) {
+                // A menu reopened during its exit animation can still have the destination's focus.
+                event.preventDefault();
+                areaSelector.current?.focus();
+              } else if (
                 Array.from(document.getElementsByTagName("main")).some((main) => main.contains(document.activeElement))
               ) {
                 event.preventDefault();

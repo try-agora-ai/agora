@@ -109,6 +109,14 @@ it("clicking the area selector during the previous menu's exit animation opens i
     fireEvent.click(selector);
     expect(selector).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("menu", { name: "Workspace areas" })).toBeVisible();
+    fireEvent.keyDown(screen.getByRole("menu", { name: "Workspace areas" }), { key: "Escape" });
+    const ended = Object.assign(new Event("animationend", { bubbles: true }), { animationName: "area-exit" });
+    fireEvent(menu, ended);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(menu).not.toBeInTheDocument();
+    expect(selector).toHaveFocus();
+    fireEvent.pointerDown(selector, { button: 0, ctrlKey: false });
+    await act(() => vi.advanceTimersByTimeAsync(0));
     fireEvent.pointerDown(selector, { button: 0, ctrlKey: false });
     expect(selector).toHaveAttribute("aria-expanded", "false");
     fireEvent.pointerDown(selector, { button: 0, ctrlKey: false });
