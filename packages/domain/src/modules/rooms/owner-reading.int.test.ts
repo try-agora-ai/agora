@@ -74,6 +74,7 @@ async function logSeenBy(deps: TestDeps, viewer: AuthContext, roomId: string) {
       event.author.type !== "user" ||
       event.type === "run.state_changed" ||
       event.type === "run.dismissed" ||
+      event.type === "reaction.changed" ||
       event.type === "approval.requested" ||
       event.type === "approval.approved" ||
       event.type === "approval.declined" ||

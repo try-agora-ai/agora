@@ -682,6 +682,7 @@ export function RoomView({
         />
         {banner}
         <RoomConversation
+          readOnly={readOnly}
           openedAt={openedAt}
           personal={
             personal && {

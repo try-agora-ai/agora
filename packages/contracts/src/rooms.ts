@@ -190,6 +190,7 @@ export type RoomResponse = z.infer<typeof RoomResponse>;
  */
 export const RoomEventType = z.enum([
   "message.posted",
+  "reaction.changed",
   "member.added",
   "member.removed",
   "member.promoted",
@@ -223,6 +224,49 @@ export const RoomEventType = z.enum([
   "agent.suspended",
   "agent.reinstated",
 ]);
+
+/** #905: expression only; never feedback to an agent or a command. */
+export const ReactionEmoji = z.enum([
+  "👍",
+  "✅",
+  "👀",
+  "🙏",
+  "💡",
+  "⚠️",
+  "⏳",
+  "🚧",
+  "❓",
+  "👎",
+  "🎉",
+  "❤️",
+  "👋",
+  "😂",
+  "😮",
+  "😢",
+]);
+export type ReactionEmoji = z.infer<typeof ReactionEmoji>;
+export const ChangeReactionBody = z.strictObject({
+  eventId: EventId,
+  messageSeq: z.number().int().positive(),
+  emoji: ReactionEmoji.nullable(),
+});
+export const ReactionsQuery = repliesQuery();
+export const ReactionsResponse = z.strictObject({
+  lastSeq: z.number().int().min(0),
+  reactions: z.array(z.strictObject({ messageSeq: z.number().int().positive(), userId: UserId, emoji: ReactionEmoji })),
+});
+export type ReactionsResponse = z.infer<typeof ReactionsResponse>;
+// ADR-0075: resolve the variant during validation so a malformed shape fails tests rather than module loading.
+const ReactionChanged = z.lazy(() =>
+  z.strictObject({
+    seq: z.number().int().positive(),
+    eventId: EventId,
+    type: z.literal("reaction.changed"),
+    author: z.strictObject({ type: z.literal("user"), id: UserId }),
+    payload: z.strictObject({ messageSeq: z.number().int().positive(), emoji: ReactionEmoji.nullable() }),
+    createdAt: z.iso.datetime(),
+  }),
+);
 
 const MESSAGE_MAX_LENGTH = 20_000;
 
@@ -656,6 +700,7 @@ const ActionFinished = z.strictObject({
 /** One event of the log of the Room. Its schema only grows: old events are never rewritten. */
 export const RoomEvent = z.discriminatedUnion("type", [
   MessagePosted,
+  ReactionChanged,
   memberChange("member.added"),
   memberChange("member.removed"),
   memberChange("member.promoted"),

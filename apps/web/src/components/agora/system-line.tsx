@@ -29,7 +29,7 @@ function cancelledText(cancelled: { runs: number; approvals: number } | undefine
   return parts.length === 0 ? "" : ` · ${parts.join(" and ")} canceled`;
 }
 
-type SystemEvent = Exclude<RoomEvent, { type: "message.posted" | "run.dismissed" | ApprovalLine }>;
+type SystemEvent = Exclude<RoomEvent, { type: "message.posted" | "reaction.changed" | "run.dismissed" | ApprovalLine }>;
 
 /**
  * #386: the request for an approval, its decision and its action; their cards are #391's, and no line shows them yet.

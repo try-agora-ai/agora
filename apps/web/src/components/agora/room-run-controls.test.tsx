@@ -1,3 +1,4 @@
+import { RoomEvent } from "@agora/contracts";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
@@ -38,7 +39,16 @@ async function open(
   reader: boolean | "suspended" = false,
   routes: Parameters<typeof fakeApiFetch>[0] = {},
 ) {
+  const stored = RoomEvent.array().parse(events);
+  const reactionSeqs = stored
+    .filter((event) => event.type === "message.posted")
+    .map((event) => event.seq)
+    .join(",");
   const api = fakeApiFetch({
+    [`/api/rooms/${ROOM}/reactions?seqs=${reactionSeqs}`]: {
+      status: 200,
+      body: { lastSeq: stored.at(-1)?.seq ?? 0, reactions: [] },
+    },
     [`/api/rooms/${ROOM}/events`]: { status: 200, body: { events, lastSeq: events.length } },
     ...routes,
   });
@@ -94,7 +104,7 @@ it("a queued mention says so under its bubble, then works in the line below the 
   act(() => source.emit("room.event", { roomId: ROOM, event: state(3, "working") }));
   await waitFor(() => expect(workingLine()).toHaveTextContent("Atlas is working"));
   expect(within(bubble).queryByText("Queued", { exact: true })).toBeNull();
-  expect(within(bubble).queryByRole("button")).not.toHaveTextContent("Stop");
+  expect(within(bubble).queryByRole("button", { name: "Stop" })).toBeNull();
   expect(bubble).not.toContainElement(workingLine());
   expect(within(workingLine() ?? document.body).getByRole("button", { name: "Stop" })).toBeVisible();
 

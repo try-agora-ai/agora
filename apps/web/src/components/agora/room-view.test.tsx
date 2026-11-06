@@ -1058,6 +1058,8 @@ it("scrolling to the end takes N new messages away, and at the end none shows", 
 // fails if: older messages that fail to load leave no trace, or Try again does not fetch them again
 it("older messages that fail to load show Couldn’t load earlier messages. with Try again, which loads them", async () => {
   const api = renderRoom({
+    [`/api/rooms/${ROOM.id}/reactions?seqs=3`]: { status: 200, body: { lastSeq: 3, reactions: [] } },
+    [`/api/rooms/${ROOM.id}/reactions?seqs=1,2`]: { status: 200, body: { lastSeq: 3, reactions: [] } },
     [EVENTS]: page([message(3, BEA_ID, "third")], 3),
     [`${EVENTS}?before=3`]: [
       new TypeError("Failed to fetch"),
