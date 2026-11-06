@@ -112,6 +112,7 @@ const LIST_POLL_MS = 30_000;
  */
 const mayBeConversation = (room: RoomResponse, userId: string) =>
   room.members.length === 1 &&
+  // Stryker disable next-line OptionalChaining: the length check guarantees member zero exists; TypeScript still requires the guard.
   room.members[0]?.userId === userId &&
   room.members[0].role === "member" &&
   room.agents.length === 0 &&
@@ -291,10 +292,7 @@ export function Work({
     [realtime, markMentioned],
   );
 
-  const showPath = useCallback((next: string) => {
-    setPath(next);
-  }, []);
-  // Followed again at each render, with the `showPath` of that render: never one of a render before.
+  const showPath = setPath;
   useEffect(() => followLocation(showPath));
   // #474: Manage is only for Owners; anyone else at its address is at Work's home, with its address.
   useEffect(() => {
@@ -432,6 +430,7 @@ export function Work({
     (answer) => {
       if (answer === null || roomId === null) return;
       if (answer.moved !== undefined) {
+        // Stryker disable next-line StringLiteral: History's legacy second argument is unused by the HTML Standard.
         window.history.replaceState(null, "", answer.moved);
         setPath(answer.moved);
         return;
@@ -603,6 +602,7 @@ export function Work({
     if (first === null || first.roomId !== openRoomId.current) return [];
     firstMessages.current = null;
     return first.messages;
+    // Stryker disable next-line ArrayDeclaration: an empty list and a constant string list both keep this callback stable.
   }, []);
 
   async function signOut() {
@@ -647,7 +647,7 @@ export function Work({
               history={history}
               selectedId={conversationOpen ? roomId : null}
               onOpen={(id) => {
-                if (id === roomId && room?.kind === "failed") void roomReading.retry();
+                if (room?.kind === "failed" && id === roomId) void roomReading.retry();
                 go(conversationPath(id));
               }}
               onDeleted={() => go(NEW_CONVERSATION_PATH)}

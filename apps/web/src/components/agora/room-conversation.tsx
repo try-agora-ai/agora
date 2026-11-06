@@ -342,6 +342,7 @@ export function RoomConversation({
               Boolean(onRunAction),
               event.payload.mentions?.map(nameOf).join(),
               ...going,
+              // Stryker disable next-line EqualityOperator: this boolean is only a memo key; negating it preserves exactly when it changes.
               lastWaiting === event.seq,
               ...names.values(),
             ];

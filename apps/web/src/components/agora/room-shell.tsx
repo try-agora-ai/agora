@@ -13,7 +13,7 @@ type Props = {
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
   /** ADR-0086: a conversation of the personal chat: its title alone in the header, and the composer asks Metis. */
-  personal?: boolean;
+  personal: boolean;
 };
 
 /**
@@ -24,7 +24,7 @@ type Props = {
  * hidden from assistive technology, as the skeleton before it, since the Room's settings, its access period (#3, P5),
  * who can be mentioned and the focus in the composer (#108) come with the Room's reading.
  */
-export function RoomShell({ roomName, since, member, banner, personal = false }: Props) {
+export function RoomShell({ roomName, since, member, banner, personal }: Props) {
   return (
     <div inert aria-hidden className="flex h-svh">
       <div className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-4 pt-4 pb-5 sm:px-6 [&>:not(header)]:mx-auto [&>:not(header)]:w-full [&>:not(header)]:max-w-190">
