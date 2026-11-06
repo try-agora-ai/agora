@@ -156,3 +156,23 @@ it("a live reaction updates the message without adding a line of its own", async
   expect(await screen.findByRole("button", { name: "👍 1 reaction, including you. Remove reaction" })).toBeVisible();
   expect(screen.getAllByRole("article")).toHaveLength(1);
 });
+
+// fails if: the conversation resolves an agent through the people list or hides its reaction on an older message
+it("the conversation names the agent independently from people in its reaction snapshot", async () => {
+  const agentId = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3a1";
+  setup({
+    [`/api/rooms/${ROOM}/reactions?seqs=1`]: {
+      status: 200,
+      body: {
+        lastSeq: 11,
+        reactions: [
+          { messageSeq: 1, agentId, emoji: "🙏" },
+          { messageSeq: 1, userId: BEA, emoji: "👍" },
+        ],
+      },
+    },
+  });
+  expect(await screen.findByRole("button", { name: "🙏 1 reaction. React" })).toHaveAttribute("title", "Atlas");
+  expect(screen.getByRole("button", { name: "👍 1 reaction. React" })).toHaveAttribute("title", "Bea");
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+});
