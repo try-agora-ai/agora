@@ -19,7 +19,9 @@ it("starts the session request before rendering and shares it with StrictMode", 
     expect(api.requests).toEqual(["GET /api/me"]);
     expect(element.childNodes).toHaveLength(0);
     await act(async () => session.resolve(SIGNED_IN));
-    await waitFor(() => expect(screen.queryByRole("heading", { name: "No Rooms yet" })).not.toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { level: 1, name: "What are we working on, Ada?" })).not.toBeNull(),
+    );
     expect(api.requests.filter((request) => request === "GET /api/me")).toHaveLength(1);
   } finally {
     await act(async () => root.unmount());
@@ -43,7 +45,9 @@ it("retries a failed initial session with a fresh request", async () => {
   });
   try {
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(screen.queryByRole("heading", { name: "No Rooms yet" })).not.toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { level: 1, name: "What are we working on, Ada?" })).not.toBeNull(),
+    );
     expect(api.requests.filter((request) => request === "GET /api/me")).toHaveLength(2);
   } finally {
     await act(async () => root.unmount());

@@ -32,7 +32,7 @@ test("Fix shows the model's rewrite, and Replace puts it in the composer without
     const page = await context.newPage();
     await page.goto("/");
     await page.getByRole("button", { name: /^Igor Santos/ }).click();
-    await page.getByRole("main").getByRole("button", { name: "New room" }).click();
+    await page.getByRole("navigation", { name: "Sidebar" }).getByRole("button", { name: "New Room" }).click();
     const dialog = page.getByRole("dialog", { name: "New room" });
     await dialog.getByRole("textbox", { name: "Name" }).fill(`Rewrite journey ${crypto.randomUUID().slice(0, 8)}`);
     await dialog.getByRole("button", { name: "Create room" }).click();

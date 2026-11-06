@@ -93,7 +93,7 @@ test("the seven steps of the demo", async ({ browser }) => {
   // fails if: the Room, the person or the agent added does not reach the other person
   await test.step("2. one creates a Room and adds the other and an agent", async () => {
     const { page } = igor;
-    await page.getByRole("main").getByRole("button", { name: "New room" }).click();
+    await page.getByRole("navigation", { name: "Sidebar" }).getByRole("button", { name: "New Room" }).click();
     await page.getByRole("dialog", { name: "New room" }).getByRole("textbox", { name: "Name" }).fill(ROOM);
     await page.getByRole("dialog", { name: "New room" }).getByRole("button", { name: "Create room" }).click();
     await expect(page.getByRole("heading", { level: 1, name: ROOM })).toBeVisible();
