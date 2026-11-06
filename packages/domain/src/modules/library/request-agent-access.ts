@@ -59,7 +59,9 @@ export async function requestAgentAccess(
     const states = await holdCollectionStates(tx, auth, await listAgentCurrentCollectionIds(tx, auth, input.agentId));
     const granted = new Set(await holdGrantedCollectionIds(tx, auth, auth.userId));
     // A Collection an agent knows is never removed (#754): every one of them is active.
-    const missing = states.filter((state) => !canSeeCollection({ role }, { hasActiveGrant: granted.has(state.id) }));
+    const missing = states.filter(
+      (state) => !canSeeCollection({ role }, { hasActiveGrant: granted.has(state.id), audience: state.audience }),
+    );
     if (missing.length === 0) return err({ code: "nothing_to_request" });
     await insertAccessRequest(tx, auth, {
       eventId: input.eventId,

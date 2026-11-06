@@ -1,5 +1,5 @@
 {
-  "id": "72df7b28-690b-4a3a-a039-f0c58106fec3",
+  "id": "a84570a4-40c2-47d5-b586-6cd0859c69e0",
   "prevId": "2fa4634b-ea8e-48ed-bae1-145f04f15bed",
   "version": "7",
   "dialect": "postgresql",
@@ -3830,6 +3830,146 @@
       },
       "isRLSEnabled": false
     },
+    "public.message_reaction": {
+      "name": "message_reaction",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "room_id": {
+          "name": "room_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "message_seq": {
+          "name": "message_seq",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "emoji": {
+          "name": "emoji",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "message_reaction_person_message_key": {
+          "name": "message_reaction_person_message_key",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "room_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "message_seq",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "message_reaction_room_fk": {
+          "name": "message_reaction_room_fk",
+          "tableFrom": "message_reaction",
+          "tableTo": "room",
+          "columnsFrom": [
+            "workspace_id",
+            "room_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "message_reaction_message_fk": {
+          "name": "message_reaction_message_fk",
+          "tableFrom": "message_reaction",
+          "tableTo": "room_event",
+          "columnsFrom": [
+            "room_id",
+            "message_seq"
+          ],
+          "columnsTo": [
+            "room_id",
+            "seq"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "message_reaction_person_fk": {
+          "name": "message_reaction_person_fk",
+          "tableFrom": "message_reaction",
+          "tableTo": "workspace_member",
+          "columnsFrom": [
+            "workspace_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "message_reaction_seq_check": {
+          "name": "message_reaction_seq_check",
+          "value": "\"message_reaction\".\"message_seq\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.room": {
       "name": "room",
       "schema": "",
@@ -4293,7 +4433,7 @@
         },
         "room_event_type_check": {
           "name": "room_event_type_check",
-          "value": "\"room_event\".\"type\" in ('message.posted', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed', 'member.suspended', 'member.reinstated', 'approval.requested', 'approval.approved', 'approval.declined', 'approval.expired', 'action.finished', 'approval.cancelled', 'room.archived', 'room.restored', 'agent.suspended', 'agent.reinstated', 'creation.proposed', 'creation.completed', 'creation.declined')"
+          "value": "\"room_event\".\"type\" in ('message.posted', 'reaction.changed', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed', 'member.suspended', 'member.reinstated', 'approval.requested', 'approval.approved', 'approval.declined', 'approval.expired', 'action.finished', 'approval.cancelled', 'room.archived', 'room.restored', 'agent.suspended', 'agent.reinstated')"
         },
         "room_event_author_type_check": {
           "name": "room_event_author_type_check",

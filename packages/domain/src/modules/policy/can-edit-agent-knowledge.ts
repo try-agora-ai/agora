@@ -9,7 +9,7 @@ import { canSeeCollection } from "./can-see-collection.ts";
 export function canEditAgentKnowledge(
   person: AgentManagerFacts,
   agent: { createdBy: string } | undefined,
-  collections: Array<{ hasActiveGrant: boolean }>,
+  collections: Array<{ hasActiveGrant: boolean; audience?: string }>,
 ): boolean {
   return canManageAgents(person, agent) && collections.every((collection) => canSeeCollection(person, collection));
 }

@@ -47,3 +47,39 @@ it("a suspension read for a person names what they read and counts the rest", ()
     1,
   ]);
 });
+
+// fails if: a reaction loses its public author, target, nullable emoji or immutable event header
+it.each(["👍", null] as const)("a person's reaction preserves the full DTO with emoji %s", (emoji) => {
+  const event: RoomEvent = {
+    seq: 12,
+    eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1",
+    type: "reaction.changed",
+    author: { type: "user", id: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1" },
+    payload: { messageSeq: 7, emoji },
+    createdAt: new Date("2026-11-01T10:00:00.000Z"),
+  };
+  expect(RoomEventSchema.parse(toRoomEventDto(event))).toEqual({
+    seq: 12,
+    eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1",
+    type: "reaction.changed",
+    author: { type: "user", id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1" },
+    payload: { messageSeq: 7, emoji },
+    createdAt: "2026-11-01T10:00:00.000Z",
+  });
+});
+
+// fails if: a reaction attributed to an agent or the system crosses the person's-only DTO boundary
+it.each([{ type: "agent", id: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1" }, { type: "system" }] as const)(
+  "a reaction with a non-person author $type is rejected",
+  (author) => {
+    const event: RoomEvent = {
+      seq: 12,
+      eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1",
+      type: "reaction.changed",
+      author,
+      payload: { messageSeq: 7, emoji: "👍" },
+      createdAt: new Date("2026-11-01T10:00:00.000Z"),
+    };
+    expect(() => toRoomEventDto(event)).toThrowError("A reaction has a non-person author");
+  },
+);

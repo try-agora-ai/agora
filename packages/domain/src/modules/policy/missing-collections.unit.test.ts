@@ -26,3 +26,18 @@ it.each<{ name: string; role: WorkspaceRole | null; granted: string[]; required:
 ])("the Collections $name lacks", ({ role, granted, required, expected }) => {
   expect(missingCollections({ role, grantedCollectionIds: granted }, required)).toEqual(expected);
 });
+
+// fails if: open knowledge still needs a grant, a grant is lost when open knowledge is present, or departed people read open knowledge
+it.each([
+  { role: "owner", expected: [] },
+  { role: "member", expected: ["restricted"] },
+  { role: null, expected: ["public", "granted", "restricted"] },
+] as const)("open and granted knowledge combine for role $role without changing their inputs", ({ role, expected }) => {
+  const grantedCollectionIds = Object.freeze(["granted", "public"]);
+  const openCollectionIds = Object.freeze(["public", "public"]);
+  const required = Object.freeze(["public", "granted", "restricted"]);
+  expect(missingCollections({ role, grantedCollectionIds, openCollectionIds }, required)).toEqual(expected);
+  expect(grantedCollectionIds).toEqual(["granted", "public"]);
+  expect(openCollectionIds).toEqual(["public", "public"]);
+  expect(required).toEqual(["public", "granted", "restricted"]);
+});

@@ -1,4 +1,4 @@
-import type { AttachmentKind } from "@agora/contracts";
+import type { AttachmentKind, ReactionEmoji } from "@agora/contracts";
 /**
  * Who wrote an event: a person, an agent for the reply of its run (#19), or the system for a change of state nobody
  * typed (#18).
@@ -232,6 +232,7 @@ type RoomEventBody =
         attachments?: MessageAttachmentRef[];
       };
     }
+  | { type: "reaction.changed"; payload: { messageSeq: number; emoji: ReactionEmoji | null } }
   | MemberChange
   | MemberAccessChange
   | AgentAccessChange

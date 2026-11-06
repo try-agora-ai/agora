@@ -118,3 +118,5 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0097](0097-personal-conversation-one-run-at-a-time.md) | Na conversa pessoal, um run trabalha por vez, e o que chega durante ele é respondido junto ao fim | aceita (2026-11-05) | 2026-11-05 |
 | [0098](0098-creation-proposal-in-the-private-conversation.md) | A proposta do Metis fica no log da conversa privada, e só o clique da pessoa cria, uma vez | proposta, experimento | 2026-11-05 |
 | [0099](0099-rust-services-reach-staging-through-the-github-trigger.md) | Core e Credentials chegam ao staging pelo mesmo gatilho do GitHub dos outros serviços | aceita (2026-11-05) | 2026-11-05 |
+| [0100](0100-person-reactions-in-the-room-log.md) | Reações de pessoas usam o log da Room e uma projeção substituível | proposta (#905) | 2026-11-06 |
+| [0101](0101-collection-audience-and-maintainers.md) | Collections têm público próprio e gestão delegada por grant | aceita pelo fundador (2026-11-05) | 2026-11-05 |

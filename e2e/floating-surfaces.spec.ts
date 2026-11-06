@@ -1,19 +1,23 @@
 import { expect, type Locator } from "@playwright/test";
 import { createRoom, test } from "./support/collaboration.ts";
 
-// #716: what floats over a page is in the sidebar's warm palette, #202522 with #f3eee4;
-// the page under it stays light.
+// ADR-0095 replaces the exclusive floating palette with the active theme throughout the app.
 
-const WARM = "rgb(32, 37, 34)";
-
-async function warmSurface(surface: Locator) {
+async function themedSurface(surface: Locator) {
   await expect(surface).toBeVisible();
-  await expect(surface).toHaveCSS("background-color", WARM);
+  for (const [colorScheme, color, pageColor] of [
+    ["light", "rgb(255, 255, 255)", "rgb(255, 255, 255)"],
+    ["dark", "rgb(48, 55, 50)", "rgb(37, 43, 40)"],
+  ] as const) {
+    await surface.page().emulateMedia({ colorScheme });
+    await expect(surface).toHaveCSS("background-color", color);
+    await expect(surface.page().getByRole("main", { includeHidden: true })).toHaveCSS("background-color", pageColor);
+  }
+  await surface.page().emulateMedia({ colorScheme: "light" });
 }
 
-// fails if: a dialog, a menu, the mention list or a tip is drawn light over the page, the focus does not show on
-// the warm surface, or the page turns dark with them
-test("dialogs, confirmations, menus, the mention list and tips are warm over a light page", async ({ signIn }) => {
+// fails if: a dialog, menu, mention list or tip ignores the active theme, or its keyboard focus is hidden
+test("dialogs, confirmations, menus, the mention list and tips follow the active theme", async ({ signIn }) => {
   const helena = await signIn("Helena Prado");
   const page = helena.page;
   await page.goto("/");
@@ -24,20 +28,20 @@ test("dialogs, confirmations, menus, the mention list and tips are warm over a l
   // The mention list, over the Room.
   const message = page.getByRole("textbox", { name: "Message" });
   await message.pressSequentially("@");
-  await warmSurface(page.locator('[data-surface="floating"]'));
+  await themedSurface(page.locator('[data-surface="floating"]'));
   await message.press("Escape");
   await message.fill("");
 
   // A tip of the composer's actions.
   await page.getByRole("button", { name: "Mention someone" }).hover();
-  await warmSurface(page.getByRole("tooltip"));
+  await themedSurface(page.getByRole("tooltip"));
 
   // The profile's menu.
   await page
     .getByRole("button", { name: /Helena Prado/ })
     .last()
     .click();
-  await warmSurface(page.getByRole("menu"));
+  await themedSurface(page.getByRole("menu"));
   await page.keyboard.press("Escape");
 
   // The confirmation of archiving a Room, from All rooms' row menu.
@@ -46,20 +50,20 @@ test("dialogs, confirmations, menus, the mention list and tips are warm over a l
     .getByRole("main")
     .getByRole("button", { name: `Actions for ${room}` })
     .click();
-  await warmSurface(page.getByRole("menu"));
+  await themedSurface(page.getByRole("menu"));
   await page.getByRole("menuitem", { name: "Archive" }).click();
-  await warmSurface(page.getByRole("alertdialog"));
+  await themedSurface(page.getByRole("alertdialog"));
   await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
 
-  // Add tools and Configure, a dialog over another; the focus shows on the warm surface.
+  // Add tools and Configure, a dialog over another; the focus shows on the themed surface.
   await page.goto("/library/tools");
   await page.getByRole("button", { name: "Add tool" }).first().click();
   const add = page.getByRole("dialog", { name: "Add tools" });
   await expect(add.getByRole("listitem", { name: "Linear" })).toBeVisible();
-  await warmSurface(add);
+  await themedSurface(add);
   await add.getByRole("listitem", { name: "Linear" }).getByRole("button").click();
   const configure = page.getByRole("dialog", { name: "Configure Linear" });
-  await warmSurface(configure);
+  await themedSurface(configure);
   await page.keyboard.press("Tab");
   const focused = configure.locator(":focus-visible");
   await expect(focused).toHaveCount(1);

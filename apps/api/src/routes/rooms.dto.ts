@@ -70,6 +70,15 @@ export function fromMentionDto<M extends { type: Mention["type"]; id: string }>(
 
 export function toRoomEventDto(event: RoomEvent): RoomEventDto {
   const header = { seq: event.seq, eventId: event.eventId, createdAt: event.createdAt.toISOString() };
+  if (event.type === "reaction.changed") {
+    if (event.author.type !== "user") throw new Error("A reaction has a non-person author");
+    return {
+      ...header,
+      type: event.type,
+      author: { type: "user", id: toPublicId("user", event.author.id) },
+      payload: { messageSeq: event.payload.messageSeq, emoji: event.payload.emoji },
+    };
+  }
   if (event.type === "run.state_changed") {
     const { payload } = event;
     const run = {

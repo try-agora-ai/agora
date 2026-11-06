@@ -2,9 +2,13 @@ import type { WorkspaceRole } from "../../platform/auth-context.ts";
 
 /**
  * What the policy needs to know about whether a person reads Collections: their role in the workspace as it is now
- * (`null` when they left it) and the Collections they hold an active grant to.
+ * (`null` when they left it) and the Collections they hold an active grant to or read through the open audience (ADR-0101).
  */
-export type CollectionAccessFacts = { role: WorkspaceRole | null; grantedCollectionIds: readonly string[] };
+export type CollectionAccessFacts = {
+  role: WorkspaceRole | null;
+  grantedCollectionIds: readonly string[];
+  openCollectionIds?: readonly string[];
+};
 
 /**
  * The Collections of `required` the person does not read (#301), in the order of `required`: none for an Owner, who
@@ -15,5 +19,8 @@ export function missingCollections(person: CollectionAccessFacts, required: read
   if (person.role === "owner") return [];
   if (person.role === null) return [...required];
   const granted = new Set(person.grantedCollectionIds);
+  person.openCollectionIds?.forEach((collectionId) => {
+    granted.add(collectionId);
+  });
   return required.filter((collectionId) => !granted.has(collectionId));
 }

@@ -8,12 +8,20 @@ import {
 } from "./library.repo.ts";
 
 /** The facts `AgentCollections` gives, from the states of the Collections and the Collections the caller is granted. */
-const factsOf = (states: Array<{ id: string; name: string; status: string }>, grantedIds: string[]) => {
+const factsOf = (
+  states: Array<{ id: string; name: string; status: string; audience: string }>,
+  grantedIds: string[],
+) => {
   const granted = new Set(grantedIds);
   return new Map(
     states.map((state) => [
       state.id,
-      { name: state.name, active: state.status === "active", hasActiveGrant: granted.has(state.id) },
+      {
+        name: state.name,
+        active: state.status === "active",
+        hasActiveGrant: granted.has(state.id),
+        audience: state.audience,
+      },
     ]),
   );
 };

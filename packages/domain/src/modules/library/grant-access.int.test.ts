@@ -4,8 +4,10 @@ import { holdingWorkspace, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { listAccessEntries } from "../rooms/index.ts";
 import { createCollection } from "./create-collection.ts";
+import { getCollection } from "./get-collection.ts";
 import { grantAccess } from "./grant-access.ts";
 import { listGrants } from "./list-grants.ts";
+import { renameCollection } from "./rename-collection.ts";
 import { revokeAccess } from "./revoke-access.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
@@ -151,3 +153,58 @@ it("an Owner lists who has access, with who granted it, and a revoked person lea
     { name: "Alan", grantedBy: "Ada" },
   ]);
 });
+
+// fails if: changing an existing grant creates another access, omits audit, silently demotes a maintainer or preserves management after demotion
+it.each(["open", "restricted"] as const)(
+  "an existing %s grant changes role with audit, keeps one access and loses only management when demoted",
+  async (audience) => {
+    const deps = makeTestDeps({ clock: tickingClock() });
+    const { auth: owner } = await ownerOfNewWorkspace(deps, ada);
+    const { auth: member } = await personIn(deps, owner.workspaceId, grace, "member");
+    const created = await createCollection(deps, owner, { name: "People", items: [], audience });
+    if (!created.ok) throw new Error(created.error.code);
+    const input = { collectionId: created.value.id, userId: member.userId };
+    const audit = async () =>
+      (await listAccessEntries(deps.db, owner, input.collectionId)).map(({ type, actorId, subjectId }) => ({
+        type,
+        actorId,
+        subjectId,
+      }));
+    const assignment = { type: "access.granted", actorId: owner.userId, subjectId: member.userId };
+    const unchanged = { ok: true, value: { granted: false, reinstated: 0 } };
+
+    expect(await grantAccess(deps, owner, input)).toEqual({ ok: true, value: { granted: true, reinstated: 0 } });
+    expect(await grantAccess(deps, owner, { ...input, role: "reader" })).toEqual(unchanged);
+    expect(await audit()).toEqual([assignment]);
+    expect(await grantAccess(deps, owner, { ...input, role: "maintainer" })).toEqual(unchanged);
+    expect(await getCollection(deps, member, input.collectionId)).toMatchObject({
+      ok: true,
+      value: { canManage: true },
+    });
+    expect(await audit()).toEqual([assignment, assignment]);
+    expect(await grantAccess(deps, owner, { ...input, role: "maintainer" })).toEqual(unchanged);
+    expect(await grantAccess(deps, owner, input)).toEqual(unchanged);
+    expect(await getCollection(deps, member, input.collectionId)).toMatchObject({
+      ok: true,
+      value: { canManage: true },
+    });
+    expect(await audit()).toEqual([assignment, assignment]);
+    expect(await grantAccess(deps, owner, { ...input, role: "reader" })).toEqual(unchanged);
+    expect(await getCollection(deps, member, input.collectionId)).toMatchObject({
+      ok: true,
+      value: { canManage: false },
+    });
+    expect(await renameCollection(deps, member, input.collectionId, "Denied")).toEqual({
+      ok: false,
+      error: { code: "forbidden" },
+    });
+    expect(await audit()).toEqual([assignment, assignment, assignment]);
+    const grants = await listGrants(deps, owner, input.collectionId);
+    expect(grants.ok && grants.value.map(({ userId, role }) => ({ userId, role }))).toEqual([
+      { userId: member.userId, role: "reader" },
+    ]);
+    expect(deps.logger.lines.filter((line) => line.msg === "access granted").map((line) => line.activeGrants)).toEqual([
+      1,
+    ]);
+  },
+);
