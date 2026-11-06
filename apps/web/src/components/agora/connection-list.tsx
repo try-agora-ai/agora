@@ -141,6 +141,7 @@ function ListedConnection({
   return (
     <LibraryRow
       title={name}
+      stackColumns
       description={description}
       icon={<ProviderMark provider={connection.kind} size="catalog" />}
       onOpen={onOpen}
@@ -174,6 +175,7 @@ function FilesRow({ files: listed, onOpen }: { files: Files; onOpen: () => void 
   return (
     <LibraryRow
       title="Files"
+      stackColumns
       description={filesConnectedText(listed) ?? FILES_ABOUT}
       icon={<ProviderMark provider="files" size="catalog" />}
       onOpen={onOpen}

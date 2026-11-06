@@ -24,7 +24,7 @@ type Props = {
 /** #738: one line on what each source holds, as Add tools says of each server. */
 const DESCRIPTIONS: Record<Kind | "files", string> = {
   notion: "Pages and databases your workspace keeps in Notion.",
-  google_drive: "Docs, Sheets, Slides and files in Drive and shared drives.",
+  google_drive: "Docs, Sheets, Slides and files in Google Drive and shared drives.",
   files: "Files you upload to Agora, for every Collection to use.",
 };
 

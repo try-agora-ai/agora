@@ -116,4 +116,5 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0095](0095-light-and-dark-theme-palettes.md) | Duas paletas completas com preferência no navegador | aceita | 2026-11-05 |
 | [0096](0096-figtree-for-interface-text.md) | Figtree é a fonte da interface; Instrument Serif permanece só na marca | aceita (2026-11-05) | 2026-11-05 |
 | [0097](0097-personal-conversation-one-run-at-a-time.md) | Na conversa pessoal, um run trabalha por vez, e o que chega durante ele é respondido junto ao fim | aceita (2026-11-05) | 2026-11-05 |
+| [0099](0099-rust-services-reach-staging-through-the-github-trigger.md) | Core e Credentials chegam ao staging pelo mesmo gatilho do GitHub dos outros serviços | aceita (2026-11-05) | 2026-11-05 |
 | [0100](0100-person-reactions-in-the-room-log.md) | Reações de pessoas usam o log da Room e uma projeção substituível | proposta (#905) | 2026-11-06 |

@@ -150,6 +150,149 @@ function repositoryWithAppliedMigration() {
   return root;
 }
 
+function repositoryWithOwnSnapshot() {
+  const root = repositoryWithAppliedMigration();
+  const meta = "packages/domain/migrations/meta";
+  mkdirSync(join(root, meta), { recursive: true });
+  writeFileSync(join(root, meta, "0001_snapshot.json"), "{}\n");
+  writeFileSync(join(root, meta, "_journal.json"), "{}\n");
+  execFileSync("git", ["add", "."], { cwd: root });
+  execFileSync("git", ["commit", "-qm", "base snapshots"], { cwd: root });
+  execFileSync("git", ["update-ref", "refs/remotes/origin/development", "HEAD"], { cwd: root });
+  execFileSync("git", ["update-ref", "refs/remotes/origin/main", "HEAD"], { cwd: root });
+  writeFileSync(join(root, meta, "0002_snapshot.json"), "{}\n");
+  writeFileSync(join(root, "packages/domain/migrations/0002_own.sql"), "select 1;\n");
+  execFileSync("git", ["add", "."], { cwd: root });
+  execFileSync("git", ["commit", "-qm", "branch migration"], { cwd: root });
+  return root;
+}
+
+test("git rm can discard the branch snapshot before generating the migration again", () => {
+  // fails if: the documented migration renumbering cannot remove the branch's generated snapshot
+  const root = repositoryWithOwnSnapshot();
+  const command = "git rm -fq -- packages/domain/migrations/meta/0002_snapshot.json";
+  const result = guard({ tool_name: "Bash", tool_input: { command }, cwd: root });
+  assert.deepEqual([result.status, result.stderr, result.stdout], [0, "", ""]);
+});
+
+test("git rm cannot use a branch snapshot as a file listing base paths to remove", () => {
+  // fails if: the exception protects the pathspec source while Git deletes the base snapshot named inside it
+  const root = repositoryWithOwnSnapshot();
+  const own = "packages/domain/migrations/meta/0002_snapshot.json";
+  const base = "packages/domain/migrations/meta/0001_snapshot.json";
+  writeFileSync(join(root, own), `${JSON.stringify(base)}\n`);
+  execFileSync("git", ["add", own], { cwd: root });
+  execFileSync("git", ["commit", "-qm", "pathspec source"], { cwd: root });
+  const command = `git rm -f --pathspec-from-file ${own}`;
+  const result = guard({ tool_name: "Bash", tool_input: { command }, cwd: root });
+  execFileSync("git", ["rm", "-f", "--pathspec-from-file", own], { cwd: root });
+  assert.equal(
+    execFileSync("git", ["diff", "--cached", "--name-status"], { cwd: root, encoding: "utf8" }),
+    `D\t${base}\n`,
+  );
+  assert.equal(result.status, 2);
+});
+
+for (const args of [
+  "-f --pathspec-from-file=packages/domain/migrations/meta/0002_snapshot.json",
+  "-f --pathspec-from-fi packages/domain/migrations/meta/0002_snapshot.json",
+  "-f --pathspec-from-file -",
+  "-f --pathspec-from-file=-",
+  "-f --pathspec-file-nul --pathspec-from-file=-",
+  "-f --pathspec-file-nul packages/domain/migrations/meta/0002_snapshot.json",
+  "-f --pathspec-file-n packages/domain/migrations/meta/0002_snapshot.json",
+  "--cached packages/domain/migrations/meta/0002_snapshot.json",
+  "-n packages/domain/migrations/meta/0002_snapshot.json",
+  "-f packages/domain/migrations/meta/0002_snapshot.json ':(literal)packages/domain/migrations/meta/0001_snapshot.json'",
+]) {
+  test(`snapshot cleanup refuses indirect paths and arguments outside its allowlist: ${args}`, () => {
+    // fails if: an option or pathspec changes the deletion targets behind the snapshot cleanup exception
+    const root = repositoryWithOwnSnapshot();
+    const command = `git rm ${args}`;
+    assert.equal(guard({ tool_name: "Bash", tool_input: { command }, cwd: root }).status, 2);
+  });
+}
+
+for (const command of [
+  "env git rm -f --pathspec-from-file=packages/domain/migrations/meta/0002_snapshot.json",
+  "/usr/bin/git rm -f --pathspec-from-file=-",
+  "git rm -f --pathspec-from-file=/dev/stdin <<'PATHS'\npackages/domain/migrations/meta/0001_snapshot.json\nPATHS",
+]) {
+  test(`git rm refuses pathspec input behind a wrapper or from stdin: ${command}`, () => {
+    // fails if: an attached pathspec option hides the source from the ordinary protected-path checks
+    const root = repositoryWithOwnSnapshot();
+    assert.equal(guard({ tool_name: "Bash", tool_input: { command }, cwd: root }).status, 2);
+  });
+}
+
+test("renumbering does not allow hand writes or removal of base and uncommitted snapshots", () => {
+  // fails if: the cleanup exception permits editing metadata or deleting snapshots outside the branch's commits
+  const root = repositoryWithOwnSnapshot();
+  const own = "packages/domain/migrations/meta/0002_snapshot.json";
+  const staged = "packages/domain/migrations/meta/0003_snapshot.json";
+  writeFileSync(join(root, staged), "{}\n");
+  execFileSync("git", ["add", staged], { cwd: root });
+  for (const command of [
+    `echo '{}' > ${own}`,
+    `sed -i s/a/b/ ${own}`,
+    "echo '{}' > packages/domain/migrations/meta/0003_snapshot.json",
+    "echo changed > packages/domain/migrations/0001.sql",
+    `rm -f ${own}`,
+    `git rm -fq -- ${own} > ${own}`,
+    `git rm -fq -- ${own} && echo '{}' > ${own}`,
+    `git rm -fq -- ${own} packages/domain/migrations/meta/0001_snapshot.json`,
+    "git rm -fq -- packages/domain/migrations/meta/0001_snapshot.json",
+    "git rm -fq -- packages/domain/migrations/0001.sql",
+    "git rm -rq -- packages/domain/migrations/meta",
+    "git rm -fq -- packages/domain/migrations/meta/_journal.json",
+    "git rm -fq -- packages/domain/migrations/meta/0003_snapshot.json",
+  ]) {
+    assert.equal(guard({ tool_name: "Bash", tool_input: { command }, cwd: root }).status, 2, command);
+  }
+  for (const tool_name of ["Edit", "Write", "MultiEdit"]) {
+    assert.equal(guard({ tool_name, tool_input: { file_path: own }, cwd: root }).status, 2, tool_name);
+    assert.equal(guard({ tool_name, tool_input: { file_path: staged }, cwd: root }).status, 2, tool_name);
+  }
+  for (const operation of ["Add", "Update", "Delete"]) {
+    const patch = `*** Begin Patch\n*** ${operation} File: ${own}\n*** End Patch\n`;
+    assert.equal(guard({ tool_name: "apply_patch", tool_input: { patch }, cwd: root }).status, 2, operation);
+  }
+});
+
+test("the documented migration renumbering commands pass the guard and discard only branch files", () => {
+  // fails if: restoring the base, cleaning the branch additions, or calling the generator is refused
+  const root = repositoryWithOwnSnapshot();
+  const guide = readFileSync(new URL("../../docs/DEVELOPMENT.md", import.meta.url), "utf8");
+  const section = guide.split("## Número repetido de migration ou de ADR\n")[1];
+  const command = /```bash\n([\s\S]*?)```/.exec(section)[1].replace("<name>", "renumbered");
+  assert.deepEqual(guard({ tool_name: "Bash", tool_input: { command }, cwd: root }).status, 0);
+  execFileSync("bash", ["-c", command.split("bun run db:generate")[0]], { cwd: root, stdio: "pipe" });
+  assert.equal(
+    execFileSync("git", ["diff", "--cached", "--name-only", "origin/development"], { cwd: root, encoding: "utf8" }),
+    "",
+  );
+});
+
+for (const base of ["origin/development", "origin/main"]) {
+  test(`git rm cannot discard the snapshot once it exists in ${base}`, () => {
+    // fails if: a branch snapshot remains removable after an integration base has adopted it
+    const root = repositoryWithOwnSnapshot();
+    execFileSync("git", ["update-ref", `refs/remotes/${base}`, "HEAD"], { cwd: root });
+    const command = "git rm -fq -- packages/domain/migrations/meta/0002_snapshot.json";
+    const result = guard({ tool_name: "Bash", tool_input: { command }, cwd: root });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /docs\/DEVELOPMENT\.md/);
+  });
+}
+
+test("snapshot cleanup requires a readable development base", () => {
+  // fails if: a missing base turns an unverified snapshot into a removable branch addition
+  const root = repositoryWithOwnSnapshot();
+  execFileSync("git", ["update-ref", "-d", "refs/remotes/origin/development"], { cwd: root });
+  const command = "git rm -fq -- packages/domain/migrations/meta/0002_snapshot.json";
+  assert.equal(guard({ tool_name: "Bash", tool_input: { command }, cwd: root }).status, 2);
+});
+
 for (const tool_name of ["Edit", "Write", "MultiEdit"]) {
   test(`${tool_name} in Claude Code cannot touch an applied migration`, () => {
     // fails if: the harness's file tool skips the protection the shell has
