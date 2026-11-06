@@ -635,3 +635,25 @@ it("PATCH restores a suspended Room member and records exactly one return", asyn
     ]);
   }
 });
+
+// fails if: a legacy creation without metadata becomes open, loses its empty description or needs client-side defaults
+it("the server applies restricted audience and empty description to a legacy creation", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { member, collection } = await scenario(app, deps);
+  expect(collection).toMatchObject({
+    audience: "restricted",
+    description: "",
+    maintainers: [],
+    canManageContent: true,
+  });
+  expect(
+    await expectJson(await app.request(`/collections/${collection.id}`, { headers: member.session }), 404, Problem),
+  ).toEqual({
+    type: "about:blank",
+    status: 404,
+    code: "not_found",
+    title: "Not found",
+    requestId: expect.any(String),
+  });
+});

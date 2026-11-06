@@ -36,3 +36,38 @@ it("Used by of a Collection takes the Rooms by public id and name and a count of
   expect(ok({ rooms: [] })).toBe(false);
   expect(ok({ rooms: [], otherRooms: 0, agents: [] })).toBe(false);
 });
+
+// fails if: validating a legacy request adds audience or description before the client sends it
+it.each([
+  { input: { name: " Docs ", items: [] }, expected: { name: "Docs", items: [] } },
+  { input: { name: "Docs", items: [], audience: "open" }, expected: { name: "Docs", items: [], audience: "open" } },
+  {
+    input: { name: "Docs", items: [], description: " Notes " },
+    expected: { name: "Docs", items: [], description: "Notes" },
+  },
+])("creation preserves only the supplied optional fields: $input", ({ input, expected }) => {
+  expect(CreateCollectionBody.parse(input)).toEqual(expected);
+});
+
+// fails if: optional metadata rejects valid explicit choices or accepts invalid values or oversized descriptions
+it("creation still validates explicit audience and description without injecting them", () => {
+  expect(CreateCollectionBody.parse({ name: "Docs", items: [], audience: "restricted", description: "" })).toEqual({
+    name: "Docs",
+    items: [],
+    audience: "restricted",
+    description: "",
+  });
+  expect(CreateCollectionBody.parse({ name: "Docs", items: [], audience: "open", description: " Notes " })).toEqual({
+    name: "Docs",
+    items: [],
+    audience: "open",
+    description: "Notes",
+  });
+  expect(CreateCollectionBody.safeParse({ name: "Docs", items: [], audience: "workspace" }).success).toBe(false);
+  expect(CreateCollectionBody.safeParse({ name: "Docs", items: [], audience: null }).success).toBe(false);
+  expect(CreateCollectionBody.safeParse({ name: "Docs", items: [], description: null }).success).toBe(false);
+  expect(CreateCollectionBody.safeParse({ name: "Docs", items: [], description: "x".repeat(2000) }).success).toBe(true);
+  expect(CreateCollectionBody.safeParse({ name: "Docs", items: [], description: "x".repeat(2001) }).success).toBe(
+    false,
+  );
+});
