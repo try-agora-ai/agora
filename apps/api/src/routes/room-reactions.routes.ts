@@ -1,6 +1,14 @@
-import { ChangeReactionBody, ReactionsQuery, type ReactionsResponse, RoomParam, toPublicId } from "@agora/contracts";
+import {
+  ChangeReactionBody,
+  fromPublicId,
+  ReactionsQuery,
+  type ReactionsResponse,
+  RoomParam,
+  toPublicId,
+} from "@agora/contracts";
 import { changeReaction, type Deps, listReactions } from "@agora/domain";
 import { Hono } from "hono";
+import { z } from "zod";
 import type { WorkspaceEnv } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
@@ -12,7 +20,7 @@ export const roomReactionRoutes = (deps: Deps) =>
   new Hono<WorkspaceEnv>()
     .post("/reactions", validate("param", RoomParam), validate("json", ChangeReactionBody), async (c) => {
       const result = await changeReaction({ ...deps, logger: c.get("logger") }, c.get("auth"), {
-        roomId: c.req.valid("param").roomId.slice("room_".length),
+        roomId: z.string().parse(fromPublicId("room", c.req.valid("param").roomId)),
         ...c.req.valid("json"),
       });
       if (!result.ok) return problem(c, reactionProblem(result.error));
@@ -20,7 +28,7 @@ export const roomReactionRoutes = (deps: Deps) =>
     })
     .get("/reactions", validate("param", RoomParam), validate("query", ReactionsQuery), async (c) => {
       const result = await listReactions({ ...deps, logger: c.get("logger") }, c.get("auth"), {
-        roomId: c.req.valid("param").roomId.slice("room_".length),
+        roomId: z.string().parse(fromPublicId("room", c.req.valid("param").roomId)),
         ...c.req.valid("query"),
       });
       if (!result.ok) return problem(c, NOT_FOUND);

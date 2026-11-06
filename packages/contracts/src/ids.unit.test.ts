@@ -7,6 +7,7 @@ const UUID = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4";
 it.each([
   { kind: "user", publicId: `user_${UUID}` },
   { kind: "workspace", publicId: `workspace_${UUID}` },
+  { kind: "room", publicId: `room_${UUID}` },
 ] as const)("a $kind id goes out with its prefix and comes back without it", ({ kind, publicId }) => {
   expect(toPublicId(kind, UUID)).toBe(publicId);
   expect(fromPublicId(kind, publicId)).toBe(UUID);
@@ -29,3 +30,11 @@ it("the schemas accept the public form of their own kind only", () => {
   expect(UserId.safeParse(`workspace_${UUID}`).success).toBe(false);
   expect(WorkspaceId.safeParse(`workspace_${UUID}`).success).toBe(true);
 });
+
+// fails if: a Room id converter accepts another entity kind or the bare database form
+it.each(["user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", "0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4"])(
+  "a Room converter rejects %s",
+  (input) => {
+    expect(fromPublicId("room", input)).toBeUndefined();
+  },
+);

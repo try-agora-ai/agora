@@ -316,3 +316,25 @@ it.each([
     requestId: response.headers.get("x-request-id"),
   });
 });
+
+// fails if: an id for another entity or a bare UUID crosses the reaction route boundary
+it.each(["user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", "0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4"])(
+  "reaction reads and writes refuse invalid Room id %s",
+  async (roomId) => {
+    const { app, headers } = await reactionRoom();
+    for (const request of [
+      app.request(`/rooms/${roomId}/reactions?seqs=1`, { headers }),
+      app.request(`/rooms/${roomId}/reactions`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ eventId: "0199e5c2-7f3a-7b4c-8d5f-000000000021", messageSeq: 1, emoji: "👍" }),
+      }),
+    ]) {
+      await expectProblemResponse(await request, 400, {
+        title: "Invalid request",
+        code: "validation_failed",
+        detail: "roomId: Expected a room id (room_…)",
+      });
+    }
+  },
+);
