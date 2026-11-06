@@ -297,3 +297,22 @@ it("with the chat off, the home's address reads a remembered Room's empty page a
   expect(await screen.findByRole("heading", { level: 2, name: "Choose a Room" })).toBeVisible();
   expect(screen.getByRole("heading", { level: 1, name: "Work" })).toBeVisible();
 });
+
+it.each(["/conversations", `/conversations/${A.id}`])(
+  "with the chat off, %s still reopens the remembered Room",
+  async (path) => {
+    rememberLastRoom(USER.id, WORKSPACE.id, ROOM_B.id);
+    const { api } = renderApp(
+      {
+        ...base,
+        [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
+        [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
+      },
+      path,
+    );
+    expect(await screen.findByRole("heading", { level: 1, name: ROOM_B.name })).toBeVisible();
+    expect(api.requests).toContain(`GET /api/rooms/${ROOM_B.id}`);
+    expect(api.requests).not.toContain(`GET /api/conversations/${A.id}`);
+    expect(screen.queryByText("What are we working on, Ada?")).toBeNull();
+  },
+);

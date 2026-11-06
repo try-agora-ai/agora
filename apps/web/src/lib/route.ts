@@ -74,9 +74,12 @@ const EDIT_SKILL_PATH = /^\/library\/skills\/([^/]+)\/edit\/?$/;
 const EDIT_AGENT_PATH = /^\/library\/agents\/([^/]+)\/edit\/?$/;
 const AGENT_PATH = /^\/library\/agents\/([^/]+)\/?$/;
 
-export function routeOf(pathname: string): Route {
+export function routeOf(pathname: string, personalChat = true): Route {
   if (isManagePath(pathname)) return { kind: "manage" };
   const path = pathname.replace(/\/$/, "");
+  // #900/#901: until the chat is released, its addresses keep Work's previous home behavior.
+  if (!personalChat && (path === NEW_CONVERSATION_PATH || path.startsWith(`${NEW_CONVERSATION_PATH}/`)))
+    return { kind: "home" };
   if (path === NEW_CONVERSATION_PATH) return { kind: "new-conversation" };
   // #848: Create skill ▾ From conversation: the home with a message ready, not sent.
   if (path === NEW_SKILL_CONVERSATION_PATH) return { kind: "new-conversation", asking: ASK_FOR_SKILL };

@@ -141,7 +141,7 @@ function Screens({
   const reading = useReadRetry(
     useCallback(
       async (signal: AbortSignal) => {
-        const route = routeOf(openingPath);
+        const route = routeOf(openingPath, personalChatOn());
         // #470: a Room opened by its link is asked for with its events at once, beside /me, and the area's chunk starts
         // downloading too; neither waits for the session. The API still decides who reads the Room: without a session
         // or a workspace, the answers are dropped, and the Room is read again for whoever signs in.

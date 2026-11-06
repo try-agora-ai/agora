@@ -160,7 +160,7 @@ export function Work({
   const { providerReturn, toolReturn, landing, dismiss } = useProviderReturn(initialPath, initialSearch);
   const [path, setPath] = useState(landing);
   const [reopening, setReopening] = useState(() =>
-    routeOf(landing).kind === "home" ? readLastRoom(user.id, workspace.id) : null,
+    routeOf(landing, personalChatOn()).kind === "home" ? readLastRoom(user.id, workspace.id) : null,
   );
   const [rooms, setRooms] = useState<ListedRoom[] | null>(null);
   const [roomsError, setRoomsError] = useState<string | null>(null);
@@ -182,11 +182,7 @@ export function Work({
   // #651: the search of Work and its shortcuts; C is New Room.
   const search = useWorkSearch(client, onSignedOut);
   const personalChat = personalChatOn();
-  const parsedRoute = routeOf(path);
-  const route =
-    !personalChat && ["new-conversation", "conversation", "conversation-not-found"].includes(parsedRoute.kind)
-      ? { kind: "home" as const }
-      : parsedRoute;
+  const route = routeOf(path, personalChat);
   // #474: Manage's page, for an Owner; anyone else's address under Manage is Work's home, as it was.
   const managePage = workspace.role === "owner" && route.kind === "manage" ? managePageOf(path) : null;
   const history = useConversations({
@@ -296,7 +292,7 @@ export function Work({
 
   const showPath = useCallback(
     (next: string) => {
-      const home = routeOf(next).kind === "home";
+      const home = routeOf(next, personalChatOn()).kind === "home";
       setReopening(home ? readLastRoom(user.id, workspace.id) : null);
       // #108, #470: home rechecks membership even when it points at the Room that is already open.
       if (home) setRoomReads((reads) => reads + 1);
@@ -367,7 +363,7 @@ export function Work({
   // Read again at each address of Library, so a Collection created, renamed or removed shows in the tree. The list of
   // Collections reads them itself and tells the tree, without a second reading.
   useEffect(() => {
-    const shown = routeOf(path);
+    const shown = routeOf(path, personalChatOn());
     if (libraryPageOf(shown) !== null && shown.kind !== "collections") void loadCollections();
   }, [path, loadCollections]);
   const listCollections = useCallback(
