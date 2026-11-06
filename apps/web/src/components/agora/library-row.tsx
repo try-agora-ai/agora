@@ -4,6 +4,8 @@ import { type ReactNode, useId } from "react";
 type Props = {
   title: string;
   description: string;
+  /** Context that stays readable when the description is clamped. */
+  metadata?: string;
   /** The agent's avatar, or the icon of the resource. */
   icon: ReactNode;
   onOpen: () => void;
@@ -16,7 +18,7 @@ type Props = {
 };
 
 /** Prototype: Library / LibraryRow (agora-design-system#8, #423), one item of a Library list; the row opens it. */
-export function LibraryRow({ title, description, icon, onOpen, columns, stackColumns, actions }: Props) {
+export function LibraryRow({ title, description, metadata, icon, onOpen, columns, stackColumns, actions }: Props) {
   const id = useId();
   // #637: the row is named by its title alone and described by the rest, so the columns and the state are heard too.
   return (
@@ -28,7 +30,9 @@ export function LibraryRow({ title, description, icon, onOpen, columns, stackCol
       <button
         type="button"
         aria-labelledby={`${id}-title`}
-        aria-describedby={columns ? `${id}-description ${id}-columns` : `${id}-description`}
+        aria-describedby={[`${id}-description`, metadata && `${id}-metadata`, columns && `${id}-columns`]
+          .filter(Boolean)
+          .join(" ")}
         onClick={onOpen}
         className="flex min-h-18 min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-ring max-sm:group-data-[stack-columns=true]/library-row:grid max-sm:group-data-[stack-columns=true]/library-row:grid-cols-[--spacing(8)_minmax(0,1fr)_--spacing(4)]"
       >
@@ -47,15 +51,19 @@ export function LibraryRow({ title, description, icon, onOpen, columns, stackCol
           >
             {description}
           </small>
-        </span>
-        {columns && (
-          <span
-            id={`${id}-columns`}
-            className="contents max-sm:group-data-[stack-columns=true]/library-row:col-span-3 max-sm:group-data-[stack-columns=true]/library-row:flex max-sm:group-data-[stack-columns=true]/library-row:min-w-0 max-sm:group-data-[stack-columns=true]/library-row:flex-col max-sm:group-data-[stack-columns=true]/library-row:gap-2"
+          <small
+            id={`${id}-metadata`}
+            className="text-13 leading-5 tracking-wide break-words text-muted-foreground empty:hidden"
           >
-            {columns}
-          </span>
-        )}
+            {metadata}
+          </small>
+        </span>
+        <span
+          id={`${id}-columns`}
+          className="contents empty:hidden max-sm:group-data-[stack-columns=true]/library-row:col-span-3 max-sm:group-data-[stack-columns=true]/library-row:flex max-sm:group-data-[stack-columns=true]/library-row:min-w-0 max-sm:group-data-[stack-columns=true]/library-row:flex-col max-sm:group-data-[stack-columns=true]/library-row:gap-2"
+        >
+          {columns}
+        </span>
         <ChevronRight
           aria-hidden
           className="size-4 shrink-0 text-muted-foreground max-sm:group-data-[stack-columns=true]/library-row:col-start-3 max-sm:group-data-[stack-columns=true]/library-row:row-start-1"

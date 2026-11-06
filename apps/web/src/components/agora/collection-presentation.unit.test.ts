@@ -3,8 +3,8 @@ import {
   collectionAccess,
   collectionAudience,
   collectionMaintainers,
+  collectionMetadata,
   collectionRole,
-  collectionSummary,
   contentManagement,
   editorAudience,
   revokePresentation,
@@ -116,18 +116,23 @@ it.each(["restricted", undefined] as const)("removing %s access warns about read
   });
 });
 
-// fails if: legacy/empty maintainers add a blank suffix, or present maintainers disappear from the row summary
+// fails if: public audience or maintainers disappear, or absent legacy metadata produces a separator
 it.each([
-  { people: undefined, expected: "Useful knowledge" },
-  { people: [], expected: "Useful knowledge" },
-  { people: [{ id: "user_bruno", name: "Bruno Costa" }], expected: "Useful knowledge · Maintained by Bruno Costa" },
+  { collection: {}, expected: "" },
+  { collection: { audience: "open" as const }, expected: "Open to everyone" },
+  { collection: { audience: "restricted" as const }, expected: "Restricted" },
+  { collection: { maintainers: [] }, expected: "" },
+  { collection: { maintainers: [{ id: "user_bruno", name: "Bruno Costa" }] }, expected: "Maintained by Bruno Costa" },
   {
-    people: [
-      { id: "user_bruno", name: "Bruno Costa" },
-      { id: "user_gabriela", name: "Gabriela Melo" },
-    ],
-    expected: "Useful knowledge · Maintained by Bruno Costa, Gabriela Melo",
+    collection: {
+      audience: "open" as const,
+      maintainers: [
+        { id: "user_bruno", name: "Bruno Costa" },
+        { id: "user_gabriela", name: "Gabriela Melo" },
+      ],
+    },
+    expected: "Open to everyone · Maintained by Bruno Costa, Gabriela Melo",
   },
-])("presents the Collection summary as $expected", ({ people, expected }) => {
-  expect(collectionSummary("Useful knowledge", people)).toBe(expected);
+])("presents Collection metadata as $expected", ({ collection, expected }) => {
+  expect(collectionMetadata(collection)).toBe(expected);
 });

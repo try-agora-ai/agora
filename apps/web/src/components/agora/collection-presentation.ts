@@ -46,7 +46,8 @@ export function revokePresentation(collection: Knowledge, person: { name: string
   };
 }
 
-export function collectionSummary(description: string, maintainers?: CollectionResponse["maintainers"]) {
-  const maintainedBy = collectionMaintainers(maintainers);
-  return maintainedBy === null ? description : `${description} · ${maintainedBy}`;
+export function collectionMetadata(collection: Pick<CollectionResponse, "audience" | "maintainers">) {
+  return [collectionAudience(collection.audience), collectionMaintainers(collection.maintainers)]
+    .filter((value) => value !== null)
+    .join(" · ");
 }

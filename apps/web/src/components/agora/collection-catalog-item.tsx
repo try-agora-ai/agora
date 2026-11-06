@@ -3,7 +3,7 @@ import { Folder } from "lucide-react";
 import { Fragment, useState } from "react";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { connectionsOf, countOf } from "@/lib/collections.ts";
-import { collectionSummary, contentManagement } from "./collection-presentation.ts";
+import { collectionMetadata, contentManagement } from "./collection-presentation.ts";
 import { LibraryRow } from "./library-row.tsx";
 import { RowMenu } from "./row-menu.tsx";
 
@@ -55,10 +55,10 @@ export function CollectionCatalogItem({ collection, dataSources, onOpen, onEdit,
   return (
     <LibraryRow
       title={collection.name}
-      description={collectionSummary(
-        collection.description || connectionsOf(collection.items, dataSources) || "Content from your Connections",
-        collection.maintainers,
-      )}
+      description={
+        collection.description || connectionsOf(collection.items, dataSources) || "Content from your Connections"
+      }
+      metadata={collectionMetadata(collection)}
       icon={
         <span className="flex size-8 items-center justify-center rounded-lg bg-muted text-muted-foreground">
           <Folder aria-hidden className="size-4.5" />

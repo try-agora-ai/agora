@@ -28,7 +28,7 @@ it.each([
     />,
   );
   expect(screen.getByRole("button", { name: "Docs" })).toHaveAccessibleDescription(
-    `Our product knowledge Sources: 0 items Access: ${text} Used by: Not used yet`,
+    `Our product knowledge ${text} Sources: 0 items Access: ${text} Used by: Not used yet`,
   );
 });
 // fails if: a content manager loses Remove or a maintainer gains it, including legacy permission fallback
@@ -92,8 +92,8 @@ it("names the people maintaining a Collection in its list row", () => {
       onRemove={() => undefined}
     />,
   );
-  expect(screen.getByText("Our product knowledge · Maintained by Bruno Costa, Gabriela Melo")).toBeVisible();
+  expect(screen.getByText("Open to everyone · Maintained by Bruno Costa, Gabriela Melo")).toBeVisible();
   expect(screen.getByRole("button", { name: "Docs" })).toHaveAccessibleDescription(
-    "Our product knowledge · Maintained by Bruno Costa, Gabriela Melo Sources: 0 items Access: Open to everyone Used by: Not used yet",
+    "Our product knowledge Open to everyone · Maintained by Bruno Costa, Gabriela Melo Sources: 0 items Access: Open to everyone Used by: Not used yet",
   );
 });
