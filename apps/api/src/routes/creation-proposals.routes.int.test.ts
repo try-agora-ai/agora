@@ -1,15 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { AcceptedProposal, Problem, RoomEventsResponse, toPublicId } from "@agora/contracts";
-import {
-  type AuthContext,
-  changeWorkspaceRole,
-  createAgent,
-  createConversation,
-  createSkill,
-  listSkills,
-  proposeCreation,
-} from "@agora/domain";
-import { makeTestDeps, ownerOfNewWorkspace, personIn } from "@agora/domain/testing";
+import { type AuthContext, changeWorkspaceRole, createSkill, listSkills, proposeCreation } from "@agora/domain";
+import { makeTestDeps, ownerOfNewWorkspace, personIn, workingPersonalRun } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
@@ -39,26 +31,15 @@ const send = (app: App, session: Headers, path: string, body: unknown = {}) =>
   });
 
 async function proposal(deps: TestDeps, auth: AuthContext) {
-  const conversation = await createConversation(deps, auth, {});
-  if (!conversation.ok) throw new Error(conversation.error.code);
-  const metis = await createAgent(deps, auth, {
-    name: `Metis ${randomUUID().slice(0, 8)}`,
-    description: "",
-    instructions: "Help.",
-    model: "test-small",
-    toolIds: [],
-    skillIds: [],
-    collectionIds: [],
-  });
-  if (!metis.ok) throw new Error(metis.error.code);
+  const scene = await workingPersonalRun(deps, auth);
   const made = await proposeCreation(deps, auth, {
-    conversationId: conversation.value.id,
+    runId: scene.runId,
+    permissionsVersion: scene.permissionsVersion,
     eventId: randomUUID(),
-    agentId: metis.value.id,
     draft: { kind: "skill", ...REFUNDS, toolIds: [] },
   });
   if (!made.ok) throw new Error(made.error.code);
-  const room = toPublicId("room", conversation.value.id);
+  const room = toPublicId("room", scene.conversationId);
   const id = toPublicId("proposal", made.value.proposalId);
   return { room, base: `/conversations/${room}/proposals/${id}` };
 }
@@ -71,7 +52,7 @@ it("the owner reads the proposal in the log and Create answers the Skill, again 
   const { room, base } = await proposal(deps, auth);
 
   const read = await expectJson(
-    await app.request(`/rooms/${room}/events`, { headers: session }),
+    await app.request(`/rooms/${room}/events?after=3`, { headers: session }),
     200,
     RoomEventsResponse,
   );
@@ -86,7 +67,7 @@ it("the owner reads the proposal in the log and Create answers the Skill, again 
   expect(first.skill.name).toBe("Refunds");
   expect(second.skill.id).toBe(first.skill.id);
   const after = await expectJson(
-    await app.request(`/rooms/${room}/events`, { headers: session }),
+    await app.request(`/rooms/${room}/events?after=3`, { headers: session }),
     200,
     RoomEventsResponse,
   );
@@ -194,7 +175,7 @@ it("a completed proposal cannot be declined, and a missing one stays hidden", as
   const other = await proposal(deps, auth);
   await send(app, session, `${other.base}/decline`);
   const after = await expectJson(
-    await app.request(`/rooms/${other.room}/events`, { headers: session }),
+    await app.request(`/rooms/${other.room}/events?after=3`, { headers: session }),
     200,
     RoomEventsResponse,
   );

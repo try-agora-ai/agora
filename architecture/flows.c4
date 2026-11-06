@@ -251,7 +251,9 @@ views {
       aprovação fica registrada (DEC-054). Membros que por acaso leem essas
       origens não tornam o rascunho compatível. ADR-0098: o Metis também propõe
       uma Skill na conversa, pela tool propose_skill; a proposta fica no log, e só
-      o clique da pessoa cria, pela API, uma vez.
+      o clique da pessoa cria, pela API, uma vez. A proposta entra pela porta de
+      post-run-reply, com run real e checkBeforePost sob o lock da conversa;
+      uma geração antiga não publica nem encerra o run.
     '''
     membro -> agora.web 'pergunta ao Metis em privado'
     agora.web -> agora.api.gateway 'POST mensagem no chat pessoal'

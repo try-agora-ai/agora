@@ -131,7 +131,6 @@ export {
   assistAgent,
   assistSkill,
   declineCreationProposal,
-  proposeCreation,
   writeAgentAssist,
 } from "./modules/metis/index.ts";
 export {
@@ -218,6 +217,7 @@ export {
   type PendingAction,
   postMessageAndRequestRuns,
   postRunReply,
+  proposeCreation,
   queueRuns,
   type ResumedReply,
   type RetrievedSource,
