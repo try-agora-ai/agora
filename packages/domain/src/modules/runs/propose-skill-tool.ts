@@ -5,10 +5,10 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { nameBasedUuid } from "../../platform/ids.ts";
 import type { AgentTool } from "../../ports/agent-runtime.ts";
 import { listSkillMetisTools } from "../library/index.ts";
-import { proposeCreation } from "./creation-proposals.ts";
+import { proposeCreation } from "./post-run-reply.ts";
 
 /** What the tool needs of the run it serves: the conversation, Metis as the proposal's author, and the run's steps. */
-type ProposeSkillInput = { runId: string; roomId: string; agentId: string; step: () => boolean };
+type ProposeSkillInput = { runId: string; permissionsVersion: number; step: () => boolean };
 
 const stringField = (description: string) => ({ type: "string", description });
 
@@ -51,9 +51,9 @@ export async function proposeSkillTools(
         // The same configuration in the same run is the same proposal: a repeated step finds it.
         const said = createHash("sha256").update(JSON.stringify(args)).digest("hex");
         const made = await proposeCreation(deps, auth, {
-          conversationId: input.roomId,
+          runId: input.runId,
+          permissionsVersion: input.permissionsVersion,
           eventId: nameBasedUuid(`creation.proposed:${input.runId}:${said}`),
-          agentId: input.agentId,
           draft: { ...args, kind: "skill", toolIds },
         });
         if (made.ok) {
@@ -66,9 +66,11 @@ export async function proposeSkillTools(
         }
         return {
           content:
-            made.error.code === "invalid_proposal"
-              ? `Nothing was proposed. Fix these fields and call again: ${made.error.fields.join(", ")}.`
-              : "Nothing was proposed: this person may not create Skills here.",
+            made.error.code === "permissions_changed"
+              ? "Nothing was proposed: permissions changed. Generate a new proposal from the current permissions."
+              : made.error.code === "invalid_proposal"
+                ? `Nothing was proposed. Fix these fields and call again: ${made.error.fields.join(", ")}.`
+                : "Nothing was proposed: this person may not create Skills here.",
           resultCount: 0,
         };
       },

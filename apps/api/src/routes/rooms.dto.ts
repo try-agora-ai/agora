@@ -225,7 +225,7 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
     return {
       ...header,
       type: event.type,
-      author: { type: "agent", id: toPublicId("agent", event.author.id) },
+      author: { type: event.author.type, id: toPublicId("agent", event.author.id) },
       payload: {
         proposalId: toPublicId("proposal", proposalId),
         proposal: {

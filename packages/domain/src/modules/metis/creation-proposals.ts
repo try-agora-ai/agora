@@ -1,4 +1,4 @@
-import { ProposalDraft, toPublicId } from "@agora/contracts";
+import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
@@ -9,7 +9,6 @@ import {
   createSkillIn,
   getSkill,
   isSkillNameConflict,
-  listSkillMetisTools,
   logSkillChange,
   type SkillFields,
   type SkillView,
@@ -32,52 +31,6 @@ import {
  * second click finds the first, under the Room's lock, whichever it was. ADR-0040: derived, and so the system's.
  */
 const decisionEventId = (proposalId: string) => nameBasedUuid(`creation.decided:${proposalId}`);
-
-type ProposeError = { code: "forbidden" | "conversation_not_found" } | { code: "invalid_proposal"; fields: string[] };
-
-/**
- * Metis puts a proposal in the conversation of the person it answers, with their permissions (ADR-0083): only who may
- * create it gets one, and each id outside their list is dropped and counted. Nothing reaches the Library. `eventId`
- * comes derived from the step of the run that proposes, so a repeated step finds its proposal.
- */
-export async function proposeCreation(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
-  auth: AuthContext,
-  input: { conversationId: string; eventId: string; agentId: string; draft: unknown },
-): Promise<Result<{ proposalId: string; dropped: number }, ProposeError>> {
-  const tools = await listSkillMetisTools(deps, auth);
-  if (!tools) return err({ code: "forbidden" });
-  const parsed = ProposalDraft.safeParse(input.draft);
-  if (!parsed.success) {
-    return err({
-      code: "invalid_proposal",
-      fields: [...new Set(parsed.error.issues.map((issue) => String(issue.path[0])))],
-    });
-  }
-  const { toolIds, ...skill } = parsed.data;
-  const asked = new Set(toolIds);
-  const chosen = tools.filter((tool) => asked.has(tool.id));
-  const proposal: ProposedItem = { ...skill, tools: chosen };
-  const appended = await appendEvent(
-    deps,
-    auth,
-    {
-      roomId: input.conversationId,
-      eventId: input.eventId,
-      author: { type: "agent", id: input.agentId },
-      type: "creation.proposed",
-      payload: { proposalId: input.eventId, proposal },
-    },
-    {
-      authorize: (tx) =>
-        requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.conversationId, canReadConversation),
-    },
-  );
-  if (!appended.ok) return err({ code: "conversation_not_found" });
-  const dropped = asked.size - chosen.length;
-  logProposal(deps, auth, "creation proposal made", input.conversationId, input.eventId, { dropped });
-  return ok({ proposalId: input.eventId, dropped });
-}
 
 type ProposalRef = { conversationId: string; proposalId: string };
 type ProposalNotFound = { code: "proposal_not_found" };
