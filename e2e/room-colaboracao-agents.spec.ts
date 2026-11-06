@@ -372,3 +372,29 @@ test("both people can inspect citations and a removed Collection causes the held
     await expect(conversation(page).getByText("Obsolete held answer.")).toHaveCount(0);
   }
 });
+
+// fails if: a mentioned agent's social closure is shown as a reply, lost on reload, or attributed to someone else
+test("a mentioned agent reacts instead of replying", async ({ signIn }, testInfo) => {
+  model.willAnswer({ kind: "reply", text: "🙏" });
+  const { owner, member, agents } = await sharedRoom(signIn);
+  await mention(owner.page, agents, "thanks!");
+  for (const { page } of [owner, member]) {
+    await expect(conversation(page).getByRole("button", { name: "🙏 1 reaction. React" })).toBeVisible();
+    await expect(replies(page)).toHaveCount(0);
+    await expect(working(page)).toHaveCount(0);
+  }
+  await owner.page.reload();
+  const reaction = conversation(owner.page).getByRole("button", { name: "🙏 1 reaction. React" });
+  await expect(reaction).toHaveAttribute("title", agents[0] ?? "");
+  for (const width of [1440, 320]) {
+    await owner.page.setViewportSize({ width, height: 900 });
+    for (const colorScheme of ["light", "dark"] as const) {
+      await owner.page.emulateMedia({ colorScheme });
+      await expect(reaction).toBeVisible();
+      await owner.page.screenshot({
+        path: testInfo.outputPath(`agent-reaction-${width}-${colorScheme}.png`),
+        fullPage: true,
+      });
+    }
+  }
+});

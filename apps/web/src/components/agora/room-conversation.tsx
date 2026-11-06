@@ -139,7 +139,7 @@ export function RoomConversation({
     <MessageReactions
       reactions={reactionsFor(reactions.current, seq)}
       userId={user.id}
-      nameOf={(id) => names.get(id) ?? "Unknown person"}
+      nameOf={(id) => (id.startsWith("agent_") ? agentName(id) : (names.get(id) ?? "Unknown person"))}
       onChange={
         viewer === "member" && !readOnly ? (emoji, eventId) => reactions.change(seq, emoji, eventId) : undefined
       }

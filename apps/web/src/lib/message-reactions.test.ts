@@ -223,3 +223,22 @@ it("a visible message stops automatic reaction pagination", () => {
     }),
   ).toBe(false);
 });
+
+// fails if: agent reactions become people or disappear when a snapshot replaces the live log
+it("agent reactions retain their identity both live and after reopening", () => {
+  const agentId = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1";
+  const reaction: RoomEvent = {
+    seq: 9,
+    eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000009",
+    type: "reaction.changed",
+    author: { type: "agent", id: agentId },
+    payload: { messageSeq: 1, emoji: "🙏" },
+    createdAt: "2026-11-01T00:00:00.000Z",
+  };
+  expect(reactionProjection([1], new Map(), [reaction]).get(1)).toEqual([{ messageSeq: 1, agentId, emoji: "🙏" }]);
+  const snapshots = mergeReactionSnapshot(new Map(), [1], {
+    lastSeq: 9,
+    reactions: [{ messageSeq: 1, agentId, emoji: "🙏" }],
+  });
+  expect(reactionProjection([1], snapshots, []).get(1)).toEqual([{ messageSeq: 1, agentId, emoji: "🙏" }]);
+});

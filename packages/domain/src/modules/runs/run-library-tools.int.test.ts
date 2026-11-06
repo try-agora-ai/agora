@@ -85,7 +85,7 @@ it("a run in a Room without a Collection offers no tool and says nothing of cita
 
   expect(runtime.toolsOffered).toEqual([[]]);
   const [prompt] = runtime.calls.map((call) => call.systemPrompt);
-  expect(prompt?.endsWith("\n\nAnswer in one sentence.")).toBe(true);
+  expect(prompt).toContain("\n\nAnswer in one sentence.");
   expect(["search_library", ":cite", "Collection"].filter((word) => prompt?.includes(word))).toEqual([]);
 });
 

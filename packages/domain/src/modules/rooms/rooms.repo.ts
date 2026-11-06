@@ -1,4 +1,10 @@
-import { type AttachmentKind, ChangeReactionBody, ReactionEmoji, StoredAttachmentRefs } from "@agora/contracts";
+import {
+  AgentReactionEmoji,
+  type AttachmentKind,
+  ChangeReactionBody,
+  ReactionEmoji,
+  StoredAttachmentRefs,
+} from "@agora/contracts";
 import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
@@ -1035,8 +1041,11 @@ export function toRoomEvent(row: EventRow): RoomEvent {
     typeof payload === "object" && payload !== null ? Object.getOwnPropertyDescriptor(payload, name)?.value : undefined;
   if (row.type === "reaction.changed") {
     const messageSeq = ChangeReactionBody.shape.messageSeq.safeParse(field("messageSeq"));
-    const emoji = ReactionEmoji.nullable().safeParse(field("emoji"));
-    if (!messageSeq.success || !emoji.success || row.authorType !== "user") throw new Error("Invalid stored reaction");
+    const emoji = (row.authorType === "agent" ? AgentReactionEmoji : ReactionEmoji.nullable()).safeParse(
+      field("emoji"),
+    );
+    if (!messageSeq.success || !emoji.success || (row.authorType !== "user" && row.authorType !== "agent"))
+      throw new Error("Invalid stored reaction");
     return { ...base, type: "reaction.changed", payload: { messageSeq: messageSeq.data, emoji: emoji.data } };
   }
   if (row.type === "message.posted") {

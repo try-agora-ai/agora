@@ -139,6 +139,7 @@ export {
   AccessRequestResponse,
   AddRoomAgentBody,
   AddRoomMemberBody,
+  AgentReactionEmoji,
   AllRoomsResponse,
   ApprovalParam,
   AttachmentResponse,
