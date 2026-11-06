@@ -71,7 +71,7 @@ export const roomRoutes = (deps: Deps) =>
   factory
     .createApp()
     .use(requireSession(deps), requireWorkspace)
-    .route("/", roomReactionRoutes(deps))
+    .route("/:roomId", roomReactionRoutes(deps))
     .post("/", validate("json", CreateRoomBody), async (c) => {
       const result = await createRoom({ ...deps, logger: c.get("logger") }, c.get("auth"), c.req.valid("json"));
       if (!result.ok) {
