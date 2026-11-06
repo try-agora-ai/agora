@@ -32,6 +32,8 @@ const PREFIXES = {
   approval: "approval",
   // #644: a Skill of the workspace's Library.
   skill: "skill",
+  // #848: what Metis proposed to create in a personal conversation; its bare id is its event's `eventId`.
+  proposal: "proposal",
 } as const;
 
 type IdKind = keyof typeof PREFIXES;
@@ -70,3 +72,4 @@ export const FileId = publicIdSchema("file");
 export const ToolId = publicIdSchema("tool");
 export const ApprovalId = publicIdSchema("approval");
 export const SkillId = publicIdSchema("skill");
+export const ProposalId = publicIdSchema("proposal");

@@ -1,5 +1,6 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import { mustExist } from "../../platform/must-exist.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findVisibleCollection } from "./collection-access.ts";
 import { type CollectionView, toCollectionView } from "./collection-view.ts";
@@ -19,7 +20,7 @@ export async function getCollection(
   return ok(
     toCollectionView(
       visible.record,
-      items.get(collectionId) ?? [],
+      mustExist(items.get(collectionId)),
       visible.role,
       visible.isMaintainer,
       maintainers.map(({ id, name }) => ({ id, name })),

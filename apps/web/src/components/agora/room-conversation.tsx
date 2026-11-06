@@ -3,12 +3,14 @@ import { ArrowDown, Hash } from "lucide-react";
 import { Fragment, memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useLiveAgents } from "@/hooks/use-live-room.ts";
+import { useMessageReactions } from "@/hooks/use-message-reactions.ts";
 import { useQuoteNavigation } from "@/hooks/use-quote-navigation.ts";
 import type { ReplyRun } from "@/hooks/use-reply-runs.ts";
 import type { useRoomLog } from "@/hooks/use-room-log.ts";
 import type { ApiClient } from "@/lib/api.ts";
 import { type CitationState, citedSources } from "@/lib/citations.ts";
 import { dayBreaks } from "@/lib/day.ts";
+import { reactionsFor, shouldReadReactionHistory } from "@/lib/message-reactions.ts";
 import { runStepLines } from "@/lib/run-steps.ts";
 import { cn } from "@/lib/utils.ts";
 import { ApprovalCard } from "./approval-card.tsx";
@@ -16,6 +18,7 @@ import { DaySeparator } from "./day-separator.tsx";
 import { HistoryLoader } from "./history-loader.tsx";
 import { LoadError } from "./load-error.tsx";
 import { MessageBubble } from "./message-bubble.tsx";
+import { MessageReactions } from "./message-reactions.tsx";
 import { ReplyQuote } from "./reply-quote.tsx";
 import { RunLabel } from "./run-label.tsx";
 import { SystemLine } from "./system-line.tsx";
@@ -29,6 +32,7 @@ type Props = {
   /** #626: to the Tool's server, where the person connects their own account. */
   navigate: (url: string) => void;
   viewer: "member" | "reader";
+  readOnly?: boolean | undefined;
   onSignedOut: () => void;
   log: ReturnType<typeof useRoomLog>;
   runs: ReadonlyMap<string, Run>;
@@ -105,6 +109,7 @@ export function RoomConversation({
   client,
   navigate,
   viewer,
+  readOnly = false,
   onSignedOut,
   runs,
   onRunAction,
@@ -129,6 +134,17 @@ export function RoomConversation({
   // #467: the agents working, read here and not by the Room's view, so they draw the conversation without the rest,
   // and a person typing draws none of it; its items only where they show (the labels of runs).
   const log = { ...roomLog, typing: useLiveAgents(roomLog.live) };
+  const reactions = useMessageReactions(client, roomId, log.events, onSignedOut);
+  const reactionControls = (seq: number) => (
+    <MessageReactions
+      reactions={reactionsFor(reactions.current, seq)}
+      userId={user.id}
+      nameOf={(id) => names.get(id) ?? "Unknown person"}
+      onChange={
+        viewer === "member" && !readOnly ? (emoji, eventId) => reactions.change(seq, emoji, eventId) : undefined
+      }
+    />
+  );
   // #666: a reply's run, once read, with its steps from what the Room holds: the actions it asked for, its sources.
   const runOfReply = (seq: number, cited: Array<{ title: string }>) => {
     const run = replyRuns.get(seq);
@@ -142,6 +158,7 @@ export function RoomConversation({
   const conversation = useRef<HTMLElement>(null);
   // Distance from the bottom while older messages load, so the reading position does not jump when they arrive.
   const keepFromBottom = useRef<number | null>(null);
+  const readingAnchor = useRef<{ element: HTMLElement; top: number } | null>(null);
   const quotes = useQuoteNavigation({ log, conversation, stickToBottom });
   // #469: a height that changes without a render of the conversation ("Sending…" after a second, a font, a citation
   // that resolves) keeps it at the end while the person is there; each child of the log is observed.
@@ -173,9 +190,32 @@ export function RoomConversation({
     if (log.loadingOlder) {
       // The loading line lies over the top (#469), so only the older page is compensated (#111).
       keepFromBottom.current ??= element.scrollHeight - element.scrollTop;
+      if (readingAnchor.current === null) {
+        const top = element.getBoundingClientRect().top;
+        for (const message of element.querySelectorAll<HTMLElement>("article[data-seq]")) {
+          const bounds = message.getBoundingClientRect();
+          if (bounds.height > 0 && bounds.bottom > top && bounds.top < top + element.clientHeight) {
+            // #468: inspect a body's layout only once its article is visible; off-screen lines keep their estimates.
+            const text = message.querySelector<HTMLElement>('[data-testid="message-text"]');
+            if (!text) continue;
+            const textBounds = text.getBoundingClientRect();
+            if (textBounds.bottom > top && textBounds.top < top + element.clientHeight) {
+              readingAnchor.current = { element: text, top: textBounds.top };
+              break;
+            }
+          }
+        }
+      }
     } else if (keepFromBottom.current !== null) {
       // The older page is on screen: the message being read stays where it was (#111).
       element.scrollTop = element.scrollHeight - keepFromBottom.current;
+      // #927: joining the preceding group can remove the first article's header. Preserve the body's position,
+      // rather than the article's edge, so the text being read stays in place through that reflow.
+      const anchor = readingAnchor.current;
+      if (anchor?.element.isConnected) {
+        element.scrollTop += anchor.element.getBoundingClientRect().top - anchor.top;
+      }
+      readingAnchor.current = null;
       keepFromBottom.current = null;
     } else if (stickToBottom.current) {
       element.scrollTop = element.scrollHeight;
@@ -246,6 +286,9 @@ export function RoomConversation({
   function onScroll() {
     const element = conversation.current;
     if (!element) return;
+    // #927: scrolling during the request chooses a new reading position; keep it when the page arrives.
+    const anchor = readingAnchor.current;
+    if (anchor) anchor.top = anchor.element.getBoundingClientRect().top;
     // #468: on the way to a quoted request the scroll starts from the end; that is not the person staying there, which
     // would bring the conversation back to the end under the smooth scroll.
     stickToBottom.current =
@@ -263,7 +306,10 @@ export function RoomConversation({
 
   // P10: a member stopping a run writes a system line. Other run states stay beside their mentions.
   // Approval decisions and results update the request card instead of adding conversation lines.
-  const shown = log.events.filter(
+  const withoutReactions = log.events.filter(
+    (event): event is Exclude<RoomEvent, { type: "reaction.changed" }> => event.type !== "reaction.changed",
+  );
+  const shown = withoutReactions.filter(
     (event) =>
       (event.type !== "run.state_changed" ||
         (event.payload.status === "cancelled" &&
@@ -274,9 +320,18 @@ export function RoomConversation({
       event.type !== "approval.expired" &&
       event.type !== "action.finished" &&
       event.type !== "approval.cancelled" &&
+      // #932: these events have no conversation line until proposal cards are delivered.
+      event.type !== "creation.proposed" &&
+      event.type !== "creation.completed" &&
+      event.type !== "creation.declined" &&
       // Founder's decision of 2026-11-04: leaving the workspace and coming back stay in the log, not in the conversation.
       !(personal && event.type.startsWith("member.")),
   );
+  const needsReactionHistory = shouldReadReactionHistory(log);
+  // #905: hidden reaction pages cannot produce scroll events; continue until a message or the log's start.
+  useEffect(() => {
+    if (needsReactionHistory) void log.loadOlder();
+  }, [needsReactionHistory, log.loadOlder]);
   // #221: the lines of the log (who was added, a rename) keep the start; the first message, even one still on its way,
   // takes it away. Limit: the API does not say whether a Room has messages, so while older pages are still to load
   // (over 50 lines of the log) there may be one above and the start stays hidden until they are loaded.
@@ -328,6 +383,9 @@ export function RoomConversation({
         const going = [...runs.values()].filter((run) => run.triggerSeq === event.seq);
         return event.author.type === "agent"
           ? [
+              JSON.stringify(reactions.current.get(event.seq)),
+              viewer,
+              readOnly,
               agentName(event.author.id),
               citationStates.get(event.seq),
               sourcesShown?.seq,
@@ -337,6 +395,9 @@ export function RoomConversation({
               ...names.values(),
             ]
           : [
+              JSON.stringify(reactions.current.get(event.seq)),
+              viewer,
+              readOnly,
               quotes.highlighted,
               continuesPerson(event),
               Boolean(onRunAction),
@@ -376,6 +437,7 @@ export function RoomConversation({
       return (
         <MessageBubble
           seq={event.seq}
+          reactions={reactionControls(event.seq)}
           side="start"
           actor="agent"
           state="default"
@@ -421,6 +483,7 @@ export function RoomConversation({
       return (
         <MessageBubble
           seq={event.seq}
+          reactions={reactionControls(event.seq)}
           at={event.createdAt}
           continuation={continuesPerson(event)}
           highlighted={quotes.highlighted === event.seq}
@@ -487,6 +550,7 @@ export function RoomConversation({
         data-no-scrollbar=""
         className="flex min-h-0 flex-1 flex-col justify-end-safe gap-4 overflow-y-auto outline-none"
       >
+        {reactions.failed && <LoadError message="Could not load reactions." onRetry={reactions.retry} />}
         {/* #469: the loading line lies over the top and takes no room, so it does not push what is read; always there,
             with the gap it would add taken back, so it never moves the rest when it shows. */}
         <div data-overlay="" className="sticky top-0 z-10 -mb-4 h-0 shrink-0">

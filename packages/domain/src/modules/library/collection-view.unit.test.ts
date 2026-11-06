@@ -1,0 +1,43 @@
+import { expect, it } from "vitest";
+import { toCollectionView } from "./collection-view.ts";
+
+const record = {
+  id: "people",
+  name: "People",
+  description: "Policies",
+  audience: "open",
+  createdAt: new Date("2026-11-05T00:00:00Z"),
+};
+const items = [{ dataSourceId: "drive", nodeId: "handbook", title: "Handbook", nodeKind: "file" }];
+
+// fails if: the default grants a member management, hides content from an Owner or loses Collection metadata
+it.each([
+  { role: "owner", canManage: true, canManageContent: true },
+  { role: "member", canManage: false, canManageContent: false },
+] as const)(
+  "a $role's Collection view has explicit management and no implicit maintainer",
+  ({ role, canManage, canManageContent }) => {
+    expect(toCollectionView(record, items, role)).toEqual({
+      id: "people",
+      name: "People",
+      description: "Policies",
+      audience: "open",
+      items: [{ dataSourceId: "drive", nodeId: "handbook", title: "Handbook", nodeKind: "file" }],
+      createdAt: new Date("2026-11-05T00:00:00Z"),
+      canManage,
+      canManageContent,
+      maintainers: [],
+    });
+  },
+);
+
+// fails if: delegated management includes content or the view drops the named maintainers
+it("a maintainer manages metadata and access while content stays with the Library Owner", () => {
+  expect(toCollectionView(record, [], "member", true, [{ id: "grace", name: "Grace" }])).toEqual({
+    ...record,
+    items: [],
+    canManage: true,
+    canManageContent: false,
+    maintainers: [{ id: "grace", name: "Grace" }],
+  });
+});

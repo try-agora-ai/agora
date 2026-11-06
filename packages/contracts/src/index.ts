@@ -66,6 +66,12 @@ export {
   RenameConversationBody,
 } from "./conversations.ts";
 export { CoreContract } from "./core.generated.ts";
+export {
+  AcceptedProposal,
+  AcceptProposalBody,
+  ProposalDraft,
+  ProposalParam,
+} from "./creation-proposals.ts";
 export { CredentialsContract } from "./credentials.generated.ts";
 export { GreetingQuery, GreetingResponse } from "./example.ts";
 export { HealthResponse } from "./health.ts";
@@ -136,6 +142,7 @@ export {
   AllRoomsResponse,
   ApprovalParam,
   AttachmentResponse,
+  ChangeReactionBody,
   ChangeRoomMemberRoleBody,
   CitationFileParam,
   CitationStatesQuery,
@@ -147,6 +154,9 @@ export {
   JoinRoomBody,
   MarkRoomReadBody,
   PostMessageBody,
+  ReactionEmoji,
+  ReactionsQuery,
+  ReactionsResponse,
   RemoveRoomAgentBody,
   RemoveRoomMemberBody,
   RenameRoomBody,

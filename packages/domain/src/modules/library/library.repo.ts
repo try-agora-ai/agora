@@ -161,7 +161,7 @@ export async function setCollectionName(
 ): Promise<void> {
   await tx
     .update(collection)
-    .set({ name, ...(description === undefined ? {} : { description }) })
+    .set({ name, description })
     .where(and(inWorkspace(collection.workspaceId, auth), eq(collection.id, collectionId)));
 }
 

@@ -13,6 +13,7 @@ import {
   type RoomNotFound,
   requireRoomAccess,
 } from "../rooms/index.ts";
+import { collectionAccessFor } from "./collection-access-facts.ts";
 import { findGrantedCollectionIdsOfEach, holdGrantedCollectionIds } from "./grants.repo.ts";
 import { findCollectionNames, findOpenCollectionIds } from "./library.repo.ts";
 import { listRoomCollectionRecords } from "./room-collections.repo.ts";
@@ -46,10 +47,7 @@ export const entryAccess: EntryAccess = {
     const missing = new Map<string, NamedCollection[]>();
     const named = new Map((await nameCollections(db, auth, required)).map((c) => [c.collectionId, c]));
     for (const userId of userIds) {
-      const lacking = missingCollections(
-        { role: roles.get(userId) ?? null, grantedCollectionIds: grants.get(userId) ?? [], openCollectionIds },
-        required,
-      );
+      const lacking = missingCollections(collectionAccessFor(userId, roles, grants, openCollectionIds), required);
       missing.set(
         userId,
         lacking.map((collectionId) => named.get(collectionId) ?? { collectionId, name: "" }),

@@ -18,7 +18,12 @@ type CreateCollectionError = { code: "forbidden" } | { code: "collection_name_ta
 export async function createCollection(
   deps: Pick<Deps, "db" | "clock" | "logger" | "libraryIndex">,
   auth: AuthContext,
-  input: { name: string; items: CollectionItemInput[]; description?: string; audience?: "open" | "restricted" },
+  input: {
+    name: string;
+    items: CollectionItemInput[];
+    description?: string | undefined;
+    audience?: "open" | "restricted" | undefined;
+  },
 ): Promise<Result<CollectionView, CreateCollectionError>> {
   // A person who cannot create learns it before the Core is asked about the items.
   if (!canManageLibrary(auth)) return err({ code: "forbidden" });

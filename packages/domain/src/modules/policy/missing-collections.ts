@@ -18,6 +18,9 @@ export type CollectionAccessFacts = {
 export function missingCollections(person: CollectionAccessFacts, required: readonly string[]): string[] {
   if (person.role === "owner") return [];
   if (person.role === null) return [...required];
-  const granted = new Set([...person.grantedCollectionIds, ...(person.openCollectionIds ?? [])]);
+  const granted = new Set(person.grantedCollectionIds);
+  person.openCollectionIds?.forEach((collectionId) => {
+    granted.add(collectionId);
+  });
   return required.filter((collectionId) => !granted.has(collectionId));
 }

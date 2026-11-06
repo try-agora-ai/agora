@@ -73,7 +73,7 @@ export async function holdCollectionForChange(
   auth: AuthContext,
   collectionId: string,
   lockRooms?: () => Promise<readonly string[]>,
-  management: "library" | "collection" = "collection",
+  requiresLibraryManagement = false,
 ): Promise<Result<CollectionRecord, ChangeRefusal>> {
   const role = await holdActiveRole(tx, auth, auth.userId);
   const others = (await lockRooms?.()) ?? [];
@@ -86,7 +86,7 @@ export async function holdCollectionForChange(
   if (!role || !record || !(await canSee(tx, auth, role, collectionId, record.audience)))
     return err({ code: "collection_not_found" });
   const isMaintainer = (await findGrantRole(tx, auth, collectionId, auth.userId)) === "maintainer";
-  if (!(management === "library" ? canManageLibrary({ role }) : canMaintainCollection({ role }, { isMaintainer })))
+  if (!(requiresLibraryManagement ? canManageLibrary({ role }) : canMaintainCollection({ role }, { isMaintainer })))
     return err({ code: "forbidden" });
   return ok(record);
 }

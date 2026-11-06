@@ -19,6 +19,7 @@ export { canManageSkills } from "./can-manage-skills.ts";
 export { canManageTools } from "./can-manage-tools.ts";
 export { canManageWorkspace } from "./can-manage-workspace.ts";
 export { canPostMessage } from "./can-post-message.ts";
+export { canReact } from "./can-react.ts";
 export {
   canChangeConversation,
   canChangeRoomMembers,

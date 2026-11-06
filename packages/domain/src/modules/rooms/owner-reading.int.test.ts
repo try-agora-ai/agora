@@ -74,6 +74,7 @@ async function logSeenBy(deps: TestDeps, viewer: AuthContext, roomId: string) {
       event.author.type !== "user" ||
       event.type === "run.state_changed" ||
       event.type === "run.dismissed" ||
+      event.type === "reaction.changed" ||
       event.type === "approval.requested" ||
       event.type === "approval.approved" ||
       event.type === "approval.declined" ||
@@ -91,7 +92,7 @@ async function logSeenBy(deps: TestDeps, viewer: AuthContext, roomId: string) {
       ? `message by ${authorId === viewer.userId ? "viewer" : authorId}: ${event.payload.text}`
       : event.type === "room.renamed"
         ? `room.renamed ${event.payload.name}`
-        : `${event.type} ${event.payload.name} by ${"userId" in event.payload && authorId === event.payload.userId ? "themself" : "another"}`;
+        : `${event.type} ${"name" in event.payload ? event.payload.name : ""} by ${"userId" in event.payload && authorId === event.payload.userId ? "themself" : "another"}`;
   });
 }
 

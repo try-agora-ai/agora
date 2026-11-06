@@ -1,5 +1,13 @@
 import { expect, it } from "vitest";
-import { CollectionRoomsResponse, CreateCollectionBody } from "./index.ts";
+import {
+  CollectionGrantBody,
+  CollectionGrantListResponse,
+  CollectionPeopleResponse,
+  CollectionResponse,
+  CollectionRoomsResponse,
+  CreateCollectionBody,
+  RenameCollectionBody,
+} from "./index.ts";
 
 const drive = "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4";
 
@@ -35,4 +43,172 @@ it("Used by of a Collection takes the Rooms by public id and name and a count of
   expect(ok({ rooms: [], otherRooms: -1 })).toBe(false);
   expect(ok({ rooms: [] })).toBe(false);
   expect(ok({ rooms: [], otherRooms: 0, agents: [] })).toBe(false);
+});
+
+// fails if: validating a legacy request adds audience or description before the client sends it
+it.each([
+  { input: { name: " Docs ", items: [] }, expected: { name: "Docs", items: [] } },
+  { input: { name: "Docs", items: [], audience: "open" }, expected: { name: "Docs", items: [], audience: "open" } },
+  {
+    input: { name: "Docs", items: [], description: " Notes " },
+    expected: { name: "Docs", items: [], description: "Notes" },
+  },
+])("creation preserves only the supplied optional fields: $input", ({ input, expected }) => {
+  expect(CreateCollectionBody.parse(input)).toEqual(expected);
+});
+
+// fails if: optional metadata rejects valid explicit choices or accepts invalid values or oversized descriptions
+it("creation still validates explicit audience and description without injecting them", () => {
+  expect(CreateCollectionBody.parse({ name: "Docs", items: [], audience: "restricted", description: "" })).toEqual({
+    name: "Docs",
+    items: [],
+    audience: "restricted",
+    description: "",
+  });
+  expect(CreateCollectionBody.parse({ name: "Docs", items: [], audience: "open", description: " Notes " })).toEqual({
+    name: "Docs",
+    items: [],
+    audience: "open",
+    description: "Notes",
+  });
+  expect(CreateCollectionBody.safeParse({ name: "Docs", items: [], audience: "workspace" }).success).toBe(false);
+  expect(CreateCollectionBody.safeParse({ name: "Docs", items: [], audience: null }).success).toBe(false);
+  expect(CreateCollectionBody.safeParse({ name: "Docs", items: [], description: null }).success).toBe(false);
+  expect(CreateCollectionBody.safeParse({ name: "Docs", items: [], description: "x".repeat(2000) }).success).toBe(true);
+  expect(CreateCollectionBody.safeParse({ name: "Docs", items: [], description: "x".repeat(2001) }).success).toBe(
+    false,
+  );
+});
+
+const user = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ana" };
+const collection = {
+  id: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c4",
+  name: "Docs",
+  items: [],
+  createdAt: "2026-10-05T10:00:00.000Z",
+  canManage: true,
+};
+const grant = { person: user, grantedBy: { ...user, name: null }, grantedAt: "2026-10-05T10:00:00.000Z" };
+
+// fails if: rename accepts an empty object, loses a field, skips trimming or changes the description limit
+it("renaming keeps its required name and validates optional description without a default", () => {
+  expect(RenameCollectionBody.parse({ name: " Docs " })).toEqual({ name: "Docs" });
+  expect(RenameCollectionBody.parse({ name: "Docs", description: " Notes " })).toEqual({
+    name: "Docs",
+    description: "Notes",
+  });
+  expect(RenameCollectionBody.parse({ name: "Docs", description: "" })).toEqual({ name: "Docs", description: "" });
+  expect(RenameCollectionBody.safeParse({ name: "Docs", description: "x".repeat(2000) }).success).toBe(true);
+  expect(RenameCollectionBody.safeParse({ name: "Docs", description: "x".repeat(2001) }).success).toBe(false);
+  expect(RenameCollectionBody.safeParse({}).success).toBe(false);
+  expect(RenameCollectionBody.safeParse({ name: "Docs", audience: "open" }).success).toBe(false);
+  expect(RenameCollectionBody.safeParse({ name: "Docs", description: null }).success).toBe(false);
+  expect(RenameCollectionBody.safeParse({ name: "Docs", description: 1 }).success).toBe(false);
+});
+
+// fails if: the human-facing field messages or their field paths disappear during validation
+it.each([
+  [" ", "Enter a name for the Collection."],
+  ["Docs\nnotes", "The name cannot contain line breaks."],
+  ["x".repeat(81), "Use at most 80 characters."],
+])("renaming the invalid name %s explains %s", (name, message) => {
+  const parsed = RenameCollectionBody.safeParse({ name });
+  expect(
+    parsed.success ? [] : parsed.error.issues.map((issue) => ({ path: issue.path, message: issue.message })),
+  ).toEqual([{ path: ["name"], message }]);
+});
+
+// fails if: either grant role is removed, replaced with an empty string or stripped from the request/response
+it.each(["reader", "maintainer"] as const)(
+  "the %s role is accepted and preserved in grant bodies and lists",
+  (role) => {
+    expect(CollectionGrantBody.parse({ role })).toEqual({ role });
+    expect(CollectionGrantListResponse.parse({ grants: [{ ...grant, role }] })).toEqual({
+      grants: [{ ...grant, role }],
+    });
+  },
+);
+
+// fails if: Collection roles accidentally accept workspace roles, missing roles, null or arbitrary values
+it.each(["", "owner", "member", "admin", null, 1])("the invalid grant role %j is refused", (role) => {
+  expect(CollectionGrantBody.safeParse({ role }).success).toBe(false);
+  expect(CollectionGrantListResponse.safeParse({ grants: [{ ...grant, role }] }).success).toBe(false);
+});
+
+// fails if: required grant fields are lost, an unknown field passes, or the legacy list receives an injected role
+it("grant requests and list records stay strict while legacy grants remain readable", () => {
+  expect(CollectionGrantBody.safeParse({}).success).toBe(false);
+  expect(CollectionGrantBody.safeParse({ role: "reader", scope: "workspace" }).success).toBe(false);
+  expect(CollectionGrantListResponse.parse({ grants: [] })).toEqual({ grants: [] });
+  expect(CollectionGrantListResponse.parse({ grants: [grant] })).toEqual({ grants: [grant] });
+  expect(CollectionGrantListResponse.safeParse({}).success).toBe(false);
+  expect(CollectionGrantListResponse.safeParse({ grants: [{}] }).success).toBe(false);
+  expect(CollectionGrantListResponse.safeParse({ grants: [{ ...grant, extra: true }] }).success).toBe(false);
+  expect(CollectionGrantListResponse.safeParse({ grants: [grant], extra: true }).success).toBe(false);
+  expect(
+    CollectionGrantListResponse.safeParse({ grants: [{ ...grant, person: { ...user, role: "reader" } }] }).success,
+  ).toBe(false);
+  expect(
+    CollectionGrantListResponse.safeParse({ grants: [{ person: user, grantedAt: grant.grantedAt }] }).success,
+  ).toBe(false);
+  expect(CollectionGrantListResponse.safeParse({ grants: [{ ...grant, grantedAt: "yesterday" }] }).success).toBe(false);
+});
+
+// fails if: a grant refusal stops naming its role field and the supported choices
+it("an invalid grant role reports its field and allowed values", () => {
+  const parsed = CollectionGrantBody.safeParse({ role: "owner" });
+  expect(
+    parsed.success ? [] : parsed.error.issues.map((issue) => ({ path: issue.path, message: issue.message })),
+  ).toEqual([{ path: ["role"], message: 'Invalid option: expected one of "reader"|"maintainer"' }]);
+});
+
+// fails if: either audience is lost, or metadata and maintainer identities are stripped from a Collection response
+it.each(["open", "restricted"] as const)(
+  "a Collection response preserves %s audience and its maintainers",
+  (audience) => {
+    const body = {
+      ...collection,
+      audience,
+      description: "Area knowledge",
+      canManageContent: false,
+      maintainers: [user],
+    };
+    expect(CollectionResponse.parse(body)).toEqual(body);
+  },
+);
+
+// fails if: legacy optional response fields become required or the maintainer object stops requiring a public user id/name
+it("Collection response metadata stays optional but strict when supplied", () => {
+  expect(CollectionResponse.parse(collection)).toEqual(collection);
+  expect(CollectionResponse.parse({ ...collection, description: "", canManageContent: true, maintainers: [] })).toEqual(
+    { ...collection, description: "", canManageContent: true, maintainers: [] },
+  );
+  for (const metadata of [
+    { audience: "" },
+    { audience: "workspace" },
+    { audience: null },
+    { description: null },
+    { canManageContent: "yes" },
+    { maintainers: null },
+    { maintainers: [{}] },
+    { maintainers: [{ id: collection.id, name: "Ana" }] },
+    { maintainers: [{ id: user.id, name: null }] },
+    { maintainers: [{ ...user, extra: true }] },
+    { extra: true },
+  ])
+    expect(CollectionResponse.safeParse({ ...collection, ...metadata }).success).toBe(false);
+});
+
+// fails if: scoped candidates lose required member fields, accept grants' roles or permit invites and other extra fields
+it.each(["owner", "member"] as const)("scoped candidates preserve the %s workspace role and fields", (role) => {
+  const person = { userId: user.id, name: user.name, email: "ana@acme.test", role, canCreateAgents: role === "owner" };
+  expect(CollectionPeopleResponse.parse({ people: [person] })).toEqual({ people: [person] });
+  expect(CollectionPeopleResponse.parse({ people: [] })).toEqual({ people: [] });
+  expect(CollectionPeopleResponse.safeParse({}).success).toBe(false);
+  expect(CollectionPeopleResponse.safeParse({ people: null }).success).toBe(false);
+  expect(CollectionPeopleResponse.safeParse({ people: [{}] }).success).toBe(false);
+  expect(CollectionPeopleResponse.safeParse({ people: [{ ...person, role: "maintainer" }] }).success).toBe(false);
+  expect(CollectionPeopleResponse.safeParse({ people: [{ ...person, userId: collection.id }] }).success).toBe(false);
+  expect(CollectionPeopleResponse.safeParse({ people: [{ ...person, extra: true }] }).success).toBe(false);
+  expect(CollectionPeopleResponse.safeParse({ people: [person], invites: [] }).success).toBe(false);
 });

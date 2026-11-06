@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AttachmentKind } from "./attachments.ts";
+import { CreatedItem, ProposedItem } from "./creation-proposals.ts";
 import {
   AgentId,
   ApprovalId,
@@ -7,6 +8,7 @@ import {
   DataSourceId,
   EventId,
   FileId,
+  ProposalId,
   RoomId,
   RunId,
   ToolId,
@@ -190,6 +192,7 @@ export type RoomResponse = z.infer<typeof RoomResponse>;
  */
 export const RoomEventType = z.enum([
   "message.posted",
+  "reaction.changed",
   "member.added",
   "member.removed",
   "member.promoted",
@@ -222,7 +225,54 @@ export const RoomEventType = z.enum([
   // return once every member reads them all.
   "agent.suspended",
   "agent.reinstated",
+  // #848: what Metis proposed to create in a personal conversation, and what its owner decided.
+  "creation.proposed",
+  "creation.completed",
+  "creation.declined",
 ]);
+
+/** #905: expression only; never feedback to an agent or a command. */
+export const ReactionEmoji = z.enum([
+  "👍",
+  "✅",
+  "👀",
+  "🙏",
+  "💡",
+  "⚠️",
+  "⏳",
+  "🚧",
+  "❓",
+  "👎",
+  "🎉",
+  "❤️",
+  "👋",
+  "😂",
+  "😮",
+  "😢",
+]);
+export type ReactionEmoji = z.infer<typeof ReactionEmoji>;
+export const ChangeReactionBody = z.strictObject({
+  eventId: EventId,
+  messageSeq: z.number().int().positive(),
+  emoji: ReactionEmoji.nullable(),
+});
+export const ReactionsQuery = repliesQuery();
+export const ReactionsResponse = z.strictObject({
+  lastSeq: z.number().int().min(0),
+  reactions: z.array(z.strictObject({ messageSeq: z.number().int().positive(), userId: UserId, emoji: ReactionEmoji })),
+});
+export type ReactionsResponse = z.infer<typeof ReactionsResponse>;
+// ADR-0075: resolve the variant during validation so a malformed shape fails tests rather than module loading.
+const ReactionChanged = z.lazy(() =>
+  z.strictObject({
+    seq: z.number().int().positive(),
+    eventId: EventId,
+    type: z.literal("reaction.changed"),
+    author: z.strictObject({ type: z.literal("user"), id: UserId }),
+    payload: z.strictObject({ messageSeq: z.number().int().positive(), emoji: ReactionEmoji.nullable() }),
+    createdAt: z.iso.datetime(),
+  }),
+);
 
 const MESSAGE_MAX_LENGTH = 20_000;
 
@@ -653,9 +703,49 @@ const ActionFinished = z.strictObject({
   createdAt: z.iso.datetime(),
 });
 
+/**
+ * #848: Metis proposes a configuration in the owner's personal conversation; nothing exists in the Library yet. The
+ * configuration lives only here, in the conversation only they read.
+ */
+const CreationProposed = z.lazy(() =>
+  z.strictObject({
+    seq: z.number().int().positive(),
+    eventId: EventId,
+    type: z.literal("creation.proposed"),
+    author: z.strictObject({ type: z.literal("agent"), id: AgentId }),
+    payload: z.strictObject({ proposalId: ProposalId, proposal: ProposedItem }),
+    createdAt: z.iso.datetime(),
+  }),
+);
+
+/** #848: the proposal became an item of the Library, once. The system writes it; `decidedBy` is who validated it. */
+const CreationCompleted = z.lazy(() =>
+  z.strictObject({
+    seq: z.number().int().positive(),
+    eventId: EventId,
+    type: z.literal("creation.completed"),
+    author: z.strictObject({ type: z.literal("system") }),
+    payload: z.strictObject({ proposalId: ProposalId, decidedBy: UserId, item: CreatedItem }),
+    createdAt: z.iso.datetime(),
+  }),
+);
+
+/** #848: the owner declined the proposal; nothing was created. */
+const CreationDeclined = z.lazy(() =>
+  z.strictObject({
+    seq: z.number().int().positive(),
+    eventId: EventId,
+    type: z.literal("creation.declined"),
+    author: z.strictObject({ type: z.literal("system") }),
+    payload: z.strictObject({ proposalId: ProposalId, decidedBy: UserId }),
+    createdAt: z.iso.datetime(),
+  }),
+);
+
 /** One event of the log of the Room. Its schema only grows: old events are never rewritten. */
 export const RoomEvent = z.discriminatedUnion("type", [
   MessagePosted,
+  ReactionChanged,
   memberChange("member.added"),
   memberChange("member.removed"),
   memberChange("member.promoted"),
@@ -691,6 +781,9 @@ export const RoomEvent = z.discriminatedUnion("type", [
   ApprovalExpired,
   ActionFinished,
   ApprovalCancelled,
+  CreationProposed,
+  CreationCompleted,
+  CreationDeclined,
 ]);
 export type RoomEvent = z.infer<typeof RoomEvent>;
 

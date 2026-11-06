@@ -1,3 +1,4 @@
+import { RoomEvent } from "@agora/contracts";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
@@ -86,7 +87,16 @@ function setup(
     members?: Array<{ userId: string; name: string; role: "member" }>;
   } = {},
 ) {
+  const stored = RoomEvent.array().parse(events);
+  const reactionSeqs = stored
+    .filter((event) => event.type === "message.posted")
+    .map((event) => event.seq)
+    .join(",");
   const api = fakeApiFetch({
+    [`/api/rooms/${ROOM}/reactions?seqs=${reactionSeqs}`]: {
+      status: 200,
+      body: { lastSeq: stored.at(-1)?.seq ?? 0, reactions: [] },
+    },
     [`/api/rooms/${ROOM}/events`]: { status: 200, body: { events, lastSeq: events.length } },
     ...routes,
   });

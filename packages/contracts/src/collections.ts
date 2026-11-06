@@ -22,12 +22,12 @@ const CollectionItemBody = z.strictObject({
 
 const CollectionItems = z.array(CollectionItemBody).max(100, { error: "Choose at most 100 items." });
 
-/** Body of `POST /collections`. */
+/** Body of `POST /collections`. Defaults belong to the server: clients also parse this before sending. */
 export const CreateCollectionBody = z.strictObject({
   name: CollectionName,
   items: CollectionItems,
-  audience: z.enum(["open", "restricted"]).default("restricted"),
-  description: z.string().trim().max(2000).default(""),
+  audience: z.enum(["open", "restricted"]).optional(),
+  description: z.string().trim().max(2000).optional(),
 });
 
 /** Body of `PATCH /collections/:collectionId`. */
