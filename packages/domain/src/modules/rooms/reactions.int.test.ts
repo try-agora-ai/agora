@@ -162,3 +162,50 @@ it("two people keep independent choices and a live reader sees the change", asyn
     await follow.value.stop();
   }
 });
+
+// fails if: simultaneous choices by different people overwrite one another in the projection
+it("two people choosing different reactions concurrently keep both choices", async () => {
+  const { deps, ada, roomId, messageSeq } = await scenario();
+  const bea = await personIn(deps, ada.workspaceId, { subject: "bea", email: "bea@acme.test", name: "Bea" }, "member");
+  const added = await addRoomMember(deps, ada, { roomId, eventId: randomUUID(), userId: bea.auth.userId }, entryAccess);
+  if (!added.ok) throw new Error(added.error.code);
+  const outcomes = await Promise.all([
+    changeReaction(deps, ada, { roomId, messageSeq, eventId: randomUUID(), emoji: "👀" }),
+    changeReaction(deps, bea.auth, { roomId, messageSeq, eventId: randomUUID(), emoji: "✅" }),
+  ]);
+  expect(outcomes.every((outcome) => outcome.ok && !outcome.value.resent)).toBe(true);
+  const expected = [
+    { messageSeq, userId: ada.userId, emoji: "👀" },
+    { messageSeq, userId: bea.auth.userId, emoji: "✅" },
+  ];
+  for (const reader of [ada, bea.auth]) {
+    const read = await listReactions(deps, reader, { roomId, seqs: [messageSeq] });
+    expect(read.ok && read.value.reactions).toEqual(expect.arrayContaining(expected));
+    expect(read.ok && read.value.reactions).toHaveLength(2);
+  }
+});
+
+// fails if: racing replacements or withdrawals leave more than one choice, or disagree with the last committed seq
+it("rapid different choices and withdrawals by one person match their last committed event", async () => {
+  const { deps, ada, roomId, messageSeq } = await scenario();
+  const choices = ["👍", "✅", "👀", null, "🙏", null] as const;
+  const outcomes = await Promise.all(
+    choices.map((emoji) => changeReaction(deps, ada, { roomId, messageSeq, eventId: randomUUID(), emoji })),
+  );
+  expect(outcomes.every((outcome) => outcome.ok && !outcome.value.resent)).toBe(true);
+  expect(
+    outcomes.flatMap((outcome) =>
+      outcome.ok && outcome.value.event.type === "reaction.changed" ? [outcome.value.event.payload.emoji] : [],
+    ),
+  ).toEqual(["👍", "✅", "👀", null, "🙏", null]);
+  const log = await listRoomEvents(deps, ada, { roomId, limit: 50 });
+  if (!log.ok) throw new Error(log.error.code);
+  const changes = log.value.events.filter((event) => event.type === "reaction.changed");
+  expect(changes.map((event) => event.seq)).toEqual([2, 3, 4, 5, 6, 7]);
+  const latest = changes.at(-1);
+  if (!latest) throw new Error("No committed reaction");
+  const read = await listReactions(deps, ada, { roomId, seqs: [messageSeq] });
+  expect(read.ok && read.value.reactions).toEqual(
+    latest.payload.emoji === null ? [] : [{ messageSeq, userId: ada.userId, emoji: latest.payload.emoji }],
+  );
+});

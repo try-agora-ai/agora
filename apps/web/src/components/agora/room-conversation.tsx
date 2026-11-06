@@ -283,6 +283,13 @@ export function RoomConversation({
       event.type !== "action.finished" &&
       event.type !== "approval.cancelled",
   );
+  const hasMessage = log.events.some((event) => event.type === "message.posted");
+  // #905: hidden reaction pages cannot produce scroll events; continue until a message or the log's start.
+  useEffect(() => {
+    if (log.history.kind === "loaded" && !hasMessage && log.hasOlder && !log.loadingOlder && !log.olderFailed) {
+      void log.loadOlder();
+    }
+  }, [hasMessage, log.history.kind, log.hasOlder, log.loadingOlder, log.olderFailed, log.loadOlder]);
   // #221: the lines of the log (who was added, a rename) keep the start; the first message, even one still on its way,
   // takes it away. Limit: the API does not say whether a Room has messages, so while older pages are still to load
   // (over 50 lines of the log) there may be one above and the start stays hidden until they are loaded.
