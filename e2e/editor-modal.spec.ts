@@ -1,13 +1,11 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./support/collaboration.ts";
 
-// #847: the editors of an agent and of a Skill use 92% of the screen up to 1440 px, in the warm palette of what
-// floats over a page (#716), over a darkened page; below 768 px they keep the whole screen.
+// #847: editors use 92% of the screen up to 1440 px; below 768 px they keep the whole screen.
+// ADR-0095: their surface follows the active theme, over a darkened page.
 
-const WARM = "rgb(32, 37, 34)";
-
-/** The editor at `path`: its size against the window, its warm surface, and the focus. */
-async function warmModal(page: Page, path: string, title: string, capture: string) {
+/** The editor at `path`: its size against the window, its themed surface, and the focus. */
+async function themedModal(page: Page, path: string, title: string, capture: string) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(path);
   const editor = page.getByRole("dialog", { name: title });
@@ -21,7 +19,13 @@ async function warmModal(page: Page, path: string, title: string, capture: strin
   await page.setViewportSize({ width: 1920, height: 1080 });
   await expect.poll(async () => Math.round((await editor.boundingBox())?.width ?? 0)).toBe(1440);
   await expect.poll(async () => Math.round((await editor.boundingBox())?.height ?? 0)).toBe(994);
-  await expect(editor).toHaveCSS("background-color", WARM);
+  for (const [colorScheme, color] of [
+    ["light", "rgb(255, 255, 255)"],
+    ["dark", "rgb(37, 43, 40)"],
+  ] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(editor).toHaveCSS("background-color", color);
+  }
   await page.keyboard.press("Tab");
   const focused = editor.locator(":focus-visible");
   await expect(focused).toHaveCount(1);
@@ -39,14 +43,14 @@ async function warmModal(page: Page, path: string, title: string, capture: strin
   await expect.poll(async () => (await editor.boundingBox())?.width).toBe(700);
 }
 
-// fails if: the agent's editor covers the whole wide screen, is drawn light, hides the focus, or does not keep a narrow screen whole
-test("the agent's editor is a warm modal of 92% of the screen with a bounded width", async ({ signIn }) => {
+// fails if: the agent's editor covers the whole wide screen, ignores the active theme, hides the focus, or does not keep a narrow screen whole
+test("the agent's editor is a themed modal of 92% of the screen with a bounded width", async ({ signIn }) => {
   const { page } = await signIn("Helena Prado");
-  await warmModal(page, "/library/agents/new", "Create new agent", "agent-editor");
+  await themedModal(page, "/library/agents/new", "Create new agent", "agent-editor");
 });
 
-// fails if: the Skill's editor covers the whole wide screen, is drawn light, hides the focus, or does not keep a narrow screen whole
-test("the Skill's editor is a warm modal of 92% of the screen with a bounded width", async ({ signIn }) => {
+// fails if: the Skill's editor covers the whole wide screen, ignores the active theme, hides the focus, or does not keep a narrow screen whole
+test("the Skill's editor is a themed modal of 92% of the screen with a bounded width", async ({ signIn }) => {
   const { page } = await signIn("Helena Prado");
-  await warmModal(page, "/library/skills/new", "Create new skill", "skill-editor");
+  await themedModal(page, "/library/skills/new", "Create new skill", "skill-editor");
 });
