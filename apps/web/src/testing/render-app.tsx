@@ -24,7 +24,7 @@ export const sidebar = () => screen.getByRole("navigation", { name: "Sidebar" })
  * `live` is the tab's realtime connection. `container` holds this tab alone, when a test renders two of them.
  */
 export function renderApp(routes: Parameters<typeof fakeApiFetch>[0], path = "/") {
-  // ADR-0086: every Work reads the person's conversations; a test about them scripts its own.
+  // ADR-0086: the enabled personal chat reads the person's conversations; tests about them script their own.
   const api = fakeApiFetch({ "/api/conversations": { status: 200, body: { conversations: [] } }, ...routes });
   const visited: string[] = [];
   const live = fakeRealtime();

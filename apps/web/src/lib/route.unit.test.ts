@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   agentPath,
+  conversationIdOf,
   conversationPath,
   editSkillPath,
   NEW_AGENT_FROM_SCRATCH_PATH,
@@ -133,4 +134,23 @@ it.each([
 it("a conversation's address reads back as the conversation", () => {
   expect(conversationPath("room_1")).toBe("/conversations/room_1");
   expect(routeOf(conversationPath("room_1"))).toEqual({ kind: "conversation", conversationId: "room_1" });
+});
+
+// fails if (#900): the address of another page, or one that only contains a conversation's, reads as a conversation
+it.each([
+  ["/conversations/room_1", "room_1"],
+  ["/conversations/room%5F1/", "room_1"],
+  ["/conversations", null],
+  ["/conversations/", null],
+  ["/conversations/%E0%A4%A", null],
+  ["/shared/conversations/room_1", null],
+  ["/conversations/room_1/more", null],
+  ["/rooms/room_1", null],
+])("%s names the conversation %s", (path, id) => {
+  expect(conversationIdOf(path)).toBe(id);
+});
+
+it("a conversation's address reads back as the conversation", () => {
+  expect(conversationPath("room/1")).toBe("/conversations/room%2F1");
+  expect(conversationIdOf(conversationPath("room/1"))).toBe("room/1");
 });
