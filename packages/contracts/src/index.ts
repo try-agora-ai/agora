@@ -79,6 +79,16 @@ export {
 export { CredentialsContract } from "./credentials.generated.ts";
 export { GreetingQuery, GreetingResponse } from "./example.ts";
 export { GovernanceBody, GovernanceResponse } from "./governance.ts";
+export {
+  CollectionGroupParam,
+  CollectionGroupsResponse,
+  GroupListResponse,
+  GroupMemberParam,
+  GroupNameBody,
+  GroupParam,
+  GroupRemovalImpactResponse,
+  GroupResponse,
+} from "./groups.ts";
 export { HealthResponse } from "./health.ts";
 export {
   CreateWorkspaceBody,
