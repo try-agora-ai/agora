@@ -4,9 +4,9 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { signIn } from "../../testing/sign-in.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { resolveViewer } from "../identity/index.ts";
+import { createWorkspaceWithDefaultRoom } from "../library/index.ts";
 import { appendEvent } from "./append-event.ts";
 import { createRoom } from "./create-room.ts";
-import { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
 import { listRoomEvents } from "./list-room-events.ts";
 import { parseRoomNotice, roomChannel } from "./room-channel.ts";
 

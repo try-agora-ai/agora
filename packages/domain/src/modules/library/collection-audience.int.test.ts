@@ -38,6 +38,7 @@ it("a member reads an open Collection without a grant while restricted and forei
   if (!open.ok || !restricted.ok) throw new Error("Collection creation failed");
 
   expect((await listCollections(deps, member)).collections.map((collection) => collection.name)).toEqual([
+    "Company",
     "People policies",
   ]);
   expect(await getCollection(deps, member, open.value.id)).toMatchObject({
@@ -52,7 +53,7 @@ it("a member reads an open Collection without a grant while restricted and forei
     ok: false,
     error: { code: "collection_not_found" },
   });
-  expect((await listCollections(deps, foreign)).collections).toEqual([]);
+  expect((await listCollections(deps, foreign)).collections.map((collection) => collection.name)).toEqual(["Company"]);
   expect((await removeMember(deps, owner, { userId: member.userId }, async () => undefined)).ok).toBe(true);
   expect(await getCollection(deps, member, open.value.id)).toEqual({
     ok: false,

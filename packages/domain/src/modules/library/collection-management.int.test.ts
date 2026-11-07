@@ -25,6 +25,17 @@ import { renameCollection } from "./rename-collection.ts";
 import { revokeAccess } from "./revoke-access.ts";
 import { setCollectionItems } from "./set-collection-items.ts";
 
+// #909: these scenarios assert their chosen Collections; the automatic Company has its own integration proof.
+async function listCollectionsWithoutCompany(...args: Parameters<typeof listCollections>) {
+  const listed = await listCollections(...args);
+  return { ...listed, collections: listed.collections.filter((entry) => entry.name !== "Company") };
+}
+
+async function listLinkableCollectionsWithoutCompany(...args: Parameters<typeof listLinkableCollections>) {
+  const listed = await listLinkableCollections(...args);
+  return listed.ok ? { ...listed, value: listed.value.filter((entry) => entry.name !== "Company") } : listed;
+}
+
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const grace = { subject: "google-grace", email: "grace@acme.test", name: "Grace" };
 const bob = { subject: "google-bob", email: "bob@acme.test", name: "Bob" };
@@ -66,11 +77,11 @@ it("Collection lists and details describe each area's own maintainers and the ca
     maintainers: [{ id: maintainer.userId, name: "Grace" }],
   };
   expect(await getCollection(deps, maintainer, open.value.id)).toEqual({ ok: true, value: people });
-  expect(await listCollections(deps, maintainer)).toEqual({
+  expect(await listCollectionsWithoutCompany(deps, maintainer)).toEqual({
     canCreate: false,
     collections: [{ ...people, peopleWithAccess: null, roomCount: null }],
   });
-  expect(await listCollections(deps, reader)).toEqual({
+  expect(await listCollectionsWithoutCompany(deps, reader)).toEqual({
     canCreate: false,
     collections: [
       {
@@ -89,7 +100,7 @@ it("Collection lists and details describe each area's own maintainers and the ca
       { ...people, canManage: false, peopleWithAccess: null, roomCount: null },
     ],
   });
-  expect(await listCollections(deps, owner)).toEqual({
+  expect(await listCollectionsWithoutCompany(deps, owner)).toEqual({
     canCreate: true,
     collections: [
       {
@@ -121,14 +132,14 @@ it("Collection lists and details describe each area's own maintainers and the ca
       { ...people, canManageContent: true, peopleWithAccess: 2, roomCount: 0 },
     ],
   });
-  expect(await listCollections(deps, foreign)).toEqual({ canCreate: true, collections: [] });
+  expect(await listCollectionsWithoutCompany(deps, foreign)).toEqual({ canCreate: true, collections: [] });
   expect((await revokeAccess(deps, owner, { collectionId: open.value.id, userId: maintainer.userId })).ok).toBe(true);
   expect(await getCollection(deps, maintainer, open.value.id)).toEqual({
     ok: true,
     value: { ...people, canManage: false, maintainers: [] },
   });
   expect((await removeMember(deps, owner, { userId: reader.userId }, async () => undefined)).ok).toBe(true);
-  expect(await listCollections(deps, reader)).toEqual({ canCreate: false, collections: [] });
+  expect(await listCollectionsWithoutCompany(deps, reader)).toEqual({ canCreate: false, collections: [] });
   expect(await getCollection(deps, owner, restricted.value.id)).toMatchObject({ ok: true, value: { maintainers: [] } });
 });
 
@@ -280,7 +291,7 @@ it("a member admin links open knowledge and is offered only readable Collections
   expect(
     (await addRoomMember(deps, admin, { roomId, userId: member.userId, eventId: randomUUID() }, entryAccess)).ok,
   ).toBe(true);
-  expect(await listLinkableCollections(deps, admin, roomId)).toEqual({
+  expect(await listLinkableCollectionsWithoutCompany(deps, admin, roomId)).toEqual({
     ok: true,
     value: [
       {
@@ -297,14 +308,14 @@ it("a member admin links open knowledge and is offered only readable Collections
   expect((await linkCollection(deps, admin, { roomId, collectionId: open.value.id, eventId: randomUUID() })).ok).toBe(
     true,
   );
-  expect(await listLinkableCollections(deps, admin, roomId)).toEqual({ ok: true, value: [] });
+  expect(await listLinkableCollectionsWithoutCompany(deps, admin, roomId)).toEqual({ ok: true, value: [] });
   expect(
     await linkCollection(deps, admin, { roomId, collectionId: privateCollection.value.id, eventId: randomUUID() }),
   ).toMatchObject({ ok: false, error: { code: "collection_not_found" } });
   expect((await grantAccess(deps, owner, { collectionId: privateCollection.value.id, userId: admin.userId })).ok).toBe(
     true,
   );
-  expect(await listLinkableCollections(deps, admin, roomId)).toEqual({
+  expect(await listLinkableCollectionsWithoutCompany(deps, admin, roomId)).toEqual({
     ok: true,
     value: [
       {
@@ -321,8 +332,11 @@ it("a member admin links open knowledge and is offered only readable Collections
   expect(
     await linkCollection(deps, admin, { roomId, collectionId: privateCollection.value.id, eventId: randomUUID() }),
   ).toMatchObject({ ok: false, error: { code: "members_without_access", userIds: [member.userId] } });
-  expect(await listLinkableCollections(deps, member, roomId)).toEqual({ ok: false, error: { code: "not_room_admin" } });
-  expect(await listLinkableCollections(deps, foreign, roomId)).toEqual({
+  expect(await listLinkableCollectionsWithoutCompany(deps, member, roomId)).toEqual({
+    ok: false,
+    error: { code: "not_room_admin" },
+  });
+  expect(await listLinkableCollectionsWithoutCompany(deps, foreign, roomId)).toEqual({
     ok: false,
     error: { code: "room_not_found" },
   });
@@ -420,7 +434,9 @@ it("open Collection lists and details retain the chosen content, including empty
   if (!created.ok || !empty.ok) throw new Error("Collection creation failed");
   const items = [{ dataSourceId: source, nodeId: null, title: "Handbook", nodeKind: null }];
   expect(await getCollection(deps, member, created.value.id)).toMatchObject({ ok: true, value: { items } });
-  expect((await listCollections(deps, member)).collections).toMatchObject([{ id: created.value.id, items }]);
+  expect((await listCollectionsWithoutCompany(deps, member)).collections).toMatchObject([
+    { id: created.value.id, items },
+  ]);
   expect(await listItemRecords(deps.db, owner, [created.value.id, empty.value.id])).toEqual(
     new Map([
       [created.value.id, items],
@@ -439,7 +455,7 @@ it("an Owner admin is offered restricted knowledge and a granted member meets th
   const room = await createRoom(deps, owner, { name: "People team" });
   if (!privateCollection.ok || !room.ok) throw new Error("Scenario creation failed");
   const id = privateCollection.value.id;
-  expect(await listLinkableCollections(deps, owner, room.value.id)).toEqual({
+  expect(await listLinkableCollectionsWithoutCompany(deps, owner, room.value.id)).toEqual({
     ok: true,
     value: [
       {

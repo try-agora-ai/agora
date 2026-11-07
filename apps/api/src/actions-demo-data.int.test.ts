@@ -32,12 +32,12 @@ it.each([1, 2])(
       200,
       CollectionListResponse,
     );
-    expect(collections.map(({ name }) => name)).toEqual(["Delivery"]);
+    expect(collections.map(({ name }) => name)).toEqual(["Company", "Delivery"]);
     for (const email of ["ana@northwind.test", "bruno@northwind.test"]) {
       const headers = await signInAs(app, email);
       expect((await roomsOf(app, headers)).find((candidate) => candidate.id === room?.id)?.access).toBe("member");
       const readable = await expectJson(await app.request("/collections", { headers }), 200, CollectionListResponse);
-      expect(readable.collections.map(({ name }) => name)).toEqual(["Delivery"]);
+      expect(readable.collections.map(({ name }) => name)).toEqual(["Company", "Delivery"]);
     }
     const { agents } = await expectJson(await app.request("/agents", { headers: owner }), 200, AgentListResponse);
     expect(agents.map(({ name }) => name).sort()).toEqual(["Analista", "Atlas", "Redator"]);

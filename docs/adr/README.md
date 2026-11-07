@@ -121,3 +121,4 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0100](0100-person-reactions-in-the-room-log.md) | Reações de pessoas usam o log da Room e uma projeção substituível | proposta (#905) | 2026-11-06 |
 | [0101](0101-collection-audience-and-maintainers.md) | Collections têm público próprio e gestão delegada por grant | aceita pelo fundador (2026-11-05) | 2026-11-05 |
 | [0102](0102-agent-reactions-through-the-output-gate.md) | A reação do agent passa pelo mesmo gate da resposta | proposta (#876) | 2026-11-06 |
+| [0103](0103-library-composes-workspace-initialization.md) | Library compõe o cadastro do workspace com Company e General | proposta | 2026-11-07 |

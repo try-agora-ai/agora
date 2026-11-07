@@ -3,9 +3,9 @@ import { ok } from "../../platform/result.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { signIn } from "../../testing/sign-in.ts";
 import { resolveViewer } from "../identity/index.ts";
+import { createWorkspaceWithDefaultRoom } from "../library/index.ts";
 import { appendEvent } from "./append-event.ts";
 import { createRoom } from "./create-room.ts";
-import { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
 import { listRoomEvents } from "./list-room-events.ts";
 
 /** These tests write to the log directly: the permission of each operation is decided by its use case. */

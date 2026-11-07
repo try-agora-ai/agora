@@ -1,6 +1,6 @@
 # ADR-0029: O workspace é criado por um caso de uso nosso, junto com a Room padrão, e o aceite do convite põe a pessoa nela na mesma transação
 
-Status: aceita
+Status: aceita; substituição parcial proposta no ADR-0103 (composição do cadastro)
 Data: 2026-10-16
 Origem: #115
 Substitui: em parte o ADR-0026 (o item de Consequências "o plugin continua cuidando [...] da criação do workspace")

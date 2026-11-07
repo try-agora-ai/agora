@@ -42,7 +42,7 @@ export {
   renameConversation,
 } from "./conversations.ts";
 export { createRoom } from "./create-room.ts";
-export { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
+export { startDefaultRoom } from "./create-workspace-with-default-room.ts";
 export { writeDraftRewrite } from "./draft-rewrites.ts";
 export type { EntryAccess, EntryFacts, NamedCollection } from "./entry-access.ts";
 export { followAttention, followMentions } from "./follow-mentions.ts";

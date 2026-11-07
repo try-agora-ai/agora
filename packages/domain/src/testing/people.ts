@@ -1,4 +1,4 @@
-import { createWorkspaceWithDefaultRoom } from "../modules/rooms/create-workspace-with-default-room.ts";
+import { createWorkspaceWithDefaultRoom } from "../modules/library/create-workspace.ts";
 import type { AuthContext, WorkspaceRole } from "../platform/auth-context.ts";
 import { directSignInOf, type makeTestDeps } from "./deps.ts";
 import type { FakeAccount } from "./fakes/oauth-providers.ts";

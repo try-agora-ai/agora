@@ -91,7 +91,7 @@ it("a node the Core does not know, or a data source it does not have in the work
 
   expect(unknownNode).toEqual({ ok: false, error: { code: "node_not_found" } });
   expect(otherWorkspace).toEqual({ ok: false, error: { code: "data_source_not_found" } });
-  expect((await listCollections(deps, owner.auth)).collections).toEqual([]);
+  expect((await listCollections(deps, owner.auth)).collections.map((c) => c.name)).toEqual(["Company"]);
 });
 
 // fails if: two active Collections share a name in any case, or a removed one keeps holding it
@@ -135,7 +135,7 @@ it("two simultaneous creations with the same name leave one Collection", async (
   expect(results.filter((result) => !result.ok).map((result) => !result.ok && result.error.code)).toEqual(
     Array(4).fill("collection_name_taken"),
   );
-  expect((await listCollections(deps, owner.auth)).collections.map((c) => c.name)).toEqual(["Sales"]);
+  expect((await listCollections(deps, owner.auth)).collections.map((c) => c.name)).toEqual(["Company", "Sales"]);
 });
 
 // fails if: removing deletes the row, or a removed Collection still shows in a list or opens
@@ -151,8 +151,8 @@ it("removing marks the row: the Collection leaves the lists and stays in the dat
   const notFound = { ok: false, error: { code: "collection_not_found" } };
   expect(await getCollection(deps, owner.auth, id)).toEqual(notFound);
   expect(await getCollection(deps, member.auth, id)).toEqual(notFound);
-  expect((await listCollections(deps, owner.auth)).collections).toEqual([]);
-  expect((await listCollections(deps, member.auth)).collections).toEqual([]);
+  expect((await listCollections(deps, owner.auth)).collections.map((c) => c.name)).toEqual(["Company"]);
+  expect((await listCollections(deps, member.auth)).collections.map((c) => c.name)).toEqual(["Company"]);
   expect(await removeCollection(deps, owner.auth, id)).toEqual(notFound);
   // The storage itself is what this criterion is about: the row is still there, marked.
   const { rows } = await testWorker().db.$client.query(
@@ -182,6 +182,7 @@ it("a member neither creates nor changes a Collection: forbidden when they see i
 
   const names = (await listCollections(deps, owner.auth)).collections.map((c) => ({ name: c.name, items: c.items }));
   expect(names).toEqual([
+    { name: "Company", items: [] },
     { name: "Finance", items: [] },
     { name: "Sales", items: [] },
   ]);
