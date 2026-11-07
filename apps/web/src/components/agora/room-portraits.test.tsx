@@ -70,7 +70,7 @@ it.each([false, true])(
         onSignedOut={() => undefined}
         onRemoved={() => undefined}
         failureText={() => "Unavailable"}
-        personal={personal ? { title: "My conversation" } : undefined}
+        personal={personal ? { title: "My conversation", onOpenItem: () => undefined } : undefined}
       />,
     );
     const reply = (await screen.findByText("Here is the summary.")).closest("article");
