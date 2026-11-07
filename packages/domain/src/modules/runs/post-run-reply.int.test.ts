@@ -14,8 +14,10 @@ import {
   removeRoomAgent,
   removeRoomMember,
 } from "../rooms/index.ts";
+import { beginGeneration } from "./begin-generation.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { endRunWithoutReply } from "./end-run-without-reply.ts";
+import { listGateDecisions } from "./list-gate-decisions.ts";
 import { postRunReply } from "./post-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
 
@@ -288,3 +290,23 @@ it.each(["step_limit", "model_unavailable"] as const)(
     await view.stop();
   },
 );
+
+// fails if: any allowed agent emoji becomes a message rather than a reaction
+it.each(["👍", "🙏", "🎉", "👋"])("a social reply containing only %s completes with a reaction", async (emoji) => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada, "@Atlas good morning!");
+  const runId = await workingRun(deps, owner, roomId, agentId, requestSeq);
+  await beginGeneration(deps, owner, { runId });
+  expect(await postRunReply(deps, owner, { runId, text: emoji })).toEqual({
+    ok: true,
+    value: { outcome: "posted", resent: false },
+  });
+  expect(await listGateDecisions(deps, owner, { runId })).toEqual([
+    { type: "gate.released", redoCount: null, reason: null },
+  ]);
+  const events = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+  if (!events.ok) throw new Error(events.error.code);
+  expect(events.value.events.filter((event) => event.type === "reaction.changed")).toMatchObject([
+    { payload: { messageSeq: requestSeq, emoji } },
+  ]);
+});

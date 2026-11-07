@@ -1,6 +1,8 @@
-import type { ReactionsResponse, RoomEvent } from "@agora/contracts";
+import type { ReactionEmoji, ReactionsResponse, RoomEvent } from "@agora/contracts";
 
-type Reaction = ReactionsResponse["reactions"][number];
+type Reaction = ({ userId: string } | { agentId: string }) & { messageSeq: number; emoji: ReactionEmoji };
+export const reactionAuthorId = (reaction: { userId: string } | { agentId: string }): string =>
+  "userId" in reaction ? reaction.userId : reaction.agentId;
 export type ReactionSnapshot = { lastSeq: number; reactions: Reaction[] };
 
 /** The API accepts up to 50 message sequences in one snapshot request. */
@@ -42,11 +44,16 @@ export function reactionProjection(
   const current = new Map<number, Reaction[]>();
   for (const seq of messages) {
     const snapshot = snapshots.get(seq);
-    const people = new Map((snapshot?.reactions ?? []).map((reaction) => [reaction.userId, reaction]));
+    const people = new Map((snapshot?.reactions ?? []).map((reaction) => [reactionAuthorId(reaction), reaction]));
     for (const event of changes) {
       if (event.payload.messageSeq !== seq || event.seq <= (snapshot?.lastSeq ?? 0)) continue;
       if (event.payload.emoji === null) people.delete(event.author.id);
-      else people.set(event.author.id, { messageSeq: seq, userId: event.author.id, emoji: event.payload.emoji });
+      else
+        people.set(event.author.id, {
+          messageSeq: seq,
+          ...(event.author.type === "user" ? { userId: event.author.id } : { agentId: event.author.id }),
+          emoji: event.payload.emoji,
+        });
     }
     current.set(seq, [...people.values()]);
   }
