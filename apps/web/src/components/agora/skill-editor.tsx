@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   type ApiClient,
   type ApiFailure,
+  type ApiResult,
   assistSkill,
   createSkill,
   editSkill,
@@ -38,6 +39,11 @@ type Props = {
   client: ApiClient;
   /** `null` creates a Skill; a Skill opens it for editing. */
   skill: SkillResponse | null;
+  /**
+   * #848: a new Skill that starts from what Metis proposed, saved through the proposal instead of `createSkill`, so the
+   * proposal creates once. Nothing is saved until the review's Create skill.
+   */
+  proposed?: { draft: SkillBody; save: (body: SkillBody) => Promise<ApiResult<SkillResponse> | SkillRefusal> };
   /** #764: a new Skill opens on Metis (Create skill ▾ With Metis); From scratch and an edit, on Summary. */
   withMetis: boolean;
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
@@ -68,8 +74,11 @@ const FIELD_CLASS = "h-auto px-3 py-2 text-sm leading-normal aria-invalid:ring-0
  * editor (#741), with the Skill's Summary in the side panel. Picking a Tool grants nothing. A Skill has
  * no Collections: the knowledge is the agent's (ADR-0082).
  */
-export function SkillEditor({ client, skill, withMetis, failureText, onSignedOut, onClose, onSaved }: Props) {
-  const initial = draftOf(skill);
+export function SkillEditor({ client, skill, proposed, withMetis, failureText, onSignedOut, onClose, onSaved }: Props) {
+  // What a proposal said, less the Tools retired since: leaving them out is no change of the person's.
+  const [proposal, setProposal] = useState<Draft | undefined>(proposed?.draft);
+  const [toolsGone, setToolsGone] = useState(false);
+  const initial = proposal ?? draftOf(skill);
   const [draft, setDraft] = useState<Draft>(initial);
   // ADR-0080: what the save will do is reviewed before anything is saved.
   const [reviewing, setReviewing] = useState(false);
@@ -87,6 +96,14 @@ export function SkillEditor({ client, skill, withMetis, failureText, onSignedOut
     void fetchTools(client, controller.signal).then((result) => {
       if (controller.signal.aborted) return;
       if (result.ok) {
+        const known = new Set(result.value.tools.map((tool) => tool.id));
+        setProposal((current) => {
+          if (!current || current.toolIds.every((id) => known.has(id))) return current;
+          const toolIds = current.toolIds.filter((id) => known.has(id));
+          setToolsGone(true);
+          setDraft((typed) => ({ ...typed, toolIds: typed.toolIds.filter((id) => known.has(id)) }));
+          return { ...current, toolIds };
+        });
         setTools(
           result.value.tools.map((tool) => ({
             id: tool.id,
@@ -169,7 +186,11 @@ export function SkillEditor({ client, skill, withMetis, failureText, onSignedOut
     setSubmitting(true);
     setSubmitError(null);
     const body = SkillBody.parse(draft);
-    const result = skill === null ? await createSkill(client, body) : await editSkill(client, skill.id, body);
+    const result = proposed
+      ? await proposed.save(body)
+      : skill === null
+        ? await createSkill(client, body)
+        : await editSkill(client, skill.id, body);
     setSubmitting(false);
     if (result.ok) {
       onSaved(result.value);
@@ -275,6 +296,11 @@ export function SkillEditor({ client, skill, withMetis, failureText, onSignedOut
             />
           ))}
         </ul>
+      )}
+      {toolsGone && (
+        <p className="text-xs leading-normal text-muted-foreground">
+          A Tool Metis proposed is no longer available, so it was left out.
+        </p>
       )}
       {errors.toolIds !== undefined && (
         <p role="alert" className="text-xs leading-normal text-destructive">

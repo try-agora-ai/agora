@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { workingPersonalRun } from "../../testing/personal-run.ts";
 import { ATLAS } from "../../testing/runs.ts";
 import { createAgent, findAgentRecord } from "../agents/index.ts";
 import { METIS_PLATFORM_SKILLS } from "../metis/index.ts";
@@ -167,33 +168,49 @@ it("Metis equips the creation instructions while proposal tools stay scoped to e
   expect(build?.tools(new Map())).toEqual([]);
 });
 
-// fails if: an Owner is offered a proposal whose approval card is not delivered yet (#914, #932)
-it("Metis offers an Owner personal help but no proposal tool until its card is delivered", async () => {
+// fails if: the visible card is delivered without offering the proposal tool, or the tool loses the run's G0
+it("Metis offers an Owner a proposal tool that writes through the generating run", async () => {
   const deps = makeTestDeps();
   const { auth } = await ownerOfNewWorkspace(deps, { subject: "ada", email: "ada@test.dev", name: "Ada" });
-  const conversation = await createConversation(deps, auth, {});
-  if (!conversation.ok) throw new Error(conversation.error.code);
-  await postMessageAndRequestRuns(deps, auth, {
-    roomId: conversation.value.id,
-    eventId: randomUUID(),
-    text: "Help me create a Skill",
-  });
-  const request = deps.runLauncher.launched[0];
-  if (!request) throw new Error("No run");
-  const agent = await findAgentRecord(deps.db, auth, request.agentId);
+  const scene = await workingPersonalRun(deps, auth);
+  const agent = await findAgentRecord(deps.db, auth, scene.agentId);
   if (!agent) throw new Error("No Metis");
-  const offered = await runTools(deps, auth, {
-    runId: request.runId,
-    roomId: conversation.value.id,
-    agentId: request.agentId,
+  const input: RunToolsInput = {
+    runId: scene.runId,
+    roomId: scene.conversationId,
+    agentId: scene.agentId,
     agentVersionId: agent.current.id,
     topK: 8,
     received: [],
     step: () => true,
-    permissionsVersion: null,
+    permissionsVersion: scene.permissionsVersion,
     onPermissionsChanged: () => undefined,
     runWait: { pollMs: 2000, maxMs: 600000 },
     onProgress: () => undefined,
+  };
+  expect((await runTools(deps, auth, { ...input, permissionsVersion: null })).tools.map((tool) => tool.name)).toEqual([
+    "read_agora_help",
+  ]);
+  const offered = await runTools(deps, auth, input);
+  expect(offered.tools.map((tool) => tool.name)).toEqual(["read_agora_help", "propose_skill"]);
+  const proposal = offered.tools[1];
+  if (!proposal || !("inputSchema" in proposal)) throw new Error("No proposal tool");
+  expect(
+    await proposal.execute(
+      {
+        name: "Refunds",
+        description: "",
+        whenToUse: "When a refund is requested.",
+        instructions: "Check the order first.",
+        toolIds: [],
+      },
+      new AbortController().signal,
+    ),
+  ).toEqual({
+    content: "The person now sees the proposal and decides on it. Nothing was created.",
+    resultCount: 1,
   });
-  expect(offered.tools.map((tool) => tool.name)).toEqual(["read_agora_help"]);
+  const log = await listRoomEvents(deps, auth, { roomId: scene.conversationId, limit: 50 });
+  if (!log.ok) throw new Error(log.error.code);
+  expect(log.value.events.filter((event) => event.type === "creation.proposed")).toHaveLength(1);
 });

@@ -74,6 +74,7 @@ it("a new Skill picks Tools from the workspace's, reviews them by name and sends
     "POST /api/library/skills": { status: 201, body: RESEARCH },
   });
 
+  expect(screen.queryByText("A Tool Metis proposed is no longer available, so it was left out.")).toBeNull();
   expect(tools().querySelector('[data-slot="skeleton"]')).toBeInTheDocument();
   held.resolve({ status: 200, body: { tools: [LINEAR, TRACKER] } });
   const list = await screen.findByRole("list", { name: "Tools of the workspace" });
@@ -410,4 +411,22 @@ it.each([
   );
 
   expect(await screen.findByText(text)).toBeVisible();
+});
+
+// fails if: adding the proposed save path sends an existing Skill to create instead of updating its own identity
+it("saving an existing Skill updates that Skill and returns its new version", async () => {
+  const updated = { ...RESEARCH, instructions: "Answer with a table.", version: 2 };
+  const { api, saved } = renderEditor(
+    {
+      "/api/library/tools": { status: 200, body: { tools: [LINEAR] } },
+      [`PUT /api/library/skills/${RESEARCH.id}`]: { status: 200, body: updated },
+    },
+    RESEARCH,
+  );
+  await screen.findByRole("list", { name: "Tools of the workspace" });
+  fireEvent.change(screen.getByLabelText("Instructions"), { target: { value: "Answer with a table." } });
+  fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Update skill" }));
+  await waitFor(() => expect(saved).toEqual([updated]));
+  expect(api.requests).toEqual(["GET /api/library/tools", `PUT /api/library/skills/${RESEARCH.id}`]);
 });

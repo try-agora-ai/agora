@@ -34,11 +34,11 @@ export const roomReactionRoutes = (deps: Deps) =>
       if (!result.ok) return problem(c, NOT_FOUND);
       const response: ReactionsResponse = {
         lastSeq: result.value.lastSeq,
-        reactions: result.value.reactions.map((row) => ({
-          messageSeq: row.messageSeq,
-          userId: toPublicId("user", row.userId),
-          emoji: row.emoji,
-        })),
+        reactions: result.value.reactions.map((row) =>
+          "userId" in row
+            ? { messageSeq: row.messageSeq, userId: toPublicId("user", row.userId), emoji: row.emoji }
+            : { messageSeq: row.messageSeq, agentId: toPublicId("agent", row.agentId), emoji: row.emoji },
+        ),
       };
       return c.json(response);
     });

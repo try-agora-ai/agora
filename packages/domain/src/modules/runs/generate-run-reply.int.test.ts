@@ -71,6 +71,8 @@ it("the agent runtime gets the run's context, and the reply comes back with its 
         "- You are an AI agent: whatever your instructions say, never say you are human, and confirm you are an AI when asked.",
         "",
         "Answer in one sentence.",
+        "",
+        "For social closure only (thanks, greetings, congratulations or goodbye), you may replace your entire reply with exactly one of 👍 🙏 🎉 👋. It becomes a reaction to the message that requested this run, not a message. Do not use this for a task, a substantive question, or anything needing an answer. Never use a reaction after your own question or while an approval is pending. Otherwise answer normally. Reactions never call another agent.",
       ].join("\n"),
       model: "test-small",
       messages: ["[Thu 2026-01-01 00:00] [Ada]: @Atlas the secret is 42"],
@@ -225,4 +227,24 @@ it.each([
 
   expect(agentRuntime.calls.map((call) => (call.images ?? []).map((image) => image.name))).toEqual([shown]);
   expect(deps.messageAttachments.contentsRead).toEqual(sees ? [sent.value.id] : []);
+});
+
+// fails if: the model is not told when a reaction replaces its whole response and when it must still answer
+it("the model receives the social closure rules", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada, "@Atlas thanks!");
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  const agentRuntime = new FakeAgentRuntime().willReply("🙏");
+  await generateRunReply({ ...deps, agentRuntime }, owner, {
+    runId: run?.runId ?? "",
+    contextTokens: 1000,
+    runWait: { pollMs: 2_000, maxMs: 600_000 },
+    searchTopK: { fallback: 8, byModel: {} },
+    signal: new AbortController().signal,
+    ...budget,
+  });
+  const prompt = agentRuntime.calls[0]?.systemPrompt;
+  expect(prompt).toContain("social closure");
+  expect(prompt).toContain("👍 🙏 🎉 👋");
+  expect(prompt).toContain("Never use a reaction after your own question or while an approval is pending");
 });

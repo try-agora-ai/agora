@@ -84,10 +84,11 @@ export async function appendEvent<E extends { code: string } = never>(
   }
   if (!outcome.ok) return outcome;
   if (!outcome.value.resent) steps.onCommitted?.(performance.timeOrigin + performance.now());
+  const recordedIds = { ...ids, type: outcome.value.event.type };
   // The sources of the latency and lock wait metrics, of the counter of events by type and of the counter of
   // resends absorbed by the idempotency.
   deps.logger.info(outcome.value.resent ? "room event resend absorbed" : "room event appended", {
-    ...ids,
+    ...recordedIds,
     seq: outcome.value.event.seq,
     durationMs: Math.round(performance.now() - startedAt),
     lockWaitMs: Math.round(lockWaitMs),

@@ -1,8 +1,10 @@
 import { Problem, ReactionsResponse, RoomCreatedResponse, RoomEvent, WorkspaceResponse } from "@agora/contracts";
-import { makeTestDeps, ownerOfNewWorkspace, personIn, signIn } from "@agora/domain/testing";
+import { changeRunState, listRoomEvents, postRunReply, queueRuns } from "@agora/domain";
+import { makeTestDeps, ownerOfNewWorkspace, personIn, roomWithAgent, signIn } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
+import { toRoomEventDto } from "./rooms.dto.ts";
 
 // fails if: a person's reaction is not stored and returned as a Room event
 it("a person reacts to a message and reads the reaction after reopening", async () => {
@@ -338,3 +340,31 @@ it.each(["user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", "0199e5c2-7f3a-7b4c-8d5e-6
     }
   },
 );
+
+// fails if: the boundary loses agent authorship or an agent reaction disappears after reopening
+it("an agent reaction keeps its public identity in events and snapshots", async () => {
+  const deps = makeTestDeps();
+  const account = { subject: "atlas-reader", email: "reader@acme.test", name: "Reader" };
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, account, "@Atlas thanks!");
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  if (!run) throw new Error("No run");
+  await changeRunState(deps, owner, { runId: run.runId, status: "working" });
+  await postRunReply(deps, owner, { runId: run.runId, text: "🙏" });
+  const session = await signIn(deps, "google", account);
+  const app = createApp(deps);
+  const response = await app.request(`/rooms/room_${roomId}/reactions?seqs=${requestSeq}`, {
+    headers: Object.fromEntries(session),
+  });
+  expect(response.status).toBe(200);
+  const snapshot = await response.json();
+  expect(snapshot).toMatchObject({ reactions: [{ messageSeq: requestSeq, agentId: `agent_${agentId}`, emoji: "🙏" }] });
+  expect(ReactionsResponse.safeParse(snapshot).success).toBe(true);
+  const events = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+  if (!events.ok) throw new Error(events.error.code);
+  const reaction = events.value.events.find((event) => event.type === "reaction.changed");
+  if (!reaction) throw new Error("No reaction");
+  expect(RoomEvent.parse(toRoomEventDto(reaction))).toMatchObject({
+    author: { type: "agent", id: `agent_${agentId}` },
+    payload: { messageSeq: requestSeq, emoji: "🙏" },
+  });
+});

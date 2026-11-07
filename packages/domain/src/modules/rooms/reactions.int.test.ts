@@ -285,7 +285,7 @@ it.each([
   { messageSeq: 1.5, emoji: "👍", authorType: "user" },
   { messageSeq: 9007199254740992, emoji: "👍", authorType: "user" },
   { messageSeq: 1, emoji: "🔥", authorType: "user" },
-  { messageSeq: 1, emoji: "👍", authorType: "agent" },
+  { messageSeq: 1, emoji: "✅", authorType: "agent" },
   { messageSeq: 1, emoji: "👍", authorType: "system" },
 ])("the log rejects a malformed stored reaction %j", async ({ messageSeq, emoji, authorType }) => {
   const { deps, ada, roomId } = await scenario();
