@@ -1,4 +1,4 @@
-import { AddRoomAgentBody } from "@agora/contracts";
+import { AddRoomAgentBody, RequestAccessBody } from "@agora/contracts";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
@@ -365,4 +365,83 @@ it("a preview answered with an ended session signs the person out and says so", 
   expect(await within(step).findByRole("alert")).toHaveTextContent("Your session ended.");
   expect(signedOut).toBe(1);
   expect(within(step).getByRole("checkbox", { name: "Scout" })).not.toBeChecked();
+});
+
+// #959: from the warning, the admin asks the Owners for the access of the members who keep the agent out.
+const ACCESS_REQUESTS = `POST /api/rooms/${ROOM_ID}/access-requests`;
+const lacking = (member: (typeof MEMBERS)[number] | undefined) => ({
+  userId: member?.userId,
+  name: member?.name,
+  collections: [{ id: SALES, name: "Sales playbook" }],
+  hiddenCollectionCount: 0,
+});
+const ASKED = { status: 201, body: { collections: [{ collectionId: SALES, name: "Sales playbook" }] } };
+
+async function warnedAboutScout(routes: Parameters<typeof fakeApiFetch>[0]) {
+  const [bea, cal] = MEMBERS;
+  const api = renderRoom({
+    "/api/agents": CATALOG,
+    [SCOUT_ENTRY]: { status: 200, body: { missingAccess: [lacking(bea), lacking(cal)] } },
+    ...routes,
+  });
+  const step = await openAgentsStep(api);
+  fireEvent.click(within(step).getByRole("checkbox", { name: "Scout" }));
+  const warning = await within(step).findByRole("status", { name: "Scout can't join" });
+  return { api, step, warning, bea, cal };
+}
+
+// fails if: the warning offers no way to ask the Owners, a member it names is left out of the request, the request
+// does not name the agent, or the admin is not told it went (#959)
+it("the warning asks the Owners for every member it names, for the agent, and says it was sent", async () => {
+  const { api, step, warning, bea, cal } = await warnedAboutScout({ [ACCESS_REQUESTS]: [ASKED, ASKED] });
+
+  fireEvent.click(within(warning).getByRole("button", { name: "Ask Owners for access" }));
+
+  expect(await within(warning).findByText("We emailed the Owners. Add Scout once they have access.")).toBeVisible();
+  expect(within(warning).queryByRole("button", { name: "Ask Owners for access" })).toBeNull();
+  expect(api.requests.filter((call) => call === ACCESS_REQUESTS)).toHaveLength(2);
+  expect(api.bodies.map((body) => ({ ...RequestAccessBody.parse(body), eventId: undefined }))).toEqual([
+    { eventId: undefined, userId: bea?.userId, agentId: SCOUT },
+    { eventId: undefined, userId: cal?.userId, agentId: SCOUT },
+  ]);
+  expect(within(step).getByRole("checkbox", { name: "Scout" })).not.toBeChecked();
+});
+
+// fails if: a request that could not be sent is taken as sent, or asking again sends again for a member already asked
+// for, or with a new eventId for the one that failed (#959)
+it("a request that could not be sent says why; asking again sends only for who is left, with the same eventId", async () => {
+  const { api, step, warning, cal } = await warnedAboutScout({
+    [ACCESS_REQUESTS]: [ASKED, new TypeError("Failed to fetch"), ASKED],
+  });
+
+  fireEvent.click(within(warning).getByRole("button", { name: "Ask Owners for access" }));
+  expect(await within(step).findByRole("alert")).toHaveTextContent("Could not reach Agora.");
+  fireEvent.click(within(warning).getByRole("button", { name: "Ask Owners for access" }));
+
+  expect(await within(warning).findByText("We emailed the Owners. Add Scout once they have access.")).toBeVisible();
+  const [, failed, again] = api.bodies.map((body) => RequestAccessBody.parse(body));
+  expect([failed?.userId, again?.userId]).toEqual([cal?.userId, cal?.userId]);
+  expect(again?.eventId).toBe(failed?.eventId);
+  expect(api.bodies).toHaveLength(3);
+});
+
+// fails if: a refusal of the API is taken as sent or its message is not shown (#959)
+it("a request the API refuses shows its message and keeps the button", async () => {
+  const { warning, step } = await warnedAboutScout({
+    [ACCESS_REQUESTS]: {
+      status: 403,
+      body: {
+        type: "about:blank",
+        status: 403,
+        code: "forbidden",
+        title: "Forbidden",
+        detail: "Only admins of the Room can ask for access.",
+      },
+    },
+  });
+
+  fireEvent.click(within(warning).getByRole("button", { name: "Ask Owners for access" }));
+
+  expect(await within(step).findByRole("alert")).toHaveTextContent("Only admins of the Room can ask for access.");
+  expect(within(warning).getByRole("button", { name: "Ask Owners for access" })).toBeEnabled();
 });

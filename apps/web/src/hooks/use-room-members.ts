@@ -161,11 +161,11 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
   /**
    * "Request access" (#303, #309): emails the Owners for the person's access to the Collections the Room requires;
    * resolves with those Collections, or the message to show. A request left without an answer is sent again with its
-   * `eventId`, so the Owners get one email.
+   * `eventId`, so the Owners get one email. #959: with `agentId`, for a member who keeps that agent out of the Room.
    */
-  async function requestAccess(userId: string): Promise<{ requested: string[] } | string> {
-    const result = await attempt(`request:${userId}`, (eventId) =>
-      requestRoomAccess(client, room.id, { eventId, userId }),
+  async function requestAccess(userId: string, agentId?: string): Promise<{ requested: string[] } | string> {
+    const result = await attempt(`request:${agentId ?? "room"}:${userId}`, (eventId) =>
+      requestRoomAccess(client, room.id, { eventId, userId, ...(agentId !== undefined && { agentId }) }),
     );
     if (result.ok) return { requested: result.value.collections.map((collection) => collection.name) };
     if (result.failure === "refused") return result.message;

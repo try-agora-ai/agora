@@ -126,6 +126,8 @@ export function accessRequestProblem(error: AccessRequestError): ProblemInput<40
       return NOT_FOUND;
     case "person_not_found":
       return { status: 404, code: "not_found", title: "Not found", detail: "This person is not in your workspace." };
+    case "agent_not_found":
+      return { status: 404, code: "not_found", title: "Not found", detail: "This agent is not in your workspace." };
     case "not_room_admin":
       return {
         status: 403,
