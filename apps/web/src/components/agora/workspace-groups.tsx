@@ -9,6 +9,7 @@ import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAttempt } from "@/hooks/use-attempt.ts";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
   type ApiClient,
@@ -78,23 +79,17 @@ export function WorkspaceGroups({ client, people, failureText, onSignedOut }: Pr
   const [open, setOpen] = useState<Open>(null);
 
   /** The message of a failure to show, or `null` when the session ended and the page goes. */
-  const messageOf = useCallback(
-    (failure: ApiFailure) => {
-      if (failure !== "unauthenticated") return failureText(failure);
-      onSignedOut();
-      return null;
-    },
-    [failureText, onSignedOut],
-  );
+  function messageOf(failure: ApiFailure) {
+    if (failure !== "unauthenticated") return failureText(failure);
+    onSignedOut();
+    return null;
+  }
 
   const reading = useReadRetry(
+    // Stryker disable next-line ArrayDeclaration: the client is the page's for its whole life, so the groups are read once either way.
     useCallback((signal: AbortSignal) => fetchGroups(client, signal), [client]),
-    (result) => {
-      if (result.ok) {
-        setGroups(result.value.groups);
-        setError(null);
-      } else setError(messageOf(result.failure));
-    },
+    // The error shows only while there are no groups, so a later reading needs no reset of it.
+    (result) => (result.ok ? setGroups(result.value.groups) : setError(messageOf(result.failure))),
   );
 
   /** `null` once the change is done and the groups are read again; otherwise the message to show. */
@@ -229,8 +224,6 @@ function GroupPeopleDialog({
 }) {
   const current = group.members.map((person) => person.id);
   const [chosen, setChosen] = useState(current);
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
   const add = chosen.filter((userId) => !current.includes(userId));
   const remove = current.filter((userId) => !chosen.includes(userId));
   const changed = add.length + remove.length > 0;
@@ -238,14 +231,7 @@ function GroupPeopleDialog({
   const toggle = (userId: string) =>
     setChosen((now) => (now.includes(userId) ? now.filter((id) => id !== userId) : [...now, userId]));
 
-  async function submit() {
-    setSubmitting(true);
-    setSubmitError(null);
-    const failure = await onSave(add, remove);
-    setSubmitting(false);
-    if (failure === null) onClose();
-    else setSubmitError(failure);
-  }
+  const attempt = useAttempt(() => onSave(add, remove), onClose);
 
   return (
     <FormDialog
@@ -255,11 +241,11 @@ function GroupPeopleDialog({
       description={`Whoever is in ${group.name} reads the Collections it has access to, and stops when taken out.`}
       submitLabel="Save"
       submittingText="Saving…"
-      onSubmit={() => void submit()}
-      submitting={submitting}
+      onSubmit={attempt.run}
+      submitting={attempt.submitting}
       submitDisabled={!changed}
       dirty={changed}
-      submitError={submitError}
+      submitError={attempt.error}
       size="medium"
     >
       <div className="flex max-h-[min(--spacing(93),45vh)] flex-col overflow-y-auto rounded-lg border border-border p-1">
@@ -268,9 +254,10 @@ function GroupPeopleDialog({
             key={person.userId}
             name={person.name}
             email={person.email}
+            // Stryker disable next-line StringLiteral: PersonOption reads any state but checked and has-access as unchecked.
             state={chosen.includes(person.userId) ? "checked" : "unchecked"}
             onToggle={() => toggle(person.userId)}
-            disabled={submitting}
+            disabled={attempt.submitting}
           />
         ))}
       </div>
@@ -308,26 +295,13 @@ function RemoveGroupDialog({
 }) {
   const [impact, setImpact] = useState<Impact | null>(null);
   const [impactError, setImpactError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
   const reading = useReadRetry(
+    // Stryker disable next-line ArrayDeclaration: the dialog is opened for one group and closed after, so it reads once either way.
     useCallback((signal: AbortSignal) => fetchGroupRemovalImpact(client, group.id, signal), [client, group.id]),
-    (result) => {
-      if (result.ok) {
-        setImpact(result.value);
-        setImpactError(null);
-      } else setImpactError(messageOf(result.failure));
-    },
+    // The error shows only while there is no impact, so a later reading needs no reset of it.
+    (result) => (result.ok ? setImpact(result.value) : setImpactError(messageOf(result.failure))),
   );
-
-  async function confirm() {
-    setSubmitting(true);
-    setSubmitError(null);
-    const failure = await onRemove();
-    setSubmitting(false);
-    if (failure === null) onClose();
-    else setSubmitError(failure);
-  }
+  const attempt = useAttempt(onRemove, onClose);
 
   return (
     <ConfirmDialog
@@ -338,9 +312,9 @@ function RemoveGroupDialog({
       confirmLabel="Remove group"
       submittingLabel="Removing…"
       submittingText={`Removing ${group.name}…`}
-      onConfirm={() => void confirm()}
-      submitting={submitting}
-      submitError={submitError}
+      onConfirm={attempt.run}
+      submitting={attempt.submitting}
+      submitError={attempt.error}
       confirmDisabled={impact === null}
     >
       {impact === null ? (

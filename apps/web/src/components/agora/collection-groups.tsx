@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAttempt } from "@/hooks/use-attempt.ts";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
   type ApiClient,
@@ -44,17 +45,11 @@ export function CollectionGroups({ client, collectionId, collectionName, message
   const [changeError, setChangeError] = useState<string | null>(null);
   const [giving, setGiving] = useState(false);
   const [revoking, setRevoking] = useState<Grant | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [revokeError, setRevokeError] = useState<string | null>(null);
 
   const reading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchCollectionGroups(client, collectionId, signal), [client, collectionId]),
-    (result) => {
-      if (result.ok) {
-        setData(result.value);
-        setError(null);
-      } else setError(messageOf(result.failure));
-    },
+    // The error shows only while there are no groups, so a later reading needs no reset of it.
+    (result) => (result.ok ? setData(result.value) : setError(messageOf(result.failure))),
   );
 
   /** `null` once the change is done and the groups are read again; otherwise the message to show. */
@@ -66,19 +61,9 @@ export function CollectionGroups({ client, collectionId, collectionName, message
     return result.failure === "refused" ? result.message : messageOf(result.failure);
   }
 
+  // Setting a role is idempotent, so a second change while one is on its way needs no wait.
   async function changeRole(grant: Grant, role: Role) {
-    setBusy(true);
     setChangeError(await settle(await setCollectionGroupRole(client, collectionId, grant.group.id, role)));
-    setBusy(false);
-  }
-
-  async function revoke(grant: Grant) {
-    setBusy(true);
-    setRevokeError(null);
-    const failure = await settle(await revokeCollectionGroup(client, collectionId, grant.group.id));
-    setBusy(false);
-    if (failure === null) setRevoking(null);
-    else setRevokeError(failure);
   }
 
   return (
@@ -116,11 +101,8 @@ export function CollectionGroups({ client, collectionId, collectionName, message
               detail={`Given by ${grant.grantedBy.name ?? "a former member"} on ${dayOf(grant.grantedAt)}`}
               accessRole={grant.role}
               onRoleChange={(role) => void changeRole(grant, role)}
-              busy={busy}
-              onRemove={() => {
-                setRevokeError(null);
-                setRevoking(grant);
-              }}
+              busy={false}
+              onRemove={() => setRevoking(grant)}
             />
           ))}
         </ul>
@@ -134,17 +116,11 @@ export function CollectionGroups({ client, collectionId, collectionName, message
         />
       )}
       {revoking !== null && (
-        <ConfirmDialog
-          open
+        <RevokeGroupDialog
+          groupName={revoking.group.name}
+          collectionName={collectionName}
           onClose={() => setRevoking(null)}
-          title={`Remove ${revoking.group.name}'s access?`}
-          description={`Whoever is in ${revoking.group.name} can't use ${collectionName} through the group anymore. Access given to a person directly stays.`}
-          confirmLabel="Remove access"
-          submittingLabel="Removing…"
-          submittingText="Removing access…"
-          onConfirm={() => void revoke(revoking)}
-          submitting={busy}
-          submitError={revokeError}
+          onRevoke={async () => settle(await revokeCollectionGroup(client, collectionId, revoking.group.id))}
         />
       )}
     </section>
@@ -167,17 +143,7 @@ function GiveGroupAccessDialog({
   // Stryker disable next-line StringLiteral: the dialog opens only with a group to choose.
   const [groupId, setGroupId] = useState(groups[0]?.id ?? "");
   const [role, setRole] = useState<Role>("reader");
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-
-  async function submit() {
-    setSubmitting(true);
-    setSubmitError(null);
-    const failure = await onGive(groupId, role);
-    setSubmitting(false);
-    if (failure === null) onClose();
-    else setSubmitError(failure);
-  }
+  const attempt = useAttempt(() => onGive(groupId, role), onClose);
 
   return (
     <FormDialog
@@ -187,9 +153,9 @@ function GiveGroupAccessDialog({
       description={`Whoever is in the group can use ${collectionName} and link it to the Rooms they admin.`}
       submitLabel="Give access"
       submittingText="Giving access…"
-      onSubmit={() => void submit()}
-      submitting={submitting}
-      submitError={submitError}
+      onSubmit={attempt.run}
+      submitting={attempt.submitting}
+      submitError={attempt.error}
     >
       <div className="flex flex-col gap-4">
         <Field>
@@ -198,7 +164,7 @@ function GiveGroupAccessDialog({
             id="collection-group"
             value={groupId}
             onChange={(event) => setGroupId(event.target.value)}
-            disabled={submitting}
+            disabled={attempt.submitting}
             className="h-10 rounded-md border border-input bg-background px-3 text-sm"
           >
             {groups.map((group) => (
@@ -214,7 +180,7 @@ function GiveGroupAccessDialog({
             id="collection-group-role"
             value={role}
             onChange={(event) => setRole(collectionRole(event.target.value))}
-            disabled={submitting}
+            disabled={attempt.submitting}
             className="h-10 rounded-md border border-input bg-background px-3 text-sm"
           >
             <option value="reader">Reader</option>
@@ -226,5 +192,34 @@ function GiveGroupAccessDialog({
         </Field>
       </div>
     </FormDialog>
+  );
+}
+
+function RevokeGroupDialog({
+  groupName,
+  collectionName,
+  onClose,
+  onRevoke,
+}: {
+  groupName: string;
+  collectionName: string;
+  onClose: () => void;
+  /** Resolves with the message to show when the access stays, or `null`. */
+  onRevoke: () => Promise<string | null>;
+}) {
+  const attempt = useAttempt(onRevoke, onClose);
+  return (
+    <ConfirmDialog
+      open
+      onClose={onClose}
+      title={`Remove ${groupName}'s access?`}
+      description={`Whoever is in ${groupName} can't use ${collectionName} through the group anymore. Access given to a person directly stays.`}
+      confirmLabel="Remove access"
+      submittingLabel="Removing…"
+      submittingText="Removing access…"
+      onConfirm={attempt.run}
+      submitting={attempt.submitting}
+      submitError={attempt.error}
+    />
   );
 }

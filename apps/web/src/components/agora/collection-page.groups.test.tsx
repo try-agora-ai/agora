@@ -88,6 +88,8 @@ it("the Access tab lists the groups with access, their size, who gave it and the
   expect(row).toHaveTextContent("Given by Ana Lima on Nov 2");
   expect(screen.getByRole("listitem", { name: "Design" })).toHaveTextContent("1 personGiven by a former member");
   expect(screen.getByRole("combobox", { name: "Role for Sales" })).toHaveValue("maintainer");
+  expect(screen.getByRole("combobox", { name: "Role for Sales" })).toBeEnabled();
+  expect(within(row).getByRole("button", { name: "Remove" })).toBeEnabled();
   expect(screen.getByRole("combobox", { name: "Role for Design" })).toHaveValue("reader");
 });
 

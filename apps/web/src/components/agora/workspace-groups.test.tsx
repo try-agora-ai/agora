@@ -75,7 +75,9 @@ const groupNames = async () =>
 
 async function choose(groupName: string, action: string) {
   const row = within(await screen.findByRole("list", { name: "Groups" })).getByRole("listitem", { name: groupName });
-  fireEvent.keyDown(within(row).getByRole("button", { name: `Actions for ${groupName}` }), { key: "Enter" });
+  const actions = within(row).getByRole("button", { name: `Actions for ${groupName}` });
+  expect(actions).toBeEnabled();
+  fireEvent.keyDown(actions, { key: "Enter" });
   fireEvent.click(await screen.findByRole("menuitem", { name: action }));
 }
 
@@ -117,6 +119,7 @@ it("New group creates the group with the name typed and lists it", async () => {
 
   fireEvent.click(screen.getByRole("button", { name: "New group" }));
   const dialog = await screen.findByRole("dialog", { name: "New group" });
+  expect(within(dialog).getByPlaceholderText("e.g. Sales")).toBe(within(dialog).getByLabelText("Name"));
   fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: " Marketing " } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Create group" }));
 
@@ -170,7 +173,7 @@ it("a creation that could not reach the API keeps the dialog open and says so", 
   fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Marketing" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Create group" }));
 
-  expect(await within(dialog).findByRole("alert")).not.toBeEmptyDOMElement();
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Could not reach Agora.");
   expect(screen.getByRole("dialog", { name: "New group" })).toBeVisible();
 });
 
@@ -195,29 +198,36 @@ it("Rename opens with the group's name and renames it", async () => {
 
 // fails if: Manage people does not start from who is in the group, or sends anything but the people added and taken out
 it("Manage people adds the people checked and takes out the ones unchecked", async () => {
+  const onlyAda = group(SALES, "Sales", [{ id: USER.id, name: USER.name }]);
   const { api } = renderGroups({
-    "/api/groups": [GROUPS, GROUPS],
+    "/api/groups": [GROUPS, { status: 200, body: { groups: [onlyAda, design] } }],
     [`PUT /api/groups/${SALES}/members/${USER.id}`]: NO_CONTENT,
+    [`DELETE /api/groups/${SALES}/members/${BRUNO}`]: NO_CONTENT,
     [`DELETE /api/groups/${SALES}/members/${DIEGO}`]: NO_CONTENT,
   });
 
   await choose("Sales", "Manage people");
   const dialog = await screen.findByRole("dialog", { name: "People in Sales" });
   const save = within(dialog).getByRole("button", { name: "Save" });
+  expect(dialog).toHaveTextContent(
+    "Whoever is in Sales reads the Collections it has access to, and stops when taken out.",
+  );
   expect(within(dialog).getByRole("checkbox", { name: /Bruno Lima/ })).toBeChecked();
   expect(within(dialog).getByRole("checkbox", { name: /Diego Rocha/ })).toBeChecked();
   expect(within(dialog).getByRole("checkbox", { name: /Ada Lovelace/ })).not.toBeChecked();
   expect(save).toBeDisabled();
   fireEvent.click(within(dialog).getByRole("checkbox", { name: /Ada Lovelace/ }));
   fireEvent.click(within(dialog).getByRole("checkbox", { name: /Diego Rocha/ }));
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Bruno Lima/ }));
   fireEvent.click(save);
 
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(await screen.findByRole("listitem", { name: "Sales" })).toHaveTextContent("1 person · Ada Lovelace");
   expect(writes(api.requests)).toEqual([
     `PUT /api/groups/${SALES}/members/${USER.id}`,
+    `DELETE /api/groups/${SALES}/members/${BRUNO}`,
     `DELETE /api/groups/${SALES}/members/${DIEGO}`,
   ]);
-  expect(api.requests.filter((request) => request === "GET /api/groups")).toHaveLength(2);
 });
 
 // fails if: a refused change of who is in the group closes the dialog or sends the rest anyway
@@ -236,6 +246,7 @@ it.each([
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("Not found");
+  expect(within(dialog).getByRole("button", { name: "Save" })).toBeEnabled();
   expect(writes(api.requests)).toEqual([`${method} /api/groups/${SALES}/members/${userId}`]);
 });
 
@@ -349,4 +360,32 @@ it("a failed impact is read again on Try again, and a refused removal keeps the 
 
   expect(await within(dialog).findByText("The group was not found")).toBeVisible();
   expect(screen.getByRole("alertdialog", { name: "Remove Sales?" })).toBeVisible();
+});
+
+// fails if: the removal on its way is not shown alone and cannot be sent twice, or a new attempt keeps the last error
+it("a removal on its way says so and waits, and trying again replaces the last error", async () => {
+  const first = Promise.withResolvers<{ status: number; body: unknown }>();
+  const second = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderGroups({
+    "/api/groups": [GROUPS, { status: 200, body: { groups: [design] } }],
+    [`/api/groups/${SALES}/removal-impact`]: IMPACT,
+    [`DELETE /api/groups/${SALES}`]: [first.promise, second.promise],
+  });
+
+  await choose("Sales", "Remove group");
+  const dialog = await screen.findByRole("alertdialog", { name: "Remove Sales?" });
+  await within(dialog).findByRole("list", { name: "Who loses access" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove group" }));
+  expect(await within(dialog).findByRole("status")).toHaveTextContent("Removing Sales…");
+  expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled();
+  first.resolve(problem(409, "group_name_taken", "Try once more"));
+
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Try once more");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove group" }));
+  expect(await within(dialog).findByRole("status")).toHaveTextContent("Removing Sales…");
+  expect(within(dialog).queryByRole("alert")).toBeNull();
+  second.resolve(NO_CONTENT);
+
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(await groupNames()).toEqual(["Design"]);
 });
