@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentId, CollectionId, DataSourceId, EventId, RoomId, UserId } from "./ids.ts";
+import { AgentId, CollectionId, DataSourceId, EventId, FileId, RoomId, UserId } from "./ids.ts";
 import { MemberResponse } from "./members.ts";
 
 // Collections and the access to them, person by person (#245): Library → Collections, created by Owners and maintained per Collection (ADR-0101).
@@ -44,6 +44,9 @@ export const CollectionGrantBody = z.strictObject({ role: z.enum(["reader", "mai
 
 export const CollectionGrantParam = z.strictObject({ collectionId: CollectionId, userId: UserId });
 
+/** #955: a file of the Collection's own folder, as its item's `nodeId` names it. */
+export const CollectionFileParam = z.strictObject({ collectionId: CollectionId, fileId: FileId });
+
 /**
  * Body of `PUT /collections/:collectionId/audience` (ADR-0104). Restricting names everyone the impact listed: who keeps
  * reading it, with a grant, and who stops; someone in neither list refuses the change (`audience_impact_changed`).
@@ -81,6 +84,8 @@ const CollectionItemResponse = z.strictObject({
   nodeId: z.string().nullable(),
   title: z.string(),
   nodeKind: z.string().nullable(),
+  /** #955: a file of the Collection's own folder, which its Owners and maintainers remove. */
+  inCollectionFolder: z.boolean().optional(),
 });
 
 export const CollectionResponse = z.strictObject({
@@ -177,9 +182,10 @@ export const UnlinkCollectionBody = z.strictObject({ eventId: EventId });
 
 /**
  * #285: the kinds of Connection the active items of a Collection come from, in the order a screen names them ("Notion,
- * Google Drive and Files"). The default reads an answer of an API from before #285.
+ * Google Drive and Files"); #955: `collection_folder`, the Collection's own folder. The default reads an answer of an API
+ * from before #285.
  */
-const ConnectionKinds = z.array(z.enum(["notion", "google_drive", "files"])).default([]);
+const ConnectionKinds = z.array(z.enum(["notion", "google_drive", "files", "collection_folder"])).default([]);
 
 /**
  * Response of `GET /rooms/:roomId/collections`, for whoever reads the Room: its Collections by name, who linked each,

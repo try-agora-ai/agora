@@ -1,6 +1,7 @@
 import {
   ChangeCollectionAudienceBody,
   type CollectionAudienceImpactResponse,
+  CollectionFileParam,
   CollectionGrantBody,
   type CollectionGrantListResponse,
   CollectionGrantParam,
@@ -29,6 +30,7 @@ import {
   listGrants,
   previewCollectionAudience,
   removeCollection,
+  removeCollectionFile,
   renameCollection,
   revokeAccess,
   setCollectionItems,
@@ -55,6 +57,7 @@ const toCollectionDto = (collection: CollectionView): CollectionResponse => ({
     nodeId: item.nodeId,
     title: item.title,
     nodeKind: item.nodeKind,
+    inCollectionFolder: item.inCollectionFolder,
   })),
   createdAt: collection.createdAt.toISOString(),
   canManage: collection.canManage,
@@ -72,6 +75,8 @@ type CollectionError =
   | { code: "collection_name_taken" }
   | { code: "data_source_not_found" }
   | { code: "node_not_found" }
+  | { code: "file_not_found" }
+  | { code: "source_unavailable" }
   | { code: "collection_in_use"; roomCount: number; agentCount: number };
 
 const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -91,7 +96,16 @@ function collectionProblem(c: Context, error: CollectionError) {
     // Whoever cannot see the Collection gets the answer of one that does not exist (#245).
     case "collection_not_found":
     case "person_not_found":
+    // #955: a file that is not in the Collection's folder, of the Library or of another Collection included.
+    case "file_not_found":
       return problem(c, { status: 404, code: "not_found", title: "Not found" });
+    case "source_unavailable":
+      return problem(c, {
+        status: 503,
+        code: "source_unavailable",
+        title: "The Library did not answer",
+        detail: "Try again in a few minutes.",
+      });
     // The person sees the Collection, or is asking to create one: 403, not 404.
     case "forbidden":
       return problem(c, {
@@ -244,6 +258,18 @@ export const collectionRoutes = (deps: Deps) =>
         }
       },
     )
+    // #955: Owner or maintainer removes a file of the Collection's own folder (ADR-0101).
+    .delete("/:collectionId/files/:fileId", validate("param", CollectionFileParam), async (c) => {
+      const param = c.req.valid("param");
+      const result = await removeCollectionFile(
+        { ...deps, logger: c.get("logger") },
+        c.get("auth"),
+        collectionIdOf(param),
+        fromPublicId("file", param.fileId) ?? "",
+      );
+      if (!result.ok) return collectionProblem(c, result.error);
+      return c.body(null, 204);
+    })
     .delete("/:collectionId", validate("param", CollectionParam), async (c) => {
       const result = await removeCollection(
         { ...deps, logger: c.get("logger") },

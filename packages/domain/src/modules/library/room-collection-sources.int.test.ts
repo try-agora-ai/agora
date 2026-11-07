@@ -10,6 +10,7 @@ import { linkCollection } from "./link-collection.ts";
 import { listLinkableCollections } from "./list-linkable-collections.ts";
 import { listRoomCollections } from "./list-room-collections.ts";
 import { setCollectionItems } from "./set-collection-items.ts";
+import { uploadCollectionFile } from "./upload-collection-file.ts";
 
 // #285: the panel and the dialog of the Room's Collections say where the items of each Collection come from.
 
@@ -85,4 +86,23 @@ it("Add a Collection offers each one with the kinds of Connection of its items a
     { name: "Company", connectionKinds: [], itemCount: 0 },
     { name: "Sales playbook", connectionKinds: ["google_drive", "files"], itemCount: 2 },
   ]);
+});
+
+// fails if: a Collection with only files of its own folder says nothing of where they come from, or calls it Files
+it("a Collection whose items are files of its own folder comes from Collection files", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId } = await scenario(deps);
+  const board = await collection(deps, owner, "People", []);
+  const sent = await uploadCollectionFile(deps, owner, board, {
+    name: "Notes.md",
+    content: new TextEncoder().encode("#"),
+  });
+  if (!sent.ok) throw new Error(sent.error.code);
+
+  const offered = await listLinkableCollections(deps, owner, roomId);
+
+  expect(offered.ok && offered.value.find((one) => one.name === "People")).toMatchObject({
+    connectionKinds: ["collection_folder"],
+    itemCount: 1,
+  });
 });

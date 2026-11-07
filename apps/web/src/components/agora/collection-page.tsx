@@ -23,6 +23,7 @@ import {
   fetchMembers,
   grantAccess,
   removeCollection,
+  removeCollectionFile,
   revokeAccess,
   setCollectionGrantRole,
 } from "@/lib/api.ts";
@@ -43,7 +44,7 @@ import { GiveAccessDialog } from "./give-access-dialog.tsx";
 import { LibraryNotFound } from "./library-not-found.tsx";
 import { LoadError } from "./load-error.tsx";
 import { Notice } from "./notice.tsx";
-import { collectionOutcomeOf, RemoveDialog } from "./remove-dialog.tsx";
+import { collectionOutcomeOf, RemoveDialog, sourceOutcomeOf } from "./remove-dialog.tsx";
 import { RestrictAudienceDialog } from "./restrict-audience-dialog.tsx";
 import { RoomsUsedBy, roomCount } from "./rooms-used-by.tsx";
 import { itemIcon, SelectedItem } from "./selected-item.tsx";
@@ -110,6 +111,8 @@ export function CollectionPage({
   const [revokeError, setRevokeError] = useState<string | null>(null);
   const [selectedTab, setSelectedTab] = useState("access");
   const [removing, setRemoving] = useState(false);
+  // #955: the file of the Collection's folder whose removal is asked to confirm.
+  const [removingFile, setRemovingFile] = useState<{ id: string; name: string } | null>(null);
   const [rooms, setRooms] = useState<CollectionRoomsResponse | null>(null);
   // ADR-0104: the change of audience on its way, restricting with its impact or opening.
   const [changingAudience, setChangingAudience] = useState<"restrict" | "open" | null>(null);
@@ -245,6 +248,13 @@ export function CollectionPage({
     setRevokeError(result.failure === "refused" ? result.message : messageOf(result.failure));
   }
 
+  async function removeFile(file: { id: string; name: string }) {
+    const outcome = sourceOutcomeOf(await removeCollectionFile(client, collectionId, file.id), failureText);
+    if (outcome === null) onSignedOut();
+    else if (outcome.kind === "removed") await reading.retry();
+    return outcome ?? { kind: "removed" as const };
+  }
+
   async function remove() {
     const outcome = collectionOutcomeOf(await removeCollection(client, collectionId), failureText);
     if (outcome === null) onSignedOut();
@@ -328,6 +338,12 @@ export function CollectionPage({
           icon={itemIcon(item.nodeKind, collectionItemSource(dataSources, item.dataSourceId))}
           name={item.title}
           path={itemPath(item, dataSources)}
+          // #955: Owners and maintainers remove a file of the folder here; content of Connections, in the editor.
+          onRemove={
+            collection.canManage && item.inCollectionFolder === true && item.nodeId !== null
+              ? () => setRemovingFile({ id: item.nodeId ?? "", name: item.title })
+              : undefined
+          }
         />
       ))}
     </ul>
@@ -517,6 +533,14 @@ export function CollectionPage({
           submitError={openError}
         />
       )}
+      <RemoveDialog
+        target="file"
+        name={removingFile?.name ?? null}
+        onClose={() => setRemovingFile(null)}
+        onRemove={() =>
+          removingFile === null ? Promise.resolve({ kind: "removed" as const }) : removeFile(removingFile)
+        }
+      />
       <RemoveDialog
         target="collection"
         name={removing ? collection.name : null}

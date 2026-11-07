@@ -4,6 +4,7 @@ import { mustExist } from "../../platform/must-exist.ts";
 import { findActiveRole } from "../identity/index.ts";
 import { canManageLibrary, canSeeCollection } from "../policy/index.ts";
 import { type CollectionView, toCollectionView } from "./collection-view.ts";
+import { listFolderDataSourceIds } from "./connections.repo.ts";
 import { findGrantedCollectionIds, listMaintainers } from "./grants.repo.ts";
 import { countCollectionReach, listCollectionRecords, listItemRecords } from "./library.repo.ts";
 
@@ -37,6 +38,7 @@ export async function listCollections(
     auth,
     records.map((record) => record.id),
   );
+  const folders = await listFolderDataSourceIds(deps.db, auth);
   const owner = canManageLibrary({ role });
   const reach = owner ? await countCollectionReach(deps.db, auth) : new Map();
   return {
@@ -47,6 +49,7 @@ export async function listCollections(
         role,
         maintainers.some((person) => person.collectionId === record.id && person.id === auth.userId),
         maintainers.filter((person) => person.collectionId === record.id).map(({ id, name }) => ({ id, name })),
+        folders,
       ),
       peopleWithAccess: reach.get(record.id)?.peopleWithAccess ?? null,
       roomCount: reach.get(record.id)?.roomCount ?? null,

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { collectionFromConnection } from "./collections.ts";
+import { collectionFromConnection, connectionKindsText, connectionsOf, itemPath } from "./collections.ts";
 
 // #739: New collection from a Connection, after choosing what it syncs.
 
@@ -55,4 +55,33 @@ it.each([
 it("a name cut at 80 characters does not end in a space", () => {
   const title = `${"x".repeat(70)} ${"y".repeat(20)}`;
   expect(collectionFromConnection(NOTION, [root("c1", title)], [SOURCE]).name).toBe(`Notion · ${"x".repeat(70)}`);
+});
+
+const FILE = {
+  dataSourceId: "datasource_9",
+  nodeId: "file_1",
+  title: "Notes.md",
+  nodeKind: "file",
+  inCollectionFolder: true,
+};
+const PAGE = {
+  dataSourceId: "datasource_1",
+  nodeId: "page",
+  title: "Roadmap",
+  nodeKind: "page",
+  inCollectionFolder: false,
+};
+
+// fails if: the files of a Collection's own folder say nothing of where they come from, or read as Files (#955)
+it("names the files of a Collection's own folder Collection files, after the Connections", () => {
+  expect(connectionsOf([FILE], null)).toBe("From Collection files");
+  expect(connectionsOf([FILE, PAGE], [SOURCE])).toBe("From Notion and Collection files");
+  expect(connectionsOf([PAGE], [SOURCE])).toBe("From Notion");
+  expect(connectionsOf([PAGE], null)).toBeNull();
+  expect(itemPath(FILE, null)).toBe("Collection files · File");
+  expect(itemPath(FILE, [{ ...SOURCE, id: "datasource_9", name: "Files", kind: "upload" }])).toBe(
+    "Collection files · File",
+  );
+  expect(itemPath(PAGE, [SOURCE])).toBe("Notion · Page");
+  expect(connectionKindsText(["notion", "files", "collection_folder"])).toBe("Notion, Files and Collection files");
 });

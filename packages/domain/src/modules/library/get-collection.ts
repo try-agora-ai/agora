@@ -4,6 +4,7 @@ import { mustExist } from "../../platform/must-exist.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findVisibleCollection } from "./collection-access.ts";
 import { type CollectionView, toCollectionView } from "./collection-view.ts";
+import { listFolderDataSourceIds } from "./connections.repo.ts";
 import { listMaintainers } from "./grants.repo.ts";
 import { listItemRecords } from "./library.repo.ts";
 
@@ -24,6 +25,7 @@ export async function getCollection(
       visible.role,
       visible.isMaintainer,
       maintainers.map(({ id, name }) => ({ id, name })),
+      await listFolderDataSourceIds(deps.db, auth),
     ),
   );
 }

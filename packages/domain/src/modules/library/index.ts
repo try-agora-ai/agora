@@ -62,6 +62,7 @@ export { previewRoomAgentEntry } from "./preview-room-agent-entry.ts";
 export { readableCollections } from "./readable-collections.ts";
 export { reconcileRoomAccess } from "./reconcile-room-access.ts";
 export { removeCollection } from "./remove-collection.ts";
+export { removeCollectionFile } from "./remove-collection-file.ts";
 export { removeConnection } from "./remove-connection.ts";
 export { removeLibraryFile } from "./remove-library-file.ts";
 export { renameCollection } from "./rename-collection.ts";

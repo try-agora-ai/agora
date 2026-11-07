@@ -2,6 +2,7 @@ import {
   CollectionResponse,
   fromPublicId,
   InviteSentResponse,
+  LibraryFileListResponse,
   LibraryFileResponse,
   MeResponse,
   Problem,
@@ -227,4 +228,62 @@ it("each upload to a Collection is counted by its outcome only", async () => {
     file_too_large: 2,
     file_type_not_supported: 1,
   });
+});
+
+// fails if: a folder file is not marked on the Collection, a maintainer or an Owner cannot remove it, a reader or a
+// person of another workspace can, or a file of the Library answers other than 404 (#955)
+it("a maintainer and an Owner remove a file of the folder; a reader gets 403, another workspace and a Library file 404", async () => {
+  const deps = makeTestDeps();
+  const { app, owner, maintainer, reader, foreign, path } = await scenario(deps);
+  const sendFile = async (name: string) =>
+    expectJson(await upload(app, maintainer.session, path, { name, body: "# Notes" }), 202, LibraryFileResponse);
+  const first = await sendFile("Notes.md");
+  const second = await sendFile("Plan.md");
+  const library = new FormData();
+  library.set("file", new File(["# Handbook"], "Handbook.md"));
+  const handbook = await expectJson(
+    await app.request("/library/files", { method: "POST", headers: owner.session, body: library }),
+    202,
+    LibraryFileResponse,
+  );
+  const remove = (session: Headers, fileId: string) => send(app, session, "DELETE", `${path}/files/${fileId}`);
+  const opened = await expectJson(await app.request(path, { headers: maintainer.session }), 200, CollectionResponse);
+  expect(opened.items.map((item) => item.inCollectionFolder)).toEqual([true, true]);
+
+  const refused = await expectJson(await remove(reader.session, first.id), 403, Problem);
+  const hidden = await expectJson(await remove(foreign.session, first.id), 404, Problem);
+  const elsewhere = await expectJson(await remove(maintainer.session, handbook.id), 404, Problem);
+  expect([refused.code, hidden.code, elsewhere.code]).toEqual(["forbidden", "not_found", "not_found"]);
+  expect((await remove(maintainer.session, first.id)).status).toBe(204);
+  expect((await remove(owner.session, second.id)).status).toBe(204);
+
+  const after = await expectJson(await app.request(path, { headers: owner.session }), 200, CollectionResponse);
+  expect(after.items).toEqual([]);
+  const files = await expectJson(
+    await app.request("/library/files", { headers: owner.session }),
+    200,
+    LibraryFileListResponse,
+  );
+  expect(files.files.map((file) => file.name)).toEqual(["Handbook.md"]);
+  expect((await remove(owner.session, "file_not-an-id")).status).toBe(400);
+});
+
+// fails if: the Connectors down answer as a removal done, or with a code the web does not read (#955)
+it("removing a file of the folder while the Connectors are down answers 503", async () => {
+  const deps = makeTestDeps();
+  const { app, maintainer, path } = await scenario(deps);
+  const sent = await expectJson(
+    await upload(app, maintainer.session, path, { name: "Notes.md", body: "# Notes" }),
+    202,
+    LibraryFileResponse,
+  );
+  deps.librarySources.failRemovals();
+
+  const refused = await expectJson(
+    await send(app, maintainer.session, "DELETE", `${path}/files/${sent.id}`),
+    503,
+    Problem,
+  );
+
+  expect(refused.code).toBe("source_unavailable");
 });

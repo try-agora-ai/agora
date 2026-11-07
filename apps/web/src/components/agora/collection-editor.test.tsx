@@ -794,3 +794,31 @@ it.each([null, DOCS.id])(
     expect(screen.queryByText("Could not reach Agora.")).toBeNull();
   },
 );
+
+// fails if: the editor offers to remove a file of the Collection's own folder, which a save would silently keep (#955)
+it("a file of the Collection's folder shows as Collection files, without a remove the save would ignore", async () => {
+  const withFile: CollectionResponse = {
+    ...DOCS,
+    items: [
+      ...DOCS.items,
+      {
+        dataSourceId: "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a4a9",
+        nodeId: "file_0199e5c2-7f3a-7b4c-8d5e-6f708192a4f1",
+        title: "handbook.md",
+        nodeKind: "file",
+        inCollectionFolder: true,
+      },
+    ],
+  };
+  renderEditor({ [`/api/collections/${DOCS.id}`]: { status: 200, body: withFile } }, DOCS.id);
+
+  await waitFor(() =>
+    expect(selected()).toEqual([
+      "RoadmapNotion · Page",
+      "FilesEverything in this Connection",
+      "handbook.mdCollection files · File",
+    ]),
+  );
+  expect(screen.getByRole("button", { name: "Remove Files" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Remove handbook.md" })).toBeNull();
+});

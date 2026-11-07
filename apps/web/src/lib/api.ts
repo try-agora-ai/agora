@@ -1401,6 +1401,10 @@ export const removeConnection = (client: ApiClient, connectionId: string) =>
 export const removeLibraryFile = (client: ApiClient, fileId: string) =>
   removal(() => client.library.files[":fileId"].$delete({ param: { fileId } }));
 
+/** #955: an Owner or maintainer removes a file of the Collection's own folder; 403 for a reader, 404 when not seen. */
+export const removeCollectionFile = (client: ApiClient, collectionId: string, fileId: string) =>
+  removal(() => client.collections[":collectionId"].files[":fileId"].$delete({ param: { collectionId, fileId } }));
+
 /** Library → Files (#246): the files sent to the Library, the newest first; only for Owners. */
 export const fetchLibraryFiles = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.library.files.$get(undefined, { init: { signal } }), 200, LibraryFileListResponse);

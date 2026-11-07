@@ -424,6 +424,27 @@ it("for someone who does not read the data sources, a Collection shows its size 
   expect(markOf(playbook)).toBe("collection");
 });
 
+// fails if: a Collection with only files of its own folder shows no origin, or the generic folder, to anyone (#955)
+it("a Collection with only files of its own folder shows Collection files and the mark of files", () => {
+  const PEOPLE = {
+    ...collectionOf("a4", "People", "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a5a9"),
+    items: [
+      {
+        dataSourceId: "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a5a9",
+        nodeId: "file_0199e5c2-7f3a-7b4c-8d5e-6f708192a5f1",
+        title: "Notes.md",
+        nodeKind: "file",
+        inCollectionFolder: true,
+      },
+    ],
+  };
+  render(<Block collections={[PEOPLE]} canOpenLibrary={false} />);
+  const people = within(openKnowledge()).getByRole("button", { name: "People" });
+
+  expect(people).toHaveTextContent(/^PeopleFrom Collection files · 1 file$/);
+  expect(markOf(people)).toBe("files");
+});
+
 // fails if: several Collections cannot be added at once, the Selection does not count them, closing adds anything, or
 // an added Collection does not show as a card with its origin
 it("Add knowledge adds several Collections at once, which show as cards", () => {

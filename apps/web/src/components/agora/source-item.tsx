@@ -1,5 +1,5 @@
 import { CircleAlert, ExternalLink } from "lucide-react";
-import { type CitedSource, DELETED_LABELS, locationOf } from "@/lib/citations.ts";
+import { type CitedSource, deletedLabelOf, locationOf } from "@/lib/citations.ts";
 import { cn } from "@/lib/utils.ts";
 import { Badge } from "./badge.tsx";
 import { openInNewTab } from "./citation.tsx";
@@ -22,7 +22,7 @@ export function SourceItem({ cited }: { cited: CitedSource }) {
       <span className="flex-1 truncate text-xs leading-normal text-muted-foreground">{locationOf(cited)}</span>
       {cited.deleted ? (
         <Badge variant="destructive" icon={CircleAlert}>
-          {DELETED_LABELS[cited.source]}
+          {deletedLabelOf(cited)}
         </Badge>
       ) : (
         cited.href !== null && <ExternalLink aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
