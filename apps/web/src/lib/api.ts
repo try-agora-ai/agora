@@ -51,6 +51,7 @@ import {
   ReactionsResponse,
   ReplyRunsResponse,
   RewriteDraftResponse,
+  RoomAgentEntryResponse,
   RoomAgentKnowledgeResponse,
   RoomCandidatesResponse,
   RoomCollectionListResponse,
@@ -690,6 +691,14 @@ export const fetchRoomAgentKnowledge = (client: ApiClient, roomId: string, signa
     () => client.rooms[":roomId"]["agent-knowledge"].$get({ param: { roomId } }, { init: { signal } }),
     200,
     RoomAgentKnowledgeResponse,
+  );
+
+/** #945: before an admin adds the agent, who in the Room does not read what it knows. */
+export const fetchRoomAgentEntry = (client: ApiClient, roomId: string, agentId: string) =>
+  read(
+    () => client.rooms[":roomId"].agents[":agentId"].entry.$get({ param: { roomId, agentId } }),
+    200,
+    RoomAgentEntryResponse,
   );
 
 /** #422: the Tools of the Room's agents, for the read-only Tools section of Room settings. */

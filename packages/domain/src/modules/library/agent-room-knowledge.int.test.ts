@@ -12,6 +12,7 @@ import {
   addRoomAgent,
   addRoomMember,
   archiveRoom,
+  changeMemberRole,
   createRoom,
   findPermissionsVersion,
   listRoomAgentIds,
@@ -26,6 +27,7 @@ import { entryAccess, findRequiredCollectionIds } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
 import { linkCollection } from "./link-collection.ts";
 import { listCollections } from "./list-collections.ts";
+import { previewRoomAgentEntry } from "./preview-room-agent-entry.ts";
 import { removeCollection } from "./remove-collection.ts";
 import { revokeAccess } from "./revoke-access.ts";
 import { listRoomCollectionRecords } from "./room-collections.repo.ts";
@@ -398,9 +400,9 @@ it("an admin who leaves the Room while the entry waits for its lock gets the Roo
   expect(await entering.pending).toEqual({ ok: false, error: { code: "room_not_found" } });
 });
 
-// fails if: the refusal names, to an admin who does not read it, a Collection the agent brings (ADR-0082, B1 of the
-// review of #754)
-it("the refusal names only the Collections the admin adding the agent reads, and counts the others", async () => {
+// fails if: an admin who does not read all an agent knows, and so does not see it (#945), learns from adding it that it
+// exists, or the names of its Collections (ADR-0082, B1 of the review of #754), or the entry writes anything
+it("an admin who does not see the agent gets it as not found, and nothing is written", async () => {
   const deps = newDeps();
   const { owner, sales, pricing } = await acme(deps);
   const admin = (await personIn(deps, owner.workspaceId, dan, "member")).auth;
@@ -417,21 +419,13 @@ it("the refusal names only the Collections the admin adding the agent reads, and
   );
   expect(joined.ok).toBe(true);
   const atlas = await agentOf(deps, owner, "Atlas", [sales, pricing]);
+  const seq = await lastSeq(deps, admin, room.value.id);
 
   const refused = await add(deps, admin, room.value.id, atlas);
 
-  expect(refused).toEqual({
-    ok: false,
-    error: {
-      code: "members_without_access",
-      userIds: [admin.userId, member.userId],
-      collections: [{ collectionId: sales, name: "Sales playbook" }],
-      hiddenCollectionCount: 1,
-    },
-  });
-  // The log counts both, named and not.
-  const refusal = deps.logger.lines.find((line) => line.msg === "room agent change refused");
-  expect(refusal).toMatchObject({ missingCount: 2, collectionCount: 2 });
+  expect(refused).toEqual({ ok: false, error: { code: "agent_not_found" } });
+  expect(await listRoomAgentIds(deps.db, owner, room.value.id)).toEqual([]);
+  expect(await eventsAfter(deps, admin, room.value.id, seq)).toEqual([]);
 });
 
 /** Runs `race` while a test connection holds `FOR UPDATE` on the person's grant to the Collection. */
@@ -514,4 +508,58 @@ it("an admin's unlink of a Collection an agent keeps is refused, and Library cou
   expect(await eventsAfter(deps, owner, roomId, seq)).toEqual([]);
   const { collections } = await listCollections(deps, owner);
   expect(collections.find((collection) => collection.id === sales)?.roomCount).toBe(1);
+});
+
+// fails if: an admin who reads all a second agent knows gets it as not found because one of its Collections is in the
+// Room already, or the preview and the entry disagree (#945, B1 of its review)
+it("an admin who reads a Collection the Room has adds a second agent that knows it", async () => {
+  const deps = newDeps();
+  const { owner, sales } = await acme(deps);
+  const admin = (await personIn(deps, owner.workspaceId, dan, "member")).auth;
+  await grantAccess(deps, owner, { collectionId: sales, userId: admin.userId });
+  const room = await createRoom(deps, admin, { name: "Deals" });
+  if (!room.ok) throw new Error(room.error.code);
+  const first = await agentOf(deps, owner, "Atlas", [sales]);
+  const second = await agentOf(deps, owner, "Scout", [sales]);
+  expect((await add(deps, admin, room.value.id, first)).ok).toBe(true);
+
+  const preview = await previewRoomAgentEntry(deps, admin, { roomId: room.value.id, agentId: second });
+  const entered = await add(deps, admin, room.value.id, second);
+
+  expect(preview).toEqual({ ok: true, value: { missingAccess: [] } });
+  expect(entered.ok).toBe(true);
+});
+
+// fails if: the agent's visibility is decided on another member's access than the admin adding it (#945)
+it("an admin who reads the agent adds it to a Room whose first member does not: the refusal names that member", async () => {
+  const deps = newDeps();
+  const { owner, sales } = await acme(deps);
+  const first = (await personIn(deps, owner.workspaceId, cal, "member")).auth;
+  const admin = (await personIn(deps, owner.workspaceId, dan, "member")).auth;
+  await grantAccess(deps, owner, { collectionId: sales, userId: admin.userId });
+  const room = await createRoom(deps, first, { name: "Deals" });
+  if (!room.ok) throw new Error(room.error.code);
+  const roomId = room.value.id;
+  const joined = await addRoomMember(deps, first, { roomId, eventId: randomUUID(), userId: admin.userId }, entryAccess);
+  expect(joined.ok).toBe(true);
+  const promoted = await changeMemberRole(deps, first, {
+    roomId,
+    eventId: randomUUID(),
+    userId: admin.userId,
+    role: "admin",
+  });
+  expect(promoted.ok).toBe(true);
+  const atlas = await agentOf(deps, owner, "Atlas", [sales]);
+
+  const refused = await add(deps, admin, roomId, atlas);
+
+  expect(refused).toEqual({
+    ok: false,
+    error: {
+      code: "members_without_access",
+      userIds: [first.userId],
+      collections: [{ collectionId: sales, name: "Sales playbook" }],
+      hiddenCollectionCount: 0,
+    },
+  });
 });

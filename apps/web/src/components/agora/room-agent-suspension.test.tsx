@@ -115,7 +115,7 @@ it("shows the current suspension reason after access changed without another sus
   renderRoom();
   const panel = await agentsPanel();
   expect(await within(panel).findByText("Bruno can't read Pricing.")).toBeVisible();
-  expect(within(panel).getByText("Suspended")).toBeVisible();
+  expect(within(panel).getByText("Unavailable in this Room")).toBeVisible();
   expect(within(panel).queryByText(/Sales playbook/)).toBeNull();
   expect(within(panel).queryByRole("button", { name: "Request access" })).toBeNull();
 });
@@ -155,7 +155,7 @@ it("requests the viewer's missing access for an archived agent and reuses an unc
   expect(within(panel).queryByRole("alert")).toBeNull();
   release({ status: 200, body: { hiddenCollectionCount: 1 } });
   expect(await within(panel).findByText("Access requested. An Owner will review your request.")).toBeVisible();
-  expect(within(panel).getByText("Suspended")).toBeVisible();
+  expect(within(panel).getByText("Unavailable in this Room")).toBeVisible();
   expect(api.bodies).toHaveLength(2);
   expect(api.bodies[0]).toEqual(api.bodies[1]);
   expect(api.bodies[0]).toEqual({ eventId: expect.any(String) });
@@ -220,7 +220,7 @@ it("shows loading, current empty reasons, and revocation without keeping old acc
   expect(await within(panel).findByText("Bruno can't read Pricing.")).toBeVisible();
   fireEvent.click(within(panel).getByRole("button", { name: "Refresh access" }));
   expect(await within(panel).findByText("No access is currently missing. The agent is still suspended.")).toBeVisible();
-  expect(within(panel).getByText("Suspended")).toBeVisible();
+  expect(within(panel).getByText("Unavailable in this Room")).toBeVisible();
   expect(within(panel).queryByText(/Pricing/)).toBeNull();
   expect(within(panel).queryByRole("button", { name: "Request access" })).toBeNull();
   fireEvent.click(within(panel).getByRole("button", { name: "Refresh access" }));
@@ -398,9 +398,9 @@ it("keeps About, Add and Remove working for distinct active and suspended agents
   );
   const panel = await agentsPanel();
   const atlas = await within(panel).findByRole("listitem", { name: "Atlas" });
-  expect(within(atlas).getByText("Suspended")).toBeVisible();
+  expect(within(atlas).getByText("Unavailable in this Room")).toBeVisible();
   const active = within(panel).getByRole("listitem", { name: "Beacon" });
-  expect(within(active).queryByText("Suspended")).toBeNull();
+  expect(within(active).queryByText("Unavailable in this Room")).toBeNull();
   expect(within(active).queryByText(/No access is currently missing/)).toBeNull();
   fireEvent.keyDown(within(active).getByRole("button", { name: "Actions for Beacon" }), { key: "Enter" });
   expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["About Beacon", "Remove from Room"]);

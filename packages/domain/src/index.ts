@@ -103,6 +103,7 @@ export {
   openCitedFile,
   previewAgentKnowledgeImpact,
   previewCollectionAudience,
+  previewRoomAgentEntry,
   readableCollections,
   reconcileRoomAccess,
   refreshConnectionRoots,

@@ -58,6 +58,7 @@ export {
 } from "./own-tool-accounts.ts";
 export { previewAgentKnowledgeImpact } from "./preview-agent-knowledge-impact.ts";
 export { previewCollectionAudience } from "./preview-collection-audience.ts";
+export { previewRoomAgentEntry } from "./preview-room-agent-entry.ts";
 export { readableCollections } from "./readable-collections.ts";
 export { reconcileRoomAccess } from "./reconcile-room-access.ts";
 export { removeCollection } from "./remove-collection.ts";
