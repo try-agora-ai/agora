@@ -33,6 +33,7 @@ import {
   ConversationSummary,
   DataSourceListResponse,
   type DraftRewriteStyle,
+  GovernanceResponse,
   InvitePreviewResponse,
   InviteSentResponse,
   LibraryFileListResponse,
@@ -911,6 +912,14 @@ const noContent = async (res: Response): Promise<ApiResult<null>> => {
 /** Manage → Members: the people of the workspace and the pending invites, for an Owner. */
 export const fetchMembers = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.members.$get(undefined, { init: { signal } }), 200, MembersResponse);
+
+/** Manage → Governance (#948): "Who can create agents", for an Owner. */
+export const fetchGovernance = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.governance.$get(undefined, { init: { signal } }), 200, GovernanceResponse);
+
+/** "Who can create agents": Everyone (`everyone`) or Owners only (`owners`). */
+export const setAgentCreation = (client: ApiClient, agentCreation: GovernanceResponse["agentCreation"]) =>
+  act(() => client.governance.$put({ json: { agentCreation } }), answer([200], GovernanceResponse));
 
 /** "Make owner" (`owner`) or "Change to member" (`member`). */
 export const changeWorkspaceRole = (client: ApiClient, userId: string, role: "owner" | "member") =>
