@@ -43,7 +43,11 @@ export function membersAfter(opened: OpenedMember[], events: RoomEvent[]): Membe
       event.type === "approval.cancelled" ||
       event.type === "creation.proposed" ||
       event.type === "creation.completed" ||
-      event.type === "creation.declined"
+      event.type === "creation.declined" ||
+      event.type === "memory.confirmed" ||
+      event.type === "memory.superseded" ||
+      event.type === "memory.retracted" ||
+      event.type === "memory.erased"
     )
       continue;
     const { userId, name } = event.payload;

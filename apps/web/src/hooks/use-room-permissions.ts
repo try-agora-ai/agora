@@ -4,7 +4,13 @@ import { type ApiClient, fetchRoom } from "@/lib/api.ts";
 
 export type RoomPermissions = Pick<
   RoomResponse,
-  "canRename" | "canManageMembers" | "canManageAgents" | "canManageCollections" | "canArchive" | "canRestore"
+  | "canRename"
+  | "canManageMembers"
+  | "canManageAgents"
+  | "canManageCollections"
+  | "canArchive"
+  | "canRestore"
+  | "canMarkMemory"
 >;
 
 const flagsOf = (room: Partial<RoomPermissions>): RoomPermissions => ({
@@ -14,6 +20,7 @@ const flagsOf = (room: Partial<RoomPermissions>): RoomPermissions => ({
   canManageCollections: room.canManageCollections ?? false,
   canArchive: room.canArchive ?? false,
   canRestore: room.canRestore ?? false,
+  canMarkMemory: room.canMarkMemory ?? false,
 });
 
 // A removal or a suspension ends the person's view of the Room instead (#14, #310).

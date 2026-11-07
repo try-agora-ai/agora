@@ -2,6 +2,7 @@ import {
   AgentReactionEmoji,
   type AttachmentKind,
   ChangeReactionBody,
+  MemoryKind,
   ReactionEmoji,
   StoredAttachmentRefs,
 } from "@agora/contracts";
@@ -793,6 +794,23 @@ export async function isRoomArchived(db: Db | Tx, auth: AuthContext, roomId: str
   return archived > 0;
 }
 
+/** #988 (D6): whether the Room's memory is on; `false` also for a Room the workspace does not have. */
+export async function isRoomMemoryEnabled(db: Db | Tx, auth: AuthContext, roomId: string): Promise<boolean> {
+  const enabled = await db.$count(
+    room,
+    and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId), eq(room.memoryEnabled, true)),
+  );
+  return enabled > 0;
+}
+
+/** #988 (D6): turns the Room's memory on or off. */
+export async function setRoomMemoryEnabled(tx: Tx, auth: AuthContext, roomId: string, enabled: boolean) {
+  await tx
+    .update(room)
+    .set({ memoryEnabled: enabled })
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)));
+}
+
 /** `SELECT ... FOR UPDATE` on the Room row (ADR-0010): appendEvent holds it until the commit. */
 export async function lockRoom(tx: Tx, auth: AuthContext, roomId: string): Promise<boolean> {
   const rows = await tx
@@ -1285,6 +1303,29 @@ export function toRoomEvent(row: EventRow): RoomEvent {
     // #493: absent when not known, and before #493.
     const toolCalled = called === true ? true : called === false ? false : undefined;
     return { ...base, type: "action.finished", payload: { approvalId, runId, status, toolCalled } };
+  }
+  if (
+    row.type === "memory.confirmed" ||
+    row.type === "memory.superseded" ||
+    row.type === "memory.retracted" ||
+    row.type === "memory.erased"
+  ) {
+    const memoryId = field("memoryId");
+    const kind = MemoryKind.safeParse(field("kind"));
+    if (typeof memoryId !== "string" || !kind.success) throw new Error(`A ${row.type} event has no memory item`);
+    if (row.type !== "memory.confirmed") return { ...base, type: row.type, payload: { memoryId, kind: kind.data } };
+    const sourceSeqs = [field("sourceSeqs")].flat().map(Number);
+    const supersedesId = field("supersedesId");
+    return {
+      ...base,
+      type: row.type,
+      payload: {
+        memoryId,
+        kind: kind.data,
+        sourceSeqs,
+        ...(typeof supersedesId === "string" && { supersedesId }),
+      },
+    };
   }
   // The other types of the check constraint have no writer yet; each arrives with the issue that writes it.
   throw new Error(`room_event has a type this code does not read yet: ${row.type}`);

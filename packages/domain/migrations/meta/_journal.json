@@ -463,6 +463,13 @@
       "when": 1794078242652,
       "tag": "0065_governance_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1794082591760,
+      "tag": "0066_room_memory",
+      "breakpoints": true
     }
   ]
 }
