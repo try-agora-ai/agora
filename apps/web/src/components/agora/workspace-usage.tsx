@@ -24,6 +24,12 @@ type Loaded =
   | { kind: "loaded"; usage: WorkspaceUsageResponse }
   | { kind: "failed"; message: string };
 
+// Stryker disable next-line ObjectLiteral: any state but "loaded" and "failed" draws the same loading state.
+const LOADING: Loaded = {
+  // Stryker disable next-line StringLiteral: any kind but "loaded" and "failed" draws the same loading state.
+  kind: "loading",
+};
+
 type Sum = { count: number; costMicroUsd: number };
 
 const runsText = (count: number) => `${count} ${count === 1 ? "run" : "runs"}`;
@@ -41,6 +47,8 @@ function thisMonth(now: Date) {
   return {
     from: new Date(year, month, 1),
     to: new Date(year, month + 1, 1),
+    first: formatDate(new Date(year, month, 1), now),
+    last: formatDate(new Date(year, month + 1, 0), now),
     name: now.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
     days,
   };
@@ -85,14 +93,15 @@ function Ranking({ label, rows }: { label: string; rows: Array<Sum & { id: strin
  * the API answers 404 to anyone else. Costs are ADR-0038's estimates, as in Runs.
  */
 export function WorkspaceUsage({ client, workspaceName, onSignedOut, banner, onOpenRuns }: Props) {
-  const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
+  const [loaded, setLoaded] = useState<Loaded>(LOADING);
   // The month is read once, when the page opens, so a retry asks for the same one.
+  // Stryker disable next-line ArrayDeclaration: a list of constants is as stable as none, and the month is still read once.
   const month = useMemo(() => thisMonth(new Date()), []);
 
   const reading = useReadRetry(
     useCallback(
       (signal: AbortSignal) => {
-        setLoaded({ kind: "loading" });
+        setLoaded(LOADING);
         return fetchWorkspaceUsage(
           client,
           {
@@ -103,6 +112,7 @@ export function WorkspaceUsage({ client, workspaceName, onSignedOut, banner, onO
           signal,
         );
       },
+      // Stryker disable next-line ArrayDeclaration: the client and the month never change while the page is open, so no list reads again.
       [client, month],
     ),
     (result) => {
@@ -189,8 +199,8 @@ function UsageContent({ usage, month }: { usage: WorkspaceUsageResponse; month: 
               ))}
             </ol>
             <span aria-hidden className="flex justify-between text-xs text-muted-foreground">
-              <span>{month.days[0]?.label}</span>
-              <span>{month.days.at(-1)?.label}</span>
+              <span>{month.first}</span>
+              <span>{month.last}</span>
             </span>
           </section>
           <div className="flex flex-col gap-6 rounded-xl border border-border p-4 sm:flex-row sm:gap-8">

@@ -47,20 +47,28 @@ const items = (name: string) =>
     .getAllByRole("listitem")
     .map((item) => item.getAttribute("aria-label") ?? item.textContent);
 
-// fails if: Manage does not lead an Owner to Usage, the month is not the person's, the spend, runs, top agents and
-// people or a day are missing, or there is no way on to Runs
+/** The size each item's bar is drawn at, in the list `name`: a day's height, an agent's or person's width. */
+const bars = (name: string, side: "height" | "width") =>
+  within(screen.getByRole("list", { name }))
+    .getAllByRole("listitem")
+    .map((item) => item.querySelector<HTMLElement>("[style]")?.style[side]);
+
+// fails if: Manage does not lead an Owner to Usage or shows it on another page, the month is not the person's, the
+// spend, runs, top agents and people, a day or the size of a bar are wrong, or there is no way on to Runs
 it("Manage leads an Owner to Usage, with this month's spend, runs, top agents and people, each day and Runs", async () => {
   renderApp(
     { "/api/me": SIGNED_IN, "/api/members": { status: 200, body: { members: [], invites: [] } }, [OCTOBER]: USAGE },
     "/manage/members",
   );
-  await screen.findByRole("navigation", { name: "Sidebar" });
+  expect(await screen.findByRole("heading", { level: 1, name: "People" })).toBeVisible();
+  expect(screen.queryByRole("heading", { level: 1, name: "Usage" })).toBeNull();
 
   fireEvent.click(await within(sidebar()).findByRole("link", { name: "Usage" }));
 
   expect(await screen.findByRole("heading", { level: 1, name: "Usage" })).toBeVisible();
   expect(window.location.pathname).toBe("/manage/usage");
   expect(within(sidebar()).getByRole("link", { name: "Usage" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByText(/^What the runs of agents in Acme cost this month\. Costs are estimates/)).toBeVisible();
   const spend = await screen.findByRole("region", { name: "Estimated spend" });
   expect(spend).toHaveTextContent("Estimated spend$4.50October 2026");
   expect(screen.getByRole("region", { name: "Runs this month" })).toHaveTextContent("Runs3");
@@ -72,7 +80,62 @@ it("Manage leads an Owner to Usage, with this month's spend, runs, top agents an
   expect(days[1]).toBe("Oct 2: $0.00, 0 runs");
   expect(days[15]).toBe("Oct 16: $3.00, 1 run");
   expect(days[30]).toBe("Oct 31: $0.00, 0 runs");
-  expect(screen.getByRole("link", { name: "See every run" })).toHaveAttribute("href", "/manage/runs");
+  const chart = within(screen.getByRole("list", { name: "Spend by day" })).getAllByRole("listitem");
+  expect(chart[15]).toHaveAttribute("title", "Oct 16: $3.00, 1 run");
+  expect(bars("Spend by day", "height").slice(0, 3)).toEqual(["50%", "0%", "0%"]);
+  expect(bars("Spend by day", "height")[15]).toBe("100%");
+  expect(screen.getByRole("region", { name: "Spend by day" })).toHaveTextContent("Spend by dayOct 1Oct 31");
+  expect(bars("Top agents", "width")).toEqual(["100%", "50%"]);
+
+  fireEvent.click(screen.getByRole("link", { name: "See every run" }));
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Runs" })).toBeVisible();
+  expect(window.location.pathname).toBe("/manage/runs");
+});
+
+// fails if: a spend too small for its share still draws no bar, beside a day that spent far more
+it("a day that spent little still shows a sliver of a bar", async () => {
+  const days = [
+    { day: "2026-10-01", count: 1, costMicroUsd: 1_000_000 },
+    { day: "2026-10-02", count: 1, costMicroUsd: 1_000 },
+  ];
+  renderApp({ "/api/me": SIGNED_IN, [OCTOBER]: { status: 200, body: { ...USAGE.body, days } } }, "/manage/usage");
+
+  await screen.findByRole("list", { name: "Spend by day" });
+
+  expect(bars("Spend by day", "height").slice(0, 3)).toEqual(["100%", "2%", "0%"]);
+});
+
+// fails if: Usage says it failed while it is still being read, or leaving it leaves its reading alive
+it("Usage says it is loading while it is read, and leaving it cancels the reading", async () => {
+  const { api } = renderApp(
+    { "/api/me": SIGNED_IN, [OCTOBER]: Promise.withResolvers<never>().promise },
+    "/manage/usage",
+  );
+
+  expect(await screen.findByRole("status", { name: "Loading usage" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Couldn’t load usage" })).toBeNull();
+  const index = api.requests.findIndex((request) => request.startsWith("GET /api/usage"));
+  fireEvent.click(within(sidebar()).getByRole("link", { name: "People" }));
+
+  await waitFor(() => expect(api.signals[index]?.aborted).toBe(true));
+});
+
+// fails if: a session that ended while Usage is read leaves the person on an error instead of signing them out
+it("a session that ended while Usage is read signs the person out", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      [OCTOBER]: {
+        status: 401,
+        body: { type: "about:blank", title: "Sign in to continue", status: 401, code: "unauthorized" },
+      },
+    },
+    "/manage/usage",
+  );
+
+  expect(await screen.findByRole("heading", { name: "Welcome to Agora" })).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Couldn’t load usage" })).toBeNull();
 });
 
 // fails if: a month without runs shows a blank page instead of saying so, or a spend other than zero
