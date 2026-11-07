@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
 import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
+import { setCreationRule } from "../../testing/governance.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { setAgentPermission } from "../identity/index.ts";
 import { AGORA_HELP, createTool } from "../library/index.ts";
@@ -107,10 +108,12 @@ it("the suggestions keep only the workspace's Tools and a Skill's fields, and th
 });
 
 // fails if: a member, even one allowed to create agents, reaches the model or is told anything but that there is
-// nothing; a Skill is the Owners' (canManageSkills)
+// nothing; with Skills on Owners only, a Skill is the Owners' (canManageSkills)
 it("a member, even allowed to create agents, is answered as for nothing there, and the model is not called", async () => {
   const deps = withServer();
   const owner = await ownerOfNewWorkspace(deps, ada);
+  // #996: a new workspace lets everyone create Skills; this is about a member who may not.
+  await setCreationRule(deps, owner.auth, "skillCreation", "owners");
   const member = await personIn(deps, owner.auth.workspaceId, grace, "member");
   const allowed = await setAgentPermission(deps, owner.auth, { userId: member.auth.userId, allowed: true });
   if (!allowed.ok) throw new Error(allowed.error.code);
