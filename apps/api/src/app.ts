@@ -23,6 +23,7 @@ import { ownToolRoutes } from "./routes/own-tools.routes.ts";
 import { defaultRealtimeOptions, type RealtimeOptions, realtimeRoutes } from "./routes/realtime.routes.ts";
 import { roomRoutes } from "./routes/rooms.routes.ts";
 import { runRoutes } from "./routes/runs.routes.ts";
+import { securityRoutes } from "./routes/security.routes.ts";
 import { skillRoutes } from "./routes/skills.routes.ts";
 import { toolRoutes } from "./routes/tools.routes.ts";
 import { usageRoutes } from "./routes/usage.routes.ts";
@@ -82,6 +83,7 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       .route("/realtime", realtimeRoutes(deps, { ...defaultRealtimeOptions, ...options.realtime }))
       .route("/members", memberRoutes(deps))
       .route("/governance", governanceRoutes(deps))
+      .route("/security", securityRoutes(deps))
       .route("/groups", groupRoutes(deps))
       .route("/invites", inviteRoutes(deps))
       .route("/agents", agentRoutes(deps))

@@ -91,6 +91,17 @@ export async function insertAccessEntry(
   await tx.insert(auditEntry).values({ ...values, workspaceId: auth.workspaceId, actorId: auth.userId });
 }
 
+type DomainEntryType = "domain.added" | "domain.verified" | "domain.removed";
+
+/** #997: appends an entry for an Owner adding, verifying or removing an email domain in Security (ADR-0109). */
+export async function insertDomainEntry(
+  tx: Tx,
+  auth: AuthContext,
+  values: { id: string; type: DomainEntryType; domain: string; createdAt: Date },
+): Promise<void> {
+  await tx.insert(auditEntry).values({ ...values, workspaceId: auth.workspaceId, actorId: auth.userId });
+}
+
 export type AccessEntryRow = { type: AccessEntryType; actorId: string; subjectId: string; createdAt: Date };
 
 /** The grants and revocations of access to the Collection, the oldest first. */

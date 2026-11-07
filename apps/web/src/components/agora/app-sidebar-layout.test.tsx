@@ -76,6 +76,7 @@ function shell({
           onOpenMembers={noop}
           onOpenAllRooms={noop}
           onOpenGovernance={noop}
+          onOpenSecurity={noop}
           onOpenRuns={noop}
           onOpenUsage={noop}
         />

@@ -268,6 +268,8 @@ export const auditEntry = pgTable(
     // foreign key to agent, for the reason of collection_id: the agents module is not this one's to import. Only an
     // access request names an agent: `audit_entry_agent_id_check`, in the reviewed SQL of migration 0048 only.
     agentId: uuid("agent_id"),
+    // #997: the email domain an Owner added, verified or removed in Security, by name: its row is gone after a removal.
+    domain: text("domain"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table) => [
@@ -305,7 +307,7 @@ export const auditEntry = pgTable(
     ),
     check(
       "audit_entry_type_check",
-      sql`${table.type} in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'connection.removed', 'file.removed', 'tool.created', 'tool.token_replaced', 'tool.retired', 'tool.account_connected', 'tool.account_disconnected', 'tool.account_withdrawn', 'approval.approved', 'approval.declined', 'run.stopped')`,
+      sql`${table.type} in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'connection.removed', 'file.removed', 'tool.created', 'tool.token_replaced', 'tool.retired', 'tool.account_connected', 'tool.account_disconnected', 'tool.account_withdrawn', 'approval.approved', 'approval.declined', 'run.stopped', 'domain.added', 'domain.verified', 'domain.removed')`,
     ),
     // Each type carries what it is about, and only that. #685: a withdrawal of a personal account names whose it was.
     check(
@@ -316,7 +318,7 @@ export const auditEntry = pgTable(
         then (${table.roomId} is null) <> (${table.agentId} is null) and ${table.collectionId} is not null and ${table.subjectId} is not null
         when ${table.type} = 'tool.account_withdrawn'
         then ${table.roomId} is null and ${table.collectionId} is null and ${table.subjectId} is not null
-        when ${table.type} in ('connection.removed', 'file.removed') or ${table.type} like 'tool.%'
+        when ${table.type} in ('connection.removed', 'file.removed') or ${table.type} like 'tool.%' or ${table.type} like 'domain.%'
         then ${table.roomId} is null and ${table.collectionId} is null and ${table.subjectId} is null
         else ${table.roomId} is not null and ${table.collectionId} is null and ${table.subjectId} is null end`,
     ),
@@ -325,6 +327,8 @@ export const auditEntry = pgTable(
       "audit_entry_event_id_check",
       sql`(${table.type} in ('access.requested', 'run.stopped')) = (${table.eventId} is not null)`,
     ),
+    // #997: an entry of Security names its domain, and only it does.
+    check("audit_entry_domain_check", sql`(${table.type} like 'domain.%') = (${table.domain} is not null)`),
     // #387: one stop per eventId; the index above lets two through, its Collection being empty.
     uniqueIndex("audit_entry_workspace_id_event_id_run_stopped_key")
       .on(table.workspaceId, table.eventId)

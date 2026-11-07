@@ -57,6 +57,7 @@ deployment {
       google = instanceOf google
       microsoft = instanceOf microsoft
       llm = instanceOf llm
+      dns = instanceOf dns
       notion = instanceOf notion
       drive = instanceOf drive
       mcp = instanceOf mcpExterno

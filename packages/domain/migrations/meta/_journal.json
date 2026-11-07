@@ -435,6 +435,13 @@
       "when": 1794066294311,
       "tag": "0061_collection_grant_group_index",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1794071518351,
+      "tag": "0062_workspace_domain",
+      "breakpoints": true
     }
   ]
 }

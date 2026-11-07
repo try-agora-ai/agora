@@ -5,6 +5,7 @@ export { createConnectorsLibrarySources } from "./adapters/connectors/connectors
 export { createCoreLibraryIndex } from "./adapters/core/core-library-index.ts";
 export { createVaultConnectionCredentials } from "./adapters/credentials/vault-connection-credentials.ts";
 export { createVaultToolTokens } from "./adapters/credentials/vault-tool-tokens.ts";
+export { createDnsDomainRecords } from "./adapters/dns/dns-domain-records.ts";
 export { createLogMailer } from "./adapters/log-mailer/log-mailer.ts";
 export { createMcpToolServer } from "./adapters/mcp/mcp-tool-server.ts";
 export { createOpenAiModels } from "./adapters/openai/openai-models.ts";
@@ -260,6 +261,7 @@ export {
   type WorkspaceRun,
   type WorkspaceRunDetail,
 } from "./modules/runs/index.ts";
+export { addDomain, type DomainView, listDomains, removeDomain, verifyDomain } from "./modules/security/index.ts";
 export type { AuthContext } from "./platform/auth-context.ts";
 export { systemClock } from "./platform/clock.ts";
 export { closeDb, createDb } from "./platform/db/create-db.ts";
