@@ -352,12 +352,12 @@ function EntryWarning({
   agentId: string;
   name: string;
   missing: Missing | undefined;
-  asked: string[];
+  asked: ReadonlySet<string>;
   asking: boolean;
   onAsk: (missing: Missing) => void;
 }) {
   if (!missing) return null;
-  const done = missing.every((person) => asked.includes(askedKey(agentId, person.userId)));
+  const done = missing.every((person) => asked.has(askedKey(agentId, person.userId)));
   return (
     <div
       role="status"
@@ -395,7 +395,7 @@ function AgentsStep(props: Props) {
   const [warnings, setWarnings] = useState<Record<string, Missing>>({});
   const [previewing, setPreviewing] = useState<string | null>(null);
   // #959: the members the Owners were already asked for, per agent, so asking again sends only for the others.
-  const [asked, setAsked] = useState<string[]>([]);
+  const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
   const [asking, setAsking] = useState<string | null>(null);
   const needle = query.trim().toLowerCase();
   const offered = (loaded ?? []).filter((agent) => !props.agentsInRoom.includes(agent.id));
@@ -436,13 +436,13 @@ function AgentsStep(props: Props) {
     state.setError(null);
     for (const person of missing) {
       const key = askedKey(agentId, person.userId);
-      if (asked.includes(key)) continue;
+      if (asked.has(key)) continue;
       const failure = await props.onRequestAgentEntryAccess(agentId, person.userId);
       if (failure !== null) {
         state.setError(failure);
         break;
       }
-      setAsked((current) => [...current, key]);
+      setAsked((current) => new Set(current).add(key));
     }
     setAsking(null);
   }
