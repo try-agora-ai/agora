@@ -3,6 +3,7 @@ import {
   agentPath,
   conversationPath,
   editSkillPath,
+  managePageOf,
   NEW_AGENT_FROM_SCRATCH_PATH,
   NEW_SKILL_FROM_SCRATCH_PATH,
   NEW_SKILL_PATH,
@@ -136,4 +137,13 @@ it.each([
 it("a conversation's address reads back as the conversation", () => {
   expect(conversationPath("room_1")).toBe("/conversations/room_1");
   expect(routeOf(conversationPath("room_1"))).toEqual({ kind: "conversation", conversationId: "room_1" });
+});
+
+// fails if: Governance has no address under Manage, or an address past it is read as Governance (#948)
+it.each([
+  ["/manage/governance", { page: "governance" }],
+  ["/manage/governance/", { page: "governance" }],
+  ["/manage/governance/agents", { page: "members" }],
+])("Manage at %s is %j", (path, page) => {
+  expect(managePageOf(path)).toEqual(page);
 });

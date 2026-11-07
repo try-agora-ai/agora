@@ -19,15 +19,24 @@ export const user = pgTable("user", {
   updatedAt: updatedAt(),
 });
 
-export const workspace = pgTable("workspace", {
-  id: uuid("id").primaryKey(),
-  name: text("name").notNull(),
-  slug: text("slug").notNull().unique(),
-  // The plugin's model has them; the product shows no logo and keeps no metadata yet.
-  logo: text("logo"),
-  metadata: jsonb("metadata"),
-  createdAt: createdAt(),
-});
+export const workspace = pgTable(
+  "workspace",
+  {
+    id: uuid("id").primaryKey(),
+    name: text("name").notNull(),
+    slug: text("slug").notNull().unique(),
+    // The plugin's model has them; the product shows no logo and keeps no metadata yet.
+    logo: text("logo"),
+    metadata: jsonb("metadata"),
+    /**
+     * Governance → "Who can create agents" (#948). A new workspace starts with `everyone`; the migration gave the
+     * workspaces that existed before it `owners`, so they kept creating agents as they did.
+     */
+    agentCreation: text("agent_creation").notNull().default("everyone"),
+    createdAt: createdAt(),
+  },
+  (table) => [check("workspace_agent_creation_check", sql`${table.agentCreation} in ('everyone', 'owners')`)],
+);
 
 export const workspaceMember = pgTable(
   "workspace_member",

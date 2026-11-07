@@ -57,6 +57,7 @@ import {
   collectionPath,
   conversationPath,
   editAgentPath,
+  GOVERNANCE_PATH,
   libraryPageOf,
   managePageOf,
   NEW_AGENT_PATH,
@@ -662,6 +663,7 @@ export function Work({
               page: managePage.page,
               onOpenMembers: () => go(PEOPLE_PATH),
               onOpenAllRooms: () => go(ALL_ROOMS_PATH),
+              onOpenGovernance: () => go(GOVERNANCE_PATH),
               onOpenRuns: () => go(RUNS_PATH),
             })}
         search={{

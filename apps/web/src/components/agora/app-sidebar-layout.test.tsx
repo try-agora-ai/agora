@@ -75,6 +75,7 @@ function shell({
           page="members"
           onOpenMembers={noop}
           onOpenAllRooms={noop}
+          onOpenGovernance={noop}
           onOpenRuns={noop}
         />
       ) : (

@@ -7,9 +7,9 @@ import type { AgentManagerFacts } from "./can-manage-agents.ts";
 const ADA = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4";
 const GRACE = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5";
 
-const owner: AgentManagerFacts = { userId: ADA, role: "owner", canManageAgents: false };
-const allowed: AgentManagerFacts = { userId: ADA, role: "member", canManageAgents: true };
-const notAllowed: AgentManagerFacts = { userId: ADA, role: "member", canManageAgents: false };
+const owner: AgentManagerFacts = { userId: ADA, role: "owner", canManageAgents: false, agentCreation: "owners" };
+const allowed: AgentManagerFacts = { userId: ADA, role: "member", canManageAgents: true, agentCreation: "owners" };
+const notAllowed: AgentManagerFacts = { userId: ADA, role: "member", canManageAgents: false, agentCreation: "owners" };
 const read = { hasActiveGrant: true };
 const unread = { hasActiveGrant: false };
 
