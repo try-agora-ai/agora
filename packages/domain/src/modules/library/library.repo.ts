@@ -241,7 +241,8 @@ export async function countCollectionReach(db: Db | Tx, auth: AuthContext): Prom
   const rows = await db
     .select({
       id: collection.id,
-      peopleWithAccess: countDistinct(collectionGrant.id),
+      // ADR-0105: a person with a grant of their own and one through a group is one person.
+      peopleWithAccess: countDistinct(collectionGrant.userId),
       // #754: a Collection two agents brought to one Room is in one Room.
       roomCount: countDistinct(roomCollection.roomId),
     })
