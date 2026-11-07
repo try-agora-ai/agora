@@ -831,3 +831,146 @@ it("announces loading only while the Collection reading is pending", async () =>
   expect(await screen.findByRole("button", { name: "Try again" })).toBeVisible();
   expect(screen.queryByRole("status", { name: "Loading Collection" })).toBeNull();
 });
+
+const OPEN_DOCS: CollectionResponse = { ...DOCS, audience: "open", maintainers: [] };
+const IMPACT_URL = `/api/collections/${DOCS.id}/audience-impact`;
+const AUDIENCE_URL = `PUT /api/collections/${DOCS.id}/audience`;
+const HR = { id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a4d1", name: "HR" };
+const IMPACT = {
+  status: 200,
+  body: {
+    people: [
+      { id: BRUNO.userId, name: BRUNO.name, rooms: [HR], otherRooms: 1 },
+      { id: GABRIELA.userId, name: GABRIELA.name, rooms: [], otherRooms: 0 },
+    ],
+    agents: [{ id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a4e1", name: "Iris" }],
+  },
+};
+
+async function openRestrict() {
+  const restrict = await screen.findByRole("button", { name: "Restrict access" });
+  fireEvent.click(restrict);
+  return screen.findByRole("dialog", { name: "Restrict Product docs?" });
+}
+
+// fails if: restricting skips the impact, hides who loses access, where they are suspended or the agents, or sends
+// who keeps reading and who stops in the wrong lists (ADR-0104)
+it("restricting an open Collection shows its impact and sends who keeps reading and who loses access", async () => {
+  const { api } = renderPage(
+    {
+      [GRANTS_URL]: { status: 200, body: { grants: [] } },
+      [IMPACT_URL]: IMPACT,
+      [AUDIENCE_URL]: { status: 204, body: null },
+    },
+    OPEN_DOCS,
+  );
+
+  const dialog = await openRestrict();
+  const bruno = await within(dialog).findByRole("checkbox", { name: /Bruno Costa/ });
+  expect(bruno).not.toBeChecked();
+  expect(within(dialog).getByText("Loses access · suspended in HR and 1 other Room")).toBeVisible();
+  expect(within(dialog).getByText("Loses access")).toBeVisible();
+  expect(dialog).toHaveTextContent(
+    "Agents that know it: Iris. In each Room, they only answer with what every member can read.",
+  );
+  expect(dialog).toHaveTextContent("2 people lose access. Owners and maintainers keep it.");
+  fireEvent.click(bruno);
+  expect(within(dialog).getByText("Keeps reading · given access")).toBeVisible();
+  expect(dialog).toHaveTextContent("1 person loses access. Owners and maintainers keep it.");
+  expect(writes(api.requests)).toEqual([]);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Restrict" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(writes(api.requests)).toEqual([AUDIENCE_URL]);
+  expect(api.bodies).toEqual([
+    { audience: "restricted", keepUserIds: [BRUNO.userId], removeUserIds: [GABRIELA.userId] },
+  ]);
+  await waitFor(() =>
+    expect(api.requests.filter((request) => request === `GET /api/collections/${DOCS.id}`)).toHaveLength(2),
+  );
+});
+
+// fails if: a refusal because someone else would lose access is not said, or the impact is not read again
+it("a restriction refused because who reads it changed says so and reads the impact again", async () => {
+  const changed = {
+    type: "about:blank",
+    title: "Who reads this Collection changed",
+    status: 409,
+    code: "audience_impact_changed",
+    detail: "Review who loses access again before restricting it.",
+  };
+  const { api } = renderPage(
+    {
+      [GRANTS_URL]: { status: 200, body: { grants: [] } },
+      [IMPACT_URL]: [IMPACT, { status: 200, body: { people: [], agents: [] } }],
+      [AUDIENCE_URL]: { status: 409, body: changed },
+    },
+    OPEN_DOCS,
+  );
+
+  const dialog = await openRestrict();
+  await within(dialog).findByRole("checkbox", { name: /Bruno Costa/ });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Restrict" }));
+
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Review who loses access again before restricting it.",
+  );
+  await waitFor(() => expect(within(dialog).queryByRole("checkbox", { name: /Bruno Costa/ })).toBeNull());
+  expect(dialog).toHaveTextContent("Nobody else loses access. Owners and maintainers keep it.");
+  expect(api.requests.filter((request) => request === `GET ${IMPACT_URL}`)).toHaveLength(2);
+});
+
+// fails if: the impact cannot be read and the dialog offers to restrict anyway, or Try again does not read it
+it("a failure to read the impact keeps Restrict off and Try again reads it again", async () => {
+  renderPage(
+    {
+      [GRANTS_URL]: { status: 200, body: { grants: [] } },
+      [IMPACT_URL]: [
+        { status: 500, body: { type: "about:blank", title: "Internal error", status: 500, code: "internal" } },
+        IMPACT,
+      ],
+    },
+    OPEN_DOCS,
+  );
+
+  const dialog = await openRestrict();
+  expect(await within(dialog).findByText("Could not reach Agora.")).toBeVisible();
+  expect(within(dialog).getByRole("button", { name: "Restrict" })).toBeDisabled();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
+
+  expect(await within(dialog).findByRole("checkbox", { name: /Gabriela Melo/ })).toBeVisible();
+  expect(within(dialog).getByRole("button", { name: "Restrict" })).toBeEnabled();
+});
+
+// fails if: opening a restricted Collection skips the confirmation or sends anything but the open audience
+it("opening a restricted Collection asks first and then opens it to everyone", async () => {
+  const restricted: CollectionResponse = { ...DOCS, audience: "restricted", maintainers: [] };
+  const { api } = renderPage(
+    {
+      [GRANTS_URL]: { status: 200, body: { grants: [] } },
+      [AUDIENCE_URL]: { status: 204, body: null },
+    },
+    restricted,
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Open to everyone" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Open Product docs to everyone?" });
+  expect(dialog).toHaveTextContent(
+    "Everyone in this workspace, including people who join later, can read it and link it to their Rooms. People and agents suspended only for lacking it come back.",
+  );
+  expect(writes(api.requests)).toEqual([]);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Open to everyone" }));
+
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(api.bodies).toEqual([{ audience: "open" }]);
+  expect(api.requests).not.toContain(`GET ${IMPACT_URL}`);
+});
+
+// fails if: a reader is offered to change the audience
+it("a member who only reads the Collection is not offered to change its audience", async () => {
+  renderPage({}, { ...OPEN_DOCS, canManage: false });
+
+  expect(await screen.findByRole("tab", { name: "Content · 2" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Restrict access" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Open to everyone" })).toBeNull();
+});

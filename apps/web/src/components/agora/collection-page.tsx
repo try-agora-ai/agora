@@ -1,5 +1,10 @@
-import type { CollectionGrantListResponse, CollectionResponse, CollectionRoomsResponse } from "@agora/contracts";
-import { ChevronLeft, Layers, Pencil, Trash2, UserPlus } from "lucide-react";
+import type {
+  CollectionAudienceImpactResponse,
+  CollectionGrantListResponse,
+  CollectionResponse,
+  CollectionRoomsResponse,
+} from "@agora/contracts";
+import { ChevronLeft, Globe, Layers, Lock, Pencil, Trash2, UserPlus } from "lucide-react";
 import { type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -8,6 +13,8 @@ import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
   type ApiClient,
   type ApiFailure,
+  changeCollectionAudience,
+  fetchAudienceImpact,
   fetchCollection,
   fetchCollectionPeople,
   fetchCollectionRooms,
@@ -27,6 +34,7 @@ import {
   collectionAudience,
   collectionMaintainers,
   contentManagement,
+  openPresentation,
   revokePresentation,
 } from "./collection-presentation.ts";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
@@ -35,6 +43,7 @@ import { LibraryNotFound } from "./library-not-found.tsx";
 import { LoadError } from "./load-error.tsx";
 import { Notice } from "./notice.tsx";
 import { collectionOutcomeOf, RemoveDialog } from "./remove-dialog.tsx";
+import { RestrictAudienceDialog } from "./restrict-audience-dialog.tsx";
 import { RoomsUsedBy, roomCount } from "./rooms-used-by.tsx";
 import { itemIcon, SelectedItem } from "./selected-item.tsx";
 
@@ -97,6 +106,12 @@ export function CollectionPage({
   const [selectedTab, setSelectedTab] = useState("access");
   const [removing, setRemoving] = useState(false);
   const [rooms, setRooms] = useState<CollectionRoomsResponse | null>(null);
+  // ADR-0104: the change of audience on its way, restricting with its impact or opening.
+  const [changingAudience, setChangingAudience] = useState<"restrict" | "open" | null>(null);
+  const [impact, setImpact] = useState<CollectionAudienceImpactResponse | null>(null);
+  const [impactError, setImpactError] = useState<string | null>(null);
+  const [openBusy, setOpenBusy] = useState(false);
+  const [openError, setOpenError] = useState<string | null>(null);
   const [roomsError, setRoomsError] = useState<string | null>(null);
 
   /** The message of a failure to show, or `null` when the session ended and the page goes. */
@@ -173,6 +188,51 @@ export function CollectionPage({
     if (result.ok) {
       await reading.retry();
     } else setGrantsError(result.failure === "refused" ? result.message : messageOf(result.failure));
+  }
+
+  const impactReading = useReadRetry(
+    useCallback((signal: AbortSignal) => fetchAudienceImpact(client, collectionId, signal), [client, collectionId]),
+    (result) => {
+      if (result.ok) {
+        setImpact(result.value);
+        setImpactError(null);
+      } else setImpactError(messageOf(result.failure));
+    },
+    changingAudience === "restrict",
+    () => {
+      setImpact(null);
+      setImpactError(null);
+    },
+  );
+
+  async function restrict(keepUserIds: string[], removeUserIds: string[]): Promise<string | null> {
+    const result = await changeCollectionAudience(client, collectionId, {
+      audience: "restricted",
+      keepUserIds,
+      removeUserIds,
+    });
+    if (result.ok) {
+      setChangingAudience(null);
+      await reading.retry();
+      return null;
+    }
+    if (result.failure !== "refused") return messageOf(result.failure);
+    // Someone the list did not show would lose access: the list is read again before another try.
+    if (result.code === "audience_impact_changed") void impactReading.retry();
+    return result.message;
+  }
+
+  async function openToEveryone() {
+    setOpenBusy(true);
+    setOpenError(null);
+    const result = await changeCollectionAudience(client, collectionId, { audience: "open" });
+    setOpenBusy(false);
+    if (result.ok) {
+      setChangingAudience(null);
+      await reading.retry();
+      return;
+    }
+    setOpenError(result.failure === "refused" ? result.message : messageOf(result.failure));
   }
 
   async function revoke(grant: Grant) {
@@ -331,6 +391,18 @@ export function CollectionPage({
           <TabsContent value="access" className="flex flex-col gap-4">
             <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
               <p className="flex-1 text-sm leading-normal text-muted-foreground">{access.description}</p>
+              {collection.audience !== undefined && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setOpenError(null);
+                    setChangingAudience(collection.audience === "open" ? "restrict" : "open");
+                  }}
+                >
+                  {collection.audience === "open" ? <Lock aria-hidden /> : <Globe aria-hidden />}
+                  {collection.audience === "open" ? "Restrict access" : "Open to everyone"}
+                </Button>
+              )}
               <Button onClick={() => setGiving(true)} disabled={members === null || grants === null}>
                 <UserPlus aria-hidden />
                 Give access
@@ -415,6 +487,27 @@ export function CollectionPage({
           onConfirm={() => void revoke(revoking)}
           submitting={revokeBusy}
           submitError={revokeError}
+        />
+      )}
+      <RestrictAudienceDialog
+        open={changingAudience === "restrict"}
+        onClose={() => setChangingAudience(null)}
+        collectionName={collection.name}
+        impact={impact}
+        impactError={impactError}
+        impactPending={impactReading.pending}
+        onRetryImpact={() => void impactReading.retry()}
+        onRestrict={restrict}
+      />
+      {changingAudience === "open" && (
+        <ConfirmDialog
+          open
+          onClose={() => setChangingAudience(null)}
+          {...openPresentation(collection.name)}
+          submittingLabel="Opening…"
+          onConfirm={() => void openToEveryone()}
+          submitting={openBusy}
+          submitError={openError}
         />
       )}
       <RemoveDialog

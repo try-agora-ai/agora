@@ -17,12 +17,18 @@ import {
   incrementPermissionsVersion,
   listActiveMemberIds,
   listRoomIdsOfPerson,
+  listRoomsOfAgent,
   listSuspendedRoomAgentIds,
   type RoomEvent,
   setRoomAgentSuspended,
 } from "../rooms/index.ts";
 import { holdGrantsTo } from "./grants.repo.ts";
-import { findOpenCollectionIds, holdCollectionStates, listAgentCurrentCollectionIds } from "./library.repo.ts";
+import {
+  findOpenCollectionIds,
+  holdCollectionStates,
+  listAgentCurrentCollectionIds,
+  listAgentsKnowing,
+} from "./library.repo.ts";
 import { insertAgentRoomCollections, listRoomCollectionIds } from "./room-collections.repo.ts";
 
 type Named = { collectionId: string; name: string };
@@ -112,6 +118,19 @@ export async function findRoomsWaitingFor(
     if (waiting.some((one) => one.knownIds.includes(input.collectionId))) rooms.push(roomId);
   }
   return rooms;
+}
+
+/** ADR-0104: the Rooms where an agent that knows the Collection is suspended, by id: opening it may complete them. */
+export async function findRoomsWaitingForCollection(
+  tx: Tx,
+  auth: AuthContext,
+  collectionId: string,
+): Promise<string[]> {
+  const rooms = new Set<string>();
+  for (const { id } of await listAgentsKnowing(tx, auth, collectionId)) {
+    for (const room of await listRoomsOfAgent(tx, auth, id)) if (room.suspended) rooms.add(room.id);
+  }
+  return [...rooms].sort();
 }
 
 /** #757 (ADR-0082): see `AgentReturns`, in the module of the Rooms. */

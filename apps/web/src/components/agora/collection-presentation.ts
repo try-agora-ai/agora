@@ -1,4 +1,4 @@
-import type { CollectionResponse } from "@agora/contracts";
+import type { CollectionAudienceImpactResponse, CollectionResponse } from "@agora/contracts";
 
 type Audience = CollectionResponse["audience"];
 type Knowledge = { name: string; audience?: Audience };
@@ -30,7 +30,7 @@ export const collectionAccess = (collection: Knowledge, owners: number, grants: 
 });
 
 export const editorAudience = (audience: Audience | "", editing: boolean) =>
-  `${audience === "open" ? "Everyone in this workspace, including people who join later, can read this Collection." : "Only Owners and people given access can read this Collection."} ${editing ? "The audience is set when the Collection is created." : "You can assign maintainers in Access after creating it."}`;
+  `${audience === "open" ? "Everyone in this workspace, including people who join later, can read this Collection." : "Only Owners and people given access can read this Collection."} ${editing ? "Change it from the Access tab, which shows who loses access first." : "You can assign maintainers in Access after creating it."}`;
 
 export function revokePresentation(collection: Knowledge, person: { name: string | null }) {
   const name = person.name ?? "Former member";
@@ -51,3 +51,34 @@ export function collectionMetadata(collection: Pick<CollectionResponse, "audienc
     .filter((value) => value !== null)
     .join(" · ");
 }
+
+/** "HR", "HR and Ops", "HR, Ops and 2 other Rooms". */
+const listed = (names: string[]) =>
+  names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+type ImpactPerson = Pick<CollectionAudienceImpactResponse["people"][number], "rooms" | "otherRooms">;
+
+/** ADR-0104: what restricting does to one person: kept with a grant, or the Rooms they are suspended in. */
+export function impactOf(person: ImpactPerson, keeps: boolean): string {
+  if (keeps) return "Keeps reading · given access";
+  const others =
+    person.otherRooms === 0 ? [] : [`${person.otherRooms} other Room${person.otherRooms === 1 ? "" : "s"}`];
+  const rooms = [...person.rooms.map((room) => room.name), ...others];
+  return rooms.length === 0 ? "Loses access" : `Loses access · suspended in ${listed(rooms)}`;
+}
+
+export const restrictSummary = (losing: number) =>
+  `${losing === 0 ? "Nobody else loses" : losing === 1 ? "1 person loses" : `${losing} people lose`} access. Owners and maintainers keep it.`;
+
+export const agentsKnowing = (agents: Array<{ name: string }>) =>
+  agents.length === 0
+    ? null
+    : `Agents that know it: ${listed(agents.map((agent) => agent.name))}. In each Room, they only answer with what every member can read.`;
+
+export const openPresentation = (name: string) => ({
+  title: `Open ${name} to everyone?`,
+  description:
+    "Everyone in this workspace, including people who join later, can read it and link it to their Rooms. People and agents suspended only for lacking it come back.",
+  confirmLabel: "Open to everyone",
+  submittingText: "Opening to everyone…",
+});

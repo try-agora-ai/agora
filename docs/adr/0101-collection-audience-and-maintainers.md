@@ -4,6 +4,7 @@ Status: aceita pelo fundador (2026-11-05)
 Data: 2026-11-05
 Origem: #890, decisão do fundador e ordem de implementação de 2026-11-05; primeira fatia #907.
 Emenda: ADR-0045, ADR-0053, ADR-0054, ADR-0064, ADR-0082 e ADR-0091 no que segue; suas demais garantias permanecem.
+Emendada por: ADR-0104, que permite mudar o público com impacto explícito (#910).
 
 ## Contexto
 
