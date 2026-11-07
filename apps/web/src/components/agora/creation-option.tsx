@@ -22,6 +22,14 @@ type Props = {
   onChange: (choice: CreationChoice) => void;
 };
 
+// The box only draws a group's checkbox, whose state the tests read by its role.
+// Stryker disable next-line StringLiteral: drawing only, see above.
+const BOX = "flex size-4 shrink-0 items-center justify-center rounded-sm";
+// Stryker disable next-line StringLiteral: drawing only, see above.
+const BOX_CHECKED = "bg-primary text-primary-foreground";
+// Stryker disable next-line StringLiteral: drawing only, see above.
+const BOX_UNCHECKED = "border border-input bg-background";
+
 const RULES: Array<{ value: Rule; label: string; icon: typeof Users }> = [
   { value: "everyone", label: "Everyone", icon: Users },
   { value: "owners", label: "Owners only", icon: ShieldCheck },
@@ -98,6 +106,11 @@ export function CreationOptionField({ name, label, option, descriptions, groups,
           ) : (
             groups.map((group) => {
               const checked = chosen.has(group.id);
+              // Stryker disable next-line ConditionalExpression: the mark only draws the checkbox, whose state the tests read by its role.
+              // Stryker disable next-line LogicalOperator: the mark only draws the checkbox, whose state the tests read by its role.
+              const checkMark = checked && <Check className="size-3" />;
+              // Stryker disable next-line ConditionalExpression: the box only draws the checkbox, whose state the tests read by its role.
+              const box = checked ? BOX_CHECKED : BOX_UNCHECKED;
               return (
                 <label
                   key={group.id}
@@ -111,17 +124,9 @@ export function CreationOptionField({ name, label, option, descriptions, groups,
                     onChange={() => toggle(group.id)}
                     className="peer sr-only"
                   />
-                  {/* Stryker disable StringLiteral,ConditionalExpression,LogicalOperator: the box only draws the checkbox, whose state the tests read by its role. */}
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "flex size-4 shrink-0 items-center justify-center rounded-sm",
-                      checked ? "bg-primary text-primary-foreground" : "border border-input bg-background",
-                    )}
-                  >
-                    {checked && <Check className="size-3" />}
+                  <span aria-hidden className={cn(BOX, box)}>
+                    {checkMark}
                   </span>
-                  {/* Stryker restore StringLiteral,ConditionalExpression,LogicalOperator */}
                   <span className="min-w-0 flex-1 truncate text-sm leading-normal">{group.name}</span>
                 </label>
               );
