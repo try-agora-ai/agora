@@ -98,6 +98,7 @@ export {
   listToolUsers,
   openCitedFile,
   previewAgentKnowledgeImpact,
+  previewRoomAgentEntry,
   readableCollections,
   reconcileRoomAccess,
   refreshConnectionRoots,

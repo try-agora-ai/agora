@@ -407,9 +407,9 @@ it("the Tools to pick for an agent: listed for who creates agents, 404 for a mem
 
 // #753 (ADR-0082): the Collections an agent knows, named only to who reads them.
 
-// fails if: an agent shows a member the name of a Collection they do not read, a member saves an agent with one, or a
-// Collection of another workspace is saved
-it("an agent's Collections are named only to who reads them; saving one unread answers 403, another workspace's 422", async () => {
+// fails if: an agent shows a member who does not read all it knows anything of it (#945: 404), a member saves an agent
+// with a Collection they do not read, or a Collection of another workspace is saved
+it("an agent is hidden from who does not read all it knows; saving one unread answers 403, another workspace's 422", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
   const owner = await ownerOf(app, deps, ada, "Acme");
@@ -453,8 +453,7 @@ it("an agent's Collections are named only to who reads them; saving one unread a
   ]);
   const text = await seen.clone().text();
   expect(text).not.toContain("Sales playbook");
-  const shown = await expectJson(seen, 200, AgentResponse);
-  expect([shown.collections, shown.hiddenCollectionCount]).toEqual([[{ id: docs.id, name: "Product docs" }], 1]);
+  expect((await expectJson(seen, 404, Problem)).code).toBe("not_found");
   expect(await expectJson(unread, 403, Problem)).toMatchObject({
     code: "forbidden",
     title: "You don't have access to all of this agent's Collections",

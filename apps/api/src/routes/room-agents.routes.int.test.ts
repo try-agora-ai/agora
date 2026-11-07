@@ -1,4 +1,5 @@
 import {
+  AgentListResponse,
   AgentResponse,
   AgentRoomsResponse,
   CollectionResponse,
@@ -6,6 +7,7 @@ import {
   MeResponse,
   Problem,
   RealtimeMentioned,
+  RoomAgentEntryResponse,
   RoomCreatedResponse,
   RoomEvent,
   RoomEventsResponse,
@@ -466,8 +468,9 @@ it("an agent whose Collection a member does not read answers 409 naming who and 
   });
 });
 
-// fails if: the refusal names to an admin a Collection they do not read (ADR-0082, B1 of the review of #754)
-it("an admin who does not read what the agent brings learns how many Collections, not their names", async () => {
+// fails if: adding an agent tells an admin who does not read all it knows, and so does not see it (#945), that it
+// exists or what it knows (ADR-0082, B1 of the review of #754)
+it("an admin who does not read what the agent brings gets it as not found, without its Collections", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
   const { ada, bea } = await scenario(app, deps);
@@ -509,13 +512,7 @@ it("an admin who does not read what the agent brings learns how many Collections
   const text = await refused.clone().text();
   expect(text).not.toContain("Pricing");
   expect(text).not.toContain(pricing);
-  const problem = await expectJson(refused, 409, Problem);
-  expect([problem.code, problem.userIds, problem.collections, problem.hiddenCollectionCount]).toEqual([
-    "members_without_access",
-    [bea.userId],
-    undefined,
-    1,
-  ]);
+  expect((await expectJson(refused, 404, Problem)).code).toBe("not_found");
 });
 
 // #757 (ADR-0082): a change of an agent's knowledge suspends it in a Room whose member does not read it, and the
@@ -769,4 +766,48 @@ it("the Rooms of an agent mark the one where it is suspended, and a Room's log s
   });
   expect(page.events.length).toBe(1);
   expect(deps.logger.lines.some((line) => String(line.msg).includes("opened"))).toBe(true);
+});
+
+// fails if: a member lists or opens an agent whose knowledge they do not read, the admin is not told before adding it
+// who in the Room cannot read what it knows, or a member who is not admin, or another workspace, learns of it (#945)
+it("an agent knowing what a member does not read is hidden from them, and the admin previews who it would leave out", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada, bea, zed, roomId, atlas } = await scenario(app, deps);
+  const created = await app.request("/collections", {
+    method: "POST",
+    headers: json(ada.session),
+    body: JSON.stringify({ name: "People", items: [] }),
+  });
+  const people = (await expectJson(created, 201, CollectionResponse)).id;
+  const res = await app.request("/agents", {
+    method: "POST",
+    headers: json(ada.session),
+    body: JSON.stringify({
+      name: "HR",
+      description: "",
+      instructions: "Be brief.",
+      model: "test-small",
+      collectionIds: [people],
+    }),
+  });
+  const hr = (await expectJson(res, 201, AgentResponse)).id;
+  const entry = (session: Headers, agentId: string) =>
+    app.request(`/rooms/${roomId}/agents/${agentId}/entry`, { headers: session });
+
+  const listed = await expectJson(await app.request("/agents", { headers: bea.session }), 200, AgentListResponse);
+  const opened = await expectJson(await app.request(`/agents/${hr}`, { headers: bea.session }), 404, Problem);
+  const warned = await expectJson(await entry(ada.session, hr), 200, RoomAgentEntryResponse);
+  const clear = await expectJson(await entry(ada.session, atlas), 200, RoomAgentEntryResponse);
+
+  expect(listed.agents.map((agent) => agent.name)).toEqual(["Atlas"]);
+  expect(opened.code).toBe("not_found");
+  expect(warned).toEqual({
+    missingAccess: [
+      { userId: bea.userId, name: "Bea", collections: [{ id: people, name: "People" }], hiddenCollectionCount: 0 },
+    ],
+  });
+  expect(clear).toEqual({ missingAccess: [] });
+  expect((await entry(bea.session, atlas)).status).toBe(403);
+  expect((await entry(zed.session, hr)).status).toBe(404);
 });
