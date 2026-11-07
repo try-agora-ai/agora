@@ -99,7 +99,7 @@ it("a Manager gets 403 on All rooms, the Access log, Runs, Governance and every 
   });
 });
 
-// fails if: a Manager made member keeps managing people for the rest of the session
+// fails if: a Manager made member keeps managing people for the rest of the session, or the refusal does not say who may
 it("a Manager made member gets 403 on People on the next request", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
@@ -109,9 +109,12 @@ it("a Manager made member gets 403 on People on the next request", async () => {
   const demoted = await send(app, owner.headers, "PUT", `/members/${userIdOf(manager.auth)}/role`, { role: "member" });
   expect((await expectJson(demoted, 200, MemberResponse)).role).toBe("member");
 
-  expect((await expectJson(await app.request("/members", { headers: manager.headers }), 403, Problem)).code).toBe(
-    "forbidden",
-  );
+  expect(await expectJson(await app.request("/members", { headers: manager.headers }), 403, Problem)).toMatchObject({
+    code: "forbidden",
+    title: "You can't make this change to the people of the workspace",
+    detail:
+      "Owners and Managers see People, invite and remove members; only Owners change roles or remove an Owner or a Manager.",
+  });
   const invite = await send(app, manager.headers, "POST", "/invites", { email: "late@acme.test" });
   expect((await expectJson(invite, 403, Problem)).code).toBe("forbidden");
 });
