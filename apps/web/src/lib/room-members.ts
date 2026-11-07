@@ -17,6 +17,7 @@ export function membersAfter(opened: OpenedMember[], events: RoomEvent[]): Membe
   for (const event of events) {
     if (
       event.type === "message.posted" ||
+      event.type === "reaction.changed" ||
       event.type === "room.renamed" ||
       event.type === "room.archived" ||
       event.type === "room.restored" ||
@@ -39,7 +40,10 @@ export function membersAfter(opened: OpenedMember[], events: RoomEvent[]): Membe
       event.type === "approval.declined" ||
       event.type === "approval.expired" ||
       event.type === "action.finished" ||
-      event.type === "approval.cancelled"
+      event.type === "approval.cancelled" ||
+      event.type === "creation.proposed" ||
+      event.type === "creation.completed" ||
+      event.type === "creation.declined"
     )
       continue;
     const { userId, name } = event.payload;

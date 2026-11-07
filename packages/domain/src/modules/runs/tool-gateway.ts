@@ -83,6 +83,7 @@ export async function runTools(
   if (access.value.personal) {
     const offered = METIS_PLATFORM_SKILLS.flatMap(({ tools }) => tools(deps.agoraHelp ?? new Map()));
     return {
+      // #914: propose_skill is registered with its visible approval card in #932.
       tools: offered.map((tool) => ({
         ...tool,
         execute: async (args: Record<string, string>, signal: AbortSignal) => {

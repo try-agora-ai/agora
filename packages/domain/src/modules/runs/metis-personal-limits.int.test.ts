@@ -4,6 +4,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
 import { createAgent, findAgentRecord } from "../agents/index.ts";
+import { METIS_PLATFORM_SKILLS } from "../metis/index.ts";
 import {
   addRoomAgent,
   archiveRoom,
@@ -158,4 +159,41 @@ it("a person's 101st personal message in a minute is refused and stored nowhere;
       true,
     );
   }
+});
+
+it("Metis equips the creation instructions while proposal tools stay scoped to each run", () => {
+  expect(METIS_PLATFORM_SKILLS.map((entry) => entry.skill.name)).toEqual(["Agora help", "Build Agents and Skills"]);
+  const build = METIS_PLATFORM_SKILLS.find((entry) => entry.skill.name === "Build Agents and Skills");
+  expect(build?.tools(new Map())).toEqual([]);
+});
+
+// fails if: an Owner is offered a proposal whose approval card is not delivered yet (#914, #932)
+it("Metis offers an Owner personal help but no proposal tool until its card is delivered", async () => {
+  const deps = makeTestDeps();
+  const { auth } = await ownerOfNewWorkspace(deps, { subject: "ada", email: "ada@test.dev", name: "Ada" });
+  const conversation = await createConversation(deps, auth, {});
+  if (!conversation.ok) throw new Error(conversation.error.code);
+  await postMessageAndRequestRuns(deps, auth, {
+    roomId: conversation.value.id,
+    eventId: randomUUID(),
+    text: "Help me create a Skill",
+  });
+  const request = deps.runLauncher.launched[0];
+  if (!request) throw new Error("No run");
+  const agent = await findAgentRecord(deps.db, auth, request.agentId);
+  if (!agent) throw new Error("No Metis");
+  const offered = await runTools(deps, auth, {
+    runId: request.runId,
+    roomId: conversation.value.id,
+    agentId: request.agentId,
+    agentVersionId: agent.current.id,
+    topK: 8,
+    received: [],
+    step: () => true,
+    permissionsVersion: null,
+    onPermissionsChanged: () => undefined,
+    runWait: { pollMs: 2000, maxMs: 600000 },
+    onProgress: () => undefined,
+  });
+  expect(offered.tools.map((tool) => tool.name)).toEqual(["read_agora_help"]);
 });

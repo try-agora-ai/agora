@@ -144,10 +144,10 @@ async function approveIssueOnce({ ana, bruno, owner, path, roomId }: Journey) {
   await mention(ana.page, ["Atlas"], "Create the checkout handoff issue in ENG.");
   await expect(cards(ana.page)).toHaveAttribute("data-state", "pending");
   await expect(roomLink(bruno.page, path).getByRole("img", { name: "Approval needed", exact: true })).toBeVisible();
-  await expectRoomMark(roomLink(bruno.page, path), "Approval needed", "rgb(240, 180, 41)", "approval-sidebar.png");
+  await expectRoomMark(roomLink(bruno.page, path), "Approval needed", "rgb(148, 103, 0)", "approval-sidebar.png");
   await expectRoomDot(
     roomLink(bruno.page, path).getByRole("img", { name: "Approval needed", exact: true }),
-    "rgb(240, 180, 41)",
+    "rgb(148, 103, 0)",
   );
   expect(await bruno.page.evaluate(() => window.actionsNotices.attention)).toEqual([
     { roomId: roomId, kind: "working", keys: ["kind", "roomId"] },
@@ -191,7 +191,7 @@ async function approveIssueOnce({ ana, bruno, owner, path, roomId }: Journey) {
   await expect(roomLink(ana.page, path).getByRole("img", { name: "Approval needed", exact: true })).toHaveCount(0);
   finish.open();
   await expect(roomLink(ana.page, path).getByRole("img", { name: "Mentioned", exact: true })).toBeVisible();
-  await expectRoomMark(roomLink(ana.page, path), "Mentioned", "rgb(140, 169, 255)", "mention-sidebar.png");
+  await expectRoomMark(roomLink(ana.page, path), "Mentioned", "rgb(36, 92, 255)", "mention-sidebar.png");
   expect(await ana.page.evaluate(() => window.actionsNotices.mentioned)).toEqual([roomId]);
   expect(await owner.page.evaluate(() => window.actionsNotices.attention)).toEqual([]);
   const log = await events(ana, path);

@@ -73,6 +73,7 @@ export {
   listAgentSkillChoices,
   listAgentToolChoices,
   listCitationStates,
+  listCollectionPeople,
   listCollectionRooms,
   listCollections,
   listConnectionChildren,
@@ -124,7 +125,14 @@ export {
   uploadLibraryFile,
   withAgentLibrary,
 } from "./modules/library/index.ts";
-export { type AgoraHelpPages, assistAgent, assistSkill, writeAgentAssist } from "./modules/metis/index.ts";
+export {
+  type AgoraHelpPages,
+  acceptCreationProposal,
+  assistAgent,
+  assistSkill,
+  declineCreationProposal,
+  writeAgentAssist,
+} from "./modules/metis/index.ts";
 export {
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_MAX_NAME_LENGTH,
@@ -180,6 +188,7 @@ export {
   uploadAttachment,
   writeDraftRewrite,
 } from "./modules/rooms/index.ts";
+export { changeReaction, listReactions } from "./modules/rooms/reactions.ts";
 export {
   type ActionResult,
   afterWork,
@@ -208,6 +217,7 @@ export {
   type PendingAction,
   postMessageAndRequestRuns,
   postRunReply,
+  proposeCreation,
   queueRuns,
   type ResumedReply,
   type RetrievedSource,

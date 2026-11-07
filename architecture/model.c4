@@ -158,6 +158,7 @@ model {
         technology 'SSE + HTTP'
         description '''
           Conexões dos clientes: a web recebe por SSE e envia por HTTP (ADR-0005).
+          Reações de pessoas chegam como reaction.changed pelo mesmo SSE (#905, ADR-0100).
           Uma conexão por aba acompanha várias Rooms, cada uma com a posição do
           cliente (GET /realtime?room=<id>:<last_seen_seq>; com uma Room só, vale o
           Last-Event-ID). O stream retoma a partir desse seq, lendo do Postgres, e
@@ -223,6 +224,11 @@ model {
       roomEngine = modulo 'Room Engine' {
         #typescript #v1 #proprio #gate #e1 #construindo
         description '''
+          Reações de pessoas usam appendEvent sem disparar run (#905, ADR-0100).
+          A projeção message_reaction guarda uma escolha por pessoa e mensagem;
+          retirada marca nulo, sem DELETE. A leitura por página traz seu lastSeq
+          para conciliar eventos ao vivo. FKs de cascade incluem as reações no
+          purge futuro das conversas pessoais apagadas (#808).
           Log de eventos por Room e por chat pessoal, com seq único e escritor único.
           Membros, agents, Collections vinculadas e políticas são eventos de estado
           no próprio log, incluindo member.suspended, member.reinstated e
@@ -301,7 +307,9 @@ model {
         #typescript #v1 #fork-dust #gate #e1 #construindo
         description '''
           Pessoas, papéis e grants por Collection, concedidos pessoa por pessoa: não
-          há grupos na v1 (DEC-061). Guarda só collection_id. No código, os grants
+          há grupos na v1 (DEC-061). Grants têm papel reader ou maintainer: quem cuida
+          gerencia nome, descrição e acessos só daquela Collection (ADR-0101). Aberta
+          é legível por todo membro ativo do workspace sem grant artificial. Guarda collection_id. No código, os grants
           ficam no módulo library do domínio, com a Collection (ADR-0045); conceder e
           retirar gravam access.granted e access.revoked no log de auditoria.
           Responde ao admin da Room, e a quem a lê sobre si, o requisito de entrada: as
@@ -335,6 +343,7 @@ model {
           canEditAgentKnowledge), elegibilidade e suspensão de cada
           membro, capability de cada run (sujeito = Room, ator = agent@versão),
           checagens canJoin, canChangeRoomPermissions, canPost, canInvokeAgent,
+          canReact (pessoa com participação ativa, conversa não arquivada, #905),
           canDecideApproval (#386) e canStopRun (qualquer membro ativo da Room; um agent nunca aprova) e canCreateAgent, e eventos de auditoria.
           canPost (resposta de agent ou rascunho do Metis) compara as origens com o
           conjunto declarado e sua versão, nunca com a lista de membros; checa a
@@ -379,6 +388,9 @@ model {
       library = modulo 'Library & Connections' {
         #typescript #v1 #proprio #e2 #construindo
         description '''
+          ADR-0101: Collections têm público open/restricted e descrição. As existentes
+          permanecem restritas; o público é definido na criação. canMaintainCollection
+          delega gestão local; canManageLibrary reserva fontes, criação e remoção ao Owner.
           Gestão da Library: conexões de fontes (criar via OAuth, escolher o que
           sincronizar, iniciar e pausar sync, status e reconexão), Folders e uploads.
           Websites como fonte ficam para a v1.5 (DEC-054). Única dona de Collection e View (recorte por parents), com versão e

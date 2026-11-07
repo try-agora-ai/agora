@@ -3,7 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findActiveRole } from "../identity/index.ts";
 import { canManageSkills } from "../policy/index.ts";
-import { AGORA_HELP } from "./agora-skills.ts";
+import { AGORA_HELP, BUILD_AGENTS_AND_SKILLS } from "./agora-skills.ts";
 import { type SkillView, skillViews } from "./skill-view.ts";
 import { listSkillRecords } from "./skills.repo.ts";
 
@@ -17,5 +17,9 @@ export async function listSkills(
 ): Promise<Result<SkillView[], { code: "forbidden" }>> {
   const role = await findActiveRole(deps.db, auth, auth.userId);
   if (!role || !canManageSkills({ role })) return err({ code: "forbidden" });
-  return ok([AGORA_HELP, ...(await skillViews(deps.db, auth, await listSkillRecords(deps.db, auth)))]);
+  return ok([
+    AGORA_HELP,
+    BUILD_AGENTS_AND_SKILLS,
+    ...(await skillViews(deps.db, auth, await listSkillRecords(deps.db, auth))),
+  ]);
 }

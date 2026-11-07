@@ -70,6 +70,15 @@ export function fromMentionDto<M extends { type: Mention["type"]; id: string }>(
 
 export function toRoomEventDto(event: RoomEvent): RoomEventDto {
   const header = { seq: event.seq, eventId: event.eventId, createdAt: event.createdAt.toISOString() };
+  if (event.type === "reaction.changed") {
+    if (event.author.type !== "user") throw new Error("A reaction has a non-person author");
+    return {
+      ...header,
+      type: event.type,
+      author: { type: "user", id: toPublicId("user", event.author.id) },
+      payload: { messageSeq: event.payload.messageSeq, emoji: event.payload.emoji },
+    };
+  }
   if (event.type === "run.state_changed") {
     const { payload } = event;
     const run = {
@@ -208,6 +217,41 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
         ...(payload.needsAccount && { needsAccount: true as const }),
       },
     };
+  }
+  // #848: what Metis proposed in the conversation, with the ids of the API.
+  if (event.type === "creation.proposed") {
+    if (event.author.type !== "agent") throw new Error("A creation.proposed event has no agent as its author");
+    const { proposalId, proposal } = event.payload;
+    return {
+      ...header,
+      type: event.type,
+      author: { type: event.author.type, id: toPublicId("agent", event.author.id) },
+      payload: {
+        proposalId: toPublicId("proposal", proposalId),
+        proposal: {
+          ...proposal,
+          tools: proposal.tools.map((tool) => ({ id: toPublicId("tool", tool.id), name: tool.name })),
+        },
+      },
+    };
+  }
+  if (event.type === "creation.completed" || event.type === "creation.declined") {
+    if (event.author.type !== "system") throw new Error(`A ${event.type} event has no system as its author`);
+    const decision = {
+      proposalId: toPublicId("proposal", event.payload.proposalId),
+      decidedBy: toPublicId("user", event.payload.decidedBy),
+    };
+    return event.type === "creation.declined"
+      ? { ...header, type: event.type, author: { type: "system" }, payload: decision }
+      : {
+          ...header,
+          type: event.type,
+          author: { type: "system" },
+          payload: {
+            ...decision,
+            item: { ...event.payload.item, id: toPublicId("skill", event.payload.item.id) },
+          },
+        };
   }
   // #387: the request of a run a person stopped, no longer needed, and who stopped the run.
   if (event.type === "approval.cancelled") {

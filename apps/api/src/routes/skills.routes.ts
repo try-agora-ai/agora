@@ -37,7 +37,7 @@ type SkillError =
   | { code: "skill_name_taken" }
   | { code: "tool_not_found" };
 
-const toSkillDto = (skill: SkillView): SkillResponse => ({
+export const toSkillDto = (skill: SkillView): SkillResponse => ({
   id: toPublicId("skill", skill.id),
   name: skill.name,
   description: skill.description,
@@ -55,13 +55,13 @@ const toSkillDto = (skill: SkillView): SkillResponse => ({
 const skillIdOf = (param: { skillId: string }) => fromPublicId("skill", param.skillId) ?? "";
 
 /** The body as the domain takes it: the Tools by their bare ids (ADR-0013), checked by the schema already. */
-const fieldsOf = (body: SkillBody) => ({
+export const fieldsOf = (body: SkillBody) => ({
   ...body,
   toolIds: body.toolIds.map((id) => fromPublicId("tool", id) ?? ""),
 });
 
 // The `detail` of the field errors starts with the field, as the 400 of the contract does: the form shows it there.
-function skillProblem(c: Context, error: SkillError) {
+export function skillProblem(c: Context, error: SkillError) {
   switch (error.code) {
     // Only an Owner manages the Skills, and anyone else is answered as for a Skill that does not exist (#644).
     case "forbidden":

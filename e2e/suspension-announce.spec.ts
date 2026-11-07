@@ -113,7 +113,7 @@ test("suspension announces the loss of access to assistive technology", async ({
   await expectRoomMark(
     member.page.getByRole("list", { name: "Rooms" }).locator(`a[href="${path}"]`),
     "No access",
-    "rgb(163, 170, 165)",
+    "rgb(95, 104, 97)",
     "suspended-sidebar.png",
   );
   const notice = member.page.getByText("Your access to QA access announced suspension changed while you had it open.", {

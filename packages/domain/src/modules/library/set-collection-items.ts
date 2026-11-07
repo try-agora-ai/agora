@@ -25,7 +25,7 @@ export async function setCollectionItems(
   if (!wanted.ok) return wanted;
   const now = deps.clock.now();
   const outcome = await deps.db.transaction(async (tx) => {
-    const held = await holdCollectionForChange(tx, auth, collectionId);
+    const held = await holdCollectionForChange(tx, auth, collectionId, undefined, true);
     if (!held.ok) return held;
     const current = (await listItemRecords(tx, auth, [collectionId])).get(collectionId) ?? [];
     const { removed, added } = diffItems(current, wanted.value);
