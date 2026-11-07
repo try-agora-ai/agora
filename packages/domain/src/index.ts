@@ -125,6 +125,7 @@ export {
   type ToolView,
   toolAccountLabels,
   unlinkCollection,
+  uploadCollectionFile,
   uploadLibraryFile,
   withAgentLibrary,
 } from "./modules/library/index.ts";

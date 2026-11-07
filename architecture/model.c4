@@ -396,7 +396,9 @@ model {
           workspaces existentes, preservando uma Company ativa já presente.
           ADR-0101: Collections têm público open/restricted e descrição. As existentes
           permanecem restritas; o público é definido na criação. canMaintainCollection
-          delega gestão local; canManageLibrary reserva fontes, criação e remoção ao Owner.
+          delega gestão local e, desde #911, o envio de arquivos à pasta própria da
+          Collection (Connection collection_folder, fora das fontes listadas);
+          canManageLibrary reserva fontes, criação e remoção ao Owner.
           Gestão da Library: conexões de fontes (criar via OAuth, escolher o que
           sincronizar, iniciar e pausar sync, status e reconexão), Folders e uploads.
           Websites como fonte ficam para a v1.5 (DEC-054). Única dona de Collection e View (recorte por parents), com versão e
