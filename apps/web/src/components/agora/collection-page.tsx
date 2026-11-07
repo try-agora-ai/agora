@@ -94,6 +94,7 @@ export function CollectionPage({
   const [revoking, setRevoking] = useState<Grant | null>(null);
   const [revokeBusy, setRevokeBusy] = useState(false);
   const [revokeError, setRevokeError] = useState<string | null>(null);
+  const [selectedTab, setSelectedTab] = useState("access");
   const [removing, setRemoving] = useState(false);
   const [rooms, setRooms] = useState<CollectionRoomsResponse | null>(null);
   const [roomsError, setRoomsError] = useState<string | null>(null);
@@ -310,7 +311,11 @@ export function CollectionPage({
       )}
       {audienceText && <p className="text-13 text-muted-foreground">{audienceText}</p>}
       {maintainersText && <p className="text-13 text-muted-foreground">{maintainersText}</p>}
-      <Tabs defaultValue={collection.canManage ? "access" : "content"} className="gap-5">
+      <Tabs
+        value={!collection.canManage && selectedTab === "access" ? "content" : selectedTab}
+        onValueChange={setSelectedTab}
+        className="gap-5"
+      >
         <TabsList className="w-fit">
           {collection.canManage && (
             <TabsTrigger className="text-muted-foreground" value="access">

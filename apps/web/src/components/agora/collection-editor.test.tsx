@@ -70,6 +70,17 @@ const selected = () =>
     .queryAllByRole("listitem")
     .map((item) => item.textContent);
 
+// fails if: a Reader opening the edit address sees a form the server will refuse to save
+it("hides the edit form from a Reader", async () => {
+  const reader = { ...DOCS, canManage: false, canManageContent: false };
+  const { api } = renderEditor({ [`/api/collections/${DOCS.id}`]: { status: 200, body: reader } }, DOCS.id);
+
+  expect(await screen.findByRole("heading", { name: "Page not found" })).toBeVisible();
+  expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
+  expect(screen.queryByText(/You can edit this Collection/)).toBeNull();
+  expect(api.requests).not.toContain("GET /api/library/data-sources");
+});
+
 // fails if: the tree reads every level up front instead of when a node opens, or the picked items are not what is sent
 it("expanding a node loads its children, and the Collection is created with the node and the whole Connection picked", async () => {
   const { api, saved } = renderEditor({

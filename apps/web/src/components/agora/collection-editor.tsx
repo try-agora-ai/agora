@@ -29,6 +29,7 @@ import {
 } from "./collection-editor-model.ts";
 import { editorAudience } from "./collection-presentation.ts";
 import { CollectionTree, type Picked, togglePicked } from "./collection-tree.tsx";
+import { LibraryNotFound } from "./library-not-found.tsx";
 import { LoadError } from "./load-error.tsx";
 import { Notice } from "./notice.tsx";
 import { itemIcon, SelectedItem } from "./selected-item.tsx";
@@ -237,6 +238,9 @@ function CollectionEditorForm({
 
   const editing = collectionId !== null;
   const ready = original?.canManageContent === false || dataSources !== null;
+  if (editing && original !== null && !original.canManage) {
+    return <LibraryNotFound destination="Collections" onBack={onCancel} />;
+  }
   return (
     // #475: an editor, whose first field takes the focus when a move opens it.
     <form data-editor onSubmit={save} noValidate className="flex h-svh flex-col gap-5 overflow-y-auto px-7 pt-4 pb-5">

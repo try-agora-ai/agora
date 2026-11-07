@@ -494,6 +494,8 @@ it("removing one's own role from an open Collection refreshes management while p
   expect(screen.getByRole("heading", { name: "Product docs" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Give access" })).toBeNull();
   expect(screen.queryByRole("tab", { name: "Access" })).toBeNull();
+  expect(screen.getByRole("tab", { name: "Content · 2" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tabpanel")).toContainElement(screen.getByRole("list", { name: "Content" }));
   expect(screen.queryByText("Maintained by Bruno Costa")).toBeNull();
 });
 
