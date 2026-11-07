@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
+import { ownTimers } from "@/testing/own-timers.ts";
 import { useRoomLog } from "./use-room-log.ts";
 
 const ROOM = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
@@ -61,11 +62,16 @@ async function opened(through: number | null = 101) {
 // fails if: queued events keep a timer alive, or read a gap after the Room has closed
 it("closing the Room cancels its queued batch before it reads a gap", async () => {
   const room = await opened();
-  act(() => room.live.latest().emit("room.event", { roomId: ROOM, event: event(3) }));
-  room.unmount();
+  const timers = ownTimers();
+  timers.run(() => {
+    act(() => room.live.latest().emit("room.event", { roomId: ROOM, event: event(3) }));
+    room.unmount();
+  });
   await vi.advanceTimersByTimeAsync(0);
 
-  expect(vi.getTimerCount()).toBe(0);
+  // The batch's deadline, cleared as the Room closes.
+  expect(timers.scheduled()).toEqual([50]);
+  expect(timers.pending()).toBe(0);
   await vi.advanceTimersByTimeAsync(100);
   expect(room.api.requests).toEqual([`GET /api/rooms/${ROOM}/events`]);
 });
