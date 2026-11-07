@@ -5,8 +5,8 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { listMemberRecords, lockWorkspaceAndReadCaller } from "../identity/index.ts";
 import { canSeeCollection } from "../policy/index.ts";
-import { type AgentReturn, insertAccessEntry } from "../rooms/index.ts";
-import { agentReturns, findRoomsWaitingForCollection, knowledgeOfWaitingAgents } from "./agent-return.ts";
+import { type AgentReturn, insertAccessEntry, listRoomIdsOfWorkspace } from "../rooms/index.ts";
+import { agentReturns, knowledgeOfWaitingAgents } from "./agent-return.ts";
 import { type ChangeRefusal, holdCollectionForChange } from "./collection-access.ts";
 import { logGrantChange } from "./grant-log.ts";
 import { countActiveGrants, holdGrantHolders, insertGrant } from "./grants.repo.ts";
@@ -32,8 +32,7 @@ export function readersByAudience<P extends { userId: string; role: WorkspaceRol
   granted: ReadonlySet<string>,
 ): P[] {
   return people.filter(
-    (person) =>
-      !canSeeCollection({ role: person.role }, { hasActiveGrant: granted.has(person.userId), audience: "restricted" }),
+    (person) => !canSeeCollection({ role: person.role }, { hasActiveGrant: granted.has(person.userId) }),
   );
 }
 
@@ -43,8 +42,8 @@ export function readersByAudience<P extends { userId: string; role: WorkspaceRol
  * comes back where nothing else is missing. Restricting it names everyone who would lose it, each kept, with a grant
  * of `reader`, or removed, with `access.revoked` and a suspension in every Room that requires it; anyone in neither
  * list refuses the change whole (`audience_impact_changed`). One transaction, in the order of ADR-0026: the workspace
- * row for update, as a change of role, so no entry, grant, link or agent edit reads the audience meanwhile; the Rooms
- * the change touches, by id; the Collection, with what the agents that may come back know; then grants.
+ * row for update, as a change of role, so no entry, grant, link or agent edit reads the audience meanwhile; every Room
+ * of the workspace, by id; the Collection, with what the agents that may come back know; then grants.
  */
 export async function changeCollectionAudience(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
@@ -54,17 +53,16 @@ export async function changeCollectionAudience(
   const { collectionId } = input;
   const outcome = await deps.db.transaction(async (tx): Promise<Result<Changed | null, AudienceChangeError>> => {
     await lockWorkspaceAndReadCaller(tx, auth);
-    // Assigned by the callback before holdCollectionForChange can return successfully.
-    let requiring!: string[];
-    let returning!: string[];
+    // Every Room, by id, before the Collection: an unlink takes its Room and then the Collection without the
+    // workspace row, and the suspensions and returns below write in the Rooms after the Collection is held.
+    const rooms = await listRoomIdsOfWorkspace(tx, auth);
     const held = await holdCollectionForChange(tx, auth, collectionId, async () => {
-      requiring = await findRoomsRequiringCollection(tx, auth, collectionId);
-      returning = input.audience === "open" ? await findRoomsWaitingForCollection(tx, auth, collectionId) : [];
-      await lockRooms(tx, auth, [...new Set([...requiring, ...returning])].sort());
-      return knowledgeOfWaitingAgents(tx, auth, returning);
+      await lockRooms(tx, auth, rooms);
+      return knowledgeOfWaitingAgents(tx, auth, rooms);
     });
     if (!held.ok) return held;
     if (held.value.audience === input.audience) return ok(null);
+    const requiring = await findRoomsRequiringCollection(tx, auth, collectionId);
     const members = await listMemberRecords(tx, auth);
     const granted = await holdGrantHolders(
       tx,
@@ -78,13 +76,11 @@ export async function changeCollectionAudience(
       await setCollectionAudience(tx, auth, collectionId, "open");
       const applied: Applied = [];
       for (const { userId } of people) {
-        const roomIds = requiring;
-        applied.push(
-          ...(await applyRoomAccess(tx, deps, auth, { userId, roomIds, author, grantedCollectionId: collectionId })),
-        );
+        const change = { userId, roomIds: requiring, author, grantedCollectionId: collectionId };
+        applied.push(...(await applyRoomAccess(tx, deps, auth, change)));
       }
       // #757: last, with the people back in the Rooms they returned to.
-      const returns = await agentReturns.bringBack(tx, deps, auth, { roomIds: returning, author });
+      const returns = await agentReturns.bringBack(tx, deps, auth, { roomIds: rooms, author });
       return ok({ kept: [], applied, returns, activeGrants: await countActiveGrants(tx, auth) });
     }
     const keep = new Set(input.keepUserIds);
@@ -94,17 +90,17 @@ export async function changeCollectionAudience(
       return err({ code: "audience_impact_changed" });
     await setCollectionAudience(tx, auth, collectionId, "restricted");
     const now = deps.clock.now();
-    const kept: string[] = [];
+    const entry = (type: "access.granted" | "access.revoked", subjectId: string) =>
+      insertAccessEntry(tx, auth, { id: uuidv7(now), type, collectionId, subjectId, createdAt: now });
+    const kept = people.filter(({ userId }) => keep.has(userId)).map(({ userId }) => userId);
+    for (const userId of kept) {
+      await insertGrant(tx, auth, { id: uuidv7(now), collectionId, userId, now });
+      await entry("access.granted", userId);
+    }
     const applied: Applied = [];
-    for (const { userId } of people) {
-      const keeps = keep.has(userId);
-      if (keeps) {
-        await insertGrant(tx, auth, { id: uuidv7(now), collectionId, userId, now });
-        kept.push(userId);
-      }
-      const type = keeps ? "access.granted" : "access.revoked";
-      await insertAccessEntry(tx, auth, { id: uuidv7(now), type, collectionId, subjectId: userId, createdAt: now });
-      if (!keeps) applied.push(...(await applyRoomAccess(tx, deps, auth, { userId, roomIds: requiring, author })));
+    for (const { userId } of people.filter((person) => !kept.includes(person.userId))) {
+      await entry("access.revoked", userId);
+      applied.push(...(await applyRoomAccess(tx, deps, auth, { userId, roomIds: requiring, author })));
     }
     return ok({ kept, applied, returns: [], activeGrants: await countActiveGrants(tx, auth) });
   });

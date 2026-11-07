@@ -23,42 +23,46 @@ const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompar
 /**
  * ADR-0104: what restricting the Collection takes, for its Owner or maintainer to confirm: each person who would stop
  * reading it and the Rooms they would be suspended in, named only when the caller is an active member there and
- * otherwise only counted (#17), and the agents that know it. Of a restricted Collection, only the agents. Read as one
- * snapshot, without locks: the change checks again under them and refuses if someone else would lose access.
+ * otherwise only counted (#17), and the agents that know it. Of a restricted Collection, only the agents. Read without
+ * locks: the change checks again under them and refuses if someone else would lose access.
  */
 export async function previewCollectionAudience(
   deps: Pick<Deps, "db">,
   auth: AuthContext,
   collectionId: string,
 ): Promise<Result<AudienceImpact, ChangeRefusal>> {
-  return deps.db.transaction(
-    async (tx) => {
-      const visible = await findVisibleCollection(tx, auth, collectionId);
-      if (!visible) return err({ code: "collection_not_found" as const });
-      if (!canMaintainCollection({ role: visible.role }, { isMaintainer: visible.isMaintainer }))
-        return err({ code: "forbidden" as const });
-      const agents = await listAgentsKnowing(tx, auth, collectionId);
-      if (visible.record.audience !== "open") return ok({ people: [], agents });
-      const granted = new Set((await listGrantRecords(tx, auth, collectionId)).map((grant) => grant.userId));
-      const people = readersByAudience(await listMemberRecords(tx, auth), granted);
-      const requiring = await findRoomsRequiringCollection(tx, auth, collectionId);
-      const seen = new Map((await listRoomsSeenByCaller(tx, auth, requiring)).map((room) => [room.id, room]));
-      const roomsOf = new Map<string, string[]>();
-      for (const roomId of requiring) {
-        for (const userId of await listActiveMemberIds(tx, auth, roomId))
-          roomsOf.set(userId, [...(roomsOf.get(userId) ?? []), roomId]);
-      }
-      return ok({
-        people: people
-          .map(({ userId, name }) => {
-            const rooms = (roomsOf.get(userId) ?? []).map((roomId) => seen.get(roomId));
-            const named = rooms.flatMap((room) => (room?.visible ? [{ id: room.id, name: room.name }] : []));
-            return { userId, name, rooms: named.sort(byName), otherRooms: rooms.length - named.length };
-          })
-          .sort(byName),
-        agents,
-      });
-    },
-    { isolationLevel: "repeatable read" },
-  );
+  return deps.db.transaction(async (tx) => {
+    const visible = await findVisibleCollection(tx, auth, collectionId);
+    if (!visible) return err({ code: "collection_not_found" as const });
+    if (!canMaintainCollection({ role: visible.role }, { isMaintainer: visible.isMaintainer }))
+      return err({ code: "forbidden" as const });
+    const agents = await listAgentsKnowing(tx, auth, collectionId);
+    if (visible.record.audience !== "open") return ok({ people: [], agents });
+    const granted = new Set((await listGrantRecords(tx, auth, collectionId)).map((grant) => grant.userId));
+    const people = readersByAudience(await listMemberRecords(tx, auth), granted);
+    const requiring = await findRoomsRequiringCollection(tx, auth, collectionId);
+    const named = new Map(
+      (await listRoomsSeenByCaller(tx, auth, requiring))
+        .filter((room) => room.visible)
+        .map((room) => [room.id, room.name]),
+    );
+    const roomsOf = new Map<string, string[]>();
+    for (const roomId of requiring) {
+      for (const userId of await listActiveMemberIds(tx, auth, roomId))
+        roomsOf.set(userId, [...(roomsOf.get(userId) ?? []), roomId]);
+    }
+    return ok({
+      people: people
+        .map(({ userId, name }) => {
+          const roomIds = roomsOf.get(userId) ?? [];
+          const rooms = roomIds.flatMap((id) => {
+            const roomName = named.get(id);
+            return roomName === undefined ? [] : [{ id, name: roomName }];
+          });
+          return { userId, name, rooms: rooms.sort(byName), otherRooms: roomIds.length - rooms.length };
+        })
+        .sort(byName),
+      agents,
+    });
+  });
 }

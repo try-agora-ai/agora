@@ -48,7 +48,7 @@ export const CollectionGrantParam = z.strictObject({ collectionId: CollectionId,
  * Body of `PUT /collections/:collectionId/audience` (ADR-0104). Restricting names everyone the impact listed: who keeps
  * reading it, with a grant, and who stops; someone in neither list refuses the change (`audience_impact_changed`).
  */
-export const ChangeCollectionAudienceBody = z.discriminatedUnion("audience", [
+export const ChangeCollectionAudienceBody = z.union([
   z.strictObject({ audience: z.literal("open") }),
   z.strictObject({
     audience: z.literal("restricted"),

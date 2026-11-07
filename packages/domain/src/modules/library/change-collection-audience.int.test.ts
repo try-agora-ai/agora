@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { toPublicId } from "@agora/contracts";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { holdingWorkspace, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
+import { testWorker } from "../../testing/worker.ts";
 import { createAgent, editAgent } from "../agents/index.ts";
 import {
   addRoomAgent,
@@ -12,6 +14,7 @@ import {
   createRoom,
   findMembership,
   findRoomAgentStatus,
+  listAccessEntries,
   listActiveMemberIds,
   listRooms,
 } from "../rooms/index.ts";
@@ -24,6 +27,7 @@ import { linkCollection } from "./link-collection.ts";
 import { listGrants } from "./list-grants.ts";
 import { previewCollectionAudience } from "./preview-collection-audience.ts";
 import { revokeAccess } from "./revoke-access.ts";
+import { unlinkCollection } from "./unlink-collection.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
@@ -85,8 +89,9 @@ async function membersMissingAccess(deps: TestDeps, auth: AuthContext, roomId: s
 it("a maintainer restricts an open Collection: kept people get a grant, the others are suspended where it is required", async () => {
   const deps = makeTestDeps();
   const { auth: owner } = await ownerOfNewWorkspace(deps, ada);
-  const { auth: kept } = await personIn(deps, owner.workspaceId, grace, "member");
+  // Linus joins before Grace: the impact lists people by name, not by when they joined.
   const { auth: lost } = await personIn(deps, owner.workspaceId, linus, "member");
+  const { auth: kept } = await personIn(deps, owner.workspaceId, grace, "member");
   const { auth: maintainer } = await personIn(deps, owner.workspaceId, mary, "member");
   const collectionId = await newCollection(deps, owner, "People policies", "open");
   expect(codeOf(await grantAccess(deps, owner, { collectionId, userId: maintainer.userId, role: "maintainer" }))).toBe(
@@ -101,16 +106,29 @@ it("a maintainer restricts an open Collection: kept people get a grant, the othe
   expect(codeOf(await linkCollection(deps, owner, { roomId: desk.id, eventId: randomUUID(), collectionId }))).toBe(
     "ok",
   );
+  // Created after General, named before it: a person's Rooms are listed by name.
+  const benefits = await newRoom(deps, owner, "Benefits", [lost, maintainer]);
+  expect(codeOf(await linkCollection(deps, owner, { roomId: benefits.id, eventId: randomUUID(), collectionId }))).toBe(
+    "ok",
+  );
+  // A Room that does not require the Collection is not part of its impact.
+  await newRoom(deps, owner, "Lunch", [kept, maintainer]);
 
+  const general1 = { id: general.id, name: general.name };
   expect(await previewCollectionAudience(deps, maintainer, collectionId)).toEqual({
     ok: true,
     value: {
       people: [
-        { userId: kept.userId, name: "Grace", rooms: [{ id: general.id, name: general.name }], otherRooms: 0 },
-        { userId: lost.userId, name: "Linus", rooms: [{ id: general.id, name: general.name }], otherRooms: 1 },
+        { userId: kept.userId, name: "Grace", rooms: [general1], otherRooms: 0 },
+        { userId: lost.userId, name: "Linus", rooms: [{ id: benefits.id, name: "Benefits" }, general1], otherRooms: 1 },
       ],
       agents: [{ id: agentId, name: "Iris" }],
     },
+  });
+  // The Owner is in every Room here, so names them all.
+  expect(await previewCollectionAudience(deps, owner, collectionId)).toMatchObject({
+    ok: true,
+    value: { people: [{ name: "Grace" }, { name: "Linus", otherRooms: 0 }] },
   });
 
   expect(
@@ -120,7 +138,7 @@ it("a maintainer restricts an open Collection: kept people get a grant, the othe
       keepUserIds: [kept.userId],
       removeUserIds: [lost.userId],
     }),
-  ).toEqual({ ok: true, value: { changed: true, kept: 1, suspended: 2, reinstated: 0 } });
+  ).toEqual({ ok: true, value: { changed: true, kept: 1, suspended: 3, reinstated: 0 } });
 
   expect(await getCollection(deps, kept, collectionId)).toMatchObject({ ok: true, value: { audience: "restricted" } });
   expect(await getCollection(deps, maintainer, collectionId)).toMatchObject({ ok: true, value: { canManage: true } });
@@ -145,6 +163,34 @@ it("a maintainer restricts an open Collection: kept people get a grant, the othe
   });
   expect(await membersMissingAccess(deps, owner, general.id)).toEqual([]);
   expect(await membersMissingAccess(deps, owner, desk.id)).toEqual([]);
+  expect(await statusIn(deps, lost, benefits.id)).toBe("suspended");
+  // The audit says who was given access and who lost it; the clock is fixed, so the order is not the point.
+  const entries = (await listAccessEntries(deps.db, owner, collectionId))
+    .map((entry) => `${entry.type} ${entry.subjectId} by ${entry.actorId}`)
+    .sort();
+  expect(entries).toEqual(
+    [
+      `access.granted ${maintainer.userId} by ${owner.userId}`,
+      `access.granted ${kept.userId} by ${maintainer.userId}`,
+      `access.revoked ${lost.userId} by ${maintainer.userId}`,
+    ].sort(),
+  );
+  // Ids and counts only, and no agent came back.
+  const lines = deps.logger.lines;
+  expect(lines.filter((line) => line.msg === "access granted").at(-1)).toMatchObject({
+    collectionId: toPublicId("collection", collectionId),
+    subjectId: toPublicId("user", kept.userId),
+    actorId: toPublicId("user", maintainer.userId),
+  });
+  expect(lines.find((line) => line.msg === "collection audience changed")).toMatchObject({
+    collectionId: toPublicId("collection", collectionId),
+    workspaceId: toPublicId("workspace", owner.workspaceId),
+    actorId: toPublicId("user", maintainer.userId),
+    audience: "restricted",
+    kept: 1,
+  });
+  expect(lines.filter((line) => line.msg === "room agent access changed")).toEqual([]);
+  expect(JSON.stringify(lines)).not.toContain("People policies");
   // Restricting again changes nothing.
   expect(
     await changeCollectionAudience(deps, owner, {
@@ -240,9 +286,23 @@ it("opening a restricted Collection lets everyone read it without grants and bri
     value: { revoked: true, suspended: 1 },
   });
 
+  // Restricted already: nobody would lose it, and the agents that know it are named.
+  expect(await previewCollectionAudience(deps, owner, collectionId)).toEqual({
+    ok: true,
+    value: { people: [], agents: [{ id: agentId, name: "Iris" }] },
+  });
+
   expect(await changeCollectionAudience(deps, owner, { collectionId, audience: "open" })).toEqual({
     ok: true,
     value: { changed: true, kept: 0, suspended: 0, reinstated: 1 },
+  });
+  expect(deps.logger.lines.find((line) => line.msg === "collection audience changed")).toMatchObject({
+    audience: "open",
+    kept: 0,
+  });
+  expect(deps.logger.lines.filter((line) => line.msg === "room agent access changed").at(-1)).toMatchObject({
+    agentId: toPublicId("agent", agentId),
+    result: "agent_reinstated",
   });
 
   expect(await statusIn(deps, revoked, pricing.id)).toBe("active");
@@ -308,3 +368,58 @@ it.each(["first", "last"])(
     expect(await statusIn(deps, linus1, pricing.id)).toBe("suspended");
   },
 );
+
+/** Runs `race` while a test connection holds the person's grant to the Collection `FOR UPDATE`. */
+async function holdingGrant<T>(collectionId: string, userId: string, race: () => Promise<T>): Promise<T> {
+  const holder = await testWorker().db.$client.connect();
+  try {
+    await holder.query("begin");
+    await holder.query(
+      "select id from collection_grant where collection_id = $1 and user_id = $2 and status = 'active' for update",
+      [collectionId, userId],
+    );
+    const raced = await race();
+    await holder.query("rollback");
+    return raced;
+  } finally {
+    holder.release();
+  }
+}
+
+// fails if: restricting holds the Collection before the Rooms, so an unlink that took the Room and waits for the
+// Collection deadlocks with the suspension it writes there (40P01 would reject one of the promises)
+it("restricting while an admin unlinks it from a Room where someone loses access: no deadlock", async () => {
+  const deps = makeTestDeps();
+  const { auth: owner } = await ownerOfNewWorkspace(deps, ada);
+  const { auth: lost } = await personIn(deps, owner.workspaceId, grace, "member");
+  const { auth: maintainer } = await personIn(deps, owner.workspaceId, mary, "member");
+  const collectionId = await newCollection(deps, owner, "People policies", "open");
+  expect(codeOf(await grantAccess(deps, owner, { collectionId, userId: maintainer.userId, role: "maintainer" }))).toBe(
+    "ok",
+  );
+  const pricing = await newRoom(deps, owner, "Pricing", [lost, maintainer]);
+  expect(codeOf(await linkCollection(deps, owner, { roomId: pricing.id, eventId: randomUUID(), collectionId }))).toBe(
+    "ok",
+  );
+
+  // The change holds what it locks before the grants and waits on one; the unlink then comes for the Room.
+  const pending = await holdingGrant(collectionId, maintainer.userId, async () => {
+    const restricting = await startAndWait(1, () =>
+      changeCollectionAudience(deps, owner, {
+        collectionId,
+        audience: "restricted",
+        keepUserIds: [],
+        removeUserIds: [lost.userId],
+      }),
+    );
+    const unlinking = await startAndWait(2, () =>
+      unlinkCollection(deps, owner, { roomId: pricing.id, eventId: randomUUID(), collectionId }),
+    );
+    return [restricting.pending, unlinking.pending] as const;
+  });
+  const [restricted, unlinked] = await Promise.all(pending);
+
+  expect(restricted).toEqual({ ok: true, value: { changed: true, kept: 0, suspended: 1, reinstated: 0 } });
+  expect(codeOf(unlinked)).toBe("ok");
+  expect(await membersMissingAccess(deps, owner, pricing.id)).toEqual([]);
+});

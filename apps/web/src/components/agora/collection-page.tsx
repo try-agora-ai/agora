@@ -4,7 +4,7 @@ import type {
   CollectionResponse,
   CollectionRoomsResponse,
 } from "@agora/contracts";
-import { ChevronLeft, Globe, Layers, Lock, Pencil, Trash2, UserPlus } from "lucide-react";
+import { ChevronLeft, Layers, Pencil, Trash2, UserPlus } from "lucide-react";
 import { type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -211,8 +211,8 @@ export function CollectionPage({
       keepUserIds,
       removeUserIds,
     });
+    // The dialog closes itself once this answers `null`.
     if (result.ok) {
-      setChangingAudience(null);
       await reading.retry();
       return null;
     }
@@ -399,7 +399,6 @@ export function CollectionPage({
                     setChangingAudience(collection.audience === "open" ? "restrict" : "open");
                   }}
                 >
-                  {collection.audience === "open" ? <Lock aria-hidden /> : <Globe aria-hidden />}
                   {collection.audience === "open" ? "Restrict access" : "Open to everyone"}
                 </Button>
               )}

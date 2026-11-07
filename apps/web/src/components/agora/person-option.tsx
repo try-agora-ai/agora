@@ -4,6 +4,7 @@ import { Avatar } from "./avatar.tsx";
 
 type Props = {
   name: string;
+  /** The line under the name: the address, or what restricting a Collection does to the person (ADR-0104). */
   email: string;
   /** pen.dev: State=Unchecked|Checked|Has access. Has access is someone who already has it: checked and dimmed. */
   state: "unchecked" | "checked" | "has-access";

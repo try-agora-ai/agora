@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  agentsKnowing,
   collectionAccess,
   collectionAudience,
   collectionMaintainers,
@@ -170,3 +171,12 @@ it("opening asks about the Collection by name and says who comes back", () => {
     submittingText: "Opening to everyone…",
   });
 });
+
+// fails if: the agents that know the Collection are not named, or none reads as an empty line
+it.each([
+  [[], "No agent knows it."],
+  [
+    [{ name: "Iris" }, { name: "Atlas" }],
+    "Agents that know it: Iris and Atlas. In each Room, they only answer with what every member can read.",
+  ],
+])("the agents %j read %s", (agents, expected) => expect(agentsKnowing(agents)).toBe(expected));
