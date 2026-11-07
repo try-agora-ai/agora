@@ -222,3 +222,17 @@ it("Escape closes an expanded picker and reopening starts with only shortcuts", 
   expect(await screen.findByRole("button", { name: "More reactions" })).toHaveAttribute("aria-expanded", "false");
   expect(screen.queryByRole("button", { name: "🎉 Congratulations" })).toBeNull();
 });
+
+// fails if: an agent is shown as unknown or its choice is attributed to the current person
+it("an agent reaction names the agent and does not become the person's own choice", () => {
+  render(
+    <MessageReactions
+      reactions={[{ agentId: "atlas", emoji: "🙏" }]}
+      userId="ada"
+      nameOf={(id) => (id === "atlas" ? "Atlas" : "Unknown person")}
+    />,
+  );
+  const reaction = screen.getByRole("button", { name: "🙏 1 reaction. React" });
+  expect(reaction.getAttribute("title")).toBe("Atlas");
+  expect(reaction.getAttribute("aria-pressed")).toBe("false");
+});

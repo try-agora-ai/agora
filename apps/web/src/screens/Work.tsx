@@ -63,11 +63,13 @@ import {
   NEW_CONVERSATION_PATH,
   PEOPLE_PATH,
   pagePathOf,
+  type Route,
   RUNS_PATH,
   roomPath,
   routeOf,
   runPath,
   SKILLS_PATH,
+  skillPath,
   TOOLS_PATH,
 } from "@/lib/route.ts";
 import { ManageArea } from "./ManageArea.tsx";
@@ -138,6 +140,13 @@ type RoomState =
   | { kind: "loaded"; room: RoomResponse; history: ReturnType<typeof fetchRoomEvents> }
   | { kind: "not-found"; roomId: string }
   | { kind: "failed"; roomId: string; message: string };
+
+function questionFor(route: Route): string | undefined {
+  switch (route.kind) {
+    case "new-conversation":
+      return route.asking;
+  }
+}
 
 /** Work: the sidebar with the person's Rooms and, in the center, the Room the address points to. */
 export function Work({
@@ -751,6 +760,7 @@ export function Work({
                       ? (conversationShown.title ?? UNTITLED_CONVERSATION)
                       : room.room.name || UNTITLED_CONVERSATION,
                     takeFirstMessages,
+                    onOpenItem: (item: { kind: "skill"; id: string }) => go(skillPath(item.id)),
                   }
                 : undefined
             }
@@ -821,6 +831,8 @@ export function Work({
         )}
         {chatHome && (
           <ConversationHome
+            key={path}
+            asking={questionFor(route)}
             client={client}
             user={user}
             banner={banner}

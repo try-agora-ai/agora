@@ -85,7 +85,11 @@ it("a run in a Room without a Collection offers no tool and says nothing of cita
 
   expect(runtime.toolsOffered).toEqual([[]]);
   const [prompt] = runtime.calls.map((call) => call.systemPrompt);
-  expect(prompt?.endsWith("\n\nAnswer in one sentence.")).toBe(true);
+  expect(
+    prompt?.endsWith(
+      "\n\nAnswer in one sentence.\n\nFor social closure only (thanks, greetings, congratulations or goodbye), you may replace your entire reply with exactly one of 👍 🙏 🎉 👋. It becomes a reaction to the message that requested this run, not a message. Do not use this for a task, a substantive question, or anything needing an answer. Never use a reaction after your own question or while an approval is pending. Otherwise answer normally. Reactions never call another agent.",
+    ),
+  ).toBe(true);
   expect(["search_library", ":cite", "Collection"].filter((word) => prompt?.includes(word))).toEqual([]);
 });
 

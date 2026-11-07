@@ -192,8 +192,9 @@ async function generate(
       return true;
     },
   });
-  const systemPrompt =
-    instructions === null ? context.value.systemPrompt : `${context.value.systemPrompt}\n\n${instructions}`;
+  const systemPrompt = [context.value.systemPrompt, instructions, SOCIAL_CLOSURE]
+    .filter((part) => part !== null)
+    .join("\n\n");
   // #522: what the generation does shows on its agent's line; a generation after the gate refused one writes again.
   // The gate writes nothing else before a generation: its release, or its hold, ends the run.
   const redone = (await listGateEntries(deps.db, auth, input.runId)).length > 0;
@@ -289,3 +290,7 @@ function stopped(
   deps.logger.info("run reached a limit", { runId: toPublicId("run", runId), limit, ...spent });
   return { kind: "limit_reached", limit, spent };
 }
+
+/** #876: an emoji-only final answer is an intent to react to this run's triggering message. */
+const SOCIAL_CLOSURE =
+  "For social closure only (thanks, greetings, congratulations or goodbye), you may replace your entire reply with exactly one of 👍 🙏 🎉 👋. It becomes a reaction to the message that requested this run, not a message. Do not use this for a task, a substantive question, or anything needing an answer. Never use a reaction after your own question or while an approval is pending. Otherwise answer normally. Reactions never call another agent.";

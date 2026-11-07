@@ -1,5 +1,6 @@
 import type { AppType } from "@agora/api/client";
 import {
+  AcceptedProposal,
   AccessLogResponse,
   AccessRequestResponse,
   AgentAccessRequestResponse,
@@ -1577,26 +1578,75 @@ export type SkillRefusal = { ok: false; failure: "refused"; field: SkillField | 
 
 const SKILL_FIELDS: readonly SkillField[] = ["name", "description", "whenToUse", "instructions", "toolIds"];
 
-async function skillChange(
+const REFUSED = [400, 403, 404, 409, 422];
+
+async function skillRefusalOf(res: Response): Promise<{ ok: false; failure: "unexpected" } | SkillRefusal> {
+  const problem = Problem.safeParse(await res.json().catch(() => undefined));
+  if (!problem.success) return { ok: false, failure: "unexpected" };
+  // The field errors start with the field (`name: …`), as the API writes them.
+  // Stryker disable next-line StringLiteral: an absent detail and the fallback mutant both have no field prefix, so both use the Problem title below.
+  // Stryker disable next-line ArrayDeclaration: the fallback has no prefix or message captures, even when Stryker inserts its one placeholder element.
+  const [, prefix, message] = /^(\w+): (.*)$/.exec(problem.data.detail ?? "") ?? [];
+  const field = SKILL_FIELDS.find((known) => known === prefix);
+  if (field !== undefined) {
+    // Stryker disable next-line StringLiteral: a recognized field comes from a successful regex match, whose second capture always exists, including the empty string.
+    const text = message ?? "";
+    return { ok: false, failure: "refused", field, message: text };
+  }
+  return { ok: false, failure: "refused", field: null, message: problem.data.detail ?? problem.data.title };
+}
+
+const skillChange = (request: () => Promise<Response>, accepted: 200 | 201) =>
+  fieldedChange(request, accepted, SkillResponse);
+
+async function fieldedChange<T>(
   request: () => Promise<Response>,
   accepted: 200 | 201,
-): Promise<ApiResult<SkillResponse> | SkillRefusal> {
+  schema: Schema<T>,
+): Promise<ApiResult<T> | SkillRefusal> {
   let res: Response;
   try {
     res = await request();
   } catch {
     return { ok: false, failure: "unreachable" };
   }
-  if ([400, 403, 404, 409, 422].includes(res.status)) {
-    const problem = Problem.safeParse(await res.json().catch(() => undefined));
-    if (!problem.success) return { ok: false, failure: "unexpected" };
-    // The field errors start with the field (`name: …`), as the API writes them.
-    const [, prefix, message] = /^(\w+): (.*)$/.exec(problem.data.detail ?? "") ?? [];
-    const field = SKILL_FIELDS.find((known) => known === prefix);
-    if (field !== undefined && message !== undefined) return { ok: false, failure: "refused", field, message };
-    return { ok: false, failure: "refused", field: null, message: problem.data.detail ?? problem.data.title };
+  if (REFUSED.includes(res.status)) return skillRefusalOf(res);
+  return read(async () => res, accepted, schema);
+}
+
+/**
+ * #848: validates what Metis proposed in the conversation. Create sends nothing; the editor sends what was saved in it.
+ * A refusal keeps the proposal open, and reads as the editor's own save.
+ */
+export const acceptProposal = (client: ApiClient, conversationId: string, proposalId: string, skill?: SkillBody) =>
+  fieldedChange(
+    () =>
+      client.conversations[":conversationId"].proposals[":proposalId"].accept.$post({
+        param: { conversationId, proposalId },
+        json: { skill },
+      }),
+    200,
+    AcceptedProposal,
+  );
+
+/** #848: Decline; nothing is created. A 204 has no body to read. */
+export async function declineProposal(
+  client: ApiClient,
+  conversationId: string,
+  proposalId: string,
+): Promise<ApiResult<null> | SkillRefusal> {
+  let res: Response;
+  try {
+    res = await client.conversations[":conversationId"].proposals[":proposalId"].decline.$post({
+      param: { conversationId, proposalId },
+    });
+  } catch {
+    return { ok: false, failure: "unreachable" };
   }
-  return read(async () => res, accepted, SkillResponse);
+  if (res.status === 204) return { ok: true, value: null };
+  if (res.status === 401) return { ok: false, failure: "unauthenticated" };
+  if (REFUSED.includes(res.status)) return skillRefusalOf(res);
+  return { ok: false, failure: "unexpected" };
 }
 
 export const createSkill = (client: ApiClient, body: SkillBody) =>

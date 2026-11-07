@@ -76,7 +76,7 @@ it("creation events leave the Room's messages visible without a proposal line or
   expect(screen.queryByRole("region", { name: "Skill proposal" })).toBeNull();
 });
 
-it.each(creations)("$type has no system line before its card is delivered", (event) => {
+it.each(creations)("$type is represented by its proposal card rather than a system line", (event) => {
   const { container } = render(<SystemLine event={event} authorName="Ada" nameOfAgent={() => "Metis"} />);
   expect(container).toBeEmptyDOMElement();
 });

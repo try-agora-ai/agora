@@ -1,4 +1,10 @@
-import { type AttachmentKind, ChangeReactionBody, ReactionEmoji, StoredAttachmentRefs } from "@agora/contracts";
+import {
+  AgentReactionEmoji,
+  type AttachmentKind,
+  ChangeReactionBody,
+  ReactionEmoji,
+  StoredAttachmentRefs,
+} from "@agora/contracts";
 import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
@@ -1035,8 +1041,11 @@ export function toRoomEvent(row: EventRow): RoomEvent {
     typeof payload === "object" && payload !== null ? Object.getOwnPropertyDescriptor(payload, name)?.value : undefined;
   if (row.type === "reaction.changed") {
     const messageSeq = ChangeReactionBody.shape.messageSeq.safeParse(field("messageSeq"));
-    const emoji = ReactionEmoji.nullable().safeParse(field("emoji"));
-    if (!messageSeq.success || !emoji.success || row.authorType !== "user") throw new Error("Invalid stored reaction");
+    const emoji = (row.authorType === "agent" ? AgentReactionEmoji : ReactionEmoji.nullable()).safeParse(
+      field("emoji"),
+    );
+    if (!messageSeq.success || !emoji.success || (row.authorType !== "user" && row.authorType !== "agent"))
+      throw new Error("Invalid stored reaction");
     return { ...base, type: "reaction.changed", payload: { messageSeq: messageSeq.data, emoji: emoji.data } };
   }
   if (row.type === "message.posted") {
@@ -1497,6 +1506,29 @@ export async function findLastPersonMessageSeqAfter(
     .orderBy(desc(roomEvent.seq))
     .limit(1);
   return row?.seq;
+}
+
+/** #876: the agent's last statement is independent of other authors and the context's size limit. */
+export async function findLastAgentMessageText(
+  db: Db | Tx,
+  auth: AuthContext,
+  input: { roomId: string; agentId: string },
+): Promise<string | undefined> {
+  const [row] = await db
+    .select({ text: sql<string>`${roomEvent.payload}->>'text'` })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, auth),
+        eq(roomEvent.roomId, input.roomId),
+        eq(roomEvent.type, "message.posted"),
+        eq(roomEvent.authorType, "agent"),
+        eq(roomEvent.authorId, input.agentId),
+      ),
+    )
+    .orderBy(desc(roomEvent.seq))
+    .limit(1);
+  return row?.text;
 }
 
 /**

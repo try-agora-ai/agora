@@ -218,7 +218,10 @@ it("an admin is offered the Collections they may link that the Room does not use
     200,
     LinkableCollectionListResponse,
   );
-  expect(offered.collections).toEqual([{ id: pricing.id, name: "Pricing", connectionKinds: [], itemCount: 0 }]);
+  expect(offered.collections).toEqual([
+    { id: expect.stringMatching(/^collection_/), name: "Company", connectionKinds: [], itemCount: 0 },
+    { id: pricing.id, name: "Pricing", connectionKinds: [], itemCount: 0 },
+  ]);
 });
 
 // fails if: the panel or the dialog of the Room's Collections does not say where the items come from, or the dialog
@@ -255,7 +258,10 @@ it("the Room's Collections and the ones to add say the kinds of Connection of th
   ]);
   expect(
     offered.collections.map(({ name, connectionKinds, itemCount }) => ({ name, connectionKinds, itemCount })),
-  ).toEqual([{ name: "Sales playbook", connectionKinds: ["google_drive"], itemCount: 1 }]);
+  ).toEqual([
+    { name: "Company", connectionKinds: [], itemCount: 0 },
+    { name: "Sales playbook", connectionKinds: ["google_drive"], itemCount: 1 },
+  ]);
 });
 
 // fails if: a link that would leave an active member without access is not answered 409 members_without_access with

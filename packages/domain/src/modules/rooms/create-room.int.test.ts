@@ -3,8 +3,8 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { signIn } from "../../testing/sign-in.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { resolveViewer } from "../identity/index.ts";
+import { createWorkspaceWithDefaultRoom } from "../library/index.ts";
 import { createRoom } from "./create-room.ts";
-import { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
 import { listRooms } from "./list-rooms.ts";
 
 const ada = { subject: "google-ada", email: "ada@example.com", name: "Ada" };

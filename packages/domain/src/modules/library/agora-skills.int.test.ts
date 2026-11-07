@@ -106,10 +106,10 @@ it("the built-in creation Skill is readable, immutable and explicit about valida
   });
   expect(BUILD_AGENTS_AND_SKILLS.description).toContain("validate");
   expect(BUILD_AGENTS_AND_SKILLS.whenToUse).toContain("create a Skill");
-  // #914: the proposal tool and its instructions wait for the visible approval card in #932.
-  expect(BUILD_AGENTS_AND_SKILLS.instructions).not.toContain("propose_skill");
-  expect(BUILD_AGENTS_AND_SKILLS.instructions).toContain("Library, then Skills");
-  expect(BUILD_AGENTS_AND_SKILLS.instructions).not.toContain("sees your proposal on a card");
+  // #932: the visible card and its run tool are released with these instructions.
+  expect(BUILD_AGENTS_AND_SKILLS.instructions).toContain("call the propose_skill tool");
+  expect(BUILD_AGENTS_AND_SKILLS.instructions).toContain("Create, Edit and Decline");
+  expect(BUILD_AGENTS_AND_SKILLS.instructions).toContain("sees your proposal on a card");
   expect(BUILD_AGENTS_AND_SKILLS.instructions).toContain("You never create anything");
   expect(BUILD_AGENTS_AND_SKILLS.instructions).toContain("grants no access to knowledge");
 });

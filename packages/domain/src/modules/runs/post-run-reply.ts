@@ -12,8 +12,10 @@ import {
   appendEvent,
   clearConversationReplyBuffers,
   endAgentStep,
+  findEventByEventId,
   findPermissionsVersion,
   isRoomArchived,
+  type NewRoomEvent,
   type ProposedItem,
   requireRoomAccess,
   startAgentStep,
@@ -25,6 +27,7 @@ import { type Ended, endRun } from "./end-run-without-reply.ts";
 import { endStoppedRun } from "./end-stopped-run.ts";
 import { recordGateDecision } from "./gate-audit.ts";
 import { launchQueuedPersonalRun, queueNextPersonalRun } from "./next-personal-run.ts";
+import { reactionForReply } from "./reaction-for-reply.ts";
 import { runMayAnswer } from "./run-access.ts";
 import { replyEventId, stateEventId } from "./run-event-id.ts";
 import { findRun, isRunStopped, type RunRecord, transitionRun } from "./runs.repo.ts";
@@ -102,6 +105,7 @@ export async function postRunReply(
   const origins = originsOf(marked);
   if (run.status === "working") {
     const version = await agentVersionOf(deps, auth, run);
+    let reacted = false;
     const text = input.cancelled === true ? `${cited.text}\n\n${stoppedNotice(version.name)}` : cited.text;
     const reply = { text, permissionsVersion: input.permissionsVersion ?? run.permissionsVersion };
     const facts = { runVersion: reply.permissionsVersion, roomVersion: 0, citedOutside: 0 };
@@ -117,6 +121,19 @@ export async function postRunReply(
       if (decided.decision === "redo") return err({ code: decided.reason });
       return ok(undefined);
     };
+    const output: NewRoomEvent = {
+      roomId: run.roomId,
+      eventId: replyEventId(run.id),
+      type: "message.posted",
+      author: { type: "agent", id: run.agentId },
+      payload: {
+        text,
+        replyToSeq: run.triggerSeq,
+        ...(cited.citations.length > 0 && { citations: cited.citations }),
+        requestedBy: run.requestedBy,
+        agentVersion: version.number,
+      },
+    };
     // #522: the reply is checked before it enters, and its agent's line says so meanwhile.
     const checking = {
       roomId: run.roomId,
@@ -129,55 +146,51 @@ export async function postRunReply(
     // #522 review: ended whichever way the post goes, so a failed one leaves no old check over the next attempt.
     let posted: Awaited<ReturnType<typeof appendEvent<PostRefusal>>>;
     try {
-      posted = await appendEvent<PostRefusal>(
-        deps,
-        auth,
-        {
-          roomId: run.roomId,
-          eventId: replyEventId(run.id),
-          type: "message.posted",
-          author: { type: "agent", id: run.agentId },
-          // No mentions: an agent's message calls no agent (epic #1).
-          payload: {
-            text,
-            replyToSeq: run.triggerSeq,
-            // The payload only grows (#250): a reply that cites nothing is written as before.
-            ...(cited.citations.length > 0 && { citations: cited.citations }),
-            // #388: the reply counts as a mention of who asked for the run, for the "@" of their list of Rooms.
-            requestedBy: run.requestedBy,
-            // #435: the version that wrote it, which the reply shows; an edit of the agent later does not change it.
-            agentVersion: version.number,
-          },
+      posted = await appendEvent<PostRefusal>(deps, auth, output, {
+        // Under the Room's lock: a person removed or an agent taken out at the same time is either still there for
+        // the whole post or already gone. #387: so is a stop, which posts nothing of the reply.
+        authorize: async (tx) => {
+          if (await isRunStopped(tx, auth, run.id)) return err({ code: "run_stopped" });
+          // #440: the archive stops every run of the Room under this lock, so the stop above answers first; a run of a
+          // Room archived without it (#439) still posts nothing there.
+          if (await isRoomArchived(tx, auth, run.roomId)) return err({ code: "room_archived" });
+          const allowed = await runMayAnswer({ db: tx, logger: deps.logger }, auth, run);
+          if (!allowed.ok) return allowed;
+          const checked = await gate(tx);
+          if (!checked.ok) return checked;
+          // ADR-0102: decide the event under the same lock as approvals and replies; retries keep the first choice.
+          const existing = await findEventByEventId(tx, auth, run.roomId, output.eventId);
+          if (existing) {
+            Object.assign(output, { type: existing.type });
+          } else if (input.cancelled !== true) {
+            const reaction = await reactionForReply(tx, auth, run, input.text);
+            if (reaction !== undefined) {
+              reacted = true;
+              Object.assign(output, {
+                type: "reaction.changed",
+                payload: { messageSeq: run.triggerSeq, emoji: reaction },
+              });
+            }
+          }
+          return ok(undefined);
         },
-        {
-          // Under the Room's lock: a person removed or an agent taken out at the same time is either still there for
-          // the whole post or already gone. #387: so is a stop, which posts nothing of the reply.
-          authorize: async (tx) => {
-            if (await isRunStopped(tx, auth, run.id)) return err({ code: "run_stopped" });
-            // #440: the archive stops every run of the Room under this lock, so the stop above answers first; a run of a
-            // Room archived without it (#439) still posts nothing there.
-            if (await isRoomArchived(tx, auth, run.roomId)) return err({ code: "room_archived" });
-            const allowed = await runMayAnswer({ db: tx, logger: deps.logger }, auth, run);
-            return allowed.ok ? gate(tx) : allowed;
-          },
-          change: async (tx) => {
-            const moved = await transitionRun(tx, auth, {
-              runId: run.id,
-              from: "working",
-              to: ending.status,
-              at: deps.clock.now(),
-              outcome: ending.outcome,
-              originCollectionIds: origins,
-            });
-            if (!moved) return err({ code: "run_not_in_state" });
-            // #308, ADR-0060: the gate's release commits with the message, once.
-            await recordGateDecision(tx, deps, auth, run, { type: "gate.released", redoCount: null, reason: null });
-            return ok(undefined);
-          },
-          // ADR-0097: after the reply in the log, so the next run reads it, and in the commit that ends this run.
-          after: (tx) => queueNextPersonalRun(tx, deps, auth, run),
+        change: async (tx) => {
+          const moved = await transitionRun(tx, auth, {
+            runId: run.id,
+            from: "working",
+            to: ending.status,
+            at: deps.clock.now(),
+            outcome: ending.outcome,
+            originCollectionIds: origins,
+          });
+          if (!moved) return err({ code: "run_not_in_state" });
+          // #308, ADR-0060: the gate's release commits with the message, once.
+          await recordGateDecision(tx, deps, auth, run, { type: "gate.released", redoCount: null, reason: null });
+          return ok(undefined);
         },
-      );
+        // ADR-0097: after the reply in the log, so the next run reads it, and in the commit that ends this run.
+        after: (tx) => queueNextPersonalRun(tx, deps, auth, run),
+      });
     } finally {
       await endAgentStep(deps, checking);
     }
@@ -186,11 +199,12 @@ export async function postRunReply(
       // #388 (P12): who asked is told, as of a mention, once; the run's lock checked they still read the Room.
       if (!resent) {
         await announceAttention(deps, auth, run.roomId, "working");
-        await announceRunEndTo(deps, auth, {
-          roomId: run.roomId,
-          seq: posted.value.event.seq,
-          userId: run.requestedBy,
-        });
+        if (!reacted)
+          await announceRunEndTo(deps, auth, {
+            roomId: run.roomId,
+            seq: posted.value.event.seq,
+            userId: run.requestedBy,
+          });
       }
     } else {
       switch (posted.error.code) {

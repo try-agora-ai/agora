@@ -417,6 +417,7 @@ function AgentsStep(props: Props) {
             />
             <MentionOption
               kind="agent"
+              agentId={agent.id}
               state="default"
               name={agent.name}
               detail={bringsText(agent) ?? (agent.description || agent.model.name)}

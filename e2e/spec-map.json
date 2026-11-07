@@ -4,21 +4,23 @@
   "areas": [
     {
       "area": "agent editor and catalog",
-      "why": "#740 and #750 moved the agent's Tools into Capabilities and knowledge; connectLinear and the Library demo walk through there, and the break stayed hidden until #823",
+      "why": "#740 and #750 moved the agent's Tools into Capabilities and knowledge; connectLinear and the Library demo walk through there, and the break stayed hidden until #823; #932 opens the Skill editor from the Metis proposal card",
       "paths": [
         "^apps/web/src/components/agora/(agent-|capabilities-|add-|catalog-|editor-surface|tool-|tools-area|skill-|skills-)",
         "^apps/web/src/screens/Work\\.(agents|agent-tools|tools)",
         "^apps/web/src/lib/tools",
         "^apps/api/src/routes/(agents|tools|own-tools|skills|metis)",
         "^packages/contracts/src/(agents|tools|skills)",
-        "^packages/domain/src/modules/(agents|metis)/"
+        "^packages/domain/src/modules/(agents|metis)/",
+        "^apps/web/src/components/agora/creation-proposal"
       ],
       "specs": [
         "tools-and-agents.spec.ts",
         "library-na-room.spec.ts",
         "editor-modal.spec.ts",
         "metis-tab.spec.ts",
-        "metis-skill-tab.spec.ts"
+        "metis-skill-tab.spec.ts",
+        "skill-proposal.spec.ts"
       ]
     },
     {

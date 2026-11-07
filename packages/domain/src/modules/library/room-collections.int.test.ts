@@ -117,7 +117,10 @@ it("removing a Collection linked to two Rooms is refused with the number of Room
     ok: false,
     error: { code: "collection_in_use", roomCount: 2, agentCount: 0 },
   });
-  expect((await listCollections(deps, ada)).collections.map((listed) => listed.name)).toEqual(["Sales playbook"]);
+  expect((await listCollections(deps, ada)).collections.map((listed) => listed.name)).toEqual([
+    "Company",
+    "Sales playbook",
+  ]);
 
   for (const room of [roomId, other.value.id]) {
     expect(codeOf(await unlinkCollection(deps, bea, { roomId: room, eventId: nextEventId(), collectionId }))).toBe(
@@ -125,7 +128,7 @@ it("removing a Collection linked to two Rooms is refused with the number of Room
     );
   }
   expect(await removeCollection(deps, ada, collectionId)).toEqual({ ok: true, value: undefined });
-  expect((await listCollections(deps, ada)).collections).toEqual([]);
+  expect((await listCollections(deps, ada)).collections.map((listed) => listed.name)).toEqual(["Company"]);
 });
 
 // fails if: an admin links a Collection they hold no grant to, or a member who is not an admin links one, or a refusal
@@ -340,7 +343,7 @@ it("an admin is offered the Collections they see that the Room does not use yet;
     "Globex",
   );
 
-  expect(await names(bea)).toEqual(["Pricing"]);
+  expect(await names(bea)).toEqual(["Company", "Pricing"]);
   expect(await names(cal)).toBe("not_room_admin");
   expect(await names(other.auth)).toBe("room_not_found");
 });

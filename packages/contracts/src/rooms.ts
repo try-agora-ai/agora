@@ -257,21 +257,32 @@ export const ChangeReactionBody = z.strictObject({
   emoji: ReactionEmoji.nullable(),
 });
 export const ReactionsQuery = repliesQuery();
+export const AgentReactionEmoji = z.enum(["👍", "🙏", "🎉", "👋"]);
 export const ReactionsResponse = z.strictObject({
   lastSeq: z.number().int().min(0),
-  reactions: z.array(z.strictObject({ messageSeq: z.number().int().positive(), userId: UserId, emoji: ReactionEmoji })),
+  reactions: z.array(
+    z.union([
+      z.strictObject({ messageSeq: z.number().int().positive(), userId: UserId, emoji: ReactionEmoji }),
+      z.strictObject({ messageSeq: z.number().int().positive(), agentId: AgentId, emoji: AgentReactionEmoji }),
+    ]),
+  ),
 });
 export type ReactionsResponse = z.infer<typeof ReactionsResponse>;
 // ADR-0075: resolve the variant during validation so a malformed shape fails tests rather than module loading.
 const ReactionChanged = z.lazy(() =>
-  z.strictObject({
-    seq: z.number().int().positive(),
-    eventId: EventId,
-    type: z.literal("reaction.changed"),
-    author: z.strictObject({ type: z.literal("user"), id: UserId }),
-    payload: z.strictObject({ messageSeq: z.number().int().positive(), emoji: ReactionEmoji.nullable() }),
-    createdAt: z.iso.datetime(),
-  }),
+  z
+    .strictObject({
+      seq: z.number().int().positive(),
+      eventId: EventId,
+      type: z.literal("reaction.changed"),
+      author: z.discriminatedUnion("type", [
+        z.strictObject({ type: z.literal("user"), id: UserId }),
+        z.strictObject({ type: z.literal("agent"), id: AgentId }),
+      ]),
+      payload: z.strictObject({ messageSeq: z.number().int().positive(), emoji: ReactionEmoji.nullable() }),
+      createdAt: z.iso.datetime(),
+    })
+    .refine((event) => event.author.type === "user" || AgentReactionEmoji.safeParse(event.payload.emoji).success),
 );
 
 const MESSAGE_MAX_LENGTH = 20_000;

@@ -75,12 +75,15 @@ it("an Owner reads, per Collection, the people given access and the Rooms it is 
 
   expect(countsOf(await listCollections(deps, owner.auth))).toEqual([
     { name: "Board materials", peopleWithAccess: 0, roomCount: 0 },
+    { name: "Company", peopleWithAccess: 0, roomCount: 0 },
     { name: "Sales playbook", peopleWithAccess: 1, roomCount: 2 },
   ]);
   expect(countsOf(await listCollections(deps, kept.auth))).toEqual([
+    { name: "Company", peopleWithAccess: null, roomCount: null },
     { name: "Sales playbook", peopleWithAccess: null, roomCount: null },
   ]);
   expect(countsOf(await listCollections(deps, other.auth))).toEqual([
+    { name: "Company", peopleWithAccess: 0, roomCount: 0 },
     { name: "Sales playbook", peopleWithAccess: 1, roomCount: 1 },
   ]);
 });

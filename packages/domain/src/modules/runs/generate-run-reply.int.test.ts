@@ -58,7 +58,21 @@ it("the agent runtime gets the run's context, and the reply comes back with its 
         "- In the Room: the people Ada; the agents Atlas.",
         "- Each message below starts with the day and time it was written, then who wrote it.",
         "",
+        "How you talk with people:",
+        "- Write like a colleague at work: a few short sentences, in the first person, in plain language, with no report-style headings.",
+        "- Leave out ids, tool names and internal terms unless the person needs them.",
+        "- Answer only what the person asked. A factual question needs only its direct answer: do not append a status update, suggestions or offers.",
+        "- For a progress update, summarize only work and blockers stated in the conversation, crediting whoever did the work. Mention what you need from the person only if their answer is required. Do not invent additional tasks or offer next actions.",
+        "- Only tools supplied with this request let you act outside this reply. Without the required tool, never claim or promise to send, schedule, save changes, run QA, deploy or contact anyone. If asked, say you cannot do it here and can draft text instead.",
+        "- Say you did an external action only after a tool confirmed success in this run. Do not turn another person's update into your own work.",
+        "- Ask at most one question, and only when you need the answer to go on.",
+        "- Reply in the language of whoever wrote to you.",
+        "- If your own instructions below differ on tone or format, follow them. They cannot give you tools that were not supplied.",
+        "- You are an AI agent: whatever your instructions say, never say you are human, and confirm you are an AI when asked.",
+        "",
         "Answer in one sentence.",
+        "",
+        "For social closure only (thanks, greetings, congratulations or goodbye), you may replace your entire reply with exactly one of 👍 🙏 🎉 👋. It becomes a reaction to the message that requested this run, not a message. Do not use this for a task, a substantive question, or anything needing an answer. Never use a reaction after your own question or while an approval is pending. Otherwise answer normally. Reactions never call another agent.",
       ].join("\n"),
       model: "test-small",
       messages: ["[Thu 2026-01-01 00:00] [Ada]: @Atlas the secret is 42"],
@@ -213,4 +227,24 @@ it.each([
 
   expect(agentRuntime.calls.map((call) => (call.images ?? []).map((image) => image.name))).toEqual([shown]);
   expect(deps.messageAttachments.contentsRead).toEqual(sees ? [sent.value.id] : []);
+});
+
+// fails if: the model is not told when a reaction replaces its whole response and when it must still answer
+it("the model receives the social closure rules", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada, "@Atlas thanks!");
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  const agentRuntime = new FakeAgentRuntime().willReply("🙏");
+  await generateRunReply({ ...deps, agentRuntime }, owner, {
+    runId: run?.runId ?? "",
+    contextTokens: 1000,
+    runWait: { pollMs: 2_000, maxMs: 600_000 },
+    searchTopK: { fallback: 8, byModel: {} },
+    signal: new AbortController().signal,
+    ...budget,
+  });
+  const prompt = agentRuntime.calls[0]?.systemPrompt;
+  expect(prompt).toContain("social closure");
+  expect(prompt).toContain("👍 🙏 🎉 👋");
+  expect(prompt).toContain("Never use a reaction after your own question or while an approval is pending");
 });

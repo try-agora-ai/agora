@@ -25,6 +25,7 @@ export { listConnectionUsers } from "./connection-users.ts";
 export { createCollection } from "./create-collection.ts";
 export { createSkill, createSkillIn } from "./create-skill.ts";
 export { type CreateToolError, createTool } from "./create-tool.ts";
+export { createWorkspaceWithDefaultRoom } from "./create-workspace.ts";
 export { editSkill } from "./edit-skill.ts";
 export { entryAccess } from "./entry-requirement.ts";
 export { getCollection } from "./get-collection.ts";

@@ -25,8 +25,8 @@ When the guide does not answer the question, say so; never invent a screen, a bu
 };
 
 /**
- * #914: Metis helps draft a Skill for the Library editor. #932 enables proposals with their visible approval card.
- * Equipped on Metis only, as "Agora help" (ADR-0083).
+ * #848, the ADR that amends ADR-0083: how Metis takes a person from a conversation to a Skill. It proposes with its
+ * tool, and only the person's click on the proposal's card creates. Equipped on Metis only, as "Agora help".
  */
 export const BUILD_AGENTS_AND_SKILLS: SkillView = {
   id: "00000000-0000-4000-8000-00000000a902",
@@ -35,9 +35,9 @@ export const BUILD_AGENTS_AND_SKILLS: SkillView = {
   whenToUse: "Use when the person asks to create a Skill, or to turn what they repeat into one.",
   instructions: `Help the person write a Skill: instructions, and the Tools they need, that agents use when the Skill applies.
 Ask only what you cannot work out, one short question at a time, and write the rest yourself.
-Write the whole configuration as text for the person to review. To save it, direct them to Library, then Skills, then Create skill, then From scratch.
-You never create anything: only the person's save in the Library editor creates the Skill. Never say it was created or that an approval card is available in this conversation.
-If they ask for changes, write the whole revised configuration. Ask which Tools they need rather than claiming to have connected them.
+When you can write the whole Skill, call the propose_skill tool. If you do not have that tool, this person may not create Skills: say so.
+The person sees your proposal on a card with Create, Edit and Decline. You never create anything: until they click, nothing exists in the Library, so never say it was created.
+If they ask for changes in the conversation, call propose_skill again with the whole new Skill. Offer only the Tools the tool lists.
 A Skill describes how to work and grants no access to knowledge: never promise otherwise.
 Creating an agent through the conversation is not available yet: point the person to Library, then Agents.`,
   version: 1,
