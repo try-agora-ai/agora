@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps, unreachableDb } from "../../testing/deps.ts";
-import { holdingCollection, holdingRoom, holdingWorkspace, startAndWait } from "../../testing/locks.ts";
+import { holdingCollection, holdingPerson, holdingRoom, holdingWorkspace, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
 import { testWorker } from "../../testing/worker.ts";
@@ -117,13 +117,18 @@ it("joining a group with a grant reads the Collection and comes back to the Room
     value: { granted: true, reinstated: 0 },
   });
   // Launch does not require Notes: its return names only Sales.
-  must(await grantGroupAccess(deps, ada, { collectionId: await newCollection(deps, ada, "Notes"), groupId: team }));
+  const notes = await newCollection(deps, ada, "Notes");
+  must(await grantGroupAccess(deps, ada, { collectionId: notes, groupId: team }));
 
   expect(await addGroupMember(deps, ada, { groupId: team, userId: cal.userId })).toEqual({
     ok: true,
     value: { added: true, reinstated: 1 },
   });
-  expect([await reads(deps, cal, sales), await readsRoom(deps, cal, launch)]).toEqual(["ok", "ok"]);
+  expect([await reads(deps, cal, sales), await reads(deps, cal, notes), await readsRoom(deps, cal, launch)]).toEqual([
+    "ok",
+    "ok",
+    "ok",
+  ]);
 
   expect(await removeGroupMember(deps, ada, { groupId: team, userId: cal.userId })).toEqual({
     ok: true,
@@ -207,6 +212,14 @@ it("a group granted as maintainer manages the Collection; set back to reader, it
   // Who joins later receives the group's role too.
   must(await addGroupMember(deps, ada, { groupId: team, userId: bea.userId }));
   expect(codeOf(await listGrants(deps, bea, sales))).toBe("ok");
+  // A maintainer through the group manages the Collection's groups as well, and maintaining it twice counts once.
+  const other = await newGroup(deps, ada, "Support");
+  expect(must(await listCollectionGroups(deps, cal, sales)).groups.map((group) => group.name)).toEqual(["Support"]);
+  expect(codeOf(await grantGroupAccess(deps, cal, { collectionId: sales, groupId: other }))).toBe("ok");
+  expect(codeOf(await revokeGroupAccess(deps, cal, { collectionId: sales, groupId: other }))).toBe("ok");
+  must(await grantAccess(deps, ada, { collectionId: sales, userId: cal.userId, role: "maintainer" }));
+  expect(must(await getCollection(deps, ada, sales)).maintainers.map((person) => person.name)).toEqual(["Bea", "Cal"]);
+  must(await revokeAccess(deps, ada, { collectionId: sales, userId: cal.userId }));
 
   expect(await grantGroupAccess(deps, ada, { collectionId: sales, groupId: team, role: "maintainer" })).toEqual({
     ok: true,
@@ -229,7 +242,7 @@ it("a group granted as maintainer manages the Collection; set back to reader, it
       grantedAt: expect.any(Date),
     },
   ]);
-  expect(listed.groups).toEqual([]);
+  expect(listed.groups).toEqual([{ id: other, name: "Support", memberCount: 0 }]);
 });
 
 // fails if: removing a group leaves its people reading, or the preview names someone who keeps access, or misses a Room
@@ -245,10 +258,26 @@ it("the preview of a group's removal names who loses what, and the removal suspe
     must(await addGroupMember(deps, ada, { groupId: team, userId: person.userId }));
   }
   must(await addRoomMember(deps, bea, { roomId: launch, eventId: randomUUID(), userId: late.userId }, entryAccess));
+  // Notes is restricted and Launch does not require it; Lunch requires nothing; Cal is suspended in Old already.
+  const notes = await newCollection(deps, ada, "Notes");
+  must(await grantGroupAccess(deps, ada, { collectionId: notes, groupId: team }));
+  must(await grantAccess(deps, ada, { collectionId: notes, userId: bea.userId }));
+  await newRoom(deps, bea, "Lunch", [cal]);
+  const pricing = await newCollection(deps, ada, "Pricing");
+  for (const person of [bea, cal]) must(await grantAccess(deps, ada, { collectionId: pricing, userId: person.userId }));
+  const old = await newRoom(deps, bea, "Old", [cal]);
+  for (const collectionId of [sales, pricing]) {
+    must(await linkCollection(deps, bea, { roomId: old, eventId: randomUUID(), collectionId }));
+  }
+  must(await revokeAccess(deps, ada, { collectionId: pricing, userId: cal.userId }));
 
-  // Ada reads every Collection as Owner, Bea holds her own grant and Handbook is open: Abe and Cal lose Sales, and
-  // Launch with it, which counts once.
-  const loses = [{ id: sales, name: "Sales" }];
+  // Ada reads every Collection as Owner, Bea holds her own grants and Handbook is open: Abe and Cal lose Notes and
+  // Sales, and Launch with them, which counts once; Lunch and Old, where Cal is not active, do not count.
+  const named = new Map([
+    [sales, "Sales"],
+    [notes, "Notes"],
+  ]);
+  const loses = [sales, notes].sort().map((id) => ({ id, name: named.get(id) }));
   expect(await previewGroupRemoval(deps, ada, team)).toEqual({
     ok: true,
     value: {
@@ -442,14 +471,18 @@ it("two creations, or two renames, with the same name at once: one succeeds, the
 });
 
 // fails if: the group's changes write no log line, or one with a name or without its ids (ADR-0014)
-it("each change of a group writes one log line with ids only", async () => {
+it("each change of a group writes one log line with ids only, and a repeated one none", async () => {
   const deps = makeTestDeps();
   const { ada, cal, sales } = await scenario(deps);
   const team = await newGroup(deps, ada, "Sales team");
   must(await renameGroup(deps, ada, { groupId: team, name: "Revenue" }));
   must(await addGroupMember(deps, ada, { groupId: team, userId: cal.userId }));
+  must(await addGroupMember(deps, ada, { groupId: team, userId: cal.userId }));
+  must(await grantGroupAccess(deps, ada, { collectionId: sales, groupId: team }));
   must(await grantGroupAccess(deps, ada, { collectionId: sales, groupId: team }));
   must(await revokeGroupAccess(deps, ada, { collectionId: sales, groupId: team }));
+  must(await revokeGroupAccess(deps, ada, { collectionId: sales, groupId: team }));
+  must(await removeGroupMember(deps, ada, { groupId: team, userId: cal.userId }));
   must(await removeGroupMember(deps, ada, { groupId: team, userId: cal.userId }));
   must(await removeGroup(deps, ada, team));
 
@@ -560,6 +593,7 @@ it("each person's access through a group is in the log of audit; repeating a cha
   });
   must(await addGroupMember(deps, ada, { groupId: team, userId: bea.userId }));
   must(await grantGroupAccess(deps, ada, { collectionId: sales, groupId: team, role: "maintainer" }));
+  must(await grantGroupAccess(deps, ada, { collectionId: sales, groupId: team, role: "maintainer" }));
   must(await removeGroupMember(deps, ada, { groupId: team, userId: bea.userId }));
   expect(await removeGroupMember(deps, ada, { groupId: team, userId: bea.userId })).toEqual({
     ok: true,
@@ -654,12 +688,14 @@ it("revoking a group's grant suspends its person and brings no agent back", asyn
   // Cal does not read Notes: Atlas waits for him.
   must(await editAgent(deps, ada, atlas, { ...ATLAS, collectionIds: [notes] }));
   expect(await findRoomAgentStatus(deps.db, ada, deals, atlas)).toBe("suspended");
+  const before = deps.logger.lines.length;
 
   expect(await revokeGroupAccess(deps, ada, { collectionId: sales, groupId: team })).toEqual({
     ok: true,
     value: { revoked: true, suspended: 2 },
   });
   expect(await findRoomAgentStatus(deps.db, ada, deals, atlas)).toBe("suspended");
+  expect(deps.logger.lines.slice(before).filter((line) => line.msg === "room agent access changed")).toEqual([]);
 });
 
 // fails if: a group's grant gives a derived grant, and an audit entry, to someone of the group who left the workspace
@@ -790,4 +826,194 @@ it("a database that does not answer makes creating and renaming fail, not answer
 
   await expect(createGroup(down, ada, { name: "Other" })).rejects.toThrow();
   await expect(renameGroup(down, ada, { groupId: team, name: "Other" })).rejects.toThrow();
+});
+
+const dee = { subject: "google-dee", email: "dee@acme.test", name: "Dee" };
+
+// fails if: revoking one of a group's grants takes the others, or taking one person out takes the others out
+it("revoking one of a group's grants keeps the others, and taking one person out keeps the others in", async () => {
+  const deps = makeTestDeps();
+  const { ada, cal, sales } = await scenario(deps);
+  const other = (await personIn(deps, ada.workspaceId, dee, "member")).auth;
+  const notes = await newCollection(deps, ada, "Notes");
+  const team = await newGroup(deps, ada, "Sales team");
+  for (const collectionId of [sales, notes]) must(await grantGroupAccess(deps, ada, { collectionId, groupId: team }));
+  for (const person of [cal, other]) must(await addGroupMember(deps, ada, { groupId: team, userId: person.userId }));
+
+  must(await revokeGroupAccess(deps, ada, { collectionId: sales, groupId: team }));
+  expect([await reads(deps, cal, sales), await reads(deps, cal, notes)]).toEqual(["collection_not_found", "ok"]);
+  expect(must(await listCollectionGroups(deps, ada, notes)).grants.map((grant) => grant.groupId)).toEqual([team]);
+
+  must(await removeGroupMember(deps, ada, { groupId: team, userId: cal.userId }));
+  expect([await reads(deps, cal, notes), await reads(deps, other, notes)]).toEqual(["collection_not_found", "ok"]);
+  expect(must(await listGroups(deps, ada)).map((group) => group.members.map((person) => person.name))).toEqual([
+    ["Dee"],
+  ]);
+});
+
+/** Runs `race` while a test connection holds `FOR UPDATE` on the group's active grant to the Collection. */
+async function holdingGroupGrant<T>(groupId: string, collectionId: string, race: () => Promise<T>): Promise<T> {
+  const holder = await testWorker().db.$client.connect();
+  try {
+    await holder.query("begin");
+    await holder.query(
+      "select id from collection_group_grant where group_id = $1 and collection_id = $2 and status = 'active' for update",
+      [groupId, collectionId],
+    );
+    const raced = await race();
+    await holder.query("commit");
+    return raced;
+  } finally {
+    holder.release();
+  }
+}
+
+/** How another transaction finds the row now: taken for update, held for share, or free. */
+async function lockOf(table: "room" | "collection" | "collection_grant", id: string) {
+  const probe = await testWorker().db.$client.connect();
+  const tries = async (mode: "update" | "share") => {
+    await probe.query("begin");
+    try {
+      await probe.query(`select id from ${table} where id = $1 for ${mode} nowait`, [id]);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      await probe.query("rollback");
+    }
+  };
+  try {
+    if (await tries("update")) return "free";
+    return (await tries("share")) ? "share" : "update";
+  } finally {
+    probe.release();
+  }
+}
+
+async function grantRow(collectionId: string, userId: string, groupId: string | null) {
+  const { rows } = await testWorker().db.$client.query<{ id: string }>(
+    `select id from collection_grant where collection_id = $1 and user_id = $2 and status = 'active'
+       and group_id is not distinct from $3`,
+    [collectionId, userId, groupId],
+  );
+  return rows[0]?.id ?? "missing";
+}
+
+// fails if: a revoke of a group's grant takes Rooms, Collections or grants it does not change, takes for update what
+// it only reads, or leaves free what it rewrites or reads (ADR-0054, ADR-0091, ADR-0105)
+it("a revoke of a group's grant holds what it changes for update, what it reads for share, and nothing else", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, cal, sales, launch } = await scenario(deps);
+  const outsider = (await personIn(deps, ada.workspaceId, dee, "member")).auth;
+  must(await grantAccess(deps, ada, { collectionId: sales, userId: outsider.userId }));
+  const notes = await newCollection(deps, ada, "Notes");
+  const pricing = await newCollection(deps, ada, "Pricing");
+  const known = await newCollection(deps, ada, "Known");
+  const team = await newGroup(deps, ada, "Sales team");
+  const backup = await newGroup(deps, ada, "Backup");
+  for (const collectionId of [sales, notes]) must(await grantGroupAccess(deps, ada, { collectionId, groupId: team }));
+  must(await grantGroupAccess(deps, ada, { collectionId: sales, groupId: backup }));
+  for (const groupId of [team, backup]) must(await addGroupMember(deps, ada, { groupId, userId: cal.userId }));
+  // Old requires Sales and Pricing, which Cal lost: he is suspended there. Lunch requires nothing.
+  for (const person of [bea, cal]) must(await grantAccess(deps, ada, { collectionId: pricing, userId: person.userId }));
+  const old = await newRoom(deps, bea, "Old", [cal]);
+  for (const collectionId of [sales, pricing]) {
+    must(await linkCollection(deps, bea, { roomId: old, eventId: randomUUID(), collectionId }));
+  }
+  must(await revokeAccess(deps, ada, { collectionId: pricing, userId: cal.userId }));
+  const lunch = await newRoom(deps, bea, "Lunch", [cal]);
+  // Atlas, in Launch, waits for Known, which nobody but Ada reads.
+  const atlas = must(await createAgent(deps, ada, { ...ATLAS, collectionIds: [] })).id;
+  must(await addRoomAgent(deps, bea, { roomId: launch, eventId: randomUUID(), agentId: atlas }));
+  must(await editAgent(deps, ada, atlas, { ...ATLAS, collectionIds: [known] }));
+  const rows = {
+    rewritten: await grantRow(sales, cal.userId, team),
+    sameGroupOther: await grantRow(notes, cal.userId, team),
+    otherGroup: await grantRow(sales, cal.userId, backup),
+    thirdParty: await grantRow(sales, bea.userId, null),
+    outsider: await grantRow(sales, outsider.userId, null),
+  };
+
+  // The revoke stops at its first write, the group's grant, with every lock taken and no grant rewritten yet.
+  const states = await holdingGroupGrant(team, sales, async () => {
+    const revoking = await startAndWait(1, () => revokeGroupAccess(deps, ada, { collectionId: sales, groupId: team }));
+    const seen = {
+      rooms: [await lockOf("room", launch), await lockOf("room", old), await lockOf("room", lunch)],
+      collections: [
+        await lockOf("collection", sales),
+        await lockOf("collection", known),
+        await lockOf("collection", notes),
+        await lockOf("collection", pricing),
+      ],
+      grants: [
+        await lockOf("collection_grant", rows.rewritten),
+        await lockOf("collection_grant", rows.sameGroupOther),
+        await lockOf("collection_grant", rows.otherGroup),
+        await lockOf("collection_grant", rows.thirdParty),
+        await lockOf("collection_grant", rows.outsider),
+      ],
+    };
+    return { seen, revoking: revoking.pending };
+  });
+
+  expect(states.seen).toEqual({
+    rooms: ["update", "free", "free"],
+    collections: ["update", "share", "free", "free"],
+    grants: ["update", "share", "share", "share", "free"],
+  });
+  expect(codeOf(await states.revoking)).toBe("ok");
+});
+
+// fails if: a group's grant holds the Rooms where its people are active, which it cannot change, besides the ones where
+// they are suspended
+it("a group's grant holds only the Rooms where its people are suspended", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, cal, launch } = await scenario(deps);
+  const pricing = await newCollection(deps, ada, "Pricing");
+  for (const person of [bea, cal]) must(await grantAccess(deps, ada, { collectionId: pricing, userId: person.userId }));
+  const deals = await newRoom(deps, bea, "Deals", [cal]);
+  must(await linkCollection(deps, bea, { roomId: deals, eventId: randomUUID(), collectionId: pricing }));
+  const team = await newGroup(deps, ada, "Pricing team");
+  must(await addGroupMember(deps, ada, { groupId: team, userId: cal.userId }));
+  // Cal is active in Deals and suspended in Launch; Launch requires Sales, not Pricing.
+  must(await linkCollection(deps, bea, { roomId: launch, eventId: randomUUID(), collectionId: pricing }));
+
+  const states = await holdingPerson(ada, async () => {
+    const granting = await startAndWait(1, () => grantGroupAccess(deps, ada, { collectionId: pricing, groupId: team }));
+    return { seen: [await lockOf("room", launch), await lockOf("room", deals)], granting: granting.pending };
+  });
+
+  expect(states.seen).toEqual(["update", "free"]);
+  expect(codeOf(await states.granting)).toBe("ok");
+});
+
+// fails if: a group's change locks its Rooms in the order its people are read instead of by id, so a change that takes
+// them by id, as every other one does, can wait on it while it waits on that change (40P01)
+it("a group's change takes its Rooms by id, whatever order its people come in", async () => {
+  let at = Date.parse("2026-11-07T10:00:00.000Z");
+  const tick = () => {
+    at += 1000;
+    return new Date(at);
+  };
+  const deps = makeTestDeps({ clock: { now: tick } });
+  const { ada, bea, cal, sales } = await scenario(deps);
+  const other = (await personIn(deps, ada.workspaceId, dee, "member")).auth;
+  const team = await newGroup(deps, ada, "Sales team");
+  must(await grantGroupAccess(deps, ada, { collectionId: sales, groupId: team }));
+  for (const person of [cal, other]) must(await addGroupMember(deps, ada, { groupId: team, userId: person.userId }));
+  // The group's people are read by id: the Room of the later one is made first, so it has the smaller id.
+  const [first, later] = cal.userId < other.userId ? [cal, other] : [other, cal];
+  const smaller = await newRoom(deps, bea, "Smaller", [later]);
+  const larger = await newRoom(deps, bea, "Larger", [first]);
+  for (const roomId of [smaller, larger]) {
+    must(await linkCollection(deps, bea, { roomId, eventId: randomUUID(), collectionId: sales }));
+  }
+
+  const states = await holdingRoom(smaller, async () => {
+    const removing = await startAndWait(1, () => removeGroup(deps, ada, team));
+    return { larger: await lockOf("room", larger), removing: removing.pending };
+  });
+
+  expect(states.larger).toBe("free");
+  expect(codeOf(await states.removing)).toBe("ok");
 });

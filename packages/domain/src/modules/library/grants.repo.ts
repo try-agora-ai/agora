@@ -64,9 +64,8 @@ export async function holdGrantHolders(
 
 /** The Collections of the caller's workspace the person holds an active grant to, removed ones included. */
 export async function findGrantedCollectionIds(db: Db | Tx, auth: AuthContext, userId: string): Promise<string[]> {
-  // ADR-0105: a grant of their own and one through a group to the same Collection read as one.
   const rows = await db
-    .selectDistinct({ collectionId: collectionGrant.collectionId })
+    .select({ collectionId: collectionGrant.collectionId })
     .from(collectionGrant)
     .where(ofPerson(auth, userId));
   return rows.map((row) => row.collectionId);
@@ -80,7 +79,7 @@ export async function findGrantedCollectionIdsOfEach(
 ): Promise<Map<string, string[]>> {
   if (userIds.length === 0) return new Map();
   const rows = await db
-    .selectDistinct({ userId: collectionGrant.userId, collectionId: collectionGrant.collectionId })
+    .select({ userId: collectionGrant.userId, collectionId: collectionGrant.collectionId })
     .from(collectionGrant)
     .where(
       and(inWorkspace(collectionGrant.workspaceId, auth), isActive, inArray(collectionGrant.userId, [...userIds])),
@@ -96,7 +95,7 @@ export async function findGrantedCollectionIdsOfEach(
  */
 export async function holdGrantedCollectionIds(tx: Tx, auth: AuthContext, userId: string): Promise<string[]> {
   const rows = await lockGrants(tx, ofPerson(auth, userId), "share");
-  return [...new Set(rows.map((row) => row.collectionId))];
+  return rows.map((row) => row.collectionId);
 }
 
 /**
@@ -273,10 +272,10 @@ export async function countActiveGrants(db: Db | Tx, auth: AuthContext): Promise
 }
 
 /**
- * The role of the grant given to the person, not through a group (ADR-0105). The caller already holds the Collection
- * for changes, which serialize all grant writers.
+ * The role of the grant given to the person, not one derived from a group (ADR-0105). The caller already holds the
+ * Collection for changes, which serialize all grant writers.
  */
-export async function findOwnGrantRole(
+export async function findGrantRole(
   db: Db | Tx,
   auth: AuthContext,
   collectionId: string,
@@ -297,18 +296,12 @@ export async function isMaintainerOf(
   collectionId: string,
   userId: string,
 ): Promise<boolean> {
-  const [row] = await db
-    .select({ id: collectionGrant.id })
-    .from(collectionGrant)
-    .where(
-      and(
-        ofPerson(auth, userId),
-        eq(collectionGrant.collectionId, collectionId),
-        eq(collectionGrant.role, "maintainer"),
-      ),
-    )
-    .limit(1);
-  return row !== undefined;
+  const where = and(
+    ofPerson(auth, userId),
+    eq(collectionGrant.collectionId, collectionId),
+    eq(collectionGrant.role, "maintainer"),
+  );
+  return (await db.$count(collectionGrant, where)) > 0;
 }
 
 export async function setGrantRole(
@@ -425,7 +418,6 @@ export async function findGrantedCollectionIdsBesidesGroup(
   userIds: readonly string[],
   groupId: string,
 ): Promise<Map<string, Set<string>>> {
-  if (userIds.length === 0) return new Map();
   const rows = await db
     .selectDistinct({ userId: collectionGrant.userId, collectionId: collectionGrant.collectionId })
     .from(collectionGrant)

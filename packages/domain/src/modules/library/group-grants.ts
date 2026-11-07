@@ -16,7 +16,7 @@ import {
   listGroupMemberIds,
   listGroupRecords,
   listMembersOfGroups,
-  markGroupGrantsRevoked,
+  markGroupGrantRevoked,
   setGroupGrantRole,
 } from "./groups.repo.ts";
 
@@ -85,12 +85,10 @@ export async function grantGroupAccess(
     if (current !== undefined) {
       // As a person's: an omitted role keeps a maintainer one, so granting again never demotes.
       const role = input.role;
-      if (role === undefined || role === current.role)
-        return ok({ ...base, userIds: [], gives: false, write: async () => false });
+      if (role === undefined || role === current.role) return ok({ ...base, userIds: [], write: async () => false });
       return ok({
         ...base,
         userIds,
-        gives: false,
         write: async () => {
           await setGroupGrantRole(tx, auth, { groupId: group.id, collectionId: input.collectionId, role });
           await setGroupGrantsRole(tx, auth, { groupId: group.id, collectionId: input.collectionId, role });
@@ -103,7 +101,7 @@ export async function grantGroupAccess(
     return ok({
       ...base,
       userIds,
-      gives: true,
+      gives: true as const,
       write: async () => {
         await insertGroupGrant(tx, auth, {
           id: uuidv7(now),
@@ -146,13 +144,12 @@ export async function revokeGroupAccess(
     const granted = (await listGrantsOfGroup(tx, auth, group.id)).some(
       (grant) => grant.collectionId === input.collectionId,
     );
-    if (!granted) return ok({ ...base, userIds: [], gives: false, write: async () => false });
+    if (!granted) return ok({ ...base, userIds: [], write: async () => false });
     return ok({
       ...base,
       userIds: await listGroupMemberIds(tx, auth, group.id),
-      gives: false,
       write: async () => {
-        await markGroupGrantsRevoked(tx, auth, { groupId: group.id, collectionIds: [input.collectionId], now });
+        await markGroupGrantRevoked(tx, auth, { groupId: group.id, collectionId: input.collectionId, now });
         await revokeGroupDerivedGrants(tx, auth, { groupId: group.id, collectionIds: [input.collectionId], now });
         return true;
       },
@@ -185,13 +182,12 @@ export async function listCollectionGroups(
   const members = await listMembersOfGroups(deps.db, auth);
   const grants = await listGroupGrantsOfCollection(deps.db, auth, collectionId);
   const names = await findPeopleNames(deps.db, auth, [...new Set(grants.map((grant) => grant.grantedBy))]);
-  const nameOf = new Map(groups.map((group) => [group.id, group.name]));
   const granted = new Set(grants.map((grant) => grant.groupId));
   const memberCount = (groupId: string) => members.get(groupId)?.length ?? 0;
   return ok({
     grants: grants.map((grant) => ({
       groupId: grant.groupId,
-      name: nameOf.get(grant.groupId) ?? "",
+      name: grant.name,
       role: grant.role,
       memberCount: memberCount(grant.groupId),
       grantedBy: { id: grant.grantedBy, name: names.get(grant.grantedBy) ?? null },

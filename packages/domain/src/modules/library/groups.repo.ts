@@ -3,7 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import { workspaceMember } from "../identity/index.ts";
+import { user, workspaceMember } from "../identity/index.ts";
 import { collection, collectionGroupGrant, workspaceGroup, workspaceGroupMember } from "./library.schema.ts";
 
 export type GroupRecord = { id: string; name: string; createdAt: Date };
@@ -101,23 +101,45 @@ export async function listGroupMemberIds(db: Db | Tx, auth: AuthContext, groupId
   return rows.map((row) => row.userId);
 }
 
-/** Who of the workspace now is in each of its active groups; a person who left stays in it, uncounted (ADR-0024). */
-export async function listMembersOfGroups(db: Db | Tx, auth: AuthContext): Promise<Map<string, string[]>> {
+const inWorkspaceNow = and(
+  eq(workspaceMember.workspaceId, workspaceGroupMember.workspaceId),
+  eq(workspaceMember.userId, workspaceGroupMember.userId),
+  eq(workspaceMember.status, "active"),
+);
+
+/**
+ * Who of the workspace now is in each of its active groups, by name; a person who left stays in the group without
+ * access (ADR-0024) and is neither listed nor counted.
+ */
+export async function listMembersOfGroups(
+  db: Db | Tx,
+  auth: AuthContext,
+): Promise<Map<string, Array<{ id: string; name: string }>>> {
   const rows = await db
-    .select({ groupId: workspaceGroupMember.groupId, userId: workspaceGroupMember.userId })
+    .select({ groupId: workspaceGroupMember.groupId, id: user.id, name: user.name })
     .from(workspaceGroupMember)
-    .innerJoin(
-      workspaceMember,
-      and(
-        eq(workspaceMember.workspaceId, workspaceGroupMember.workspaceId),
-        eq(workspaceMember.userId, workspaceGroupMember.userId),
-        eq(workspaceMember.status, "active"),
-      ),
-    )
-    .where(and(inWorkspace(workspaceGroupMember.workspaceId, auth), eq(workspaceGroupMember.status, "active")));
-  const members = new Map<string, string[]>();
-  for (const row of rows) members.set(row.groupId, [...(members.get(row.groupId) ?? []), row.userId]);
+    .innerJoin(workspaceMember, inWorkspaceNow)
+    .innerJoin(user, eq(user.id, workspaceGroupMember.userId))
+    .where(and(inWorkspace(workspaceGroupMember.workspaceId, auth), eq(workspaceGroupMember.status, "active")))
+    .orderBy(asc(user.name), asc(user.id));
+  const members = new Map<string, Array<{ id: string; name: string }>>();
+  for (const { groupId, ...person } of rows) members.set(groupId, [...(members.get(groupId) ?? []), person]);
   return members;
+}
+
+/** The group's people of the workspace now, with their role, by name: whom removing it may take access from. */
+export async function listGroupPeople(
+  db: Db | Tx,
+  auth: AuthContext,
+  groupId: string,
+): Promise<Array<{ userId: string; name: string; role: string }>> {
+  return db
+    .select({ userId: user.id, name: user.name, role: workspaceMember.role })
+    .from(workspaceGroupMember)
+    .innerJoin(workspaceMember, inWorkspaceNow)
+    .innerJoin(user, eq(user.id, workspaceGroupMember.userId))
+    .where(activeMembership(auth, groupId))
+    .orderBy(asc(user.name), asc(user.id));
 }
 
 export async function insertGroupMember(
@@ -136,21 +158,16 @@ export async function insertGroupMember(
   });
 }
 
-/** Takes the people of `userIds`, or everyone when omitted, out of the group. */
-export async function markGroupMembersRemoved(
+/** Takes the person out of the group. */
+export async function markGroupMemberRemoved(
   tx: Tx,
   auth: AuthContext,
-  input: { groupId: string; userIds?: readonly string[]; now: Date },
+  input: { groupId: string; userId: string; now: Date },
 ): Promise<void> {
   await tx
     .update(workspaceGroupMember)
     .set({ status: "removed", removedAt: input.now })
-    .where(
-      and(
-        activeMembership(auth, input.groupId),
-        input.userIds && inArray(workspaceGroupMember.userId, [...input.userIds]),
-      ),
-    );
+    .where(and(activeMembership(auth, input.groupId), eq(workspaceGroupMember.userId, input.userId)));
 }
 
 /** The group's active grants, by Collection id; a removed Collection's included, as for a person's (ADR-0053). */
@@ -169,15 +186,16 @@ export async function listGrantsOfGroup(db: Db | Tx, auth: AuthContext, groupId:
   return rows.map((row) => ({ ...row, role: asRole(row.role) }));
 }
 
-/** The active grants of active groups to the Collection, the oldest first. */
+/** The active grants of active groups to the Collection, with each group's name, the oldest first. */
 export async function listGroupGrantsOfCollection(
   db: Db | Tx,
   auth: AuthContext,
   collectionId: string,
-): Promise<GroupGrantRecord[]> {
+): Promise<Array<GroupGrantRecord & { name: string }>> {
   const rows = await db
     .select({
       groupId: collectionGroupGrant.groupId,
+      name: workspaceGroup.name,
       collectionId: collectionGroupGrant.collectionId,
       role: collectionGroupGrant.role,
       grantedBy: collectionGroupGrant.grantedBy,
@@ -231,11 +249,11 @@ export async function setGroupGrantRole(
     );
 }
 
-/** Marks revoked the group's grants, only to `collectionIds` when given. */
-export async function markGroupGrantsRevoked(
+/** Marks revoked the group's grant to the Collection. */
+export async function markGroupGrantRevoked(
   tx: Tx,
   auth: AuthContext,
-  input: { groupId: string; collectionIds?: readonly string[]; now: Date },
+  input: { groupId: string; collectionId: string; now: Date },
 ): Promise<void> {
   await tx
     .update(collectionGroupGrant)
@@ -244,7 +262,7 @@ export async function markGroupGrantsRevoked(
       and(
         activeGroupGrant(auth),
         eq(collectionGroupGrant.groupId, input.groupId),
-        input.collectionIds && inArray(collectionGroupGrant.collectionId, [...input.collectionIds]),
+        eq(collectionGroupGrant.collectionId, input.collectionId),
       ),
     );
 }
@@ -258,12 +276,17 @@ export async function lockCollectionsForGroupChange(
   auth: AuthContext,
   input: { changed: readonly string[]; read: readonly string[] },
 ): Promise<void> {
-  const changed = new Set(input.changed);
-  for (const id of [...new Set([...input.changed, ...input.read])].sort()) {
+  const ids = await tx
+    .select({ id: collection.id })
+    .from(collection)
+    .where(and(inWorkspace(collection.workspaceId, auth), inArray(collection.id, [...input.changed, ...input.read])))
+    .orderBy(asc(collection.id));
+  for (const { id } of ids) {
     await tx
+      // Stryker disable next-line ObjectLiteral: the row is selected only for its lock and nothing reads it; an empty selection takes the same lock, as the run that let this mutant survive showed
       .select({ id: collection.id })
       .from(collection)
       .where(and(inWorkspace(collection.workspaceId, auth), eq(collection.id, id)))
-      .for(changed.has(id) ? "update" : "share");
+      .for(input.changed.includes(id) ? "update" : "share");
   }
 }

@@ -2,8 +2,9 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
+import { mustExist } from "../../platform/must-exist.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { findActiveRole, findActiveRoles, findPeopleNames, holdActiveRole } from "../identity/index.ts";
+import { findActiveRole, holdActiveRole } from "../identity/index.ts";
 import { canManageGroups } from "../policy/index.ts";
 import { insertAccessEntry, listRoomIdsOfPerson } from "../rooms/index.ts";
 import { findRequiredCollectionIds } from "./entry-requirement.ts";
@@ -16,11 +17,11 @@ import {
   isGroupNameConflict,
   listGrantsOfGroup,
   listGroupMemberIds,
+  listGroupPeople,
   listGroupRecords,
   listMembersOfGroups,
   lockGroup,
-  markGroupGrantsRevoked,
-  markGroupMembersRemoved,
+  markGroupMemberRemoved,
   markGroupRemoved,
   setGroupName,
 } from "./groups.repo.ts";
@@ -54,19 +55,7 @@ export async function listGroups(deps: Pick<Deps, "db">, auth: AuthContext): Pro
   if (!canManageGroups({ role: await findActiveRole(deps.db, auth, auth.userId) })) return err({ code: "forbidden" });
   const groups = await listGroupRecords(deps.db, auth);
   const members = await listMembersOfGroups(deps.db, auth);
-  const names = await findPeopleNames(deps.db, auth, [...new Set([...members.values()].flat())]);
-  return ok(
-    groups.map((group) => ({
-      ...group,
-      // A person who left the workspace stays in the group without access (ADR-0024) and is not listed.
-      members: (members.get(group.id) ?? [])
-        .flatMap((id) => {
-          const name = names.get(id);
-          return name === undefined ? [] : [{ id, name }];
-        })
-        .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
-    })),
-  );
+  return ok(groups.map((group) => ({ ...group, members: members.get(group.id) ?? [] })));
 }
 
 /**
@@ -138,12 +127,12 @@ export async function addGroupMember(
       if (!canManageGroups({ role })) return err({ code: "forbidden" });
       if (!(await findActiveRole(tx, auth, input.userId))) return err({ code: "person_not_found" });
       if ((await listGroupMemberIds(tx, auth, group.id)).includes(input.userId))
-        return ok({ userIds: [], collectionIds: [], gives: true, write: async () => false });
+        return ok({ userIds: [], collectionIds: [], write: async () => false });
       const grants = await listGrantsOfGroup(tx, auth, group.id);
       return ok({
         userIds: [input.userId],
         collectionIds: grants.map((grant) => grant.collectionId),
-        gives: true,
+        gives: true as const,
         write: async () => {
           await insertGroupMember(tx, auth, { id: uuidv7(now), groupId: group.id, userId: input.userId, now });
           await insertGroupGrants(tx, auth, {
@@ -193,14 +182,13 @@ export async function removeGroupMember(
     async (tx, { role, group }) => {
       if (!canManageGroups({ role })) return err({ code: "forbidden" });
       if (!(await listGroupMemberIds(tx, auth, group.id)).includes(input.userId))
-        return ok({ userIds: [], collectionIds: [], gives: false, write: async () => false });
+        return ok({ userIds: [], collectionIds: [], write: async () => false });
       const grants = await listGrantsOfGroup(tx, auth, group.id);
       return ok({
         userIds: [input.userId],
         collectionIds: grants.map((grant) => grant.collectionId),
-        gives: false,
         write: async () => {
-          await markGroupMembersRemoved(tx, auth, { groupId: group.id, userIds: [input.userId], now });
+          await markGroupMemberRemoved(tx, auth, { groupId: group.id, userId: input.userId, now });
           await revokeGroupDerivedGrants(tx, auth, { groupId: group.id, userIds: [input.userId], now });
           return true;
         },
@@ -213,8 +201,9 @@ export async function removeGroupMember(
 }
 
 /**
- * An Owner removes the group (ADR-0105): its grants, the grants derived from them and its people are marked, and
- * whoever loses access is suspended where they no longer read whole, in the same transaction. The name is given back.
+ * An Owner removes the group (ADR-0105): the group and the grants derived from it are marked, and whoever loses access
+ * is suspended where they no longer read whole, in the same transaction. The name is given back. Its own grants and its
+ * people stay as they were, under a removed group, which nothing reads again (ADR-0024).
  */
 export async function removeGroup(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
@@ -227,11 +216,8 @@ export async function removeGroup(
     return ok({
       userIds: await listGroupMemberIds(tx, auth, group.id),
       collectionIds: (await listGrantsOfGroup(tx, auth, group.id)).map((grant) => grant.collectionId),
-      gives: false,
       write: async () => {
         await revokeGroupDerivedGrants(tx, auth, { groupId: group.id, now });
-        await markGroupGrantsRevoked(tx, auth, { groupId: group.id, now });
-        await markGroupMembersRemoved(tx, auth, { groupId: group.id, now });
         await markGroupRemoved(tx, auth, group.id, now);
       },
     });
@@ -257,15 +243,19 @@ export async function previewGroupRemoval(
     if (!group) return err({ code: "group_not_found" as const });
     if (!canManageGroups({ role })) return err({ code: "forbidden" as const });
     const collectionIds = (await listGrantsOfGroup(tx, auth, group.id)).map((grant) => grant.collectionId);
-    const roles = await findActiveRoles(tx, auth, await listGroupMemberIds(tx, auth, group.id));
-    const members = [...roles].flatMap(([userId, memberRole]) => (memberRole === "owner" ? [] : [userId]));
-    const besides = await findGrantedCollectionIdsBesidesGroup(tx, auth, members, group.id);
+    // An Owner reads every Collection by role, and loses nothing.
+    const people = (await listGroupPeople(tx, auth, group.id)).filter((person) => person.role !== "owner");
+    const besides = await findGrantedCollectionIdsBesidesGroup(
+      tx,
+      auth,
+      people.map((person) => person.userId),
+      group.id,
+    );
     const open = new Set(await findOpenCollectionIds(tx, auth));
     const names = await findCollectionNames(tx, auth, collectionIds);
-    const people = await findPeopleNames(tx, auth, members);
     const impact: GroupRemovalImpact = { people: [], roomCount: 0 };
     const rooms = new Set<string>();
-    for (const userId of members) {
+    for (const { userId, name } of people) {
       const lost = collectionIds.filter((id) => !open.has(id) && !besides.get(userId)?.has(id));
       if (lost.length === 0) continue;
       let roomCount = 0;
@@ -277,12 +267,11 @@ export async function previewGroupRemoval(
       }
       impact.people.push({
         userId,
-        name: people.get(userId) ?? "",
-        collections: lost.map((id) => ({ id, name: names.get(id) ?? "" })),
+        name,
+        collections: lost.map((id) => ({ id, name: mustExist(names.get(id)) })),
         roomCount,
       });
     }
-    impact.people.sort((a, b) => a.name.localeCompare(b.name) || a.userId.localeCompare(b.userId));
     return ok({ ...impact, roomCount: rooms.size });
   });
 }

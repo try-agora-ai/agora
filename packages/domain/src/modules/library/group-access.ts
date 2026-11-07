@@ -24,8 +24,8 @@ export type GroupNotFound = { code: "group_not_found" };
 export type GroupChange<T, E extends { code: string }> = {
   userIds: readonly string[];
   collectionIds: readonly string[];
-  /** Whether the change gives access, so people may come back; `false` for one that takes it or changes a role. */
-  gives: boolean;
+  /** Set when the change gives access, so people may come back; absent for one that takes it or changes a role. */
+  gives?: true;
   /** A refusal decided under the Collections' locks, before any write: a group's grant checks its maintainer there. */
   authorize?: (role: WorkspaceRole) => Promise<Result<unknown, E>>;
   write: (tx: Tx) => Promise<T>;
@@ -60,14 +60,13 @@ export async function changeGroupAccess<T, E extends { code: string }>(
       const change = planned.value;
       // A change that gives access looks where the people are suspended; one that takes it or changes a role, where they
       // are active. The Rooms where an agent waits are held either way, which costs a lock and keeps one order.
-      const status = change.gives ? "suspended" : "active";
       const affected = async () => {
-        const byPerson = await roomsRequiring(tx, auth, change, status);
+        const rooms = await roomsRequiring(tx, auth, change, change.gives ? "suspended" : "active");
         const waiting = await roomsWaiting(tx, auth, change);
-        return { byPerson, all: [...new Set([...[...byPerson.values()].flat(), ...waiting])].sort() };
+        return { rooms, all: [...new Set([...rooms.map((one) => one.roomId), ...waiting])].sort() };
       };
 
-      const { byPerson: roomsByPerson, all: locked } = await affected();
+      const { rooms, all: locked } = await affected();
       await lockRooms(tx, auth, locked);
       const known = await knowledgeOfWaitingAgents(tx, auth, locked);
       await lockCollectionsForGroupChange(tx, auth, { changed: change.collectionIds, read: known });
@@ -87,15 +86,11 @@ export async function changeGroupAccess<T, E extends { code: string }>(
       const value = await change.write(tx);
       const author = { type: "user" as const, id: auth.userId };
       const applied = [];
-      for (const [userId, roomIds] of roomsByPerson) {
-        applied.push(
-          ...(await applyRoomAccess(tx, deps, auth, {
-            userId,
-            roomIds,
-            author,
-            grantedCollectionIds: change.collectionIds,
-          })),
-        );
+      // One Room at a time, with the group's Collection it requires: a return names it, as a person's grant names its
+      // own; a suspension names all the person lacks, whatever is passed.
+      for (const { userId, roomId, collectionId } of rooms) {
+        const one = { userId, roomIds: [roomId], author, grantedCollectionId: collectionId };
+        applied.push(...(await applyRoomAccess(tx, deps, auth, one)));
       }
       // As a person's revoke (ADR-0054): only a change that gives access brings agents back. One that takes it away
       // suspends people first, and an agent that waited only for them would come back on a revoke.
@@ -113,23 +108,25 @@ export async function changeGroupAccess<T, E extends { code: string }>(
   throw new Error("the Rooms requiring the group's Collections kept changing");
 }
 
-/** For each person, the Rooms where they are `status` and whose entry requirement includes one of the Collections. */
+/**
+ * Each Room where a person is `status` and whose entry requirement includes one of the Collections, with the first of
+ * them it requires; by person, then by Room id.
+ */
 async function roomsRequiring(
   tx: Tx,
   auth: AuthContext,
   change: { userIds: readonly string[]; collectionIds: readonly string[] },
   status: "active" | "suspended",
-): Promise<Map<string, string[]>> {
-  const byPerson = new Map<string, string[]>();
+): Promise<Array<{ userId: string; roomId: string; collectionId: string }>> {
+  const rooms = [];
   for (const userId of change.userIds) {
-    const rooms = [];
     for (const roomId of await listRoomIdsOfPerson(tx, auth, userId, status)) {
       const required = await findRequiredCollectionIds(tx, auth, roomId);
-      if (change.collectionIds.some((collectionId) => required.includes(collectionId))) rooms.push(roomId);
+      const collectionId = change.collectionIds.find((one) => required.includes(one));
+      if (collectionId !== undefined) rooms.push({ userId, roomId, collectionId });
     }
-    byPerson.set(userId, rooms);
   }
-  return byPerson;
+  return rooms;
 }
 
 /** ADR-0082: the Rooms where a suspended agent waits for one of the Collections the people receive. */

@@ -8,7 +8,7 @@ import { agentReturns } from "./agent-return.ts";
 import type { ChangeRefusal } from "./collection-access.ts";
 import { logGrantChange } from "./grant-log.ts";
 import { withRoomsRequiring } from "./grant-rooms.ts";
-import { countActiveGrants, findOwnGrantRole, insertGrant, setGrantRole } from "./grants.repo.ts";
+import { countActiveGrants, findGrantRole, insertGrant, setGrantRole } from "./grants.repo.ts";
 import { announceRoomAccess, applyRoomAccess } from "./room-access.ts";
 
 type GrantError = ChangeRefusal | { code: "person_not_found" };
@@ -34,7 +34,7 @@ export async function grantAccess(
   >(deps, auth, input, "suspended", async (tx, roomIds, returningRoomIds) => {
     // The workspace row is already held, so a removal of the person in progress finished before this read.
     if (!(await findActiveRole(tx, auth, input.userId))) return ok("person_not_found");
-    const currentRole = await findOwnGrantRole(tx, auth, input.collectionId, input.userId);
+    const currentRole = await findGrantRole(tx, auth, input.collectionId, input.userId);
     if (currentRole !== undefined) {
       // Omitted role preserves an existing maintainer; repeated reader grants must never demote them.
       if (input.role === undefined || currentRole === input.role) return ok(null);
@@ -60,7 +60,7 @@ export async function grantAccess(
       userId: input.userId,
       roomIds,
       author: { type: "user", id: auth.userId },
-      grantedCollectionIds: [input.collectionId],
+      grantedCollectionId: input.collectionId,
     });
     // #757 (ADR-0082): last, with the person in the Rooms they just came back to.
     const returns = await agentReturns.bringBack(tx, deps, auth, {

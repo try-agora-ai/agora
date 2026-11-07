@@ -62,12 +62,7 @@ export async function applyRoomAccess(
   tx: Tx,
   deps: Pick<Deps, "clock">,
   auth: AuthContext,
-  input: {
-    userId: string;
-    roomIds: readonly string[];
-    author: RoomEvent["author"];
-    grantedCollectionIds?: readonly string[];
-  },
+  input: { userId: string; roomIds: readonly string[]; author: RoomEvent["author"]; grantedCollectionId?: string },
 ): Promise<{ type: AccessChangeType; changes: RoomAccessChange[] }[]> {
   const suspended: RoomAccessChange[] = [];
   const reinstated: RoomAccessChange[] = [];
@@ -84,11 +79,9 @@ export async function applyRoomAccess(
           ? "member.reinstated"
           : null;
     if (type === null) continue;
-    // On a return, the Collections of the Room whose grants brought the person back; on a suspension, all they lack.
+    // On a return, the Collection whose grant brought the person back; on a suspension, all they lack.
     const collectionIds =
-      type === "member.suspended"
-        ? missing
-        : (input.grantedCollectionIds ?? []).filter((collectionId) => required.includes(collectionId));
+      type === "member.suspended" ? missing : input.grantedCollectionId ? [input.grantedCollectionId] : [];
     const names = await findCollectionNames(tx, auth, collectionIds);
     const collections = collectionIds.map((collectionId) => ({ collectionId, name: names.get(collectionId) ?? "" }));
     const notice = await changeMemberAccessIn(tx, deps, auth, type, {
