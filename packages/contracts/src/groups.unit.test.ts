@@ -61,6 +61,8 @@ it("the responses of groups take what the API sends and refuse what it does not"
     groups: [summary],
   };
   expect(CollectionGroupsResponse.parse(access)).toEqual(access);
+  const reader = { ...access, grants: [{ ...access.grants[0], role: "reader" }] };
+  expect(CollectionGroupsResponse.parse(reader)).toEqual(reader);
   expect(
     CollectionGroupsResponse.safeParse({ ...access, grants: [{ ...access.grants[0], role: "owner" }] }).success,
   ).toBe(false);

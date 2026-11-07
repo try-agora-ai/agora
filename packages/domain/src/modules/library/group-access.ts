@@ -35,9 +35,10 @@ export type GroupChange<T, E extends { code: string }> = {
  * ADR-0105: runs a change of a group in one transaction, in the order of ADR-0054 with the group's row after the
  * workspace's: the workspace `FOR SHARE`, the group `FOR UPDATE`, the Rooms where the people are active (a revoke) or
  * suspended (a grant) and whose entry requirement includes one of the Collections, by id, with those where a suspended
- * agent waits for them on a grant (ADR-0082), then the Collections by id (the changed ones for update, the ones the
- * waiting agents know for share), then every active grant of the people for update and of the Rooms' other members for
- * share, in one pass by id (ADR-0091). The Rooms are read again after the grants; a new one starts the transaction
+ * agent waits for one of them (ADR-0082), then the Collections by id (the changed ones for update, the ones the waiting
+ * agents know for share), then the active grants of the people and of the Rooms' other members in one pass by id, only
+ * the rows the change rewrites for update and every other for share (ADR-0091, ADR-0105: all of the people's for update
+ * deadlocks with an edit by one of them). The Rooms are read again after the grants; a new one starts the transaction
  * again. Then `write`, and, in the same transaction, the suspensions and returns of `applyRoomAccess`.
  */
 export async function changeGroupAccess<T, E extends { code: string }>(
