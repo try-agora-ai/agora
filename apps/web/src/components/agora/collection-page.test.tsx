@@ -903,12 +903,13 @@ it("restricting an open Collection shows its impact and sends who keeps reading 
     "Agents that know it: Iris. In each Room, they only answer with what every member can read.",
   );
   expect(dialog).toHaveTextContent("2 people lose access. Owners and maintainers keep it.");
+  // Unchecking one person keeps the others checked.
+  fireEvent.click(bruno);
   const gabriela = within(dialog).getByRole("checkbox", { name: /Gabriela Melo/ });
   fireEvent.click(gabriela);
   expect(gabriela).toBeChecked();
   fireEvent.click(gabriela);
   expect(gabriela).not.toBeChecked();
-  fireEvent.click(bruno);
   expect(bruno).toBeChecked();
   expect(within(dialog).getByText("Keeps reading · given access")).toBeVisible();
   expect(dialog).toHaveTextContent("1 person loses access. Owners and maintainers keep it.");

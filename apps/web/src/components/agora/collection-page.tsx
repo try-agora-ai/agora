@@ -66,6 +66,10 @@ type PeopleResult = Awaited<ReturnType<typeof fetchMembers>> | Awaited<ReturnTyp
 
 type Grant = CollectionGrantListResponse["grants"][number];
 
+/** ADR-0104: what restricting takes, or why it could not be read; neither while it is read. */
+type ImpactState = { value: CollectionAudienceImpactResponse | null; error: string | null };
+const NO_IMPACT: ImpactState = { value: null, error: null };
+
 type State =
   | { kind: "loading" }
   | { kind: "not-found" }
@@ -108,10 +112,7 @@ export function CollectionPage({
   const [rooms, setRooms] = useState<CollectionRoomsResponse | null>(null);
   // ADR-0104: the change of audience on its way, restricting with its impact or opening.
   const [changingAudience, setChangingAudience] = useState<"restrict" | "open" | null>(null);
-  const [impact, setImpact] = useState<{ value: CollectionAudienceImpactResponse | null; error: string | null }>({
-    value: null,
-    error: null,
-  });
+  const [impact, setImpact] = useState<ImpactState>(NO_IMPACT);
   const [openBusy, setOpenBusy] = useState(false);
   const [openError, setOpenError] = useState<string | null>(null);
   const [roomsError, setRoomsError] = useState<string | null>(null);
@@ -197,7 +198,7 @@ export function CollectionPage({
     (result) =>
       setImpact(result.ok ? { value: result.value, error: null } : { value: null, error: messageOf(result.failure) }),
     changingAudience === "restrict",
-    () => setImpact({ value: null, error: null }),
+    () => setImpact(NO_IMPACT),
   );
 
   async function restrict(keepUserIds: string[], removeUserIds: string[]): Promise<string | null> {
