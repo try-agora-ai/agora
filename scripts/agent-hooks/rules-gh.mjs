@@ -27,6 +27,8 @@ const INLINE_DANGER = [
   /mergePullRequest/,
   /\/statuses\//,
   /postStatus/,
+  // #973: the receipt ci:local takes in place of a mutation run; only that run, under the CI lock, writes it.
+  /mutation-receipts|writeReceipt/,
   /publish-pr\.mjs|publish:pr/,
   /\brailway\b[\s\S]*\b(up|deploy|redeploy|down)\b/,
   /\bwrangler\b[\s\S]*\bdeploy\b/,
