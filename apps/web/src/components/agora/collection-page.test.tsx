@@ -31,6 +31,8 @@ const ANA = person("b2", "Ana Lima", "owner");
 const BRUNO = person("b1", "Bruno Costa", "member");
 const GABRIELA = person("b3", "Gabriela Melo", "member");
 const MEMBERS = { status: 200, body: { members: [ANA, BRUNO, GABRIELA], invites: [] } };
+// #961: the Access tab also reads the groups with access; these tests are about people.
+const NO_GROUPS = { status: 200, body: { grants: [], groups: [] } };
 
 const DOCS: CollectionResponse = {
   id: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a4c1",
@@ -55,6 +57,7 @@ function renderPage(routes: Parameters<typeof fakeApiFetch>[0], collection = DOC
     "/api/library/data-sources": DATA_SOURCES,
     "/api/members": MEMBERS,
     [`/api/collections/${collection.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+    [`/api/collections/${collection.id}/groups`]: NO_GROUPS,
     ...routes,
   });
   const went: string[] = [];
@@ -279,6 +282,8 @@ it.each(["loaded", "failed", "grant-failed"])(
       [`/api/collections/${next.id}/grants`]: heldGrants.promise,
       "/api/library/data-sources": DATA_SOURCES,
       "/api/members": MEMBERS,
+      [`/api/collections/${DOCS.id}/groups`]: NO_GROUPS,
+      [`/api/collections/${next.id}/groups`]: NO_GROUPS,
     });
     const props = {
       client: createApiClient({ fetch: api.fetch }),
@@ -375,6 +380,7 @@ it("another Collection reads its own Used by", async () => {
     [`/api/collections/${next.id}/grants`]: { status: 200, body: { grants: [] } },
     [ROOMS_URL]: { status: 200, body: { rooms: [LAUNCH], otherRooms: 0 } },
     [`/api/collections/${next.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+    [`/api/collections/${next.id}/groups`]: NO_GROUPS,
     "/api/library/data-sources": DATA_SOURCES,
     "/api/members": MEMBERS,
   });
@@ -733,7 +739,9 @@ it.each(["loaded", "failed"] as const)(
         initial === "failed" ? { status: 500, body: {} } : { status: 200, body: { people: [ANA, BRUNO] } },
       [`/api/collections/${next.id}/people`]: pending.promise,
       [`/api/collections/${DOCS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+      [`/api/collections/${DOCS.id}/groups`]: NO_GROUPS,
       [`/api/collections/${next.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+      [`/api/collections/${next.id}/groups`]: NO_GROUPS,
     });
     const props = {
       client: createApiClient({ fetch: api.fetch }),
@@ -796,6 +804,7 @@ it("resets source names before reading from a changed client", async () => {
     [GRANTS_URL]: { status: 200, body: { grants: [] } },
     "/api/members": MEMBERS,
     [`/api/collections/${DOCS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+    [`/api/collections/${DOCS.id}/groups`]: NO_GROUPS,
   };
   const first = fakeApiFetch({ ...routes, "/api/library/data-sources": DATA_SOURCES });
   const next = fakeApiFetch({ ...routes, "/api/library/data-sources": pending.promise });
@@ -1183,7 +1192,9 @@ it("another Collection reads its own impact", async () => {
     [GRANTS_URL]: { status: 200, body: { grants: [] } },
     [`/api/collections/${next.id}/grants`]: { status: 200, body: { grants: [] } },
     [`/api/collections/${DOCS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+    [`/api/collections/${DOCS.id}/groups`]: NO_GROUPS,
     [`/api/collections/${next.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+    [`/api/collections/${next.id}/groups`]: NO_GROUPS,
     [`/api/collections/${next.id}/audience-impact`]: IMPACT,
     "/api/library/data-sources": DATA_SOURCES,
     "/api/members": MEMBERS,
