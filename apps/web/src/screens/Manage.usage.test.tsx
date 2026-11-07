@@ -93,7 +93,8 @@ it("Manage leads an Owner to Usage, with this month's spend, runs, top agents an
   expect(window.location.pathname).toBe("/manage/runs");
 });
 
-// fails if: a spend too small for its share still draws no bar, beside a day that spent far more
+// fails if: a spend too small for its share still draws no bar beside a day that spent far more, or a dollar shows
+// with four decimals
 it("a day that spent little still shows a sliver of a bar", async () => {
   const days = [
     { day: "2026-10-01", count: 1, costMicroUsd: 1_000_000 },
@@ -104,6 +105,23 @@ it("a day that spent little still shows a sliver of a bar", async () => {
   await screen.findByRole("list", { name: "Spend by day" });
 
   expect(bars("Spend by day", "height").slice(0, 3)).toEqual(["100%", "2%", "0%"]);
+  expect(items("Spend by day")[0]).toBe("Oct 1: $1.00, 1 run");
+});
+
+// fails if: runs that spent nothing draw bars of no number instead of empty ones
+it("runs that spent nothing draw empty bars", async () => {
+  const free = {
+    total: { count: 2, costMicroUsd: 0 },
+    agents: [{ agentId: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", agentName: "Echo", count: 2, costMicroUsd: 0 }],
+    people: [],
+    days: [{ day: "2026-10-01", count: 2, costMicroUsd: 0 }],
+  };
+  renderApp({ "/api/me": SIGNED_IN, [OCTOBER]: { status: 200, body: free } }, "/manage/usage");
+
+  await screen.findByRole("list", { name: "Spend by day" });
+
+  expect(bars("Spend by day", "height").slice(0, 2)).toEqual(["0%", "0%"]);
+  expect(bars("Top agents", "width")).toEqual(["0%"]);
 });
 
 // fails if: Usage says it failed while it is still being read, or leaving it leaves its reading alive
@@ -138,21 +156,30 @@ it("a session that ended while Usage is read signs the person out", async () => 
   expect(screen.queryByRole("heading", { name: "Couldn’t load usage" })).toBeNull();
 });
 
-// fails if: a month without runs shows a blank page instead of saying so, or a spend other than zero
+// fails if: a month without runs shows a blank page instead of saying so, or a spend other than zero; or Usage is
+// not found at its address with a trailing slash
 it("a month without runs says so, with nothing spent", async () => {
-  renderApp({ "/api/me": SIGNED_IN, [OCTOBER]: EMPTY }, "/manage/usage");
+  renderApp({ "/api/me": SIGNED_IN, [OCTOBER]: EMPTY }, "/manage/usage/");
 
   expect(await screen.findByText("No runs this month.")).toBeVisible();
-  expect(screen.getByRole("region", { name: "Estimated spend" })).toHaveTextContent("$0.00");
+  expect(screen.getByRole("region", { name: "Estimated spend" })).toHaveTextContent(
+    /^Estimated spend\$0\.00October 2026$/,
+  );
   expect(screen.queryByRole("list", { name: "Top agents" })).toBeNull();
 });
 
-// fails if: Usage that fails to load does not say so as Library's lists do, with Try again
+// fails if: Usage that fails to load does not say so as Library's lists do, with Try again, or keeps saying it failed
+// while it is read again
 it("Usage that fails to load says Couldn’t load usage, and Try again reads it again", async () => {
-  renderApp({ "/api/me": SIGNED_IN, [OCTOBER]: [{ status: 500, body: {} }, USAGE] }, "/manage/usage");
+  const again = Promise.withResolvers<typeof USAGE>();
+  renderApp({ "/api/me": SIGNED_IN, [OCTOBER]: [{ status: 500, body: {} }, again.promise] }, "/manage/usage");
 
   expect(await screen.findByRole("heading", { name: "Couldn’t load usage" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+  expect(await screen.findByRole("status", { name: "Loading usage" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Couldn’t load usage" })).toBeNull();
+  again.resolve(USAGE);
   await waitFor(() => expect(items("Top agents")).toHaveLength(2));
 });
 

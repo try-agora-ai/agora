@@ -1,11 +1,12 @@
 import type { WorkspaceUsageResponse } from "@agora/contracts";
 import { ChartColumn } from "lucide-react";
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useId, useMemo, useState } from "react";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, fetchWorkspaceUsage } from "@/lib/api.ts";
 import { formatDate } from "@/lib/date-format.ts";
 import { readFailureText } from "@/lib/read-failure.ts";
 import { RUNS_PATH } from "@/lib/route.ts";
+import { inPage } from "./item.tsx";
 import { LibraryHeading } from "./library-heading.tsx";
 import { LibraryListContent } from "./library-list-content.tsx";
 import { formatTotalCost } from "./run-row.tsx";
@@ -40,7 +41,8 @@ const pad = (value: number) => String(value).padStart(2, "0");
 function thisMonth(now: Date) {
   const year = now.getFullYear();
   const month = now.getMonth();
-  const days = Array.from({ length: new Date(year, month + 1, 0).getDate() }, (_, index) => {
+  const lastDay = new Date(year, month + 1, 0);
+  const days = Array.from({ length: lastDay.getDate() }, (_, index) => {
     const date = new Date(year, month, index + 1);
     return { key: `${year}-${pad(month + 1)}-${pad(index + 1)}`, label: formatDate(date, now) };
   });
@@ -48,7 +50,7 @@ function thisMonth(now: Date) {
     from: new Date(year, month, 1),
     to: new Date(year, month + 1, 1),
     first: formatDate(new Date(year, month, 1), now),
-    last: formatDate(new Date(year, month + 1, 0), now),
+    last: formatDate(lastDay, now),
     name: now.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
     days,
   };
@@ -60,8 +62,8 @@ const share = (costMicroUsd: number, largest: number) =>
 
 /** The agents or people that spent the most, each with a bar of its share of the first. */
 function Ranking({ label, rows }: { label: string; rows: Array<Sum & { id: string; name: string }> }) {
-  const headingId = `${label.toLowerCase().replace(" ", "-")}-heading`;
-  const largest = rows[0]?.costMicroUsd ?? 0;
+  const headingId = useId();
+  const largest = Math.max(0, ...rows.map((row) => row.costMicroUsd));
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-1 flex-col gap-3">
       <h2 id={headingId} className="text-sm font-medium">
@@ -128,14 +130,7 @@ export function WorkspaceUsage({ client, workspaceName, onSignedOut, banner, onO
         title="Usage"
         description={`What the runs of agents in ${workspaceName} cost this month. Costs are estimates, from the tokens the model's provider reports and the model's prices.`}
         action={
-          <a
-            href={RUNS_PATH}
-            onClick={(event) => {
-              event.preventDefault();
-              onOpenRuns();
-            }}
-            className="text-13 font-medium underline underline-offset-4"
-          >
+          <a href={RUNS_PATH} onClick={inPage(onOpenRuns)} className="text-13 font-medium underline underline-offset-4">
             See every run
           </a>
         }
