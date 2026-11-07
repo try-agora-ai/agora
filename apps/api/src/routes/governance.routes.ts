@@ -19,12 +19,13 @@ export const governanceRoutes = (deps: Deps) =>
   factory
     .createApp()
     .use(requireSession(deps), requireWorkspace)
-    .get("/", async (c) => {
+    // "" and "/" route the same under "/governance"; "" leaves no equivalent mutant (as conversations.routes.ts).
+    .get("", async (c) => {
       const result = await getGovernance(deps, c.get("auth"));
       if (!result.ok) return forbidden(c);
       return c.json(toGovernanceDto(result.value), 200);
     })
-    .put("/", validate("json", GovernanceBody), async (c) => {
+    .put("", validate("json", GovernanceBody), async (c) => {
       const result = await setAgentCreation(
         { ...deps, logger: c.get("logger") },
         c.get("auth"),

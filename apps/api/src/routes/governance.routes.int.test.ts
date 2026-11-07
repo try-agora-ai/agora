@@ -54,7 +54,8 @@ it("the Owner reads Everyone and changes it to Owners only, which stays in their
   expect(await read(globex)).toEqual({ agentCreation: "everyone" });
 });
 
-// fails if: a member reads or changes Governance, or a value outside the two is accepted
+// fails if: a member reads or changes Governance, the refusal does not say why, or a value outside the two is accepted
+// by anything but the body's validation
 it("a member gets 403 on Governance, and a value other than everyone or owners is a 400", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
@@ -65,9 +66,13 @@ it("a member gets 403 on Governance, and a value other than everyone or owners i
   const change = await send(app, member, "PUT", "/governance", { agentCreation: "owners" });
   const invalid = await send(app, owner, "PUT", "/governance", { agentCreation: "admins" });
 
-  expect((await expectJson(read, 403, Problem)).code).toBe("forbidden");
-  expect((await expectJson(change, 403, Problem)).code).toBe("forbidden");
-  expect((await expectJson(invalid, 400, Problem)).code).toBe("validation_failed");
+  const refusal = { code: "forbidden", title: "Only Owners can manage the workspace's governance" };
+  expect(await expectJson(read, 403, Problem)).toMatchObject(refusal);
+  expect(await expectJson(change, 403, Problem)).toMatchObject(refusal);
+  expect(await expectJson(invalid, 400, Problem)).toMatchObject({
+    code: "validation_failed",
+    detail: expect.stringMatching(/^agentCreation: /),
+  });
   expect(await expectJson(await app.request("/governance", { headers: owner }), 200, GovernanceResponse)).toEqual({
     agentCreation: "everyone",
   });
