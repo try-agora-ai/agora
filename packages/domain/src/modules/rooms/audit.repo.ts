@@ -238,7 +238,7 @@ export async function holdOpenAccessRequests(
         inArray(auditEntry.collectionId, [...collectionIds]),
         notExists(
           tx
-            .select({ id: revoked.id })
+            .select()
             .from(revoked)
             .where(
               and(
