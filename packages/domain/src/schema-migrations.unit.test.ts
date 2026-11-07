@@ -195,16 +195,37 @@ it("the database keeps proposal and reaction event types together", () => {
     expect(allowed).toContain(`'${type}'`);
 });
 
-// fails if: "Who can create agents" (#948) loses its default of Everyone or the check that allows only its two values
-it("the database keeps who can create agents to Everyone or Owners only, with Everyone by default", () => {
+// fails if: "Who can create agents" (#948) or "Who can create Skills" (#996) loses its default of Everyone or the check
+// that allows only its three values
+it("the database keeps who can create agents and Skills to Everyone, Owners only or groups, with Everyone by default", () => {
   const { tables } = generateDrizzleJson(schema);
   const workspace = tables["public.workspace"];
 
-  expect(workspace?.columns.agent_creation).toMatchObject({ type: "text", notNull: true, default: "'everyone'" });
-  expect(workspace?.checkConstraints.workspace_agent_creation_check).toEqual({
-    name: "workspace_agent_creation_check",
-    value: `"workspace"."agent_creation" in ('everyone', 'owners')`,
+  for (const option of ["agent", "skill"]) {
+    expect(workspace?.columns[`${option}_creation`]).toMatchObject({
+      type: "text",
+      notNull: true,
+      default: "'everyone'",
+    });
+    expect(workspace?.checkConstraints[`workspace_${option}_creation_check`]).toEqual({
+      name: `workspace_${option}_creation_check`,
+      value: `"workspace"."${option}_creation" in ('everyone', 'owners', 'groups')`,
+    });
+  }
+});
+
+// fails if: a group can be chosen twice for the same option while active, or a removed choice blocks choosing it again
+it("a group is chosen once per Governance option while the choice is active", () => {
+  const { tables } = generateDrizzleJson(schema);
+  const governanceGroup = tables["public.governance_group"];
+
+  expect(governanceGroup?.indexes.governance_group_workspace_id_subject_group_id_active_key).toMatchObject({
+    isUnique: true,
+    where: `"governance_group"."status" = 'active'`,
   });
+  expect(governanceGroup?.checkConstraints.governance_group_subject_check?.value).toBe(
+    `"governance_group"."subject" in ('agents', 'skills')`,
+  );
 });
 
 // fails if: the database stops accepting the Manager, or accepts a role of the workspace nobody decided (ADR-0107)

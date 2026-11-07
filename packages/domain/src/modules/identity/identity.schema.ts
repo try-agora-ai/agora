@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import type { AgentCreation } from "../policy/index.ts";
+import type { AgentCreation, CreationRule } from "../policy/index.ts";
 
 // ADR-0020: Better Auth reads and writes these tables through its Drizzle adapter. Their columns follow the
 // models it expects (`user`, `session`, `account`, `verification` and the organization plugin, renamed to
@@ -36,9 +36,18 @@ export const workspace = pgTable(
      * the two values of the type.
      */
     agentCreation: text("agent_creation").$type<AgentCreation>().notNull().default("everyone"),
+    /**
+     * Governance → "Who can create Skills" (#996). A new workspace starts with `everyone`, as agents do; the migration
+     * gave the workspaces that existed before it `owners`, so only their Owners kept creating Skills (#644).
+     */
+    skillCreation: text("skill_creation").$type<CreationRule>().notNull().default("everyone"),
     createdAt: createdAt(),
   },
-  (table) => [check("workspace_agent_creation_check", sql`${table.agentCreation} in ('everyone', 'owners')`)],
+  (table) => [
+    // #996: `groups` lets the Owners and the people of the chosen groups (`governance_group`) create them.
+    check("workspace_agent_creation_check", sql`${table.agentCreation} in ('everyone', 'owners', 'groups')`),
+    check("workspace_skill_creation_check", sql`${table.skillCreation} in ('everyone', 'owners', 'groups')`),
+  ],
 );
 
 export const workspaceMember = pgTable(

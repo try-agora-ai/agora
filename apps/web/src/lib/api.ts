@@ -36,6 +36,7 @@ import {
   DomainListResponse,
   DomainResponse,
   type DraftRewriteStyle,
+  type GovernanceBody,
   GovernanceResponse,
   GroupListResponse,
   GroupRemovalImpactResponse,
@@ -938,13 +939,17 @@ const noContent = async (res: Response): Promise<ApiResult<null>> => {
 export const fetchMembers = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.members.$get(undefined, { init: { signal } }), 200, MembersResponse);
 
-/** Manage → Governance (#948): "Who can create agents", for an Owner. */
+/** Manage → Governance (#948, #996): "Who can create agents" and "Who can create Skills", for an Owner. */
 export const fetchGovernance = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.governance.$get(undefined, { init: { signal } }), 200, GovernanceResponse);
 
-/** "Who can create agents": Everyone (`everyone`) or Owners only (`owners`). */
-export const setAgentCreation = (client: ApiClient, agentCreation: GovernanceResponse["agentCreation"]) =>
-  act(() => client.governance.$put({ json: { agentCreation } }), answer([200], GovernanceResponse));
+/** Both Governance options, as the page shows them: Everyone, Owners only, or the groups chosen. */
+export const saveGovernance = (client: ApiClient, governance: GovernanceBody) =>
+  act(() => client.governance.$put({ json: governance }), answer([200], GovernanceResponse));
+
+/** The active groups of the workspace, by name (#951), for an Owner or a Manager. */
+export const fetchGroups = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.groups.$get(undefined, { init: { signal } }), 200, GroupListResponse);
 
 /** Manage → Security (#997): the workspace's email domains, for an Owner. */
 export const fetchDomains = (client: ApiClient, signal?: AbortSignal) =>

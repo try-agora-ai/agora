@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { AcceptedProposal, Problem, RoomEventsResponse, toPublicId } from "@agora/contracts";
 import { type AuthContext, changeWorkspaceRole, createSkill, listSkills, proposeCreation } from "@agora/domain";
-import { makeTestDeps, ownerOfNewWorkspace, personIn, workingPersonalRun } from "@agora/domain/testing";
+import {
+  makeTestDeps,
+  ownerOfNewWorkspace,
+  personIn,
+  setCreationRule,
+  workingPersonalRun,
+} from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
@@ -143,6 +149,8 @@ it("who may no longer create gets the policy's refusal, and nothing is created",
   const deps = makeTestDeps();
   const app = createApp(deps);
   const { auth } = await ownerOfNewWorkspace(deps, ada);
+  // #996: a new workspace lets everyone create Skills; this is about who may not.
+  await setCreationRule(deps, auth, "skillCreation", "owners");
   const second = await personIn(deps, auth.workspaceId, bea, "owner");
   const { base } = await proposal(deps, second.auth);
   await changeWorkspaceRole(deps, auth, { userId: second.auth.userId, role: "member" });

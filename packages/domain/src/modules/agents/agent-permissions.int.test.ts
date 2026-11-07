@@ -1,9 +1,10 @@
 import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { setCreationRule } from "../../testing/governance.ts";
 import { lockWaiters, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { setAgentCreation, setAgentPermission } from "../identity/index.ts";
+import { setAgentPermission } from "../identity/index.ts";
 import { archiveAgent } from "./archive-agent.ts";
 import { createAgent } from "./create-agent.ts";
 import { editAgent } from "./edit-agent.ts";
@@ -26,7 +27,7 @@ const fields = (name: string) => ({ name, description: "", instructions: "Be bri
  */
 async function acme(deps: TestDeps) {
   const owner = await ownerOfNewWorkspace(deps, ada);
-  await setAgentCreation(deps, owner.auth, "owners");
+  await setCreationRule(deps, owner.auth, "agentCreation", "owners");
   const creator = await personIn(deps, owner.auth.workspaceId, grace, "member");
   const otherAllowed = await personIn(deps, owner.auth.workspaceId, linus, "member");
   const notAllowed = await personIn(deps, owner.auth.workspaceId, bea, "member");
@@ -50,7 +51,7 @@ it("with Everyone any member creates agents; with Owners only a member not allow
   const globexMember = await personIn(deps, globexOwner.auth.workspaceId, grace, "member");
 
   const withEveryone = outcome(await createAgent(deps, acmeMember.auth, fields("Atlas")));
-  await setAgentCreation(deps, acmeOwner.auth, "owners");
+  await setCreationRule(deps, acmeOwner.auth, "agentCreation", "owners");
   const withOwnersOnly = {
     create: outcome(await createAgent(deps, acmeMember.auth, fields("Hermes"))),
     editOwn: outcome(

@@ -1,8 +1,8 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { findAgentManager } from "../identity/index.ts";
 import { canManageAgents } from "../policy/index.ts";
+import { findCreator } from "./creators.ts";
 import { listSkillRecords } from "./skills.repo.ts";
 
 type AgentSkillChoice = { id: string; name: string; description: string };
@@ -15,7 +15,7 @@ export async function listAgentSkillChoices(
   deps: Pick<Deps, "db">,
   auth: AuthContext,
 ): Promise<Result<AgentSkillChoice[], { code: "forbidden" }>> {
-  const person = await findAgentManager(deps.db, auth);
+  const person = await findCreator(deps.db, auth);
   if (!person || !canManageAgents(person)) return err({ code: "forbidden" });
   const records = await listSkillRecords(deps.db, auth);
   return ok(

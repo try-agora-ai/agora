@@ -41,7 +41,13 @@ it("signing in as a person lands on the page asked for, signed in their workspac
   expect(me).toEqual({
     user: { id: ana, name: "Ana Lima", email: "ana@acme.test" },
     // The slug of a created workspace ends in a random suffix (#9).
-    workspace: { id: acme, name: "Acme", slug: expect.stringMatching(/^acme-[0-9a-f]{6}$/), role: "owner" },
+    workspace: {
+      id: acme,
+      name: "Acme",
+      slug: expect.stringMatching(/^acme-[0-9a-f]{6}$/),
+      role: "owner",
+      canCreateSkills: true,
+    },
   });
 });
 

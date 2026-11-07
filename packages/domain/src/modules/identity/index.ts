@@ -1,8 +1,8 @@
 export { acceptInvite, type InviteRefusal, viewInvite } from "./accept-invite.ts";
+export { audit } from "./audit.ts";
 export { createWorkspace } from "./create-workspace.ts";
 export { getMe, type Me } from "./get-me.ts";
 export { getWorkspace } from "./get-workspace.ts";
-export { type GovernanceView, getGovernance, setAgentCreation } from "./governance.ts";
 export {
   dangerouslyFindMembershipOfUser,
   dangerouslyListPeople,
@@ -19,17 +19,21 @@ export { invitePerson } from "./invite-person.ts";
 export { listMembers, type MemberView, toMemberView } from "./list-members.ts";
 export { resendInvite, revokeInvite } from "./manage-invite.ts";
 export {
+  type CreationFacts,
+  type CreationRules,
   dangerouslyListWorkspaceOwners,
   dangerouslyRestoreMember,
   findActiveRole,
   findActiveRoles,
-  findAgentManager,
+  findCreationFacts,
+  findCreationRules,
   findOldestOwnerOtherThan,
   holdActiveMembership,
   holdActiveRole,
-  holdAgentManager,
+  holdCreationFacts,
   listMemberRecords,
   lockWorkspaceAndReadCaller,
+  updateCreationRules,
 } from "./member.repo.ts";
 export { type RemoveMemberError, removeMember } from "./remove-member.ts";
 export { resolveViewer, type Viewer } from "./resolve-viewer.ts";

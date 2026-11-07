@@ -231,7 +231,11 @@ it.each([
       "/api/me": SIGNED_IN,
       "/api/rooms": NO_ROOMS,
       "/api/rooms/all": { status: 200, body: { rooms: [] } },
-      "/api/governance": { status: 200, body: { agentCreation: "everyone" } },
+      "/api/governance": {
+        status: 200,
+        body: { agentCreation: { rule: "everyone", groups: [] }, skillCreation: { rule: "everyone", groups: [] } },
+      },
+      "/api/groups": { status: 200, body: { groups: [] } },
     },
     path,
   );

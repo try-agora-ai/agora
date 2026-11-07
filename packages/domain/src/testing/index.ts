@@ -9,6 +9,7 @@ export { FakeAgentRuntime } from "./fakes/agent-runtime.ts";
 export { FakeOpenAiResponses } from "./fakes/openai-responses.ts";
 export { FakeOutputChecker } from "./fakes/output-checker.ts";
 export { FakeRunLauncher } from "./fakes/run-launcher.ts";
+export { setCreationRule } from "./governance.ts";
 export { joinRoom, leaveRoom } from "./join-room.ts";
 export { joinWorkspace } from "./join-workspace.ts";
 export { collectionInRoom, connectedCollectionInRoom } from "./library.ts";

@@ -9,6 +9,7 @@ const workspace = {
   name: "Acme",
   slug: "acme",
   role: "owner" as const,
+  canCreateSkills: true,
 };
 const rooms = [
   { id: "room_01a149ef-68cc-745b-8e55-086b22242784", name: "Weekly sync", access: "member" as const },

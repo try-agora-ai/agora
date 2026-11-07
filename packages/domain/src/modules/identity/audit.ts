@@ -10,7 +10,8 @@ type AuditAction =
   | "member.agents_allowed"
   | "member.agents_disallowed"
   | "member.removed"
-  | "workspace.agent_creation_changed";
+  | "workspace.agent_creation_changed"
+  | "workspace.skill_creation_changed";
 
 /** The person, invite or workspace an action was about. */
 type AuditSubject = { userId: string } | { inviteId: string } | { workspaceId: string };

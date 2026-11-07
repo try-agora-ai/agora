@@ -4,6 +4,7 @@ Status: proposta
 Data: 2026-11-07
 Origem: #951 (épico #947, fatia 5), regra do fundador de 2026-11-07 ("grupos servem só para Collections").
 Emenda: ADR-0054, ADR-0091 e ADR-0101 no que segue; suas demais garantias permanecem.
+Emendado por: ADR-0115 (grupos também decidem quem cria agents e Skills, na Governance).
 
 ## Contexto
 
