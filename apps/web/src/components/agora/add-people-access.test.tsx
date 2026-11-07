@@ -210,6 +210,31 @@ it("a refused request says why, and the row keeps Request access", async () => {
   expect(within(rowOf(step, "Bruno Lima")).getByRole("button", { name: "Request access" })).toBeEnabled();
 });
 
+// fails if: past the limit of access requests the step hides why behind a generic failure (#968)
+it("a request past the hourly limit says to wait", async () => {
+  renderRoom({
+    [CANDIDATES]: CANDIDATE_LIST,
+    [COLLECTIONS]: ROOM_COLLECTIONS,
+    [ACCESS_REQUESTS]: {
+      status: 429,
+      body: {
+        type: "about:blank",
+        title: "Too many access requests",
+        status: 429,
+        code: "rate_limited",
+        detail: "You asked for access too many times in the last hour. Wait before asking again.",
+      },
+    },
+  });
+  const step = await openAddPeople();
+
+  fireEvent.click(within(rowOf(step, "Bruno Lima")).getByRole("button", { name: "Request access" }));
+
+  expect(
+    await within(step).findByText("You asked for access too many times in the last hour. Wait before asking again."),
+  ).toBeVisible();
+});
+
 // fails if: losing access after being chosen reads as a generic error, or the person can still be chosen and sent
 it("someone who lost access after being chosen is named with the Collection, turned off, and left out of the selection", async () => {
   const api = renderRoom({

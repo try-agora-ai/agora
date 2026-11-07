@@ -11,6 +11,7 @@ export {
   findRunStopEntry,
   type GateEntry,
   holdAccessRequest,
+  holdOpenAccessRequests,
   insertAccessEntry,
   insertAccessRequest,
   insertApprovalEntry,

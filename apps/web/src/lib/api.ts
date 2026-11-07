@@ -627,7 +627,8 @@ export async function requestRoomAccess(
   } catch {
     return { ok: false, failure: "unreachable" };
   }
-  if ([403, 404, 409].includes(res.status)) return refusedWithCode(res);
+  // #968: past the hourly limit too, the API's message says to wait.
+  if ([403, 404, 409, 429].includes(res.status)) return refusedWithCode(res);
   return read(async () => res, res.status === 200 ? 200 : 201, AccessRequestResponse);
 }
 
@@ -646,7 +647,7 @@ export async function requestAgentAccess(
   } catch {
     return { ok: false, failure: "unreachable" };
   }
-  if ([404, 409].includes(res.status)) return refusedWithCode(res);
+  if ([404, 409, 429].includes(res.status)) return refusedWithCode(res);
   return read(async () => res, res.status === 200 ? 200 : 201, AgentAccessRequestResponse);
 }
 

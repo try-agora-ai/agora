@@ -428,6 +428,13 @@
       "when": 1794058370237,
       "tag": "0060_collection_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1794069347341,
+      "tag": "0061_access_request_room_and_agent",
+      "breakpoints": true
     }
   ]
 }

@@ -326,6 +326,27 @@ it("Request access tried again after a failure keeps its eventId, and a refusal 
   expect(third).not.toBe(second);
 });
 
+// fails if: past the limit of access requests the page hides why behind a generic failure (#968)
+it("Request access past the hourly limit says to wait", async () => {
+  const limited = {
+    status: 429,
+    body: {
+      type: "about:blank",
+      status: 429,
+      code: "rate_limited",
+      title: "Too many access requests",
+      detail: "You asked for access too many times in the last hour. Wait before asking again.",
+    },
+  };
+  renderPage({ [`/api/agents/${ID}`]: knowing(1), [REQUEST]: limited }, (failure) => `Failed: ${failure}`);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Request access" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "You asked for access too many times in the last hour. Wait before asking again.",
+  );
+});
+
 // fails if: a 401 on Request access does not sign the person out
 it("a 401 on Request access signs the person out", async () => {
   renderPage({ [`/api/agents/${ID}`]: knowing(1), [REQUEST]: problem(401) });

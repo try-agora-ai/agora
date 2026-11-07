@@ -264,7 +264,8 @@ export const auditEntry = pgTable(
     // #382: the Tool an Owner created, gave a new token or retired. No foreign key to tool, for the reason of
     // collection_id: the entry is written in the transaction that locked the Tool.
     toolId: uuid("tool_id"),
-    // #756 (ADR-0082): the agent whose Collections a person asked access to, for themself, outside any Room. No
+    // #756 (ADR-0082): the agent whose Collections a person asked access to, for themself, outside any Room; #968, or
+    // an admin asked for a member of the Room, with the Room too, so a resend for another agent is a conflict. No
     // foreign key to agent, for the reason of collection_id: the agents module is not this one's to import. Only an
     // access request names an agent: `audit_entry_agent_id_check`, in the reviewed SQL of migration 0048 only.
     agentId: uuid("agent_id"),
@@ -313,7 +314,7 @@ export const auditEntry = pgTable(
       sql`case when ${table.type} in ('access.granted', 'access.revoked')
         then ${table.roomId} is null and ${table.collectionId} is not null and ${table.subjectId} is not null
         when ${table.type} = 'access.requested'
-        then (${table.roomId} is null) <> (${table.agentId} is null) and ${table.collectionId} is not null and ${table.subjectId} is not null
+        then (${table.roomId} is not null or ${table.agentId} is not null) and ${table.collectionId} is not null and ${table.subjectId} is not null
         when ${table.type} = 'tool.account_withdrawn'
         then ${table.roomId} is null and ${table.collectionId} is null and ${table.subjectId} is not null
         when ${table.type} in ('connection.removed', 'file.removed') or ${table.type} like 'tool.%'

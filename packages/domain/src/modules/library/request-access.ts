@@ -10,6 +10,7 @@ import { canRequestAccess, canSeeAgent, missingCollections } from "../policy/ind
 import {
   type EntryFacts,
   holdAccessRequest,
+  holdOpenAccessRequests,
   insertAccessRequest,
   listActiveMemberIds,
   lockRoom,
@@ -17,6 +18,7 @@ import {
   type RoomNotFound,
   requireRoomAccess,
 } from "../rooms/index.ts";
+import { type AccessRequestLimited, limitAccessRequests } from "./access-request-limit.ts";
 import { entryAccess, holdPersonAccess } from "./entry-requirement.ts";
 import { findGrantedCollectionIds } from "./grants.repo.ts";
 import { findOpenCollectionIds, holdCollectionStates, listAgentCurrentCollectionIds } from "./library.repo.ts";
@@ -28,7 +30,8 @@ type RequestAccessError =
   | { code: "agent_not_found" }
   | { code: "nothing_to_request" }
   | { code: "event_id_conflict" }
-  | { code: "room_archived" };
+  | { code: "room_archived" }
+  | AccessRequestLimited;
 
 /**
  * What the email to the Owners says: names of people, of the Room, of the agent asked for (#959) and of the
@@ -77,18 +80,24 @@ type Decided = { collections: NamedCollection[]; resent: boolean; request?: Requ
 
 /**
  * The request already written with `eventId`, as a resend; another request with it, in this Room or in another, or
- * (#959) another admin's, is a conflict (#162, ADR-0053): the Collections it asked for go only to who asked.
+ * (#959) another admin's, or (#968) for another agent or without one, is a conflict (#162, ADR-0053): the Collections
+ * it asked for go only to who asked.
  */
 async function resendOf(
   tx: Tx,
   auth: AuthContext,
-  input: { roomId: string; eventId: string; userId: string },
+  input: { roomId: string; eventId: string; userId: string; agentId?: string | undefined },
 ): Promise<Result<Decided, { code: "event_id_conflict" }> | undefined> {
   const stored = await holdAccessRequest(tx, auth, input.eventId);
   // The entries of one eventId are one request's, written at once: the first says where, whose and by whom.
   const [previous] = stored;
   if (!previous) return undefined;
-  if (previous.roomId !== input.roomId || previous.subjectId !== input.userId || previous.actorId !== auth.userId) {
+  if (
+    previous.roomId !== input.roomId ||
+    previous.agentId !== (input.agentId ?? null) ||
+    previous.subjectId !== input.userId ||
+    previous.actorId !== auth.userId
+  ) {
     return err({ code: "event_id_conflict" });
   }
   const collections = await entryAccess.name(
@@ -108,12 +117,19 @@ async function resendOf(
  * member who is not the Room's admin gets `not_room_admin`; who does not read the Room, `room_not_found`. There is no
  * queue of requests: an Owner grants the access in Access, as for anyone. #959: with `agentId`, the Collections asked
  * for are those of the agent the member does not read, which keep the agent out of the Room (`holdAgentEntryFacts`).
+ * #968: the email names only the Collections no open request asked for the person yet, and none goes when there are
+ * none; past `limitAccessRequests`, the admin gets `rate_limited`.
  */
 export async function requestAccess(
-  deps: Pick<Deps, "db" | "clock" | "logger" | "mailer" | "webOrigin">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "mailer" | "webOrigin">,
   auth: AuthContext,
   input: RequestInput,
 ): Promise<Result<{ collections: NamedCollection[]; resent: boolean }, RequestAccessError>> {
+  const limited = await limitAccessRequests(deps, auth);
+  if (limited) {
+    deps.logger.info("access request refused", { ...logFields(auth, input), reason: limited.code });
+    return err(limited);
+  }
   const now = deps.clock.now();
   const decided = await deps.db.transaction(async (tx): Promise<Result<Decided, RequestAccessError>> => {
     // The Room's lock first (ADR-0026, order of locks): the entry requirement is read as it stands (ADR-0053). Then
@@ -136,15 +152,20 @@ export async function requestAccess(
     if (facts.person.role === null) return err({ code: "person_not_found" });
     const missing = missingCollections(facts.person, facts.required);
     if (missing.length === 0) return err({ code: "nothing_to_request" });
+    // #968: the Owners hear once of a person's Collection, until its request is answered; this one is written anyway.
+    const open = await holdOpenAccessRequests(tx, auth, input.userId, missing);
     await insertAccessRequest(tx, auth, {
       eventId: input.eventId,
       roomId: input.roomId,
+      agentId: input.agentId,
       subjectId: input.userId,
       collectionIds: missing,
       ids: missing.map(() => uuidv7(now)),
       createdAt: now,
     });
     const collections = await entryAccess.name(tx, auth, missing);
+    const news = collections.filter((collection) => !open.has(collection.collectionId));
+    if (news.length === 0) return ok({ collections, resent: false });
     const names = await findPeopleNames(tx, auth, [auth.userId, input.userId]);
     return ok({
       collections,
@@ -154,7 +175,7 @@ export async function requestAccess(
         personName: names.get(input.userId) ?? "",
         roomName: access.value.room.name,
         agentName: facts.agentName,
-        collections,
+        collections: news,
       },
     });
   });
