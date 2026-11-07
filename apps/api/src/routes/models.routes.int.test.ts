@@ -121,7 +121,7 @@ it.each([
     {
       code: "default_model_not_allowed",
       title: "The default model is switched off",
-      detail: "defaultModelId: Choose a model that is on.",
+      detail: "Choose a default model that is on.",
     },
   ],
   [

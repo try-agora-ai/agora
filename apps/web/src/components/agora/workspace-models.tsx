@@ -1,10 +1,8 @@
 import type { ModelSettingsBody, ModelSettingsResponse } from "@agora/contracts";
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, useCallback, useState } from "react";
-import { Switch } from "@/components/ui/switch";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchModelSettings, saveModelSettings } from "@/lib/api.ts";
-import { cn } from "@/lib/utils.ts";
 import { LibraryHeading } from "./library-heading.tsx";
 import { LibraryListContent } from "./library-list-content.tsx";
 
@@ -18,7 +16,6 @@ type Props = {
 };
 
 type Settings = ModelSettingsResponse;
-type Loaded = { kind: "loading" } | { kind: "loaded"; settings: Settings } | { kind: "failed"; message: string };
 
 /** The choice the API keeps, out of what the page shows. */
 const bodyOf = (settings: Settings): ModelSettingsBody => ({
@@ -39,25 +36,26 @@ const withDefaultKept = (settings: Settings): Settings =>
     ? settings
     : { ...settings, defaultModelId: null };
 
-// The API's detail names its field first ("defaultModelId: …"); the page shows the sentence.
-const sentenceOf = (detail: string) => detail.replace(/^\w+: /, "");
-
 /**
  * Manage → Models (#950; reference: Dust, Admin → Models): the providers and models of the workspace's catalog, each
  * with a switch, and the default model of a new agent. Each change saves the whole choice at once. Agents that use a
  * model switched off keep it until someone edits them. Only Owners reach it; the API refuses anyone else.
  */
 export function WorkspaceModels({ client, workspaceName, failureText, onSignedOut, banner }: Props) {
-  const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
+  /** What the API answered; `null` until read. */
+  const [settings, setSettings] = useState<Settings | null>(null);
+  /** Why the reading failed; `null` while it has not. */
+  const [readError, setReadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const reading = useReadRetry(
+    // Stryker disable next-line ArrayDeclaration: the page is given one client for its whole life, so the read never changes with it.
     useCallback((signal: AbortSignal) => fetchModelSettings(client, signal), [client]),
     (result) => {
-      if (result.ok) setLoaded({ kind: "loaded", settings: result.value });
+      if (result.ok) setSettings(result.value);
       else if (result.failure === "unauthenticated") onSignedOut();
-      else setLoaded({ kind: "failed", message: failureText(result.failure) });
+      else setReadError(failureText(result.failure));
     },
   );
 
@@ -66,23 +64,23 @@ export function WorkspaceModels({ client, workspaceName, failureText, onSignedOu
     setError(null);
     const result = await saveModelSettings(client, bodyOf(withDefaultKept(next)));
     setSaving(false);
-    if (result.ok) return setLoaded({ kind: "loaded", settings: result.value });
+    if (result.ok) return setSettings(result.value);
     if (result.failure === "unauthenticated") return onSignedOut();
-    setError(result.failure === "refused" ? sentenceOf(result.message) : failureText(result.failure));
+    setError(result.failure === "refused" ? result.message : failureText(result.failure));
   }
 
-  const switchProvider = (settings: Settings, providerId: string, enabled: boolean) =>
+  const switchProvider = (current: Settings, providerId: string, enabled: boolean) =>
     save({
-      ...settings,
-      providers: settings.providers.map((provider) =>
+      ...current,
+      providers: current.providers.map((provider) =>
         provider.id === providerId ? { ...provider, enabled } : provider,
       ),
     });
 
-  const switchModel = (settings: Settings, modelId: string, enabled: boolean) =>
+  const switchModel = (current: Settings, modelId: string, enabled: boolean) =>
     save({
-      ...settings,
-      providers: settings.providers.map((provider) => ({
+      ...current,
+      providers: current.providers.map((provider) => ({
         ...provider,
         models: provider.models.map((model) => (model.id === modelId ? { ...model, enabled } : model)),
       })),
@@ -96,13 +94,8 @@ export function WorkspaceModels({ client, workspaceName, failureText, onSignedOu
         description={`The providers and models agents in ${workspaceName} can use. An agent keeps a model switched off until someone edits it.`}
       />
       {banner}
-      {loaded.kind !== "loaded" ? (
-        <LibraryListContent
-          noun="models"
-          error={loaded.kind === "failed" ? loaded.message : null}
-          pending={reading.pending}
-          onRetry={reading.retry}
-        />
+      {settings === null ? (
+        <LibraryListContent noun="models" error={readError} pending={reading.pending} onRetry={reading.retry} />
       ) : (
         <>
           {error !== null && (
@@ -117,18 +110,18 @@ export function WorkspaceModels({ client, workspaceName, failureText, onSignedOu
             <div className="relative max-w-100">
               <select
                 id="default-model"
-                value={loaded.settings.defaultModelId ?? ""}
+                value={settings.defaultModelId ?? ""}
                 disabled={saving}
                 onChange={(event) =>
                   void save({
-                    ...loaded.settings,
+                    ...settings,
                     defaultModelId: event.target.value === "" ? null : event.target.value,
                   })
                 }
                 className="h-10 w-full appearance-none rounded-lg border border-input bg-transparent pr-9 pl-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
               >
                 <option value="">No default</option>
-                {usable(loaded.settings).map((model) => (
+                {usable(settings).map((model) => (
                   <option key={model.id} value={model.id}>
                     {model.name}
                   </option>
@@ -143,7 +136,7 @@ export function WorkspaceModels({ client, workspaceName, failureText, onSignedOu
               New agents start with this model; people can choose another.
             </p>
           </section>
-          {loaded.settings.providers.map((provider) => (
+          {settings.providers.map((provider) => (
             <section
               key={provider.id}
               aria-labelledby={`provider-${provider.id}`}
@@ -160,24 +153,22 @@ export function WorkspaceModels({ client, workspaceName, failureText, onSignedOu
                       : "Off: agents can't choose its models"}
                   </p>
                 </div>
-                <Switch
-                  aria-label={provider.name}
+                <ModelSwitch
+                  label={provider.name}
                   checked={provider.enabled}
                   disabled={saving}
-                  onCheckedChange={(enabled) => void switchProvider(loaded.settings, provider.id, enabled)}
+                  onChange={(enabled) => void switchProvider(settings, provider.id, enabled)}
                 />
               </div>
               <ul className="flex flex-col py-1">
                 {provider.models.map((model) => (
                   <li key={model.id} className="flex items-center justify-between gap-4 px-4 py-2">
-                    <span className={cn("min-w-0 text-sm break-words", !provider.enabled && "text-muted-foreground")}>
-                      {model.name}
-                    </span>
-                    <Switch
-                      aria-label={model.name}
+                    <span className="min-w-0 text-sm break-words">{model.name}</span>
+                    <ModelSwitch
+                      label={model.name}
                       checked={model.enabled}
                       disabled={saving || !provider.enabled}
-                      onCheckedChange={(enabled) => void switchModel(loaded.settings, model.id, enabled)}
+                      onChange={(enabled) => void switchModel(settings, model.id, enabled)}
                     />
                   </li>
                 ))}
@@ -187,5 +178,23 @@ export function WorkspaceModels({ client, workspaceName, failureText, onSignedOu
         </>
       )}
     </div>
+  );
+}
+
+type SwitchProps = { label: string; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void };
+
+/** A switch on a native checkbox, drawn with the tokens of shadcn's Switch: it needs no state of its own. */
+function ModelSwitch({ label, checked, disabled, onChange }: SwitchProps) {
+  return (
+    <input
+      type="checkbox"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      checked={checked}
+      disabled={disabled}
+      onChange={(event) => onChange(event.target.checked)}
+      className="relative h-[18.4px] w-8 shrink-0 cursor-pointer appearance-none rounded-full bg-input outline-none transition-colors before:absolute before:top-px before:left-px before:size-4 before:rounded-full before:bg-background before:transition-transform checked:bg-primary checked:before:translate-x-3.5 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+    />
   );
 }

@@ -50,6 +50,13 @@ it("lists each provider with its models and their switches", async () => {
   renderModels({ "/api/models": { status: 200, body: settings({ mini: false, defaultModelId: "gpt-5" }) } });
 
   expect(await screen.findByRole("switch", { name: "OpenAI" })).toBeChecked();
+  expect(
+    screen.getByText(
+      "The providers and models agents in Acme can use. An agent keeps a model switched off until someone edits it.",
+    ),
+  ).toBeVisible();
+  expect(within(provider("OpenAI")).getByText("1 of 2 models on")).toBeVisible();
+  expect(within(provider("Anthropic")).getByText("1 of 1 models on")).toBeVisible();
   expect(within(provider("OpenAI")).getByRole("switch", { name: "GPT-5" })).toBeChecked();
   expect(within(provider("OpenAI")).getByRole("switch", { name: "GPT-5 mini" })).not.toBeChecked();
   expect(within(provider("Anthropic")).getByRole("switch", { name: "Claude" })).toBeChecked();
@@ -87,7 +94,12 @@ it("switching the default's provider off clears the default and greys its models
   await waitFor(() => expect(screen.getByRole("switch", { name: "Anthropic" })).not.toBeChecked());
   expect(api.bodies).toEqual([{ disabledProviders: ["anthropic"], disabledModels: [], defaultModelId: null }]);
   expect(within(provider("Anthropic")).getByRole("switch", { name: "Claude" })).toBeDisabled();
-  expect(screen.getByRole("combobox", { name: "Default model for new agents" })).toHaveValue("");
+  expect(within(provider("Anthropic")).getByText("Off: agents can't choose its models")).toBeVisible();
+  const choices = within(screen.getByRole("combobox", { name: "Default model for new agents" })).getAllByRole("option");
+  expect(choices.map((option) => option.textContent)).toEqual(["No default", "GPT-5", "GPT-5 mini"]);
+  expect(screen.getByRole("option", { name: "No default" })).toHaveProperty("selected", true);
+  // Saved: the switches can be used again.
+  expect(screen.getByRole("switch", { name: "OpenAI" })).toBeEnabled();
 });
 
 // fails if: choosing the default does not save it with what is switched off
@@ -119,14 +131,14 @@ it("a refused save says why and keeps the switches as they were", async () => {
         title: "The default model is switched off",
         status: 400,
         code: "default_model_not_allowed",
-        detail: "defaultModelId: Choose a model that is on.",
+        detail: "Choose a default model that is on.",
       },
     },
   });
 
   fireEvent.click(await screen.findByRole("switch", { name: "GPT-5" }));
 
-  expect(await screen.findByRole("alert")).toHaveTextContent("Choose a model that is on.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Choose a default model that is on.");
   expect(screen.getByRole("switch", { name: "GPT-5" })).toBeChecked();
 });
 
@@ -136,7 +148,8 @@ it("a failed reading says so and reads again on Try again", async () => {
     "/api/models": [new Error("offline"), { status: 200, body: settings() }],
   });
 
-  fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Failed: unreachable");
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 
   expect(await screen.findByRole("switch", { name: "OpenAI" })).toBeChecked();
 });
@@ -146,4 +159,53 @@ it("an ended session signs the person out", async () => {
   const api = renderModels({ "/api/models": { status: 401, body: {} } });
 
   await waitFor(() => expect(api.signedOut()).toBe(1));
+});
+
+// fails if: choosing No default saves a default, or the controls can be used again while a save is on its way
+it("choosing No default saves none, and the controls wait for the answer", async () => {
+  const answer = Promise.withResolvers<{ status: number; body: unknown }>();
+  const api = renderModels({
+    "/api/models": { status: 200, body: settings({ defaultModelId: "gpt-5" }) },
+    "PUT /api/models": answer.promise,
+  });
+
+  fireEvent.change(await screen.findByRole("combobox", { name: "Default model for new agents" }), {
+    target: { value: "" },
+  });
+
+  await waitFor(() =>
+    expect(api.bodies).toEqual([{ disabledProviders: [], disabledModels: [], defaultModelId: null }]),
+  );
+  expect(screen.getByRole("switch", { name: "GPT-5" })).toBeDisabled();
+  expect(screen.getByRole("combobox", { name: "Default model for new agents" })).toBeDisabled();
+  answer.resolve({ status: 200, body: settings() });
+  await waitFor(() => expect(screen.getByRole("switch", { name: "GPT-5" })).toBeEnabled());
+});
+
+// fails if: an error stays after a save that worked, or a save the API never got says nothing
+it("a save that did not reach the API says so, and the next one that works clears it", async () => {
+  renderModels({
+    "/api/models": { status: 200, body: settings() },
+    "PUT /api/models": [new Error("offline"), { status: 200, body: settings({ mini: false }) }],
+  });
+
+  fireEvent.click(await screen.findByRole("switch", { name: "GPT-5 mini" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Failed: unreachable");
+  fireEvent.click(screen.getByRole("switch", { name: "GPT-5 mini" }));
+
+  await waitFor(() => expect(screen.getByRole("switch", { name: "GPT-5 mini" })).not.toBeChecked());
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+// fails if: a session that ended while saving leaves the person on the page
+it("a save answered 401 signs the person out", async () => {
+  const api = renderModels({
+    "/api/models": { status: 200, body: settings() },
+    "PUT /api/models": { status: 401, body: {} },
+  });
+
+  fireEvent.click(await screen.findByRole("switch", { name: "Claude" }));
+
+  await waitFor(() => expect(api.signedOut()).toBe(1));
+  expect(screen.queryByRole("alert")).toBeNull();
 });

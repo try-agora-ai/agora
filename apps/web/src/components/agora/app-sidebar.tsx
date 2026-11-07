@@ -484,6 +484,7 @@ export function AppSidebar(props: Props) {
                 onOpen={props.onOpenRuns}
               />
               <Item
+                // Stryker disable next-line StringLiteral: Item reads only "active"; "default" and "" both draw it inactive.
                 state={props.page === "models" ? "active" : "default"}
                 icon={Cpu}
                 label="Models"
