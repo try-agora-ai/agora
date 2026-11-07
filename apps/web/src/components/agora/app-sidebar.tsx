@@ -141,6 +141,7 @@ export function AppSidebar(props: Props) {
   const current = props.area;
   const { isMobile, openMobile, setOpenMobile, open, setOpen } = useSidebar();
   const collapsed = !isMobile && !open;
+  // Stryker disable next-line BooleanLiteral: only onOpenChange opens or closes this menu, so it writes the value before any close focus reads it.
   const areaMenuOpen = useRef(false);
   const areaSelector = useRef<HTMLButtonElement>(null);
   const areaMenuEscaped = useRef(false);
@@ -262,6 +263,7 @@ export function AppSidebar(props: Props) {
               if (
                 event.detail.originalEvent.type === "pointerdown" &&
                 event.target instanceof Node &&
+                // Stryker disable next-line OptionalChaining: the selector renders unconditionally beside its menu, so it is mounted whenever the menu reports an outside interaction; TypeScript still requires the guard.
                 areaSelector.current?.contains(event.target)
               )
                 event.preventDefault();
@@ -277,8 +279,9 @@ export function AppSidebar(props: Props) {
               if (areaMenuOpen.current) {
                 event.preventDefault();
               } else if (escaped) {
-                // A menu reopened during its exit animation can still have the destination's focus.
-                event.preventDefault();
+                // A menu reopened during its exit animation can still have the destination's focus, and that focus
+                // outside stops Radix from returning to the selector; its own handler still prevents the default focus.
+                // Stryker disable next-line OptionalChaining: Escape reaches the menu only while its selector, rendered unconditionally beside it, is mounted, and Radix restores focus in the next task; TypeScript still requires the guard.
                 areaSelector.current?.focus();
               } else if (
                 Array.from(document.getElementsByTagName("main")).some((main) => main.contains(document.activeElement))
