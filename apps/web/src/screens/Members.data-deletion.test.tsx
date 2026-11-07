@@ -24,7 +24,7 @@ it.each(["owner", "manager"] as const)(
 
     const rule = await screen.findByRole("region", { name: "Data deletion" });
     expect(rule).toHaveTextContent(
-      "When someone leaves this workspace, or the workspace is closed, we delete their data within 30 days of a request by email.",
+      "When someone leaves this workspace, or the workspace is closed, we delete their data within 30 days of a request by email. Messages already posted in Rooms stay in the Room's history. Write to privacy@agora.test.",
     );
     expect(within(rule).getByRole("link", { name: "privacy@agora.test" })).toHaveAttribute(
       "href",
