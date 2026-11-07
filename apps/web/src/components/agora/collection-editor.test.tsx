@@ -531,6 +531,7 @@ it("requires an explicit audience and locks it while creating", async () => {
   fireEvent.change(audience, { target: { value: "open" } });
   fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
   expect(audience).toBeDisabled();
+  expect(screen.getByRole("textbox", { name: "Name" })).toHaveAttribute("readonly");
   await waitFor(() =>
     expect(api.bodies).toEqual([{ name: "People policies", description: "", audience: "open", items: [] }]),
   );
@@ -815,4 +816,28 @@ it("editing the Company keeps its name read-only and saves its description", asy
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() => expect(saved).toEqual([DOCS.id]));
   expect(api.bodies).toEqual([{ name: "Company", description: "For everyone" }]);
+});
+
+// fails if: the Company's read-only name follows the editor into a new Collection, or a new one loses its name hint
+it("after editing the Company, a new Collection's name is editable with its usual hint", async () => {
+  const api = fakeApiFetch({
+    "/api/library/data-sources": DATA_SOURCES,
+    [`/api/collections/${DOCS.id}`]: {
+      status: 200,
+      body: { ...DOCS, name: "Company", audience: "open", canManageContent: true, isCompany: true },
+    },
+  });
+  const props = {
+    client: createApiClient({ fetch: api.fetch }),
+    failureText: () => "Could not reach Agora.",
+    onSignedOut: () => undefined,
+    onCancel: () => undefined,
+    onSaved: () => undefined,
+  };
+  const view = render(<CollectionEditor {...props} collectionId={DOCS.id} />);
+  expect(await screen.findByRole("textbox", { name: "Name" })).toHaveAttribute("readonly");
+  view.rerender(<CollectionEditor {...props} collectionId={null} />);
+  const name = await screen.findByRole("textbox", { name: "Name" });
+  await waitFor(() => expect(name).not.toHaveAttribute("readonly"));
+  expect(name).toHaveAccessibleDescription("Shown in Library and in the Rooms it is linked to.");
 });

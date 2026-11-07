@@ -239,7 +239,7 @@ function CollectionEditorForm({
   const editing = collectionId !== null;
   const ready = original?.canManageContent === false || dataSources !== null;
   // #946: the Company keeps its name; the server refuses another one.
-  const company = editing && original?.isCompany === true;
+  const company = original?.isCompany === true;
   if (editing && original !== null && !original.canManage) {
     return <LibraryNotFound destination="Collections" onBack={onCancel} />;
   }
