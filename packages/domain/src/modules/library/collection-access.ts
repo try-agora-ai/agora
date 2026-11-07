@@ -46,19 +46,25 @@ export async function findVisibleCollection(
 /**
  * The refusal a caller would get changing the Collection, read without a lock: for a check before asking the Core,
  * so a person who cannot change it learns nothing about the items they sent (#245). The change itself checks again,
- * under the locks, with `holdCollectionForChange`.
+ * under the locks, with `holdCollectionForChange`. #911: without `requiresLibraryManagement`, a maintainer may.
  */
 export async function checkCollectionChange(
   db: Db,
   auth: AuthContext,
   collectionId: string,
+  requiresLibraryManagement = true,
 ): Promise<Result<void, ChangeRefusal>> {
   const role = await findActiveRole(db, auth, auth.userId);
   const record = role && (await findCollectionRecord(db, auth, collectionId));
   if (!role || !record || !(await canSee(db, auth, role, collectionId, record.audience)))
     return err({ code: "collection_not_found" });
-  if (!canManageLibrary({ role })) return err({ code: "forbidden" });
-  return ok(undefined);
+  const allowed = requiresLibraryManagement
+    ? canManageLibrary({ role })
+    : canMaintainCollection(
+        { role },
+        { isMaintainer: (await findGrantRole(db, auth, collectionId, auth.userId)) === "maintainer" },
+      );
+  return allowed ? ok(undefined) : err({ code: "forbidden" });
 }
 
 /**

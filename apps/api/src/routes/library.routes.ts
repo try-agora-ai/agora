@@ -15,7 +15,6 @@ import {
   fromPublicId,
   type LibraryFileListResponse,
   LibraryFileParam,
-  type LibraryFileResponse,
   NodeListQuery,
   type NodeListResponse,
   type ReconnectRefusedQuery,
@@ -30,7 +29,6 @@ import {
   completeConnection,
   type Deps,
   getConnectionSync,
-  type LibraryFileView,
   listConnectionChildren,
   listConnectionDocuments,
   listConnectionRoots,
@@ -52,8 +50,8 @@ import {
 } from "@agora/domain";
 import { recordConnectionReconnect, recordLibraryRemoval, recordLibraryUpload } from "@agora/telemetry";
 import type { Context } from "hono";
-import { bodyLimit } from "hono/body-limit";
 import { factory } from "../http/factory.ts";
+import { fileBodyLimit, fileTooLarge, fileTypeNotSupported, toLibraryFileDto } from "../http/file-upload.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
@@ -75,17 +73,6 @@ type LibraryError =
   | { code: "file_not_found" }
   | { code: "source_in_use"; roomCount: number; collectionCount: number };
 
-// Room for the parts and the headers of the form around the file itself.
-const FORM_OVERHEAD_BYTES = 64 * 1024;
-
-const tooLarge = (c: Context, maxBytes: number) =>
-  problem(c, {
-    status: 413,
-    code: "payload_too_large",
-    title: "The file is too large",
-    detail: `file: Send a file of at most ${Math.floor(maxBytes / (1024 * 1024))} MB.`,
-  });
-
 const count = (n: number, noun: string) => (n === 1 ? `1 ${noun}` : `${n} ${noun}s`);
 
 /** #316: what became of a removal, for its metric: removed, or the code of why not. */
@@ -103,18 +90,6 @@ const removalOutcome = (result: { ok: true } | { ok: false; error: { code: strin
 
 const toPersonDto = (person: { id: string; name: string | null } | null) =>
   person === null ? null : { id: toPublicId("user", person.id), name: person.name };
-
-const toLibraryFileDto = (file: LibraryFileView): LibraryFileResponse => ({
-  id: toPublicId("file", file.id),
-  name: file.name,
-  kind: file.kind,
-  sizeBytes: file.sizeBytes,
-  status: file.status,
-  textBytes: file.textBytes,
-  failureCode: file.failureCode,
-  createdAt: file.createdAt.toISOString(),
-  uploadedBy: toPersonDto(file.uploadedBy),
-});
 
 const toConnectionDto = (connection: SourceConnectionView) => ({
   id: toPublicId("connection", connection.id),
@@ -238,14 +213,9 @@ function libraryProblem(c: Context, deps: Deps, error: LibraryError) {
         detail: "Try again in a few minutes.",
       });
     case "file_too_large":
-      return tooLarge(c, deps.libraryUpload.maxBytes);
+      return fileTooLarge(c, deps.libraryUpload.maxBytes);
     case "file_type_not_supported":
-      return problem(c, {
-        status: 415,
-        code: "file_type_not_supported",
-        title: "The Library does not take this type of file yet",
-        detail: "file: Send a Markdown (.md) or text (.txt) file.",
-      });
+      return fileTypeNotSupported(c);
     default:
       return assertNever(error);
   }
@@ -259,28 +229,16 @@ export const libraryRoutes = (deps: Deps) =>
   factory
     .createApp()
     .use(requireSession(deps), requireWorkspace)
-    .post(
-      "/files",
-      // A body past the limit is refused before it is read whole; the use case checks the file itself.
-      bodyLimit({
-        maxSize: deps.libraryUpload.maxBytes + FORM_OVERHEAD_BYTES,
-        onError: (c) => {
-          recordLibraryUpload("file_too_large");
-          return tooLarge(c, deps.libraryUpload.maxBytes);
-        },
-      }),
-      validate("form", UploadLibraryFileForm),
-      async (c) => {
-        const { file } = c.req.valid("form");
-        const result = await uploadLibraryFile(deps, c.get("auth"), {
-          name: file.name,
-          content: new Uint8Array(await file.arrayBuffer()),
-        });
-        recordLibraryUpload(result.ok ? "accepted" : result.error.code);
-        if (!result.ok) return libraryProblem(c, deps, result.error);
-        return c.json(toLibraryFileDto(result.value), 202);
-      },
-    )
+    .post("/files", fileBodyLimit(deps), validate("form", UploadLibraryFileForm), async (c) => {
+      const { file } = c.req.valid("form");
+      const result = await uploadLibraryFile(deps, c.get("auth"), {
+        name: file.name,
+        content: new Uint8Array(await file.arrayBuffer()),
+      });
+      recordLibraryUpload(result.ok ? "accepted" : result.error.code);
+      if (!result.ok) return libraryProblem(c, deps, result.error);
+      return c.json(toLibraryFileDto(result.value), 202);
+    })
     .get("/files", async (c) => {
       const result = await listLibraryFiles(deps, c.get("auth"));
       if (!result.ok) return libraryProblem(c, deps, result.error);

@@ -2,7 +2,7 @@
 
 Status: aceita pelo fundador (2026-11-05)
 Data: 2026-11-05
-Origem: #890, decisão do fundador e ordem de implementação de 2026-11-05; primeira fatia #907.
+Origem: #890, decisão do fundador e ordem de implementação de 2026-11-05; primeira fatia #907. Emendada em 2026-11-07 por #911 (decisão do fundador de 2026-11-06): quem cuida envia arquivos.
 Emenda: ADR-0045, ADR-0053, ADR-0054, ADR-0064, ADR-0082 e ADR-0091 no que segue; suas demais garantias permanecem.
 
 ## Contexto
@@ -14,10 +14,11 @@ O caminho B da #890 mantém Collection como unidade de permissão e módulo de c
 - `collection.audience` é `open` ou `restricted`; `description` descreve o módulo. As linhas existentes ganham `restricted` e descrição vazia, sem abrir conhecimento. A criação na interface exige escolha explícita. O contrato antigo omitido continua restrito durante a evolução da API.
 - Uma pessoa ativa do workspace lê uma Collection aberta sem grant. Quem saiu não lê nenhuma, mesmo aberta. O Owner continua lendo todas. O público é fato explícito de `canSeeCollection` e `missingCollections`; não se fabricam grants para simular acesso aberto. Isso vale para entrada, edição e retorno de agents, requisitos históricos de Rooms, busca e citações.
 - `collection_grant.role` é `reader` ou `maintainer`, com `reader` para os grants existentes. Quem cuida sempre lê: o papel mora no próprio grant ativo. `canMaintainCollection` permite ao Owner ou maintainer editar nome/descrição e conceder, mudar papel e retirar grants somente naquela Collection. Retirar o grant ou sair do workspace encerra a gestão. Um maintainer pode atribuir outro maintainer.
-- `canManageLibrary` continua exclusivo do Owner para criar e remover Collections, selecionar conteúdo, Connections e uploads. Um maintainer não navega nas fontes globais. Os candidatos de Access são lidos por uma rota da Collection, depois da policy, sem acesso a convites nem à gestão de membros do workspace.
+- `canManageLibrary` continua exclusivo do Owner para criar e remover Collections, selecionar conteúdo de Connections, gerir Connections e enviar ou remover arquivos pela Library. Um maintainer não navega nas fontes globais.
+- **Arquivos delegados (#911, emenda de 2026-11-07).** Seguindo a Dust, `canMaintainCollection` também permite enviar um arquivo direto para aquela Collection (`POST /collections/:id/files`). O arquivo entra na Connection de arquivos do workspace, como os enviados pela Library, e vira item somente daquela Collection, com o nome como título. Quem cuida não vê a lista global de arquivos nem as fontes; o Owner continua escolhendo o conteúdo de Connections (Notion, Drive, MCP). A permissão é conferida antes de olhar o arquivo e de chamar os Connectors, de novo sob o lock do workspace e da Collection ao garantir a Connection de arquivos, e uma última vez ao incluir o item; se o papel caiu enquanto o arquivo viajava, o arquivo é retirado dos Connectors e a resposta é a recusa. Remover arquivos e sites como fonte ficam fora. Os candidatos de Access são lidos por uma rota da Collection, depois da policy, sem acesso a convites nem à gestão de membros do workspace.
 - Toda escrita de nome, descrição ou grant revalida papel atual e grant de quem age sob workspace/Collection. Escritores de grants já tomam a Collection para escrita, portanto uma retirada do papel termina antes da próxima gestão ou espera essa gestão. A ordem workspace → Rooms por id → Collections por id → grants por id permanece (ADR-0054/0091); a leitura do grant do ator sob a Collection não adquire novo lock de grant fora dessa ordem.
 - Concessão e retirada mantêm auditoria na transação. Uma mudança de papel registra `access.granted` na mesma transação; esse evento atesta a atribuição de acesso, sem conteúdo. Não incrementa a métrica de grants quando apenas troca o papel.
-- **Público imutável nesta fatia.** Mudar público exige calcular e aplicar impacto sobre pessoas/Rooms/agents na mesma transação e ordem de locks; será #910. Company padrão em workspace novo é #909; arquivos e seleção de fontes delegados são #911. A sidebar permanece nesta entrega.
+- **Público imutável nesta fatia.** Mudar público exige calcular e aplicar impacto sobre pessoas/Rooms/agents na mesma transação e ordem de locks; será #910. Company padrão em workspace novo é #909; arquivos delegados são #911 (seleção de fontes continua só do Owner). A sidebar permanece nesta entrega.
 - A ADR-0082 continua exigindo que o agent só responda com o que quem pergunta pode ler e que todos os membros ativos da Room leiam o conhecimento que entra nela. Uma Collection aberta satisfaz esse requisito para membros ativos do próprio workspace. Conhecimento e Tools continuam associados ao próprio agent; o público aberto não libera uma Tool em Room que não tenha a Collection exigida (ADR-0064).
 - Não poder ver continua respondendo 404; poder ler sem poder gerir responde 403. Toda consulta continua limitada por workspace.
 
@@ -31,11 +32,11 @@ O caminho B da #890 mantém Collection como unidade de permissão e módulo de c
 
 ## Consequências
 
-Áreas cuidam de descrição e acessos sem depender do Owner, e conteúdo aberto alcança também quem entrar depois. O Owner ainda escolhe o conteúdo e mantém as Connections. A leitura ganha um fato de público, preservado também no histórico de requisitos da Room. A migration usa valores constantes seguros para todas as linhas anteriores; nenhum backfill de acesso é necessário. A gestão delegada não inclui upload ou seleção de fontes nesta fatia.
+Áreas cuidam de descrição e acessos sem depender do Owner, e conteúdo aberto alcança também quem entrar depois. O Owner ainda escolhe o conteúdo e mantém as Connections. A leitura ganha um fato de público, preservado também no histórico de requisitos da Room. A migration usa valores constantes seguros para todas as linhas anteriores; nenhum backfill de acesso é necessário. Desde #911, a gestão delegada inclui enviar arquivos para a própria Collection; seleção de conteúdo de Connections continua do Owner.
 
 ## Como é conferido
 
-`can-see-collection.unit.test.ts`, `can-maintain-collection.unit.test.ts`, `collection-audience.int.test.ts` e `collections.routes.int.test.ts`: público, gestão local, revogação, recusa de seleção/remoção, dois workspaces e contrato. Regressões existentes de entrada, grants e retorno de agents conferem a ordem de locks e o conhecimento restrito. `collection-editor.test.tsx` e `collection-page.test.tsx` conferem público/descrição e ausência de ações globais para quem cuida; navegador real em sessão própria confere a jornada. #909–#911 não estão implementadas.
+`can-see-collection.unit.test.ts`, `can-maintain-collection.unit.test.ts`, `collection-audience.int.test.ts` e `collections.routes.int.test.ts`: público, gestão local, revogação, recusa de seleção/remoção, dois workspaces e contrato. Regressões existentes de entrada, grants e retorno de agents conferem a ordem de locks e o conhecimento restrito. `collection-editor.test.tsx` e `collection-page.test.tsx` conferem público/descrição e ausência de ações globais para quem cuida; navegador real em sessão própria confere a jornada. #911: `upload-collection-file.int.test.ts`, `collection-files.routes.int.test.ts` e `collection-page.upload.test.tsx` conferem envio por quem cuida e pelo Owner, 403 para quem lê, 404 para quem não vê (dois workspaces), retirada do papel antes dos Connectors e durante o envio, e ausência da lista global para quem cuida.
 
 ## Quando rever
 
@@ -43,4 +44,4 @@ Ao implementar troca de público, grupos ou navegação delegada em fontes; ou q
 
 ## Em linguagem simples
 
-Cada Collection é uma parte do cérebro da empresa: algumas são abertas a todos da empresa, outras têm acesso por pessoa. O Owner pode nomear quem cuida daquela parte, sem dar poder sobre as demais. O agent continua respeitando quem pode ler. Nesta primeira entrega, escolhemos o público ao criar e ainda precisamos do Owner para escolher as fontes de conteúdo.
+Cada Collection é uma parte do cérebro da empresa: algumas são abertas a todos da empresa, outras têm acesso por pessoa. O Owner pode nomear quem cuida daquela parte, sem dar poder sobre as demais. O agent continua respeitando quem pode ler. Escolhemos o público ao criar. Quem cuida pode enviar arquivos para a própria Collection; o conteúdo vindo de Notion, Drive e outras Connections continua escolhido pelo Owner.

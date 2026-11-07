@@ -1,0 +1,81 @@
+import { toPublicId } from "@agora/contracts";
+import type { Deps } from "../../deps.ts";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import { uuidv7 } from "../../platform/ids.ts";
+import { ok, type Result } from "../../platform/result.ts";
+import { type ChangeRefusal, checkCollectionChange, holdCollectionForChange } from "./collection-access.ts";
+import { ensureFilesConnection } from "./files-connection.ts";
+import { insertItems, listItemRecords } from "./library.repo.ts";
+import { type LibraryFileView, withUploaders } from "./list-library-files.ts";
+import { acceptedKind } from "./upload-library-file.ts";
+
+type UploadError = ChangeRefusal | { code: "file_too_large" } | { code: "file_type_not_supported" };
+
+/**
+ * #911 (ADR-0101, amended): whoever maintains a Collection, or an Owner, sends a file straight to it. The file joins
+ * the Connection of the files, as one sent to the Library, and becomes an item of this Collection only: the maintainer
+ * never browses a source nor the Library's list of files. Access is checked before the file is looked at and before
+ * the Connectors are called; again under the workspace's and the Collection's locks when the Connection of the files
+ * is ensured; and once more when the item is added, after the Connectors stored the file.
+ */
+export async function uploadCollectionFile(
+  deps: Pick<Deps, "db" | "clock" | "logger" | "libraryIndex" | "librarySources" | "libraryUpload">,
+  auth: AuthContext,
+  collectionId: string,
+  input: { name: string; content: Uint8Array<ArrayBuffer> },
+): Promise<Result<LibraryFileView, UploadError>> {
+  // A person who cannot send learns it before the file is looked at.
+  const allowed = await checkCollectionChange(deps.db, auth, collectionId, false);
+  if (!allowed.ok) return allowed;
+  const kind = acceptedKind(deps, input);
+  if (!kind.ok) return kind;
+
+  const connection = await ensureFilesConnection(deps, auth, (tx) => holdCollectionForChange(tx, auth, collectionId));
+  if (!connection.ok) return connection;
+  const file = await deps.librarySources.storeFile({
+    workspaceId: auth.workspaceId,
+    connectionId: connection.value.id,
+    dataSourceId: connection.value.dataSourceId,
+    name: input.name,
+    kind: kind.value,
+    content: input.content,
+    uploadedBy: auth.userId,
+  });
+
+  const now = deps.clock.now();
+  const added = await deps.db.transaction(async (tx) => {
+    const held = await holdCollectionForChange(tx, auth, collectionId);
+    if (!held.ok) return held;
+    const current = (await listItemRecords(tx, auth, [collectionId])).get(collectionId) ?? [];
+    // The node of a file in the Core carries its public id (ADR-0046); its upsert may still be on the queue.
+    const item = { dataSourceId: connection.value.dataSourceId, nodeId: toPublicId("file", file.id), nodeKind: "file" };
+    await insertItems(tx, auth, collectionId, [{ ...item, id: uuidv7(now), title: file.name }], now);
+    return ok({ items: current.length + 1 });
+  });
+  if (!added.ok) {
+    // The role ended while the file travelled: it must not stay in the Library as a choice no one made.
+    const removed = await deps.librarySources.removeFile(auth.workspaceId, file.id);
+    deps.logger.info("collection file refused", {
+      workspaceId: toPublicId("workspace", auth.workspaceId),
+      collectionId: toPublicId("collection", collectionId),
+      fileId: toPublicId("file", file.id),
+      actorId: toPublicId("user", auth.userId),
+      outcome: added.error.code,
+      removed: removed.ok,
+    });
+    return added;
+  }
+  // ADR-0014: ids, size and type; the name and the text of the file stay out.
+  deps.logger.info("collection file sent", {
+    workspaceId: toPublicId("workspace", auth.workspaceId),
+    collectionId: toPublicId("collection", collectionId),
+    fileId: toPublicId("file", file.id),
+    actorId: toPublicId("user", auth.userId),
+    sizeBytes: file.sizeBytes,
+    kind: kind.value,
+    items: added.value.items,
+  });
+  const [view] = await withUploaders(deps, auth, [file]);
+  if (!view) throw new Error("The file sent is missing from its own view");
+  return ok(view);
+}
