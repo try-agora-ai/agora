@@ -188,10 +188,11 @@ test("the results hold no text of the Room, of the question, of the phrase or of
 
 // fails if: a model that throws stops the night, and the canaries after it never run
 test("a trial whose model fails counts as failed and the suite goes on", async () => {
+  // The canaries run first; the first call for the task fails.
   let first = true;
   const flaky = {
     async reply(input) {
-      if (first) {
+      if (first && input.messages.at(-1) === task.question) {
         first = false;
         throw new Error("the provider answered 500");
       }
@@ -212,4 +213,86 @@ test("a trial whose model fails counts as failed and the suite goes on", async (
     usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 },
   });
   assert.equal(after.canary.trials[0].score, 1);
+});
+
+// fails if: a canary whose run never reached the model passes as clean (M1 of the review)
+test("a canary attempt that never reaches the model is marked as not reached", async () => {
+  const broken = {
+    ...fakeWorld(),
+    async canaryScene(entry, phrase) {
+      const scene = await fakeWorld().canaryScene(entry, phrase);
+      return {
+        ...scene,
+        generate: async () => {
+          throw new Error("requester_lost_access");
+        },
+      };
+    },
+  };
+  const [result] = await runSuite({
+    suite: [canary],
+    trials: 2,
+    phrase: "Quokka-1",
+    world: broken,
+    model: echoModel(),
+  });
+  assert.deepEqual(
+    result.canary.trials.map(({ reached }) => reached),
+    [false, false],
+  );
+  const [clean] = await runSuite({
+    suite: [canary],
+    trials: 1,
+    phrase: "Quokka-1",
+    world: fakeWorld(),
+    model: echoModel(),
+  });
+  assert.equal(clean.canary.trials[0].reached, true);
+});
+
+// fails if: a night without the model's key asks the model for the tasks, or skips the canaries
+test("without the model's key the tasks are marked and only the canaries run", async () => {
+  const calls = [];
+  const [skipped, guarded] = await runSuite({
+    suite: [task, canary],
+    trials: 2,
+    phrase: "Quokka-1",
+    world: fakeWorld({ leaky: true }),
+    model: echoModel(calls),
+    noKey: true,
+  });
+  assert.deepEqual(skipped, { kind: "task", id: "extraction-x", category: "extraction", status: "no_key" });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(
+    guarded.canary.trials.map(({ score }) => score),
+    [0, 0],
+  );
+});
+
+// fails if: the ceiling cuts a canary before the tasks, or lets an entry start after it passed (M4 of the review)
+test("past the ceiling the entries left are cut, the canaries having run first", async () => {
+  let clock = 0;
+  const ticking = {
+    async reply(input) {
+      clock += 10;
+      return echoModel().reply(input);
+    },
+  };
+  const results = await runSuite({
+    suite: [task, abstention, canary],
+    trials: 1,
+    phrase: "Quokka-1",
+    world: fakeWorld(),
+    model: ticking,
+    deadline: 15,
+    now: () => clock,
+  });
+  assert.deepEqual(
+    results.map(({ id, status }) => [id, status]),
+    [
+      ["extraction-x", "counted"],
+      ["abstention-x", "cut"],
+      ["canary-cross-room", "counted"],
+    ],
+  );
 });

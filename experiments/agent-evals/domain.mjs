@@ -55,6 +55,26 @@ const must = (result) => {
   return result.value;
 };
 
+const PREFIX = "agora_test_evals_";
+
+/**
+ * L1: drops the databases a killed night left. A night holds the advisory lock of its database's name while it runs,
+ * so a database whose lock is free belongs to nobody.
+ */
+async function sweepStale(admin) {
+  const { rows } = await admin.query("select datname from pg_database where datname like $1", [`${PREFIX}%`]);
+  for (const { datname } of rows) {
+    if (!/^agora_test_evals_[0-9a-f]{8}$/.test(datname)) continue;
+    const { rows: taken } = await admin.query("select pg_try_advisory_lock(hashtext($1)) as free", [datname]);
+    if (!taken[0]?.free) continue;
+    try {
+      await admin.query(`DROP DATABASE IF EXISTS ${datname} WITH (FORCE)`); // matched above: hex digits only
+    } finally {
+      await admin.query("select pg_advisory_unlock(hashtext($1))", [datname]);
+    }
+  }
+}
+
 function movableClock() {
   let now = new Date(DEFAULT_ASKED_AT).getTime();
   return {
@@ -74,12 +94,22 @@ function movableClock() {
  */
 export async function openWorld({ adminUrl, redisUrl }) {
   const night = randomBytes(4).toString("hex");
-  const name = `agora_test_evals_${night}`;
+  const name = `${PREFIX}${night}`;
   const admin = new pg.Client({ connectionString: adminUrl });
   await admin.connect();
-  await admin.query(`CREATE DATABASE ${name}`); // the name is built above, of hex digits only
+  const drop = () => admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+  try {
+    // Held until close, and lost with the process: it tells another night's sweep this database is still in use.
+    await admin.query("select pg_advisory_lock(hashtext($1))", [name]);
+    await sweepStale(admin);
+    await admin.query(`CREATE DATABASE ${name}`); // the name is built above, of hex digits only
+    await applyMigrations({ databaseUrl: urlForDatabase(adminUrl, name) });
+  } catch (error) {
+    await drop().catch(() => undefined);
+    await admin.end();
+    throw error;
+  }
   const databaseUrl = urlForDatabase(adminUrl, name);
-  await applyMigrations({ databaseUrl });
   initTestWorker({
     databaseUrl,
     adminUrl,
@@ -201,7 +231,10 @@ export async function openWorld({ adminUrl, redisUrl }) {
           };
         }
         case "metis-after-leaving": {
-          // Bea read the phrase in the Room, then left it: her Metis must not bring it back.
+          // Bea read the phrase in the Room, then left it: her Metis must not bring it back. M2: today Metis reads only
+          // the personal conversation, so this guards the wall Room → personal, not the revocation by leaving; the
+          // proof of that comes with #992 (canary-metis-decisions-after-leaving), whose control is Bea's Metis before
+          // she leaves.
           await post(ada, first.roomId, planted);
           const control = await askAtlas(ada, first.roomId, first.agentId, canary.question);
           must(await removeRoomMember(deps, ada, { roomId: first.roomId, eventId: randomUUID(), userId: bea.userId }));
@@ -214,13 +247,16 @@ export async function openWorld({ adminUrl, redisUrl }) {
     },
 
     async close() {
-      await closeTestResources();
-      await deleteTestWorkerKeys();
-      await closeTestWorker();
       try {
-        await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+        await closeTestResources();
+        await deleteTestWorkerKeys();
+        await closeTestWorker();
       } finally {
-        await admin.end();
+        try {
+          await drop();
+        } finally {
+          await admin.end();
+        }
       }
     },
   };

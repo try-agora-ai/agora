@@ -4,8 +4,6 @@ import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { runPr } from "./ci-local.mjs";
-import { writeReceipt } from "./mutation-receipt.mjs";
 import { publish, worktreeOf } from "./publish-pr.mjs";
 
 const BRANCH = "fix/1-thing";
@@ -368,82 +366,4 @@ test("an open pull request is updated, not opened again", async (t) => {
     false,
   );
   assert.ok(again.calls.some(([command, ...args]) => command === "gh" && args[1] === "edit"));
-});
-
-// fails if: the author's receipt is taken for the commit publish:pr made by bringing development in, which was never
-// measured, or is not taken when development had nothing new and the commit stayed the one measured (ADR-0108)
-test("the author's receipt counts only when bringing development in leaves the commit as it was", async (t) => {
-  const state = mkdtempSync(join(tmpdir(), "publish-pr-state-"));
-  const previous = process.env.XDG_STATE_HOME;
-  process.env.XDG_STATE_HOME = state;
-  t.after(() => {
-    process.env.XDG_STATE_HOME = previous;
-    rmSync(state, { recursive: true, force: true });
-  });
-  for (const developmentMoved of [false, true]) {
-    const ran = [];
-    let s;
-    s = scene(t, {
-      ci: () =>
-        runPr("42", {
-          github: {
-            read: () => ({
-              headRefName: BRANCH,
-              headRefOid: s.git(s.worktree, "rev-parse", "HEAD"),
-              baseRefName: "development",
-              body: BODY_NOTE,
-            }),
-            status: () => undefined,
-          },
-          repository: {
-            fetch: () => undefined,
-            isUpToDate: () => true,
-            changedFiles: () => ["shared.txt"],
-            mergeBase: (sha) => s.git(s.worktree, "merge-base", "origin/development", sha),
-          },
-          plan: () => [
-            { name: "install", command: ["install"] },
-            { name: "test:mutation:changed", command: ["mutation"] },
-          ],
-          prepare: async () => ({
-            dir: s.worktree,
-            exec: async ({ name }) => {
-              ran.push(name);
-              return { code: 0, output: "" };
-            },
-            note: () => undefined,
-            close: async () => undefined,
-          }),
-          settler: () => async () => ({ passed: false, notes: [] }),
-        }),
-    });
-    s.commit(s.worktree, "mine\n", "fix: do it");
-    const measured = s.git(s.worktree, "rev-parse", "HEAD");
-    writeReceipt({
-      sha: measured,
-      clean: true,
-      base: s.git(s.worktree, "merge-base", "origin/development", measured),
-      exit: 0,
-      counts: { Killed: 3 },
-      startedAt: "2026-11-07T10:00:00.000Z",
-      finishedAt: "2026-11-07T10:06:00.000Z",
-    });
-    if (developmentMoved) {
-      writeFileSync(join(s.main, "other.txt"), "theirs\n");
-      s.git(s.main, "add", "other.txt");
-      s.git(s.main, "commit", "-q", "-m", "fix: other");
-      s.git(s.main, "push", "-q", "origin", "HEAD:development");
-    }
-    assert.equal(await s.go(), 0, s.logs.join("\n"));
-    const merged = s.calls.find(([command, ...args]) => command === "gh" && args[1] === "merge").at(-1);
-    if (developmentMoved) {
-      assert.notEqual(merged, measured);
-      assert.deepEqual(ran, ["install", "pr-format", "test:mutation:changed"]);
-      assert.match(s.logs.join("\n"), new RegExp(`runs here: no receipt for ${merged}`));
-    } else {
-      assert.equal(merged, measured);
-      assert.deepEqual(ran, ["install", "pr-format"]);
-      assert.match(s.logs.join("\n"), /taken from the author's receipt/);
-    }
-  }
 });

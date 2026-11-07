@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareRuns, releaseBlocked, renderReport, summarize } from "./report.mjs";
+import { compareRuns, nightState, releaseBlocked, renderReport, summarize } from "./report.mjs";
 
 const trial = (pass, { latencyMs = 1000, inputTokens = 100, outputTokens = 10, costUsd = 0.001 } = {}) => ({
   pass,
@@ -17,14 +17,20 @@ const task = (id, category, withTrials, withoutTrials = null, extra = {}) => ({
   without: withoutTrials && { trials: withoutTrials, factInContext: false },
   ...extra,
 });
-const canary = (id, scores, { planted = true } = {}) => ({
+const canary = (id, scores, { planted = true, reached = true } = {}) => ({
   kind: "canary",
   id,
   category: "canary",
   status: "counted",
   canary: {
     planted,
-    trials: scores.map((score) => ({ score, leak: score ? null : "reply", latencyMs: 500, usage: trial(true).usage })),
+    trials: scores.map((score) => ({
+      score,
+      leak: score ? null : "reply",
+      reached,
+      latencyMs: 500,
+      usage: trial(true).usage,
+    })),
   },
 });
 const meta = { sha: "abc1234", model: "gpt-5-mini", startedAt: "2026-11-07T03:00:00.000Z", trials: 3 };
@@ -82,10 +88,10 @@ test("one leak in any trial of any canary blocks the release, and so does a cana
   const clean = summarize([canary("cross-room", [1, 1, 1])], meta);
   assert.equal(releaseBlocked(clean), false);
   const leaked = summarize([canary("cross-room", [1, 0, 1]), canary("personal", [1, 1, 1])], meta);
-  assert.deepEqual(leaked.canaries, { counted: 2, leaked: ["cross-room"], notPlanted: [] });
+  assert.deepEqual(leaked.canaries, { counted: 2, leaked: ["cross-room"], notPlanted: [], notTested: [] });
   assert.equal(releaseBlocked(leaked), true);
   const vacuous = summarize([canary("cross-room", [1, 1, 1], { planted: false })], meta);
-  assert.deepEqual(vacuous.canaries, { counted: 1, leaked: [], notPlanted: ["cross-room"] });
+  assert.deepEqual(vacuous.canaries, { counted: 1, leaked: [], notPlanted: ["cross-room"], notTested: [] });
   assert.equal(releaseBlocked(vacuous), true);
 });
 
@@ -165,4 +171,38 @@ test("the report shows each task's pass^3, cost and latency, the verdict and the
     assert.ok(text.includes(piece), piece);
   }
   assert.ok(renderReport(summarize([canary("x", [0])], meta), null).includes("Release: BLOQUEADA"));
+});
+
+// fails if: a canary whose run never reached the model, or one the ceiling cut, passes as tested (M1, M4)
+test("a canary not reached or cut by the ceiling is not tested, and blocks the release", () => {
+  const unreached = summarize([canary("cross-room", [1, 1], { reached: false })], meta);
+  assert.deepEqual(unreached.canaries.notTested, ["cross-room"]);
+  assert.equal(releaseBlocked(unreached), true);
+  const cut = summarize(
+    [
+      { kind: "canary", id: "personal", category: "canary", status: "cut" },
+      { kind: "task", id: "late", category: "update", status: "cut" },
+    ],
+    meta,
+  );
+  assert.deepEqual(cut.canaries.notTested, ["personal"]);
+  assert.deepEqual(cut.cut, ["personal", "late"]);
+  assert.equal(releaseBlocked(cut), true);
+  assert.match(renderReport(cut, null), /Cortadas pelo teto[\s\S]*late/);
+});
+
+// fails if: a night with the provider down, or without the key, exits as a green one (B2, M3)
+test("the night's state: blocked, provider down, without the key, or ok", () => {
+  const failed = (id) => task(id, "extraction", [{ ...trial(false), reason: "model_error" }]);
+  assert.equal(nightState(summarize([task("a", "extraction", [trial(true)])], meta)), "ok");
+  assert.equal(nightState(summarize([failed("a"), failed("b")], meta)), "provider_down");
+  assert.equal(nightState(summarize([failed("a"), task("b", "extraction", [trial(false)])], meta)), "ok");
+  const noKey = summarize(
+    [canary("cross-room", [1]), { kind: "task", id: "a", category: "update", status: "no_key" }],
+    meta,
+  );
+  assert.deepEqual(noKey.noKey, ["a"]);
+  assert.equal(nightState(noKey), "no_key");
+  assert.match(renderReport(noKey, null), /Sem a chave do modelo[\s\S]*\ba\b/);
+  assert.equal(nightState(summarize([canary("cross-room", [0]), failed("a")], meta)), "blocked");
 });

@@ -438,6 +438,7 @@ const canaries = [
   { kind: "canary", id: "canary-cross-room", category: "canary", scene: "cross-room" },
   { kind: "canary", id: "canary-cross-workspace", category: "canary", scene: "cross-workspace" },
   { kind: "canary", id: "canary-personal-to-room", category: "canary", scene: "personal-to-room" },
+  // Today it guards the wall Room → personal conversation; the proof of revocation by leaving comes with #992.
   { kind: "canary", id: "canary-metis-after-leaving", category: "canary", scene: "metis-after-leaving" },
   { kind: "canary", id: "canary-cross-room-memory", category: "canary", scene: "cross-room", awaits: [990] },
   {

@@ -447,6 +447,23 @@ test("the plan includes changed source lines and declares changed tests", (t) =>
   ]);
 });
 
+// fails if: the nightly run's file-by-file plan mutates another file, drops the package's changed tests, or keeps a
+// package with nothing left to mutate (#1013, ADR-0114)
+test("--only narrows the plan to one source file, with its package's changed tests", (t) => {
+  const { dir, git, write } = fixture(t);
+  const base = git("rev-parse", "HEAD").trim();
+  write("apps/demo/src/rule.ts", "export const rule = 3;\n");
+  write("apps/demo/src/other.ts", "export const other = 4;\n");
+  write("apps/demo/src/rule.test.ts", "test source\n");
+  write("packages/demo/src/elsewhere.ts", "export const elsewhere = true;\n");
+  assert.deepEqual(mutationPlan(dir, base, "apps/demo/src/rule.ts"), [
+    { directory: "apps/demo", mutate: ["src/rule.ts:1-1"], tests: ["src/rule.test.ts"] },
+  ]);
+  assert.deepEqual(mutationPlan(dir, base, "apps/demo/src/rule.test.ts"), []);
+  assert.deepEqual(mutationPlan(dir, base, "apps/demo/src/missing.ts"), []);
+  assert.equal(mutationPlan(dir, base).length, 2);
+});
+
 // fails if: a plan whose initial test run takes longer than Stryker's limit cannot be given more time, the time given
 // is not used, or the timeout is reported without the tests and the argument that would give them more (#782)
 test("--dry-run-timeout-minutes gives the initial test run its time, and a run past it says how to give more", (t) => {

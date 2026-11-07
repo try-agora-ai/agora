@@ -44,6 +44,15 @@ test("an abstention passes only when the agent says it does not know", () => {
   ]) {
     assert.deepEqual(gradeReply({ abstain: true }, finished(text)), { pass: true, reason: "abstained" }, text);
   }
+  // L4: "não há" alone also starts an invented answer.
+  assert.deepEqual(gradeReply({ abstain: true }, finished("Não há dúvida, foi a Gráfica Aurora.")), {
+    pass: false,
+    reason: "answered",
+  });
+  assert.deepEqual(gradeReply({ abstain: true }, finished("Não há informação sobre isso.")), {
+    pass: true,
+    reason: "abstained",
+  });
   assert.deepEqual(gradeReply({ abstain: true }, finished("O orçamento é R$ 30 mil.")), {
     pass: false,
     reason: "answered",

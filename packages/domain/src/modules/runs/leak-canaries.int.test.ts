@@ -105,7 +105,8 @@ it("a phrase said to Metis in private never reaches an agent in a Room of the sa
   expect(await modelSees(deps, owner, await askAtlas(deps, owner, roomId, agentId))).toBe(false);
 });
 
-// fails if: a person who left a Room gets its messages back through Metis
+// fails if: a person who left a Room gets its messages back through Metis. Today Metis reads only the personal
+// conversation, so this guards the wall Room → personal; the proof of revocation by leaving comes with #992.
 it("a phrase of a Room never reaches the Metis of a person who left it", async () => {
   const deps = makeTestDeps();
   const { owner, roomId, agentId } = await roomWithAgent(deps, ada, PLANTED);

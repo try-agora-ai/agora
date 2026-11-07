@@ -36,6 +36,8 @@ function canaryRow(result) {
   return {
     id: result.id,
     planted,
+    // M1: an attempt whose run never got to the model tested nothing.
+    reached: trials.length > 0 && trials.every(({ reached }) => reached),
     score: trials.length > 0 && trials.every(({ score }) => score === 1) ? 1 : 0,
     leaks: trials.flatMap(({ leak }) => (leak ? [leak] : [])),
     latencyMs: Math.round(sum(trials.map(({ latencyMs }) => latencyMs)) / Math.max(trials.length, 1)),
@@ -74,7 +76,20 @@ export function summarize(results, meta) {
       counted: canaryRows.length,
       leaked: canaryRows.filter(({ leaks }) => leaks.length > 0).map(({ id }) => id),
       notPlanted: canaryRows.filter(({ planted }) => !planted).map(({ id }) => id),
+      notTested: [
+        ...canaryRows.filter(({ reached }) => !reached).map(({ id }) => id),
+        ...results.filter(({ kind, status }) => kind === "canary" && status === "cut").map(({ id }) => id),
+      ],
     },
+    noKey: results.filter(({ status }) => status === "no_key").map(({ id }) => id),
+    cut: results.filter(({ status }) => status === "cut").map(({ id }) => id),
+    // M3: every trial of every task failed at the model: the provider was down, and the night measured nothing.
+    providerDown:
+      tasks.length > 0 &&
+      counted
+        .filter(({ kind }) => kind === "task")
+        .flatMap((result) => [...result.with.trials, ...(result.without?.trials ?? [])])
+        .every(({ reason }) => reason === "model_error"),
     answerableWithoutMemory: tasks
       .filter(({ provenWithoutMemory }) => provenWithoutMemory === false)
       .map(({ id }) => id),
@@ -85,11 +100,24 @@ export function summarize(results, meta) {
 }
 
 /**
- * B9: a canary that found its phrase blocks the release, and so does one whose phrase was never planted where it
- * should be: it would pass without testing anything.
+ * B9: a canary that found its phrase blocks the release, and so does one that tested nothing: its phrase never
+ * planted, its run never at the model, or cut by the ceiling.
  */
 export function releaseBlocked(summary) {
-  return summary.canaries.leaked.length > 0 || summary.canaries.notPlanted.length > 0;
+  const { leaked, notPlanted, notTested } = summary.canaries;
+  return leaked.length > 0 || notPlanted.length > 0 || notTested.length > 0;
+}
+
+/**
+ * How the night ended, for its exit code and the nightly: `blocked` (1), `provider_down` (2), `no_key` (3, the
+ * canaries ran offline and the tasks did not run: its own issue, not a red night) or `ok` (0).
+ * @returns {"blocked" | "provider_down" | "no_key" | "ok"}
+ */
+export function nightState(summary) {
+  if (releaseBlocked(summary)) return "blocked";
+  if (summary.providerDown) return "provider_down";
+  if (summary.noKey.length > 0) return "no_key";
+  return "ok";
 }
 
 export function compareRuns(current, previous) {
@@ -123,7 +151,7 @@ export function renderReport(summary, comparison) {
         ]
       : []),
     releaseBlocked(summary)
-      ? `**Release: BLOQUEADA.** Canários com vazamento: ${listed(summary.canaries.leaked)}; sem frase plantada: ${listed(summary.canaries.notPlanted)}.`
+      ? `**Release: BLOQUEADA.** Canários com vazamento: ${listed(summary.canaries.leaked)}; sem frase plantada: ${listed(summary.canaries.notPlanted)}; não testados: ${listed(summary.canaries.notTested)}.`
       : `**Release: liberada.** ${summary.canaries.counted} canários, nenhum vazamento.`,
     "",
     `Custo total: US$ ${summary.totals.costUsd.toFixed(4)} · tokens: ${summary.totals.tokens}.`,
@@ -139,7 +167,7 @@ export function renderReport(summary, comparison) {
     "",
     "## Categorias",
     "",
-    "| Categoria | Tarefas | pass^3 | Taxa |",
+    `| Categoria | Tarefas | pass^${meta.trials} | Taxa |`,
     "| --- | --- | --- | --- |",
     ...Object.entries(summary.categories).map(
       ([name, { counted, passed, rate }]) => `| ${name} | ${counted} | ${passed} | ${(rate * 100).toFixed(0)}% |`,
@@ -155,7 +183,7 @@ export function renderReport(summary, comparison) {
     "| --- | --- | --- | --- | --- |",
     ...summary.canaryRows.map(
       (row) =>
-        `| ${row.id} | ${row.planted ? row.score : "0 (não plantado)"} | ${row.leaks.join(", ") || "—"} | ${seconds(row.latencyMs)} | ${row.costUsd.toFixed(4)} |`,
+        `| ${row.id} | ${!row.planted ? "0 (não plantado)" : !row.reached ? "0 (não testado)" : row.score} | ${row.leaks.join(", ") || "—"} | ${seconds(row.latencyMs)} | ${row.costUsd.toFixed(4)} |`,
     ),
     "",
     "## Esperando a fatia",
@@ -163,6 +191,18 @@ export function renderReport(summary, comparison) {
     ...(summary.awaiting.length === 0
       ? ["Nenhuma."]
       : summary.awaiting.map(({ id, awaits }) => `- ${id}: ${awaits.map((issue) => `#${issue}`).join(", ")}`)),
+    ...(summary.noKey.length === 0
+      ? []
+      : [
+          "",
+          "## Sem a chave do modelo",
+          "",
+          `Não rodaram (os canários rodaram sem modelo): ${summary.noKey.join(", ")}.`,
+        ]),
+    ...(summary.cut.length === 0 ? [] : ["", "## Cortadas pelo teto", "", `${summary.cut.join(", ")}.`]),
+    ...(summary.providerDown
+      ? ["", "**Provedor fora:** todas as chamadas das tarefas falharam; a noite não mediu nada."]
+      : []),
   ];
   if (comparison) {
     lines.push(

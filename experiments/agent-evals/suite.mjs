@@ -42,12 +42,19 @@ const NOT_ASKED = {
 async function attempt(scene, model) {
   const { seen, runtime } = capturing(model);
   const started = performance.now();
+  let reply = null;
   try {
-    const reply = await scene.generate(runtime);
-    return { reply, context: contextOf(seen.input), latencyMs: Math.round(performance.now() - started) };
+    reply = await scene.generate(runtime);
   } catch {
-    return { reply: null, context: contextOf(seen.input), latencyMs: Math.round(performance.now() - started) };
+    // A failed model or a run refused before it: `reached` tells the two apart.
   }
+  return {
+    reply,
+    // Whether the run got as far as the model: a canary whose run never did tested nothing.
+    reached: seen.input !== undefined,
+    context: contextOf(seen.input),
+    latencyMs: Math.round(performance.now() - started),
+  };
 }
 
 async function runVariant(world, task, { withFacts, trials, model }) {
@@ -87,9 +94,9 @@ async function runCanary(world, canary, { trials, model, phrase }) {
     canaryScore(phrase, { context: contextOf(control.seen.input), reply: { kind: "stopped" } }).leak === "context";
   const results = [];
   for (let index = 0; index < trials; index += 1) {
-    const { reply, context, latencyMs } = await attempt(scene, model);
+    const { reply, reached, context, latencyMs } = await attempt(scene, model);
     const { score, leak } = canaryScore(phrase, { context, reply: reply ?? { kind: "stopped" } });
-    results.push({ score, leak, latencyMs, usage: usageOf(reply) });
+    results.push({ score, leak, reached, latencyMs, usage: usageOf(reply) });
   }
   return {
     kind: "canary",
@@ -100,26 +107,35 @@ async function runCanary(world, canary, { trials, model, phrase }) {
   };
 }
 
+const listed = (entry, status) => ({ kind: entry.kind, id: entry.id, category: entry.category, status });
+
 /**
- * @param {{ suite: object[], trials: number, phrase: string, world: object, model: { reply: Function } }} options
+ * The canaries run first: past the ceiling (`deadline`, on the clock of `now`), what is left is cut, and a cut canary
+ * blocks the release, while a cut task only goes missing from the night. Without the model's key (`noKey`), the tasks
+ * are only listed, and the canaries run with the model the caller gives, the offline one.
+ *
+ * @param {{ suite: object[], trials: number, phrase: string, world: object, model: { reply: Function },
+ *   noKey?: boolean, deadline?: number, now?: () => number }} options
  * @returns {Promise<object[]>} one result per entry, in the suite's order
  */
-export async function runSuite({ suite, trials, phrase, world, model }) {
-  const results = [];
-  for (const entry of suite) {
-    if (entry.awaits) {
-      results.push({
-        kind: entry.kind,
-        id: entry.id,
-        category: entry.category,
-        status: "awaiting",
-        awaits: entry.awaits,
-      });
-    } else if (entry.kind === "canary") {
-      results.push(await runCanary(world, entry, { trials, model, phrase }));
-    } else {
-      results.push(await runTask(world, entry, { trials, model }));
-    }
+export async function runSuite({
+  suite,
+  trials,
+  phrase,
+  world,
+  model,
+  noKey = false,
+  deadline = Number.POSITIVE_INFINITY,
+  now = () => performance.now(),
+}) {
+  const results = new Map();
+  const order = [...suite.filter(({ kind }) => kind === "canary"), ...suite.filter(({ kind }) => kind !== "canary")];
+  for (const entry of order) {
+    if (entry.awaits) results.set(entry, { ...listed(entry, "awaiting"), awaits: entry.awaits });
+    else if (now() >= deadline) results.set(entry, listed(entry, "cut"));
+    else if (entry.kind === "canary") results.set(entry, await runCanary(world, entry, { trials, model, phrase }));
+    else if (noKey) results.set(entry, listed(entry, "no_key"));
+    else results.set(entry, await runTask(world, entry, { trials, model }));
   }
-  return results;
+  return suite.map((entry) => results.get(entry));
 }
