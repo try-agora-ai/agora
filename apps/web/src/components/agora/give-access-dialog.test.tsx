@@ -75,3 +75,26 @@ it("cancel resets the role before reopening", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Give access" }));
   await waitFor(() => expect(roles).toEqual(["reader"]));
 });
+
+// fails if: a Manager, who reads only the Collections they are granted (ADR-0107), cannot be given access, or an Owner,
+// who reads all of them, is offered
+it("offers members and Managers, not Owners", () => {
+  render(
+    <GiveAccessDialog
+      open
+      onClose={() => undefined}
+      collectionName="Docs"
+      people={[
+        person,
+        { ...person, userId: "user_mia", name: "Mia", role: "manager" },
+        { ...person, userId: "user_ada", name: "Ada", role: "owner" },
+      ]}
+      withAccess={[]}
+      onGive={async () => null}
+    />,
+  );
+
+  expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+  expect(screen.getByRole("checkbox", { name: /Mia/ })).toBeVisible();
+  expect(screen.queryByRole("checkbox", { name: /Ada/ })).toBeNull();
+});

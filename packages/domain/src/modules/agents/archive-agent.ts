@@ -7,7 +7,7 @@ import type { WithAgentCollections } from "./agent-collections.ts";
 import { logAgentChange, logAgentRefusal } from "./agent-log.ts";
 import type { WithAgentSkills } from "./agent-skills.ts";
 import type { WithAgentTools } from "./agent-tools.ts";
-import { type AgentView, toAgentView } from "./agent-view.ts";
+import { type AgentView, seesAgent, toAgentView } from "./agent-view.ts";
 import {
   type AgentRecord,
   countActiveAgents,
@@ -41,7 +41,11 @@ export async function archiveAgent(
     const actor = await holdAgentManager(tx, auth);
     const agent = await lockAgentRecord(tx, auth, agentId);
     if (agent?.origin !== "workspace") return { ok: false, error: { code: "agent_not_found" } };
-    if (!actor || !canManageAgents(actor, agent)) return { ok: false, error: { code: "forbidden" } };
+    if (!actor || !canManageAgents(actor, agent)) {
+      // #945: who neither sees nor manages the agent is answered as for one that does not exist.
+      const seen = await seesAgent(tx, deps.agentCollections, auth, agent);
+      return { ok: false, error: { code: seen ? "forbidden" : "agent_not_found" } };
+    }
     if (agent.status === "archived") return { ok: true, record: agent, archived: "already" };
     await setArchived(tx, auth, agentId, now);
     const record = await findWrittenAgentRecord(tx, auth, agentId);

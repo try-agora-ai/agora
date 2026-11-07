@@ -147,8 +147,9 @@ it("a member who does not read every Collection of the agent, before and after, 
   expect(readable.ok && readable.value.version).toBe(3);
 });
 
-// fails if: the agent shows a person the name of a Collection they do not read, or does not count it
-it("the agent names only the Collections the person reads, and counts the others", async () => {
+// fails if: the agent shows a person who does not read all it knows the name of a Collection (#945: it is not shown at
+// all), or does not name every Collection to who reads them
+it("the agent shows a person the names of its Collections only once they read all of them", async () => {
   const deps = makeTestDeps();
   const { owner, member, sales, docs, agentId } = await gracesAtlas(deps);
   const given = await editAgent(deps, owner.auth, agentId, { ...ATLAS, collectionIds: [sales, docs] });
@@ -157,16 +158,19 @@ it("the agent names only the Collections the person reads, and counts the others
   const scout = await createAgent(deps, owner.auth, { ...ATLAS, name: "Scout" });
   if (!scout.ok) throw new Error(scout.error.code);
 
+  const hidden = await getAgent(deps, member.auth, agentId);
+  const before = (await listAgents(deps, member.auth)).agents;
+  await grantAccess(deps, owner.auth, { collectionId: sales, userId: member.auth.userId });
   const seen = await getAgent(deps, member.auth, agentId);
-  const { agents } = await listAgents(deps, member.auth);
 
+  expect(hidden).toEqual({ ok: false, error: { code: "agent_not_found" } });
+  expect(before.map((agent) => agent.name)).toEqual(["Scout"]);
   expect(seen.ok && [seen.value.collections, seen.value.hiddenCollectionCount]).toEqual([
-    [{ id: docs, name: "Product docs" }],
-    1,
-  ]);
-  expect(agents.map((agent) => [agent.name, agent.collections, agent.hiddenCollectionCount])).toEqual([
-    ["Atlas", [{ id: docs, name: "Product docs" }], 1],
-    ["Scout", [], 0],
+    [
+      { id: docs, name: "Product docs" },
+      { id: sales, name: "Sales playbook" },
+    ],
+    0,
   ]);
   expect(JSON.stringify(deps.logger.lines)).not.toContain("Sales playbook");
   expect(JSON.stringify(deps.logger.lines)).not.toContain("Product docs");

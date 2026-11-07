@@ -7,12 +7,13 @@ import { type AgentView, toAgentViews } from "./agent-view.ts";
 import { listAgentRecords } from "./agents.repo.ts";
 
 /**
- * Library → Agents: every agent of the workspace, for any person of it (#16). Archived ones come too, for the
- * Archived tab: archiving takes an agent out of use, it does not hide it (ADR-0024 keeps the row).
+ * Library → Agents: the agents of the workspace the person sees (#16, #945: an Owner every one; a member, those whose
+ * knowledge they read). Archived ones come too, for the Archived tab: archiving takes an agent out of use, it does not
+ * hide it (ADR-0024 keeps the row).
  */
 export async function listAgents(
   deps: Pick<Deps, "db" | "modelProviders"> & WithAgentTools & WithAgentSkills & WithAgentCollections,
   auth: AuthContext,
 ): Promise<{ agents: AgentView[]; canCreate: boolean }> {
-  return toAgentViews(deps, auth, await listAgentRecords(deps.db, auth));
+  return toAgentViews(deps, auth, await listAgentRecords(deps.db, auth), { onlySeen: true });
 }

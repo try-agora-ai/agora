@@ -78,6 +78,12 @@ function formatTokens(tokens: number): string {
 /** A run's estimated cost, in dollars with four decimals: "$0.0318" (ADR-0036 keeps it in millionths). */
 export const formatRunCost = (costMicroUsd: number) => `$${(costMicroUsd / 1_000_000).toFixed(4)}`;
 
+/** pen.dev: "$5.06" from a dollar up; under it, four decimals, as a run's ("$0.0042"); nothing spent, "$0.00". */
+export const formatTotalCost = (costMicroUsd: number) =>
+  costMicroUsd === 0 || costMicroUsd >= 1_000_000
+    ? `$${(costMicroUsd / 1_000_000).toFixed(2)}`
+    : formatRunCost(costMicroUsd);
+
 /** Why a run stopped, failed or did not post, in the words of its code: "step limit", "model refused"; none if it posted. */
 export const outcomeText = (run: Run) =>
   run.outcome === null || run.outcome === "posted" ? null : run.outcome.replaceAll("_", " ");

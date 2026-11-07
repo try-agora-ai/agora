@@ -2,7 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { canManageWorkspace } from "../policy/index.ts";
+import { canManagePeople } from "../policy/index.ts";
 import { audit } from "./audit.ts";
 import { findWorkspace } from "./identity.repo.ts";
 import { findInvite, type InviteView, isEmailOfMember, toInviteView, upsertPendingInvite } from "./invite.repo.ts";
@@ -60,7 +60,7 @@ export async function sendInviteEmail(
 }
 
 /**
- * An Owner invites an email to the workspace as a member. A person already in the workspace is refused; an
+ * An Owner or a Manager (ADR-0107) invites an email to the workspace as a member. A person already in the workspace is refused; an
  * email with a pending invite (expired or not) gets the same invite renewed, with a new link (ADR-0026). The
  * email goes out after the commit; when the provider fails the invite stays, to be resent.
  */
@@ -69,7 +69,7 @@ export async function invitePerson(
   auth: AuthContext,
   input: { email: string },
 ): Promise<Result<InviteSent, InvitePersonError>> {
-  if (!canManageWorkspace(auth)) return err({ code: "forbidden" });
+  if (!canManagePeople(auth)) return err({ code: "forbidden" });
   const email = input.email.trim().toLowerCase();
   const now = deps.clock.now();
   const { token, tokenHash } = newInviteToken();

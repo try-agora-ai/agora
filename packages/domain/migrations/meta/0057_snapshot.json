@@ -1,5 +1,5 @@
 {
-  "id": "e833cee1-a00f-4249-a10d-4c35fe0c1e33",
+  "id": "ee4165ca-3d70-4ef4-86c5-2f8d875e1f82",
   "prevId": "1c4e833e-4858-42c5-8189-c41e28ffd1e4",
   "version": "7",
   "dialect": "postgresql",
@@ -887,6 +887,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "agent_creation": {
+          "name": "agent_creation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'everyone'"
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -908,7 +915,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "workspace_agent_creation_check": {
+          "name": "workspace_agent_creation_check",
+          "value": "\"workspace\".\"agent_creation\" in ('everyone', 'owners')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.workspace_member": {
@@ -1439,13 +1451,6 @@
           "notNull": true,
           "default": "'restricted'"
         },
-        "is_company": {
-          "name": "is_company",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "created_by": {
           "name": "created_by",
           "type": "uuid",
@@ -1490,22 +1495,6 @@
           ],
           "isUnique": true,
           "where": "\"collection\".\"status\" = 'active'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "collection_workspace_id_company_active_key": {
-          "name": "collection_workspace_id_company_active_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"collection\".\"is_company\" and \"collection\".\"status\" = 'active'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1554,10 +1543,6 @@
       },
       "policies": {},
       "checkConstraints": {
-        "collection_company_open_check": {
-          "name": "collection_company_open_check",
-          "value": "not \"collection\".\"is_company\" or \"collection\".\"audience\" = 'open'"
-        },
         "collection_audience_check": {
           "name": "collection_audience_check",
           "value": "\"collection\".\"audience\" in ('open', 'restricted')"

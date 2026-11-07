@@ -18,6 +18,18 @@ export const collectionRole = (value: string): "reader" | "maintainer" =>
 export const collectionAudience = (audience: Audience): string | null =>
   audience === undefined ? null : audience === "open" ? "Open to everyone" : "Restricted";
 
+/**
+ * #944: the sections of Library's Collections, open ones first, each in the order the API gives; one without a
+ * Collection is left out. A Collection the API sends without an audience predates ADR-0101, when every Collection was
+ * read only through grants, so it is restricted.
+ */
+export function collectionSections<T extends { audience?: Audience }>(collections: T[]) {
+  return [
+    { label: "Open to everyone", collections: collections.filter((one) => one.audience === "open") },
+    { label: "Restricted", collections: collections.filter((one) => one.audience !== "open") },
+  ].filter((section) => section.collections.length > 0);
+}
+
 export const collectionMaintainers = (people?: Array<{ name: string }>): string | null =>
   people === undefined || people.length === 0
     ? null

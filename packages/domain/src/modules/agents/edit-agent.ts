@@ -9,7 +9,7 @@ import { logAgentChange, logAgentRefusal } from "./agent-log.ts";
 import type { RoomNotice, WithAgentRooms } from "./agent-rooms.ts";
 import { skillsOfVersion, versionSkills, type WithAgentSkills } from "./agent-skills.ts";
 import { sameTools, toolsOfVersion, versionTools, type WithAgentTools } from "./agent-tools.ts";
-import { type AgentView, toAgentView } from "./agent-view.ts";
+import { type AgentView, seesAgent, toAgentView } from "./agent-view.ts";
 import {
   type AgentFields,
   type AgentRecord,
@@ -70,7 +70,11 @@ export async function editAgent(
       const actor = await holdAgentManager(tx, auth);
       const agent = await lockAgentRecord(tx, auth, agentId);
       if (agent?.origin !== "workspace") return { ok: false, error: { code: "agent_not_found" } } as const;
-      if (!actor || !canManageAgents(actor, agent)) return { ok: false, error: { code: "forbidden" } } as const;
+      if (!actor || !canManageAgents(actor, agent)) {
+        // #945: who neither sees nor manages the agent is answered as for one that does not exist.
+        const seen = await seesAgent(tx, deps.agentCollections, auth, agent);
+        return { ok: false, error: { code: seen ? "forbidden" : "agent_not_found" } } as const;
+      }
       if (agent.status === "archived") return { ok: false, error: { code: "agent_archived" } } as const;
       // #757 (ADR-0026): the agent's Rooms, held by id under its row and before its Collections, for what the change
       // of its knowledge writes in them.

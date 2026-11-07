@@ -61,8 +61,18 @@ function renderList(routes: Parameters<typeof fakeApiFetch>[0]) {
   return { api, opened };
 }
 
+/** #944: the rows of both sections, open ones first, as the page shows them. */
 const names = () =>
-  within(screen.getByRole("list", { name: "Collections" }))
+  ["Open to everyone", "Restricted"].flatMap((section) => {
+    const list = screen.queryByRole("list", { name: section });
+    return list === null
+      ? []
+      : within(list)
+          .getAllByRole("listitem")
+          .map((item) => item.getAttribute("aria-label"));
+  });
+const sectionNames = (section: string) =>
+  within(screen.getByRole("list", { name: section }))
     .getAllByRole("listitem")
     .map((item) => item.getAttribute("aria-label"));
 
@@ -71,6 +81,71 @@ async function chooseRemove(name: string) {
   fireEvent.click(await screen.findByRole("menuitem", { name: "Remove" }));
   return screen.findByRole("alertdialog");
 }
+
+// fails if: the page mixes open and restricted Collections, names a section without one, or a search leaves an emptied
+// section behind (#944)
+it("the list shows open Collections, then restricted ones, each under its own heading", async () => {
+  const company = collection("c3", "Company", { audience: "open" });
+  const handbook = collection("c4", "Handbook", { audience: "open" });
+  renderList({
+    "/api/collections": {
+      status: 200,
+      body: {
+        collections: [
+          { ...PRODUCT_DOCS, audience: "restricted" },
+          company,
+          { ...BOARD, audience: "restricted" },
+          handbook,
+        ],
+        canCreate: true,
+      },
+    },
+  });
+
+  expect(await screen.findByRole("heading", { level: 2, name: "Open to everyone" })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 2, name: "Restricted" })).toBeVisible();
+  expect(sectionNames("Open to everyone")).toEqual(["Company", "Handbook"]);
+  expect(sectionNames("Restricted")).toEqual(["Product docs", "Board materials"]);
+  expect(screen.getByRole("status")).toHaveTextContent("4 Collections");
+
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search Collections" }), { target: { value: "board" } });
+  expect(sectionNames("Restricted")).toEqual(["Board materials"]);
+  expect(screen.queryByRole("list", { name: "Open to everyone" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Open to everyone" })).toBeNull();
+});
+
+// fails if: Edit in a row's menu opens another Collection than that row's, or nothing (#944 moved rows into sections)
+it("Edit in a restricted row's menu opens that Collection's editor", async () => {
+  const company = collection("c3", "Company", { audience: "open" });
+  const { opened } = renderList({
+    "/api/collections": {
+      status: 200,
+      body: { collections: [company, { ...BOARD, audience: "restricted" }], canCreate: true },
+    },
+  });
+
+  fireEvent.pointerDown(await screen.findByRole("button", { name: "Actions for Board materials" }), { button: 0 });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+  expect(opened).toEqual(["edit collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a4c2"]);
+});
+
+// fails if: a member with only open Collections is shown a Restricted section, or Company is not among the open ones
+it("a member with only open Collections sees them without a Restricted section", async () => {
+  renderList({
+    "/api/collections": {
+      status: 200,
+      body: {
+        collections: [collection("c3", "Company", { audience: "open", canManage: false, peopleWithAccess: null })],
+        canCreate: false,
+      },
+    },
+  });
+
+  expect(await screen.findByRole("heading", { level: 2, name: "Open to everyone" })).toBeVisible();
+  expect(sectionNames("Open to everyone")).toEqual(["Company"]);
+  expect(screen.queryByRole("heading", { name: "Restricted" })).toBeNull();
+  expect(screen.queryByRole("list", { name: "Restricted" })).toBeNull();
+});
 
 // fails if: a Collection linked to Rooms leaves the list, or the refusal does not say in how many Rooms it is (#258)
 it("removing a Collection in use shows the number of Rooms and does not remove it", async () => {

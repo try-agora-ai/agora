@@ -57,13 +57,13 @@ it("the menu waits while the removal is on its way", () => {
   expect(actions()).toBeDisabled();
 });
 
-// fails if: the reason of a suspended agent is lost, or an action comes back below it as a loose button
+// fails if: the reason of a suspended agent is lost, it is not called unavailable in this Room (#945), or an action comes back below it as a loose button
 it("a suspended agent shows the reason as text, with the actions only in the menu", () => {
   render(
     row({ canRemove: true, onAbout: () => undefined, suspended: true, children: <p>Bruno can't read Pricing.</p> }),
   );
   const listed = screen.getByRole("listitem", { name: "Atlas" });
-  expect(within(listed).getByText("Suspended")).toBeVisible();
+  expect(within(listed).getByText("Unavailable in this Room")).toBeVisible();
   expect(within(listed).getByText("Bruno can't read Pricing.")).toBeVisible();
   expect(within(listed).getAllByRole("button")).toEqual([actions()]);
 });

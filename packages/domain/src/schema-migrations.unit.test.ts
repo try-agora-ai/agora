@@ -157,6 +157,32 @@ it("the database keeps proposal and reaction event types together", () => {
     expect(allowed).toContain(`'${type}'`);
 });
 
+// fails if: "Who can create agents" (#948) loses its default of Everyone or the check that allows only its two values
+it("the database keeps who can create agents to Everyone or Owners only, with Everyone by default", () => {
+  const { tables } = generateDrizzleJson(schema);
+  const workspace = tables["public.workspace"];
+
+  expect(workspace?.columns.agent_creation).toMatchObject({ type: "text", notNull: true, default: "'everyone'" });
+  expect(workspace?.checkConstraints.workspace_agent_creation_check).toEqual({
+    name: "workspace_agent_creation_check",
+    value: `"workspace"."agent_creation" in ('everyone', 'owners')`,
+  });
+});
+
+// fails if: the database stops accepting the Manager, or accepts a role of the workspace nobody decided (ADR-0107)
+it("the database keeps the three roles of the workspace", () => {
+  const meta = new URL("../migrations/meta/", import.meta.url);
+  const last = readdirSync(meta)
+    .filter((file) => file.endsWith("_snapshot.json"))
+    .sort()
+    .at(-1);
+  if (last === undefined) throw new Error("no snapshot of the migrations");
+  const { tables } = JSON.parse(readFileSync(new URL(last, meta), "utf8"));
+  expect(tables["public.workspace_member"].checkConstraints.workspace_member_role_check.value).toBe(
+    "\"workspace_member\".\"role\" in ('owner', 'manager', 'member')",
+  );
+});
+
 // fails if: a rule of the Company (#946) leaves the database: one active per workspace, and always open
 it("the database keeps the rules of the Company", () => {
   const meta = new URL("../migrations/meta/", import.meta.url);

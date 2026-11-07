@@ -221,7 +221,8 @@ it("the Company keeps its name and stays in the Library while another Collection
 });
 
 // fails if: the migration misses a Company from sign-up or from the 0055 backfill, marks a Collection only called
-// "Company", marks a second one when run again, or reaches across workspaces
+// "Company", marks a Company restricted before it runs, marks a second one beside a Company already marked or when run
+// again, or reaches across workspaces
 it("the migration marks the Company of each workspace once and no Collection merely called Company", async () => {
   const deps = makeTestDeps();
   const signedUp = await ownerOfNewWorkspace(deps, ada);
@@ -232,7 +233,10 @@ it("the migration marks the Company of each workspace once and no Collection mer
   const namesake = await createCollection(later, namesakeWorkspace, { name: "Company", items: [], audience: "open" });
   // Created with its workspace, as sign-up creates the Company, but under another name.
   const early = await createCollection(deps, namesakeWorkspace, { name: "Handbook", items: [], audience: "open" });
-  if (!namesake.ok || !early.ok) throw new Error("Cannot create legacy Collections");
+  const restrictedWorkspace = await legacyWorkspace(deps, { subject: "google-eve", email: "eve@x.test", name: "Eve" });
+  const markedWorkspace = await legacyWorkspace(deps, { subject: "google-ivy", email: "ivy@x.test", name: "Ivy" });
+  const everyone = await createCollection(later, markedWorkspace, { name: "Everyone", items: [], audience: "open" });
+  if (!namesake.ok || !early.ok || !everyone.ok) throw new Error("Cannot create legacy Collections");
   await deps.db.$client.query("update collection set is_company = false");
   const backfill = readFileSync(new URL("../../../migrations/0055_company_collection.sql", import.meta.url), "utf8");
   const applied = await deps.db.$client.query<{ applied_at: Date }>(
@@ -243,7 +247,18 @@ it("the migration marks the Company of each workspace once and no Collection mer
     await deps.db.$client.query(
       `BEGIN; ${backfill}; update agora_migrations set applied_at = now() where name = '0055_company_collection.sql'; COMMIT;`,
     );
-    const marker = readFileSync(new URL("../../../migrations/0057_company_marker.sql", import.meta.url), "utf8");
+    // Before this migration: one workspace restricted the Company the backfill gave it, and another already has its
+    // Company marked, so the backfill's row there is not a second one.
+    const [restrictedCompany] = (await listCollections(deps, restrictedWorkspace)).collections;
+    if (!restrictedCompany) throw new Error("The backfill gave no Company");
+    const restrict = { audience: "restricted", keepUserIds: [], removeUserIds: [] } as const;
+    const restricted = await changeCollectionAudience(deps, restrictedWorkspace, {
+      collectionId: restrictedCompany.id,
+      ...restrict,
+    });
+    expect(restricted.ok).toBe(true);
+    await deps.db.$client.query("update collection set is_company = true where id = $1", [everyone.value.id]);
+    const marker = readFileSync(new URL("../../../migrations/0059_company_marker.sql", import.meta.url), "utf8");
     const update = marker.split("--> statement-breakpoint").find((statement) => statement.includes("UPDATE"));
     if (!update) throw new Error("The migration has no UPDATE");
     await deps.db.$client.query(update);
@@ -262,5 +277,10 @@ it("the migration marks the Company of each workspace once and no Collection mer
   expect(await marked(namesakeWorkspace)).toEqual([
     { name: "Company", isCompany: false },
     { name: "Handbook", isCompany: false },
+  ]);
+  expect(await marked(restrictedWorkspace)).toEqual([{ name: "Company", isCompany: false }]);
+  expect(await marked(markedWorkspace)).toEqual([
+    { name: "Company", isCompany: false },
+    { name: "Everyone", isCompany: true },
   ]);
 });

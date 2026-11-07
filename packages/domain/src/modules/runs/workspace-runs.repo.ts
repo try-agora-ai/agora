@@ -223,3 +223,64 @@ export async function sumWorkspaceRuns(
     .where(whereWorkspaceRuns(auth, filter));
   return row ?? { count: 0, costMicroUsd: 0 };
 }
+
+/** #949: how many runs and what they cost, of one agent, one person or one day of the period. */
+type UsageSum = { count: number; costMicroUsd: number };
+
+const usageSum = {
+  count: sql<number>`count(*)`.mapWith(Number),
+  costMicroUsd: sql<number>`coalesce(sum(${run.costMicroUsd}), 0)`.mapWith(Number),
+};
+const mostSpentFirst = [desc(sql`coalesce(sum(${run.costMicroUsd}), 0)`), desc(sql`count(*)`)];
+
+/** #949: the `limit` agents whose runs in `filter` cost the most, with their current name. */
+export async function sumWorkspaceRunsByAgent(
+  db: Db,
+  auth: AuthContext,
+  filter: WorkspaceRunFilter,
+  limit: number,
+): Promise<Array<UsageSum & { agentId: string; agentName: string }>> {
+  return db
+    .select({ agentId: run.agentId, agentName: agent.name, ...usageSum })
+    .from(run)
+    .innerJoin(agent, and(eq(agent.workspaceId, run.workspaceId), eq(agent.id, run.agentId)))
+    .where(whereWorkspaceRuns(auth, filter))
+    .groupBy(run.agentId, agent.name)
+    .orderBy(...mostSpentFirst, agent.name)
+    .limit(limit);
+}
+
+/** #949: the `limit` people whose runs in `filter` cost the most. */
+export async function sumWorkspaceRunsByRequester(
+  db: Db,
+  auth: AuthContext,
+  filter: WorkspaceRunFilter,
+  limit: number,
+): Promise<Array<UsageSum & { userId: string }>> {
+  return db
+    .select({ userId: run.requestedBy, ...usageSum })
+    .from(run)
+    .where(whereWorkspaceRuns(auth, filter))
+    .groupBy(run.requestedBy)
+    .orderBy(...mostSpentFirst, run.requestedBy)
+    .limit(limit);
+}
+
+/** #949: the runs in `filter` of each day, as a day is in `timeZone` (an IANA name), oldest first; days with none left out. */
+export async function sumWorkspaceRunsByDay(
+  db: Db,
+  auth: AuthContext,
+  filter: WorkspaceRunFilter,
+  timeZone: string,
+): Promise<Array<UsageSum & { day: string }>> {
+  const day = sql<string>`to_char(${run.createdAt} at time zone ${timeZone}, 'YYYY-MM-DD')`;
+  return (
+    db
+      .select({ day, ...usageSum })
+      .from(run)
+      .where(whereWorkspaceRuns(auth, filter))
+      // By position: the time zone is a parameter, and two placeholders would not be the same expression to Postgres.
+      .groupBy(sql`1`)
+      .orderBy(sql`1`)
+  );
+}

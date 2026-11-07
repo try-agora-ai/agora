@@ -45,9 +45,15 @@ const assertNever = (value: never): never => {
 
 type MemberError = { code: "forbidden" } | { code: "member_not_found" } | { code: "last_owner" };
 
-/** A member is in the workspace and knows the people exist: 403, not 404 (#10). */
+/** A member or a Manager is in the workspace and knows the people exist: 403, not 404 (#10, ADR-0107). */
 export const forbidden = (c: Context) =>
-  problem(c, { status: 403, code: "forbidden", title: "Only Owners can manage the people of the workspace" });
+  problem(c, {
+    status: 403,
+    code: "forbidden",
+    title: "You can't make this change to the people of the workspace",
+    detail:
+      "Owners and Managers see People, invite and remove members; only Owners change roles or remove an Owner or a Manager.",
+  });
 
 function memberProblem(c: Context, error: MemberError) {
   switch (error.code) {

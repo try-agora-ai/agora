@@ -6,7 +6,7 @@ import { AppSidebar } from "./app-sidebar.tsx";
 import { Wordmark } from "./wordmark.tsx";
 
 type Area = "work" | "library" | "manage";
-type Page = "agents" | "connections" | "tools" | "skills";
+type Page = "agents" | "collections" | "connections" | "tools" | "skills";
 const user = { id: "user_01a149ef-6968-776e-8689-a7e5b4999c0d", name: "Ana Lima", email: "ana@acme.test" };
 const workspace = {
   id: "workspace_01a149ef-6984-7b5e-a3e4-118754189273",
@@ -75,7 +75,9 @@ function shell({
           page="members"
           onOpenMembers={noop}
           onOpenAllRooms={noop}
+          onOpenGovernance={noop}
           onOpenRuns={noop}
+          onOpenUsage={noop}
         />
       ) : (
         <AppSidebar {...shared} area={area} />
@@ -216,19 +218,19 @@ it("the rail names the current area and both states of its toggle in tooltips", 
   }
 });
 
-// fails if: an existing local preference is lost or expanding Setup is not remembered on the next visit.
-it("Setup restores the stored preference and remembers expanding again", () => {
-  localStorage.setItem(`agora:sidebar-setup:${workspace.id}:${user.id}`, "collapsed");
+// fails if: an existing local preference is lost or expanding Knowledge is not remembered on the next visit.
+it("Knowledge restores the stored preference and remembers expanding again", () => {
+  localStorage.setItem(`agora:sidebar-knowledge:${workspace.id}:${user.id}`, "collapsed");
   const first = render(shell());
-  expect(screen.getByRole("button", { name: "Setup" })).toHaveAttribute("aria-expanded", "false");
-  fireEvent.click(screen.getByRole("button", { name: "Setup" }));
+  expect(screen.getByRole("button", { name: "Knowledge" })).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(screen.getByRole("button", { name: "Knowledge" }));
   first.unmount();
   render(shell());
-  expect(screen.getByRole("button", { name: "Setup" })).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("button", { name: "Knowledge" })).toHaveAttribute("aria-expanded", "true");
 });
 
-// fails if: Setup navigation becomes unavailable when the browser blocks storage.
-it("Setup keeps working when the browser refuses to read or save its preference", () => {
+// fails if: Knowledge navigation becomes unavailable when the browser blocks storage.
+it("Knowledge keeps working when the browser refuses to read or save its preference", () => {
   vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
     throw new Error("Storage blocked");
   });
@@ -239,22 +241,28 @@ it("Setup keeps working when the browser refuses to read or save its preference"
     throw new Error("Storage blocked");
   });
   render(shell());
-  const setup = screen.getByRole("button", { name: "Setup" });
-  expect(setup).toHaveAttribute("aria-expanded", "true");
-  fireEvent.click(setup);
-  expect(screen.queryByRole("link", { name: "Tools" })).toBeNull();
-  fireEvent.click(setup);
-  expect(screen.getByRole("link", { name: "Tools" })).toBeVisible();
+  const knowledge = screen.getByRole("button", { name: "Knowledge" });
+  expect(knowledge).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(knowledge);
+  expect(screen.queryByRole("link", { name: "Connections" })).toBeNull();
+  fireEvent.click(knowledge);
+  expect(screen.getByRole("link", { name: "Connections" })).toBeVisible();
 });
 
-// fails if: a selected Setup destination stays hidden by the saved collapsed state or another one is selected too.
-it.each(["connections", "tools", "skills"] as const)("Setup reveals %s as its only current destination", (page) => {
-  localStorage.setItem(`agora:sidebar-setup:${workspace.id}:${user.id}`, "collapsed");
+// fails if: a selected Knowledge destination stays hidden by the saved collapsed state, an Owner page outside it opens
+// Knowledge, or another destination is selected too.
+it.each([
+  { page: "collections", inKnowledge: true },
+  { page: "connections", inKnowledge: true },
+  { page: "tools", inKnowledge: false },
+  { page: "skills", inKnowledge: false },
+] as const)("Library shows $page as its only current destination", ({ page, inKnowledge }) => {
+  localStorage.setItem(`agora:sidebar-knowledge:${workspace.id}:${user.id}`, "collapsed");
   applyAppStyles();
   render(shell({ page }));
-  const setup = screen.getByRole("button", { name: "Setup" });
-  expect(setup).toHaveAttribute("aria-expanded", "true");
-  const links = within(screen.getByRole("list", { name: "Setup" })).getAllByRole("link");
+  const knowledge = screen.getByRole("button", { name: "Knowledge" });
+  expect(knowledge).toHaveAttribute("aria-expanded", String(inKnowledge));
+  const links = within(screen.getByRole("list", { name: "Library" })).getAllByRole("link");
   expect(
     links.filter((link) => link.getAttribute("aria-current") === "page").map((link) => link.textContent?.toLowerCase()),
   ).toEqual([page]);
@@ -263,8 +271,8 @@ it.each(["connections", "tools", "skills"] as const)("Setup reveals %s as its on
       link.textContent?.toLowerCase() === page ? "var(--sidebar-accent)" : "rgba(0, 0, 0, 0)",
     );
   }
-  const icon = child(setup, "svg");
-  expectStyle(icon, { width: "calc(var(--spacing) * 4)", rotate: "90deg" });
+  const icon = child(knowledge, "svg");
+  expectStyle(icon, { width: "calc(var(--spacing) * 4)", ...(inKnowledge ? { rotate: "90deg" } : {}) });
 });
 
 // fails if: the Collections list is hidden even after it has an actual selected Collection.

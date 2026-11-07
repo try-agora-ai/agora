@@ -1,9 +1,9 @@
 ALTER TABLE "collection" ADD COLUMN "is_company" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "collection_workspace_id_company_active_key" ON "collection" USING btree ("workspace_id") WHERE "collection"."is_company" and "collection"."status" = 'active';--> statement-breakpoint
-ALTER TABLE "collection" ADD CONSTRAINT "collection_company_open_check" CHECK (not "collection"."is_company" or "collection"."audience" = 'open');--> statement-breakpoint
 -- #946: mark only the Company #909 made, never another Collection called "Company". The 0055 backfill wrote now(),
 -- the same instant the migrator recorded as its applied_at; sign-up wrote it with its workspace, whose id starts with
 -- the creation time in milliseconds (ADR-0013). At most one per workspace, the earliest; a second run marks nothing.
+-- A Company restricted before this runs stays an ordinary Collection; the check below comes after, so it never fails.
 UPDATE "collection" SET "is_company" = true
 WHERE "id" IN (
   SELECT DISTINCT ON (c."workspace_id") c."id"
@@ -23,3 +23,5 @@ WHERE "id" IN (
     )
   ORDER BY c."workspace_id", c."created_at", c."id"
 );
+--> statement-breakpoint
+ALTER TABLE "collection" ADD CONSTRAINT "collection_company_open_check" CHECK (not "collection"."is_company" or "collection"."audience" = 'open');

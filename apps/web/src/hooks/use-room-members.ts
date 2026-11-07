@@ -1,4 +1,11 @@
-import type { AgentResponse, MeResponse, RoomCandidatesResponse, RoomEvent, RoomResponse } from "@agora/contracts";
+import type {
+  AgentResponse,
+  MeResponse,
+  RoomAgentEntryResponse,
+  RoomCandidatesResponse,
+  RoomEvent,
+  RoomResponse,
+} from "@agora/contracts";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { MemberAction } from "@/components/agora/member-row.tsx";
 import { useReadSignal } from "@/hooks/use-read-signal.ts";
@@ -10,6 +17,7 @@ import {
   addRoomMember,
   changeMemberRole,
   fetchAgents,
+  fetchRoomAgentEntry,
   fetchRoomCandidates,
   fetchRoomCollections,
   removeRoomAgent,
@@ -198,6 +206,20 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
     [client, failureText],
   );
 
+  /**
+   * #945: before the agent is chosen, who in the Room does not read what it knows (ADR-0082: they would keep it out),
+   * or the message to show.
+   */
+  async function previewAgentEntry(agentId: string): Promise<RoomAgentEntryResponse["missingAccess"] | string> {
+    const result = await fetchRoomAgentEntry(client, room.id, agentId);
+    if (result.ok) return result.value.missingAccess;
+    if (result.failure === "unauthenticated") {
+      onSignedOut();
+      return "Your session ended.";
+    }
+    return failureText(result.failure);
+  }
+
   /** Adds one agent; resolves with what to show when it was not added, or `null`. */
   async function addAgent(agentId: string): Promise<AgentAddFailure | null> {
     const result = await attempt(`add-agent:${agentId}`, (eventId) =>
@@ -311,6 +333,7 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
     busy,
     busyAgent,
     loadAgentCandidates,
+    previewAgentEntry,
     addAgent,
     removeAgent,
     removingAgent,

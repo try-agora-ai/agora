@@ -65,8 +65,8 @@ it("Library shows a single area selector, separate from its workspace and curren
 
 // fails if: Manage gains Library/Work content or loses its existing destinations and Room capitalization; #474, or
 // draws the Rooms of the shell it shares with Work, or marks or opens another page than the one chosen.
-it.each(["members", "all-rooms", "runs"] as const)(
-  "Manage on %s keeps People, All Rooms and Runs without Setup or Rooms, and opens each",
+it.each(["members", "all-rooms", "governance", "runs", "usage"] as const)(
+  "Manage on %s keeps People, All Rooms, Governance, Runs and Usage without Knowledge or Rooms, and opens each",
   (page) => {
     const opened: string[] = [];
     render(
@@ -76,7 +76,9 @@ it.each(["members", "all-rooms", "runs"] as const)(
           page={page}
           onOpenMembers={() => opened.push("members")}
           onOpenAllRooms={() => opened.push("all-rooms")}
+          onOpenGovernance={() => opened.push("governance")}
           onOpenRuns={() => opened.push("runs")}
+          onOpenUsage={() => opened.push("usage")}
           user={user}
           workspace={workspace}
           rooms={rooms}
@@ -99,14 +101,18 @@ it.each(["members", "all-rooms", "runs"] as const)(
     expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["People", "/manage/people"],
       ["All Rooms", "/manage/rooms"],
+      ["Governance", "/manage/governance"],
       ["Runs", "/manage/runs"],
+      ["Usage", "/manage/usage"],
     ]);
     expect(
       links.filter((link) => link.getAttribute("aria-current") === "page").map((link) => link.textContent),
-    ).toEqual([{ members: "People", "all-rooms": "All Rooms", runs: "Runs" }[page]]);
+    ).toEqual([
+      { members: "People", "all-rooms": "All Rooms", governance: "Governance", runs: "Runs", usage: "Usage" }[page],
+    ]);
     for (const link of links) link.click();
-    expect(opened).toEqual(["members", "all-rooms", "runs"]);
-    expect(sidebar.queryByText("Setup")).toBeNull();
+    expect(opened).toEqual(["members", "all-rooms", "governance", "runs", "usage"]);
+    expect(sidebar.queryByText("Knowledge")).toBeNull();
     expect(sidebar.queryByRole("list", { name: "Rooms" })).toBeNull();
     expect(sidebar.queryByText("Weekly sync")).toBeNull();
   },
@@ -146,7 +152,11 @@ it("collapsing keeps the named areas and account, then restores the current Room
   expect(screen.getByRole("link", { name: "Weekly sync" })).toHaveAttribute("aria-current", "page");
 });
 
-function librarySidebar(page: "agents" | "tools" = "agents") {
+function librarySidebar(
+  page: "agents" | "connections" | "collections" = "agents",
+  collections: Array<{ id: string; name: string; audience?: "open" | "restricted" }> = [],
+  collectionId: string | null = null,
+) {
   return (
     <SidebarProvider>
       <AppSidebar
@@ -173,8 +183,8 @@ function librarySidebar(page: "agents" | "tools" = "agents") {
           onOpenCollections: vi.fn(),
           onOpenTools: vi.fn(),
           onOpenSkills: vi.fn(),
-          collections: [],
-          collectionId: null,
+          collections,
+          collectionId,
           onOpenCollection: vi.fn(),
         }}
       />
@@ -182,21 +192,44 @@ function librarySidebar(page: "agents" | "tools" = "agents") {
   );
 }
 
-// fails if: Setup cannot be collapsed, forgets its local preference, or hides the current destination.
-it("Setup remembers collapsing locally, but opens when one of its destinations becomes current", () => {
+// fails if: Knowledge cannot be collapsed, forgets its local preference, or hides the current destination.
+it("Knowledge remembers collapsing locally, but opens when one of its destinations becomes current", () => {
   const view = render(librarySidebar());
-  const setup = screen.getByRole("button", { name: "Setup" });
-  expect(setup).toHaveAttribute("aria-expanded", "true");
-  fireEvent.click(setup);
-  expect(screen.queryByRole("link", { name: "Tools" })).toBeNull();
+  const knowledge = screen.getByRole("button", { name: "Knowledge" });
+  expect(knowledge).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(knowledge);
+  expect(screen.queryByRole("link", { name: "Connections" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Collections" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Tools" })).toBeVisible();
   view.unmount();
   const reopened = render(librarySidebar());
-  expect(screen.getByRole("button", { name: "Setup" })).toHaveAttribute("aria-expanded", "false");
-  reopened.rerender(librarySidebar("tools"));
-  expect(screen.getByRole("button", { name: "Setup" })).toHaveAttribute("aria-expanded", "true");
-  expect(screen.getByRole("link", { name: "Tools" })).toHaveAttribute("aria-current", "page");
-  fireEvent.click(screen.getByRole("button", { name: "Setup" }));
-  expect(screen.getByRole("link", { name: "Tools" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Knowledge" })).toHaveAttribute("aria-expanded", "false");
+  reopened.rerender(librarySidebar("connections"));
+  expect(screen.getByRole("button", { name: "Knowledge" })).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("link", { name: "Connections" })).toHaveAttribute("aria-current", "page");
+  fireEvent.click(screen.getByRole("button", { name: "Knowledge" }));
+  expect(screen.getByRole("link", { name: "Connections" })).toBeVisible();
+});
+
+// fails if: the tree marks another Collection than the open one as current, or leaves the open one unmarked (#944)
+it("only the open Collection is current in the tree, in either section", () => {
+  const collections = [
+    { id: "collection_01a149ef-68cc-745b-8e55-086b22242781", name: "Company", audience: "open" as const },
+    { id: "collection_01a149ef-68cc-745b-8e55-086b22242782", name: "Board materials", audience: "restricted" as const },
+    { id: "collection_01a149ef-68cc-745b-8e55-086b22242783", name: "Sales playbook", audience: "restricted" as const },
+  ];
+  render(librarySidebar("collections", collections, "collection_01a149ef-68cc-745b-8e55-086b22242782"));
+  const tree = screen.getByRole("list", { name: "Collections" });
+  expect(
+    within(tree)
+      .getAllByRole("link")
+      .map((link) => [link.textContent, link.getAttribute("aria-current")]),
+  ).toEqual([
+    ["Company", null],
+    ["Board materials", "true"],
+    ["Sales playbook", null],
+  ]);
+  expect(screen.getByRole("link", { name: "Collections" })).toHaveAttribute("aria-current", "page");
 });
 
 // fails if: an empty Collection tree leaves a permanent empty branch in the compact navigation.

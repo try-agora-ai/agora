@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
 import { AreaLoading } from "@/components/agora/area-loading.tsx";
+import type { NavigationCollection } from "@/components/agora/collection-navigation.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
 import { ConversationHome, type FirstMessage } from "@/components/agora/conversation-home.tsx";
 import { ConversationList, NewConversationItem, UNTITLED_CONVERSATION } from "@/components/agora/conversation-list.tsx";
@@ -57,6 +58,7 @@ import {
   collectionPath,
   conversationPath,
   editAgentPath,
+  GOVERNANCE_PATH,
   libraryPageOf,
   managePageOf,
   NEW_AGENT_PATH,
@@ -71,7 +73,9 @@ import {
   SKILLS_PATH,
   skillPath,
   TOOLS_PATH,
+  USAGE_PATH,
 } from "@/lib/route.ts";
+import { managerSees, managesPeople } from "@/lib/workspace-role.ts";
 import { ManageArea } from "./ManageArea.tsx";
 
 // #457: Library is a chunk of its own, downloaded when the person enters it.
@@ -185,8 +189,15 @@ export function Work({
   // #651: the search of Work and its shortcuts; C is New Room.
   const search = useWorkSearch(client, onSignedOut);
   const route = routeOf(path);
-  // #474: Manage's page, for an Owner; anyone else's address under Manage is Work's home, as it was.
-  const managePage = workspace.role === "owner" && route.kind === "manage" ? managePageOf(path) : null;
+  // #474: Manage's page, for an Owner; anyone else's address under Manage is Work's home, as it was. ADR-0107: a
+  // Manager has People and Usage in it, and People in place of the rest.
+  const addressed = managePageOf(path);
+  const managePage =
+    managesPeople(workspace.role) && route.kind === "manage"
+      ? workspace.role === "owner" || managerSees(addressed)
+        ? addressed
+        : { page: "members" as const }
+      : null;
   const history = useConversations({
     client,
     enabled: managePage === null && libraryPageOf(route) === null,
@@ -290,12 +301,15 @@ export function Work({
 
   const showPath = setPath;
   useEffect(() => followLocation(showPath));
-  // #474: Manage is only for Owners; anyone else at its address is at Work's home, with its address.
+  // #474: Manage is only for Owners; anyone else at its address is at Work's home, with its address. ADR-0107: a
+  // Manager has People and Usage in it; at All rooms, Governance or Runs, which only an Owner reads, they are at People.
   useEffect(() => {
     if (route.kind !== "manage" || workspace.role === "owner") return;
-    window.history.replaceState(window.history.state, document.title, "/");
+    const home = workspace.role === "manager" ? PEOPLE_PATH : "/";
+    if (home === PEOPLE_PATH && managerSees(managePageOf(path))) return;
+    window.history.replaceState(window.history.state, document.title, home);
     showPath(window.location.pathname);
-  }, [route.kind, workspace.role, showPath]);
+  }, [route.kind, workspace.role, path, showPath]);
 
   const listShown = useRef(false);
   const roomsReading = useReadRetry(
@@ -338,11 +352,12 @@ export function Work({
   );
 
   // #425: the Collections the person sees, for the tree of Library. A failed reading leaves the tree as it was.
-  const [collections, setCollections] = useState<Array<{ id: string; name: string }> | null>(null);
+  const [collections, setCollections] = useState<NavigationCollection[] | null>(null);
   const collectionsReading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchCollections(client, signal), [client]),
     (result) => {
-      if (result.ok) setCollections(result.value.collections.map(({ id, name }) => ({ id, name })));
+      // Stryker disable next-line ConditionalExpression: forcing true reads the value of a failed reading and throws "Cannot read properties of undefined (reading 'collections')" as an unhandled rejection, which the runner reports as an error, not a kill; forcing false empties the tree and fails Work.sidebar.test.tsx.
+      if (result.ok) setCollections(result.value.collections.map(({ id, name, audience }) => ({ id, name, audience })));
       else if (result.failure === "unauthenticated") onSignedOut();
     },
     false,
@@ -355,7 +370,8 @@ export function Work({
     if (libraryPageOf(shown) !== null && shown.kind !== "collections") void loadCollections();
   }, [path, loadCollections]);
   const listCollections = useCallback(
-    (listed: Array<{ id: string; name: string }>) => setCollections(listed.map(({ id, name }) => ({ id, name }))),
+    (listed: NavigationCollection[]) =>
+      setCollections(listed.map(({ id, name, audience }) => ({ id, name, audience }))),
     [],
   );
 
@@ -662,7 +678,9 @@ export function Work({
               page: managePage.page,
               onOpenMembers: () => go(PEOPLE_PATH),
               onOpenAllRooms: () => go(ALL_ROOMS_PATH),
+              onOpenGovernance: () => go(GOVERNANCE_PATH),
               onOpenRuns: () => go(RUNS_PATH),
+              onOpenUsage: () => go(USAGE_PATH),
             })}
         search={{
           field: <WorkSearchField value={search.query} onChange={search.setQuery} />,

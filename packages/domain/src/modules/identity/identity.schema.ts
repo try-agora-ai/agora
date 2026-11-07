@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import type { AgentCreation } from "../policy/index.ts";
 
 // ADR-0020: Better Auth reads and writes these tables through its Drizzle adapter. Their columns follow the
 // models it expects (`user`, `session`, `account`, `verification` and the organization plugin, renamed to
@@ -19,15 +20,26 @@ export const user = pgTable("user", {
   updatedAt: updatedAt(),
 });
 
-export const workspace = pgTable("workspace", {
-  id: uuid("id").primaryKey(),
-  name: text("name").notNull(),
-  slug: text("slug").notNull().unique(),
-  // The plugin's model has them; the product shows no logo and keeps no metadata yet.
-  logo: text("logo"),
-  metadata: jsonb("metadata"),
-  createdAt: createdAt(),
-});
+// Columns named by their keys (#948): an explicit name equal to the key is a mutant nothing can tell apart.
+export const workspace = pgTable(
+  "workspace",
+  {
+    id: uuid().primaryKey(),
+    name: text().notNull(),
+    slug: text().notNull().unique(),
+    // The plugin's model has them; the product shows no logo and keeps no metadata yet.
+    logo: text(),
+    metadata: jsonb(),
+    /**
+     * Governance → "Who can create agents" (#948). A new workspace starts with `everyone`; the migration gave the
+     * workspaces that existed before it `owners`, so they kept creating agents as they did. The check below allows only
+     * the two values of the type.
+     */
+    agentCreation: text("agent_creation").$type<AgentCreation>().notNull().default("everyone"),
+    createdAt: createdAt(),
+  },
+  (table) => [check("workspace_agent_creation_check", sql`${table.agentCreation} in ('everyone', 'owners')`)],
+);
 
 export const workspaceMember = pgTable(
   "workspace_member",
@@ -55,8 +67,8 @@ export const workspaceMember = pgTable(
     // A person belongs to one workspace until belonging to several is built (out of scope in #9); a workspace
     // they were removed from does not count.
     uniqueIndex("workspace_member_user_id_key").on(table.userId).where(sql`${table.status} = 'active'`),
-    // The plugin's `admin` role is not used: the workspace has Owners and members only.
-    check("workspace_member_role_check", sql`${table.role} in ('owner', 'member')`),
+    // The plugin's `admin` role is not used: the workspace has Owners, Managers and members (ADR-0107).
+    check("workspace_member_role_check", sql`${table.role} in ('owner', 'manager', 'member')`),
     check("workspace_member_status_check", sql`${table.status} in ('active', 'removed')`),
     check("workspace_member_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
   ],
@@ -91,7 +103,7 @@ export const invite = pgTable(
     uniqueIndex("invite_workspace_id_email_pending_key")
       .on(table.workspaceId, table.email)
       .where(sql`${table.status} = 'pending'`),
-    // An invite makes a member; Owners are promoted by an Owner afterwards.
+    // An invite makes a member; Owners and Managers are named by an Owner afterwards (ADR-0107).
     check("invite_role_check", sql`${table.role} in ('member')`),
     check("invite_status_check", sql`${table.status} in ('pending', 'accepted', 'revoked')`),
     check("invite_email_check", sql`${table.email} = lower(${table.email})`),

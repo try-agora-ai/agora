@@ -20,6 +20,7 @@ import { AgentCatalog } from "./agent-catalog.tsx";
 import { AgentPage } from "./agent-page.tsx";
 import { CollectionEditor } from "./collection-editor.tsx";
 import { CollectionList } from "./collection-list.tsx";
+import type { NavigationCollection } from "./collection-navigation.tsx";
 import { CollectionPage } from "./collection-page.tsx";
 import { connectionsPageOf } from "./connections-area.tsx";
 import { OwnAccounts } from "./own-accounts.tsx";
@@ -45,7 +46,7 @@ type Props = {
   /** #649: opens a Room to try a saved agent in; resolves with what to show when it could not. */
   onTryAgent: (agent: { id: string; name: string }) => Promise<string | null>;
   /** What the list of Collections holds, for the tree of Library, which then has no reading of its own (#425). */
-  onCollectionsListed: (collections: Array<{ id: string; name: string }>) => void;
+  onCollectionsListed: (collections: NavigationCollection[]) => void;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
 };

@@ -65,7 +65,7 @@ const CATALOG = {
   },
 };
 
-function renderRoom(routes: Parameters<typeof fakeApiFetch>[0]) {
+function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], onSignedOut: () => void = () => undefined) {
   const api = fakeApiFetch({
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
     ...routes,
@@ -89,7 +89,7 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0]) {
       workspaceName="Acme"
       user={ADA}
       failureText={() => "Could not reach Agora."}
-      onSignedOut={() => undefined}
+      onSignedOut={onSignedOut}
       onRemoved={() => undefined}
     />,
   );
@@ -121,6 +121,10 @@ it("each agent's row says what it brings: by name what the admin reads, the othe
   expect(optionOf(step, "Nova")).not.toContain("Brings");
 });
 
+// #945: the preview before the admin confirms; a refusal after it is access that changed in between.
+const SCOUT_ENTRY = `/api/rooms/${ROOM_ID}/agents/${SCOUT}/entry`;
+const CLEAR = { status: 200, body: { missingAccess: [] } };
+
 const refused = (userIds: string[], collections: { collectionId: string; name: string }[], hidden: number) => ({
   status: 409,
   body: {
@@ -136,11 +140,12 @@ const refused = (userIds: string[], collections: { collectionId: string; name: s
 });
 
 // fails if: the refusal leaves out who lacks access or what they lack, lists more than five people, names a Collection
-// the admin cannot read, offers to request access for them, keeps the refused agent chosen, or drops the agents
-// chosen after it
-it("a refused agent names who can't read it and what they need, and tells them to ask on the agent's page", async () => {
+// the admin cannot read, offers to request access for them, sends them to the agent's page they cannot see (#945),
+// keeps the refused agent chosen, or drops the agents chosen after it
+it("a refused agent names who can't read it and what they need, and tells to ask an Owner", async () => {
   const api = renderRoom({
     "/api/agents": CATALOG,
+    [SCOUT_ENTRY]: CLEAR,
     [`POST /api/rooms/${ROOM_ID}/agents`]: refused(
       MEMBERS.map((member) => member.userId),
       [{ collectionId: SALES, name: "Sales playbook" }],
@@ -149,8 +154,10 @@ it("a refused agent names who can't read it and what they need, and tells them t
   });
   const step = await openAgentsStep(api);
   fireEvent.click(within(step).getByRole("checkbox", { name: "Scout" }));
+  // Chosen once the preview answers: Scout comes first.
+  await waitFor(() => expect(within(step).getByRole("checkbox", { name: "Scout" })).toBeChecked());
   fireEvent.click(within(step).getByRole("checkbox", { name: "Nova" }));
-  fireEvent.click(within(step).getByRole("button", { name: "Add 2 agents" }));
+  fireEvent.click(await within(step).findByRole("button", { name: "Add 2 agents" }));
 
   const alert = await within(step).findByRole("alert");
   expect([...alert.querySelectorAll("p, li")].map((line) => line.textContent)).toEqual([
@@ -158,7 +165,7 @@ it("a refused agent names who can't read it and what they need, and tells them t
     "These people can't read what Scout knows:",
     ...NAMES.slice(0, 5),
     "+1 more",
-    "They need access to Sales playbook and 2 Collections you can't read. Each of them can ask the Owners for it on Scout's page, in Library → Agents. Then add Scout again.",
+    "They need access to Sales playbook and 2 Collections you can't read. Ask an Owner to give it to them, then add Scout again.",
   ]);
   expect(within(step).queryByRole("button", { name: /Request access/ })).toBeNull();
   expect(AddRoomAgentBody.parse(api.bodies.at(-1))).toMatchObject({ agentId: SCOUT });
@@ -171,17 +178,21 @@ it("a refused agent names who can't read it and what they need, and tells them t
 it("a refusal of Collections the admin reads none of only counts them", async () => {
   const five = MEMBERS.slice(0, 5).map((member) => member.userId);
   const step = await openAgentsStep(
-    renderRoom({ "/api/agents": CATALOG, [`POST /api/rooms/${ROOM_ID}/agents`]: refused(five, [], 1) }),
+    renderRoom({
+      "/api/agents": CATALOG,
+      [SCOUT_ENTRY]: CLEAR,
+      [`POST /api/rooms/${ROOM_ID}/agents`]: refused(five, [], 1),
+    }),
   );
   fireEvent.click(within(step).getByRole("checkbox", { name: "Scout" }));
-  fireEvent.click(within(step).getByRole("button", { name: "Add 1 agent" }));
+  fireEvent.click(await within(step).findByRole("button", { name: "Add 1 agent" }));
 
   const alert = await within(step).findByRole("alert");
   expect([...alert.querySelectorAll("p, li")].map((line) => line.textContent)).toEqual([
     "Can't add Scout",
     "These people can't read what Scout knows:",
     ...NAMES.slice(0, 5),
-    "They need access to 1 Collection you can't read. Each of them can ask the Owners for it on Scout's page, in Library → Agents. Then add Scout again.",
+    "They need access to 1 Collection you can't read. Ask an Owner to give it to them, then add Scout again.",
   ]);
 });
 
@@ -201,15 +212,16 @@ it("another refusal shows its message, and adding again clears the refusal of ac
   const step = await openAgentsStep(
     renderRoom({
       "/api/agents": CATALOG,
+      [SCOUT_ENTRY]: CLEAR,
       [`POST /api/rooms/${ROOM_ID}/agents`]: [refused([bea?.userId ?? ""], [], 1), archived],
     }),
   );
   fireEvent.click(within(step).getByRole("checkbox", { name: "Scout" }));
-  fireEvent.click(within(step).getByRole("button", { name: "Add 1 agent" }));
+  fireEvent.click(await within(step).findByRole("button", { name: "Add 1 agent" }));
   await within(step).findByText("Can't add Scout");
 
   fireEvent.click(within(step).getByRole("checkbox", { name: "Nova" }));
-  fireEvent.click(within(step).getByRole("button", { name: "Add 1 agent" }));
+  fireEvent.click(await within(step).findByRole("button", { name: "Add 1 agent" }));
 
   await waitFor(() =>
     expect(within(step).getByRole("alert")).toHaveTextContent(
@@ -240,10 +252,10 @@ it("an added agent closes the step, and one the API could not be reached for say
   });
   const step = await openAgentsStep(api);
   fireEvent.click(within(step).getByRole("checkbox", { name: "Nova" }));
-  fireEvent.click(within(step).getByRole("button", { name: "Add 1 agent" }));
+  fireEvent.click(await within(step).findByRole("button", { name: "Add 1 agent" }));
 
   expect(await within(step).findByRole("alert")).toHaveTextContent("Could not reach Agora.");
-  fireEvent.click(within(step).getByRole("button", { name: "Add 1 agent" }));
+  fireEvent.click(await within(step).findByRole("button", { name: "Add 1 agent" }));
 
   const panel = screen.getByRole("complementary", { name: "Room details" });
   await waitFor(() => expect(within(panel).queryByRole("region", { name: "Add agents to Launch plan" })).toBeNull());
@@ -252,12 +264,105 @@ it("an added agent closes the step, and one the API could not be reached for say
 // fails if: a refusal of access the API sent without its people breaks the step
 it("a refusal of access without its people still says the agent can't be added", async () => {
   const step = await openAgentsStep(
-    renderRoom({ "/api/agents": CATALOG, [`POST /api/rooms/${ROOM_ID}/agents`]: refused([], [], 1) }),
+    renderRoom({
+      "/api/agents": CATALOG,
+      [SCOUT_ENTRY]: CLEAR,
+      [`POST /api/rooms/${ROOM_ID}/agents`]: refused([], [], 1),
+    }),
   );
   fireEvent.click(within(step).getByRole("checkbox", { name: "Scout" }));
-  fireEvent.click(within(step).getByRole("button", { name: "Add 1 agent" }));
+  fireEvent.click(await within(step).findByRole("button", { name: "Add 1 agent" }));
 
   const alert = await within(step).findByRole("alert");
   expect(alert.querySelectorAll("li")).toHaveLength(0);
   expect(alert).toHaveTextContent("Can't add Scout");
+});
+
+// fails if: choosing an agent some members cannot read is allowed without saying who and what before adding, names a
+// Collection the admin cannot read, or an agent that brings nothing is asked about (#945)
+it("choosing an agent some members can't read warns who before adding, and leaves it unchosen", async () => {
+  const [bea] = MEMBERS;
+  const api = renderRoom({
+    "/api/agents": CATALOG,
+    [SCOUT_ENTRY]: {
+      status: 200,
+      body: {
+        missingAccess: [
+          {
+            userId: bea?.userId,
+            name: "Bea Souza",
+            collections: [{ id: SALES, name: "Sales playbook" }],
+            hiddenCollectionCount: 1,
+          },
+        ],
+      },
+    },
+  });
+  const step = await openAgentsStep(api);
+  fireEvent.click(within(step).getByRole("checkbox", { name: "Scout" }));
+  fireEvent.click(within(step).getByRole("checkbox", { name: "Nova" }));
+
+  const warning = await within(step).findByRole("status", { name: "Scout can't join" });
+  expect([...warning.querySelectorAll("p, li")].map((line) => line.textContent)).toEqual([
+    "Scout would be unavailable in this Room. These people can't read what it knows:",
+    "Bea Souza can't read Sales playbook and 1 Collection you can't view.",
+    "Ask an Owner to give them access, then add Scout.",
+  ]);
+  expect(within(step).getByRole("checkbox", { name: "Scout" })).not.toBeChecked();
+  expect(within(step).getByRole("checkbox", { name: "Nova" })).toBeChecked();
+  expect(api.requests.filter((call) => call.includes("/entry"))).toEqual([`GET ${SCOUT_ENTRY}`]);
+});
+
+// fails if: a preview the API could not answer chooses the agent anyway, or says nothing (#945)
+it("an agent the preview could not be read for stays unchosen, and the step says why", async () => {
+  const step = await openAgentsStep(
+    renderRoom({ "/api/agents": CATALOG, [SCOUT_ENTRY]: new TypeError("Failed to fetch") }),
+  );
+  fireEvent.click(within(step).getByRole("checkbox", { name: "Scout" }));
+
+  expect(await within(step).findByRole("alert")).toHaveTextContent("Could not reach Agora.");
+  expect(within(step).getByRole("checkbox", { name: "Scout" })).not.toBeChecked();
+});
+
+// fails if: an agent can be chosen again while its preview is on its way, the others wait for it, or it stays
+// unchoosable once the preview answered (#945)
+it("an agent waits for its preview, unchoosable alone, and is chosen once it answers", async () => {
+  let answer: (reply: { status: number; body: unknown }) => void = () => undefined;
+  const pending = new Promise<{ status: number; body: unknown }>((resolve) => {
+    answer = resolve;
+  });
+  const step = await openAgentsStep(renderRoom({ "/api/agents": CATALOG, [SCOUT_ENTRY]: pending }));
+  const scout = within(step).getByRole("checkbox", { name: "Scout" });
+  fireEvent.click(scout);
+
+  await waitFor(() => expect(scout).toBeDisabled());
+  expect(within(step).getByRole("checkbox", { name: "Nova" })).toBeEnabled();
+  answer(CLEAR);
+
+  await waitFor(() => expect(scout).toBeChecked());
+  expect(scout).toBeEnabled();
+});
+
+// fails if: a session that ended while previewing an agent is not handed to sign-in, or says nothing (#945)
+it("a preview answered with an ended session signs the person out and says so", async () => {
+  let signedOut = 0;
+  const step = await openAgentsStep(
+    renderRoom(
+      {
+        "/api/agents": CATALOG,
+        [SCOUT_ENTRY]: {
+          status: 401,
+          body: { type: "about:blank", status: 401, code: "unauthenticated", title: "Sign in" },
+        },
+      },
+      () => {
+        signedOut += 1;
+      },
+    ),
+  );
+  fireEvent.click(within(step).getByRole("checkbox", { name: "Scout" }));
+
+  expect(await within(step).findByRole("alert")).toHaveTextContent("Your session ended.");
+  expect(signedOut).toBe(1);
+  expect(within(step).getByRole("checkbox", { name: "Scout" })).not.toBeChecked();
 });
