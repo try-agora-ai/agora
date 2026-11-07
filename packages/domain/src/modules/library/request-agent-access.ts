@@ -59,7 +59,13 @@ export async function requestAgentAccess(
     // The entries of one eventId are one request's: the first says whose and of what.
     const [previous] = stored;
     if (previous) {
-      if (previous.agentId !== input.agentId || previous.subjectId !== auth.userId) {
+      // #968: an admin's request for a member names the agent too; it is the admin's, never the member's own. A
+      // request of the person's own is never of a Room: an admin who asks reads the agent, so lacks nothing.
+      if (
+        previous.agentId !== input.agentId ||
+        previous.subjectId !== auth.userId ||
+        previous.actorId !== auth.userId
+      ) {
         return err({ code: "event_id_conflict" });
       }
       return ok({ requested: stored.length, resent: true });
