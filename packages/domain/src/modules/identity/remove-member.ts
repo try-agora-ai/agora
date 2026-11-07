@@ -2,10 +2,11 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { canManageWorkspace } from "../policy/index.ts";
+import { canManagePeople, canRemoveFromWorkspace } from "../policy/index.ts";
 import { audit } from "./audit.ts";
 import {
   expireSessionsInWorkspace,
+  findActiveRole,
   isLastOwnerRefusal,
   lockWorkspaceAndReadCaller,
   markMemberRemoved,
@@ -14,7 +15,7 @@ import {
 export type RemoveMemberError = { code: "forbidden" } | { code: "member_not_found" } | { code: "last_owner" };
 
 /**
- * An Owner takes a person out of the workspace, themselves included. In one transaction `leaveRooms` takes the
+ * An Owner takes a person out of the workspace, themselves included; a Manager takes out a member (ADR-0107). In one transaction `leaveRooms` takes the
  * person out of their Rooms (the rooms module, which depends on this one, passes it), then the person leaves the
  * workspace, their row kept and marked removed (ADR-0024), and their sessions in it expire;
  * the database refuses it when it would leave no Owner (ADR-0026).
@@ -32,8 +33,12 @@ export async function removeMember<T>(
       // removal running beside this one could otherwise hand them a Room after the list was read (the person who
       // leaves a Room alone hands it to an Owner who stays), and that Room would stay with someone removed.
       const caller = await lockWorkspaceAndReadCaller(tx, auth);
-      // #153: decided with the role read after the lock; an Owner demoted or removed meanwhile is refused.
-      if (!caller || !canManageWorkspace(caller)) return err({ code: "forbidden" });
+      // #153: decided with the roles read after the lock; a caller demoted or removed meanwhile is refused.
+      if (!caller || !canManagePeople(caller)) return err({ code: "forbidden" });
+      // ADR-0107: whom a Manager may remove depends on the person's role, read under the same lock.
+      const role = await findActiveRole(tx, auth, input.userId);
+      if (role === null) return err({ code: "member_not_found" });
+      if (!canRemoveFromWorkspace(caller, { role })) return err({ code: "forbidden" });
       const left = await leaveRooms(tx);
       const now = deps.clock.now();
       if (!(await markMemberRemoved(tx, auth, input.userId, now))) return err({ code: "member_not_found" });

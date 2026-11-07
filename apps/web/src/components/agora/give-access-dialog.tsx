@@ -57,7 +57,8 @@ export function GiveAccessDialog({ open, onClose, collectionName, people, withAc
     close();
   }
 
-  const offered = people.filter((person) => person.role === "member");
+  // An Owner reads every Collection by role; a Manager, like a member, reads what they are granted (ADR-0107).
+  const offered = people.filter((person) => person.role !== "owner");
   return (
     <FormDialog
       open={open}

@@ -46,7 +46,8 @@ export const SignInPeopleResponse = z.strictObject({
 });
 export type SignInPeopleResponse = z.infer<typeof SignInPeopleResponse>;
 
-export const WorkspaceRole = z.enum(["owner", "member"]);
+// ADR-0107: Owner, Manager and member. An invite always makes a member.
+export const WorkspaceRole = z.enum(["owner", "manager", "member"]);
 
 export const WorkspaceResponse = z.strictObject({
   id: WorkspaceId,

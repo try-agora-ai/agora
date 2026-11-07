@@ -124,3 +124,4 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0103](0103-library-composes-workspace-initialization.md) | Library compõe o cadastro do workspace com Company e General | proposta | 2026-11-07 |
 | [0104](0104-collection-audience-change-with-explicit-impact.md) | Mudar o público de uma Collection exige impacto explícito e trava o workspace | proposta (#910) | 2026-11-07 |
 | [0106](0106-agent-visivel-so-para-quem-le-o-conhecimento-dele.md) | Fora das Rooms, o agent só aparece para quem lê todo o conhecimento dele | proposta | 2026-11-07 |
+| [0107](0107-workspace-manager-role.md) | O workspace tem três papéis, e o Manager cuida das pessoas sem ler Rooms | proposta (#952) | 2026-11-07 |

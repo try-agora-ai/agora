@@ -92,7 +92,7 @@ export type RunRequest = {
   agentId: string;
   workspaceId: string;
   requestedBy: string;
-  role: "owner" | "member";
+  role: "owner" | "manager" | "member";
   /** #233: the run this one repeats, for its spans and logs; only a run launched again by "Try again" has it. */
   retryOf?: string;
 };

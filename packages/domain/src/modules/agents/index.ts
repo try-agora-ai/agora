@@ -1,4 +1,4 @@
-export type { AgentCollections } from "./agent-collections.ts";
+export type { AgentCollections, WithAgentCollections } from "./agent-collections.ts";
 export type { AgentRooms, RoomNotice } from "./agent-rooms.ts";
 export type { AgentSkills } from "./agent-skills.ts";
 export type { AgentTools } from "./agent-tools.ts";

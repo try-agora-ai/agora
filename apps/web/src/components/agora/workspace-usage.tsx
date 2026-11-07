@@ -17,7 +17,8 @@ type Props = {
   onSignedOut: () => void;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
-  onOpenRuns: () => void;
+  /** "See every run", for an Owner only: a Manager sees Usage but not Runs (ADR-0107). */
+  onOpenRuns?: () => void;
 };
 
 type Loaded =
@@ -130,9 +131,15 @@ export function WorkspaceUsage({ client, workspaceName, onSignedOut, banner, onO
         title="Usage"
         description={`What the runs of agents in ${workspaceName} cost this month. Costs are estimates, from the tokens the model's provider reports and the model's prices.`}
         action={
-          <a href={RUNS_PATH} onClick={inPage(onOpenRuns)} className="text-13 font-medium underline underline-offset-4">
-            See every run
-          </a>
+          onOpenRuns && (
+            <a
+              href={RUNS_PATH}
+              onClick={inPage(onOpenRuns)}
+              className="text-13 font-medium underline underline-offset-4"
+            >
+              See every run
+            </a>
+          )
         }
       />
       {banner}
