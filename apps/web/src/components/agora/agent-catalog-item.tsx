@@ -23,7 +23,7 @@ export function AgentCatalogItem({ agent, onOpen, onEdit, onArchive, onRestore }
     <LibraryRow
       title={agent.name}
       description={agent.description}
-      icon={<Avatar kind="agent" name={agent.name} />}
+      icon={<Avatar kind="agent" agentId={agent.id} name={agent.name} />}
       onOpen={onOpen}
       actions={
         agent.canManage && (

@@ -14,6 +14,7 @@ import { Avatar } from "./avatar.tsx";
 
 type Props = {
   name: string;
+  agentId?: string | undefined;
   /** Archived in the catalog: it stays in the Room and cannot be mentioned until restored (#17). */
   archived: boolean;
   /** Only who the API lets manage the Room's agents removes one; without it, there is no Remove from Room. */
@@ -31,7 +32,7 @@ type Props = {
  * agora-design-system, RoomAgents (#419): an agent in Room settings, with the Agent badge, or Archived for one
  * archived in Library. #887: like a row of People, what the viewer may do sits in the menu at the row's end.
  */
-export function AgentRow({ name, archived, canRemove, busy, onRemove, onAbout, suspended, children }: Props) {
+export function AgentRow({ agentId, name, archived, canRemove, busy, onRemove, onAbout, suspended, children }: Props) {
   const items: { label: string; icon: LucideIcon; destructive: boolean; onSelect: () => void }[] = [];
   if (onAbout) items.push({ label: `About ${name}`, icon: Info, destructive: false, onSelect: onAbout });
   if (canRemove) items.push({ label: "Remove from Room", icon: BotOff, destructive: true, onSelect: onRemove });
@@ -41,7 +42,7 @@ export function AgentRow({ name, archived, canRemove, busy, onRemove, onAbout, s
       data-suspended={suspended}
       className="flex items-center gap-3 rounded-md px-3 py-2 has-aria-expanded:bg-muted data-[suspended=true]:items-start"
     >
-      <Avatar kind="agent" name={name} />
+      <Avatar kind="agent" agentId={agentId} name={name} />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <span className="truncate text-sm leading-normal font-medium">{name}</span>
