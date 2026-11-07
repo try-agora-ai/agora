@@ -191,6 +191,8 @@ test("the six steps of the Library demo", async ({ browser }) => {
     await tick(helena.page.getByRole("checkbox", { name: "Partners" }));
     await expect(helena.page.getByText("Selected · 2")).toBeVisible();
     await helena.page.getByRole("textbox", { name: "Name" }).fill(COLLECTION);
+    // #931: the audience is chosen, not defaulted. Restricted is what makes Julia's missing grant below matter.
+    await helena.page.getByRole("combobox", { name: "Audience" }).selectOption("Restricted");
     await helena.page.getByRole("button", { name: "Create collection" }).click();
     await expect(helena.page.getByRole("heading", { level: 1, name: COLLECTION })).toBeVisible();
 

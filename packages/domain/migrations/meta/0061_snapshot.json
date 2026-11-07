@@ -1,5 +1,5 @@
 {
-  "id": "c38cae19-3f8a-44aa-b663-db99c4efaf91",
+  "id": "ae2d7a87-05c6-4ae8-94d7-0ac839fdbd75",
   "prevId": "3b111b63-51ac-4d1a-8e66-16bfa62d28f4",
   "version": "7",
   "dialect": "postgresql",
@@ -1726,6 +1726,28 @@
           ],
           "isUnique": false,
           "where": "\"collection_grant\".\"status\" = 'active'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "collection_grant_workspace_id_group_id_idx": {
+          "name": "collection_grant_workspace_id_group_id_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"collection_grant\".\"status\" = 'active' and \"collection_grant\".\"group_id\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -4372,7 +4394,7 @@
         },
         "audit_entry_subject_check": {
           "name": "audit_entry_subject_check",
-          "value": "case when \"audit_entry\".\"type\" in ('access.granted', 'access.revoked')\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" = 'access.requested'\n        then (\"audit_entry\".\"room_id\" is not null or \"audit_entry\".\"agent_id\" is not null) and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" = 'tool.account_withdrawn'\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" in ('connection.removed', 'file.removed') or \"audit_entry\".\"type\" like 'tool.%'\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is null\n        else \"audit_entry\".\"room_id\" is not null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is null end"
+          "value": "case when \"audit_entry\".\"type\" in ('access.granted', 'access.revoked')\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" = 'access.requested'\n        then (\"audit_entry\".\"room_id\" is null) <> (\"audit_entry\".\"agent_id\" is null) and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" = 'tool.account_withdrawn'\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" in ('connection.removed', 'file.removed') or \"audit_entry\".\"type\" like 'tool.%'\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is null\n        else \"audit_entry\".\"room_id\" is not null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is null end"
         },
         "audit_entry_event_id_check": {
           "name": "audit_entry_event_id_check",

@@ -1,5 +1,6 @@
 import type { RoomEvent } from "@agora/contracts";
 import { afterEach, expect, it, vi } from "vitest";
+import { ownTimers } from "@/testing/own-timers.ts";
 import { createRoomSync } from "./room-sync.ts";
 
 const event = (seq: number): RoomEvent => ({
@@ -87,18 +88,21 @@ it("the advertised end flushes the replay at once and live events resume without
     fetchAfter: server(4).fetchAfter,
     apply: (events) => batches.push(events.map((e) => e.seq)),
   });
+  const timers = ownTimers();
   s.start(1);
   s.replay(3);
-  const first = s.receive([event(2)]);
+  const first = timers.run(() => s.receive([event(2)]));
   await vi.advanceTimersByTimeAsync(0);
   expect(batches).toEqual([]);
-  await s.receive([event(3)]);
+  await timers.run(() => s.receive([event(3)]));
   await first;
   expect(batches).toEqual([[2, 3]]);
-  expect(vi.getTimerCount()).toBe(0);
-  await s.receive([event(4)]);
+  expect(timers.pending()).toBe(0);
+  await timers.run(() => s.receive([event(4)]));
   expect(batches).toEqual([[2, 3], [4]]);
-  expect(vi.getTimerCount()).toBe(0);
+  // The replay's deadline, and nothing for the live event.
+  expect(timers.scheduled()).toEqual([50]);
+  expect(timers.pending()).toBe(0);
 });
 
 // fails if: the quiet timer keeps moving forever while messages arrive continuously
@@ -222,18 +226,23 @@ it("when reading the hole fails, nothing is applied over it, and the next event 
 it("closing settles the queued batch and ignores later deliveries", async () => {
   vi.useFakeTimers();
   const { s, applied } = sync(server(2).fetchAfter);
+  const timers = ownTimers();
   s.start(1);
   s.replay();
   let settled = false;
-  void s.receive([event(2)]).then(() => {
-    settled = true;
-  });
+  void timers
+    .run(() => s.receive([event(2)]))
+    .then(() => {
+      settled = true;
+    });
 
   s.close();
   await Promise.resolve();
   expect(settled).toBe(true);
-  const late = s.receive([event(2)]);
-  expect(vi.getTimerCount()).toBe(0);
+  const late = timers.run(() => s.receive([event(2)]));
+  // The batch's deadline and quiet timer, both cleared by close; the late delivery starts none.
+  expect(timers.scheduled()).toEqual([50, 5]);
+  expect(timers.pending()).toBe(0);
   await late;
   expect(applied).toEqual([]);
 });
