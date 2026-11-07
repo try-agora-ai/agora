@@ -2,7 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok } from "../../platform/result.ts";
 import { canConfirmMemory, canEraseMemory, canManageRoomMemory } from "../policy/index.ts";
-import { findChain, listActiveItems, type MemoryItemView } from "./memory.repo.ts";
+import { findChain, listActiveItems, listForgottenItems, type MemoryItemView } from "./memory.repo.ts";
 import { type MemoryAccess, readMemoryAccess } from "./memory-access.ts";
 
 const withPermission = (auth: AuthContext, access: MemoryAccess) => (item: MemoryItemView) => ({
@@ -20,11 +20,14 @@ export async function listRoomMemory(deps: Pick<Deps, "db" | "logger">, auth: Au
       const access = await readMemoryAccess(tx, deps.logger, auth, input.roomId);
       if (!access.ok) return access;
       const items = await listActiveItems(tx, auth, input.roomId);
+      const forgotten = await listForgottenItems(tx, auth, input.roomId);
       return ok({
         enabled: access.value.memoryEnabled,
         canChange: canConfirmMemory(auth, access.value),
         canManage: canManageRoomMemory(auth, access.value),
         items: items.map(withPermission(auth, access.value)),
+        // ADR-0110: Forget, which any member may do, never takes away the right to delete permanently.
+        forgotten: forgotten.map(withPermission(auth, access.value)).filter((item) => item.canErase),
       });
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },

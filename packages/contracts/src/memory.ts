@@ -83,6 +83,11 @@ export const RoomMemoryResponse = z.strictObject({
   /** Turns the memory on or off: an admin of the Room. */
   canManage: z.boolean(),
   items: z.array(MemoryItem),
+  /**
+   * The forgotten items the person may still delete permanently (an admin of the Room, or who confirmed each), so
+   * Forget never takes that right away. Absent before the review of #988.
+   */
+  forgotten: z.array(MemoryItem).default([]),
 });
 export type RoomMemoryResponse = z.infer<typeof RoomMemoryResponse>;
 

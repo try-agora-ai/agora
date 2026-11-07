@@ -76,6 +76,16 @@ export async function listActiveItems(db: Db | Tx, auth: AuthContext, roomId: st
   return rows.map(toView);
 }
 
+/** The Room's forgotten items not deleted permanently, newest first: who may still delete them sees them. */
+export async function listForgottenItems(db: Db | Tx, auth: AuthContext, roomId: string): Promise<MemoryItemView[]> {
+  const rows = await db
+    .select(columns)
+    .from(memoryItem)
+    .where(and(inRoom(auth, roomId), eq(memoryItem.status, "retracted"), isNull(memoryItem.contentErasedAt)))
+    .orderBy(desc(memoryItem.retractedAt), desc(memoryItem.id));
+  return rows.map(toView);
+}
+
 export async function findItem(db: Db | Tx, auth: AuthContext, roomId: string, id: string) {
   const [row] = await db
     .select(columns)
@@ -188,6 +198,10 @@ export async function findChain(db: Db | Tx, auth: AuthContext, roomId: string, 
 /**
  * Delete permanently (ADR-0110): an UPDATE, never a DELETE (ADR-0024), that empties the text of every version of the
  * chain, since they speak of the same thing. The rows stay, with when it was emptied.
+ *
+ * The status is left as it was: an active item deleted permanently stays `active`, with an empty text and no hash.
+ * Every read that takes live items filters `content_erased_at is null`, as `listActiveItems` does; the prompt's index
+ * and `recall_memory` (#990) must too, or they would carry an empty item.
  */
 export async function eraseChain(tx: Tx, auth: AuthContext, roomId: string, id: string, at: Date) {
   await tx

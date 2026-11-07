@@ -199,6 +199,35 @@ export function RoomMemoryPanel({
                 );
               })
             )}
+            {/* ADR-0110: Forget never takes away the right to delete permanently; who has it still sees the item. */}
+            {memory.forgotten.length > 0 && (
+              <section aria-label="Forgotten" className="flex flex-col gap-2">
+                <h3 className="text-sm leading-normal font-semibold">Forgotten</h3>
+                <p className="text-xs text-muted-foreground">
+                  No longer in Room memory. You can still delete them permanently.
+                </p>
+                <ul className="flex flex-col gap-2">
+                  {memory.forgotten.map((item) => (
+                    <MemoryRow
+                      key={item.memoryId}
+                      item={item}
+                      client={client}
+                      roomId={roomId}
+                      nameOf={nameOf}
+                      now={now}
+                      canForget={false}
+                      busy={busy === item.memoryId}
+                      onViewMessage={onViewMessage}
+                      onForget={() => undefined}
+                      onErase={() => {
+                        setEraseError(null);
+                        setErasing(item);
+                      }}
+                    />
+                  ))}
+                </ul>
+              </section>
+            )}
           </>
         )}
         <p className="mt-auto flex gap-2 border-t border-border pt-5 text-muted-foreground">
@@ -282,6 +311,11 @@ function MemoryRow({
         {formatDate(new Date(item.validFrom), now)}
         {item.supersedesId && " · Replaces an earlier version"}
       </p>
+      {item.retractedBy && item.retractedAt && (
+        <p className="text-xs text-muted-foreground">
+          Forgotten by {nameOf(item.retractedBy)} · {formatDate(new Date(item.retractedAt), now)}
+        </p>
+      )}
       {item.kind === "commitment" && (item.assigneeUserId || item.dueAt) && (
         <p className="flex flex-wrap items-center gap-2 text-xs">
           {item.assigneeUserId && <span>Assigned to {nameOf(item.assigneeUserId)}</span>}

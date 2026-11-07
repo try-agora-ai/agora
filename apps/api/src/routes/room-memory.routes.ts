@@ -64,7 +64,11 @@ export const roomMemoryRoutes = (deps: Deps) =>
         roomId: bare("room", c.req.valid("param").roomId),
       });
       if (!result.ok) return problem(c, NOT_FOUND);
-      const body: RoomMemoryResponse = { ...result.value, items: result.value.items.map(toMemoryItemDto) };
+      const body: RoomMemoryResponse = {
+        ...result.value,
+        items: result.value.items.map(toMemoryItemDto),
+        forgotten: result.value.forgotten.map(toMemoryItemDto),
+      };
       return c.json(body);
     })
     .post("/memory", validate("param", RoomParam), validate("json", MarkMemoryBody), async (c) => {

@@ -68,7 +68,7 @@ const memoryOf = (
   flags: Partial<{ enabled: boolean; canChange: boolean; canManage: boolean }> = {},
 ) => ({
   status: 200,
-  body: { enabled: true, canChange: true, canManage: false, items, ...flags },
+  body: { enabled: true, canChange: true, canManage: false, items, forgotten: [], ...flags },
 });
 
 function renderRoom(
@@ -308,4 +308,40 @@ it("the conversation shows a discreet line for a decision marked, without its te
 
   expect(await screen.findByText("Ada Lovelace marked a decision for Room memory")).toBeTruthy();
   expect(screen.getAllByText(new RegExp(LAUNCH))).toHaveLength(1);
+});
+
+// fails if: an item forgotten by someone else can no longer be deleted permanently by who confirmed it
+it("who may delete a forgotten item permanently finds it under Forgotten and deletes it", async () => {
+  const forgotten = item({
+    status: "retracted",
+    retractedBy: BEA.id,
+    retractedAt: "2026-10-03T10:00:00.000Z",
+    canErase: true,
+  });
+  const api = renderRoom(
+    {
+      [MEMORY]: [
+        { status: 200, body: { enabled: true, canChange: true, canManage: true, items: [], forgotten: [forgotten] } },
+        memoryOf([]),
+      ],
+      [`POST ${MEMORY}/${FIRST}/erase`]: {
+        status: 201,
+        body: { ...confirmed, seq: 3, type: "memory.erased", payload: { memoryId: FIRST, kind: "decision" } },
+      },
+    },
+    { user: ADA },
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Room memory" }));
+  const panel = await screen.findByRole("complementary", { name: "Room memory" });
+  const section = await within(panel).findByRole("region", { name: "Forgotten" });
+  expect(within(section).getByText(LAUNCH)).toBeTruthy();
+  expect(within(section).getByText(/Forgotten by Bea Souza/)).toBeTruthy();
+  expect(within(section).queryByRole("button", { name: "Forget" })).toBeNull();
+  fireEvent.click(within(section).getByRole("button", { name: "Delete permanently" }));
+  const confirm = await screen.findByRole("alertdialog", { name: "Delete this decision permanently?" });
+  fireEvent.click(within(confirm).getByRole("button", { name: "Delete permanently" }));
+
+  await waitFor(() => expect(within(panel).queryByRole("region", { name: "Forgotten" })).toBeNull());
+  expect(api.requests).toContain(`POST ${MEMORY}/${FIRST}/erase`);
 });

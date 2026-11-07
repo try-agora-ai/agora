@@ -21,7 +21,12 @@ describe("canSeeRoomMemory", () => {
     { membership: null, workspaceRole: "member", expected: false },
     { membership: suspended, workspaceRole: null, expected: false },
   ] as const)("$membership, workspace $workspaceRole: $expected", ({ membership, workspaceRole, expected }) => {
-    expect(canSeeRoomMemory(actor, { membership, workspaceRole })).toBe(expected);
+    expect(canSeeRoomMemory(actor, { membership, workspaceRole, personal: false })).toBe(expected);
+  });
+
+  // fails if: a personal conversation, whose owner is its active member, shows a Room memory (ADR-0110)
+  it("the owner of a personal conversation sees no Room memory in it", () => {
+    expect(canSeeRoomMemory(actor, { membership: member, workspaceRole: null, personal: true })).toBe(false);
   });
 });
 
@@ -38,12 +43,17 @@ describe.each([
     { membership: member, archived: true, memoryEnabled: true, expected: false },
     { membership: member, archived: false, memoryEnabled: false, expected: false },
   ] as const)("$membership, archived=$archived, memory=$memoryEnabled: $expected", (facts) => {
-    expect(can(actor, facts)).toBe(facts.expected);
+    expect(can(actor, { ...facts, personal: false })).toBe(facts.expected);
+  });
+
+  // fails if: the owner of a personal conversation changes a Room memory in it through the server (ADR-0110)
+  it("the owner of a personal conversation cannot", () => {
+    expect(can(actor, { membership: member, archived: false, memoryEnabled: true, personal: true })).toBe(false);
   });
 });
 
 describe("canEraseMemory", () => {
-  const room = { archived: false, memoryEnabled: true };
+  const room = { archived: false, memoryEnabled: true, personal: false };
   // fails if: a member who did not confirm the item deletes it permanently, or the admin or who confirmed it cannot (D3)
   it.each([
     { membership: admin, confirmedBy: "someone else", expected: true },
@@ -61,7 +71,13 @@ describe("canEraseMemory", () => {
     { archived: true, memoryEnabled: true },
     { archived: false, memoryEnabled: false },
   ])("an admin of a read-only memory (archived=$archived, memory=$memoryEnabled) cannot", (state) => {
-    expect(canEraseMemory(actor, { ...state, membership: admin, confirmedBy: "person" })).toBe(false);
+    expect(canEraseMemory(actor, { ...state, personal: false, membership: admin, confirmedBy: "person" })).toBe(false);
+  });
+
+  // fails if: the owner of a personal conversation, who confirmed an item, deletes Room memory in it
+  it("the owner of a personal conversation cannot", () => {
+    const facts = { archived: false, memoryEnabled: true, personal: true, membership: member, confirmedBy: "person" };
+    expect(canEraseMemory(actor, facts)).toBe(false);
   });
 });
 
@@ -73,7 +89,8 @@ describe("canManageRoomMemory", () => {
     { membership: { role: "admin", status: "suspended" }, archived: false, expected: false },
     { membership: null, archived: false, expected: false },
     { membership: admin, archived: true, expected: false },
-  ] as const)("$membership, archived=$archived: $expected", ({ membership, archived, expected }) => {
-    expect(canManageRoomMemory(actor, { membership, archived })).toBe(expected);
+    { membership: admin, archived: false, personal: true, expected: false },
+  ] as const)("$membership, archived=$archived, personal=$personal: $expected", (facts) => {
+    expect(canManageRoomMemory(actor, { personal: false, ...facts })).toBe(facts.expected);
   });
 });

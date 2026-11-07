@@ -4,7 +4,16 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { entryAccess } from "../library/index.ts";
-import { addRoomMember, archiveRoom, createRoom, listRoomEvents, postMessage } from "../rooms/index.ts";
+import {
+  addRoomMember,
+  archiveRoom,
+  createConversation,
+  createRoom,
+  getRoom,
+  listRoomEvents,
+  postMessage,
+  removeRoomMember,
+} from "../rooms/index.ts";
 import { eraseMemory, forgetMemory } from "./change-memory.ts";
 import { markMemory, ROOM_MEMORY_CAP } from "./mark-memory.ts";
 import { insertConfirmedItem } from "./memory.repo.ts";
@@ -386,4 +395,90 @@ it("an archived Room's memory is read-only", async () => {
   expect(refused.ok || refused.error).toEqual({ code: "room_archived" });
   const settings = await setRoomMemory(deps, ada, { roomId, enabled: false });
   expect(settings.ok || settings.error).toEqual({ code: "room_archived" });
+});
+
+// fails if: a personal conversation, whose owner is its one active member, takes Room memory through the server
+it("a personal conversation has no Room memory: marking it answers room_not_found and the Room offers no mark", async () => {
+  const { deps, bea } = await scenario();
+  const conversation = await createConversation(deps, bea, { title: "Notes" });
+  if (!conversation.ok) throw new Error(conversation.error.code);
+  const roomId = conversation.value.id;
+  const posted = await postMessage(deps, bea, { roomId, eventId: randomUUID(), text: "Remember the launch" });
+  if (!posted.ok) throw new Error(posted.error.code);
+
+  const marked = await markMemory(deps, bea, {
+    roomId,
+    eventId: randomUUID(),
+    kind: "decision",
+    statement: LAUNCH,
+    sourceSeq: posted.value.event.seq,
+  });
+  expect(marked.ok || marked.error).toEqual({ code: "room_not_found" });
+  const read = await listRoomMemory(deps, bea, { roomId });
+  expect(read.ok || read.error).toEqual({ code: "room_not_found" });
+  const opened = await getRoom(deps, bea, roomId);
+  expect(opened.ok && opened.value.canMarkMemory).toBe(false);
+});
+
+// fails if: Forget takes from who confirmed an item, or from the admin, the right to delete it permanently
+it("a forgotten item stays listed, for who may delete it permanently, until it is", async () => {
+  const { deps, ada, bea, roomId, mark } = await scenario();
+  const marked = await mark(ada, LAUNCH);
+  if (!marked.ok) throw new Error(marked.error.code);
+  const memoryId = marked.value.memoryId;
+  expect((await forgetMemory(deps, bea, { roomId, eventId: randomUUID(), memoryId })).ok).toBe(true);
+
+  expect((await listed(deps, ada, roomId)).forgotten.map((item) => [item.statement, item.status])).toEqual([
+    [LAUNCH, "retracted"],
+  ]);
+  expect((await listed(deps, bea, roomId)).forgotten).toEqual([]);
+  expect((await eraseMemory(deps, ada, { roomId, eventId: randomUUID(), memoryId })).ok).toBe(true);
+  expect((await listed(deps, ada, roomId)).forgotten).toEqual([]);
+});
+
+// fails if: two replacements of the same item at once both win, forking the chain
+it("two replacements of the same item at once: one replaces it, the other finds it no longer active", async () => {
+  const { deps, bea, roomId, mark } = await scenario();
+  const first = await mark(bea, LAUNCH);
+  if (!first.ok) throw new Error(first.error.code);
+  const results = await Promise.all([
+    mark(bea, "We launch the beta on 17 January", { supersedesId: first.value.memoryId }),
+    mark(bea, "We launch the beta on 24 January", { supersedesId: first.value.memoryId }),
+  ]);
+
+  expect(results.map((result) => result.ok || result.error.code).sort()).toEqual(["memory_not_found", true]);
+  expect((await listed(deps, bea, roomId)).items).toHaveLength(1);
+});
+
+// fails if: the same statement marked twice at once is kept twice
+it("the same statement marked twice at once is kept once", async () => {
+  const { deps, ada, bea, roomId, mark } = await scenario();
+  const results = await Promise.all([mark(ada, LAUNCH), mark(bea, LAUNCH)]);
+
+  expect(results.map((result) => result.ok || result.error.code).sort()).toEqual(["duplicate", true]);
+  expect((await listed(deps, bea, roomId)).items).toHaveLength(1);
+});
+
+// fails if: a member removed from the Room still reads or changes its memory
+it("a member removed from the Room gets room_not_found for its memory", async () => {
+  const { deps, ada, bea, roomId, sourceSeq, mark } = await scenario();
+  const marked = await mark(bea, LAUNCH);
+  if (!marked.ok) throw new Error(marked.error.code);
+  const removed = await removeRoomMember(deps, ada, { roomId, eventId: randomUUID(), userId: bea.userId });
+  if (!removed.ok) throw new Error(removed.error.code);
+  const memoryId = marked.value.memoryId;
+
+  const results = [
+    await listRoomMemory(deps, bea, { roomId }),
+    await markMemory(deps, bea, {
+      roomId,
+      eventId: randomUUID(),
+      kind: "fact",
+      statement: "Hiring is paused",
+      sourceSeq,
+    }),
+    await forgetMemory(deps, bea, { roomId, eventId: randomUUID(), memoryId }),
+    await eraseMemory(deps, bea, { roomId, eventId: randomUUID(), memoryId }),
+  ];
+  expect(results.map((result) => result.ok || result.error.code)).toEqual(Array(4).fill("room_not_found"));
 });

@@ -43,12 +43,14 @@ function passesLuhn(digits: string): boolean {
   return sum % 10 === 0;
 }
 
-const CPF = /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{11}\b/;
+// A CPF only as it is written with its dots and dash: a bare run of 11 digits is as likely a phone number.
+const CPF = /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/;
 const CARD = /\b(?:\d[ -]?){12,18}\d\b/g;
 const PASSWORD = /\b(?:password|passwd|pwd|senha|secret)\s*[:=]/i;
-// Prefixed keys of the usual providers, a private key, or a long run of letters and digits mixed.
+// Keys and tokens by the prefixes of the usual providers, a JWT, and a private key. Not any long run of letters and
+// digits: a UUID or a branch name is not a secret.
 const KEY =
-  /\b(?:sk|pk|rk)[-_](?:live|test)?[-_]?[A-Za-z0-9]{16,}|\b(?:ghp|gho|ghs|github_pat|xox[abp])_?-?[A-Za-z0-9_]{20,}|\bAKIA[0-9A-Z]{16}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{32,}\b/;
+  /\b(?:sk|pk|rk)[-_](?:live|test)?[-_]?[A-Za-z0-9]{16,}|\b(?:ghp|gho|ghs|github_pat|xox[abp])_?-?[A-Za-z0-9_]{20,}|\bAKIA[0-9A-Z]{16}\b|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/;
 
 /** A document number, a card, a key or a password: memory never keeps them (ADR-0110, `sensitive`). */
 export function looksSensitive(text: string): boolean {

@@ -33,6 +33,7 @@ describe("looksSensitive", () => {
     `Use the key ${["sk", "live", "abcdefghijklmnopqrstuvwx12"].join("-")} in staging`,
     "The staging password: hunter2hunter2",
     `Token ${["ghp", "abcdefghijklmnopqrstuvwxyz0123456789"].join("_")} for CI`,
+    `Session ${["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "abcdefghijklmnop"].join(".")} expires`,
   ])("refuses %s", (text) => {
     expect(looksSensitive(text)).toBe(true);
   });
@@ -42,6 +43,9 @@ describe("looksSensitive", () => {
     "We launch on 10 January 2027 with 3 customers",
     "The budget is 120000 for Q1 and Q2",
     "Order 1234 5678 ships Monday",
+    "Ship the record 0190c6c4-5a2b-7c3d-8e9f-0123456789ab first",
+    "Call Bea at 11987654321 about the launch",
+    "Merge feature-payment-retry-backoff-v2 before the release",
   ])("keeps %s", (text) => {
     expect(looksSensitive(text)).toBe(false);
   });
