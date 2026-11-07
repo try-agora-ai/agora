@@ -89,7 +89,10 @@ export const roomMemberRoutes = (deps: Deps) =>
         agentId: body.agentId && fromPublicId("agent", body.agentId),
       });
       recordAccessRequest(result.ok ? (result.value.resent ? "resent" : "ok") : result.error.code);
-      if (!result.ok) return problem(c, accessRequestProblem(result.error));
+      if (!result.ok) {
+        if (result.error.code === "rate_limited") c.header("retry-after", String(result.error.retryAfterSeconds));
+        return problem(c, accessRequestProblem(result.error));
+      }
       const response: AccessRequestResponse = { collections: publicCollections(result.value.collections) };
       return c.json(response, result.value.resent ? 200 : 201);
     })

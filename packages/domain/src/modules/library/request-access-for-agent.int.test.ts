@@ -11,6 +11,7 @@ import { createCollection } from "./create-collection.ts";
 import { grantAccess } from "./grant-access.ts";
 import { removeCollection } from "./remove-collection.ts";
 import { requestAccess } from "./request-access.ts";
+import { requestAgentAccess } from "./request-agent-access.ts";
 
 // #959: the admin of a Room asks the Owners for the access of the members who keep an agent out of it (ADR-0082).
 
@@ -97,7 +98,7 @@ it("the admin asks each Owner for what the agent knows and the member lacks, wit
   );
   expect(deps.mailer.sent.some((sent) => `${sent.subject}${sent.text}`.includes(CANARY))).toBe(false);
   expect(await findAccessRequest(deps.db, owner, eventId)).toEqual([
-    { roomId, agentId: null, subjectId: outsider.userId, collectionId: peopleId },
+    { roomId, agentId: hr, subjectId: outsider.userId, collectionId: peopleId },
   ]);
   expect(deps.logger.lines.find((line) => line.msg === "access requested")?.agentId).toBe(toPublicId("agent", hr));
   const logged = JSON.stringify(deps.logger.lines);
@@ -216,5 +217,44 @@ it("another admin sending the eventId of a request gets a conflict, without its 
   expect(codeOf(await ask(deps, owner, input, eventId))).toBe("ok");
 
   expect(await ask(deps, reader, input, eventId)).toEqual({ ok: false, error: { code: "event_id_conflict" } });
+  expect(deps.mailer.sent).toHaveLength(2);
+});
+
+// fails if: the eventId of a request for an agent, sent for another agent or for the Room's entry, answers as a resend
+// with the first request's Collections instead of a conflict (#968: the audit kept the Room or the agent, not both)
+it("the eventId of a request for an agent, sent for another agent or without one, is a conflict", async () => {
+  const deps = makeTestDeps();
+  const { owner, outsider, roomId, hr, atlas } = await peopleOps(deps);
+  const eventId = randomUUID();
+  expect(codeOf(await ask(deps, owner, { roomId, agentId: hr, userId: outsider.userId }, eventId))).toBe("ok");
+
+  expect(await ask(deps, owner, { roomId, agentId: atlas, userId: outsider.userId }, eventId)).toEqual({
+    ok: false,
+    error: { code: "event_id_conflict" },
+  });
+  expect(await requestAccess(deps, owner, { roomId, eventId, userId: outsider.userId })).toEqual({
+    ok: false,
+    error: { code: "event_id_conflict" },
+  });
+  expect(deps.mailer.sent).toHaveLength(2);
+});
+
+// fails if: the member an admin asked for, or the admin, reuses the admin's eventId for their own request for the
+// agent, and gets it as a resend of the admin's instead of a conflict (#968, review: the audit keeps both now)
+it("the member, or the admin, reusing the eventId of the admin's request for the agent, for themself, gets a conflict", async () => {
+  const deps = makeTestDeps();
+  const { owner, outsider, roomId, hr } = await peopleOps(deps);
+  const eventId = randomUUID();
+  expect(codeOf(await ask(deps, owner, { roomId, agentId: hr, userId: outsider.userId }, eventId))).toBe("ok");
+
+  expect(await requestAgentAccess(deps, outsider, { agentId: hr, eventId })).toEqual({
+    ok: false,
+    error: { code: "event_id_conflict" },
+  });
+  // The admin reusing it for themself: their request, but for another person.
+  expect(await requestAgentAccess(deps, owner, { agentId: hr, eventId })).toEqual({
+    ok: false,
+    error: { code: "event_id_conflict" },
+  });
   expect(deps.mailer.sent).toHaveLength(2);
 });
