@@ -196,9 +196,8 @@ test("the six steps of the Library demo", async ({ browser }) => {
 
     // Julia runs the Room, but has no grant yet: the Collection is not hers to add.
     const dialog = await openAddCollections(julia.page);
-    await expect(
-      dialog.getByText("No Collections available to add. An Owner gives access in Library → Collections."),
-    ).toBeVisible();
+    await expect(dialog.getByRole("checkbox")).toHaveCount(1);
+    await expect(dialog.getByRole("checkbox", { name: "Company 0 items", exact: true })).toBeVisible();
     await expect(dialog.getByRole("checkbox", { name: new RegExp(COLLECTION) })).toHaveCount(0);
     await julia.page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);

@@ -120,3 +120,4 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0099](0099-rust-services-reach-staging-through-the-github-trigger.md) | Core e Credentials chegam ao staging pelo mesmo gatilho do GitHub dos outros serviços | aceita (2026-11-05) | 2026-11-05 |
 | [0100](0100-person-reactions-in-the-room-log.md) | Reações de pessoas usam o log da Room e uma projeção substituível | proposta (#905) | 2026-11-06 |
 | [0101](0101-collection-audience-and-maintainers.md) | Collections têm público próprio e gestão delegada por grant | aceita pelo fundador (2026-11-05) | 2026-11-05 |
+| [0103](0103-library-composes-workspace-initialization.md) | Library compõe o cadastro do workspace com Company e General | proposta | 2026-11-07 |

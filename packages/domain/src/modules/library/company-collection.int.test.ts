@@ -93,6 +93,10 @@ it("the backfill creates Company once in older workspaces and preserves an exist
     { name: "Company", audience: "open" },
     { name: "Private", audience: "restricted" },
   ]);
+  const [migrated] = (await listCollections(deps, acme)).collections;
+  if (!migrated) throw new Error("Company was not migrated");
+  expect(migrated.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  expect(Number.parseInt(migrated.id.replaceAll("-", "").slice(0, 12), 16)).toBe(migrated.createdAt.getTime());
   expect((await listCollections(deps, globex)).collections.map(({ id }) => id)).toEqual([existing.value.id]);
   expect(await getCollection(deps, globex, existing.value.id)).toEqual(before);
   expect(await listGrants(deps, globex, existing.value.id)).toEqual(grantsBefore);

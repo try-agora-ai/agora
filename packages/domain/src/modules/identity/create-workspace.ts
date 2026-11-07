@@ -29,8 +29,8 @@ function slugFor(name: string): string {
 /**
  * The first access: the person creates their workspace and becomes its Owner. Belonging to several workspaces
  * is out of scope (#9), so a person who already belongs to one is refused. The workspace, its Owner and what
- * `startRooms` writes (the default Room, passed by the rooms module, which depends on this one) commit together
- * (ADR-0029): a workspace never exists without them. The session needs no change: it acts in the workspace the
+ * `startRooms` writes (Company and General, composed by Library) commit together (ADR-0103, ADR-0029): a workspace
+ * never exists without them. The session needs no change: it acts in the workspace the
  * person belongs to (`resolveViewer`), and a new login lands in it.
  */
 export async function createWorkspace<T>(
