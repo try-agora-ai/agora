@@ -18,7 +18,8 @@ export const meRoutes = (deps: Deps) =>
   factory
     .createApp()
     .use(requireSession(deps))
-    .get("/", async (c) => {
+    // "" and "/" route the same under "/me"; "" leaves no equivalent mutant (as governance.routes.ts).
+    .get("", async (c) => {
       const viewer = c.get("viewer");
       const me = await getMe(deps, viewer);
       return c.json(toMeDto(me, viewer.auth !== null && (await mayCreateSkills(deps, viewer.auth))), 200);
