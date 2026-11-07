@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { wasRead, writes } from "@/testing/requests.ts";
+import { CollectionGroups } from "./collection-groups.tsx";
 import { CollectionPage } from "./collection-page.tsx";
 
 // #961 (ADR-0105): a group's access on a Collection's Access tab, for its Owners and maintainers.
@@ -136,16 +137,24 @@ it.each([
 it("Give a group access gives the first group as a reader, and a refusal keeps the dialog with the reason", async () => {
   const { api } = renderPage({
     [GROUPS_URL]: answer([], [sales]),
-    [`PATCH ${GROUPS_URL}/${SALES}`]: problem(403, "forbidden", "Only maintainers can give access"),
+    [`PATCH ${GROUPS_URL}/${SALES}`]: [
+      problem(403, "forbidden", "Only maintainers can give access"),
+      new Promise(() => undefined),
+    ],
   });
   await screen.findByText("No group has access yet.");
 
   fireEvent.click(screen.getByRole("button", { name: "Give a group access" }));
   const dialog = await screen.findByRole("dialog", { name: "Give a group access to Product docs" });
+  expect(dialog).toHaveTextContent("Whoever is in the group can use Product docs and link it to the Rooms they admin.");
   fireEvent.click(within(dialog).getByRole("button", { name: "Give access" }));
 
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("Only maintainers can give access");
   expect(CollectionGrantBody.parse(api.bodies.at(-1))).toEqual({ role: "reader" });
+  // A new attempt replaces the last error: only the one on its way shows.
+  fireEvent.click(within(dialog).getByRole("button", { name: "Give access" }));
+  expect(await within(dialog).findByRole("status")).toHaveTextContent("Giving access…");
+  expect(within(dialog).queryByRole("alert")).toBeNull();
 });
 
 // fails if: a workspace without groups offers to give one access, or does not say where groups are made
@@ -237,4 +246,21 @@ it("a session that ended while reading the groups signs the person out", async (
   const { went } = renderPage({ [GROUPS_URL]: problem(401, "unauthorized", "Sign in to continue") });
 
   await waitFor(() => expect(went).toContain("signed out"));
+});
+
+// fails if: the groups of the Collection opened before are kept, or a reading left behind is not cancelled
+it("the groups are read again for another Collection, and the reading left behind is cancelled", async () => {
+  const other = "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a4c2";
+  const api = fakeApiFetch({
+    [GROUPS_URL]: new Promise(() => undefined),
+    [`/api/collections/${other}/groups`]: answer([grantOf(sales, "reader")], []),
+  });
+  const props = { client: createApiClient({ fetch: api.fetch }), collectionName: "Docs", messageOf: () => "Failed." };
+  const { rerender } = render(<CollectionGroups {...props} collectionId={DOCS.id} />);
+  expect(await screen.findByRole("status", { name: "Loading groups" })).toBeVisible();
+
+  rerender(<CollectionGroups {...props} collectionId={other} />);
+
+  expect(await groupRows()).toEqual(["Sales"]);
+  expect(api.signals[0]?.aborted).toBe(true);
 });

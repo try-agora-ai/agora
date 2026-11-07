@@ -66,6 +66,9 @@ export function CollectionGroups({ client, collectionId, collectionName, message
     setChangeError(await settle(await setCollectionGroupRole(client, collectionId, grant.group.id, role)));
   }
 
+  // Stryker disable next-line ConditionalExpression: Give a group access opens only once the groups are read, and they stay read.
+  const offered = giving && data !== null ? data.groups : null;
+
   return (
     <section aria-labelledby="collection-groups" className="flex flex-col gap-3">
       <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
@@ -107,10 +110,10 @@ export function CollectionGroups({ client, collectionId, collectionName, message
           ))}
         </ul>
       )}
-      {giving && data !== null && (
+      {offered !== null && (
         <GiveGroupAccessDialog
           collectionName={collectionName}
-          groups={data.groups}
+          groups={offered}
           onClose={() => setGiving(false)}
           onGive={async (groupId, role) => settle(await setCollectionGroupRole(client, collectionId, groupId, role))}
         />

@@ -61,7 +61,7 @@ function renderGroups(routes: Parameters<typeof fakeApiFetch>[0]) {
     <WorkspaceGroups
       client={createApiClient({ fetch: api.fetch })}
       people={PEOPLE.body.members}
-      failureText={() => "Could not reach Agora."}
+      failureText={(failure) => (failure === "unreachable" ? "Could not reach Agora." : "Agora is unavailable.")}
       onSignedOut={() => went.push("signed out")}
     />,
   );
@@ -388,4 +388,36 @@ it("a removal on its way says so and waits, and trying again replaces the last e
 
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(await groupNames()).toEqual(["Design"]);
+});
+
+// fails if: the readings of the groups and of a removal's impact are not cancelled when what asked for them goes
+it("leaving cancels the reading of the groups, and closing the removal cancels the reading of its impact", async () => {
+  const { api } = renderGroups({
+    "/api/groups": GROUPS,
+    [`/api/groups/${SALES}/removal-impact`]: new Promise(() => undefined),
+  });
+  await choose("Sales", "Remove group");
+  const dialog = await screen.findByRole("alertdialog", { name: "Remove Sales?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(api.signals.map((signal) => signal.aborted)).toEqual([false, true]);
+});
+
+// fails if: the groups' reading is not cancelled when the page goes
+it("a page that goes cancels the reading of the groups", async () => {
+  const api = fakeApiFetch({ "/api/groups": new Promise(() => undefined) });
+  const { unmount } = render(
+    <WorkspaceGroups
+      client={createApiClient({ fetch: api.fetch })}
+      people={[]}
+      failureText={() => "Failed."}
+      onSignedOut={() => undefined}
+    />,
+  );
+  expect(await screen.findByRole("status", { name: "Loading groups" })).toBeVisible();
+
+  unmount();
+
+  expect(api.signals[0]?.aborted).toBe(true);
 });
