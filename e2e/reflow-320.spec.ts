@@ -27,9 +27,9 @@ const widths = (page: Page) =>
 const sidebar = (page: Page) => page.getByRole("navigation", { name: "Sidebar" });
 const opener = (page: Page) => page.getByRole("button", { name: "Open sidebar", exact: true });
 
-// fails if: the Room, Agents, People, All rooms or Runs is wider than a 320 px window, so the person scrolls sideways to
-// read it
-test("at 320 px the Room, Agents, People, All rooms and Runs fit the window", async ({ signIn }) => {
+// fails if: the Room, Agents, People, All rooms, Runs or Models (#950) is wider than a 320 px window, so the person
+// scrolls sideways to read it
+test("at 320 px the Room, Agents, People, All rooms, Runs and Models fit the window", async ({ signIn }) => {
   const owner = await signIn("Helena Prado");
   const { rooms } = await bodyOf<{ rooms: Array<{ id: string; name: string }> }>(
     await api(owner, "GET", "/rooms"),
@@ -45,6 +45,7 @@ test("at 320 px the Room, Agents, People, All rooms and Runs fit the window", as
     ["People", "/manage/people", /^People$/],
     ["All rooms", "/manage/rooms", /^All rooms$/],
     ["Runs", "/manage/runs", /^Runs$/],
+    ["Models", "/manage/models", /^Models$/],
   ];
   const measured: Record<string, { document: number; window: number }> = {};
   for (const [name, path, heading] of screens) {

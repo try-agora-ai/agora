@@ -87,7 +87,16 @@ it("an Owner gets Metis's text and suggestions, with only the Tools of their wor
 it("a member gets not found, and the model is not called", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
-  const { workspaceId } = await ownerOf(app, deps);
+  const { workspaceId, session } = await ownerOf(app, deps);
+  // #996: a new workspace lets everyone create Skills; this is about who may not.
+  await app.request("/governance", {
+    method: "PUT",
+    headers: { ...Object.fromEntries(session), "content-type": "application/json" },
+    body: JSON.stringify({
+      agentCreation: { rule: "everyone", groupIds: [] },
+      skillCreation: { rule: "owners", groupIds: [] },
+    }),
+  });
   const member = await signIn(deps, "google", max);
   await joinWorkspace(deps, member, fromPublicId("workspace", workspaceId) ?? "", "member");
 

@@ -15,6 +15,7 @@ export {
   insertAccessEntry,
   insertAccessRequest,
   insertApprovalEntry,
+  insertDomainEntry,
   insertGateEntry,
   insertOutputCheckEntry,
   insertRemovalEntry,

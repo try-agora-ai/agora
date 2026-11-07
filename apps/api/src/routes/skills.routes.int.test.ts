@@ -125,6 +125,11 @@ it("a member and another workspace's Owner get 404 for the Skill", async () => {
   const app = createApp(deps);
   const owner = await ownerOf(app, deps, ada, "Acme");
   const member = await memberOf(app, deps, owner, grace);
+  // #996: a new workspace lets everyone create Skills; this is about who may not.
+  await send(app, owner, "PUT", "/governance", {
+    agentCreation: { rule: "everyone", groupIds: [] },
+    skillCreation: { rule: "owners", groupIds: [] },
+  });
   const outsider = await ownerOf(app, deps, tess, "Globex");
   const created = await expectJson(await send(app, owner, "POST", "/library/skills", research), 201, SkillResponse);
 
@@ -188,6 +193,11 @@ it("Agora help is read with its origin, never written, and no agent may have it"
   const app = createApp(deps);
   const owner = await ownerOf(app, deps, ada, "Acme");
   const member = await memberOf(app, deps, owner, grace);
+  // #996: a new workspace lets everyone create Skills; this is about who may not.
+  await send(app, owner, "PUT", "/governance", {
+    agentCreation: { rule: "everyone", groupIds: [] },
+    skillCreation: { rule: "owners", groupIds: [] },
+  });
   const atlas = { name: "Atlas", description: "", instructions: "Answer in one sentence.", model: "test-small" };
 
   const read = await expectJson(

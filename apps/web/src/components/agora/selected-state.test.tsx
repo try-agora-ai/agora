@@ -28,6 +28,7 @@ it("selected navigation, filters, tabs and actions use the neutral palette of th
             name: "Acme",
             slug: "acme",
             role: "owner",
+            canCreateSkills: true,
           }}
           rooms={[]}
           roomsError={null}

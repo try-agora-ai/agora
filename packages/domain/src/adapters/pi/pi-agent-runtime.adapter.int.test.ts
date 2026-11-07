@@ -541,6 +541,30 @@ describe("the pi agent runtime", () => {
     expect(body).not.toContain("cannot see images");
   });
 
+  // fails if: the session id does not reach the provider as its prompt cache key, or a reply without one sends a key
+  // (#984)
+  it("a session id goes to the provider as its prompt cache key; without one, no key goes", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer(
+      { kind: "reply", text: "Ok.", usage: { input: 1, output: 1 } },
+      { kind: "reply", text: "Ok.", usage: { input: 1, output: 1 } },
+    );
+
+    await runtime.reply({ ...input(), sessionId: "room-and-agent-digest" });
+    await runtime.reply(input());
+
+    expect(Object(fake.requests[0]?.body).prompt_cache_key).toBe("room-and-agent-digest");
+    expect(Object(fake.requests[1]?.body)).not.toHaveProperty("prompt_cache_key");
+  });
+
+  // fails if: a model's window is not the provider catalog's, or a model it does not list gets one (#984)
+  it("tells each model's window by the provider's catalog, none for a model it does not list", async () => {
+    const runtime = await startRuntime();
+
+    const models = ["gpt-4.1", "gpt-5", "no-such-model"];
+    expect(models.map((model) => runtime.contextWindow(model))).toEqual([1_047_576, 400_000, undefined]);
+  });
+
   // fails if: a model that sees images is told it cannot, or one that cannot, or one not offered, is told it can
   it("tells which models see images, by the provider's catalog", async () => {
     const runtime = await startRuntime();

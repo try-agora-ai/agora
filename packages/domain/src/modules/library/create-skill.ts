@@ -3,8 +3,8 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { holdActiveRole } from "../identity/index.ts";
-import { canManageSkills } from "../policy/index.ts";
+import { canCreateSkill } from "../policy/index.ts";
+import { holdCreator } from "./creators.ts";
 import { logSkillChange } from "./library-log.ts";
 import { checkSkillFields, type SkillResourceError } from "./skill-fields.ts";
 import { type SkillView, skillView } from "./skill-view.ts";
@@ -19,7 +19,7 @@ import {
 type CreateSkillError = { code: "forbidden" } | { code: "skill_name_taken" } | SkillResourceError;
 
 /**
- * An Owner creates a Skill (#644): the Skill and its version 1, with its Collections and Tools, in one transaction.
+ * Whoever "Who can create Skills" allows creates a Skill (#644, #996): the Skill and its version 1, with its Collections and Tools, in one transaction.
  * `fields` comes in the format of the contract (`SkillBody`: trimmed, within the limits).
  */
 export async function createSkill(
@@ -50,8 +50,8 @@ export async function createSkillIn(
 ): Promise<Result<SkillView, CreateSkillError>> {
   const now = deps.clock.now();
   const skillId = uuidv7(now);
-  const role = await holdActiveRole(tx, auth, auth.userId);
-  if (!role || !canManageSkills({ role })) return err({ code: "forbidden" });
+  const person = await holdCreator(tx, auth);
+  if (!person || !canCreateSkill(person)) return err({ code: "forbidden" });
   // A readable answer; the unique index is what guarantees it under concurrency.
   if (await isSkillNameTaken(tx, auth, fields.name)) return err({ code: "skill_name_taken" });
   const checked = await checkSkillFields(tx, auth, fields);

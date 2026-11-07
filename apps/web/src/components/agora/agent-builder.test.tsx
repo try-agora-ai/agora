@@ -383,6 +383,31 @@ it("opening New agent From scratch opens Summary, with the focus on the agent's 
   await waitFor(() => expect(within(form).getByLabelText("Name")).toHaveFocus());
 });
 
+// #950: fails if: a new agent does not start with the workspace's default model, or starting with it counts as a change
+it("New agent starts with the workspace's default model, and leaving it untouched does not ask", async () => {
+  renderEditor("/library/agents/new/scratch", {
+    "/api/agents/models": { status: 200, body: { ...MODELS.body, defaultModelId: "gpt-5-mini" } },
+  });
+  await screen.findByRole("form", { name: "Create new agent" });
+
+  await waitFor(() => expect(field("Model")).toHaveValue("gpt-5-mini"));
+  fireEvent.click(within(editor()).getByRole("button", { name: "Cancel" }));
+
+  await waitFor(() => expect(window.location.pathname).toBe("/library/agents"));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+// #950: fails if: an agent being edited is moved to the default model
+it("editing an agent keeps its model, whatever the default", async () => {
+  renderEditor(EDIT_PATH, {
+    "/api/agents/models": { status: 200, body: { ...MODELS.body, defaultModelId: "gpt-5-mini" } },
+  });
+  await screen.findByRole("heading", { level: 1, name: "Edit Atlas" });
+
+  await waitFor(() => expect(within(field("Model")).getByRole("option", { name: "GPT-5 mini" })).toBeInTheDocument());
+  expect(field("Model")).toHaveValue("gpt-5");
+});
+
 // fails if: a space typed at the end of a field counts as a change, enabling Save for a version that changes nothing
 it("spaces around a field are not a change: Save stays disabled and nothing is unsaved", async () => {
   renderEditor(EDIT_PATH);

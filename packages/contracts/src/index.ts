@@ -12,6 +12,8 @@ export {
   AgentSkillChoiceListResponse,
   AgentToolChoiceListResponse,
   ModelListResponse,
+  ModelSettingsBody,
+  ModelSettingsResponse,
   RestoreAgentBody,
   RoomAgentEntryResponse,
   RoomAgentKnowledgeResponse,
@@ -226,6 +228,7 @@ export {
   STOP_RUN_SIGNAL,
   TOOL_OPERATIONS_WORKFLOW,
 } from "./runs.ts";
+export { DomainBody, DomainListResponse, DomainParam, DomainResponse } from "./security.ts";
 export { SkillBody, SkillListResponse, SkillParam, SkillResponse } from "./skills.ts";
 export {
   ChangeToolAudienceBody,

@@ -4,6 +4,7 @@ import {
   createCoreLibraryIndex,
   createDb,
   createDevIdentity,
+  createDnsDomainRecords,
   createLogMailer,
   createMcpToolServer,
   createOpenAiModels,
@@ -50,6 +51,8 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     clock: systemClock,
     logger,
     mailer,
+    // #997 (ADR-0109): the host's DNS, asked when an Owner verifies a domain.
+    domainRecords: createDnsDomainRecords(),
     modelProviders,
     runLauncher: createTemporalRunLauncher(config.temporal),
     // #332: a call to the Core goes on in the trace of the request that made it.

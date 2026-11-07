@@ -11,6 +11,7 @@ const workspace = {
   name: "Acme",
   slug: "acme",
   role: "owner" as const,
+  canCreateSkills: true,
 };
 const wide = window.innerWidth;
 

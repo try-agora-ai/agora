@@ -42,7 +42,7 @@ const promptOf = async (deps: TestDeps, owner: Parameters<typeof buildRunContext
 
 // fails if: the board is missing, leaves out a run not finished, misses its agent, state, who asked or when, or does not
 // say which runs were asked before this one, in the order they were asked for
-it("a run's context has the Room's activity board, in the order the runs were asked for, between the section and the instructions", async () => {
+it("a run's context has the Room's activity board, in the order the runs were asked for, after the instructions and the section", async () => {
   const deps = makeTestDeps();
   const { owner, roomId, agentIds, runIds } = await threeRuns(deps);
   const [analista = "", redator = "", revisor = ""] = runIds;
@@ -59,7 +59,10 @@ it("a run's context has the Room's activity board, in the order the runs were as
 
   const prompt = await promptOf(deps, owner, redator);
 
-  expect(prompt.split("\n\n").slice(1)).toEqual([
+  expect(prompt.split("\n\n")).toEqual([
+    expect.stringContaining("How you talk with people:"),
+    "You are Redator.",
+    expect.stringContaining("Context of this conversation:"),
     [
       "Activity board of this Room: the runs of agents not finished now, in the order they were asked for.",
       `- ${toPublicId("run", analista)}: Analista, working; asked by Ada in the same message as you, before you.`,
@@ -67,8 +70,6 @@ it("a run's context has the Room's activity board, in the order the runs were as
       `- ${toPublicId("run", revisor)}: Revisor, queued; asked by Ada in the same message as you, after you.`,
       `- ${toPublicId("run", again?.runId ?? "")}: Analista, queued; asked by Ada at [Thu 2026-01-01 00:00], after you.`,
     ].join("\n"),
-    expect.stringContaining("How you talk with people:"),
-    "You are Redator.",
   ]);
 });
 
@@ -103,7 +104,7 @@ it("the board has only the runs of this Room not finished: none that ended, of a
 
   const prompt = await promptOf(deps, owner, redator);
 
-  expect(prompt.split("\n\n")[1]).toEqual(
+  expect(prompt.split("\n\n")[3]).toEqual(
     [
       "Activity board of this Room: the runs of agents not finished now, in the order they were asked for.",
       `- ${toPublicId("run", redator)}: Redator, queued; this is you.`,
@@ -122,7 +123,10 @@ it("a run with no other run open in its Room has no board", async () => {
   const prompt = await promptOf(deps, owner, runIds[0] ?? "");
 
   expect(prompt).not.toContain("Activity board");
-  expect(prompt.endsWith("\n\nYou are Analista.")).toBe(true);
+  expect(prompt.split("\n\n").slice(1)).toEqual([
+    "You are Analista.",
+    expect.stringMatching(/^Context of this conversation:/),
+  ]);
 });
 
 // fails if: a run written without its queued event (by hand, as the smoke of the images seeds one) fails the generation

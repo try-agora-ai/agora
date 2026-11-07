@@ -14,7 +14,7 @@ import {
   stopRun,
   uploadAttachment,
 } from "@agora/domain";
-import { FakeAgentRuntime, makeTestDeps, ownerOfNewWorkspace, personIn } from "@agora/domain/testing";
+import { FakeAgentRuntime, makeTestDeps, ownerOfNewWorkspace, personIn, setCreationRule } from "@agora/domain/testing";
 import { CancelledFailure } from "@temporalio/common";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -35,6 +35,8 @@ afterAll(async () => {
 it("Metis answers a personal product question with help and attachments, keeping content outside workflow history", async () => {
   const deps = makeTestDeps();
   const { auth: owner } = await ownerOfNewWorkspace(deps, { subject: "ada", email: "ada@test.dev", name: "Ada" });
+  // #996: a new workspace lets everyone create Skills, and Metis then offers propose_skill (#848); this answer is help.
+  await setCreationRule(deps, owner, "skillCreation", "owners");
   const { auth: author } = await personIn(
     deps,
     owner.workspaceId,

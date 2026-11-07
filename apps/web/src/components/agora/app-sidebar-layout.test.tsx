@@ -13,6 +13,7 @@ const workspace = {
   name: "Acme",
   slug: "acme",
   role: "owner" as const,
+  canCreateSkills: true,
 };
 const noop = () => undefined;
 const width = window.innerWidth;
@@ -76,7 +77,9 @@ function shell({
           onOpenMembers={noop}
           onOpenAllRooms={noop}
           onOpenGovernance={noop}
+          onOpenSecurity={noop}
           onOpenRuns={noop}
+          onOpenModels={noop}
           onOpenUsage={noop}
         />
       ) : (

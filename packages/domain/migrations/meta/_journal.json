@@ -442,6 +442,27 @@
       "when": 1794073675333,
       "tag": "0062_access_request_room_and_agent",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1794078146942,
+      "tag": "0063_workspace_domain",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1794078207986,
+      "tag": "0064_model_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1794078242652,
+      "tag": "0065_governance_groups",
+      "breakpoints": true
     }
   ]
 }

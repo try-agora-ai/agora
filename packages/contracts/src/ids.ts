@@ -36,6 +36,8 @@ const PREFIXES = {
   proposal: "proposal",
   // #951: a group of people of the workspace, which only gives access to Collections (ADR-0105).
   group: "group",
+  // #997: an email domain of the company, added to the workspace's Security and verified by DNS (ADR-0109).
+  domain: "domain",
 } as const;
 
 type IdKind = keyof typeof PREFIXES;
@@ -71,6 +73,7 @@ export const CollectionId = publicIdSchema("collection");
 export const DataSourceId = publicIdSchema("dataSource");
 export const ConnectionId = publicIdSchema("connection");
 export const GroupId = publicIdSchema("group");
+export const DomainId = publicIdSchema("domain");
 export const FileId = publicIdSchema("file");
 export const ToolId = publicIdSchema("tool");
 export const ApprovalId = publicIdSchema("approval");

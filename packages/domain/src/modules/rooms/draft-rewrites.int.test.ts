@@ -34,6 +34,7 @@ function answering(reply: AgentReply) {
       return reply;
     },
     readsImages: () => false,
+    contextWindow: () => undefined,
   };
   return { runtime, inputs };
 }

@@ -87,7 +87,11 @@ it("a Manager gets 403 on All rooms, the Access log, Runs, Governance and every 
     ["GET", "/rooms/access-log", undefined],
     ["GET", "/runs", undefined],
     ["GET", "/governance", undefined],
-    ["PUT", "/governance", { agentCreation: "owners" }],
+    [
+      "PUT",
+      "/governance",
+      { agentCreation: { rule: "owners", groupIds: [] }, skillCreation: { rule: "everyone", groupIds: [] } },
+    ],
     ["PUT", `/members/${userIdOf(member.auth)}/role`, { role: "owner" }],
     ["PUT", `/members/${userIdOf(member.auth)}/role`, { role: "manager" }],
     ["PUT", `/members/${userIdOf(owner.auth)}/role`, { role: "member" }],

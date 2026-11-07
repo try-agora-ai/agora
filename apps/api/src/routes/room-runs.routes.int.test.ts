@@ -433,6 +433,7 @@ it("nothing the stream sends before the agent's reply carries any of it", async 
       return { kind: "finished" as const, text: reply, usage };
     },
     readsImages: () => false,
+    contextWindow: () => undefined,
   };
 
   const generating = generateRunReply({ ...deps, agentRuntime }, auth, {

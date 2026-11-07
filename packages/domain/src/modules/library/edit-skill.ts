@@ -2,8 +2,8 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { holdActiveRole } from "../identity/index.ts";
 import { canManageSkills } from "../policy/index.ts";
+import { holdCreator } from "./creators.ts";
 import { logSkillChange } from "./library-log.ts";
 import { checkSkillFields, type SkillResourceError, sameSkillFields } from "./skill-fields.ts";
 import { type SkillView, skillView } from "./skill-view.ts";
@@ -24,7 +24,7 @@ type EditSkillError =
   | SkillResourceError;
 
 /**
- * An Owner saves a Skill's fields (#644): a change writes a new version and points the Skill at it, in one transaction;
+ * Whoever manages a Skill saves its fields (#644, #996): a change writes a new version and points the Skill at it, in one transaction;
  * the earlier versions stay as they were. The next runs of the agents that use it read the new one (ADR-0080). Saving
  * without a change writes nothing. Anyone else is answered as for a Skill that does not exist.
  */
@@ -39,10 +39,10 @@ export async function editSkill(
   try {
     edited = await deps.db.transaction(async (tx) => {
       // ADR-0026, order of locks: the workspace row, where the role is read, before the Skill's row.
-      const role = await holdActiveRole(tx, auth, auth.userId);
-      if (!role || !canManageSkills({ role })) return err({ code: "skill_not_found" as const });
+      const person = await holdCreator(tx, auth);
+      if (!person || !canManageSkills(person)) return err({ code: "skill_not_found" as const });
       const record = await lockSkillRecord(tx, auth, skillId);
-      if (!record) return err({ code: "skill_not_found" as const });
+      if (!record || !canManageSkills(person, record)) return err({ code: "skill_not_found" as const });
       if (record.status === "archived") return err({ code: "skill_archived" as const });
       const checked = await checkSkillFields(tx, auth, fields);
       if (!checked.ok) return checked;

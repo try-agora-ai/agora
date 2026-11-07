@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
+import { setCreationRule } from "../../testing/governance.ts";
 import { giveSkillOldCollections } from "../../testing/library.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
@@ -148,10 +149,11 @@ it("an Owner archives a Skill, which cannot be edited until restored", async () 
   expect(restored.ok && restored.value.archived).toBe(false);
 });
 
-// fails if: a member creates, reads, edits or archives a Skill, or learns that one exists
-it("a member of the workspace is answered as for no Skill", async () => {
+// fails if: with Owners only (#996), a member creates, reads, edits or archives a Skill, or learns that one exists
+it("with Owners only, a member of the workspace is answered as for no Skill", async () => {
   const deps = makeTestDeps();
   const owner = await ownerOfNewWorkspace(deps, ada);
+  await setCreationRule(deps, owner.auth, "skillCreation", "owners");
   const member = await personIn(deps, owner.auth.workspaceId, max, "member");
   const created = await createSkill(deps, owner.auth, research);
   if (!created.ok) throw new Error(created.error.code);
