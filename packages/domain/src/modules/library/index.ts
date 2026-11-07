@@ -5,6 +5,7 @@ export { listAgentToolChoices } from "./agent-tool-choices.ts";
 export { AGORA_HELP, BUILD_AGENTS_AND_SKILLS } from "./agora-skills.ts";
 export { archiveSkill } from "./archive-skill.ts";
 export { listLibraryDataSources, listLibraryNodes } from "./browse-library.ts";
+export { changeCollectionAudience } from "./change-collection-audience.ts";
 export { changeToolAudience } from "./change-tool-audience.ts";
 export { changeWorkspaceRole } from "./change-workspace-role.ts";
 export { classifyToolOperations } from "./classify-tool-operations.ts";
@@ -56,6 +57,7 @@ export {
   startOwnToolAccount,
 } from "./own-tool-accounts.ts";
 export { previewAgentKnowledgeImpact } from "./preview-agent-knowledge-impact.ts";
+export { previewCollectionAudience } from "./preview-collection-audience.ts";
 export { previewRoomAgentEntry } from "./preview-room-agent-entry.ts";
 export { readableCollections } from "./readable-collections.ts";
 export { reconcileRoomAccess } from "./reconcile-room-access.ts";
@@ -91,4 +93,5 @@ export { listToolUsers } from "./tool-users.ts";
 export type { ToolView } from "./tool-view.ts";
 export { findToolAccountMode } from "./tools.repo.ts";
 export { unlinkCollection } from "./unlink-collection.ts";
+export { uploadCollectionFile } from "./upload-collection-file.ts";
 export { uploadLibraryFile } from "./upload-library-file.ts";

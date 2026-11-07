@@ -7,7 +7,8 @@ import { canManageLibrary } from "../policy/index.ts";
 import { ensureFilesConnection } from "./files-connection.ts";
 import { type LibraryFileView, withUploaders } from "./list-library-files.ts";
 
-type UploadError = { code: "forbidden" } | { code: "file_too_large" } | { code: "file_type_not_supported" };
+type FileRefusal = { code: "file_too_large" } | { code: "file_type_not_supported" };
+type UploadError = { code: "forbidden" } | FileRefusal;
 
 // The type of a file is told by its name: the browser's content type varies by system for the same file. Images, audio
 // and code are not among them (epic #2, D2).
@@ -39,6 +40,19 @@ function isUtf8Text(content: Uint8Array): boolean {
   }
 }
 
+/** The kind of a file the Library takes, by its size, its name and, for text, its encoding (#246). */
+export function acceptedKind(
+  deps: Pick<Deps, "libraryUpload">,
+  input: { name: string; content: Uint8Array },
+): Result<LibraryFileKind, FileRefusal> {
+  if (input.content.byteLength > deps.libraryUpload.maxBytes) return err({ code: "file_too_large" });
+  const kind = kindOf(input.name, deps.libraryUpload.kinds);
+  if (kind === undefined || (TEXT_KINDS.has(kind) && !isUtf8Text(input.content))) {
+    return err({ code: "file_type_not_supported" });
+  }
+  return ok(kind);
+}
+
 /**
  * An Owner sends a file to the Library (#246): its size and type are checked here, before anything reaches the
  * Connectors, which store it and put its text on the queue to the Core's data source of the files.
@@ -50,11 +64,9 @@ export async function uploadLibraryFile(
 ): Promise<Result<LibraryFileView, UploadError>> {
   // A person who cannot send learns it before the file is looked at.
   if (!canManageLibrary(auth)) return err({ code: "forbidden" });
-  if (input.content.byteLength > deps.libraryUpload.maxBytes) return err({ code: "file_too_large" });
-  const kind = kindOf(input.name, deps.libraryUpload.kinds);
-  if (kind === undefined || (TEXT_KINDS.has(kind) && !isUtf8Text(input.content))) {
-    return err({ code: "file_type_not_supported" });
-  }
+  const accepted = acceptedKind(deps, input);
+  if (!accepted.ok) return accepted;
+  const kind = accepted.value;
 
   const connection = await ensureFilesConnection(deps, auth);
   if (!connection.ok) return connection;
