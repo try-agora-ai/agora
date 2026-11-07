@@ -3,9 +3,13 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
 import { createCollection, grantAccess, revokeAccess } from "../library/index.ts";
+import { listAgentRooms } from "../rooms/index.ts";
+import { archiveAgent } from "./archive-agent.ts";
 import { createAgent } from "./create-agent.ts";
+import { editAgent } from "./edit-agent.ts";
 import { getAgent } from "./get-agent.ts";
 import { listAgents } from "./list-agents.ts";
+import { restoreAgent } from "./restore-agent.ts";
 
 // #945: outside the Rooms, an agent that knows a restricted Collection is seen only by who reads all it knows.
 
@@ -66,4 +70,22 @@ it("losing access to People hides the agent on the next read", async () => {
   expect(revoked.ok).toBe(true);
   expect(await names(deps, reader.auth)).toEqual(["Atlas"]);
   expect(await found(deps, reader.auth, hrId)).toBe("agent_not_found");
+});
+
+// fails if: a person who does not see the agent learns it exists from its Rooms or from changing it, or one who sees
+// it and does not manage it is told it does not exist (#945, N1 of its review)
+it("the agent's Rooms and its changes answer not found to who does not see it, and forbidden to who sees it only", async () => {
+  const deps = makeTestDeps();
+  const { reader, outsider, other, hrId } = await acmeWithPeople(deps);
+  const code = (result: { ok: boolean; error?: { code: string } }) => (result.ok ? "ok" : result.error?.code);
+
+  expect(code(await listAgentRooms(deps, outsider.auth, hrId))).toBe("agent_not_found");
+  expect(code(await listAgentRooms(deps, other.auth, hrId))).toBe("agent_not_found");
+  expect(code(await listAgentRooms(deps, reader.auth, hrId))).toBe("ok");
+  expect(code(await editAgent(deps, outsider.auth, hrId, ATLAS))).toBe("agent_not_found");
+  expect(code(await archiveAgent(deps, outsider.auth, hrId))).toBe("agent_not_found");
+  expect(code(await restoreAgent(deps, outsider.auth, hrId, {}))).toBe("agent_not_found");
+  expect(code(await archiveAgent(deps, reader.auth, hrId))).toBe("forbidden");
+  expect(code(await restoreAgent(deps, reader.auth, hrId, {}))).toBe("forbidden");
+  expect(code(await editAgent(deps, reader.auth, hrId, ATLAS))).toBe("forbidden");
 });

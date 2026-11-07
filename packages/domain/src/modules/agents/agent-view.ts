@@ -1,8 +1,10 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Db } from "../../platform/db/create-db.ts";
+import type { Tx } from "../../platform/db/tx.ts";
 import { findAgentManager, findPeopleNames } from "../identity/index.ts";
 import { canManageAgents, canSeeAgent, canSeeCollection } from "../policy/index.ts";
-import type { WithAgentCollections } from "./agent-collections.ts";
+import type { AgentCollections, WithAgentCollections } from "./agent-collections.ts";
 import type { WithAgentSkills } from "./agent-skills.ts";
 import type { WithAgentTools } from "./agent-tools.ts";
 import type { AgentRecord } from "./agents.repo.ts";
@@ -33,6 +35,40 @@ export type AgentView = {
   collections: Array<{ id: string; name: string }>;
   hiddenCollectionCount: number;
 };
+
+type ActiveCollection = [string, { hasActiveGrant: boolean; audience?: string }];
+
+/** #945: whether the caller sees an agent of these active Collections, as the session's role and their grants stand. */
+function seenWith(auth: AuthContext, active: ActiveCollection[]): boolean {
+  const ids = (keep: (facts: ActiveCollection[1]) => boolean) =>
+    active.filter(([, facts]) => keep(facts)).map(([id]) => id);
+  return canSeeAgent(
+    {
+      role: auth.role,
+      grantedCollectionIds: ids((facts) => facts.hasActiveGrant),
+      openCollectionIds: ids((facts) => facts.audience === "open"),
+    },
+    active.map(([id]) => id),
+  );
+}
+
+/**
+ * #945: whether the caller sees the agent outside the Rooms (`canSeeAgent`), from the active Collections of its current
+ * version; for the reads and changes by id that answer as for an agent that does not exist.
+ */
+export async function seesAgent(
+  db: Db | Tx,
+  agentCollections: AgentCollections,
+  auth: AuthContext,
+  record: Pick<AgentRecord, "current">,
+): Promise<boolean> {
+  const known = (await agentCollections.versionCollectionIds(db, auth, [record.current.id])).get(record.current.id);
+  const facts = await agentCollections.collectionFacts(db, auth, known ?? []);
+  return seenWith(
+    auth,
+    [...facts].filter(([, each]) => each.active),
+  );
+}
 
 /**
  * Turns agents of the caller's workspace into what the caller sees, with who may change each. With `onlySeen`, the
@@ -107,21 +143,7 @@ export async function toAgentViews(
   // A person who left the workspace keeps their id on the agents they created; the name is no longer shown.
   const author = (id: string): Author => ({ id, name: names.get(id) ?? null });
   // The session's role, as for the Collections shown: a read, nothing is decided under a lock.
-  const shown = options.onlySeen
-    ? records.filter((record) => {
-        const active = activeCollectionsOf(record);
-        const ids = (keep: (facts: (typeof active)[number][1]) => boolean) =>
-          active.filter(([, facts]) => keep(facts)).map(([id]) => id);
-        return canSeeAgent(
-          {
-            role: auth.role,
-            grantedCollectionIds: ids((facts) => facts.hasActiveGrant),
-            openCollectionIds: ids((facts) => facts.audience === "open"),
-          },
-          active.map(([id]) => id),
-        );
-      })
-    : records;
+  const shown = options.onlySeen ? records.filter((record) => seenWith(auth, activeCollectionsOf(record))) : records;
   return {
     agents: shown.map((record) => ({
       id: record.id,

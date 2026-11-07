@@ -12,7 +12,7 @@ O ADR-0082 pôs o conhecimento nos agents e deixou o catálogo mostrar a todos o
 ## Decisão
 
 - **Uma regra só:** `canSeeAgent` no módulo `policy`, que é a regra da #760: a pessoa está no workspace e `missingCollections` das Collections ativas da versão atual do agent é vazio. O Owner vê todos; Collection aberta (ADR-0101) não esconde ninguém; agent sem Collection restrita aparece para todos.
-- **Onde vale:** a lista de Agents (e o que a lê: seletores e busca do catálogo), o endereço direto (`GET /agents/:agentId`, 404 para quem não vê), a entrada numa Room (quem adiciona um agent que não vê recebe `agent_not_found`) e a prévia da entrada (`GET /rooms/:roomId/agents/:agentId/entry`).
+- **Onde vale:** a lista de Agents (e o que a lê: seletores e busca do catálogo), o endereço direto (`GET /agents/:agentId` e `GET /agents/:agentId/rooms`, 404 para quem não vê; editar, arquivar e restaurar respondem 404 a quem nem vê nem gerencia o agent), a entrada numa Room (quem adiciona um agent que não vê recebe `agent_not_found`) e a prévia da entrada (`GET /rooms/:roomId/agents/:agentId/entry`).
 - **Leitura na hora:** a regra lê os grants a cada pedido; perder o acesso some com o agent na leitura seguinte, sem evento.
 - **Nas Rooms, nada muda:** o ADR-0082 continua decidindo entrada, suspensão e retorno. O agent suspenso aparece pelo nome, como "Unavailable in this Room", e o painel nomeia só as Collections que quem olha lê.
 - **Antes de adicionar:** ao escolher um agent que traz Collections, a web pede a prévia e, se algum membro ativo não as lê, avisa quem e o quê (nomes só do que o admin lê) e não o escolhe. A entrada continua recusada por `members_without_access` quando o acesso muda entre a prévia e a confirmação.
@@ -26,7 +26,7 @@ O ADR-0082 pôs o conhecimento nos agents e deixou o catálogo mostrar a todos o
 ## Consequências
 
 - O pedido de acesso pela página do agent deixa de ser alcançável por quem não o vê; quem está numa Room com o agent suspenso continua pedindo pelo painel da Room (`POST /agents/:agentId/access-requests`, que segue sem a regra de visibilidade).
-- Arquivar, restaurar e editar continuam com as regras atuais (`canManageAgents`, `canEditAgentKnowledge`).
+- Quem gerencia o agent (o Owner, o criador) continua arquivando e restaurando por id mesmo sem vê-lo; editar o conhecimento segue exigindo `canEditAgentKnowledge`.
 
 ## Como é conferido
 

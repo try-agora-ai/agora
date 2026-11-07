@@ -26,6 +26,7 @@ import { entryAccess, findRequiredCollectionIds } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
 import { linkCollection } from "./link-collection.ts";
 import { listCollections } from "./list-collections.ts";
+import { previewRoomAgentEntry } from "./preview-room-agent-entry.ts";
 import { removeCollection } from "./remove-collection.ts";
 import { revokeAccess } from "./revoke-access.ts";
 import { listRoomCollectionRecords } from "./room-collections.repo.ts";
@@ -506,4 +507,24 @@ it("an admin's unlink of a Collection an agent keeps is refused, and Library cou
   expect(await eventsAfter(deps, owner, roomId, seq)).toEqual([]);
   const { collections } = await listCollections(deps, owner);
   expect(collections.find((collection) => collection.id === sales)?.roomCount).toBe(1);
+});
+
+// fails if: an admin who reads all a second agent knows gets it as not found because one of its Collections is in the
+// Room already, or the preview and the entry disagree (#945, B1 of its review)
+it("an admin who reads a Collection the Room has adds a second agent that knows it", async () => {
+  const deps = newDeps();
+  const { owner, sales } = await acme(deps);
+  const admin = (await personIn(deps, owner.workspaceId, dan, "member")).auth;
+  await grantAccess(deps, owner, { collectionId: sales, userId: admin.userId });
+  const room = await createRoom(deps, admin, { name: "Deals" });
+  if (!room.ok) throw new Error(room.error.code);
+  const first = await agentOf(deps, owner, "Atlas", [sales]);
+  const second = await agentOf(deps, owner, "Scout", [sales]);
+  expect((await add(deps, admin, room.value.id, first)).ok).toBe(true);
+
+  const preview = await previewRoomAgentEntry(deps, admin, { roomId: room.value.id, agentId: second });
+  const entered = await add(deps, admin, room.value.id, second);
+
+  expect(preview).toEqual({ ok: true, value: { missingAccess: [] } });
+  expect(entered.ok).toBe(true);
 });
