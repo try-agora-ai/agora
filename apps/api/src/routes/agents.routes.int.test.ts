@@ -519,3 +519,36 @@ it("a member asks the Owners for the Collections of an agent they cannot read, a
   expect(await expectJson(foreign, 404, Problem)).toMatchObject({ code: "not_found", title: "Not found" });
   expect((await send(app, member.session, "POST", path, { eventId: "not-a-uuid" })).status).toBe(400);
 });
+
+// fails if: past 20 requests in an hour a person is not refused with a 429 rate_limited, its message and when to try
+// again, or another refusal says when to try again (#968)
+it("past 20 requests for an agent's Collections in an hour, a person gets 429 with retry-after", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const member = await memberOf(app, deps, owner.session, grace);
+  const pricing = await expectJson(
+    await send(app, owner.session, "POST", "/collections", { name: "Pricing", items: [] }),
+    201,
+    CollectionResponse,
+  );
+  const agent = await created(app, owner.session, { ...atlas, collectionIds: [pricing.id] });
+  const path = `/agents/${agent.id}/access-requests`;
+  const ownersOwn = await send(app, owner.session, "POST", path, { eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a967" });
+  expect(ownersOwn.status).toBe(409);
+  // Only the limit says when to try again.
+  expect(ownersOwn.headers.get("retry-after")).toBeNull();
+  const eventId = "0199e5c2-7f3a-7b4c-8d5e-6f708192a968";
+  for (let ask = 0; ask < 20; ask += 1) {
+    expect((await send(app, member.session, "POST", path, { eventId })).status).toBeLessThan(300);
+  }
+
+  const limited = await send(app, member.session, "POST", path, { eventId });
+
+  expect(await expectJson(limited, 429, Problem)).toMatchObject({
+    code: "rate_limited",
+    title: "Too many access requests",
+    detail: "You asked for access too many times in the last hour. Wait before asking again.",
+  });
+  expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(3500);
+});

@@ -6,14 +6,16 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { findActiveRole, findPeopleNames, listOwners, sendEmail } from "../identity/index.ts";
 import { canSeeCollection } from "../policy/index.ts";
-import { holdAccessRequest, insertAccessRequest } from "../rooms/index.ts";
+import { holdAccessRequest, holdOpenAccessRequests, insertAccessRequest } from "../rooms/index.ts";
+import { type AccessRequestLimited, limitAccessRequests } from "./access-request-limit.ts";
 import { holdGrantedCollectionIds } from "./grants.repo.ts";
 import { holdCollectionStates, listAgentCurrentCollectionIds } from "./library.repo.ts";
 
 type RequestAgentAccessError =
   | { code: "agent_not_found" }
   | { code: "nothing_to_request" }
-  | { code: "event_id_conflict" };
+  | { code: "event_id_conflict" }
+  | AccessRequestLimited;
 
 /** What the email to the Owners says: names of the person, the agent and the Collections, which every Owner reads. */
 type Request = {
@@ -23,7 +25,7 @@ type Request = {
 };
 
 /** A resend answers as the request did; a new request goes on to the Owners' email. */
-type Decided = { requested: number; resent: true } | { requested: number; request: Request };
+type Decided = { requested: number; resent: true } | { requested: number; request: Request | undefined };
 
 /**
  * #756 (ADR-0082): a person asks the Owners, for themself, for the access to the Collections of an agent's current
@@ -33,13 +35,20 @@ type Decided = { requested: number; resent: true } | { requested: number; reques
  * learns only how many were asked for, since they do not read them. The request is written to the log of audit, one
  * `access.requested` per Collection, with the agent and without a Room. A resend of the same `eventId`, even at once,
  * emails nobody again: it finds the request under the lock of the `eventId` in the workspace; the `eventId` of another
- * request, of a Room's entry or of another agent or person, is a conflict.
+ * request, of a Room's entry or of another agent or person, is a conflict. #968: the email names only the Collections
+ * no open request asked for the person yet, and none goes when there are none; past `limitAccessRequests`, the person
+ * gets `rate_limited`.
  */
 export async function requestAgentAccess(
-  deps: Pick<Deps, "db" | "clock" | "logger" | "mailer" | "webOrigin">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "mailer" | "webOrigin">,
   auth: AuthContext,
   input: { agentId: string; eventId: string },
 ): Promise<Result<{ requested: number; resent: boolean }, RequestAgentAccessError>> {
+  const limited = await limitAccessRequests(deps, auth);
+  if (limited) {
+    deps.logger.info("agent access request refused", { ...logFields(auth, input), reason: limited.code });
+    return err(limited);
+  }
   const now = deps.clock.now();
   const decided = await deps.db.transaction(async (tx): Promise<Result<Decided, RequestAgentAccessError>> => {
     const role = await findActiveRole(tx, auth, auth.userId);
@@ -50,7 +59,13 @@ export async function requestAgentAccess(
     // The entries of one eventId are one request's: the first says whose and of what.
     const [previous] = stored;
     if (previous) {
-      if (previous.agentId !== input.agentId || previous.subjectId !== auth.userId) {
+      // #968: an admin's request for a member names the agent too; it is the admin's, never the member's own. A
+      // request of the person's own is never of a Room: an admin who asks reads the agent, so lacks nothing.
+      if (
+        previous.agentId !== input.agentId ||
+        previous.subjectId !== auth.userId ||
+        previous.actorId !== auth.userId
+      ) {
         return err({ code: "event_id_conflict" });
       }
       return ok({ requested: stored.length, resent: true });
@@ -63,6 +78,13 @@ export async function requestAgentAccess(
       (state) => !canSeeCollection({ role }, { hasActiveGrant: granted.has(state.id), audience: state.audience }),
     );
     if (missing.length === 0) return err({ code: "nothing_to_request" });
+    // #968: the Owners hear once of a person's Collection, until its request is answered; this one is written anyway.
+    const open = await holdOpenAccessRequests(
+      tx,
+      auth,
+      auth.userId,
+      missing.map((state) => state.id),
+    );
     await insertAccessRequest(tx, auth, {
       eventId: input.eventId,
       agentId: input.agentId,
@@ -71,13 +93,15 @@ export async function requestAgentAccess(
       ids: missing.map(() => uuidv7(now)),
       createdAt: now,
     });
+    const news = missing.filter((state) => !open.has(state.id));
+    if (news.length === 0) return ok({ requested: missing.length, request: undefined });
     const names = await findPeopleNames(tx, auth, [auth.userId]);
     return ok({
       requested: missing.length,
       request: {
         personName: names.get(auth.userId),
         agentName: agent.name,
-        collections: missing.map((state) => ({ collectionId: state.id, name: state.name })),
+        collections: news.map((state) => ({ collectionId: state.id, name: state.name })),
       },
     });
   });
@@ -87,6 +111,7 @@ export async function requestAgentAccess(
   }
   if ("resent" in decided.value) return ok(decided.value);
   const { requested, request } = decided.value;
+  if (!request) return ok({ requested, resent: false });
 
   // After the commit (no I/O in the transaction): the request stays written when an email fails.
   const owners = await listOwners(deps.db, auth);

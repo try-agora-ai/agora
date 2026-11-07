@@ -42,6 +42,7 @@ import { type ProblemInput, problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
 import { toMissingKnowledgeAccessDto } from "./agent-knowledge.dto.ts";
 import { metisBodyLimit, metisProblem } from "./metis.problems.ts";
+import { ACCESS_REQUESTS_LIMITED } from "./rooms.problems.ts";
 
 const toAgentDto = (agent: AgentView): AgentResponse => ({
   id: toPublicId("agent", agent.id),
@@ -98,7 +99,8 @@ const AGENT_ACCESS_PROBLEMS = {
     title: "Event id already used",
     detail: "This eventId was already used for another request. Send it with a new eventId.",
   },
-} as const satisfies Record<string, ProblemInput<404 | 409>>;
+  rate_limited: ACCESS_REQUESTS_LIMITED,
+} as const satisfies Record<string, ProblemInput<404 | 409 | 429>>;
 
 function agentProblem(c: Context, error: AgentError) {
   switch (error.code) {
@@ -286,7 +288,10 @@ export const agentRoutes = (base: Deps) => {
             agentId: agentIdOf(c.req.valid("param")),
             eventId: c.req.valid("json").eventId,
           });
-          if (!result.ok) return problem(c, AGENT_ACCESS_PROBLEMS[result.error.code]);
+          if (!result.ok) {
+            if (result.error.code === "rate_limited") c.header("retry-after", String(result.error.retryAfterSeconds));
+            return problem(c, AGENT_ACCESS_PROBLEMS[result.error.code]);
+          }
           const body: AgentAccessRequestResponse = { hiddenCollectionCount: result.value.requested };
           return c.json(body, result.value.resent ? 200 : 201);
         },

@@ -11,6 +11,7 @@ import { entryAccess } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
 import { linkCollection } from "./link-collection.ts";
 import { requestAccess } from "./request-access.ts";
+import { revokeAccess } from "./revoke-access.ts";
 
 // #303 (P6): an admin of the Room asks the Owners, by email, for a person's access to the Collections it requires.
 
@@ -235,4 +236,102 @@ it("two workspaces: a request in one never emails the Owners of the other", asyn
 
   expect(codeOf(await request(deps, bea, roomId, cal))).toBe("ok");
   expect(deps.mailer.sent.map((email) => email.to)).toEqual(["ada@acme.test", "eve@acme.test"]);
+});
+
+// #968: a request for a person and a Collection still open emails nobody again, under another eventId too.
+
+// fails if: a second request for the same person and Collection, with a new eventId, emails the Owners again, or is
+// not written to the log of audit
+it("a new request for a person whose request for the Collection is still open emails nobody", async () => {
+  const deps = makeTestDeps();
+  const { bea, cal, roomId, sales } = await scenario(deps);
+  expect(codeOf(await request(deps, bea, roomId, cal))).toBe("ok");
+  const eventId = randomUUID();
+
+  expect(await request(deps, bea, roomId, cal, eventId)).toEqual({
+    ok: true,
+    value: { collections: [{ collectionId: sales, name: "Sales playbook" }], resent: false },
+  });
+  expect(deps.mailer.sent).toHaveLength(2);
+  expect(await findAccessRequest(deps.db, bea, eventId)).toEqual([
+    { roomId, agentId: null, subjectId: cal.userId, collectionId: sales },
+  ]);
+});
+
+// fails if: the email of a request names a Collection the Owners were already asked for, or leaves out a new one
+it("a request names to the Owners only the Collections not already asked for", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, cal, flo, roomId } = await scenario(deps);
+  expect(codeOf(await request(deps, bea, roomId, cal))).toBe("ok");
+  const pricing = await newCollection(deps, ada, "Pricing");
+  for (const reader of [bea, flo]) await grant(deps, ada, pricing, reader);
+  const linked = await linkCollection(deps, bea, { roomId, eventId: randomUUID(), collectionId: pricing });
+  if (!linked.ok) throw new Error(linked.error.code);
+
+  expect(codeOf(await request(deps, bea, roomId, cal))).toBe("ok");
+  expect(deps.mailer.sent.map((email) => [email.to, email.text.includes("Sales playbook")])).toEqual([
+    ["ada@acme.test", true],
+    ["eve@acme.test", true],
+    ["ada@acme.test", false],
+    ["eve@acme.test", false],
+  ]);
+  expect(deps.mailer.sent[2]?.text).toContain(`- Pricing: http://web.test/library/collections/`);
+});
+
+// fails if: a request asked for before the person's access was revoked keeps a new request from emailing the Owners
+it("after the person's access is revoked, a new request emails the Owners again", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, cal, roomId, sales } = await scenario(deps);
+  expect(codeOf(await request(deps, bea, roomId, cal))).toBe("ok");
+  await grant(deps, ada, sales, cal);
+  const revoked = await revokeAccess(deps, ada, { collectionId: sales, userId: cal.userId });
+  if (!revoked.ok) throw new Error(revoked.error.code);
+
+  expect(codeOf(await request(deps, bea, roomId, cal))).toBe("ok");
+  expect(deps.mailer.sent).toHaveLength(4);
+});
+
+// fails if: two requests for the same person at once, from two Rooms and with two eventIds, both past their look-up
+// of the open requests, email the Owners twice
+it("two requests for the same person at once, from two Rooms, email each Owner once", async () => {
+  const deps = makeTestDeps();
+  const { bea, cal, roomId, sales } = await scenario(deps);
+  const otherRoomId = await secondRoom(deps, bea, sales);
+
+  const [first, second] = await holdingPerson(cal, async () => [
+    await startAndWait(1, () => request(deps, bea, roomId, cal)),
+    await startAndWait(2, () => request(deps, bea, otherRoomId, cal)),
+  ]);
+
+  expect([codeOf(await first.pending), codeOf(await second.pending)]).toEqual(["ok", "ok"]);
+  expect(deps.mailer.sent.map((email) => email.to).sort()).toEqual(["ada@acme.test", "eve@acme.test"]);
+});
+
+// fails if: a person asks past 20 times in an hour, the limit counts one person's asks for another, or for a person
+// of another workspace
+it("past 20 asks in an hour, a person gets rate_limited; another person, in this workspace or another, does not", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, cal, flo, roomId } = await scenario(deps);
+  const eventId = randomUUID();
+  for (let ask = 0; ask < 20; ask += 1) expect(codeOf(await request(deps, bea, roomId, cal, eventId))).toBe("ok");
+
+  const limited = await request(deps, bea, roomId, cal, eventId);
+  if (limited.ok || limited.error.code !== "rate_limited") throw new Error("the 21st ask was not limited");
+  // The rest of the hour the first ask opened.
+  expect(limited.error.retryAfterSeconds).toBeGreaterThan(3500);
+  expect(codeOf(await request(deps, flo, roomId, cal))).toBe("not_room_admin");
+  expect(codeOf(await request(deps, ada, roomId, cal))).toBe("not_room_admin");
+  const outsider = await ownerOfNewWorkspace(
+    deps,
+    { subject: "google-kim", email: "kim@globex.test", name: "Kim" },
+    "Globex",
+  );
+  expect(codeOf(await request(deps, outsider.auth, roomId, cal))).toBe("room_not_found");
+  expect(deps.mailer.sent).toHaveLength(2);
+  expect(deps.logger.lines.filter((line) => line.msg === "access request refused").map((line) => line.reason)).toEqual([
+    "rate_limited",
+    "not_room_admin",
+    "not_room_admin",
+    "room_not_found",
+  ]);
 });

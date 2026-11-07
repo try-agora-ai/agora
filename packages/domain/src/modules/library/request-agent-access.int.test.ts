@@ -164,8 +164,8 @@ it("an eventId of another person, agent or kind of request is a conflict", async
   expect(await requestAccess(deps, owner, { roomId: room.value.id, eventId, userId: stranger.userId })).toEqual(
     conflict,
   );
-  // The agent's request emailed both Owners, and the Room's request both again: nothing more.
-  expect(deps.mailer.sent).toHaveLength(4);
+  // The agent's request emailed both Owners; the Room's asked for Sales playbook, which it already asked for (#968).
+  expect(deps.mailer.sent).toHaveLength(2);
 });
 
 // fails if: someone who reads all the agent knows, or an agent with nothing left to give, sends a request
@@ -241,4 +241,41 @@ it("a member requests only restricted knowledge while open-only agents need no a
   expect(await ask(deps, foreign, mixed.value.id)).toEqual({ ok: false, error: { code: "agent_not_found" } });
   expect((await grantAccess(deps, owner, { collectionId: restricted.value.id, userId: member.userId })).ok).toBe(true);
   expect(await ask(deps, member, mixed.value.id)).toEqual({ ok: false, error: { code: "nothing_to_request" } });
+});
+
+// fails if: a person's new request for Collections already asked for, under another eventId, emails the Owners again,
+// or the email of a request names a Collection already asked for (#968)
+it("a new request names to the Owners only the Collections not already asked for, and none emails nobody", async () => {
+  const deps = makeTestDeps();
+  const { owner, stranger, pricing, agentId } = await scenario(deps);
+  const pricer = await createAgent(deps, owner, { ...ATLAS, name: "Pricer", collectionIds: [pricing] });
+  if (!pricer.ok) throw new Error(pricer.error.code);
+  expect(await ask(deps, stranger, pricer.value.id)).toEqual({ ok: true, value: { requested: 1, resent: false } });
+
+  expect(await ask(deps, stranger, agentId)).toEqual({ ok: true, value: { requested: 2, resent: false } });
+  expect(await ask(deps, stranger, agentId)).toEqual({ ok: true, value: { requested: 2, resent: false } });
+  expect(
+    deps.mailer.sent.map((email) => [email.to, email.text.includes("Pricing"), email.text.includes("Sales")]),
+  ).toEqual([
+    ["ada@acme.test", true, false],
+    ["eve@acme.test", true, false],
+    ["ada@acme.test", false, true],
+    ["eve@acme.test", false, true],
+  ]);
+});
+
+// fails if: a person asks past 20 times in an hour, or the limit counts one person's asks for another
+it("past 20 asks in an hour, a person gets rate_limited, and another person does not", async () => {
+  const deps = makeTestDeps();
+  const { reader, stranger, agentId } = await scenario(deps);
+  const eventId = randomUUID();
+  for (let time = 0; time < 20; time += 1) expect((await ask(deps, stranger, agentId, eventId)).ok).toBe(true);
+
+  const limited = await ask(deps, stranger, agentId, eventId);
+  if (limited.ok || limited.error.code !== "rate_limited") throw new Error("the 21st ask was not limited");
+  expect(limited.error.retryAfterSeconds).toBeGreaterThan(3500);
+  expect(
+    deps.logger.lines.filter((line) => line.msg === "agent access request refused").map((line) => line.reason),
+  ).toEqual(["rate_limited"]);
+  expect(await ask(deps, reader, agentId)).toEqual({ ok: true, value: { requested: 1, resent: false } });
 });

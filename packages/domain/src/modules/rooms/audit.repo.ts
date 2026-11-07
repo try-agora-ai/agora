@@ -1,4 +1,5 @@
-import { and, asc, desc, eq, inArray, like, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, like, notExists, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -123,8 +124,9 @@ export async function listAccessEntries(db: Db, auth: AuthContext, collectionId:
 /**
  * #303: appends one `access.requested` entry per Collection of an admin's request for a person's access to a Room's
  * entry (`roomId`), or (#756) of a person's request for themself to an agent's Collections (`agentId`), keyed by the
- * request's `eventId`. The unique key on the workspace, the `eventId` and the Collection refuses a second write of
- * the same request; the caller looks for it first, by `holdAccessRequest`, to answer a resend or refuse a conflict.
+ * request's `eventId`; #968, an admin's request for a member who keeps an agent out of the Room names both. The unique
+ * key on the workspace, the `eventId` and the Collection refuses a second write of the same request; the caller looks
+ * for it first, by `holdAccessRequest`, to answer a resend or refuse a conflict.
  */
 export async function insertAccessRequest(
   tx: Tx,
@@ -135,7 +137,10 @@ export async function insertAccessRequest(
     collectionIds: string[];
     ids: string[];
     createdAt: Date;
-  } & ({ roomId: string } | { agentId: string }),
+    // audit_entry_subject_check: one of them at least.
+    roomId?: string | undefined;
+    agentId?: string | undefined;
+  },
 ): Promise<void> {
   await tx.insert(auditEntry).values(
     values.collectionIds.map((collectionId, index) => {
@@ -146,7 +151,8 @@ export async function insertAccessRequest(
         workspaceId: auth.workspaceId,
         type: "access.requested",
         actorId: auth.userId,
-        ...("roomId" in values ? { roomId: values.roomId } : { agentId: values.agentId }),
+        roomId: values.roomId,
+        agentId: values.agentId,
         collectionId,
         subjectId: values.subjectId,
         eventId: values.eventId,
@@ -202,6 +208,51 @@ export async function holdAccessRequest(tx: Tx, auth: AuthContext, eventId: stri
     sql`select pg_advisory_xact_lock(hashtextextended(${`access-request:${auth.workspaceId}:${eventId}`}, 0))`,
   );
   return selectAccessRequest(tx, auth, eventId);
+}
+
+/**
+ * #968: those of `collectionIds` the person was already asked access to, by anyone and for any Room or agent, in a
+ * request still open: no `access.revoked` of that person and Collection came at or after it. A grant needs no look:
+ * the person who reads a Collection is never asked for it. Read under a lock of the person in the workspace, so two
+ * requests for them at once take turns and the second finds the first; an advisory lock, taken after every row lock of
+ * the request, out of the order of locks of ADR-0026.
+ */
+export async function holdOpenAccessRequests(
+  tx: Tx,
+  auth: AuthContext,
+  subjectId: string,
+  collectionIds: readonly string[],
+): Promise<Set<string>> {
+  // Stryker disable next-line StringLiteral: one key for every person only makes more requests take turns.
+  const key = `access-subject:${auth.workspaceId}:${subjectId}`;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+  const revoked = alias(auditEntry, "revoked");
+  const rows = await tx
+    .selectDistinct({ collectionId: sql<string>`${auditEntry.collectionId}` })
+    .from(auditEntry)
+    .where(
+      and(
+        inWorkspace(auditEntry.workspaceId, auth),
+        eq(auditEntry.type, "access.requested"),
+        eq(auditEntry.subjectId, subjectId),
+        inArray(auditEntry.collectionId, [...collectionIds]),
+        notExists(
+          tx
+            .select()
+            .from(revoked)
+            .where(
+              and(
+                eq(revoked.workspaceId, auditEntry.workspaceId),
+                eq(revoked.type, "access.revoked"),
+                eq(revoked.subjectId, auditEntry.subjectId),
+                eq(revoked.collectionId, auditEntry.collectionId),
+                gte(revoked.createdAt, auditEntry.createdAt),
+              ),
+            ),
+        ),
+      ),
+    );
+  return new Set(rows.map((row) => row.collectionId));
 }
 
 /**

@@ -120,7 +120,15 @@ function missingAccessProblem(collections: Array<{ collectionId: string; name: s
 
 type AccessRequestError = Exclude<Awaited<ReturnType<typeof requestAccess>>, { ok: true }>["error"];
 
-export function accessRequestProblem(error: AccessRequestError): ProblemInput<404 | 403 | 409> {
+/** #968: past the hourly limit of a person's access requests, for a Room's entry or for an agent's Collections. */
+export const ACCESS_REQUESTS_LIMITED = {
+  status: 429,
+  code: "rate_limited",
+  title: "Too many access requests",
+  detail: "You asked for access too many times in the last hour. Wait before asking again.",
+} as const;
+
+export function accessRequestProblem(error: AccessRequestError): ProblemInput<404 | 403 | 409 | 429> {
   switch (error.code) {
     case "room_not_found":
       return NOT_FOUND;
@@ -146,6 +154,8 @@ export function accessRequestProblem(error: AccessRequestError): ProblemInput<40
       return EVENT_ID_CONFLICT;
     case "room_archived":
       return ROOM_ARCHIVED;
+    case "rate_limited":
+      return ACCESS_REQUESTS_LIMITED;
     default:
       return assertNever(error);
   }
