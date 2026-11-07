@@ -50,8 +50,9 @@ export const forbidden = (c: Context) =>
   problem(c, {
     status: 403,
     code: "forbidden",
-    title: "Forbidden",
-    detail: "Only Owners change roles or remove an Owner or a Manager; Managers manage the members.",
+    title: "You can't make this change to the people of the workspace",
+    detail:
+      "Owners and Managers see People, invite and remove members; only Owners change roles or remove an Owner or a Manager.",
   });
 
 function memberProblem(c: Context, error: MemberError) {

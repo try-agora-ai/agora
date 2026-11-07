@@ -3,7 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { changeWorkspaceRole } from "../library/index.ts";
-import { removeFromWorkspace } from "../rooms/index.ts";
+import { createRoom, getRoom, listRoomEvents, removeFromWorkspace } from "../rooms/index.ts";
 import { invitePerson } from "./invite-person.ts";
 import { listMembers } from "./list-members.ts";
 import { resendInvite, revokeInvite } from "./manage-invite.ts";
@@ -131,4 +131,21 @@ it("a member removing a person not in the workspace gets forbidden, not member_n
     ok: false,
     error: { code: "forbidden" },
   });
+});
+
+// fails if: a Room left with nobody goes to the Manager who removed its only person, who then reads it (ADR-0107)
+it("a Manager removing the only person of a Room does not inherit it: the oldest Owner does", async () => {
+  const deps = makeTestDeps();
+  const { owner, manager, member } = await acme(deps);
+  const room = await createRoom(deps, member, { name: "Grace private" });
+  if (!room.ok) throw new Error(room.error.code);
+  const roomId = room.value.id;
+
+  expect(await removeFromWorkspace(deps, manager, { userId: member.userId })).toEqual({ ok: true, value: null });
+
+  expect((await getRoom(deps, manager, roomId)).ok).toBe(false);
+  expect((await listRoomEvents(deps, manager, { roomId, limit: 50 })).ok).toBe(false);
+  const kept = await getRoom(deps, owner, roomId);
+  if (!kept.ok) throw new Error(kept.error.code);
+  expect(kept.value.members.map((person) => `${person.name}:${person.role}`)).toEqual(["Ada:admin"]);
 });
