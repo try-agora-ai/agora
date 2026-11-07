@@ -1378,6 +1378,18 @@ export const uploadLibraryFile = (
     [403, 413, 415, 503],
   );
 
+/**
+ * #911: an Owner or maintainer sends one file straight to the Collection, which lists it. A reader (403), a Collection
+ * not seen (404), a file too large (413) or of a type the Library does not take (415) is a refusal.
+ */
+export const uploadCollectionFile = (client: ApiClient, collectionId: string, file: File) =>
+  decided(
+    () => client.collections[":collectionId"].files.$post({ param: { collectionId }, form: { file } }),
+    202,
+    LibraryFileResponse,
+    [403, 404, 413, 415, 503],
+  );
+
 /** #298: what is under a node of the Connection's source, opened in the choice of what to sync. */
 export const fetchConnectionChildren = (
   client: ApiClient,

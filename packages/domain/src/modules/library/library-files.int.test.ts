@@ -75,3 +75,24 @@ it("five files sent at the same time to a workspace without the Connection of th
   const listed = await listLibraryFiles(deps, owner.auth);
   expect(listed.ok && listed.value.files.length).toBe(5);
 });
+
+// fails if: the checks of size and type shared with the files sent to a Collection (#911) stop holding for the Library
+it("an Owner's file too large, of a type the Library does not take, or not UTF-8 text never reaches the Connectors", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const small = { ...deps, libraryUpload: { ...deps.libraryUpload, maxBytes: 4 } };
+
+  expect(await uploadLibraryFile(small, owner.auth, { name: "Plan.md", content: text("# Plan") })).toEqual({
+    ok: false,
+    error: { code: "file_too_large" },
+  });
+  expect(await uploadLibraryFile(deps, owner.auth, { name: "Photo.png", content: text("x") })).toEqual({
+    ok: false,
+    error: { code: "file_type_not_supported" },
+  });
+  expect(
+    await uploadLibraryFile(deps, owner.auth, { name: "Notes.txt", content: new Uint8Array([0xff, 0xfe, 0xfd]) }),
+  ).toEqual({ ok: false, error: { code: "file_type_not_supported" } });
+  expect(deps.librarySources.received).toEqual([]);
+  expect(await deps.libraryIndex.listDataSources(owner.auth.workspaceId)).toEqual([]);
+});
