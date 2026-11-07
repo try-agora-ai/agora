@@ -291,22 +291,30 @@ function treeState() {
   return { sha: git("rev-parse", "HEAD"), clean: git("status", "--porcelain") === "" };
 }
 
+/** Clean at both ends and on the same commit: a change during the run, kept or undone, is not what was measured. */
+export const cleanRun = (before, after) => before.clean && after.clean && after.sha === before.sha;
+
 if (process.argv[1] === script) {
   const args = process.argv.slice(2);
   // #971, ADR-0108: a run under the CI lock leaves its receipt, which `ci:local` may take for this same commit. The tree
   // must be clean and on the same commit at both ends: a change during the run is not what was measured.
   const locked = args[0] !== "--worker" && Boolean(process.env.AGORA_CI_LOCKED);
-  const before = locked ? treeState() : undefined;
+  const before = locked
+    ? {
+        ...treeState(),
+        // The base the plan measures from, taken before the run, as `mutationPlan` takes it.
+        base: execFileSync("git", ["merge-base", baseOf(args), "HEAD"], { encoding: "utf8" }).trim(),
+      }
+    : undefined;
   const startedAt = new Date().toISOString();
   const counts = {};
   const exit = await main(args, counts);
   if (before) {
     const after = treeState();
-    const base = execFileSync("git", ["merge-base", baseOf(args), "HEAD"], { encoding: "utf8" }).trim();
     writeReceipt({
       sha: before.sha,
-      clean: before.clean && after.clean && after.sha === before.sha,
-      base,
+      clean: cleanRun(before, after),
+      base: before.base,
       exit,
       counts,
       startedAt,

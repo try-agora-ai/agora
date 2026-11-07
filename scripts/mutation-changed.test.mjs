@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, 
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { lineRanges, mutationPlan, resultCode } from "./mutation-changed.mjs";
+import { cleanRun, lineRanges, mutationPlan, resultCode } from "./mutation-changed.mjs";
 import { readReceipt } from "./mutation-receipt.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -560,4 +560,13 @@ test("the receipt carries the run's exit and the count of each result", (t) => {
   assert.equal(after.exit, 1);
   assert.equal(after.counts.NoCoverage, 4, JSON.stringify(after));
   assert.equal(after.counts.Killed, 7, JSON.stringify(after));
+});
+
+// fails if: a receipt calls clean a run whose tree was dirty at either end, or that a commit made during the run moved
+test("a run is clean only if the tree was clean and on the same commit at both ends", () => {
+  const at = (sha, clean) => ({ sha, clean });
+  assert.equal(cleanRun(at("a1", true), at("a1", true)), true);
+  assert.equal(cleanRun(at("a1", false), at("a1", true)), false, "dirty at the start, then discarded or stashed");
+  assert.equal(cleanRun(at("a1", true), at("b2", true)), false, "a commit made during the run");
+  assert.equal(cleanRun(at("a1", true), at("a1", false)), false, "dirty at the end");
 });

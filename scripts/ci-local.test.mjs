@@ -193,6 +193,11 @@ test("any other receipt runs the mutation and says why", async (t) => {
       "the receipt is for def456, not abc123",
     ],
     ["a dirty tree", { ...GREEN_RECEIPT, clean: false }, "the receipt's tree had uncommitted changes"],
+    [
+      "a receipt that does not say the tree was clean",
+      { ...GREEN_RECEIPT, clean: undefined },
+      "the receipt's tree had uncommitted changes",
+    ],
     ["another base", { ...GREEN_RECEIPT, base: "older" }, "the receipt's base older is not base1"],
     ["a red run", { ...GREEN_RECEIPT, exit: 1 }, "the receipt's run exited 1"],
     ["an interrupted run", { ...GREEN_RECEIPT, exit: 143 }, "the receipt's run exited 143"],
