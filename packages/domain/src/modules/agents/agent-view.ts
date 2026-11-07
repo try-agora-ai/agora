@@ -62,8 +62,8 @@ export async function seesAgent(
   auth: AuthContext,
   record: Pick<AgentRecord, "current">,
 ): Promise<boolean> {
-  const known = (await agentCollections.versionCollectionIds(db, auth, [record.current.id])).get(record.current.id);
-  const facts = await agentCollections.collectionFacts(db, auth, known ?? []);
+  const known = [...(await agentCollections.versionCollectionIds(db, auth, [record.current.id])).values()].flat();
+  const facts = await agentCollections.collectionFacts(db, auth, known);
   return seenWith(
     auth,
     [...facts].filter(([, each]) => each.active),

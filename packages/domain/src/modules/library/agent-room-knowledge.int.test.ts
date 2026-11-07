@@ -12,6 +12,7 @@ import {
   addRoomAgent,
   addRoomMember,
   archiveRoom,
+  changeMemberRole,
   createRoom,
   findPermissionsVersion,
   listRoomAgentIds,
@@ -527,4 +528,38 @@ it("an admin who reads a Collection the Room has adds a second agent that knows 
 
   expect(preview).toEqual({ ok: true, value: { missingAccess: [] } });
   expect(entered.ok).toBe(true);
+});
+
+// fails if: the agent's visibility is decided on another member's access than the admin adding it (#945)
+it("an admin who reads the agent adds it to a Room whose first member does not: the refusal names that member", async () => {
+  const deps = newDeps();
+  const { owner, sales } = await acme(deps);
+  const first = (await personIn(deps, owner.workspaceId, cal, "member")).auth;
+  const admin = (await personIn(deps, owner.workspaceId, dan, "member")).auth;
+  await grantAccess(deps, owner, { collectionId: sales, userId: admin.userId });
+  const room = await createRoom(deps, first, { name: "Deals" });
+  if (!room.ok) throw new Error(room.error.code);
+  const roomId = room.value.id;
+  const joined = await addRoomMember(deps, first, { roomId, eventId: randomUUID(), userId: admin.userId }, entryAccess);
+  expect(joined.ok).toBe(true);
+  const promoted = await changeMemberRole(deps, first, {
+    roomId,
+    eventId: randomUUID(),
+    userId: admin.userId,
+    role: "admin",
+  });
+  expect(promoted.ok).toBe(true);
+  const atlas = await agentOf(deps, owner, "Atlas", [sales]);
+
+  const refused = await add(deps, admin, roomId, atlas);
+
+  expect(refused).toEqual({
+    ok: false,
+    error: {
+      code: "members_without_access",
+      userIds: [first.userId],
+      collections: [{ collectionId: sales, name: "Sales playbook" }],
+      hiddenCollectionCount: 0,
+    },
+  });
 });

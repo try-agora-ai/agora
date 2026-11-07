@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
-import { createCollection, grantAccess, revokeAccess } from "../library/index.ts";
+import { createCollection, grantAccess, removeCollection, revokeAccess } from "../library/index.ts";
 import { listAgentRooms } from "../rooms/index.ts";
 import { archiveAgent } from "./archive-agent.ts";
 import { createAgent } from "./create-agent.ts";
@@ -88,4 +88,31 @@ it("the agent's Rooms and its changes answer not found to who does not see it, a
   expect(code(await archiveAgent(deps, reader.auth, hrId))).toBe("forbidden");
   expect(code(await restoreAgent(deps, reader.auth, hrId, {}))).toBe("forbidden");
   expect(code(await editAgent(deps, reader.auth, hrId, ATLAS))).toBe("forbidden");
+});
+
+// fails if: an agent whose only Collection is open to the workspace (ADR-0101) is hidden from a member without a grant
+it("an agent that knows an open Collection is seen by every member", async () => {
+  const deps = makeTestDeps();
+  const { owner, outsider } = await acmeWithPeople(deps);
+  const handbook = await createCollection(deps, owner.auth, { name: "Handbook", items: [], audience: "open" });
+  if (!handbook.ok) throw new Error(handbook.error.code);
+  const guide = await createAgent(deps, owner.auth, { ...ATLAS, name: "Guide", collectionIds: [handbook.value.id] });
+  if (!guide.ok) throw new Error(guide.error.code);
+
+  expect(await names(deps, outsider.auth)).toEqual(["Atlas", "Guide"]);
+  expect(await found(deps, outsider.auth, guide.value.id)).toBe("Guide");
+  expect((await listAgentRooms(deps, outsider.auth, guide.value.id)).ok).toBe(true);
+});
+
+// fails if: a restricted Collection removed while the agent was archived still hides it from who does not read it
+it("a Collection removed while the agent was archived no longer hides it", async () => {
+  const deps = makeTestDeps();
+  const { owner, outsider, peopleId, hrId } = await acmeWithPeople(deps);
+  expect((await archiveAgent(deps, owner.auth, hrId)).ok).toBe(true);
+  expect((await removeCollection(deps, owner.auth, peopleId)).ok).toBe(true);
+
+  const restored = await restoreAgent(deps, outsider.auth, hrId, {});
+
+  expect(restored.ok ? "ok" : restored.error.code).toBe("forbidden");
+  expect((await listAgentRooms(deps, outsider.auth, hrId)).ok).toBe(true);
 });

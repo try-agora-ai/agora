@@ -3,11 +3,12 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { ATLAS, memberOfRoom } from "../../testing/runs.ts";
-import { createAgent } from "../agents/index.ts";
+import { archiveAgent, createAgent } from "../agents/index.ts";
 import { createRoom } from "../rooms/index.ts";
 import { createCollection } from "./create-collection.ts";
 import { grantAccess } from "./grant-access.ts";
 import { previewRoomAgentEntry } from "./preview-room-agent-entry.ts";
+import { removeCollection } from "./remove-collection.ts";
 
 // #945: before an admin confirms adding an agent to a Room, they learn who in it cannot read what the agent knows.
 
@@ -80,4 +81,17 @@ it("only an admin who sees the agent previews it; the others get the Room or the
   expect(await preview(deps, other, roomId, hr)).toEqual({ ok: false, error: { code: "room_not_found" } });
   expect(await preview(deps, outsider, own.value.id, hr)).toEqual({ ok: false, error: { code: "agent_not_found" } });
   expect(await preview(deps, owner, roomId, roomId)).toEqual({ ok: false, error: { code: "agent_not_found" } });
+});
+
+// fails if: a restricted Collection removed while the agent was archived keeps an admin who never read it from
+// previewing the agent, or is counted as missing
+it("a Collection removed while the agent was archived neither hides the agent nor is missing", async () => {
+  const deps = makeTestDeps();
+  const { owner, outsider, peopleId, hr } = await peopleOps(deps);
+  expect((await archiveAgent(deps, owner, hr)).ok).toBe(true);
+  expect((await removeCollection(deps, owner, peopleId)).ok).toBe(true);
+  const own = await createRoom(deps, outsider, { name: "Linus's" });
+  if (!own.ok) throw new Error(own.error.code);
+
+  expect(await preview(deps, outsider, own.value.id, hr)).toEqual({ ok: true, value: { missingAccess: [] } });
 });
