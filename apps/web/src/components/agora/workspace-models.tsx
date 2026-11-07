@@ -112,20 +112,16 @@ export function WorkspaceModels({ client, workspaceName, failureText, onSignedOu
                 id="default-model"
                 value={settings.defaultModelId ?? ""}
                 disabled={saving}
-                onChange={(event) =>
-                  void save({
-                    ...settings,
-                    defaultModelId: event.target.value === "" ? null : event.target.value,
-                  })
-                }
+                // No default's "" is no model on: `withDefaultKept` sends it as none.
+                onChange={(event) => void save({ ...settings, defaultModelId: event.target.value })}
                 className="h-10 w-full appearance-none rounded-lg border border-input bg-transparent pr-9 pl-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
               >
-                <option value="">No default</option>
                 {usable(settings).map((model) => (
                   <option key={model.id} value={model.id}>
                     {model.name}
                   </option>
                 ))}
+                <option value="">No default</option>
               </select>
               <ChevronDown
                 aria-hidden

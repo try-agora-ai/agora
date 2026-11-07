@@ -50,6 +50,8 @@ it("lists each provider with its models and their switches", async () => {
   renderModels({ "/api/models": { status: 200, body: settings({ mini: false, defaultModelId: "gpt-5" }) } });
 
   expect(await screen.findByRole("switch", { name: "OpenAI" })).toBeChecked();
+  expect(screen.getByRole("switch", { name: "OpenAI" })).toBeEnabled();
+  expect(screen.getByRole("combobox", { name: "Default model for new agents" })).toBeEnabled();
   expect(
     screen.getByText(
       "The providers and models agents in Acme can use. An agent keeps a model switched off until someone edits it.",
@@ -66,7 +68,7 @@ it("lists each provider with its models and their switches", async () => {
     within(screen.getByRole("combobox", { name: "Default model for new agents" }))
       .getAllByRole("option")
       .map((option) => option.textContent),
-  ).toEqual(["No default", "GPT-5", "Claude"]);
+  ).toEqual(["GPT-5", "Claude", "No default"]);
 });
 
 // fails if: switching a model off does not save the whole choice, or the page does not show what the API kept
@@ -96,7 +98,7 @@ it("switching the default's provider off clears the default and greys its models
   expect(within(provider("Anthropic")).getByRole("switch", { name: "Claude" })).toBeDisabled();
   expect(within(provider("Anthropic")).getByText("Off: agents can't choose its models")).toBeVisible();
   const choices = within(screen.getByRole("combobox", { name: "Default model for new agents" })).getAllByRole("option");
-  expect(choices.map((option) => option.textContent)).toEqual(["No default", "GPT-5", "GPT-5 mini"]);
+  expect(choices.map((option) => option.textContent)).toEqual(["GPT-5", "GPT-5 mini", "No default"]);
   expect(screen.getByRole("option", { name: "No default" })).toHaveProperty("selected", true);
   // Saved: the switches can be used again.
   expect(screen.getByRole("switch", { name: "OpenAI" })).toBeEnabled();
