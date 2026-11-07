@@ -91,7 +91,8 @@ it("the real migrations build the database from scratch and record each one in t
     "0053_collection_audience.sql",
     "0054_creation_proposal_events.sql",
     "0055_company_collection.sql",
-    "0056_dazzling_joshua_kane.sql",
+    "0056_collection_folder.sql",
+    "0057_workspace_agent_creation.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);

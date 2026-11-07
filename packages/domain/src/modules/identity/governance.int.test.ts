@@ -52,7 +52,10 @@ it("an Owner demoted since the session started is refused", async () => {
 it("the migration keeps Owners only in the workspaces that existed before it", async () => {
   const deps = makeTestDeps();
   const existing = await ownerOfNewWorkspace(deps, ada);
-  const migration = readFileSync(new URL("../../../migrations/0056_dazzling_joshua_kane.sql", import.meta.url), "utf8");
+  const migration = readFileSync(
+    new URL("../../../migrations/0057_workspace_agent_creation.sql", import.meta.url),
+    "utf8",
+  );
   // One query, one transaction: the column comes back even when the migration fails.
   await deps.db.$client.query(
     `alter table "workspace" drop constraint "workspace_agent_creation_check";

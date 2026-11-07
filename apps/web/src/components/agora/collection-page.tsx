@@ -29,6 +29,7 @@ import {
   contentManagement,
   revokePresentation,
 } from "./collection-presentation.ts";
+import { CollectionUpload } from "./collection-upload.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { GiveAccessDialog } from "./give-access-dialog.tsx";
 import { LibraryNotFound } from "./library-not-found.tsx";
@@ -69,7 +70,7 @@ const nameOf = (person: Grant["person"]) => person.name ?? "Former member";
 /**
  * The page of a Collection (#258), as `access.pen` draws it (design/241-library-collections). An Owner sees who has
  * access, in the Access tab, and what it picks, in Content, with Edit, Remove and Give access; a member sees only what
- * it picks. A Collection the person cannot see reads "Page not found", as one that does not exist.
+ * it picks. #911: an Owner or maintainer also uploads files to it, in Content. A Collection the person cannot see reads "Page not found", as one that does not exist.
  */
 export function CollectionPage({
   client,
@@ -383,7 +384,18 @@ export function CollectionPage({
             )}
           </TabsContent>
         )}
-        <TabsContent value="content">{content}</TabsContent>
+        <TabsContent value="content" className="flex flex-col gap-4">
+          {collection.canManage && (
+            <CollectionUpload
+              client={client}
+              collectionId={collectionId}
+              failureText={failureText}
+              onSignedOut={onSignedOut}
+              onUploaded={reading.retry}
+            />
+          )}
+          {content}
+        </TabsContent>
         <TabsContent value="used-by" className="flex flex-col gap-3">
           <RoomsUsedBy
             rooms={rooms}
