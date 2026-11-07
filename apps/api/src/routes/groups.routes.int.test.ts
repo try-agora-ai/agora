@@ -8,6 +8,7 @@ import {
   GroupRemovalImpactResponse,
   GroupResponse,
   InviteSentResponse,
+  MemberResponse,
   MeResponse,
   Problem,
   RoomCreatedResponse,
@@ -145,7 +146,10 @@ it("a member gets 403 on groups; a taken name gets 409 group_name_taken; a renam
   const { owner, member, group } = await scenario(app, deps);
 
   const refused = await expectJson(await app.request("/groups", { headers: member.session }), 403, Problem);
-  expect([refused.code, refused.title]).toEqual(["forbidden", "Only Owners can manage the groups of the workspace"]);
+  expect([refused.code, refused.title]).toEqual([
+    "forbidden",
+    "Only Owners and Managers can manage the groups of the workspace",
+  ]);
   expect(await problemOf(await send(app, member.session, "POST", "/groups", { name: "Mine" }), 403)).toBe("forbidden");
   expect(
     await problemOf(await send(app, member.session, "PUT", `/groups/${group.id}/members/${member.userId}`), 403),
@@ -277,4 +281,27 @@ it("every route of groups that suspends or brings back a Room member records it 
   expect((await counted("agora.room.member.suspended")).flatMap((metric) => metric.points)).toEqual([
     { attributes: {}, value: 4 },
   ]);
+});
+
+// fails if: a Manager is refused the groups of the workspace (ADR-0107)
+it("a Manager creates a group, puts a person in it, previews and removes it", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, member } = await scenario(app, deps);
+  const named = await send(app, owner.session, "PUT", `/members/${member.userId}/role`, { role: "manager" });
+  expect((await expectJson(named, 200, MemberResponse)).role).toBe("manager");
+
+  const group = await expectJson(
+    await send(app, member.session, "POST", "/groups", { name: "Managed" }),
+    201,
+    GroupResponse,
+  );
+  expect((await send(app, member.session, "PUT", `/groups/${group.id}/members/${owner.userId}`)).status).toBe(204);
+  const impact = await expectJson(
+    await app.request(`/groups/${group.id}/removal-impact`, { headers: member.session }),
+    200,
+    GroupRemovalImpactResponse,
+  );
+  expect(impact).toEqual({ people: [], roomCount: 0 });
+  expect((await send(app, member.session, "DELETE", `/groups/${group.id}`)).status).toBe(204);
 });

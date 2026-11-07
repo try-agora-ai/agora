@@ -39,10 +39,14 @@ export type GroupError =
   | { code: "group_name_taken" }
   | { code: "person_not_found" };
 
-// ADR-0105: a member is in the workspace and knows groups exist: 403, not 404, as for its people (#10). A map, not a
+// ADR-0105, ADR-0107: a member is in the workspace and knows groups exist: 403, not 404, as for its people (#10). A map, not a
 // switch: the type requires every code, so there is no branch left for one the domain cannot answer.
 const GROUP_PROBLEMS: Record<GroupError["code"], Parameters<typeof problem>[1]> = {
-  forbidden: { status: 403, code: "forbidden", title: "Only Owners can manage the groups of the workspace" },
+  forbidden: {
+    status: 403,
+    code: "forbidden",
+    title: "Only Owners and Managers can manage the groups of the workspace",
+  },
   group_not_found: { status: 404, code: "group_not_found", title: "The group was not found" },
   person_not_found: { status: 404, code: "not_found", title: "Not found" },
   group_name_taken: {
