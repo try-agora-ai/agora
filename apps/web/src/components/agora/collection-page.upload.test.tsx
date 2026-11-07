@@ -57,9 +57,16 @@ function renderPage(routes: Parameters<typeof fakeApiFetch>[0], collection = PEO
     ...routes,
   });
   const went: string[] = [];
+  // The names of the files each upload's form carried: the fake API reads no form.
+  const sent: string[] = [];
+  const fetch: typeof api.fetch = (input, init) => {
+    const file = init?.body instanceof FormData ? init.body.get("file") : null;
+    if (file instanceof File) sent.push(file.name);
+    return api.fetch(input, init);
+  };
   render(
     <CollectionPage
-      client={createApiClient({ fetch: api.fetch })}
+      client={createApiClient({ fetch })}
       collectionId={collection.id}
       failureText={() => "Could not reach Agora."}
       onSignedOut={() => went.push("signed out")}
@@ -69,7 +76,7 @@ function renderPage(routes: Parameters<typeof fakeApiFetch>[0], collection = PEO
       onOpenRoom={() => undefined}
     />,
   );
-  return { api, went };
+  return { api, went, sent };
 }
 
 async function openContent() {
@@ -83,7 +90,7 @@ const pick = (content: HTMLElement, files: File[] | null) =>
 
 // fails if: a maintainer has no way to send a file, or the file sent does not show in the Collection's content
 it("a maintainer uploads a file in Content, and the Collection lists it", async () => {
-  const { api } = renderPage({
+  const { api, sent } = renderPage({
     [PATH]: [
       { status: 200, body: PEOPLE },
       { status: 200, body: WITH_FILE },
@@ -91,6 +98,7 @@ it("a maintainer uploads a file in Content, and the Collection lists it", async 
     [`POST ${PATH}/files`]: { status: 202, body: SENT },
   });
   const content = await openContent();
+  expect(screen.queryAllByRole("alert")).toEqual([]);
   expect(content).toHaveTextContent(
     "Upload files for this Collection: PDF, DOCX, PPTX, TXT, MD or CSV, up to 50 MB each. Owners add content from Connections.",
   );
@@ -99,6 +107,7 @@ it("a maintainer uploads a file in Content, and the Collection lists it", async 
 
   await waitFor(() => expect(within(content).getByRole("list", { name: "Content" })).toHaveTextContent("handbook.md"));
   expect(writes(api.requests)).toEqual([`POST ${PATH}/files`]);
+  expect(sent).toEqual(["handbook.md"]);
   expect(screen.getByRole("tab", { name: "Content · 1" })).toBeInTheDocument();
   expect(screen.queryAllByRole("alert")).toEqual([]);
 });
