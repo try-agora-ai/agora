@@ -286,6 +286,10 @@ export const collectionGrant = pgTable(
     index("collection_grant_workspace_id_user_id_idx")
       .on(table.workspaceId, table.userId)
       .where(sql`${table.status} = 'active'`),
+    // A change of group revokes or re-roles the active grants it derived, by workspace and group (ADR-0105).
+    index("collection_grant_workspace_id_group_id_idx")
+      .on(table.workspaceId, table.groupId)
+      .where(sql`${table.status} = 'active' and ${table.groupId} is not null`),
     check("collection_grant_role_check", sql`${table.role} in ('reader', 'maintainer')`),
     check("collection_grant_status_check", sql`${table.status} in ('active', 'revoked')`),
     check("collection_grant_revoked_at_check", sql`(${table.status} = 'revoked') = (${table.revokedAt} is not null)`),

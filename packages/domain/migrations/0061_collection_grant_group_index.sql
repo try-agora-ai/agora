@@ -1,0 +1,1 @@
+CREATE INDEX "collection_grant_workspace_id_group_id_idx" ON "collection_grant" USING btree ("workspace_id","group_id") WHERE "collection_grant"."status" = 'active' and "collection_grant"."group_id" is not null;
