@@ -1,5 +1,5 @@
 import { toPublicId, WorkspaceUsageQuery, type WorkspaceUsageResponse } from "@agora/contracts";
-import { type Deps, getWorkspaceUsage } from "@agora/domain";
+import { type Deps, getWorkspaceUsage, withAgentLibrary } from "@agora/domain";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
@@ -17,7 +17,7 @@ export const usageRoutes = (deps: Deps) =>
       validate("query", WorkspaceUsageQuery),
       async (c) => {
         const query = c.req.valid("query");
-        const result = await getWorkspaceUsage(deps, c.get("auth"), {
+        const result = await getWorkspaceUsage(withAgentLibrary(deps), c.get("auth"), {
           from: new Date(query.from),
           to: new Date(query.to),
           timeZone: query.timeZone,

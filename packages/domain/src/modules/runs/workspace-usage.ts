@@ -1,6 +1,7 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import { findAgentRecord, seesAgent, type WithAgentCollections } from "../agents/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { canSeeUsage } from "../policy/index.ts";
 import {
@@ -15,6 +16,12 @@ const TOP = 5;
 
 // Stryker disable next-line StringLiteral: never thrown, as the foreign key of run.requested_by keeps every requester's workspace row (ADR-0024).
 const NO_REQUESTER = "A run has no person of the workspace who asked for it";
+
+// Stryker disable next-line StringLiteral: never thrown, as the foreign key of run.agent_id keeps every agent row, which is archived, never deleted (ADR-0024).
+const NO_AGENT = "A run has no agent of the workspace";
+
+/** ADR-0107: the name Usage gives an agent the viewer does not see outside the Rooms (ADR-0106). */
+const HIDDEN_AGENT = "Hidden agent";
 
 type UsageSum = { count: number; costMicroUsd: number };
 
@@ -36,7 +43,7 @@ export type WorkspaceUsage = {
  * (ADR-0107).
  */
 export async function getWorkspaceUsage(
-  deps: Pick<Deps, "db">,
+  deps: Pick<Deps, "db"> & WithAgentCollections,
   auth: AuthContext,
   query: { from: Date; to: Date; timeZone: string },
 ): Promise<Result<WorkspaceUsage, { code: "forbidden" }>> {
@@ -61,5 +68,16 @@ export async function getWorkspaceUsage(
     if (name === undefined) throw new Error(NO_REQUESTER);
     return { userId, name, count, costMicroUsd };
   });
-  return ok({ total, agents, people, days });
+  // ADR-0107: a Manager sees Usage, but an agent's name only where ADR-0106 lets them see the agent; an Owner sees all.
+  const named = await Promise.all(
+    agents.map(async (agent) => {
+      const record = await findAgentRecord(deps.db, auth, agent.agentId);
+      // Stryker disable next-line ConditionalExpression: the foreign key of run.agent_id keeps every agent row, which is archived, never deleted (ADR-0024).
+      if (record === undefined) throw new Error(NO_AGENT);
+      return (await seesAgent(deps.db, deps.agentCollections, auth, record))
+        ? agent
+        : { ...agent, agentName: HIDDEN_AGENT };
+    }),
+  );
+  return ok({ total, agents: named, people, days });
 }
