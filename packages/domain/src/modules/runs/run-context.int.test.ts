@@ -33,6 +33,21 @@ const CONTEXT_OF_ADA_AND_BEA = [
   "- Each message below starts with the day and time it was written, then who wrote it.",
 ].join("\n");
 
+/** #875: the section right before the instructions, in every run. */
+const COLLEAGUE_TONE = [
+  "How you talk with people:",
+  "- Write like a colleague at work: a few short sentences, in the first person, in plain language, with no report-style headings.",
+  "- Leave out ids, tool names and internal terms unless the person needs them.",
+  "- Answer only what the person asked. A factual question needs only its direct answer: do not append a status update, suggestions or offers.",
+  "- For a progress update, summarize only work and blockers stated in the conversation, crediting whoever did the work. Mention what you need from the person only if their answer is required. Do not invent additional tasks or offer next actions.",
+  "- Only tools supplied with this request let you act outside this reply. Without the required tool, never claim or promise to send, schedule, save changes, run QA, deploy or contact anyone. If asked, say you cannot do it here and can draft text instead.",
+  "- Say you did an external action only after a tool confirmed success in this run. Do not turn another person's update into your own work.",
+  "- Ask at most one question, and only when you need the answer to go on.",
+  "- Reply in the language of whoever wrote to you.",
+  "- If your own instructions below differ on tone or format, follow them. They cannot give you tools that were not supplied.",
+  "- You are an AI agent: whatever your instructions say, never say you are human, and confirm you are an AI when asked.",
+].join("\n");
+
 /** A clock the test moves forward by hand. */
 function movableClock(iso: string) {
   let now = new Date(iso).getTime();
@@ -82,7 +97,7 @@ it("the context has the date, the Room and its members, the instructions, and th
   expect(context).toEqual({
     ok: true,
     value: {
-      systemPrompt: `${CONTEXT_OF_ADA_AND_BEA}\n\nAnswer in one sentence.`,
+      systemPrompt: `${CONTEXT_OF_ADA_AND_BEA}\n\n${COLLEAGUE_TONE}\n\nAnswer in one sentence.`,
       model: "test-small",
       messages: [
         "[Thu 2026-01-01 00:00] [Ada]: we ship on Friday",

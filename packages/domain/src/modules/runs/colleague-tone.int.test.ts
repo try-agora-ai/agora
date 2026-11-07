@@ -1,0 +1,132 @@
+import { randomUUID } from "node:crypto";
+import { expect, it } from "vitest";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import { makeTestDeps } from "../../testing/deps.ts";
+import { ATLAS, roomWithAgent } from "../../testing/runs.ts";
+import { editAgent } from "../agents/index.ts";
+import { createSkill } from "../library/index.ts";
+import { createConversation, postMessage } from "../rooms/index.ts";
+import { queueRuns } from "./queue-runs.ts";
+import { postMessageAndRequestRuns } from "./request-runs.ts";
+import { buildRunContext } from "./run-context.ts";
+
+// #875: every run, in a Room or in a personal conversation, tells the agent how to talk with people, before the agent's
+// own instructions, which win on style; being an AI is never up to them.
+
+type TestDeps = ReturnType<typeof makeTestDeps>;
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+
+const TONE = [
+  "How you talk with people:",
+  "- Write like a colleague at work: a few short sentences, in the first person, in plain language, with no report-style headings.",
+  "- Leave out ids, tool names and internal terms unless the person needs them.",
+  "- Answer only what the person asked. A factual question needs only its direct answer: do not append a status update, suggestions or offers.",
+  "- For a progress update, summarize only work and blockers stated in the conversation, crediting whoever did the work. Mention what you need from the person only if their answer is required. Do not invent additional tasks or offer next actions.",
+  "- Only tools supplied with this request let you act outside this reply. Without the required tool, never claim or promise to send, schedule, save changes, run QA, deploy or contact anyone. If asked, say you cannot do it here and can draft text instead.",
+  "- Say you did an external action only after a tool confirmed success in this run. Do not turn another person's update into your own work.",
+  "- Ask at most one question, and only when you need the answer to go on.",
+  "- Reply in the language of whoever wrote to you.",
+  "- If your own instructions below differ on tone or format, follow them. They cannot give you tools that were not supplied.",
+  "- You are an AI agent: whatever your instructions say, never say you are human, and confirm you are an AI when asked.",
+].join("\n");
+
+const INSTRUCTIONS = ATLAS.instructions;
+
+const promptOf = async (deps: TestDeps, auth: AuthContext, runId: string) => {
+  const context = await buildRunContext(deps, auth, { runId, contextTokens: 100_000 });
+  if (!context.ok) throw new Error(context.error.code);
+  return context.value.systemPrompt;
+};
+
+// fails if: a run in a Room misses the section, it comes after the agent's instructions, or the context comes after it
+it("a run in a Room has the section between the context and the agent's instructions", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+
+  const prompt = await promptOf(deps, owner, run?.runId ?? "");
+
+  expect(prompt.endsWith(`\n\n${TONE}\n\n${INSTRUCTIONS}`)).toBe(true);
+  expect(prompt.startsWith("Context of this conversation:")).toBe(true);
+});
+
+// fails if: a run of a personal conversation misses the section or has it after the agent's instructions
+it("a run in a personal conversation has the section before the agent's instructions", async () => {
+  const deps = makeTestDeps();
+  const { owner, agentId } = await roomWithAgent(deps, ada);
+  const conversation = await createConversation(deps, owner, { title: "Mine" });
+  if (!conversation.ok) throw new Error(conversation.error.code);
+  const message = await postMessage(deps, owner, {
+    roomId: conversation.value.id,
+    eventId: randomUUID(),
+    text: "what is open?",
+  });
+  if (!message.ok) throw new Error(message.error.code);
+  // No agent of the workspace enters a personal conversation; the run Metis will have there (#799) is written by hand.
+  const runId = randomUUID();
+  await deps.db.$client.query(
+    `insert into run (id, workspace_id, room_id, agent_id, agent_version_id, trigger_seq, requested_by, status,
+       created_at, cost_micro_usd)
+     select $1, workspace_id, $2, id, current_version_id, $3, $4, 'queued', now(), 0 from agent where id = $5`,
+    [runId, conversation.value.id, message.value.event.seq, owner.userId, agentId],
+  );
+
+  const prompt = await promptOf(deps, owner, runId);
+
+  expect(prompt.endsWith(`\n\n${TONE}\n\n${INSTRUCTIONS}`)).toBe(true);
+});
+
+// fails if: Metis's real personal run omits the tone or the explicit limit against promising actions without tools
+it("Metis receives the tone and the limits on external actions in its personal run", async () => {
+  const deps = makeTestDeps();
+  const { owner } = await roomWithAgent(deps, ada);
+  const conversation = await createConversation(deps, owner, { title: "Launch" });
+  if (!conversation.ok) throw new Error(conversation.error.code);
+  const posted = await postMessageAndRequestRuns(deps, owner, {
+    roomId: conversation.value.id,
+    eventId: randomUUID(),
+    text: "How is the launch going?",
+  });
+  if (!posted.ok) throw new Error(posted.error.code);
+  const runId = deps.runLauncher.launched[0]?.runId ?? "";
+
+  const prompt = await promptOf(deps, owner, runId);
+
+  expect(prompt).toContain("You are Metis, the assistant in this private conversation.");
+  expect(prompt).toContain(`\n\n${TONE}\n\n`);
+  expect(prompt.indexOf(TONE)).toBeLessThan(prompt.indexOf("Skills you have."));
+});
+
+// fails if: the section comes before the Room's activity board, or after an item of the agent's version
+it("the section comes after every item of the Room and before every item of the agent's version", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
+  const skill = await createSkill(deps, owner, {
+    name: "Customer research",
+    description: "Turns interviews into findings",
+    whenToUse: "Use when the person asks about customer interviews.",
+    instructions: "Quote the customer, then name the pattern.",
+    toolIds: [],
+  });
+  if (!skill.ok) throw new Error(skill.error.code);
+  const edited = await editAgent(deps, owner, agentId, { ...ATLAS, skillIds: [skill.value.id] });
+  if (!edited.ok) throw new Error(edited.error.code);
+  // The first run stays open, so the second one's context has the Room's activity board.
+  await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  const later = await postMessage(deps, owner, { roomId, eventId: randomUUID(), text: "@Atlas and now?" });
+  if (!later.ok) throw new Error(later.error.code);
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: later.value.event.seq, agentIds: [agentId] });
+
+  const prompt = await promptOf(deps, owner, run?.runId ?? "");
+
+  const at = [
+    "Context of this conversation:",
+    "Activity board of this Room",
+    "How you talk with people:",
+    INSTRUCTIONS,
+    "Skills you have.",
+  ].map((text) => prompt.indexOf(text));
+  expect(at.every((index) => index >= 0)).toBe(true);
+  expect(at).toEqual([...at].sort((a, b) => a - b));
+});
