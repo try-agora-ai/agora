@@ -59,7 +59,7 @@ export async function listGroups(deps: Pick<Deps, "db">, auth: AuthContext): Pro
 }
 
 /**
- * An Owner names a new group, empty; `name` comes trimmed and within the contract's limits. A taken name is refused by
+ * An Owner or a Manager (ADR-0107) names a new group, empty; `name` comes trimmed and within the contract's limits. A taken name is refused by
  * the unique index of the active names, the one answer under concurrency too, so there is no check before it.
  */
 export async function createGroup(
@@ -84,7 +84,7 @@ export async function createGroup(
   }
 }
 
-/** An Owner renames a group; the name stays unique among the workspace's active groups. */
+/** An Owner or a Manager renames a group; the name stays unique among the workspace's active groups. */
 export async function renameGroup(
   deps: Pick<Deps, "db" | "logger">,
   auth: AuthContext,
@@ -109,7 +109,7 @@ export async function renameGroup(
 }
 
 /**
- * An Owner puts a person of the workspace in the group (ADR-0105): they receive a grant derived from each of the
+ * An Owner or a Manager puts a person of the workspace in the group (ADR-0105): they receive a grant derived from each of the
  * group's grants, with an audit entry each, and come back to the Rooms they were suspended in and now read whole, in
  * the same transaction (ADR-0054). Adding someone already in the group changes nothing.
  */
@@ -165,7 +165,7 @@ export async function addGroupMember(
 }
 
 /**
- * An Owner takes a person out of the group (ADR-0105): the grants derived from it are revoked, with an audit entry
+ * An Owner or a Manager takes a person out of the group (ADR-0105): the grants derived from it are revoked, with an audit entry
  * each, and the person is suspended in every Room they no longer read whole, in the same transaction (ADR-0054). A
  * grant of their own, or another group's, keeps its access. A person who already left the workspace can be taken out.
  */
@@ -201,7 +201,7 @@ export async function removeGroupMember(
 }
 
 /**
- * An Owner removes the group (ADR-0105): the group and the grants derived from it are marked, and whoever loses access
+ * An Owner or a Manager removes the group (ADR-0105): the group and the grants derived from it are marked, and whoever loses access
  * is suspended where they no longer read whole, in the same transaction. The name is given back. Its own grants and its
  * people stay as they were, under a removed group, which nothing reads again (ADR-0024).
  */

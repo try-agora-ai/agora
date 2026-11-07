@@ -42,6 +42,7 @@ const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
 const cal = { subject: "google-cal", email: "cal@acme.test", name: "Cal" };
 const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linus" };
 const abe = { subject: "google-abe", email: "abe@acme.test", name: "Abe" };
+const max = { subject: "google-max", email: "max@acme.test", name: "Max" };
 
 const codeOf = (result: { ok: boolean; error?: { code: string } }) => (result.ok ? "ok" : result.error?.code);
 
@@ -307,11 +308,18 @@ it("the preview of a group's removal names who loses what, and the removal suspe
   expect(codeOf(await createGroup(deps, ada, { name: "Sales team" }))).toBe("ok");
 });
 
-// fails if: a member manages groups, or a group's name is taken twice in a workspace
-it("only an Owner manages groups, and an active group's name is unique in any case", async () => {
+// fails if: a member manages groups or who is in them, a Manager is refused it (ADR-0107), or a group's name is taken
+// twice in a workspace
+it("only an Owner or a Manager manages groups and who is in them, and an active group's name is unique", async () => {
   const deps = makeTestDeps();
   const { ada, cal } = await scenario(deps);
   const team = await newGroup(deps, ada, "Sales team");
+  const manager = (await personIn(deps, ada.workspaceId, max, "manager")).auth;
+  const theirs = must(await createGroup(deps, manager, { name: "Managed" })).id;
+  expect(codeOf(await addGroupMember(deps, manager, { groupId: theirs, userId: cal.userId }))).toBe("ok");
+  expect(must(await previewGroupRemoval(deps, manager, theirs))).toEqual({ people: [], roomCount: 0 });
+  expect(codeOf(await removeGroupMember(deps, manager, { groupId: theirs, userId: cal.userId }))).toBe("ok");
+  expect(codeOf(await removeGroup(deps, manager, theirs))).toBe("ok");
 
   expect(codeOf(await createGroup(deps, cal, { name: "Mine" }))).toBe("forbidden");
   expect(codeOf(await renameGroup(deps, cal, { groupId: team, name: "Mine" }))).toBe("forbidden");
