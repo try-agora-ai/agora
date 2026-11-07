@@ -831,3 +831,365 @@ it("announces loading only while the Collection reading is pending", async () =>
   expect(await screen.findByRole("button", { name: "Try again" })).toBeVisible();
   expect(screen.queryByRole("status", { name: "Loading Collection" })).toBeNull();
 });
+
+function deferred() {
+  let resolve!: (reply: { status: number; body: unknown }) => void;
+  const promise = new Promise<{ status: number; body: unknown }>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+/** A click on the dimmed page around the dialog, as Radix sees it: a pointer down and then the click. */
+async function clickOutside() {
+  // Radix starts listening for outside pointers one task after the dialog opens; a click before that is ignored.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const overlay = document.querySelector('[data-slot="dialog-overlay"]');
+  if (!overlay) throw new Error("expected the dialog overlay");
+  fireEvent.pointerDown(overlay, { button: 0 });
+  fireEvent.click(overlay, { button: 0 });
+}
+
+/** The Close of the dialog's footer, after its X, which has the same name. */
+function footerClose() {
+  const [, footer] = screen.getAllByRole("button", { name: "Close" });
+  if (!footer) throw new Error("expected the footer's Close");
+  return footer;
+}
+
+const NOBODY = { status: 200, body: { people: [], agents: [] } };
+const OPEN_DOCS: CollectionResponse = { ...DOCS, audience: "open", maintainers: [] };
+const IMPACT_URL = `/api/collections/${DOCS.id}/audience-impact`;
+const AUDIENCE_URL = `PUT /api/collections/${DOCS.id}/audience`;
+const HR = { id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a4d1", name: "HR" };
+const IMPACT = {
+  status: 200,
+  body: {
+    people: [
+      { id: BRUNO.userId, name: BRUNO.name, rooms: [HR], otherRooms: 1 },
+      { id: GABRIELA.userId, name: GABRIELA.name, rooms: [], otherRooms: 0 },
+    ],
+    agents: [{ id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a4e1", name: "Iris" }],
+  },
+};
+
+async function openRestrict() {
+  const restrict = await screen.findByRole("button", { name: "Restrict access" });
+  fireEvent.click(restrict);
+  return screen.findByRole("dialog", { name: "Restrict Product docs?" });
+}
+
+// fails if: restricting skips the impact, hides who loses access, where they are suspended or the agents, or sends
+// who keeps reading and who stops in the wrong lists (ADR-0104)
+it("restricting an open Collection shows its impact and sends who keeps reading and who loses access", async () => {
+  const { api } = renderPage(
+    {
+      [GRANTS_URL]: { status: 200, body: { grants: [] } },
+      [IMPACT_URL]: IMPACT,
+      [AUDIENCE_URL]: { status: 204, body: null },
+    },
+    OPEN_DOCS,
+  );
+
+  const dialog = await openRestrict();
+  expect(dialog).toHaveTextContent(
+    "Only Owners, maintainers and people given access will read it. Check who keeps reading.",
+  );
+  const bruno = await within(dialog).findByRole("checkbox", { name: /Bruno Costa/ });
+  expect(bruno).not.toBeChecked();
+  expect(within(dialog).getByText("Loses access · suspended in HR and 1 other Room")).toBeVisible();
+  expect(within(dialog).getByText("Loses access")).toBeVisible();
+  expect(dialog).toHaveTextContent(
+    "Agents that know it: Iris. In each Room, they only answer with what every member can read.",
+  );
+  expect(dialog).toHaveTextContent("2 people lose access. Owners and maintainers keep it.");
+  // Unchecking one person keeps the others checked.
+  fireEvent.click(bruno);
+  const gabriela = within(dialog).getByRole("checkbox", { name: /Gabriela Melo/ });
+  fireEvent.click(gabriela);
+  expect(gabriela).toBeChecked();
+  fireEvent.click(gabriela);
+  expect(gabriela).not.toBeChecked();
+  expect(bruno).toBeChecked();
+  expect(within(dialog).getByText("Keeps reading · given access")).toBeVisible();
+  expect(dialog).toHaveTextContent("1 person loses access. Owners and maintainers keep it.");
+  expect(writes(api.requests)).toEqual([]);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Restrict" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(writes(api.requests)).toEqual([AUDIENCE_URL]);
+  expect(api.bodies).toEqual([
+    { audience: "restricted", keepUserIds: [BRUNO.userId], removeUserIds: [GABRIELA.userId] },
+  ]);
+  await waitFor(() =>
+    expect(api.requests.filter((request) => request === `GET /api/collections/${DOCS.id}`)).toHaveLength(2),
+  );
+  // Opened again, nothing is checked from the last time, and the list is ready to change.
+  const again = await openRestrict();
+  const reopened = await within(again).findByRole("checkbox", { name: /Bruno Costa/ });
+  expect(reopened).not.toBeChecked();
+  expect(reopened).toBeEnabled();
+});
+
+// fails if: a refusal because someone else would lose access is not said, or the impact is not read again
+it("a restriction refused because who reads it changed says so and reads the impact again", async () => {
+  const second = deferred();
+  const changed = {
+    type: "about:blank",
+    title: "Who reads this Collection changed",
+    status: 409,
+    code: "audience_impact_changed",
+    detail: "Review who loses access again before restricting it.",
+  };
+  const { api } = renderPage(
+    {
+      [GRANTS_URL]: { status: 200, body: { grants: [] } },
+      [IMPACT_URL]: [IMPACT, NOBODY, NOBODY],
+      [AUDIENCE_URL]: [{ status: 409, body: changed }, second.promise],
+    },
+    OPEN_DOCS,
+  );
+
+  const dialog = await openRestrict();
+  await within(dialog).findByRole("checkbox", { name: /Bruno Costa/ });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Restrict" }));
+
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Review who loses access again before restricting it.",
+  );
+  await waitFor(() => expect(within(dialog).queryByRole("checkbox", { name: /Bruno Costa/ })).toBeNull());
+  expect(within(dialog).queryByRole("group", { name: "People who read it now" })).toBeNull();
+  expect(dialog).toHaveTextContent("Nobody else loses access. Owners and maintainers keep it.");
+  expect(dialog).toHaveTextContent("No agent knows it.");
+  expect(api.requests.filter((request) => request === `GET ${IMPACT_URL}`)).toHaveLength(2);
+  // Another try replaces the error with the one on its way, until it answers.
+  fireEvent.click(within(dialog).getByRole("button", { name: "Restrict" }));
+  expect(await within(dialog).findByRole("status")).toHaveTextContent("Restricting…");
+  second.resolve({ status: 409, body: changed });
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Review who loses access again");
+  expect(api.bodies).toEqual([
+    { audience: "restricted", keepUserIds: [], removeUserIds: [BRUNO.userId, GABRIELA.userId] },
+    { audience: "restricted", keepUserIds: [], removeUserIds: [] },
+  ]);
+});
+
+// fails if: the impact cannot be read and the dialog offers to restrict anyway, or Try again does not read it
+it("a failure to read the impact offers only Close and Try again, which reads it again", async () => {
+  renderPage(
+    {
+      [GRANTS_URL]: { status: 200, body: { grants: [] } },
+      [IMPACT_URL]: [
+        { status: 500, body: { type: "about:blank", title: "Internal error", status: 500, code: "internal" } },
+        IMPACT,
+      ],
+    },
+    OPEN_DOCS,
+  );
+
+  const dialog = await openRestrict();
+  expect(await within(dialog).findByText("Could not reach Agora.")).toBeVisible();
+  expect(within(dialog).queryByRole("button", { name: "Restrict" })).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
+
+  expect(await within(dialog).findByRole("checkbox", { name: /Gabriela Melo/ })).toBeVisible();
+  expect(within(dialog).getByRole("button", { name: "Restrict" })).toBeEnabled();
+});
+
+// fails if: opening a restricted Collection skips the confirmation or sends anything but the open audience
+it("opening a restricted Collection asks first and then opens it to everyone", async () => {
+  const restricted: CollectionResponse = { ...DOCS, audience: "restricted", maintainers: [] };
+  const { api } = renderPage(
+    {
+      [GRANTS_URL]: { status: 200, body: { grants: [] } },
+      [AUDIENCE_URL]: { status: 204, body: null },
+    },
+    restricted,
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Open to everyone" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Open Product docs to everyone?" });
+  expect(dialog).toHaveTextContent(
+    "Everyone in this workspace, including people who join later, can read it and link it to their Rooms. People and agents suspended only for lacking it come back.",
+  );
+  expect(writes(api.requests)).toEqual([]);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Open to everyone" }));
+
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(api.bodies).toEqual([{ audience: "open" }]);
+  expect(api.requests).not.toContain(`GET ${IMPACT_URL}`);
+});
+
+// fails if: a reader is offered to change the audience
+it("a member who only reads the Collection is not offered to change its audience", async () => {
+  renderPage({}, { ...OPEN_DOCS, canManage: false });
+
+  expect(await screen.findByRole("tab", { name: "Content · 2" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Restrict access" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Open to everyone" })).toBeNull();
+});
+
+const PROBLEM = (status: number, code: string, detail: string) => ({
+  status,
+  body: { type: "about:blank", title: "Refused", status, code, detail },
+});
+
+// fails if: closing keeps who was checked or the impact read before, or a closed dialog keeps reading it
+it("closing forgets who was checked and the impact, which is read again, and stops a reading on its way", async () => {
+  const failed = deferred();
+  const fresh = deferred();
+  const { api } = renderPage(
+    {
+      [GRANTS_URL]: { status: 200, body: { grants: [] } },
+      [IMPACT_URL]: [IMPACT, failed.promise, fresh.promise, new Promise(() => undefined)],
+    },
+    OPEN_DOCS,
+  );
+
+  let dialog = await openRestrict();
+  fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Bruno Costa/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  dialog = await openRestrict();
+  expect(within(dialog).getByRole("status", { name: "Loading who loses access" })).toBeVisible();
+  failed.resolve({ status: 500, body: { type: "about:blank", title: "Internal", status: 500, code: "internal" } });
+  expect(await within(dialog).findByText("Could not reach Agora.")).toBeVisible();
+  fireEvent.click(footerClose());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  dialog = await openRestrict();
+  expect(within(dialog).getByRole("status", { name: "Loading who loses access" })).toBeVisible();
+  expect(within(dialog).queryByText("Could not reach Agora.")).toBeNull();
+  fresh.resolve(IMPACT);
+  expect(await within(dialog).findByRole("checkbox", { name: /Bruno Costa/ })).not.toBeChecked();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  await openRestrict();
+  fireEvent.click(footerClose());
+  const last = api.requests.lastIndexOf(`GET ${IMPACT_URL}`);
+  await waitFor(() => expect(api.signals[last]?.aborted).toBe(true));
+});
+
+// fails if: a click outside loses who was checked, or keeps open a dialog with nothing checked
+it("a click outside closes the restriction only while nobody is checked", async () => {
+  renderPage({ [GRANTS_URL]: { status: 200, body: { grants: [] } }, [IMPACT_URL]: IMPACT }, OPEN_DOCS);
+
+  let dialog = await openRestrict();
+  await within(dialog).findByRole("checkbox", { name: /Gabriela Melo/ });
+  await clickOutside();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  dialog = await openRestrict();
+  fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Gabriela Melo/ }));
+  await clickOutside();
+  expect(screen.getByRole("dialog", { name: "Restrict Product docs?" })).toBeVisible();
+  // Cancel forgets the choice: opened again, a click outside closes it.
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  dialog = await openRestrict();
+  await within(dialog).findByRole("checkbox", { name: /Gabriela Melo/ });
+  await clickOutside();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+// fails if: a restriction that failed or was refused for another reason reads the impact again or says the wrong thing
+it.each([
+  [
+    { status: 500, body: { type: "about:blank", title: "Internal", status: 500, code: "internal" } },
+    "Could not reach Agora.",
+  ],
+  [PROBLEM(403, "forbidden", "Ask an Owner of the workspace."), "Ask an Owner of the workspace."],
+])("a restriction answered %j says %s and keeps the impact", async (reply, message) => {
+  const { api } = renderPage(
+    { [GRANTS_URL]: { status: 200, body: { grants: [] } }, [IMPACT_URL]: IMPACT, [AUDIENCE_URL]: reply },
+    OPEN_DOCS,
+  );
+
+  const dialog = await openRestrict();
+  await within(dialog).findByRole("checkbox", { name: /Bruno Costa/ });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Restrict" }));
+
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(message);
+  expect(api.requests.filter((request) => request === `GET ${IMPACT_URL}`)).toHaveLength(1);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const again = await openRestrict();
+  await within(again).findByRole("checkbox", { name: /Bruno Costa/ });
+  expect(within(again).queryByRole("alert")).toBeNull();
+});
+
+// fails if: opening says nothing while on its way, closes on a failure, or keeps an old error when asked again
+it("opening shows it is on its way, keeps the dialog on a failure, and starts clean the next time", async () => {
+  const pending = deferred();
+  const refused = deferred();
+  const restricted: CollectionResponse = { ...DOCS, audience: "restricted", maintainers: [] };
+  renderPage(
+    {
+      [GRANTS_URL]: { status: 200, body: { grants: [] } },
+      [AUDIENCE_URL]: [pending.promise, refused.promise],
+    },
+    restricted,
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Open to everyone" }));
+  let dialog = await screen.findByRole("alertdialog", { name: "Open Product docs to everyone?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Open to everyone" }));
+  expect(await within(dialog).findByText("Opening to everyone…")).toBeVisible();
+  pending.resolve({ status: 500, body: { type: "about:blank", title: "Internal", status: 500, code: "internal" } });
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Could not reach Agora.");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Open to everyone" }));
+  expect(await within(dialog).findByText("Opening to everyone…")).toBeVisible();
+  expect(within(dialog).queryByRole("alert")).toBeNull();
+  refused.resolve(PROBLEM(403, "forbidden", "Ask an Owner of the workspace."));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Ask an Owner of the workspace.");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+  fireEvent.click(screen.getByRole("button", { name: "Open to everyone" }));
+  dialog = await screen.findByRole("alertdialog", { name: "Open Product docs to everyone?" });
+  expect(within(dialog).queryByRole("alert")).toBeNull();
+});
+
+// fails if: a Collection from before audiences offers to change one it does not have
+it("a Collection without an audience offers no change of audience", async () => {
+  renderPage({ [GRANTS_URL]: { status: 200, body: { grants: [] } } });
+
+  expect(await screen.findByRole("button", { name: "Give access" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Restrict access" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Open to everyone" })).toBeNull();
+});
+
+// fails if: after moving to another Collection, its restriction reads the impact of the first one
+it("another Collection reads its own impact", async () => {
+  const next = { ...OPEN_DOCS, id: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a7c4", name: "Next collection" };
+  const api = fakeApiFetch({
+    [`/api/collections/${DOCS.id}`]: { status: 200, body: OPEN_DOCS },
+    [`/api/collections/${next.id}`]: { status: 200, body: next },
+    [GRANTS_URL]: { status: 200, body: { grants: [] } },
+    [`/api/collections/${next.id}/grants`]: { status: 200, body: { grants: [] } },
+    [`/api/collections/${DOCS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+    [`/api/collections/${next.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+    [`/api/collections/${next.id}/audience-impact`]: IMPACT,
+    "/api/library/data-sources": DATA_SOURCES,
+    "/api/members": MEMBERS,
+  });
+  const props = {
+    client: createApiClient({ fetch: api.fetch }),
+    failureText: () => "Could not reach Agora.",
+    onSignedOut: () => undefined,
+    onBack: () => undefined,
+    onEdit: () => undefined,
+    onRemoved: () => undefined,
+    onOpenRoom: () => undefined,
+  };
+  const view = render(<CollectionPage {...props} collectionId={DOCS.id} />);
+  await screen.findByRole("button", { name: "Restrict access" });
+  view.rerender(<CollectionPage {...props} collectionId={next.id} />);
+  await screen.findByRole("heading", { name: "Next collection" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Restrict access" }));
+  const dialog = await screen.findByRole("dialog", { name: "Restrict Next collection?" });
+  expect(await within(dialog).findByRole("checkbox", { name: /Bruno Costa/ })).toBeVisible();
+  expect(api.requests).not.toContain(`GET ${IMPACT_URL}`);
+});

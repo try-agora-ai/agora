@@ -17,6 +17,8 @@ export {
 } from "./agents.ts";
 export { AttachmentKind, StoredAttachmentRefs } from "./attachments.ts";
 export {
+  ChangeCollectionAudienceBody,
+  CollectionAudienceImpactResponse,
   CollectionGrantBody,
   CollectionGrantListResponse,
   CollectionGrantParam,

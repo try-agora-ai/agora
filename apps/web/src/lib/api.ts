@@ -16,6 +16,7 @@ import {
   AllRoomsResponse,
   AttachmentResponse,
   CitationStatesResponse,
+  CollectionAudienceImpactResponse,
   CollectionGrantListResponse,
   CollectionListResponse,
   CollectionPeopleResponse,
@@ -1248,6 +1249,25 @@ export const fetchGrants = (client: ApiClient, collectionId: string, signal?: Ab
 /** "Give access": idempotent, giving it again changes nothing. */
 export const grantAccess = (client: ApiClient, collectionId: string, userId: string) =>
   act(() => client.collections[":collectionId"].grants[":userId"].$put({ param: { collectionId, userId } }), noContent);
+
+/** ADR-0104: what restricting the Collection takes, for its Owner or maintainers to confirm. */
+export const fetchAudienceImpact = (client: ApiClient, collectionId: string, signal?: AbortSignal) =>
+  read(
+    () =>
+      client.collections[":collectionId"]["audience-impact"].$get({ param: { collectionId } }, { init: { signal } }),
+    200,
+    CollectionAudienceImpactResponse,
+  );
+
+/**
+ * ADR-0104: opens the Collection, or restricts it naming who keeps reading and who stops; `refused` with
+ * `audience_impact_changed` when someone else would lose access, and the impact is read again.
+ */
+export const changeCollectionAudience = (
+  client: ApiClient,
+  collectionId: string,
+  json: { audience: "open" } | { audience: "restricted"; keepUserIds: string[]; removeUserIds: string[] },
+) => act(() => client.collections[":collectionId"].audience.$put({ param: { collectionId }, json }), noContent);
 
 /** "Remove access": idempotent, as the access already removed stays removed. */
 export const revokeAccess = (client: ApiClient, collectionId: string, userId: string) =>

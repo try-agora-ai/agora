@@ -524,11 +524,53 @@ export async function listAgentCurrentCollectionIds(
   return rows.map((row) => row.collectionId);
 }
 
-/** ADR-0101: audience is immutable in this slice; removed Collections still guard historical Room knowledge. */
+/**
+ * ADR-0101: the open Collections, removed ones included, which still guard historical Room knowledge. ADR-0104: the
+ * audience changes only with the workspace row held exclusively, so a writer that holds it in share mode reads it stable.
+ */
 export async function findOpenCollectionIds(db: Db | Tx, auth: AuthContext): Promise<string[]> {
   const rows = await db
     .select({ id: collection.id })
     .from(collection)
     .where(and(inWorkspace(collection.workspaceId, auth), eq(collection.audience, "open")));
   return rows.map((row) => row.id);
+}
+
+/** ADR-0104: the new audience of the Collection, whose row the caller holds for update. */
+export async function setCollectionAudience(
+  tx: Tx,
+  auth: AuthContext,
+  collectionId: string,
+  audience: "open" | "restricted",
+): Promise<void> {
+  await tx
+    .update(collection)
+    .set({ audience })
+    .where(and(inWorkspace(collection.workspaceId, auth), eq(collection.id, collectionId)));
+}
+
+/** ADR-0104: the active agents whose current version knows the Collection, by name: who a change of audience reaches. */
+export async function listAgentsKnowing(
+  db: Db | Tx,
+  auth: AuthContext,
+  collectionId: string,
+): Promise<Array<{ id: string; name: string }>> {
+  return db
+    .selectDistinct({ id: agent.id, name: agent.name })
+    .from(agentVersionCollection)
+    .innerJoin(
+      agent,
+      and(
+        eq(agent.workspaceId, agentVersionCollection.workspaceId),
+        eq(agent.currentVersionId, agentVersionCollection.agentVersionId),
+      ),
+    )
+    .where(
+      and(
+        inWorkspace(agentVersionCollection.workspaceId, auth),
+        eq(agentVersionCollection.collectionId, collectionId),
+        eq(agent.status, "active"),
+      ),
+    )
+    .orderBy(asc(agent.name), asc(agent.id));
 }

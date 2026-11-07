@@ -7,6 +7,7 @@ import {
   changeMemberAccessIn,
   findMembership,
   listRoomIdsOfPerson,
+  listRoomIdsOfWorkspace,
   lockRoom,
   type RoomEvent,
 } from "../rooms/index.ts";
@@ -31,6 +32,18 @@ export async function findRoomsRequiring(
   const requiring: string[] = [];
   for (const roomId of await listRoomIdsOfPerson(tx, auth, input.userId, status)) {
     if ((await findRequiredCollectionIds(tx, auth, roomId)).includes(input.collectionId)) requiring.push(roomId);
+  }
+  return requiring;
+}
+
+/**
+ * ADR-0104: every Room of the workspace whose entry requirement includes the Collection, whoever is in it, by id: what
+ * a change of its audience locks, so an entry into one of them waits for the change or finishes before it.
+ */
+export async function findRoomsRequiringCollection(tx: Tx, auth: AuthContext, collectionId: string): Promise<string[]> {
+  const requiring: string[] = [];
+  for (const roomId of await listRoomIdsOfWorkspace(tx, auth)) {
+    if ((await findRequiredCollectionIds(tx, auth, roomId)).includes(collectionId)) requiring.push(roomId);
   }
   return requiring;
 }

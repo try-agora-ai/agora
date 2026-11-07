@@ -43,7 +43,7 @@ const toRecord = (row: { userId: string; name: string; email: string; role: stri
 });
 
 /** The people of the caller's workspace, in the order they joined. */
-export async function listMemberRecords(db: Db, auth: AuthContext): Promise<MemberRecord[]> {
+export async function listMemberRecords(db: Db | Tx, auth: AuthContext): Promise<MemberRecord[]> {
   const rows = await db
     .select(memberColumns)
     .from(workspaceMember)

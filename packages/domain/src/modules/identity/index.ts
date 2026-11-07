@@ -29,6 +29,7 @@ export {
   holdActiveRole,
   holdAgentManager,
   listMemberRecords,
+  lockWorkspaceAndReadCaller,
 } from "./member.repo.ts";
 export { type RemoveMemberError, removeMember } from "./remove-member.ts";
 export { resolveViewer, type Viewer } from "./resolve-viewer.ts";
