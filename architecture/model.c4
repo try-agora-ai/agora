@@ -447,8 +447,9 @@ model {
           derivado, limitado a 2 mil tokens e refeito do log. memory_promotion
           leva uma decisão à Collection escolhida, com prévia de impacto, bloqueio
           promotion_would_widen_access e aprovação de quem cuida, pela pasta da
-          Collection. Sem embeddings no lançamento: texto completo do Postgres;
-          busca híbrida pelo Core depois, se a eval pedir.
+          Collection. Fora do Qdrant no lançamento: busca no texto do Postgres e
+          dedupe no TypeScript. Se a eval pedir, uma collection memory no Core,
+          particionada por workspace e com filtro de Room, aprovada pelo fundador.
         '''
       }
 

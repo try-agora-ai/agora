@@ -1,8 +1,8 @@
 # ADR-0110: A memória da Room são itens curtos confirmados por uma pessoa, com o público da Room, validade e substituição, e o log só guarda ids
 
-Status: proposta (#983); regras de produto D1, D2, D3, D6 e D10 do épico #982 aceitas pelo fundador em 2026-11-07
+Status: proposta (#983); regras de produto D1, D2, D3, D6 e D10 do épico #982 aceitas pelo fundador em 2026-11-07; memória fora do Qdrant no lançamento, decidida pelo fundador na mesma data
 Data: 2026-11-07
-Origem: #983, épico #982 (fatias #988, #989 e #990 aplicam), sobre `discovery-room-memory.md` e `research-memory-architecture.md` (2026-11-07). Usa o ADR-0010, o ADR-0014, o ADR-0024, o ADR-0059 (emendado pelo ADR-0112) e o ADR-0082.
+Origem: #983, épico #982 (fatias #988, #989 e #990 aplicam), sobre `discovery-room-memory.md` e `research-memory-architecture.md` e `discovery-memory-qdrant.md` (2026-11-07). Usa o ADR-0010, o ADR-0014, o ADR-0024, o ADR-0059 (emendado pelo ADR-0112) e o ADR-0082.
 
 ## Contexto
 
@@ -36,7 +36,20 @@ Hoje um run vê só as mensagens recentes da Room que cabem na janela, e nada so
 - **Limite: a mensagem de origem não se apaga.** Delete permanently cobre as cópias derivadas (item, cadeia, resumo, pedido de promoção), não a mensagem da Room que a originou. Apagar mensagem de Room por LGPD fica fora deste ADR e pede ADR próprio; a única exceção ao ADR-0010 continua sendo a conversa pessoal apagada (ADR-0086).
 - **Desligar (D6).** `memory_mode` na agent version: `off` (não lê nem propõe), `read` (lê, não propõe) ou `propose` (padrão); mudar grava versão nova, como as Tools. Um admin da Room liga e desliga a memória da Room; desligada, nenhum agent a lê nem propõe, "Mark as decision" some, e os itens ficam como estão, só de leitura no painel. O resumo da Room continua com a memória desligada.
 - **Leitura no run.** Um índice curto dos itens ativos (até 1,5 mil tokens, numa posição estável do prompt, amiga do cache) e a tool `recall_memory`. A resposta cita o item por uma ref do servidor, conferida no post como as outras citações. A origem no contexto é `room_memory` (ADR-0112). O item que veio de resposta de agent guarda as Collections de origem (`origin_collection_ids`), herdadas do run.
-- **Busca: sem embeddings no lançamento, com a direção definida.** Com até 150 itens por Room, a busca é texto completo do Postgres (config `simple`, sem extensão) e o índice no prompt. Por decisão do fundador de 2026-11-07, a direção é chegar à busca híbrida (densa e lexical) pelo Core, dono dos vetores (ADR-0012, ADR-0042), quando a eval mostrar a categoria de paráfrase e multi-sessão abaixo da meta. A fatia que fizer isso desenha o índice no Core; este ADR não o fixa.
+- **Memória fora do Qdrant no lançamento (fundador, 2026-11-07, `discovery-memory-qdrant.md`).**
+  - **No lançamento, só Postgres e TypeScript:** nada em `rust/` e nenhuma dependência nova. O dedupe usa o hash normalizado único no banco e a semelhança de Jaccard ou de trigramas, calculada no TypeScript sobre no máximo 150 itens. O histórico da Room (`search_room_history`) e `memory_item` são buscados pelo texto no Postgres. Se o p95 passar de 200 ms numa Room com 50 mil mensagens, entra um índice GIN, que é mudança de schema.
+  - **Gatilho para rever:** as categorias de paráfrase ou de multi-sessão abaixo de 80% na suíte de evals (#985).
+  - **Caminho de volta:**
+    - uma collection `memory` só, no Core, dono dos vetores (ADR-0012, ADR-0042);
+    - `workspace_id` como partição da collection, pela opção `is_tenant` do Qdrant, e `room_id` indexado; <!-- glossary-ignore: is_tenant is the Qdrant option name -->
+    - um tipo de filtro em Rust que não existe sem uma Room;
+    - busca densa e BM25 fundidas por RRF;
+    - sincronizada por uma activity do Temporal;
+    - o Delete permanently também remove os pontos.
+
+    Toca `rust/` e pede a aprovação do fundador nessa hora.
+  - **Nunca `pgvector`:** a imagem do nosso Postgres não traz a extensão.
+  - **Nenhum Qdrant** para extração em segundo plano, ligação de entidades ou resumos de Collection. O resumo de uma Collection, quando existir, entra como documento pelo caminho que já existe (`/v1/documents` do Core).
 - **Observabilidade (ADR-0014).** Sem texto, nome de Room, Collection ou pessoa, e sem `room_id` como atributo de métrica. Métricas:
   - `agora.memory.proposal` (`outcome`, `reason`, `kind`, `source`);
   - `agora.memory.decision` (`confirmed`, `edited`, `dismissed`, `expired`; a taxa de aceite tem meta ≥ 0,6);
@@ -53,7 +66,8 @@ Hoje um run vê só as mensagens recentes da Room que cabem na janela, e nada so
 - **O texto no payload do evento, como o `creation.proposed`:** tornaria a exclusão real impossível sem violar o ADR-0010.
 - **Editar o texto do item no lugar:** perde quando cada versão valeu e quem a confirmou; a pergunta "o que valia em 3 de novembro?" fica sem resposta.
 - **Grafo de entidades ou banco de memória de terceiros (Zep, Mem0):** caro para construir e manter; para o Ágora vale só o modelo bi-temporal com substituição, que cabe numa tabela.
-- **Embeddar cada item no lançamento, ou `pgvector`:** acopla ao `rust/` ou traz dependência nova antes de a eval mostrar ganho; `pgvector` duplicaria o dono dos vetores.
+- **Memória no Qdrant já no lançamento:** seria uma segunda cópia do conteúdo da Room em outro serviço, que precisa morrer junto com a fonte. Acopla ao `rust/` antes de a eval mostrar ganho, e com até 150 itens por Room a busca no Postgres basta.
+- **`pgvector`:** a imagem `postgres:18.6-alpine` não traz a extensão, e o template padrão do Railway não a acrescenta. Usá-lo seria trocar o serviço de banco, uma dependência nova, e duplicaria o dono dos vetores.
 - **Apagar a linha no Delete permanently:** viola o ADR-0024 e perde o registro de que o item existiu.
 
 ## Consequências
@@ -70,7 +84,7 @@ Ainda não está no código. A #988 traz `memory_item`, "Mark as decision", o pa
 
 ## Quando rever
 
-Taxa de aceite abaixo de 0,4 por duas semanas; taxa de esquecimento acima de 15% ao mês; Rooms batendo no teto de 150; a eval de paráfrase abaixo da meta (aciona a busca híbrida pelo Core); ou o fundador pedir apagar mensagem de Room.
+Taxa de aceite abaixo de 0,4 por duas semanas; taxa de esquecimento acima de 15% ao mês; Rooms batendo no teto de 150; paráfrase ou multi-sessão abaixo de 80% na eval (aciona a collection `memory` no Core, com aprovação do fundador); ou o fundador pedir apagar mensagem de Room.
 
 ## Em linguagem simples
 
