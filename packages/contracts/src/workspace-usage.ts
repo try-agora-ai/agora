@@ -9,6 +9,7 @@ const TimeZone = z.string().refine(
     try {
       new Intl.DateTimeFormat("en-US", { timeZone: name });
       return true;
+      // Stryker disable next-line BlockStatement: an empty catch returns undefined, which refine refuses as it does false.
     } catch {
       return false;
     }
