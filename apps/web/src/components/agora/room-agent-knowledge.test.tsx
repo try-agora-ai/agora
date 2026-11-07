@@ -65,7 +65,7 @@ const CATALOG = {
   },
 };
 
-function renderRoom(routes: Parameters<typeof fakeApiFetch>[0]) {
+function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], onSignedOut: () => void = () => undefined) {
   const api = fakeApiFetch({
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
     ...routes,
@@ -89,7 +89,7 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0]) {
       workspaceName="Acme"
       user={ADA}
       failureText={() => "Could not reach Agora."}
-      onSignedOut={() => undefined}
+      onSignedOut={onSignedOut}
       onRemoved={() => undefined}
     />,
   );
@@ -321,5 +321,48 @@ it("an agent the preview could not be read for stays unchosen, and the step says
   fireEvent.click(within(step).getByRole("checkbox", { name: "Scout" }));
 
   expect(await within(step).findByRole("alert")).toHaveTextContent("Could not reach Agora.");
+  expect(within(step).getByRole("checkbox", { name: "Scout" })).not.toBeChecked();
+});
+
+// fails if: an agent can be chosen again while its preview is on its way, the others wait for it, or it stays
+// unchoosable once the preview answered (#945)
+it("an agent waits for its preview, unchoosable alone, and is chosen once it answers", async () => {
+  let answer: (reply: { status: number; body: unknown }) => void = () => undefined;
+  const pending = new Promise<{ status: number; body: unknown }>((resolve) => {
+    answer = resolve;
+  });
+  const step = await openAgentsStep(renderRoom({ "/api/agents": CATALOG, [SCOUT_ENTRY]: pending }));
+  const scout = within(step).getByRole("checkbox", { name: "Scout" });
+  fireEvent.click(scout);
+
+  await waitFor(() => expect(scout).toBeDisabled());
+  expect(within(step).getByRole("checkbox", { name: "Nova" })).toBeEnabled();
+  answer(CLEAR);
+
+  await waitFor(() => expect(scout).toBeChecked());
+  expect(scout).toBeEnabled();
+});
+
+// fails if: a session that ended while previewing an agent is not handed to sign-in, or says nothing (#945)
+it("a preview answered with an ended session signs the person out and says so", async () => {
+  let signedOut = 0;
+  const step = await openAgentsStep(
+    renderRoom(
+      {
+        "/api/agents": CATALOG,
+        [SCOUT_ENTRY]: {
+          status: 401,
+          body: { type: "about:blank", status: 401, code: "unauthenticated", title: "Sign in" },
+        },
+      },
+      () => {
+        signedOut += 1;
+      },
+    ),
+  );
+  fireEvent.click(within(step).getByRole("checkbox", { name: "Scout" }));
+
+  expect(await within(step).findByRole("alert")).toHaveTextContent("Your session ended.");
+  expect(signedOut).toBe(1);
   expect(within(step).getByRole("checkbox", { name: "Scout" })).not.toBeChecked();
 });
