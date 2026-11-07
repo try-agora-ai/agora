@@ -1,7 +1,7 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { canManageWorkspace } from "../policy/index.ts";
+import { canManagePeople } from "../policy/index.ts";
 import { audit } from "./audit.ts";
 import { findInvite, renewPendingInvite, revokePendingInvite, toInviteView } from "./invite.repo.ts";
 import { type InviteSent, inviteExpiry, linkUnlessSent, sendInviteEmail } from "./invite-person.ts";
@@ -17,7 +17,7 @@ async function whyNotPending(deps: Pick<Deps, "db">, auth: AuthContext, inviteId
 }
 
 /**
- * An Owner resends a pending invite, expired or not: 7 more days and a new link; the old link stops working,
+ * An Owner or a Manager resends a pending invite, expired or not: 7 more days and a new link; the old link stops working,
  * since only the token's hash is kept (ADR-0026).
  */
 export async function resendInvite(
@@ -25,7 +25,7 @@ export async function resendInvite(
   auth: AuthContext,
   input: { inviteId: string },
 ): Promise<Result<Omit<InviteSent, "resent">, ManageInviteError>> {
-  if (!canManageWorkspace(auth)) return err({ code: "forbidden" });
+  if (!canManagePeople(auth)) return err({ code: "forbidden" });
   const now = deps.clock.now();
   const { token, tokenHash } = newInviteToken();
   const renewed = await renewPendingInvite(deps.db, auth, input.inviteId, { tokenHash, expiresAt: inviteExpiry(now) });
@@ -36,13 +36,13 @@ export async function resendInvite(
   return ok({ invite: toInviteView(record, now), emailSent, link: linkUnlessSent(deps, emailSent, token) });
 }
 
-/** An Owner revokes a pending invite: its link stops working. */
+/** An Owner or a Manager revokes a pending invite: its link stops working. */
 export async function revokeInvite(
   deps: Pick<Deps, "db" | "logger" | "clock">,
   auth: AuthContext,
   input: { inviteId: string },
 ): Promise<Result<null, ManageInviteError>> {
-  if (!canManageWorkspace(auth)) return err({ code: "forbidden" });
+  if (!canManagePeople(auth)) return err({ code: "forbidden" });
   if (!(await revokePendingInvite(deps.db, auth, input.inviteId))) return whyNotPending(deps, auth, input.inviteId);
   audit(deps, auth, "invite.revoked", { inviteId: input.inviteId });
   return ok(null);

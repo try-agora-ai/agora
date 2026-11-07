@@ -192,3 +192,20 @@ it("a member does not see Usage and gets Work at its address", async () => {
   expect(screen.queryByRole("heading", { level: 1, name: "Usage" })).toBeNull();
   expect(within(sidebar()).queryByRole("link", { name: "Usage" })).toBeNull();
 });
+
+// fails if: a Manager, who sees Usage (ADR-0107), is taken away from it, or is offered the way on to Runs, which only
+// an Owner reads
+it("a Manager opens Usage at its address, with the spend and without See every run", async () => {
+  window.history.replaceState(null, "", "/manage/usage");
+  const asManager = { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "manager" } } };
+  renderApp(
+    { "/api/me": asManager, "/api/rooms": { status: 200, body: { rooms: [] } }, [OCTOBER]: USAGE },
+    "/manage/usage",
+  );
+
+  expect(await screen.findByRole("region", { name: "Estimated spend" })).toHaveTextContent("Estimated spend$4.50");
+  expect(screen.getByRole("heading", { level: 1, name: "Usage" })).toBeVisible();
+  expect(within(sidebar()).getByRole("link", { name: "Usage" })).toHaveAttribute("aria-current", "page");
+  expect(screen.queryByRole("link", { name: "See every run" })).toBeNull();
+  expect(window.location.pathname).toBe("/manage/usage");
+});

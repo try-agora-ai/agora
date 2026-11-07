@@ -394,6 +394,8 @@ model {
           #909: compõe o cadastro com Identity e Room Engine na mesma transação,
           criando Company aberta junto de Owner e General. A migração preenche
           workspaces existentes, preservando uma Company ativa já presente.
+          #946: collection.is_company marca a Company, que não é restringida,
+          renomeada nem removida (409 company_collection_fixed).
           ADR-0101: Collections têm público open/restricted e descrição. As existentes
           permanecem restritas; o público é definido na criação. canMaintainCollection
           delega gestão local e, desde #911, o envio de arquivos à pasta própria da

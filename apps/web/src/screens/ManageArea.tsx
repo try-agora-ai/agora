@@ -85,7 +85,8 @@ export function ManageArea({
         workspaceName={workspace.name}
         onSignedOut={onSignedOut}
         banner={banner}
-        onOpenRuns={() => go(RUNS_PATH)}
+        // ADR-0107: Runs read the Rooms; a Manager sees Usage without the way on to them.
+        {...(workspace.role === "owner" ? { onOpenRuns: () => go(RUNS_PATH) } : {})}
       />
     );
   }

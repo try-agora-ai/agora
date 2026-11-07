@@ -938,7 +938,7 @@ export const setAgentCreation = (client: ApiClient, agentCreation: GovernanceRes
   act(() => client.governance.$put({ json: { agentCreation } }), answer([200], GovernanceResponse));
 
 /** "Make owner" (`owner`) or "Change to member" (`member`). */
-export const changeWorkspaceRole = (client: ApiClient, userId: string, role: "owner" | "member") =>
+export const changeWorkspaceRole = (client: ApiClient, userId: string, role: "owner" | "manager" | "member") =>
   act(() => client.members[":userId"].role.$put({ param: { userId }, json: { role } }), answer([200], MemberResponse));
 
 /** "Allow creating agents" (`true`) or "Stop allowing creating agents" (`false`). */

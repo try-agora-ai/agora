@@ -20,7 +20,8 @@ export async function setAgentPermission(
   const changed = await deps.db.transaction(async (tx): Promise<Result<MemberRecord, SetAgentPermissionError>> => {
     // ADR-0026, order of locks: every change to a person's row in the workspace takes the workspace row first.
     const caller = await lockWorkspaceAndReadCaller(tx, auth);
-    // #153: decided with the role read after the lock; an Owner demoted or removed meanwhile is refused.
+    // #153: decided with the role read after the lock; an Owner demoted or removed meanwhile is refused. ADR-0107: a
+    // Manager does not allow creating agents.
     if (!caller || !canManageWorkspace(caller)) return err({ code: "forbidden" });
     const record = await updateCanManageAgents(tx, auth, input.userId, input.allowed);
     return record ? ok(record) : err({ code: "member_not_found" });

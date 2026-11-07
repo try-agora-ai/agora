@@ -93,6 +93,8 @@ export const CollectionResponse = z.strictObject({
   audience: z.enum(["open", "restricted"]).optional(),
   description: z.string().optional(),
   canManageContent: z.boolean().optional(),
+  /** #946: the workspace's Company, which cannot be restricted, renamed or removed. */
+  isCompany: z.boolean().optional(),
   maintainers: z.array(z.strictObject({ id: UserId, name: z.string() })).optional(),
 });
 export type CollectionResponse = z.infer<typeof CollectionResponse>;

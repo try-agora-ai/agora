@@ -75,6 +75,7 @@ import {
   TOOLS_PATH,
   USAGE_PATH,
 } from "@/lib/route.ts";
+import { managerSees, managesPeople } from "@/lib/workspace-role.ts";
 import { ManageArea } from "./ManageArea.tsx";
 
 // #457: Library is a chunk of its own, downloaded when the person enters it.
@@ -188,8 +189,15 @@ export function Work({
   // #651: the search of Work and its shortcuts; C is New Room.
   const search = useWorkSearch(client, onSignedOut);
   const route = routeOf(path);
-  // #474: Manage's page, for an Owner; anyone else's address under Manage is Work's home, as it was.
-  const managePage = workspace.role === "owner" && route.kind === "manage" ? managePageOf(path) : null;
+  // #474: Manage's page, for an Owner; anyone else's address under Manage is Work's home, as it was. ADR-0107: a
+  // Manager has People and Usage in it, and People in place of the rest.
+  const addressed = managePageOf(path);
+  const managePage =
+    managesPeople(workspace.role) && route.kind === "manage"
+      ? workspace.role === "owner" || managerSees(addressed)
+        ? addressed
+        : { page: "members" as const }
+      : null;
   const history = useConversations({
     client,
     enabled: managePage === null && libraryPageOf(route) === null,
@@ -293,12 +301,15 @@ export function Work({
 
   const showPath = setPath;
   useEffect(() => followLocation(showPath));
-  // #474: Manage is only for Owners; anyone else at its address is at Work's home, with its address.
+  // #474: Manage is only for Owners; anyone else at its address is at Work's home, with its address. ADR-0107: a
+  // Manager has People and Usage in it; at All rooms, Governance or Runs, which only an Owner reads, they are at People.
   useEffect(() => {
     if (route.kind !== "manage" || workspace.role === "owner") return;
-    window.history.replaceState(window.history.state, document.title, "/");
+    const home = workspace.role === "manager" ? PEOPLE_PATH : "/";
+    if (home === PEOPLE_PATH && managerSees(managePageOf(path))) return;
+    window.history.replaceState(window.history.state, document.title, home);
     showPath(window.location.pathname);
-  }, [route.kind, workspace.role, showPath]);
+  }, [route.kind, workspace.role, path, showPath]);
 
   const listShown = useRef(false);
   const roomsReading = useReadRetry(

@@ -5,5 +5,12 @@ import { insertCollection } from "./library.repo.ts";
 
 /** #909: the workspace's first Collection commits with its Owner and default Room. */
 export async function startCompanyCollection(tx: Tx, auth: AuthContext, now: Date): Promise<void> {
-  await insertCollection(tx, auth, { id: uuidv7(now), name: "Company", description: "", audience: "open", now });
+  await insertCollection(tx, auth, {
+    id: uuidv7(now),
+    name: "Company",
+    description: "",
+    audience: "open",
+    now,
+    isCompany: true,
+  });
 }

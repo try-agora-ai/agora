@@ -15,8 +15,9 @@ export type MemberRecord = {
 };
 
 const asRole = (role: string): WorkspaceRole => {
-  // The check constraint on workspace_member.role allows only these two.
-  if (role === "owner" || role === "member") return role;
+  // The check constraint on workspace_member.role allows only these three (ADR-0107).
+  // Stryker disable next-line ConditionalExpression: the check constraint on the column keeps any other value out, so the throw below is never reached.
+  if (role === "owner" || role === "manager" || role === "member") return role;
   throw new Error(`workspace_member.role has an unknown value: ${role}`);
 };
 

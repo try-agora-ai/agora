@@ -244,3 +244,17 @@ it("the impact of restricting names people, their Rooms and a count of the other
   expect(ok({ people: [{ ...person, otherRooms: -1 }], agents: [] })).toBe(false);
   expect(ok({ people: [], agents: [{ ...iris, id: person.rooms[0]?.id }] })).toBe(false);
 });
+
+// fails if: a Collection answer loses whether it is the Company, or the Company's refusal leaves the problem codes
+it("a Collection says whether it is the Company, and the Company's refusal has its own code", () => {
+  const company = CollectionResponse.parse({
+    id: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+    name: "Company",
+    items: [],
+    createdAt: "2026-11-07T00:00:00.000Z",
+    canManage: true,
+    isCompany: true,
+  });
+  expect(company.isCompany).toBe(true);
+  expect(ProblemCode.parse("company_collection_fixed")).toBe("company_collection_fixed");
+});

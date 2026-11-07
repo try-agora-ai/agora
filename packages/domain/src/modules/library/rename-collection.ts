@@ -12,13 +12,17 @@ export async function renameCollection(
   collectionId: string,
   name: string,
   description?: string,
-): Promise<Result<{ renamed: boolean }, ChangeRefusal | { code: "collection_name_taken" }>> {
+): Promise<
+  Result<{ renamed: boolean }, ChangeRefusal | { code: "collection_name_taken" } | { code: "company_collection_fixed" }>
+> {
   try {
     const outcome = await deps.db.transaction(async (tx) => {
       const held = await holdCollectionForChange(tx, auth, collectionId);
       if (!held.ok) return held;
       if (held.value.name === name && (description === undefined || held.value.description === description))
         return ok({ renamed: false });
+      // #946: like Dust's Company Data, the Company keeps its name; its description can still change.
+      if (held.value.isCompany && held.value.name !== name) return err({ code: "company_collection_fixed" as const });
       if (await isCollectionNameTaken(tx, auth, name, collectionId)) {
         return err({ code: "collection_name_taken" as const });
       }
