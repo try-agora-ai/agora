@@ -182,3 +182,23 @@ it("the database keeps the three roles of the workspace", () => {
     "\"workspace_member\".\"role\" in ('owner', 'manager', 'member')",
   );
 });
+
+// fails if: a rule of the Company (#946) leaves the database: one active per workspace, and always open
+it("the database keeps the rules of the Company", () => {
+  const meta = new URL("../migrations/meta/", import.meta.url);
+  const last = readdirSync(meta)
+    .filter((file) => file.endsWith("_snapshot.json"))
+    .sort()
+    .at(-1);
+  if (last === undefined) throw new Error("no snapshot of the migrations");
+  const { tables } = JSON.parse(readFileSync(new URL(last, meta), "utf8"));
+  const collection = tables["public.collection"];
+
+  expect(collection.checkConstraints.collection_company_open_check.value).toBe(
+    `not "collection"."is_company" or "collection"."audience" = 'open'`,
+  );
+  expect(collection.indexes.collection_workspace_id_company_active_key).toMatchObject({
+    isUnique: true,
+    where: `"collection"."is_company" and "collection"."status" = 'active'`,
+  });
+});

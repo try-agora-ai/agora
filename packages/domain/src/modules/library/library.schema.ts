@@ -34,6 +34,8 @@ export const collection = pgTable(
     name: text("name").notNull(),
     description: text().notNull().default(""),
     audience: text().notNull().default("restricted"),
+    // #946: the workspace's Company, which stays open and keeps its name for as long as the workspace exists.
+    isCompany: boolean("is_company").notNull().default(false),
     createdBy: uuid("created_by").notNull(),
     // Set from deps.clock, not by the database default: tests control it.
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
@@ -52,6 +54,11 @@ export const collection = pgTable(
     uniqueIndex("collection_workspace_id_name_active_key")
       .on(table.workspaceId, sql`lower(${table.name})`)
       .where(sql`${table.status} = 'active'`),
+    // #946: at most one Company among the active Collections of a workspace.
+    uniqueIndex("collection_workspace_id_company_active_key")
+      .on(table.workspaceId)
+      .where(sql`${table.isCompany} and ${table.status} = 'active'`),
+    check("collection_company_open_check", sql`not ${table.isCompany} or ${table.audience} = 'open'`),
     check("collection_audience_check", sql`${table.audience} in ('open', 'restricted')`),
     check("collection_status_check", sql`${table.status} in ('active', 'removed')`),
     check("collection_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),

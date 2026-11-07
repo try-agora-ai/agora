@@ -31,11 +31,13 @@ it.each([
     `Our product knowledge ${text} Sources: 0 items Access: ${text} Used by: Not used yet`,
   );
 });
-// fails if: a content manager loses Remove or a maintainer gains it, including legacy permission fallback
+// fails if: a content manager loses Remove, a maintainer gains it (with the legacy fallback), or the Company offers it
 it.each([
   [{ canManage: true }, true],
   [{ canManage: true, canManageContent: true }, true],
   [{ canManage: true, canManageContent: false }, false],
+  [{ canManage: true, canManageContent: true, isCompany: true }, false],
+  [{ canManage: true, canManageContent: true, isCompany: false }, true],
 ] as const)("offers removal for %j: %s", async (permissions, removable) => {
   const called: string[] = [];
   render(

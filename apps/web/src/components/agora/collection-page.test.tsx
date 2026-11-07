@@ -832,6 +832,20 @@ it("announces loading only while the Collection reading is pending", async () =>
   expect(screen.queryByRole("status", { name: "Loading Collection" })).toBeNull();
 });
 
+// fails if: the Company's page offers Remove or Restrict access, or loses Edit for its description and access
+it("the Company's page keeps Edit and Access and offers neither Remove nor Restrict access", async () => {
+  renderPage(
+    { [GRANTS_URL]: { status: 200, body: { grants: [] } } },
+    { ...DOCS, name: "Company", audience: "open", canManageContent: true, isCompany: true },
+  );
+  expect(await screen.findByRole("heading", { name: "Company" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Edit" })).toBeVisible();
+  expect(screen.getByRole("tab", { name: "Access" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+  expect(await screen.findByRole("button", { name: "Give access" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Restrict access" })).toBeNull();
+});
+
 function deferred() {
   let resolve!: (reply: { status: number; body: unknown }) => void;
   const promise = new Promise<{ status: number; body: unknown }>((done) => {

@@ -17,11 +17,20 @@ export async function removeCollection(
   deps: Pick<Deps, "db" | "clock" | "logger">,
   auth: AuthContext,
   collectionId: string,
-): Promise<Result<void, ChangeRefusal | { code: "collection_in_use"; roomCount: number; agentCount: number }>> {
+): Promise<
+  Result<
+    void,
+    | ChangeRefusal
+    | { code: "collection_in_use"; roomCount: number; agentCount: number }
+    | { code: "company_collection_fixed" }
+  >
+> {
   const now = deps.clock.now();
   const outcome = await deps.db.transaction(async (tx) => {
     const held = await holdCollectionForChange(tx, auth, collectionId, undefined, true);
     if (!held.ok) return held;
+    // #946: the Company stays in every workspace, open to all its people.
+    if (held.value.isCompany) return err({ code: "company_collection_fixed" as const });
     const roomCount = await countRoomsUsing(tx, auth, collectionId);
     const agentCount = await countAgentsKnowing(tx, auth, collectionId);
     if (roomCount > 0 || agentCount > 0) return err({ code: "collection_in_use" as const, roomCount, agentCount });
