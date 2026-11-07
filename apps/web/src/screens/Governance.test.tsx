@@ -199,6 +199,28 @@ it("choosing Groups again while it is the rule changes nothing", async () => {
   expect(api.bodies).toEqual([]);
 });
 
+// fails if: a group checked whose save fails leaves Groups shown as the rule the workspace does not have
+it("a group whose save fails leaves the rule the workspace has", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      [GOVERNANCE]: governance(),
+      [GROUPS]: SOME_GROUPS,
+      [`PUT ${GOVERNANCE}`]: { status: 503, body: {} },
+    },
+    PATH,
+  );
+  await loaded();
+  fireEvent.click(radio(/^Groups/));
+
+  fireEvent.click(checkbox("Builders"));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Agora couldn't load this.");
+  expect(radio(/^Everyone/)).toBeChecked();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+});
+
 // fails if: a workspace without groups shows an empty list instead of saying where to make one
 it("without groups, Groups says where to create one", async () => {
   renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, [GOVERNANCE]: governance(), [GROUPS]: NO_GROUPS }, PATH);
@@ -270,17 +292,17 @@ it("leaving Governance while it is read cancels the reading", async () => {
       "/api/me": SIGNED_IN,
       "/api/rooms": NO_ROOMS,
       [GOVERNANCE]: Promise.withResolvers<never>().promise,
-      [GROUPS]: NO_GROUPS,
+      [GROUPS]: Promise.withResolvers<never>().promise,
     },
     PATH,
   );
-  await waitFor(() => expect(api.requests).toContain(`GET ${GOVERNANCE}`));
-  const signal = api.signals[api.requests.indexOf(`GET ${GOVERNANCE}`)];
-  expect(signal?.aborted).toBe(false);
+  await waitFor(() => expect(api.requests).toContain(`GET ${GROUPS}`));
+  const signals = [`GET ${GOVERNANCE}`, `GET ${GROUPS}`].map((request) => api.signals[api.requests.indexOf(request)]);
+  expect(signals.map((signal) => signal?.aborted)).toEqual([false, false]);
 
   cleanup();
 
-  expect(signal?.aborted).toBe(true);
+  expect(signals.map((signal) => signal?.aborted)).toEqual([true, true]);
   await act(async () => undefined);
 });
 

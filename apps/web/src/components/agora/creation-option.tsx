@@ -36,11 +36,12 @@ const RULES: Array<{ value: Rule; label: string; icon: typeof Users }> = [
 export function CreationOptionField({ name, label, option, descriptions, groups, saving, onChange }: Props) {
   const [pickingGroups, setPickingGroups] = useState(false);
   const rule = pickingGroups ? "groups" : option.rule;
-  const chosen = new Set(option.rule === "groups" ? option.groups.map((group) => group.id) : []);
+  // The API names groups only under `groups`.
+  const chosen = new Set(option.groups.map((group) => group.id));
 
   function chooseRule(next: Rule) {
     if (next === "groups") {
-      setPickingGroups(option.rule !== "groups");
+      setPickingGroups(true);
       return;
     }
     setPickingGroups(false);
@@ -49,6 +50,7 @@ export function CreationOptionField({ name, label, option, descriptions, groups,
 
   function toggle(groupId: string) {
     const groupIds = chosen.has(groupId) ? [...chosen].filter((id) => id !== groupId) : [...chosen, groupId];
+    // The page then shows what the API answered: Groups when it saved, the rule the workspace has when it failed.
     setPickingGroups(false);
     onChange({ rule: "groups", groupIds });
   }
@@ -109,6 +111,7 @@ export function CreationOptionField({ name, label, option, descriptions, groups,
                     onChange={() => toggle(group.id)}
                     className="peer sr-only"
                   />
+                  {/* Stryker disable StringLiteral,ConditionalExpression,LogicalOperator: the box only draws the checkbox, whose state the tests read by its role. */}
                   <span
                     aria-hidden
                     className={cn(
@@ -118,6 +121,7 @@ export function CreationOptionField({ name, label, option, descriptions, groups,
                   >
                     {checked && <Check className="size-3" />}
                   </span>
+                  {/* Stryker restore StringLiteral,ConditionalExpression,LogicalOperator */}
                   <span className="min-w-0 flex-1 truncate text-sm leading-normal">{group.name}</span>
                 </label>
               );

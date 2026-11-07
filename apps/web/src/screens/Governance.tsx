@@ -41,14 +41,14 @@ const choiceOf = (option: GovernanceResponse[OptionKey]): CreationChoice => ({
  * refuses the rest. A choice is sent at once with the other option as it is, and the page shows what the API answered.
  */
 export function Governance({ client, workspace, failureText, onSignedOut, banner }: Props) {
-  const [governance, setGovernance] = useState<GovernanceResponse | null>(null);
-  const [groups, setGroups] = useState<GroupListResponse["groups"]>([]);
+  const [loaded, setLoaded] = useState<{ governance: GovernanceResponse; groups: GroupListResponse["groups"] } | null>(
+    null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [changeError, setChangeError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const reading = useReadRetry(
-    // Stryker disable next-line ArrayDeclaration: Work hands Governance one client for its whole life; no test swaps it.
     useCallback(
       async (signal: AbortSignal) => {
         const [rules, workspaceGroups] = await Promise.all([
@@ -57,30 +57,29 @@ export function Governance({ client, workspace, failureText, onSignedOut, banner
         ]);
         if (!rules.ok) return rules;
         if (!workspaceGroups.ok) return workspaceGroups;
-        return { ok: true as const, value: { rules: rules.value, groups: workspaceGroups.value.groups } };
+        return { ok: true as const, value: { governance: rules.value, groups: workspaceGroups.value.groups } };
       },
+      // Stryker disable next-line ArrayDeclaration: Work hands Governance one client for its whole life; no test swaps it.
       [client],
     ),
     (result) => {
       // The error shows only while nothing was read, so a read that succeeds needs not clear it.
-      if (result.ok) {
-        setGroups(result.value.groups);
-        setGovernance(result.value.rules);
-      } else if (result.failure === "unauthenticated") onSignedOut();
+      if (result.ok) setLoaded(result.value);
+      else if (result.failure === "unauthenticated") onSignedOut();
       else setError(failureText(result.failure));
     },
   );
 
-  async function choose(current: GovernanceResponse, key: OptionKey, choice: CreationChoice) {
+  async function choose(current: NonNullable<typeof loaded>, key: OptionKey, choice: CreationChoice) {
     setSaving(true);
     setChangeError(null);
     const result = await saveGovernance(client, {
-      agentCreation: choiceOf(current.agentCreation),
-      skillCreation: choiceOf(current.skillCreation),
+      agentCreation: choiceOf(current.governance.agentCreation),
+      skillCreation: choiceOf(current.governance.skillCreation),
       [key]: choice,
     });
     setSaving(false);
-    if (result.ok) setGovernance(result.value);
+    if (result.ok) setLoaded({ ...current, governance: result.value });
     else if (result.failure === "unauthenticated") onSignedOut();
     else setChangeError(result.failure === "refused" ? result.message : failureText(result.failure));
   }
@@ -90,7 +89,7 @@ export function Governance({ client, workspace, failureText, onSignedOut, banner
     <div className="flex h-svh flex-col gap-6 overflow-y-auto px-[max(--spacing(7),calc((100%-(--spacing(230)))/2))] pt-12 pb-8">
       <LibraryHeading title="Governance" description={`Rules for everyone in ${workspace.name}.`} />
       {banner}
-      {governance === null ? (
+      {loaded === null ? (
         <LibraryListContent noun="governance" error={error} pending={reading.pending} onRetry={reading.retry} />
       ) : (
         <>
@@ -102,11 +101,11 @@ export function Governance({ client, workspace, failureText, onSignedOut, banner
             <CreationOptionField
               name="agent-creation"
               label="Who can create agents"
-              option={governance.agentCreation}
+              option={loaded.governance.agentCreation}
               descriptions={AGENT_DESCRIPTIONS}
-              groups={groups}
+              groups={loaded.groups}
               saving={saving}
-              onChange={(choice) => void choose(governance, "agentCreation", choice)}
+              onChange={(choice) => void choose(loaded, "agentCreation", choice)}
             />
           </section>
           <section aria-labelledby="governance-skills" className="flex flex-col gap-3">
@@ -116,11 +115,11 @@ export function Governance({ client, workspace, failureText, onSignedOut, banner
             <CreationOptionField
               name="skill-creation"
               label="Who can create Skills"
-              option={governance.skillCreation}
+              option={loaded.governance.skillCreation}
               descriptions={SKILL_DESCRIPTIONS}
-              groups={groups}
+              groups={loaded.groups}
               saving={saving}
-              onChange={(choice) => void choose(governance, "skillCreation", choice)}
+              onChange={(choice) => void choose(loaded, "skillCreation", choice)}
             />
           </section>
         </>
