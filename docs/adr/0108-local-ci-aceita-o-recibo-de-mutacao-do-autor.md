@@ -1,6 +1,6 @@
 # ADR-0108: O `local-ci` aceita o recibo verde de mutação do autor no mesmo commit, árvore e base
 
-Status: proposta
+Status: proposta; emendada pelo ADR-0114 (#1013): o `local-ci` não tem mais passo de mutação e não lê o recibo, que continua sendo gravado e protegido pela guarda (#973)
 Data: 2026-11-07
 Origem: #971 (decisão do fundador de 2026-11-07). Emenda o ADR-0087 (o que o `local-ci` verde atesta) e, num ponto, o ADR-0075 (o comando de mutação passa a deixar recibo quando roda sob a trava).
 

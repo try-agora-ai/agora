@@ -8,7 +8,7 @@ import { ciPlan, fullPlan, packageChange, phaseLimit, touchesCompose } from "./c
 const root = fileURLToPath(new URL("../", import.meta.url));
 const plan = (files, baseVersion = () => undefined) => ciPlan(files, root, baseVersion);
 const names = (files, baseVersion) => plan(files, baseVersion).map(({ name }) => name);
-const ALWAYS = ["install", "audit", "static", "typecheck", "test:scripts", "test:mutation:changed"];
+const ALWAYS = ["install", "audit", "static", "typecheck", "test:scripts"];
 const has = (files, ...expected) => {
   const selected = names(files);
   for (const name of expected) assert.ok(selected.includes(name), `${files} must select ${name}: ${selected}`);
@@ -41,9 +41,35 @@ test('path plans omit e2e: founder decision "vamo tirar a necessidade de fazer e
   assert.deepEqual(fullPlan(root).find(({ name }) => name === "e2e")?.command, ["bun", "run", "test:e2e"]);
 });
 
+// fails if: a pull request runs, or waits for, the mutation of its diff: it runs only at night (#1013, ADR-0114)
+test("no pull request plan mutates, and the nightly mutates what entered since its last green run", () => {
+  for (const files of [
+    ["apps/api/src/deps.ts"],
+    ["packages/domain/src/modules/policy/can-read-room.ts"],
+    ["apps/web/src/App.tsx"],
+    ["bun.lock"],
+    ["stryker.config.mjs"],
+    ["new/x"],
+    [],
+  ]) {
+    assert.ok(!names(files).some((name) => /mutation/.test(name)), `${files}: ${names(files)}`);
+  }
+  assert.ok(!fullPlan(root).some(({ name }) => /mutation/.test(name)));
+  const nightly = fullPlan(root, { mutationSince: "1a2b3c" });
+  assert.deepEqual(nightly.find(({ name }) => name === "mutation")?.command, [
+    "node",
+    "scripts/mutation-nightly.mjs",
+    "1a2b3c",
+  ]);
+  // It rewrites the sources: it runs after the tests and before the build reads them.
+  const order = nightly.map(({ name }) => name);
+  assert.ok(order.indexOf("mutation") > order.indexOf("test apps/api"), `${order}`);
+  assert.ok(order.indexOf("mutation") < order.indexOf("build"), `${order}`);
+});
+
 // fails if: a pull request can skip a step that catches what it did not touch: lint of an untouched file (#743), a
 // script test broken by the web (#722)
-test("every diff runs lint, types, script tests and diff mutation", () => {
+test("every diff runs lint, types and script tests", () => {
   for (const files of [["docs/REVIEW.md"], ["scripts/verify.mjs"], ["apps/web/src/App.tsx"], ["rust/Cargo.toml"]]) {
     has(files, ...ALWAYS);
   }
@@ -72,7 +98,6 @@ test("runtime changes keep their build and package tests without e2e", () => {
     "typecheck",
     "test:scripts",
     "test apps/web",
-    "test:mutation:changed",
     "build",
     "check:bundle",
   ]);
@@ -246,8 +271,9 @@ test("package.json is judged by what changed in it", () => {
 test("steps overlap only where they share nothing", () => {
   const steps = fullPlan(root);
   const phaseOf = (name) => steps.find((step) => step.name === name)?.phase;
-  for (const name of ["test:mutation:changed", "install", "images", "e2e"])
-    assert.equal(phaseOf(name), undefined, name);
+  const nightly = fullPlan(root, { mutationSince: "abc" });
+  assert.equal(nightly.find((step) => step.name === "mutation").phase, undefined);
+  for (const name of ["install", "images", "e2e"]) assert.equal(phaseOf(name), undefined, name);
   assert.equal(phaseOf("static"), "checks");
   assert.equal(phaseOf("test apps/web"), "tests");
   assert.equal(phaseLimit("tests", 16), 2);
