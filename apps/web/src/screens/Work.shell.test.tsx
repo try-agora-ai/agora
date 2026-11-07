@@ -38,6 +38,9 @@ it("going from a Room to Manage and back keeps the list of Rooms and leads to Wo
 // fails if: the browser's back and forward between Work, Library and Manage do not change the page, or read the list
 // of Rooms again
 it("back and forward move between Work, Library and Manage without reading the list of Rooms again", async () => {
+  // #980: the browser is at the Room's address, as when the person opened its link. The address otherwise stays where
+  // the test before left it (src/testing/setup.ts keeps the path), and going back led there: to People, in one order.
+  window.history.replaceState(null, "", `/rooms/${ROOM_A.id}`);
   const { api } = renderApp(
     { ...ROUTES, "/api/agents": { status: 200, body: { agents: [], canCreate: true } } },
     `/rooms/${ROOM_A.id}`,
@@ -51,7 +54,8 @@ it("back and forward move between Work, Library and Manage without reading the l
   act(() => window.history.back());
   expect(await screen.findByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
   act(() => window.history.back());
-  expect(await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" })).toBeVisible();
+  expect(await screen.findByRole("heading", { level: 1, name: ROOM_A.name })).toBeVisible();
+  expect(window.location.pathname).toBe(`/rooms/${ROOM_A.id}`);
   act(() => window.history.forward());
   expect(await screen.findByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
   act(() => window.history.forward());

@@ -159,6 +159,28 @@ it("a person holds one grant of their own and one per group to the same Collecti
   );
 });
 
+// fails if: a change of group (revoking or re-roling its derived grants) has no index on the group and walks every
+// active grant of the workspace (#965, ADR-0105)
+it("the active grants derived from a group are indexed by workspace and group", () => {
+  const meta = new URL("../migrations/meta/", import.meta.url);
+  const last = readdirSync(meta)
+    .filter((file) => file.endsWith("_snapshot.json"))
+    .sort()
+    .at(-1);
+  if (last === undefined) throw new Error("no snapshot of the migrations");
+  const { tables } = JSON.parse(readFileSync(new URL(last, meta), "utf8"));
+  const index = tables["public.collection_grant"].indexes.collection_grant_workspace_id_group_id_idx;
+
+  expect(index).toMatchObject({
+    isUnique: false,
+    where: '"collection_grant"."status" = \'active\' and "collection_grant"."group_id" is not null',
+  });
+  expect(index.columns.map((column: { expression: string }) => column.expression)).toEqual([
+    "workspace_id",
+    "group_id",
+  ]);
+});
+
 // fails if: regenerating the event constraint drops reactions or any proposal decision.
 it("the database keeps proposal and reaction event types together", () => {
   const meta = new URL("../migrations/meta/", import.meta.url);

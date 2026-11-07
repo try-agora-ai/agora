@@ -1,5 +1,6 @@
 import { act, cleanup, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { ownTimers } from "@/testing/own-timers.ts";
 import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import { ROOM_B, renderApp, roomDetail, SIGNED_IN } from "../testing/render-app.tsx";
 
@@ -221,12 +222,19 @@ it("events arriving during a slow read are sent after its response and a pause",
 it("unmount clears the pause and a late refusal leaves no retry running", async () => {
   const reply = Promise.withResolvers<typeof NO_CONTENT>();
   const app = await openRoom(reply.promise);
-  await act(async () => app.live.latest().emit("room.event", { roomId: ROOM_B.id, event: message(1) }));
-  await act(async () => cleanup());
+  const timers = ownTimers();
+  // Awaited inside `run`: act flushes the effects in the callback its awaiter registers.
+  await timers.run(async () => {
+    await act(async () => app.live.latest().emit("room.event", { roomId: ROOM_B.id, event: message(1) }));
+    await act(async () => cleanup());
+  });
   expect(app.reads()).toHaveLength(1);
-  expect(vi.getTimerCount()).toBe(0);
+  // The pause after the event, cleared as Work leaves.
+  expect(timers.scheduled()).toContain(1_000);
+  expect(timers.pending()).toBe(0);
+  // The read's answer resumes in the async chain that sent it, which `run` follows.
   await act(async () => reply.resolve({ status: 503, body: null }));
-  expect(vi.getTimerCount()).toBe(0);
+  expect(timers.pending()).toBe(0);
   await act(() => vi.advanceTimersByTimeAsync(20_000));
   expect(app.reads()).toHaveLength(1);
 });

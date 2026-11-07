@@ -254,6 +254,8 @@ test("both people can inspect citations and a removed Collection causes the held
   await owner.page.getByRole("button", { name: "Expand Google Drive" }).click();
   await tick(owner.page.getByRole("checkbox", { name: "Partners" }));
   await owner.page.getByRole("textbox", { name: "Name" }).fill(collection);
+  // #931: Restricted, so the Room reads it only through the access given below.
+  await owner.page.getByRole("combobox", { name: "Audience" }).selectOption("Restricted");
   await owner.page.getByRole("button", { name: "Create collection" }).click();
   await expect(owner.page.getByRole("heading", { level: 1, name: collection })).toBeVisible();
   await owner.page.getByRole("button", { name: "Give access" }).click();

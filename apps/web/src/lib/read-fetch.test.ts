@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { ownTimers } from "@/testing/own-timers.ts";
 import { createApiClient, fetchMe, signOut } from "./api.ts";
 
 // fails if: only waiting for headers is bounded, leaving a stalled JSON body loading forever
@@ -35,10 +36,14 @@ it("completion clears the read deadline and writes keep their existing request s
       return new Response(null, { status: 204 });
     },
   });
+  const timers = ownTimers();
   try {
-    await fetchMe(client);
-    await signOut(client);
-    expect(vi.getTimerCount()).toBe(0);
+    await timers.run(async () => {
+      await fetchMe(client);
+      await signOut(client);
+    });
+    expect(timers.scheduled()).toEqual([15_000]);
+    expect(timers.pending()).toBe(0);
     await vi.advanceTimersByTimeAsync(15_000);
     expect(signals[0]?.aborted).toBe(false);
     expect(signals[1]).toBeUndefined();

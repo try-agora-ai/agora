@@ -158,3 +158,46 @@ test("reads every path a Codex patch touches", () => {
   ].join("\n");
   assert.deepEqual(pathsInPatch(patch), ["a/b.ts", "c.ts", "d.ts", "e.ts", "f.ts"]);
 });
+
+/** A state folder of its own, as XDG_STATE_HOME names it, with the receipt the mutation run would leave there. */
+function stateHome() {
+  const state = mkdtempSync(join(tmpdir(), "agent-guard-state-"));
+  const receipts = join(state, "agora/ci/mutation-receipts");
+  mkdirSync(receipts, { recursive: true });
+  writeFileSync(join(receipts, "abc.json"), "{}\n");
+  return { env: { XDG_STATE_HOME: state }, state, receipts };
+}
+
+for (const [label, path, removes] of [
+  // fails if: an agent forges or discards the receipt that ci:local takes in place of a mutation run (ADR-0108, #973)
+  ["a receipt", (r) => join(r, "abc.json"), false],
+  ["a new receipt", (r) => join(r, "def.json"), false],
+  ["the receipts folder", (r) => r, false],
+  ["a receipt, removed", (r) => join(r, "abc.json"), true],
+  ["the receipts folder, removed", (r) => r, true],
+  ["a parent of the receipts folder, removed", (r) => dirname(dirname(r)), true],
+]) {
+  test(`protects ${label} in the mutation receipts folder`, () => {
+    const { env, receipts } = stateHome();
+    const block = protectedReason(path(receipts), git, { removes, env });
+    assert.match(block?.reason ?? "", /mutation receipt/);
+    assert.match(block.fix, /ci-lock\.sh bun run test:mutation:changed/);
+  });
+}
+
+test("the receipts folder follows XDG_STATE_HOME", () => {
+  // fails if: the guard protects a folder the mutation run does not write, and leaves the real one open
+  const { env, state, receipts } = stateHome();
+  const other = stateHome();
+  assert.equal(protectedReason(join(other.receipts, "abc.json"), git, { env }), null);
+  assert.ok(protectedReason(join(receipts, "abc.json"), git, { env }));
+  assert.equal(protectedReason(join(state, "agora/ci/other.json"), git, { env }), null);
+  assert.equal(protectedReason(join(state, "agora/ci/mutation-receipts-old/x.json"), git, { env }), null);
+});
+
+test("writing into a parent of the receipts folder is free", () => {
+  // fails if: the guard's own error log, beside the receipts, can no longer be cleaned or written
+  const { env, state } = stateHome();
+  assert.equal(protectedReason(join(state, "agora/ci"), git, { env }), null);
+  assert.equal(protectedReason(join(state, "agora/agent-guard-errors.log"), git, { env, removes: true }), null);
+});

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { evaluateCommand } from "./rules.mjs";
@@ -21,6 +23,7 @@ function context(overrides = {}) {
   return {
     ghCalls,
     cwd: "/repo",
+    env: overrides.env,
     gh(args) {
       ghCalls.push(args);
       const selector = args[2]?.startsWith("-") ? "current" : args[2];
@@ -534,3 +537,94 @@ for (const command of [
     assert.equal(evaluateCommand(command, context({ protectedReason })), null);
   });
 }
+
+const RECEIPTS = "/home/u/.local/state/agora/ci/mutation-receipts";
+const STATE_ENV = { HOME: "/home/u", XDG_STATE_HOME: "/home/u/.local/state" };
+const receiptReason = (path) =>
+  path === RECEIPTS || path.startsWith(`${RECEIPTS}/`)
+    ? { reason: `${path} is a mutation receipt`, fix: "scripts/ci-lock.sh bun run test:mutation:changed" }
+    : null;
+
+for (const [command, reason] of [
+  // fails if: an agent forges or discards a mutation receipt with a shell write the Write tool could not make (#973)
+  ["echo {} > ~/.local/state/agora/ci/mutation-receipts/abc.json", /mutation receipt/],
+  ["echo {} >> $HOME/.local/state/agora/ci/mutation-receipts/abc.json", /mutation receipt/],
+  [`echo {} | tee "\${XDG_STATE_HOME}/agora/ci/mutation-receipts/abc.json"`, /mutation receipt/],
+  ["cp /tmp/r.json $XDG_STATE_HOME/agora/ci/mutation-receipts/abc.json", /mutation receipt/],
+  ["mv ~/.local/state/agora/ci/mutation-receipts/abc.json /tmp/x", /mutation receipt/],
+  ["rm -f ~/.local/state/agora/ci/mutation-receipts/abc.json", /mutation receipt/],
+  ["rm -rf ~/.local/state/agora/ci/mutation-receipts", /mutation receipt/],
+  ["sed -i s/1/0/ ~/.local/state/agora/ci/mutation-receipts/abc.json", /mutation receipt/],
+  ["cd ~/.local/state/agora/ci/mutation-receipts && rm abc.json", /mutation receipt/],
+  ["cd $HOME/.local/state/agora/ci/mutation-receipts && echo {} > abc.json", /mutation receipt/],
+  ["cd ~ && echo {} > .local/state/agora/ci/mutation-receipts/abc.json", /mutation receipt/],
+  [
+    'node -e \'require("fs").writeFileSync(process.env.HOME+"/.local/state/agora/ci/mutation-receipts/a.json","{}")\'',
+    /inline code/,
+  ],
+  ['node -e \'import("./scripts/mutation-receipt.mjs").then(m=>m.writeReceipt({sha:"abc"}))\'', /inline code/],
+]) {
+  test(`blocks a shell write to a mutation receipt: ${command}`, () => {
+    const block = evaluateCommand(command, context({ protectedReason: receiptReason, env: STATE_ENV }));
+    assert.match(block?.reason ?? "", reason);
+  });
+}
+
+for (const command of [
+  // fails if: reading a receipt, or the mutation run that writes it, is refused
+  "cat ~/.local/state/agora/ci/mutation-receipts/abc.json",
+  "jq .exit $HOME/.local/state/agora/ci/mutation-receipts/abc.json",
+  "ls ~/.local/state/agora/ci/mutation-receipts",
+  "cp ~/.local/state/agora/ci/mutation-receipts/abc.json /tmp/r.json",
+  "scripts/ci-lock.sh bun run test:mutation:changed",
+  "echo x > ~/notes.txt",
+  'cd "$DIR" && echo x > abc.json',
+]) {
+  test(`allows reading a mutation receipt or writing elsewhere: ${command}`, () => {
+    assert.equal(evaluateCommand(command, context({ protectedReason: receiptReason, env: STATE_ENV })), null);
+  });
+}
+
+test("expands the home and state folders the way the shell does", () => {
+  // fails if: a path spelled with ~, $HOME or $XDG_STATE_HOME reaches the check unexpanded, and so unmatched
+  const seen = [];
+  const protectedReason = (path) => {
+    seen.push(path);
+    return null;
+  };
+  for (const command of [
+    "echo x > ~",
+    "echo x > ~/a",
+    "echo x > ~b/a",
+    "echo x > $HOME/a",
+    `echo x > \${HOME}/a`,
+    "echo x > $HOMEX/a",
+    "echo x > $XDG_STATE_HOME/a",
+    `echo x > \${XDG_STATE_HOME}/a`,
+    "echo x > a/~/b",
+  ]) {
+    evaluateCommand(command, context({ protectedReason, env: STATE_ENV }));
+  }
+  assert.deepEqual(seen, [
+    "/home/u",
+    "/home/u/a",
+    "/repo/~b/a",
+    "/home/u/a",
+    "/home/u/a",
+    "/repo/$HOMEX/a",
+    "/home/u/.local/state/a",
+    "/home/u/.local/state/a",
+    "/repo/a/~/b",
+  ]);
+});
+
+test("an unset variable expands to nothing, and an unset HOME to the user's home", () => {
+  // fails if: the expansion invents a folder the shell would not write to
+  const seen = [];
+  const protectedReason = (path) => {
+    seen.push(path);
+    return null;
+  };
+  evaluateCommand("echo x > $XDG_STATE_HOME/a; echo x > ~/a", context({ protectedReason, env: {} }));
+  assert.deepEqual(seen, ["/a", join(homedir(), "a")]);
+});
