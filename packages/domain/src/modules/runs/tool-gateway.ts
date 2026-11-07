@@ -9,6 +9,7 @@ import { canRunAnswerFor } from "../policy/index.ts";
 import { requireRoomAccess } from "../rooms/index.ts";
 import type { RetrievedSource } from "./citations.ts";
 import { operationTools, TOOL_INSTRUCTIONS } from "./operation-tools.ts";
+import { proposeSkillTools } from "./propose-skill-tool.ts";
 import { CITATION_INSTRUCTIONS, searchTool } from "./search-tool.ts";
 import { WAIT_INSTRUCTIONS, waitForRunTool } from "./wait-for-run.ts";
 
@@ -83,14 +84,19 @@ export async function runTools(
   if (access.value.personal) {
     const offered = METIS_PLATFORM_SKILLS.flatMap(({ tools }) => tools(deps.agoraHelp ?? new Map()));
     return {
-      // #914: propose_skill is registered with its visible approval card in #932.
-      tools: offered.map((tool) => ({
-        ...tool,
-        execute: async (args: Record<string, string>, signal: AbortSignal) => {
-          if (!input.step()) return { content: "The run reached its step limit.", resultCount: 0 };
-          return tool.execute(args, signal);
-        },
-      })),
+      // #932: the proposal must carry the permissions snapshot captured by this generation.
+      tools: [
+        ...offered.map((tool) => ({
+          ...tool,
+          execute: async (args: Record<string, string>, signal: AbortSignal) => {
+            if (!input.step()) return { content: "The run reached its step limit.", resultCount: 0 };
+            return tool.execute(args, signal);
+          },
+        })),
+        ...(input.permissionsVersion === null
+          ? []
+          : await proposeSkillTools(deps, auth, { ...input, permissionsVersion: input.permissionsVersion })),
+      ],
       instructions: null,
     };
   }

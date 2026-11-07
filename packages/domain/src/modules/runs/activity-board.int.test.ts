@@ -67,6 +67,7 @@ it("a run's context has the Room's activity board, in the order the runs were as
       `- ${toPublicId("run", revisor)}: Revisor, queued; asked by Ada in the same message as you, after you.`,
       `- ${toPublicId("run", again?.runId ?? "")}: Analista, queued; asked by Ada at [Thu 2026-01-01 00:00], after you.`,
     ].join("\n"),
+    expect.stringContaining("How you talk with people:"),
     "You are Redator.",
   ]);
 });

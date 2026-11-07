@@ -8,6 +8,7 @@ type Props = {
   /** Active: the row the arrows are on in the mention list, Enter or Tab chooses it. */
   state: "default" | "active";
   name: string;
+  agentId?: string | undefined;
   /** The secondary line: the email for a person, their role in a Room, or what an agent does. */
   detail?: string;
 };
@@ -16,7 +17,7 @@ type Props = {
  * pen.dev: Agents / Mention option (Kind=Agent|Person, State=Default|Active, #17). One row: avatar, name and a
  * secondary line.
  */
-export function MentionOption({ kind, state, name, detail }: Props) {
+export function MentionOption({ agentId, kind, state, name, detail }: Props) {
   return (
     <span
       data-state={state}
@@ -25,7 +26,7 @@ export function MentionOption({ kind, state, name, detail }: Props) {
         state === "active" && "rounded-md bg-muted",
       )}
     >
-      <Avatar kind={kind} name={name} />
+      <Avatar kind={kind} agentId={agentId} name={name} />
       <span className="flex min-w-0 flex-col">
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate text-sm leading-normal font-medium">{name}</span>

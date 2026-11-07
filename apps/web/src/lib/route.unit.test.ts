@@ -121,6 +121,7 @@ it.each([
 it.each([
   ["/conversations", { kind: "new-conversation" }],
   ["/conversations/", { kind: "new-conversation" }],
+  ["/conversations/new/skill", { kind: "new-conversation", asking: "Help me create a new skill" }],
   ["/conversations/room_1", { kind: "conversation", conversationId: "room_1" }],
   ["/conversations/room%5F1/", { kind: "conversation", conversationId: "room_1" }],
   ["/conversations/%E0%A4%A", { kind: "conversation-not-found" }],

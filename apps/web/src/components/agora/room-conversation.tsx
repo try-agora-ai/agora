@@ -7,13 +7,14 @@ import { useMessageReactions } from "@/hooks/use-message-reactions.ts";
 import { useQuoteNavigation } from "@/hooks/use-quote-navigation.ts";
 import type { ReplyRun } from "@/hooks/use-reply-runs.ts";
 import type { useRoomLog } from "@/hooks/use-room-log.ts";
-import type { ApiClient } from "@/lib/api.ts";
+import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import { type CitationState, citedSources } from "@/lib/citations.ts";
 import { dayBreaks } from "@/lib/day.ts";
 import { reactionsFor, shouldReadReactionHistory } from "@/lib/message-reactions.ts";
 import { runStepLines } from "@/lib/run-steps.ts";
 import { cn } from "@/lib/utils.ts";
 import { ApprovalCard } from "./approval-card.tsx";
+import { CreationProposalCard } from "./creation-proposal-card.tsx";
 import { DaySeparator } from "./day-separator.tsx";
 import { HistoryLoader } from "./history-loader.tsx";
 import { LoadError } from "./load-error.tsx";
@@ -68,7 +69,13 @@ type Props = {
    * ADR-0086, #801: a conversation of the personal chat: only its messages, Queued on what waits for the next run
    * (ADR-0097), and `start` in place of a Room's start.
    */
-  personal?: { start: ReactNode } | undefined;
+  personal?:
+    | {
+        start: ReactNode;
+        failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
+        onOpenItem: (item: { kind: "skill"; id: string }) => void;
+      }
+    | undefined;
 };
 
 // How close to the end the conversation must be to follow new messages.
@@ -244,6 +251,7 @@ export function RoomConversation({
   const agentsAtWork: WorkingAgent[] = [
     ...runsAtWork.map((run) => ({
       key: run.runId,
+      agentId: personal ? undefined : run.agentId,
       name: agentName(run.agentId),
       ...textOf(
         typingAgents.find((author) => author.id === run.agentId),
@@ -253,7 +261,12 @@ export function RoomConversation({
     })),
     ...typingAgents
       .filter((author) => !runsAtWork.some((run) => run.agentId === author.id))
-      .map((author) => ({ key: author.id, name: agentName(author.id), ...textOf(author, undefined) })),
+      .map((author) => ({
+        key: author.id,
+        agentId: personal ? undefined : author.id,
+        name: agentName(author.id),
+        ...textOf(author, undefined),
+      })),
   ];
   const [atBottom, setAtBottom] = useState(true);
   // #473: the messages of others that arrived while the person read above, until they reach the end. The person's own
@@ -320,8 +333,8 @@ export function RoomConversation({
       event.type !== "approval.expired" &&
       event.type !== "action.finished" &&
       event.type !== "approval.cancelled" &&
-      // #932: these events have no conversation line until proposal cards are delivered.
-      event.type !== "creation.proposed" &&
+      // #932: proposals belong only to personal conversations; their decisions stay in the card.
+      !(event.type === "creation.proposed" && !personal) &&
       event.type !== "creation.completed" &&
       event.type !== "creation.declined" &&
       // Founder's decision of 2026-11-04: leaving the workspace and coming back stay in the log, not in the conversation.
@@ -377,6 +390,7 @@ export function RoomConversation({
   /** #467: what an item shows besides its event; the item is drawn again when one of them changes. */
   function depsOf(event: (typeof shown)[number]): unknown[] {
     switch (event.type) {
+      case "creation.proposed":
       case "approval.requested":
         return [log.events, viewer, agentName(event.author.id), ...names.values()];
       case "message.posted": {
@@ -413,7 +427,23 @@ export function RoomConversation({
     }
   }
 
+  const proposalCard = personal
+    ? (event: Extract<RoomEvent, { type: "creation.proposed" }>) => (
+        <CreationProposalCard
+          proposal={event}
+          events={log.events}
+          conversationId={roomId}
+          client={client}
+          failureText={personal.failureText}
+          onSignedOut={onSignedOut}
+          onOpenItem={personal.onOpenItem}
+          refresh={log.refresh}
+        />
+      )
+    : () => undefined;
+
   function itemOf(event: (typeof shown)[number]) {
+    if (event.type === "creation.proposed") return proposalCard(event);
     if (event.type === "approval.requested")
       return (
         <ApprovalCard
@@ -440,6 +470,7 @@ export function RoomConversation({
           reactions={reactionControls(event.seq)}
           side="start"
           actor="agent"
+          agentId={personal ? undefined : event.author.id}
           state="default"
           authorName={agentName(event.author.id)}
           text={event.payload.text}

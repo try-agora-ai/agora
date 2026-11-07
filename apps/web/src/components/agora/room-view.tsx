@@ -161,6 +161,8 @@ type Props = {
     | {
         title: string;
         takeFirstMessages?: () => Array<{ text: string; parts: MessageParts }>;
+        /** #848: opens the item created by a proposal. */
+        onOpenItem: (item: { kind: "skill"; id: string }) => void;
       }
     | undefined;
 };
@@ -693,6 +695,8 @@ export function RoomView({
                   description="Only you can read this conversation."
                 />
               ),
+              failureText,
+              onOpenItem: personal.onOpenItem,
             }
           }
           client={client}

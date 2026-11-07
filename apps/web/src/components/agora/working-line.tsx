@@ -47,6 +47,7 @@ type AgentStep = {
 
 /** #873: a line of the work going on: one agent, what it does and, for who may, Stop. */
 export type WorkingAgent = {
+  agentId?: string | undefined;
   key: string;
   name: string;
   text: string;
@@ -195,7 +196,9 @@ function AgentRow({ agent, placement }: { agent: WorkingAgent; placement: Props[
   const elapsed = useElapsed(agent.startedAt);
   return (
     <div data-run="" className="flex min-w-0 items-center gap-2 text-13 leading-5">
-      {placement === "inline" && <Avatar kind="agent" name={agent.name} className="mr-1 size-7 shrink-0" />}
+      {placement === "inline" && (
+        <Avatar kind="agent" agentId={agent.agentId} name={agent.name} className="mr-1 size-7 shrink-0" />
+      )}
       <WorkingDots />
       {/* #873: one line tall at any width: a line that grew would move the messages above it. */}
       <p className="flex min-w-0 items-center gap-x-1">

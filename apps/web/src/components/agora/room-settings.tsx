@@ -391,6 +391,7 @@ export function RoomSettings(props: Props) {
                         return (
                           <AgentRow
                             key={agent.agentId}
+                            agentId={agent.agentId}
                             name={agent.name}
                             archived={agent.archived}
                             canRemove={permissions.canManageAgents}
