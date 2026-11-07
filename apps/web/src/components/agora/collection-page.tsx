@@ -30,6 +30,7 @@ import {
 import { dayOf, itemPath, originOf } from "@/lib/collections.ts";
 import { AccessRow } from "./access-row.tsx";
 import { collectionItemKey, collectionItemSource } from "./collection-editor-model.ts";
+import { CollectionGroups } from "./collection-groups.tsx";
 import {
   collectionAccess,
   collectionAudience,
@@ -471,6 +472,13 @@ export function CollectionPage({
                 {access.empty && (
                   <p className="text-center text-13 leading-normal text-muted-foreground">{access.empty}</p>
                 )}
+                {/* #961: the groups once the people are read, so a failure above is the only one the tab shows. */}
+                <CollectionGroups
+                  client={client}
+                  collectionId={collectionId}
+                  collectionName={collection.name}
+                  messageOf={messageOf}
+                />
               </>
             )}
           </TabsContent>

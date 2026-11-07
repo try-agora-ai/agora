@@ -10,7 +10,9 @@ import { LibraryListContent } from "@/components/agora/library-list-content.tsx"
 import { MembersConfirmation } from "@/components/agora/members-confirmation.tsx";
 import { PendingInvites, PeopleList } from "@/components/agora/members-lists.tsx";
 import { Notice } from "@/components/agora/notice.tsx";
+import { WorkspaceGroups } from "@/components/agora/workspace-groups.tsx";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import { useMembers } from "@/lib/use-members.ts";
 
@@ -57,33 +59,60 @@ export function Members({ client, user, workspace, failureText, onSignedOut, ban
         {/* #121: under the header of every area, in the page flow. */}
         {banner}
         {members !== null && error !== null && <Notice>{error}</Notice>}
-        <LibraryFilters query={query} onQuery={setQuery} placeholder="Search people…" searchLabel="Search people" />
         {members === null && (
-          <LibraryListContent noun="people" error={error} pending={list.pending} onRetry={list.reload} />
+          <>
+            <LibraryFilters query={query} onQuery={setQuery} placeholder="Search people…" searchLabel="Search people" />
+            <LibraryListContent noun="people" error={error} pending={list.pending} onRetry={list.reload} />
+          </>
         )}
         {members !== null && (
-          <>
-            <PeopleList
-              people={members.members}
-              shown={(person) => matches(person.name, person.email)}
-              userId={user.id}
-              viewerRole={workspace.role}
-              workspaceName={workspace.name}
-              busy={list.busy}
-              onAsk={list.ask}
-              onAllowAgents={(person, allowed) => void list.allowAgents(person, allowed)}
-            />
-            {members.invites.some((invite) => matches(invite.email)) && (
-              <PendingInvites
-                invites={members.invites.filter((invite) => matches(invite.email))}
-                resentAt={list.resentAt}
-                userName={user.name}
-                busy={list.busy}
-                onResend={(invite) => void list.resend(invite)}
-                onAsk={list.ask}
+          // #961 (ADR-0105): Owners and Managers, the only ones who reach People, also manage the groups here.
+          <Tabs defaultValue="people" className="gap-6">
+            <TabsList className="w-fit">
+              <TabsTrigger className="text-muted-foreground" value="people">
+                People
+              </TabsTrigger>
+              <TabsTrigger className="text-muted-foreground" value="groups">
+                Groups
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="people" className="flex flex-col gap-6">
+              <LibraryFilters
+                query={query}
+                onQuery={setQuery}
+                placeholder="Search people…"
+                searchLabel="Search people"
               />
-            )}
-          </>
+              <PeopleList
+                people={members.members}
+                shown={(person) => matches(person.name, person.email)}
+                userId={user.id}
+                viewerRole={workspace.role}
+                workspaceName={workspace.name}
+                busy={list.busy}
+                onAsk={list.ask}
+                onAllowAgents={(person, allowed) => void list.allowAgents(person, allowed)}
+              />
+              {members.invites.some((invite) => matches(invite.email)) && (
+                <PendingInvites
+                  invites={members.invites.filter((invite) => matches(invite.email))}
+                  resentAt={list.resentAt}
+                  userName={user.name}
+                  busy={list.busy}
+                  onResend={(invite) => void list.resend(invite)}
+                  onAsk={list.ask}
+                />
+              )}
+            </TabsContent>
+            <TabsContent value="groups">
+              <WorkspaceGroups
+                client={client}
+                people={members.members}
+                failureText={failureText}
+                onSignedOut={onSignedOut}
+              />
+            </TabsContent>
+          </Tabs>
         )}
         <DataDeletionRule />
       </div>
