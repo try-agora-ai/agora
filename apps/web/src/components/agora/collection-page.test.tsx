@@ -554,6 +554,35 @@ it("changing a role refreshes access and the maintainer header", async () => {
   expect(writes(api.requests)).toEqual([`PATCH /api/collections/${DOCS.id}/grants/${BRUNO.userId}`]);
   expect(api.bodies).toEqual([{ role: "maintainer" }]);
 });
+
+// fails if: a role change that removes Access replaces another already selected Collection tab
+it("keeps Used by selected when a pending role change removes Access", async () => {
+  const pending = Promise.withResolvers<{ status: number; body: unknown }>();
+  const updated = { ...DOCS, canManage: false, maintainers: [] };
+  renderPage({
+    [`/api/collections/${DOCS.id}`]: [
+      { status: 200, body: DOCS },
+      { status: 200, body: updated },
+    ],
+    [GRANTS_URL]: [
+      { status: 200, body: { grants: [{ ...grantOf(BRUNO), role: "maintainer" }] } },
+      { status: 200, body: { grants: [{ ...grantOf(BRUNO), role: "reader" }] } },
+    ],
+    [`PATCH /api/collections/${DOCS.id}/grants/${BRUNO.userId}`]: pending.promise,
+  });
+
+  fireEvent.change(await screen.findByRole("combobox", { name: "Role for Bruno Costa" }), {
+    target: { value: "reader" },
+  });
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Used by · 0" }), { button: 0 });
+  await screen.findByRole("heading", { name: "Not in a Room yet" });
+
+  await act(async () => pending.resolve({ status: 204, body: null }));
+  await waitFor(() =>
+    expect(screen.getByRole("tab", { name: "Used by · 0" })).toHaveAttribute("aria-selected", "true"),
+  );
+  expect(screen.getByRole("tabpanel")).toContainElement(screen.getByRole("heading", { name: "Not in a Room yet" }));
+});
 // fails if: a refusal or transport failure in a role change is lost, or an ended session is not followed by sign-out
 it.each([
   [

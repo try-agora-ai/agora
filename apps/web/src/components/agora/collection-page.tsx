@@ -141,6 +141,7 @@ export function CollectionPage({
     (result) => {
       if (result.ok) {
         setState({ kind: "loaded", collection: result.value });
+        if (!result.value.canManage) setSelectedTab((current) => (current === "access" ? "content" : current));
         if (!result.value.canManage) return;
         void loadGrants();
       } else if (result.failure === "not_found") setState({ kind: "not-found" });
@@ -311,11 +312,7 @@ export function CollectionPage({
       )}
       {audienceText && <p className="text-13 text-muted-foreground">{audienceText}</p>}
       {maintainersText && <p className="text-13 text-muted-foreground">{maintainersText}</p>}
-      <Tabs
-        value={!collection.canManage && selectedTab === "access" ? "content" : selectedTab}
-        onValueChange={setSelectedTab}
-        className="gap-5"
-      >
+      <Tabs value={selectedTab} onValueChange={setSelectedTab} className="gap-5">
         <TabsList className="w-fit">
           {collection.canManage && (
             <TabsTrigger className="text-muted-foreground" value="access">
