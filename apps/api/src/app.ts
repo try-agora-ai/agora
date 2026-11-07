@@ -23,6 +23,7 @@ import { roomRoutes } from "./routes/rooms.routes.ts";
 import { runRoutes } from "./routes/runs.routes.ts";
 import { skillRoutes } from "./routes/skills.routes.ts";
 import { toolRoutes } from "./routes/tools.routes.ts";
+import { usageRoutes } from "./routes/usage.routes.ts";
 import { workspaceRoutes } from "./routes/workspaces.routes.ts";
 
 /**
@@ -85,6 +86,7 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       .route("/library/skills", skillRoutes(deps))
       .route("/library", libraryRoutes(deps))
       .route("/runs", runRoutes(deps))
+      .route("/usage", usageRoutes(deps))
   );
 }
 

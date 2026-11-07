@@ -1,0 +1,104 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
+
+// #949: Manage → Usage, for Owners: what the workspace's runs of this month cost, by agent, person and day.
+
+beforeEach(() => {
+  // Tokyo keeps UTC+9 all year: its October starts at 15:00 UTC on September 30th, which the request has to carry.
+  vi.stubEnv("TZ", "Asia/Tokyo");
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-10-16T12:00:00.000Z") });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+
+const AS_MEMBER = { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "member" } } };
+const OCTOBER = `/api/usage?${new URLSearchParams({
+  from: "2026-09-30T15:00:00.000Z",
+  to: "2026-10-31T15:00:00.000Z",
+  timeZone: "Asia/Tokyo",
+})}`;
+const USAGE = {
+  status: 200,
+  body: {
+    total: { count: 3, costMicroUsd: 4_500_000 },
+    agents: [
+      { agentId: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", agentName: "Echo", count: 1, costMicroUsd: 3_000_000 },
+      { agentId: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2", agentName: "Atlas", count: 2, costMicroUsd: 1_500_000 },
+    ],
+    people: [
+      { userId: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Bea Souza", count: 3, costMicroUsd: 4_500_000 },
+    ],
+    days: [
+      { day: "2026-10-01", count: 2, costMicroUsd: 1_500_000 },
+      { day: "2026-10-16", count: 1, costMicroUsd: 3_000_000 },
+    ],
+  },
+};
+const EMPTY = {
+  status: 200,
+  body: { total: { count: 0, costMicroUsd: 0 }, agents: [], people: [], days: [] },
+};
+
+const items = (name: string) =>
+  within(screen.getByRole("list", { name }))
+    .getAllByRole("listitem")
+    .map((item) => item.getAttribute("aria-label") ?? item.textContent);
+
+// fails if: Manage does not lead an Owner to Usage, the month is not the person's, the spend, runs, top agents and
+// people or a day are missing, or there is no way on to Runs
+it("Manage leads an Owner to Usage, with this month's spend, runs, top agents and people, each day and Runs", async () => {
+  renderApp(
+    { "/api/me": SIGNED_IN, "/api/members": { status: 200, body: { members: [], invites: [] } }, [OCTOBER]: USAGE },
+    "/manage/members",
+  );
+  await screen.findByRole("navigation", { name: "Sidebar" });
+
+  fireEvent.click(await within(sidebar()).findByRole("link", { name: "Usage" }));
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Usage" })).toBeVisible();
+  expect(window.location.pathname).toBe("/manage/usage");
+  expect(within(sidebar()).getByRole("link", { name: "Usage" })).toHaveAttribute("aria-current", "page");
+  const spend = await screen.findByRole("region", { name: "Estimated spend" });
+  expect(spend).toHaveTextContent("Estimated spend$4.50October 2026");
+  expect(screen.getByRole("region", { name: "Runs this month" })).toHaveTextContent("Runs3");
+  expect(items("Top agents")).toEqual(["Echo: $3.00, 1 run", "Atlas: $1.50, 2 runs"]);
+  expect(items("Top people")).toEqual(["Bea Souza: $4.50, 3 runs"]);
+  const days = items("Spend by day");
+  expect(days).toHaveLength(31);
+  expect(days[0]).toBe("Oct 1: $1.50, 2 runs");
+  expect(days[1]).toBe("Oct 2: $0.00, 0 runs");
+  expect(days[15]).toBe("Oct 16: $3.00, 1 run");
+  expect(days[30]).toBe("Oct 31: $0.00, 0 runs");
+  expect(screen.getByRole("link", { name: "See every run" })).toHaveAttribute("href", "/manage/runs");
+});
+
+// fails if: a month without runs shows a blank page instead of saying so, or a spend other than zero
+it("a month without runs says so, with nothing spent", async () => {
+  renderApp({ "/api/me": SIGNED_IN, [OCTOBER]: EMPTY }, "/manage/usage");
+
+  expect(await screen.findByText("No runs this month.")).toBeVisible();
+  expect(screen.getByRole("region", { name: "Estimated spend" })).toHaveTextContent("$0.00");
+  expect(screen.queryByRole("list", { name: "Top agents" })).toBeNull();
+});
+
+// fails if: Usage that fails to load does not say so as Library's lists do, with Try again
+it("Usage that fails to load says Couldn’t load usage, and Try again reads it again", async () => {
+  renderApp({ "/api/me": SIGNED_IN, [OCTOBER]: [{ status: 500, body: {} }, USAGE] }, "/manage/usage");
+
+  expect(await screen.findByRole("heading", { name: "Couldn’t load usage" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(items("Top agents")).toHaveLength(2));
+});
+
+// fails if: a member of the workspace sees Usage, or reaches it by its address
+it("a member does not see Usage and gets Work at its address", async () => {
+  renderApp({ "/api/me": AS_MEMBER, "/api/rooms": { status: 200, body: { rooms: [] } } }, "/manage/usage");
+
+  await screen.findByRole("navigation", { name: "Sidebar" });
+
+  expect(screen.queryByRole("heading", { level: 1, name: "Usage" })).toBeNull();
+  expect(within(sidebar()).queryByRole("link", { name: "Usage" })).toBeNull();
+});

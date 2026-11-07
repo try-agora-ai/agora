@@ -76,6 +76,7 @@ function shell({
           onOpenMembers={noop}
           onOpenAllRooms={noop}
           onOpenRuns={noop}
+          onOpenUsage={noop}
         />
       ) : (
         <AppSidebar {...shared} area={area} />

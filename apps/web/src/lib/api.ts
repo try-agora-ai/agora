@@ -76,6 +76,8 @@ import {
   WorkspaceRunResponse,
   type WorkspaceRunsQuery,
   WorkspaceRunsResponse,
+  type WorkspaceUsageQuery,
+  WorkspaceUsageResponse,
 } from "@agora/contracts";
 import { hc } from "hono/client";
 import { readFetch } from "./read-fetch.ts";
@@ -780,6 +782,10 @@ export async function fetchWorkspaceRuns(
   if (res.status === 403) return refusal(res);
   return read(async () => res, 200, WorkspaceRunsResponse);
 }
+
+/** #949: Manage → Usage, what the workspace's runs of a period cost; the API answers 404 to anyone but an Owner. */
+export const fetchWorkspaceUsage = (client: ApiClient, query: WorkspaceUsageQuery, signal?: AbortSignal) =>
+  read(() => client.usage.$get({ query }, { init: { signal } }), 200, WorkspaceUsageResponse);
 
 /**
  * #311: a run of Manage → Runs with the gate's decisions and the checker's verdict. A run that is not there, or that
