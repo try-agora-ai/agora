@@ -3,11 +3,12 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { canMaintainCollection } from "../policy/index.ts";
 import { type ChangeRefusal, findVisibleCollection, holdCollectionForChange } from "./collection-access.ts";
 import { ensureFilesConnection } from "./files-connection.ts";
 import { insertItems } from "./library.repo.ts";
-import { type LibraryFileView, withUploaders } from "./list-library-files.ts";
+import type { LibraryFileView } from "./list-library-files.ts";
 import { acceptedKind } from "./upload-library-file.ts";
 
 type UploadError = ChangeRefusal | { code: "file_too_large" } | { code: "file_type_not_supported" };
@@ -76,9 +77,7 @@ export async function uploadCollectionFile(
     sizeBytes: file.sizeBytes,
     kind: kind.value,
   });
-  const [view] = await withUploaders(deps, auth, [file]);
-  // Stryker disable next-line ConditionalExpression: withUploaders maps every file it is given, so this view is never missing
-  // Stryker disable next-line StringLiteral: the message of a throw that cannot happen, as the view above is never missing
-  if (!view) throw new Error("The file sent is missing from its own view");
-  return ok(view);
+  // The person sending is who the Connectors recorded as its sender (#298).
+  const names = await findPeopleNamesEverInWorkspace(deps.db, auth, [auth.userId]);
+  return ok({ ...file, uploadedBy: { id: auth.userId, name: names.get(auth.userId) ?? null } });
 }
