@@ -953,8 +953,8 @@ const securityAct = <T>(request: () => Promise<Response>, then: (res: Response) 
     [400, 422].includes(res.status) || (await dnsUnavailable(res)) ? refusal(res) : then(res),
   );
 
+/** Whether the answer is the API's problem saying the DNS did not answer; only a 503 carries that code. */
 async function dnsUnavailable(res: Response): Promise<boolean> {
-  if (res.status !== 503) return false;
   const problem = Problem.safeParse(
     await res
       .clone()

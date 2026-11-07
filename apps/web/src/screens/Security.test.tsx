@@ -56,9 +56,11 @@ it("an Owner opens Security from Manage and sees each domain with its state", as
   expect(within(pending).getByRole("textbox", { name: "TXT record for acme.com" })).toHaveValue(
     "agora-domain-verification=token-of-acme.com",
   );
-  expect(within(pending).getByRole("textbox", { name: "TXT record for acme.com" })).toHaveAccessibleDescription(
-    "Add this TXT record to the DNS of acme.com, then verify.",
-  );
+  const record = within(pending).getByRole("textbox", { name: "TXT record for acme.com" });
+  fireEvent.focus(record);
+  if (!(record instanceof HTMLInputElement)) throw new Error("the TXT record is not an input");
+  expect([record.selectionStart, record.selectionEnd]).toEqual([0, 43]);
+  expect(record).toHaveAccessibleDescription("Add this TXT record to the DNS of acme.com, then verify.");
   expect(within(pending).getByRole("button", { name: "Verify acme.com" })).toBeEnabled();
   const verified = await rowOf("acme.io");
   expect(verified).toHaveTextContent("Verified");
