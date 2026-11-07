@@ -321,6 +321,58 @@ it("a citation of a file sent says who sent it", async () => {
   );
 });
 
+// fails if: a file of a Collection's own folder reads as the workspace's Files, in the number or the list
+// (#955)
+it("a citation of a file of a Collection's folder names Collection files, with who sent it", async () => {
+  const folderState = (deletedAtSource: boolean) => ({
+    number: 3,
+    location: null,
+    deletedAtSource,
+    uploadedBy: "Ana Souza",
+    inCollectionFolder: true,
+  });
+  renderReply(
+    { text: "There is no runbook yet :cite[3].", citations: [SUPPORT] },
+    { status: 200, body: { messages: [{ seq: 2, citations: [folderState(false)] }] } },
+  );
+
+  const article = await replyText();
+  const sources = openSources(article, "1 source");
+  await waitFor(() =>
+    expect(within(sources).getByRole("listitem").textContent).toBe(
+      "3Support plan.pdfCollection files · Uploaded by Ana Souza",
+    ),
+  );
+  expect(within(article).getByRole("link", { name: "Source 3: Support plan.pdf, Collection files" })).toBeTruthy();
+});
+
+// fails if: a file deleted from a Collection's folder says it was deleted from Files (#955)
+it("a citation of a file deleted from a Collection's folder says it was deleted from Collection files", async () => {
+  renderReply(
+    { text: "There is no runbook yet :cite[3].", citations: [SUPPORT] },
+    {
+      status: 200,
+      body: {
+        messages: [
+          {
+            seq: 2,
+            citations: [
+              { number: 3, location: null, deletedAtSource: true, uploadedBy: null, inCollectionFolder: true },
+            ],
+          },
+        ],
+      },
+    },
+  );
+
+  const article = await replyText();
+  expect(
+    await within(article).findByRole("button", {
+      name: "Source 3: Support plan.pdf, Collection files, deleted from Collection files",
+    }),
+  ).toBeTruthy();
+});
+
 // fails if: the reply does not show the version of the agent that wrote it, or shows one for a reply written before the
 // version travelled with it (#435)
 it.each([

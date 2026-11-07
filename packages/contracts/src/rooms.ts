@@ -70,6 +70,8 @@ export const CitationStatesResponse = z.strictObject({
           location: z.string().nullable(),
           deletedAtSource: z.boolean(),
           uploadedBy: z.string().nullable(),
+          /** #955: the file is of a Collection's own folder, shown as "Collection files"; false for an older API. */
+          inCollectionFolder: z.boolean().default(false),
         }),
       ),
     }),

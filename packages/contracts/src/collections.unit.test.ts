@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import {
   ChangeCollectionAudienceBody,
   CollectionAudienceImpactResponse,
+  CollectionFileParam,
   CollectionGrantBody,
   CollectionGrantListResponse,
   CollectionPeopleResponse,
@@ -10,6 +11,7 @@ import {
   CreateCollectionBody,
   ProblemCode,
   RenameCollectionBody,
+  RoomCollectionListResponse,
 } from "./index.ts";
 
 const drive = "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4";
@@ -243,6 +245,35 @@ it("the impact of restricting names people, their Rooms and a count of the other
   expect(ok({ people: [person], agents: [iris] })).toBe(true);
   expect(ok({ people: [{ ...person, otherRooms: -1 }], agents: [] })).toBe(false);
   expect(ok({ people: [], agents: [{ ...iris, id: person.rooms[0]?.id }] })).toBe(false);
+});
+
+const room = {
+  id: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a4c1",
+  name: "People",
+  linkedBy: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a4b1",
+  linkedAt: "2026-11-07T10:00:00.000Z",
+};
+
+// fails if: a kind of Connection, the Collection's own folder among them, is refused, an unknown one passes, or an
+// answer without the kinds reads as anything but none (#285, #955)
+it("the kinds of Connection of a Room's Collections are Notion, Google Drive, Files and Collection files", () => {
+  const kinds = ["notion", "google_drive", "files", "collection_folder"];
+  const parsed = RoomCollectionListResponse.parse({ collections: [{ ...room, connectionKinds: kinds }] });
+  expect(parsed.collections[0]?.connectionKinds).toEqual(kinds);
+  expect(RoomCollectionListResponse.parse({ collections: [room] }).collections[0]?.connectionKinds).toEqual([]);
+  expect(
+    RoomCollectionListResponse.safeParse({ collections: [{ ...room, connectionKinds: ["upload"] }] }).success,
+  ).toBe(false);
+});
+
+// fails if: the file of a Collection's folder is named by anything but a Collection and a file id (#955)
+it("a file of a Collection's folder is named by the Collection and the file's public id", () => {
+  const param = { collectionId: room.id, fileId: "file_0199e5c2-7f3a-7b4c-8d5e-6f708192a4f1" };
+  expect(CollectionFileParam.parse(param)).toEqual(param);
+  expect(CollectionFileParam.safeParse({ collectionId: room.id }).success).toBe(false);
+  expect(CollectionFileParam.safeParse({ ...param, fileId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a4f1" }).success).toBe(
+    false,
+  );
 });
 
 // fails if: a Collection answer loses whether it is the Company, or the Company's refusal leaves the problem codes

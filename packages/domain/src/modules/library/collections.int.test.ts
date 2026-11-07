@@ -60,9 +60,15 @@ it("an Owner creates a Collection with a page, a folder and a whole data source,
   expect(read.ok && { name: read.value.name, items: read.value.items, canManage: read.value.canManage }).toEqual({
     name: "Sales playbook",
     items: [
-      { dataSourceId: notion, nodeId: "page-roadmap", title: "Roadmap", nodeKind: "notion_page" },
-      { dataSourceId: drive, nodeId: "folder-sales", title: "Sales", nodeKind: "folder" },
-      { dataSourceId: upload, nodeId: null, title: "Uploads", nodeKind: null },
+      {
+        dataSourceId: notion,
+        nodeId: "page-roadmap",
+        title: "Roadmap",
+        nodeKind: "notion_page",
+        inCollectionFolder: false,
+      },
+      { dataSourceId: drive, nodeId: "folder-sales", title: "Sales", nodeKind: "folder", inCollectionFolder: false },
+      { dataSourceId: upload, nodeId: null, title: "Uploads", nodeKind: null, inCollectionFolder: false },
     ],
     canManage: true,
   });

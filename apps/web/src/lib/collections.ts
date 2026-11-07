@@ -55,27 +55,38 @@ export function originOf(items: Item[], dataSources: DataSource[] | null): strin
   return from === null ? countOf(items) : `${from} · ${countOf(items)}`;
 }
 
-/** "From Notion and Google Drive", or `null` without the data sources, which only an Owner reads. */
+/** #955: the source of the files sent straight to a Collection, its own folder, apart from the workspace's Files. */
+export const COLLECTION_FILES = "Collection files";
+
+/**
+ * "From Notion and Google Drive", or `null` without the data sources, which only an Owner reads. #955: the files of
+ * the Collection's own folder come from "Collection files", which everyone who sees the Collection is told.
+ */
 export function connectionsOf(items: Item[], dataSources: DataSource[] | null): string | null {
   const names = (dataSources ?? [])
     .filter((source) => items.some((item) => item.dataSourceId === source.id))
     .map((source) => source.name);
+  if (items.some((item) => item.inCollectionFolder === true)) names.push(COLLECTION_FILES);
   return names.length === 0 ? null : `From ${listOf(names)}`;
 }
 
 /** Under the item's title: the Connection and the kind, or that the whole Connection is in. */
 export function itemPath(item: Item, dataSources: DataSource[] | null, ancestors: string[] = []): string {
   if (item.nodeKind === null) return "Everything in this Connection";
-  const source = dataSources?.find((known) => known.id === item.dataSourceId)?.name;
+  const source =
+    item.inCollectionFolder === true
+      ? COLLECTION_FILES
+      : dataSources?.find((known) => known.id === item.dataSourceId)?.name;
   return [...(source === undefined ? [] : [source]), ...ancestors, kindLabel(item.nodeKind)].join(" · ");
 }
 
-type ConnectionKind = "notion" | "google_drive" | "files";
+type ConnectionKind = "notion" | "google_drive" | "files" | "collection_folder";
 
 const CONNECTION_NAMES: Record<ConnectionKind, string> = {
   notion: "Notion",
   google_drive: "Google Drive",
   files: "Files",
+  collection_folder: COLLECTION_FILES,
 };
 
 /** #285: "Notion, Google Drive and Files", the kinds of Connection the items of a Collection come from. */
