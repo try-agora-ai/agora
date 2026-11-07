@@ -146,7 +146,11 @@ it("collapsing keeps the named areas and account, then restores the current Room
   expect(screen.getByRole("link", { name: "Weekly sync" })).toHaveAttribute("aria-current", "page");
 });
 
-function librarySidebar(page: "agents" | "connections" = "agents") {
+function librarySidebar(
+  page: "agents" | "connections" | "collections" = "agents",
+  collections: Array<{ id: string; name: string; audience?: "open" | "restricted" }> = [],
+  collectionId: string | null = null,
+) {
   return (
     <SidebarProvider>
       <AppSidebar
@@ -173,8 +177,8 @@ function librarySidebar(page: "agents" | "connections" = "agents") {
           onOpenCollections: vi.fn(),
           onOpenTools: vi.fn(),
           onOpenSkills: vi.fn(),
-          collections: [],
-          collectionId: null,
+          collections,
+          collectionId,
           onOpenCollection: vi.fn(),
         }}
       />
@@ -199,6 +203,27 @@ it("Knowledge remembers collapsing locally, but opens when one of its destinatio
   expect(screen.getByRole("link", { name: "Connections" })).toHaveAttribute("aria-current", "page");
   fireEvent.click(screen.getByRole("button", { name: "Knowledge" }));
   expect(screen.getByRole("link", { name: "Connections" })).toBeVisible();
+});
+
+// fails if: the tree marks another Collection than the open one as current, or leaves the open one unmarked (#944)
+it("only the open Collection is current in the tree, in either section", () => {
+  const collections = [
+    { id: "collection_01a149ef-68cc-745b-8e55-086b22242781", name: "Company", audience: "open" as const },
+    { id: "collection_01a149ef-68cc-745b-8e55-086b22242782", name: "Board materials", audience: "restricted" as const },
+    { id: "collection_01a149ef-68cc-745b-8e55-086b22242783", name: "Sales playbook", audience: "restricted" as const },
+  ];
+  render(librarySidebar("collections", collections, "collection_01a149ef-68cc-745b-8e55-086b22242782"));
+  const tree = screen.getByRole("list", { name: "Collections" });
+  expect(
+    within(tree)
+      .getAllByRole("link")
+      .map((link) => [link.textContent, link.getAttribute("aria-current")]),
+  ).toEqual([
+    ["Company", null],
+    ["Board materials", "true"],
+    ["Sales playbook", null],
+  ]);
+  expect(screen.getByRole("link", { name: "Collections" })).toHaveAttribute("aria-current", "page");
 });
 
 // fails if: an empty Collection tree leaves a permanent empty branch in the compact navigation.

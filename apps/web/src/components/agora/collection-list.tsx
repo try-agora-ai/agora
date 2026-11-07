@@ -149,15 +149,15 @@ export function CollectionList({
                   {/* The chevron, and the row menu when there is one. */}
                   <span className={managed ? "w-15" : "w-8"} />
                 </div>
-                {collectionSections(listed).map((section) => (
-                  <section key={section.key} aria-labelledby={`${id}-${section.key}`} className="flex flex-col">
+                {collectionSections(listed).map((section, index) => (
+                  <section key={section.label} className="flex flex-col">
                     <h2
-                      id={`${id}-${section.key}`}
+                      id={`${id}-${index}`}
                       className="border-t border-border px-4 pt-5 pb-2 text-13 leading-5 font-medium text-muted-foreground"
                     >
                       {section.label}
                     </h2>
-                    <ul aria-labelledby={`${id}-${section.key}`} className="flex flex-col border-t border-border">
+                    <ul aria-labelledby={`${id}-${index}`} className="flex flex-col border-t border-border">
                       {section.collections.map((collection) => (
                         <CollectionCatalogItem
                           key={collection.id}

@@ -343,6 +343,7 @@ export function Work({
   const collectionsReading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchCollections(client, signal), [client]),
     (result) => {
+      // Stryker disable next-line ConditionalExpression: forcing true reads the value of a failed reading and throws "Cannot read properties of undefined (reading 'collections')" as an unhandled rejection, which the runner reports as an error, not a kill; forcing false empties the tree and fails Work.sidebar.test.tsx.
       if (result.ok) setCollections(result.value.collections.map(({ id, name, audience }) => ({ id, name, audience })));
       else if (result.failure === "unauthenticated") onSignedOut();
     },

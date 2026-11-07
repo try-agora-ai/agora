@@ -114,6 +114,21 @@ it("the list shows open Collections, then restricted ones, each under its own he
   expect(screen.queryByRole("heading", { name: "Open to everyone" })).toBeNull();
 });
 
+// fails if: Edit in a row's menu opens another Collection than that row's, or nothing (#944 moved rows into sections)
+it("Edit in a restricted row's menu opens that Collection's editor", async () => {
+  const company = collection("c3", "Company", { audience: "open" });
+  const { opened } = renderList({
+    "/api/collections": {
+      status: 200,
+      body: { collections: [company, { ...BOARD, audience: "restricted" }], canCreate: true },
+    },
+  });
+
+  fireEvent.pointerDown(await screen.findByRole("button", { name: "Actions for Board materials" }), { button: 0 });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+  expect(opened).toEqual(["edit collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a4c2"]);
+});
+
 // fails if: a member with only open Collections is shown a Restricted section, or Company is not among the open ones
 it("a member with only open Collections sees them without a Restricted section", async () => {
   renderList({

@@ -19,8 +19,8 @@ export const collectionAudience = (audience: Audience): string | null =>
  */
 export function collectionSections<T extends { audience?: Audience }>(collections: T[]) {
   return [
-    { key: "open", label: "Open to everyone", collections: collections.filter((one) => one.audience === "open") },
-    { key: "restricted", label: "Restricted", collections: collections.filter((one) => one.audience !== "open") },
+    { label: "Open to everyone", collections: collections.filter((one) => one.audience === "open") },
+    { label: "Restricted", collections: collections.filter((one) => one.audience !== "open") },
   ].filter((section) => section.collections.length > 0);
 }
 

@@ -39,12 +39,12 @@ export function CollectionNavigation({ collections, selectedId, onOpen }: Props)
       </SidebarMenuAction>
       {open && (
         <SidebarMenuSub aria-label="Collections" className="mt-1 gap-3">
-          {collectionSections(collections).map((section) => (
-            <SidebarMenuSubItem key={section.key} className="flex flex-col gap-1">
-              <span id={`${id}-${section.key}`} className="px-2 text-xs leading-5 text-sidebar-foreground/70">
+          {collectionSections(collections).map((section, index) => (
+            <SidebarMenuSubItem key={section.label} className="flex flex-col gap-1">
+              <span id={`${id}-${index}`} className="px-2 text-xs leading-5 text-sidebar-foreground/70">
                 {section.label}
               </span>
-              <ul aria-labelledby={`${id}-${section.key}`} className="flex flex-col gap-1">
+              <ul aria-labelledby={`${id}-${index}`} className="flex flex-col gap-1">
                 {section.collections.map((collection) => {
                   const active = collection.id === selectedId;
                   return (
