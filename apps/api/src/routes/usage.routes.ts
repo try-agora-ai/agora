@@ -11,20 +11,25 @@ export const usageRoutes = (deps: Deps) =>
     .createApp()
     .use(requireSession(deps), requireWorkspace)
     // Whoever does not see Runs finds no Usage, as for a page that does not exist.
-    .get("/", validate("query", WorkspaceUsageQuery), async (c) => {
-      const query = c.req.valid("query");
-      const result = await getWorkspaceUsage(deps, c.get("auth"), {
-        from: new Date(query.from),
-        to: new Date(query.to),
-        timeZone: query.timeZone,
-      });
-      if (!result.ok) return problem(c, { status: 404, code: "not_found", title: "Not found" });
-      const { total, agents, people, days } = result.value;
-      const body: WorkspaceUsageResponse = {
-        total,
-        agents: agents.map((agent) => ({ ...agent, agentId: toPublicId("agent", agent.agentId) })),
-        people: people.map((person) => ({ ...person, userId: toPublicId("user", person.userId) })),
-        days,
-      };
-      return c.json(body, 200);
-    });
+    .get(
+      // Stryker disable next-line StringLiteral: mounted at /usage, "/" and "" are the same path to Hono (both answer /usage and refuse /usage/).
+      "/",
+      validate("query", WorkspaceUsageQuery),
+      async (c) => {
+        const query = c.req.valid("query");
+        const result = await getWorkspaceUsage(deps, c.get("auth"), {
+          from: new Date(query.from),
+          to: new Date(query.to),
+          timeZone: query.timeZone,
+        });
+        if (!result.ok) return problem(c, { status: 404, code: "not_found", title: "Not found" });
+        const { total, agents, people, days } = result.value;
+        const body: WorkspaceUsageResponse = {
+          total,
+          agents: agents.map((agent) => ({ ...agent, agentId: toPublicId("agent", agent.agentId) })),
+          people: people.map((person) => ({ ...person, userId: toPublicId("user", person.userId) })),
+          days,
+        };
+        return c.json(body, 200);
+      },
+    );

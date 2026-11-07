@@ -111,7 +111,8 @@ it("a member of the workspace finds no usage, with 404", async () => {
 
   const refused = await app.request(`/usage${JANUARY}`, { headers: beaSession });
 
-  expect((await expectJson(refused, 404, Problem)).code).toBe("not_found");
+  // The same body as an address that does not exist, so the refusal does not tell that Usage is there.
+  expect(await expectJson(refused, 404, Problem)).toMatchObject({ status: 404, code: "not_found", title: "Not found" });
   expect((await app.request(`/usage${JANUARY}`)).status).toBe(401);
 });
 
@@ -126,5 +127,5 @@ it.each([
 
   const body = await expectJson(await app.request(`/usage${query}`, { headers: acme.session }), 400, Problem);
 
-  expect(body.code).toBe("validation_failed");
+  expect(body).toMatchObject({ status: 400, code: "validation_failed", title: "Invalid request" });
 });
