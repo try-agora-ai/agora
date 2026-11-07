@@ -1,6 +1,8 @@
 import {
   AgentResponse,
   InviteSentResponse,
+  MemberResponse,
+  MembersResponse,
   ModelListResponse,
   ModelSettingsResponse,
   Problem,
@@ -157,29 +159,38 @@ it("saving an empty model id answers 400 validation_failed", async () => {
   expect(refused.code).toBe("validation_failed");
 });
 
-// fails if: a member reads or changes the workspace's models
-it("a member gets 403 reading or saving the models, and nothing changes", async () => {
-  const deps = makeTestDeps();
-  const app = createApp(deps);
-  const owner = await ownerOf(app, deps, ada, "Acme");
-  const member = await memberOf(app, deps, owner, grace);
+// fails if: a member, or a Manager (ADR-0107: People and Usage only), reads or changes the workspace's models
+it.each(["member", "manager"] as const)(
+  "a %s gets 403 reading or saving the models, and nothing changes",
+  async (role) => {
+    const deps = makeTestDeps();
+    const app = createApp(deps);
+    const owner = await ownerOf(app, deps, ada, "Acme");
+    const member = await memberOf(app, deps, owner, grace);
+    if (role === "manager") {
+      const members = await expectJson(await app.request("/members", { headers: owner }), 200, MembersResponse);
+      const graceId = members.members.find((person) => person.name === "Grace")?.userId;
+      const named = await send(app, owner, "PUT", `/members/${graceId}/role`, { role: "manager" });
+      expect((await expectJson(named, 200, MemberResponse)).role).toBe("manager");
+    }
 
-  const read = await expectJson(await app.request("/models", { headers: member }), 403, Problem);
-  const saved = await expectJson(
-    await send(app, member, "PUT", "/models", { ...none, disabledProviders: ["test"] }),
-    403,
-    Problem,
-  );
+    const read = await expectJson(await app.request("/models", { headers: member }), 403, Problem);
+    const saved = await expectJson(
+      await send(app, member, "PUT", "/models", { ...none, disabledProviders: ["test"] }),
+      403,
+      Problem,
+    );
 
-  const ownersOnly = {
-    code: "forbidden",
-    title: "Forbidden",
-    detail: "Only workspace Owners choose the models of the workspace.",
-  };
-  expect([read, saved].map(({ code, title, detail }) => ({ code, title, detail }))).toEqual([ownersOnly, ownersOnly]);
-  const offered = await expectJson(await app.request("/agents/models", { headers: member }), 200, ModelListResponse);
-  expect(offered.models).toHaveLength(2);
-});
+    const ownersOnly = {
+      code: "forbidden",
+      title: "Forbidden",
+      detail: "Only workspace Owners choose the models of the workspace.",
+    };
+    expect([read, saved].map(({ code, title, detail }) => ({ code, title, detail }))).toEqual([ownersOnly, ownersOnly]);
+    const offered = await expectJson(await app.request("/agents/models", { headers: member }), 200, ModelListResponse);
+    expect(offered.models).toHaveLength(2);
+  },
+);
 
 // fails if: one workspace's models or default reach another's agent form
 it("a workspace's choice of models stays in it", async () => {

@@ -49,7 +49,8 @@ async function openActions(row: HTMLElement, name: string) {
 }
 const choose = (item: string) => fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(`^${item}`) }));
 
-// fails if: a Manager does not reach Manage, or Manage offers them All Rooms, Governance or Runs, which only an Owner has
+// fails if: a Manager does not reach Manage, or Manage offers them All Rooms, Governance, Runs or Models (#950), which
+// only an Owner has
 it("a Manager opens Manage from Work and finds People and Usage in it", async () => {
   renderApp({ "/api/me": AS_MANAGER, "/api/rooms": NO_ROOMS, [MEMBERS]: ACME_FOR_MANAGER });
 
@@ -62,21 +63,26 @@ it("a Manager opens Manage from Work and finds People and Usage in it", async ()
   expect(within(sidebar()).queryByRole("link", { name: "All Rooms" })).toBeNull();
   expect(within(sidebar()).queryByRole("link", { name: "Runs" })).toBeNull();
   expect(within(sidebar()).queryByRole("link", { name: "Governance" })).toBeNull();
+  expect(within(sidebar()).queryByRole("link", { name: "Models" })).toBeNull();
   expect(within(sidebar()).getByRole("link", { name: "Usage" })).not.toHaveAttribute("aria-current");
   expect(screen.getByRole("button", { name: "Invite people" })).toBeEnabled();
 });
 
-// fails if: a Manager at the address of All Rooms or Runs reaches it, or the Rooms or runs are asked for
-it.each(["/manage/rooms", "/manage/governance", "/manage/runs"])("a Manager at %s is taken to People", async (path) => {
-  window.history.replaceState(null, "", path);
-  const { api } = renderApp({ "/api/me": AS_MANAGER, "/api/rooms": NO_ROOMS, [MEMBERS]: ACME_FOR_MANAGER }, path);
+// fails if: a Manager at the address of All Rooms, Runs or Models reaches it, or the Rooms, runs or models are asked for
+it.each(["/manage/rooms", "/manage/governance", "/manage/runs", "/manage/models"])(
+  "a Manager at %s is taken to People",
+  async (path) => {
+    window.history.replaceState(null, "", path);
+    const { api } = renderApp({ "/api/me": AS_MANAGER, "/api/rooms": NO_ROOMS, [MEMBERS]: ACME_FOR_MANAGER }, path);
 
-  expect(await rowOf("Diego Rocha")).toBeVisible();
-  await waitFor(() => expect(window.location.pathname).toBe(PATH));
-  expect(api.requests).not.toContain("GET /api/rooms/all");
-  expect(api.requests.some((request) => request.startsWith("GET /api/runs"))).toBe(false);
-  expect(api.requests).not.toContain("GET /api/governance");
-});
+    expect(await rowOf("Diego Rocha")).toBeVisible();
+    await waitFor(() => expect(window.location.pathname).toBe(PATH));
+    expect(api.requests).not.toContain("GET /api/rooms/all");
+    expect(api.requests.some((request) => request.startsWith("GET /api/runs"))).toBe(false);
+    expect(api.requests).not.toContain("GET /api/governance");
+    expect(api.requests).not.toContain("GET /api/models");
+  },
+);
 
 // fails if: a Manager is offered a change of role, the agents permission, or any action on an Owner or a Manager
 it("a Manager's menus offer only removing a member and the invites' actions", async () => {
