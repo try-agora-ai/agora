@@ -3,7 +3,7 @@ import type { ToolServerOperation } from "../../ports/tool-server.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
-import { setAgentPermission } from "../identity/index.ts";
+import { setAgentCreation, setAgentPermission } from "../identity/index.ts";
 import { listAgentToolChoices } from "./agent-tool-choices.ts";
 import { createCollection } from "./create-collection.ts";
 import { createTool } from "./create-tool.ts";
@@ -77,6 +77,8 @@ it("an Owner and a member allowed to create agents get the active Tools with the
 it("a member not allowed to create agents is refused, and another workspace sees none of the Tools", async () => {
   const deps = withServers();
   const owner = await ownerOfNewWorkspace(deps, ada);
+  // #948: "not allowed" needs Governance on Owners only; a new workspace lets everyone create agents.
+  await setAgentCreation(deps, owner.auth, "owners");
   const member = await personIn(deps, owner.auth.workspaceId, grace, "member");
   const outsider = await ownerOfNewWorkspace(deps, tess, "Globex");
   await toolOf(deps, owner.auth, "Linear", LINEAR, null);

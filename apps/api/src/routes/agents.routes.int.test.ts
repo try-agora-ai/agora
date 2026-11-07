@@ -175,6 +175,8 @@ it("a member not allowed lists the catalog but gets 403 creating; once allowed, 
   const app = createApp(deps);
   const owner = await ownerOf(app, deps, ada, "Acme");
   const member = await memberOf(app, deps, owner.session, grace);
+  // #948: "not allowed" needs Governance on Owners only; a new workspace lets everyone create agents.
+  await send(app, owner.session, "PUT", "/governance", { agentCreation: "owners" });
   const agent = await created(app, owner.session);
 
   const list = await expectJson(await app.request("/agents", { headers: member.session }), 200, AgentListResponse);
@@ -386,6 +388,8 @@ it("the Tools to pick for an agent: listed for who creates agents, 404 for a mem
     const app = createApp(deps);
     const owner = await ownerOf(app, deps, ada, "Acme");
     const member = await memberOf(app, deps, owner.session, grace);
+    // #948: "not allowed" needs Governance on Owners only; a new workspace lets everyone create agents.
+    await send(app, owner.session, "PUT", "/governance", { agentCreation: "owners" });
     const other = await ownerOf(app, deps, linus, "Globex");
     const body = { name: "Linear", serverUrl: linear.url, token: LINEAR_TOKEN, accountName: "bot", audience: null };
     const ours = await expectJson(await send(app, owner.session, "POST", "/library/tools", body), 201, ToolResponse);

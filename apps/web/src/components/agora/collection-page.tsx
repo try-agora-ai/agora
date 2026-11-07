@@ -1,4 +1,9 @@
-import type { CollectionGrantListResponse, CollectionResponse, CollectionRoomsResponse } from "@agora/contracts";
+import type {
+  CollectionAudienceImpactResponse,
+  CollectionGrantListResponse,
+  CollectionResponse,
+  CollectionRoomsResponse,
+} from "@agora/contracts";
 import { ChevronLeft, Layers, Pencil, Trash2, UserPlus } from "lucide-react";
 import { type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -8,6 +13,8 @@ import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
   type ApiClient,
   type ApiFailure,
+  changeCollectionAudience,
+  fetchAudienceImpact,
   fetchCollection,
   fetchCollectionPeople,
   fetchCollectionRooms,
@@ -27,14 +34,17 @@ import {
   collectionAudience,
   collectionMaintainers,
   contentManagement,
+  openPresentation,
   revokePresentation,
 } from "./collection-presentation.ts";
+import { CollectionUpload } from "./collection-upload.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { GiveAccessDialog } from "./give-access-dialog.tsx";
 import { LibraryNotFound } from "./library-not-found.tsx";
 import { LoadError } from "./load-error.tsx";
 import { Notice } from "./notice.tsx";
 import { collectionOutcomeOf, RemoveDialog } from "./remove-dialog.tsx";
+import { RestrictAudienceDialog } from "./restrict-audience-dialog.tsx";
 import { RoomsUsedBy, roomCount } from "./rooms-used-by.tsx";
 import { itemIcon, SelectedItem } from "./selected-item.tsx";
 
@@ -57,6 +67,10 @@ type PeopleResult = Awaited<ReturnType<typeof fetchMembers>> | Awaited<ReturnTyp
 
 type Grant = CollectionGrantListResponse["grants"][number];
 
+/** ADR-0104: what restricting takes, or why it could not be read; neither while it is read. */
+type ImpactState = { value: CollectionAudienceImpactResponse | null; error: string | null };
+const NO_IMPACT: ImpactState = { value: null, error: null };
+
 type State =
   | { kind: "loading" }
   | { kind: "not-found" }
@@ -69,7 +83,7 @@ const nameOf = (person: Grant["person"]) => person.name ?? "Former member";
 /**
  * The page of a Collection (#258), as `access.pen` draws it (design/241-library-collections). An Owner sees who has
  * access, in the Access tab, and what it picks, in Content, with Edit, Remove and Give access; a member sees only what
- * it picks. A Collection the person cannot see reads "Page not found", as one that does not exist.
+ * it picks. #911: an Owner or maintainer also uploads files to it, in Content. A Collection the person cannot see reads "Page not found", as one that does not exist.
  */
 export function CollectionPage({
   client,
@@ -97,6 +111,11 @@ export function CollectionPage({
   const [selectedTab, setSelectedTab] = useState("access");
   const [removing, setRemoving] = useState(false);
   const [rooms, setRooms] = useState<CollectionRoomsResponse | null>(null);
+  // ADR-0104: the change of audience on its way, restricting with its impact or opening.
+  const [changingAudience, setChangingAudience] = useState<"restrict" | "open" | null>(null);
+  const [impact, setImpact] = useState<ImpactState>(NO_IMPACT);
+  const [openBusy, setOpenBusy] = useState(false);
+  const [openError, setOpenError] = useState<string | null>(null);
   const [roomsError, setRoomsError] = useState<string | null>(null);
 
   /** The message of a failure to show, or `null` when the session ended and the page goes. */
@@ -173,6 +192,44 @@ export function CollectionPage({
     if (result.ok) {
       await reading.retry();
     } else setGrantsError(result.failure === "refused" ? result.message : messageOf(result.failure));
+  }
+
+  const impactReading = useReadRetry(
+    useCallback((signal: AbortSignal) => fetchAudienceImpact(client, collectionId, signal), [client, collectionId]),
+    (result) =>
+      setImpact(result.ok ? { value: result.value, error: null } : { value: null, error: messageOf(result.failure) }),
+    changingAudience === "restrict",
+    () => setImpact(NO_IMPACT),
+  );
+
+  async function restrict(keepUserIds: string[], removeUserIds: string[]): Promise<string | null> {
+    const result = await changeCollectionAudience(client, collectionId, {
+      audience: "restricted",
+      keepUserIds,
+      removeUserIds,
+    });
+    // The dialog closes itself once this answers `null`.
+    if (result.ok) {
+      await reading.retry();
+      return null;
+    }
+    if (result.failure !== "refused") return messageOf(result.failure);
+    // Someone the list did not show would lose access: the list is read again before another try.
+    if (result.code === "audience_impact_changed") void impactReading.retry();
+    return result.message;
+  }
+
+  async function openToEveryone() {
+    // The dialog shows only the attempt on its way while it is sent, and its answer replaces the last error.
+    setOpenBusy(true);
+    const result = await changeCollectionAudience(client, collectionId, { audience: "open" });
+    setOpenBusy(false);
+    if (result.ok) {
+      setChangingAudience(null);
+      await reading.retry();
+      return;
+    }
+    setOpenError(result.failure === "refused" ? result.message : messageOf(result.failure));
   }
 
   async function revoke(grant: Grant) {
@@ -331,6 +388,17 @@ export function CollectionPage({
           <TabsContent value="access" className="flex flex-col gap-4">
             <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
               <p className="flex-1 text-sm leading-normal text-muted-foreground">{access.description}</p>
+              {collection.audience !== undefined && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setOpenError(null);
+                    setChangingAudience(collection.audience === "open" ? "restrict" : "open");
+                  }}
+                >
+                  {collection.audience === "open" ? "Restrict access" : "Open to everyone"}
+                </Button>
+              )}
               <Button onClick={() => setGiving(true)} disabled={members === null || grants === null}>
                 <UserPlus aria-hidden />
                 Give access
@@ -383,7 +451,18 @@ export function CollectionPage({
             )}
           </TabsContent>
         )}
-        <TabsContent value="content">{content}</TabsContent>
+        <TabsContent value="content" className="flex flex-col gap-4">
+          {collection.canManage && (
+            <CollectionUpload
+              client={client}
+              collectionId={collectionId}
+              failureText={failureText}
+              onSignedOut={onSignedOut}
+              onUploaded={reading.retry}
+            />
+          )}
+          {content}
+        </TabsContent>
         <TabsContent value="used-by" className="flex flex-col gap-3">
           <RoomsUsedBy
             rooms={rooms}
@@ -415,6 +494,27 @@ export function CollectionPage({
           onConfirm={() => void revoke(revoking)}
           submitting={revokeBusy}
           submitError={revokeError}
+        />
+      )}
+      <RestrictAudienceDialog
+        open={changingAudience === "restrict"}
+        onClose={() => setChangingAudience(null)}
+        collectionName={collection.name}
+        impact={impact.value}
+        impactError={impact.error}
+        impactPending={impactReading.pending}
+        onRetryImpact={() => void impactReading.retry()}
+        onRestrict={restrict}
+      />
+      {changingAudience === "open" && (
+        <ConfirmDialog
+          open
+          onClose={() => setChangingAudience(null)}
+          {...openPresentation(collection.name)}
+          submittingLabel="Opening…"
+          onConfirm={() => void openToEveryone()}
+          submitting={openBusy}
+          submitError={openError}
         />
       )}
       <RemoveDialog

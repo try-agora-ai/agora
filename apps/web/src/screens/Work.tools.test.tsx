@@ -254,7 +254,7 @@ it("a Tool whose token was refused says since when agents can't use it", async (
 });
 
 // fails if: Library hides Tools from an Owner, or the sidebar does not lead there
-it("an Owner finds Tools in Library Setup", async () => {
+it("an Owner finds Tools in Library", async () => {
   renderApp(
     {
       "/api/me": SIGNED_IN,
@@ -273,14 +273,14 @@ it("an Owner finds Tools in Library Setup", async () => {
     within(library)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Agents", "Collections"]);
-  const setup = within(sidebar()).getByRole("list", { name: "Setup" });
+  ).toEqual(["Agents", "Skills", "Tools", "Collections", "Connections"]);
+  const knowledge = within(sidebar()).getByRole("list", { name: "Knowledge" });
   expect(
-    within(setup)
+    within(knowledge)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Connections", "Tools", "Skills"]);
-  fireEvent.click(within(setup).getByRole("link", { name: "Tools" }));
+  ).toEqual(["Collections", "Connections"]);
+  fireEvent.click(within(library).getByRole("link", { name: "Tools" }));
   expect(await screen.findByRole("heading", { level: 1, name: "Tools" })).toBeVisible();
   expect(window.location.pathname).toBe("/library/tools");
 });

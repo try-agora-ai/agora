@@ -1,5 +1,5 @@
 {
-  "id": "e73c4fc8-8043-4b63-ba4c-dbb5d8db252f",
+  "id": "1c4e833e-4858-42c5-8189-c41e28ffd1e4",
   "prevId": "120acf77-e4c7-4c2a-b7af-36b30e30e0d4",
   "version": "7",
   "dialect": "postgresql",
@@ -315,93 +315,6 @@
           "value": "\"agent_version\".\"number\" > 0"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.model_setting": {
-      "name": "model_setting",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "disabled_providers": {
-          "name": "disabled_providers",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::text[]"
-        },
-        "disabled_models": {
-          "name": "disabled_models",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::text[]"
-        },
-        "default_model": {
-          "name": "default_model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "model_setting_workspace_id_key": {
-          "name": "model_setting_workspace_id_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "model_setting_workspace_id_workspace_id_fk": {
-          "name": "model_setting_workspace_id_workspace_id_fk",
-          "tableFrom": "model_setting",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.account": {
@@ -2094,9 +2007,31 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "collection_id": {
+          "name": "collection_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
+        "connection_collection_id_folder_active_key": {
+          "name": "connection_collection_id_folder_active_key",
+          "columns": [
+            {
+              "expression": "collection_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"connection\".\"kind\" = 'collection_folder' and \"connection\".\"status\" = 'active'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "connection_workspace_id_files_active_key": {
           "name": "connection_workspace_id_files_active_key",
           "columns": [
@@ -2128,6 +2063,21 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
+        "connection_collection_fk": {
+          "name": "connection_collection_fk",
+          "tableFrom": "connection",
+          "tableTo": "collection",
+          "columnsFrom": [
+            "workspace_id",
+            "collection_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "connection_connected_by_fk": {
           "name": "connection_connected_by_fk",
           "tableFrom": "connection",
@@ -2157,13 +2107,17 @@
       },
       "policies": {},
       "checkConstraints": {
+        "connection_collection_check": {
+          "name": "connection_collection_check",
+          "value": "(\"connection\".\"kind\" = 'collection_folder') = (\"connection\".\"collection_id\" is not null)"
+        },
         "connection_oauth_check": {
           "name": "connection_oauth_check",
-          "value": "case when \"connection\".\"kind\" = 'files' then \"connection\".\"connected_by\" is null and \"connection\".\"connected_at\" is null and \"connection\".\"account_id\" is null and \"connection\".\"credential_id\" is null else \"connection\".\"connected_by\" is not null and \"connection\".\"connected_at\" is not null and \"connection\".\"account_id\" is not null and \"connection\".\"credential_id\" is not null end"
+          "value": "case when \"connection\".\"kind\" in ('files', 'collection_folder') then \"connection\".\"connected_by\" is null and \"connection\".\"connected_at\" is null and \"connection\".\"account_id\" is null and \"connection\".\"credential_id\" is null else \"connection\".\"connected_by\" is not null and \"connection\".\"connected_at\" is not null and \"connection\".\"account_id\" is not null and \"connection\".\"credential_id\" is not null end"
         },
         "connection_kind_check": {
           "name": "connection_kind_check",
-          "value": "\"connection\".\"kind\" in ('files', 'notion', 'google_drive', 'mcp')"
+          "value": "\"connection\".\"kind\" in ('files', 'collection_folder', 'notion', 'google_drive', 'mcp')"
         },
         "connection_status_check": {
           "name": "connection_status_check",

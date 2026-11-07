@@ -1,4 +1,6 @@
 import {
+  ChangeCollectionAudienceBody,
+  type CollectionAudienceImpactResponse,
   CollectionGrantBody,
   type CollectionGrantListResponse,
   CollectionGrantParam,
@@ -12,9 +14,11 @@ import {
   fromPublicId,
   RenameCollectionBody,
   toPublicId,
+  UploadLibraryFileForm,
 } from "@agora/contracts";
 import {
   type CollectionView,
+  changeCollectionAudience,
   createCollection,
   type Deps,
   getCollection,
@@ -23,17 +27,21 @@ import {
   listCollectionRooms,
   listCollections,
   listGrants,
+  previewCollectionAudience,
   removeCollection,
   renameCollection,
   revokeAccess,
   setCollectionItems,
+  uploadCollectionFile,
 } from "@agora/domain";
-import { recordGrantChange, recordMemberAccessChanges } from "@agora/telemetry";
+import { recordGrantChange, recordLibraryUpload, recordMemberAccessChanges } from "@agora/telemetry";
 import type { Context } from "hono";
 import { factory } from "../http/factory.ts";
+import { fileBodyLimit, fileTooLarge, fileTypeNotSupported } from "../http/file-upload.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
+import { toLibraryFileDto } from "./library.routes.ts";
 
 const toCollectionDto = (collection: CollectionView): CollectionResponse => ({
   id: toPublicId("collection", collection.id),
@@ -60,6 +68,7 @@ type CollectionError =
   | { code: "collection_not_found" }
   | { code: "person_not_found" }
   | { code: "forbidden" }
+  | { code: "audience_impact_changed" }
   | { code: "collection_name_taken" }
   | { code: "data_source_not_found" }
   | { code: "node_not_found" }
@@ -90,6 +99,14 @@ function collectionProblem(c: Context, error: CollectionError) {
         code: "forbidden",
         title: "You cannot manage this Collection",
         detail: "Ask an Owner of the workspace.",
+      });
+    // ADR-0104: someone the confirmation did not list would lose access; the web reads the impact again.
+    case "audience_impact_changed":
+      return problem(c, {
+        status: 409,
+        code: "audience_impact_changed",
+        title: "Who reads this Collection changed",
+        detail: "Review who loses access again before restricting it.",
       });
     case "collection_name_taken":
       return problem(c, {
@@ -194,6 +211,39 @@ export const collectionRoutes = (deps: Deps) =>
         return c.body(null, 204);
       },
     )
+    // #911: Owner or maintainer sends a file straight to the Collection (ADR-0101); the same form and answer as the
+    // Library's.
+    .post(
+      "/:collectionId/files",
+      validate("param", CollectionParam),
+      fileBodyLimit(deps),
+      validate("form", UploadLibraryFileForm),
+      async (c) => {
+        const { file } = c.req.valid("form");
+        const result = await uploadCollectionFile(
+          { ...deps, logger: c.get("logger") },
+          c.get("auth"),
+          collectionIdOf(c.req.valid("param")),
+          { name: file.name, content: new Uint8Array(await file.arrayBuffer()) },
+        );
+        if (result.ok) {
+          recordLibraryUpload("accepted");
+          return c.json(toLibraryFileDto(result.value), 202);
+        }
+        switch (result.error.code) {
+          case "file_too_large":
+            recordLibraryUpload(result.error.code);
+            return fileTooLarge(c, deps.libraryUpload.maxBytes);
+          case "file_type_not_supported":
+            recordLibraryUpload(result.error.code);
+            return fileTypeNotSupported(c);
+          default:
+            // Who does not see the Collection is counted as refused, as whoever cannot send.
+            recordLibraryUpload("forbidden");
+            return collectionProblem(c, result.error);
+        }
+      },
+    )
     .delete("/:collectionId", validate("param", CollectionParam), async (c) => {
       const result = await removeCollection(
         { ...deps, logger: c.get("logger") },
@@ -227,6 +277,46 @@ export const collectionRoutes = (deps: Deps) =>
       };
       return c.json(body, 200);
     })
+    // ADR-0104: what restricting the Collection takes, and the change of its audience.
+    .get("/:collectionId/audience-impact", validate("param", CollectionParam), async (c) => {
+      const result = await previewCollectionAudience(deps, c.get("auth"), collectionIdOf(c.req.valid("param")));
+      if (!result.ok) return collectionProblem(c, result.error);
+      const body: CollectionAudienceImpactResponse = {
+        people: result.value.people.map((person) => ({
+          id: toPublicId("user", person.userId),
+          name: person.name,
+          rooms: person.rooms.map((room) => ({ id: toPublicId("room", room.id), name: room.name })),
+          otherRooms: person.otherRooms,
+        })),
+        agents: result.value.agents.map((agent) => ({ id: toPublicId("agent", agent.id), name: agent.name })),
+      };
+      return c.json(body, 200);
+    })
+    .put(
+      "/:collectionId/audience",
+      validate("param", CollectionParam),
+      validate("json", ChangeCollectionAudienceBody),
+      async (c) => {
+        const body = c.req.valid("json");
+        const userIds = (ids: string[]) => ids.map((userId) => userIdOf({ userId }));
+        const result = await changeCollectionAudience(
+          { ...deps, logger: c.get("logger") },
+          c.get("auth"),
+          body.audience === "open"
+            ? { collectionId: collectionIdOf(c.req.valid("param")), audience: body.audience }
+            : {
+                collectionId: collectionIdOf(c.req.valid("param")),
+                audience: body.audience,
+                keepUserIds: userIds(body.keepUserIds),
+                removeUserIds: userIds(body.removeUserIds),
+              },
+        );
+        if (!result.ok) return collectionProblem(c, result.error);
+        for (let kept = 0; kept < result.value.kept; kept += 1) recordGrantChange("grant");
+        recordMemberAccessChanges({ suspended: result.value.suspended, reinstated: result.value.reinstated });
+        return c.body(null, 204);
+      },
+    )
     .get("/:collectionId/grants", validate("param", CollectionParam), async (c) => {
       const result = await listGrants(deps, c.get("auth"), collectionIdOf(c.req.valid("param")));
       if (!result.ok) return collectionProblem(c, result.error);

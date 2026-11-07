@@ -115,7 +115,7 @@ it("selected navigation, filters, tabs and actions use the neutral palette of th
   const areaLabel = area.querySelector("span");
   if (!areaLabel) throw new Error("Missing area label");
   expect(getComputedStyle(areaLabel).textDecorationLine).not.toBe("underline");
-  expect(getComputedStyle(screen.getByRole("button", { name: "Setup" })).color).toBe("var(--sidebar-foreground)");
+  expect(getComputedStyle(screen.getByRole("button", { name: "Knowledge" })).color).toBe("var(--sidebar-foreground)");
   expect(getComputedStyle(screen.getByRole("button", { name: "Remove skill" })).color).toBe("var(--destructive)");
   expect(getComputedStyle(screen.getByRole("alert")).color).toBe("var(--destructive)");
 

@@ -122,3 +122,4 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0101](0101-collection-audience-and-maintainers.md) | Collections têm público próprio e gestão delegada por grant | aceita pelo fundador (2026-11-05) | 2026-11-05 |
 | [0102](0102-agent-reactions-through-the-output-gate.md) | A reação do agent passa pelo mesmo gate da resposta | proposta (#876) | 2026-11-06 |
 | [0103](0103-library-composes-workspace-initialization.md) | Library compõe o cadastro do workspace com Company e General | proposta | 2026-11-07 |
+| [0104](0104-collection-audience-change-with-explicit-impact.md) | Mudar o público de uma Collection exige impacto explícito e trava o workspace | proposta (#910) | 2026-11-07 |
