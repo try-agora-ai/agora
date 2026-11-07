@@ -814,7 +814,11 @@ it("the audience routes refuse an unconfirmed loss with 409, a reader with 403, 
     409,
     Problem,
   );
-  expect(refused.code).toBe("audience_impact_changed");
+  expect(refused).toMatchObject({
+    code: "audience_impact_changed",
+    title: "Who reads this Collection changed",
+    detail: "Review who loses access again before restricting it.",
+  });
   expect(
     (await expectJson(await app.request(path, { headers: member.session }), 200, CollectionResponse)).audience,
   ).toBe("open");

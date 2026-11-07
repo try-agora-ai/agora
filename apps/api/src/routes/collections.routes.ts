@@ -266,10 +266,10 @@ export const collectionRoutes = (deps: Deps) =>
           { ...deps, logger: c.get("logger") },
           c.get("auth"),
           body.audience === "open"
-            ? { collectionId: collectionIdOf(c.req.valid("param")), audience: "open" }
+            ? { collectionId: collectionIdOf(c.req.valid("param")), audience: body.audience }
             : {
                 collectionId: collectionIdOf(c.req.valid("param")),
-                audience: "restricted",
+                audience: body.audience,
                 keepUserIds: userIds(body.keepUserIds),
                 removeUserIds: userIds(body.removeUserIds),
               },
