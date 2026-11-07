@@ -4,6 +4,8 @@ import {
   CollectionGrantBody,
   type CollectionGrantListResponse,
   CollectionGrantParam,
+  CollectionGroupParam,
+  type CollectionGroupsResponse,
   CollectionItemsBody,
   type CollectionListResponse,
   CollectionParam,
@@ -23,6 +25,8 @@ import {
   type Deps,
   getCollection,
   grantAccess,
+  grantGroupAccess,
+  listCollectionGroups,
   listCollectionPeople,
   listCollectionRooms,
   listCollections,
@@ -31,6 +35,7 @@ import {
   removeCollection,
   renameCollection,
   revokeAccess,
+  revokeGroupAccess,
   setCollectionItems,
   uploadCollectionFile,
 } from "@agora/domain";
@@ -41,6 +46,7 @@ import { fileBodyLimit, fileTooLarge, fileTypeNotSupported } from "../http/file-
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
+import { groupIdOf, groupProblem } from "./groups.routes.ts";
 import { toLibraryFileDto } from "./library.routes.ts";
 
 const toCollectionDto = (collection: CollectionView): CollectionResponse => ({
@@ -152,6 +158,12 @@ function collectionProblem(c: Context, error: CollectionError) {
       return assertNever(error);
   }
 }
+
+/** A group's grant: a group not of the workspace answers first, under its lock; then the Collection (404 or 403). */
+const groupGrantProblem = (
+  c: Context,
+  error: { code: "collection_not_found" } | { code: "forbidden" } | { code: "group_not_found" },
+) => (error.code === "group_not_found" ? groupProblem(c, error) : collectionProblem(c, error));
 
 // The schemas already checked the prefixes; the conversions cannot fail here.
 const collectionIdOf = (param: { collectionId: string }) => fromPublicId("collection", param.collectionId) ?? "";
@@ -356,6 +368,63 @@ export const collectionRoutes = (deps: Deps) =>
         return c.body(null, 204);
       },
     )
+    // #951 (ADR-0105): the groups with access to the Collection, and the ones that could receive it.
+    .get("/:collectionId/groups", validate("param", CollectionParam), async (c) => {
+      const result = await listCollectionGroups(deps, c.get("auth"), collectionIdOf(c.req.valid("param")));
+      if (!result.ok) return collectionProblem(c, result.error);
+      const summary = (group: { id: string; name: string; memberCount: number }) => ({
+        id: toPublicId("group", group.id),
+        name: group.name,
+        memberCount: group.memberCount,
+      });
+      const body: CollectionGroupsResponse = {
+        grants: result.value.grants.map((grant) => ({
+          group: summary({ id: grant.groupId, name: grant.name, memberCount: grant.memberCount }),
+          role: grant.role,
+          grantedBy: { id: toPublicId("user", grant.grantedBy.id), name: grant.grantedBy.name },
+          grantedAt: grant.grantedAt.toISOString(),
+        })),
+        groups: result.value.groups.map(summary),
+      };
+      return c.json(body, 200);
+    })
+    // As a person's grant: PUT grants (keeping a maintainer one), PATCH sets the role, DELETE revokes; all idempotent.
+    .put("/:collectionId/groups/:groupId", validate("param", CollectionGroupParam), async (c) => {
+      const param = c.req.valid("param");
+      const result = await grantGroupAccess({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+        collectionId: collectionIdOf(param),
+        groupId: groupIdOf(param),
+      });
+      if (!result.ok) return groupGrantProblem(c, result.error);
+      recordMemberAccessChanges({ suspended: 0, reinstated: result.value.reinstated });
+      return c.body(null, 204);
+    })
+    .patch(
+      "/:collectionId/groups/:groupId",
+      validate("param", CollectionGroupParam),
+      validate("json", CollectionGrantBody),
+      async (c) => {
+        const param = c.req.valid("param");
+        const result = await grantGroupAccess({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+          collectionId: collectionIdOf(param),
+          groupId: groupIdOf(param),
+          role: c.req.valid("json").role,
+        });
+        if (!result.ok) return groupGrantProblem(c, result.error);
+        recordMemberAccessChanges({ suspended: 0, reinstated: result.value.reinstated });
+        return c.body(null, 204);
+      },
+    )
+    .delete("/:collectionId/groups/:groupId", validate("param", CollectionGroupParam), async (c) => {
+      const param = c.req.valid("param");
+      const result = await revokeGroupAccess({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+        collectionId: collectionIdOf(param),
+        groupId: groupIdOf(param),
+      });
+      if (!result.ok) return groupGrantProblem(c, result.error);
+      recordMemberAccessChanges({ suspended: result.value.suspended, reinstated: 0 });
+      return c.body(null, 204);
+    })
     // PUT and DELETE on the person's grant: both idempotent, as granting and revoking again change nothing.
     .put("/:collectionId/grants/:userId", validate("param", CollectionGrantParam), async (c) => {
       const param = c.req.valid("param");
