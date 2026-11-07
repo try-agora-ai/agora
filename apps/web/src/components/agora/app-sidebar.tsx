@@ -15,6 +15,7 @@ import {
   Plug,
   Search,
   Settings2,
+  ShieldCheck,
   Users,
   Wrench,
 } from "lucide-react";
@@ -50,6 +51,7 @@ import {
   ALL_ROOMS_PATH,
   COLLECTIONS_PATH,
   CONNECTIONS_PATH,
+  GOVERNANCE_PATH,
   PEOPLE_PATH,
   RUNS_PATH,
   SKILLS_PATH,
@@ -117,10 +119,11 @@ type RoomsArea = {
 
 type ManageArea = {
   area: "manage";
-  /** The page of Manage open: Members (#127), All rooms (#21) or Runs (#22). */
-  page: "members" | "all-rooms" | "runs";
+  /** The page of Manage open: Members (#127), All rooms (#21), Governance (#948) or Runs (#22). */
+  page: "members" | "all-rooms" | "governance" | "runs";
   onOpenMembers: () => void;
   onOpenAllRooms: () => void;
+  onOpenGovernance: () => void;
   onOpenRuns: () => void;
 };
 
@@ -461,6 +464,14 @@ export function AppSidebar(props: Props) {
                 label="All Rooms"
                 href={ALL_ROOMS_PATH}
                 onOpen={props.onOpenAllRooms}
+              />
+              <Item
+                // Stryker disable next-line StringLiteral: Item reads only "active"; "default" and "" both draw it inactive.
+                state={props.page === "governance" ? "active" : "default"}
+                icon={ShieldCheck}
+                label="Governance"
+                href={GOVERNANCE_PATH}
+                onOpen={props.onOpenGovernance}
               />
               <Item
                 state={props.page === "runs" ? "active" : "default"}

@@ -2,6 +2,7 @@ export { acceptInvite, type InviteRefusal, viewInvite } from "./accept-invite.ts
 export { createWorkspace } from "./create-workspace.ts";
 export { getMe, type Me } from "./get-me.ts";
 export { getWorkspace } from "./get-workspace.ts";
+export { type GovernanceView, getGovernance, setAgentCreation } from "./governance.ts";
 export {
   dangerouslyFindMembershipOfUser,
   dangerouslyListPeople,

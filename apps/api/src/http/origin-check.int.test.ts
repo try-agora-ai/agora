@@ -210,6 +210,7 @@ const WRITE_ROUTES = [
   "PUT /members/:userId/role",
   "PUT /members/:userId/agent-permission",
   "DELETE /members/:userId",
+  "PUT /governance",
   "POST /invites/preview",
   "POST /invites/accept",
   "POST /invites",

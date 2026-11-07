@@ -186,9 +186,12 @@ it("a conversation past 80,000 characters in all is refused, saying to start aga
 it("a member not allowed to create agents gets not found, and the model is not called", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
-  const { workspaceId } = await ownerOf(app, deps);
+  const { session: owner, workspaceId } = await ownerOf(app, deps);
   const member = await signIn(deps, "google", max);
   await joinWorkspace(deps, member, fromPublicId("workspace", workspaceId) ?? "", "member");
+  // #948: "not allowed" needs Governance on Owners only; a new workspace lets everyone create agents.
+  const ownersOnly = { ...Object.fromEntries(owner), "content-type": "application/json" };
+  await app.request("/governance", { method: "PUT", headers: ownersOnly, body: '{"agentCreation":"owners"}' });
 
   const res = await postJson(app, member, "/agents/assist", asking);
   const refused = await expectJson(res, 404, Problem);

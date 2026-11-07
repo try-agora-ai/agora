@@ -4,6 +4,7 @@ import { AllRooms } from "@/components/agora/all-rooms.tsx";
 import { WorkspaceRuns } from "@/components/agora/workspace-runs.tsx";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import { type ManagePage, RUNS_PATH, roomPath } from "@/lib/route.ts";
+import { Governance } from "./Governance.tsx";
 import { Members } from "./Members.tsx";
 
 type Props = {
@@ -24,7 +25,7 @@ type Props = {
 };
 
 /**
- * #474: Manage's pages (People, All rooms, Runs) in Work's shell, beside its sidebar, as Library's are. Only Owners
+ * #474: Manage's pages (People, All rooms, Governance, Runs) in Work's shell, beside its sidebar, as Library's are. Only Owners
  * reach it: Work decides by the session's role, and the API refuses the rest.
  */
 export function ManageArea({
@@ -49,6 +50,17 @@ export function ManageArea({
         onSignedOut={onSignedOut}
         banner={banner}
         onOwnAccessChanged={onOwnAccessChanged}
+      />
+    );
+  }
+  if (page.page === "governance") {
+    return (
+      <Governance
+        client={client}
+        workspace={workspace}
+        failureText={failureText}
+        onSignedOut={onSignedOut}
+        banner={banner}
       />
     );
   }

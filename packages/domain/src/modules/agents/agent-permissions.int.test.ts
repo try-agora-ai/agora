@@ -3,7 +3,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { lockWaiters, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { setAgentPermission } from "../identity/index.ts";
+import { setAgentCreation, setAgentPermission } from "../identity/index.ts";
 import { archiveAgent } from "./archive-agent.ts";
 import { createAgent } from "./create-agent.ts";
 import { editAgent } from "./edit-agent.ts";
@@ -21,11 +21,12 @@ const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
 const fields = (name: string) => ({ name, description: "", instructions: "Be brief.", model: "test-small" });
 
 /**
- * Ada is the Owner; Grace and Linus are members an Owner allowed to create agents; Bea is a member who was not
- * allowed. Grace created Atlas.
+ * Ada is the Owner, with Governance on Owners only (#948); Grace and Linus are members an Owner allowed to create
+ * agents; Bea is a member who was not allowed. Grace created Atlas.
  */
 async function acme(deps: TestDeps) {
   const owner = await ownerOfNewWorkspace(deps, ada);
+  await setAgentCreation(deps, owner.auth, "owners");
   const creator = await personIn(deps, owner.auth.workspaceId, grace, "member");
   const otherAllowed = await personIn(deps, owner.auth.workspaceId, linus, "member");
   const notAllowed = await personIn(deps, owner.auth.workspaceId, bea, "member");
@@ -39,6 +40,33 @@ async function acme(deps: TestDeps) {
 
 const outcome = (result: { ok: true } | { ok: false; error: { code: string } }) =>
   result.ok ? "ok" : result.error.code;
+
+// fails if: with Everyone a member needs an Owner's permission, or Owners only in one workspace reaches another (#948)
+it("with Everyone any member creates agents; with Owners only a member not allowed is refused", async () => {
+  const deps = makeTestDeps();
+  const acmeOwner = await ownerOfNewWorkspace(deps, ada);
+  const acmeMember = await personIn(deps, acmeOwner.auth.workspaceId, bea, "member");
+  const globexOwner = await ownerOfNewWorkspace(deps, linus, "Globex");
+  const globexMember = await personIn(deps, globexOwner.auth.workspaceId, grace, "member");
+
+  const withEveryone = outcome(await createAgent(deps, acmeMember.auth, fields("Atlas")));
+  await setAgentCreation(deps, acmeOwner.auth, "owners");
+  const withOwnersOnly = {
+    create: outcome(await createAgent(deps, acmeMember.auth, fields("Hermes"))),
+    editOwn: outcome(
+      await editAgent(deps, acmeMember.auth, (await agentNamed(deps, acmeOwner, "Atlas")) ?? "", fields("Atlas 2")),
+    ),
+    otherWorkspace: outcome(await createAgent(deps, globexMember.auth, fields("Hermes"))),
+  };
+
+  expect(withEveryone).toBe("ok");
+  expect(withOwnersOnly).toEqual({ create: "forbidden", editOwn: "forbidden", otherWorkspace: "ok" });
+});
+
+async function agentNamed(deps: TestDeps, person: { auth: Parameters<typeof listAgents>[1] }, name: string) {
+  const { agents } = await listAgents(deps, person.auth);
+  return agents.find((agent) => agent.name === name)?.id;
+}
 
 // fails if: someone neither an Owner nor allowed creates an agent, or an allowed member cannot
 it("an Owner and allowed members create agents; a member not allowed gets forbidden", async () => {

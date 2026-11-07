@@ -3,7 +3,7 @@ import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts"
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import type { AgentManagerFacts } from "../policy/index.ts";
+import type { AgentCreation, AgentManagerFacts } from "../policy/index.ts";
 import { session, user, workspace, workspaceMember } from "./identity.schema.ts";
 
 export type MemberRecord = {
@@ -216,10 +216,22 @@ export async function holdAgentManager(tx: Tx, auth: AuthContext): Promise<Agent
 /** The caller as the permission to manage agents sees them, without a lock: what the catalog shows them. */
 export async function findAgentManager(db: Db | Tx, auth: AuthContext): Promise<AgentManagerFacts | undefined> {
   const [row] = await db
-    .select({ role: workspaceMember.role, canManageAgents: workspaceMember.canManageAgents })
+    .select({
+      role: workspaceMember.role,
+      canManageAgents: workspaceMember.canManageAgents,
+      agentCreation: workspace.agentCreation,
+    })
     .from(workspaceMember)
+    .innerJoin(workspace, eq(workspace.id, workspaceMember.workspaceId))
     .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, auth.userId), isActive));
-  return row && { userId: auth.userId, role: asRole(row.role), canManageAgents: row.canManageAgents };
+  return (
+    row && {
+      userId: auth.userId,
+      role: asRole(row.role),
+      canManageAgents: row.canManageAgents,
+      agentCreation: row.agentCreation,
+    }
+  );
 }
 
 /**
@@ -285,4 +297,18 @@ export function isLastOwnerRefusal(error: unknown): boolean {
   return (
     typeof cause === "object" && cause !== null && "constraint" in cause && cause.constraint === LAST_OWNER_CONSTRAINT
   );
+}
+
+/** Governance → "Who can create agents" of the caller's workspace (#948). */
+export async function findAgentCreation(db: Db | Tx, auth: AuthContext): Promise<AgentCreation | undefined> {
+  const [row] = await db
+    .select({ agentCreation: workspace.agentCreation })
+    .from(workspace)
+    .where(inWorkspace(workspace.id, auth));
+  return row?.agentCreation;
+}
+
+/** Writes "Who can create agents" of the caller's workspace; the caller took the workspace row first. */
+export async function updateAgentCreation(tx: Tx, auth: AuthContext, agentCreation: AgentCreation): Promise<void> {
+  await tx.update(workspace).set({ agentCreation }).where(inWorkspace(workspace.id, auth));
 }

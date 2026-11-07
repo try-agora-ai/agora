@@ -156,3 +156,15 @@ it("the database keeps proposal and reaction event types together", () => {
   for (const type of ["reaction.changed", "creation.proposed", "creation.completed", "creation.declined"])
     expect(allowed).toContain(`'${type}'`);
 });
+
+// fails if: "Who can create agents" (#948) loses its default of Everyone or the check that allows only its two values
+it("the database keeps who can create agents to Everyone or Owners only, with Everyone by default", () => {
+  const { tables } = generateDrizzleJson(schema);
+  const workspace = tables["public.workspace"];
+
+  expect(workspace?.columns.agent_creation).toMatchObject({ type: "text", notNull: true, default: "'everyone'" });
+  expect(workspace?.checkConstraints.workspace_agent_creation_check).toEqual({
+    name: "workspace_agent_creation_check",
+    value: `"workspace"."agent_creation" in ('everyone', 'owners')`,
+  });
+});
