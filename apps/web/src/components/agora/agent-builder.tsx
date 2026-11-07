@@ -842,7 +842,7 @@ function AgentSummary({
             <Bot aria-hidden className="size-4" />
           </span>
         ) : (
-          <Avatar kind="agent" name={shown} />
+          <Avatar kind="agent" agentId={saved?.id} name={shown} />
         )}
         <h2 className="text-base leading-6 font-semibold break-words">{shown === "" ? "Your agent" : shown}</h2>
         <span className="text-xs leading-normal text-muted-foreground">Workspace agent</span>
