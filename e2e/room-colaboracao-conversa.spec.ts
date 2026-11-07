@@ -374,6 +374,8 @@ test("an agent mention delivers one formatted cited answer to all three people",
     await tick(helena.page.getByRole("checkbox", { name: "Handbook", exact: true }));
     const collection = `Handbook ${crypto.randomUUID().slice(0, 8)}`;
     await helena.page.getByRole("textbox", { name: "Name", exact: true }).fill(collection);
+    // #931: Restricted, so the Room reads it only through the access given below.
+    await helena.page.getByRole("combobox", { name: "Audience", exact: true }).selectOption("Restricted");
     await helena.page.getByRole("button", { name: "Create collection", exact: true }).click();
     await expect(helena.page.getByRole("heading", { level: 1, name: collection })).toBeVisible();
     await helena.page.getByRole("button", { name: "Give access", exact: true }).click();

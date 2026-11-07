@@ -134,7 +134,7 @@ async function tick(checkbox: Locator) {
   await expect(checkbox).toBeChecked();
 }
 
-/** Creates the Collection `name` of the root `root` of `source`, and gives access to `people`. */
+/** Creates the Restricted Collection `name` of the root `root` of `source`. */
 async function createCollection(page: Page, name: string, source: "Notion" | "Google Drive", root: string) {
   await openSidebarPage(page, "Library", "Collections");
   await expect(page.getByRole("heading", { level: 1, name: "Collections" })).toBeVisible();
@@ -143,6 +143,8 @@ async function createCollection(page: Page, name: string, source: "Notion" | "Go
   await page.getByRole("button", { name: `Expand ${source}` }).click();
   await tick(page.getByRole("checkbox", { name: root }));
   await page.getByRole("textbox", { name: "Name" }).fill(name);
+  // #931: Restricted, so only the access given by giveAccess lets a person read it.
+  await page.getByRole("combobox", { name: "Audience" }).selectOption("Restricted");
   await page.getByRole("button", { name: "Create collection" }).click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 }
