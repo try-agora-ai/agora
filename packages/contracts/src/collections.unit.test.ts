@@ -1,11 +1,14 @@
 import { expect, it } from "vitest";
 import {
+  ChangeCollectionAudienceBody,
+  CollectionAudienceImpactResponse,
   CollectionGrantBody,
   CollectionGrantListResponse,
   CollectionPeopleResponse,
   CollectionResponse,
   CollectionRoomsResponse,
   CreateCollectionBody,
+  ProblemCode,
   RenameCollectionBody,
 } from "./index.ts";
 
@@ -211,4 +214,33 @@ it.each(["owner", "member"] as const)("scoped candidates preserve the %s workspa
   expect(CollectionPeopleResponse.safeParse({ people: [{ ...person, userId: collection.id }] }).success).toBe(false);
   expect(CollectionPeopleResponse.safeParse({ people: [{ ...person, extra: true }] }).success).toBe(false);
   expect(CollectionPeopleResponse.safeParse({ people: [person], invites: [] }).success).toBe(false);
+});
+
+// fails if: restricting is accepted without saying who keeps and who loses access, opening carries lists, or an id of
+// another kind passes (ADR-0104)
+it("an audience change opens with nothing else, or restricts naming who keeps and who loses access", () => {
+  const grace = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5";
+  const ok = (body: unknown) => ChangeCollectionAudienceBody.safeParse(body).success;
+  expect(ok({ audience: "open" })).toBe(true);
+  expect(ok({ audience: "restricted", keepUserIds: [grace], removeUserIds: [] })).toBe(true);
+  expect(ok({ audience: "restricted" })).toBe(false);
+  expect(ok({ audience: "restricted", keepUserIds: [], removeUserIds: [drive] })).toBe(false);
+  expect(ok({ audience: "open", keepUserIds: [], removeUserIds: [] })).toBe(false);
+  expect(ok({ audience: "everyone" })).toBe(false);
+  expect(ProblemCode.parse("audience_impact_changed")).toBe("audience_impact_changed");
+});
+
+// fails if: the impact of restricting takes a Room or an agent without its public id, or a negative count of others
+it("the impact of restricting names people, their Rooms and a count of the others, and the agents", () => {
+  const person = {
+    id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5",
+    name: "Grace",
+    rooms: [{ id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a7c1", name: "Launch" }],
+    otherRooms: 1,
+  };
+  const iris = { id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a7c2", name: "Iris" };
+  const ok = (body: unknown) => CollectionAudienceImpactResponse.safeParse(body).success;
+  expect(ok({ people: [person], agents: [iris] })).toBe(true);
+  expect(ok({ people: [{ ...person, otherRooms: -1 }], agents: [] })).toBe(false);
+  expect(ok({ people: [], agents: [{ ...iris, id: person.rooms[0]?.id }] })).toBe(false);
 });
