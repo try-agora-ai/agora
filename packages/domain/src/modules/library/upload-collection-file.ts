@@ -78,6 +78,7 @@ export async function uploadCollectionFile(
   });
   const [view] = await withUploaders(deps, auth, [file]);
   // Stryker disable next-line ConditionalExpression: withUploaders maps every file it is given, so this view is never missing
+  // Stryker disable next-line StringLiteral: the message of a throw that cannot happen, as the view above is never missing
   if (!view) throw new Error("The file sent is missing from its own view");
   return ok(view);
 }

@@ -175,6 +175,16 @@ it("a file too large or of a type the Library does not take is refused before th
   expect(deps.librarySources.received).toEqual([]);
 });
 
+// fails if: the limit is exclusive, so a file of exactly the limit is refused
+it("a file of exactly the limit is sent", async () => {
+  const { deps, maintainer, collectionId } = await area();
+  const exact = { ...deps, libraryUpload: { ...deps.libraryUpload, maxBytes: 12 } };
+
+  const sent = await uploadCollectionFile(exact, maintainer, collectionId, notes);
+
+  expect(sent.ok && sent.value.sizeBytes).toBe(12);
+});
+
 // fails if: a grant taken back while the file travels to the Connectors still adds it, or leaves it in the Library
 it("a maintainer demoted while the file is stored gets no item, and the stored file is taken back", async () => {
   const { deps, owner, maintainer, collectionId } = await area();
