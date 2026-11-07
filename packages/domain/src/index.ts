@@ -146,6 +146,14 @@ export {
   withAgentLibrary,
 } from "./modules/library/index.ts";
 export {
+  eraseMemory,
+  forgetMemory,
+  listRoomMemory,
+  markMemory,
+  readMemoryHistory,
+  setRoomMemory,
+} from "./modules/memory/index.ts";
+export {
   type AgoraHelpPages,
   acceptCreationProposal,
   assistAgent,

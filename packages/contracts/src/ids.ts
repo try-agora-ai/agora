@@ -36,6 +36,8 @@ const PREFIXES = {
   proposal: "proposal",
   // #951: a group of people of the workspace, which only gives access to Collections (ADR-0105).
   group: "group",
+  // #988 (ADR-0110): an item of a Room's memory, one version of its chain.
+  memory: "memory",
 } as const;
 
 type IdKind = keyof typeof PREFIXES;
@@ -76,3 +78,4 @@ export const ToolId = publicIdSchema("tool");
 export const ApprovalId = publicIdSchema("approval");
 export const SkillId = publicIdSchema("skill");
 export const ProposalId = publicIdSchema("proposal");
+export const MemoryId = publicIdSchema("memory");

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CollectionId, UserId } from "./ids.ts";
+import { CollectionId, MemoryId, UserId } from "./ids.ts";
 
 /** Closed list of API error codes. The web decides by `code`, never by the text. */
 export const ProblemCode = z.enum([
@@ -123,6 +123,16 @@ export const ProblemCode = z.enum([
   "group_not_found",
   // #951: another active group of the workspace has the name, in any capitals.
   "group_name_taken",
+  // #988 (ADR-0110): the Room's memory already has this statement, active (the database's unique index decides).
+  "duplicate",
+  // #988: an active item reads alike; `similar` says which, to replace it or keep both.
+  "possible_duplicate",
+  // #988: the Room already has 150 active items; forget or replace one first.
+  "memory_full",
+  // #988: the statement looks like a document number, a card, a key or a password, which memory never keeps.
+  "sensitive",
+  // #988 (D6): an admin turned the Room's memory off; its items stay, read-only.
+  "memory_off",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 
@@ -155,6 +165,11 @@ export const Problem = z.strictObject({
   // #754: and of `members_without_access` when an agent brings them: the ones its members do not all read.
   collections: z
     .array(z.strictObject({ collectionId: CollectionId, name: z.string() }))
+    .min(1)
+    .optional(),
+  // An extension member of `possible_duplicate` (#988): the active items of the Room that read alike, up to 3.
+  similar: z
+    .array(z.strictObject({ memoryId: MemoryId, statement: z.string() }))
     .min(1)
     .optional(),
 });

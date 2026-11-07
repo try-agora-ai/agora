@@ -1,0 +1,91 @@
+import { z } from "zod";
+import { EventId, MemoryId, RoomId, UserId } from "./ids.ts";
+
+// #988 (ADR-0110): the memory of a Room, short items a person confirmed, with the Room's audience.
+
+/** The four kinds of item a Room keeps; `preference` stays out of a Room. */
+export const MemoryKind = z.enum(["decision", "commitment", "fact", "open_question"]);
+export type MemoryKind = z.infer<typeof MemoryKind>;
+
+/** Where an item of the chain is: only `active` is in the panel; the others are its history. */
+const MemoryStatus = z.enum(["suggested", "active", "superseded", "retracted", "declined", "expired"]);
+
+/** ADR-0110: one sentence of 15 to 280 characters, with an optional rationale of up to 500. */
+export const MEMORY_STATEMENT_MIN = 15;
+export const MEMORY_STATEMENT_MAX = 280;
+const MEMORY_RATIONALE_MAX = 500;
+
+/**
+ * Body of `POST /rooms/:roomId/memory`, "Mark as decision" on a message: the person who marks it confirms it at once.
+ * `supersedesId` replaces the active item of a chain; `keepSimilar` saves it although an active item reads alike.
+ */
+export const MarkMemoryBody = z.strictObject({
+  eventId: EventId,
+  kind: MemoryKind,
+  statement: z
+    .string()
+    .trim()
+    .min(MEMORY_STATEMENT_MIN, { error: `Use at least ${MEMORY_STATEMENT_MIN} characters.` })
+    .max(MEMORY_STATEMENT_MAX, { error: `Use at most ${MEMORY_STATEMENT_MAX} characters.` }),
+  rationale: z.string().trim().max(MEMORY_RATIONALE_MAX).optional(),
+  /** The message it comes from, in this Room. */
+  sourceSeq: z.number().int().positive(),
+  /** Only for a commitment: who took it on, and by when. */
+  assigneeUserId: UserId.optional(),
+  dueAt: z.iso.datetime().optional(),
+  supersedesId: MemoryId.optional(),
+  keepSimilar: z.boolean().optional(),
+});
+export type MarkMemoryBody = z.infer<typeof MarkMemoryBody>;
+
+export const MemoryParam = z.strictObject({ roomId: RoomId, memoryId: MemoryId });
+
+/** Body of Forget and of Delete permanently: `eventId` as in a message, for the event each writes. */
+export const MemoryChangeBody = z.strictObject({ eventId: EventId });
+
+/** Body of `PUT /rooms/:roomId/memory/settings`: an admin of the Room turns its memory on or off (D6). */
+export const RoomMemorySettingsBody = z.strictObject({ enabled: z.boolean() });
+
+/**
+ * One version of an item. `statement` and `rationale` are empty once it was deleted permanently (`erased`), for the
+ * whole chain. `canErase`: whether the person reading may delete it permanently, as the `policy` module decides.
+ */
+export const MemoryItem = z.strictObject({
+  memoryId: MemoryId,
+  kind: MemoryKind,
+  status: MemoryStatus,
+  statement: z.string(),
+  rationale: z.string().nullable(),
+  sourceSeqs: z.array(z.number().int().positive()),
+  assigneeUserId: UserId.nullable(),
+  dueAt: z.iso.datetime().nullable(),
+  validFrom: z.iso.datetime(),
+  validTo: z.iso.datetime().nullable(),
+  recordedAt: z.iso.datetime(),
+  supersededAt: z.iso.datetime().nullable(),
+  supersedesId: MemoryId.nullable(),
+  confirmedBy: UserId.nullable(),
+  retractedBy: UserId.nullable(),
+  retractedAt: z.iso.datetime().nullable(),
+  erased: z.boolean(),
+  canErase: z.boolean(),
+});
+export type MemoryItem = z.infer<typeof MemoryItem>;
+
+/**
+ * Response of `GET /rooms/:roomId/memory`: the Room's active items, newest first, and what the person may do. With the
+ * memory off, the items stay, read-only.
+ */
+export const RoomMemoryResponse = z.strictObject({
+  enabled: z.boolean(),
+  /** Marks, replaces and forgets: an active member, while the Room is not archived and its memory is on. */
+  canChange: z.boolean(),
+  /** Turns the memory on or off: an admin of the Room. */
+  canManage: z.boolean(),
+  items: z.array(MemoryItem),
+});
+export type RoomMemoryResponse = z.infer<typeof RoomMemoryResponse>;
+
+/** Response of `GET /rooms/:roomId/memory/:memoryId/history`: every version of the item's chain, newest first. */
+export const MemoryHistoryResponse = z.strictObject({ items: z.array(MemoryItem) });
+export type MemoryHistoryResponse = z.infer<typeof MemoryHistoryResponse>;

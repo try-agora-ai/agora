@@ -45,6 +45,7 @@ import { roomCitationRoutes } from "./room-citations.routes.ts";
 import { roomCollectionRoutes } from "./room-collections.routes.ts";
 import { roomDraftRewriteRoutes } from "./room-draft-rewrites.routes.ts";
 import { roomMemberRoutes } from "./room-members.routes.ts";
+import { roomMemoryRoutes } from "./room-memory.routes.ts";
 import { roomReactionRoutes } from "./room-reactions.routes.ts";
 import { roomRunRoutes } from "./room-runs.routes.ts";
 import { roomToolRoutes } from "./room-tools.routes.ts";
@@ -72,6 +73,7 @@ export const roomRoutes = (deps: Deps) =>
     .createApp()
     .use(requireSession(deps), requireWorkspace)
     .route("/:roomId", roomReactionRoutes(deps))
+    .route("/:roomId", roomMemoryRoutes(deps))
     .post("/", validate("json", CreateRoomBody), async (c) => {
       const result = await createRoom({ ...deps, logger: c.get("logger") }, c.get("auth"), c.req.valid("json"));
       if (!result.ok) {

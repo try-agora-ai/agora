@@ -362,6 +362,28 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
           ...(event.payload.agentId === undefined ? {} : { agentId: toPublicId("agent", event.payload.agentId) }),
         },
       };
+    // #988 (ADR-0110): ids only, never the statement.
+    case "memory.confirmed":
+      return {
+        ...base,
+        type: event.type,
+        payload: {
+          memoryId: toPublicId("memory", event.payload.memoryId),
+          kind: event.payload.kind,
+          sourceSeqs: event.payload.sourceSeqs,
+          ...(event.payload.supersedesId === undefined
+            ? {}
+            : { supersedesId: toPublicId("memory", event.payload.supersedesId) }),
+        },
+      };
+    case "memory.superseded":
+    case "memory.retracted":
+    case "memory.erased":
+      return {
+        ...base,
+        type: event.type,
+        payload: { memoryId: toPublicId("memory", event.payload.memoryId), kind: event.payload.kind },
+      };
     default:
       return {
         ...base,

@@ -117,6 +117,7 @@ export {
   findRoomAgentStatus,
   incrementPermissionsVersion,
   isRoomArchived,
+  isRoomMemoryEnabled,
   isSharedRoom,
   listActiveMemberIds,
   listMessagesUpTo,
@@ -132,6 +133,7 @@ export {
   type RoomMessage,
   type RoomView,
   setRoomAgentSuspended,
+  setRoomMemoryEnabled,
 } from "./rooms.repo.ts";
 export { auditEntry, room } from "./rooms.schema.ts";
 export { searchWork } from "./search-work.ts";

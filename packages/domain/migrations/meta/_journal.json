@@ -442,6 +442,13 @@
       "when": 1794073675333,
       "tag": "0062_access_request_room_and_agent",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1794080034327,
+      "tag": "0063_room_memory",
+      "breakpoints": true
     }
   ]
 }

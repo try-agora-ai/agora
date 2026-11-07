@@ -121,6 +121,18 @@ export {
   MembersResponse,
 } from "./members.ts";
 export {
+  MarkMemoryBody,
+  MEMORY_STATEMENT_MAX,
+  MEMORY_STATEMENT_MIN,
+  MemoryChangeBody,
+  MemoryHistoryResponse,
+  MemoryItem,
+  MemoryKind,
+  MemoryParam,
+  RoomMemoryResponse,
+  RoomMemorySettingsBody,
+} from "./memory.ts";
+export {
   AgentAssistBody,
   AgentAssistResponse,
   type AgentSuggestion,
