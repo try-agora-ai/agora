@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
 import { AreaLoading } from "@/components/agora/area-loading.tsx";
+import type { NavigationCollection } from "@/components/agora/collection-navigation.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
 import { ConversationHome, type FirstMessage } from "@/components/agora/conversation-home.tsx";
 import { ConversationList, NewConversationItem, UNTITLED_CONVERSATION } from "@/components/agora/conversation-list.tsx";
@@ -57,6 +58,7 @@ import {
   collectionPath,
   conversationPath,
   editAgentPath,
+  GOVERNANCE_PATH,
   libraryPageOf,
   managePageOf,
   NEW_AGENT_PATH,
@@ -348,11 +350,12 @@ export function Work({
   );
 
   // #425: the Collections the person sees, for the tree of Library. A failed reading leaves the tree as it was.
-  const [collections, setCollections] = useState<Array<{ id: string; name: string }> | null>(null);
+  const [collections, setCollections] = useState<NavigationCollection[] | null>(null);
   const collectionsReading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchCollections(client, signal), [client]),
     (result) => {
-      if (result.ok) setCollections(result.value.collections.map(({ id, name }) => ({ id, name })));
+      // Stryker disable next-line ConditionalExpression: forcing true reads the value of a failed reading and throws "Cannot read properties of undefined (reading 'collections')" as an unhandled rejection, which the runner reports as an error, not a kill; forcing false empties the tree and fails Work.sidebar.test.tsx.
+      if (result.ok) setCollections(result.value.collections.map(({ id, name, audience }) => ({ id, name, audience })));
       else if (result.failure === "unauthenticated") onSignedOut();
     },
     false,
@@ -365,7 +368,8 @@ export function Work({
     if (libraryPageOf(shown) !== null && shown.kind !== "collections") void loadCollections();
   }, [path, loadCollections]);
   const listCollections = useCallback(
-    (listed: Array<{ id: string; name: string }>) => setCollections(listed.map(({ id, name }) => ({ id, name }))),
+    (listed: NavigationCollection[]) =>
+      setCollections(listed.map(({ id, name, audience }) => ({ id, name, audience }))),
     [],
   );
 
@@ -672,6 +676,7 @@ export function Work({
               page: managePage.page,
               onOpenMembers: () => go(PEOPLE_PATH),
               onOpenAllRooms: () => go(ALL_ROOMS_PATH),
+              onOpenGovernance: () => go(GOVERNANCE_PATH),
               onOpenRuns: () => go(RUNS_PATH),
             })}
         search={{

@@ -157,6 +157,18 @@ it("the database keeps proposal and reaction event types together", () => {
     expect(allowed).toContain(`'${type}'`);
 });
 
+// fails if: "Who can create agents" (#948) loses its default of Everyone or the check that allows only its two values
+it("the database keeps who can create agents to Everyone or Owners only, with Everyone by default", () => {
+  const { tables } = generateDrizzleJson(schema);
+  const workspace = tables["public.workspace"];
+
+  expect(workspace?.columns.agent_creation).toMatchObject({ type: "text", notNull: true, default: "'everyone'" });
+  expect(workspace?.checkConstraints.workspace_agent_creation_check).toEqual({
+    name: "workspace_agent_creation_check",
+    value: `"workspace"."agent_creation" in ('everyone', 'owners')`,
+  });
+});
+
 // fails if: the database stops accepting the Manager, or accepts a role of the workspace nobody decided (ADR-0107)
 it("the database keeps the three roles of the workspace", () => {
   const meta = new URL("../migrations/meta/", import.meta.url);

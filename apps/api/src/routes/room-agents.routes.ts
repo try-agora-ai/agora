@@ -2,12 +2,20 @@ import {
   AddRoomAgentBody,
   fromPublicId,
   RemoveRoomAgentBody,
+  type RoomAgentEntryResponse,
   type RoomAgentKnowledgeResponse,
   RoomAgentParam,
   RoomParam,
   toPublicId,
 } from "@agora/contracts";
-import { addRoomAgent, type Deps, listRoomAgentKnowledge, removeRoomAgent, withAgentLibrary } from "@agora/domain";
+import {
+  addRoomAgent,
+  type Deps,
+  listRoomAgentKnowledge,
+  previewRoomAgentEntry,
+  removeRoomAgent,
+  withAgentLibrary,
+} from "@agora/domain";
 import { Hono } from "hono";
 import type { WorkspaceEnv } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
@@ -24,7 +32,8 @@ const agentIds = (param: { roomId: string; agentId: string }) => ({
 
 /**
  * The agents of a Room (#17). Mounted only by `roomRoutes`, behind its session and workspace check. #754: an agent
- * brings its Collections in and takes them out, as the Library hands them (`withAgentLibrary`).
+ * brings its Collections in and takes them out, as the Library hands them (`withAgentLibrary`). #945: `…/entry` tells an
+ * admin, before they confirm adding the agent, who in the Room does not read what it knows.
  */
 export const roomAgentRoutes = (base: Deps) => {
   const deps = withAgentLibrary(base);
@@ -45,6 +54,18 @@ export const roomAgentRoutes = (base: Deps) => {
           status: agent.status,
           missingAccess: agent.missingAccess.map(toMissingKnowledgeAccessDto),
         })),
+      };
+      return c.json(body, 200);
+    })
+    .get("/:roomId/agents/:agentId/entry", validate("param", RoomAgentParam), async (c) => {
+      const result = await previewRoomAgentEntry(
+        { ...deps, logger: c.get("logger") },
+        c.get("auth"),
+        agentIds(c.req.valid("param")),
+      );
+      if (!result.ok) return problem(c, roomAgentProblem(result.error));
+      const body: RoomAgentEntryResponse = {
+        missingAccess: result.value.missingAccess.map(toMissingKnowledgeAccessDto),
       };
       return c.json(body, 200);
     })

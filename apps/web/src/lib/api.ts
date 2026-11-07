@@ -16,6 +16,7 @@ import {
   AllRoomsResponse,
   AttachmentResponse,
   CitationStatesResponse,
+  CollectionAudienceImpactResponse,
   CollectionGrantListResponse,
   CollectionListResponse,
   CollectionPeopleResponse,
@@ -32,6 +33,7 @@ import {
   ConversationSummary,
   DataSourceListResponse,
   type DraftRewriteStyle,
+  GovernanceResponse,
   InvitePreviewResponse,
   InviteSentResponse,
   LibraryFileListResponse,
@@ -49,6 +51,7 @@ import {
   ReactionsResponse,
   ReplyRunsResponse,
   RewriteDraftResponse,
+  RoomAgentEntryResponse,
   RoomAgentKnowledgeResponse,
   RoomCandidatesResponse,
   RoomCollectionListResponse,
@@ -688,6 +691,14 @@ export const fetchRoomAgentKnowledge = (client: ApiClient, roomId: string, signa
     RoomAgentKnowledgeResponse,
   );
 
+/** #945: before an admin adds the agent, who in the Room does not read what it knows. */
+export const fetchRoomAgentEntry = (client: ApiClient, roomId: string, agentId: string) =>
+  read(
+    () => client.rooms[":roomId"].agents[":agentId"].entry.$get({ param: { roomId, agentId } }),
+    200,
+    RoomAgentEntryResponse,
+  );
+
 /** #422: the Tools of the Room's agents, for the read-only Tools section of Room settings. */
 export const fetchRoomTools = (client: ApiClient, roomId: string, signal?: AbortSignal) =>
   read(
@@ -910,6 +921,14 @@ const noContent = async (res: Response): Promise<ApiResult<null>> => {
 /** Manage → Members: the people of the workspace and the pending invites, for an Owner. */
 export const fetchMembers = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.members.$get(undefined, { init: { signal } }), 200, MembersResponse);
+
+/** Manage → Governance (#948): "Who can create agents", for an Owner. */
+export const fetchGovernance = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.governance.$get(undefined, { init: { signal } }), 200, GovernanceResponse);
+
+/** "Who can create agents": Everyone (`everyone`) or Owners only (`owners`). */
+export const setAgentCreation = (client: ApiClient, agentCreation: GovernanceResponse["agentCreation"]) =>
+  act(() => client.governance.$put({ json: { agentCreation } }), answer([200], GovernanceResponse));
 
 /** "Make owner" (`owner`) or "Change to member" (`member`). */
 export const changeWorkspaceRole = (client: ApiClient, userId: string, role: "owner" | "manager" | "member") =>
@@ -1239,6 +1258,25 @@ export const fetchGrants = (client: ApiClient, collectionId: string, signal?: Ab
 /** "Give access": idempotent, giving it again changes nothing. */
 export const grantAccess = (client: ApiClient, collectionId: string, userId: string) =>
   act(() => client.collections[":collectionId"].grants[":userId"].$put({ param: { collectionId, userId } }), noContent);
+
+/** ADR-0104: what restricting the Collection takes, for its Owner or maintainers to confirm. */
+export const fetchAudienceImpact = (client: ApiClient, collectionId: string, signal?: AbortSignal) =>
+  read(
+    () =>
+      client.collections[":collectionId"]["audience-impact"].$get({ param: { collectionId } }, { init: { signal } }),
+    200,
+    CollectionAudienceImpactResponse,
+  );
+
+/**
+ * ADR-0104: opens the Collection, or restricts it naming who keeps reading and who stops; `refused` with
+ * `audience_impact_changed` when someone else would lose access, and the impact is read again.
+ */
+export const changeCollectionAudience = (
+  client: ApiClient,
+  collectionId: string,
+  json: { audience: "open" } | { audience: "restricted"; keepUserIds: string[]; removeUserIds: string[] },
+) => act(() => client.collections[":collectionId"].audience.$put({ param: { collectionId }, json }), noContent);
 
 /** "Remove access": idempotent, as the access already removed stays removed. */
 export const revokeAccess = (client: ApiClient, collectionId: string, userId: string) =>

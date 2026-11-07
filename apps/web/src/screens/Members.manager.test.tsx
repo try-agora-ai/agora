@@ -61,17 +61,19 @@ it("a Manager opens Manage from Work and finds People alone in it", async () => 
   expect(within(sidebar()).getByRole("link", { name: "People" })).toHaveAttribute("aria-current", "page");
   expect(within(sidebar()).queryByRole("link", { name: "All Rooms" })).toBeNull();
   expect(within(sidebar()).queryByRole("link", { name: "Runs" })).toBeNull();
+  expect(within(sidebar()).queryByRole("link", { name: "Governance" })).toBeNull();
   expect(screen.getByRole("button", { name: "Invite people" })).toBeEnabled();
 });
 
 // fails if: a Manager at the address of All Rooms or Runs reaches it, or the Rooms or runs are asked for
-it.each(["/manage/rooms", "/manage/runs"])("a Manager at %s is taken to People", async (path) => {
+it.each(["/manage/rooms", "/manage/governance", "/manage/runs"])("a Manager at %s is taken to People", async (path) => {
   const { api } = renderApp({ "/api/me": AS_MANAGER, "/api/rooms": NO_ROOMS, [MEMBERS]: ACME_FOR_MANAGER }, path);
 
   expect(await rowOf("Diego Rocha")).toBeVisible();
   await waitFor(() => expect(window.location.pathname).toBe(PATH));
   expect(api.requests).not.toContain("GET /api/rooms/all");
   expect(api.requests.some((request) => request.startsWith("GET /api/runs"))).toBe(false);
+  expect(api.requests).not.toContain("GET /api/governance");
 });
 
 // fails if: a Manager is offered a change of role, the agents permission, or any action on an Owner or a Manager

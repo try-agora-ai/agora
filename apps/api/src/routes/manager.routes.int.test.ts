@@ -68,9 +68,9 @@ it("a Manager named by an Owner invites, resends, revokes and removes a member",
   });
 });
 
-// fails if: a Manager reaches All rooms, the Access log or Runs, assigns a role, allows creating agents or removes an
-// Owner (#952: a Manager does not read Rooms nor touch the Owners)
-it("a Manager gets 403 on All rooms, the Access log, Runs and every change of role, and nothing changes", async () => {
+// fails if: a Manager reaches All rooms, the Access log, Runs or Governance, assigns a role, allows creating agents or
+// removes an Owner (#952: a Manager does not read Rooms nor touch the Owners)
+it("a Manager gets 403 on All rooms, the Access log, Runs, Governance and every role change; nothing changes", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
   const { owner, manager, member } = await acme(app, deps);
@@ -79,6 +79,8 @@ it("a Manager gets 403 on All rooms, the Access log, Runs and every change of ro
     ["GET", "/rooms/all", undefined],
     ["GET", "/rooms/access-log", undefined],
     ["GET", "/runs", undefined],
+    ["GET", "/governance", undefined],
+    ["PUT", "/governance", { agentCreation: "owners" }],
     ["PUT", `/members/${userIdOf(member.auth)}/role`, { role: "owner" }],
     ["PUT", `/members/${userIdOf(member.auth)}/role`, { role: "manager" }],
     ["PUT", `/members/${userIdOf(owner.auth)}/role`, { role: "member" }],

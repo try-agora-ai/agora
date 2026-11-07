@@ -10,7 +10,7 @@ export { canJoin, type JoinPerson } from "./can-join.ts";
 export { canJoinThemself } from "./can-join-themself.ts";
 export { canLinkCollection } from "./can-link-collection.ts";
 export { canMaintainCollection } from "./can-maintain-collection.ts";
-export { type AgentManagerFacts, canManageAgents } from "./can-manage-agents.ts";
+export { type AgentCreation, type AgentManagerFacts, canManageAgents } from "./can-manage-agents.ts";
 export { canManageLibrary } from "./can-manage-library.ts";
 export { canManageMembers, canRemoveMember } from "./can-manage-members.ts";
 // canManageGroups and canSeeUsage join this list with their first use: groups (#951) and Usage (#949).
@@ -34,6 +34,7 @@ export { canRequestAccess } from "./can-request-access.ts";
 export { canRetryRun } from "./can-retry-run.ts";
 export { canRewriteDraft } from "./can-rewrite-draft.ts";
 export { canAgentAnswer, canRunAnswerFor } from "./can-run-answer-for.ts";
+export { canSeeAgent } from "./can-see-agent.ts";
 export { canSeeAllRooms } from "./can-see-all-rooms.ts";
 export { canSeeCollection } from "./can-see-collection.ts";
 export { canSeeEntryRequirement } from "./can-see-entry-requirement.ts";

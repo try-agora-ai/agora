@@ -8,9 +8,18 @@ import { listMemberRecords, type MemberRecord } from "./member.repo.ts";
 /** A person of the workspace as Members shows them. */
 export type MemberView = Omit<MemberRecord, "canManageAgents"> & { canCreateAgents: boolean };
 
+/**
+ * `canCreateAgents` is the per-person permission ("Allow creating agents"), as it holds under Governance's Owners
+ * only (#948): Members shows and changes it whatever the workspace chose, beside Governance's Everyone.
+ */
 export const toMemberView = ({ canManageAgents: allowed, ...member }: MemberRecord): MemberView => ({
   ...member,
-  canCreateAgents: canManageAgents({ userId: member.userId, role: member.role, canManageAgents: allowed }),
+  canCreateAgents: canManageAgents({
+    userId: member.userId,
+    role: member.role,
+    canManageAgents: allowed,
+    agentCreation: "owners",
+  }),
 });
 
 /** People: the people of the workspace and the open invites (#10). Only Owners and Managers see it (ADR-0107). */
