@@ -33,10 +33,11 @@ import {
 import { recordGrantChange, recordLibraryUpload, recordMemberAccessChanges } from "@agora/telemetry";
 import type { Context } from "hono";
 import { factory } from "../http/factory.ts";
-import { fileBodyLimit, fileTooLarge, fileTypeNotSupported, toLibraryFileDto } from "../http/file-upload.ts";
+import { fileBodyLimit, fileTooLarge, fileTypeNotSupported } from "../http/file-upload.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
+import { toLibraryFileDto } from "./library.routes.ts";
 
 const toCollectionDto = (collection: CollectionView): CollectionResponse => ({
   id: toPublicId("collection", collection.id),
@@ -55,9 +56,6 @@ const toCollectionDto = (collection: CollectionView): CollectionResponse => ({
   canManage: collection.canManage,
 });
 
-const uploadRefusal = (code: "collection_not_found" | "forbidden" | "file_too_large" | "file_type_not_supported") =>
-  code === "collection_not_found" ? "forbidden" : code;
-
 const assertNever = (value: never): never => {
   throw new Error(`Unhandled error code: ${JSON.stringify(value)}`);
 };
@@ -69,8 +67,6 @@ type CollectionError =
   | { code: "collection_name_taken" }
   | { code: "data_source_not_found" }
   | { code: "node_not_found" }
-  | { code: "file_too_large" }
-  | { code: "file_type_not_supported" }
   | { code: "collection_in_use"; roomCount: number; agentCount: number };
 
 const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -85,7 +81,7 @@ function inUseDetail(use: { roomCount: number; agentCount: number }): string {
 }
 
 // The `detail` of the field errors starts with the field, as the 400 of the contract does: the form shows it there.
-function collectionProblem(c: Context, deps: Deps, error: CollectionError) {
+function collectionProblem(c: Context, error: CollectionError) {
   switch (error.code) {
     // Whoever cannot see the Collection gets the answer of one that does not exist (#245).
     case "collection_not_found":
@@ -120,10 +116,6 @@ function collectionProblem(c: Context, deps: Deps, error: CollectionError) {
         title: "An item is not available",
         detail: "items: One of the pages or folders chosen is no longer in its data source.",
       });
-    case "file_too_large":
-      return fileTooLarge(c, deps.libraryUpload.maxBytes);
-    case "file_type_not_supported":
-      return fileTypeNotSupported(c);
     // #248: the web names how many Rooms to unlink it from first; #754: and how many agents know it.
     case "collection_in_use":
       return problem(c, {
@@ -172,12 +164,12 @@ export const collectionRoutes = (deps: Deps) =>
         audience: body.audience,
         items: itemsOf(body),
       });
-      if (!result.ok) return collectionProblem(c, deps, result.error);
+      if (!result.ok) return collectionProblem(c, result.error);
       return c.json(toCollectionDto(result.value), 201);
     })
     .get("/:collectionId", validate("param", CollectionParam), async (c) => {
       const result = await getCollection(deps, c.get("auth"), collectionIdOf(c.req.valid("param")));
-      if (!result.ok) return collectionProblem(c, deps, result.error);
+      if (!result.ok) return collectionProblem(c, result.error);
       return c.json(toCollectionDto(result.value), 200);
     })
     .patch("/:collectionId", validate("param", CollectionParam), validate("json", RenameCollectionBody), async (c) => {
@@ -188,7 +180,7 @@ export const collectionRoutes = (deps: Deps) =>
         c.req.valid("json").name,
         c.req.valid("json").description,
       );
-      if (!result.ok) return collectionProblem(c, deps, result.error);
+      if (!result.ok) return collectionProblem(c, result.error);
       return c.body(null, 204);
     })
     .put(
@@ -202,7 +194,7 @@ export const collectionRoutes = (deps: Deps) =>
           collectionIdOf(c.req.valid("param")),
           itemsOf(c.req.valid("json")),
         );
-        if (!result.ok) return collectionProblem(c, deps, result.error);
+        if (!result.ok) return collectionProblem(c, result.error);
         return c.body(null, 204);
       },
     )
@@ -221,10 +213,22 @@ export const collectionRoutes = (deps: Deps) =>
           collectionIdOf(c.req.valid("param")),
           { name: file.name, content: new Uint8Array(await file.arrayBuffer()) },
         );
-        // Who does not see the Collection is counted as refused, as whoever cannot send.
-        recordLibraryUpload(result.ok ? "accepted" : uploadRefusal(result.error.code));
-        if (!result.ok) return collectionProblem(c, deps, result.error);
-        return c.json(toLibraryFileDto(result.value), 202);
+        if (result.ok) {
+          recordLibraryUpload("accepted");
+          return c.json(toLibraryFileDto(result.value), 202);
+        }
+        switch (result.error.code) {
+          case "file_too_large":
+            recordLibraryUpload(result.error.code);
+            return fileTooLarge(c, deps.libraryUpload.maxBytes);
+          case "file_type_not_supported":
+            recordLibraryUpload(result.error.code);
+            return fileTypeNotSupported(c);
+          default:
+            // Who does not see the Collection is counted as refused, as whoever cannot send.
+            recordLibraryUpload("forbidden");
+            return collectionProblem(c, result.error);
+        }
       },
     )
     .delete("/:collectionId", validate("param", CollectionParam), async (c) => {
@@ -233,13 +237,13 @@ export const collectionRoutes = (deps: Deps) =>
         c.get("auth"),
         collectionIdOf(c.req.valid("param")),
       );
-      if (!result.ok) return collectionProblem(c, deps, result.error);
+      if (!result.ok) return collectionProblem(c, result.error);
       return c.body(null, 204);
     })
     // #429: the Collection's "Used by".
     .get("/:collectionId/rooms", validate("param", CollectionParam), async (c) => {
       const result = await listCollectionRooms(deps, c.get("auth"), collectionIdOf(c.req.valid("param")));
-      if (!result.ok) return collectionProblem(c, deps, result.error);
+      if (!result.ok) return collectionProblem(c, result.error);
       const body: CollectionRoomsResponse = {
         rooms: result.value.rooms.map((room) => ({ id: toPublicId("room", room.id), name: room.name })),
         otherRooms: result.value.otherRooms,
@@ -248,7 +252,7 @@ export const collectionRoutes = (deps: Deps) =>
     })
     .get("/:collectionId/people", validate("param", CollectionParam), async (c) => {
       const result = await listCollectionPeople(deps, c.get("auth"), collectionIdOf(c.req.valid("param")));
-      if (!result.ok) return collectionProblem(c, deps, result.error);
+      if (!result.ok) return collectionProblem(c, result.error);
       const body: CollectionPeopleResponse = {
         people: result.value.map((person) => ({
           userId: toPublicId("user", person.userId),
@@ -262,7 +266,7 @@ export const collectionRoutes = (deps: Deps) =>
     })
     .get("/:collectionId/grants", validate("param", CollectionParam), async (c) => {
       const result = await listGrants(deps, c.get("auth"), collectionIdOf(c.req.valid("param")));
-      if (!result.ok) return collectionProblem(c, deps, result.error);
+      if (!result.ok) return collectionProblem(c, result.error);
       const body: CollectionGrantListResponse = {
         grants: result.value.map((grant) => ({
           person: { id: toPublicId("user", grant.userId), name: grant.name },
@@ -284,7 +288,7 @@ export const collectionRoutes = (deps: Deps) =>
           userId: userIdOf(param),
           role: c.req.valid("json").role,
         });
-        if (!result.ok) return collectionProblem(c, deps, result.error);
+        if (!result.ok) return collectionProblem(c, result.error);
         if (result.value.granted) recordGrantChange("grant");
         recordMemberAccessChanges({ suspended: 0, reinstated: result.value.reinstated });
         return c.body(null, 204);
@@ -297,7 +301,7 @@ export const collectionRoutes = (deps: Deps) =>
         collectionId: collectionIdOf(param),
         userId: userIdOf(param),
       });
-      if (!result.ok) return collectionProblem(c, deps, result.error);
+      if (!result.ok) return collectionProblem(c, result.error);
       if (result.value.granted) recordGrantChange("grant");
       recordMemberAccessChanges({ suspended: 0, reinstated: result.value.reinstated });
       return c.body(null, 204);
@@ -308,7 +312,7 @@ export const collectionRoutes = (deps: Deps) =>
         collectionId: collectionIdOf(param),
         userId: userIdOf(param),
       });
-      if (!result.ok) return collectionProblem(c, deps, result.error);
+      if (!result.ok) return collectionProblem(c, result.error);
       if (result.value.revoked) recordGrantChange("revoke");
       recordMemberAccessChanges({ suspended: result.value.suspended, reinstated: 0 });
       return c.body(null, 204);

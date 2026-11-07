@@ -2,10 +2,11 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
-import { ok, type Result } from "../../platform/result.ts";
-import { type ChangeRefusal, checkCollectionChange, holdCollectionForChange } from "./collection-access.ts";
+import { err, ok, type Result } from "../../platform/result.ts";
+import { canMaintainCollection } from "../policy/index.ts";
+import { type ChangeRefusal, findVisibleCollection, holdCollectionForChange } from "./collection-access.ts";
 import { ensureFilesConnection } from "./files-connection.ts";
-import { insertItems, listItemRecords } from "./library.repo.ts";
+import { insertItems } from "./library.repo.ts";
 import { type LibraryFileView, withUploaders } from "./list-library-files.ts";
 import { acceptedKind } from "./upload-library-file.ts";
 
@@ -24,9 +25,11 @@ export async function uploadCollectionFile(
   collectionId: string,
   input: { name: string; content: Uint8Array<ArrayBuffer> },
 ): Promise<Result<LibraryFileView, UploadError>> {
-  // A person who cannot send learns it before the file is looked at.
-  const allowed = await checkCollectionChange(deps.db, auth, collectionId, false);
-  if (!allowed.ok) return allowed;
+  // A person who cannot send learns it before the file is looked at; read without a lock, checked again under it.
+  const seen = await findVisibleCollection(deps.db, auth, collectionId);
+  if (!seen) return err({ code: "collection_not_found" });
+  if (!canMaintainCollection({ role: seen.role }, { isMaintainer: seen.isMaintainer }))
+    return err({ code: "forbidden" });
   const kind = acceptedKind(deps, input);
   if (!kind.ok) return kind;
 
@@ -46,11 +49,10 @@ export async function uploadCollectionFile(
   const added = await deps.db.transaction(async (tx) => {
     const held = await holdCollectionForChange(tx, auth, collectionId);
     if (!held.ok) return held;
-    const current = (await listItemRecords(tx, auth, [collectionId])).get(collectionId) ?? [];
     // The node of a file in the Core carries its public id (ADR-0046); its upsert may still be on the queue.
     const item = { dataSourceId: connection.value.dataSourceId, nodeId: toPublicId("file", file.id), nodeKind: "file" };
     await insertItems(tx, auth, collectionId, [{ ...item, id: uuidv7(now), title: file.name }], now);
-    return ok({ items: current.length + 1 });
+    return ok(undefined);
   });
   if (!added.ok) {
     // The role ended while the file travelled: it must not stay in the Library as a choice no one made.
@@ -73,9 +75,9 @@ export async function uploadCollectionFile(
     actorId: toPublicId("user", auth.userId),
     sizeBytes: file.sizeBytes,
     kind: kind.value,
-    items: added.value.items,
   });
   const [view] = await withUploaders(deps, auth, [file]);
+  // Stryker disable next-line ConditionalExpression: withUploaders maps every file it is given, so this view is never missing
   if (!view) throw new Error("The file sent is missing from its own view");
   return ok(view);
 }

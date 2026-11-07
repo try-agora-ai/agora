@@ -8,6 +8,7 @@ import {
   WorkspaceResponse,
 } from "@agora/contracts";
 import { makeTestDeps, signIn } from "@agora/domain/testing";
+import { recordMetricsInMemory } from "@agora/telemetry/testing/metrics";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
@@ -138,27 +139,92 @@ it("a maintainer who sent a file is still refused the Library's files and data s
   expect([files.code, sources.code]).toEqual(["forbidden", "forbidden"]);
 });
 
-// fails if: the limits of the Library do not hold for a file sent to a Collection, or answer without their code
+const MB = 1024 * 1024;
+const TOO_LARGE = { title: "The file is too large", detail: "file: Send a file of at most 1 MB." };
+const NOT_TAKEN = {
+  title: "The Library does not take this type of file yet",
+  detail: "file: Send a Markdown (.md) or text (.txt) file.",
+};
+
+// fails if: the limits of the Library do not hold for a file sent to a Collection, or answer without their words
 it.each([
   {
-    name: "a file past the limit",
-    file: { name: "Big.txt", body: "x".repeat(1025) },
+    name: "a file one byte past the limit",
+    file: { name: "Big.txt", body: "x".repeat(MB + 1) },
     status: 413,
-    code: "payload_too_large",
+    words: TOO_LARGE,
   },
   {
     name: "a body past the form's room",
-    file: { name: "Huge.txt", body: "x".repeat(70 * 1024) },
+    file: { name: "Huge.txt", body: "x".repeat(MB + 70 * 1024) },
     status: 413,
-    code: "payload_too_large",
+    words: TOO_LARGE,
   },
-  { name: "a PDF", file: { name: "Deck.pdf", body: "%PDF-1.7" }, status: 415, code: "file_type_not_supported" },
-])("$name is refused with its code, before the Connectors", async ({ file, status, code }) => {
-  const deps = makeTestDeps({ libraryUpload: { maxBytes: 1024, kinds: ["md", "txt"] } });
+  { name: "a PDF", file: { name: "Deck.pdf", body: "%PDF-1.7" }, status: 415, words: NOT_TAKEN },
+])("$name is refused with its code and words, before the Connectors", async ({ file, status, words }) => {
+  const deps = makeTestDeps({ libraryUpload: { maxBytes: MB, kinds: ["md", "txt"] } });
   const { app, maintainer, path } = await scenario(deps);
 
   const refused = await expectJson(await upload(app, maintainer.session, path, file), status, Problem);
 
-  expect(refused.code).toBe(code);
+  expect({ code: refused.code, title: refused.title, detail: refused.detail }).toEqual({
+    code: status === 413 ? "payload_too_large" : "file_type_not_supported",
+    ...words,
+  });
   expect(deps.librarySources.received).toEqual([]);
+});
+
+// fails if: the body limit leaves no room for the form, so a file of exactly the limit is refused
+it("a maintainer sends a file of exactly the limit, and it reaches the Connectors", async () => {
+  const deps = makeTestDeps({ libraryUpload: { maxBytes: 1024, kinds: ["md", "txt"] } });
+  const { app, maintainer, path } = await scenario(deps);
+
+  const sent = await expectJson(
+    await upload(app, maintainer.session, path, { name: "Full.txt", body: "x".repeat(1024) }),
+    202,
+    LibraryFileResponse,
+  );
+
+  expect(sent.sizeBytes).toBe(1024);
+});
+
+// fails if: a body past the limit is read whole before it is refused, reaching who sends it first
+it("a body past the limit and the form's room is refused as too large before who sends it is checked", async () => {
+  const deps = makeTestDeps({ libraryUpload: { maxBytes: 1024, kinds: ["md", "txt"] } });
+  const { app, reader, path } = await scenario(deps);
+
+  const refused = await expectJson(
+    await upload(app, reader.session, path, { name: "Huge.txt", body: "x".repeat(70 * 1024) }),
+    413,
+    Problem,
+  );
+
+  expect(refused.code).toBe("payload_too_large");
+});
+
+// fails if: an upload to a Collection is not counted by its outcome, or one who does not see it is counted otherwise
+it("each upload to a Collection is counted by its outcome only", async () => {
+  const deps = makeTestDeps({ libraryUpload: { maxBytes: 1024, kinds: ["md", "txt"] } });
+  const { app, maintainer, reader, foreign, path } = await scenario(deps);
+  const counted = recordMetricsInMemory();
+  const outcomes = async () =>
+    new Map(
+      (await counted("agora.library.upload.count"))
+        .flatMap((metric) => metric.points)
+        .map((point) => [point.attributes["agora.library.upload.outcome"], point.value]),
+    );
+
+  await upload(app, maintainer.session, path, { name: "Plan.md", body: "# Plan" });
+  await upload(app, reader.session, path, { name: "Plan.md", body: "# Plan" });
+  await upload(app, foreign.session, path, { name: "Plan.md", body: "# Plan" });
+  await upload(app, maintainer.session, path, { name: "Big.txt", body: "x".repeat(1025) });
+  await upload(app, maintainer.session, path, { name: "Huge.txt", body: "x".repeat(70 * 1024) });
+  await upload(app, maintainer.session, path, { name: "Deck.pdf", body: "%PDF-1.7" });
+
+  expect(Object.fromEntries(await outcomes())).toEqual({
+    accepted: 1,
+    forbidden: 2,
+    file_too_large: 2,
+    file_type_not_supported: 1,
+  });
 });

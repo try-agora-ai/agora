@@ -88,7 +88,12 @@ export function CollectionUpload({ client, collectionId, failureText, onSignedOu
             event.target.value = "";
           }}
         />
-        <Button variant="outline" disabled={sending !== null} onClick={() => input.current?.click()}>
+        <Button
+          variant="outline"
+          disabled={sending !== null}
+          // Stryker disable next-line OptionalChaining: the input renders with the button, so the ref is set on any click
+          onClick={() => input.current?.click()}
+        >
           <Upload aria-hidden />
           Upload files
         </Button>

@@ -1,5 +1,4 @@
-import { type LibraryFileResponse, toPublicId } from "@agora/contracts";
-import type { Deps, LibraryFileView } from "@agora/domain";
+import type { Deps } from "@agora/domain";
 import { recordLibraryUpload } from "@agora/telemetry";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -35,17 +34,3 @@ export const fileBodyLimit = (deps: Pick<Deps, "libraryUpload">) =>
       return fileTooLarge(c, deps.libraryUpload.maxBytes);
     },
   });
-
-/** A file of the Library as the API answers it, with who sent it (#298). */
-export const toLibraryFileDto = (file: LibraryFileView): LibraryFileResponse => ({
-  id: toPublicId("file", file.id),
-  name: file.name,
-  kind: file.kind,
-  sizeBytes: file.sizeBytes,
-  status: file.status,
-  textBytes: file.textBytes,
-  failureCode: file.failureCode,
-  createdAt: file.createdAt.toISOString(),
-  uploadedBy:
-    file.uploadedBy === null ? null : { id: toPublicId("user", file.uploadedBy.id), name: file.uploadedBy.name },
-});

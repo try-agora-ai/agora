@@ -15,6 +15,7 @@ import {
   fromPublicId,
   type LibraryFileListResponse,
   LibraryFileParam,
+  type LibraryFileResponse,
   NodeListQuery,
   type NodeListResponse,
   type ReconnectRefusedQuery,
@@ -29,6 +30,7 @@ import {
   completeConnection,
   type Deps,
   getConnectionSync,
+  type LibraryFileView,
   listConnectionChildren,
   listConnectionDocuments,
   listConnectionRoots,
@@ -51,7 +53,7 @@ import {
 import { recordConnectionReconnect, recordLibraryRemoval, recordLibraryUpload } from "@agora/telemetry";
 import type { Context } from "hono";
 import { factory } from "../http/factory.ts";
-import { fileBodyLimit, fileTooLarge, fileTypeNotSupported, toLibraryFileDto } from "../http/file-upload.ts";
+import { fileBodyLimit, fileTooLarge, fileTypeNotSupported } from "../http/file-upload.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
@@ -90,6 +92,19 @@ const removalOutcome = (result: { ok: true } | { ok: false; error: { code: strin
 
 const toPersonDto = (person: { id: string; name: string | null } | null) =>
   person === null ? null : { id: toPublicId("user", person.id), name: person.name };
+
+/** #911: also the answer of a file sent straight to a Collection. */
+export const toLibraryFileDto = (file: LibraryFileView): LibraryFileResponse => ({
+  id: toPublicId("file", file.id),
+  name: file.name,
+  kind: file.kind,
+  sizeBytes: file.sizeBytes,
+  status: file.status,
+  textBytes: file.textBytes,
+  failureCode: file.failureCode,
+  createdAt: file.createdAt.toISOString(),
+  uploadedBy: toPersonDto(file.uploadedBy),
+});
 
 const toConnectionDto = (connection: SourceConnectionView) => ({
   id: toPublicId("connection", connection.id),
@@ -229,16 +244,22 @@ export const libraryRoutes = (deps: Deps) =>
   factory
     .createApp()
     .use(requireSession(deps), requireWorkspace)
-    .post("/files", fileBodyLimit(deps), validate("form", UploadLibraryFileForm), async (c) => {
-      const { file } = c.req.valid("form");
-      const result = await uploadLibraryFile(deps, c.get("auth"), {
-        name: file.name,
-        content: new Uint8Array(await file.arrayBuffer()),
-      });
-      recordLibraryUpload(result.ok ? "accepted" : result.error.code);
-      if (!result.ok) return libraryProblem(c, deps, result.error);
-      return c.json(toLibraryFileDto(result.value), 202);
-    })
+    .post(
+      "/files",
+      // A body past the limit is refused before it is read whole; the use case checks the file itself.
+      fileBodyLimit(deps),
+      validate("form", UploadLibraryFileForm),
+      async (c) => {
+        const { file } = c.req.valid("form");
+        const result = await uploadLibraryFile(deps, c.get("auth"), {
+          name: file.name,
+          content: new Uint8Array(await file.arrayBuffer()),
+        });
+        recordLibraryUpload(result.ok ? "accepted" : result.error.code);
+        if (!result.ok) return libraryProblem(c, deps, result.error);
+        return c.json(toLibraryFileDto(result.value), 202);
+      },
+    )
     .get("/files", async (c) => {
       const result = await listLibraryFiles(deps, c.get("auth"));
       if (!result.ok) return libraryProblem(c, deps, result.error);

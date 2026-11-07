@@ -65,10 +65,12 @@ it("a maintainer sends a file to the Collection and it becomes one of its items"
   expect(deps.logger.lines).toContainEqual(
     expect.objectContaining({
       msg: "collection file sent",
+      workspaceId: `workspace_${maintainer.workspaceId}`,
       collectionId: `collection_${collectionId}`,
       fileId: `file_${sent.value.id}`,
       actorId: `user_${maintainer.userId}`,
-      items: 1,
+      sizeBytes: 12,
+      kind: "md",
     }),
   );
   expect(JSON.stringify(deps.logger.lines)).not.toContain("Onboarding");
@@ -191,6 +193,18 @@ it("a maintainer demoted while the file is stored gets no item, and the stored f
   expect(seen.ok && seen.value.items).toEqual([]);
   const listed = await listLibraryFiles(deps, owner);
   expect(listed.ok && listed.value.files).toEqual([]);
+  const [stored] = deps.librarySources.received;
+  expect(stored?.name).toBe("Onboarding.md");
+  expect(deps.logger.lines.filter((line) => line.msg === "collection file refused")).toEqual([
+    expect.objectContaining({
+      workspaceId: `workspace_${maintainer.workspaceId}`,
+      collectionId: `collection_${collectionId}`,
+      fileId: expect.stringMatching(/^file_/),
+      actorId: `user_${maintainer.userId}`,
+      outcome: "forbidden",
+      removed: true,
+    }),
+  ]);
 });
 
 // fails if: the role is read only before the locks, so a maintainer demoted meanwhile still reaches the Connectors
