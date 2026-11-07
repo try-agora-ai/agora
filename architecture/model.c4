@@ -224,6 +224,9 @@ model {
       roomEngine = modulo 'Room Engine' {
         #typescript #v1 #proprio #gate #e1 #construindo
         description '''
+          Agents podem encerrar socialmente com reação pelo postRunReply, com o mesmo
+          checkBeforePost e a transição para done (#876, ADR-0102). A foto deriva do log
+          a última escolha por agent e mensagem, sem usar a projeção de pessoas.
           Reações de pessoas usam appendEvent sem disparar run (#905, ADR-0100).
           A projeção message_reaction guarda uma escolha por pessoa e mensagem;
           retirada marca nulo, sem DELETE. A leitura por página traz seu lastSeq

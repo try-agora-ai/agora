@@ -30,6 +30,7 @@ type Variant =
 
 type Props = Variant & {
   authorName: string;
+  agentId?: string | undefined;
   at?: string;
   continuation?: boolean;
   text: string;
@@ -210,7 +211,12 @@ function MessageContent(props: Props) {
       {!own && (
         <div className="w-7 shrink-0">
           {!continuation && (
-            <Avatar kind={agent ? "agent" : "person"} name={authorName} className="size-7 text-foreground" />
+            <Avatar
+              agentId={props.agentId}
+              kind={agent ? "agent" : "person"}
+              name={authorName}
+              className="size-7 text-foreground"
+            />
           )}
         </div>
       )}

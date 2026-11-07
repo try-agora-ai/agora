@@ -3,8 +3,9 @@ import { Plus, SmilePlus } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { reactionAuthorId } from "@/lib/message-reactions.ts";
 
-type MessageReaction = { userId: string; emoji: ReactionEmoji };
+type MessageReaction = ({ userId: string } | { agentId: string }) & { emoji: ReactionEmoji };
 export type MessageReactionsProps = {
   reactions: MessageReaction[];
   userId: string;
@@ -44,10 +45,10 @@ function ReactionGroups({
   disabled: boolean;
   onChoose: (emoji: ReactionEmoji | null) => void;
 }) {
-  const own = reactions.find((reaction) => reaction.userId === userId)?.emoji;
+  const own = reactions.find((reaction) => reactionAuthorId(reaction) === userId)?.emoji;
   const groups = [...new Set(reactions.map((reaction) => reaction.emoji))].map((emoji) => ({
     emoji,
-    people: reactions.filter((reaction) => reaction.emoji === emoji).map((reaction) => reaction.userId),
+    people: reactions.filter((reaction) => reaction.emoji === emoji).map(reactionAuthorId),
   }));
   return (
     <>
@@ -94,7 +95,7 @@ function EditableMessageReactions({
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState<{ emoji: ReactionEmoji | null; eventId: string }>();
-  const own = reactions.find((reaction) => reaction.userId === userId)?.emoji;
+  const own = reactions.find((reaction) => reactionAuthorId(reaction) === userId)?.emoji;
   async function submit(emoji: ReactionEmoji | null, eventId: string = crypto.randomUUID()) {
     setPending(true);
     setFailed(undefined);

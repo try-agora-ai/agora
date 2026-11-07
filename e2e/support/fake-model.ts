@@ -32,7 +32,7 @@ export type FakeModelAnswer =
       tokenAfter?: Promise<void>;
     }
   /** Asks to call the tool `name` with `args`, as the model does to search the Library (#261). */
-  | { kind: "tool_call"; name: string; args: Record<string, string> }
+  | { kind: "tool_call"; name: string; args: Record<string, unknown> }
   /** An error status, as a provider that is down answers (503) or one that refuses the request (401). */
   | { kind: "status"; status: number };
 

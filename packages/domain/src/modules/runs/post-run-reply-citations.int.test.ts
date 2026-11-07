@@ -145,3 +145,12 @@ it("a reply that cites nothing is posted as before, without citations", async ()
     { text: "Friday.", replyToSeq: requestSeq, agentVersion: 1 },
   ]);
 });
+
+// fails if: a reply containing both an emoji and a citation is reduced to a reaction and loses its source
+it("an emoji followed by a citation remains a cited message", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, runId } = await workingRun(deps);
+  await postRunReply(deps, owner, { runId, text: "👍 :cite[k3x]", sources: [plan] });
+  const messages = await agentMessages(deps, owner, roomId);
+  expect(messages).toMatchObject([{ text: "👍 :cite[1]", citations: [{ number: 1, title: "Launch plan" }] }]);
+});
