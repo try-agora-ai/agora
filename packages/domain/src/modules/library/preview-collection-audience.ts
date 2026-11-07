@@ -23,8 +23,9 @@ const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompar
 /**
  * ADR-0104: what restricting the Collection takes, for its Owner or maintainer to confirm: each person who would stop
  * reading it and the Rooms they would be suspended in, named only when the caller is an active member there and
- * otherwise only counted (#17), and the agents that know it. Of a restricted Collection, only the agents. Read without
- * locks: the change checks again under them and refuses if someone else would lose access.
+ * otherwise only counted (#17), personal conversations not even counted, and the agents that know it. Of a
+ * restricted Collection, only the agents. Read without locks: the change checks again under them and refuses if
+ * someone else would lose access.
  */
 export async function previewCollectionAudience(
   deps: Pick<Deps, "db">,
@@ -40,14 +41,12 @@ export async function previewCollectionAudience(
     if (visible.record.audience !== "open") return ok({ people: [], agents });
     const granted = new Set((await listGrantRecords(tx, auth, collectionId)).map((grant) => grant.userId));
     const people = readersByAudience(await listMemberRecords(tx, auth), granted);
-    const requiring = await findRoomsRequiringCollection(tx, auth, collectionId);
-    const named = new Map(
-      (await listRoomsSeenByCaller(tx, auth, requiring))
-        .filter((room) => room.visible)
-        .map((room) => [room.id, room.name]),
-    );
+    // Shared Rooms only, as "Used by" counts them: a personal conversation, kept or deleted, is not counted, or the
+    // number would tell how many conversations another person keeps (#17).
+    const shared = await listRoomsSeenByCaller(tx, auth, await findRoomsRequiringCollection(tx, auth, collectionId));
+    const named = new Map(shared.filter((room) => room.visible).map((room) => [room.id, room.name]));
     const roomsOf = new Map<string, string[]>();
-    for (const roomId of requiring) {
+    for (const { id: roomId } of shared) {
       for (const userId of await listActiveMemberIds(tx, auth, roomId))
         roomsOf.set(userId, [...(roomsOf.get(userId) ?? []), roomId]);
     }

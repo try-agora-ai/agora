@@ -11,7 +11,9 @@ import { createAgent, editAgent } from "../agents/index.ts";
 import {
   addRoomAgent,
   addRoomMember,
+  createConversation,
   createRoom,
+  deleteConversation,
   findMembership,
   findRoomAgentStatus,
   listAccessEntries,
@@ -27,6 +29,7 @@ import { linkCollection } from "./link-collection.ts";
 import { listGrants } from "./list-grants.ts";
 import { previewCollectionAudience } from "./preview-collection-audience.ts";
 import { revokeAccess } from "./revoke-access.ts";
+import { insertRoomCollection } from "./room-collections.repo.ts";
 import { unlinkCollection } from "./unlink-collection.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
@@ -205,6 +208,35 @@ it("a maintainer restricts an open Collection: kept people get a grant, the othe
       removeUserIds: [],
     }),
   ).toEqual({ ok: true, value: { changed: false, kept: 0, suspended: 0, reinstated: 0 } });
+});
+
+// fails if: the impact counts personal conversations, a deleted one included, among the Rooms someone is suspended in,
+// so a maintainer learns how many conversations another person keeps (#17), unlike "Used by"
+it("the impact counts no personal conversation, kept or deleted, among a person's other Rooms", async () => {
+  const deps = makeTestDeps();
+  const { auth: owner } = await ownerOfNewWorkspace(deps, ada);
+  const { auth: person } = await personIn(deps, owner.workspaceId, linus, "member");
+  const collectionId = await newCollection(deps, owner, "People policies", "open");
+  for (const deleted of [false, true]) {
+    const conversation = await createConversation(deps, person, {});
+    if (!conversation.ok) throw new Error(conversation.error.code);
+    // No path links a Collection to a conversation today; the row stands for one that would, an agent's included.
+    await deps.db.transaction((tx) =>
+      insertRoomCollection(tx, person, {
+        id: randomUUID(),
+        roomId: conversation.value.id,
+        collectionId,
+        now: new Date(),
+      }),
+    );
+    if (deleted)
+      expect(codeOf(await deleteConversation(deps, person, { conversationId: conversation.value.id }))).toBe("ok");
+  }
+
+  expect(await previewCollectionAudience(deps, owner, collectionId)).toEqual({
+    ok: true,
+    value: { people: [{ userId: person.userId, name: "Linus", rooms: [], otherRooms: 0 }], agents: [] },
+  });
 });
 
 // fails if: someone who did not appear among those kept or removed loses access anyway
