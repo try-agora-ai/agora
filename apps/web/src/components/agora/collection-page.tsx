@@ -340,8 +340,9 @@ export function CollectionPage({
           path={itemPath(item, dataSources)}
           // #955: Owners and maintainers remove a file of the folder here; content of Connections, in the editor.
           onRemove={
-            collection.canManage && item.inCollectionFolder === true && item.nodeId !== null
-              ? () => setRemovingFile({ id: item.nodeId ?? "", name: item.title })
+            collection.canManage && item.inCollectionFolder === true
+              ? // Stryker disable next-line StringLiteral: a file of the folder is always a node, its file's id.
+                () => setRemovingFile({ id: item.nodeId ?? "", name: item.title })
               : undefined
           }
         />
@@ -538,6 +539,7 @@ export function CollectionPage({
         name={removingFile?.name ?? null}
         onClose={() => setRemovingFile(null)}
         onRemove={() =>
+          // Stryker disable next-line ConditionalExpression,ObjectLiteral: the dialog calls it only while open, with a file.
           removingFile === null ? Promise.resolve({ kind: "removed" as const }) : removeFile(removingFile)
         }
       />

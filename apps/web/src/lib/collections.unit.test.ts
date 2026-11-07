@@ -83,5 +83,9 @@ it("names the files of a Collection's own folder Collection files, after the Con
     "Collection files · File",
   );
   expect(itemPath(PAGE, [SOURCE])).toBe("Notion · Page");
+  // A data source the person does not read names nothing, and only the item's own names it.
+  const DRIVE = { id: "datasource_2", name: "Google Drive", kind: "google_drive" } as const;
+  expect(itemPath(PAGE, [DRIVE])).toBe("Page");
+  expect(itemPath(PAGE, [DRIVE, SOURCE])).toBe("Notion · Page");
   expect(connectionKindsText(["notion", "files", "collection_folder"])).toBe("Notion, Files and Collection files");
 });

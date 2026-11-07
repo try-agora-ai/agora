@@ -82,7 +82,7 @@ it("a Collection with only files of its folder comes from Collection files", asy
 
 // fails if: a maintainer cannot remove a file of the folder, the removal is not asked first, or the list keeps it
 it("a maintainer removes a file of the folder after confirming, and the Collection no longer lists it", async () => {
-  const { api } = renderPage({
+  const { api, went } = renderPage({
     [PATH]: [
       { status: 200, body: PEOPLE },
       { status: 200, body: { ...PEOPLE, items: [] } },
@@ -96,14 +96,19 @@ it("a maintainer removes a file of the folder after confirming, and the Collecti
   expect(writes(api.requests)).toEqual([]);
   fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
 
-  await waitFor(() => expect(within(content).queryByRole("listitem", { name: "handbook.md" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  // The page is read again, and the file is no longer among its content.
+  await waitFor(() =>
+    expect(within(content).queryByRole("listitem", { name: "handbook.md", hidden: true })).toBeNull(),
+  );
   expect(writes(api.requests)).toEqual([`DELETE ${PATH}/files/${FILE_ID}`]);
-  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(api.requests.filter((request) => request === `GET ${PATH}`)).toHaveLength(2);
+  expect(went).toEqual([]);
 });
 
 // fails if: a refusal closes the dialog as if the file were removed, or says nothing of why
 it("a removal refused keeps the file and says why in the dialog", async () => {
-  renderPage({
+  const { api, went } = renderPage({
     [`DELETE ${PATH}/files/${FILE_ID}`]: {
       status: 403,
       body: {
@@ -124,6 +129,9 @@ it("a removal refused keeps the file and says why in the dialog", async () => {
   await waitFor(() => expect(dialog).toHaveTextContent("Ask an Owner of the workspace."));
   // The open dialog hides the page from the accessibility tree; the file is still listed under it.
   expect(within(content).getByRole("listitem", { name: "handbook.md", hidden: true })).toBeInTheDocument();
+  // Nothing changed: the Collection is not read again, and the person stays signed in.
+  expect(api.requests.filter((request) => request === `GET ${PATH}`)).toHaveLength(1);
+  expect(went).toEqual([]);
 });
 
 // fails if: the session ended during the removal and the page stays as if nothing happened
@@ -144,6 +152,7 @@ it("a removal answered with the session ended signs the person out", async () =>
   );
 
   await waitFor(() => expect(went).toEqual(["signed out"]));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 });
 
 // fails if: a reader is offered to remove, or content of a Connection is removable from the page
