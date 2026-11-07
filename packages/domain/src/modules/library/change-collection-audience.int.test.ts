@@ -36,6 +36,7 @@ const grace = { subject: "google-grace", email: "grace@acme.test", name: "Grace"
 const linus = { subject: "google-linus", email: "linus@acme.test", name: "Linus" };
 const mary = { subject: "google-mary", email: "mary@acme.test", name: "Mary" };
 const nina = { subject: "google-nina", email: "nina@acme.test", name: "Nina" };
+const olga = { subject: "google-olga", email: "olga@acme.test", name: "Olga" };
 const bob = { subject: "google-bob", email: "bob@globex.test", name: "Bob" };
 
 const codeOf = (result: { ok: boolean; error?: { code: string } }) => (result.ok ? "ok" : result.error?.code);
@@ -93,6 +94,8 @@ it("a maintainer restricts an open Collection: kept people get a grant, the othe
   const { auth: lost } = await personIn(deps, owner.workspaceId, linus, "member");
   const { auth: kept } = await personIn(deps, owner.workspaceId, grace, "member");
   const { auth: maintainer } = await personIn(deps, owner.workspaceId, mary, "member");
+  // In no Room that requires it: she still loses it, with no Room to be suspended in.
+  const { auth: roomless } = await personIn(deps, owner.workspaceId, olga, "member");
   const collectionId = await newCollection(deps, owner, "People policies", "open");
   expect(codeOf(await grantAccess(deps, owner, { collectionId, userId: maintainer.userId, role: "maintainer" }))).toBe(
     "ok",
@@ -121,6 +124,7 @@ it("a maintainer restricts an open Collection: kept people get a grant, the othe
       people: [
         { userId: kept.userId, name: "Grace", rooms: [general1], otherRooms: 0 },
         { userId: lost.userId, name: "Linus", rooms: [{ id: benefits.id, name: "Benefits" }, general1], otherRooms: 1 },
+        { userId: roomless.userId, name: "Olga", rooms: [], otherRooms: 0 },
       ],
       agents: [{ id: agentId, name: "Iris" }],
     },
@@ -128,7 +132,7 @@ it("a maintainer restricts an open Collection: kept people get a grant, the othe
   // The Owner is in every Room here, so names them all.
   expect(await previewCollectionAudience(deps, owner, collectionId)).toMatchObject({
     ok: true,
-    value: { people: [{ name: "Grace" }, { name: "Linus", otherRooms: 0 }] },
+    value: { people: [{ name: "Grace" }, { name: "Linus", otherRooms: 0 }, { name: "Olga" }] },
   });
 
   expect(
@@ -136,7 +140,7 @@ it("a maintainer restricts an open Collection: kept people get a grant, the othe
       collectionId,
       audience: "restricted",
       keepUserIds: [kept.userId],
-      removeUserIds: [lost.userId],
+      removeUserIds: [lost.userId, roomless.userId],
     }),
   ).toEqual({ ok: true, value: { changed: true, kept: 1, suspended: 3, reinstated: 0 } });
 
@@ -173,6 +177,7 @@ it("a maintainer restricts an open Collection: kept people get a grant, the othe
       `access.granted ${maintainer.userId} by ${owner.userId}`,
       `access.granted ${kept.userId} by ${maintainer.userId}`,
       `access.revoked ${lost.userId} by ${maintainer.userId}`,
+      `access.revoked ${roomless.userId} by ${maintainer.userId}`,
     ].sort(),
   );
   // Ids and counts only, and no agent came back.
