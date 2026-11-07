@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { NO_ROOMS, renderApp, SIGNED_IN, sidebar } from "@/testing/render-app.tsx";
 import { writes } from "@/testing/requests.ts";
@@ -47,10 +47,17 @@ it("an Owner opens Security from Manage and sees each domain with its state", as
 
   expect(await screen.findByRole("heading", { level: 1, name: "Security" })).toBeVisible();
   expect(window.location.pathname).toBe(PATH);
+  expect(screen.getByText("Verify the email domains of Acme.")).toBeVisible();
+  const field = screen.getByRole("textbox", { name: "Domain" });
+  expect(field).toHaveValue("");
+  expect(field).toHaveAttribute("spellcheck", "false");
   const pending = await rowOf("acme.com");
   expect(pending).toHaveTextContent("Pending");
   expect(within(pending).getByRole("textbox", { name: "TXT record for acme.com" })).toHaveValue(
     "agora-domain-verification=token-of-acme.com",
+  );
+  expect(within(pending).getByRole("textbox", { name: "TXT record for acme.com" })).toHaveAccessibleDescription(
+    "Add this TXT record to the DNS of acme.com, then verify.",
   );
   expect(within(pending).getByRole("button", { name: "Verify acme.com" })).toBeEnabled();
   const verified = await rowOf("acme.io");
@@ -204,13 +211,21 @@ it.each([
     says: "Try verifying again in a few minutes.",
   },
   { name: "the API is down", reply: { status: 503, body: {} }, says: "Agora couldn't load this." },
+  {
+    name: "the API is down with a problem of its own",
+    reply: refused(503, "internal_error", "Something broke", "Not for the person."),
+    says: "Agora couldn't load this.",
+  },
 ])("a verification that fails because $name says why in the row", async ({ reply, says }) => {
   renderApp(
     {
       "/api/me": SIGNED_IN,
       "/api/rooms": NO_ROOMS,
       [DOMAINS]: domains(ACME_COM, ACME_IO),
-      [`POST ${DOMAINS}/${PENDING_ID}/verify`]: reply,
+      [`POST ${DOMAINS}/${PENDING_ID}/verify`]: [
+        reply,
+        { status: 200, body: { ...ACME_COM, status: "verified", verifiedAt: "2026-11-03T12:00:00.000Z" } },
+      ],
     },
     PATH,
   );
@@ -222,6 +237,10 @@ it.each([
   expect(row).toHaveTextContent("Pending");
   expect(within(row).getByRole("button", { name: "Verify acme.com" })).toBeEnabled();
   expect(within(await rowOf("acme.io")).queryByRole("alert")).toBeNull();
+  fireEvent.click(within(row).getByRole("button", { name: "Verify acme.com" }));
+  await waitFor(() => expect(row).toHaveTextContent("Verified"));
+  expect(within(row).queryByRole("alert")).toBeNull();
+  expect(await rowOf("acme.io")).toHaveTextContent("Verified");
 });
 
 // fails if: Remove does not ask the API for that domain, or the domain stays listed
@@ -320,4 +339,38 @@ it.each([
   }
 
   expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
+});
+
+// fails if: the form's submission is left to the browser, which would reload the page
+it("adding keeps the page: the form's submission stays with the screen", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      [DOMAINS]: domains(),
+      [`POST ${DOMAINS}`]: { status: 201, body: domain(NEW_ID, "acme.com", null) },
+    },
+    PATH,
+  );
+  await screen.findByText("No domains yet.");
+  fireEvent.change(screen.getByRole("textbox", { name: "Domain" }), { target: { value: "acme.com" } });
+
+  expect(fireEvent.submit(screen.getByRole("form", { name: "Add a domain" }))).toBe(false);
+  expect(await rowOf("acme.com")).toBeVisible();
+});
+
+// fails if: leaving Security while the domains are read does not cancel the reading
+it("leaving Security while it is read cancels the reading", async () => {
+  const { api } = renderApp(
+    { "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, [DOMAINS]: Promise.withResolvers<never>().promise },
+    PATH,
+  );
+  await waitFor(() => expect(api.requests).toContain(`GET ${DOMAINS}`));
+  const signal = api.signals[api.requests.indexOf(`GET ${DOMAINS}`)];
+  expect(signal?.aborted).toBe(false);
+
+  cleanup();
+
+  expect(signal?.aborted).toBe(true);
+  await act(async () => undefined);
 });

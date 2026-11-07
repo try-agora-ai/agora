@@ -79,10 +79,9 @@ export async function markDomainRemoved(tx: Tx, auth: AuthContext, domainId: str
     .where(and(inWorkspace(workspaceDomain.workspaceId, auth), eq(workspaceDomain.id, domainId)));
 }
 
-const constraintOf = (error: unknown): unknown => {
-  const cause = error instanceof Error ? error.cause : undefined;
-  return cause instanceof Object ? Reflect.get(cause, "constraint") : undefined;
-};
+// `Object()` takes any thrown value, so the lookup has no branch: the driver's error is the `cause` of Drizzle's.
+const constraintOf = (error: unknown): unknown =>
+  Reflect.get(Object(Reflect.get(Object(error), "cause")), "constraint");
 
 /** The workspace already has the domain: its unique key refused the insert. */
 export const isDomainAlreadyAdded = (error: unknown): boolean =>

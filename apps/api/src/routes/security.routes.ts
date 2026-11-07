@@ -42,14 +42,14 @@ const SECURITY_PROBLEMS: Record<SecurityError["code"], Parameters<typeof problem
     status: 409,
     code: "domain_already_added",
     title: "The domain is already added",
-    detail: "domain: This workspace already has this domain.",
+    detail: "This workspace already has this domain.",
   },
   // ADR-0109: the other workspace is never named.
   domain_unavailable: {
     status: 409,
     code: "domain_unavailable",
     title: "The domain is not available",
-    detail: "domain: Another workspace has already verified this domain.",
+    detail: "Another workspace has already verified this domain.",
   },
   personal_domain: {
     status: 422,

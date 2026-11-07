@@ -60,14 +60,14 @@ export function Security({ client, workspace, failureText, onSignedOut, banner }
     const result = await addDomain(client, draft);
     setAdding(false);
     if (!result.ok) return setAddError(messageOf(result));
-    setDomains((current) => [...(current ?? []), result.value]);
+    setDomains((current) => current && [...current, result.value]);
     setDraft("");
   }
 
   const replace = (changed: DomainResponse) =>
-    setDomains((current) => current?.map((domain) => (domain.id === changed.id ? changed : domain)) ?? null);
+    setDomains((current) => current && current.map((domain) => (domain.id === changed.id ? changed : domain)));
   const drop = (domainId: string) =>
-    setDomains((current) => current?.filter((domain) => domain.id !== domainId) ?? null);
+    setDomains((current) => current && current.filter((domain) => domain.id !== domainId));
 
   return (
     // #433: the top, the side and the width of Library's pages, as Governance.
@@ -87,7 +87,7 @@ export function Security({ client, workspace, failureText, onSignedOut, banner }
               workspace only.
             </p>
           </div>
-          <form onSubmit={(event) => void add(event)} className="flex flex-col gap-2">
+          <form aria-label="Add a domain" onSubmit={(event) => void add(event)} className="flex flex-col gap-2">
             <Label htmlFor="security-domain">Domain</Label>
             <div className="flex gap-2">
               <Input
@@ -156,9 +156,7 @@ function DomainRow({ domain, verify, remove, messageOf, onVerified, onRemoved }:
     <li aria-label={domain.domain} className="flex flex-col gap-3 p-4">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm leading-normal font-medium">{domain.domain}</span>
-        <Badge variant={domain.status === "verified" ? "default" : "secondary"}>
-          {domain.status === "verified" ? "Verified" : "Pending"}
-        </Badge>
+        <Badge variant="secondary">{domain.status === "verified" ? "Verified" : "Pending"}</Badge>
         <div className="ml-auto flex gap-2">
           {domain.status === "pending" && (
             <Button
@@ -183,11 +181,11 @@ function DomainRow({ domain, verify, remove, messageOf, onVerified, onRemoved }:
       </div>
       {domain.status === "pending" && (
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor={recordId} className="text-13 font-normal text-muted-foreground">
+          <p id={recordId} className="text-13 leading-normal text-muted-foreground">
             Add this TXT record to the DNS of {domain.domain}, then verify.
-          </Label>
+          </p>
           <Input
-            id={recordId}
+            aria-describedby={recordId}
             readOnly
             value={domain.txtRecord}
             aria-label={`TXT record for ${domain.domain}`}

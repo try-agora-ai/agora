@@ -944,23 +944,14 @@ export const fetchDomains = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.security.domains.$get(undefined, { init: { signal } }), 200, DomainListResponse);
 
 /**
- * #997: a change of Security. A 400 (not a domain), 403, 404, 409, 422 (a personal email domain, a record not found)
- * and the 503 of a DNS that did not answer are refusals with what to say, as the API said it; a 503 of anything else
- * is the API down.
+ * #997: a change of Security. Besides `act`'s refusals, a 400 (not a domain), a 422 (a personal email domain, a record
+ * not found) and the 503 of a DNS that did not answer carry what to say, as the API said it; a 503 of anything else is
+ * the API down.
  */
-async function securityAct<T>(
-  request: () => Promise<Response>,
-  then: (res: Response) => Promise<ApiResult<T>>,
-): Promise<ApiResult<T> | Refused> {
-  let res: Response;
-  try {
-    res = await request();
-  } catch {
-    return { ok: false, failure: "unreachable" };
-  }
-  if ([400, 403, 404, 409, 422].includes(res.status) || (await dnsUnavailable(res))) return refusal(res);
-  return then(res);
-}
+const securityAct = <T>(request: () => Promise<Response>, then: (res: Response) => Promise<ApiResult<T>>) =>
+  act(request, async (res) =>
+    [400, 422].includes(res.status) || (await dnsUnavailable(res)) ? refusal(res) : then(res),
+  );
 
 async function dnsUnavailable(res: Response): Promise<boolean> {
   if (res.status !== 503) return false;

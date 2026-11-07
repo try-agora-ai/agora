@@ -64,7 +64,7 @@ it.each([
     status: 409,
     code: "domain_already_added",
     title: "The domain is already added",
-    detail: "domain: This workspace already has this domain.",
+    detail: "This workspace already has this domain.",
   },
   {
     case: "a domain verified elsewhere",
@@ -72,7 +72,7 @@ it.each([
     status: 409,
     code: "domain_unavailable",
     title: "The domain is not available",
-    detail: "domain: Another workspace has already verified this domain.",
+    detail: "Another workspace has already verified this domain.",
   },
   {
     case: "something that is not a domain",
