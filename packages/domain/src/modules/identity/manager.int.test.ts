@@ -4,6 +4,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { changeWorkspaceRole } from "../library/index.ts";
 import { createRoom, getRoom, listRoomEvents, removeFromWorkspace } from "../rooms/index.ts";
+import { getWorkspaceUsage } from "../runs/index.ts";
 import { invitePerson } from "./invite-person.ts";
 import { listMembers } from "./list-members.ts";
 import { resendInvite, revokeInvite } from "./manage-invite.ts";
@@ -148,4 +149,16 @@ it("a Manager removing the only person of a Room does not inherit it: the oldest
   const kept = await getRoom(deps, owner, roomId);
   if (!kept.ok) throw new Error(kept.error.code);
   expect(kept.value.members.map((person) => `${person.name}:${person.role}`)).toEqual(["Ada:admin"]);
+});
+
+// fails if: a Manager is refused Usage, which the founder gave them, or a member gets it (ADR-0107)
+it("a Manager reads the workspace's Usage, and a member is refused it", async () => {
+  const deps = makeTestDeps();
+  const { manager, member } = await acme(deps);
+  const january = { from: new Date("2026-01-01T00:00:00Z"), to: new Date("2026-02-01T00:00:00Z"), timeZone: "UTC" };
+
+  const seen = await getWorkspaceUsage(deps, manager, january);
+
+  expect(seen.ok && seen.value.total.count).toBe(0);
+  expect(await getWorkspaceUsage(deps, member, january)).toEqual({ ok: false, error: { code: "forbidden" } });
 });

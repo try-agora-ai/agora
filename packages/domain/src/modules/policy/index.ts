@@ -13,8 +13,8 @@ export { canMaintainCollection } from "./can-maintain-collection.ts";
 export { type AgentCreation, type AgentManagerFacts, canManageAgents } from "./can-manage-agents.ts";
 export { canManageLibrary } from "./can-manage-library.ts";
 export { canManageMembers, canRemoveMember } from "./can-manage-members.ts";
-// canManageGroups and canSeeUsage join this list with their first use: groups (#951) and Usage (#949).
-export { canManagePeople, canRemoveFromWorkspace } from "./can-manage-people.ts";
+// canManageGroups joins this list with its first use, in groups (#951).
+export { canManagePeople, canRemoveFromWorkspace, canSeeUsage } from "./can-manage-people.ts";
 export { canManageRoomAgents } from "./can-manage-room-agents.ts";
 export { canManageRoomCollections } from "./can-manage-room-collections.ts";
 export { canManageSkills } from "./can-manage-skills.ts";

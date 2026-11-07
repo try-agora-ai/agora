@@ -3,6 +3,7 @@ import {
   Activity,
   Blocks,
   Bot,
+  ChartColumn,
   Check,
   ChevronDown,
   ChevronRight,
@@ -56,6 +57,7 @@ import {
   RUNS_PATH,
   SKILLS_PATH,
   TOOLS_PATH,
+  USAGE_PATH,
 } from "@/lib/route.ts";
 import { managesPeople } from "@/lib/workspace-role.ts";
 import { CollectionNavigation, type NavigationCollection } from "./collection-navigation.tsx";
@@ -120,12 +122,13 @@ type RoomsArea = {
 
 type ManageArea = {
   area: "manage";
-  /** The page of Manage open: Members (#127), All rooms (#21), Governance (#948) or Runs (#22). */
-  page: "members" | "all-rooms" | "governance" | "runs";
+  /** The page of Manage open: Members (#127), All rooms (#21), Governance (#948), Runs (#22) or Usage (#949). */
+  page: "members" | "all-rooms" | "governance" | "runs" | "usage";
   onOpenMembers: () => void;
   onOpenAllRooms: () => void;
   onOpenGovernance: () => void;
   onOpenRuns: () => void;
+  onOpenUsage: () => void;
 };
 
 type Props = Common & RoomsArea & ({ area: "work" | "library" } | ManageArea);
@@ -459,10 +462,11 @@ export function AppSidebar(props: Props) {
                 href={PEOPLE_PATH}
                 onOpen={props.onOpenMembers}
               />
-              {/* ADR-0107: All Rooms, Governance and Runs stay with the Owner; a Manager has People. */}
+              {/* ADR-0107: All Rooms, Governance and Runs stay with the Owner; a Manager has People and Usage. */}
               {workspace.role === "owner" && (
                 <>
                   <Item
+                    // Stryker disable next-line StringLiteral: Item reads only "active"; "default" and "" both draw it inactive.
                     state={props.page === "all-rooms" ? "active" : "default"}
                     icon={MessagesSquare}
                     label="All Rooms"
@@ -478,6 +482,7 @@ export function AppSidebar(props: Props) {
                     onOpen={props.onOpenGovernance}
                   />
                   <Item
+                    // Stryker disable next-line StringLiteral: Item reads only "active"; "default" and "" both draw it inactive.
                     state={props.page === "runs" ? "active" : "default"}
                     icon={Activity}
                     label="Runs"
@@ -486,6 +491,13 @@ export function AppSidebar(props: Props) {
                   />
                 </>
               )}
+              <Item
+                state={props.page === "usage" ? "active" : undefined}
+                icon={ChartColumn}
+                label="Usage"
+                href={USAGE_PATH}
+                onOpen={props.onOpenUsage}
+              />
             </SidebarMenu>
           </SidebarGroup>
         )}

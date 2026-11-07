@@ -19,7 +19,7 @@ import { LibraryFilterRow } from "./library-filters.tsx";
 import { LibraryHeading } from "./library-heading.tsx";
 import { LibraryListContent } from "./library-list-content.tsx";
 import { type RunDecisions, RunDetail } from "./run-detail.tsx";
-import { formatRunCost, RUN_COLUMNS, RunRow } from "./run-row.tsx";
+import { formatTotalCost, RUN_COLUMNS, RunRow } from "./run-row.tsx";
 
 type Props = {
   client: ApiClient;
@@ -73,12 +73,6 @@ function periodStart(period: string, now: Date): Date {
   if (period === "today") return new Date(now.getFullYear(), now.getMonth(), now.getDate());
   return new Date(now.getTime() - (period === "30d" ? 30 : 7) * DAY_MS);
 }
-
-/** pen.dev: "$5.06" from a dollar up; under it, four decimals, as a run's ("$0.0042"); nothing spent, "$0.00". */
-const formatTotal = (costMicroUsd: number) =>
-  costMicroUsd === 0 || costMicroUsd >= 1_000_000
-    ? `$${(costMicroUsd / 1_000_000).toFixed(2)}`
-    : formatRunCost(costMicroUsd);
 
 /**
  * Manage → Runs (pen.dev, #22: Manage / Runs): the workspace's runs, newest first, with who asked, how long each took,
@@ -292,7 +286,7 @@ export function WorkspaceRuns({
         {list.kind === "loaded" && (
           <section aria-label="Estimated cost" className="flex flex-col items-end gap-0.5">
             <span className="text-xs font-medium text-muted-foreground">Estimated cost</span>
-            <span className="text-26 font-semibold">{formatTotal(list.total.costMicroUsd)}</span>
+            <span className="text-26 font-semibold">{formatTotalCost(list.total.costMicroUsd)}</span>
             <span className="text-xs text-muted-foreground">{`${list.total.count} ${list.total.count === 1 ? "run" : "runs"} · ${days}`}</span>
           </section>
         )}

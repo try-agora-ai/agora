@@ -1,4 +1,11 @@
-import { InviteSentResponse, MemberResponse, MembersResponse, MeResponse, Problem } from "@agora/contracts";
+import {
+  InviteSentResponse,
+  MemberResponse,
+  MembersResponse,
+  MeResponse,
+  Problem,
+  WorkspaceUsageResponse,
+} from "@agora/contracts";
 import { makeTestDeps, ownerOfNewWorkspace, personIn } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -135,4 +142,19 @@ it("a Manager gets 404 for a person of another workspace and sees only their own
     invites: [],
   });
   expect(await peopleSeenBy(app, globex.headers)).toEqual({ members: ["Linus:owner", "Max:member"], invites: [] });
+});
+
+// fails if: a Manager does not see Usage, which the founder gave them (ADR-0107), or a member does
+it("a Manager sees the workspace's Usage, and a member still finds none", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { manager, member } = await acme(app, deps);
+  const january = "/usage?from=2026-01-01T00:00:00.000Z&to=2026-02-01T00:00:00.000Z&timeZone=UTC";
+
+  const usage = await expectJson(await app.request(january, { headers: manager.headers }), 200, WorkspaceUsageResponse);
+
+  expect(usage).toMatchObject({ agents: [], people: [], days: [] });
+  expect((await expectJson(await app.request(january, { headers: member.headers }), 404, Problem)).code).toBe(
+    "not_found",
+  );
 });

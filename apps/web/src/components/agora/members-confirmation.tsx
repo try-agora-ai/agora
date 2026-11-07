@@ -1,4 +1,4 @@
-import { type Confirmation, firstName } from "@/lib/use-members.ts";
+import { type Confirmation, firstName, type Person } from "@/lib/use-members.ts";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { FormDialog } from "./form-dialog.tsx";
 
@@ -64,33 +64,59 @@ function alertOf(target: Exclude<Confirmation, { kind: "make-owner" | "make-mana
   }
 }
 
+/** "Make owner" and "Make manager" (ADR-0107): what the role the person is given lets them do. */
+function NamingDialog({
+  naming,
+  workspaceName,
+  submitting,
+  submitError,
+  onConfirm,
+  onClose,
+}: Omit<Props, "confirming"> & { naming: { kind: "make-owner" | "make-manager"; person: Person } }) {
+  const owner = naming.kind === "make-owner";
+  const role = owner ? "an Owner" : "a Manager";
+  return (
+    <FormDialog
+      open
+      onClose={onClose}
+      title={`Make ${naming.person.name} ${role}?`}
+      description={
+        owner
+          ? `Owners invite and remove people, decide who can create agents, and will see every Room in ${workspaceName}.`
+          : `Managers invite and remove members. They don't see the Rooms of ${workspaceName} or change anyone's role.`
+      }
+      submitLabel={owner ? "Make owner" : "Make manager"}
+      submittingText={`Making ${firstName(naming.person.name)} ${role}…`}
+      onSubmit={onConfirm}
+      submitting={submitting}
+      dirty={false}
+      submitError={submitError}
+    >
+      {null}
+    </FormDialog>
+  );
+}
+
 /** The dialog that confirms a change asked from a row's menu of Manage → Members. */
 export function MembersConfirmation({ confirming, workspaceName, submitting, submitError, onConfirm, onClose }: Props) {
-  const naming = confirming?.kind === "make-owner" || confirming?.kind === "make-manager" ? confirming : null;
+  const naming =
+    confirming !== null && (confirming.kind === "make-owner" || confirming.kind === "make-manager")
+      ? { kind: confirming.kind, person: confirming.person }
+      : null;
   const alert = confirming !== null && naming === null ? alertOf(confirming, workspaceName) : null;
-  const promoting = naming?.person ?? null;
-  const owner = naming?.kind === "make-owner";
   return (
     <>
       {/* pen.dev: "Make owner" confirms on Overlay / Dialog (Kind=Form) with the primary button, not as an alert. */}
-      <FormDialog
-        open={promoting !== null}
-        onClose={onClose}
-        title={promoting ? `Make ${promoting.name} ${owner ? "an Owner" : "a Manager"}?` : ""}
-        description={
-          owner
-            ? `Owners invite and remove people, decide who can create agents, and will see every Room in ${workspaceName}.`
-            : `Managers invite and remove members. They don't see the Rooms of ${workspaceName} or change anyone's role.`
-        }
-        submitLabel={owner ? "Make owner" : "Make manager"}
-        submittingText={promoting ? `Making ${firstName(promoting.name)} ${owner ? "an Owner" : "a Manager"}…` : ""}
-        onSubmit={onConfirm}
-        submitting={submitting}
-        dirty={false}
-        submitError={submitError}
-      >
-        {null}
-      </FormDialog>
+      {naming !== null && (
+        <NamingDialog
+          naming={naming}
+          workspaceName={workspaceName}
+          submitting={submitting}
+          submitError={submitError}
+          onConfirm={onConfirm}
+          onClose={onClose}
+        />
+      )}
       <ConfirmDialog
         open={alert !== null}
         onClose={onClose}

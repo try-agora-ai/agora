@@ -16,11 +16,12 @@ Até aqui o workspace tinha dois papéis: Owner e member. Toda tarefa de adminis
   - `canManagePeople` (Owner ou Manager): ver People, convidar, reenviar e revogar convite.
   - `canRemoveFromWorkspace(ator, alvo)`: o Owner remove qualquer pessoa; o Manager remove só quem é `member`, nunca um Owner nem outro Manager, nem a si mesmo: para sair do workspace, o Manager pede a um Owner, que o remove ou o rebaixa a member antes. A remoção lê o papel de quem age e o do alvo depois do lock do workspace (#153); quem não gerencia pessoas recebe `forbidden` antes de saber se o alvo existe.
   - `canManageWorkspace` continua só do Owner e passa a significar atribuir papéis e "Allow creating agents".
-  - `canManageGroups` e `canSeeUsage` (Owner ou Manager) são os pontos de decisão de grupos (#951) e do Usage (#949), que chegam nessas issues.
+  - `canSeeUsage` (Owner ou Manager) decide o Usage (#949), que mostra somas e nomes, nunca conteúdo de run; o "See every run" dele só aparece para o Owner. `canManageGroups` (Owner ou Manager) é o ponto de decisão de grupos (#951), que chega nessa issue.
+  - Governance (#948) continua só do Owner, por `canManageWorkspace`.
   - `canSeeAllRooms` (All rooms e Access log), `canSeeRuns`, `canReadRoom` e o resto de Library continuam só do Owner. Security segue a mesma regra quando existir.
 - A Room que fica sem ninguém quando o Manager remove a última pessoa dela vai para o Owner mais antigo, nunca para o Manager: herdar a Room seria lê-la. O papel de quem remove é lido sob o lock do workspace.
 - O Manager não lê Collections pelo papel: como o member, lê as abertas e as que tem por grant. Mudar um Owner para Manager suspende a pessoa nas Rooms cujo requisito de entrada os grants não cobrem, como já acontece de Owner para member (ADR-0054); de Manager para Owner, ela volta.
-- Na web, Manage aparece para Owner e Manager. O Manager vê só People (All Rooms e Runs somem, e o endereço deles leva a People); em People, só "Remove from workspace" nos members e as ações dos convites. O Owner ganha "Make manager" e "Change to manager".
+- Na web, Manage aparece para Owner e Manager. O Manager vê só People e Usage (All Rooms, Governance e Runs somem, e o endereço deles leva a People); em People, só "Remove from workspace" nos members e as ações dos convites. O Owner ganha "Make manager" e "Change to manager".
 - People continua respondendo 403 a quem é do workspace e não pode agir, inclusive ao Manager que tenta mudar papéis; quem é de outro workspace recebe 404, como antes.
 
 ## Alternativas rejeitadas
@@ -39,7 +40,7 @@ Uma pessoa de RH pode convidar e remover sem ver conversas. O workspace continua
 
 ## Quando rever
 
-Quando grupos (#951) ou Usage (#949) chegarem, para ligar `canManageGroups` e `canSeeUsage`; ao criar Security; ou se o produto pedir permissões configuráveis por pessoa.
+Quando grupos (#951) chegarem, para ligar `canManageGroups`; ao criar Security; ou se o produto pedir permissões configuráveis por pessoa.
 
 ## Em linguagem simples
 

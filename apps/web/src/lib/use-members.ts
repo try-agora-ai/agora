@@ -161,9 +161,9 @@ export function useMembers({ client, user, workspace, failureText, onSignedOut, 
       return;
     }
     setConfirming(null);
-    // Leaving, or an Owner changing their own role, changes what this person may see: the session says how.
-    const changedOwnRole = target.kind !== "remove" && target.kind !== "revoke" && target.person.userId === user.id;
-    if (target.kind === "leave" || changedOwnRole) {
+    // Leaving, or an Owner changing their own role, changes what this person may see: the session says how. An
+    // Owner's own row offers Leave, not Remove, so only a change of role or leaving reaches here with themself.
+    if (target.kind !== "revoke" && target.person.userId === user.id) {
       return onOwnAccessChanged();
     }
     if (target.kind === "revoke") {

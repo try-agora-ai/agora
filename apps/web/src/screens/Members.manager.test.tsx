@@ -1,5 +1,5 @@
 import { ChangeRoleBody } from "@agora/contracts";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { NO_ROOMS, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "@/testing/render-app.tsx";
 import { openSidebarArea } from "@/testing/sidebar-area.ts";
@@ -49,8 +49,8 @@ async function openActions(row: HTMLElement, name: string) {
 }
 const choose = (item: string) => fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(`^${item}`) }));
 
-// fails if: a Manager does not reach Manage, or Manage offers them All Rooms or Runs, which only an Owner reads
-it("a Manager opens Manage from Work and finds People alone in it", async () => {
+// fails if: a Manager does not reach Manage, or Manage offers them All Rooms, Governance or Runs, which only an Owner has
+it("a Manager opens Manage from Work and finds People and Usage in it", async () => {
   renderApp({ "/api/me": AS_MANAGER, "/api/rooms": NO_ROOMS, [MEMBERS]: ACME_FOR_MANAGER });
 
   await screen.findByRole("list", { name: "Rooms" });
@@ -62,11 +62,13 @@ it("a Manager opens Manage from Work and finds People alone in it", async () => 
   expect(within(sidebar()).queryByRole("link", { name: "All Rooms" })).toBeNull();
   expect(within(sidebar()).queryByRole("link", { name: "Runs" })).toBeNull();
   expect(within(sidebar()).queryByRole("link", { name: "Governance" })).toBeNull();
+  expect(within(sidebar()).getByRole("link", { name: "Usage" })).not.toHaveAttribute("aria-current");
   expect(screen.getByRole("button", { name: "Invite people" })).toBeEnabled();
 });
 
 // fails if: a Manager at the address of All Rooms or Runs reaches it, or the Rooms or runs are asked for
 it.each(["/manage/rooms", "/manage/governance", "/manage/runs"])("a Manager at %s is taken to People", async (path) => {
+  window.history.replaceState(null, "", path);
   const { api } = renderApp({ "/api/me": AS_MANAGER, "/api/rooms": NO_ROOMS, [MEMBERS]: ACME_FOR_MANAGER }, path);
 
   expect(await rowOf("Diego Rocha")).toBeVisible();
@@ -183,4 +185,95 @@ it("an Owner who changes themself to Manager has the session read again, and Man
   await openSidebarArea("Manage");
   expect(await peopleList()).toBeVisible();
   expect(within(sidebar()).queryByRole("link", { name: "All Rooms" })).toBeNull();
+});
+
+// fails if: a Manager at People loses the address's query or fragment, as if taken there from elsewhere
+it("a Manager at People keeps its address as it is", async () => {
+  const saved = `${PATH}?source=bookmark#invites`;
+  window.history.replaceState(null, "", saved);
+  renderApp({ "/api/me": AS_MANAGER, "/api/rooms": NO_ROOMS, [MEMBERS]: ACME_FOR_MANAGER }, saved);
+
+  expect(await rowOf("Diego Rocha")).toBeVisible();
+  expect(`${window.location.pathname}${window.location.search}${window.location.hash}`).toBe(saved);
+});
+
+// fails if: a Manager who reaches All Rooms later, by the browser's history, is left there instead of at People
+it("a Manager who goes back to All Rooms through the browser's history is taken to People", async () => {
+  window.history.replaceState(null, "", PATH);
+  const { api } = renderApp({ "/api/me": AS_MANAGER, "/api/rooms": NO_ROOMS, [MEMBERS]: ACME_FOR_MANAGER }, PATH);
+  await rowOf("Diego Rocha");
+
+  window.history.pushState(null, "", "/manage/rooms");
+  act(() => window.dispatchEvent(new PopStateEvent("popstate")));
+
+  await waitFor(() => expect(window.location.pathname).toBe(PATH));
+  expect(api.requests).not.toContain("GET /api/rooms/all");
+});
+
+// fails if: Manage marks the wrong page as the open one for an Owner, or takes an Owner away from a page of theirs
+it.each([
+  { path: "/manage/rooms", link: "All Rooms" },
+  { path: "/manage/governance", link: "Governance" },
+  { path: "/manage/runs", link: "Runs" },
+])("an Owner at $path finds $link open in Manage", async ({ path, link }) => {
+  window.history.replaceState(null, "", path);
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/rooms/all": { status: 200, body: { rooms: [] } },
+      "/api/governance": { status: 200, body: { agentCreation: "everyone" } },
+    },
+    path,
+  );
+
+  await waitFor(() =>
+    expect(within(sidebar()).getByRole("link", { name: link })).toHaveAttribute("aria-current", "page"),
+  );
+  for (const other of ["People", "All Rooms", "Governance", "Runs", "Usage"].filter((name) => name !== link)) {
+    expect(within(sidebar()).getByRole("link", { name: other })).not.toHaveAttribute("aria-current");
+  }
+  expect(window.location.pathname).toBe(path);
+});
+
+// fails if: Make manager or Make owner does not say, while it works, whom it is making what
+it.each([
+  { item: "Make manager", dialog: "Make Diego Rocha a Manager?", text: "Making Diego a Manager…" },
+  { item: "Make owner", dialog: "Make Diego Rocha an Owner?", text: "Making Diego an Owner…" },
+])("$item says what it is doing while the change is on its way", async ({ item, dialog, text }) => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      [MEMBERS]: ACME_FOR_OWNER,
+      [`PUT ${MEMBERS}/${DIEGO}/role`]: Promise.withResolvers<never>().promise,
+    },
+    PATH,
+  );
+  await openActions(await rowOf("Diego Rocha"), "Diego Rocha");
+  choose(item);
+  const shown = await screen.findByRole("dialog", { name: dialog });
+  fireEvent.click(within(shown).getByRole("button", { name: item }));
+
+  expect(await within(shown).findByText(text)).toBeVisible();
+});
+
+// fails if: Change to manager does not say, while it works, whom it is changing and to what
+it("Change to manager says what it is doing while the change is on its way", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      [MEMBERS]: ACME_FOR_OWNER,
+      [`PUT ${MEMBERS}/${BRUNO}/role`]: Promise.withResolvers<never>().promise,
+    },
+    PATH,
+  );
+  await openActions(await rowOf("Bruno Lima"), "Bruno Lima");
+  choose("Change to manager");
+  const dialog = await screen.findByRole("alertdialog", { name: "Change Bruno Lima to Manager?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Change to manager" }));
+
+  expect(await within(dialog).findByText("Changing Bruno Lima to Manager…")).toBeVisible();
+  expect(within(dialog).getByRole("button", { name: "Changing…" })).toBeDisabled();
 });
