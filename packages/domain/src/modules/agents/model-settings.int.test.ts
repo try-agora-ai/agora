@@ -197,3 +197,23 @@ it("each workspace has its own models and default", async () => {
     defaultModelId: "test-small",
   });
 });
+
+// fails if: Manage shows a provider of the catalog by its id rather than its name
+it("names the providers of the catalog", async () => {
+  const deps = makeTestDeps({
+    modelProviders: [
+      new FakeModelProvider([{ id: "gpt-5", name: "GPT-5", provider: "openai" }]),
+      new FakeModelProvider([{ id: "gpt-5.5", name: "GPT-5.5", provider: "openai-codex" }]),
+      new FakeModelProvider([{ id: "claude", name: "Claude", provider: "anthropic" }]),
+    ],
+  });
+  const owner = await ownerOfNewWorkspace(deps, ada);
+
+  const settings = await getModelSettings(deps, owner.auth);
+
+  expect(settings.ok && settings.value.providers.map((provider) => provider.name)).toEqual([
+    "OpenAI",
+    "OpenAI (subscription)",
+    "Anthropic (subscription)",
+  ]);
+});

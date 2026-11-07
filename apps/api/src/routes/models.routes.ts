@@ -21,13 +21,13 @@ export const modelRoutes = (deps: Deps) =>
   factory
     .createApp()
     .use(requireSession(deps), requireWorkspace)
-    .get("/", async (c) => {
+    .get("", async (c) => {
       const result = await getModelSettings(deps, c.get("auth"));
       if (!result.ok) return ownersOnly(c);
       const body: ModelSettingsResponse = result.value;
       return c.json(body, 200);
     })
-    .put("/", validate("json", ModelSettingsBody), async (c) => {
+    .put("", validate("json", ModelSettingsBody), async (c) => {
       const result = await saveModelSettings(deps, c.get("auth"), c.req.valid("json"));
       if (result.ok) {
         const body: ModelSettingsResponse = result.value;

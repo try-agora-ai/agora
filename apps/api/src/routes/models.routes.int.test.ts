@@ -116,17 +116,45 @@ it("creating or editing an agent with a model switched off is refused with 400",
 
 // fails if: a default switched off or an id outside the catalog is saved, or the refusal is not the one the form reads
 it.each([
-  [{ ...none, disabledModels: ["test-large"], defaultModelId: "test-large" }, "default_model_not_allowed"],
-  [{ ...none, disabledModels: ["gpt-404"] }, "model_not_supported"],
-  [{ ...none, disabledModels: [""] }, "validation_failed"],
-])("saving %j answers 400 %s", async (body, code) => {
+  [
+    { ...none, disabledModels: ["test-large"], defaultModelId: "test-large" },
+    {
+      code: "default_model_not_allowed",
+      title: "The default model is switched off",
+      detail: "defaultModelId: Choose a model that is on.",
+    },
+  ],
+  [
+    { ...none, disabledModels: ["gpt-404"] },
+    {
+      code: "model_not_supported",
+      title: "The model is not available",
+      detail: "Choose providers and models of the list.",
+    },
+  ],
+])("saving %j answers 400 with %j", async (body, expected) => {
   const deps = makeTestDeps();
   const app = createApp(deps);
   const owner = await ownerOf(app, deps, ada, "Acme");
 
   const refused = await expectJson(await send(app, owner, "PUT", "/models", body), 400, Problem);
 
-  expect(refused.code).toBe(code);
+  expect({ code: refused.code, title: refused.title, detail: refused.detail }).toEqual(expected);
+});
+
+// fails if: an empty id passes the contract and reaches the catalog check
+it("saving an empty model id answers 400 validation_failed", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+
+  const refused = await expectJson(
+    await send(app, owner, "PUT", "/models", { ...none, disabledModels: [""] }),
+    400,
+    Problem,
+  );
+
+  expect(refused.code).toBe("validation_failed");
 });
 
 // fails if: a member reads or changes the workspace's models
@@ -143,7 +171,12 @@ it("a member gets 403 reading or saving the models, and nothing changes", async 
     Problem,
   );
 
-  expect([read.code, saved.code]).toEqual(["forbidden", "forbidden"]);
+  const ownersOnly = {
+    code: "forbidden",
+    title: "Forbidden",
+    detail: "Only workspace Owners choose the models of the workspace.",
+  };
+  expect([read, saved].map(({ code, title, detail }) => ({ code, title, detail }))).toEqual([ownersOnly, ownersOnly]);
   const offered = await expectJson(await app.request("/agents/models", { headers: member }), 200, ModelListResponse);
   expect(offered.models).toHaveLength(2);
 });
