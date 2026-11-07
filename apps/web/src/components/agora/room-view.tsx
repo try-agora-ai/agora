@@ -838,6 +838,7 @@ export function RoomView({
             loadPeople: people.loadCandidates,
             onAddPerson: people.addPerson,
             onRequestAccess: people.requestAccess,
+            onRequestAgentEntryAccess: people.requestAgentEntryAccess,
             loadAgents: people.loadAgentCandidates,
             agentsInRoom: (knowledge.knowledge?.agents ?? people.agents).map((agent) => agent.agentId),
             onPreviewAgent: people.previewAgentEntry,

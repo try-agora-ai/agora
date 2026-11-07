@@ -419,6 +419,7 @@ it("a request that could not be sent says why; asking again sends only for who i
   fireEvent.click(within(warning).getByRole("button", { name: "Ask Owners for access" }));
 
   expect(await within(warning).findByText("We emailed the Owners. Add Scout once they have access.")).toBeVisible();
+  expect(within(step).queryByRole("alert")).toBeNull();
   const [, failed, again] = api.bodies.map((body) => RequestAccessBody.parse(body));
   expect([failed?.userId, again?.userId]).toEqual([cal?.userId, cal?.userId]);
   expect(again?.eventId).toBe(failed?.eventId);
@@ -444,4 +445,74 @@ it("a request the API refuses shows its message and keeps the button", async () 
 
   expect(await within(step).findByRole("alert")).toHaveTextContent("Only admins of the Room can ask for access.");
   expect(within(warning).getByRole("button", { name: "Ask Owners for access" })).toBeEnabled();
+});
+
+// fails if: the button can be pressed again while its requests are on their way, which would email the Owners twice
+it("the button waits while the requests are on their way", async () => {
+  let answer: (reply: { status: number; body: unknown }) => void = () => undefined;
+  const pending = new Promise<{ status: number; body: unknown }>((resolve) => {
+    answer = resolve;
+  });
+  const { warning } = await warnedAboutScout({ [ACCESS_REQUESTS]: [pending, ASKED] });
+  const button = within(warning).getByRole("button", { name: "Ask Owners for access" });
+
+  fireEvent.click(button);
+  await waitFor(() => expect(button).toBeDisabled());
+  answer(ASKED);
+
+  expect(await within(warning).findByText("We emailed the Owners. Add Scout once they have access.")).toBeVisible();
+});
+
+// fails if: a session that ended while asking is not handed to sign-in, or says nothing (#959)
+it("a request answered with an ended session signs the person out and says so", async () => {
+  let signedOut = 0;
+  const [bea] = MEMBERS;
+  const api = renderRoom(
+    {
+      "/api/agents": CATALOG,
+      [SCOUT_ENTRY]: { status: 200, body: { missingAccess: [lacking(bea)] } },
+      [ACCESS_REQUESTS]: {
+        status: 401,
+        body: { type: "about:blank", status: 401, code: "unauthenticated", title: "Sign in" },
+      },
+    },
+    () => {
+      signedOut += 1;
+    },
+  );
+  const step = await openAgentsStep(api);
+  fireEvent.click(within(step).getByRole("checkbox", { name: "Scout" }));
+  const warning = await within(step).findByRole("status", { name: "Scout can't join" });
+
+  fireEvent.click(within(warning).getByRole("button", { name: "Ask Owners for access" }));
+
+  expect(await within(step).findByRole("alert")).toHaveTextContent("Your session ended.");
+  expect(signedOut).toBe(1);
+});
+
+// fails if: a request for one agent left without an answer lends its eventId to the same member for another agent,
+// which the API would take as a resend of the first and email nobody about the second (#959)
+it("a member asked for two agents gets a request of their own for each", async () => {
+  const [bea] = MEMBERS;
+  const warned = { status: 200, body: { missingAccess: [lacking(bea)] } };
+  const api = renderRoom({
+    "/api/agents": CATALOG,
+    [SCOUT_ENTRY]: warned,
+    [`/api/rooms/${ROOM_ID}/agents/${ATLAS}/entry`]: warned,
+    [ACCESS_REQUESTS]: [new TypeError("Failed to fetch"), ASKED],
+  });
+  const step = await openAgentsStep(api);
+  fireEvent.click(within(step).getByRole("checkbox", { name: "Scout" }));
+  const scout = await within(step).findByRole("status", { name: "Scout can't join" });
+  fireEvent.click(within(scout).getByRole("button", { name: "Ask Owners for access" }));
+  await within(step).findByRole("alert");
+  fireEvent.click(within(step).getByRole("checkbox", { name: "Atlas" }));
+  const atlas = await within(step).findByRole("status", { name: "Atlas can't join" });
+
+  fireEvent.click(within(atlas).getByRole("button", { name: "Ask Owners for access" }));
+
+  expect(await within(atlas).findByText("We emailed the Owners. Add Atlas once they have access.")).toBeVisible();
+  const [forScout, forAtlas] = api.bodies.map((body) => RequestAccessBody.parse(body));
+  expect([forScout?.agentId, forAtlas?.agentId]).toEqual([SCOUT, ATLAS]);
+  expect(forAtlas?.eventId).not.toBe(forScout?.eventId);
 });
