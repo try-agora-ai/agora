@@ -170,9 +170,19 @@ export async function findChain(db: Db | Tx, auth: AuthContext, roomId: string, 
   const rows = await db
     .select(columns)
     .from(memoryItem)
-    .where(and(inRoom(auth, roomId), sql`${memoryItem.id} in (${chainOf(auth, roomId, id)})`))
-    .orderBy(desc(memoryItem.recordedAt), desc(memoryItem.id));
-  return rows.map(toView);
+    .where(and(inRoom(auth, roomId), sql`${memoryItem.id} in (${chainOf(auth, roomId, id)})`));
+  // In the chain's own order, from the version no other replaces back to the first: two versions recorded in the same
+  // instant still read in the order they replaced each other.
+  const byId = new Map(rows.map((row) => [row.id, toView(row)]));
+  const replaced = new Set(rows.map((row) => row.supersedesId));
+  const chain: MemoryItemView[] = [];
+  for (let at = rows.find((row) => !replaced.has(row.id))?.id; at !== undefined && at !== null; ) {
+    const version = byId.get(at);
+    if (version === undefined) break;
+    chain.push(version);
+    at = version.supersedesId ?? undefined;
+  }
+  return chain;
 }
 
 /**

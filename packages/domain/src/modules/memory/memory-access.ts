@@ -12,7 +12,7 @@ type RoomAccess = Extract<Awaited<ReturnType<typeof requireRoomAccess>>, { ok: t
 export type MemoryAccess = RoomAccess & { memoryEnabled: boolean };
 
 /** Why someone who reads the Room may not change its memory now. */
-export type MemoryChangeRefusal = { code: "not_a_member" } | { code: "room_archived" } | { code: "memory_off" };
+type MemoryChangeRefusal = { code: "not_a_member" } | { code: "room_archived" } | { code: "memory_off" };
 
 export type MemoryChangeError = RoomNotFound | MemoryChangeRefusal;
 
@@ -34,9 +34,10 @@ export async function changeMemoryAccess(
   logger: Deps["logger"],
   auth: AuthContext,
   roomId: string,
+  can: typeof canConfirmMemory = canConfirmMemory,
 ): Promise<Result<MemoryAccess, MemoryChangeError>> {
   const access = await readMemoryAccess(tx, logger, auth, roomId);
-  if (!access.ok || canConfirmMemory(auth, access.value)) return access;
+  if (!access.ok || can(auth, access.value)) return access;
   if (access.value.membership?.status !== "active") return err({ code: "not_a_member" });
   return err(access.value.archived ? { code: "room_archived" } : { code: "memory_off" });
 }

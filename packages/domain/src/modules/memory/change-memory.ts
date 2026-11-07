@@ -2,7 +2,7 @@ import type { MemoryKind } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok } from "../../platform/result.ts";
-import { canEraseMemory } from "../policy/index.ts";
+import { canEraseMemory, canRetractMemory } from "../policy/index.ts";
 import { appendEvent } from "../rooms/index.ts";
 import { eraseChain, findItem, retractItem } from "./memory.repo.ts";
 import { changeMemoryAccess, type MemoryAccess, type MemoryChangeError } from "./memory-access.ts";
@@ -26,7 +26,7 @@ export async function forgetMemory(
     auth,
     { roomId: input.roomId, eventId: input.eventId, type: "memory.retracted", author: author(auth), payload },
     {
-      authorize: (tx) => changeMemoryAccess(tx, deps.logger, auth, input.roomId),
+      authorize: (tx) => changeMemoryAccess(tx, deps.logger, auth, input.roomId, canRetractMemory),
       change: async (tx) => {
         const item = await findItem(tx, auth, input.roomId, input.memoryId);
         if (item?.status !== "active" || item.erased) return err({ code: "memory_not_found" });

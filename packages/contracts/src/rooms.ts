@@ -187,6 +187,8 @@ export const RoomResponse = RoomSummary.extend({
   archived: z.boolean().default(false),
   canArchive: z.boolean().default(false),
   canRestore: z.boolean().default(false),
+  // #988 (ADR-0110): "Mark as decision" on a message, as the `policy` module decides; false before #988.
+  canMarkMemory: z.boolean().default(false),
 });
 export type RoomResponse = z.infer<typeof RoomResponse>;
 

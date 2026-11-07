@@ -5,6 +5,7 @@ import { findAgentSummaries } from "../agents/index.ts";
 import { findActiveRole, findPeopleNames } from "../identity/index.ts";
 import {
   canArchiveRoom,
+  canConfirmMemory,
   canManageMembers,
   canManageRoomAgents,
   canManageRoomCollections,
@@ -13,7 +14,7 @@ import {
 } from "../policy/index.ts";
 import { openRoomForReading } from "./owner-opening.ts";
 import type { RoomNotFound } from "./require-room-access.ts";
-import { listLiveMembers, listRoomAgentIds, type RoomRole, type RoomView } from "./rooms.repo.ts";
+import { isRoomMemoryEnabled, listLiveMembers, listRoomAgentIds, type RoomRole, type RoomView } from "./rooms.repo.ts";
 
 export type RoomDetail = RoomView & {
   /** Who is in the Room, active or suspended (#304, #310), the oldest first. */
@@ -31,6 +32,8 @@ export type RoomDetail = RoomView & {
   archived: boolean;
   canArchive: boolean;
   canRestore: boolean;
+  /** #988 (ADR-0110): "Mark as decision" on a message, while the Room is not archived and its memory is on. */
+  canMarkMemory: boolean;
 };
 
 export async function getRoom(
@@ -63,6 +66,10 @@ export async function getRoom(
     archived,
     canArchive: !archived && canArchiveRoom(auth, archiveFacts),
     canRestore: archived && canRestoreRoom(auth, archiveFacts),
+    canMarkMemory: canConfirmMemory(auth, {
+      ...access.value,
+      memoryEnabled: await isRoomMemoryEnabled(deps.db, auth, roomId),
+    }),
     agents: agentIds.map((agentId) => {
       const agent = agents.get(agentId);
       // room_agent points to agent with a foreign key in the same workspace, and agents are never deleted.

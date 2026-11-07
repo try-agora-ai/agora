@@ -34,6 +34,7 @@ export const toRoomDto = (room: RoomDetail): RoomResponse => ({
   archived: room.archived,
   canArchive: room.canArchive,
   canRestore: room.canRestore,
+  canMarkMemory: room.canMarkMemory,
 });
 
 export const toMentionDto = <M extends Mention>(mention: M): M => ({
