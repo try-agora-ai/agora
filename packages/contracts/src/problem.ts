@@ -119,6 +119,10 @@ export const ProblemCode = z.enum([
   "skill_archived",
   // ADR-0104: restricting the Collection would take it from someone the confirmation did not list; read the impact again.
   "audience_impact_changed",
+  // #951: the group is not one of the workspace's active groups.
+  "group_not_found",
+  // #951: another active group of the workspace has the name, in any capitals.
+  "group_name_taken",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 

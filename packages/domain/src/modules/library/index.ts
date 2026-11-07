@@ -33,6 +33,17 @@ export { getCollection } from "./get-collection.ts";
 export { getSkill } from "./get-skill.ts";
 export { getTool } from "./get-tool.ts";
 export { grantAccess } from "./grant-access.ts";
+export { grantGroupAccess, listCollectionGroups, revokeGroupAccess } from "./group-grants.ts";
+export {
+  addGroupMember,
+  createGroup,
+  type GroupView,
+  listGroups,
+  previewGroupRemoval,
+  removeGroup,
+  removeGroupMember,
+  renameGroup,
+} from "./groups.ts";
 // #386: an approval points at the Tool whose write it asks for.
 export { tool } from "./library.schema.ts";
 export { logSkillChange } from "./library-log.ts";
@@ -62,6 +73,7 @@ export { previewRoomAgentEntry } from "./preview-room-agent-entry.ts";
 export { readableCollections } from "./readable-collections.ts";
 export { reconcileRoomAccess } from "./reconcile-room-access.ts";
 export { removeCollection } from "./remove-collection.ts";
+export { removeCollectionFile } from "./remove-collection-file.ts";
 export { removeConnection } from "./remove-connection.ts";
 export { removeLibraryFile } from "./remove-library-file.ts";
 export { renameCollection } from "./rename-collection.ts";

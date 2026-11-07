@@ -1,4 +1,5 @@
 import type { CitationStatesResponse, RoomEvent } from "@agora/contracts";
+import { COLLECTION_FILES } from "./collections.ts";
 
 type Citation = NonNullable<Extract<RoomEvent, { type: "message.posted" }>["payload"]["citations"]>[number];
 
@@ -20,21 +21,31 @@ export type CitedSource = {
   href: string | null;
   location: string | null;
   deleted: boolean;
+  /** #955: a file of a Collection's own folder, named "Collection files" rather than the workspace's Files. */
+  inCollectionFolder?: boolean;
 };
 
 /** Where each source sits, in the words of the screen (pen.dev: Conversation / Citation card, Location). */
-export const SOURCE_NAMES: Record<Source, string> = { notion: "Notion", google_drive: "Google Drive", file: "Files" };
+const SOURCE_NAMES: Record<Source, string> = { notion: "Notion", google_drive: "Google Drive", file: "Files" };
 
 /** pen.dev: Conversation / Citation card, State=Missing: the badge of a document deleted at its source (#285). */
-export const DELETED_LABELS: Record<Source, string> = {
+const DELETED_LABELS: Record<Source, string> = {
   notion: "Deleted in Notion",
   google_drive: "Deleted in Google Drive",
   file: "Deleted from Files",
 };
 
+/** The name of the citation's source: #955, "Collection files" for a file of a Collection's own folder. */
+export const sourceNameOf = (cited: CitedSource) =>
+  cited.inCollectionFolder === true ? COLLECTION_FILES : SOURCE_NAMES[cited.source];
+
+/** The badge of a document deleted at its source, as `DELETED_LABELS` says it; #955, from Collection files. */
+export const deletedLabelOf = (cited: CitedSource) =>
+  cited.inCollectionFolder === true ? `Deleted from ${COLLECTION_FILES}` : DELETED_LABELS[cited.source];
+
 /** "Notion · Product wiki": the source, and where the document is in it when known. */
 export const locationOf = (cited: CitedSource) =>
-  cited.location === null ? SOURCE_NAMES[cited.source] : `${SOURCE_NAMES[cited.source]} · ${cited.location}`;
+  cited.location === null ? sourceNameOf(cited) : `${sourceNameOf(cited)} · ${cited.location}`;
 
 /**
  * The sources of a reply in the order of their numbers, each once. A page opens at its source; a file sent opens
@@ -68,6 +79,7 @@ export function citedSources(
       // #298: a file sent is located by who sent it.
       location: state?.location ?? (state?.uploadedBy ? `Uploaded by ${state.uploadedBy}` : null),
       deleted,
+      inCollectionFolder: state?.inCollectionFolder ?? false,
     });
   }
   return [...byNumber.values()].sort((a, b) => a.number - b.number);

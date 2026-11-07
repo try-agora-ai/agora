@@ -226,7 +226,7 @@ it("an Owner renames, changes the items, lists the grants and removes, each with
   const read = await expectJson(await app.request(path, { headers: owner.session }), 200, CollectionResponse);
   expect({ name: read.name, items: read.items }).toEqual({
     name: "Sales",
-    items: [{ dataSourceId, nodeId: null, title: "Drive", nodeKind: null }],
+    items: [{ dataSourceId, nodeId: null, title: "Drive", nodeKind: null, inCollectionFolder: false }],
   });
   const grants = await expectJson(
     await app.request(`${path}/grants`, { headers: owner.session }),

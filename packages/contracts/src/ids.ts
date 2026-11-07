@@ -70,6 +70,7 @@ export const RunId = publicIdSchema("run");
 export const CollectionId = publicIdSchema("collection");
 export const DataSourceId = publicIdSchema("dataSource");
 export const ConnectionId = publicIdSchema("connection");
+export const GroupId = publicIdSchema("group");
 export const FileId = publicIdSchema("file");
 export const ToolId = publicIdSchema("tool");
 export const ApprovalId = publicIdSchema("approval");

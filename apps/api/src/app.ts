@@ -13,6 +13,7 @@ import { collectionRoutes } from "./routes/collections.routes.ts";
 import { conversationRoutes } from "./routes/conversations.routes.ts";
 import { exampleRoutes } from "./routes/example.routes.ts";
 import { governanceRoutes } from "./routes/governance.routes.ts";
+import { groupRoutes } from "./routes/groups.routes.ts";
 import { healthRoutes } from "./routes/health.routes.ts";
 import { inviteRoutes } from "./routes/invites.routes.ts";
 import { libraryRoutes } from "./routes/library.routes.ts";
@@ -81,6 +82,7 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       .route("/realtime", realtimeRoutes(deps, { ...defaultRealtimeOptions, ...options.realtime }))
       .route("/members", memberRoutes(deps))
       .route("/governance", governanceRoutes(deps))
+      .route("/groups", groupRoutes(deps))
       .route("/invites", inviteRoutes(deps))
       .route("/agents", agentRoutes(deps))
       .route("/collections", collectionRoutes(deps))

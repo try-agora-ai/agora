@@ -36,7 +36,9 @@ export async function ensureFilesConnection<E extends { code: string } = { code:
   const found = await deps.db.transaction(async (tx) => {
     const allowed = await authorize(tx, auth);
     if (!allowed.ok) return allowed;
-    await insertFilesConnectionIfMissing(tx, auth, { id: uuidv7(now), name: "Files", now, collectionId });
+    // #955: a folder is named apart from the workspace's Files, as the Core names its data source after it.
+    const name = collectionId === undefined ? "Files" : "Collection files";
+    await insertFilesConnectionIfMissing(tx, auth, { id: uuidv7(now), name, now, collectionId });
     const connection = await findFilesConnection(tx, auth, collectionId);
     // The insert above leaves one, its own or the one of whoever won the unique index.
     if (!connection) throw new Error("The Connection of the files is missing right after it was inserted");

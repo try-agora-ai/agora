@@ -536,8 +536,8 @@ it("a Collection of the roots a Notion Connection syncs is created under its dat
   );
   expect(created.name).toBe("Notion · Handbook and Tasks");
   expect(created.items).toEqual([
-    { dataSourceId, nodeId: handbook.id, title: "Handbook", nodeKind: "notion_page" },
-    { dataSourceId, nodeId: tasks.id, title: "Tasks", nodeKind: "notion_database" },
+    { dataSourceId, nodeId: handbook.id, title: "Handbook", nodeKind: "notion_page", inCollectionFolder: false },
+    { dataSourceId, nodeId: tasks.id, title: "Tasks", nodeKind: "notion_database", inCollectionFolder: false },
   ]);
 
   const elsewhere = await expectJson(await sendJson(app, other.session, "POST", "/collections", body), 400, Problem);
