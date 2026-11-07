@@ -3,6 +3,7 @@ import {
   Activity,
   Blocks,
   Bot,
+  ChartColumn,
   Check,
   ChevronDown,
   ChevronRight,
@@ -15,6 +16,7 @@ import {
   Plug,
   Search,
   Settings2,
+  ShieldCheck,
   Users,
   Wrench,
 } from "lucide-react";
@@ -50,11 +52,14 @@ import {
   ALL_ROOMS_PATH,
   COLLECTIONS_PATH,
   CONNECTIONS_PATH,
+  GOVERNANCE_PATH,
   PEOPLE_PATH,
   RUNS_PATH,
   SKILLS_PATH,
   TOOLS_PATH,
+  USAGE_PATH,
 } from "@/lib/route.ts";
+import { managesPeople } from "@/lib/workspace-role.ts";
 import { CollectionNavigation, type NavigationCollection } from "./collection-navigation.tsx";
 import { Item } from "./item.tsx";
 import { ProfileButton } from "./profile-button.tsx";
@@ -117,11 +122,13 @@ type RoomsArea = {
 
 type ManageArea = {
   area: "manage";
-  /** The page of Manage open: Members (#127), All rooms (#21) or Runs (#22). */
-  page: "members" | "all-rooms" | "runs";
+  /** The page of Manage open: Members (#127), All rooms (#21), Governance (#948), Runs (#22) or Usage (#949). */
+  page: "members" | "all-rooms" | "governance" | "runs" | "usage";
   onOpenMembers: () => void;
   onOpenAllRooms: () => void;
+  onOpenGovernance: () => void;
   onOpenRuns: () => void;
+  onOpenUsage: () => void;
 };
 
 type Props = Common & RoomsArea & ({ area: "work" | "library" } | ManageArea);
@@ -175,7 +182,7 @@ export function AppSidebar(props: Props) {
   const areas = [
     { value: "work", label: "Work", icon: PanelsTopLeft, onOpen: onOpenWork },
     { value: "library", label: "Library", icon: Library, onOpen: onOpenLibrary },
-    ...(workspace.role === "owner"
+    ...(managesPeople(workspace.role)
       ? [{ value: "manage", label: "Manage", icon: Settings2, onOpen: onOpenManage }]
       : []),
   ];
@@ -455,19 +462,41 @@ export function AppSidebar(props: Props) {
                 href={PEOPLE_PATH}
                 onOpen={props.onOpenMembers}
               />
+              {/* ADR-0107: All Rooms, Governance and Runs stay with the Owner; a Manager has People and Usage. */}
+              {workspace.role === "owner" && (
+                <>
+                  <Item
+                    // Stryker disable next-line StringLiteral: Item reads only "active"; "default" and "" both draw it inactive.
+                    state={props.page === "all-rooms" ? "active" : "default"}
+                    icon={MessagesSquare}
+                    label="All Rooms"
+                    href={ALL_ROOMS_PATH}
+                    onOpen={props.onOpenAllRooms}
+                  />
+                  <Item
+                    // Stryker disable next-line StringLiteral: Item reads only "active"; "default" and "" both draw it inactive.
+                    state={props.page === "governance" ? "active" : "default"}
+                    icon={ShieldCheck}
+                    label="Governance"
+                    href={GOVERNANCE_PATH}
+                    onOpen={props.onOpenGovernance}
+                  />
+                  <Item
+                    // Stryker disable next-line StringLiteral: Item reads only "active"; "default" and "" both draw it inactive.
+                    state={props.page === "runs" ? "active" : "default"}
+                    icon={Activity}
+                    label="Runs"
+                    href={RUNS_PATH}
+                    onOpen={props.onOpenRuns}
+                  />
+                </>
+              )}
               <Item
-                state={props.page === "all-rooms" ? "active" : "default"}
-                icon={MessagesSquare}
-                label="All Rooms"
-                href={ALL_ROOMS_PATH}
-                onOpen={props.onOpenAllRooms}
-              />
-              <Item
-                state={props.page === "runs" ? "active" : "default"}
-                icon={Activity}
-                label="Runs"
-                href={RUNS_PATH}
-                onOpen={props.onOpenRuns}
+                state={props.page === "usage" ? "active" : undefined}
+                icon={ChartColumn}
+                label="Usage"
+                href={USAGE_PATH}
+                onOpen={props.onOpenUsage}
               />
             </SidebarMenu>
           </SidebarGroup>

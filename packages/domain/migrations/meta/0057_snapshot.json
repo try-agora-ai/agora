@@ -1,5 +1,5 @@
 {
-  "id": "6ff42a27-540b-427a-b1dc-94ec844f0a42",
+  "id": "ee4165ca-3d70-4ef4-86c5-2f8d875e1f82",
   "prevId": "1c4e833e-4858-42c5-8189-c41e28ffd1e4",
   "version": "7",
   "dialect": "postgresql",
@@ -887,6 +887,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "agent_creation": {
+          "name": "agent_creation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'everyone'"
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -908,7 +915,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "workspace_agent_creation_check": {
+          "name": "workspace_agent_creation_check",
+          "value": "\"workspace\".\"agent_creation\" in ('everyone', 'owners')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.workspace_member": {
@@ -1574,12 +1586,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "group_id": {
-          "name": "group_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "granted_by": {
           "name": "granted_by",
           "type": "uuid",
@@ -1636,35 +1642,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"collection_grant\".\"status\" = 'active' and \"collection_grant\".\"group_id\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "collection_grant_collection_id_user_id_group_id_active_key": {
-          "name": "collection_grant_collection_id_user_id_group_id_active_key",
-          "columns": [
-            {
-              "expression": "collection_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"collection_grant\".\"status\" = 'active' and \"collection_grant\".\"group_id\" is not null",
+          "where": "\"collection_grant\".\"status\" = 'active'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1752,21 +1730,6 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
-        },
-        "collection_grant_group_fk": {
-          "name": "collection_grant_group_fk",
-          "tableFrom": "collection_grant",
-          "tableTo": "workspace_group",
-          "columnsFrom": [
-            "workspace_id",
-            "group_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1788,155 +1751,6 @@
         "collection_grant_revoked_by_check": {
           "name": "collection_grant_revoked_by_check",
           "value": "(\"collection_grant\".\"revoked_at\" is null) = (\"collection_grant\".\"revoked_by\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.collection_group_grant": {
-      "name": "collection_group_grant",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "collection_id": {
-          "name": "collection_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "group_id": {
-          "name": "group_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "granted_by": {
-          "name": "granted_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "role": {
-          "name": "role",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "revoked_at": {
-          "name": "revoked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "collection_group_grant_collection_id_group_id_active_key": {
-          "name": "collection_group_grant_collection_id_group_id_active_key",
-          "columns": [
-            {
-              "expression": "collection_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"collection_group_grant\".\"status\" = 'active'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "collection_group_grant_collection_fk": {
-          "name": "collection_group_grant_collection_fk",
-          "tableFrom": "collection_group_grant",
-          "tableTo": "collection",
-          "columnsFrom": [
-            "workspace_id",
-            "collection_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "collection_group_grant_group_fk": {
-          "name": "collection_group_grant_group_fk",
-          "tableFrom": "collection_group_grant",
-          "tableTo": "workspace_group",
-          "columnsFrom": [
-            "workspace_id",
-            "group_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "collection_group_grant_granted_by_fk": {
-          "name": "collection_group_grant_granted_by_fk",
-          "tableFrom": "collection_group_grant",
-          "tableTo": "workspace_member",
-          "columnsFrom": [
-            "workspace_id",
-            "granted_by"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "user_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "collection_group_grant_role_check": {
-          "name": "collection_group_grant_role_check",
-          "value": "\"collection_group_grant\".\"role\" in ('reader', 'maintainer')"
-        },
-        "collection_group_grant_status_check": {
-          "name": "collection_group_grant_status_check",
-          "value": "\"collection_group_grant\".\"status\" in ('active', 'revoked')"
-        },
-        "collection_group_grant_revoked_at_check": {
-          "name": "collection_group_grant_revoked_at_check",
-          "value": "(\"collection_group_grant\".\"status\" = 'revoked') = (\"collection_group_grant\".\"revoked_at\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -3674,270 +3488,6 @@
         "tool_operation_removed_at_check": {
           "name": "tool_operation_removed_at_check",
           "value": "(\"tool_operation\".\"status\" = 'removed') = (\"tool_operation\".\"removed_at\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.workspace_group": {
-      "name": "workspace_group",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "removed_at": {
-          "name": "removed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "workspace_group_workspace_id_name_active_key": {
-          "name": "workspace_group_workspace_id_name_active_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "lower(\"name\")",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"workspace_group\".\"status\" = 'active'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "workspace_group_workspace_id_workspace_id_fk": {
-          "name": "workspace_group_workspace_id_workspace_id_fk",
-          "tableFrom": "workspace_group",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "workspace_group_created_by_fk": {
-          "name": "workspace_group_created_by_fk",
-          "tableFrom": "workspace_group",
-          "tableTo": "workspace_member",
-          "columnsFrom": [
-            "workspace_id",
-            "created_by"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "user_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "workspace_group_workspace_id_id_key": {
-          "name": "workspace_group_workspace_id_id_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "workspace_id",
-            "id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "workspace_group_status_check": {
-          "name": "workspace_group_status_check",
-          "value": "\"workspace_group\".\"status\" in ('active', 'removed')"
-        },
-        "workspace_group_removed_at_check": {
-          "name": "workspace_group_removed_at_check",
-          "value": "(\"workspace_group\".\"status\" = 'removed') = (\"workspace_group\".\"removed_at\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.workspace_group_member": {
-      "name": "workspace_group_member",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "group_id": {
-          "name": "group_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "added_by": {
-          "name": "added_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "removed_at": {
-          "name": "removed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "workspace_group_member_group_id_user_id_active_key": {
-          "name": "workspace_group_member_group_id_user_id_active_key",
-          "columns": [
-            {
-              "expression": "group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"workspace_group_member\".\"status\" = 'active'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "workspace_group_member_group_fk": {
-          "name": "workspace_group_member_group_fk",
-          "tableFrom": "workspace_group_member",
-          "tableTo": "workspace_group",
-          "columnsFrom": [
-            "workspace_id",
-            "group_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "workspace_group_member_user_fk": {
-          "name": "workspace_group_member_user_fk",
-          "tableFrom": "workspace_group_member",
-          "tableTo": "workspace_member",
-          "columnsFrom": [
-            "workspace_id",
-            "user_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "user_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "workspace_group_member_added_by_fk": {
-          "name": "workspace_group_member_added_by_fk",
-          "tableFrom": "workspace_group_member",
-          "tableTo": "workspace_member",
-          "columnsFrom": [
-            "workspace_id",
-            "added_by"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "user_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "workspace_group_member_status_check": {
-          "name": "workspace_group_member_status_check",
-          "value": "\"workspace_group_member\".\"status\" in ('active', 'removed')"
-        },
-        "workspace_group_member_removed_at_check": {
-          "name": "workspace_group_member_removed_at_check",
-          "value": "(\"workspace_group_member\".\"status\" = 'removed') = (\"workspace_group_member\".\"removed_at\" is not null)"
         }
       },
       "isRLSEnabled": false

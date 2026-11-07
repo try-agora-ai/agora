@@ -13,6 +13,7 @@ export {
   AgentToolChoiceListResponse,
   ModelListResponse,
   RestoreAgentBody,
+  RoomAgentEntryResponse,
   RoomAgentKnowledgeResponse,
 } from "./agents.ts";
 export { AttachmentKind, StoredAttachmentRefs } from "./attachments.ts";
@@ -76,6 +77,7 @@ export {
 } from "./creation-proposals.ts";
 export { CredentialsContract } from "./credentials.generated.ts";
 export { GreetingQuery, GreetingResponse } from "./example.ts";
+export { GovernanceBody, GovernanceResponse } from "./governance.ts";
 export { HealthResponse } from "./health.ts";
 export {
   CreateWorkspaceBody,
@@ -236,3 +238,4 @@ export {
   WorkspaceRunsQuery,
   WorkspaceRunsResponse,
 } from "./workspace-runs.ts";
+export { WorkspaceUsageQuery, WorkspaceUsageResponse } from "./workspace-usage.ts";

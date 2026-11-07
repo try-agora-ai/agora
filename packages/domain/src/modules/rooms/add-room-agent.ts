@@ -4,7 +4,7 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok } from "../../platform/result.ts";
 import { findAgentSummaries, holdAgentRow } from "../agents/index.ts";
 import { holdActiveRole } from "../identity/index.ts";
-import { canAddAgentToRoom, missingCollections } from "../policy/index.ts";
+import { canAddAgentToRoom, canSeeAgent, missingCollections } from "../policy/index.ts";
 import { appendCollectionEvents } from "./agent-collection-events.ts";
 import type { AgentKnowledge, WithAgentKnowledge } from "./agent-knowledge.ts";
 import { appendEvent } from "./append-event.ts";
@@ -82,22 +82,24 @@ export async function addRoomAgent(
         if (!decision.allowed && decision.reason === "not_room_admin") return err({ code: "not_room_admin" });
         // #439: the archived Room before what its members lack, which is the Room's state and not the person's.
         if (access.value.archived) return err({ code: "room_archived" });
+        // #945: an agent the person does not see is one that does not exist for them. As an admin of the Room they are
+        // an active member of it, with their own facts among the members'; so the refusal below names to them only
+        // Collections they read (ADR-0082), and none goes uncounted.
+        const adder = entering.activeMembers.find((member) => member.userId === auth.userId);
+        const known = entering.collections.map((collection) => collection.collectionId);
+        if (!adder || !canSeeAgent(adder, known)) return err({ code: "agent_not_found" });
         if (decision.allowed) return ok(undefined);
         // Only those who lack one have any missing: the others read every new Collection.
         const lacking = new Set(
           entering.activeMembers.flatMap((member) => missingCollections(member, entering.newCollectionIds)),
         );
-        // ADR-0082: the person adding the agent learns the names of the Collections they read alone, as an admin of
-        // the Room they are an active member of it, with their own facts among the members'.
-        const unread = new Set(
-          entering.activeMembers
-            .filter((member) => member.userId === auth.userId)
-            .flatMap((member) => missingCollections(member, entering.newCollectionIds)),
-        );
-        const missing = entering.collections.filter((collection) => lacking.has(collection.collectionId));
-        const collections = missing.filter((collection) => !unread.has(collection.collectionId));
-        const hiddenCollectionCount = missing.length - collections.length;
-        return err({ code: "members_without_access", userIds: decision.userIds, collections, hiddenCollectionCount });
+        const collections = entering.collections.filter((collection) => lacking.has(collection.collectionId));
+        return err({
+          code: "members_without_access",
+          userIds: decision.userIds,
+          collections,
+          hiddenCollectionCount: 0,
+        });
       },
       change: async (tx) => {
         const agent = (await findAgentSummaries(tx, auth, [input.agentId])).get(input.agentId);

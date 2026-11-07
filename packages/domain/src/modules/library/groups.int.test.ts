@@ -48,8 +48,8 @@ it("an Owner creates groups, listed by name in any case", async () => {
   ]);
 });
 
-// fails if: a member, or a person who left the workspace, creates, renames or lists groups
-it("only an Owner manages groups; a member and a person who left get forbidden", async () => {
+// fails if: a Manager is refused groups (ADR-0107), or a member or a person who left creates, renames or lists them
+it("an Owner or a Manager manages groups; a member and a person who left get forbidden", async () => {
   const deps = makeTestDeps();
   const { ada, cal } = await scenario(deps);
   const team = await newGroup(deps, ada, "Sales team");
@@ -59,11 +59,15 @@ it("only an Owner manages groups; a member and a person who left get forbidden",
     expect(codeOf(await renameGroup(deps, person, { groupId: team, name: "Mine" }))).toBe("forbidden");
     expect(codeOf(await listGroups(deps, person))).toBe("forbidden");
   }
+  const manager = (await personIn(deps, ada.workspaceId, linus, "manager")).auth;
+  const theirs = must(await createGroup(deps, manager, { name: "Managed" })).id;
+  expect(codeOf(await renameGroup(deps, manager, { groupId: theirs, name: "Managed well" }))).toBe("ok");
+  expect(await namesOf(deps, manager)).toEqual(["Managed well", "Sales team"]);
   must(await removeFromWorkspace(deps, ada, { userId: cal.userId }));
   expect(codeOf(await createGroup(deps, cal, { name: "Mine" }))).toBe("forbidden");
   expect(codeOf(await renameGroup(deps, cal, { groupId: team, name: "Mine" }))).toBe("forbidden");
   expect(codeOf(await listGroups(deps, cal))).toBe("forbidden");
-  expect(await namesOf(deps, ada)).toEqual(["Sales team"]);
+  expect(await namesOf(deps, ada)).toEqual(["Managed well", "Sales team"]);
 });
 
 // fails if: two active groups share a name in any case, a rename to its own name writes, or a group renames to another's

@@ -7,6 +7,7 @@ import {
   AgentKnowledgeImpactResponse,
   AgentResponse,
   AgentRoomsResponse,
+  RoomAgentEntryResponse,
   RoomAgentKnowledgeResponse,
 } from "./agents.ts";
 
@@ -242,4 +243,14 @@ it.each([
   [{ name: "Deals", suspended: true }, false],
 ])("an agent's Room %o is read: %s", (room, valid) => {
   expect(AgentRoomsResponse.safeParse({ rooms: [room], otherRooms: 0 }).success).toBe(valid);
+});
+
+// fails if: the preview of an agent's entry drops who lacks access, or lets an answer without them or with other
+// fields through (#945)
+it("the preview of an agent's entry carries who lacks access, and nothing else", () => {
+  expect(RoomAgentEntryResponse.parse({ missingAccess: knowledgeAgent.missingAccess })).toEqual({
+    missingAccess: knowledgeAgent.missingAccess,
+  });
+  expect(RoomAgentEntryResponse.safeParse({}).success).toBe(false);
+  expect(RoomAgentEntryResponse.safeParse({ missingAccess: [], agentId: knowledgeAgent.agentId }).success).toBe(false);
 });

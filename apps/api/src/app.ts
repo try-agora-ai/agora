@@ -12,6 +12,7 @@ import { authRoutes } from "./routes/auth.routes.ts";
 import { collectionRoutes } from "./routes/collections.routes.ts";
 import { conversationRoutes } from "./routes/conversations.routes.ts";
 import { exampleRoutes } from "./routes/example.routes.ts";
+import { governanceRoutes } from "./routes/governance.routes.ts";
 import { healthRoutes } from "./routes/health.routes.ts";
 import { inviteRoutes } from "./routes/invites.routes.ts";
 import { libraryRoutes } from "./routes/library.routes.ts";
@@ -23,6 +24,7 @@ import { roomRoutes } from "./routes/rooms.routes.ts";
 import { runRoutes } from "./routes/runs.routes.ts";
 import { skillRoutes } from "./routes/skills.routes.ts";
 import { toolRoutes } from "./routes/tools.routes.ts";
+import { usageRoutes } from "./routes/usage.routes.ts";
 import { workspaceRoutes } from "./routes/workspaces.routes.ts";
 
 /**
@@ -78,6 +80,7 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       .route("/conversations", conversationRoutes(deps))
       .route("/realtime", realtimeRoutes(deps, { ...defaultRealtimeOptions, ...options.realtime }))
       .route("/members", memberRoutes(deps))
+      .route("/governance", governanceRoutes(deps))
       .route("/invites", inviteRoutes(deps))
       .route("/agents", agentRoutes(deps))
       .route("/collections", collectionRoutes(deps))
@@ -85,6 +88,7 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       .route("/library/skills", skillRoutes(deps))
       .route("/library", libraryRoutes(deps))
       .route("/runs", runRoutes(deps))
+      .route("/usage", usageRoutes(deps))
   );
 }
 

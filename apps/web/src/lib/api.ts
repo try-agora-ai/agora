@@ -33,6 +33,7 @@ import {
   ConversationSummary,
   DataSourceListResponse,
   type DraftRewriteStyle,
+  GovernanceResponse,
   InvitePreviewResponse,
   InviteSentResponse,
   LibraryFileListResponse,
@@ -50,6 +51,7 @@ import {
   ReactionsResponse,
   ReplyRunsResponse,
   RewriteDraftResponse,
+  RoomAgentEntryResponse,
   RoomAgentKnowledgeResponse,
   RoomCandidatesResponse,
   RoomCollectionListResponse,
@@ -77,6 +79,8 @@ import {
   WorkspaceRunResponse,
   type WorkspaceRunsQuery,
   WorkspaceRunsResponse,
+  type WorkspaceUsageQuery,
+  WorkspaceUsageResponse,
 } from "@agora/contracts";
 import { hc } from "hono/client";
 import { readFetch } from "./read-fetch.ts";
@@ -689,6 +693,14 @@ export const fetchRoomAgentKnowledge = (client: ApiClient, roomId: string, signa
     RoomAgentKnowledgeResponse,
   );
 
+/** #945: before an admin adds the agent, who in the Room does not read what it knows. */
+export const fetchRoomAgentEntry = (client: ApiClient, roomId: string, agentId: string) =>
+  read(
+    () => client.rooms[":roomId"].agents[":agentId"].entry.$get({ param: { roomId, agentId } }),
+    200,
+    RoomAgentEntryResponse,
+  );
+
 /** #422: the Tools of the Room's agents, for the read-only Tools section of Room settings. */
 export const fetchRoomTools = (client: ApiClient, roomId: string, signal?: AbortSignal) =>
   read(
@@ -781,6 +793,10 @@ export async function fetchWorkspaceRuns(
   if (res.status === 403) return refusal(res);
   return read(async () => res, 200, WorkspaceRunsResponse);
 }
+
+/** #949: Manage → Usage, what the workspace's runs of a period cost; the API answers 404 to anyone but an Owner. */
+export const fetchWorkspaceUsage = (client: ApiClient, query: WorkspaceUsageQuery, signal?: AbortSignal) =>
+  read(() => client.usage.$get({ query }, { init: { signal } }), 200, WorkspaceUsageResponse);
 
 /**
  * #311: a run of Manage → Runs with the gate's decisions and the checker's verdict. A run that is not there, or that
@@ -912,8 +928,16 @@ const noContent = async (res: Response): Promise<ApiResult<null>> => {
 export const fetchMembers = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.members.$get(undefined, { init: { signal } }), 200, MembersResponse);
 
+/** Manage → Governance (#948): "Who can create agents", for an Owner. */
+export const fetchGovernance = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.governance.$get(undefined, { init: { signal } }), 200, GovernanceResponse);
+
+/** "Who can create agents": Everyone (`everyone`) or Owners only (`owners`). */
+export const setAgentCreation = (client: ApiClient, agentCreation: GovernanceResponse["agentCreation"]) =>
+  act(() => client.governance.$put({ json: { agentCreation } }), answer([200], GovernanceResponse));
+
 /** "Make owner" (`owner`) or "Change to member" (`member`). */
-export const changeWorkspaceRole = (client: ApiClient, userId: string, role: "owner" | "member") =>
+export const changeWorkspaceRole = (client: ApiClient, userId: string, role: "owner" | "manager" | "member") =>
   act(() => client.members[":userId"].role.$put({ param: { userId }, json: { role } }), answer([200], MemberResponse));
 
 /** "Allow creating agents" (`true`) or "Stop allowing creating agents" (`false`). */

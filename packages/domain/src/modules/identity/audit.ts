@@ -9,10 +9,17 @@ type AuditAction =
   | "member.role_changed"
   | "member.agents_allowed"
   | "member.agents_disallowed"
-  | "member.removed";
+  | "member.removed"
+  | "workspace.agent_creation_changed";
 
-/** The person or invite an action was about. */
-type AuditSubject = { userId: string } | { inviteId: string };
+/** The person, invite or workspace an action was about. */
+type AuditSubject = { userId: string } | { inviteId: string } | { workspaceId: string };
+
+const subjectIdOf = (subject: AuditSubject): string => {
+  if ("userId" in subject) return toPublicId("user", subject.userId);
+  if ("inviteId" in subject) return toPublicId("invite", subject.inviteId);
+  return toPublicId("workspace", subject.workspaceId);
+};
 
 /**
  * One line of the audit log (#10): who did what, to whom and when. Ids only: the email and the name of the
@@ -29,7 +36,7 @@ export function audit(
     action,
     actorId: toPublicId("user", actor.userId),
     workspaceId: toPublicId("workspace", actor.workspaceId),
-    subjectId: "userId" in subject ? toPublicId("user", subject.userId) : toPublicId("invite", subject.inviteId),
+    subjectId: subjectIdOf(subject),
     at: deps.clock.now().toISOString(),
     ...fields,
   });

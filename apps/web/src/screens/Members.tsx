@@ -26,8 +26,9 @@ type Props = {
 };
 
 /**
- * pen.dev: Manage / Members (`members.pen`). The people of the workspace and the pending invites, with what an Owner
- * may do to each. Only Owners reach it (#123): the caller decides by the session's role, and the API refuses the rest.
+ * pen.dev: Manage / Members (`members.pen`). The people of the workspace and the pending invites, with what the viewer
+ * may do to each. Only Owners and Managers reach it (#123, ADR-0107): the caller decides by the session's role, and
+ * the API refuses the rest.
  */
 export function Members({ client, user, workspace, failureText, onSignedOut, banner, onOwnAccessChanged }: Props) {
   const list = useMembers({ client, user, workspace, failureText, onSignedOut, onOwnAccessChanged });
@@ -65,6 +66,7 @@ export function Members({ client, user, workspace, failureText, onSignedOut, ban
               people={members.members}
               shown={(person) => matches(person.name, person.email)}
               userId={user.id}
+              viewerRole={workspace.role}
               workspaceName={workspace.name}
               busy={list.busy}
               onAsk={list.ask}

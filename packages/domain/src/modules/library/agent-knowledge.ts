@@ -23,8 +23,14 @@ export const agentKnowledge: AgentKnowledge = {
     const userIds = await listActiveMemberIds(tx, auth, input.roomId);
     const roles = await findActiveRoles(tx, auth, userIds);
     const openCollectionIds = await findOpenCollectionIds(tx, auth);
-    // ADR-0054: in one call, by grant id, after the Collections' rows.
-    const grants = await holdGrantsTo(tx, auth, newCollectionIds, userIds);
+    // ADR-0054: in one call, by grant id, after the Collections' rows. #945: every Collection of the agent, not only the
+    // new ones, for whether the person adding it sees it; what members lack is still counted on the new ones.
+    const grants = await holdGrantsTo(
+      tx,
+      auth,
+      collections.map((collection) => collection.collectionId),
+      userIds,
+    );
     const activeMembers = userIds.map((userId) => ({
       userId,
       openCollectionIds,

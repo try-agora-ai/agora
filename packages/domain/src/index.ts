@@ -30,6 +30,8 @@ export {
 export { type Greeting, greet } from "./modules/example/index.ts";
 export { checkHealth, type HealthReport } from "./modules/health/index.ts";
 export {
+  type GovernanceView,
+  getGovernance,
   getMe,
   getWorkspace,
   type InviteRefusal,
@@ -41,6 +43,7 @@ export {
   resendInvite,
   resolveViewer,
   revokeInvite,
+  setAgentCreation,
   setAgentPermission,
   type Viewer,
   viewInvite,
@@ -100,6 +103,7 @@ export {
   openCitedFile,
   previewAgentKnowledgeImpact,
   previewCollectionAudience,
+  previewRoomAgentEntry,
   readableCollections,
   reconcileRoomAccess,
   refreshConnectionRoots,
@@ -210,6 +214,7 @@ export {
   expireApproval,
   generateRunReply,
   getWorkspaceRun,
+  getWorkspaceUsage,
   interruptAction,
   listGateDecisions,
   listOutputChecks,

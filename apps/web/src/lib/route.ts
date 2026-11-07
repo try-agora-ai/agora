@@ -234,8 +234,14 @@ export const PEOPLE_PATH = "/manage/people";
 /** Manage → All rooms, only for Owners (#21). */
 export const ALL_ROOMS_PATH = "/manage/rooms";
 
+/** Manage → Governance, only for Owners (#948). */
+export const GOVERNANCE_PATH = "/manage/governance";
+
 /** Manage → Runs, only for Owners (#22). */
 export const RUNS_PATH = "/manage/runs";
+
+/** Manage → Usage, only for Owners (#949). */
+export const USAGE_PATH = "/manage/usage";
 
 const RUN_PATH = /^\/manage\/runs\/([^/]+)\/?$/;
 
@@ -249,14 +255,21 @@ function runsRouteOf(pathname: string): { runId: string | null } | null {
   return run?.[1] ? { runId: safeDecode(run[1]) ?? run[1] } : null;
 }
 
-/** Manage is for Owners only; All rooms and Runs have their addresses, and any other address under Manage opens People. */
+/** Manage is for Owners only; All rooms, Governance, Runs and Usage have their addresses, and any other address under Manage opens People. */
 const isManagePath = (pathname: string) => pathname === "/manage" || pathname.startsWith("/manage/");
 
 /** #474: the page of Manage an address under Manage is on, in Work's shell; People when it names no other. */
-export type ManagePage = { page: "members" } | { page: "all-rooms" } | { page: "runs"; runId: string | null };
+export type ManagePage =
+  | { page: "members" }
+  | { page: "all-rooms" }
+  | { page: "governance" }
+  | { page: "runs"; runId: string | null }
+  | { page: "usage" };
 
 export function managePageOf(pathname: string): ManagePage {
   if (pathname.replace(/\/$/, "") === ALL_ROOMS_PATH) return { page: "all-rooms" };
+  if (pathname.replace(/\/$/, "") === GOVERNANCE_PATH) return { page: "governance" };
+  if (pathname.replace(/\/$/, "") === USAGE_PATH) return { page: "usage" };
   const runs = runsRouteOf(pathname);
   if (runs) return { page: "runs", runId: runs.runId };
   return { page: "members" };

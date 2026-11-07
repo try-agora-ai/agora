@@ -9,11 +9,13 @@ import { RowMenu } from "./row-menu.tsx";
 export const PEOPLE_COLUMNS =
   "grid grid-cols-[minmax(0,1fr)_--spacing(34)_--spacing(50)_--spacing(8)] items-center gap-x-0";
 
+const ROLE_LABELS = { owner: "Owner", manager: "Manager", member: "Member" } as const;
+
 type Props = {
   /** The name as the list shows it, "(you)" included. */
   name: string;
   email: string;
-  role: "owner" | "member";
+  role: "owner" | "manager" | "member";
   canCreateAgents: boolean;
   busy: boolean;
   /** The Overlay / Menu item list; without items, there is no menu. */
@@ -22,7 +24,7 @@ type Props = {
 
 /**
  * pen.dev: People / Person row (State=Default|Active). One person of the workspace: avatar, name and email, role,
- * "Can create agents" and the menu of what an Owner may do. State=Active is the row whose menu is open.
+ * "Can create agents" and the menu of what the viewer may do. State=Active is the row whose menu is open.
  */
 export function PersonRow({ name, email, role, canCreateAgents, busy, menu }: Props) {
   const [open, setOpen] = useState(false);
@@ -35,7 +37,7 @@ export function PersonRow({ name, email, role, canCreateAgents, busy, menu }: Pr
           <span className="truncate text-13 leading-5 text-muted-foreground">{email}</span>
         </span>
       </span>
-      <span className="text-sm">{role === "owner" ? "Owner" : "Member"}</span>
+      <span className="text-sm">{ROLE_LABELS[role]}</span>
       <span>
         {canCreateAgents && (
           <Badge variant="accent" icon={Bot}>

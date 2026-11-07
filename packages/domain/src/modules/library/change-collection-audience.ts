@@ -17,7 +17,10 @@ export type AudienceChange =
   | { collectionId: string; audience: "open" }
   | { collectionId: string; audience: "restricted"; keepUserIds: readonly string[]; removeUserIds: readonly string[] };
 
-export type AudienceChangeError = ChangeRefusal | { code: "audience_impact_changed" };
+export type AudienceChangeError =
+  | ChangeRefusal
+  | { code: "audience_impact_changed" }
+  | { code: "company_collection_fixed" };
 
 type Applied = Awaited<ReturnType<typeof applyRoomAccess>>;
 type Changed = { kept: string[]; applied: Applied; returns: AgentReturn[]; activeGrants: number };
@@ -61,6 +64,8 @@ export async function changeCollectionAudience(
       return knowledgeOfWaitingAgents(tx, auth, rooms);
     });
     if (!held.ok) return held;
+    // #946: like Dust's Company Data, the Company stays open to everyone in the workspace.
+    if (held.value.isCompany && input.audience === "restricted") return err({ code: "company_collection_fixed" });
     if (held.value.audience === input.audience) return ok(null);
     const requiring = await findRoomsRequiringCollection(tx, auth, collectionId);
     const members = await listMemberRecords(tx, auth);
