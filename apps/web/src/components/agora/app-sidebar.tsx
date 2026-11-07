@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Folder,
   Library,
+  Lock,
   MessagesSquare,
   PanelLeft,
   PanelLeftClose,
@@ -55,6 +56,7 @@ import {
   GOVERNANCE_PATH,
   PEOPLE_PATH,
   RUNS_PATH,
+  SECURITY_PATH,
   SKILLS_PATH,
   TOOLS_PATH,
   USAGE_PATH,
@@ -122,11 +124,15 @@ type RoomsArea = {
 
 type ManageArea = {
   area: "manage";
-  /** The page of Manage open: Members (#127), All rooms (#21), Governance (#948), Runs (#22) or Usage (#949). */
-  page: "members" | "all-rooms" | "governance" | "runs" | "usage";
+  /**
+   * The page of Manage open: Members (#127), All rooms (#21), Governance (#948), Security (#997), Runs (#22) or Usage
+   * (#949).
+   */
+  page: "members" | "all-rooms" | "governance" | "security" | "runs" | "usage";
   onOpenMembers: () => void;
   onOpenAllRooms: () => void;
   onOpenGovernance: () => void;
+  onOpenSecurity: () => void;
   onOpenRuns: () => void;
   onOpenUsage: () => void;
 };
@@ -462,7 +468,7 @@ export function AppSidebar(props: Props) {
                 href={PEOPLE_PATH}
                 onOpen={props.onOpenMembers}
               />
-              {/* ADR-0107: All Rooms, Governance and Runs stay with the Owner; a Manager has People and Usage. */}
+              {/* ADR-0107: All Rooms, Governance, Security and Runs stay with the Owner; a Manager has People and Usage. */}
               {workspace.role === "owner" && (
                 <>
                   <Item
@@ -480,6 +486,14 @@ export function AppSidebar(props: Props) {
                     label="Governance"
                     href={GOVERNANCE_PATH}
                     onOpen={props.onOpenGovernance}
+                  />
+                  <Item
+                    // Stryker disable next-line StringLiteral: Item reads only "active"; "default" and "" both draw it inactive.
+                    state={props.page === "security" ? "active" : "default"}
+                    icon={Lock}
+                    label="Security"
+                    href={SECURITY_PATH}
+                    onOpen={props.onOpenSecurity}
                   />
                   <Item
                     // Stryker disable next-line StringLiteral: Item reads only "active"; "default" and "" both draw it inactive.

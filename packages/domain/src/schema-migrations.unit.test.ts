@@ -240,3 +240,32 @@ it("the database keeps the rules of the Company", () => {
     where: `"collection"."is_company" and "collection"."status" = 'active'`,
   });
 });
+
+// fails if: a domain could be verified by two workspaces, or added twice to one, or an entry of Security could lose its
+// domain (#997, ADR-0109)
+it("the database keeps a verified domain to one workspace and names it in the audit log", () => {
+  const meta = new URL("../migrations/meta/", import.meta.url);
+  const last = readdirSync(meta)
+    .filter((file) => file.endsWith("_snapshot.json"))
+    .sort()
+    .at(-1);
+  if (last === undefined) throw new Error("no snapshot of the migrations");
+  const { tables } = JSON.parse(readFileSync(new URL(last, meta), "utf8"));
+  const domain = tables["public.workspace_domain"];
+
+  const columnsOf = (index: { columns: Array<{ expression: string }> }) =>
+    index.columns.map((column) => column.expression);
+  expect(domain.indexes.workspace_domain_domain_verified_key).toMatchObject({
+    isUnique: true,
+    where: `"workspace_domain"."status" = 'active' and "workspace_domain"."verified_at" is not null`,
+  });
+  expect(columnsOf(domain.indexes.workspace_domain_domain_verified_key)).toEqual(["domain"]);
+  expect(domain.indexes.workspace_domain_workspace_id_domain_active_key).toMatchObject({
+    isUnique: true,
+    where: `"workspace_domain"."status" = 'active'`,
+  });
+  expect(columnsOf(domain.indexes.workspace_domain_workspace_id_domain_active_key)).toEqual(["workspace_id", "domain"]);
+  expect(tables["public.audit_entry"].checkConstraints.audit_entry_domain_check.value).toBe(
+    `("audit_entry"."type" like 'domain.%') = ("audit_entry"."domain" is not null)`,
+  );
+});

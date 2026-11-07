@@ -33,6 +33,8 @@ import {
   ConversationResponse,
   ConversationSummary,
   DataSourceListResponse,
+  DomainListResponse,
+  DomainResponse,
   type DraftRewriteStyle,
   GovernanceResponse,
   GroupListResponse,
@@ -906,7 +908,7 @@ function refusalOf(body: unknown): Refused | { ok: false; failure: "unexpected" 
 /** Sends the request; a 403, 404, 409 or 410 is a refusal with its code, any other answer goes to `then`. */
 async function act<T>(
   request: () => Promise<Response>,
-  then: (res: Response) => Promise<ApiResult<T>>,
+  then: (res: Response) => Promise<ApiResult<T> | Refused>,
 ): Promise<ApiResult<T> | Refused> {
   let res: Response;
   try {
@@ -941,6 +943,46 @@ export const fetchGovernance = (client: ApiClient, signal?: AbortSignal) =>
 /** "Who can create agents": Everyone (`everyone`) or Owners only (`owners`). */
 export const setAgentCreation = (client: ApiClient, agentCreation: GovernanceResponse["agentCreation"]) =>
   act(() => client.governance.$put({ json: { agentCreation } }), answer([200], GovernanceResponse));
+
+/** Manage → Security (#997): the workspace's email domains, for an Owner. */
+export const fetchDomains = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.security.domains.$get(undefined, { init: { signal } }), 200, DomainListResponse);
+
+/**
+ * #997: a change of Security. Besides `act`'s refusals, a 400 (not a domain), a 422 (a personal email domain, a record
+ * not found) and the 503 of a DNS that did not answer carry what to say, as the API said it; a 503 of anything else is
+ * the API down.
+ */
+const securityAct = <T>(request: () => Promise<Response>, then: (res: Response) => Promise<ApiResult<T>>) =>
+  act(request, async (res) =>
+    [400, 422].includes(res.status) || (await dnsUnavailable(res)) ? refusal(res) : then(res),
+  );
+
+/** Whether the answer is the API's problem saying the DNS did not answer; only a 503 carries that code. */
+async function dnsUnavailable(res: Response): Promise<boolean> {
+  const problem = Problem.safeParse(
+    await res
+      .clone()
+      .json()
+      .catch(() => undefined),
+  );
+  return problem.success && problem.data.code === "dns_unavailable";
+}
+
+/** #997: adds the domain to Security, pending until its TXT record is found. */
+export const addDomain = (client: ApiClient, domain: string) =>
+  securityAct(() => client.security.domains.$post({ json: { domain } }), answer([201], DomainResponse));
+
+/** #997: asks the API to look for the domain's TXT record now. */
+export const verifyDomain = (client: ApiClient, domainId: string) =>
+  securityAct(
+    () => client.security.domains[":domainId"].verify.$post({ param: { domainId } }),
+    answer([200], DomainResponse),
+  );
+
+/** #997: takes the domain out of Security. */
+export const removeDomain = (client: ApiClient, domainId: string) =>
+  securityAct(() => client.security.domains[":domainId"].$delete({ param: { domainId } }), noContent);
 
 /** "Make owner" (`owner`) or "Change to member" (`member`). */
 export const changeWorkspaceRole = (client: ApiClient, userId: string, role: "owner" | "manager" | "member") =>
