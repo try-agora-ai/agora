@@ -12,6 +12,7 @@ import {
   fromPublicId,
   RenameCollectionBody,
   toPublicId,
+  UploadLibraryFileForm,
 } from "@agora/contracts";
 import {
   type CollectionView,
@@ -27,13 +28,16 @@ import {
   renameCollection,
   revokeAccess,
   setCollectionItems,
+  uploadCollectionFile,
 } from "@agora/domain";
-import { recordGrantChange, recordMemberAccessChanges } from "@agora/telemetry";
+import { recordGrantChange, recordLibraryUpload, recordMemberAccessChanges } from "@agora/telemetry";
 import type { Context } from "hono";
 import { factory } from "../http/factory.ts";
+import { fileBodyLimit, fileTooLarge, fileTypeNotSupported } from "../http/file-upload.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
+import { toLibraryFileDto } from "./library.routes.ts";
 
 const toCollectionDto = (collection: CollectionView): CollectionResponse => ({
   id: toPublicId("collection", collection.id),
@@ -192,6 +196,39 @@ export const collectionRoutes = (deps: Deps) =>
         );
         if (!result.ok) return collectionProblem(c, result.error);
         return c.body(null, 204);
+      },
+    )
+    // #911: Owner or maintainer sends a file straight to the Collection (ADR-0101); the same form and answer as the
+    // Library's.
+    .post(
+      "/:collectionId/files",
+      validate("param", CollectionParam),
+      fileBodyLimit(deps),
+      validate("form", UploadLibraryFileForm),
+      async (c) => {
+        const { file } = c.req.valid("form");
+        const result = await uploadCollectionFile(
+          { ...deps, logger: c.get("logger") },
+          c.get("auth"),
+          collectionIdOf(c.req.valid("param")),
+          { name: file.name, content: new Uint8Array(await file.arrayBuffer()) },
+        );
+        if (result.ok) {
+          recordLibraryUpload("accepted");
+          return c.json(toLibraryFileDto(result.value), 202);
+        }
+        switch (result.error.code) {
+          case "file_too_large":
+            recordLibraryUpload(result.error.code);
+            return fileTooLarge(c, deps.libraryUpload.maxBytes);
+          case "file_type_not_supported":
+            recordLibraryUpload(result.error.code);
+            return fileTypeNotSupported(c);
+          default:
+            // Who does not see the Collection is counted as refused, as whoever cannot send.
+            recordLibraryUpload("forbidden");
+            return collectionProblem(c, result.error);
+        }
       },
     )
     .delete("/:collectionId", validate("param", CollectionParam), async (c) => {
