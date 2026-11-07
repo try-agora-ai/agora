@@ -18,7 +18,7 @@ import {
   isAgentNameConflict,
   isAgentNameTaken,
 } from "./agents.repo.ts";
-import { listSupportedModels } from "./models.ts";
+import { listAllowedModels } from "./models.ts";
 
 type CreateAgentError =
   | { code: "forbidden" }
@@ -42,7 +42,7 @@ export async function createAgent(
   fields: AgentFields,
 ): Promise<Result<AgentView, CreateAgentError>> {
   // Outside the transaction: a provider may answer slowly, and nothing is locked yet.
-  const models = await listSupportedModels(deps, auth);
+  const { models } = await listAllowedModels(deps, auth);
   const now = deps.clock.now();
   const agentId = uuidv7(now);
   let outcome: { ok: true; record: AgentRecord; activeAgents: number } | { ok: false; error: CreateAgentError };

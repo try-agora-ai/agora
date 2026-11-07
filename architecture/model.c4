@@ -384,7 +384,10 @@ model {
           ficam em Library & Connections (#382, ADR-0063). Só agents adicionados à Room
           podem ser chamados nela. O catálogo de agents nasce no épico 1; as Skills
           entram no épico 5 (DEC-063). Agent arquivado continua nas Rooms em que
-          está, inativo, e restaurar o reativa (DEC-060).
+          está, inativo, e restaurar o reativa (DEC-060). #950: o Owner desliga
+          provedores e modelos do catálogo para o workspace e escolhe o modelo padrão
+          do agent novo (model_setting); criar ou editar só aceita modelo ligado, e o
+          agent com modelo desligado segue rodando até ser editado.
         '''
       }
 
@@ -932,7 +935,7 @@ model {
   agora.api.authz -> agora.api.policy 'eventos de acesso (access.revoked, access.granted)'
   agora.api.authz -> agora.api.identity 'muda o papel no workspace e, na mesma transação, suspende o Owner rebaixado e devolve o promovido (#306)'
   agora.api.authz -[dados]-> agora.postgres 'pessoas, grants, outbox'
-  agora.api.catalog -[dados]-> agora.postgres 'agents, versões, skills'
+  agora.api.catalog -[dados]-> agora.postgres 'agents, versões, skills, modelos permitidos do workspace'
   agora.api.catalog -> agora.api.identity 'papel e autorização de quem cria e altera agents (canManageAgents)'
   agora.api.attention -> agora.api.gateway 'entrega notificações'
   agora.api.library -> agora.core.index 'lista data sources e filhos de um nó; confere que os nós escolhidos existem; remove data source'

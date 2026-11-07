@@ -207,6 +207,7 @@ const WRITE_ROUTES = [
   "POST /rooms/:roomId/runs/:runId/stop",
   "POST /realtime/heartbeat",
   "POST /realtime/typing",
+  "PUT /models",
   "PUT /members/:userId/role",
   "PUT /members/:userId/agent-permission",
   "DELETE /members/:userId",

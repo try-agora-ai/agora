@@ -6,6 +6,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Cpu,
   Folder,
   Library,
   MessagesSquare,
@@ -49,6 +50,7 @@ import {
   ALL_ROOMS_PATH,
   COLLECTIONS_PATH,
   CONNECTIONS_PATH,
+  MODELS_PATH,
   PEOPLE_PATH,
   RUNS_PATH,
   SKILLS_PATH,
@@ -116,11 +118,12 @@ type RoomsArea = {
 
 type ManageArea = {
   area: "manage";
-  /** The page of Manage open: Members (#127), All rooms (#21) or Runs (#22). */
-  page: "members" | "all-rooms" | "runs";
+  /** The page of Manage open: Members (#127), All rooms (#21), Runs (#22) or Models (#950). */
+  page: "members" | "all-rooms" | "runs" | "models";
   onOpenMembers: () => void;
   onOpenAllRooms: () => void;
   onOpenRuns: () => void;
+  onOpenModels: () => void;
 };
 
 type Props = Common & RoomsArea & ({ area: "work" | "library" } | ManageArea);
@@ -461,6 +464,13 @@ export function AppSidebar(props: Props) {
                 label="Runs"
                 href={RUNS_PATH}
                 onOpen={props.onOpenRuns}
+              />
+              <Item
+                state={props.page === "models" ? "active" : "default"}
+                icon={Cpu}
+                label="Models"
+                href={MODELS_PATH}
+                onOpen={props.onOpenModels}
               />
             </SidebarMenu>
           </SidebarGroup>

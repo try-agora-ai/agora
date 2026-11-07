@@ -65,9 +65,38 @@ export const AgentParam = z.strictObject({ agentId: AgentId });
 
 const Model = z.strictObject({ id: z.string(), name: z.string(), provider: z.string() });
 
-/** Response of `GET /agents/models`: the models an agent can use, from every provider. */
-export const ModelListResponse = z.strictObject({ models: z.array(Model) });
+/**
+ * Response of `GET /agents/models`: the models an agent can use, from every provider the workspace left on, and the one
+ * a new agent starts with (#950); `null` when the Owner chose none.
+ */
+export const ModelListResponse = z.strictObject({
+  models: z.array(Model),
+  // A default of `null`: an answer from before #950 had no default.
+  defaultModelId: z.string().nullable().default(null),
+});
 export type ModelListResponse = z.infer<typeof ModelListResponse>;
+
+const ModelSettingsModel = z.strictObject({ id: z.string(), name: z.string(), enabled: z.boolean() });
+
+/**
+ * Response of `GET` and `PUT /models`, Manage → Models (#950): each provider of the workspace's catalog and its models,
+ * with their switches. A model's `enabled` is its own; a provider switched off leaves none of its models usable.
+ */
+export const ModelSettingsResponse = z.strictObject({
+  providers: z.array(
+    z.strictObject({ id: z.string(), name: z.string(), enabled: z.boolean(), models: z.array(ModelSettingsModel) }),
+  ),
+  defaultModelId: z.string().nullable(),
+});
+export type ModelSettingsResponse = z.infer<typeof ModelSettingsResponse>;
+
+/** Body of `PUT /models`: the whole choice, what is switched off and the default of a new agent. */
+export const ModelSettingsBody = z.strictObject({
+  disabledProviders: z.array(z.string().min(1)).max(50),
+  disabledModels: z.array(z.string().min(1)).max(200),
+  defaultModelId: z.string().min(1).nullable(),
+});
+export type ModelSettingsBody = z.infer<typeof ModelSettingsBody>;
 
 /** A person as the agent card names them; `name` is `null` once they left the workspace. */
 const Author = z.strictObject({ id: UserId, name: z.string().nullable() });

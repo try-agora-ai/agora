@@ -58,6 +58,7 @@ import {
   conversationPath,
   editAgentPath,
   libraryPageOf,
+  MODELS_PATH,
   managePageOf,
   NEW_AGENT_PATH,
   NEW_CONVERSATION_PATH,
@@ -663,6 +664,7 @@ export function Work({
               onOpenMembers: () => go(PEOPLE_PATH),
               onOpenAllRooms: () => go(ALL_ROOMS_PATH),
               onOpenRuns: () => go(RUNS_PATH),
+              onOpenModels: () => go(MODELS_PATH),
             })}
         search={{
           field: <WorkSearchField value={search.query} onChange={search.setQuery} />,

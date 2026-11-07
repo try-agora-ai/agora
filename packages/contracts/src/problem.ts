@@ -35,6 +35,8 @@ export const ProblemCode = z.enum([
   "agent_name_taken",
   // #16: the model is not among those the model providers list.
   "model_not_supported",
+  // #950: the default of a new agent is a model the workspace switched off.
+  "default_model_not_allowed",
   // #16: an archived agent is restored before it is edited; #17: or before it is added to a Room.
   "agent_archived",
   // #17: a mention of an agent not in the Room or archived, or of a person not in it; `mention` says which.

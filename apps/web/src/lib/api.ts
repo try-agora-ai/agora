@@ -41,6 +41,8 @@ import {
   MembersResponse,
   MeResponse,
   ModelListResponse,
+  type ModelSettingsBody,
+  ModelSettingsResponse,
   NodeListResponse,
   OwnToolAccountListResponse,
   Problem,
@@ -992,7 +994,26 @@ export const signInAsUrl = (userId: string, returnTo: string) =>
 export const fetchAgents = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.agents.$get(undefined, { init: { signal } }), 200, AgentListResponse);
 
-/** The models an agent can use, from every provider the API knows. */
+/** #950: Manage → Models, the providers and models of the workspace with their switches, for an Owner. */
+export const fetchModelSettings = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.models.$get(undefined, { init: { signal } }), 200, ModelSettingsResponse);
+
+/** #950: saves the whole choice of models; a 400 is a refusal with its code, as a default switched off. */
+export async function saveModelSettings(
+  client: ApiClient,
+  body: ModelSettingsBody,
+): Promise<ApiResult<ModelSettingsResponse> | Refused> {
+  let res: Response;
+  try {
+    res = await client.models.$put({ json: body });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if ([400, 403].includes(res.status)) return refusedWithCode(res);
+  return read(async () => res, 200, ModelSettingsResponse);
+}
+
+/** The models an agent can use, from every provider the workspace left on, and the default of a new agent (#950). */
 export const fetchModels = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.agents.models.$get(undefined, { init: { signal } }), 200, ModelListResponse);
 

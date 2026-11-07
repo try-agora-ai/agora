@@ -17,6 +17,7 @@ import { inviteRoutes } from "./routes/invites.routes.ts";
 import { libraryRoutes } from "./routes/library.routes.ts";
 import { meRoutes } from "./routes/me.routes.ts";
 import { memberRoutes } from "./routes/members.routes.ts";
+import { modelRoutes } from "./routes/models.routes.ts";
 import { ownToolRoutes } from "./routes/own-tools.routes.ts";
 import { defaultRealtimeOptions, type RealtimeOptions, realtimeRoutes } from "./routes/realtime.routes.ts";
 import { roomRoutes } from "./routes/rooms.routes.ts";
@@ -85,6 +86,7 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       .route("/library/skills", skillRoutes(deps))
       .route("/library", libraryRoutes(deps))
       .route("/runs", runRoutes(deps))
+      .route("/models", modelRoutes(deps))
   );
 }
 

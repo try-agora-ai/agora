@@ -166,7 +166,9 @@ function BuilderForm({
   onSaved,
   withMetis,
 }: Common & { agent: AgentResponse | null; withMetis: boolean }) {
-  const initial = draftOf(agent);
+  /** #950: the model a new agent starts with, the workspace's default once the models are read. */
+  const [defaultModel, setDefaultModel] = useState("");
+  const initial = agent === null ? { ...draftOf(null), model: defaultModel } : draftOf(agent);
   const initialTools = agent?.tools.map((tool) => tool.id) ?? [];
   const [draft, setDraft] = useState<Draft>(initial);
   const [toolIds, setToolIds] = useState<string[]>(initialTools);
@@ -229,6 +231,12 @@ function BuilderForm({
       if (result.ok) {
         setModels(result.value.models);
         setModelsError(null);
+        // #950: a new agent starts with the default; an agent being edited, or a model already chosen, keeps its own.
+        const chosen = result.value.defaultModelId;
+        if (chosen !== null) {
+          setDefaultModel(chosen);
+          setDraft((current) => (current.model === "" ? { ...current, model: chosen } : current));
+        }
       } else if (result.failure === "unauthenticated") onSignedOut();
       else setModelsError(failureText(result.failure));
     },

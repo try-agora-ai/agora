@@ -21,6 +21,7 @@ const readings: Reading[] = [
   { name: "sign-in people", read: api.fetchSignInPeople },
   { name: "agents", read: api.fetchAgents },
   { name: "models", read: api.fetchModels },
+  { name: "model settings", read: api.fetchModelSettings },
   { name: "agent Rooms", read: (c, s) => api.fetchAgentRooms(c, "agent_a", s) },
   { name: "Collections", read: api.fetchCollections },
   { name: "Collection detail", read: (c, s) => api.fetchCollection(c, "collection_a", s) },

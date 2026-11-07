@@ -1,6 +1,7 @@
 import type { MeResponse } from "@agora/contracts";
 import type { ReactNode } from "react";
 import { AllRooms } from "@/components/agora/all-rooms.tsx";
+import { WorkspaceModels } from "@/components/agora/workspace-models.tsx";
 import { WorkspaceRuns } from "@/components/agora/workspace-runs.tsx";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import { type ManagePage, RUNS_PATH, roomPath } from "@/lib/route.ts";
@@ -24,7 +25,7 @@ type Props = {
 };
 
 /**
- * #474: Manage's pages (People, All rooms, Runs) in Work's shell, beside its sidebar, as Library's are. Only Owners
+ * #474: Manage's pages (People, All rooms, Runs, Models) in Work's shell, beside its sidebar, as Library's are. Only Owners
  * reach it: Work decides by the session's role, and the API refuses the rest.
  */
 export function ManageArea({
@@ -61,6 +62,17 @@ export function ManageArea({
         onSignedOut={onSignedOut}
         onOpenRoom={(roomId) => go(roomPath(roomId))}
         onArchived={onRoomArchived}
+        banner={banner}
+      />
+    );
+  }
+  if (page.page === "models") {
+    return (
+      <WorkspaceModels
+        client={client}
+        workspaceName={workspace.name}
+        failureText={failureText}
+        onSignedOut={onSignedOut}
         banner={banner}
       />
     );

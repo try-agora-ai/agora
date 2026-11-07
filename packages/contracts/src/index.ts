@@ -12,6 +12,8 @@ export {
   AgentSkillChoiceListResponse,
   AgentToolChoiceListResponse,
   ModelListResponse,
+  ModelSettingsBody,
+  ModelSettingsResponse,
   RestoreAgentBody,
   RoomAgentKnowledgeResponse,
 } from "./agents.ts";

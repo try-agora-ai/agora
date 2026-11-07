@@ -1,0 +1,199 @@
+import { expect, it } from "vitest";
+import { makeTestDeps } from "../../testing/deps.ts";
+import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
+import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { createAgent } from "./create-agent.ts";
+import { editAgent } from "./edit-agent.ts";
+import { getAgent } from "./get-agent.ts";
+import { getModelSettings, saveModelSettings } from "./model-settings.ts";
+import { listAllowedModels } from "./models.ts";
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
+const caio = { subject: "google-caio", email: "caio@other.test", name: "Caio" };
+
+const atlas = {
+  name: "Atlas",
+  description: "Summarizes the Room",
+  instructions: "Answer in three bullet points.",
+  model: "test-small",
+};
+
+// Two providers, so switching one off leaves the other.
+const twoProviders = () =>
+  makeTestDeps({
+    modelProviders: [
+      new FakeModelProvider([
+        { id: "test-small", name: "Test small", provider: "test" },
+        { id: "test-large", name: "Test large", provider: "test" },
+      ]),
+      new FakeModelProvider([{ id: "other-1", name: "Other one", provider: "openai" }]),
+    ],
+  });
+
+const none = { disabledProviders: [], disabledModels: [], defaultModelId: null };
+
+// fails if: a workspace that never saved a choice reads a model off, or a default it never chose
+it("without a choice, every provider and model of the catalog is on and there is no default", async () => {
+  const deps = twoProviders();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+
+  const settings = await getModelSettings(deps, owner.auth);
+
+  expect(settings.ok && settings.value).toEqual({
+    providers: [
+      {
+        id: "test",
+        name: "test",
+        enabled: true,
+        models: [
+          { id: "test-small", name: "Test small", enabled: true },
+          { id: "test-large", name: "Test large", enabled: true },
+        ],
+      },
+      { id: "openai", name: "OpenAI", enabled: true, models: [{ id: "other-1", name: "Other one", enabled: true }] },
+    ],
+    defaultModelId: null,
+  });
+  expect(await listAllowedModels(deps, owner.auth)).toEqual({
+    models: [
+      { id: "test-small", name: "Test small", provider: "test" },
+      { id: "test-large", name: "Test large", provider: "test" },
+      { id: "other-1", name: "Other one", provider: "openai" },
+    ],
+    defaultModelId: null,
+  });
+});
+
+// fails if: a model switched off is still offered, or creating an agent with it is accepted
+it("a model switched off is not offered, and creating an agent with it is refused", async () => {
+  const deps = twoProviders();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+
+  const saved = await saveModelSettings(deps, owner.auth, { ...none, disabledModels: ["test-small"] });
+
+  expect(saved.ok && saved.value.providers[0]?.models).toEqual([
+    { id: "test-small", name: "Test small", enabled: false },
+    { id: "test-large", name: "Test large", enabled: true },
+  ]);
+  expect((await listAllowedModels(deps, owner.auth)).models.map((model) => model.id)).toEqual([
+    "test-large",
+    "other-1",
+  ]);
+  const created = await createAgent(deps, owner.auth, atlas);
+  expect(!created.ok && created.error.code).toBe("model_not_supported");
+});
+
+// fails if: switching a provider off leaves its models offered, or touches the other provider's
+it("a provider switched off takes all its models out, and only its own", async () => {
+  const deps = twoProviders();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+
+  const saved = await saveModelSettings(deps, owner.auth, { ...none, disabledProviders: ["test"] });
+
+  expect(saved.ok && saved.value.providers.map((provider) => [provider.id, provider.enabled])).toEqual([
+    ["test", false],
+    ["openai", true],
+  ]);
+  expect((await listAllowedModels(deps, owner.auth)).models.map((model) => model.id)).toEqual(["other-1"]);
+  const created = await createAgent(deps, owner.auth, { ...atlas, model: "test-large" });
+  expect(!created.ok && created.error.code).toBe("model_not_supported");
+  const other = await createAgent(deps, owner.auth, { ...atlas, model: "other-1" });
+  expect(other.ok && other.value.model).toEqual({ id: "other-1", name: "Other one" });
+});
+
+// fails if: an agent loses its model when it is switched off, or an edit keeping that model is accepted
+it("an agent keeps a model switched off until edited, and saving it with that model is refused", async () => {
+  const deps = twoProviders();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const created = await createAgent(deps, owner.auth, atlas);
+  if (!created.ok) throw new Error(created.error.code);
+
+  await saveModelSettings(deps, owner.auth, { ...none, disabledModels: ["test-small"] });
+
+  const kept = await getAgent(deps, owner.auth, created.value.id);
+  expect(kept.ok && kept.value.model).toEqual({ id: "test-small", name: "Test small" });
+  const edited = await editAgent(deps, owner.auth, created.value.id, { ...atlas, name: "Atlas 2" });
+  expect(!edited.ok && edited.error.code).toBe("model_not_supported");
+  const moved = await editAgent(deps, owner.auth, created.value.id, { ...atlas, model: "test-large" });
+  expect(moved.ok && moved.value.model.id).toBe("test-large");
+});
+
+// fails if: the default is not kept, or a default switched off later still counts as one
+it("the default model is kept, and stops being one when it is switched off", async () => {
+  const deps = twoProviders();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+
+  await saveModelSettings(deps, owner.auth, { ...none, defaultModelId: "other-1" });
+  expect((await listAllowedModels(deps, owner.auth)).defaultModelId).toBe("other-1");
+  const read = await getModelSettings(deps, owner.auth);
+  expect(read.ok && read.value.defaultModelId).toBe("other-1");
+
+  // Written by hand: saving refuses a default switched off (below), but the catalog can change under a saved one.
+  await deps.db.$client.query("update model_setting set disabled_providers = '{openai}' where workspace_id = $1", [
+    owner.auth.workspaceId,
+  ]);
+  expect((await listAllowedModels(deps, owner.auth)).defaultModelId).toBeNull();
+  const after = await getModelSettings(deps, owner.auth);
+  expect(after.ok && after.value.defaultModelId).toBeNull();
+});
+
+// fails if: a default switched off, or an id outside the catalog, is saved
+it.each([
+  [{ ...none, disabledModels: ["test-large"], defaultModelId: "test-large" }, "default_model_not_allowed"],
+  [{ ...none, disabledProviders: ["openai"], defaultModelId: "other-1" }, "default_model_not_allowed"],
+  [{ ...none, defaultModelId: "gpt-404" }, "default_model_not_allowed"],
+  [{ ...none, disabledModels: ["gpt-404"] }, "model_not_supported"],
+  [{ ...none, disabledProviders: ["nobody"] }, "model_not_supported"],
+])("saving %j is refused with %s", async (input, code) => {
+  const deps = twoProviders();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+
+  const saved = await saveModelSettings(deps, owner.auth, input);
+
+  expect(!saved.ok && saved.error.code).toBe(code);
+  const read = await getModelSettings(deps, owner.auth);
+  expect(read.ok && read.value.providers.every((provider) => provider.enabled)).toBe(true);
+});
+
+// fails if: a member reads or changes the workspace's models
+it("only an Owner reads and saves the models of the workspace", async () => {
+  const deps = twoProviders();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const member = await personIn(deps, owner.auth.workspaceId, bea, "member");
+
+  const read = await getModelSettings(deps, member.auth);
+  const saved = await saveModelSettings(deps, member.auth, { ...none, disabledProviders: ["test"] });
+
+  expect(!read.ok && read.error.code).toBe("forbidden");
+  expect(!saved.ok && saved.error.code).toBe("forbidden");
+  expect((await listAllowedModels(deps, owner.auth)).models).toHaveLength(3);
+});
+
+// fails if: one workspace's choice switches models off, or sets the default, in another
+it("each workspace has its own models and default", async () => {
+  const deps = twoProviders();
+  const acme = await ownerOfNewWorkspace(deps, ada);
+  const other = await ownerOfNewWorkspace(deps, caio, "Other");
+
+  await saveModelSettings(deps, acme.auth, { disabledProviders: ["openai"], disabledModels: [], defaultModelId: null });
+  await saveModelSettings(deps, other.auth, { ...none, defaultModelId: "test-small" });
+  await saveModelSettings(deps, acme.auth, {
+    disabledProviders: ["openai"],
+    disabledModels: ["test-small"],
+    defaultModelId: "test-large",
+  });
+
+  expect(await listAllowedModels(deps, acme.auth)).toEqual({
+    models: [{ id: "test-large", name: "Test large", provider: "test" }],
+    defaultModelId: "test-large",
+  });
+  expect(await listAllowedModels(deps, other.auth)).toEqual({
+    models: [
+      { id: "test-small", name: "Test small", provider: "test" },
+      { id: "test-large", name: "Test large", provider: "test" },
+      { id: "other-1", name: "Other one", provider: "openai" },
+    ],
+    defaultModelId: "test-small",
+  });
+});

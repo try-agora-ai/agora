@@ -234,6 +234,9 @@ export const PEOPLE_PATH = "/manage/people";
 /** Manage → All rooms, only for Owners (#21). */
 export const ALL_ROOMS_PATH = "/manage/rooms";
 
+/** Manage → Models, only for Owners (#950). */
+export const MODELS_PATH = "/manage/models";
+
 /** Manage → Runs, only for Owners (#22). */
 export const RUNS_PATH = "/manage/runs";
 
@@ -253,10 +256,15 @@ function runsRouteOf(pathname: string): { runId: string | null } | null {
 const isManagePath = (pathname: string) => pathname === "/manage" || pathname.startsWith("/manage/");
 
 /** #474: the page of Manage an address under Manage is on, in Work's shell; People when it names no other. */
-export type ManagePage = { page: "members" } | { page: "all-rooms" } | { page: "runs"; runId: string | null };
+export type ManagePage =
+  | { page: "members" }
+  | { page: "all-rooms" }
+  | { page: "models" }
+  | { page: "runs"; runId: string | null };
 
 export function managePageOf(pathname: string): ManagePage {
   if (pathname.replace(/\/$/, "") === ALL_ROOMS_PATH) return { page: "all-rooms" };
+  if (pathname.replace(/\/$/, "") === MODELS_PATH) return { page: "models" };
   const runs = runsRouteOf(pathname);
   if (runs) return { page: "runs", runId: runs.runId };
   return { page: "members" };

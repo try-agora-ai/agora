@@ -147,6 +147,7 @@ it("lists the models of the providers", async () => {
       { id: "test-small", name: "Test small", provider: "test" },
       { id: "test-large", name: "Test large", provider: "test" },
     ],
+    defaultModelId: null,
   });
 });
 
@@ -162,7 +163,10 @@ it("lists only the OpenAI models the environment enables", async () => {
     ModelListResponse,
   );
 
-  expect(models).toEqual({ models: [{ id: "gpt-5-mini", name: "GPT-5 mini", provider: "openai" }] });
+  expect(models).toEqual({
+    models: [{ id: "gpt-5-mini", name: "GPT-5 mini", provider: "openai" }],
+    defaultModelId: null,
+  });
 });
 
 // fails if: a member not allowed creates through the API, or sees that they may

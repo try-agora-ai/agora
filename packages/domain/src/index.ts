@@ -23,9 +23,11 @@ export {
   createAgent,
   editAgent,
   getAgent,
+  getModelSettings,
   listAgents,
-  listSupportedModels,
+  listAllowedModels,
   restoreAgent,
+  saveModelSettings,
 } from "./modules/agents/index.ts";
 export { type Greeting, greet } from "./modules/example/index.ts";
 export { checkHealth, type HealthReport } from "./modules/health/index.ts";

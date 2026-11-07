@@ -1,0 +1,149 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { createApiClient } from "@/lib/api.ts";
+import { fakeApiFetch } from "@/testing/fake-api.ts";
+import { WorkspaceModels } from "./workspace-models.tsx";
+
+// #950: Manage → Models, where an Owner switches providers and models off and picks the default of a new agent.
+
+const settings = (
+  overrides: { openai?: boolean; mini?: boolean; anthropic?: boolean; defaultModelId?: string | null } = {},
+) => ({
+  providers: [
+    {
+      id: "openai",
+      name: "OpenAI",
+      enabled: overrides.openai ?? true,
+      models: [
+        { id: "gpt-5", name: "GPT-5", enabled: true },
+        { id: "gpt-5-mini", name: "GPT-5 mini", enabled: overrides.mini ?? true },
+      ],
+    },
+    {
+      id: "anthropic",
+      name: "Anthropic",
+      enabled: overrides.anthropic ?? true,
+      models: [{ id: "claude", name: "Claude", enabled: true }],
+    },
+  ],
+  defaultModelId: overrides.defaultModelId ?? null,
+});
+
+function renderModels(routes: Parameters<typeof fakeApiFetch>[0]) {
+  const api = fakeApiFetch(routes);
+  let signedOut = 0;
+  render(
+    <WorkspaceModels
+      client={createApiClient({ fetch: api.fetch })}
+      workspaceName="Acme"
+      failureText={(failure) => `Failed: ${failure}`}
+      onSignedOut={() => signedOut++}
+    />,
+  );
+  return { ...api, signedOut: () => signedOut };
+}
+
+const provider = (name: string) => screen.getByRole("region", { name });
+
+// fails if: the page leaves out a provider or a model, or shows one on that is off
+it("lists each provider with its models and their switches", async () => {
+  renderModels({ "/api/models": { status: 200, body: settings({ mini: false, defaultModelId: "gpt-5" }) } });
+
+  expect(await screen.findByRole("switch", { name: "OpenAI" })).toBeChecked();
+  expect(within(provider("OpenAI")).getByRole("switch", { name: "GPT-5" })).toBeChecked();
+  expect(within(provider("OpenAI")).getByRole("switch", { name: "GPT-5 mini" })).not.toBeChecked();
+  expect(within(provider("Anthropic")).getByRole("switch", { name: "Claude" })).toBeChecked();
+  expect(screen.getByRole("combobox", { name: "Default model for new agents" })).toHaveValue("gpt-5");
+  // Only the models on can be the default.
+  expect(
+    within(screen.getByRole("combobox", { name: "Default model for new agents" }))
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["No default", "GPT-5", "Claude"]);
+});
+
+// fails if: switching a model off does not save the whole choice, or the page does not show what the API kept
+it("switching a model off saves it and shows it off", async () => {
+  const api = renderModels({
+    "/api/models": { status: 200, body: settings() },
+    "PUT /api/models": { status: 200, body: settings({ mini: false }) },
+  });
+
+  fireEvent.click(await screen.findByRole("switch", { name: "GPT-5 mini" }));
+
+  await waitFor(() => expect(screen.getByRole("switch", { name: "GPT-5 mini" })).not.toBeChecked());
+  expect(api.bodies).toEqual([{ disabledProviders: [], disabledModels: ["gpt-5-mini"], defaultModelId: null }]);
+});
+
+// fails if: a provider switched off leaves its models switchable, or switching it off keeps it as the default's
+it("switching the default's provider off clears the default and greys its models out", async () => {
+  const api = renderModels({
+    "/api/models": { status: 200, body: settings({ defaultModelId: "claude" }) },
+    "PUT /api/models": { status: 200, body: settings({ anthropic: false }) },
+  });
+
+  fireEvent.click(await screen.findByRole("switch", { name: "Anthropic" }));
+
+  await waitFor(() => expect(screen.getByRole("switch", { name: "Anthropic" })).not.toBeChecked());
+  expect(api.bodies).toEqual([{ disabledProviders: ["anthropic"], disabledModels: [], defaultModelId: null }]);
+  expect(within(provider("Anthropic")).getByRole("switch", { name: "Claude" })).toBeDisabled();
+  expect(screen.getByRole("combobox", { name: "Default model for new agents" })).toHaveValue("");
+});
+
+// fails if: choosing the default does not save it with what is switched off
+it("choosing the default saves it", async () => {
+  const api = renderModels({
+    "/api/models": { status: 200, body: settings({ mini: false }) },
+    "PUT /api/models": { status: 200, body: settings({ mini: false, defaultModelId: "claude" }) },
+  });
+
+  fireEvent.change(await screen.findByRole("combobox", { name: "Default model for new agents" }), {
+    target: { value: "claude" },
+  });
+
+  await waitFor(() => expect(api.bodies).toHaveLength(1));
+  expect(api.bodies[0]).toEqual({ disabledProviders: [], disabledModels: ["gpt-5-mini"], defaultModelId: "claude" });
+  await waitFor(() =>
+    expect(screen.getByRole("combobox", { name: "Default model for new agents" })).toHaveValue("claude"),
+  );
+});
+
+// fails if: a refused save is silent, or the switch shows the change the API did not keep
+it("a refused save says why and keeps the switches as they were", async () => {
+  renderModels({
+    "/api/models": { status: 200, body: settings() },
+    "PUT /api/models": {
+      status: 400,
+      body: {
+        type: "about:blank",
+        title: "The default model is switched off",
+        status: 400,
+        code: "default_model_not_allowed",
+        detail: "defaultModelId: Choose a model that is on.",
+      },
+    },
+  });
+
+  fireEvent.click(await screen.findByRole("switch", { name: "GPT-5" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Choose a model that is on.");
+  expect(screen.getByRole("switch", { name: "GPT-5" })).toBeChecked();
+});
+
+// fails if: a failed reading is not said, or Try again does not read again
+it("a failed reading says so and reads again on Try again", async () => {
+  renderModels({
+    "/api/models": [new Error("offline"), { status: 200, body: settings() }],
+  });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+
+  expect(await screen.findByRole("switch", { name: "OpenAI" })).toBeChecked();
+});
+
+// fails if: a session that ended leaves the person on the page
+it("an ended session signs the person out", async () => {
+  const api = renderModels({ "/api/models": { status: 401, body: {} } });
+
+  await waitFor(() => expect(api.signedOut()).toBe(1));
+});

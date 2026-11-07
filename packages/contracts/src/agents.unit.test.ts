@@ -7,6 +7,8 @@ import {
   AgentKnowledgeImpactResponse,
   AgentResponse,
   AgentRoomsResponse,
+  ModelListResponse,
+  ModelSettingsBody,
   RoomAgentKnowledgeResponse,
 } from "./agents.ts";
 
@@ -242,4 +244,20 @@ it.each([
   [{ name: "Deals", suspended: true }, false],
 ])("an agent's Room %o is read: %s", (room, valid) => {
   expect(AgentRoomsResponse.safeParse({ rooms: [room], otherRooms: 0 }).success).toBe(valid);
+});
+
+// #950: fails if: an answer without the default is refused, or reads as having one
+it("a list of models without a default reads as none", () => {
+  const listed = ModelListResponse.parse({ models: [{ id: "gpt-5", name: "GPT-5", provider: "openai" }] });
+
+  expect(listed.defaultModelId).toBeNull();
+});
+
+// #950: fails if: a model id left empty is saved as switched off, or as the default
+it.each([
+  { disabledProviders: [""], disabledModels: [], defaultModelId: null },
+  { disabledProviders: [], disabledModels: [""], defaultModelId: null },
+  { disabledProviders: [], disabledModels: [], defaultModelId: "" },
+])("the models' choice %j is refused", (body) => {
+  expect(ModelSettingsBody.safeParse(body).success).toBe(false);
 });
