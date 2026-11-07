@@ -11,3 +11,10 @@ export const managesPeople = (role: WorkspaceRole): boolean => role === "owner" 
 
 /** ADR-0107: the pages of Manage a Manager has, People and Usage; the others read Rooms or rule the workspace. */
 export const managerSees = (page: ManagePage): boolean => page.page === "members" || page.page === "usage";
+
+/**
+ * #996: whether the person reaches Library → Skills, as Governance's "Who can create Skills" lets them now. An Owner
+ * always does, as the API answers for them too; the rest by what `/me` said. The API decides each change again.
+ */
+export const createsSkills = (workspace: Pick<NonNullable<MeResponse["workspace"]>, "role" | "canCreateSkills">) =>
+  workspace.role === "owner" || workspace.canCreateSkills;

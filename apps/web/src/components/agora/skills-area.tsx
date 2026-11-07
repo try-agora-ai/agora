@@ -11,13 +11,14 @@ import {
   SKILLS_PATH,
   skillPath,
 } from "@/lib/route.ts";
+import { createsSkills } from "@/lib/workspace-role.ts";
 import { LibraryNotFound } from "./library-not-found.tsx";
 import { SkillPage } from "./skill-page.tsx";
 import { SkillsLibrary } from "./skills-library.tsx";
 
 type Props = {
   route: Route;
-  role: NonNullable<MeResponse["workspace"]>["role"];
+  workspace: NonNullable<MeResponse["workspace"]>;
   client: ApiClient;
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
@@ -28,11 +29,11 @@ type Props = {
 };
 
 /**
- * The page of Library → Skills the address names (#645): the list or one Skill; `null` outside Skills. Only an Owner
- * manages them (#644): to anyone else every address of Skills reads "Page not found", as a Skill that does not exist,
- * and the API is not asked, as Library → Tools does.
+ * The page of Library → Skills the address names (#645): the list or one Skill; `null` outside Skills. Only who
+ * Governance lets create Skills reaches them (#644, #996): to anyone else every address of Skills reads "Page not
+ * found", as a Skill that does not exist, and the API is not asked, as Library → Tools does.
  */
-export function skillsPageOf({ route, role, go, ...common }: Props): ReactNode {
+export function skillsPageOf({ route, workspace, go, ...common }: Props): ReactNode {
   if (
     route.kind !== "skills" &&
     route.kind !== "new-skill" &&
@@ -42,7 +43,7 @@ export function skillsPageOf({ route, role, go, ...common }: Props): ReactNode {
   ) {
     return null;
   }
-  if (role !== "owner") {
+  if (!createsSkills(workspace)) {
     return <LibraryNotFound destination="Agents" onBack={() => go(AGENTS_PATH)} />;
   }
   // #777: the editor opens over the list or the Skill's page, which stays under it, so closing it gives the focus back

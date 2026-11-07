@@ -91,7 +91,7 @@ it("creating the workspace answers 201, and GET /me then says the person is its 
   });
   expect(me).toEqual({
     user: { id: expect.stringMatching(/^user_/), name: "Alice", email: "alice@acme.test" },
-    workspace: { ...created, role: "owner" },
+    workspace: { ...created, role: "owner", canCreateSkills: true },
   });
   expect(deps.logger.lines).toContainEqual(
     expect.objectContaining({ msg: "workspace created", workspaceId: created.id }),

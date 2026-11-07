@@ -13,6 +13,7 @@ const workspace = {
   name: "Acme",
   slug: "acme",
   role: "owner" as const,
+  canCreateSkills: true,
 };
 const noop = () => undefined;
 const width = window.innerWidth;

@@ -1,13 +1,11 @@
-import type { GovernanceResponse, MeResponse } from "@agora/contracts";
-import { ShieldCheck, Users } from "lucide-react";
+import type { GovernanceResponse, GroupListResponse, MeResponse } from "@agora/contracts";
 import { type ReactNode, useCallback, useState } from "react";
+import { type CreationChoice, CreationOptionField } from "@/components/agora/creation-option.tsx";
 import { LibraryHeading } from "@/components/agora/library-heading.tsx";
 import { LibraryListContent } from "@/components/agora/library-list-content.tsx";
 import { Notice } from "@/components/agora/notice.tsx";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
-import { type ApiClient, type ApiFailure, fetchGovernance, setAgentCreation } from "@/lib/api.ts";
-
-type AgentCreation = GovernanceResponse["agentCreation"];
+import { type ApiClient, type ApiFailure, fetchGovernance, fetchGroups, saveGovernance } from "@/lib/api.ts";
 
 type Props = {
   client: ApiClient;
@@ -18,47 +16,69 @@ type Props = {
   banner?: ReactNode;
 };
 
-const OPTIONS: Array<{ value: AgentCreation; label: string; description: string; icon: typeof Users }> = [
-  {
-    value: "everyone",
-    label: "Everyone",
-    description: "Every person in the workspace can create agents.",
-    icon: Users,
-  },
-  {
-    value: "owners",
-    label: "Owners only",
-    description: "Owners, and the members you allow with Allow creating agents in People.",
-    icon: ShieldCheck,
-  },
-];
+type OptionKey = keyof GovernanceResponse;
+
+const AGENT_DESCRIPTIONS = {
+  everyone: "Every person in the workspace can create agents.",
+  owners: "Owners, and the members you allow with Allow creating agents in People.",
+  groups: "Owners, the members you allow in People, and the people of the groups you choose.",
+};
+
+const SKILL_DESCRIPTIONS = {
+  everyone: "Every person in the workspace can create Skills.",
+  owners: "Only Owners can create Skills.",
+  groups: "Owners, and the people of the groups you choose.",
+};
+
+const choiceOf = (option: GovernanceResponse[OptionKey]): CreationChoice => ({
+  rule: option.rule,
+  groupIds: option.groups.map((group) => group.id),
+});
 
 /**
- * #948: Manage → Governance, the workspace's rules an Owner sets, with "Who can create agents" (Dust's Admin →
- * Governance → Agents as reference). Only Owners reach it: Work decides by the session's role, and the API refuses the
- * rest. A choice is sent at once, and the page shows what the API answered.
+ * #948, #996: Manage → Governance, the workspace's rules an Owner sets: who can create agents and who can create
+ * Skills (Dust's Admin → Governance as reference). Only Owners reach it: Work decides by the session's role, and the API
+ * refuses the rest. A choice is sent at once with the other option as it is, and the page shows what the API answered.
  */
 export function Governance({ client, workspace, failureText, onSignedOut, banner }: Props) {
   const [governance, setGovernance] = useState<GovernanceResponse | null>(null);
+  const [groups, setGroups] = useState<GroupListResponse["groups"]>([]);
   const [error, setError] = useState<string | null>(null);
   const [changeError, setChangeError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const reading = useReadRetry(
     // Stryker disable next-line ArrayDeclaration: Work hands Governance one client for its whole life; no test swaps it.
-    useCallback((signal: AbortSignal) => fetchGovernance(client, signal), [client]),
+    useCallback(
+      async (signal: AbortSignal) => {
+        const [rules, workspaceGroups] = await Promise.all([
+          fetchGovernance(client, signal),
+          fetchGroups(client, signal),
+        ]);
+        if (!rules.ok) return rules;
+        if (!workspaceGroups.ok) return workspaceGroups;
+        return { ok: true as const, value: { rules: rules.value, groups: workspaceGroups.value.groups } };
+      },
+      [client],
+    ),
     (result) => {
       // The error shows only while nothing was read, so a read that succeeds needs not clear it.
-      if (result.ok) setGovernance(result.value);
-      else if (result.failure === "unauthenticated") onSignedOut();
+      if (result.ok) {
+        setGroups(result.value.groups);
+        setGovernance(result.value.rules);
+      } else if (result.failure === "unauthenticated") onSignedOut();
       else setError(failureText(result.failure));
     },
   );
 
-  async function choose(agentCreation: AgentCreation) {
+  async function choose(current: GovernanceResponse, key: OptionKey, choice: CreationChoice) {
     setSaving(true);
     setChangeError(null);
-    const result = await setAgentCreation(client, agentCreation);
+    const result = await saveGovernance(client, {
+      agentCreation: choiceOf(current.agentCreation),
+      skillCreation: choiceOf(current.skillCreation),
+      [key]: choice,
+    });
     setSaving(false);
     if (result.ok) setGovernance(result.value);
     else if (result.failure === "unauthenticated") onSignedOut();
@@ -73,43 +93,37 @@ export function Governance({ client, workspace, failureText, onSignedOut, banner
       {governance === null ? (
         <LibraryListContent noun="governance" error={error} pending={reading.pending} onRetry={reading.retry} />
       ) : (
-        <section aria-labelledby="governance-agents" className="flex flex-col gap-3">
-          <h2 id="governance-agents" className="text-base leading-6 font-semibold">
-            Agents
-          </h2>
+        <>
           {changeError !== null && <Notice>{changeError}</Notice>}
-          <div role="radiogroup" aria-labelledby="agent-creation-label" className="flex flex-col gap-2">
-            <p id="agent-creation-label" className="text-sm leading-5.5 font-medium">
-              Who can create agents
-            </p>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {OPTIONS.map((option) => (
-                <label
-                  key={option.value}
-                  className="flex cursor-pointer flex-col gap-1.5 rounded-lg border border-border p-4 has-checked:border-primary has-checked:ring-1 has-checked:ring-primary has-disabled:cursor-default has-focus-visible:ring-2 has-focus-visible:ring-ring"
-                >
-                  <span className="flex items-center gap-2 text-sm leading-normal font-medium text-primary">
-                    <input
-                      type="radio"
-                      name="agent-creation"
-                      value={option.value}
-                      checked={governance.agentCreation === option.value}
-                      onChange={() => void choose(option.value)}
-                      disabled={saving}
-                      aria-describedby={`agent-creation-${option.value}`}
-                      className="sr-only"
-                    />
-                    <option.icon aria-hidden className="size-4" />
-                    {option.label}
-                  </span>
-                  <span id={`agent-creation-${option.value}`} className="text-xs leading-normal text-muted-foreground">
-                    {option.description}
-                  </span>
-                </label>
-              ))}
-            </div>
-          </div>
-        </section>
+          <section aria-labelledby="governance-agents" className="flex flex-col gap-3">
+            <h2 id="governance-agents" className="text-base leading-6 font-semibold">
+              Agents
+            </h2>
+            <CreationOptionField
+              name="agent-creation"
+              label="Who can create agents"
+              option={governance.agentCreation}
+              descriptions={AGENT_DESCRIPTIONS}
+              groups={groups}
+              saving={saving}
+              onChange={(choice) => void choose(governance, "agentCreation", choice)}
+            />
+          </section>
+          <section aria-labelledby="governance-skills" className="flex flex-col gap-3">
+            <h2 id="governance-skills" className="text-base leading-6 font-semibold">
+              Skills
+            </h2>
+            <CreationOptionField
+              name="skill-creation"
+              label="Who can create Skills"
+              option={governance.skillCreation}
+              descriptions={SKILL_DESCRIPTIONS}
+              groups={groups}
+              saving={saving}
+              onChange={(choice) => void choose(governance, "skillCreation", choice)}
+            />
+          </section>
+        </>
       )}
     </div>
   );

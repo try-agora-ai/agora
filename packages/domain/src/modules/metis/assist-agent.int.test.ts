@@ -3,8 +3,9 @@ import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
 import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
+import { setCreationRule } from "../../testing/governance.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
-import { setAgentCreation, setAgentPermission } from "../identity/index.ts";
+import { setAgentPermission } from "../identity/index.ts";
 import { archiveSkill, createCollection, createSkill, createTool, grantAccess } from "../library/index.ts";
 import { answerKey, askKey } from "./agent-assists.ts";
 import { assistAgent } from "./assist-agent.ts";
@@ -196,7 +197,7 @@ it("a member not allowed to create agents is answered as for nothing there, and 
   const deps = withServer();
   const owner = await ownerOfNewWorkspace(deps, ada);
   // #948: "not allowed" needs Governance on Owners only; a new workspace lets everyone create agents.
-  await setAgentCreation(deps, owner.auth, "owners");
+  await setCreationRule(deps, owner.auth, "agentCreation", "owners");
   const member = await personIn(deps, owner.auth.workspaceId, max, "member");
 
   await expect(assistAgent(deps, member.auth, asking)).resolves.toEqual({ ok: false, error: { code: "not_found" } });

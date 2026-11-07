@@ -3,7 +3,7 @@ import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts"
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import type { AgentCreation, AgentManagerFacts } from "../policy/index.ts";
+import type { AgentCreation, AgentManagerFacts, CreationRule, SkillCreatorFacts } from "../policy/index.ts";
 import { session, user, workspace, workspaceMember } from "./identity.schema.ts";
 
 export type MemberRecord = {
@@ -203,36 +203,33 @@ export async function findActiveRoles(
   return new Map(rows.map((row) => [row.userId, asRole(row.role)]));
 }
 
+/** The caller as the permissions to create agents and Skills see them, but for the groups, which the library reads. */
+export type CreationFacts = Omit<AgentManagerFacts, "inAgentGroup"> & Omit<SkillCreatorFacts, "inSkillGroup">;
+
 /**
- * The caller as the permission to manage agents sees them, read after taking the workspace row `FOR SHARE` until the
- * transaction ends (ADR-0026, order of locks); `undefined` when they are no longer in the workspace. An Owner who
- * changes their role or their authorization takes that row first, so the catalog decides on what holds when it
- * writes, not on what the session said at the start of the request.
+ * The caller as the permissions to create agents and Skills see them, read after taking the workspace row `FOR SHARE`
+ * until the transaction ends (ADR-0026, order of locks); `undefined` when they are no longer in the workspace. An Owner
+ * who changes their role, their authorization or Governance takes that row first, so the catalog decides on what holds
+ * when it writes, not on what the session said at the start of the request.
  */
-export async function holdAgentManager(tx: Tx, auth: AuthContext): Promise<AgentManagerFacts | undefined> {
+export async function holdCreationFacts(tx: Tx, auth: AuthContext): Promise<CreationFacts | undefined> {
   await tx.select({ id: workspace.id }).from(workspace).where(inWorkspace(workspace.id, auth)).for("share");
-  return findAgentManager(tx, auth);
+  return findCreationFacts(tx, auth);
 }
 
-/** The caller as the permission to manage agents sees them, without a lock: what the catalog shows them. */
-export async function findAgentManager(db: Db | Tx, auth: AuthContext): Promise<AgentManagerFacts | undefined> {
+/** The caller as the permissions to create agents and Skills see them, without a lock: what the catalog shows them. */
+export async function findCreationFacts(db: Db | Tx, auth: AuthContext): Promise<CreationFacts | undefined> {
   const [row] = await db
     .select({
       role: workspaceMember.role,
       canManageAgents: workspaceMember.canManageAgents,
       agentCreation: workspace.agentCreation,
+      skillCreation: workspace.skillCreation,
     })
     .from(workspaceMember)
     .innerJoin(workspace, eq(workspace.id, workspaceMember.workspaceId))
     .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, auth.userId), isActive));
-  return (
-    row && {
-      userId: auth.userId,
-      role: asRole(row.role),
-      canManageAgents: row.canManageAgents,
-      agentCreation: row.agentCreation,
-    }
-  );
+  return row && { userId: auth.userId, ...row, role: asRole(row.role) };
 }
 
 /**
@@ -300,16 +297,19 @@ export function isLastOwnerRefusal(error: unknown): boolean {
   );
 }
 
-/** Governance → "Who can create agents" of the caller's workspace (#948). */
-export async function findAgentCreation(db: Db | Tx, auth: AuthContext): Promise<AgentCreation | undefined> {
+/** Governance → "Who can create agents" and "Who can create Skills" of the caller's workspace (#948, #996). */
+export type CreationRules = { agentCreation: AgentCreation; skillCreation: CreationRule };
+
+/** The creation rules of the caller's workspace; `undefined` when it does not exist. */
+export async function findCreationRules(db: Db | Tx, auth: AuthContext): Promise<CreationRules | undefined> {
   const [row] = await db
-    .select({ agentCreation: workspace.agentCreation })
+    .select({ agentCreation: workspace.agentCreation, skillCreation: workspace.skillCreation })
     .from(workspace)
     .where(inWorkspace(workspace.id, auth));
-  return row?.agentCreation;
+  return row;
 }
 
-/** Writes "Who can create agents" of the caller's workspace; the caller took the workspace row first. */
-export async function updateAgentCreation(tx: Tx, auth: AuthContext, agentCreation: AgentCreation): Promise<void> {
-  await tx.update(workspace).set({ agentCreation }).where(inWorkspace(workspace.id, auth));
+/** Writes the creation rules of the caller's workspace; the caller took the workspace row first. */
+export async function updateCreationRules(tx: Tx, auth: AuthContext, rules: CreationRules): Promise<void> {
+  await tx.update(workspace).set(rules).where(inWorkspace(workspace.id, auth));
 }

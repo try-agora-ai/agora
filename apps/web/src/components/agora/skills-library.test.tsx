@@ -5,6 +5,7 @@ import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { AGENTS_PATH, routeOf } from "@/lib/route.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
+import { WORKSPACE } from "@/testing/web-fixtures.ts";
 import { skillsPageOf } from "./skills-area.tsx";
 import { SkillsLibrary } from "./skills-library.tsx";
 
@@ -180,7 +181,7 @@ it("a member gets Page not found at Library → Skills, without asking the API",
   render(
     skillsPageOf({
       route: routeOf("/library/skills"),
-      role: "member",
+      workspace: { ...WORKSPACE, role: "member", canCreateSkills: false },
       client: createApiClient({ fetch: api.fetch }),
       failureText: () => "",
       onSignedOut: () => undefined,
@@ -195,13 +196,31 @@ it("a member gets Page not found at Library → Skills, without asking the API",
   expect(api.requests).toEqual([]);
 });
 
+// fails if: a member Governance lets create Skills (#996) gets Page not found instead of their Skills
+it("a member Governance lets create Skills reaches Library → Skills", async () => {
+  const api = fakeApiFetch({ "/api/library/skills": { status: 200, body: { skills: [] } } });
+  render(
+    skillsPageOf({
+      route: routeOf("/library/skills"),
+      workspace: { ...WORKSPACE, role: "member", canCreateSkills: true },
+      client: createApiClient({ fetch: api.fetch }),
+      failureText: () => "",
+      onSignedOut: () => undefined,
+      go: () => undefined,
+    }),
+  );
+
+  await waitFor(() => expect(api.requests).toEqual(["GET /api/library/skills"]));
+  expect(screen.queryByRole("heading", { name: "Page not found" })).toBeNull();
+});
+
 // fails if: an address outside Library → Skills, even beside its editor's, gets a page of Skills (#777)
 it.each(["/library/tools", "/library/agents/new", "/library/skills/skill_1/history"])(
   "%s is no page of Skills",
   (path) => {
     const page = skillsPageOf({
       route: routeOf(path),
-      role: "owner",
+      workspace: { ...WORKSPACE, role: "owner", canCreateSkills: true },
       client: createApiClient({ fetch: fakeApiFetch({}).fetch }),
       failureText: () => "",
       onSignedOut: () => undefined,

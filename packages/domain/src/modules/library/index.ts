@@ -27,11 +27,18 @@ export { createCollection } from "./create-collection.ts";
 export { createSkill, createSkillIn } from "./create-skill.ts";
 export { type CreateToolError, createTool } from "./create-tool.ts";
 export { createWorkspaceWithDefaultRoom } from "./create-workspace.ts";
+export { findCreator, holdCreator, mayCreateSkills } from "./creators.ts";
 export { editSkill } from "./edit-skill.ts";
 export { entryAccess } from "./entry-requirement.ts";
 export { getCollection } from "./get-collection.ts";
 export { getSkill } from "./get-skill.ts";
 export { getTool } from "./get-tool.ts";
+export {
+  type CreationOption,
+  type GovernanceView,
+  getGovernance,
+  setGovernance,
+} from "./governance.ts";
 export { grantAccess } from "./grant-access.ts";
 export { grantGroupAccess, listCollectionGroups, revokeGroupAccess } from "./group-grants.ts";
 export {

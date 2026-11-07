@@ -59,7 +59,7 @@ import {
   TOOLS_PATH,
   USAGE_PATH,
 } from "@/lib/route.ts";
-import { managesPeople } from "@/lib/workspace-role.ts";
+import { createsSkills, managesPeople } from "@/lib/workspace-role.ts";
 import { CollectionNavigation, type NavigationCollection } from "./collection-navigation.tsx";
 import { Item } from "./item.tsx";
 import { ProfileButton } from "./profile-button.tsx";
@@ -369,23 +369,24 @@ export function AppSidebar(props: Props) {
                 href={AGENTS_PATH}
                 onOpen={props.library.onOpenAgents}
               />
+              {/* #996: Skills for whoever Governance lets create them; Tools stay with the Owner. */}
+              {createsSkills(workspace) && (
+                <Item
+                  state={props.library.page === "skills" ? "active" : undefined}
+                  icon={Blocks}
+                  label="Skills"
+                  href={SKILLS_PATH}
+                  onOpen={props.library.onOpenSkills}
+                />
+              )}
               {owner && (
-                <>
-                  <Item
-                    state={props.library.page === "skills" ? "active" : undefined}
-                    icon={Blocks}
-                    label="Skills"
-                    href={SKILLS_PATH}
-                    onOpen={props.library.onOpenSkills}
-                  />
-                  <Item
-                    state={props.library.page === "tools" ? "active" : undefined}
-                    icon={Wrench}
-                    label="Tools"
-                    href={TOOLS_PATH}
-                    onOpen={props.library.onOpenTools}
-                  />
-                </>
+                <Item
+                  state={props.library.page === "tools" ? "active" : undefined}
+                  icon={Wrench}
+                  label="Tools"
+                  href={TOOLS_PATH}
+                  onOpen={props.library.onOpenTools}
+                />
               )}
               <SidebarMenuItem className="flex flex-col gap-1">
                 <SidebarSeparator className="mx-0 mt-4 mb-1 w-full" />

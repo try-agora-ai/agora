@@ -2,9 +2,9 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { holdAgentManager } from "../identity/index.ts";
 import { canManageAgents } from "../policy/index.ts";
 import { collectionsOfVersion, versionCollections, type WithAgentCollections } from "./agent-collections.ts";
+import type { WithAgentCreators } from "./agent-creators.ts";
 import { logAgentChange, logAgentRefusal } from "./agent-log.ts";
 import type { RoomNotice, WithAgentRooms } from "./agent-rooms.ts";
 import { skillsOfVersion, versionSkills, type WithAgentSkills } from "./agent-skills.ts";
@@ -55,6 +55,7 @@ export async function editAgent(
     WithAgentTools &
     WithAgentSkills &
     WithAgentCollections &
+    WithAgentCreators &
     WithAgentRooms,
   auth: AuthContext,
   agentId: string,
@@ -67,7 +68,7 @@ export async function editAgent(
   try {
     outcome = await deps.db.transaction(async (tx) => {
       // ADR-0026, order of locks: the workspace row, where the authorization is read, before the agent's row.
-      const actor = await holdAgentManager(tx, auth);
+      const actor = await deps.agentCreators.hold(tx, auth);
       const agent = await lockAgentRecord(tx, auth, agentId);
       if (agent?.origin !== "workspace") return { ok: false, error: { code: "agent_not_found" } } as const;
       if (!actor || !canManageAgents(actor, agent)) {

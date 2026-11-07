@@ -226,6 +226,44 @@ export const collectionGroupGrant = pgTable(
 );
 
 /**
+ * A group an Owner chose for a Governance option (#996): "Who can create agents" (`agents`) or "Who can create Skills"
+ * (`skills`), when the option is `groups`. Taking the group out of the option marks the row (ADR-0024); a removed group
+ * stops counting at once, because every read joins the active `workspace_group`.
+ */
+export const governanceGroup = pgTable(
+  "governance_group",
+  // Stryker disable next-line ObjectLiteral: An empty column shape makes Drizzle read undefined.name in its index builder when the schema loads, before any test runs, as for workspace_group (#951).
+  {
+    id: uuid().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    subject: text().notNull(),
+    groupId: uuid("group_id").notNull(),
+    chosenBy: uuid("chosen_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    status: text().notNull(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({
+      name: "governance_group_group_fk",
+      columns: [table.workspaceId, table.groupId],
+      foreignColumns: [workspaceGroup.workspaceId, workspaceGroup.id],
+    }),
+    foreignKey({
+      name: "governance_group_chosen_by_fk",
+      columns: [table.workspaceId, table.chosenBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    uniqueIndex("governance_group_workspace_id_subject_group_id_active_key")
+      .on(table.workspaceId, table.subject, table.groupId)
+      .where(sql`${table.status} = 'active'`),
+    check("governance_group_subject_check", sql`${table.subject} in ('agents', 'skills')`),
+    check("governance_group_status_check", sql`${table.status} in ('active', 'removed')`),
+    check("governance_group_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
+  ],
+);
+
+/**
  * A grant (glossary): a person has access to a Collection, given by an Owner or maintainer to the person (`group_id`
  * null) or derived from a group's grant while the person is in the group (ADR-0105). Named `collection_grant` because `grant` is a reserved word of SQL. Revoking marks the row (ADR-0024), and
  * granting again inserts a new one, so the table keeps who had access to what, and from when to when.
