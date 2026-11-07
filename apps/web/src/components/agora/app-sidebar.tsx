@@ -459,6 +459,7 @@ export function AppSidebar(props: Props) {
                 onOpen={props.onOpenAllRooms}
               />
               <Item
+                // Stryker disable next-line StringLiteral: Item reads only "active"; "default" and "" both draw it inactive.
                 state={props.page === "governance" ? "active" : "default"}
                 icon={ShieldCheck}
                 label="Governance"

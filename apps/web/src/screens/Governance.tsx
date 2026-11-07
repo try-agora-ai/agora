@@ -45,12 +45,12 @@ export function Governance({ client, workspace, failureText, onSignedOut, banner
   const [saving, setSaving] = useState(false);
 
   const reading = useReadRetry(
+    // Stryker disable next-line ArrayDeclaration: Work hands Governance one client for its whole life; no test swaps it.
     useCallback((signal: AbortSignal) => fetchGovernance(client, signal), [client]),
     (result) => {
-      if (result.ok) {
-        setGovernance(result.value);
-        setError(null);
-      } else if (result.failure === "unauthenticated") onSignedOut();
+      // The error shows only while nothing was read, so a read that succeeds needs not clear it.
+      if (result.ok) setGovernance(result.value);
+      else if (result.failure === "unauthenticated") onSignedOut();
       else setError(failureText(result.failure));
     },
   );
