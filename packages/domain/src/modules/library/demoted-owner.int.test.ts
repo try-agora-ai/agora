@@ -45,8 +45,8 @@ async function scenario(deps: TestDeps, people = { first: ada, second: bea }) {
   return { ada: owner.auth, bea: other.auth, roomId, collectionId };
 }
 
-async function demote(deps: TestDeps, by: AuthContext, person: AuthContext) {
-  const changed = await changeWorkspaceRole(deps, by, { userId: person.userId, role: "member" });
+async function demote(deps: TestDeps, by: AuthContext, person: AuthContext, role: "manager" | "member" = "member") {
+  const changed = await changeWorkspaceRole(deps, by, { userId: person.userId, role });
   if (!changed.ok) throw new Error(changed.error.code);
 }
 
@@ -99,6 +99,43 @@ it("an Owner demoted with a grant to every Collection of the Room stays active",
 
   expect(codeOf(await listRoomEvents(deps, bea, { roomId, limit: 50 }))).toBe("ok");
   expect(await accessLines(deps, ada, roomId)).toEqual([]);
+});
+
+// fails if: an Owner made Manager keeps reading every Collection by role: a Manager reads only what they are granted
+// (ADR-0107)
+it("an Owner made Manager without a grant stops reading the Room, with member.suspended", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, roomId } = await scenario(deps);
+
+  await demote(deps, ada, bea, "manager");
+
+  expect(codeOf(await listRoomEvents(deps, bea, { roomId, limit: 50 }))).toBe("room_not_found");
+  expect((await accessLines(deps, ada, roomId)).map((line) => line.type)).toEqual(["member.suspended"]);
+});
+
+// fails if: the grants of a Manager are not read, so a Manager is suspended where their grants cover the Room
+it("an Owner made Manager with a grant to every Collection of the Room stays active", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, roomId, collectionId } = await scenario(deps);
+  const granted = await grantAccess(deps, ada, { collectionId, userId: bea.userId });
+  if (!granted.ok) throw new Error(granted.error.code);
+
+  await demote(deps, ada, bea, "manager");
+
+  expect(codeOf(await listRoomEvents(deps, bea, { roomId, limit: 50 }))).toBe("ok");
+  expect(await accessLines(deps, ada, roomId)).toEqual([]);
+});
+
+// fails if: making a suspended member a Manager brings them back to a Room whose Collection they still lack
+it("a suspended member made Manager stays suspended in the Room", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, roomId } = await scenario(deps);
+  await demote(deps, ada, bea);
+
+  await demote(deps, ada, bea, "manager");
+
+  expect(codeOf(await listRoomEvents(deps, bea, { roomId, limit: 50 }))).toBe("room_not_found");
+  expect((await accessLines(deps, ada, roomId)).map((line) => line.type)).toEqual(["member.suspended"]);
 });
 
 // fails if: a demotion the database refuses (the last Owner) still suspends the person somewhere

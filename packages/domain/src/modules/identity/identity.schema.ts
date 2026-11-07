@@ -55,8 +55,8 @@ export const workspaceMember = pgTable(
     // A person belongs to one workspace until belonging to several is built (out of scope in #9); a workspace
     // they were removed from does not count.
     uniqueIndex("workspace_member_user_id_key").on(table.userId).where(sql`${table.status} = 'active'`),
-    // The plugin's `admin` role is not used: the workspace has Owners and members only.
-    check("workspace_member_role_check", sql`${table.role} in ('owner', 'member')`),
+    // The plugin's `admin` role is not used: the workspace has Owners, Managers and members (ADR-0107).
+    check("workspace_member_role_check", sql`${table.role} in ('owner', 'manager', 'member')`),
     check("workspace_member_status_check", sql`${table.status} in ('active', 'removed')`),
     check("workspace_member_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
   ],
@@ -91,7 +91,7 @@ export const invite = pgTable(
     uniqueIndex("invite_workspace_id_email_pending_key")
       .on(table.workspaceId, table.email)
       .where(sql`${table.status} = 'pending'`),
-    // An invite makes a member; Owners are promoted by an Owner afterwards.
+    // An invite makes a member; Owners and Managers are named by an Owner afterwards (ADR-0107).
     check("invite_role_check", sql`${table.role} in ('member')`),
     check("invite_status_check", sql`${table.status} in ('pending', 'accepted', 'revoked')`),
     check("invite_email_check", sql`${table.email} = lower(${table.email})`),

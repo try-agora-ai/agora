@@ -22,8 +22,19 @@ export type Invite = MembersResponse["invites"][number];
 
 /** A change asked from a row's menu that waits for a confirmation. */
 export type Confirmation =
-  | { kind: "make-owner" | "change-to-member" | "remove" | "leave"; person: Person }
+  | {
+      kind: "make-owner" | "make-manager" | "change-to-manager" | "change-to-member" | "remove" | "leave";
+      person: Person;
+    }
   | { kind: "revoke"; invite: Invite };
+
+/** The role each change of role asks for (ADR-0107). */
+const ROLE_OF = {
+  "make-owner": "owner",
+  "make-manager": "manager",
+  "change-to-manager": "manager",
+  "change-to-member": "member",
+} as const;
 
 export const firstName = (name: string) => name.split(/\s+/)[0] ?? name;
 
@@ -41,7 +52,7 @@ type Options = {
 const remembered = listMemory<MembersResponse>();
 
 /**
- * The people and invites of the workspace, and the changes an Owner makes to them: the requests to the API and what
+ * The people and invites of the workspace, and the changes an Owner or a Manager makes to them: the requests to the API and what
  * each answer does to the lists. The Members page only draws it.
  */
 export function useMembers({ client, user, workspace, failureText, onSignedOut, onOwnAccessChanged }: Options) {
@@ -133,7 +144,7 @@ export function useMembers({ client, user, workspace, failureText, onSignedOut, 
         ? await revokeInvite(client, target.invite.id)
         : target.kind === "remove" || target.kind === "leave"
           ? await removeFromWorkspace(client, target.person.userId)
-          : await changeWorkspaceRole(client, target.person.userId, target.kind === "make-owner" ? "owner" : "member");
+          : await changeWorkspaceRole(client, target.person.userId, ROLE_OF[target.kind]);
     setSubmitting(false);
     if (!result.ok) {
       if (result.failure === "refused" && result.code === "last_owner" && target.kind !== "revoke") {
@@ -150,8 +161,9 @@ export function useMembers({ client, user, workspace, failureText, onSignedOut, 
       return;
     }
     setConfirming(null);
-    // Leaving, or an Owner making themself a Member, changes what this person may see: the session says how.
-    if (target.kind === "leave" || (target.kind === "change-to-member" && target.person.userId === user.id)) {
+    // Leaving, or an Owner changing their own role, changes what this person may see: the session says how.
+    const changedOwnRole = target.kind !== "remove" && target.kind !== "revoke" && target.person.userId === user.id;
+    if (target.kind === "leave" || changedOwnRole) {
       return onOwnAccessChanged();
     }
     if (target.kind === "revoke") {

@@ -11,8 +11,8 @@ type Membership = { workspaceId: string; role: WorkspaceRole };
 const isActive = eq(workspaceMember.status, "active");
 
 const asRole = (role: string): WorkspaceRole => {
-  // The check constraint on workspace_member.role allows only these two.
-  if (role === "owner" || role === "member") return role;
+  // The check constraint on workspace_member.role allows only these three (ADR-0107).
+  if (role === "owner" || role === "manager" || role === "member") return role;
   throw new Error(`workspace_member.role has an unknown value: ${role}`);
 };
 

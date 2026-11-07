@@ -130,3 +130,17 @@ it("the database keeps proposal and reaction event types together", () => {
   for (const type of ["reaction.changed", "creation.proposed", "creation.completed", "creation.declined"])
     expect(allowed).toContain(`'${type}'`);
 });
+
+// fails if: the database stops accepting the Manager, or accepts a role of the workspace nobody decided (ADR-0107)
+it("the database keeps the three roles of the workspace", () => {
+  const meta = new URL("../migrations/meta/", import.meta.url);
+  const last = readdirSync(meta)
+    .filter((file) => file.endsWith("_snapshot.json"))
+    .sort()
+    .at(-1);
+  if (last === undefined) throw new Error("no snapshot of the migrations");
+  const { tables } = JSON.parse(readFileSync(new URL(last, meta), "utf8"));
+  expect(tables["public.workspace_member"].checkConstraints.workspace_member_role_check.value).toBe(
+    "\"workspace_member\".\"role\" in ('owner', 'manager', 'member')",
+  );
+});

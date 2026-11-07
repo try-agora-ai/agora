@@ -251,15 +251,20 @@ it.each([
     row: "a member",
     name: "Diego Rocha",
     find: rowOf,
-    actions: ["Make owner", "Allow creating agents", "Remove from workspace"],
+    actions: ["Make owner", "Make manager", "Allow creating agents", "Remove from workspace"],
   },
   {
     row: "a member who creates agents",
     name: "Carla Dias",
     find: rowOf,
-    actions: ["Make owner", "Stop allowing creating agents", "Remove from workspace"],
+    actions: ["Make owner", "Make manager", "Stop allowing creating agents", "Remove from workspace"],
   },
-  { row: "an Owner", name: "Bruno Lima", find: rowOf, actions: ["Change to member", "Remove from workspace"] },
+  {
+    row: "an Owner",
+    name: "Bruno Lima",
+    find: rowOf,
+    actions: ["Change to manager", "Change to member", "Remove from workspace"],
+  },
   { row: "an invite", name: "fabio@acme.com", find: inviteRowOf, actions: ["Resend invite", "Revoke invite"] },
 ])("the menu on the row of $row offers the actions that fit it", async ({ name, find, actions }) => {
   renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, [MEMBERS]: ACME }, PATH);
@@ -268,10 +273,11 @@ it.each([
 });
 
 // fails if: the only Owner can try to stop being one or to leave, or is not told why not
-it("the only Owner's own menu has Change to member and Leave workspace turned off, each saying why", async () => {
+it("the only Owner's own menu has the changes of role and Leave workspace turned off, each saying why", async () => {
   renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, [MEMBERS]: list([ada, diego]) }, PATH);
 
   expect(await openActions(await rowOf("Ada Lovelace (you)"), "Ada Lovelace (you)")).toEqual([
+    "Change to managerAcme needs at least one Owner. Make someone else an Owner first.",
     "Change to memberAcme needs at least one Owner. Make someone else an Owner first.",
     "Leave workspaceYou're the only Owner of Acme.",
   ]);
@@ -684,6 +690,7 @@ it("an Owner who is not the only one leaves the workspace after confirming, and 
     PATH,
   );
   expect(await openActions(await rowOf("Ada Lovelace (you)"), "Ada Lovelace (you)")).toEqual([
+    "Change to manager",
     "Change to member",
     "Leave workspace",
   ]);

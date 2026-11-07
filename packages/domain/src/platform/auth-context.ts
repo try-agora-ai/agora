@@ -1,5 +1,5 @@
-/** The role of a person in the workspace (glossary: Owner and member). */
-export type WorkspaceRole = "owner" | "member";
+/** The role of a person in the workspace (glossary: Owner, Manager and member; ADR-0107). */
+export type WorkspaceRole = "owner" | "manager" | "member";
 
 /**
  * Who is acting and in which workspace. Every function that touches workspace data receives it explicitly

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { EmailAddress, WorkspaceRole } from "./identity.ts";
 import { InviteId, UserId } from "./ids.ts";
 
-// Members (#10): the people of the workspace and the invites, managed by Owners.
+// Members (#10): the people of the workspace and the invites, managed by Owners and Managers (ADR-0107).
 
 export const MemberParam = z.strictObject({ userId: UserId });
 export const InviteParam = z.strictObject({ inviteId: InviteId });
@@ -26,7 +26,10 @@ const InviteResponse = z.strictObject({
   inviterName: z.string(),
 });
 
-/** Response of `GET /members`, only for Owners. A person alone is the response of `PUT /members/:userId/…`. */
+/**
+ * Response of `GET /members`, only for Owners and Managers. A person alone is the response of
+ * `PUT /members/:userId/…`.
+ */
 export const MembersResponse = z.strictObject({
   members: z.array(MemberResponse),
   invites: z.array(InviteResponse),

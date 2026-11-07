@@ -912,7 +912,7 @@ export const fetchMembers = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.members.$get(undefined, { init: { signal } }), 200, MembersResponse);
 
 /** "Make owner" (`owner`) or "Change to member" (`member`). */
-export const changeWorkspaceRole = (client: ApiClient, userId: string, role: "owner" | "member") =>
+export const changeWorkspaceRole = (client: ApiClient, userId: string, role: "owner" | "manager" | "member") =>
   act(() => client.members[":userId"].role.$put({ param: { userId }, json: { role } }), answer([200], MemberResponse));
 
 /** "Allow creating agents" (`true`) or "Stop allowing creating agents" (`false`). */

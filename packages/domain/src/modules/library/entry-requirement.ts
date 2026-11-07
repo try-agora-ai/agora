@@ -93,7 +93,7 @@ export async function findRequiredCollectionIds(db: Db | Tx, auth: AuthContext, 
 async function holdPersonAccess(tx: Tx, auth: AuthContext, userId: string): Promise<CollectionAccessFacts> {
   const role = await findActiveRole(tx, auth, userId);
   // An Owner reads every Collection by role: their grants are not read.
-  const granted = role === "member" ? await holdGrantedCollectionIds(tx, auth, userId) : [];
+  const granted = role !== null && role !== "owner" ? await holdGrantedCollectionIds(tx, auth, userId) : [];
   return { role, grantedCollectionIds: granted, openCollectionIds: await findOpenCollectionIds(tx, auth) };
 }
 

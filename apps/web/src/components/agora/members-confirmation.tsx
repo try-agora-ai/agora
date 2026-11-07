@@ -12,7 +12,7 @@ type Props = {
 };
 
 /** The words of each change that waits for a confirmation (pen.dev: `members.pen`). */
-function alertOf(target: Exclude<Confirmation, { kind: "make-owner" }>, workspaceName: string) {
+function alertOf(target: Exclude<Confirmation, { kind: "make-owner" | "make-manager" }>, workspaceName: string) {
   if (target.kind === "revoke") {
     return {
       title: `Revoke the invite to ${target.invite.email}?`,
@@ -24,10 +24,22 @@ function alertOf(target: Exclude<Confirmation, { kind: "make-owner" }>, workspac
   }
   const first = firstName(target.person.name);
   switch (target.kind) {
+    case "change-to-manager":
+      return {
+        title: `Change ${target.person.name} to Manager?`,
+        description: `${first} will no longer change roles, or see every Room in ${workspaceName}.`,
+        confirmLabel: "Change to manager",
+        submittingLabel: "Changing…",
+        submittingText: `Changing ${target.person.name} to Manager…`,
+      };
     case "change-to-member":
       return {
         title: `Change ${target.person.name} to Member?`,
-        description: `${first} will no longer invite or remove people, or see every Room in ${workspaceName}.`,
+        // ADR-0107: a Manager never saw the Rooms; an Owner did.
+        description:
+          target.person.role === "manager"
+            ? `${first} will no longer invite or remove people in ${workspaceName}.`
+            : `${first} will no longer invite or remove people, or see every Room in ${workspaceName}.`,
         confirmLabel: "Change to member",
         submittingLabel: "Changing…",
         submittingText: `Changing ${target.person.name} to Member…`,
@@ -54,18 +66,24 @@ function alertOf(target: Exclude<Confirmation, { kind: "make-owner" }>, workspac
 
 /** The dialog that confirms a change asked from a row's menu of Manage → Members. */
 export function MembersConfirmation({ confirming, workspaceName, submitting, submitError, onConfirm, onClose }: Props) {
-  const alert = confirming !== null && confirming.kind !== "make-owner" ? alertOf(confirming, workspaceName) : null;
-  const promoting = confirming?.kind === "make-owner" ? confirming.person : null;
+  const naming = confirming?.kind === "make-owner" || confirming?.kind === "make-manager" ? confirming : null;
+  const alert = confirming !== null && naming === null ? alertOf(confirming, workspaceName) : null;
+  const promoting = naming?.person ?? null;
+  const owner = naming?.kind === "make-owner";
   return (
     <>
       {/* pen.dev: "Make owner" confirms on Overlay / Dialog (Kind=Form) with the primary button, not as an alert. */}
       <FormDialog
         open={promoting !== null}
         onClose={onClose}
-        title={promoting ? `Make ${promoting.name} an Owner?` : ""}
-        description={`Owners invite and remove people, decide who can create agents, and will see every Room in ${workspaceName}.`}
-        submitLabel="Make owner"
-        submittingText={promoting ? `Making ${firstName(promoting.name)} an Owner…` : ""}
+        title={promoting ? `Make ${promoting.name} ${owner ? "an Owner" : "a Manager"}?` : ""}
+        description={
+          owner
+            ? `Owners invite and remove people, decide who can create agents, and will see every Room in ${workspaceName}.`
+            : `Managers invite and remove members. They don't see the Rooms of ${workspaceName} or change anyone's role.`
+        }
+        submitLabel={owner ? "Make owner" : "Make manager"}
+        submittingText={promoting ? `Making ${firstName(promoting.name)} ${owner ? "an Owner" : "a Manager"}…` : ""}
         onSubmit={onConfirm}
         submitting={submitting}
         dirty={false}

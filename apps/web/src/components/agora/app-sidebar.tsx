@@ -54,6 +54,7 @@ import {
   SKILLS_PATH,
   TOOLS_PATH,
 } from "@/lib/route.ts";
+import { managesPeople } from "@/lib/workspace-role.ts";
 import { CollectionNavigation } from "./collection-navigation.tsx";
 import { Item } from "./item.tsx";
 import { ProfileButton } from "./profile-button.tsx";
@@ -172,7 +173,7 @@ export function AppSidebar(props: Props) {
   const areas = [
     { value: "work", label: "Work", icon: PanelsTopLeft, onOpen: onOpenWork },
     { value: "library", label: "Library", icon: Library, onOpen: onOpenLibrary },
-    ...(workspace.role === "owner"
+    ...(managesPeople(workspace.role)
       ? [{ value: "manage", label: "Manage", icon: Settings2, onOpen: onOpenManage }]
       : []),
   ];
@@ -448,20 +449,25 @@ export function AppSidebar(props: Props) {
                 href={PEOPLE_PATH}
                 onOpen={props.onOpenMembers}
               />
-              <Item
-                state={props.page === "all-rooms" ? "active" : "default"}
-                icon={MessagesSquare}
-                label="All Rooms"
-                href={ALL_ROOMS_PATH}
-                onOpen={props.onOpenAllRooms}
-              />
-              <Item
-                state={props.page === "runs" ? "active" : "default"}
-                icon={Activity}
-                label="Runs"
-                href={RUNS_PATH}
-                onOpen={props.onOpenRuns}
-              />
+              {/* ADR-0107: All Rooms and Runs read the Rooms, which only an Owner does; a Manager has People. */}
+              {workspace.role === "owner" && (
+                <>
+                  <Item
+                    state={props.page === "all-rooms" ? "active" : "default"}
+                    icon={MessagesSquare}
+                    label="All Rooms"
+                    href={ALL_ROOMS_PATH}
+                    onOpen={props.onOpenAllRooms}
+                  />
+                  <Item
+                    state={props.page === "runs" ? "active" : "default"}
+                    icon={Activity}
+                    label="Runs"
+                    href={RUNS_PATH}
+                    onOpen={props.onOpenRuns}
+                  />
+                </>
+              )}
             </SidebarMenu>
           </SidebarGroup>
         )}
