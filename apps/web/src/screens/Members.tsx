@@ -1,6 +1,7 @@
 import type { MeResponse } from "@agora/contracts";
 import { UserPlus } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { DataDeletionRule } from "@/components/agora/data-deletion-rule.tsx";
 import { InviteLinkDialog } from "@/components/agora/invite-link-dialog.tsx";
 import { InvitePeopleDialog } from "@/components/agora/invite-people-dialog.tsx";
 import { LibraryFilters } from "@/components/agora/library-filters.tsx";
@@ -113,6 +114,7 @@ export function Members({ client, user, workspace, failureText, onSignedOut, ban
             </TabsContent>
           </Tabs>
         )}
+        <DataDeletionRule />
       </div>
       {members !== null && (
         <InvitePeopleDialog

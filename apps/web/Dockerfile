@@ -21,6 +21,8 @@ RUN bun install --frozen-lockfile
 COPY tsconfig.base.json ./
 COPY packages packages
 COPY apps apps
+# #998: the support address the data deletion rule links to, written into the bundle by the build (vite.config.ts).
+ARG SUPPORT_EMAIL=support@tryagora.ai
 RUN bun run --cwd apps/web build
 # #454: a .gz beside each text file, which nginx's gzip_static sends as is, so no request costs nginx a compression.
 # The images and fonts are compressed already.
