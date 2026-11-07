@@ -49,6 +49,15 @@ it("a mentioned agent closes socially with one reaction and a completed run", as
   expect(log.value.events.filter((event) => event.type === "reaction.changed")).toMatchObject([
     { author: { type: "agent", id: agentId }, payload: { messageSeq: requestSeq, emoji: "🙏" } },
   ]);
+  const reaction = log.value.events.find((event) => event.type === "reaction.changed");
+  expect(deps.logger.lines).toContainEqual(
+    expect.objectContaining({
+      msg: "room event appended",
+      eventId: reaction?.eventId,
+      seq: reaction?.seq,
+      type: "reaction.changed",
+    }),
+  );
   expect(
     log.value.events.filter((event) => event.type === "run.state_changed").map((event) => event.payload.status),
   ).toEqual(["queued", "working", "done"]);
