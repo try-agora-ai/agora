@@ -903,7 +903,7 @@ function refusalOf(body: unknown): Refused | { ok: false; failure: "unexpected" 
 /** Sends the request; a 403, 404, 409 or 410 is a refusal with its code, any other answer goes to `then`. */
 async function act<T>(
   request: () => Promise<Response>,
-  then: (res: Response) => Promise<ApiResult<T>>,
+  then: (res: Response) => Promise<ApiResult<T> | Refused>,
 ): Promise<ApiResult<T> | Refused> {
   let res: Response;
   try {

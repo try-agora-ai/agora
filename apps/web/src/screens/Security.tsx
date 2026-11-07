@@ -29,9 +29,6 @@ type Failed = { ok: false; failure: ApiFailure } | { ok: false; failure: "refuse
 export function Security({ client, workspace, failureText, onSignedOut, banner }: Props) {
   const [domains, setDomains] = useState<DomainResponse[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  const [adding, setAdding] = useState(false);
-  const [addError, setAddError] = useState<string | null>(null);
 
   const reading = useReadRetry(
     // Stryker disable next-line ArrayDeclaration: Work hands Security one client for its whole life; no test swaps it.
@@ -53,22 +50,6 @@ export function Security({ client, workspace, failureText, onSignedOut, banner }
     return result.failure === "refused" ? result.message : failureText(result.failure);
   };
 
-  async function add(event: FormEvent) {
-    event.preventDefault();
-    setAdding(true);
-    setAddError(null);
-    const result = await addDomain(client, draft);
-    setAdding(false);
-    if (!result.ok) return setAddError(messageOf(result));
-    setDomains((current) => current && [...current, result.value]);
-    setDraft("");
-  }
-
-  const replace = (changed: DomainResponse) =>
-    setDomains((current) => current && current.map((domain) => (domain.id === changed.id ? changed : domain)));
-  const drop = (domainId: string) =>
-    setDomains((current) => current && current.filter((domain) => domain.id !== domainId));
-
   return (
     // #433: the top, the side and the width of Library's pages, as Governance.
     <div className="flex h-svh flex-col gap-6 overflow-y-auto px-[max(--spacing(7),calc((100%-(--spacing(230)))/2))] pt-12 pb-8">
@@ -77,54 +58,89 @@ export function Security({ client, workspace, failureText, onSignedOut, banner }
       {domains === null ? (
         <LibraryListContent noun="domains" error={error} pending={reading.pending} onRetry={reading.retry} />
       ) : (
-        <section aria-labelledby="security-domains" className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1">
-            <h2 id="security-domains" className="text-base leading-6 font-semibold">
-              Domains
-            </h2>
-            <p className="text-13 leading-normal text-muted-foreground">
-              Prove your company owns a domain by adding a TXT record to its DNS. A verified domain belongs to this
-              workspace only.
-            </p>
-          </div>
-          <form aria-label="Add a domain" onSubmit={(event) => void add(event)} className="flex flex-col gap-2">
-            <Label htmlFor="security-domain">Domain</Label>
-            <div className="flex gap-2">
-              <Input
-                id="security-domain"
-                value={draft}
-                placeholder="acme.com"
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(event) => setDraft(event.target.value)}
-                className="max-w-80"
-              />
-              <Button type="submit" disabled={adding || draft.trim() === ""}>
-                Add domain
-              </Button>
-            </div>
-            {addError !== null && <Notice>{addError}</Notice>}
-          </form>
-          {domains.length === 0 ? (
-            <p className="text-13 leading-normal text-muted-foreground">No domains yet.</p>
-          ) : (
-            <ul aria-label="Domains" className="flex flex-col divide-y divide-border rounded-lg border border-border">
-              {domains.map((domain) => (
-                <DomainRow
-                  key={domain.id}
-                  domain={domain}
-                  verify={() => verifyDomain(client, domain.id)}
-                  remove={() => removeDomain(client, domain.id)}
-                  messageOf={messageOf}
-                  onVerified={replace}
-                  onRemoved={() => drop(domain.id)}
-                />
-              ))}
-            </ul>
-          )}
-        </section>
+        <Domains client={client} read={domains} messageOf={messageOf} />
       )}
     </div>
+  );
+}
+
+/** The domains once read, with the form that adds one; from here on, each change shows what the API answered. */
+function Domains({
+  client,
+  read,
+  messageOf,
+}: {
+  client: ApiClient;
+  read: DomainResponse[];
+  messageOf: (result: Failed) => string | null;
+}) {
+  const [domains, setDomains] = useState(read);
+  const [draft, setDraft] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
+
+  async function add(event: FormEvent) {
+    event.preventDefault();
+    setAdding(true);
+    setAddError(null);
+    const result = await addDomain(client, draft);
+    setAdding(false);
+    if (!result.ok) return setAddError(messageOf(result));
+    setDomains((current) => [...current, result.value]);
+    setDraft("");
+  }
+
+  const replace = (changed: DomainResponse) =>
+    setDomains((current) => current.map((domain) => (domain.id === changed.id ? changed : domain)));
+  const drop = (domainId: string) => setDomains((current) => current.filter((domain) => domain.id !== domainId));
+
+  return (
+    <section aria-labelledby="security-domains" className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <h2 id="security-domains" className="text-base leading-6 font-semibold">
+          Domains
+        </h2>
+        <p className="text-13 leading-normal text-muted-foreground">
+          Prove your company owns a domain by adding a TXT record to its DNS. A verified domain belongs to this
+          workspace only.
+        </p>
+      </div>
+      <form aria-label="Add a domain" onSubmit={(event) => void add(event)} className="flex flex-col gap-2">
+        <Label htmlFor="security-domain">Domain</Label>
+        <div className="flex gap-2">
+          <Input
+            id="security-domain"
+            value={draft}
+            placeholder="acme.com"
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => setDraft(event.target.value)}
+            className="max-w-80"
+          />
+          <Button type="submit" disabled={adding || draft.trim() === ""}>
+            Add domain
+          </Button>
+        </div>
+        {addError !== null && <Notice>{addError}</Notice>}
+      </form>
+      {domains.length === 0 ? (
+        <p className="text-13 leading-normal text-muted-foreground">No domains yet.</p>
+      ) : (
+        <ul aria-label="Domains" className="flex flex-col divide-y divide-border rounded-lg border border-border">
+          {domains.map((domain) => (
+            <DomainRow
+              key={domain.id}
+              domain={domain}
+              verify={() => verifyDomain(client, domain.id)}
+              remove={() => removeDomain(client, domain.id)}
+              messageOf={messageOf}
+              onVerified={replace}
+              onRemoved={() => drop(domain.id)}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
