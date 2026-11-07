@@ -73,6 +73,7 @@ export async function getWorkspaceUsage(
     agents.map(async (agent) => {
       const record = await findAgentRecord(deps.db, auth, agent.agentId);
       // Stryker disable next-line ConditionalExpression: the foreign key of run.agent_id keeps every agent row, which is archived, never deleted (ADR-0024).
+      // Stryker disable next-line CallExpression: never thrown, as the foreign key of run.agent_id keeps every agent row, which is archived, never deleted (ADR-0024).
       if (record === undefined) throw new Error(NO_AGENT);
       return (await seesAgent(deps.db, deps.agentCollections, auth, record))
         ? agent
