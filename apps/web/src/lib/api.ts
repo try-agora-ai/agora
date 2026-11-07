@@ -18,6 +18,7 @@ import {
   CitationStatesResponse,
   CollectionAudienceImpactResponse,
   CollectionGrantListResponse,
+  CollectionGroupsResponse,
   CollectionListResponse,
   CollectionPeopleResponse,
   CollectionResponse,
@@ -34,6 +35,9 @@ import {
   DataSourceListResponse,
   type DraftRewriteStyle,
   GovernanceResponse,
+  GroupListResponse,
+  GroupRemovalImpactResponse,
+  GroupResponse,
   InvitePreviewResponse,
   InviteSentResponse,
   LibraryFileListResponse,
@@ -1284,6 +1288,84 @@ export const changeCollectionAudience = (
   collectionId: string,
   json: { audience: "open" } | { audience: "restricted"; keepUserIds: string[]; removeUserIds: string[] },
 ) => act(() => client.collections[":collectionId"].audience.$put({ param: { collectionId }, json }), noContent);
+
+/** #961: a change of a group; a 400, 403, 404 or 409 is a refusal with the message to show and its `code`. */
+async function groupChange<T>(
+  request: () => Promise<Response>,
+  then: (res: Response) => Promise<ApiResult<T>>,
+): Promise<ApiResult<T> | Awaited<ReturnType<typeof refusal>>> {
+  let res: Response;
+  try {
+    res = await request();
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if ([400, 403, 404, 409].includes(res.status)) return refusal(res);
+  return then(res);
+}
+
+/** Manage → People → Groups (ADR-0105): the active groups of the workspace, by name. */
+export const fetchGroups = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.groups.$get(undefined, { init: { signal } }), 200, GroupListResponse);
+
+/** "New group". */
+export const createGroup = (client: ApiClient, name: string) =>
+  groupChange(() => client.groups.$post({ json: { name } }), answer([201], GroupResponse));
+
+/** "Rename". */
+export const renameGroup = (client: ApiClient, groupId: string, name: string) =>
+  groupChange(() => client.groups[":groupId"].$patch({ param: { groupId }, json: { name } }), noContent);
+
+/** Who would lose which Collections, and in how many Rooms, if the group were removed. */
+export const fetchGroupRemovalImpact = (client: ApiClient, groupId: string, signal?: AbortSignal) =>
+  read(
+    () => client.groups[":groupId"]["removal-impact"].$get({ param: { groupId } }, { init: { signal } }),
+    200,
+    GroupRemovalImpactResponse,
+  );
+
+/** "Remove group". */
+export const removeGroup = (client: ApiClient, groupId: string) =>
+  groupChange(() => client.groups[":groupId"].$delete({ param: { groupId } }), noContent);
+
+/** Puts a person of the workspace in the group: idempotent. */
+export const addGroupMember = (client: ApiClient, groupId: string, userId: string) =>
+  groupChange(() => client.groups[":groupId"].members[":userId"].$put({ param: { groupId, userId } }), noContent);
+
+/** Takes a person out of the group: idempotent. */
+export const removeGroupMember = (client: ApiClient, groupId: string, userId: string) =>
+  groupChange(() => client.groups[":groupId"].members[":userId"].$delete({ param: { groupId, userId } }), noContent);
+
+/** The groups with access to the Collection and the others, for its Owners and maintainers. */
+export const fetchCollectionGroups = (client: ApiClient, collectionId: string, signal?: AbortSignal) =>
+  read(
+    () => client.collections[":collectionId"].groups.$get({ param: { collectionId } }, { init: { signal } }),
+    200,
+    CollectionGroupsResponse,
+  );
+
+/** Gives the group access with `role`, or changes the role it has: PATCH grants too (ADR-0105). */
+export const setCollectionGroupRole = (
+  client: ApiClient,
+  collectionId: string,
+  groupId: string,
+  role: "reader" | "maintainer",
+) =>
+  groupChange(
+    () =>
+      client.collections[":collectionId"].groups[":groupId"].$patch({
+        param: { collectionId, groupId },
+        json: { role },
+      }),
+    noContent,
+  );
+
+/** Takes the group's access away: idempotent. */
+export const revokeCollectionGroup = (client: ApiClient, collectionId: string, groupId: string) =>
+  groupChange(
+    () => client.collections[":collectionId"].groups[":groupId"].$delete({ param: { collectionId, groupId } }),
+    noContent,
+  );
 
 /** "Remove access": idempotent, as the access already removed stays removed. */
 export const revokeAccess = (client: ApiClient, collectionId: string, userId: string) =>

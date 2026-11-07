@@ -30,6 +30,7 @@ import {
 import { dayOf, itemPath, originOf } from "@/lib/collections.ts";
 import { AccessRow } from "./access-row.tsx";
 import { collectionItemKey, collectionItemSource } from "./collection-editor-model.ts";
+import { CollectionGroups } from "./collection-groups.tsx";
 import {
   collectionAccess,
   collectionAudience,
@@ -473,6 +474,12 @@ export function CollectionPage({
                 )}
               </>
             )}
+            <CollectionGroups
+              client={client}
+              collectionId={collectionId}
+              collectionName={collection.name}
+              messageOf={messageOf}
+            />
           </TabsContent>
         )}
         <TabsContent value="content" className="flex flex-col gap-4">
