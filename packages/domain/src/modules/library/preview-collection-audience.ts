@@ -46,6 +46,7 @@ export async function previewCollectionAudience(
     const shared = await listRoomsSeenByCaller(tx, auth, await findRoomsRequiringCollection(tx, auth, collectionId));
     const named = new Map(shared.filter((room) => room.visible).map((room) => [room.id, room.name]));
     const roomsOf = new Map<string, string[]>();
+    // `shared` comes ordered by name, so each person's Rooms keep that order.
     for (const { id: roomId } of shared) {
       for (const userId of await listActiveMemberIds(tx, auth, roomId))
         roomsOf.set(userId, [...(roomsOf.get(userId) ?? []), roomId]);
@@ -58,7 +59,7 @@ export async function previewCollectionAudience(
             const roomName = named.get(id);
             return roomName === undefined ? [] : [{ id, name: roomName }];
           });
-          return { userId, name, rooms: rooms.sort(byName), otherRooms: roomIds.length - rooms.length };
+          return { userId, name, rooms, otherRooms: roomIds.length - rooms.length };
         })
         .sort(byName),
       agents,
