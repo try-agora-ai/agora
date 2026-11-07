@@ -38,4 +38,4 @@ Se clientes pedirem descobrir agents que ainda não podem usar (um catálogo com
 
 ## Em linguagem simples
 
-Um agent que usa uma pasta restrita só aparece para quem pode ler essa pasta; o Owner vê todos. Numa sala, as regras não mudam: se alguém da sala não lê o que o agent sabe, ele fica indisponível ali, mas continua com o nome à vista. Antes de pôr um agent numa sala, quem adiciona já vê quem ficaria de fora.
+Um agent que usa uma Collection restrita só aparece para quem pode ler essa Collection; o Owner vê todos. Numa Room, as regras não mudam: se alguém da Room não lê o que o agent sabe, ele fica indisponível ali, mas continua com o nome à vista. Antes de pôr um agent numa Room, quem adiciona já vê quem ficaria de fora.
