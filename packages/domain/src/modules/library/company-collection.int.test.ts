@@ -156,8 +156,8 @@ it("the Owner describes Company and appoints a maintainer while a removed member
   });
 });
 
-// fails if: the Company can be renamed or removed, a description edit is refused, or a Collection that is only called
-// "Company" is held to the Company's rules
+// fails if: the Company can be renamed, removed or restricted, opening it is refused, a description edit is refused,
+// or a Collection that is only called "Company" is held to the Company's rules
 it("the Company keeps its name and stays in the Library while another Collection called Company does not", async () => {
   const deps = makeTestDeps();
   const { auth: owner } = await ownerOfNewWorkspace(deps, ada);
@@ -184,6 +184,11 @@ it("the Company keeps its name and stays in the Library while another Collection
   expect(await changeCollectionAudience(deps, owner, restrict)).toEqual({
     ok: false,
     error: { code: "company_collection_fixed" },
+  });
+  // Opening the Company, which is open already, changes nothing and is not refused.
+  expect(await changeCollectionAudience(deps, owner, { collectionId: company.id, audience: "open" })).toEqual({
+    ok: true,
+    value: { changed: false, kept: 0, suspended: 0, reinstated: 0 },
   });
   expect(await previewCollectionAudience(deps, owner, company.id)).toEqual({
     ok: false,
