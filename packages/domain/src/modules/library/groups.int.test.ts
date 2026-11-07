@@ -129,12 +129,13 @@ it("two creations, or two renames, with the same name at once: one succeeds, the
   expect((await namesOf(deps, ada)).length).toBe(3);
 });
 
-// fails if: a change of a group writes no log line, one without its ids, one with its name (ADR-0014), or a rename that
-// changed nothing writes one
+// fails if: a change of a group writes no log line, one without its ids, one with its name (ADR-0014), or a refused
+// creation or a rename that changed nothing writes one
 it("creating and renaming a group each write one log line with ids only", async () => {
   const deps = makeTestDeps();
-  const { ada } = await scenario(deps);
+  const { ada, cal } = await scenario(deps);
   const team = await newGroup(deps, ada, "Sales team");
+  expect(codeOf(await createGroup(deps, cal, { name: "Refused" }))).toBe("forbidden");
   must(await renameGroup(deps, ada, { groupId: team, name: "Revenue" }));
   must(await renameGroup(deps, ada, { groupId: team, name: "Revenue" }));
   expect(codeOf(await createGroup(deps, ada, { name: "Revenue" }))).toBe("group_name_taken");
