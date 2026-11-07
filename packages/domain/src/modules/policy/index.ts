@@ -14,6 +14,7 @@ export { type AgentCreation, type AgentManagerFacts, canManageAgents } from "./c
 export { canManageLibrary } from "./can-manage-library.ts";
 export { canManageMembers, canRemoveMember } from "./can-manage-members.ts";
 export { canManageModels } from "./can-manage-models.ts";
+export { canManageGroups, canManagePeople, canRemoveFromWorkspace, canSeeUsage } from "./can-manage-people.ts";
 export { canManageRoomAgents } from "./can-manage-room-agents.ts";
 export { canManageRoomCollections } from "./can-manage-room-collections.ts";
 export { canManageSkills } from "./can-manage-skills.ts";
@@ -33,6 +34,7 @@ export { canRequestAccess } from "./can-request-access.ts";
 export { canRetryRun } from "./can-retry-run.ts";
 export { canRewriteDraft } from "./can-rewrite-draft.ts";
 export { canAgentAnswer, canRunAnswerFor } from "./can-run-answer-for.ts";
+export { canSeeAgent } from "./can-see-agent.ts";
 export { canSeeAllRooms } from "./can-see-all-rooms.ts";
 export { canSeeCollection } from "./can-see-collection.ts";
 export { canSeeEntryRequirement } from "./can-see-entry-requirement.ts";

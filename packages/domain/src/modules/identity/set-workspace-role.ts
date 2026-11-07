@@ -10,7 +10,7 @@ import { isLastOwnerRefusal, lockWorkspaceAndReadCaller, type MemberRecord, upda
 type ChangeWorkspaceRoleError = { code: "forbidden" } | { code: "member_not_found" } | { code: "last_owner" };
 
 /**
- * An Owner promotes a member to Owner or demotes an Owner to member, themselves included. The workspace never
+ * An Owner names a person Owner, Manager or member, themselves included; a Manager names nobody (ADR-0107). The workspace never
  * stays without an Owner: the database refuses it in the same transaction (ADR-0026). Demoting keeps
  * `can_manage_agents` as it was. In the same transaction, after the role is written, `changeRoomAccess` suspends or
  * brings the person back in their Rooms (the library module, which depends on this one, passes it, ADR-0054); a

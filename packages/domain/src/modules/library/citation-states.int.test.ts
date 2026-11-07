@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
+import { expect, it, vi } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { connectedCollectionInRoom } from "../../testing/library.ts";
@@ -6,7 +7,11 @@ import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
 import { listRoomEvents } from "../rooms/index.ts";
 import { changeRunState, postRunReply, queueRuns } from "../runs/index.ts";
+import { createCollection } from "./create-collection.ts";
+import { grantAccess } from "./grant-access.ts";
+import { linkCollection } from "./link-collection.ts";
 import { listCitationStates } from "./list-citation-states.ts";
+import { uploadCollectionFile } from "./upload-collection-file.ts";
 import { uploadLibraryFile } from "./upload-library-file.ts";
 
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -98,9 +103,15 @@ it("a citation of a document gone from the index reads as deleted at the source,
       {
         seq: replySeq,
         citations: [
-          { number: 1, location: "Product wiki", deletedAtSource: true, uploadedBy: null },
-          { number: 2, location: "agora-admin@acme.test", deletedAtSource: false, uploadedBy: null },
-          { number: 3, location: null, deletedAtSource: false, uploadedBy: null },
+          { number: 1, location: "Product wiki", deletedAtSource: true, uploadedBy: null, inCollectionFolder: false },
+          {
+            number: 2,
+            location: "agora-admin@acme.test",
+            deletedAtSource: false,
+            uploadedBy: null,
+            inCollectionFolder: false,
+          },
+          { number: 3, location: null, deletedAtSource: false, uploadedBy: null, inCollectionFolder: false },
         ],
       },
     ],
@@ -225,4 +236,102 @@ it("a citation of a file sent says who sent it, and nothing of a file of another
     { number: 2, uploadedBy: "Ada" },
     { number: 3, uploadedBy: null },
   ]);
+});
+
+// fails if: a citation of a file of a Collection's own folder reads as one of the workspace's Files, or loses who sent
+// it (#955)
+it("a citation of a file of a Collection's folder says so, with who sent it", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
+  const { files } = await connectedCollectionInRoom(deps, owner, roomId);
+  const { auth: maintainer } = await personIn(deps, owner.workspaceId, bea, "member");
+  const people = await createCollection(deps, owner, { name: "People", items: [] });
+  if (!people.ok) throw new Error(people.error.code);
+  await grantAccess(deps, owner, { collectionId: people.value.id, userId: maintainer.userId, role: "maintainer" });
+  const sent = await uploadCollectionFile(deps, maintainer, people.value.id, { name: "Plan.md", content: encode("#") });
+  const library = await uploadLibraryFile(deps, owner, { name: "Handbook.md", content: encode("#") });
+  if (!sent.ok || !library.ok) throw new Error("Upload refused");
+  const folder = deps.librarySources.received.find((file) => file.name === "Plan.md")?.dataSourceId ?? "";
+  // The reply cites only what the Room's Collections hold, as the Core indexed it.
+  await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: people.value.id });
+  deps.libraryIndex.addDocument(folder, { documentId: `file_${sent.value.id}`, title: "Plan.md", text: "Plan" });
+  deps.libraryIndex.addDocument(files, { documentId: `file_${library.value.id}`, title: "Handbook.md", text: "Hb" });
+  const cite = (ref: string, fileId: string, dataSourceId: string) => ({
+    ref,
+    sourceKind: "file" as const,
+    title: fileId,
+    sourceUrl: null,
+    fileId,
+    snippet: "The passage the agent read.",
+    documentId: `file_${fileId}`,
+    dataSourceId,
+    // A file chosen alone covers the document of that file (its own node).
+    parents: [`file_${fileId}`],
+  });
+  await reply(
+    deps,
+    owner,
+    { roomId, agentId },
+    "Plan :cite[aaa], handbook :cite[bbb].",
+    [cite("aaa", sent.value.id, folder), cite("bbb", library.value.id, files)],
+    requestSeq,
+  );
+  const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+  const replySeq = log.ok ? log.value.events.find((e) => e.author.type === "agent")?.seq : undefined;
+  if (replySeq === undefined) throw new Error("no reply was posted");
+
+  const states = await listCitationStates(deps, owner, { roomId, seqs: [replySeq] });
+
+  expect(
+    states.ok &&
+      states.value[0]?.citations.map(({ number, uploadedBy, inCollectionFolder }) => ({
+        number,
+        uploadedBy,
+        inCollectionFolder,
+      })),
+  ).toEqual([
+    { number: 1, uploadedBy: "Bea", inCollectionFolder: true },
+    { number: 2, uploadedBy: "Ada", inCollectionFolder: false },
+  ]);
+});
+
+// fails if: the files whose senders are read go to the Connectors more than 256 at a time, or once more with none, a citation without a file id
+// or of a source no Connection holds is looked up, or that source breaks the reading (#298, #955)
+it("who sent the cited files is read 256 at a time, only for files of the Connections of the files", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
+  const { notion, files } = await connectedCollectionInRoom(deps, owner, roomId);
+  // A data source no Connection of the workspace holds, in a Collection of the Room.
+  const loose = deps.libraryIndex.addDataSource(owner.workspaceId, { name: "Uploads", kind: "upload" });
+  const other = await createCollection(deps, owner, { name: "Uploads", items: [{ dataSourceId: loose }] });
+  if (!other.ok) throw new Error(other.error.code);
+  await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: other.value.id });
+  const fileIds = Array.from({ length: 512 }, () => randomUUID());
+  const sources = [
+    ...fileIds.map((fileId) => ({ ref: fileId, fileId, dataSourceId: files, sourceKind: "file" as const })),
+    { ref: "nofile", fileId: null, dataSourceId: files, sourceKind: "file" as const },
+    { ref: "page", fileId: null, dataSourceId: notion, sourceKind: "notion" as const },
+    { ref: "loose", fileId: randomUUID(), dataSourceId: loose, sourceKind: "file" as const },
+  ].map((source) => {
+    deps.libraryIndex.addDocument(source.dataSourceId, { documentId: source.ref, title: source.ref, text: "Plans" });
+    return {
+      ...source,
+      title: source.ref,
+      sourceUrl: source.sourceKind === "notion" ? "https://source.test/page" : null,
+      snippet: "The passage the agent read.",
+      documentId: source.ref,
+    };
+  });
+  await reply(deps, owner, { roomId, agentId }, sources.map((s) => `:cite[${s.ref}]`).join(" "), sources, requestSeq);
+  const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+  const replySeq = log.ok ? log.value.events.find((e) => e.author.type === "agent")?.seq : undefined;
+  if (replySeq === undefined) throw new Error("no reply was posted");
+  const lookups = vi.spyOn(deps.librarySources, "listFiles");
+
+  const states = await listCitationStates(deps, owner, { roomId, seqs: [replySeq] });
+
+  expect(lookups.mock.calls.map(([, , ids]) => ids?.length)).toEqual([256, 256]);
+  const citations = states.ok ? (states.value[0]?.citations ?? []) : [];
+  expect(citations.length).toBe(515);
+  expect(citations.filter((citation) => citation.inCollectionFolder || citation.uploadedBy !== null)).toEqual([]);
 });

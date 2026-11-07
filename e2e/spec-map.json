@@ -35,7 +35,7 @@
     },
     {
       "area": "Library and sources",
-      "why": "Collections, Connections and their syncs reach the Room through the Connectors and the Core",
+      "why": "Collections, Connections and their syncs reach the Room through the Connectors and the Core; #953: the journeys that create a Collection in its editor broke together when #931 made the audience a choice",
       "paths": [
         "^apps/web/src/components/agora/(collection-|connection|library-|sync-|source-)",
         "^apps/api/src/routes/(library|collections|room-collections|room-citations|room-attachments)",
@@ -44,7 +44,13 @@
         "^apps/connectors/",
         "^rust/"
       ],
-      "specs": ["library-na-room.spec.ts"]
+      "specs": [
+        "library-na-room.spec.ts",
+        "permissoes-e-gate.spec.ts",
+        "room-colaboracao-acesso.spec.ts",
+        "room-colaboracao-agents.spec.ts",
+        "room-colaboracao-conversa.spec.ts"
+      ]
     },
     {
       "area": "conversation",

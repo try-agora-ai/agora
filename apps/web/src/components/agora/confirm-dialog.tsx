@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
@@ -28,6 +28,10 @@ type Props = {
    * place of an error, the action leaves and Cancel turns into Close, as pen.dev's Remove refused draws it.
    */
   refusal?: string | null;
+  /** #961: what confirming takes, read before it can be confirmed (the removal of a group's impact). */
+  children?: ReactNode;
+  /** The action waits for something, such as that reading. */
+  confirmDisabled?: boolean;
 };
 
 /**
@@ -49,6 +53,8 @@ export function ConfirmDialog({
   submitting,
   submitError,
   refusal = null,
+  children,
+  confirmDisabled = false,
 }: Props) {
   const cancel = useRef<HTMLButtonElement>(null);
   return (
@@ -66,6 +72,7 @@ export function ConfirmDialog({
           <DialogTitle className="min-w-0 text-base leading-6 font-semibold wrap-anywhere">{title}</DialogTitle>
           <DialogDescription className="leading-normal">{description}</DialogDescription>
         </DialogHeader>
+        {children}
         <div className="flex flex-col gap-4">
           <Separator />
           {/* A new attempt replaces the error of the last one: while submitting, only the action on its way shows. */}
@@ -88,7 +95,7 @@ export function ConfirmDialog({
               <Button
                 type="button"
                 onClick={onConfirm}
-                disabled={submitting}
+                disabled={submitting || confirmDisabled}
                 // Figma: Controls / Action button, Kind=Destructive is solid, unlike shadcn's tinted variant. The only
                 // destructive action of the app's Alerts (#483).
                 className="bg-destructive text-primary-foreground hover:bg-destructive/90"

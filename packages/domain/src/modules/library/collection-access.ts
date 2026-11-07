@@ -4,7 +4,7 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findActiveRole, holdActiveRole } from "../identity/index.ts";
 import { canMaintainCollection, canManageLibrary, canSeeCollection } from "../policy/index.ts";
-import { findGrantRole, hasActiveGrant } from "./grants.repo.ts";
+import { hasActiveGrant, isMaintainerOf } from "./grants.repo.ts";
 import {
   type CollectionRecord,
   findCollectionRecord,
@@ -40,7 +40,7 @@ export async function findVisibleCollection(
   if (!role) return undefined;
   const record = await findCollectionRecord(db, auth, collectionId);
   if (!record || !(await canSee(db, auth, role, collectionId, record.audience))) return undefined;
-  return { record, role, isMaintainer: (await findGrantRole(db, auth, collectionId, auth.userId)) === "maintainer" };
+  return { record, role, isMaintainer: await isMaintainerOf(db, auth, collectionId, auth.userId) };
 }
 
 /**
@@ -85,8 +85,26 @@ export async function holdCollectionForChange(
   }
   if (!role || !record || !(await canSee(tx, auth, role, collectionId, record.audience)))
     return err({ code: "collection_not_found" });
-  const isMaintainer = (await findGrantRole(tx, auth, collectionId, auth.userId)) === "maintainer";
+  const isMaintainer = await isMaintainerOf(tx, auth, collectionId, auth.userId);
   if (!(requiresLibraryManagement ? canManageLibrary({ role }) : canMaintainCollection({ role }, { isMaintainer })))
     return err({ code: "forbidden" });
+  return ok(record);
+}
+
+/**
+ * ADR-0105: the refusal of a change to the Collection's access by a group, read under the Collection's lock the caller
+ * already holds; the same rule as `holdCollectionForChange`: 404 for whoever does not see it, 403 for a reader.
+ */
+export async function checkCollectionMaintainer(
+  tx: Tx,
+  auth: AuthContext,
+  role: WorkspaceRole,
+  collectionId: string,
+): Promise<Result<CollectionRecord, ChangeRefusal>> {
+  const record = await findCollectionRecord(tx, auth, collectionId);
+  if (!record || !(await canSee(tx, auth, role, collectionId, record.audience)))
+    return err({ code: "collection_not_found" });
+  const isMaintainer = await isMaintainerOf(tx, auth, collectionId, auth.userId);
+  if (!canMaintainCollection({ role }, { isMaintainer })) return err({ code: "forbidden" });
   return ok(record);
 }

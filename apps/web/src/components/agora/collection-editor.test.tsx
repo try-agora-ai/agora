@@ -531,6 +531,7 @@ it("requires an explicit audience and locks it while creating", async () => {
   fireEvent.change(audience, { target: { value: "open" } });
   fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
   expect(audience).toBeDisabled();
+  expect(screen.getByRole("textbox", { name: "Name" })).toHaveAttribute("readonly");
   await waitFor(() =>
     expect(api.bodies).toEqual([{ name: "People policies", description: "", audience: "open", items: [] }]),
   );
@@ -794,3 +795,77 @@ it.each([null, DOCS.id])(
     expect(screen.queryByText("Could not reach Agora.")).toBeNull();
   },
 );
+
+// fails if: the editor offers to remove a file of the Collection's own folder, which a save would silently keep (#955)
+it("a file of the Collection's folder shows as Collection files, without a remove the save would ignore", async () => {
+  const withFile: CollectionResponse = {
+    ...DOCS,
+    items: [
+      ...DOCS.items,
+      {
+        dataSourceId: "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a4a9",
+        nodeId: "file_0199e5c2-7f3a-7b4c-8d5e-6f708192a4f1",
+        title: "handbook.md",
+        nodeKind: "file",
+        inCollectionFolder: true,
+      },
+    ],
+  };
+  renderEditor({ [`/api/collections/${DOCS.id}`]: { status: 200, body: withFile } }, DOCS.id);
+
+  await waitFor(() =>
+    expect(selected()).toEqual([
+      "RoadmapNotion · Page",
+      "FilesEverything in this Connection",
+      "handbook.mdCollection files · File",
+    ]),
+  );
+  expect(screen.getByRole("button", { name: "Remove Files" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Remove handbook.md" })).toBeNull();
+});
+
+// fails if: the Company's name can be edited, or its description no longer saves under the same name
+it("editing the Company keeps its name read-only and saves its description", async () => {
+  const company = { ...DOCS, name: "Company", audience: "open" as const, canManageContent: true, isCompany: true };
+  const { api, saved } = renderEditor(
+    {
+      [`/api/collections/${DOCS.id}`]: { status: 200, body: company },
+      [`PATCH /api/collections/${DOCS.id}`]: { status: 204, body: null },
+      [NODES]: NOTION_ROOTS,
+      [`/api/library/data-sources/${FILES}/nodes`]: { status: 200, body: { nodes: [], nextCursor: null } },
+    },
+    DOCS.id,
+  );
+  const name = await screen.findByRole("textbox", { name: "Name" });
+  expect(name).toHaveValue("Company");
+  expect(name).toHaveAttribute("readonly");
+  expect(name).toHaveAccessibleDescription("The Company keeps its name.");
+  fireEvent.change(screen.getByRole("textbox", { name: "Description" }), { target: { value: "For everyone" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(saved).toEqual([DOCS.id]));
+  expect(api.bodies).toEqual([{ name: "Company", description: "For everyone" }]);
+});
+
+// fails if: the Company's read-only name follows the editor into a new Collection, or a new one loses its name hint
+it("after editing the Company, a new Collection's name is editable with its usual hint", async () => {
+  const api = fakeApiFetch({
+    "/api/library/data-sources": DATA_SOURCES,
+    [`/api/collections/${DOCS.id}`]: {
+      status: 200,
+      body: { ...DOCS, name: "Company", audience: "open", canManageContent: true, isCompany: true },
+    },
+  });
+  const props = {
+    client: createApiClient({ fetch: api.fetch }),
+    failureText: () => "Could not reach Agora.",
+    onSignedOut: () => undefined,
+    onCancel: () => undefined,
+    onSaved: () => undefined,
+  };
+  const view = render(<CollectionEditor {...props} collectionId={DOCS.id} />);
+  expect(await screen.findByRole("textbox", { name: "Name" })).toHaveAttribute("readonly");
+  view.rerender(<CollectionEditor {...props} collectionId={null} />);
+  const name = await screen.findByRole("textbox", { name: "Name" });
+  await waitFor(() => expect(name).not.toHaveAttribute("readonly"));
+  expect(name).toHaveAccessibleDescription("Shown in Library and in the Rooms it is linked to.");
+});

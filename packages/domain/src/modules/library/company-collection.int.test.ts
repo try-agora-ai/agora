@@ -3,12 +3,15 @@ import { expect, it } from "vitest";
 import { directSignInOf, makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { createWorkspace, removeMember } from "../identity/index.ts";
+import { changeCollectionAudience } from "./change-collection-audience.ts";
 import { createCollection } from "./create-collection.ts";
 import { createWorkspaceWithDefaultRoom } from "./create-workspace.ts";
 import { getCollection } from "./get-collection.ts";
 import { grantAccess } from "./grant-access.ts";
 import { listCollections } from "./list-collections.ts";
 import { listGrants } from "./list-grants.ts";
+import { previewCollectionAudience } from "./preview-collection-audience.ts";
+import { removeCollection } from "./remove-collection.ts";
 import { renameCollection } from "./rename-collection.ts";
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
@@ -151,4 +154,138 @@ it("the Owner describes Company and appoints a maintainer while a removed member
     ok: false,
     error: { code: "collection_not_found" },
   });
+});
+
+// fails if: the Company can be renamed, removed or restricted, opening it is refused, a description edit is refused,
+// or a Collection that is only called "Company" is held to the Company's rules
+it("the Company keeps its name and stays in the Library while another Collection called Company does not", async () => {
+  const deps = makeTestDeps();
+  const { auth: owner } = await ownerOfNewWorkspace(deps, ada);
+  const [company] = (await listCollections(deps, owner)).collections;
+  if (!company) throw new Error("Company was not created");
+  expect(company.isCompany).toBe(true);
+  expect(await renameCollection(deps, owner, company.id, "Everyone")).toEqual({
+    ok: false,
+    error: { code: "company_collection_fixed" },
+  });
+  expect(await renameCollection(deps, owner, company.id, "company")).toEqual({
+    ok: false,
+    error: { code: "company_collection_fixed" },
+  });
+  expect(await renameCollection(deps, owner, company.id, "Company", "What everyone reads")).toEqual({
+    ok: true,
+    value: { renamed: true },
+  });
+  expect(await removeCollection(deps, owner, company.id)).toEqual({
+    ok: false,
+    error: { code: "company_collection_fixed" },
+  });
+  const restrict = { collectionId: company.id, audience: "restricted", keepUserIds: [], removeUserIds: [] } as const;
+  expect(await changeCollectionAudience(deps, owner, restrict)).toEqual({
+    ok: false,
+    error: { code: "company_collection_fixed" },
+  });
+  // Opening the Company, which is open already, changes nothing and is not refused.
+  expect(await changeCollectionAudience(deps, owner, { collectionId: company.id, audience: "open" })).toEqual({
+    ok: true,
+    value: { changed: false, kept: 0, suspended: 0, reinstated: 0 },
+  });
+  expect(await previewCollectionAudience(deps, owner, company.id)).toEqual({
+    ok: false,
+    error: { code: "company_collection_fixed" },
+  });
+  expect(await getCollection(deps, owner, company.id)).toMatchObject({
+    ok: true,
+    value: { name: "Company", description: "What everyone reads", isCompany: true },
+  });
+  const { auth: member } = await personIn(deps, owner.workspaceId, grace, "member");
+  expect(await renameCollection(deps, member, company.id, "Everyone")).toEqual({
+    ok: false,
+    error: { code: "forbidden" },
+  });
+
+  const legacy = await legacyWorkspace(deps, linus);
+  const later = { ...deps, clock: { now: () => new Date("2026-02-01T00:00:00.000Z") } };
+  const namesake = await createCollection(later, legacy, { name: "Company", items: [], audience: "open" });
+  if (!namesake.ok) throw new Error(namesake.error.code);
+  expect(namesake.value.isCompany).toBe(false);
+  expect((await previewCollectionAudience(deps, legacy, namesake.value.id)).ok).toBe(true);
+  expect(
+    await changeCollectionAudience(deps, legacy, {
+      collectionId: namesake.value.id,
+      audience: "restricted",
+      keepUserIds: [],
+      removeUserIds: [],
+    }),
+  ).toMatchObject({ ok: true, value: { changed: true } });
+  expect(await renameCollection(deps, legacy, namesake.value.id, "Old company")).toEqual({
+    ok: true,
+    value: { renamed: true },
+  });
+  expect(await removeCollection(deps, legacy, namesake.value.id)).toEqual({ ok: true, value: undefined });
+});
+
+// fails if: the migration misses a Company from sign-up or from the 0055 backfill, marks a Collection only called
+// "Company", marks a Company restricted before it runs, marks a second one beside a Company already marked or when run
+// again, or reaches across workspaces
+it("the migration marks the Company of each workspace once and no Collection merely called Company", async () => {
+  const deps = makeTestDeps();
+  const signedUp = await ownerOfNewWorkspace(deps, ada);
+  const backfilled = await legacyWorkspace(deps, linus);
+  const later = { ...deps, clock: { now: () => new Date("2026-02-01T00:00:00.000Z") } };
+  const { auth: initech } = await ownerOfNewWorkspace(deps, grace, "Initech");
+  const namesakeWorkspace = await legacyWorkspace(deps, { subject: "google-bob", email: "bob@x.test", name: "Bob" });
+  const namesake = await createCollection(later, namesakeWorkspace, { name: "Company", items: [], audience: "open" });
+  // Created with its workspace, as sign-up creates the Company, but under another name.
+  const early = await createCollection(deps, namesakeWorkspace, { name: "Handbook", items: [], audience: "open" });
+  const restrictedWorkspace = await legacyWorkspace(deps, { subject: "google-eve", email: "eve@x.test", name: "Eve" });
+  const markedWorkspace = await legacyWorkspace(deps, { subject: "google-ivy", email: "ivy@x.test", name: "Ivy" });
+  const everyone = await createCollection(later, markedWorkspace, { name: "Everyone", items: [], audience: "open" });
+  if (!namesake.ok || !early.ok || !everyone.ok) throw new Error("Cannot create legacy Collections");
+  await deps.db.$client.query("update collection set is_company = false");
+  const backfill = readFileSync(new URL("../../../migrations/0055_company_collection.sql", import.meta.url), "utf8");
+  const applied = await deps.db.$client.query<{ applied_at: Date }>(
+    "select applied_at from agora_migrations where name = '0055_company_collection.sql'",
+  );
+  try {
+    // As the migrator runs it: one transaction that also records the file, at the same instant.
+    await deps.db.$client.query(
+      `BEGIN; ${backfill}; update agora_migrations set applied_at = now() where name = '0055_company_collection.sql'; COMMIT;`,
+    );
+    // Before this migration: one workspace restricted the Company the backfill gave it, and another already has its
+    // Company marked, so the backfill's row there is not a second one.
+    const [restrictedCompany] = (await listCollections(deps, restrictedWorkspace)).collections;
+    if (!restrictedCompany) throw new Error("The backfill gave no Company");
+    const restrict = { audience: "restricted", keepUserIds: [], removeUserIds: [] } as const;
+    const restricted = await changeCollectionAudience(deps, restrictedWorkspace, {
+      collectionId: restrictedCompany.id,
+      ...restrict,
+    });
+    expect(restricted.ok).toBe(true);
+    await deps.db.$client.query("update collection set is_company = true where id = $1", [everyone.value.id]);
+    const marker = readFileSync(new URL("../../../migrations/0059_company_marker.sql", import.meta.url), "utf8");
+    const update = marker.split("--> statement-breakpoint").find((statement) => statement.includes("UPDATE"));
+    if (!update) throw new Error("The migration has no UPDATE");
+    await deps.db.$client.query(update);
+    await deps.db.$client.query(update);
+  } finally {
+    await deps.db.$client.query(
+      "update agora_migrations set applied_at = $1 where name = '0055_company_collection.sql'",
+      [applied.rows[0]?.applied_at],
+    );
+  }
+  const marked = async (auth: Parameters<typeof listCollections>[1]) =>
+    (await listCollections(deps, auth)).collections.map(({ name, isCompany }) => ({ name, isCompany }));
+  expect(await marked(signedUp.auth)).toEqual([{ name: "Company", isCompany: true }]);
+  expect(await marked(initech)).toEqual([{ name: "Company", isCompany: true }]);
+  expect(await marked(backfilled)).toEqual([{ name: "Company", isCompany: true }]);
+  expect(await marked(namesakeWorkspace)).toEqual([
+    { name: "Company", isCompany: false },
+    { name: "Handbook", isCompany: false },
+  ]);
+  expect(await marked(restrictedWorkspace)).toEqual([{ name: "Company", isCompany: false }]);
+  expect(await marked(markedWorkspace)).toEqual([
+    { name: "Company", isCompany: false },
+    { name: "Everyone", isCompany: true },
+  ]);
 });

@@ -148,7 +148,12 @@ it("the citations of replies read with their state for who reads the Room, and 4
   const states = await expectJson(await app.request(path, { headers: session }), 200, CitationStatesResponse);
   // The file's data source is not in the Core: the document is no longer anywhere the agent could find it.
   expect(states).toEqual({
-    messages: [{ seq: replySeq, citations: [{ number: 1, location: null, deletedAtSource: true, uploadedBy: null }] }],
+    messages: [
+      {
+        seq: replySeq,
+        citations: [{ number: 1, location: null, deletedAtSource: true, uploadedBy: null, inCollectionFolder: false }],
+      },
+    ],
   });
   expect((await expectJson(await app.request(path, { headers: beaSession }), 404, Problem)).code).toBe("not_found");
 });

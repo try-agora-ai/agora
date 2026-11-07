@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { expect, it, vi } from "vitest";
 import * as api from "./api.ts";
 
@@ -59,20 +60,68 @@ it.each(readings)("$name cancels the transport and settles when its caller abort
   await expect(done).resolves.toEqual({ ok: false, failure: "unreachable" });
 });
 
-// fails if: one reading endpoint bypasses the default deadline, including the read-only POST invite preview
+const reading = new AsyncLocalStorage<true>();
+
+/**
+ * #964: the timers the reading scheduled, followed through its own async chain. The fake clock counts every timer of the
+ * process, and the worker keeps one process for many test files (#819, `isolate: false`): a timer that work left by
+ * another file schedules while this test runs would be counted as the reading's.
+ */
+function readingTimers() {
+  const saved = { setTimeout, clearTimeout, setInterval, clearInterval };
+  const pending = new Set<ReturnType<typeof setTimeout>>();
+  let scheduled = 0;
+  const own =
+    (arm: (handler: () => void, delay?: number) => ReturnType<typeof setTimeout>, once: boolean) =>
+    (handler: () => void, delay?: number): ReturnType<typeof setTimeout> => {
+      if (!reading.getStore()) return arm(handler, delay);
+      scheduled += 1;
+      const id = arm(() => {
+        if (once) pending.delete(id);
+        handler();
+      }, delay);
+      pending.add(id);
+      return id;
+    };
+  const disarm =
+    (clear: typeof clearTimeout) =>
+    (id: ReturnType<typeof setTimeout> | undefined): void => {
+      if (id !== undefined) pending.delete(id);
+      clear(id);
+    };
+  Object.assign(globalThis, {
+    setTimeout: own(saved.setTimeout, true),
+    setInterval: own(saved.setInterval, false),
+    clearTimeout: disarm(saved.clearTimeout),
+    clearInterval: disarm(saved.clearInterval),
+  });
+  return {
+    scheduled: () => scheduled,
+    pending: () => pending.size,
+    restore: () => Object.assign(globalThis, saved),
+  };
+}
+
+// fails if: one reading endpoint bypasses the default deadline, including the read-only POST invite preview, or leaves
+// one of its timers armed once it settles
 it.each(readings)("$name has a deadline without caller options", async ({ read }) => {
   vi.useFakeTimers();
+  const timers = readingTimers();
   try {
     const client = api.createApiClient({ fetch: () => Promise.withResolvers<Response>().promise });
     let shown: unknown = "waiting";
-    const done = read(client).then((result) => {
-      shown = result;
-    });
+    const done = reading
+      .run(true, () => read(client))
+      .then((result) => {
+        shown = result;
+      });
     await vi.advanceTimersByTimeAsync(15_000);
     expect(shown).toEqual({ ok: false, failure: "unreachable" });
     await done;
-    expect(vi.getTimerCount()).toBe(0);
+    expect(timers.scheduled()).toBe(1);
+    expect(timers.pending()).toBe(0);
   } finally {
+    timers.restore();
     vi.useRealTimers();
   }
 });

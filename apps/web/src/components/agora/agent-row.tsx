@@ -47,7 +47,7 @@ export function AgentRow({ agentId, name, archived, canRemove, busy, onRemove, o
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <span className="truncate text-sm leading-normal font-medium">{name}</span>
           {archived ? <AgentBadge kind="archived" /> : <AgentBadge />}
-          {suspended && <Badge variant="outline">Suspended</Badge>}
+          {suspended && <Badge variant="outline">Unavailable in this Room</Badge>}
         </div>
         {children}
       </div>

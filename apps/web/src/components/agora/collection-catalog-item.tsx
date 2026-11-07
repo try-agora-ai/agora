@@ -3,7 +3,7 @@ import { Folder } from "lucide-react";
 import { Fragment, useState } from "react";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { connectionsOf, countOf } from "@/lib/collections.ts";
-import { collectionMetadata, contentManagement } from "./collection-presentation.ts";
+import { collectionMetadata, collectionRemovable } from "./collection-presentation.ts";
 import { LibraryRow } from "./library-row.tsx";
 import { RowMenu } from "./row-menu.tsx";
 
@@ -82,7 +82,7 @@ export function CollectionCatalogItem({ collection, dataSources, onOpen, onEdit,
         collection.canManage && (
           <RowMenu label={collection.name} open={menuOpen} onOpenChange={setMenuOpen} busy={false}>
             <DropdownMenuItem onSelect={onEdit}>Edit</DropdownMenuItem>
-            {contentManagement(collection) && (
+            {collectionRemovable(collection) && (
               <DropdownMenuItem variant="destructive" onSelect={onRemove}>
                 Remove
               </DropdownMenuItem>

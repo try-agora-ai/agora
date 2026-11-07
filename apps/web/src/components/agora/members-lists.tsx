@@ -1,4 +1,4 @@
-import { Bot, BotOff, CircleX, LogOut, RefreshCw, ShieldMinus, ShieldPlus, UserMinus } from "lucide-react";
+import { Bot, BotOff, CircleX, LogOut, RefreshCw, ShieldMinus, ShieldPlus, UserCog, UserMinus } from "lucide-react";
 import type { ReactNode } from "react";
 import { DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import type { Confirmation, Invite, Person } from "@/lib/use-members.ts";
@@ -56,6 +56,8 @@ type PeopleProps = {
   shown: (person: Person) => boolean;
   /** The signed-in person, whose row says "(you)" and offers Leave workspace. */
   userId: string;
+  /** ADR-0107: an Owner changes roles; a Manager only removes a member. */
+  viewerRole: Person["role"];
   workspaceName: string;
   /** The id of the row whose change is on its way. */
   busy: string | null;
@@ -63,20 +65,46 @@ type PeopleProps = {
   onAllowAgents: (person: Person, allowed: boolean) => void;
 };
 
-/** The people of the workspace, each with the menu of what an Owner may do to them. */
-export function PeopleList({ people, shown, userId, workspaceName, busy, onAsk, onAllowAgents }: PeopleProps) {
+/** The people of the workspace, each with the menu of what the viewer may do to them. */
+export function PeopleList({
+  people,
+  shown,
+  userId,
+  viewerRole,
+  workspaceName,
+  busy,
+  onAsk,
+  onAllowAgents,
+}: PeopleProps) {
   const lastOwner = people.filter((person) => person.role === "owner").length <= 1;
+  const remove = (person: Person) => (
+    <MenuItem
+      icon={UserMinus}
+      label="Remove from workspace"
+      destructive
+      onSelect={() => onAsk({ kind: "remove", person })}
+    />
+  );
 
   function menu(person: Person) {
+    // ADR-0107: a Manager removes members and nobody else, and changes no role.
+    if (viewerRole !== "owner") return person.role === "member" ? remove(person) : null;
+    const needsOwner = lastOwner
+      ? `${workspaceName} needs at least one Owner. Make someone else an Owner first.`
+      : undefined;
     if (person.role === "owner") {
       return (
         <>
           <MenuItem
+            icon={UserCog}
+            label="Change to manager"
+            unavailable={needsOwner}
+            onSelect={() => onAsk({ kind: "change-to-manager", person })}
+          />
+          <MenuItem
             icon={ShieldMinus}
             label="Change to member"
-            unavailable={
-              lastOwner ? `${workspaceName} needs at least one Owner. Make someone else an Owner first.` : undefined
-            }
+            unavailable={needsOwner}
             onSelect={() => onAsk({ kind: "change-to-member", person })}
           />
           <DropdownMenuSeparator />
@@ -89,12 +117,7 @@ export function PeopleList({ people, shown, userId, workspaceName, busy, onAsk, 
               onSelect={() => onAsk({ kind: "leave", person })}
             />
           ) : (
-            <MenuItem
-              icon={UserMinus}
-              label="Remove from workspace"
-              destructive
-              onSelect={() => onAsk({ kind: "remove", person })}
-            />
+            remove(person)
           )}
         </>
       );
@@ -102,18 +125,22 @@ export function PeopleList({ people, shown, userId, workspaceName, busy, onAsk, 
     return (
       <>
         <MenuItem icon={ShieldPlus} label="Make owner" onSelect={() => onAsk({ kind: "make-owner", person })} />
+        {person.role === "manager" ? (
+          <MenuItem
+            icon={ShieldMinus}
+            label="Change to member"
+            onSelect={() => onAsk({ kind: "change-to-member", person })}
+          />
+        ) : (
+          <MenuItem icon={UserCog} label="Make manager" onSelect={() => onAsk({ kind: "make-manager", person })} />
+        )}
         {person.canCreateAgents ? (
           <MenuItem icon={BotOff} label="Stop allowing creating agents" onSelect={() => onAllowAgents(person, false)} />
         ) : (
           <MenuItem icon={Bot} label="Allow creating agents" onSelect={() => onAllowAgents(person, true)} />
         )}
         <DropdownMenuSeparator />
-        <MenuItem
-          icon={UserMinus}
-          label="Remove from workspace"
-          destructive
-          onSelect={() => onAsk({ kind: "remove", person })}
-        />
+        {remove(person)}
       </>
     );
   }

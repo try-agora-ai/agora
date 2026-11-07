@@ -16,7 +16,15 @@ import {
 } from "./library.schema.ts";
 
 /** An active Collection of the workspace, without its items. */
-export type CollectionRecord = { id: string; name: string; description: string; audience: string; createdAt: Date };
+export type CollectionRecord = {
+  id: string;
+  name: string;
+  description: string;
+  audience: string;
+  createdAt: Date;
+  /** #946: the workspace's Company, which stays open, keeps its name and is never removed. */
+  isCompany: boolean;
+};
 
 /** One choice of a Collection, as the Core had it when it was chosen. */
 export type CollectionItemRecord = {
@@ -34,6 +42,7 @@ const collectionColumns = {
   description: collection.description,
   audience: collection.audience,
   createdAt: collection.createdAt,
+  isCompany: collection.isCompany,
 };
 const isActive = eq(collection.status, "active");
 const isActiveItem = eq(collectionItem.status, "active");
@@ -138,7 +147,14 @@ export async function isCollectionNameTaken(
 export async function insertCollection(
   tx: Tx,
   auth: AuthContext,
-  values: { id: string; name: string; description: string; audience: "open" | "restricted"; now: Date },
+  values: {
+    id: string;
+    name: string;
+    description: string;
+    audience: "open" | "restricted";
+    now: Date;
+    isCompany?: boolean;
+  },
 ): Promise<void> {
   await tx.insert(collection).values({
     id: values.id,
@@ -146,6 +162,7 @@ export async function insertCollection(
     name: values.name,
     description: values.description,
     audience: values.audience,
+    isCompany: values.isCompany ?? false,
     createdBy: auth.userId,
     createdAt: values.now,
     status: "active",
@@ -224,7 +241,8 @@ export async function countCollectionReach(db: Db | Tx, auth: AuthContext): Prom
   const rows = await db
     .select({
       id: collection.id,
-      peopleWithAccess: countDistinct(collectionGrant.id),
+      // ADR-0105: a person with a grant of their own and one through a group is one person.
+      peopleWithAccess: countDistinct(collectionGrant.userId),
       // #754: a Collection two agents brought to one Room is in one Room.
       roomCount: countDistinct(roomCollection.roomId),
     })

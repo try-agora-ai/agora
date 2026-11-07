@@ -11,13 +11,16 @@ const bundleBudget = JSON.parse(readFileSync(new URL("./bundle-budget.json", imp
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 
 export default defineConfig(() => {
-  // In development the configuration comes from the root .env, the same one the API and compose read. Only the two
-  // keys the web needs are taken: Vite's loadEnv, on finding NODE_ENV=development there, also switched `vite build`
-  // to React's development build (#455).
+  // In development the configuration comes from the root .env, the same one the API and compose read. Only the keys
+  // the web needs are taken: Vite's loadEnv, on finding NODE_ENV=development there, also switched `vite build` to
+  // React's development build (#455).
   const envFile = `${repoRoot}.env`;
   const rootEnv = existsSync(envFile) ? parseEnv(readFileSync(envFile, "utf8")) : {};
   const apiOrigin = process.env.API_ORIGIN ?? rootEnv.API_ORIGIN ?? "http://localhost:3000";
   const webPort = Number(process.env.WEB_PORT ?? rootEnv.WEB_PORT ?? 5173);
+  // #998: the address the data deletion rule links to. Vite reads VITE_ keys of the process into import.meta.env, and
+  // the build writes the value into the bundle, so the image takes it as a build argument (Dockerfile).
+  process.env.VITE_SUPPORT_EMAIL = process.env.SUPPORT_EMAIL ?? rootEnv.SUPPORT_EMAIL ?? "support@tryagora.ai";
 
   return {
     plugins: [react(), tailwindcss(), appHtml()],

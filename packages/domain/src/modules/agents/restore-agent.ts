@@ -8,7 +8,7 @@ import { collectionsOfVersion, type WithAgentCollections } from "./agent-collect
 import { logAgentChange, logAgentRefusal } from "./agent-log.ts";
 import { skillsOfVersion, type WithAgentSkills } from "./agent-skills.ts";
 import { toolsOfVersion, type WithAgentTools } from "./agent-tools.ts";
-import { type AgentView, toAgentView } from "./agent-view.ts";
+import { type AgentView, seesAgent, toAgentView } from "./agent-view.ts";
 import {
   type AgentRecord,
   countActiveAgents,
@@ -52,7 +52,11 @@ export async function restoreAgent(
       const actor = await holdAgentManager(tx, auth);
       const agent = await lockAgentRecord(tx, auth, agentId);
       if (agent?.origin !== "workspace") return { ok: false, error: { code: "agent_not_found" } };
-      if (!actor || !canManageAgents(actor, agent)) return { ok: false, error: { code: "forbidden" } };
+      if (!actor || !canManageAgents(actor, agent)) {
+        // #945: who neither sees nor manages the agent is answered as for one that does not exist.
+        const seen = await seesAgent(tx, deps.agentCollections, auth, agent);
+        return { ok: false, error: { code: seen ? "forbidden" : "agent_not_found" } };
+      }
       if (agent.status === "active") return { ok: true, record: agent, restored: "already" };
       const name = input.name ?? agent.name;
       if (await isAgentNameTaken(tx, auth, name, agentId)) return { ok: false, error: { code: "agent_name_taken" } };

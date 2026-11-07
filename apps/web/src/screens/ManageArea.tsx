@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { AllRooms } from "@/components/agora/all-rooms.tsx";
 import { WorkspaceModels } from "@/components/agora/workspace-models.tsx";
 import { WorkspaceRuns } from "@/components/agora/workspace-runs.tsx";
+import { WorkspaceUsage } from "@/components/agora/workspace-usage.tsx";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import { type ManagePage, RUNS_PATH, roomPath } from "@/lib/route.ts";
 import { Governance } from "./Governance.tsx";
@@ -26,7 +27,7 @@ type Props = {
 };
 
 /**
- * #474: Manage's pages (People, All rooms, Governance, Runs, Models) in Work's shell, beside its sidebar, as Library's are. Only Owners
+ * #474: Manage's pages (People, All rooms, Governance, Runs, #949 Usage, #950 Models) in Work's shell, beside its sidebar, as Library's are. Only Owners
  * reach it: Work decides by the session's role, and the API refuses the rest.
  */
 export function ManageArea({
@@ -86,6 +87,18 @@ export function ManageArea({
         failureText={failureText}
         onSignedOut={onSignedOut}
         banner={banner}
+      />
+    );
+  }
+  if (page.page === "usage") {
+    return (
+      <WorkspaceUsage
+        client={client}
+        workspaceName={workspace.name}
+        onSignedOut={onSignedOut}
+        banner={banner}
+        // ADR-0107: Runs read the Rooms; a Manager sees Usage without the way on to them.
+        {...(workspace.role === "owner" ? { onOpenRuns: () => go(RUNS_PATH) } : {})}
       />
     );
   }

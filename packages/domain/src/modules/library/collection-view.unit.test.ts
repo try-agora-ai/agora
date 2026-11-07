@@ -7,6 +7,7 @@ const record = {
   description: "Policies",
   audience: "open",
   createdAt: new Date("2026-11-05T00:00:00Z"),
+  isCompany: false,
 };
 const items = [{ dataSourceId: "drive", nodeId: "handbook", title: "Handbook", nodeKind: "file" }];
 
@@ -22,10 +23,13 @@ it.each([
       name: "People",
       description: "Policies",
       audience: "open",
-      items: [{ dataSourceId: "drive", nodeId: "handbook", title: "Handbook", nodeKind: "file" }],
+      items: [
+        { dataSourceId: "drive", nodeId: "handbook", title: "Handbook", nodeKind: "file", inCollectionFolder: false },
+      ],
       createdAt: new Date("2026-11-05T00:00:00Z"),
       canManage,
       canManageContent,
+      isCompany: false,
       maintainers: [],
     });
   },
@@ -40,4 +44,25 @@ it("a maintainer manages metadata and access while content stays with the Librar
     canManageContent: false,
     maintainers: [{ id: "grace", name: "Grace" }],
   });
+});
+
+// fails if: a file of the Collection's own folder is not told apart from the content of Connections (#955)
+it("an item in a folder of the workspace's Collections is marked as in the Collection's folder", () => {
+  const view = toCollectionView(
+    record,
+    [...items, { dataSourceId: "folder", nodeId: "file_1", title: "Notes.md", nodeKind: "file" }],
+    "owner",
+    false,
+    [],
+    new Set(["folder"]),
+  );
+  expect(view.items.map((item) => [item.dataSourceId, item.inCollectionFolder])).toEqual([
+    ["drive", false],
+    ["folder", true],
+  ]);
+});
+
+// fails if: the view does not tell the screen that a Collection is the Company, whose fixed actions it hides
+it("the Company's view says it is the Company", () => {
+  expect(toCollectionView({ ...record, isCompany: true }, [], "owner")).toMatchObject({ isCompany: true });
 });

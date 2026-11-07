@@ -31,12 +31,14 @@ export async function previewCollectionAudience(
   deps: Pick<Deps, "db">,
   auth: AuthContext,
   collectionId: string,
-): Promise<Result<AudienceImpact, ChangeRefusal>> {
+): Promise<Result<AudienceImpact, ChangeRefusal | { code: "company_collection_fixed" }>> {
   return deps.db.transaction(async (tx) => {
     const visible = await findVisibleCollection(tx, auth, collectionId);
     if (!visible) return err({ code: "collection_not_found" as const });
     if (!canMaintainCollection({ role: visible.role }, { isMaintainer: visible.isMaintainer }))
       return err({ code: "forbidden" as const });
+    // #946: the Company is never restricted, so there is no impact to show.
+    if (visible.record.isCompany) return err({ code: "company_collection_fixed" as const });
     const agents = await listAgentsKnowing(tx, auth, collectionId);
     if (visible.record.audience !== "open") return ok({ people: [], agents });
     const granted = new Set((await listGrantRecords(tx, auth, collectionId)).map((grant) => grant.userId));

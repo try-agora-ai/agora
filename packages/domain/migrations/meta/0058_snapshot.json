@@ -1,5 +1,5 @@
 {
-  "id": "5625ec3e-c4e3-4029-9ca8-ef1b6a75dd0e",
+  "id": "25b8d746-d318-436c-9690-4f99d61e32af",
   "prevId": "ee4165ca-3d70-4ef4-86c5-2f8d875e1f82",
   "version": "7",
   "dialect": "postgresql",
@@ -315,93 +315,6 @@
           "value": "\"agent_version\".\"number\" > 0"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.model_setting": {
-      "name": "model_setting",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "disabled_providers": {
-          "name": "disabled_providers",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::text[]"
-        },
-        "disabled_models": {
-          "name": "disabled_models",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::text[]"
-        },
-        "default_model": {
-          "name": "default_model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "model_setting_workspace_id_key": {
-          "name": "model_setting_workspace_id_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "model_setting_workspace_id_workspace_id_fk": {
-          "name": "model_setting_workspace_id_workspace_id_fk",
-          "tableFrom": "model_setting",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.account": {
@@ -1139,7 +1052,7 @@
       "checkConstraints": {
         "workspace_member_role_check": {
           "name": "workspace_member_role_check",
-          "value": "\"workspace_member\".\"role\" in ('owner', 'member')"
+          "value": "\"workspace_member\".\"role\" in ('owner', 'manager', 'member')"
         },
         "workspace_member_status_check": {
           "name": "workspace_member_status_check",

@@ -88,11 +88,18 @@ it("an access request emails each Owner the person, the Room and the Collections
   ]);
   const [email] = deps.mailer.sent;
   expect(email?.subject).toBe("Bea asks you to give Cal access to join Launch");
-  expect(email?.text).toContain("Cal");
-  expect(email?.text).toContain("Launch");
-  expect(email?.text).toContain(
-    `Sales playbook: http://web.test/library/collections/${toPublicId("collection", sales)}`,
+  expect(email?.text).toBe(
+    [
+      "Bea, an admin of the Room Launch on Ágora, wants to add Cal to it.",
+      "Cal can join once they have access to:",
+      "",
+      `- Sales playbook: http://web.test/library/collections/${toPublicId("collection", sales)}`,
+      "",
+      "Open each Collection and give access in Access. Then the admin can add them.",
+    ].join("\n"),
   );
+  // #959: a request for the Room's entry names no agent.
+  expect(deps.logger.lines.find((line) => line.msg === "access requested")).not.toHaveProperty("agentId");
   expect(deps.mailer.sent.some((sent) => `${sent.subject}${sent.text}`.includes(CANARY))).toBe(false);
   expect(await findAccessRequest(deps.db, bea, eventId)).toEqual([
     { roomId, agentId: null, subjectId: cal.userId, collectionId: sales },

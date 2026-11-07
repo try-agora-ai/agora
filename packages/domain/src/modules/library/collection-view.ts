@@ -8,11 +8,14 @@ export type CollectionView = {
   name: string;
   description: string;
   audience: string;
-  items: CollectionItemRecord[];
+  /** #955: `inCollectionFolder` tells the files of the Collection's own folder from the content of Connections. */
+  items: Array<CollectionItemRecord & { inCollectionFolder: boolean }>;
   createdAt: Date;
   /** Whether the person may edit its name/description and manage access (ADR-0101). */
   canManage: boolean;
   canManageContent: boolean;
+  /** #946: the workspace's Company: it cannot be restricted, renamed or removed. */
+  isCompany: boolean;
   maintainers: Array<{ id: string; name: string }>;
 };
 
@@ -22,14 +25,16 @@ export const toCollectionView = (
   role: WorkspaceRole,
   isMaintainer = false,
   maintainers: Array<{ id: string; name: string }> = [],
+  folders: ReadonlySet<string | null> = new Set(),
 ): CollectionView => ({
   id: record.id,
   name: record.name,
   description: record.description,
   audience: record.audience,
-  items,
+  items: items.map((item) => ({ ...item, inCollectionFolder: folders.has(item.dataSourceId) })),
   createdAt: record.createdAt,
   canManage: canMaintainCollection({ role }, { isMaintainer }),
   canManageContent: canManageLibrary({ role }),
+  isCompany: record.isCompany,
   maintainers,
 });

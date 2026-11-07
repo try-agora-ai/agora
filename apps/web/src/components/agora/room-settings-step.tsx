@@ -1,4 +1,4 @@
-import type { AgentResponse } from "@agora/contracts";
+import type { AgentResponse, RoomAgentEntryResponse } from "@agora/contracts";
 import { ArrowLeft, Check } from "lucide-react";
 import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { connectionKindsText, itemCountText, listOf, namedAndHidden } from "@/li
 import type { SettingsStep } from "@/lib/room-settings.ts";
 import { CandidateRow } from "./candidate-row.tsx";
 import { CollectionOption } from "./collection-option.tsx";
+import { KnowledgeMissingAccess } from "./knowledge-missing-access.tsx";
 import { MentionOption } from "./mention-option.tsx";
 import { Notice } from "./notice.tsx";
 
@@ -28,10 +29,14 @@ type Props = {
   onAddPerson: (userId: string) => Promise<AddFailure | null>;
   /** "Request access" (#309): resolves with the Collections asked for, or the message to show. */
   onRequestAccess: (userId: string) => Promise<{ requested: string[] } | string>;
+  /** #959: asks the Owners for a member who keeps the agent out of the Room; `null`, or the message to show. */
+  onRequestAgentEntryAccess: (agentId: string, userId: string) => Promise<string | null>;
   /** Agents: the catalog's active agents outside the Room when read, or the message to show. */
   loadAgents: (signal: AbortSignal) => Promise<AgentResponse[] | string>;
   /** The Room's agents now, as the log has them: one added meanwhile leaves the list without reading it again. */
   agentsInRoom: string[];
+  /** #945: before an agent that brings Collections is chosen, who in the Room does not read them, or the message. */
+  onPreviewAgent: (agentId: string) => Promise<RoomAgentEntryResponse["missingAccess"] | string>;
   /** Adds one agent; resolves with why it was not added, or `null`. */
   onAddAgent: (agentId: string) => Promise<AgentAddFailure | null>;
   /** Collections: what the admin may link, or the message to show. */
@@ -327,17 +332,71 @@ function bringsText(agent: Pick<AgentResponse, "collections" | "hiddenCollection
   return brought.length === 0 ? undefined : `Brings ${brought.join(", ")}`;
 }
 
+type Missing = RoomAgentEntryResponse["missingAccess"];
+
+/** #959: a member the Owners were asked for, for an agent. */
+const askedKey = (agentId: string, userId: string) => `${agentId}:${userId}`;
+
 /**
- * #17: the catalog's active agents outside the Room, each an Agents / Mention option with what it brings, or else what
- * it does. #756 (ADR-0082): an agent whose Collections members of the Room cannot read is refused; the step says who,
- * names the Collections the admin reads and counts the others, and tells them to ask on the agent's page: the admin
- * does not ask for them.
+ * #945: before an agent is chosen, who in the Room cannot read what it knows; nothing when everyone can. #959: the
+ * admin asks the Owners for all of them at once; the warning then says it went.
+ */
+function EntryWarning({
+  agentId,
+  name,
+  missing,
+  asked,
+  asking,
+  onAsk,
+}: {
+  agentId: string;
+  name: string;
+  missing: Missing | undefined;
+  asked: ReadonlySet<string>;
+  asking: boolean;
+  onAsk: (missing: Missing) => void;
+}) {
+  if (!missing) return null;
+  const done = missing.every((person) => asked.has(askedKey(agentId, person.userId)));
+  return (
+    <div
+      role="status"
+      aria-label={`${name} can't join`}
+      className="flex flex-col gap-1 rounded-lg border border-border p-3 text-13 leading-5"
+    >
+      <p>{`${name} would be unavailable in this Room. These people can't read what it knows:`}</p>
+      <KnowledgeMissingAccess missing={missing} />
+      {done ? (
+        <p>{`We emailed the Owners. Add ${name} once they have access.`}</p>
+      ) : (
+        <>
+          <p>{`Ask an Owner to give them access, then add ${name}.`}</p>
+          <Button variant="outline" size="sm" className="self-start" disabled={asking} onClick={() => onAsk(missing)}>
+            Ask Owners for access
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * #17: the catalog's active agents outside the Room (#945: those the admin sees), each an Agents / Mention option with
+ * what it brings, or else what it does. #756 (ADR-0082): an agent whose Collections members of the Room cannot read is
+ * refused. #945: choosing one that brings Collections asks first, and one some members cannot read stays unchosen,
+ * with who lacks what; a refusal on adding is access that changed in between. Those people cannot see the agent, so
+ * the step tells the admin to ask an Owner for them.
  */
 function AgentsStep(props: Props) {
   const { roomName, query } = props;
   const state = useStep(props.loadAgents, props.onBack, props.agentsInRoom);
   const { loaded, chosen } = state;
   const [refusal, setRefusal] = useState<{ agentId: string; failure: Exclude<AgentAddFailure, string> } | null>(null);
+  const [warnings, setWarnings] = useState<Record<string, Missing>>({});
+  const [previewing, setPreviewing] = useState<string | null>(null);
+  // #959: the members the Owners were already asked for, per agent, so asking again sends only for the others.
+  const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
+  const [asking, setAsking] = useState<string | null>(null);
   const needle = query.trim().toLowerCase();
   const offered = (loaded ?? []).filter((agent) => !props.agentsInRoom.includes(agent.id));
   const shown = offered.filter((agent) => matches(needle, agent.name, agent.description));
@@ -356,6 +415,37 @@ function AgentsStep(props: Props) {
     return false;
   }
 
+  /** Choosing an agent that brings Collections waits for who in the Room would keep it out (#945). */
+  async function choose(agent: AgentResponse) {
+    const brings = agent.collections.length + agent.hiddenCollectionCount > 0;
+    if (state.chosen.includes(agent.id) || !brings) {
+      state.toggle(agent.id);
+      return;
+    }
+    setPreviewing(agent.id);
+    const missing = await props.onPreviewAgent(agent.id);
+    setPreviewing(null);
+    if (typeof missing === "string") state.setError(missing);
+    else if (missing.length > 0) setWarnings((current) => ({ ...current, [agent.id]: missing }));
+    else state.toggle(agent.id);
+  }
+
+  /** #959: asks the Owners for each member the warning names, one request each, stopping at the first that fails. */
+  async function ask(agentId: string, missing: Missing) {
+    setAsking(agentId);
+    state.setError(null);
+    for (const person of missing) {
+      const key = askedKey(agentId, person.userId);
+      if (asked.has(key)) continue;
+      const failure = await props.onRequestAgentEntryAccess(agentId, person.userId);
+      if (failure !== null) {
+        state.setError(failure);
+        break;
+      }
+      setAsked((current) => new Set(current).add(key));
+    }
+    setAsking(null);
+  }
   const rest = (refusal?.failure.userIds.length ?? 0) - SHOWN;
   return (
     <StepFrame
@@ -384,7 +474,7 @@ function AgentsStep(props: Props) {
                   refusal.failure.collections.map((collection) => collection.name),
                   refusal.failure.hiddenCollectionCount,
                 ),
-              )}. Each of them can ask the Owners for it on ${refused}'s page, in Library → Agents. Then add ${refused} again.`}
+              )}. Ask an Owner to give it to them, then add ${refused} again.`}
             </p>
           </div>
         )
@@ -405,13 +495,13 @@ function AgentsStep(props: Props) {
       actionDisabled={chosen.length === 0}
     >
       {shown.map((agent) => (
-        <li key={agent.id}>
+        <li key={agent.id} className="flex flex-col gap-1">
           <label className="flex w-full cursor-pointer items-center gap-2 rounded-md hover:bg-muted has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
             <input
               type="checkbox"
               checked={chosen.includes(agent.id)}
-              onChange={() => state.toggle(agent.id)}
-              disabled={state.submitting}
+              onChange={() => void choose(agent)}
+              disabled={state.submitting || previewing === agent.id}
               aria-label={agent.name}
               className="sr-only"
             />
@@ -426,6 +516,14 @@ function AgentsStep(props: Props) {
               {chosen.includes(agent.id) && <Check className="size-5" />}
             </span>
           </label>
+          <EntryWarning
+            agentId={agent.id}
+            name={agent.name}
+            missing={warnings[agent.id]}
+            asked={asked}
+            asking={asking === agent.id}
+            onAsk={(missing) => void ask(agent.id, missing)}
+          />
         </li>
       ))}
     </StepFrame>

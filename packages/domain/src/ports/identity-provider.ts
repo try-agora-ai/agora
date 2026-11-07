@@ -30,8 +30,15 @@ type DirectSignIn = {
   signInAs(request: Request, input: { userId: string; returnTo: string }, log: Logger): Promise<Response | null>;
   /** Creates a person one can then sign in as. */
   createPerson(input: { name: string; email: string }): Promise<{ userId: string }>;
-  /** Puts the person in the workspace with `role`; one removed from it comes back in their kept row (ADR-0024). */
-  addToWorkspace(input: { userId: string; workspaceId: string; role: WorkspaceRole }): Promise<void>;
+  /**
+   * Puts the person in the workspace with `role`; one removed from it comes back in their kept row (ADR-0024). Not a
+   * Manager: the login library knows only its own roles, and an Owner names a Manager afterwards (ADR-0107).
+   */
+  addToWorkspace(input: {
+    userId: string;
+    workspaceId: string;
+    role: Exclude<WorkspaceRole, "manager">;
+  }): Promise<void>;
 };
 
 export type IdentityProvider = {

@@ -411,8 +411,36 @@
     {
       "idx": 58,
       "version": "7",
-      "when": 1794048593106,
-      "tag": "0058_model_settings",
+      "when": 1794051851858,
+      "tag": "0058_workspace_manager_role",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1794056662576,
+      "tag": "0059_company_marker",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1794058370237,
+      "tag": "0060_collection_groups",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1794066294311,
+      "tag": "0061_collection_grant_group_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1794076822299,
+      "tag": "0062_model_settings",
       "breakpoints": true
     }
   ]

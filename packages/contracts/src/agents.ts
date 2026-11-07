@@ -197,6 +197,13 @@ export const RoomAgentKnowledgeResponse = z.strictObject({
 });
 export type RoomAgentKnowledgeResponse = z.infer<typeof RoomAgentKnowledgeResponse>;
 
+/**
+ * GET /rooms/:roomId/agents/:agentId/entry (#945): before an admin of the Room adds the agent, the active members who do
+ * not read what it knows, so would keep it out (ADR-0082); empty when it can enter.
+ */
+export const RoomAgentEntryResponse = z.strictObject({ missingAccess: z.array(MissingKnowledgeAccess) });
+export type RoomAgentEntryResponse = z.infer<typeof RoomAgentEntryResponse>;
+
 /** POST /agents/:agentId/knowledge-impact: the complete proposed knowledge, including an empty selection. */
 export const AgentKnowledgeImpactBody = z.strictObject({ collectionIds: AgentBody.shape.collectionIds.unwrap() });
 

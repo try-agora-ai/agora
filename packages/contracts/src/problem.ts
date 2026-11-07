@@ -61,6 +61,8 @@ export const ProblemCode = z.enum([
   "run_not_retryable",
   // #245: another active Collection of the workspace has this name, in any combination of capitals.
   "collection_name_taken",
+  // #946: the workspace's Company stays open, keeps its name and is never removed.
+  "company_collection_fixed",
   // #245: an item of the Collection names a data source the workspace does not have, or a node the Core does not.
   "data_source_not_found",
   "node_not_found",
@@ -119,6 +121,10 @@ export const ProblemCode = z.enum([
   "skill_archived",
   // ADR-0104: restricting the Collection would take it from someone the confirmation did not list; read the impact again.
   "audience_impact_changed",
+  // #951: the group is not one of the workspace's active groups.
+  "group_not_found",
+  // #951: another active group of the workspace has the name, in any capitals.
+  "group_name_taken",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 

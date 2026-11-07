@@ -78,6 +78,7 @@ function shell({
           onOpenGovernance={noop}
           onOpenRuns={noop}
           onOpenModels={noop}
+          onOpenUsage={noop}
         />
       ) : (
         <AppSidebar {...shared} area={area} />

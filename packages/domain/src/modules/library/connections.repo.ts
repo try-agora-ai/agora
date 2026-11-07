@@ -71,18 +71,31 @@ export async function insertFilesConnectionIfMissing(
   auth: AuthContext,
   row: { id: string; name: string; now: Date; collectionId?: string | undefined },
 ): Promise<void> {
+  const kind = row.collectionId === undefined ? "files" : "collection_folder";
   await tx
     .insert(connection)
     .values({
       id: row.id,
       workspaceId: auth.workspaceId,
-      kind: row.collectionId === undefined ? "files" : "collection_folder",
+      kind,
       collectionId: row.collectionId,
       name: row.name,
       createdAt: row.now,
       status: "active",
     })
-    .onConflictDoNothing();
+    // #955: only the partial index of one active per workspace, or per Collection, is absorbed; any other conflict
+    // (an id taken) fails. The predicate repeats the index's, which Postgres needs to pick it.
+    .onConflictDoNothing(
+      kind === "files"
+        ? {
+            target: connection.workspaceId,
+            where: sql`${connection.kind} = 'files' and ${connection.status} = 'active'`,
+          }
+        : {
+            target: connection.collectionId,
+            where: sql`${connection.kind} = 'collection_folder' and ${connection.status} = 'active'`,
+          },
+    );
 }
 
 /** Records the Core's data source of the Connection, once: the Core gives the same one to every caller. */
@@ -437,7 +450,13 @@ export async function listSourceConnections(db: Db | Tx, auth: AuthContext): Pro
 }
 
 /** #285: the kind and the account of a Connection, as a citation of one of its documents says where it is. */
-export type ConnectionAccount = { kind: string; name: string; accountName: string | null; accountEmail: string | null };
+export type ConnectionAccount = {
+  id: string;
+  kind: string;
+  name: string;
+  accountName: string | null;
+  accountEmail: string | null;
+};
 
 /**
  * Where a document of the Connection is, as the Connection's account names it: the workspace of Notion, the Google
@@ -459,6 +478,7 @@ export async function listConnectionAccounts(
   const rows = await db
     .select({
       dataSourceId: connection.dataSourceId,
+      id: connection.id,
       kind: connection.kind,
       name: connection.name,
       accountName: connection.accountName,
@@ -471,8 +491,11 @@ export async function listConnectionAccounts(
   );
 }
 
-/** The kinds of Connection, in the order a screen names them: "Notion, Google Drive and Files". */
-const CONNECTION_KINDS = ["notion", "google_drive", "files"] as const;
+/**
+ * The kinds of Connection, in the order a screen names them: "Notion, Google Drive and Files"; #955: a Collection's
+ * own folder last, as "Collection files".
+ */
+const CONNECTION_KINDS = ["notion", "google_drive", "files", "collection_folder"] as const;
 type ConnectionKind = (typeof CONNECTION_KINDS)[number];
 
 /** Where the items of a Collection come from, and how many active items it has. */

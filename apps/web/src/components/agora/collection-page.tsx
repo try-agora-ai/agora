@@ -23,16 +23,19 @@ import {
   fetchMembers,
   grantAccess,
   removeCollection,
+  removeCollectionFile,
   revokeAccess,
   setCollectionGrantRole,
 } from "@/lib/api.ts";
 import { dayOf, itemPath, originOf } from "@/lib/collections.ts";
 import { AccessRow } from "./access-row.tsx";
 import { collectionItemKey, collectionItemSource } from "./collection-editor-model.ts";
+import { CollectionGroups } from "./collection-groups.tsx";
 import {
   collectionAccess,
   collectionAudience,
   collectionMaintainers,
+  collectionRemovable,
   contentManagement,
   openPresentation,
   revokePresentation,
@@ -43,7 +46,7 @@ import { GiveAccessDialog } from "./give-access-dialog.tsx";
 import { LibraryNotFound } from "./library-not-found.tsx";
 import { LoadError } from "./load-error.tsx";
 import { Notice } from "./notice.tsx";
-import { collectionOutcomeOf, RemoveDialog } from "./remove-dialog.tsx";
+import { collectionOutcomeOf, RemoveDialog, sourceOutcomeOf } from "./remove-dialog.tsx";
 import { RestrictAudienceDialog } from "./restrict-audience-dialog.tsx";
 import { RoomsUsedBy, roomCount } from "./rooms-used-by.tsx";
 import { itemIcon, SelectedItem } from "./selected-item.tsx";
@@ -85,6 +88,13 @@ const nameOf = (person: Grant["person"]) => person.name ?? "Former member";
  * access, in the Access tab, and what it picks, in Content, with Edit, Remove and Give access; a member sees only what
  * it picks. #911: an Owner or maintainer also uploads files to it, in Content. A Collection the person cannot see reads "Page not found", as one that does not exist.
  */
+/** #955: a file of the Collection's folder, by the id its item names it with. */
+const folderFileOf = (item: CollectionResponse["items"][number]) => ({
+  // Stryker disable next-line StringLiteral: a file of the folder is always a node, named by its file's id.
+  id: item.nodeId ?? "",
+  name: item.title,
+});
+
 export function CollectionPage({
   client,
   collectionId,
@@ -110,6 +120,8 @@ export function CollectionPage({
   const [revokeError, setRevokeError] = useState<string | null>(null);
   const [selectedTab, setSelectedTab] = useState("access");
   const [removing, setRemoving] = useState(false);
+  // #955: the file of the Collection's folder whose removal is asked to confirm.
+  const [removingFile, setRemovingFile] = useState<{ id: string; name: string } | null>(null);
   const [rooms, setRooms] = useState<CollectionRoomsResponse | null>(null);
   // ADR-0104: the change of audience on its way, restricting with its impact or opening.
   const [changingAudience, setChangingAudience] = useState<"restrict" | "open" | null>(null);
@@ -245,6 +257,13 @@ export function CollectionPage({
     setRevokeError(result.failure === "refused" ? result.message : messageOf(result.failure));
   }
 
+  async function removeFile(file: { id: string; name: string }) {
+    const outcome = sourceOutcomeOf(await removeCollectionFile(client, collectionId, file.id), failureText);
+    if (outcome === null) onSignedOut();
+    else if (outcome.kind === "removed") await reading.retry();
+    return outcome ?? { kind: "removed" as const };
+  }
+
   async function remove() {
     const outcome = collectionOutcomeOf(await removeCollection(client, collectionId), failureText);
     if (outcome === null) onSignedOut();
@@ -328,6 +347,12 @@ export function CollectionPage({
           icon={itemIcon(item.nodeKind, collectionItemSource(dataSources, item.dataSourceId))}
           name={item.title}
           path={itemPath(item, dataSources)}
+          // #955: Owners and maintainers remove a file of the folder here; content of Connections, in the editor.
+          onRemove={
+            collection.canManage && item.inCollectionFolder === true
+              ? () => setRemovingFile(folderFileOf(item))
+              : undefined
+          }
         />
       ))}
     </ul>
@@ -353,7 +378,7 @@ export function CollectionPage({
               <Pencil aria-hidden />
               Edit
             </Button>
-            {contentManagement(collection) && (
+            {collectionRemovable(collection) && (
               <Button variant="outline" onClick={() => setRemoving(true)}>
                 <Trash2 aria-hidden />
                 Remove
@@ -388,7 +413,7 @@ export function CollectionPage({
           <TabsContent value="access" className="flex flex-col gap-4">
             <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
               <p className="flex-1 text-sm leading-normal text-muted-foreground">{access.description}</p>
-              {collection.audience !== undefined && (
+              {collection.audience !== undefined && collection.isCompany !== true && (
                 <Button
                   variant="outline"
                   onClick={() => {
@@ -447,6 +472,13 @@ export function CollectionPage({
                 {access.empty && (
                   <p className="text-center text-13 leading-normal text-muted-foreground">{access.empty}</p>
                 )}
+                {/* #961: the groups once the people are read, so a failure above is the only one the tab shows. */}
+                <CollectionGroups
+                  client={client}
+                  collectionId={collectionId}
+                  collectionName={collection.name}
+                  messageOf={messageOf}
+                />
               </>
             )}
           </TabsContent>
@@ -515,6 +547,14 @@ export function CollectionPage({
           onConfirm={() => void openToEveryone()}
           submitting={openBusy}
           submitError={openError}
+        />
+      )}
+      {removingFile !== null && (
+        <RemoveDialog
+          target="file"
+          name={removingFile.name}
+          onClose={() => setRemovingFile(null)}
+          onRemove={() => removeFile(removingFile)}
         />
       )}
       <RemoveDialog

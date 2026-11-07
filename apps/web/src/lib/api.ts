@@ -18,6 +18,7 @@ import {
   CitationStatesResponse,
   CollectionAudienceImpactResponse,
   CollectionGrantListResponse,
+  CollectionGroupsResponse,
   CollectionListResponse,
   CollectionPeopleResponse,
   CollectionResponse,
@@ -34,6 +35,9 @@ import {
   DataSourceListResponse,
   type DraftRewriteStyle,
   GovernanceResponse,
+  GroupListResponse,
+  GroupRemovalImpactResponse,
+  GroupResponse,
   InvitePreviewResponse,
   InviteSentResponse,
   LibraryFileListResponse,
@@ -53,6 +57,7 @@ import {
   ReactionsResponse,
   ReplyRunsResponse,
   RewriteDraftResponse,
+  RoomAgentEntryResponse,
   RoomAgentKnowledgeResponse,
   RoomCandidatesResponse,
   RoomCollectionListResponse,
@@ -80,6 +85,8 @@ import {
   WorkspaceRunResponse,
   type WorkspaceRunsQuery,
   WorkspaceRunsResponse,
+  type WorkspaceUsageQuery,
+  WorkspaceUsageResponse,
 } from "@agora/contracts";
 import { hc } from "hono/client";
 import { readFetch } from "./read-fetch.ts";
@@ -612,12 +619,13 @@ export const addRoomMember = (client: ApiClient, roomId: string, body: { eventId
 
 /**
  * "Request access" (#303, #309): an admin of the Room asks the Owners, by email, for a person's access to the
- * Collections the Room requires. A resend of the same `eventId` answers 200 and emails nobody again.
+ * Collections the Room requires, or (#959, with `agentId`) to those of the agent the member does not read. A resend
+ * of the same `eventId` answers 200 and emails nobody again.
  */
 export async function requestRoomAccess(
   client: ApiClient,
   roomId: string,
-  body: { eventId: string; userId: string },
+  body: { eventId: string; userId: string; agentId?: string },
 ): Promise<ApiResult<AccessRequestResponse> | Refused> {
   let res: Response;
   try {
@@ -690,6 +698,14 @@ export const fetchRoomAgentKnowledge = (client: ApiClient, roomId: string, signa
     () => client.rooms[":roomId"]["agent-knowledge"].$get({ param: { roomId } }, { init: { signal } }),
     200,
     RoomAgentKnowledgeResponse,
+  );
+
+/** #945: before an admin adds the agent, who in the Room does not read what it knows. */
+export const fetchRoomAgentEntry = (client: ApiClient, roomId: string, agentId: string) =>
+  read(
+    () => client.rooms[":roomId"].agents[":agentId"].entry.$get({ param: { roomId, agentId } }),
+    200,
+    RoomAgentEntryResponse,
   );
 
 /** #422: the Tools of the Room's agents, for the read-only Tools section of Room settings. */
@@ -784,6 +800,10 @@ export async function fetchWorkspaceRuns(
   if (res.status === 403) return refusal(res);
   return read(async () => res, 200, WorkspaceRunsResponse);
 }
+
+/** #949: Manage → Usage, what the workspace's runs of a period cost; the API answers 404 to anyone but an Owner. */
+export const fetchWorkspaceUsage = (client: ApiClient, query: WorkspaceUsageQuery, signal?: AbortSignal) =>
+  read(() => client.usage.$get({ query }, { init: { signal } }), 200, WorkspaceUsageResponse);
 
 /**
  * #311: a run of Manage → Runs with the gate's decisions and the checker's verdict. A run that is not there, or that
@@ -924,7 +944,7 @@ export const setAgentCreation = (client: ApiClient, agentCreation: GovernanceRes
   act(() => client.governance.$put({ json: { agentCreation } }), answer([200], GovernanceResponse));
 
 /** "Make owner" (`owner`) or "Change to member" (`member`). */
-export const changeWorkspaceRole = (client: ApiClient, userId: string, role: "owner" | "member") =>
+export const changeWorkspaceRole = (client: ApiClient, userId: string, role: "owner" | "manager" | "member") =>
   act(() => client.members[":userId"].role.$put({ param: { userId }, json: { role } }), answer([200], MemberResponse));
 
 /** "Allow creating agents" (`true`) or "Stop allowing creating agents" (`false`). */
@@ -1290,6 +1310,84 @@ export const changeCollectionAudience = (
   json: { audience: "open" } | { audience: "restricted"; keepUserIds: string[]; removeUserIds: string[] },
 ) => act(() => client.collections[":collectionId"].audience.$put({ param: { collectionId }, json }), noContent);
 
+/** #961: a change of a group; a 400, 403, 404 or 409 is a refusal with the message to show and its `code`. */
+async function groupChange<T>(
+  request: () => Promise<Response>,
+  then: (res: Response) => Promise<ApiResult<T>>,
+): Promise<ApiResult<T> | Awaited<ReturnType<typeof refusal>>> {
+  let res: Response;
+  try {
+    res = await request();
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if ([400, 403, 404, 409].includes(res.status)) return refusal(res);
+  return then(res);
+}
+
+/** Manage → People → Groups (ADR-0105): the active groups of the workspace, by name. */
+export const fetchGroups = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.groups.$get(undefined, { init: { signal } }), 200, GroupListResponse);
+
+/** "New group". */
+export const createGroup = (client: ApiClient, name: string) =>
+  groupChange(() => client.groups.$post({ json: { name } }), answer([201], GroupResponse));
+
+/** "Rename". */
+export const renameGroup = (client: ApiClient, groupId: string, name: string) =>
+  groupChange(() => client.groups[":groupId"].$patch({ param: { groupId }, json: { name } }), noContent);
+
+/** Who would lose which Collections, and in how many Rooms, if the group were removed. */
+export const fetchGroupRemovalImpact = (client: ApiClient, groupId: string, signal?: AbortSignal) =>
+  read(
+    () => client.groups[":groupId"]["removal-impact"].$get({ param: { groupId } }, { init: { signal } }),
+    200,
+    GroupRemovalImpactResponse,
+  );
+
+/** "Remove group". */
+export const removeGroup = (client: ApiClient, groupId: string) =>
+  groupChange(() => client.groups[":groupId"].$delete({ param: { groupId } }), noContent);
+
+/** Puts a person of the workspace in the group: idempotent. */
+export const addGroupMember = (client: ApiClient, groupId: string, userId: string) =>
+  groupChange(() => client.groups[":groupId"].members[":userId"].$put({ param: { groupId, userId } }), noContent);
+
+/** Takes a person out of the group: idempotent. */
+export const removeGroupMember = (client: ApiClient, groupId: string, userId: string) =>
+  groupChange(() => client.groups[":groupId"].members[":userId"].$delete({ param: { groupId, userId } }), noContent);
+
+/** The groups with access to the Collection and the others, for its Owners and maintainers. */
+export const fetchCollectionGroups = (client: ApiClient, collectionId: string, signal?: AbortSignal) =>
+  read(
+    () => client.collections[":collectionId"].groups.$get({ param: { collectionId } }, { init: { signal } }),
+    200,
+    CollectionGroupsResponse,
+  );
+
+/** Gives the group access with `role`, or changes the role it has: PATCH grants too (ADR-0105). */
+export const setCollectionGroupRole = (
+  client: ApiClient,
+  collectionId: string,
+  groupId: string,
+  role: "reader" | "maintainer",
+) =>
+  groupChange(
+    () =>
+      client.collections[":collectionId"].groups[":groupId"].$patch({
+        param: { collectionId, groupId },
+        json: { role },
+      }),
+    noContent,
+  );
+
+/** Takes the group's access away: idempotent. */
+export const revokeCollectionGroup = (client: ApiClient, collectionId: string, groupId: string) =>
+  groupChange(
+    () => client.collections[":collectionId"].groups[":groupId"].$delete({ param: { collectionId, groupId } }),
+    noContent,
+  );
+
 /** "Remove access": idempotent, as the access already removed stays removed. */
 export const revokeAccess = (client: ApiClient, collectionId: string, userId: string) =>
   act(
@@ -1406,6 +1504,10 @@ export const removeConnection = (client: ApiClient, connectionId: string) =>
 /** #316: an Owner removes a file sent: it leaves the search and the list. */
 export const removeLibraryFile = (client: ApiClient, fileId: string) =>
   removal(() => client.library.files[":fileId"].$delete({ param: { fileId } }));
+
+/** #955: an Owner or maintainer removes a file of the Collection's own folder; 403 for a reader, 404 when not seen. */
+export const removeCollectionFile = (client: ApiClient, collectionId: string, fileId: string) =>
+  removal(() => client.collections[":collectionId"].files[":fileId"].$delete({ param: { collectionId, fileId } }));
 
 /** Library → Files (#246): the files sent to the Library, the newest first; only for Owners. */
 export const fetchLibraryFiles = (client: ApiClient, signal?: AbortSignal) =>

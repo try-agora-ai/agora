@@ -65,8 +65,8 @@ it("Library shows a single area selector, separate from its workspace and curren
 
 // fails if: Manage gains Library/Work content or loses its existing destinations and Room capitalization; #474, or
 // draws the Rooms of the shell it shares with Work, or marks or opens another page than the one chosen.
-it.each(["members", "all-rooms", "governance", "runs", "models"] as const)(
-  "Manage on %s keeps People, All Rooms, Governance, Runs and Models without Knowledge or Rooms, and opens each",
+it.each(["members", "all-rooms", "governance", "runs", "models", "usage"] as const)(
+  "Manage on %s keeps People, All Rooms, Governance, Runs, Models and Usage without Knowledge or Rooms, and opens each",
   (page) => {
     const opened: string[] = [];
     render(
@@ -79,6 +79,7 @@ it.each(["members", "all-rooms", "governance", "runs", "models"] as const)(
           onOpenGovernance={() => opened.push("governance")}
           onOpenRuns={() => opened.push("runs")}
           onOpenModels={() => opened.push("models")}
+          onOpenUsage={() => opened.push("usage")}
           user={user}
           workspace={workspace}
           rooms={rooms}
@@ -104,14 +105,22 @@ it.each(["members", "all-rooms", "governance", "runs", "models"] as const)(
       ["Governance", "/manage/governance"],
       ["Runs", "/manage/runs"],
       ["Models", "/manage/models"],
+      ["Usage", "/manage/usage"],
     ]);
     expect(
       links.filter((link) => link.getAttribute("aria-current") === "page").map((link) => link.textContent),
     ).toEqual([
-      { members: "People", "all-rooms": "All Rooms", governance: "Governance", runs: "Runs", models: "Models" }[page],
+      {
+        members: "People",
+        "all-rooms": "All Rooms",
+        governance: "Governance",
+        runs: "Runs",
+        models: "Models",
+        usage: "Usage",
+      }[page],
     ]);
     for (const link of links) link.click();
-    expect(opened).toEqual(["members", "all-rooms", "governance", "runs", "models"]);
+    expect(opened).toEqual(["members", "all-rooms", "governance", "runs", "models", "usage"]);
     expect(sidebar.queryByText("Knowledge")).toBeNull();
     expect(sidebar.queryByRole("list", { name: "Rooms" })).toBeNull();
     expect(sidebar.queryByText("Weekly sync")).toBeNull();

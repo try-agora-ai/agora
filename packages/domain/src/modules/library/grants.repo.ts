@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, or, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, ne, or, type SQL } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -10,6 +10,8 @@ import { collectionGrant } from "./library.schema.ts";
 export type GrantRecord = { userId: string; grantedBy: string; grantedAt: Date; role: string };
 
 const isActive = eq(collectionGrant.status, "active");
+// ADR-0105: a grant given to the person, not derived from a group; only these are granted, changed and revoked one by one.
+const isOwnGrant = isNull(collectionGrant.groupId);
 
 const ofPerson = (auth: AuthContext, userId: string) =>
   and(inWorkspace(collectionGrant.workspaceId, auth), isActive, eq(collectionGrant.userId, userId));
@@ -131,6 +133,39 @@ export async function lockGrantsForChange(
 }
 
 /**
+ * ADR-0105, ADR-0091: one pass by id over the active grants of `userIds` (the group's people and the Rooms' other
+ * members). Only the rows the group's change rewrites, the ones derived from `groupId` to `collectionIds`, go for update;
+ * every other one, theirs included, for share. Taking all of a group's people's grants for update would close the
+ * cycle of ADR-0091 with an edit by one of them, which holds their own for share before reading the others'. A row the
+ * change inserts needs no lock: the group's and the Collection's rows already serialize whoever writes it.
+ */
+export async function lockGrantsForGroupChange(
+  tx: Tx,
+  auth: AuthContext,
+  input: { groupId: string; collectionIds: readonly string[]; userIds: readonly string[] },
+): Promise<void> {
+  const grants = await tx
+    .select({ id: collectionGrant.id, groupId: collectionGrant.groupId, collectionId: collectionGrant.collectionId })
+    .from(collectionGrant)
+    .where(
+      and(
+        inWorkspace(collectionGrant.workspaceId, auth),
+        isActive,
+        inArray(collectionGrant.userId, [...input.userIds]),
+      ),
+    )
+    .orderBy(asc(collectionGrant.id));
+  for (const grant of grants) {
+    const rewritten = grant.groupId === input.groupId && input.collectionIds.includes(grant.collectionId);
+    await lockGrants(
+      tx,
+      and(inWorkspace(collectionGrant.workspaceId, auth), isActive, eq(collectionGrant.id, grant.id)),
+      rewritten ? "update" : "share",
+    );
+  }
+}
+
+/**
  * #754 (ADR-0054): who of `userIds` holds an active grant to each of `collectionIds`, those grants held `FOR SHARE`
  * until the transaction ends, in one call, by grant id: a grant or a revoke of another grant of the same person waits
  * in the same order, never in the opposite one.
@@ -167,7 +202,7 @@ async function lockGrants(tx: Tx, where: SQL | undefined, mode: "share" | "updat
     .for(mode);
 }
 
-/** The active grants of the Collection, the oldest first. */
+/** The active grants given to people one by one, the oldest first; a group's are listed with the group (ADR-0105). */
 export async function listGrantRecords(db: Db | Tx, auth: AuthContext, collectionId: string): Promise<GrantRecord[]> {
   return db
     .select({
@@ -178,7 +213,12 @@ export async function listGrantRecords(db: Db | Tx, auth: AuthContext, collectio
     })
     .from(collectionGrant)
     .where(
-      and(inWorkspace(collectionGrant.workspaceId, auth), isActive, eq(collectionGrant.collectionId, collectionId)),
+      and(
+        inWorkspace(collectionGrant.workspaceId, auth),
+        isActive,
+        isOwnGrant,
+        eq(collectionGrant.collectionId, collectionId),
+      ),
     )
     .orderBy(asc(collectionGrant.createdAt), asc(collectionGrant.id));
 }
@@ -213,6 +253,7 @@ export async function markGrantRevoked(
       and(
         inWorkspace(collectionGrant.workspaceId, auth),
         isActive,
+        isOwnGrant,
         eq(collectionGrant.collectionId, input.collectionId),
         eq(collectionGrant.userId, input.userId),
       ),
@@ -221,16 +262,19 @@ export async function markGrantRevoked(
   return rows.length > 0;
 }
 
-/** How many grants of the caller's workspace are active: the source of the "active grants" metric. */
+/** How many grants given to people one by one are active: the source of the "active grants" metric (ADR-0105). */
 export async function countActiveGrants(db: Db | Tx, auth: AuthContext): Promise<number> {
   const [row] = await db
     .select({ n: count() })
     .from(collectionGrant)
-    .where(and(inWorkspace(collectionGrant.workspaceId, auth), isActive));
+    .where(and(inWorkspace(collectionGrant.workspaceId, auth), isActive, isOwnGrant));
   return row?.n ?? 0;
 }
 
-/** The caller already holds the Collection for changes, which serialize all grant writers. */
+/**
+ * The role of the grant given to the person, not one derived from a group (ADR-0105). The caller already holds the
+ * Collection for changes, which serialize all grant writers.
+ */
 export async function findGrantRole(
   db: Db | Tx,
   auth: AuthContext,
@@ -240,9 +284,24 @@ export async function findGrantRole(
   const [row] = await db
     .select({ role: collectionGrant.role })
     .from(collectionGrant)
-    .where(and(ofPerson(auth, userId), eq(collectionGrant.collectionId, collectionId)))
+    .where(and(ofPerson(auth, userId), isOwnGrant, eq(collectionGrant.collectionId, collectionId)))
     .limit(1);
   return row?.role;
+}
+
+/** Whether the person maintains the Collection through any active grant, their own or a group's (ADR-0105). */
+export async function isMaintainerOf(
+  db: Db | Tx,
+  auth: AuthContext,
+  collectionId: string,
+  userId: string,
+): Promise<boolean> {
+  const where = and(
+    ofPerson(auth, userId),
+    eq(collectionGrant.collectionId, collectionId),
+    eq(collectionGrant.role, "maintainer"),
+  );
+  return (await db.$count(collectionGrant, where)) > 0;
 }
 
 export async function setGrantRole(
@@ -253,7 +312,7 @@ export async function setGrantRole(
   await tx
     .update(collectionGrant)
     .set({ role: input.role })
-    .where(and(ofPerson(auth, input.userId), eq(collectionGrant.collectionId, input.collectionId)));
+    .where(and(ofPerson(auth, input.userId), isOwnGrant, eq(collectionGrant.collectionId, input.collectionId)));
 }
 
 /** Readers may learn who maintains the Collection they already see; departed people are not listed. */
@@ -264,7 +323,7 @@ export async function listMaintainers(
 ): Promise<Array<{ collectionId: string; id: string; name: string }>> {
   if (collectionIds.length === 0) return [];
   return db
-    .select({ collectionId: collectionGrant.collectionId, id: user.id, name: user.name })
+    .selectDistinct({ collectionId: collectionGrant.collectionId, id: user.id, name: user.name })
     .from(collectionGrant)
     .innerJoin(
       workspaceMember,
@@ -284,4 +343,93 @@ export async function listMaintainers(
       ),
     )
     .orderBy(asc(user.name), asc(user.id));
+}
+
+/** ADR-0105: a derived grant per person and Collection through the group, with the role of the group's grant. */
+export async function insertGroupGrants(
+  tx: Tx,
+  auth: AuthContext,
+  input: {
+    groupId: string;
+    grants: ReadonlyArray<{ id: string; collectionId: string; userId: string; role: "reader" | "maintainer" }>;
+    now: Date;
+  },
+): Promise<void> {
+  if (input.grants.length === 0) return;
+  await tx.insert(collectionGrant).values(
+    input.grants.map((grant) => ({
+      ...grant,
+      workspaceId: auth.workspaceId,
+      groupId: input.groupId,
+      grantedBy: auth.userId,
+      createdAt: input.now,
+      status: "active",
+    })),
+  );
+}
+
+/**
+ * ADR-0105: marks revoked the active grants derived from the group, only to `collectionIds` and of `userIds` when
+ * given; answers which ones it revoked.
+ */
+export async function revokeGroupGrants(
+  tx: Tx,
+  auth: AuthContext,
+  input: { groupId: string; collectionIds?: readonly string[]; userIds?: readonly string[]; now: Date },
+): Promise<Array<{ collectionId: string; userId: string }>> {
+  return tx
+    .update(collectionGrant)
+    .set({ status: "revoked", revokedBy: auth.userId, revokedAt: input.now })
+    .where(
+      and(
+        inWorkspace(collectionGrant.workspaceId, auth),
+        isActive,
+        eq(collectionGrant.groupId, input.groupId),
+        input.collectionIds && inArray(collectionGrant.collectionId, [...input.collectionIds]),
+        input.userIds && inArray(collectionGrant.userId, [...input.userIds]),
+      ),
+    )
+    .returning({ collectionId: collectionGrant.collectionId, userId: collectionGrant.userId });
+}
+
+/** ADR-0105: the role of every active grant derived from the group's grant to the Collection. */
+export async function setGroupGrantsRole(
+  tx: Tx,
+  auth: AuthContext,
+  input: { groupId: string; collectionId: string; role: "reader" | "maintainer" },
+): Promise<void> {
+  await tx
+    .update(collectionGrant)
+    .set({ role: input.role })
+    .where(
+      and(
+        inWorkspace(collectionGrant.workspaceId, auth),
+        isActive,
+        eq(collectionGrant.groupId, input.groupId),
+        eq(collectionGrant.collectionId, input.collectionId),
+      ),
+    );
+}
+
+/** ADR-0105: the Collections each of `userIds` holds an active grant to other than through the group. */
+export async function findGrantedCollectionIdsBesidesGroup(
+  db: Db | Tx,
+  auth: AuthContext,
+  userIds: readonly string[],
+  groupId: string,
+): Promise<Map<string, Set<string>>> {
+  const rows = await db
+    .selectDistinct({ userId: collectionGrant.userId, collectionId: collectionGrant.collectionId })
+    .from(collectionGrant)
+    .where(
+      and(
+        inWorkspace(collectionGrant.workspaceId, auth),
+        isActive,
+        inArray(collectionGrant.userId, [...userIds]),
+        or(isOwnGrant, ne(collectionGrant.groupId, groupId)),
+      ),
+    );
+  const granted = new Map<string, Set<string>>();
+  for (const row of rows) granted.set(row.userId, (granted.get(row.userId) ?? new Set()).add(row.collectionId));
+  return granted;
 }

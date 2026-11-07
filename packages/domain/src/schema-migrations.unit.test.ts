@@ -143,6 +143,44 @@ it("Collection metadata defaults and allowed audiences and grant roles are enfor
   });
 });
 
+// fails if: a person's own grant and a group's derived one share a uniqueness key, so losing one takes the other (ADR-0105)
+it("a person holds one grant of their own and one per group to the same Collection", () => {
+  const { tables } = generateDrizzleJson(schema);
+  expect(tables["public.collection_grant"]?.columns.group_id).toMatchObject({ name: "group_id", notNull: false });
+  const indexes = tables["public.collection_grant"]?.indexes ?? {};
+  expect(indexes.collection_grant_collection_id_user_id_active_key?.where).toBe(
+    '"collection_grant"."status" = \'active\' and "collection_grant"."group_id" is null',
+  );
+  expect(indexes.collection_grant_collection_id_user_id_group_id_active_key?.where).toBe(
+    '"collection_grant"."status" = \'active\' and "collection_grant"."group_id" is not null',
+  );
+  expect(tables["public.collection_group_grant"]?.checkConstraints.collection_group_grant_role_check?.value).toBe(
+    "\"collection_group_grant\".\"role\" in ('reader', 'maintainer')",
+  );
+});
+
+// fails if: a change of group (revoking or re-roling its derived grants) has no index on the group and walks every
+// active grant of the workspace (#965, ADR-0105)
+it("the active grants derived from a group are indexed by workspace and group", () => {
+  const meta = new URL("../migrations/meta/", import.meta.url);
+  const last = readdirSync(meta)
+    .filter((file) => file.endsWith("_snapshot.json"))
+    .sort()
+    .at(-1);
+  if (last === undefined) throw new Error("no snapshot of the migrations");
+  const { tables } = JSON.parse(readFileSync(new URL(last, meta), "utf8"));
+  const index = tables["public.collection_grant"].indexes.collection_grant_workspace_id_group_id_idx;
+
+  expect(index).toMatchObject({
+    isUnique: false,
+    where: '"collection_grant"."status" = \'active\' and "collection_grant"."group_id" is not null',
+  });
+  expect(index.columns.map((column: { expression: string }) => column.expression)).toEqual([
+    "workspace_id",
+    "group_id",
+  ]);
+});
+
 // fails if: regenerating the event constraint drops reactions or any proposal decision.
 it("the database keeps proposal and reaction event types together", () => {
   const meta = new URL("../migrations/meta/", import.meta.url);
@@ -166,5 +204,39 @@ it("the database keeps who can create agents to Everyone or Owners only, with Ev
   expect(workspace?.checkConstraints.workspace_agent_creation_check).toEqual({
     name: "workspace_agent_creation_check",
     value: `"workspace"."agent_creation" in ('everyone', 'owners')`,
+  });
+});
+
+// fails if: the database stops accepting the Manager, or accepts a role of the workspace nobody decided (ADR-0107)
+it("the database keeps the three roles of the workspace", () => {
+  const meta = new URL("../migrations/meta/", import.meta.url);
+  const last = readdirSync(meta)
+    .filter((file) => file.endsWith("_snapshot.json"))
+    .sort()
+    .at(-1);
+  if (last === undefined) throw new Error("no snapshot of the migrations");
+  const { tables } = JSON.parse(readFileSync(new URL(last, meta), "utf8"));
+  expect(tables["public.workspace_member"].checkConstraints.workspace_member_role_check.value).toBe(
+    "\"workspace_member\".\"role\" in ('owner', 'manager', 'member')",
+  );
+});
+
+// fails if: a rule of the Company (#946) leaves the database: one active per workspace, and always open
+it("the database keeps the rules of the Company", () => {
+  const meta = new URL("../migrations/meta/", import.meta.url);
+  const last = readdirSync(meta)
+    .filter((file) => file.endsWith("_snapshot.json"))
+    .sort()
+    .at(-1);
+  if (last === undefined) throw new Error("no snapshot of the migrations");
+  const { tables } = JSON.parse(readFileSync(new URL(last, meta), "utf8"));
+  const collection = tables["public.collection"];
+
+  expect(collection.checkConstraints.collection_company_open_check.value).toBe(
+    `not "collection"."is_company" or "collection"."audience" = 'open'`,
+  );
+  expect(collection.indexes.collection_workspace_id_company_active_key).toMatchObject({
+    isUnique: true,
+    where: `"collection"."is_company" and "collection"."status" = 'active'`,
   });
 });
