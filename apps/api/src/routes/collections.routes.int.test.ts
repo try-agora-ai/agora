@@ -453,6 +453,7 @@ it.each(["open", "restricted"] as const)(
       createdAt: expect.any(String),
       canManage: true,
       canManageContent: true,
+      isCompany: false,
       maintainers: [],
     };
     expect(created).toEqual(expected);
@@ -693,6 +694,7 @@ it("signup creates one open Company for the workspace and newly invited members 
         createdAt: "2026-01-01T00:00:00.000Z",
         canManage: false,
         canManageContent: false,
+        isCompany: true,
         maintainers: [],
         peopleWithAccess: null,
         roomCount: null,
@@ -705,4 +707,44 @@ it("signup creates one open Company for the workspace and newly invited members 
   const opened = await expectJson(await app.request(path, { headers: member.session }), 200, CollectionResponse);
   expect(opened).toMatchObject({ id: company.id, name: "Company", audience: "open", canManage: false });
   await expectJson(await app.request(path, { headers: foreign.session }), 404, Problem);
+});
+
+// fails if: the API renames or removes the Company, refuses a description edit, answers without the problem's code and
+// status, or treats another Collection as the Company
+it("the Company refuses a new name and removal with 409 while its description and other Collections change", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, collection } = await scenario(app, deps);
+  const listed = await expectJson(
+    await app.request("/collections", { headers: owner.session }),
+    200,
+    CollectionListResponse,
+  );
+  const company = listed.collections.find(({ name }) => name === "Company");
+  if (!company) throw new Error("Company was not created");
+  expect(listed.collections.map(({ name, isCompany }) => ({ name, isCompany }))).toEqual([
+    { name: "Company", isCompany: true },
+    { name: "Sales playbook", isCompany: false },
+  ]);
+  const path = `/collections/${company.id}`;
+  const renamed = await send(app, owner.session, "PATCH", path, { name: "Everyone" });
+  expect(await expectJson(renamed, 409, Problem)).toMatchObject({
+    status: 409,
+    code: "company_collection_fixed",
+    title: "The Company stays as it is",
+    detail: "The Company is open to everyone in the workspace; it cannot be restricted, renamed or removed.",
+  });
+  expect((await expectJson(await send(app, owner.session, "DELETE", path), 409, Problem)).code).toBe(
+    "company_collection_fixed",
+  );
+  const described = await send(app, owner.session, "PATCH", path, { name: "Company", description: "For everyone" });
+  expect(described.status).toBe(204);
+  expect(await expectJson(await app.request(path, { headers: owner.session }), 200, CollectionResponse)).toMatchObject({
+    name: "Company",
+    description: "For everyone",
+    isCompany: true,
+  });
+  const other = `/collections/${collection.id}`;
+  expect((await send(app, owner.session, "PATCH", other, { name: "Sales" })).status).toBe(204);
+  expect((await send(app, owner.session, "DELETE", other)).status).toBe(204);
 });

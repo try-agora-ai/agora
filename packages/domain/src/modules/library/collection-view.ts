@@ -13,6 +13,8 @@ export type CollectionView = {
   /** Whether the person may edit its name/description and manage access (ADR-0101). */
   canManage: boolean;
   canManageContent: boolean;
+  /** #946: the workspace's Company: it cannot be restricted, renamed or removed. */
+  isCompany: boolean;
   maintainers: Array<{ id: string; name: string }>;
 };
 
@@ -31,5 +33,6 @@ export const toCollectionView = (
   createdAt: record.createdAt,
   canManage: canMaintainCollection({ role }, { isMaintainer }),
   canManageContent: canManageLibrary({ role }),
+  isCompany: record.isCompany,
   maintainers,
 });

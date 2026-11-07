@@ -794,3 +794,25 @@ it.each([null, DOCS.id])(
     expect(screen.queryByText("Could not reach Agora.")).toBeNull();
   },
 );
+
+// fails if: the Company's name can be edited, or its description no longer saves under the same name
+it("editing the Company keeps its name read-only and saves its description", async () => {
+  const company = { ...DOCS, name: "Company", audience: "open" as const, canManageContent: true, isCompany: true };
+  const { api, saved } = renderEditor(
+    {
+      [`/api/collections/${DOCS.id}`]: { status: 200, body: company },
+      [`PATCH /api/collections/${DOCS.id}`]: { status: 204, body: null },
+      [NODES]: NOTION_ROOTS,
+      [`/api/library/data-sources/${FILES}/nodes`]: { status: 200, body: { nodes: [], nextCursor: null } },
+    },
+    DOCS.id,
+  );
+  const name = await screen.findByRole("textbox", { name: "Name" });
+  expect(name).toHaveValue("Company");
+  expect(name).toHaveAttribute("readonly");
+  expect(name).toHaveAccessibleDescription("The Company keeps its name.");
+  fireEvent.change(screen.getByRole("textbox", { name: "Description" }), { target: { value: "For everyone" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(saved).toEqual([DOCS.id]));
+  expect(api.bodies).toEqual([{ name: "Company", description: "For everyone" }]);
+});

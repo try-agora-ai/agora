@@ -74,6 +74,7 @@ it("Collection lists and details describe each area's own maintainers and the ca
     createdAt: expect.any(Date),
     canManage: true,
     canManageContent: false,
+    isCompany: false,
     maintainers: [{ id: maintainer.userId, name: "Grace" }],
   };
   expect(await getCollection(deps, maintainer, open.value.id)).toEqual({ ok: true, value: people });
@@ -300,6 +301,7 @@ it("a member admin links open knowledge and is offered only readable Collections
         description: "Policies",
         audience: "open",
         createdAt: expect.any(Date),
+        isCompany: false,
         connectionKinds: [],
         itemCount: 0,
       },
@@ -324,6 +326,7 @@ it("a member admin links open knowledge and is offered only readable Collections
         description: "",
         audience: "restricted",
         createdAt: expect.any(Date),
+        isCompany: false,
         connectionKinds: [],
         itemCount: 0,
       },
@@ -464,6 +467,7 @@ it("an Owner admin is offered restricted knowledge and a granted member meets th
         description: "",
         audience: "restricted",
         createdAt: expect.any(Date),
+        isCompany: false,
         connectionKinds: [],
         itemCount: 0,
       },

@@ -59,6 +59,8 @@ export const ProblemCode = z.enum([
   "run_not_retryable",
   // #245: another active Collection of the workspace has this name, in any combination of capitals.
   "collection_name_taken",
+  // #946: the workspace's Company stays open, keeps its name and is never removed.
+  "company_collection_fixed",
   // #245: an item of the Collection names a data source the workspace does not have, or a node the Core does not.
   "data_source_not_found",
   "node_not_found",

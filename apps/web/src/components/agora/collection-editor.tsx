@@ -238,6 +238,8 @@ function CollectionEditorForm({
 
   const editing = collectionId !== null;
   const ready = original?.canManageContent === false || dataSources !== null;
+  // #946: the Company keeps its name; the server refuses another one.
+  const company = editing && original?.isCompany === true;
   if (editing && original !== null && !original.canManage) {
     return <LibraryNotFound destination="Collections" onBack={onCancel} />;
   }
@@ -286,7 +288,7 @@ function CollectionEditorForm({
               placeholder="Product docs"
               aria-invalid={nameError !== null}
               aria-describedby="collection-name-hint"
-              readOnly={saving}
+              readOnly={saving || company}
               autoComplete="off"
               // Figma: the error is the red border alone, without the focus-like ring.
               className="h-10 px-3 py-2 text-sm leading-normal aria-invalid:ring-0 md:text-sm"
@@ -296,7 +298,8 @@ function CollectionEditorForm({
               role={nameError === null ? undefined : "alert"}
               className={cn("text-xs leading-normal", nameError !== null && "text-destructive")}
             >
-              {nameError ?? "Shown in Library and in the Rooms it is linked to."}
+              {nameError ??
+                (company ? "The Company keeps its name." : "Shown in Library and in the Rooms it is linked to.")}
             </FieldDescription>
           </Field>
           <Field className="max-w-120 gap-2">

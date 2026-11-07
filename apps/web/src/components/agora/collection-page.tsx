@@ -26,6 +26,7 @@ import {
   collectionAccess,
   collectionAudience,
   collectionMaintainers,
+  collectionRemovable,
   contentManagement,
   revokePresentation,
 } from "./collection-presentation.ts";
@@ -296,7 +297,7 @@ export function CollectionPage({
               <Pencil aria-hidden />
               Edit
             </Button>
-            {contentManagement(collection) && (
+            {collectionRemovable(collection) && (
               <Button variant="outline" onClick={() => setRemoving(true)}>
                 <Trash2 aria-hidden />
                 Remove

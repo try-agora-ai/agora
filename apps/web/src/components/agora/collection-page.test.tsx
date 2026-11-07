@@ -831,3 +831,15 @@ it("announces loading only while the Collection reading is pending", async () =>
   expect(await screen.findByRole("button", { name: "Try again" })).toBeVisible();
   expect(screen.queryByRole("status", { name: "Loading Collection" })).toBeNull();
 });
+
+// fails if: the Company's page offers Remove, or loses Edit for its description and access
+it("the Company's page keeps Edit and Access and offers no Remove", async () => {
+  renderPage(
+    { [GRANTS_URL]: { status: 200, body: { grants: [] } } },
+    { ...DOCS, name: "Company", audience: "open", canManageContent: true, isCompany: true },
+  );
+  expect(await screen.findByRole("heading", { name: "Company" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Edit" })).toBeVisible();
+  expect(screen.getByRole("tab", { name: "Access" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+});

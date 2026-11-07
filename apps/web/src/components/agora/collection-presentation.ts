@@ -6,6 +6,11 @@ type Knowledge = { name: string; audience?: Audience };
 export const contentManagement = (collection: Pick<CollectionResponse, "canManage" | "canManageContent">) =>
   collection.canManageContent ?? collection.canManage;
 
+/** #946: only who manages the Library's content removes a Collection, and never the Company. */
+export const collectionRemovable = (
+  collection: Pick<CollectionResponse, "canManage" | "canManageContent" | "isCompany">,
+) => contentManagement(collection) && collection.isCompany !== true;
+
 export const collectionRole = (value: string): "reader" | "maintainer" =>
   value === "maintainer" ? "maintainer" : "reader";
 
