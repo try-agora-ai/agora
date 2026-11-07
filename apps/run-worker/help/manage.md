@@ -7,6 +7,10 @@ Manage is the Owners' area.
 The people of the workspace and the invites waiting for an answer, with search. From here an Owner invites people,
 changes roles, allows a member to create agents and removes people. See [Access and suspension](access.md).
 
+**Data deletion**, at the bottom of People: when someone leaves the workspace, or the workspace is closed, Agora
+deletes their data within 30 days of a request by email to support, at the address shown there. The request is handled
+by the Agora team, not by a button in the app. Messages already posted in Rooms stay in the Room's history.
+
 ## All rooms
 
 Every Room of the workspace, with its admins and members, archived ones included. An Owner can open a Room they are not
