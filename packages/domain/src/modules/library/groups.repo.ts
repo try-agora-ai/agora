@@ -282,9 +282,10 @@ export async function lockCollectionsForGroupChange(
     .where(and(inWorkspace(collection.workspaceId, auth), inArray(collection.id, [...input.changed, ...input.read])))
     .orderBy(asc(collection.id));
   for (const { id } of ids) {
+    // Stryker disable next-line ObjectLiteral: the row is selected only for its lock and nothing reads it; an empty selection takes the same lock, as the run that let this mutant survive showed
+    const onlyTheLock = { id: collection.id };
     await tx
-      // Stryker disable next-line ObjectLiteral: the row is selected only for its lock and nothing reads it; an empty selection takes the same lock, as the run that let this mutant survive showed
-      .select({ id: collection.id })
+      .select(onlyTheLock)
       .from(collection)
       .where(and(inWorkspace(collection.workspaceId, auth), eq(collection.id, id)))
       .for(input.changed.includes(id) ? "update" : "share");

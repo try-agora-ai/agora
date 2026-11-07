@@ -105,6 +105,7 @@ export async function changeGroupAccess<T, E extends { code: string }>(
     }
   }
   // Stryker disable next-line StringLiteral: reached only after five tries that each met a new Room, never without a bug
+  // Stryker disable next-line CallExpression: reached only after five tries that each met a new Room, never without a bug
   throw new Error("the Rooms requiring the group's Collections kept changing");
 }
 
@@ -118,6 +119,7 @@ async function roomsRequiring(
   change: { userIds: readonly string[]; collectionIds: readonly string[] },
   status: "active" | "suspended",
 ): Promise<Array<{ userId: string; roomId: string; collectionId: string }>> {
+  // Stryker disable next-line ArrayDeclaration: an element without fields changes nothing: lockRoom by an undefined id matches no row and applyRoomAccess finds no membership for an undefined person; the run let it survive
   const rooms = [];
   for (const userId of change.userIds) {
     for (const roomId of await listRoomIdsOfPerson(tx, auth, userId, status)) {

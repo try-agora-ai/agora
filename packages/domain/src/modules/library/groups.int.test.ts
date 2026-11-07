@@ -842,6 +842,11 @@ it("revoking one of a group's grants keeps the others, and taking one person out
 
   must(await revokeGroupAccess(deps, ada, { collectionId: sales, groupId: team }));
   expect([await reads(deps, cal, sales), await reads(deps, cal, notes)]).toEqual(["collection_not_found", "ok"]);
+  // Sales is no longer the group's: revoking it again changes nothing, though the group still has Notes.
+  expect(await revokeGroupAccess(deps, ada, { collectionId: sales, groupId: team })).toEqual({
+    ok: true,
+    value: { revoked: false, suspended: 0 },
+  });
   expect(must(await listCollectionGroups(deps, ada, notes)).grants.map((grant) => grant.groupId)).toEqual([team]);
 
   must(await removeGroupMember(deps, ada, { groupId: team, userId: cal.userId }));
