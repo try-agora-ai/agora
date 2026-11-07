@@ -162,3 +162,55 @@ it("a Manager reads the workspace's Usage, and a member is refused it", async ()
   expect(seen.ok && seen.value.total.count).toBe(0);
   expect(await getWorkspaceUsage(deps, member, january)).toEqual({ ok: false, error: { code: "forbidden" } });
 });
+
+const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
+
+/** Ada and Bea own Acme, Ada first; Grace, a member, has a Room of her own. */
+async function twoOwners(deps: TestDeps) {
+  const { owner, member } = await acme(deps);
+  const second = (await personIn(deps, owner.workspaceId, bea, "owner")).auth;
+  const room = await createRoom(deps, member, { name: "Grace private" });
+  if (!room.ok) throw new Error(room.error.code);
+  return { ada: owner, bea: second, grace: member, roomId: room.value.id };
+}
+
+const adminsOf = async (deps: TestDeps, viewer: AuthContext, roomId: string) => {
+  const room = await getRoom(deps, viewer, roomId);
+  if (!room.ok) throw new Error(room.error.code);
+  return room.value.members.map((person) => `${person.name}:${person.role}`);
+};
+
+// fails if: an Owner who removes the last person of a Room does not keep it, but the oldest Owner does
+it("an Owner removing the only person of a Room keeps it, not the oldest Owner", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea: second, grace, roomId } = await twoOwners(deps);
+
+  expect(await removeFromWorkspace(deps, second, { userId: grace.userId })).toEqual({ ok: true, value: null });
+
+  expect(await adminsOf(deps, ada, roomId)).toEqual(["Bea:admin"]);
+});
+
+// fails if: an Owner who leaves hands their Room to themself instead of to the oldest Owner who stays
+it("an Owner who leaves hands the Room only they were in to the oldest Owner who stays", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea: second } = await twoOwners(deps);
+  const room = await createRoom(deps, second, { name: "Bea private" });
+  if (!room.ok) throw new Error(room.error.code);
+
+  expect(await removeFromWorkspace(deps, second, { userId: second.userId })).toEqual({ ok: true, value: null });
+
+  expect(await adminsOf(deps, ada, room.value.id)).toEqual(["Ada:admin"]);
+});
+
+// fails if: a member invites, resends or revokes an invite (#952: only an Owner or a Manager manages people)
+it("a member is refused inviting, resending and revoking an invite", async () => {
+  const deps = makeTestDeps();
+  const { owner, member } = await acme(deps);
+  const invited = await invitePerson(deps, owner, { email: "max@acme.test" });
+  if (!invited.ok) throw new Error(invited.error.code);
+  const forbidden = { ok: false, error: { code: "forbidden" } };
+
+  expect(await invitePerson(deps, member, { email: "other@acme.test" })).toEqual(forbidden);
+  expect(await resendInvite(deps, member, { inviteId: invited.value.invite.id })).toEqual(forbidden);
+  expect(await revokeInvite(deps, member, { inviteId: invited.value.invite.id })).toEqual(forbidden);
+});

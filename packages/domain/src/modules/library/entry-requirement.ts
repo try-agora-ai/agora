@@ -93,6 +93,10 @@ export async function findRequiredCollectionIds(db: Db | Tx, auth: AuthContext, 
 async function holdPersonAccess(tx: Tx, auth: AuthContext, userId: string): Promise<CollectionAccessFacts> {
   const role = await findActiveRole(tx, auth, userId);
   // An Owner reads every Collection by role: their grants are not read.
+  // Stryker disable next-line ConditionalExpression: an Owner reads every Collection by role and a person not in the workspace holds no grant, so reading their grants or not decides the same.
+  // Stryker disable next-line LogicalOperator: an Owner reads every Collection by role and a person not in the workspace holds no grant, so reading their grants or not decides the same.
+  // Stryker disable next-line StringLiteral: an Owner reads every Collection by role and a person not in the workspace holds no grant, so reading their grants or not decides the same.
+  // Stryker disable next-line ArrayDeclaration: an Owner reads every Collection by role and a person not in the workspace holds no grant, so reading their grants or not decides the same.
   const granted = role !== null && role !== "owner" ? await holdGrantedCollectionIds(tx, auth, userId) : [];
   return { role, grantedCollectionIds: granted, openCollectionIds: await findOpenCollectionIds(tx, auth) };
 }

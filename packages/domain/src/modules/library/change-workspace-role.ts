@@ -21,6 +21,7 @@ export async function changeWorkspaceRole(
     // held after them, by `applyRoomAccess`. Every entry to a Room and every grant takes the workspace row first, so
     // the list does not change before the Rooms are locked.
     // ADR-0107: only an Owner reads every Collection by role; a Manager, like a member, reads what they are granted.
+    // Stryker disable next-line StringLiteral: the status only narrows the Rooms read again; applyRoomAccess decides each live Room from the person's grants, so reading them all changes nothing.
     const roomIds = await listRoomIdsOfPerson(tx, auth, input.userId, input.role === "owner" ? "suspended" : "active");
     await lockRooms(tx, auth, roomIds);
     return applyRoomAccess(tx, deps, auth, {
