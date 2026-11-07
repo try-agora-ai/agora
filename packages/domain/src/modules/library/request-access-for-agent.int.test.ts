@@ -239,15 +239,20 @@ it("the eventId of a request for an agent, sent for another agent or without one
   expect(deps.mailer.sent).toHaveLength(2);
 });
 
-// fails if: the member an admin asked for reuses the admin's eventId for their own request for the agent, and gets it
-// as a resend of the admin's instead of a conflict (#968, review: the audit keeps the Room and the agent now)
-it("the member reusing the eventId of the admin's request for the agent, for themself, gets a conflict", async () => {
+// fails if: the member an admin asked for, or the admin, reuses the admin's eventId for their own request for the
+// agent, and gets it as a resend of the admin's instead of a conflict (#968, review: the audit keeps both now)
+it("the member, or the admin, reusing the eventId of the admin's request for the agent, for themself, gets a conflict", async () => {
   const deps = makeTestDeps();
   const { owner, outsider, roomId, hr } = await peopleOps(deps);
   const eventId = randomUUID();
   expect(codeOf(await ask(deps, owner, { roomId, agentId: hr, userId: outsider.userId }, eventId))).toBe("ok");
 
   expect(await requestAgentAccess(deps, outsider, { agentId: hr, eventId })).toEqual({
+    ok: false,
+    error: { code: "event_id_conflict" },
+  });
+  // The admin reusing it for themself: their request, but for another person.
+  expect(await requestAgentAccess(deps, owner, { agentId: hr, eventId })).toEqual({
     ok: false,
     error: { code: "event_id_conflict" },
   });
