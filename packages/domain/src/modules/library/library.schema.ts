@@ -167,7 +167,8 @@ export const collectionGrant = pgTable(
  * has its data source in the Core, created by an idempotent call outside the transaction that creates the row, so
  * `data_source_id` is null until that call answered. Removing marks the row (ADR-0024). #382: `mcp` is the link of a
  * Tool to a remote MCP server (ADR-0063), with the account the Owner named and the token in the vault, and no data
- * source.
+ * source. #911: `collection_folder` holds the files sent straight to one Collection (`collection_id`), one per
+ * Collection; its data source is never listed nor chosen for another Collection.
  */
 export const connection = pgTable(
   "connection",
@@ -216,10 +217,25 @@ export const connection = pgTable(
      * with it, and read only while the Connection still holds that grant. Null for a refusal recorded before #405.
      */
     needsReconnectingSince: timestamp("needs_reconnecting_since", { withTimezone: true }),
+    /** #911: the Collection whose folder this is; set only for `collection_folder`. */
+    collectionId: uuid("collection_id"),
   },
   (table) => [
     // The target of the composite foreign key of an OAuth state that reconnects the Connection (#255).
     unique("connection_workspace_id_id_key").on(table.workspaceId, table.id),
+    foreignKey({
+      name: "connection_collection_fk",
+      columns: [table.workspaceId, table.collectionId],
+      foreignColumns: [collection.workspaceId, collection.id],
+    }),
+    check(
+      "connection_collection_check",
+      sql`(${table.kind} = 'collection_folder') = (${table.collectionId} is not null)`,
+    ),
+    // One active folder per Collection: two first files sent to it at the same time create one (#911).
+    uniqueIndex("connection_collection_id_folder_active_key")
+      .on(table.collectionId)
+      .where(sql`${table.kind} = 'collection_folder' and ${table.status} = 'active'`),
     foreignKey({
       name: "connection_connected_by_fk",
       columns: [table.workspaceId, table.connectedBy],
@@ -229,13 +245,16 @@ export const connection = pgTable(
     // them, as the lists read them; the files are sent, not connected, and have none.
     check(
       "connection_oauth_check",
-      sql`case when ${table.kind} = 'files' then ${table.connectedBy} is null and ${table.connectedAt} is null and ${table.accountId} is null and ${table.credentialId} is null else ${table.connectedBy} is not null and ${table.connectedAt} is not null and ${table.accountId} is not null and ${table.credentialId} is not null end`,
+      sql`case when ${table.kind} in ('files', 'collection_folder') then ${table.connectedBy} is null and ${table.connectedAt} is null and ${table.accountId} is null and ${table.credentialId} is null else ${table.connectedBy} is not null and ${table.connectedAt} is not null and ${table.accountId} is not null and ${table.credentialId} is not null end`,
     ),
     // One active Connection of the files per workspace: two first files sent at the same time create one (#246).
     uniqueIndex("connection_workspace_id_files_active_key")
       .on(table.workspaceId)
       .where(sql`${table.kind} = 'files' and ${table.status} = 'active'`),
-    check("connection_kind_check", sql`${table.kind} in ('files', 'notion', 'google_drive', 'mcp')`),
+    check(
+      "connection_kind_check",
+      sql`${table.kind} in ('files', 'collection_folder', 'notion', 'google_drive', 'mcp')`,
+    ),
     check("connection_status_check", sql`${table.status} in ('active', 'removed')`),
     check("connection_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
   ],

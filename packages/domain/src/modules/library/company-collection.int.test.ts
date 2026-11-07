@@ -223,7 +223,7 @@ it("the migration marks the Company of each workspace once and no Collection mer
     await deps.db.$client.query(
       `BEGIN; ${backfill}; update agora_migrations set applied_at = now() where name = '0055_company_collection.sql'; COMMIT;`,
     );
-    const marker = readFileSync(new URL("../../../migrations/0056_company_marker.sql", import.meta.url), "utf8");
+    const marker = readFileSync(new URL("../../../migrations/0057_company_marker.sql", import.meta.url), "utf8");
     const update = marker.split("--> statement-breakpoint").find((statement) => statement.includes("UPDATE"));
     if (!update) throw new Error("The migration has no UPDATE");
     await deps.db.$client.query(update);

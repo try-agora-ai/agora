@@ -73,6 +73,32 @@ it("the database keeps the rules of Metis's identity", () => {
   });
 });
 
+// fails if: a rule of a Collection's folder (#911, ADR-0101) leaves the database: it would be kept only by the code
+it("the database keeps the rules of a Collection's folder", () => {
+  const meta = new URL("../migrations/meta/", import.meta.url);
+  const last = readdirSync(meta)
+    .filter((file) => file.endsWith("_snapshot.json"))
+    .sort()
+    .at(-1);
+  if (last === undefined) throw new Error("no snapshot of the migrations");
+  const { tables } = JSON.parse(readFileSync(new URL(last, meta), "utf8"));
+  const table = tables["public.connection"];
+
+  expect(table.checkConstraints.connection_collection_check.value).toBe(
+    `("connection"."kind" = 'collection_folder') = ("connection"."collection_id" is not null)`,
+  );
+  expect(table.checkConstraints.connection_kind_check.value).toContain("'collection_folder'");
+  expect(table.foreignKeys.connection_collection_fk).toMatchObject({
+    tableTo: "collection",
+    columnsFrom: ["workspace_id", "collection_id"],
+    columnsTo: ["workspace_id", "id"],
+  });
+  expect(table.indexes.connection_collection_id_folder_active_key).toMatchObject({
+    isUnique: true,
+    where: `"connection"."kind" = 'collection_folder' and "connection"."status" = 'active'`,
+  });
+});
+
 // fails if: a migration renumbered after another branch's (as #757's 0049 after the 0048 of #756) keeps its old tag in
 // the journal, so `db:generate` and the snapshot test above read another order than the files
 it("the journal lists every migration by its file name, in order", () => {
