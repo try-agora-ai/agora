@@ -613,12 +613,13 @@ export const addRoomMember = (client: ApiClient, roomId: string, body: { eventId
 
 /**
  * "Request access" (#303, #309): an admin of the Room asks the Owners, by email, for a person's access to the
- * Collections the Room requires. A resend of the same `eventId` answers 200 and emails nobody again.
+ * Collections the Room requires, or (#959, with `agentId`) to those of the agent the member does not read. A resend
+ * of the same `eventId` answers 200 and emails nobody again.
  */
 export async function requestRoomAccess(
   client: ApiClient,
   roomId: string,
-  body: { eventId: string; userId: string },
+  body: { eventId: string; userId: string; agentId?: string },
 ): Promise<ApiResult<AccessRequestResponse> | Refused> {
   let res: Response;
   try {
@@ -937,7 +938,7 @@ export const setAgentCreation = (client: ApiClient, agentCreation: GovernanceRes
   act(() => client.governance.$put({ json: { agentCreation } }), answer([200], GovernanceResponse));
 
 /** "Make owner" (`owner`) or "Change to member" (`member`). */
-export const changeWorkspaceRole = (client: ApiClient, userId: string, role: "owner" | "member") =>
+export const changeWorkspaceRole = (client: ApiClient, userId: string, role: "owner" | "manager" | "member") =>
   act(() => client.members[":userId"].role.$put({ param: { userId }, json: { role } }), answer([200], MemberResponse));
 
 /** "Allow creating agents" (`true`) or "Stop allowing creating agents" (`false`). */

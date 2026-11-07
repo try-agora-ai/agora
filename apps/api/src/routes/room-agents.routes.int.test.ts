@@ -1,4 +1,5 @@
 import {
+  AccessRequestResponse,
   AgentListResponse,
   AgentResponse,
   AgentRoomsResponse,
@@ -873,4 +874,69 @@ it("the preview of an agent's entry answers its refusals in full: not admin, Roo
       RoomAgentEntryResponse,
     ),
   ).toEqual({ missingAccess: [] });
+});
+
+// fails if: the admin cannot ask the Owners for the access of a member who keeps the agent out, the answer does not
+// name the agent's Collections, a resend emails again, or a member who is not admin, another workspace, or an admin
+// who does not see the agent gets anything but the problem (#959)
+it("the admin asks the Owners for what a member lacks of an agent's knowledge; the others are refused", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada, bea, zed, roomId, atlas } = await scenario(app, deps);
+  const created = await app.request("/collections", {
+    method: "POST",
+    headers: json(ada.session),
+    body: JSON.stringify({ name: "People", items: [] }),
+  });
+  const people = (await expectJson(created, 201, CollectionResponse)).id;
+  const res = await app.request("/agents", {
+    method: "POST",
+    headers: json(ada.session),
+    body: JSON.stringify({
+      name: "HR",
+      description: "",
+      instructions: "Be brief.",
+      model: "test-small",
+      collectionIds: [people],
+    }),
+  });
+  const hr = (await expectJson(res, 201, AgentResponse)).id;
+  const beasRoom = await createRoom(app, bea.session, "Deals");
+  const ask = (session: Headers, room: string, body: object) =>
+    app.request(`/rooms/${room}/access-requests`, {
+      method: "POST",
+      headers: json(session),
+      body: JSON.stringify(body),
+    });
+  const body = { eventId: nextEventId(), userId: bea.userId, agentId: hr };
+
+  const asked = await expectJson(await ask(ada.session, roomId, body), 201, AccessRequestResponse);
+  const resent = await expectJson(await ask(ada.session, roomId, body), 200, AccessRequestResponse);
+  const notAdmin = await expectJson(await ask(bea.session, roomId, { ...body, eventId: nextEventId() }), 403, Problem);
+  const unseen = await expectJson(await ask(bea.session, beasRoom, { ...body, eventId: nextEventId() }), 404, Problem);
+  const elsewhere = await expectJson(await ask(zed.session, roomId, { ...body, eventId: nextEventId() }), 404, Problem);
+  // Without an agent, the request is for what the Room requires, which is nothing here.
+  const forTheRoom = await expectJson(
+    await ask(ada.session, roomId, { eventId: nextEventId(), userId: bea.userId }),
+    409,
+    Problem,
+  );
+  const knowsNothing = await expectJson(
+    await ask(ada.session, roomId, { ...body, eventId: nextEventId(), agentId: atlas }),
+    409,
+    Problem,
+  );
+
+  expect(asked).toEqual({ collections: [{ collectionId: people, name: "People" }] });
+  expect(resent).toEqual(asked);
+  expect(deps.mailer.sent.map((email) => email.subject)).toEqual(["Ada asks you to give Bea access to what HR knows"]);
+  expect(notAdmin.code).toBe("forbidden");
+  expect([unseen.code, unseen.title, unseen.detail]).toEqual([
+    "not_found",
+    "Not found",
+    "This agent is not in your workspace.",
+  ]);
+  expect(forTheRoom.code).toBe("nothing_to_request");
+  expect([elsewhere.code, elsewhere.detail]).toEqual(["not_found", undefined]);
+  expect(knowsNothing.code).toBe("nothing_to_request");
 });

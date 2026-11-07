@@ -3,6 +3,7 @@ import {
   AllRoomsResponse,
   CitationStatesResponse,
   PostMessageBody,
+  RequestAccessBody,
   RoomEvent,
   RoomEventType,
   WorkSearchResponse,
@@ -417,4 +418,22 @@ it("a citation's state is of a Collection's folder only when the API says so", (
 
   expect(read(state)?.inCollectionFolder).toBe(false);
   expect(read({ ...state, inCollectionFolder: true })?.inCollectionFolder).toBe(true);
+});
+
+describe("RequestAccessBody (#303, #959)", () => {
+  // fails if: the request for a person stops being accepted, with or without the agent that the person keeps out
+  it.each([
+    ["for the Room's entry", { eventId, userId: maya }],
+    ["for an agent", { eventId, userId: maya, agentId: atlas }],
+  ])("a request %s is accepted as sent", (_, body) => {
+    expect(RequestAccessBody.parse(body)).toEqual(body);
+  });
+
+  // fails if: a request without its person, or with an id that is not an agent's, is accepted
+  it.each([
+    ["without the person", { eventId, agentId: atlas }],
+    ["with a person's id as the agent", { eventId, userId: maya, agentId: maya }],
+  ])("a request %s is refused", (_, body) => {
+    expect(RequestAccessBody.safeParse(body).success).toBe(false);
+  });
 });

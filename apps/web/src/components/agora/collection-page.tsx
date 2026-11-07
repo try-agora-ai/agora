@@ -34,6 +34,7 @@ import {
   collectionAccess,
   collectionAudience,
   collectionMaintainers,
+  collectionRemovable,
   contentManagement,
   openPresentation,
   revokePresentation,
@@ -376,7 +377,7 @@ export function CollectionPage({
               <Pencil aria-hidden />
               Edit
             </Button>
-            {contentManagement(collection) && (
+            {collectionRemovable(collection) && (
               <Button variant="outline" onClick={() => setRemoving(true)}>
                 <Trash2 aria-hidden />
                 Remove
@@ -411,7 +412,7 @@ export function CollectionPage({
           <TabsContent value="access" className="flex flex-col gap-4">
             <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
               <p className="flex-1 text-sm leading-normal text-muted-foreground">{access.description}</p>
-              {collection.audience !== undefined && (
+              {collection.audience !== undefined && collection.isCompany !== true && (
                 <Button
                   variant="outline"
                   onClick={() => {

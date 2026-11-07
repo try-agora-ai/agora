@@ -839,9 +839,10 @@ export type RoomCandidatesResponse = z.infer<typeof RoomCandidatesResponse>;
 
 /**
  * Body of `POST /rooms/:roomId/access-requests` (#303): an admin of the Room asks the Owners for a person's access to
- * the Collections the Room requires. A resend of the same `eventId` emails nobody again.
+ * the Collections the Room requires. #959: with `agentId`, for a member of the Room, the Collections of that agent
+ * they do not read, which keep it out of the Room. A resend of the same `eventId` emails nobody again.
  */
-export const RequestAccessBody = z.strictObject({ eventId: EventId, userId: UserId });
+export const RequestAccessBody = z.strictObject({ eventId: EventId, userId: UserId, agentId: AgentId.optional() });
 export type RequestAccessBody = z.infer<typeof RequestAccessBody>;
 
 /** Response of `POST /rooms/:roomId/access-requests`: the Collections asked for. */

@@ -4,8 +4,8 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { personIn } from "../../testing/people.ts";
 import { ATLAS, roomWithAgent } from "../../testing/runs.ts";
-import { createAgent } from "../agents/index.ts";
-import { entryAccess } from "../library/index.ts";
+import { createAgent, editAgent } from "../agents/index.ts";
+import { createCollection, entryAccess, grantAccess } from "../library/index.ts";
 import { addRoomMember, createRoom } from "../rooms/index.ts";
 import { queueRuns } from "./queue-runs.ts";
 import { getWorkspaceUsage } from "./workspace-usage.ts";
@@ -130,4 +130,25 @@ it("a member of the workspace is refused the usage", async () => {
   const beaAuth = (await personIn(deps, owner.workspaceId, bea, "member")).auth;
 
   expect(await getWorkspaceUsage(deps, beaAuth, MARCH)).toEqual({ ok: false, error: { code: "forbidden" } });
+});
+
+// fails if: Usage names, to a Manager, an agent they would not see outside the Rooms (ADR-0106, ADR-0107), or hides
+// from them one they see, or from the Owner, who sees every agent
+it("Usage names to a Manager only the agents they see, and to the Owner all of them", async () => {
+  const { deps, at } = depsAt("2026-03-10T12:00:00.000Z");
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
+  const manager = (await personIn(deps, owner.workspaceId, bea, "manager")).auth;
+  await spentRuns(deps, owner, { roomId, agentIds: [agentId], triggerSeq: 1 }, 1_000);
+  at("2026-03-11T12:00:00.000Z");
+  const people = await createCollection(deps, owner, { name: "People", items: [] });
+  if (!people.ok) throw new Error(people.error.code);
+  const edited = await editAgent(deps, owner, agentId, { ...ATLAS, collectionIds: [people.value.id] });
+  if (!edited.ok) throw new Error(edited.error.code);
+  const names = async (auth: AuthContext) => (await usage(deps, auth)).agents.map((agent) => agent.agentName);
+
+  expect(await names(owner)).toEqual(["Atlas"]);
+  expect(await names(manager)).toEqual(["Hidden agent"]);
+  const granted = await grantAccess(deps, owner, { collectionId: people.value.id, userId: manager.userId });
+  if (!granted.ok) throw new Error(granted.error.code);
+  expect(await names(manager)).toEqual(["Atlas"]);
 });

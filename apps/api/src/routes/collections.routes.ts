@@ -51,6 +51,7 @@ const toCollectionDto = (collection: CollectionView): CollectionResponse => ({
   description: collection.description,
   audience: collection.audience === "open" ? "open" : "restricted",
   canManageContent: collection.canManageContent,
+  isCompany: collection.isCompany,
   maintainers: collection.maintainers.map((person) => ({ id: toPublicId("user", person.id), name: person.name })),
   items: collection.items.map((item) => ({
     dataSourceId: toPublicId("dataSource", item.dataSourceId),
@@ -77,7 +78,8 @@ type CollectionError =
   | { code: "node_not_found" }
   | { code: "file_not_found" }
   | { code: "source_unavailable" }
-  | { code: "collection_in_use"; roomCount: number; agentCount: number };
+  | { code: "collection_in_use"; roomCount: number; agentCount: number }
+  | { code: "company_collection_fixed" };
 
 const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
@@ -152,6 +154,13 @@ function collectionProblem(c: Context, error: CollectionError) {
         detail: inUseDetail(error),
         ...(error.roomCount > 0 ? { roomCount: error.roomCount } : {}),
         extensions: error.agentCount > 0 ? { agentCount: error.agentCount } : {},
+      });
+    case "company_collection_fixed":
+      return problem(c, {
+        status: 409,
+        code: "company_collection_fixed",
+        title: "The Company stays as it is",
+        detail: "The Company is open to everyone in the workspace; it cannot be restricted, renamed or removed.",
       });
     default:
       return assertNever(error);

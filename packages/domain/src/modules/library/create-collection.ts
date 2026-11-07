@@ -48,7 +48,13 @@ export async function createCollection(
         items.value.map((item) => ({ ...item, id: uuidv7(now) })),
         now,
       );
-      return ok(toCollectionView({ id, name: input.name, description, audience, createdAt: now }, items.value, role));
+      return ok(
+        toCollectionView(
+          { id, name: input.name, description, audience, createdAt: now, isCompany: false },
+          items.value,
+          role,
+        ),
+      );
     });
     if (outcome.ok) logCollectionChange(deps, auth, "create", { collectionId: id, items: items.value.length });
     return outcome;

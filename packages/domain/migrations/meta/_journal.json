@@ -407,6 +407,27 @@
       "when": 1794041588800,
       "tag": "0057_workspace_agent_creation",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1794051851858,
+      "tag": "0058_workspace_manager_role",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1794056662576,
+      "tag": "0059_company_marker",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1794058370237,
+      "tag": "0060_collection_groups",
+      "breakpoints": true
     }
   ]
 }

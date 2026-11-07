@@ -7,6 +7,7 @@ const record = {
   description: "Policies",
   audience: "open",
   createdAt: new Date("2026-11-05T00:00:00Z"),
+  isCompany: false,
 };
 const items = [{ dataSourceId: "drive", nodeId: "handbook", title: "Handbook", nodeKind: "file" }];
 
@@ -28,6 +29,7 @@ it.each([
       createdAt: new Date("2026-11-05T00:00:00Z"),
       canManage,
       canManageContent,
+      isCompany: false,
       maintainers: [],
     });
   },
@@ -58,4 +60,9 @@ it("an item in a folder of the workspace's Collections is marked as in the Colle
     ["drive", false],
     ["folder", true],
   ]);
+});
+
+// fails if: the view does not tell the screen that a Collection is the Company, whose fixed actions it hides
+it("the Company's view says it is the Company", () => {
+  expect(toCollectionView({ ...record, isCompany: true }, [], "owner")).toMatchObject({ isCompany: true });
 });
