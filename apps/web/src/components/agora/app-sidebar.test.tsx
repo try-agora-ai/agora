@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "./app-sidebar.tsx";
@@ -205,4 +205,65 @@ it("an empty Collection tree has no expand control or empty branch", () => {
   expect(screen.getByRole("link", { name: "Collections" })).toBeVisible();
   expect(screen.queryByRole("button", { name: /Collections/ })).toBeNull();
   expect(screen.queryByText("No Collections yet")).toBeNull();
+});
+
+function workSidebarBesidePage() {
+  const openLibrary = vi.fn(() => screen.getByRole("heading", { name: "Library" }).focus());
+  render(
+    <SidebarProvider>
+      <AppSidebar
+        area="work"
+        user={user}
+        workspace={workspace}
+        rooms={rooms}
+        roomsError={null}
+        onRetryRooms={vi.fn(async () => undefined)}
+        selectedRoomId={null}
+        onOpenRoom={vi.fn()}
+        onNewRoom={vi.fn()}
+        onOpenWork={vi.fn()}
+        onOpenLibrary={openLibrary}
+        onOpenManage={vi.fn()}
+        onSignOut={vi.fn()}
+        signingOut={false}
+        signOutError={null}
+      />
+      <main>
+        <h1 tabIndex={-1}>Library</h1>
+      </main>
+    </SidebarProvider>,
+  );
+  return { selector: screen.getByRole("button", { name: "Work" }), openLibrary };
+}
+
+/** Radix restores focus in a task queued when the menu leaves; wait for that task, not just for the menu. */
+async function menuClosed() {
+  await waitFor(() => expect(screen.queryByRole("menu", { name: "Workspace areas" })).toBeNull());
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+}
+
+// fails if: the selector takes focus from the page that an area choice focused, before or after an Escape.
+it("choosing an area leaves focus on its page, while Escape returns focus to the selector", async () => {
+  const { selector, openLibrary } = workSidebarBesidePage();
+  const page = screen.getByRole("heading", { name: "Library" });
+  for (const close of ["choose", "Escape", "choose"] as const) {
+    fireEvent.keyDown(selector, { key: "Enter" });
+    const menu = await screen.findByRole("menu", { name: "Workspace areas" });
+    if (close === "Escape") fireEvent.keyDown(menu, { key: "Escape" });
+    else fireEvent.click(within(menu).getByRole("menuitem", { name: "Library" }));
+    await menuClosed();
+    expect(close === "Escape" ? selector : page).toHaveFocus();
+  }
+  expect(openLibrary).toHaveBeenCalledTimes(2);
+});
+
+// fails if: the selector's own exception for a pointer click also keeps its menu open when focus moves to it.
+it("focus moving from the open area menu to its selector closes the menu", async () => {
+  const { selector } = workSidebarBesidePage();
+  fireEvent.keyDown(selector, { key: "Enter" });
+  await screen.findByRole("menu", { name: "Workspace areas" });
+  act(() => selector.focus());
+  await menuClosed();
+  expect(selector).toHaveAttribute("aria-expanded", "false");
+  expect(selector).toHaveFocus();
 });

@@ -18,7 +18,7 @@ import {
   Users,
   Wrench,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import {
@@ -141,6 +141,10 @@ export function AppSidebar(props: Props) {
   const current = props.area;
   const { isMobile, openMobile, setOpenMobile, open, setOpen } = useSidebar();
   const collapsed = !isMobile && !open;
+  // Stryker disable next-line BooleanLiteral: only onOpenChange opens or closes this menu, so it writes the value before any close focus reads it.
+  const areaMenuOpen = useRef(false);
+  const areaSelector = useRef<HTMLButtonElement>(null);
+  const areaMenuEscaped = useRef(false);
   const setupKey = `agora:sidebar-setup:${workspace.id}:${user.id}`;
   const [setupExpanded, setSetupExpanded] = useState(() => {
     try {
@@ -221,11 +225,17 @@ export function AppSidebar(props: Props) {
             <span className="min-w-0 flex-1 truncate text-13 font-medium">{workspace.name}</span>
           </div>
         )}
-        <DropdownMenu modal={false}>
+        <DropdownMenu
+          modal={false}
+          onOpenChange={(next) => {
+            areaMenuOpen.current = next;
+          }}
+        >
           <Tooltip>
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild>
                 <Button
+                  ref={areaSelector}
                   variant="outline"
                   aria-label={activeArea.label}
                   aria-current="page"
@@ -248,9 +258,32 @@ export function AppSidebar(props: Props) {
           <DropdownMenuContent
             aria-labelledby={undefined}
             aria-label="Workspace areas"
-            onCloseAutoFocus={(event) => {
-              // The page owns focus after navigation; otherwise Radix returns to the selector.
+            onInteractOutside={(event) => {
+              // #928: the exiting menu must not cancel the trigger's next toggle as an outside click.
               if (
+                event.detail.originalEvent.type === "pointerdown" &&
+                event.target instanceof Node &&
+                // Stryker disable next-line OptionalChaining: the selector renders unconditionally beside its menu, so it is mounted whenever the menu reports an outside interaction; TypeScript still requires the guard.
+                areaSelector.current?.contains(event.target)
+              )
+                event.preventDefault();
+            }}
+            onEscapeKeyDown={() => {
+              areaMenuEscaped.current = true;
+            }}
+            onCloseAutoFocus={(event) => {
+              const escaped = areaMenuEscaped.current;
+              areaMenuEscaped.current = false;
+              // #928: an earlier close can finish after reopening; restoring its focus dismisses the new menu.
+              // The page owns focus after navigation; otherwise Radix returns to the selector.
+              if (areaMenuOpen.current) {
+                event.preventDefault();
+              } else if (escaped) {
+                // A menu reopened during its exit animation can still have the destination's focus, and that focus
+                // outside stops Radix from returning to the selector; its own handler still prevents the default focus.
+                // Stryker disable next-line OptionalChaining: Escape reaches the menu only while its selector, rendered unconditionally beside it, is mounted, and Radix restores focus in the next task; TypeScript still requires the guard.
+                areaSelector.current?.focus();
+              } else if (
                 Array.from(document.getElementsByTagName("main")).some((main) => main.contains(document.activeElement))
               ) {
                 event.preventDefault();
