@@ -214,6 +214,7 @@ export {
   expireApproval,
   generateRunReply,
   getWorkspaceRun,
+  getWorkspaceUsage,
   interruptAction,
   listGateDecisions,
   listOutputChecks,

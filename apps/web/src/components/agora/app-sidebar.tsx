@@ -3,6 +3,7 @@ import {
   Activity,
   Blocks,
   Bot,
+  ChartColumn,
   Check,
   ChevronDown,
   ChevronRight,
@@ -56,6 +57,7 @@ import {
   RUNS_PATH,
   SKILLS_PATH,
   TOOLS_PATH,
+  USAGE_PATH,
 } from "@/lib/route.ts";
 import { CollectionNavigation, type NavigationCollection } from "./collection-navigation.tsx";
 import { Item } from "./item.tsx";
@@ -119,12 +121,13 @@ type RoomsArea = {
 
 type ManageArea = {
   area: "manage";
-  /** The page of Manage open: Members (#127), All rooms (#21), Governance (#948) or Runs (#22). */
-  page: "members" | "all-rooms" | "governance" | "runs";
+  /** The page of Manage open: Members (#127), All rooms (#21), Governance (#948), Runs (#22) or Usage (#949). */
+  page: "members" | "all-rooms" | "governance" | "runs" | "usage";
   onOpenMembers: () => void;
   onOpenAllRooms: () => void;
   onOpenGovernance: () => void;
   onOpenRuns: () => void;
+  onOpenUsage: () => void;
 };
 
 type Props = Common & RoomsArea & ({ area: "work" | "library" } | ManageArea);
@@ -479,6 +482,13 @@ export function AppSidebar(props: Props) {
                 label="Runs"
                 href={RUNS_PATH}
                 onOpen={props.onOpenRuns}
+              />
+              <Item
+                state={props.page === "usage" ? "active" : undefined}
+                icon={ChartColumn}
+                label="Usage"
+                href={USAGE_PATH}
+                onOpen={props.onOpenUsage}
               />
             </SidebarMenu>
           </SidebarGroup>

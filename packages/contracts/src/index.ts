@@ -238,3 +238,4 @@ export {
   WorkspaceRunsQuery,
   WorkspaceRunsResponse,
 } from "./workspace-runs.ts";
+export { WorkspaceUsageQuery, WorkspaceUsageResponse } from "./workspace-usage.ts";

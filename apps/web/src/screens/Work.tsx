@@ -73,6 +73,7 @@ import {
   SKILLS_PATH,
   skillPath,
   TOOLS_PATH,
+  USAGE_PATH,
 } from "@/lib/route.ts";
 import { ManageArea } from "./ManageArea.tsx";
 
@@ -668,6 +669,7 @@ export function Work({
               onOpenAllRooms: () => go(ALL_ROOMS_PATH),
               onOpenGovernance: () => go(GOVERNANCE_PATH),
               onOpenRuns: () => go(RUNS_PATH),
+              onOpenUsage: () => go(USAGE_PATH),
             })}
         search={{
           field: <WorkSearchField value={search.query} onChange={search.setQuery} />,

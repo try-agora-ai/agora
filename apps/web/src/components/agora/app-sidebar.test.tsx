@@ -65,8 +65,8 @@ it("Library shows a single area selector, separate from its workspace and curren
 
 // fails if: Manage gains Library/Work content or loses its existing destinations and Room capitalization; #474, or
 // draws the Rooms of the shell it shares with Work, or marks or opens another page than the one chosen.
-it.each(["members", "all-rooms", "governance", "runs"] as const)(
-  "Manage on %s keeps People, All Rooms, Governance and Runs without Knowledge or Rooms, and opens each",
+it.each(["members", "all-rooms", "governance", "runs", "usage"] as const)(
+  "Manage on %s keeps People, All Rooms, Governance, Runs and Usage without Knowledge or Rooms, and opens each",
   (page) => {
     const opened: string[] = [];
     render(
@@ -78,6 +78,7 @@ it.each(["members", "all-rooms", "governance", "runs"] as const)(
           onOpenAllRooms={() => opened.push("all-rooms")}
           onOpenGovernance={() => opened.push("governance")}
           onOpenRuns={() => opened.push("runs")}
+          onOpenUsage={() => opened.push("usage")}
           user={user}
           workspace={workspace}
           rooms={rooms}
@@ -102,12 +103,15 @@ it.each(["members", "all-rooms", "governance", "runs"] as const)(
       ["All Rooms", "/manage/rooms"],
       ["Governance", "/manage/governance"],
       ["Runs", "/manage/runs"],
+      ["Usage", "/manage/usage"],
     ]);
     expect(
       links.filter((link) => link.getAttribute("aria-current") === "page").map((link) => link.textContent),
-    ).toEqual([{ members: "People", "all-rooms": "All Rooms", governance: "Governance", runs: "Runs" }[page]]);
+    ).toEqual([
+      { members: "People", "all-rooms": "All Rooms", governance: "Governance", runs: "Runs", usage: "Usage" }[page],
+    ]);
     for (const link of links) link.click();
-    expect(opened).toEqual(["members", "all-rooms", "governance", "runs"]);
+    expect(opened).toEqual(["members", "all-rooms", "governance", "runs", "usage"]);
     expect(sidebar.queryByText("Knowledge")).toBeNull();
     expect(sidebar.queryByRole("list", { name: "Rooms" })).toBeNull();
     expect(sidebar.queryByText("Weekly sync")).toBeNull();
