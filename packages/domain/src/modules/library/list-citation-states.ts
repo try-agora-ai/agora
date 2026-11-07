@@ -70,7 +70,6 @@ async function uploadersOf(
       );
     }
   }
-  if (files.length === 0) return new Map();
   const names = await findPeopleNamesEverInWorkspace(
     deps.db,
     auth,

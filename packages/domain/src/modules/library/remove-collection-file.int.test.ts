@@ -1,4 +1,6 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { err } from "../../platform/result.ts";
+import type { LibrarySources } from "../../ports/library-sources.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { holdingWorkspace, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
@@ -63,6 +65,9 @@ it("a maintainer removes a file from the Collection's folder: it leaves the Coll
       outcome: "removed",
     }),
   ]);
+  expect(deps.logger.lines).toContainEqual(
+    expect.objectContaining({ msg: "collection items changed", collectionId: `collection_${collectionId}` }),
+  );
   expect(JSON.stringify(deps.logger.lines)).not.toContain("Salaries");
 });
 
@@ -77,14 +82,31 @@ it("an Owner removes a file a maintainer sent to the Collection", async () => {
 });
 
 // fails if: a reader removes, or the refusal reaches the Connectors
-it("a reader of the Collection is refused and the file stays", async () => {
+it("a reader of the Collection is refused before the Connectors are asked, and the file stays", async () => {
   const { deps, reader, collectionId, fileId, titles, listed } = await sentFile();
+  const asked = vi.spyOn(deps.librarySources, "isFileListed");
 
   expect(await removeCollectionFile(deps, reader, collectionId, fileId)).toEqual({
     ok: false,
     error: { code: "forbidden" },
   });
 
+  expect(asked).not.toHaveBeenCalled();
+  expect(await titles()).toEqual(["Salaries.md"]);
+  expect(await listed()).toEqual(["Salaries.md"]);
+});
+
+// fails if: the Connectors not answering whether the folder lists the file is taken as an answer
+it("the Connectors unable to say whether the folder lists the file answer source unavailable, and nothing changes", async () => {
+  const { deps, maintainer, collectionId, fileId, titles, listed } = await sentFile();
+  vi.spyOn(deps.librarySources as LibrarySources, "isFileListed").mockResolvedValue(
+    err({ code: "source_unavailable" as const }),
+  );
+
+  expect(await removeCollectionFile(deps, maintainer, collectionId, fileId)).toEqual({
+    ok: false,
+    error: { code: "source_unavailable" },
+  });
   expect(await titles()).toEqual(["Salaries.md"]);
   expect(await listed()).toEqual(["Salaries.md"]);
 });

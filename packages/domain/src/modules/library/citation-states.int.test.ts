@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { connectedCollectionInRoom } from "../../testing/library.ts";
@@ -293,4 +293,45 @@ it("a citation of a file of a Collection's folder says so, with who sent it", as
     { number: 1, uploadedBy: "Bea", inCollectionFolder: true },
     { number: 2, uploadedBy: "Ada", inCollectionFolder: false },
   ]);
+});
+
+// fails if: the files whose senders are read go to the Connectors more than 256 at a time, a citation without a file id
+// or of a source no Connection holds is looked up, or that source breaks the reading (#298, #955)
+it("who sent the cited files is read 256 at a time, only for files of the Connections of the files", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
+  const { notion, files } = await connectedCollectionInRoom(deps, owner, roomId);
+  // A data source no Connection of the workspace holds, in a Collection of the Room.
+  const loose = deps.libraryIndex.addDataSource(owner.workspaceId, { name: "Uploads", kind: "upload" });
+  const other = await createCollection(deps, owner, { name: "Uploads", items: [{ dataSourceId: loose }] });
+  if (!other.ok) throw new Error(other.error.code);
+  await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: other.value.id });
+  const fileIds = Array.from({ length: 257 }, () => randomUUID());
+  const sources = [
+    ...fileIds.map((fileId) => ({ ref: fileId, fileId, dataSourceId: files, sourceKind: "file" as const })),
+    { ref: "nofile", fileId: null, dataSourceId: files, sourceKind: "file" as const },
+    { ref: "page", fileId: null, dataSourceId: notion, sourceKind: "notion" as const },
+    { ref: "loose", fileId: randomUUID(), dataSourceId: loose, sourceKind: "file" as const },
+  ].map((source) => {
+    deps.libraryIndex.addDocument(source.dataSourceId, { documentId: source.ref, title: source.ref, text: "Plans" });
+    return {
+      ...source,
+      title: source.ref,
+      sourceUrl: source.sourceKind === "notion" ? "https://source.test/page" : null,
+      snippet: "The passage the agent read.",
+      documentId: source.ref,
+    };
+  });
+  await reply(deps, owner, { roomId, agentId }, sources.map((s) => `:cite[${s.ref}]`).join(" "), sources, requestSeq);
+  const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+  const replySeq = log.ok ? log.value.events.find((e) => e.author.type === "agent")?.seq : undefined;
+  if (replySeq === undefined) throw new Error("no reply was posted");
+  const lookups = vi.spyOn(deps.librarySources, "listFiles");
+
+  const states = await listCitationStates(deps, owner, { roomId, seqs: [replySeq] });
+
+  expect(lookups.mock.calls.map(([, , ids]) => ids?.length)).toEqual([256, 1]);
+  const citations = states.ok ? (states.value[0]?.citations ?? []) : [];
+  expect(citations.length).toBe(260);
+  expect(citations.filter((citation) => citation.inCollectionFolder || citation.uploadedBy !== null)).toEqual([]);
 });
