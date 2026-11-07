@@ -91,7 +91,7 @@ export function PeopleGroup(props: Props) {
       className="flex items-center gap-1 rounded-full p-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       {faces.slice(0, MOST_FACES.room).map(({ key, kind, name }) => (
-        <Avatar key={key} kind={kind} name={name} />
+        <Avatar key={key} agentId={key} kind={kind} name={name} />
       ))}
       {more > 0 && <span className={MORE_CLASS}>+{more}</span>}
     </button>

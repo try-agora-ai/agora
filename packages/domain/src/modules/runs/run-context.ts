@@ -17,6 +17,7 @@ import {
   type RoomRoster,
 } from "../rooms/index.ts";
 import { activityBoardSection } from "./activity-board.ts";
+import { colleagueToneSection } from "./colleague-tone.ts";
 import { queuedEventId, retryEventId } from "./run-event-id.ts";
 import { findRun, findTriggerSeqBefore, type RunRecord } from "./runs.repo.ts";
 
@@ -133,6 +134,9 @@ function skillsSection(skills: RunSkill[]): string | null {
  * #385: between the section and the instructions, the Room's activity board (`activityBoardSection`), an item of the
  * Room, when another of its runs is open.
  *
+ * #875: right before the instructions, how to talk with people (`colleagueToneSection`). A fixed text like them, it
+ * counts neither in the conversation's budget nor in `contextSectionTokens`.
+ *
  * #644: after the instructions, the version's Skills (`skillsSection`), an item of the agent version, which chose them.
  * The line "run skills used" counts them, never their text (ADR-0014).
  */
@@ -180,6 +184,8 @@ export async function buildRunContext(
   const boardText = await activityBoardSection(deps, auth, run, stampOf);
   const board: ContextItem[] =
     boardText === null ? [] : [{ origin: { kind: "room", roomId: run.roomId }, text: boardText }];
+  // #875: the platform's own text, nothing of a Room or an agent; G1 only asks that it be labelled with the run's Room.
+  const tone: ContextItem = { origin: section.origin, text: colleagueToneSection() };
 
   // A person's name and an agent's (#19: the agents' replies) by id; uuids of both kinds never collide.
   const names = new Map<string, string>();
@@ -259,9 +265,9 @@ export async function buildRunContext(
     upTo = oldest.seq - 1;
   }
 
-  checkRunContext(run, [section, ...board, instructions, ...skillItems, ...lines]);
+  checkRunContext(run, [section, ...board, tone, instructions, ...skillItems, ...lines]);
   return ok({
-    systemPrompt: [section, ...board, instructions, ...skillItems]
+    systemPrompt: [section, ...board, tone, instructions, ...skillItems]
       .map((item) => item.text)
       .concat(attached ? [ATTACHMENTS_ARE_DATA] : [])
       .join("\n\n"),

@@ -251,6 +251,7 @@ export function RoomConversation({
   const agentsAtWork: WorkingAgent[] = [
     ...runsAtWork.map((run) => ({
       key: run.runId,
+      agentId: personal ? undefined : run.agentId,
       name: agentName(run.agentId),
       ...textOf(
         typingAgents.find((author) => author.id === run.agentId),
@@ -260,7 +261,12 @@ export function RoomConversation({
     })),
     ...typingAgents
       .filter((author) => !runsAtWork.some((run) => run.agentId === author.id))
-      .map((author) => ({ key: author.id, name: agentName(author.id), ...textOf(author, undefined) })),
+      .map((author) => ({
+        key: author.id,
+        agentId: personal ? undefined : author.id,
+        name: agentName(author.id),
+        ...textOf(author, undefined),
+      })),
   ];
   const [atBottom, setAtBottom] = useState(true);
   // #473: the messages of others that arrived while the person read above, until they reach the end. The person's own
@@ -464,6 +470,7 @@ export function RoomConversation({
           reactions={reactionControls(event.seq)}
           side="start"
           actor="agent"
+          agentId={personal ? undefined : event.author.id}
           state="default"
           authorName={agentName(event.author.id)}
           text={event.payload.text}

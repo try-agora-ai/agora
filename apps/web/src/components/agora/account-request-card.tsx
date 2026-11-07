@@ -115,7 +115,7 @@ export function AccountRequestCard({
       className="ml-10 flex w-135 max-w-[calc(100%-(--spacing(10)))] shrink-0 flex-col gap-3 rounded-lg border border-border bg-background p-4 data-[state=pending]:border-primary"
     >
       <header className="flex flex-wrap items-center gap-2">
-        <Avatar kind="agent" name={agentName} />
+        <Avatar kind="agent" agentId={request.author.id} name={agentName} />
         <div className="min-w-0 flex-1 basis-48">
           <div className="flex flex-wrap items-center gap-2 text-13 leading-5">
             <strong className="font-medium">{agentName}</strong>
