@@ -50,11 +50,39 @@ it("the Owner adds a domain, verifies it by its TXT record and removes it", asyn
 
 // fails if: a refusal of the domain leaves without its code and status, which the web decides by
 it.each([
-  { case: "a personal email domain", domain: "gmail.com", status: 422, code: "personal_domain" },
-  { case: "a domain already added", domain: "acme.com", status: 409, code: "domain_already_added" },
-  { case: "a domain verified elsewhere", domain: "globex.com", status: 409, code: "domain_unavailable" },
-  { case: "something that is not a domain", domain: "ada@acme.com", status: 400, code: "validation_failed" },
-])("adding $case is refused with $code", async ({ domain, status, code }) => {
+  {
+    case: "a personal email domain",
+    domain: "gmail.com",
+    status: 422,
+    code: "personal_domain",
+    title: "The domain is of personal email",
+    detail: "domain: Personal email domains, such as gmail.com, cannot be verified. Use your company's domain.",
+  },
+  {
+    case: "a domain already added",
+    domain: "acme.com",
+    status: 409,
+    code: "domain_already_added",
+    title: "The domain is already added",
+    detail: "domain: This workspace already has this domain.",
+  },
+  {
+    case: "a domain verified elsewhere",
+    domain: "globex.com",
+    status: 409,
+    code: "domain_unavailable",
+    title: "The domain is not available",
+    detail: "domain: Another workspace has already verified this domain.",
+  },
+  {
+    case: "something that is not a domain",
+    domain: "ada@acme.com",
+    status: 400,
+    code: "validation_failed",
+    title: undefined,
+    detail: undefined,
+  },
+])("adding $case is refused with $code", async ({ domain, status, code, title, detail }) => {
   const deps = makeTestDeps();
   const app = createApp(deps);
   const owner = await ownerOfNewWorkspace(deps, ada);
@@ -71,14 +99,29 @@ it.each([
   );
 
   expect(problem.code).toBe(code);
+  if (title !== undefined) expect({ title: problem.title, detail: problem.detail }).toEqual({ title, detail });
   expect(problem.detail ?? "").not.toContain("Globex");
 });
 
 // fails if: a verification that did not find the record, or a DNS that did not answer, leaves as another answer
 it.each([
-  { case: "no TXT record", records: [], status: 422, code: "domain_not_verified" },
-  { case: "a DNS that did not answer", records: null, status: 503, code: "dns_unavailable" },
-])("verifying with $case answers $status $code", async ({ records, status, code }) => {
+  {
+    case: "no TXT record",
+    records: [],
+    status: 422,
+    code: "domain_not_verified",
+    title: "The TXT record was not found",
+    detail: "The domain's DNS has no TXT record with this value yet. DNS changes can take a while to propagate.",
+  },
+  {
+    case: "a DNS that did not answer",
+    records: null,
+    status: 503,
+    code: "dns_unavailable",
+    title: "The DNS did not answer",
+    detail: "Try verifying again in a few minutes.",
+  },
+])("verifying with $case answers $status $code", async ({ records, status, code, title, detail }) => {
   const deps = makeTestDeps();
   const app = createApp(deps);
   const owner = await ownerOfNewWorkspace(deps, ada);
@@ -91,7 +134,7 @@ it.each([
     Problem,
   );
 
-  expect(problem.code).toBe(code);
+  expect({ code: problem.code, title: problem.title, detail: problem.detail }).toEqual({ code, title, detail });
   expect(await list(app, owner.headers)).toEqual([domain]);
 });
 
@@ -110,7 +153,10 @@ it.each(["manager", "member"] as const)("a %s gets 403 on every route of Securit
     ["DELETE", `/security/domains/${domain.id}`],
   ] as const) {
     const problem = await expectJson(await send(app, person.headers, method, path, body), 403, Problem);
-    expect(problem.code).toBe("forbidden");
+    expect({ code: problem.code, title: problem.title }).toEqual({
+      code: "forbidden",
+      title: "Only Owners can manage the workspace's security",
+    });
   }
   expect(await list(app, owner.headers)).toEqual([domain]);
 });
@@ -128,7 +174,7 @@ it("another workspace's domain is a 404, to verify or to remove", async () => {
     ["DELETE", `/security/domains/${theirs.id}`],
   ] as const) {
     const problem = await expectJson(await send(app, acme.headers, method, path), 404, Problem);
-    expect(problem.code).toBe("not_found");
+    expect({ code: problem.code, title: problem.title }).toEqual({ code: "not_found", title: "Not found" });
   }
   expect(await list(app, globex.headers)).toEqual([theirs]);
 });
