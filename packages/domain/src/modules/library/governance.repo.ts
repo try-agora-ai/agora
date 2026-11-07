@@ -9,6 +9,12 @@ import { governanceGroup, workspaceGroup, workspaceGroupMember } from "./library
 /** The Governance option a group is chosen for (#996): "Who can create agents" or "Who can create Skills". */
 export type GovernanceSubject = "agents" | "skills";
 
+/** The audit action of each option's change (#996). */
+export const CREATION_CHANGED = {
+  agents: "workspace.agent_creation_changed",
+  skills: "workspace.skill_creation_changed",
+} as const satisfies Record<GovernanceSubject, string>;
+
 const asSubject = (subject: string): GovernanceSubject => (subject === "skills" ? "skills" : "agents");
 
 // ADR-0024 and ADR-0105: a choice counts while it and its group are active; a removed group stops counting at once.
@@ -110,4 +116,29 @@ export async function replaceGovernanceGroups(
       status: "active",
     })),
   );
+}
+
+/**
+ * #996: takes a group being removed out of the Governance options (ADR-0024: the choices are marked), after the group
+ * itself was marked. Returns the options it left without any active group, which then read as `owners`.
+ */
+export async function removeGroupFromGovernance(
+  tx: Tx,
+  auth: AuthContext,
+  groupId: string,
+  now: Date,
+): Promise<GovernanceSubject[]> {
+  const removed = await tx
+    .update(governanceGroup)
+    .set({ status: "removed", removedAt: now })
+    .where(
+      and(
+        inWorkspace(governanceGroup.workspaceId, auth),
+        eq(governanceGroup.groupId, groupId),
+        eq(governanceGroup.status, "active"),
+      ),
+    )
+    .returning({ subject: governanceGroup.subject });
+  const left = new Set((await listGovernanceGroups(tx, auth)).map((group) => group.subject));
+  return removed.map((row) => asSubject(row.subject)).filter((subject) => !left.has(subject));
 }

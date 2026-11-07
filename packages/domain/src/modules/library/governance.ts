@@ -13,6 +13,7 @@ import {
 } from "../identity/index.ts";
 import { type CreationRule, canManageWorkspace } from "../policy/index.ts";
 import {
+  CREATION_CHANGED,
   findActiveGroupIds,
   type GovernanceSubject,
   listGovernanceGroups,
@@ -25,24 +26,25 @@ export type CreationOption = { rule: CreationRule; groups: Array<{ id: string; n
 /** Manage → Governance: the workspace's rules an Owner sets. */
 export type GovernanceView = { agentCreation: CreationOption; skillCreation: CreationOption };
 
-/** What an Owner saves: each option with the ids of the groups it names when it is `groups`. */
-export type GovernanceChange = Record<keyof GovernanceView, { rule: CreationRule; groupIds: string[] }>;
+/** What an Owner saves: the options that change, each with the ids of the groups it names when it is `groups`. */
+export type GovernanceChange = Partial<Record<keyof GovernanceView, { rule: CreationRule; groupIds: string[] }>>;
 
 type GovernanceError = { code: "forbidden" } | { code: "group_not_found" };
 
 const SUBJECTS = [
-  { option: "agentCreation", subject: "agents", action: "workspace.agent_creation_changed" },
-  { option: "skillCreation", subject: "skills", action: "workspace.skill_creation_changed" },
+  { option: "agentCreation", subject: "agents", action: CREATION_CHANGED.agents },
+  { option: "skillCreation", subject: "skills", action: CREATION_CHANGED.skills },
 ] as const satisfies ReadonlyArray<{ option: keyof CreationRules; subject: GovernanceSubject; action: string }>;
 
 async function readGovernance(db: Db | Tx, auth: AuthContext): Promise<GovernanceView | undefined> {
   const rules = await findCreationRules(db, auth);
   if (!rules) return undefined;
   const chosen = await listGovernanceGroups(db, auth);
-  const option = (subject: GovernanceSubject, rule: CreationRule): CreationOption => ({
-    rule,
-    groups: chosen.filter((group) => group.subject === subject).map(({ id, name }) => ({ id, name })),
-  });
+  const option = (subject: GovernanceSubject, rule: CreationRule): CreationOption => {
+    const groups = chosen.filter((group) => group.subject === subject).map(({ id, name }) => ({ id, name }));
+    // ADR-0115: Groups whose groups were all removed lets no one in by a group, so it reads as Owners only.
+    return { rule: rule === "groups" && groups.length === 0 ? "owners" : rule, groups };
+  };
   return {
     agentCreation: option("agents", rules.agentCreation),
     skillCreation: option("skills", rules.skillCreation),
@@ -80,18 +82,20 @@ export async function setGovernance(
       if (!caller || !canManageWorkspace(caller)) return err({ code: "forbidden" });
       const before = await readGovernance(tx, auth);
       if (!before) return err({ code: "forbidden" });
-      const named = SUBJECTS.flatMap(({ option }) => (change[option].rule === "groups" ? change[option].groupIds : []));
+      // An option left out stays as it reads now.
+      const choices = SUBJECTS.map(({ option, subject }) => {
+        const kept = before[option];
+        const choice = change[option] ?? { rule: kept.rule, groupIds: kept.groups.map((group) => group.id) };
+        return { option, subject, rule: choice.rule, groupIds: choice.rule === "groups" ? choice.groupIds : [] };
+      });
+      const named = choices.flatMap((choice) => choice.groupIds);
       const active = await findActiveGroupIds(tx, auth, named);
       if (!named.every((id) => active.has(id))) return err({ code: "group_not_found" });
-      await updateCreationRules(tx, auth, {
-        agentCreation: change.agentCreation.rule,
-        skillCreation: change.skillCreation.rule,
-      });
+      const [agents, skills] = choices;
+      if (!agents || !skills) throw new Error("Governance has two options");
+      await updateCreationRules(tx, auth, { agentCreation: agents.rule, skillCreation: skills.rule });
       const now = deps.clock.now();
-      for (const { option, subject } of SUBJECTS) {
-        const { rule, groupIds } = change[option];
-        await replaceGovernanceGroups(tx, auth, subject, rule === "groups" ? groupIds : [], now);
-      }
+      for (const { subject, groupIds } of choices) await replaceGovernanceGroups(tx, auth, subject, groupIds, now);
       const after = await readGovernance(tx, auth);
       if (!after) throw new Error("The workspace disappeared while its row was locked");
       return ok({ before, after });

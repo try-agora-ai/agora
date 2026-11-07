@@ -20,7 +20,6 @@ const governance = (agentCreation = option("everyone"), skillCreation = option("
   status: 200,
   body: { agentCreation, skillCreation },
 });
-const unchanged = { rule: "everyone", groupIds: [] };
 
 const UNAUTHENTICATED = {
   status: 401,
@@ -84,7 +83,7 @@ it("an Owner opens Governance from Manage and sees who can create agents and Ski
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-// fails if: choosing an option does not send it with the other as it is, the options can be chosen again while it is
+// fails if: choosing an option does not send only it, the options can be chosen again while it is
 // sent, or the page does not show what the API answered
 it("choosing Owners only sends it and shows it chosen", async () => {
   const answer = Promise.withResolvers<{ status: number; body: unknown }>();
@@ -111,9 +110,7 @@ it("choosing Owners only sends it and shows it chosen", async () => {
   await waitFor(() => expect(radio(/^Owners only/)).toBeChecked());
   expect(radio(/^Owners only/)).toBeEnabled();
   expect(writes(api.requests)).toEqual([`PUT ${GOVERNANCE}`]);
-  expect(sent(api.bodies)).toEqual([
-    { agentCreation: { rule: "owners", groupIds: [] }, skillCreation: { rule: "groups", groupIds: [BUILDERS.id] } },
-  ]);
+  expect(sent(api.bodies)).toEqual([{ agentCreation: { rule: "owners", groupIds: [] } }]);
 });
 
 // fails if: Groups is saved without a group, the first group checked is not sent, or the last one can be unchecked
@@ -150,9 +147,9 @@ it("choosing Groups opens the groups, and the first one checked saves it", async
   await waitFor(() => expect(checkbox("Builders")).not.toBeChecked());
 
   expect(sent(api.bodies)).toEqual([
-    { agentCreation: unchanged, skillCreation: { rule: "groups", groupIds: [BUILDERS.id] } },
-    { agentCreation: unchanged, skillCreation: { rule: "groups", groupIds: [BUILDERS.id, ANALYSTS.id] } },
-    { agentCreation: unchanged, skillCreation: { rule: "groups", groupIds: [ANALYSTS.id] } },
+    { skillCreation: { rule: "groups", groupIds: [BUILDERS.id] } },
+    { skillCreation: { rule: "groups", groupIds: [BUILDERS.id, ANALYSTS.id] } },
+    { skillCreation: { rule: "groups", groupIds: [ANALYSTS.id] } },
   ]);
 });
 
@@ -176,7 +173,7 @@ it("choosing Groups and then another rule sends only that rule", async () => {
 
   await waitFor(() => expect(radio(/^Owners only/)).toBeChecked());
   expect(screen.queryByRole("checkbox")).toBeNull();
-  expect(sent(api.bodies)).toEqual([{ agentCreation: { rule: "owners", groupIds: [] }, skillCreation: unchanged }]);
+  expect(sent(api.bodies)).toEqual([{ agentCreation: { rule: "owners", groupIds: [] } }]);
 });
 
 // fails if: choosing Groups again while it is the rule sends anything or closes the groups

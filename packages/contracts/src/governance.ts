@@ -18,8 +18,12 @@ const CreationChoice = z
     path: ["groupIds"],
   });
 
-/** Body of `PUT /governance`: both options, as the page shows them. */
-export const GovernanceBody = z.strictObject({ agentCreation: CreationChoice, skillCreation: CreationChoice });
+/** Body of `PUT /governance`: the options that change, one at least; an option left out stays as it is. */
+export const GovernanceBody = z
+  .strictObject({ agentCreation: CreationChoice.optional(), skillCreation: CreationChoice.optional() })
+  .refine((body) => body.agentCreation !== undefined || body.skillCreation !== undefined, {
+    error: "Change at least one option.",
+  });
 export type GovernanceBody = z.infer<typeof GovernanceBody>;
 
 /** An option as read: with `groups`, the active groups chosen, by name. */

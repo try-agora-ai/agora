@@ -4,10 +4,11 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { mustExist } from "../../platform/must-exist.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { findActiveRole, holdActiveRole } from "../identity/index.ts";
+import { audit, findActiveRole, holdActiveRole } from "../identity/index.ts";
 import { canManageGroups } from "../policy/index.ts";
 import { insertAccessEntry, listRoomIdsOfPerson } from "../rooms/index.ts";
 import { findRequiredCollectionIds } from "./entry-requirement.ts";
+import { CREATION_CHANGED, type GovernanceSubject, removeGroupFromGovernance } from "./governance.repo.ts";
 import { findGrantedCollectionIdsBesidesGroup, insertGroupGrants } from "./grants.repo.ts";
 import { changeGroupAccess, type GroupNotFound, revokeGroupDerivedGrants } from "./group-access.ts";
 import {
@@ -211,6 +212,7 @@ export async function removeGroup(
   groupId: string,
 ): Promise<Result<{ suspended: number }, Forbidden | GroupNotFound>> {
   const now = deps.clock.now();
+  let emptied: GovernanceSubject[] = [];
   const outcome = await changeGroupAccess<void, Forbidden>(deps, auth, groupId, async (tx, { role, group }) => {
     if (!canManageGroups({ role })) return err({ code: "forbidden" });
     return ok({
@@ -219,11 +221,16 @@ export async function removeGroup(
       write: async () => {
         await revokeGroupDerivedGrants(tx, auth, { groupId: group.id, now });
         await markGroupRemoved(tx, auth, group.id, now);
+        emptied = await removeGroupFromGovernance(tx, auth, group.id, now);
       },
     });
   });
   if (!outcome.ok) return outcome;
   logGroupChange(deps, auth, "group removed", groupId);
+  // ADR-0115: an option left without groups reads as Owners only, the safe default, from this commit on.
+  for (const subject of emptied) {
+    audit(deps, auth, CREATION_CHANGED[subject], { workspaceId: auth.workspaceId }, { to: "owners", groups: "" });
+  }
   return ok({ suspended: outcome.value.suspended });
 }
 

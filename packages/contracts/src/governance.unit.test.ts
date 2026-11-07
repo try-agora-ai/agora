@@ -15,7 +15,9 @@ it.each([
   { body: { agentCreation: { rule: "owners", groupIds: [GROUP] }, skillCreation: everyone }, ok: false },
   { body: { agentCreation: { rule: "groups", groupIds: ["room_1"] }, skillCreation: everyone }, ok: false },
   { body: { agentCreation: { rule: "admins", groupIds: [] }, skillCreation: everyone }, ok: false },
-  { body: { agentCreation: everyone }, ok: false },
+  { body: { agentCreation: everyone }, ok: true },
+  { body: { skillCreation: { rule: "groups", groupIds: [GROUP] } }, ok: true },
+  { body: {}, ok: false },
   { body: { agentCreation: everyone, skillCreation: everyone, extra: true }, ok: false },
 ])("Governance body $body: $ok", ({ body, ok }) => {
   expect(GovernanceBody.safeParse(body).success).toBe(ok);

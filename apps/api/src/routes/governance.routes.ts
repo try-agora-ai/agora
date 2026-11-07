@@ -17,10 +17,8 @@ const toGovernanceDto = (governance: GovernanceView): GovernanceResponse => ({
   skillCreation: toOptionDto(governance.skillCreation),
 });
 
-const toChoice = (choice: GovernanceBody["agentCreation"]) => ({
-  rule: choice.rule,
-  groupIds: choice.groupIds.map((groupId) => groupIdOf({ groupId })),
-});
+const toChoice = (choice: NonNullable<GovernanceBody["agentCreation"]> | undefined) =>
+  choice && { rule: choice.rule, groupIds: choice.groupIds.map((groupId) => groupIdOf({ groupId })) };
 
 /** A member is in the workspace and knows it has rules: 403, not 404, as Members (#10). */
 const forbidden = (c: Context) =>
@@ -39,9 +37,11 @@ export const governanceRoutes = (deps: Deps) =>
     })
     .put("", validate("json", GovernanceBody), async (c) => {
       const body = c.req.valid("json");
+      const agentCreation = toChoice(body.agentCreation);
+      const skillCreation = toChoice(body.skillCreation);
       const result = await setGovernance({ ...deps, logger: c.get("logger") }, c.get("auth"), {
-        agentCreation: toChoice(body.agentCreation),
-        skillCreation: toChoice(body.skillCreation),
+        ...(agentCreation && { agentCreation }),
+        ...(skillCreation && { skillCreation }),
       });
       if (result.ok) return c.json(toGovernanceDto(result.value), 200);
       if (result.error.code === "forbidden") return forbidden(c);

@@ -343,6 +343,54 @@ it("leaving the group, or its removal, takes the permission at once", async () =
   expect(governance.ok && governance.value.agentCreation.groups).toEqual([{ id: builders, name: "Builders" }]);
 });
 
+// fails if: removing the only chosen group leaves an option on Groups with none, which the screen cannot save past
+it("removing the only chosen group puts the option on Owners only, and the other option still saves", async () => {
+  const deps = makeTestDeps();
+  const { owner, inGroup, builders } = await acmeWithBuilders(deps);
+  const before = audits(deps).length;
+
+  const removed = await removeGroup(deps, owner.auth, builders);
+  if (!removed.ok) throw new Error(removed.error.code);
+
+  const ownersOnly = { rule: "owners", groups: [] };
+  expect(await getGovernance(deps, owner.auth)).toEqual({
+    ok: true,
+    value: { agentCreation: ownersOnly, skillCreation: ownersOnly },
+  });
+  expect(
+    audits(deps)
+      .slice(before)
+      .map((line) => [line.action, line.to, line.groups]),
+  ).toEqual([
+    ["workspace.agent_creation_changed", "owners", ""],
+    ["workspace.skill_creation_changed", "owners", ""],
+  ]);
+  expect(outcome(await createAgent(deps, inGroup.auth, agentFields("Atlas")))).toBe("forbidden");
+  expect(await setGovernance(deps, owner.auth, { skillCreation: unchanged })).toEqual({
+    ok: true,
+    value: { agentCreation: ownersOnly, skillCreation: everyone },
+  });
+});
+
+// fails if: removing one of two chosen groups takes the option off Groups, or writes a change that did not happen
+it("removing one of two chosen groups keeps the option on Groups", async () => {
+  const deps = makeTestDeps();
+  const { owner, builders } = await acmeWithBuilders(deps);
+  const second = await groupNamed(deps, owner, "Second");
+  await setCreationRule(deps, owner.auth, "agentCreation", "groups", [builders, second]);
+  const before = audits(deps).length;
+
+  const removed = await removeGroup(deps, owner.auth, second);
+  if (!removed.ok) throw new Error(removed.error.code);
+
+  const governance = await getGovernance(deps, owner.auth);
+  expect(governance.ok && governance.value.agentCreation).toEqual({
+    rule: "groups",
+    groups: [{ id: builders, name: "Builders" }],
+  });
+  expect(audits(deps).slice(before)).toEqual([]);
+});
+
 // fails if: a group chosen in one workspace gives the permission in another
 it("a group chosen in one workspace gives nothing in another", async () => {
   const deps = makeTestDeps();

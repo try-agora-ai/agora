@@ -30,11 +30,6 @@ const SKILL_DESCRIPTIONS = {
   groups: "Owners, and the people of the groups you choose.",
 };
 
-const choiceOf = (option: GovernanceResponse[OptionKey]): CreationChoice => ({
-  rule: option.rule,
-  groupIds: option.groups.map((group) => group.id),
-});
-
 /**
  * #948, #996: Manage → Governance, the workspace's rules an Owner sets: who can create agents and who can create
  * Skills (Dust's Admin → Governance as reference). Only Owners reach it: Work decides by the session's role, and the API
@@ -73,11 +68,8 @@ export function Governance({ client, workspace, failureText, onSignedOut, banner
   async function choose(current: NonNullable<typeof loaded>, key: OptionKey, choice: CreationChoice) {
     setSaving(true);
     setChangeError(null);
-    const result = await saveGovernance(client, {
-      agentCreation: choiceOf(current.governance.agentCreation),
-      skillCreation: choiceOf(current.governance.skillCreation),
-      [key]: choice,
-    });
+    // Only the option that changed: the other stays as the API has it.
+    const result = await saveGovernance(client, { [key]: choice });
     setSaving(false);
     if (result.ok) setLoaded({ ...current, governance: result.value });
     else if (result.failure === "unauthenticated") onSignedOut();
