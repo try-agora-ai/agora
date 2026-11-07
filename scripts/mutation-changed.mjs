@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "no
 import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import config from "../stryker.config.mjs";
+import { writeReceipt } from "./mutation-receipt.mjs";
 
 const script = fileURLToPath(import.meta.url);
 const temp = (...args) => execFileSync("mktemp", args, { encoding: "utf8" }).trim();
@@ -123,7 +124,7 @@ export function resultCode(results, audit = { justified: new Set(), refused: [] 
 /** Stryker's own limit for the initial test run, in minutes, when `--dry-run-timeout-minutes` is not given. */
 const DRY_RUN_MINUTES = 5;
 
-async function worker({ directory, mutate, tests, configFile, tempDirName, dryRunTimeoutMinutes }) {
+async function worker({ directory, mutate, tests, configFile, tempDirName, dryRunTimeoutMinutes, countsFile }) {
   const { Stryker } = await import("@stryker-mutator/core");
   const minutes = dryRunTimeoutMinutes ?? DRY_RUN_MINUTES;
   const options = {
@@ -155,6 +156,9 @@ async function worker({ directory, mutate, tests, configFile, tempDirName, dryRu
     );
     return 2;
   }
+  const counts = {};
+  for (const { status } of results) counts[status] = (counts[status] ?? 0) + 1;
+  writeFileSync(countsFile, JSON.stringify(counts));
   for (const result of results) {
     console.log(
       `${result.status} ${directory}/${relative(process.cwd(), result.fileName)}:${result.location.start.line} ${result.mutatorName}`,
@@ -214,12 +218,14 @@ async function runWorker(cwd, input, remaining) {
   }
 }
 
-async function main(args) {
+const baseOf = (args) => (args[0] === "--base" ? args[1] : "origin/development");
+
+async function main(args, counts) {
   if (args[0] === "--worker") return worker(JSON.parse(args[1]));
   process.on("SIGTERM", onSignal);
   process.on("SIGINT", onSignal);
   const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
-  const base = args[0] === "--base" ? args[1] : "origin/development";
+  const base = baseOf(args);
   const budget = args.includes("--timeout-ms")
     ? Math.min(600_000, Number(args[args.indexOf("--timeout-ms") + 1]))
     : 600_000;
@@ -246,6 +252,7 @@ async function main(args) {
     const original = join(cwd, existsSync(join(cwd, "vitest.config.ts")) ? "vitest.config.ts" : "vite.config.ts");
     const configFile = temp("--suffix=.mts", join(cwd, ".mutation-vitest.XXXXXX"));
     const tempDirName = temp("-d", join(root, ".mutation-sandbox.XXXXXX"));
+    const countsFile = temp("--suffix=.json");
     const paths = new Set(group.mutate.map((range) => join(cwd, range.replace(/:\d+-\d+$/, ""))));
     const originals = new Map([...paths].map((path) => [path, readFileSync(path)]));
     try {
@@ -259,18 +266,60 @@ return {...config, test: {...config.test, ${group.tests.length ? `include: ${JSO
       );
       const code = await runWorker(
         cwd,
-        { ...group, configFile, tempDirName, dryRunTimeoutMinutes },
+        { ...group, configFile, tempDirName, dryRunTimeoutMinutes, countsFile },
         deadline - Date.now(),
       );
+      const measured = readFileSync(countsFile, "utf8");
+      for (const [status, count] of Object.entries(measured ? JSON.parse(measured) : {})) {
+        counts[status] = (counts[status] ?? 0) + count;
+      }
       if (code !== 0) return code;
     } finally {
       for (const [path, content] of originals) writeFileSync(path, content);
       for (const file of setups()) rmSync(join(cwd, file));
       rmSync(configFile, { force: true });
+      rmSync(countsFile, { force: true });
       rmSync(tempDirName, { recursive: true, force: true });
     }
   }
   return run.interrupted;
 }
 
-if (process.argv[1] === script) process.exitCode = await main(process.argv.slice(2));
+/** The commit and whether the tree holds anything beyond it, untracked files included. */
+function treeState() {
+  const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+  return { sha: git("rev-parse", "HEAD"), clean: git("status", "--porcelain") === "" };
+}
+
+/** Clean at both ends and on the same commit: a change during the run, kept or undone, is not what was measured. */
+export const cleanRun = (before, after) => before.clean && after.clean && after.sha === before.sha;
+
+if (process.argv[1] === script) {
+  const args = process.argv.slice(2);
+  // #971, ADR-0108: a run under the CI lock leaves its receipt, which `ci:local` may take for this same commit. The tree
+  // must be clean and on the same commit at both ends: a change during the run is not what was measured.
+  const locked = args[0] !== "--worker" && Boolean(process.env.AGORA_CI_LOCKED);
+  const before = locked
+    ? {
+        ...treeState(),
+        // The base the plan measures from, taken before the run, as `mutationPlan` takes it.
+        base: execFileSync("git", ["merge-base", baseOf(args), "HEAD"], { encoding: "utf8" }).trim(),
+      }
+    : undefined;
+  const startedAt = new Date().toISOString();
+  const counts = {};
+  const exit = await main(args, counts);
+  if (before) {
+    const after = treeState();
+    writeReceipt({
+      sha: before.sha,
+      clean: cleanRun(before, after),
+      base: before.base,
+      exit,
+      counts,
+      startedAt,
+      finishedAt: new Date().toISOString(),
+    });
+  }
+  process.exitCode = exit;
+}

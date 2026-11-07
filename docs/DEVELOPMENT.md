@@ -42,6 +42,8 @@ Enquanto trabalha, e antes de entregar a branch, conclua `bun install --frozen-l
 
 O teste de mutação do diff e sua prova seguem o [ADR-0075](adr/0075-diff-mutation-testing.md) e [REVIEW.md](REVIEW.md). Use a ferramenta atual em vez de repetir manualmente um procedimento antigo. Quando os testes do plano levam mais de 5 minutos antes do primeiro mutante, o comando para com "the initial test run … did not end"; dê mais tempo com `bun run test:mutation:changed --dry-run-timeout-minutes <minutos>`, dentro do limite total de 10 minutos.
 
+Rodada pela trava (`scripts/ci-lock.sh bun run test:mutation:changed`), a mutação deixa um recibo em `~/.local/state/agora/ci/mutation-receipts/<sha>.json`. O `local-ci` pula só esse passo quando o recibo é do SHA exato do head do pull request, com a árvore limpa, a mesma merge-base com a `development` e saída 0; senão mede de novo. A saída, o log e o status `local-ci` dizem qual dos dois aconteceu. Como o `publish:pr` traz a `development` antes do CI, e uma `development` que andou cria um commit de merge novo, traga a `development` (`git merge origin/development`) e faça o commit antes de medir ([ADR-0108](adr/0108-local-ci-aceita-o-recibo-de-mutacao-do-autor.md)).
+
 ## Antes do merge
 
 O caminho único de publicar é `bun run publish:pr <branch> <arquivo-da-descrição>` (ADR-0087). Ele acha o worktree da branch, traz a `development`, roda `check:pr`, envia a branch, abre ou atualiza o pull request, roda o CI local e faz o merge com o status `local-ci` verde naquele commit exato. Só depois de o GitHub responder `merged=true` ele apaga a branch, a infraestrutura própria e o worktree. Conflito, CI vermelho, `development` que andou durante a execução, commit novo no worktree durante a execução ou merge recusado param tudo e não limpam nada; a saída diz o que fazer. Trabalho que aparece no worktree durante o próprio merge também não é apagado: o pull request entra, e a saída traz `CLEANUP_SKIPPED`.
@@ -63,7 +65,7 @@ As regras estão em `scripts/ci-plan.mjs`:
 
 O e2e fica somente na noturna até haver servidor dedicado de CI, por decisão do fundador em 2026-11-04 (#842, ADR-0092). Um PR pode quebrar uma jornada e só a noturna pega. `e2e/spec-map.json`, a seleção por caminho e a dependência da jornada de permissões em `library-na-room` ficam preservados para a volta; quem cria um spec mantém o mapa atualizado. `bun run test:e2e <spec>` continua disponível à mão. Os demais passos e os portões de push, merge e promoção não mudam.
 
-Passos em paralelo: checks e a nova tentativa ficam limitados à metade dos núcleos, e as suítes de teste rodam em pares, porque dividem o Postgres com a máquina toda. A mutação roda sozinha, porque reescreve as fontes. Um passo que falhou só por tempo esgotado, com a máquina carregada, roda de novo uma vez, depois que ela acalma.
+Passos em paralelo: checks e a nova tentativa ficam limitados à metade dos núcleos, e as suítes de teste rodam em pares, porque dividem o Postgres com a máquina toda. A mutação roda sozinha, porque reescreve as fontes, e é o único passo que um recibo do autor pode substituir (ADR-0108). Um passo que falhou só por tempo esgotado, com a máquina carregada, roda de novo uma vez, depois que ela acalma.
 
 ### Rodada noturna
 
