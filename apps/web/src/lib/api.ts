@@ -947,10 +947,6 @@ export const fetchGovernance = (client: ApiClient, signal?: AbortSignal) =>
 export const saveGovernance = (client: ApiClient, governance: GovernanceBody) =>
   act(() => client.governance.$put({ json: governance }), answer([200], GovernanceResponse));
 
-/** The active groups of the workspace, by name (#951), for an Owner or a Manager. */
-export const fetchGroups = (client: ApiClient, signal?: AbortSignal) =>
-  read(() => client.groups.$get(undefined, { init: { signal } }), 200, GroupListResponse);
-
 /** Manage → Security (#997): the workspace's email domains, for an Owner. */
 export const fetchDomains = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.security.domains.$get(undefined, { init: { signal } }), 200, DomainListResponse);
