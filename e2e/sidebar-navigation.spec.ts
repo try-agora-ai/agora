@@ -28,7 +28,10 @@ test("an Owner navigates between areas and opens the Library's Owner and Knowled
     if (area === "Work") roomPath = new URL(page.url()).pathname;
   }
   expect(roomPath).toMatch(/^\/rooms\/room_/);
-  // Back returns from the last Library page to the Room it was opened from.
+  // Back retraces the moves: Connections, then Agents (where choosing Library lands), then the Room.
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1, name: "Agents", exact: true })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/library/agents");
   await page.goBack();
   await expect(page.getByRole("heading", { level: 1, name: "Launch plan", exact: true })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe(roomPath);

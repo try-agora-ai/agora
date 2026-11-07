@@ -39,6 +39,7 @@ import {
   SidebarHeader,
   SidebarMenu,
   SidebarMenuItem,
+  SidebarSeparator,
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -379,7 +380,8 @@ export function AppSidebar(props: Props) {
                   />
                 </>
               )}
-              <SidebarMenuItem className="mt-4 flex flex-col gap-1">
+              <SidebarMenuItem className="flex flex-col gap-1">
+                <SidebarSeparator className="mx-0 mt-4 mb-1 w-full" />
                 <Button
                   id="knowledge-label"
                   variant="ghost"
