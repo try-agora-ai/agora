@@ -42,7 +42,7 @@ test('path plans omit e2e: founder decision "vamo tirar a necessidade de fazer e
 });
 
 // fails if: a pull request runs, or waits for, the mutation of its diff: it runs only at night (#1013, ADR-0114)
-test("no pull request plan mutates, and the nightly mutates what entered since its last green run", () => {
+test("no pull request plan mutates, and the nightly mutates what entered since its baseline", () => {
   for (const files of [
     ["apps/api/src/deps.ts"],
     ["packages/domain/src/modules/policy/can-read-room.ts"],

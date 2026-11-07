@@ -1,6 +1,6 @@
 # ADR-0075: O Stryker testa mutações nas linhas alteradas do TypeScript
 
-Status: proposta; emendada em 2026-11-05 por decisão do fundador (#883, seção "Exceção justificada no código"); sob a trava do CI, a rodada deixa um recibo que o `local-ci` pode aceitar (ADR-0108); desde o ADR-0114 (#1013), a mutação não roda no `local-ci` de cada pull request, e sim na noturna, arquivo por arquivo, sobre o que entrou na `development` desde a última noturna verde
+Status: proposta; emendada em 2026-11-05 por decisão do fundador (#883, seção "Exceção justificada no código"); sob a trava do CI, a rodada deixa um recibo que o `local-ci` pode aceitar (ADR-0108); desde o ADR-0114 (#1013), a mutação não roda no `local-ci` de cada pull request, e sim na noturna, arquivo por arquivo, sobre o que entrou na `development` desde a linha de base da mutação
 Data: 2026-10-29
 Origem: #594, épico #56
 

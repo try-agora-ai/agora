@@ -1,7 +1,7 @@
 // What `bun run ci:local` runs for a diff (#818). Some steps always run, because a pull request breaks things it does
 // not touch (lint of #743, the script test of #722). Tests follow what the diff can reach, and a path no rule knows runs
 // every package's tests. Images follow the diff; journeys run only at night until dedicated CI is ready (#842, ADR-0092),
-// and so does the mutation, over what entered development since the last green night (#1013, ADR-0114).
+// and so does the mutation, over what entered development since its own baseline (#1013, ADR-0114).
 import { execFileSync } from "node:child_process";
 import { existsSync, globSync, readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
@@ -133,7 +133,7 @@ function stepsFor({ tests, build, architecture, rust, images, e2e, mutationSince
  * The whole suite, for the nightly run.
  *
  * @param {string} root
- * @param {{ mutationSince?: string }} [options] the commit the mutation starts from: the last green night's
+ * @param {{ mutationSince?: string }} [options] the commit the mutation starts from: its baseline's
  */
 export function fullPlan(root, { mutationSince } = {}) {
   const workspaces = readWorkspaces(root);

@@ -4,7 +4,15 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { mutateSince, parseResults, sourceOf } from "./mutation-nightly.mjs";
+import {
+  ceilingMs,
+  mutateSince,
+  nextBaseline,
+  parseResults,
+  readBaseline,
+  sourceOf,
+  writeBaseline,
+} from "./mutation-nightly.mjs";
 
 /** A development branch with one change merged by pull request #42 and one committed straight, after `since`. */
 function history(t) {
@@ -66,9 +74,9 @@ test("each line names the pull request that brought it into development", (t) =>
   assert.equal(old.commit, since);
 });
 
-// fails if: the night mutates something other than what entered since the last green run, mutates two files in one
+// fails if: the night mutates something other than what entered since the baseline, mutates two files in one
 // budget, or loses a survivor's file, line or pull request
-test("the night mutates file by file what entered since the last green run, and reports each survivor", async (t) => {
+test("the night mutates file by file what entered since the baseline, and reports each survivor", async (t) => {
   const { dir, since, git } = history(t);
   const mutated = [];
   const report = await mutateSince({
@@ -118,7 +126,7 @@ test("a file the run could not judge is reported unproven, and the others still 
 });
 
 // fails if: a night with nothing new runs the mutation or reports anything
-test("nothing new since the last green run mutates nothing", async (t) => {
+test("nothing new since the baseline mutates nothing", async (t) => {
   const { dir, git } = history(t);
   const report = await mutateSince({
     root: dir,
@@ -127,4 +135,87 @@ test("nothing new since the last green run mutates nothing", async (t) => {
   });
   assert.deepEqual(report.survivors, []);
   assert.deepEqual(report.unproven, []);
+});
+
+// fails if: the step holds the CI lock past its ceiling, a file gets more than the time left, or a file the ceiling cut
+// vanishes instead of being listed with no proof (ADR-0114)
+test("the ceiling cuts the step, and the files it leaves are listed with no proof", async (t) => {
+  const { dir, since } = history(t);
+  let clock = 0;
+  const budgets = [];
+  const report = await mutateSince({
+    root: dir,
+    since,
+    ceiling: 30 * 60_000,
+    now: () => clock,
+    mutate: async (_file, budget) => {
+      budgets.push(budget);
+      clock += 31 * 60_000;
+      return { code: 0, output: "" };
+    },
+  });
+  assert.deepEqual(budgets, [600_000]);
+  assert.deepEqual(report.proven, ["apps/api/src/rule.ts"]);
+  assert.deepEqual(report.unproven, [
+    { file: "packages/domain/src/direct.ts", code: null, reason: "not reached: the ceiling of 30 min ran out" },
+  ]);
+  const short = [];
+  await mutateSince({
+    root: dir,
+    since,
+    ceiling: 2 * 60_000,
+    now: () => 0,
+    mutate: async (_file, budget) => {
+      short.push(budget);
+      return { code: 0, output: "" };
+    },
+  });
+  assert.deepEqual(short, [120_000, 120_000]);
+});
+
+// fails if: a file proven clean is mutated again while unchanged, or one changed since its proof is skipped
+test("a file proven clean since the baseline runs again only if it changed", async (t) => {
+  const { dir, since, git } = history(t);
+  const head = git("rev-parse", "HEAD");
+  const mutated = [];
+  const mutate = async (file) => {
+    mutated.push(file);
+    return { code: 0, output: "" };
+  };
+  await mutateSince({ root: dir, since, mutate, proven: { "apps/api/src/rule.ts": head } });
+  assert.deepEqual(mutated, ["packages/domain/src/direct.ts"]);
+  mutated.length = 0;
+  await mutateSince({ root: dir, since, mutate, proven: { "apps/api/src/rule.ts": since } });
+  assert.deepEqual(mutated, ["apps/api/src/rule.ts", "packages/domain/src/direct.ts"]);
+});
+
+// fails if: the baseline moves with survivors or files left unproven, forgets what was proven, or moves with a report
+// that started elsewhere (ADR-0114)
+test("the baseline advances only on a clean report, and keeps what a red one proved", () => {
+  const baseline = { sha: "base", proven: { "a.ts": "old" } };
+  const report = { since: "base", head: "head", survivors: [], unproven: [], proven: ["b.ts"] };
+  assert.deepEqual(nextBaseline(baseline, report), { sha: "head", proven: {} });
+  const survivor = { status: "Survived", file: "c.ts", line: 1, mutator: "X", commit: "c", pr: 1 };
+  assert.deepEqual(nextBaseline(baseline, { ...report, survivors: [survivor] }), {
+    sha: "base",
+    proven: { "a.ts": "old", "b.ts": "head" },
+  });
+  const cut = { file: "d.ts", code: null, reason: "not reached" };
+  assert.equal(nextBaseline(baseline, { ...report, unproven: [cut] }).sha, "base");
+  assert.equal(nextBaseline(baseline, { ...report, since: "elsewhere" }), baseline);
+});
+
+// fails if: a broken baseline file stops the night, or the ceiling cannot be configured
+test("the baseline file and the ceiling read safely", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "mutation-baseline-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, "state/mutation-baseline");
+  assert.equal(readBaseline(path), undefined);
+  writeBaseline({ sha: "abc", proven: { "x.ts": "def" } }, path);
+  assert.deepEqual(readBaseline(path), { sha: "abc", proven: { "x.ts": "def" } });
+  writeFileSync(path, "{ broken");
+  assert.equal(readBaseline(path), undefined);
+  assert.equal(ceilingMs({}), 90 * 60_000);
+  assert.equal(ceilingMs({ AGORA_MUTATION_NIGHTLY_MINUTES: "15" }), 15 * 60_000);
+  assert.equal(ceilingMs({ AGORA_MUTATION_NIGHTLY_MINUTES: "nope" }), 90 * 60_000);
 });
