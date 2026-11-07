@@ -400,6 +400,13 @@
       "when": 1794036682024,
       "tag": "0056_collection_folder",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1794045013831,
+      "tag": "0057_collection_groups",
+      "breakpoints": true
     }
   ]
 }

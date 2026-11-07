@@ -1,6 +1,6 @@
 # ADR-0101: Collections têm público próprio e a gestão é delegada por grant
 
-Status: aceita pelo fundador (2026-11-05)
+Status: aceita pelo fundador (2026-11-05); emendada (ADR-0105: acesso também por grupo)
 Data: 2026-11-05
 Origem: #890, decisão do fundador e ordem de implementação de 2026-11-05; primeira fatia #907. Emendada em 2026-11-07 por #911 (decisão do fundador de 2026-11-06): quem cuida envia arquivos.
 Emenda: ADR-0045, ADR-0053, ADR-0054, ADR-0064, ADR-0082 e ADR-0091 no que segue; suas demais garantias permanecem.

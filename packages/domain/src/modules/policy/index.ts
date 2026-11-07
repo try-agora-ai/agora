@@ -11,6 +11,7 @@ export { canJoinThemself } from "./can-join-themself.ts";
 export { canLinkCollection } from "./can-link-collection.ts";
 export { canMaintainCollection } from "./can-maintain-collection.ts";
 export { type AgentManagerFacts, canManageAgents } from "./can-manage-agents.ts";
+export { canManageGroups } from "./can-manage-groups.ts";
 export { canManageLibrary } from "./can-manage-library.ts";
 export { canManageMembers, canRemoveMember } from "./can-manage-members.ts";
 export { canManageRoomAgents } from "./can-manage-room-agents.ts";

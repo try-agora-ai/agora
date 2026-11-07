@@ -34,6 +34,8 @@ const PREFIXES = {
   skill: "skill",
   // #848: what Metis proposed to create in a personal conversation; its bare id is its event's `eventId`.
   proposal: "proposal",
+  // #951: a group of people of the workspace, which only gives access to Collections (ADR-0105).
+  group: "group",
 } as const;
 
 type IdKind = keyof typeof PREFIXES;
