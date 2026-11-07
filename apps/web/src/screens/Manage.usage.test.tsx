@@ -93,8 +93,8 @@ it("Manage leads an Owner to Usage, with this month's spend, runs, top agents an
   expect(window.location.pathname).toBe("/manage/runs");
 });
 
-// fails if: a spend too small for its share still draws no bar beside a day that spent far more, or a dollar shows
-// with four decimals
+// fails if: a spend too small for its share still draws no bar beside a day that spent far more, a dollar shows with
+// four decimals or a tenth of a cent with two
 it("a day that spent little still shows a sliver of a bar", async () => {
   const days = [
     { day: "2026-10-01", count: 1, costMicroUsd: 1_000_000 },
@@ -105,7 +105,7 @@ it("a day that spent little still shows a sliver of a bar", async () => {
   await screen.findByRole("list", { name: "Spend by day" });
 
   expect(bars("Spend by day", "height").slice(0, 3)).toEqual(["100%", "2%", "0%"]);
-  expect(items("Spend by day")[0]).toBe("Oct 1: $1.00, 1 run");
+  expect(items("Spend by day").slice(0, 2)).toEqual(["Oct 1: $1.00, 1 run", "Oct 2: $0.0010, 1 run"]);
 });
 
 // fails if: runs that spent nothing draw bars of no number instead of empty ones

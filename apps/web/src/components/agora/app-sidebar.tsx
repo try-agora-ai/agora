@@ -466,12 +466,7 @@ export function AppSidebar(props: Props) {
                 onOpen={props.onOpenRuns}
               />
               <Item
-                state={
-                  props.page === "usage"
-                    ? "active"
-                    : // Stryker disable next-line StringLiteral: Item only tells "active" apart; any other state draws the same link.
-                      "default"
-                }
+                state={props.page === "usage" ? "active" : undefined}
                 icon={ChartColumn}
                 label="Usage"
                 href={USAGE_PATH}
