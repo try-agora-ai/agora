@@ -255,13 +255,20 @@ it.each([
 );
 
 // fails if: past 20 access requests in an hour the admin is not refused with a 429 rate_limited, its message and when
-// to try again (#968)
+// to try again, or another refusal says when to try again (#968)
 it("past 20 access requests in an hour, the admin gets 429 with retry-after", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
   const { admin, person, roomId } = await scenario(app, deps);
+  const forOneWhoLacksNothing = await send(app, admin.session, "POST", `/rooms/${roomId}/access-requests`, {
+    eventId: nextEventId(),
+    userId: admin.userId,
+  });
+  expect(forOneWhoLacksNothing.status).toBe(409);
+  // Only the limit says when to try again.
+  expect(forOneWhoLacksNothing.headers.get("retry-after")).toBeNull();
   const body = { eventId: nextEventId(), userId: person.userId };
-  for (let ask = 0; ask < 20; ask += 1) {
+  for (let ask = 0; ask < 19; ask += 1) {
     expect((await send(app, admin.session, "POST", `/rooms/${roomId}/access-requests`, body)).status).toBeLessThan(300);
   }
 

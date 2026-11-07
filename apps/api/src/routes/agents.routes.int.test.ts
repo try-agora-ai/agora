@@ -521,7 +521,7 @@ it("a member asks the Owners for the Collections of an agent they cannot read, a
 });
 
 // fails if: past 20 requests in an hour a person is not refused with a 429 rate_limited, its message and when to try
-// again (#968)
+// again, or another refusal says when to try again (#968)
 it("past 20 requests for an agent's Collections in an hour, a person gets 429 with retry-after", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
@@ -534,6 +534,10 @@ it("past 20 requests for an agent's Collections in an hour, a person gets 429 wi
   );
   const agent = await created(app, owner.session, { ...atlas, collectionIds: [pricing.id] });
   const path = `/agents/${agent.id}/access-requests`;
+  const ownersOwn = await send(app, owner.session, "POST", path, { eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a967" });
+  expect(ownersOwn.status).toBe(409);
+  // Only the limit says when to try again.
+  expect(ownersOwn.headers.get("retry-after")).toBeNull();
   const eventId = "0199e5c2-7f3a-7b4c-8d5e-6f708192a968";
   for (let ask = 0; ask < 20; ask += 1) {
     expect((await send(app, member.session, "POST", path, { eventId })).status).toBeLessThan(300);
