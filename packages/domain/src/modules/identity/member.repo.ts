@@ -20,12 +20,6 @@ const asRole = (role: string): WorkspaceRole => {
   throw new Error(`workspace_member.role has an unknown value: ${role}`);
 };
 
-const asAgentCreation = (value: string): AgentCreation => {
-  // The check constraint on workspace.agent_creation allows only these two.
-  if (value === "everyone" || value === "owners") return value;
-  throw new Error(`workspace.agent_creation has an unknown value: ${value}`);
-};
-
 const memberColumns = {
   userId: workspaceMember.userId,
   name: user.name,
@@ -235,7 +229,7 @@ export async function findAgentManager(db: Db | Tx, auth: AuthContext): Promise<
       userId: auth.userId,
       role: asRole(row.role),
       canManageAgents: row.canManageAgents,
-      agentCreation: asAgentCreation(row.agentCreation),
+      agentCreation: row.agentCreation,
     }
   );
 }
@@ -311,7 +305,7 @@ export async function findAgentCreation(db: Db | Tx, auth: AuthContext): Promise
     .select({ agentCreation: workspace.agentCreation })
     .from(workspace)
     .where(inWorkspace(workspace.id, auth));
-  return row && asAgentCreation(row.agentCreation);
+  return row?.agentCreation;
 }
 
 /** Writes "Who can create agents" of the caller's workspace; the caller took the workspace row first. */
