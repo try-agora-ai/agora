@@ -265,6 +265,7 @@ export const collectionRoutes = (deps: Deps) =>
         { ...deps, logger: c.get("logger") },
         c.get("auth"),
         collectionIdOf(param),
+        // Stryker disable next-line StringLiteral: `CollectionFileParam` already checked the prefix; the fallback is never read.
         fromPublicId("file", param.fileId) ?? "",
       );
       if (!result.ok) return collectionProblem(c, result.error);

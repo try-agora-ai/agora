@@ -285,5 +285,9 @@ it("removing a file of the folder while the Connectors are down answers 503", as
     Problem,
   );
 
-  expect(refused.code).toBe("source_unavailable");
+  expect({ code: refused.code, title: refused.title, detail: refused.detail }).toEqual({
+    code: "source_unavailable",
+    title: "The Library did not answer",
+    detail: "Try again in a few minutes.",
+  });
 });
