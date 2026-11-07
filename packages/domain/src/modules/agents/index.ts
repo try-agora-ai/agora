@@ -2,7 +2,7 @@ export type { AgentCollections } from "./agent-collections.ts";
 export type { AgentRooms, RoomNotice } from "./agent-rooms.ts";
 export type { AgentSkills } from "./agent-skills.ts";
 export type { AgentTools } from "./agent-tools.ts";
-export type { AgentView } from "./agent-view.ts";
+export { type AgentView, seesAgent } from "./agent-view.ts";
 export {
   findAgentRecord,
   findAgentSummaries,

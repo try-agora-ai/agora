@@ -13,6 +13,7 @@ export {
   AgentToolChoiceListResponse,
   ModelListResponse,
   RestoreAgentBody,
+  RoomAgentEntryResponse,
   RoomAgentKnowledgeResponse,
 } from "./agents.ts";
 export { AttachmentKind, StoredAttachmentRefs } from "./attachments.ts";

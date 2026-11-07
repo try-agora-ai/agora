@@ -538,7 +538,8 @@ it("an agent still suspended for something else is suspended again, saying what 
   expect(await findRoomAgentStatus(deps.db, owner, rooms.deals, agentId)).toBe("suspended");
 });
 
-// fails if: the Rooms of an agent leave out those where it is suspended, or do not mark them (N4)
+// fails if: the Rooms of an agent leave out those where it is suspended, or do not mark them (N4), or reach someone who
+// does not see the agent (#945)
 it("the Rooms of an agent include those where it is suspended, marked", async () => {
   const deps = newDeps();
   const { owner, member, pricing, agentId, rooms } = await acme(deps);
@@ -552,11 +553,8 @@ it("the Rooms of an agent include those where it is suspended, marked", async ()
     [rooms.deals, true],
     [rooms.launch, false],
   ]);
-  // Cal, in Deals alone, is told the other two by count.
-  expect(byCal.ok && [byCal.value.rooms.map((room) => [room.id, room.suspended]), byCal.value.otherRooms]).toEqual([
-    [[rooms.deals, true]],
-    2,
-  ]);
+  // #945: Cal does not read Pricing, so does not see the agent outside the Rooms, not even its Rooms.
+  expect(byCal).toEqual({ ok: false, error: { code: "agent_not_found" } });
 });
 
 // fails if: an edit takes a member's grants Room by Room, out of id order, and deadlocks with a change of another of
