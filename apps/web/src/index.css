@@ -383,4 +383,4 @@ button[aria-pressed="true"],
 }
 
 .app-sidebar [hidden] { display: none; }
-.app-sidebar #setup-label[aria-expanded="true"] svg { rotate: 90deg; }
+.app-sidebar #knowledge-label[aria-expanded="true"] svg { rotate: 90deg; }
