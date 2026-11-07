@@ -18,6 +18,7 @@ import {
   CitationStatesResponse,
   CollectionGrantListResponse,
   CollectionListResponse,
+  CollectionPeopleResponse,
   CollectionResponse,
   CollectionRoomsResponse,
   ConnectionChildListResponse,
@@ -1172,12 +1173,18 @@ async function collectionChange<T>(
 
 type ItemBody = { dataSourceId: string; nodeId?: string };
 
-export const createCollection = (client: ApiClient, body: { name: string; items: ItemBody[] }) =>
-  collectionChange(() => client.collections.$post({ json: body }), answer([201], CollectionResponse));
+export const createCollection = (
+  client: ApiClient,
+  body: { name: string; items: ItemBody[]; audience?: "open" | "restricted"; description?: string },
+) => collectionChange(() => client.collections.$post({ json: body }), answer([201], CollectionResponse));
 
-export const renameCollection = (client: ApiClient, collectionId: string, name: string) =>
+export const renameCollection = (client: ApiClient, collectionId: string, name: string, description?: string) =>
   collectionChange(
-    () => client.collections[":collectionId"].$patch({ param: { collectionId }, json: { name } }),
+    () =>
+      client.collections[":collectionId"].$patch({
+        param: { collectionId },
+        json: { name, description },
+      }),
     noContent,
   );
 
@@ -1666,6 +1673,25 @@ export const decideApproval = (
     noContent,
   );
 
+/** ADR-0101: role changes remain scoped to the Collection's access policy. */
+export const setCollectionGrantRole = (
+  client: ApiClient,
+  collectionId: string,
+  userId: string,
+  role: "reader" | "maintainer",
+) =>
+  act(
+    () =>
+      client.collections[":collectionId"].grants[":userId"].$patch({ param: { collectionId, userId }, json: { role } }),
+    noContent,
+  );
+
+export const fetchCollectionPeople = (client: ApiClient, collectionId: string, signal?: AbortSignal) =>
+  read(
+    () => client.collections[":collectionId"].people.$get({ param: { collectionId } }, { init: { signal } }),
+    200,
+    CollectionPeopleResponse,
+  );
 /** #905: read a page's current reactions independently of how old its messages are. */
 export async function fetchReactions(client: ApiClient, roomId: string, seqs: number[], signal?: AbortSignal) {
   return read(
