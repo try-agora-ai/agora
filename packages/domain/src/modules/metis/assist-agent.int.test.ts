@@ -4,6 +4,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
 import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { saveModelSettings } from "../agents/index.ts";
 import { setAgentCreation, setAgentPermission } from "../identity/index.ts";
 import { archiveSkill, createCollection, createSkill, createTool, grantAccess } from "../library/index.ts";
 import { answerKey, askKey } from "./agent-assists.ts";
@@ -440,4 +441,30 @@ it("the asks of the agent's and the Skill's editors count together: the 11th in 
     target: "skill",
     outcome: "rate_limited",
   });
+});
+
+// #950: fails if: Metis suggests, or answers with, a model the Owner switched off for the workspace
+it("Metis neither suggests nor answers with a model the workspace switched off", async () => {
+  const deps = withServer();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  await saveModelSettings(deps, owner.auth, {
+    disabledProviders: [],
+    disabledModels: ["test-small"],
+    defaultModelId: null,
+  });
+  deps.metisModel.willReply(
+    JSON.stringify({
+      text: "Ok.",
+      suggestions: [
+        { field: "model", value: "test-small" },
+        { field: "model", value: "test-large" },
+      ],
+    }),
+  );
+
+  const answer = await assistAgent(deps, owner.auth, asking);
+
+  expect(answer.ok && answer.value.suggestions).toEqual([{ field: "model", value: "test-large" }]);
+  expect(deps.metisModel.calls[0]?.model).toBe("test-large");
+  expect(deps.metisModel.calls[0]?.systemPrompt).not.toContain('"id":"test-small"');
 });

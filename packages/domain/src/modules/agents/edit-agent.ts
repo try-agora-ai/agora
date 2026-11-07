@@ -22,7 +22,7 @@ import {
   lockAgentRecord,
   setCurrentVersion,
 } from "./agents.repo.ts";
-import { listSupportedModels } from "./models.ts";
+import { listAllowedModels } from "./models.ts";
 
 type EditAgentError =
   | { code: "agent_not_found" }
@@ -61,7 +61,7 @@ export async function editAgent(
   fields: AgentFields,
 ): Promise<Result<AgentView, EditAgentError>> {
   // Outside the transaction: a provider may answer slowly, and nothing is locked yet.
-  const models = await listSupportedModels(deps, auth);
+  const { models } = await listAllowedModels(deps, auth);
   const now = deps.clock.now();
   let outcome: Outcome;
   try {

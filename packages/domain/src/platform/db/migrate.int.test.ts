@@ -99,6 +99,7 @@ it("the real migrations build the database from scratch and record each one in t
     "0061_collection_grant_group_index.sql",
     "0062_access_request_room_and_agent.sql",
     "0063_workspace_domain.sql",
+    "0064_model_settings.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);

@@ -17,5 +17,6 @@ export { editAgent } from "./edit-agent.ts";
 export { getAgent } from "./get-agent.ts";
 export { listAgents } from "./list-agents.ts";
 export { ensureMetis } from "./metis.ts";
-export { listSupportedModels } from "./models.ts";
+export { getModelSettings, saveModelSettings } from "./model-settings.ts";
+export { listAllowedModels, listSupportedModels } from "./models.ts";
 export { restoreAgent } from "./restore-agent.ts";

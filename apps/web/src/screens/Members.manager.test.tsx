@@ -49,8 +49,8 @@ async function openActions(row: HTMLElement, name: string) {
 }
 const choose = (item: string) => fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(`^${item}`) }));
 
-// fails if: a Manager does not reach Manage, or Manage offers them All Rooms, Governance, Security or Runs, which only an
-// Owner has
+// fails if: a Manager does not reach Manage, or Manage offers them All Rooms, Governance, Runs, Models (#950) or
+// Security (#997), which only an Owner has
 it("a Manager opens Manage from Work and finds People and Usage in it", async () => {
   renderApp({ "/api/me": AS_MANAGER, "/api/rooms": NO_ROOMS, [MEMBERS]: ACME_FOR_MANAGER });
 
@@ -64,12 +64,14 @@ it("a Manager opens Manage from Work and finds People and Usage in it", async ()
   expect(within(sidebar()).queryByRole("link", { name: "Runs" })).toBeNull();
   expect(within(sidebar()).queryByRole("link", { name: "Governance" })).toBeNull();
   expect(within(sidebar()).queryByRole("link", { name: "Security" })).toBeNull();
+  expect(within(sidebar()).queryByRole("link", { name: "Models" })).toBeNull();
   expect(within(sidebar()).getByRole("link", { name: "Usage" })).not.toHaveAttribute("aria-current");
   expect(screen.getByRole("button", { name: "Invite people" })).toBeEnabled();
 });
 
-// fails if: a Manager at the address of All Rooms or Runs reaches it, or the Rooms or runs are asked for
-it.each(["/manage/rooms", "/manage/governance", "/manage/security", "/manage/runs"])(
+// fails if: a Manager at the address of All Rooms, Governance, Security, Runs or Models reaches it, or the Rooms, runs,
+// domains or models are asked for
+it.each(["/manage/rooms", "/manage/governance", "/manage/security", "/manage/runs", "/manage/models"])(
   "a Manager at %s is taken to People",
   async (path) => {
     window.history.replaceState(null, "", path);
@@ -81,6 +83,7 @@ it.each(["/manage/rooms", "/manage/governance", "/manage/security", "/manage/run
     expect(api.requests.some((request) => request.startsWith("GET /api/runs"))).toBe(false);
     expect(api.requests).not.toContain("GET /api/governance");
     expect(api.requests).not.toContain("GET /api/security/domains");
+    expect(api.requests).not.toContain("GET /api/models");
   },
 );
 

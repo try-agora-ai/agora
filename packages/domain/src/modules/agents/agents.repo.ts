@@ -4,7 +4,7 @@ import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { mustExist } from "../../platform/must-exist.ts";
-import { agent, agentVersion } from "./agents.schema.ts";
+import { agent, agentVersion, modelSetting } from "./agents.schema.ts";
 
 type AgentStatus = "active" | "archived";
 
@@ -363,4 +363,32 @@ export async function ensureMetisRecord(
   await insertVersion(tx, auth, { ...input, agentId: current.id, number: current.current.number + 1 });
   await setCurrentVersion(tx, auth, current.id, { versionId: input.versionId, name: fields.name });
   return findWrittenAgentRecord(tx, auth, current.id);
+}
+
+/** #950: what the workspace switched off and its default model; nothing switched off and no default before a save. */
+export type ModelChoice = { disabledProviders: string[]; disabledModels: string[]; defaultModel: string | null };
+
+export async function findModelChoice(db: Db | Tx, auth: AuthContext): Promise<ModelChoice> {
+  const [row] = await db
+    .select({
+      disabledProviders: modelSetting.disabledProviders,
+      disabledModels: modelSetting.disabledModels,
+      defaultModel: modelSetting.defaultModel,
+    })
+    .from(modelSetting)
+    .where(inWorkspace(modelSetting.workspaceId, auth));
+  return row ?? { disabledProviders: [], disabledModels: [], defaultModel: null };
+}
+
+/** Writes the workspace's choice over the one it had, in its single row. */
+export async function saveModelChoice(
+  db: Db | Tx,
+  auth: AuthContext,
+  input: { id: string; choice: ModelChoice; now: Date },
+): Promise<void> {
+  const { choice, now } = input;
+  await db
+    .insert(modelSetting)
+    .values({ id: input.id, workspaceId: auth.workspaceId, ...choice, createdAt: now, updatedAt: now })
+    .onConflictDoUpdate({ target: modelSetting.workspaceId, set: { ...choice, updatedAt: now } });
 }

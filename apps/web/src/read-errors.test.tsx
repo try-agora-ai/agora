@@ -268,6 +268,14 @@ it.each([
     "No Collections yet",
   ],
   ["All rooms", "/manage/rooms", "/api/rooms/all", { rooms: [] }, "list", "Rooms of the workspace"],
+  [
+    "Models",
+    "/manage/models",
+    "/api/models",
+    { providers: [], defaultModelId: null },
+    "combobox",
+    "Default model for new agents",
+  ],
 ] as const)(
   "%s keeps its retry disabled until the reading answers",
   async (_area, path, endpoint, body, role, name) => {

@@ -78,6 +78,7 @@ function shell({
           onOpenGovernance={noop}
           onOpenSecurity={noop}
           onOpenRuns={noop}
+          onOpenModels={noop}
           onOpenUsage={noop}
         />
       ) : (

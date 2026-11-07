@@ -156,3 +156,12 @@ it.each([
 ])("Manage at %s is %j", (path, page) => {
   expect(managePageOf(path)).toEqual(page);
 });
+
+// fails if: Models has no address under Manage, or an address past it is read as Models (#950)
+it.each([
+  ["/manage/models", { page: "models" }],
+  ["/manage/models/", { page: "models" }],
+  ["/manage/models/openai", { page: "members" }],
+])("Manage at %s is %j", (path, page) => {
+  expect(managePageOf(path)).toEqual(page);
+});

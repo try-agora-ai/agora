@@ -60,6 +60,7 @@ import {
   editAgentPath,
   GOVERNANCE_PATH,
   libraryPageOf,
+  MODELS_PATH,
   managePageOf,
   NEW_AGENT_PATH,
   NEW_CONVERSATION_PATH,
@@ -683,6 +684,7 @@ export function Work({
               onOpenGovernance: () => go(GOVERNANCE_PATH),
               onOpenSecurity: () => go(SECURITY_PATH),
               onOpenRuns: () => go(RUNS_PATH),
+              onOpenModels: () => go(MODELS_PATH),
               onOpenUsage: () => go(USAGE_PATH),
             })}
         search={{

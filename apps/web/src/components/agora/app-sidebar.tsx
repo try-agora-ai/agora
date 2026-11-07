@@ -7,6 +7,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Cpu,
   Folder,
   Library,
   Lock,
@@ -54,6 +55,7 @@ import {
   COLLECTIONS_PATH,
   CONNECTIONS_PATH,
   GOVERNANCE_PATH,
+  MODELS_PATH,
   PEOPLE_PATH,
   RUNS_PATH,
   SECURITY_PATH,
@@ -125,15 +127,16 @@ type RoomsArea = {
 type ManageArea = {
   area: "manage";
   /**
-   * The page of Manage open: Members (#127), All rooms (#21), Governance (#948), Security (#997), Runs (#22) or Usage
-   * (#949).
+   * The page of Manage open: Members (#127), All rooms (#21), Governance (#948), Runs (#22), Models (#950), Usage (#949)
+   * or Security (#997).
    */
-  page: "members" | "all-rooms" | "governance" | "security" | "runs" | "usage";
+  page: "members" | "all-rooms" | "governance" | "runs" | "models" | "usage" | "security";
   onOpenMembers: () => void;
   onOpenAllRooms: () => void;
   onOpenGovernance: () => void;
   onOpenSecurity: () => void;
   onOpenRuns: () => void;
+  onOpenModels: () => void;
   onOpenUsage: () => void;
 };
 
@@ -468,7 +471,7 @@ export function AppSidebar(props: Props) {
                 href={PEOPLE_PATH}
                 onOpen={props.onOpenMembers}
               />
-              {/* ADR-0107: All Rooms, Governance, Security and Runs stay with the Owner; a Manager has People and Usage. */}
+              {/* ADR-0107: All Rooms, Governance, Runs, Models (#950) and Security (#997) stay with the Owner; a Manager has People and Usage. */}
               {workspace.role === "owner" && (
                 <>
                   <Item
@@ -489,19 +492,19 @@ export function AppSidebar(props: Props) {
                   />
                   <Item
                     // Stryker disable next-line StringLiteral: Item reads only "active"; "default" and "" both draw it inactive.
-                    state={props.page === "security" ? "active" : "default"}
-                    icon={Lock}
-                    label="Security"
-                    href={SECURITY_PATH}
-                    onOpen={props.onOpenSecurity}
-                  />
-                  <Item
-                    // Stryker disable next-line StringLiteral: Item reads only "active"; "default" and "" both draw it inactive.
                     state={props.page === "runs" ? "active" : "default"}
                     icon={Activity}
                     label="Runs"
                     href={RUNS_PATH}
                     onOpen={props.onOpenRuns}
+                  />
+                  <Item
+                    // Stryker disable next-line StringLiteral: Item reads only "active"; "default" and "" both draw it inactive.
+                    state={props.page === "models" ? "active" : "default"}
+                    icon={Cpu}
+                    label="Models"
+                    href={MODELS_PATH}
+                    onOpen={props.onOpenModels}
                   />
                 </>
               )}
@@ -512,6 +515,16 @@ export function AppSidebar(props: Props) {
                 href={USAGE_PATH}
                 onOpen={props.onOpenUsage}
               />
+              {workspace.role === "owner" && (
+                <Item
+                  // Stryker disable next-line StringLiteral: Item reads only "active"; "default" and "" both draw it inactive.
+                  state={props.page === "security" ? "active" : "default"}
+                  icon={Lock}
+                  label="Security"
+                  href={SECURITY_PATH}
+                  onOpen={props.onOpenSecurity}
+                />
+              )}
             </SidebarMenu>
           </SidebarGroup>
         )}
