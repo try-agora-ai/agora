@@ -332,6 +332,8 @@ test("missing Collection access blocks entry and suspension cuts an open Room un
     await owner.page.getByRole("button", { name: "Expand Notion", exact: true }).click();
     await tick(owner.page.getByRole("checkbox", { name: "Handbook", exact: true }));
     await owner.page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+    // #931: Restricted, so only the access given below lets the Room read it.
+    await owner.page.getByRole("combobox", { name: "Audience", exact: true }).selectOption("Restricted");
     await owner.page.getByRole("button", { name: "Create collection", exact: true }).click();
     await expect(owner.page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
     await giveAccess(owner.page, name, "Igor Santos");

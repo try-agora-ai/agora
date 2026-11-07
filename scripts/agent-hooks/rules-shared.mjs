@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import { baseName } from "./shell.mjs";
 
 /** Programs whose arguments are only ever text, so a command named among them is not being run. */
@@ -65,4 +66,16 @@ export function programIndex(words, name) {
   if (isTextOnly(first)) return -1;
   if (first === name) return 0;
   return words.findIndex((word) => baseName(word.value) === name);
+}
+
+/**
+ * A path as the shell will write it, with a leading `~`, `$HOME` or `$XDG_STATE_HOME` expanded from `env`. Those are how
+ * the mutation receipts folder is spelled (#973); anything else dynamic is left as it is.
+ */
+export function expandHome(path, env = process.env) {
+  const home = env.HOME ?? homedir();
+  return path
+    .replace(/^~(?=\/|$)/, home)
+    .replace(/^\$(?:\{HOME\}|HOME(?!\w))/, home)
+    .replace(/^\$(?:\{XDG_STATE_HOME\}|XDG_STATE_HOME(?!\w))/, env.XDG_STATE_HOME ?? "");
 }
