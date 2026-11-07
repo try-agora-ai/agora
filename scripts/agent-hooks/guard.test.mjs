@@ -323,3 +323,73 @@ test("the commit message is read as text", () => {
   const command = "git commit -m 'never gh pr merge or railway up --no-verify'";
   assert.equal(guard({ tool_name: "Bash", tool_input: { command }, cwd: root }).status, 0);
 });
+
+/** The receipts folder under the guard's own XDG_STATE_HOME, with one receipt in it. */
+function receiptsIn(state) {
+  const receipts = join(state, "agora/ci/mutation-receipts");
+  mkdirSync(receipts, { recursive: true });
+  writeFileSync(join(receipts, "abc.json"), "{}\n");
+  return receipts;
+}
+
+for (const tool_name of ["Edit", "Write", "MultiEdit"]) {
+  test(`${tool_name} cannot write a mutation receipt, and is told how to get one`, () => {
+    // fails if: an agent forges the receipt that ci:local takes in place of a mutation run (ADR-0108, #973)
+    const state = mkdtempSync(join(tmpdir(), "guard-receipts-"));
+    const file_path = join(receiptsIn(state), "abc.json");
+    const result = guard({ tool_name, tool_input: { file_path }, cwd: tmpdir() }, { env: { XDG_STATE_HOME: state } });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /mutation receipt/);
+    assert.match(result.stderr, /Right way: .*scripts\/ci-lock\.sh bun run test:mutation:changed/);
+  });
+}
+
+test("apply_patch in Codex cannot write a mutation receipt", () => {
+  // fails if: Codex forges a receipt that Claude Code cannot
+  const state = mkdtempSync(join(tmpdir(), "guard-receipts-"));
+  const path = join(receiptsIn(state), "def.json");
+  const command = `*** Begin Patch\n*** Add File: ${path}\n+{}\n*** End Patch\n`;
+  const result = guard(
+    { tool_name: "apply_patch", tool_input: { command }, cwd: tmpdir() },
+    { env: { XDG_STATE_HOME: state } },
+  );
+  assert.equal(result.status, 2);
+});
+
+for (const command of [
+  "echo '{\"exit\":0}' > $XDG_STATE_HOME/agora/ci/mutation-receipts/abc.json",
+  "cp /tmp/r.json $XDG_STATE_HOME/agora/ci/mutation-receipts/def.json",
+  "mv $XDG_STATE_HOME/agora/ci/mutation-receipts/abc.json /tmp/x",
+  "rm -rf $XDG_STATE_HOME/agora/ci",
+  "echo x | tee $XDG_STATE_HOME/agora/ci/mutation-receipts/abc.json",
+  "sed -i s/1/0/ $XDG_STATE_HOME/agora/ci/mutation-receipts/abc.json",
+]) {
+  test(`a shell write to a mutation receipt is refused end to end: ${command}`, () => {
+    // fails if: a shell write reaches the receipts that the Write tool cannot
+    const state = mkdtempSync(join(tmpdir(), "guard-receipts-"));
+    receiptsIn(state);
+    const result = guard(
+      { tool_name: "Bash", tool_input: { command }, cwd: tmpdir() },
+      { env: { XDG_STATE_HOME: state } },
+    );
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /mutation receipt.*\nRight way: .*test:mutation:changed/);
+  });
+}
+
+for (const command of [
+  "cat $XDG_STATE_HOME/agora/ci/mutation-receipts/abc.json",
+  "jq .exit $XDG_STATE_HOME/agora/ci/mutation-receipts/abc.json",
+  "ls $XDG_STATE_HOME/agora/ci/mutation-receipts",
+]) {
+  test(`reading a mutation receipt passes: ${command}`, () => {
+    // fails if: an agent cannot see why ci:local took or refused a receipt
+    const state = mkdtempSync(join(tmpdir(), "guard-receipts-"));
+    receiptsIn(state);
+    const result = guard(
+      { tool_name: "Bash", tool_input: { command }, cwd: tmpdir() },
+      { env: { XDG_STATE_HOME: state } },
+    );
+    assert.deepEqual([result.status, result.stderr], [0, ""]);
+  });
+}

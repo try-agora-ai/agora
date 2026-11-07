@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { checkDeploy } from "./rules-deploy.mjs";
 import { checkGh, checkHttpClient, checkInlineCode, checkPublish } from "./rules-gh.mjs";
 import { checkGit } from "./rules-git.mjs";
+import { expandHome } from "./rules-shared.mjs";
 import { checkProtectedWrites } from "./rules-write.mjs";
 import { commandsIn } from "./shell.mjs";
 
@@ -13,7 +14,8 @@ export function evaluateCommand(line, ctx) {
   let cwd = ctx.cwd;
   for (const command of commandsIn(line)) {
     const { words } = command;
-    if (words[0]?.value === "cd" && words[1] && !words[1].dynamic) cwd = resolve(cwd, words[1].value);
+    const into = words[0]?.value === "cd" && words[1] ? expandHome(words[1].value, ctx.env) : undefined;
+    if (into !== undefined && !into.includes("$")) cwd = resolve(cwd, into);
     const block =
       checkGit(command, cwd, ctx) ??
       checkGh(command, cwd, ctx) ??

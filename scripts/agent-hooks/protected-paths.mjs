@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { receiptsDir } from "../mutation-receipt.mjs";
 
 // AGENTS.md "Pronto significa": generated and third-party files are not edited by hand. Their own generators run as
 // separate processes (db:generate, shadcn, skills update) and never go through this check.
@@ -72,6 +73,21 @@ function reasonFor(path, root, git, { gitRemove = false } = {}) {
   return null;
 }
 
+const within = (path, folder) => path === folder || path.startsWith(`${folder}${sep}`);
+
+/**
+ * ADR-0108: ci:local takes a mutation receipt in place of running the step again, so a hand-written one would forge a
+ * green result. Only the mutation run under the CI lock writes there, as a process the guard never sees (#973).
+ */
+function receiptReason(absolutePath, removes, env) {
+  const receipts = resolve(receiptsDir(env));
+  if (!within(absolutePath, receipts) && !(removes && within(receipts, absolutePath))) return null;
+  return {
+    reason: `${absolutePath} is or holds a mutation receipt, which ci:local trusts in place of a mutation run (ADR-0108).`,
+    fix: "Run `scripts/ci-lock.sh bun run test:mutation:changed`, which writes the receipt of its own run. To read one, use `cat` or `jq`.",
+  };
+}
+
 function isFolder(path) {
   try {
     return statSync(path).isDirectory();
@@ -84,7 +100,9 @@ function isFolder(path) {
  * Why an agent may not touch this absolute path by hand, or null when it may. With `removes`, a folder also answers for
  * what it holds; a write into a folder does not, since `cp a.tsx components/` leaves `components/ui` alone.
  */
-export function protectedReason(absolutePath, git, { removes = false, gitRemove = false } = {}) {
+export function protectedReason(absolutePath, git, { removes = false, gitRemove = false, env = process.env } = {}) {
+  const receipt = receiptReason(absolutePath, removes, env);
+  if (receipt) return receipt;
   const holdsFiles = removes && isFolder(absolutePath);
   if (!holdsFiles && !looksProtected(`${absolutePath}/`)) return null;
   const top = git(["rev-parse", "--show-toplevel"], nearestExisting(absolutePath));
