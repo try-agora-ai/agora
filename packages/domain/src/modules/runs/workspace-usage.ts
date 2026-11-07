@@ -13,6 +13,9 @@ import {
 /** #949: how many agents and people Usage lists, those that spent the most. */
 const TOP = 5;
 
+// Stryker disable next-line StringLiteral: never thrown, as the foreign key of run.requested_by keeps every requester's workspace row (ADR-0024).
+const NO_REQUESTER = "A run has no person of the workspace who asked for it";
+
 type UsageSum = { count: number; costMicroUsd: number };
 
 /**
@@ -52,7 +55,8 @@ export async function getWorkspaceUsage(
   const people = requesters.map(({ userId, count, costMicroUsd }) => {
     const name = names.get(userId);
     // run.requested_by points to the person's workspace row, which is kept when they leave (ADR-0024).
-    if (name === undefined) throw new Error("A run has no person of the workspace who asked for it");
+    // Stryker disable next-line ConditionalExpression: the foreign key of run.requested_by keeps every requester's workspace row (ADR-0024), so no name is missing.
+    if (name === undefined) throw new Error(NO_REQUESTER);
     return { userId, name, count, costMicroUsd };
   });
   return ok({ total, agents, people, days });
