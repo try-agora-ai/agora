@@ -295,7 +295,7 @@ it("a citation of a file of a Collection's folder says so, with who sent it", as
   ]);
 });
 
-// fails if: the files whose senders are read go to the Connectors more than 256 at a time, a citation without a file id
+// fails if: the files whose senders are read go to the Connectors more than 256 at a time, or once more with none, a citation without a file id
 // or of a source no Connection holds is looked up, or that source breaks the reading (#298, #955)
 it("who sent the cited files is read 256 at a time, only for files of the Connections of the files", async () => {
   const deps = makeTestDeps();
@@ -306,7 +306,7 @@ it("who sent the cited files is read 256 at a time, only for files of the Connec
   const other = await createCollection(deps, owner, { name: "Uploads", items: [{ dataSourceId: loose }] });
   if (!other.ok) throw new Error(other.error.code);
   await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: other.value.id });
-  const fileIds = Array.from({ length: 257 }, () => randomUUID());
+  const fileIds = Array.from({ length: 512 }, () => randomUUID());
   const sources = [
     ...fileIds.map((fileId) => ({ ref: fileId, fileId, dataSourceId: files, sourceKind: "file" as const })),
     { ref: "nofile", fileId: null, dataSourceId: files, sourceKind: "file" as const },
@@ -330,8 +330,8 @@ it("who sent the cited files is read 256 at a time, only for files of the Connec
 
   const states = await listCitationStates(deps, owner, { roomId, seqs: [replySeq] });
 
-  expect(lookups.mock.calls.map(([, , ids]) => ids?.length)).toEqual([256, 1]);
+  expect(lookups.mock.calls.map(([, , ids]) => ids?.length)).toEqual([256, 256]);
   const citations = states.ok ? (states.value[0]?.citations ?? []) : [];
-  expect(citations.length).toBe(260);
+  expect(citations.length).toBe(515);
   expect(citations.filter((citation) => citation.inCollectionFolder || citation.uploadedBy !== null)).toEqual([]);
 });

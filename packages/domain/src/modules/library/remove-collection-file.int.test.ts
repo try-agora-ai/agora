@@ -50,6 +50,8 @@ async function sentFile() {
 // fails if: a maintainer cannot remove a file of the folder, or it stays an item or in the Connectors
 it("a maintainer removes a file from the Collection's folder: it leaves the Collection and the Connectors", async () => {
   const { deps, maintainer, collectionId, fileId, titles, listed } = await sentFile();
+  // Only the lines of the removal: the upload logged a change of the items too.
+  deps.logger.lines.length = 0;
 
   expect(await removeCollectionFile(deps, maintainer, collectionId, fileId)).toEqual({ ok: true, value: undefined });
 
@@ -99,9 +101,8 @@ it("a reader of the Collection is refused before the Connectors are asked, and t
 // fails if: the Connectors not answering whether the folder lists the file is taken as an answer
 it("the Connectors unable to say whether the folder lists the file answer source unavailable, and nothing changes", async () => {
   const { deps, maintainer, collectionId, fileId, titles, listed } = await sentFile();
-  vi.spyOn(deps.librarySources as LibrarySources, "isFileListed").mockResolvedValue(
-    err({ code: "source_unavailable" as const }),
-  );
+  const sources: LibrarySources = deps.librarySources;
+  vi.spyOn(sources, "isFileListed").mockResolvedValue(err({ code: "source_unavailable" as const }));
 
   expect(await removeCollectionFile(deps, maintainer, collectionId, fileId)).toEqual({
     ok: false,
