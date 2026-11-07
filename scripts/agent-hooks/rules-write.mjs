@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { isTextOnly, programIndex } from "./rules-shared.mjs";
+import { expandHome, isTextOnly, programIndex } from "./rules-shared.mjs";
 import { baseName } from "./shell.mjs";
 
 const WRITERS = [
@@ -91,7 +91,10 @@ export function checkProtectedWrites(command, cwd, ctx) {
   }
   const gitRemove = directGitRemove && allowsSnapshotCleanup(command.words);
   for (const { path, removes } of writeTargets(command)) {
-    const found = ctx.protectedReason(resolve(cwd, path), { removes, gitRemove: removes && gitRemove });
+    const found = ctx.protectedReason(resolve(cwd, expandHome(path, ctx.env)), {
+      removes,
+      gitRemove: removes && gitRemove,
+    });
     if (found) return found;
   }
   return null;
