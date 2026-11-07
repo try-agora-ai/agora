@@ -1,6 +1,7 @@
 /**
- * #998: the founder's data deletion rule, handled by hand (docs/data-deletion.md). The support address is the web's
- * SUPPORT_EMAIL, given to the build; read on render, so a test can set its own.
+ * #998: the founder's data deletion rule (2026-11-07): only a deleted account, on request, handled by hand
+ * (docs/data-deletion.md). The support address is the web's SUPPORT_EMAIL, given to the build; read on render, so a
+ * test can set its own.
  */
 export function DataDeletionRule() {
   const email = import.meta.env.VITE_SUPPORT_EMAIL;
@@ -10,12 +11,11 @@ export function DataDeletionRule() {
         Data deletion
       </h2>
       <p className="text-muted-foreground">
-        When someone leaves this workspace, or the workspace is closed, we delete their data within 30 days of a request
-        by email. Messages already posted in Rooms stay in the Room&apos;s history. Write to{" "}
+        When an account is deleted, we erase its data within 30 days on request to{" "}
         <a href={`mailto:${email}`} className="text-foreground underline underline-offset-4">
           {email}
         </a>
-        .
+        . Messages already posted stay in the Room&apos;s history.
       </p>
     </section>
   );
