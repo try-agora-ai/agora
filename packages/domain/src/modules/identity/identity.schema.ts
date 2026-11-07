@@ -20,20 +20,21 @@ export const user = pgTable("user", {
   updatedAt: updatedAt(),
 });
 
+// Columns named by their keys (#948): an explicit name equal to the key is a mutant nothing can tell apart.
 export const workspace = pgTable(
   "workspace",
   {
-    id: uuid("id").primaryKey(),
-    name: text("name").notNull(),
-    slug: text("slug").notNull().unique(),
+    id: uuid().primaryKey(),
+    name: text().notNull(),
+    slug: text().notNull().unique(),
     // The plugin's model has them; the product shows no logo and keeps no metadata yet.
-    logo: text("logo"),
-    metadata: jsonb("metadata"),
+    logo: text(),
+    metadata: jsonb(),
     /**
      * Governance → "Who can create agents" (#948). A new workspace starts with `everyone`; the migration gave the
-     * workspaces that existed before it `owners`, so they kept creating agents as they did.
+     * workspaces that existed before it `owners`, so they kept creating agents as they did. The check below allows only
+     * the two values of the type.
      */
-    // The check below allows only the two values of the type.
     agentCreation: text("agent_creation").$type<AgentCreation>().notNull().default("everyone"),
     createdAt: createdAt(),
   },
