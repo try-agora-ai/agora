@@ -20,6 +20,7 @@ export { AttachmentKind, StoredAttachmentRefs } from "./attachments.ts";
 export {
   ChangeCollectionAudienceBody,
   CollectionAudienceImpactResponse,
+  CollectionFileParam,
   CollectionGrantBody,
   CollectionGrantListResponse,
   CollectionGrantParam,

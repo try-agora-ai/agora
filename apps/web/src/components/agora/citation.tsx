@@ -1,6 +1,6 @@
 import { CircleAlert, ExternalLink } from "lucide-react";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
-import { type CitedSource, DELETED_LABELS, locationOf, SOURCE_NAMES } from "@/lib/citations.ts";
+import { type CitedSource, deletedLabelOf, locationOf, sourceNameOf } from "@/lib/citations.ts";
 import { Badge } from "./badge.tsx";
 import { SourceIcon } from "./source-icon.tsx";
 
@@ -28,8 +28,8 @@ export const openInNewTab = { target: "_blank", rel: "noopener noreferrer" } as 
  * still shows its card; one deleted at the source (State=Missing, #285) says so and opens nothing.
  */
 export function Citation({ cited }: { cited: CitedSource }) {
-  const name = `Source ${cited.number}: ${cited.title}, ${SOURCE_NAMES[cited.source]}`;
-  const deletedLabel = DELETED_LABELS[cited.source];
+  const name = `Source ${cited.number}: ${cited.title}, ${sourceNameOf(cited)}`;
+  const deletedLabel = deletedLabelOf(cited);
   return (
     <HoverCard openDelay={OPEN_DELAY_MS} closeDelay={CLOSE_DELAY_MS}>
       <HoverCardTrigger asChild>

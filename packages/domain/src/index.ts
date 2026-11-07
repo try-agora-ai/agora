@@ -115,6 +115,7 @@ export {
   reconcileRoomAccess,
   refreshConnectionRoots,
   removeCollection,
+  removeCollectionFile,
   removeConnection,
   removeGroup,
   removeGroupMember,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AllRoomsResponse,
+  CitationStatesResponse,
   PostMessageBody,
   RequestAccessBody,
   RoomEvent,
@@ -407,6 +408,16 @@ it.each([
 ])("$name is read by the log: $valid", ({ event, valid }) => {
   expect(RoomEvent.safeParse(event).success).toBe(valid);
   expect(RoomEventType.options).toContain(event.type);
+});
+
+// fails if: an API from before #955 reads a citation as of a Collection's folder, or the field is not kept (#955)
+it("a citation's state is of a Collection's folder only when the API says so", () => {
+  const state = { number: 1, location: null, deletedAtSource: false, uploadedBy: null };
+  const read = (citation: Record<string, unknown>) =>
+    CitationStatesResponse.parse({ messages: [{ seq: 2, citations: [citation] }] }).messages[0]?.citations[0];
+
+  expect(read(state)?.inCollectionFolder).toBe(false);
+  expect(read({ ...state, inCollectionFolder: true })?.inCollectionFolder).toBe(true);
 });
 
 describe("RequestAccessBody (#303, #959)", () => {

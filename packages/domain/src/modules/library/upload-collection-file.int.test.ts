@@ -6,9 +6,11 @@ import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { removeMember } from "../identity/index.ts";
 import { listLibraryDataSources, listLibraryNodes } from "./browse-library.ts";
+import { findFilesConnection, insertFilesConnectionIfMissing } from "./connections.repo.ts";
 import { createCollection } from "./create-collection.ts";
 import { getCollection } from "./get-collection.ts";
 import { grantAccess } from "./grant-access.ts";
+import { listCollections } from "./list-collections.ts";
 import { listLibraryFiles } from "./list-library-files.ts";
 import { removeConnection } from "./remove-connection.ts";
 import { revokeAccess } from "./revoke-access.ts";
@@ -64,7 +66,13 @@ it("a maintainer sends a file to the Collection and it becomes one of its items"
   const [source] = await deps.libraryIndex.listDataSources(maintainer.workspaceId);
   const seen = await getCollection(deps, maintainer, collectionId);
   expect(seen.ok && seen.value.items).toEqual([
-    { dataSourceId: source?.id, nodeId: `file_${sent.value.id}`, title: "Onboarding.md", nodeKind: "file" },
+    {
+      dataSourceId: source?.id,
+      nodeId: `file_${sent.value.id}`,
+      title: "Onboarding.md",
+      nodeKind: "file",
+      inCollectionFolder: true,
+    },
   ]);
   // ADR-0014: ids and numbers only; the name and the text of the file stay out of the logs.
   expect(deps.logger.lines).toContainEqual(
@@ -290,7 +298,7 @@ it("a file sent to a restricted Collection stays out of an open Collection that 
   expect(folder).not.toBe(files.id);
   const seen = await getCollection(deps, reader, allDocs.id);
   expect(seen.ok && seen.value.items).toEqual([
-    { dataSourceId: files.id, nodeId: null, title: "Files", nodeKind: null },
+    { dataSourceId: files.id, nodeId: null, title: "Files", nodeKind: null, inCollectionFolder: false },
   ]);
   // All of Files is the Library's list of files: the file sent to People is not among them.
   const listed = await listLibraryFiles(deps, owner);
@@ -386,4 +394,53 @@ it("a workspace neither lists nor chooses the folder of another workspace's Coll
   });
   const sources = await listLibraryDataSources(deps, foreign);
   expect(sources.ok && sources.value.map((source) => source.name)).toEqual(["Files"]);
+});
+
+// fails if: the insert of a folder or of Files absorbs any unique conflict, its id taken included, not only the one
+// its own partial index decides (#955)
+it("ensuring a folder or Files absorbs only the conflict of one active per Collection or workspace", async () => {
+  const { deps, owner, collectionId } = await area();
+  const now = deps.clock.now();
+  const insert = (row: { id: string; collectionId?: string }) =>
+    deps.db.transaction((tx) => insertFilesConnectionIfMissing(tx, owner, { ...row, name: "Collection files", now }));
+  const folderId = randomUUID();
+  const filesId = randomUUID();
+  await insert({ id: folderId, collectionId });
+  await insert({ id: filesId });
+
+  // A second one of each, with ids of their own: the partial indexes leave the first.
+  await insert({ id: randomUUID(), collectionId });
+  await insert({ id: randomUUID() });
+  expect((await findFilesConnection(deps.db, owner, collectionId))?.id).toBe(folderId);
+  expect((await findFilesConnection(deps.db, owner))?.id).toBe(filesId);
+  // An id already taken is not the conflict they absorb.
+  const other = await createCollection(deps, owner, { name: "Finance", items: [] });
+  if (!other.ok) throw new Error("Collection creation failed");
+  await expect(insert({ id: folderId, collectionId: other.value.id })).rejects.toThrow();
+  const { auth: foreign } = await ownerOfNewWorkspace(deps, zed);
+  await expect(
+    deps.db.transaction((tx) => insertFilesConnectionIfMissing(tx, foreign, { id: filesId, name: "Files", now })),
+  ).rejects.toThrow();
+});
+
+// fails if: the files of the folder read as the workspace's Files, by name or on the items of the Collection (#955)
+it("the folder is named Collection files, and its files are told apart from the content of Connections", async () => {
+  const { deps, owner, maintainer, collectionId, files, folder } = await allDocsAndSalaries();
+  expect(await setCollectionItems(deps, owner, collectionId, [{ dataSourceId: files.id }])).toEqual({
+    ok: true,
+    value: { items: 2 },
+  });
+
+  const names = (await deps.libraryIndex.listDataSources(owner.workspaceId)).map((source) => [source.id, source.name]);
+  expect(names).toContainEqual([folder, "Collection files"]);
+  const seen = await getCollection(deps, maintainer, collectionId);
+  expect(seen.ok && seen.value.items.map((item) => [item.title, item.inCollectionFolder])).toEqual([
+    ["Files", false],
+    ["Salaries.md", true],
+  ]);
+  const listed = (await listCollections(deps, owner)).collections.find((one) => one.id === collectionId);
+  expect(listed?.items.map((item) => [item.title, item.inCollectionFolder])).toEqual([
+    ["Files", false],
+    ["Salaries.md", true],
+  ]);
 });

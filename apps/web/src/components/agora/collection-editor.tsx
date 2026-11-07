@@ -390,7 +390,12 @@ function CollectionEditorForm({
                           dataSources,
                           (item.ancestors ?? []).map((ancestor) => ancestor.title),
                         )}
-                        onRemove={() => setPicked((current) => togglePicked(current, item))}
+                        // #955: a file of the Collection's own folder is removed from its page, not by a save.
+                        onRemove={
+                          item.inCollectionFolder === true
+                            ? undefined
+                            : () => setPicked((current) => togglePicked(current, item))
+                        }
                       />
                     ))}
                   </ul>

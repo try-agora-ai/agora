@@ -1,5 +1,5 @@
 import type { AgentResponse } from "@agora/contracts";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
 import { expect, it } from "vitest";
 import { COLLECTIONS_PATH, SKILLS_PATH, TOOLS_PATH } from "@/lib/route.ts";
@@ -422,6 +422,45 @@ it("for someone who does not read the data sources, a Collection shows its size 
 
   expect(playbook).toHaveTextContent(/^Sales playbook2 pages$/);
   expect(markOf(playbook)).toBe("collection");
+});
+
+// fails if: a Collection with only files of its own folder shows no origin, or the generic folder, to anyone (#955)
+it("a Collection with only files of its own folder shows Collection files and the mark of files", () => {
+  const PEOPLE = {
+    ...collectionOf("a4", "People", "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a5a9"),
+    items: [
+      {
+        dataSourceId: "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a5a9",
+        nodeId: "file_0199e5c2-7f3a-7b4c-8d5e-6f708192a5f1",
+        title: "Notes.md",
+        nodeKind: "file",
+        inCollectionFolder: true,
+      },
+    ],
+  };
+  render(<Block collections={[PEOPLE]} canOpenLibrary={false} />);
+  const people = within(openKnowledge()).getByRole("button", { name: "People" });
+
+  expect(people).toHaveTextContent(/^PeopleFrom Collection files · 1 file$/);
+  expect(markOf(people)).toBe("files");
+});
+
+// fails if: a folder's file hides the Connection a Collection also has, or a page of a source unknown hides the folder
+it("a Collection with files of its folder and content of a Connection keeps the mark of the Connection", () => {
+  const file = {
+    dataSourceId: "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a5a9",
+    nodeId: "file_0199e5c2-7f3a-7b4c-8d5e-6f708192a5f1",
+    title: "Notes.md",
+    nodeKind: "file",
+    inCollectionFolder: true,
+  };
+  const MIXED = { ...PLAYBOOK, items: [...PLAYBOOK.items, file] };
+  render(<Block collections={[MIXED]} dataSources={SOURCES} />);
+  expect(markOf(within(openKnowledge()).getByRole("button", { name: "Sales playbook" }))).toBe("notion");
+  cleanup();
+
+  render(<Block collections={[MIXED]} canOpenLibrary={false} />);
+  expect(markOf(within(openKnowledge()).getByRole("button", { name: "Sales playbook" }))).toBe("files");
 });
 
 // fails if: several Collections cannot be added at once, the Selection does not count them, closing adds anything, or

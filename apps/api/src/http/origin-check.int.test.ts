@@ -233,6 +233,7 @@ const WRITE_ROUTES = [
   "PUT /collections/:collectionId/items",
   "PUT /collections/:collectionId/audience",
   "POST /collections/:collectionId/files",
+  "DELETE /collections/:collectionId/files/:fileId",
   "DELETE /collections/:collectionId",
   "PUT /collections/:collectionId/grants/:userId",
   "PATCH /collections/:collectionId/grants/:userId",

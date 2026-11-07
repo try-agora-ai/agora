@@ -86,6 +86,9 @@ const FOLDER_MARK = (
 /** The mark of a Collection: the Connection its content comes from, when the person reads the data sources. */
 function collectionMarkOf(collection: Collection, dataSources: DataSource[] | null): ReactNode {
   const source = dataSources?.find((each) => collection.items.some((item) => item.dataSourceId === each.id));
+  // #955: the Collection's own folder is no data source anyone lists; its files show as files to everyone.
+  if (source === undefined && collection.items.some((item) => item.inCollectionFolder === true))
+    return <ProviderMark provider="files" size="small" />;
   if (source === undefined) return FOLDER_MARK;
   // An upload's data source is Files.
   return <ProviderMark provider={source.kind === "upload" ? "files" : source.kind} size="small" />;
