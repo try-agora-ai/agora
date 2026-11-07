@@ -56,6 +56,7 @@ export async function getWorkspaceUsage(
     const name = names.get(userId);
     // run.requested_by points to the person's workspace row, which is kept when they leave (ADR-0024).
     // Stryker disable next-line ConditionalExpression: the foreign key of run.requested_by keeps every requester's workspace row (ADR-0024), so no name is missing.
+    // Stryker disable next-line CallExpression: never thrown, as the foreign key of run.requested_by keeps every requester's workspace row (ADR-0024).
     if (name === undefined) throw new Error(NO_REQUESTER);
     return { userId, name, count, costMicroUsd };
   });
