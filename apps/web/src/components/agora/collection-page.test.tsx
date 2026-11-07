@@ -892,6 +892,9 @@ it("restricting an open Collection shows its impact and sends who keeps reading 
   );
 
   const dialog = await openRestrict();
+  expect(dialog).toHaveTextContent(
+    "Only Owners, maintainers and people given access will read it. Check who keeps reading.",
+  );
   const bruno = await within(dialog).findByRole("checkbox", { name: /Bruno Costa/ });
   expect(bruno).not.toBeChecked();
   expect(within(dialog).getByText("Loses access · suspended in HR and 1 other Room")).toBeVisible();
@@ -902,9 +905,11 @@ it("restricting an open Collection shows its impact and sends who keeps reading 
   expect(dialog).toHaveTextContent("2 people lose access. Owners and maintainers keep it.");
   const gabriela = within(dialog).getByRole("checkbox", { name: /Gabriela Melo/ });
   fireEvent.click(gabriela);
+  expect(gabriela).toBeChecked();
   fireEvent.click(gabriela);
   expect(gabriela).not.toBeChecked();
   fireEvent.click(bruno);
+  expect(bruno).toBeChecked();
   expect(within(dialog).getByText("Keeps reading · given access")).toBeVisible();
   expect(dialog).toHaveTextContent("1 person loses access. Owners and maintainers keep it.");
   expect(writes(api.requests)).toEqual([]);
@@ -1078,6 +1083,13 @@ it("a click outside closes the restriction only while nobody is checked", async 
   fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Gabriela Melo/ }));
   await clickOutside();
   expect(screen.getByRole("dialog", { name: "Restrict Product docs?" })).toBeVisible();
+  // Cancel forgets the choice: opened again, a click outside closes it.
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  dialog = await openRestrict();
+  await within(dialog).findByRole("checkbox", { name: /Gabriela Melo/ });
+  await clickOutside();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
 // fails if: a restriction that failed or was refused for another reason reads the impact again or says the wrong thing

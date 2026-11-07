@@ -108,8 +108,10 @@ export function CollectionPage({
   const [rooms, setRooms] = useState<CollectionRoomsResponse | null>(null);
   // ADR-0104: the change of audience on its way, restricting with its impact or opening.
   const [changingAudience, setChangingAudience] = useState<"restrict" | "open" | null>(null);
-  const [impact, setImpact] = useState<CollectionAudienceImpactResponse | null>(null);
-  const [impactError, setImpactError] = useState<string | null>(null);
+  const [impact, setImpact] = useState<{ value: CollectionAudienceImpactResponse | null; error: string | null }>({
+    value: null,
+    error: null,
+  });
   const [openBusy, setOpenBusy] = useState(false);
   const [openError, setOpenError] = useState<string | null>(null);
   const [roomsError, setRoomsError] = useState<string | null>(null);
@@ -192,17 +194,10 @@ export function CollectionPage({
 
   const impactReading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchAudienceImpact(client, collectionId, signal), [client, collectionId]),
-    (result) => {
-      if (result.ok) {
-        setImpact(result.value);
-        setImpactError(null);
-      } else setImpactError(messageOf(result.failure));
-    },
+    (result) =>
+      setImpact(result.ok ? { value: result.value, error: null } : { value: null, error: messageOf(result.failure) }),
     changingAudience === "restrict",
-    () => {
-      setImpact(null);
-      setImpactError(null);
-    },
+    () => setImpact({ value: null, error: null }),
   );
 
   async function restrict(keepUserIds: string[], removeUserIds: string[]): Promise<string | null> {
@@ -223,8 +218,8 @@ export function CollectionPage({
   }
 
   async function openToEveryone() {
+    // The dialog shows only the attempt on its way while it is sent, and its answer replaces the last error.
     setOpenBusy(true);
-    setOpenError(null);
     const result = await changeCollectionAudience(client, collectionId, { audience: "open" });
     setOpenBusy(false);
     if (result.ok) {
@@ -492,8 +487,8 @@ export function CollectionPage({
         open={changingAudience === "restrict"}
         onClose={() => setChangingAudience(null)}
         collectionName={collection.name}
-        impact={impact}
-        impactError={impactError}
+        impact={impact.value}
+        impactError={impact.error}
         impactPending={impactReading.pending}
         onRetryImpact={() => void impactReading.retry()}
         onRestrict={restrict}

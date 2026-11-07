@@ -9,6 +9,9 @@ import { PersonOption } from "./person-option.tsx";
 
 type Impact = CollectionAudienceImpactResponse;
 
+// Stryker disable next-line StringLiteral: PersonOption checks only `checked` and `has-access`, so any other state reads unchecked.
+const UNCHECKED = "unchecked";
+
 type Props = {
   open: boolean;
   onClose: () => void;
@@ -103,7 +106,7 @@ export function RestrictAudienceDialog({
                 key={person.id}
                 name={person.name}
                 email={impactOf(person, kept.includes(person.id))}
-                state={kept.includes(person.id) ? "checked" : "unchecked"}
+                state={kept.includes(person.id) ? "checked" : UNCHECKED}
                 onToggle={() => toggle(person.id)}
                 disabled={submitting}
               />
