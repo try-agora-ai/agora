@@ -117,6 +117,8 @@ export const ProblemCode = z.enum([
   "skill_name_taken",
   // #644: the Skill is archived; restore it before editing.
   "skill_archived",
+  // ADR-0104: restricting the Collection would take it from someone the confirmation did not list; read the impact again.
+  "audience_impact_changed",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 

@@ -3,12 +3,14 @@ import { expect, it } from "vitest";
 import { directSignInOf, makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { createWorkspace, removeMember } from "../identity/index.ts";
+import { changeCollectionAudience } from "./change-collection-audience.ts";
 import { createCollection } from "./create-collection.ts";
 import { createWorkspaceWithDefaultRoom } from "./create-workspace.ts";
 import { getCollection } from "./get-collection.ts";
 import { grantAccess } from "./grant-access.ts";
 import { listCollections } from "./list-collections.ts";
 import { listGrants } from "./list-grants.ts";
+import { previewCollectionAudience } from "./preview-collection-audience.ts";
 import { removeCollection } from "./remove-collection.ts";
 import { renameCollection } from "./rename-collection.ts";
 
@@ -178,6 +180,15 @@ it("the Company keeps its name and stays in the Library while another Collection
     ok: false,
     error: { code: "company_collection_fixed" },
   });
+  const restrict = { collectionId: company.id, audience: "restricted", keepUserIds: [], removeUserIds: [] } as const;
+  expect(await changeCollectionAudience(deps, owner, restrict)).toEqual({
+    ok: false,
+    error: { code: "company_collection_fixed" },
+  });
+  expect(await previewCollectionAudience(deps, owner, company.id)).toEqual({
+    ok: false,
+    error: { code: "company_collection_fixed" },
+  });
   expect(await getCollection(deps, owner, company.id)).toMatchObject({
     ok: true,
     value: { name: "Company", description: "What everyone reads", isCompany: true },
@@ -193,6 +204,15 @@ it("the Company keeps its name and stays in the Library while another Collection
   const namesake = await createCollection(later, legacy, { name: "Company", items: [], audience: "open" });
   if (!namesake.ok) throw new Error(namesake.error.code);
   expect(namesake.value.isCompany).toBe(false);
+  expect((await previewCollectionAudience(deps, legacy, namesake.value.id)).ok).toBe(true);
+  expect(
+    await changeCollectionAudience(deps, legacy, {
+      collectionId: namesake.value.id,
+      audience: "restricted",
+      keepUserIds: [],
+      removeUserIds: [],
+    }),
+  ).toMatchObject({ ok: true, value: { changed: true } });
   expect(await renameCollection(deps, legacy, namesake.value.id, "Old company")).toEqual({
     ok: true,
     value: { renamed: true },

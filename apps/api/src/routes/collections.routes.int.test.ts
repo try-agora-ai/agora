@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   AgentResponse,
+  CollectionAudienceImpactResponse,
   CollectionGrantListResponse,
   CollectionListResponse,
   CollectionPeopleResponse,
@@ -30,6 +31,7 @@ type Account = { subject: string; email: string; name: string };
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const grace = { subject: "google-grace", email: "grace@acme.test", name: "Grace" };
 const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linus" };
+const mary = { subject: "google-mary", email: "mary@acme.test", name: "Mary" };
 
 const send = (app: App, session: Headers, method: string, path: string, body?: unknown) =>
   app.request(path, {
@@ -737,6 +739,12 @@ it("the Company refuses a new name and removal with 409 while its description an
   expect((await expectJson(await send(app, owner.session, "DELETE", path), 409, Problem)).code).toBe(
     "company_collection_fixed",
   );
+  const restrict = { audience: "restricted", keepUserIds: [], removeUserIds: [] };
+  expect(
+    (await expectJson(await send(app, owner.session, "PUT", `${path}/audience`, restrict), 409, Problem)).code,
+  ).toBe("company_collection_fixed");
+  const impact = await app.request(`${path}/audience-impact`, { headers: owner.session });
+  expect((await expectJson(impact, 409, Problem)).code).toBe("company_collection_fixed");
   const described = await send(app, owner.session, "PATCH", path, { name: "Company", description: "For everyone" });
   expect(described.status).toBe(204);
   expect(await expectJson(await app.request(path, { headers: owner.session }), 200, CollectionResponse)).toMatchObject({
@@ -745,6 +753,132 @@ it("the Company refuses a new name and removal with 409 while its description an
     isCompany: true,
   });
   const other = `/collections/${collection.id}`;
+  expect((await app.request(`${other}/audience-impact`, { headers: owner.session })).status).toBe(200);
   expect((await send(app, owner.session, "PATCH", other, { name: "Sales" })).status).toBe(204);
   expect((await send(app, owner.session, "DELETE", other)).status).toBe(204);
+});
+
+// fails if: the audience routes skip the impact, keep a removed reader, give no grant to a kept one, or count the
+// grants and Room changes wrongly (ADR-0104)
+it("an Owner reads the impact, restricts an open Collection with confirmation and opens it again", async () => {
+  const counted = recordMetricsInMemory();
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const removed = await memberOf(app, deps, owner.session, grace);
+  const kept = await memberOf(app, deps, owner.session, mary);
+  const collection = await expectJson(
+    await send(app, owner.session, "POST", "/collections", { name: "People policies", audience: "open", items: [] }),
+    201,
+    CollectionResponse,
+  );
+  const room = await expectJson(
+    await send(app, owner.session, "POST", "/rooms", { name: "HR" }),
+    201,
+    RoomCreatedResponse,
+  );
+  for (const person of [removed, kept]) {
+    const added = await send(app, owner.session, "POST", `/rooms/${room.id}/members`, {
+      eventId: randomUUID(),
+      userId: person.userId,
+    });
+    await expectJson(added, 201, RoomEvent);
+  }
+  const agent = await expectJson(
+    await send(app, owner.session, "POST", "/agents", {
+      name: "Iris",
+      description: "HR help",
+      instructions: "Be brief.",
+      model: "test-small",
+      collectionIds: [collection.id],
+    }),
+    201,
+    AgentResponse,
+  );
+  const placed = await send(app, owner.session, "POST", `/rooms/${room.id}/agents`, {
+    eventId: randomUUID(),
+    agentId: agent.id,
+  });
+  await expectJson(placed, 201, RoomEvent);
+  const path = `/collections/${collection.id}`;
+
+  const impact = await expectJson(
+    await app.request(`${path}/audience-impact`, { headers: owner.session }),
+    200,
+    CollectionAudienceImpactResponse,
+  );
+  const hr = [{ id: room.id, name: "HR" }];
+  expect(impact).toEqual({
+    people: [
+      { id: removed.userId, name: "Grace", rooms: hr, otherRooms: 0 },
+      { id: kept.userId, name: "Mary", rooms: hr, otherRooms: 0 },
+    ],
+    agents: [{ id: agent.id, name: "Iris" }],
+  });
+  const restrict = { audience: "restricted", keepUserIds: [kept.userId], removeUserIds: [removed.userId] };
+  const restricted = await send(app, owner.session, "PUT", `${path}/audience`, restrict);
+  expect(restricted.status).toBe(204);
+  expect(await restricted.text()).toBe("");
+  expect((await app.request(path, { headers: removed.session })).status).toBe(404);
+  expect((await expectJson(await app.request(path, { headers: kept.session }), 200, CollectionResponse)).audience).toBe(
+    "restricted",
+  );
+  const grants = await expectJson(
+    await app.request(`${path}/grants`, { headers: owner.session }),
+    200,
+    CollectionGrantListResponse,
+  );
+  expect(grants.grants.map((grant) => [grant.person.id, grant.role])).toEqual([[kept.userId, "reader"]]);
+  expect((await send(app, owner.session, "PUT", `${path}/audience`, restrict)).status).toBe(204);
+  const points = async (name: string) => (await counted(name)).flatMap((metric) => metric.points);
+  expect(await points("agora.library.grant.active")).toEqual([{ attributes: {}, value: 1 }]);
+  expect(await points("agora.room.member.suspended")).toEqual([{ attributes: {}, value: 1 }]);
+
+  expect((await send(app, owner.session, "PUT", `${path}/audience`, { audience: "open" })).status).toBe(204);
+  expect(
+    await expectJson(await app.request(path, { headers: removed.session }), 200, CollectionResponse),
+  ).toMatchObject({ audience: "open" });
+  const back = await expectJson(await app.request(`/rooms/${room.id}`, { headers: owner.session }), 200, RoomResponse);
+  expect(back.members.find((person) => person.userId === removed.userId)?.status).toBe("active");
+  expect(await points("agora.room.member.reinstated")).toEqual([{ attributes: {}, value: 1 }]);
+});
+
+// fails if: an unconfirmed loss, a reader, another workspace or a malformed body is not refused with its problem
+it("the audience routes refuse an unconfirmed loss with 409, a reader with 403, another workspace with 404", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const member = await memberOf(app, deps, owner.session, grace);
+  const foreign = await ownerOf(app, deps, linus, "Globex");
+  const collection = await expectJson(
+    await send(app, owner.session, "POST", "/collections", { name: "People policies", audience: "open", items: [] }),
+    201,
+    CollectionResponse,
+  );
+  const path = `/collections/${collection.id}`;
+  const unconfirmed = { audience: "restricted", keepUserIds: [], removeUserIds: [] };
+
+  const refused = await expectJson(
+    await send(app, owner.session, "PUT", `${path}/audience`, unconfirmed),
+    409,
+    Problem,
+  );
+  expect(refused).toMatchObject({
+    code: "audience_impact_changed",
+    title: "Who reads this Collection changed",
+    detail: "Review who loses access again before restricting it.",
+  });
+  expect(
+    (await expectJson(await app.request(path, { headers: member.session }), 200, CollectionResponse)).audience,
+  ).toBe("open");
+  const forbidden = await send(app, member.session, "PUT", `${path}/audience`, { audience: "open" });
+  expect((await expectJson(forbidden, 403, Problem)).code).toBe("forbidden");
+  const impact = await app.request(`${path}/audience-impact`, { headers: member.session });
+  expect((await expectJson(impact, 403, Problem)).code).toBe("forbidden");
+  const elsewhere = await send(app, foreign.session, "PUT", `${path}/audience`, unconfirmed);
+  expect((await expectJson(elsewhere, 404, Problem)).code).toBe("not_found");
+  const elsewhereImpact = await app.request(`${path}/audience-impact`, { headers: foreign.session });
+  expect((await expectJson(elsewhereImpact, 404, Problem)).code).toBe("not_found");
+  const malformed = await send(app, owner.session, "PUT", `${path}/audience`, { audience: "restricted" });
+  expect((await expectJson(malformed, 400, Problem)).code).toBe("validation_failed");
 });

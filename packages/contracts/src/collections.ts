@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CollectionId, DataSourceId, EventId, RoomId, UserId } from "./ids.ts";
+import { AgentId, CollectionId, DataSourceId, EventId, RoomId, UserId } from "./ids.ts";
 import { MemberResponse } from "./members.ts";
 
 // Collections and the access to them, person by person (#245): Library → Collections, created by Owners and maintained per Collection (ADR-0101).
@@ -43,6 +43,37 @@ export const CollectionParam = z.strictObject({ collectionId: CollectionId });
 export const CollectionGrantBody = z.strictObject({ role: z.enum(["reader", "maintainer"]) });
 
 export const CollectionGrantParam = z.strictObject({ collectionId: CollectionId, userId: UserId });
+
+/**
+ * Body of `PUT /collections/:collectionId/audience` (ADR-0104). Restricting names everyone the impact listed: who keeps
+ * reading it, with a grant, and who stops; someone in neither list refuses the change (`audience_impact_changed`).
+ */
+export const ChangeCollectionAudienceBody = z.union([
+  z.strictObject({ audience: z.literal("open") }),
+  z.strictObject({
+    audience: z.literal("restricted"),
+    keepUserIds: z.array(UserId).max(1000),
+    removeUserIds: z.array(UserId).max(1000),
+  }),
+]);
+
+/**
+ * Response of `GET /collections/:collectionId/audience-impact`, for its Owners and maintainers: who reads it only while
+ * it is open, with the Rooms requiring it where they are active, named when the caller is in them and otherwise only
+ * counted (#17), and the agents that know it.
+ */
+export const CollectionAudienceImpactResponse = z.strictObject({
+  people: z.array(
+    z.strictObject({
+      id: UserId,
+      name: z.string(),
+      rooms: z.array(z.strictObject({ id: RoomId, name: z.string() })),
+      otherRooms: z.number().int().min(0),
+    }),
+  ),
+  agents: z.array(z.strictObject({ id: AgentId, name: z.string() })),
+});
+export type CollectionAudienceImpactResponse = z.infer<typeof CollectionAudienceImpactResponse>;
 
 /** An item, with the title and type the Core gave when it was chosen; `nodeId` and `nodeKind` are `null` for the whole data source. */
 const CollectionItemResponse = z.strictObject({
