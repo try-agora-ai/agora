@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { AllRoomsResponse, PostMessageBody, RoomEvent, RoomEventType, WorkSearchResponse } from "./rooms.ts";
+import {
+  AllRoomsResponse,
+  PostMessageBody,
+  RequestAccessBody,
+  RoomEvent,
+  RoomEventType,
+  WorkSearchResponse,
+} from "./rooms.ts";
 
 const eventId = "0199e5c2-7f3a-7b4c-8d5e-000000000001";
 const atlas = "agent_0199e5c2-7f3a-7b4c-8d5e-0000000000a1";
@@ -400,4 +407,22 @@ it.each([
 ])("$name is read by the log: $valid", ({ event, valid }) => {
   expect(RoomEvent.safeParse(event).success).toBe(valid);
   expect(RoomEventType.options).toContain(event.type);
+});
+
+describe("RequestAccessBody (#303, #959)", () => {
+  // fails if: the request for a person stops being accepted, with or without the agent that the person keeps out
+  it.each([
+    ["for the Room's entry", { eventId, userId: maya }],
+    ["for an agent", { eventId, userId: maya, agentId: atlas }],
+  ])("a request %s is accepted as sent", (_, body) => {
+    expect(RequestAccessBody.parse(body)).toEqual(body);
+  });
+
+  // fails if: a request without its person, or with an id that is not an agent's, is accepted
+  it.each([
+    ["without the person", { eventId, agentId: atlas }],
+    ["with a person's id as the agent", { eventId, userId: maya, agentId: maya }],
+  ])("a request %s is refused", (_, body) => {
+    expect(RequestAccessBody.safeParse(body).success).toBe(false);
+  });
 });

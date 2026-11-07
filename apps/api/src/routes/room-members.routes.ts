@@ -86,6 +86,7 @@ export const roomMemberRoutes = (deps: Deps) =>
         roomId: fromPublicId("room", c.req.valid("param").roomId) ?? "",
         eventId: body.eventId,
         userId: fromPublicId("user", body.userId) ?? "",
+        agentId: body.agentId && fromPublicId("agent", body.agentId),
       });
       recordAccessRequest(result.ok ? (result.value.resent ? "resent" : "ok") : result.error.code);
       if (!result.ok) return problem(c, accessRequestProblem(result.error));

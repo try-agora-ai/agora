@@ -29,6 +29,8 @@ type Props = {
   onAddPerson: (userId: string) => Promise<AddFailure | null>;
   /** "Request access" (#309): resolves with the Collections asked for, or the message to show. */
   onRequestAccess: (userId: string) => Promise<{ requested: string[] } | string>;
+  /** #959: asks the Owners for a member who keeps the agent out of the Room; `null`, or the message to show. */
+  onRequestAgentEntryAccess: (agentId: string, userId: string) => Promise<string | null>;
   /** Agents: the catalog's active agents outside the Room when read, or the message to show. */
   loadAgents: (signal: AbortSignal) => Promise<AgentResponse[] | string>;
   /** The Room's agents now, as the log has them: one added meanwhile leaves the list without reading it again. */
@@ -330,15 +332,32 @@ function bringsText(agent: Pick<AgentResponse, "collections" | "hiddenCollection
   return brought.length === 0 ? undefined : `Brings ${brought.join(", ")}`;
 }
 
-/** #945: before an agent is chosen, who in the Room cannot read what it knows; nothing when everyone can. */
+type Missing = RoomAgentEntryResponse["missingAccess"];
+
+/** #959: a member the Owners were asked for, for an agent. */
+const askedKey = (agentId: string, userId: string) => `${agentId}:${userId}`;
+
+/**
+ * #945: before an agent is chosen, who in the Room cannot read what it knows; nothing when everyone can. #959: the
+ * admin asks the Owners for all of them at once; the warning then says it went.
+ */
 function EntryWarning({
+  agentId,
   name,
   missing,
+  asked,
+  asking,
+  onAsk,
 }: {
+  agentId: string;
   name: string;
-  missing: RoomAgentEntryResponse["missingAccess"] | undefined;
+  missing: Missing | undefined;
+  asked: ReadonlySet<string>;
+  asking: boolean;
+  onAsk: (missing: Missing) => void;
 }) {
   if (!missing) return null;
+  const done = missing.every((person) => asked.has(askedKey(agentId, person.userId)));
   return (
     <div
       role="status"
@@ -347,7 +366,16 @@ function EntryWarning({
     >
       <p>{`${name} would be unavailable in this Room. These people can't read what it knows:`}</p>
       <KnowledgeMissingAccess missing={missing} />
-      <p>{`Ask an Owner to give them access, then add ${name}.`}</p>
+      {done ? (
+        <p>{`We emailed the Owners. Add ${name} once they have access.`}</p>
+      ) : (
+        <>
+          <p>{`Ask an Owner to give them access, then add ${name}.`}</p>
+          <Button variant="outline" size="sm" className="self-start" disabled={asking} onClick={() => onAsk(missing)}>
+            Ask Owners for access
+          </Button>
+        </>
+      )}
     </div>
   );
 }
@@ -364,8 +392,11 @@ function AgentsStep(props: Props) {
   const state = useStep(props.loadAgents, props.onBack, props.agentsInRoom);
   const { loaded, chosen } = state;
   const [refusal, setRefusal] = useState<{ agentId: string; failure: Exclude<AgentAddFailure, string> } | null>(null);
-  const [warnings, setWarnings] = useState<Record<string, RoomAgentEntryResponse["missingAccess"]>>({});
+  const [warnings, setWarnings] = useState<Record<string, Missing>>({});
   const [previewing, setPreviewing] = useState<string | null>(null);
+  // #959: the members the Owners were already asked for, per agent, so asking again sends only for the others.
+  const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
+  const [asking, setAsking] = useState<string | null>(null);
   const needle = query.trim().toLowerCase();
   const offered = (loaded ?? []).filter((agent) => !props.agentsInRoom.includes(agent.id));
   const shown = offered.filter((agent) => matches(needle, agent.name, agent.description));
@@ -399,6 +430,22 @@ function AgentsStep(props: Props) {
     else state.toggle(agent.id);
   }
 
+  /** #959: asks the Owners for each member the warning names, one request each, stopping at the first that fails. */
+  async function ask(agentId: string, missing: Missing) {
+    setAsking(agentId);
+    state.setError(null);
+    for (const person of missing) {
+      const key = askedKey(agentId, person.userId);
+      if (asked.has(key)) continue;
+      const failure = await props.onRequestAgentEntryAccess(agentId, person.userId);
+      if (failure !== null) {
+        state.setError(failure);
+        break;
+      }
+      setAsked((current) => new Set(current).add(key));
+    }
+    setAsking(null);
+  }
   const rest = (refusal?.failure.userIds.length ?? 0) - SHOWN;
   return (
     <StepFrame
@@ -469,7 +516,14 @@ function AgentsStep(props: Props) {
               {chosen.includes(agent.id) && <Check className="size-5" />}
             </span>
           </label>
-          <EntryWarning name={agent.name} missing={warnings[agent.id]} />
+          <EntryWarning
+            agentId={agent.id}
+            name={agent.name}
+            missing={warnings[agent.id]}
+            asked={asked}
+            asking={asking === agent.id}
+            onAsk={(missing) => void ask(agent.id, missing)}
+          />
         </li>
       ))}
     </StepFrame>

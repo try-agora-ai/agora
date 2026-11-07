@@ -90,7 +90,7 @@ export async function findRequiredCollectionIds(db: Db | Tx, auth: AuthContext, 
 }
 
 /** What the person reads now, with their grants held `FOR SHARE` until the transaction ends. */
-async function holdPersonAccess(tx: Tx, auth: AuthContext, userId: string): Promise<CollectionAccessFacts> {
+export async function holdPersonAccess(tx: Tx, auth: AuthContext, userId: string): Promise<CollectionAccessFacts> {
   const role = await findActiveRole(tx, auth, userId);
   // The access rule ignores the grants of an Owner, who reads every Collection by role, and of a person no longer in
   // the workspace; a Manager and a member read by them (ADR-0107).
