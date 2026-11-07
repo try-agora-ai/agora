@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, watch, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, watch, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { lineRanges, mutationPlan, resultCode } from "./mutation-changed.mjs";
+import { readReceipt } from "./mutation-receipt.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const script = join(root, "scripts/mutation-changed.mjs");
+// `test:scripts` runs under the CI lock; the fixtures' runs below must not leave receipts in the real state (#971).
+delete process.env.AGORA_CI_LOCKED;
 function fixture(t) {
   const dir = execFileSync("mktemp", ["-d"], { encoding: "utf8" }).trim();
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -487,4 +490,74 @@ test("--dry-run-timeout-minutes refuses anything but minutes above 0", (t) => {
     assert.match(result.stderr, /mutation: --dry-run-timeout-minutes takes a number of minutes above 0/);
     assert.equal(readFileSync(join(dir, "apps/demo/src/rule.ts"), "utf8"), "export const rule = true;\n");
   }
+});
+
+/** A run under the CI lock, with the state in a directory of the test's own. */
+function lockedRun(t, dir, ...args) {
+  const state = execFileSync("mktemp", ["-d"], { encoding: "utf8" }).trim();
+  t.after(() => rmSync(state, { recursive: true, force: true }));
+  const env = { ...process.env, AGORA_CI_LOCKED: "1", XDG_STATE_HOME: state };
+  const result = spawnSync(process.execPath, [script, "--base", "HEAD", ...args], { cwd: dir, encoding: "utf8", env });
+  return { result, env };
+}
+
+// fails if: a run under the lock leaves no receipt, a receipt names another commit or base, or calls a dirty tree clean
+test("a run under the lock leaves a receipt of its commit, tree, base and exit", (t) => {
+  const dir = execFileSync("mktemp", ["-d"], { encoding: "utf8" }).trim();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+  git("init", "-q");
+  writeFileSync(join(dir, "README.md"), "fixture\n");
+  git("add", "README.md");
+  git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", "commit", "-qm", "chore: initialize fixture");
+  const head = git("rev-parse", "HEAD");
+
+  const clean = lockedRun(t, dir);
+  assert.equal(clean.result.status, 0, clean.result.stdout + clean.result.stderr);
+  const receipt = readReceipt(head, clean.env);
+  assert.deepEqual(
+    { ...receipt, startedAt: undefined, finishedAt: undefined },
+    { sha: head, clean: true, base: head, exit: 0, counts: {}, startedAt: undefined, finishedAt: undefined },
+  );
+  assert.ok(receipt.startedAt <= receipt.finishedAt, JSON.stringify(receipt));
+
+  writeFileSync(join(dir, "notes.txt"), "not committed\n");
+  const dirty = lockedRun(t, dir);
+  assert.equal(dirty.result.status, 0);
+  assert.equal(readReceipt(head, dirty.env).clean, false);
+
+  const state = execFileSync("mktemp", ["-d"], { encoding: "utf8" }).trim();
+  t.after(() => rmSync(state, { recursive: true, force: true }));
+  const unlocked = spawnSync(process.execPath, [script, "--base", "HEAD"], {
+    cwd: dir,
+    encoding: "utf8",
+    env: { ...process.env, XDG_STATE_HOME: state },
+  });
+  assert.equal(unlocked.status, 0);
+  assert.equal(existsSync(join(state, "agora")), false, "only a run under the lock leaves a receipt");
+});
+
+// fails if: the receipt's exit or counts are not the run's, or a red run leaves the green receipt of the same commit
+test("the receipt carries the run's exit and the count of each result", (t) => {
+  const { dir, write, git } = fixture(t);
+  const source = "export function rule(n: number) {\n  if (n >= 3) return true;\n  return false;\n}\n";
+  write("apps/demo/src/rule.ts", source);
+  write(
+    "apps/demo/src/rule.test.ts",
+    'import {it,expect} from "vitest"; import {rule} from "./rule.ts"; it("checks the boundary",()=>{expect(rule(2)).toBe(false);expect(rule(3)).toBe(true);});',
+  );
+  const head = git("rev-parse", "HEAD").trim();
+  const green = lockedRun(t, dir);
+  assert.equal(green.result.status, 0, green.result.stdout + green.result.stderr);
+  assert.equal(green.result.stdout.match(/^Killed /gm).length, 7, green.result.stdout);
+  assert.deepEqual(readReceipt(head, green.env).counts, { Killed: 7 });
+  assert.equal(readReceipt(head, green.env).exit, 0);
+
+  write("apps/demo/src/rule.ts", `${source}export const uncovered = (n: number) => n > 8;\n`);
+  const red = spawnSync(process.execPath, [script, "--base", "HEAD"], { cwd: dir, encoding: "utf8", env: green.env });
+  assert.equal(red.status, 1, red.stdout + red.stderr);
+  const after = readReceipt(head, green.env);
+  assert.equal(after.exit, 1);
+  assert.equal(after.counts.NoCoverage, 4, JSON.stringify(after));
+  assert.equal(after.counts.Killed, 7, JSON.stringify(after));
 });

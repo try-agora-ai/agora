@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 import { ciPlan, phaseLimit, touchesCompose } from "./ci-plan.mjs";
 import { parseQuarantine, settleE2eFailure } from "./ci-quarantine.mjs";
+import { judgeReceipt, MUTATION_STEP, readReceipt } from "./mutation-receipt.mjs";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 export const BASE = "development";
@@ -91,6 +92,7 @@ export async function prepareCheckout({ sha, ownInfra, logPath }) {
   return {
     dir,
     exec: (step) => runStep(step, dir, env(), log),
+    note: (text) => log.write(`\n== ${text}\n`),
     close: async () => {
       if (ownInfra) inCheckout("node", "scripts/worktree-env.mjs", "--remove-infra");
       // 12 GB after one build, and only a Rust diff or the night asks for it: compiling again is cheaper than the disk.
@@ -296,6 +298,8 @@ function realRepository() {
         return false;
       }
     },
+    // The base `test:mutation:changed` measures from, here and on the author's machine.
+    mergeBase: (sha) => gitInRepo("merge-base", `origin/${BASE}`, sha),
     changedFiles: (sha) =>
       gitInRepo("diff", "--name-only", "--no-renames", `origin/${BASE}...${sha}`).split("\n").filter(Boolean),
   };
@@ -336,23 +340,30 @@ export async function runPr(pr, deps = {}) {
     checkout = await prepare({ sha, ownInfra: touchesCompose(files), logPath: join(stateDir(), `pr${pr}.log`) });
     // The pull request's tree, not the caller's: only it knows which specs and workspaces exist at this commit.
     const [install, ...rest] = plan(files, checkout.dir);
+    // ADR-0108: the author's green run under the lock, on this exact commit, tree and base, stands in for this one step.
+    const receipt = judgeReceipt(readReceipt(sha), { sha, base: repository.mergeBase(sha) });
+    const note = receipt.trusted
+      ? `note ${MUTATION_STEP} taken from the author's receipt: ${receipt.reason}`
+      : `note ${MUTATION_STEP} runs here: ${receipt.reason}`;
+    checkout.note(note);
     const steps = [
       install,
       { name: "pr-format", phase: "checks", command: ["bun", "run", "check:pr", bodyFile, "--base", `origin/${BASE}`] },
       ...rest,
-    ];
+    ].filter(({ name }) => !(receipt.trusted && name === MUTATION_STEP));
     const { failed, lines } = await runPipeline(steps, {
       exec: checkout.exec,
       quiet: waitForQuiet,
       settleE2e: settler({ checkout, label: `pr${pr}` }),
     });
     const ok = failed.length === 0;
+    const verdict = ok ? `${steps.length} steps passed locally` : `failed: ${failed.join(", ")}`;
     github.status(
       sha,
       ok ? "success" : "failure",
-      ok ? `${steps.length} steps passed locally` : `failed: ${failed.join(", ")}`,
+      receipt.trusted ? `${verdict}; mutation from the author's receipt` : verdict,
     );
-    return { ok, sha, lines };
+    return { ok, sha, lines: [note, ...lines] };
   } catch (error) {
     github.status(sha, "error", `could not run: ${error.message}`);
     throw error;

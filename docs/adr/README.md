@@ -126,3 +126,4 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0105](0105-groups-give-access-to-collections.md) | Grupos dão acesso a Collections por grants derivados, travados logo depois do workspace | proposta (#951) | 2026-11-07 |
 | [0106](0106-agent-visivel-so-para-quem-le-o-conhecimento-dele.md) | Fora das Rooms, o agent só aparece para quem lê todo o conhecimento dele | proposta | 2026-11-07 |
 | [0107](0107-workspace-manager-role.md) | O workspace tem três papéis, e o Manager cuida das pessoas sem ler Rooms | proposta (#952) | 2026-11-07 |
+| [0108](0108-local-ci-aceita-o-recibo-de-mutacao-do-autor.md) | O `local-ci` aceita o recibo verde de mutação do autor no mesmo commit, árvore e base | proposta (#971) | 2026-11-07 |
