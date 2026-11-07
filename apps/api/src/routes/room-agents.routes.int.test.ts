@@ -811,3 +811,66 @@ it("an agent knowing what a member does not read is hidden from them, and the ad
   expect((await entry(bea.session, atlas)).status).toBe(403);
   expect((await entry(zed.session, hr)).status).toBe(404);
 });
+
+// fails if: the preview of an agent's entry answers someone who may not ask it with anything but the problem of a Room
+// or an agent that does not exist, or of not being the Room's admin, in full (#945)
+it("the preview of an agent's entry answers its refusals in full: not admin, Room or agent not found", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada, bea, zed, roomId, atlas } = await scenario(app, deps);
+  const calSession = await signIn(deps, "google", cal);
+  await joinWorkspace(deps, calSession, fromPublicId("workspace", ada.workspace.id) ?? "", "member");
+  const created = await app.request("/collections", {
+    method: "POST",
+    headers: json(ada.session),
+    body: JSON.stringify({ name: "People", items: [] }),
+  });
+  const people = (await expectJson(created, 201, CollectionResponse)).id;
+  const res = await app.request("/agents", {
+    method: "POST",
+    headers: json(ada.session),
+    body: JSON.stringify({
+      name: "HR",
+      description: "",
+      instructions: "Be brief.",
+      model: "test-small",
+      collectionIds: [people],
+    }),
+  });
+  const hr = (await expectJson(res, 201, AgentResponse)).id;
+  const beasRoom = await createRoom(app, bea.session, "Deals");
+  // The whole problem but its requestId, which differs on each answer (toEqual takes an undefined key as absent).
+  const entry = async (session: Headers, room: string, agentId: string, status: number) => ({
+    ...(await expectJson(
+      await app.request(`/rooms/${room}/agents/${agentId}/entry`, { headers: session }),
+      status,
+      Problem,
+    )),
+    requestId: undefined,
+  });
+  const roomNotFound = { type: "about:blank", status: 404, code: "not_found", title: "Not found" };
+
+  expect(await entry(bea.session, roomId, atlas, 403)).toEqual({
+    type: "about:blank",
+    status: 403,
+    code: "forbidden",
+    title: "Forbidden",
+    detail: "Only admins of the Room can do this.",
+  });
+  expect(await entry(bea.session, beasRoom, hr, 404)).toEqual({
+    type: "about:blank",
+    status: 404,
+    code: "not_found",
+    title: "Not found",
+    detail: "This agent is not in your workspace.",
+  });
+  expect(await entry(zed.session, roomId, hr, 404)).toEqual(roomNotFound);
+  expect(await entry(calSession, roomId, atlas, 404)).toEqual(roomNotFound);
+  expect(
+    await expectJson(
+      await app.request(`/rooms/${beasRoom}/agents/${atlas}/entry`, { headers: bea.session }),
+      200,
+      RoomAgentEntryResponse,
+    ),
+  ).toEqual({ missingAccess: [] });
+});
