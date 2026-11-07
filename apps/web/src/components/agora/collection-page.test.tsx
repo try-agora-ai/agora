@@ -850,6 +850,13 @@ async function clickOutside() {
   fireEvent.click(overlay, { button: 0 });
 }
 
+/** The Close of the dialog's footer, after its X, which has the same name. */
+function footerClose() {
+  const [, footer] = screen.getAllByRole("button", { name: "Close" });
+  if (!footer) throw new Error("expected the footer's Close");
+  return footer;
+}
+
 const NOBODY = { status: 200, body: { people: [], agents: [] } };
 const OPEN_DOCS: CollectionResponse = { ...DOCS, audience: "open", maintainers: [] };
 const IMPACT_URL = `/api/collections/${DOCS.id}/audience-impact`;
@@ -893,6 +900,10 @@ it("restricting an open Collection shows its impact and sends who keeps reading 
     "Agents that know it: Iris. In each Room, they only answer with what every member can read.",
   );
   expect(dialog).toHaveTextContent("2 people lose access. Owners and maintainers keep it.");
+  const gabriela = within(dialog).getByRole("checkbox", { name: /Gabriela Melo/ });
+  fireEvent.click(gabriela);
+  fireEvent.click(gabriela);
+  expect(gabriela).not.toBeChecked();
   fireEvent.click(bruno);
   expect(within(dialog).getByText("Keeps reading · given access")).toBeVisible();
   expect(dialog).toHaveTextContent("1 person loses access. Owners and maintainers keep it.");
@@ -957,7 +968,7 @@ it("a restriction refused because who reads it changed says so and reads the imp
 });
 
 // fails if: the impact cannot be read and the dialog offers to restrict anyway, or Try again does not read it
-it("a failure to read the impact keeps Restrict off and Try again reads it again", async () => {
+it("a failure to read the impact offers only Close and Try again, which reads it again", async () => {
   renderPage(
     {
       [GRANTS_URL]: { status: 200, body: { grants: [] } },
@@ -971,7 +982,7 @@ it("a failure to read the impact keeps Restrict off and Try again reads it again
 
   const dialog = await openRestrict();
   expect(await within(dialog).findByText("Could not reach Agora.")).toBeVisible();
-  expect(within(dialog).getByRole("button", { name: "Restrict" })).toBeDisabled();
+  expect(within(dialog).queryByRole("button", { name: "Restrict" })).toBeNull();
   fireEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
 
   expect(await within(dialog).findByRole("checkbox", { name: /Gabriela Melo/ })).toBeVisible();
@@ -1037,7 +1048,7 @@ it("closing forgets who was checked and the impact, which is read again, and sto
   expect(within(dialog).getByRole("status", { name: "Loading who loses access" })).toBeVisible();
   failed.resolve({ status: 500, body: { type: "about:blank", title: "Internal", status: 500, code: "internal" } });
   expect(await within(dialog).findByText("Could not reach Agora.")).toBeVisible();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  fireEvent.click(footerClose());
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
   dialog = await openRestrict();
@@ -1049,7 +1060,7 @@ it("closing forgets who was checked and the impact, which is read again, and sto
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
   await openRestrict();
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(footerClose());
   const last = api.requests.lastIndexOf(`GET ${IMPACT_URL}`);
   await waitFor(() => expect(api.signals[last]?.aborted).toBe(true));
 });
@@ -1059,16 +1070,14 @@ it("a click outside closes the restriction only while nobody is checked", async 
   renderPage({ [GRANTS_URL]: { status: 200, body: { grants: [] } }, [IMPACT_URL]: IMPACT }, OPEN_DOCS);
 
   let dialog = await openRestrict();
-  fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Gabriela Melo/ }));
-  await clickOutside();
-  expect(screen.getByRole("dialog", { name: "Restrict Product docs?" })).toBeVisible();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-
-  dialog = await openRestrict();
   await within(dialog).findByRole("checkbox", { name: /Gabriela Melo/ });
   await clickOutside();
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  dialog = await openRestrict();
+  fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Gabriela Melo/ }));
+  await clickOutside();
+  expect(screen.getByRole("dialog", { name: "Restrict Product docs?" })).toBeVisible();
 });
 
 // fails if: a restriction that failed or was refused for another reason reads the impact again or says the wrong thing
@@ -1090,16 +1099,22 @@ it.each([
 
   expect(await within(dialog).findByRole("alert")).toHaveTextContent(message);
   expect(api.requests.filter((request) => request === `GET ${IMPACT_URL}`)).toHaveLength(1);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const again = await openRestrict();
+  await within(again).findByRole("checkbox", { name: /Bruno Costa/ });
+  expect(within(again).queryByRole("alert")).toBeNull();
 });
 
 // fails if: opening says nothing while on its way, closes on a failure, or keeps an old error when asked again
 it("opening shows it is on its way, keeps the dialog on a failure, and starts clean the next time", async () => {
   const pending = deferred();
+  const refused = deferred();
   const restricted: CollectionResponse = { ...DOCS, audience: "restricted", maintainers: [] };
   renderPage(
     {
       [GRANTS_URL]: { status: 200, body: { grants: [] } },
-      [AUDIENCE_URL]: [pending.promise, PROBLEM(403, "forbidden", "Ask an Owner of the workspace.")],
+      [AUDIENCE_URL]: [pending.promise, refused.promise],
     },
     restricted,
   );
@@ -1111,6 +1126,9 @@ it("opening shows it is on its way, keeps the dialog on a failure, and starts cl
   pending.resolve({ status: 500, body: { type: "about:blank", title: "Internal", status: 500, code: "internal" } });
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("Could not reach Agora.");
   fireEvent.click(within(dialog).getByRole("button", { name: "Open to everyone" }));
+  expect(await within(dialog).findByText("Opening to everyone…")).toBeVisible();
+  expect(within(dialog).queryByRole("alert")).toBeNull();
+  refused.resolve(PROBLEM(403, "forbidden", "Ask an Owner of the workspace."));
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("Ask an Owner of the workspace.");
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());

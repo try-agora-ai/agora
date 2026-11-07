@@ -18,7 +18,7 @@ type Props = {
  */
 export function PersonOption({ name, email, state, onToggle, disabled }: Props) {
   const hasAccess = state === "has-access";
-  const checked = state !== "unchecked";
+  const checked = state === "checked" || hasAccess;
   return (
     <label
       className={cn(

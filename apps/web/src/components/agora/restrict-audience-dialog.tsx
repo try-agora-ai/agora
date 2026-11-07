@@ -62,58 +62,59 @@ export function RestrictAudienceDialog({
     else setSubmitError(failure);
   }
 
-  // Stryker disable next-line ConditionalExpression: Restrict is disabled until the impact is read, so `true` sends the same.
-  const restrict = () => impact && void submit(impact.people);
+  const frame = {
+    open,
+    onClose: close,
+    title: `Restrict ${collectionName}?`,
+    description: "Only Owners, maintainers and people given access will read it. Check who keeps reading.",
+    submittingText: "Restricting…",
+    submitting,
+    submitError,
+    size: "medium" as const,
+  };
+
+  // Until the impact is read there is nothing to confirm: only Close.
+  if (impact === null)
+    return (
+      <FormDialog {...frame} submitLabel="Restrict" onSubmit={close} closeOnly>
+        {impactError !== null ? (
+          <div className="flex flex-col items-start gap-2">
+            <Notice>{impactError}</Notice>
+            <Button type="button" variant="outline" size="sm" disabled={impactPending} onClick={onRetryImpact}>
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <Skeleton role="status" aria-label="Loading who loses access" className="h-16" />
+        )}
+      </FormDialog>
+    );
 
   return (
-    <FormDialog
-      open={open}
-      onClose={close}
-      title={`Restrict ${collectionName}?`}
-      description="Only Owners, maintainers and people given access will read it. Check who keeps reading."
-      submitLabel="Restrict"
-      submittingText="Restricting…"
-      onSubmit={restrict}
-      submitting={submitting}
-      submitDisabled={impact === null}
-      dirty={kept.length > 0}
-      submitError={submitError}
-      size="medium"
-    >
-      {impactError !== null ? (
-        <div className="flex flex-col items-start gap-2">
-          <Notice>{impactError}</Notice>
-          <Button variant="outline" size="sm" disabled={impactPending} onClick={onRetryImpact}>
-            Try again
-          </Button>
-        </div>
-      ) : impact === null ? (
-        <Skeleton role="status" aria-label="Loading who loses access" className="h-16" />
-      ) : (
-        <div className="flex min-h-0 flex-col gap-3">
-          {impact.people.length > 0 && (
-            <fieldset
-              aria-label="People who read it now"
-              className="flex max-h-[min(--spacing(93),45vh)] min-w-0 flex-col overflow-y-auto rounded-lg border border-border p-1"
-            >
-              {impact.people.map((person) => (
-                <PersonOption
-                  key={person.id}
-                  name={person.name}
-                  email={impactOf(person, kept.includes(person.id))}
-                  state={kept.includes(person.id) ? "checked" : "unchecked"}
-                  onToggle={() => toggle(person.id)}
-                  disabled={submitting}
-                />
-              ))}
-            </fieldset>
-          )}
-          <p className="text-13 leading-normal text-muted-foreground">
-            {restrictSummary(impact.people.filter((person) => !kept.includes(person.id)).length)}
-          </p>
-          <p className="text-13 leading-normal text-muted-foreground">{agentsKnowing(impact.agents)}</p>
-        </div>
-      )}
+    <FormDialog {...frame} submitLabel="Restrict" onSubmit={() => void submit(impact.people)} dirty={kept.length > 0}>
+      <div className="flex min-h-0 flex-col gap-3">
+        {impact.people.length > 0 && (
+          <fieldset
+            aria-label="People who read it now"
+            className="flex max-h-[min(--spacing(93),45vh)] min-w-0 flex-col overflow-y-auto rounded-lg border border-border p-1"
+          >
+            {impact.people.map((person) => (
+              <PersonOption
+                key={person.id}
+                name={person.name}
+                email={impactOf(person, kept.includes(person.id))}
+                state={kept.includes(person.id) ? "checked" : "unchecked"}
+                onToggle={() => toggle(person.id)}
+                disabled={submitting}
+              />
+            ))}
+          </fieldset>
+        )}
+        <p className="text-13 leading-normal text-muted-foreground">
+          {restrictSummary(impact.people.filter((person) => !kept.includes(person.id)).length)}
+        </p>
+        <p className="text-13 leading-normal text-muted-foreground">{agentsKnowing(impact.agents)}</p>
+      </div>
     </FormDialog>
   );
 }
