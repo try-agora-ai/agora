@@ -53,6 +53,7 @@ export {
   type CompleteConnectionError,
   type CompleteToolOAuthError,
   type CreateToolError,
+  changeCollectionAudience,
   changeToolAudience,
   changeWorkspaceRole,
   classifyToolOperations,
@@ -98,6 +99,7 @@ export {
   listToolUsers,
   openCitedFile,
   previewAgentKnowledgeImpact,
+  previewCollectionAudience,
   readableCollections,
   reconcileRoomAccess,
   refreshConnectionRoots,
@@ -123,6 +125,7 @@ export {
   type ToolView,
   toolAccountLabels,
   unlinkCollection,
+  uploadCollectionFile,
   uploadLibraryFile,
   withAgentLibrary,
 } from "./modules/library/index.ts";
