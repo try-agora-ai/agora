@@ -365,14 +365,14 @@ export function AppSidebar(props: Props) {
               {owner && (
                 <>
                   <Item
-                    state={props.library.page === "skills" ? "active" : "default"}
+                    state={props.library.page === "skills" ? "active" : undefined}
                     icon={Blocks}
                     label="Skills"
                     href={SKILLS_PATH}
                     onOpen={props.library.onOpenSkills}
                   />
                   <Item
-                    state={props.library.page === "tools" ? "active" : "default"}
+                    state={props.library.page === "tools" ? "active" : undefined}
                     icon={Wrench}
                     label="Tools"
                     href={TOOLS_PATH}
@@ -396,7 +396,7 @@ export function AppSidebar(props: Props) {
                 {knowledgeOpen && (
                   <SidebarMenu id="sidebar-knowledge" aria-labelledby="knowledge-label" className="gap-1">
                     <Item
-                      state={props.library.page === "collections" ? "active" : "default"}
+                      state={props.library.page === "collections" ? "active" : undefined}
                       icon={Folder}
                       label="Collections"
                       href={COLLECTIONS_PATH}
@@ -410,7 +410,7 @@ export function AppSidebar(props: Props) {
                     </Item>
                     {owner && (
                       <Item
-                        state={props.library.page === "connections" ? "active" : "default"}
+                        state={props.library.page === "connections" ? "active" : undefined}
                         icon={Plug}
                         label="Connections"
                         href={CONNECTIONS_PATH}
