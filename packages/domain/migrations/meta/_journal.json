@@ -421,6 +421,13 @@
       "when": 1794056662576,
       "tag": "0059_company_marker",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1794058370237,
+      "tag": "0060_collection_groups",
+      "breakpoints": true
     }
   ]
 }

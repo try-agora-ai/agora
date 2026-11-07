@@ -2,15 +2,18 @@ import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts"
 
 // ADR-0107: a Manager runs the people of the workspace without reading its Rooms. What only an Owner does (All rooms,
 // the Access log, Runs, Security, assigning roles) stays in `canManageWorkspace`, `canSeeAllRooms` and `canSeeRuns`.
-const ownerOrManager = (actor: AuthContext) => actor.role === "owner" || actor.role === "manager";
+const ownerOrManager = (actor: { role: WorkspaceRole | null }) => actor.role === "owner" || actor.role === "manager";
 
 /** Whether the person sees People and invites, resends and revokes invites: an Owner or a Manager (#952). */
 export function canManagePeople(actor: AuthContext): boolean {
   return ownerOrManager(actor);
 }
 
-/** Whether the person creates, edits and deletes groups: an Owner or a Manager (#952, groups in #951). */
-export function canManageGroups(actor: AuthContext): boolean {
+/**
+ * Whether the person creates, renames and removes groups and changes who is in them: an Owner or a Manager (#952,
+ * ADR-0105). Groups read the role from the database, `null` for a person who left the workspace.
+ */
+export function canManageGroups(actor: { role: WorkspaceRole | null }): boolean {
   return ownerOrManager(actor);
 }
 

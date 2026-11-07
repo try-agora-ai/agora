@@ -105,8 +105,129 @@ export const collectionItem = pgTable(
 );
 
 /**
- * A grant (glossary): a person has access to a Collection, given by an Owner or maintainer, person by person, without groups
- * (DEC-061). Named `collection_grant` because `grant` is a reserved word of SQL. Revoking marks the row (ADR-0024), and
+ * A group (glossary, ADR-0105): people of the workspace an Owner names together to give them access to Collections at
+ * once. Groups serve only Collections: they never enter Rooms. Removing marks the row (ADR-0024).
+ */
+export const workspaceGroup = pgTable(
+  "workspace_group",
+  // Stryker disable next-line ObjectLiteral: An empty column shape makes Drizzle read undefined.name in its index builder when the schema loads, before any test runs; checked for this table in #951 (TypeError, no tests run), as in #905.
+  {
+    id: uuid().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    createdBy: uuid("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    status: text().notNull(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (table) => [
+    unique("workspace_group_workspace_id_id_key").on(table.workspaceId, table.id),
+    foreignKey({
+      name: "workspace_group_created_by_fk",
+      columns: [table.workspaceId, table.createdBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    // Unique among the active groups of the workspace, in any case; a removed one gives its name back.
+    uniqueIndex("workspace_group_workspace_id_name_active_key")
+      .on(table.workspaceId, sql`lower(${table.name})`)
+      .where(sql`${table.status} = 'active'`),
+    check("workspace_group_status_check", sql`${table.status} in ('active', 'removed')`),
+    check("workspace_group_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
+  ],
+);
+
+/** A person in a group (ADR-0105). Taking them out marks the row (ADR-0024); adding again inserts a new one. */
+export const workspaceGroupMember = pgTable(
+  "workspace_group_member",
+  // Stryker disable next-line ObjectLiteral: An empty column shape makes Drizzle read undefined.name in its index builder when the schema loads, before any test runs; checked for this table in #951 (TypeError, no tests run), as in #905.
+  {
+    id: uuid().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    groupId: uuid("group_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    addedBy: uuid("added_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    status: text().notNull(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({
+      name: "workspace_group_member_group_fk",
+      columns: [table.workspaceId, table.groupId],
+      foreignColumns: [workspaceGroup.workspaceId, workspaceGroup.id],
+    }),
+    foreignKey({
+      name: "workspace_group_member_user_fk",
+      columns: [table.workspaceId, table.userId],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    foreignKey({
+      name: "workspace_group_member_added_by_fk",
+      columns: [table.workspaceId, table.addedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    uniqueIndex("workspace_group_member_group_id_user_id_active_key")
+      .on(table.groupId, table.userId)
+      .where(sql`${table.status} = 'active'`),
+    check("workspace_group_member_status_check", sql`${table.status} in ('active', 'removed')`),
+    check(
+      "workspace_group_member_removed_at_check",
+      sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`,
+    ),
+  ],
+);
+
+/**
+ * A group's grant to a Collection (ADR-0105): every person in the group holds a derived `collection_grant` with the
+ * same role while both are active. Revoking marks the row (ADR-0024).
+ */
+export const collectionGroupGrant = pgTable(
+  "collection_group_grant",
+  // Stryker disable next-line ObjectLiteral: An empty column shape makes Drizzle read undefined.name in its index builder when the schema loads, before any test runs; checked for this table in #951 (TypeError, no tests run), as in #905.
+  {
+    id: uuid().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    collectionId: uuid("collection_id").notNull(),
+    groupId: uuid("group_id").notNull(),
+    grantedBy: uuid("granted_by").notNull(),
+    role: text().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    status: text().notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({
+      name: "collection_group_grant_collection_fk",
+      columns: [table.workspaceId, table.collectionId],
+      foreignColumns: [collection.workspaceId, collection.id],
+    }),
+    foreignKey({
+      name: "collection_group_grant_group_fk",
+      columns: [table.workspaceId, table.groupId],
+      foreignColumns: [workspaceGroup.workspaceId, workspaceGroup.id],
+    }),
+    foreignKey({
+      name: "collection_group_grant_granted_by_fk",
+      columns: [table.workspaceId, table.grantedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    uniqueIndex("collection_group_grant_collection_id_group_id_active_key")
+      .on(table.collectionId, table.groupId)
+      .where(sql`${table.status} = 'active'`),
+    check("collection_group_grant_role_check", sql`${table.role} in ('reader', 'maintainer')`),
+    check("collection_group_grant_status_check", sql`${table.status} in ('active', 'revoked')`),
+    check(
+      "collection_group_grant_revoked_at_check",
+      sql`(${table.status} = 'revoked') = (${table.revokedAt} is not null)`,
+    ),
+  ],
+);
+
+/**
+ * A grant (glossary): a person has access to a Collection, given by an Owner or maintainer to the person (`group_id`
+ * null) or derived from a group's grant while the person is in the group (ADR-0105). Named `collection_grant` because `grant` is a reserved word of SQL. Revoking marks the row (ADR-0024), and
  * granting again inserts a new one, so the table keeps who had access to what, and from when to when.
  */
 export const collectionGrant = pgTable(
@@ -116,6 +237,8 @@ export const collectionGrant = pgTable(
     workspaceId: uuid("workspace_id").notNull(),
     collectionId: uuid("collection_id").notNull(),
     userId: uuid("user_id").notNull(),
+    // ADR-0105: the group whose grant this row derives from; null for a grant given to the person.
+    groupId: uuid("group_id"),
     grantedBy: uuid("granted_by").notNull(),
     role: text().notNull().default("reader"),
     // When it was granted; set from deps.clock.
@@ -146,10 +269,19 @@ export const collectionGrant = pgTable(
       columns: [table.workspaceId, table.revokedBy],
       foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
     }),
-    // One active grant per person and Collection: granting twice at the same time leaves one.
+    foreignKey({
+      name: "collection_grant_group_fk",
+      columns: [table.workspaceId, table.groupId],
+      foreignColumns: [workspaceGroup.workspaceId, workspaceGroup.id],
+    }),
+    // One active grant per person and Collection given to the person, and one per group: granting twice at the same
+    // time leaves one, and losing one never takes the other (ADR-0105).
     uniqueIndex("collection_grant_collection_id_user_id_active_key")
       .on(table.collectionId, table.userId)
-      .where(sql`${table.status} = 'active'`),
+      .where(sql`${table.status} = 'active' and ${table.groupId} is null`),
+    uniqueIndex("collection_grant_collection_id_user_id_group_id_active_key")
+      .on(table.collectionId, table.userId, table.groupId)
+      .where(sql`${table.status} = 'active' and ${table.groupId} is not null`),
     // The Collections a person sees: their active grants.
     index("collection_grant_workspace_id_user_id_idx")
       .on(table.workspaceId, table.userId)

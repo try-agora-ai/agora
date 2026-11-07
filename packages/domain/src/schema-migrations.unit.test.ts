@@ -143,6 +143,22 @@ it("Collection metadata defaults and allowed audiences and grant roles are enfor
   });
 });
 
+// fails if: a person's own grant and a group's derived one share a uniqueness key, so losing one takes the other (ADR-0105)
+it("a person holds one grant of their own and one per group to the same Collection", () => {
+  const { tables } = generateDrizzleJson(schema);
+  expect(tables["public.collection_grant"]?.columns.group_id).toMatchObject({ name: "group_id", notNull: false });
+  const indexes = tables["public.collection_grant"]?.indexes ?? {};
+  expect(indexes.collection_grant_collection_id_user_id_active_key?.where).toBe(
+    '"collection_grant"."status" = \'active\' and "collection_grant"."group_id" is null',
+  );
+  expect(indexes.collection_grant_collection_id_user_id_group_id_active_key?.where).toBe(
+    '"collection_grant"."status" = \'active\' and "collection_grant"."group_id" is not null',
+  );
+  expect(tables["public.collection_group_grant"]?.checkConstraints.collection_group_grant_role_check?.value).toBe(
+    "\"collection_group_grant\".\"role\" in ('reader', 'maintainer')",
+  );
+});
+
 // fails if: regenerating the event constraint drops reactions or any proposal decision.
 it("the database keeps proposal and reaction event types together", () => {
   const meta = new URL("../migrations/meta/", import.meta.url);

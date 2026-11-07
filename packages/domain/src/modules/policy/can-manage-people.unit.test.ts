@@ -13,6 +13,11 @@ it.each<{ role: WorkspaceRole; expected: boolean }>([
   expect(canManagePeople(as(role))).toBe(expected);
 });
 
+// fails if: a person who left the workspace manages groups (#951: groups read the role from the database)
+it("manage groups, a person who left the workspace: false", () => {
+  expect(canManageGroups({ role: null })).toBe(false);
+});
+
 // fails if: a member manages groups or sees Usage, or a Manager is refused (#952)
 it.each<{ role: WorkspaceRole; expected: boolean }>([
   { role: "owner", expected: true },
