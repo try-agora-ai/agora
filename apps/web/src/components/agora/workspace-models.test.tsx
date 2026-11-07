@@ -62,6 +62,10 @@ it("lists each provider with its models and their switches", async () => {
   expect(within(provider("OpenAI")).getByRole("switch", { name: "GPT-5" })).toBeChecked();
   expect(within(provider("OpenAI")).getByRole("switch", { name: "GPT-5 mini" })).not.toBeChecked();
   expect(within(provider("Anthropic")).getByRole("switch", { name: "Claude" })).toBeChecked();
+  // The state a screen reader announces, on a control the keyboard reaches and toggles (Space, Enter).
+  expect(screen.getByRole("switch", { name: "GPT-5" })).toHaveAttribute("aria-checked", "true");
+  expect(screen.getByRole("switch", { name: "GPT-5 mini" })).toHaveAttribute("aria-checked", "false");
+  expect(screen.getByRole("switch", { name: "GPT-5 mini" }).tagName).toBe("BUTTON");
   expect(screen.getByRole("combobox", { name: "Default model for new agents" })).toHaveValue("gpt-5");
   // Only the models on can be the default.
   expect(
@@ -81,6 +85,7 @@ it("switching a model off saves it and shows it off", async () => {
   fireEvent.click(await screen.findByRole("switch", { name: "GPT-5 mini" }));
 
   await waitFor(() => expect(screen.getByRole("switch", { name: "GPT-5 mini" })).not.toBeChecked());
+  expect(screen.getByRole("switch", { name: "GPT-5 mini" })).toHaveAttribute("aria-checked", "false");
   expect(api.bodies).toEqual([{ disabledProviders: [], disabledModels: ["gpt-5-mini"], defaultModelId: null }]);
 });
 
@@ -94,6 +99,7 @@ it("switching the default's provider off clears the default and greys its models
   fireEvent.click(await screen.findByRole("switch", { name: "Anthropic" }));
 
   await waitFor(() => expect(screen.getByRole("switch", { name: "Anthropic" })).not.toBeChecked());
+  expect(screen.getByRole("switch", { name: "Anthropic" })).toHaveAttribute("aria-checked", "false");
   expect(api.bodies).toEqual([{ disabledProviders: ["anthropic"], disabledModels: [], defaultModelId: null }]);
   expect(within(provider("Anthropic")).getByRole("switch", { name: "Claude" })).toBeDisabled();
   expect(within(provider("Anthropic")).getByText("Off: agents can't choose its models")).toBeVisible();
@@ -141,7 +147,7 @@ it("a refused save says why and keeps the switches as they were", async () => {
   fireEvent.click(await screen.findByRole("switch", { name: "GPT-5" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent("Choose a default model that is on.");
-  expect(screen.getByRole("switch", { name: "GPT-5" })).toBeChecked();
+  expect(screen.getByRole("switch", { name: "GPT-5" })).toHaveAttribute("aria-checked", "true");
 });
 
 // fails if: a failed reading is not said, or Try again does not read again

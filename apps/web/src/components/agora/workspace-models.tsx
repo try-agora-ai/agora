@@ -1,6 +1,7 @@
 import type { ModelSettingsBody, ModelSettingsResponse } from "@agora/contracts";
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, useCallback, useState } from "react";
+import { Switch } from "@/components/ui/switch";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchModelSettings, saveModelSettings } from "@/lib/api.ts";
 import { LibraryHeading } from "./library-heading.tsx";
@@ -179,18 +180,7 @@ export function WorkspaceModels({ client, workspaceName, failureText, onSignedOu
 
 type SwitchProps = { label: string; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void };
 
-/** A switch on a native checkbox, drawn with the tokens of shadcn's Switch: it needs no state of its own. */
+/** shadcn's Switch, controlled by what the API kept: a button with `role="switch"`, so Space and Enter toggle it. */
 function ModelSwitch({ label, checked, disabled, onChange }: SwitchProps) {
-  return (
-    <input
-      type="checkbox"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      checked={checked}
-      disabled={disabled}
-      onChange={(event) => onChange(event.target.checked)}
-      className="relative h-[18.4px] w-8 shrink-0 cursor-pointer appearance-none rounded-full bg-input outline-none transition-colors before:absolute before:top-px before:left-px before:size-4 before:rounded-full before:bg-background before:transition-transform checked:bg-primary checked:before:translate-x-3.5 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
-    />
-  );
+  return <Switch aria-label={label} checked={checked} disabled={disabled} onCheckedChange={onChange} />;
 }
