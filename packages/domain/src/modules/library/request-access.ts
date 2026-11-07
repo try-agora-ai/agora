@@ -37,7 +37,7 @@ type Request = {
   adminName: string;
   personName: string;
   roomName: string;
-  agentName?: string;
+  agentName: string | undefined;
   collections: NamedCollection[];
 };
 
@@ -143,7 +143,7 @@ export async function requestAccess(
         adminName: names.get(auth.userId) ?? "",
         personName: names.get(input.userId) ?? "",
         roomName: access.value.room.name,
-        ...(facts.agentName !== undefined && { agentName: facts.agentName }),
+        agentName: facts.agentName,
         collections,
       },
     });
@@ -171,7 +171,7 @@ export async function requestAccess(
 
 const logFields = (auth: AuthContext, input: RequestInput) => ({
   roomId: toPublicId("room", input.roomId),
-  ...(input.agentId !== undefined && { agentId: toPublicId("agent", input.agentId) }),
+  agentId: input.agentId && toPublicId("agent", input.agentId),
   actorId: toPublicId("user", auth.userId),
   subjectId: toPublicId("user", input.userId),
   workspaceId: toPublicId("workspace", auth.workspaceId),

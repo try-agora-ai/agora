@@ -85,12 +85,21 @@ it("the admin asks each Owner for what the agent knows and the member lacks, wit
   ]);
   const [email] = deps.mailer.sent;
   expect(email?.subject).toBe("Ada asks you to give Linus access to what HR assistant knows");
-  expect(email?.text).toContain("wants to add the agent HR assistant to the Room People ops");
-  expect(email?.text).toContain(`People: http://web.test/library/collections/${toPublicId("collection", peopleId)}`);
+  expect(email?.text).toBe(
+    [
+      "Ada, an admin on Ágora, wants to add the agent HR assistant to the Room People ops.",
+      "Linus is in the Room and can't read all it knows. Linus needs access to:",
+      "",
+      `- People: http://web.test/library/collections/${toPublicId("collection", peopleId)}`,
+      "",
+      "Open each Collection and give access in Access. Then the admin can add HR assistant.",
+    ].join("\n"),
+  );
   expect(deps.mailer.sent.some((sent) => `${sent.subject}${sent.text}`.includes(CANARY))).toBe(false);
   expect(await findAccessRequest(deps.db, owner, eventId)).toEqual([
     { roomId, agentId: null, subjectId: outsider.userId, collectionId: peopleId },
   ]);
+  expect(deps.logger.lines.find((line) => line.msg === "access requested")?.agentId).toBe(toPublicId("agent", hr));
   const logged = JSON.stringify(deps.logger.lines);
   for (const content of [CANARY, "People", "Linus", "HR assistant"]) expect(logged).not.toContain(content);
 });
