@@ -16,6 +16,7 @@ import {
   AllRoomsResponse,
   AttachmentResponse,
   CitationStatesResponse,
+  CollectionAudienceImpactResponse,
   CollectionGrantListResponse,
   CollectionListResponse,
   CollectionPeopleResponse,
@@ -32,6 +33,7 @@ import {
   ConversationSummary,
   DataSourceListResponse,
   type DraftRewriteStyle,
+  GovernanceResponse,
   InvitePreviewResponse,
   InviteSentResponse,
   LibraryFileListResponse,
@@ -917,6 +919,14 @@ const noContent = async (res: Response): Promise<ApiResult<null>> => {
 export const fetchMembers = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.members.$get(undefined, { init: { signal } }), 200, MembersResponse);
 
+/** Manage → Governance (#948): "Who can create agents", for an Owner. */
+export const fetchGovernance = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.governance.$get(undefined, { init: { signal } }), 200, GovernanceResponse);
+
+/** "Who can create agents": Everyone (`everyone`) or Owners only (`owners`). */
+export const setAgentCreation = (client: ApiClient, agentCreation: GovernanceResponse["agentCreation"]) =>
+  act(() => client.governance.$put({ json: { agentCreation } }), answer([200], GovernanceResponse));
+
 /** "Make owner" (`owner`) or "Change to member" (`member`). */
 export const changeWorkspaceRole = (client: ApiClient, userId: string, role: "owner" | "member") =>
   act(() => client.members[":userId"].role.$put({ param: { userId }, json: { role } }), answer([200], MemberResponse));
@@ -1246,6 +1256,25 @@ export const fetchGrants = (client: ApiClient, collectionId: string, signal?: Ab
 export const grantAccess = (client: ApiClient, collectionId: string, userId: string) =>
   act(() => client.collections[":collectionId"].grants[":userId"].$put({ param: { collectionId, userId } }), noContent);
 
+/** ADR-0104: what restricting the Collection takes, for its Owner or maintainers to confirm. */
+export const fetchAudienceImpact = (client: ApiClient, collectionId: string, signal?: AbortSignal) =>
+  read(
+    () =>
+      client.collections[":collectionId"]["audience-impact"].$get({ param: { collectionId } }, { init: { signal } }),
+    200,
+    CollectionAudienceImpactResponse,
+  );
+
+/**
+ * ADR-0104: opens the Collection, or restricts it naming who keeps reading and who stops; `refused` with
+ * `audience_impact_changed` when someone else would lose access, and the impact is read again.
+ */
+export const changeCollectionAudience = (
+  client: ApiClient,
+  collectionId: string,
+  json: { audience: "open" } | { audience: "restricted"; keepUserIds: string[]; removeUserIds: string[] },
+) => act(() => client.collections[":collectionId"].audience.$put({ param: { collectionId }, json }), noContent);
+
 /** "Remove access": idempotent, as the access already removed stays removed. */
 export const revokeAccess = (client: ApiClient, collectionId: string, userId: string) =>
   act(
@@ -1382,6 +1411,18 @@ export const uploadLibraryFile = (
     202,
     LibraryFileResponse,
     [403, 413, 415, 503],
+  );
+
+/**
+ * #911: an Owner or maintainer sends one file straight to the Collection, which lists it. A reader (403), a Collection
+ * not seen (404), a file too large (413) or of a type the Library does not take (415) is a refusal.
+ */
+export const uploadCollectionFile = (client: ApiClient, collectionId: string, file: File) =>
+  decided(
+    () => client.collections[":collectionId"].files.$post({ param: { collectionId }, form: { file } }),
+    202,
+    LibraryFileResponse,
+    [403, 404, 413, 415, 503],
   );
 
 /** #298: what is under a node of the Connection's source, opened in the choice of what to sync. */

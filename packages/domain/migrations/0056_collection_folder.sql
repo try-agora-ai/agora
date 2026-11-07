@@ -1,0 +1,9 @@
+-- #911: a folder of files per Collection, a Connection that only that Collection reads (ADR-0101, amended).
+ALTER TABLE "connection" DROP CONSTRAINT "connection_oauth_check";--> statement-breakpoint
+ALTER TABLE "connection" DROP CONSTRAINT "connection_kind_check";--> statement-breakpoint
+ALTER TABLE "connection" ADD COLUMN "collection_id" uuid;--> statement-breakpoint
+ALTER TABLE "connection" ADD CONSTRAINT "connection_collection_fk" FOREIGN KEY ("workspace_id","collection_id") REFERENCES "public"."collection"("workspace_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "connection_collection_id_folder_active_key" ON "connection" USING btree ("collection_id") WHERE "connection"."kind" = 'collection_folder' and "connection"."status" = 'active';--> statement-breakpoint
+ALTER TABLE "connection" ADD CONSTRAINT "connection_collection_check" CHECK (("connection"."kind" = 'collection_folder') = ("connection"."collection_id" is not null));--> statement-breakpoint
+ALTER TABLE "connection" ADD CONSTRAINT "connection_oauth_check" CHECK (case when "connection"."kind" in ('files', 'collection_folder') then "connection"."connected_by" is null and "connection"."connected_at" is null and "connection"."account_id" is null and "connection"."credential_id" is null else "connection"."connected_by" is not null and "connection"."connected_at" is not null and "connection"."account_id" is not null and "connection"."credential_id" is not null end);--> statement-breakpoint
+ALTER TABLE "connection" ADD CONSTRAINT "connection_kind_check" CHECK ("connection"."kind" in ('files', 'collection_folder', 'notion', 'google_drive', 'mcp'));

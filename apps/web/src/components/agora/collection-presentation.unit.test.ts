@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  agentsKnowing,
   collectionAccess,
   collectionAudience,
   collectionMaintainers,
@@ -7,6 +8,9 @@ import {
   collectionRole,
   contentManagement,
   editorAudience,
+  impactOf,
+  openPresentation,
+  restrictSummary,
   revokePresentation,
 } from "./collection-presentation.ts";
 
@@ -64,7 +68,7 @@ it.each(["restricted", undefined] as const)("%s access counts Owners and grants"
   });
 });
 
-// fails if: the editor confuses immutable audience with creation or omits either audience explanation
+// fails if: the editor confuses a change of audience with creation or omits either audience explanation
 it.each([
   [
     "open",
@@ -74,7 +78,7 @@ it.each([
   [
     "open",
     true,
-    "Everyone in this workspace, including people who join later, can read this Collection. The audience is set when the Collection is created.",
+    "Everyone in this workspace, including people who join later, can read this Collection. Change it from the Access tab, which shows who loses access first.",
   ],
   [
     "restricted",
@@ -84,7 +88,7 @@ it.each([
   [
     "restricted",
     true,
-    "Only Owners and people given access can read this Collection. The audience is set when the Collection is created.",
+    "Only Owners and people given access can read this Collection. Change it from the Access tab, which shows who loses access first.",
   ],
   [
     "",
@@ -136,3 +140,43 @@ it.each([
 ])("presents Collection metadata as $expected", ({ collection, expected }) => {
   expect(collectionMetadata(collection)).toBe(expected);
 });
+
+const room = (name: string) => ({ id: `room_${name}`, name });
+
+// fails if: a person losing access does not say where they are suspended, counts other Rooms wrongly, or a kept person
+// still reads as losing access (ADR-0104)
+it.each([
+  [{ rooms: [], otherRooms: 0 }, false, "Loses access"],
+  [{ rooms: [room("HR")], otherRooms: 0 }, false, "Loses access · suspended in HR"],
+  [{ rooms: [room("HR"), room("Ops")], otherRooms: 0 }, false, "Loses access · suspended in HR and Ops"],
+  [{ rooms: [room("HR"), room("Ops")], otherRooms: 2 }, false, "Loses access · suspended in HR, Ops and 2 other Rooms"],
+  [{ rooms: [], otherRooms: 1 }, false, "Loses access · suspended in 1 other Room"],
+  [{ rooms: [room("HR")], otherRooms: 1 }, true, "Keeps reading · given access"],
+])("the impact on %j, kept %s, reads %s", (person, keeps, expected) => expect(impactOf(person, keeps)).toBe(expected));
+
+// fails if: the count of who loses access is wrong in number, or forgets who always keeps it
+it.each([
+  [0, "Nobody else loses access. Owners and maintainers keep it."],
+  [1, "1 person loses access. Owners and maintainers keep it."],
+  [3, "3 people lose access. Owners and maintainers keep it."],
+])("restricting with %i losing reads %s", (losing, expected) => expect(restrictSummary(losing)).toBe(expected));
+
+// fails if: opening does not ask about the Collection by name or say that suspended people and agents come back
+it("opening asks about the Collection by name and says who comes back", () => {
+  expect(openPresentation("Payroll")).toEqual({
+    title: "Open Payroll to everyone?",
+    description:
+      "Everyone in this workspace, including people who join later, can read it and link it to their Rooms. People and agents suspended only for lacking it come back.",
+    confirmLabel: "Open to everyone",
+    submittingText: "Opening to everyone…",
+  });
+});
+
+// fails if: the agents that know the Collection are not named, or none reads as an empty line
+it.each([
+  [[], "No agent knows it."],
+  [
+    [{ name: "Iris" }, { name: "Atlas" }],
+    "Agents that know it: Iris and Atlas. In each Room, they only answer with what every member can read.",
+  ],
+])("the agents %j read %s", (agents, expected) => expect(agentsKnowing(agents)).toBe(expected));

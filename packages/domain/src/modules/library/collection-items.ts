@@ -1,6 +1,7 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import { listFolderDataSourceIds } from "./connections.repo.ts";
 import type { CollectionItemRecord } from "./library.repo.ts";
 
 /** What the Owner chose: a whole data source, without `nodeId`, or a node of it. */
@@ -13,17 +14,20 @@ const keyOf = (item: { dataSourceId: string; nodeId?: string | null | undefined 
 
 /**
  * Checks each chosen item against the Core and takes its title from it (#245): the data source must be the workspace's,
- * and the node one the Core has now. The same item chosen twice counts once. Called before the transaction: the Core
+ * and the node one the Core has now. #911: a Collection's folder is never chosen, not even by its own Collection: its
+ * files join it only by being sent there. The same item chosen twice counts once. Called before the transaction: the Core
  * may answer slowly, and nothing is locked yet.
  */
 export async function resolveItems(
-  deps: Pick<Deps, "libraryIndex">,
+  deps: Pick<Deps, "db" | "libraryIndex">,
   auth: AuthContext,
   items: CollectionItemInput[],
 ): Promise<Result<CollectionItemRecord[], ItemRefusal>> {
   const unique = [...new Map(items.map((item) => [keyOf(item), item])).values()];
   if (unique.length === 0) return ok([]);
-  const sources = new Map((await deps.libraryIndex.listDataSources(auth.workspaceId)).map((s) => [s.id, s]));
+  const folders = await listFolderDataSourceIds(deps.db, auth);
+  const listed = await deps.libraryIndex.listDataSources(auth.workspaceId);
+  const sources = new Map(listed.filter((s) => !folders.has(s.id)).map((s) => [s.id, s]));
   const resolved: CollectionItemRecord[] = [];
   const bySource = Map.groupBy(unique, (item) => item.dataSourceId);
   for (const [dataSourceId, chosen] of bySource) {

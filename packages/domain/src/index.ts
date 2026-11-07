@@ -30,6 +30,8 @@ export {
 export { type Greeting, greet } from "./modules/example/index.ts";
 export { checkHealth, type HealthReport } from "./modules/health/index.ts";
 export {
+  type GovernanceView,
+  getGovernance,
   getMe,
   getWorkspace,
   type InviteRefusal,
@@ -41,6 +43,7 @@ export {
   resendInvite,
   resolveViewer,
   revokeInvite,
+  setAgentCreation,
   setAgentPermission,
   type Viewer,
   viewInvite,
@@ -53,6 +56,7 @@ export {
   type CompleteConnectionError,
   type CompleteToolOAuthError,
   type CreateToolError,
+  changeCollectionAudience,
   changeToolAudience,
   changeWorkspaceRole,
   classifyToolOperations,
@@ -98,6 +102,7 @@ export {
   listToolUsers,
   openCitedFile,
   previewAgentKnowledgeImpact,
+  previewCollectionAudience,
   readableCollections,
   reconcileRoomAccess,
   refreshConnectionRoots,
@@ -123,6 +128,7 @@ export {
   type ToolView,
   toolAccountLabels,
   unlinkCollection,
+  uploadCollectionFile,
   uploadLibraryFile,
   withAgentLibrary,
 } from "./modules/library/index.ts";
