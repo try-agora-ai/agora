@@ -147,8 +147,15 @@ const WorkerEnv = z.object({
     .transform((usd) => Math.round(usd * 1_000_000)),
   /** #20, item 6: the safety net of a run's whole time, longer than its active time; past it the run fails. */
   RUN_MAX_DURATION_MS: ms(2_700_000),
-  /** #18 decision: the budget of the conversation sent to the model, in tokens. */
+  /** #18 decision, #984: the budget of the conversation sent to a model whose window is unknown, in tokens. */
   RUN_CONTEXT_TOKENS: z.coerce.number().int().min(1).default(16_000),
+  /**
+   * #984: the ceiling of the budget an eighth of a model's window gives, as each call sends the whole conversation
+   * again. A starting value, to calibrate.
+   */
+  RUN_CONTEXT_MAX_TOKENS: z.coerce.number().int().min(1).default(64_000),
+  /** #984: the most tokens each call of a run to the model may write; unset, the model's own limit. */
+  RUN_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(1).optional(),
   /**
    * #319: how many chunks a search asks for on a model RUN_SEARCH_TOP_K_BY_MODEL does not name: half of what the
    * known ones get, as Dust gives 16 to its model of small context (ADR-0048).
@@ -298,6 +305,8 @@ export function loadConfig(env: Env = process.env) {
       modelMaxAttempts: parsed.RUN_MODEL_MAX_ATTEMPTS,
       modelRetryInitialMs: parsed.RUN_MODEL_RETRY_INITIAL_MS,
       contextTokens: parsed.RUN_CONTEXT_TOKENS,
+      mostContextTokens: parsed.RUN_CONTEXT_MAX_TOKENS,
+      maxOutputTokens: parsed.RUN_MAX_OUTPUT_TOKENS,
       searchTopK: { fallback: parsed.RUN_SEARCH_TOP_K, byModel: parsed.RUN_SEARCH_TOP_K_BY_MODEL },
       limits: {
         maxSteps: parsed.RUN_MAX_STEPS,

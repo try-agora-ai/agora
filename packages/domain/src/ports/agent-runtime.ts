@@ -36,6 +36,13 @@ export type AgentRuntimeInput = {
   onProgress: () => void;
   /** ADR-0072: provider timing only; no token text or stream payload crosses this observer. */
   onModelTiming?: ((event: "request" | "token" | "end") => void) | undefined;
+  /**
+   * #984: what the provider may key its prompt cache and its routing on, the same for every run of an agent in a Room:
+   * ids, never content. A provider without session caching ignores it.
+   */
+  sessionId?: string | undefined;
+  /** #984: older messages of the Room were left out of `messages` to fit the budget; the telemetry counts it. */
+  contextCut?: boolean | undefined;
   /** #761: the most tokens each call to the model may write; without it, the model's own limit. */
   maxOutputTokens?: number | undefined;
   /** #250: what the agent may call while it replies; without it, or empty, the model only writes. */
@@ -159,6 +166,8 @@ export type AgentRuntime = {
   reply(input: AgentRuntimeInput): Promise<AgentReply>;
   /** #709 (c2b): whether `model` sees images; a run fetches an image of its request only for a model that does. */
   readsImages(model: string): boolean;
+  /** #984: how many tokens `model` takes in all, by the provider's catalog; undefined for a model it does not list. */
+  contextWindow(model: string): number | undefined;
 };
 
 /**

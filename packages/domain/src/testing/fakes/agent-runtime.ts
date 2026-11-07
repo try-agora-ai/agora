@@ -112,6 +112,18 @@ export class FakeAgentRuntime implements AgentRuntime {
     return this.seesImages;
   }
 
+  private windows: Record<string, number> = {};
+
+  /** #984: the window of each model by id, as the provider's catalog lists it; none is known until then. */
+  withWindows(windows: Record<string, number>): this {
+    this.windows = windows;
+    return this;
+  }
+
+  contextWindow(model: string): number | undefined {
+    return this.windows[model];
+  }
+
   /** A reply of one call to the model, with its usage. */
   willReply(text: string, usage: Partial<AgentUsage> = {}): this {
     this.steps.push({ kind: "reply", calls: 1, usage: usageOf(usage), text });

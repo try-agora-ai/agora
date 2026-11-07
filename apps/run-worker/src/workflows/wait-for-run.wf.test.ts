@@ -58,6 +58,7 @@ async function twoRuns(deps: TestDeps): Promise<{ owner: AuthContext; analista: 
 function redatorWaitingFor(runId: string): AgentRuntime {
   return {
     readsImages: () => false,
+    contextWindow: () => undefined,
     async reply(input: AgentRuntimeInput): Promise<AgentReply> {
       const wait = input.tools?.find((tool) => tool.name === "wait_for_run");
       let read = "";
@@ -87,6 +88,7 @@ async function untilWaiting(deps: TestDeps, redator: RunRequest, analista: RunRe
 /** Each agent's model, told apart by its instructions (`roomWithAgents`). */
 const byAgent = (models: Record<string, AgentRuntime>): AgentRuntime => ({
   readsImages: () => false,
+  contextWindow: () => undefined,
   reply(input) {
     const name = Object.keys(models).find((each) => input.systemPrompt.includes(`You are ${each}.`));
     const model = name === undefined ? undefined : models[name];
@@ -136,6 +138,7 @@ it("when the Analista's run fails, the Redator is told it ended without a reply 
   const runtime = byAgent({
     Analista: {
       readsImages: () => false,
+      contextWindow: () => undefined,
       reply: async () => {
         await waiting.promise;
         throw new AgentRuntimeError("fake failure 400", { retryable: false, status: 400 });
@@ -143,6 +146,7 @@ it("when the Analista's run fails, the Redator is told it ended without a reply 
     },
     Redator: {
       readsImages: () => false,
+      contextWindow: () => undefined,
       reply: async (input) =>
         redatorModel.reply({
           ...input,

@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { personIn } from "../../testing/people.ts";
-import { mentionOf, roomWithAgent } from "../../testing/runs.ts";
+import { mentionOf, roomWithAgent, roomWithAgents } from "../../testing/runs.ts";
 import { entryAccess } from "../library/index.ts";
 import {
   addRoomMember,
@@ -27,7 +27,8 @@ const budget = {
   onProgress: () => undefined,
 };
 
-// fails if: the model does not get the run's context, the reply does not come back whole, or its text is logged
+// fails if: the model does not get the run's context, the reply does not come back whole, or its text is logged; #984:
+// a part that changes with each run (the section) comes before the fixed ones (tone, instructions, social closure)
 it("the agent runtime gets the run's context, and the reply comes back with its usage; only ids and usage are logged", async () => {
   const deps = makeTestDeps();
   const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada, "@Atlas the secret is 42");
@@ -52,12 +53,6 @@ it("the agent runtime gets the run's context, and the reply comes back with its 
     {
       workspaceId: owner.workspaceId,
       systemPrompt: [
-        "Context of this conversation:",
-        "- Today is Thursday, 2026-01-01. Every time here is in UTC.",
-        '- You are Atlas, an agent in the Room "General".',
-        "- In the Room: the people Ada; the agents Atlas.",
-        "- Each message below starts with the day and time it was written, then who wrote it.",
-        "",
         "How you talk with people:",
         "- Write like a colleague at work: a few short sentences, in the first person, in plain language, with no report-style headings.",
         "- Leave out ids, tool names and internal terms unless the person needs them.",
@@ -73,10 +68,18 @@ it("the agent runtime gets the run's context, and the reply comes back with its 
         "Answer in one sentence.",
         "",
         "For social closure only (thanks, greetings, congratulations or goodbye), you may replace your entire reply with exactly one of 👍 🙏 🎉 👋. It becomes a reaction to the message that requested this run, not a message. Do not use this for a task, a substantive question, or anything needing an answer. Never use a reaction after your own question or while an approval is pending. Otherwise answer normally. Reactions never call another agent.",
+        "",
+        "Context of this conversation:",
+        "- Today is Thursday, 2026-01-01. Every time here is in UTC.",
+        '- You are Atlas, an agent in the Room "General".',
+        "- In the Room: the people Ada; the agents Atlas.",
+        "- Each message below starts with the day and time it was written, then who wrote it.",
       ].join("\n"),
       model: "test-small",
       messages: ["[Thu 2026-01-01 00:00] [Ada]: @Atlas the secret is 42"],
       contextSectionTokens: 68,
+      contextCut: false,
+      sessionId: expect.stringMatching(/^[\w-]{43}$/),
     },
   ]);
   expect(reply).toEqual({
@@ -247,4 +250,65 @@ it("the model receives the social closure rules", async () => {
   expect(prompt).toContain("social closure");
   expect(prompt).toContain("👍 🙏 🎉 👋");
   expect(prompt).toContain("Never use a reaction after your own question or while an approval is pending");
+});
+
+// fails if: the session id the provider keys its prompt cache on changes between runs of the same agent in the same
+// Room, is shared by another agent, carries an id as it is, or is longer than OpenAI keeps (#984)
+it("the runs of an agent in a Room share one session id, which another agent of the Room does not", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentIds, requestSeq } = await roomWithAgents(deps, ada, ["Atlas", "Hermes"]);
+  const [atlasId = "", hermesId = ""] = agentIds;
+  const later = await postMessage(deps, owner, { roomId, eventId: randomUUID(), text: "and now?" });
+  if (!later.ok) throw new Error(later.error.code);
+  const runs = [
+    ...(await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds })),
+    ...(await queueRuns(deps, owner, { roomId, triggerSeq: later.value.event.seq, agentIds: [atlasId] })),
+  ];
+  const agentRuntime = new FakeAgentRuntime().willReply("One.").willReply("Two.").willReply("Three.");
+
+  for (const run of runs) {
+    await generateRunReply({ ...deps, agentRuntime }, owner, {
+      runId: run.runId,
+      contextTokens: 1000,
+      runWait: { pollMs: 2_000, maxMs: 600_000 },
+      searchTopK: { fallback: 8, byModel: {} },
+      signal: new AbortController().signal,
+      ...budget,
+    });
+  }
+
+  const [atlas = "", hermes, atlasAgain] = agentRuntime.calls.map((call) => call.sessionId ?? "");
+  expect(atlasAgain).toBe(atlas);
+  expect(hermes).not.toBe(atlas);
+  expect(atlas.length).toBeLessThanOrEqual(64);
+  expect([atlas, hermes].join()).not.toMatch(new RegExp([roomId, atlasId, hermesId].join("|")));
+});
+
+// fails if: the run's ceiling of output tokens does not reach the model, or the budget ignores the model's window as
+// the runtime knows it (#984)
+it("the run's ceiling of output tokens and the model's window, as the runtime knows it, shape the call", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada, "an older message ".repeat(40));
+  const later = await postMessage(deps, owner, { roomId, eventId: randomUUID(), text: "@Atlas sum it up" });
+  if (!later.ok) throw new Error(later.error.code);
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: later.value.event.seq, agentIds: [agentId] });
+  const narrow = new FakeAgentRuntime().willReply("One.");
+  const wide = new FakeAgentRuntime().withWindows({ "test-small": 8 * 1000 }).willReply("Two.");
+
+  for (const agentRuntime of [narrow, wide]) {
+    await generateRunReply({ ...deps, agentRuntime }, owner, {
+      runId: run?.runId ?? "",
+      contextTokens: 100,
+      maxOutputTokens: 2048,
+      runWait: { pollMs: 2_000, maxMs: 600_000 },
+      searchTopK: { fallback: 8, byModel: {} },
+      signal: new AbortController().signal,
+      ...budget,
+    });
+  }
+
+  expect(narrow.calls[0]).toMatchObject({ maxOutputTokens: 2048, contextCut: true });
+  expect(narrow.calls[0]?.messages).toHaveLength(1);
+  expect(wide.calls[0]).toMatchObject({ maxOutputTokens: 2048, contextCut: false });
+  expect(wide.calls[0]?.messages).toHaveLength(2);
 });

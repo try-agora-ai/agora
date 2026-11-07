@@ -67,6 +67,8 @@ it("with only the required variables, a run uses the starting values of #18, #20
       modelMaxAttempts: 4,
       modelRetryInitialMs: 2_000,
       contextTokens: 16_000,
+      mostContextTokens: 64_000,
+      maxOutputTokens: undefined,
       searchTopK: { fallback: 16, byModel: { "gpt-5": 32, "gpt-5-mini": 32, "gpt-4.1": 32 } },
       limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
       maxDurationMs: 2_700_000,
@@ -78,6 +80,18 @@ it("with only the required variables, a run uses the starting values of #18, #20
       dailyCostAlertMicroUsd: 20_000_000,
     },
   });
+});
+
+// fails if: the budget of a run's conversation, its ceiling or the ceiling of its output is fixed in code (#984)
+it("reads the conversation's budget, its ceiling and the ceiling of a call's output from the environment", () => {
+  const config = loadConfig({
+    ...required,
+    RUN_CONTEXT_TOKENS: "8000",
+    RUN_CONTEXT_MAX_TOKENS: "32000",
+    RUN_MAX_OUTPUT_TOKENS: "4096",
+  });
+
+  expect(config.run).toMatchObject({ contextTokens: 8_000, mostContextTokens: 32_000, maxOutputTokens: 4_096 });
 });
 
 // fails if: the wait for another run is fixed in code (#385, P2 of epic #4)

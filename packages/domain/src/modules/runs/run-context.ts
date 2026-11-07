@@ -19,20 +19,25 @@ import {
 import { activityBoardSection } from "./activity-board.ts";
 import { colleagueToneSection } from "./colleague-tone.ts";
 import { queuedEventId, retryEventId } from "./run-event-id.ts";
+import { contextBudget, type RunPrompt, systemPromptOf } from "./run-prompt.ts";
 import { findRun, findTriggerSeqBefore, type RunRecord } from "./runs.repo.ts";
 
 /**
- * What a run sends to the model (#18, item 5). `contextSectionTokens`: the estimate of the section before the
- * instructions (#315), the only part of the prompt the model's span may count (ADR-0014: never its text).
+ * What a run sends to the model (#18, item 5). `contextSectionTokens`: the estimate of the section of when and where the
+ * run is (#315), the only part of the prompt the model's span may count (ADR-0014: never its text). #984: `prompt`, the
+ * parts of `systemPrompt` for whoever adds fixed ones (the tools' instructions); `contextCut`, whether older messages
+ * were left out, a count for the telemetry.
  */
 /** #709 (c2b): an image of the request's files, for the runtime to show the model when the model reads images. */
 type RunImage = { name: string; mediaType: string; data: string };
 
 export type RunContext = {
   systemPrompt: string;
+  prompt: RunPrompt;
   model: string;
   messages: string[];
   contextSectionTokens: number;
+  contextCut: boolean;
   /** #709 (c2b): only when the request went with images. */
   images?: RunImage[];
 };
@@ -86,8 +91,8 @@ const listed = (names: string[]) => {
 };
 
 /**
- * #315: the section before the agent's instructions, as Dust's context section: when and where the run is, and who
- * is in the Room; nothing of another Room.
+ * #315: the section of when and where the run is, as Dust's context section, and who is in the Room; nothing of another
+ * Room. #984: after the agent's instructions, as it changes from run to run.
  */
 function contextSection(now: Date, agentName: string, roster: RoomRoster, personal: boolean): string {
   return [
@@ -122,17 +127,21 @@ function skillsSection(skills: RunSkill[]): string | null {
 }
 
 /**
- * The context of a run: the section of when and where it is (#315), the instructions of the agent's version the run
- * was asked with, and the Room's messages up to the request (`trigger_seq`) in the Room's order, each as
+ * The context of a run: the instructions of the agent's version the run was asked with, the section of when and where
+ * it is (#315), and the Room's messages up to the request (`trigger_seq`) in the Room's order, each as
  * `[Mon 2026-01-05 09:00] [Name]: text`. Nothing written after the request goes. #18 decision: of a long
- * conversation, the newest messages that fit in `contextTokens` go, after the section, which counts in it, and the
- * request always goes, even alone over the budget; summarizing older history comes later.
+ * conversation, the newest messages that fit in the budget go, with the section, which counts in it, and the request
+ * always goes, even alone over the budget; summarizing older history comes later.
+ *
+ * #984: the budget follows the model's window (`contextBudget`), `contextTokens` for a model whose window
+ * `contextWindow` does not know. The prompt has its fixed parts first (`RunPrompt`); a history cut to the budget ends it
+ * with a line saying so and the time of the oldest message sent.
  *
  * #307, G1: each item is labelled with where it came from, and `checkRunContext` refuses the whole context when one
  * is not of the run's Room or agent version.
  *
- * #385: between the section and the instructions, the Room's activity board (`activityBoardSection`), an item of the
- * Room, when another of its runs is open.
+ * #385: after the section, the Room's activity board (`activityBoardSection`), an item of the Room, when another of its
+ * runs is open.
  *
  * #875: right before the instructions, how to talk with people (`colleagueToneSection`). A fixed text like them, it
  * counts neither in the conversation's budget nor in `contextSectionTokens`.
@@ -145,7 +154,12 @@ export async function buildRunContext(
   auth: AuthContext,
   input: {
     runId: string;
+    /** #984: the conversation's budget, in tokens, on a model whose window is unknown. */
     contextTokens: number;
+    /** #984: the ceiling of the budget a model's window gives. */
+    mostContextTokens?: number | undefined;
+    /** #984: the tokens `model` takes in all, when known. */
+    contextWindow?: ((model: string) => number | undefined) | undefined;
     /** #709 (c2b): whether `model` sees images; an image is fetched only for a model that does. */
     readsImages?: ((model: string) => boolean) | undefined;
   },
@@ -196,6 +210,7 @@ export async function buildRunContext(
     message.attachments.length === 0
       ? lineOf(message)
       : `${lineOf(message)} [Attached: ${message.attachments.map((file) => file.name).join(", ")}]`;
+  const budget = contextBudget(input.contextWindow?.(version.model), input);
   let images: RunImage[] = [];
   let attached = false;
   // #307, G1: each message labelled with the Room its row of the log belongs to.
@@ -222,6 +237,9 @@ export async function buildRunContext(
   });
   let asked: RoomMessage[] | undefined = [...requests, ...later];
   const filesRead = new Set<string>();
+  // #984: the oldest message sent, and whether an older one was left out.
+  let oldestSent: RoomMessage | undefined;
+  let cut = false;
   let upTo = window.after;
   reading: for (;;) {
     const page = asked ?? (await listMessagesUpTo(deps.db, auth, { roomId: run.roomId, upTo, after: 0, limit: PAGE }));
@@ -240,14 +258,17 @@ export async function buildRunContext(
       if (isRequest(message) && message.attachments.length > 0) {
         // The request always goes; its files get what the budget leaves after it.
         files = await requestFiles(deps, auth, run, message, {
-          budget: input.contextTokens - tokens - tokensOf(lineOf(message)),
+          budget: budget - tokens - tokensOf(lineOf(message)),
           readsImages: input.readsImages?.(version.model) === true,
           filesRead,
           imagesLeft: MOST_IMAGES - images.length,
         });
         line = [lineOf(message), ...files.blocks].join("\n");
       }
-      if (lines.length > 0 && tokens + tokensOf(line) > input.contextTokens) break reading;
+      if (lines.length > 0 && tokens + tokensOf(line) > budget) {
+        cut = true;
+        break reading;
+      }
       if (files) {
         attached = true;
         // Newest first into the limit; to the model in the order they were written.
@@ -255,6 +276,7 @@ export async function buildRunContext(
       }
       lines.push({ origin: { kind: "room", roomId: message.roomId }, text: line });
       tokens += tokensOf(line);
+      if (oldestSent === undefined || message.seq < oldestSent.seq) oldestSent = message;
     }
     if (asked) {
       asked = undefined;
@@ -265,15 +287,24 @@ export async function buildRunContext(
     upTo = oldest.seq - 1;
   }
 
-  checkRunContext(run, [section, ...board, tone, instructions, ...skillItems, ...lines]);
+  // #984: a line of the platform's, about the Room's own log, labelled with the run's Room as the tone is.
+  const cutLine: ContextItem[] = cut
+    ? [{ origin: section.origin, text: cutHistoryLine(stampOf(mustExist(oldestSent).createdAt)) }]
+    : [];
+  checkRunContext(run, [tone, instructions, ...skillItems, section, ...board, ...cutLine, ...lines]);
+  const prompt: RunPrompt = {
+    fixed: [tone, instructions, ...skillItems].map((item) => item.text),
+    // #984: the slot of the Room's memory, its index and its summary, between the fixed parts and the others.
+    memory: [],
+    dynamic: [section, ...board, ...cutLine].map((item) => item.text).concat(attached ? [ATTACHMENTS_ARE_DATA] : []),
+  };
   return ok({
-    systemPrompt: [section, ...board, tone, instructions, ...skillItems]
-      .map((item) => item.text)
-      .concat(attached ? [ATTACHMENTS_ARE_DATA] : [])
-      .join("\n\n"),
+    systemPrompt: systemPromptOf(prompt),
+    prompt,
     model: version.model,
     messages: lines.reverse().map((line) => line.text),
     contextSectionTokens: tokensOf(section.text),
+    contextCut: cut,
     ...(images.length > 0 && { images }),
   });
 }
@@ -292,6 +323,10 @@ async function personalRunWindow(db: Db, auth: AuthContext, run: RunRecord) {
   // The run and its queued event are written together (`queueRuns`, `retryRun`).
   return { after: await findTriggerSeqBefore(db, auth, run.roomId, run.triggerSeq), upTo: mustExist(queued).seq };
 }
+
+/** #984: told the model when older messages were left out of the budget; the search of the history comes with #986. */
+const cutHistoryLine = (stamp: string) =>
+  `Earlier messages of this conversation, written before ${stamp}, are not in this context: only the newest that fit were sent.`;
 
 /** #709 (c2b): a file the Connectors no longer have reads as one they cannot give now. */
 const UNAVAILABLE: AttachmentContent = { kind: "unreadable", reason: "unavailable" };
