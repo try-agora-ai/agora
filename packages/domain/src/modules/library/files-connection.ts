@@ -20,23 +20,24 @@ async function managesLibrary(tx: Tx, auth: AuthContext): Promise<Result<void, {
 
 /**
  * The Connection of the files of the workspace, created by the first file sent (#246), for whoever `authorize` lets
- * send: by default whoever manages the Library; #911: a Collection's maintainer, for a file sent to it. `authorize`
- * runs first in the transaction, so it takes the workspace row before anything else (ADR-0054). The row is created in
- * a transaction, where the unique index leaves one under concurrency; the data source in the Core is created outside
- * it (no call to another service holds the workspace row), by a call the Core answers with the same data source for
- * the same Connection.
+ * send: by default whoever manages the Library; #911: with `collectionId`, the folder of that Collection, for whoever
+ * maintains it. `authorize` runs first in the transaction, so it takes the workspace row before anything else
+ * (ADR-0054). The row is created in a transaction, where the unique index leaves one under concurrency; the data source
+ * in the Core is created outside it (no call to another service holds the workspace row), by a call the Core answers
+ * with the same data source for the same Connection.
  */
 export async function ensureFilesConnection<E extends { code: string } = { code: "forbidden" }>(
   deps: Pick<Deps, "db" | "clock" | "libraryIndex">,
   auth: AuthContext,
   authorize: (tx: Tx, auth: AuthContext) => Promise<Result<unknown, E | { code: "forbidden" }>> = managesLibrary,
+  collectionId?: string,
 ): Promise<Result<FilesConnection, E | { code: "forbidden" }>> {
   const now = deps.clock.now();
   const found = await deps.db.transaction(async (tx) => {
     const allowed = await authorize(tx, auth);
     if (!allowed.ok) return allowed;
-    await insertFilesConnectionIfMissing(tx, auth, { id: uuidv7(now), name: "Files", now });
-    const connection = await findFilesConnection(tx, auth);
+    await insertFilesConnectionIfMissing(tx, auth, { id: uuidv7(now), name: "Files", now, collectionId });
+    const connection = await findFilesConnection(tx, auth, collectionId);
     // The insert above leaves one, its own or the one of whoever won the unique index.
     if (!connection) throw new Error("The Connection of the files is missing right after it was inserted");
     return ok(connection);

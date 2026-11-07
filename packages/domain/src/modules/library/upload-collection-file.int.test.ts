@@ -4,12 +4,16 @@ import { holdingWorkspace, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { removeMember } from "../identity/index.ts";
+import { listLibraryDataSources, listLibraryNodes } from "./browse-library.ts";
 import { createCollection } from "./create-collection.ts";
 import { getCollection } from "./get-collection.ts";
 import { grantAccess } from "./grant-access.ts";
 import { listLibraryFiles } from "./list-library-files.ts";
+import { removeConnection } from "./remove-connection.ts";
 import { revokeAccess } from "./revoke-access.ts";
+import { setCollectionItems } from "./set-collection-items.ts";
 import { uploadCollectionFile } from "./upload-collection-file.ts";
+import { uploadLibraryFile } from "./upload-library-file.ts";
 
 // #911: whoever maintains a Collection sends files straight to it (ADR-0101, amended); the content of Connections
 // stays chosen by an Owner, and a maintainer never sees the Library's own list of files.
@@ -71,6 +75,14 @@ it("a maintainer sends a file to the Collection and it becomes one of its items"
       actorId: `user_${maintainer.userId}`,
       sizeBytes: 12,
       kind: "md",
+    }),
+  );
+  expect(deps.logger.lines).toContainEqual(
+    expect.objectContaining({
+      msg: "collection items changed",
+      workspaceId: `workspace_${maintainer.workspaceId}`,
+      collectionId: `collection_${collectionId}`,
+      actorId: `user_${maintainer.userId}`,
     }),
   );
   expect(JSON.stringify(deps.logger.lines)).not.toContain("Onboarding");
@@ -201,10 +213,10 @@ it("a maintainer demoted while the file is stored gets no item, and the stored f
   expect(sent).toEqual({ ok: false, error: { code: "forbidden" } });
   const seen = await getCollection(deps, owner, collectionId);
   expect(seen.ok && seen.value.items).toEqual([]);
-  const listed = await listLibraryFiles(deps, owner);
-  expect(listed.ok && listed.value.files).toEqual([]);
   const [stored] = deps.librarySources.received;
   expect(stored?.name).toBe("Onboarding.md");
+  // The folder no longer lists the file the Connectors stored.
+  expect(await deps.librarySources.listFiles(owner.workspaceId, stored?.connectionId ?? "")).toEqual([]);
   expect(deps.logger.lines.filter((line) => line.msg === "collection file refused")).toEqual([
     expect.objectContaining({
       workspaceId: `workspace_${maintainer.workspaceId}`,
@@ -234,4 +246,142 @@ it("a maintainer demoted while waiting for the workspace's lock is refused befor
   expect(await sent).toEqual({ ok: false, error: { code: "forbidden" } });
   expect(deps.librarySources.received).toEqual([]);
   expect(await deps.libraryIndex.listDataSources(maintainer.workspaceId)).toEqual([]);
+});
+
+/** The scenario of the review of #911: the workspace's Files chosen whole by an open Collection, and a file Grace sends. */
+async function allDocsAndSalaries() {
+  const { deps, owner, maintainer, reader, collectionId } = await area();
+  const library = await uploadLibraryFile(deps, owner, { name: "Handbook.md", content: text("# Handbook") });
+  if (!library.ok) throw new Error("Library upload failed");
+  const [files] = await deps.libraryIndex.listDataSources(owner.workspaceId);
+  if (!files) throw new Error("The Files data source is missing");
+  const allDocs = await createCollection(deps, owner, {
+    name: "All docs",
+    audience: "open",
+    items: [{ dataSourceId: files.id }],
+  });
+  if (!allDocs.ok) throw new Error("Collection creation failed");
+  const salaries = await uploadCollectionFile(deps, maintainer, collectionId, {
+    name: "Salaries.md",
+    content: text("# Salaries"),
+  });
+  if (!salaries.ok) throw new Error(`Upload refused: ${salaries.error.code}`);
+  const people = await getCollection(deps, owner, collectionId);
+  const folder = people.ok ? people.value.items[0]?.dataSourceId : undefined;
+  if (folder === undefined) throw new Error("The file sent is not in People");
+  return {
+    deps,
+    owner,
+    maintainer,
+    reader,
+    collectionId,
+    files,
+    allDocs: allDocs.value,
+    salaries: salaries.value,
+    folder,
+  };
+}
+
+// fails if: the file a maintainer sends to a restricted Collection reaches an open one that has all of Files (review)
+it("a file sent to a restricted Collection stays out of an open Collection that has all of Files", async () => {
+  const { deps, owner, reader, files, allDocs, folder } = await allDocsAndSalaries();
+
+  expect(folder).not.toBe(files.id);
+  const seen = await getCollection(deps, reader, allDocs.id);
+  expect(seen.ok && seen.value.items).toEqual([
+    { dataSourceId: files.id, nodeId: null, title: "Files", nodeKind: null },
+  ]);
+  // All of Files is the Library's list of files: the file sent to People is not among them.
+  const listed = await listLibraryFiles(deps, owner);
+  expect(listed.ok && listed.value.files.map((file) => file.name)).toEqual(["Handbook.md"]);
+});
+
+// fails if: another Collection, or a new one, can choose the folder of a Collection, whole or a file of it
+it("no Collection chooses the folder of another, whole or file by file", async () => {
+  const { deps, owner, allDocs, salaries, folder } = await allDocsAndSalaries();
+  const refused = { ok: false, error: { code: "data_source_not_found" } };
+
+  expect(await createCollection(deps, owner, { name: "Leak", items: [{ dataSourceId: folder }] })).toEqual(refused);
+  expect(
+    await setCollectionItems(deps, owner, allDocs.id, [{ dataSourceId: folder, nodeId: `file_${salaries.id}` }]),
+  ).toEqual(refused);
+  const seen = await getCollection(deps, owner, allDocs.id);
+  expect(seen.ok && seen.value.items.map((item) => item.title)).toEqual(["Files"]);
+});
+
+// fails if: editing the items of a Collection drops the files sent to its folder, or refuses them when sent back
+it("an Owner changing a Collection's items keeps the files of its own folder", async () => {
+  const { deps, owner, collectionId, files, salaries, folder } = await allDocsAndSalaries();
+  const titles = async () => {
+    const seen = await getCollection(deps, owner, collectionId);
+    return seen.ok ? seen.value.items.map((item) => item.title).sort() : [];
+  };
+
+  expect(await setCollectionItems(deps, owner, collectionId, [{ dataSourceId: files.id }])).toEqual({
+    ok: true,
+    value: { items: 2 },
+  });
+  expect(await titles()).toEqual(["Files", "Salaries.md"]);
+  expect(
+    await setCollectionItems(deps, owner, collectionId, [{ dataSourceId: folder, nodeId: `file_${salaries.id}` }]),
+  ).toEqual({ ok: true, value: { items: 1 } });
+  expect(await titles()).toEqual(["Salaries.md"]);
+});
+
+// fails if: the folder of a Collection shows among the sources an Owner browses, or its tree opens
+it("the folder of a Collection is neither listed nor browsed", async () => {
+  const { deps, owner, files, folder } = await allDocsAndSalaries();
+
+  const sources = await listLibraryDataSources(deps, owner);
+  expect(sources.ok && sources.value.map((source) => source.id)).toEqual([files.id]);
+  expect(await listLibraryNodes(deps, owner, { dataSourceId: folder })).toEqual({
+    ok: false,
+    error: { code: "data_source_not_found" },
+  });
+  expect((await listLibraryNodes(deps, owner, { dataSourceId: files.id })).ok).toBe(true);
+});
+
+// fails if: the folder can be removed as a Connection, apart from its Collection
+it("the folder of a Collection is not a Connection an Owner removes", async () => {
+  const { deps, owner } = await allDocsAndSalaries();
+  const sent = deps.librarySources.received.find((file) => file.name === "Salaries.md");
+
+  expect(await removeConnection(deps, owner, sent?.connectionId ?? "")).toEqual({
+    ok: false,
+    error: { code: "connection_not_found" },
+  });
+});
+
+// fails if: two Collections share a folder, or a second file to the same Collection opens another one
+it("each Collection has one folder of its own, which every file sent to it joins", async () => {
+  const { deps, owner, maintainer, collectionId, folder } = await allDocsAndSalaries();
+  const other = await createCollection(deps, owner, { name: "Finance", items: [] });
+  if (!other.ok) throw new Error("Collection creation failed");
+
+  expect((await uploadCollectionFile(deps, maintainer, collectionId, notes)).ok).toBe(true);
+  expect((await uploadCollectionFile(deps, owner, other.value.id, notes)).ok).toBe(true);
+
+  const people = await getCollection(deps, owner, collectionId);
+  const finance = await getCollection(deps, owner, other.value.id);
+  expect(people.ok && people.value.items.map((item) => item.dataSourceId)).toEqual([folder, folder]);
+  const [financeItem] = finance.ok ? finance.value.items : [];
+  expect(financeItem?.dataSourceId).not.toBe(folder);
+  expect(new Set(deps.librarySources.received.map((file) => file.connectionId)).size).toBe(3);
+});
+
+// fails if: the folders of one workspace are hidden from, or chosen by, another one
+it("a workspace neither lists nor chooses the folder of another workspace's Collection", async () => {
+  const { deps, folder } = await allDocsAndSalaries();
+  const { auth: foreign } = await ownerOfNewWorkspace(deps, { ...zed, subject: "google-zed-3", email: "z3@g.test" });
+  const theirs = await createCollection(deps, foreign, { name: "Theirs", items: [] });
+  if (!theirs.ok) throw new Error("Collection creation failed");
+  expect((await uploadCollectionFile(deps, foreign, theirs.value.id, notes)).ok).toBe(true);
+  expect((await uploadLibraryFile(deps, foreign, notes)).ok).toBe(true);
+
+  expect(await createCollection(deps, foreign, { name: "Leak", items: [{ dataSourceId: folder }] })).toEqual({
+    ok: false,
+    error: { code: "data_source_not_found" },
+  });
+  const sources = await listLibraryDataSources(deps, foreign);
+  expect(sources.ok && sources.value.map((source) => source.name)).toEqual(["Files"]);
 });

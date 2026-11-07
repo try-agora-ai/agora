@@ -8,17 +8,19 @@ import { canMaintainCollection } from "../policy/index.ts";
 import { type ChangeRefusal, findVisibleCollection, holdCollectionForChange } from "./collection-access.ts";
 import { ensureFilesConnection } from "./files-connection.ts";
 import { insertItems } from "./library.repo.ts";
+import { logCollectionChange } from "./library-log.ts";
 import type { LibraryFileView } from "./list-library-files.ts";
 import { acceptedKind } from "./upload-library-file.ts";
 
 type UploadError = ChangeRefusal | { code: "file_too_large" } | { code: "file_type_not_supported" };
 
 /**
- * #911 (ADR-0101, amended): whoever maintains a Collection, or an Owner, sends a file straight to it. The file joins
- * the Connection of the files, as one sent to the Library, and becomes an item of this Collection only: the maintainer
- * never browses a source nor the Library's list of files. Access is checked before the file is looked at and before
- * the Connectors are called; again under the workspace's and the Collection's locks when the Connection of the files
- * is ensured; and once more when the item is added, after the Connectors stored the file.
+ * #911 (ADR-0101, amended): whoever maintains a Collection, or an Owner, sends a file straight to it. The file goes to
+ * the Collection's own folder, a data source no other Collection can choose nor browse, not to the workspace's Files,
+ * and becomes an item of this Collection only: the maintainer never browses a source nor the Library's list of files.
+ * Access is checked before the file is looked at and before the Connectors are called; again under the workspace's
+ * and the Collection's locks when the folder is ensured; and once more when the item is added, after the Connectors
+ * stored the file.
  */
 export async function uploadCollectionFile(
   deps: Pick<Deps, "db" | "clock" | "logger" | "libraryIndex" | "librarySources" | "libraryUpload">,
@@ -34,7 +36,13 @@ export async function uploadCollectionFile(
   const kind = acceptedKind(deps, input);
   if (!kind.ok) return kind;
 
-  const connection = await ensureFilesConnection(deps, auth, (tx) => holdCollectionForChange(tx, auth, collectionId));
+  // ADR-0101 (#911): the file goes to the Collection's own folder, which no other Collection can choose.
+  const connection = await ensureFilesConnection(
+    deps,
+    auth,
+    (tx) => holdCollectionForChange(tx, auth, collectionId),
+    collectionId,
+  );
   if (!connection.ok) return connection;
   const file = await deps.librarySources.storeFile({
     workspaceId: auth.workspaceId,
@@ -68,6 +76,7 @@ export async function uploadCollectionFile(
     });
     return added;
   }
+  logCollectionChange(deps, auth, "items", { collectionId });
   // ADR-0014: ids, size and type; the name and the text of the file stay out.
   deps.logger.info("collection file sent", {
     workspaceId: toPublicId("workspace", auth.workspaceId),
