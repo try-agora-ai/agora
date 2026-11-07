@@ -41,7 +41,7 @@ type Request = {
   collections: NamedCollection[];
 };
 
-type RequestInput = { roomId: string; eventId: string; userId: string; agentId?: string };
+type RequestInput = { roomId: string; eventId: string; userId: string; agentId?: string | undefined };
 
 /**
  * #959 (ADR-0082): what a member of the Room lacks to read what the agent knows, which keeps the agent out of it. Only

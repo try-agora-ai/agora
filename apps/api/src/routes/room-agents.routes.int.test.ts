@@ -915,6 +915,12 @@ it("the admin asks the Owners for what a member lacks of an agent's knowledge; t
   const notAdmin = await expectJson(await ask(bea.session, roomId, { ...body, eventId: nextEventId() }), 403, Problem);
   const unseen = await expectJson(await ask(bea.session, beasRoom, { ...body, eventId: nextEventId() }), 404, Problem);
   const elsewhere = await expectJson(await ask(zed.session, roomId, { ...body, eventId: nextEventId() }), 404, Problem);
+  // Without an agent, the request is for what the Room requires, which is nothing here.
+  const forTheRoom = await expectJson(
+    await ask(ada.session, roomId, { eventId: nextEventId(), userId: bea.userId }),
+    409,
+    Problem,
+  );
   const knowsNothing = await expectJson(
     await ask(ada.session, roomId, { ...body, eventId: nextEventId(), agentId: atlas }),
     409,
@@ -925,7 +931,12 @@ it("the admin asks the Owners for what a member lacks of an agent's knowledge; t
   expect(resent).toEqual(asked);
   expect(deps.mailer.sent.map((email) => email.subject)).toEqual(["Ada asks you to give Bea access to what HR knows"]);
   expect(notAdmin.code).toBe("forbidden");
-  expect([unseen.code, unseen.detail]).toEqual(["not_found", "This agent is not in your workspace."]);
+  expect([unseen.code, unseen.title, unseen.detail]).toEqual([
+    "not_found",
+    "Not found",
+    "This agent is not in your workspace.",
+  ]);
+  expect(forTheRoom.code).toBe("nothing_to_request");
   expect([elsewhere.code, elsewhere.detail]).toEqual(["not_found", undefined]);
   expect(knowsNothing.code).toBe("nothing_to_request");
 });
