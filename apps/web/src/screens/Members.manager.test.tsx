@@ -277,3 +277,30 @@ it("Change to manager says what it is doing while the change is on its way", asy
   expect(await within(dialog).findByText("Changing Bruno Lima to Manager…")).toBeVisible();
   expect(within(dialog).getByRole("button", { name: "Changing…" })).toBeDisabled();
 });
+
+// fails if: a member at an address of Manage keeps it, or is taken to People instead of Work's home
+it.each(["/manage/people", "/manage/usage", "/manage/rooms"])(
+  "a member at %s is taken to Work's home",
+  async (path) => {
+    window.history.replaceState(null, "", path);
+    const asMember = { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "member" } } };
+    renderApp({ "/api/me": asMember, "/api/rooms": NO_ROOMS }, path);
+
+    expect(await screen.findByRole("button", { name: "Work" })).toHaveAttribute("aria-current", "page");
+    await waitFor(() => expect(window.location.pathname).toBe("/"));
+  },
+);
+
+// fails if: Cancel on Make manager leaves the dialog open or changes the role anyway
+it("Make manager closes on Cancel at once, sending nothing", async () => {
+  const { api } = renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, [MEMBERS]: ACME_FOR_OWNER }, PATH);
+  await openActions(await rowOf("Diego Rocha"), "Diego Rocha");
+  choose("Make manager");
+  const dialog = await screen.findByRole("dialog", { name: "Make Diego Rocha a Manager?" });
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(api.requests.some((request) => request.startsWith("PUT"))).toBe(false);
+});

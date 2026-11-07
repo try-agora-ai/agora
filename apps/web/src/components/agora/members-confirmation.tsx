@@ -89,7 +89,6 @@ function NamingDialog({
       submittingText={`Making ${firstName(naming.person.name)} ${role}…`}
       onSubmit={onConfirm}
       submitting={submitting}
-      dirty={false}
       submitError={submitError}
     >
       {null}
