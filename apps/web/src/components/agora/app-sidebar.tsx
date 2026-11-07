@@ -38,7 +38,7 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
-  SidebarSeparator,
+  SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -54,7 +54,7 @@ import {
   SKILLS_PATH,
   TOOLS_PATH,
 } from "@/lib/route.ts";
-import { CollectionNavigation } from "./collection-navigation.tsx";
+import { CollectionNavigation, type NavigationCollection } from "./collection-navigation.tsx";
 import { Item } from "./item.tsx";
 import { ProfileButton } from "./profile-button.tsx";
 import { RoomList } from "./room-list.tsx";
@@ -98,7 +98,7 @@ type RoomsArea = {
   personalChat?: { start: ReactNode; history: ReactNode };
   /** #651: the search of Work, at the top of the content; while it searches, its results take the area's place. */
   search?: { field: ReactNode; results: ReactNode | null };
-  /** Daily Library pages and Owner-only Setup (#416). */
+  /** #944: Agents, the Owner pages Skills and Tools, and Knowledge with Collections and Connections. */
   library?: {
     page: "agents" | "connections" | "collections" | "tools" | "skills" | "accounts";
     onOpenAgents: () => void;
@@ -107,7 +107,7 @@ type RoomsArea = {
     onOpenTools: () => void;
     onOpenSkills: () => void;
     /** The Collections the person sees, for the tree (#425); `null` before they are read. */
-    collections: Array<{ id: string; name: string }> | null;
+    collections: NavigationCollection[] | null;
     /** The Collection open, if any. */
     collectionId: string | null;
     onOpenCollection: (collectionId: string) => void;
@@ -145,27 +145,29 @@ export function AppSidebar(props: Props) {
   const areaMenuOpen = useRef(false);
   const areaSelector = useRef<HTMLButtonElement>(null);
   const areaMenuEscaped = useRef(false);
-  const setupKey = `agora:sidebar-setup:${workspace.id}:${user.id}`;
-  const [setupExpanded, setSetupExpanded] = useState(() => {
+  const knowledgeKey = `agora:sidebar-knowledge:${workspace.id}:${user.id}`;
+  const [knowledgeExpanded, setKnowledgeExpanded] = useState(() => {
     try {
-      return localStorage.getItem(setupKey) !== "collapsed";
+      return localStorage.getItem(knowledgeKey) !== "collapsed";
     } catch {
       return true;
     }
   });
-  const setupActive = ["connections", "tools", "skills"].some((page) => page === props.library?.page);
-  const setupOpen = setupActive || setupExpanded;
-  const toggleSetup = () => {
-    const next = !setupOpen;
+  // The current destination is never hidden by a collapsed group.
+  const knowledgeActive = props.library?.page === "collections" || props.library?.page === "connections";
+  const knowledgeOpen = knowledgeActive || knowledgeExpanded;
+  const toggleKnowledge = () => {
+    const next = !knowledgeOpen;
     try {
-      if (next) localStorage.removeItem(setupKey);
-      else localStorage.setItem(setupKey, "collapsed");
-      setSetupExpanded(next);
+      if (next) localStorage.removeItem(knowledgeKey);
+      else localStorage.setItem(knowledgeKey, "collapsed");
+      setKnowledgeExpanded(next);
     } catch {
       // A blocked browser store must not prevent navigation.
-      setSetupExpanded(next);
+      setKnowledgeExpanded(next);
     }
   };
+  const owner = workspace.role === "owner";
   useEffect(() => {
     setOpenMobile(false);
   }, [props.path, setOpenMobile]);
@@ -359,61 +361,64 @@ export function AppSidebar(props: Props) {
                 href={AGENTS_PATH}
                 onOpen={props.library.onOpenAgents}
               />
-              <Item
-                state={props.library.page === "collections" ? "active" : "default"}
-                icon={Folder}
-                label="Collections"
-                href={COLLECTIONS_PATH}
-                onOpen={props.library.onOpenCollections}
-              >
-                <CollectionNavigation
-                  collections={props.library.collections}
-                  selectedId={props.library.collectionId}
-                  onOpen={props.library.onOpenCollection}
-                />
-              </Item>
-            </SidebarMenu>
-            {workspace.role === "owner" && (
-              <>
-                <SidebarSeparator className="mx-0 mt-5 mb-2 w-full" />
+              {owner && (
+                <>
+                  <Item
+                    state={props.library.page === "skills" ? "active" : "default"}
+                    icon={Blocks}
+                    label="Skills"
+                    href={SKILLS_PATH}
+                    onOpen={props.library.onOpenSkills}
+                  />
+                  <Item
+                    state={props.library.page === "tools" ? "active" : "default"}
+                    icon={Wrench}
+                    label="Tools"
+                    href={TOOLS_PATH}
+                    onOpen={props.library.onOpenTools}
+                  />
+                </>
+              )}
+              <SidebarMenuItem className="mt-4 flex flex-col gap-1">
                 <Button
-                  id="setup-label"
+                  id="knowledge-label"
                   variant="ghost"
-                  aria-expanded={setupOpen}
-                  aria-controls="sidebar-setup"
-                  onClick={toggleSetup}
+                  aria-expanded={knowledgeOpen}
+                  aria-controls="sidebar-knowledge"
+                  onClick={toggleKnowledge}
                   className="h-8 justify-start gap-3 px-2 text-11 font-normal tracking-wider text-sidebar-foreground/70 uppercase hover:bg-sidebar-accent hover:text-sidebar-foreground aria-expanded:bg-transparent aria-expanded:text-sidebar-foreground"
                 >
                   <ChevronRight aria-hidden className="size-4 transition-transform" />
-                  Setup
+                  Knowledge
                 </Button>
-                {setupOpen && (
-                  <SidebarMenu id="sidebar-setup" aria-labelledby="setup-label" className="gap-1">
+                {knowledgeOpen && (
+                  <SidebarMenu id="sidebar-knowledge" aria-labelledby="knowledge-label" className="gap-1">
                     <Item
-                      state={props.library.page === "connections" ? "active" : undefined}
-                      icon={Plug}
-                      label="Connections"
-                      href={CONNECTIONS_PATH}
-                      onOpen={props.library.onOpenConnections}
-                    />
-                    <Item
-                      state={props.library.page === "tools" ? "active" : undefined}
-                      icon={Wrench}
-                      label="Tools"
-                      href={TOOLS_PATH}
-                      onOpen={props.library.onOpenTools}
-                    />
-                    <Item
-                      state={props.library.page === "skills" ? "active" : undefined}
-                      icon={Blocks}
-                      label="Skills"
-                      href={SKILLS_PATH}
-                      onOpen={props.library.onOpenSkills}
-                    />
+                      state={props.library.page === "collections" ? "active" : "default"}
+                      icon={Folder}
+                      label="Collections"
+                      href={COLLECTIONS_PATH}
+                      onOpen={props.library.onOpenCollections}
+                    >
+                      <CollectionNavigation
+                        collections={props.library.collections}
+                        selectedId={props.library.collectionId}
+                        onOpen={props.library.onOpenCollection}
+                      />
+                    </Item>
+                    {owner && (
+                      <Item
+                        state={props.library.page === "connections" ? "active" : "default"}
+                        icon={Plug}
+                        label="Connections"
+                        href={CONNECTIONS_PATH}
+                        onOpen={props.library.onOpenConnections}
+                      />
+                    )}
                   </SidebarMenu>
                 )}
-              </>
-            )}
+              </SidebarMenuItem>
+            </SidebarMenu>
           </SidebarGroup>
         )}
         {props.area === "work" && !props.search?.results && (

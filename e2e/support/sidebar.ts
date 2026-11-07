@@ -19,18 +19,13 @@ export async function openSidebarArea(page: Page, area: Area) {
   }
 }
 
-/** Setup lives inside Library, but has its own Owner-only list (#416). */
+/** #944: Library holds every destination of the area; Collections and Connections sit in its Knowledge group. */
 export async function openSidebarPage(page: Page, area: Area, destination: string | { href: string }) {
   await openSidebarArea(page, area);
-  const group =
-    area === "Work"
-      ? "Rooms"
-      : area === "Library" && (destination === "Connections" || destination === "Tools" || destination === "Skills")
-        ? "Setup"
-        : area;
-  if (group === "Setup") {
-    const setup = page.getByRole("button", { name: "Setup", exact: true });
-    if ((await setup.getAttribute("aria-expanded")) === "false") await setup.click();
+  const group = area === "Work" ? "Rooms" : area;
+  if (area === "Library" && (destination === "Collections" || destination === "Connections")) {
+    const knowledge = page.getByRole("button", { name: "Knowledge", exact: true });
+    if ((await knowledge.getAttribute("aria-expanded")) === "false") await knowledge.click();
   }
   const list = page.getByRole("navigation", { name: "Sidebar" }).getByRole("list", { name: group, exact: true });
   // Room names can carry unread/mention/access badges in their accessible name.

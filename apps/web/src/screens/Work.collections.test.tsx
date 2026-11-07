@@ -165,3 +165,38 @@ it("an Owner's tree lists every Collection, not their content, and opens one", a
     "false",
   );
 });
+
+// fails if: the tree fed by the list of Collections loses their audience and moves an open one to Restricted (#944)
+it("on the Collections page, the tree and the list both put Company under Open to everyone", async () => {
+  const company = { ...DOCS, id: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a4c3", name: "Company", audience: "open" };
+  renderApp(
+    {
+      "/api/me": AS_MEMBER,
+      "/api/rooms": NO_ROOMS,
+      "/api/collections": {
+        status: 200,
+        body: { collections: [{ ...DOCS, audience: "restricted" }, company], canCreate: false },
+      },
+    },
+    "/library/collections",
+  );
+
+  const navigation = within(await screen.findByRole("navigation", { name: "Sidebar" }));
+  const open = await navigation.findByRole("list", { name: "Open to everyone" });
+  expect(
+    within(open)
+      .getAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(["Company"]);
+  expect(
+    within(navigation.getByRole("list", { name: "Restricted" }))
+      .getAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(["Product docs"]);
+  const main = within(screen.getByRole("main"));
+  expect(
+    within(main.getByRole("list", { name: "Open to everyone" }))
+      .getAllByRole("listitem")
+      .map((item) => item.getAttribute("aria-label")),
+  ).toEqual(["Company"]);
+});

@@ -832,8 +832,8 @@ it("after a failed reading the page reads the state again, and a failed sync say
 
 const AS_MEMBER = { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "member" } } };
 
-// fails if: Library shows Connections to a member, or an Owner does not reach it from Setup
-it("an Owner finds Connections in Library Setup", async () => {
+// fails if: Library shows Connections to a member, or an Owner does not reach it from Library
+it("an Owner finds Connections in Library", async () => {
   renderApp(
     {
       "/api/me": SIGNED_IN,
@@ -853,14 +853,14 @@ it("an Owner finds Connections in Library Setup", async () => {
     within(library)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Agents", "Collections"]);
-  const setup = within(sidebar()).getByRole("list", { name: "Setup" });
+  ).toEqual(["Agents", "Skills", "Tools", "Collections", "Connections"]);
+  const knowledge = within(sidebar()).getByRole("list", { name: "Knowledge" });
   expect(
-    within(setup)
+    within(knowledge)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Connections", "Tools", "Skills"]);
-  fireEvent.click(within(setup).getByRole("link", { name: "Connections" }));
+  ).toEqual(["Collections", "Connections"]);
+  fireEvent.click(within(knowledge).getByRole("link", { name: "Connections" }));
   expect(await screen.findByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
   expect(window.location.pathname).toBe("/library/connections");
 });

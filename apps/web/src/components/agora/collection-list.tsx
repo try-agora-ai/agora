@@ -1,11 +1,12 @@
 import type { CollectionListResponse, DataSourceListResponse } from "@agora/contracts";
 import { Plus } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchCollections, fetchDataSources, removeCollection } from "@/lib/api.ts";
 import { listMemory, useRemembered } from "@/lib/list-memory.ts";
 import { COLLECTION_COLUMNS, CollectionCatalogItem } from "./collection-catalog-item.tsx";
+import { collectionSections } from "./collection-presentation.ts";
 import { LibraryEmpty } from "./library-empty.tsx";
 import { LibraryFilters } from "./library-filters.tsx";
 import { LibraryHeading } from "./library-heading.tsx";
@@ -41,6 +42,7 @@ const remembered = listMemory<List>();
  * Library → Collections (#258), as the Library list of agora-design-system#8 draws it (#423, #425): an Owner sees every
  * Collection of the workspace, who has access, the Rooms that use it and the row menu; a member sees only the ones
  * given to them, without actions. What shows is what the API answers for the person; it decides again on every change.
+ * #944: open Collections and restricted ones are in two sections, as in the tree of Library.
  */
 export function CollectionList({
   client,
@@ -58,6 +60,7 @@ export function CollectionList({
   const [dataSources, setDataSources] = useState<DataSourceListResponse["dataSources"] | null>(null);
   const [removing, setRemoving] = useState<Listed | null>(null);
   const [query, setQuery] = useState("");
+  const id = useId();
 
   const reading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchCollections(client, signal), [client]),
@@ -146,18 +149,28 @@ export function CollectionList({
                   {/* The chevron, and the row menu when there is one. */}
                   <span className={managed ? "w-15" : "w-8"} />
                 </div>
-                <ul aria-label="Collections" className="flex flex-col border-t border-border">
-                  {listed.map((collection) => (
-                    <CollectionCatalogItem
-                      key={collection.id}
-                      collection={collection}
-                      dataSources={collection.canManage ? dataSources : null}
-                      onOpen={() => onOpen(collection.id)}
-                      onEdit={() => onEdit(collection.id)}
-                      onRemove={() => setRemoving(collection)}
-                    />
-                  ))}
-                </ul>
+                {collectionSections(listed).map((section) => (
+                  <section key={section.key} aria-labelledby={`${id}-${section.key}`} className="flex flex-col">
+                    <h2
+                      id={`${id}-${section.key}`}
+                      className="border-t border-border px-4 pt-5 pb-2 text-13 leading-5 font-medium text-muted-foreground"
+                    >
+                      {section.label}
+                    </h2>
+                    <ul aria-labelledby={`${id}-${section.key}`} className="flex flex-col border-t border-border">
+                      {section.collections.map((collection) => (
+                        <CollectionCatalogItem
+                          key={collection.id}
+                          collection={collection}
+                          dataSources={collection.canManage ? dataSources : null}
+                          onOpen={() => onOpen(collection.id)}
+                          onEdit={() => onEdit(collection.id)}
+                          onRemove={() => setRemoving(collection)}
+                        />
+                      ))}
+                    </ul>
+                  </section>
+                ))}
               </>
             ) : list.collections.length === 0 ? (
               owner ? (
