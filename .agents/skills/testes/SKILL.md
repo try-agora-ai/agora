@@ -2,7 +2,7 @@
 name: testes
 description: Disciplina de testes do Ágora — que tipo de teste cabe em cada situação, como escrevê-lo contra Postgres e Redis reais e em que ordem trabalhar com o teste antes do código. Use ao escrever ou alterar qualquer teste, ao começar a implementar uma issue, ao corrigir um bug, ao investigar um teste instável ou lento, ao decidir entre unidade, integração, workflow ou fim a fim, e ao criar factories ou fakes. Gatilhos: "escreve o teste", "testa isso", "corrige o bug", "teste falhando", "teste instável", "flaky", "TDD", "write a test", "add tests", "fix failing test", "mock", "factory", "vitest", "playwright". Não cobre onde o código de produção mora nem as fronteiras entre módulos e pacotes (use `arquitetura`).
 metadata:
-  revisada-em: "2026-11-05"
+  revisada-em: "2026-11-07"
 ---
 
 # Testes
@@ -260,6 +260,7 @@ Um fake presta quando implementa a interface inteira, guarda o que recebeu em ve
 - 2026-11-03 — `fireEvent.mouseDown` sem `mouseUp` numa aba → o react-dom guarda `mouseDown` e para de disparar `onSelect`, e o cursor do próximo arquivo nunca andou (#819) → o `setup.ts` da web solta o botão depois de cada arquivo.
 - 2026-11-03 — Função de teste atribuída a um protótipo, com `??=` no setup → o `??=` mantém a função vazada, e o defeito que o setup existia para pegar passou verde nos arquivos seguintes do worker (#819) → o setup atribui em `beforeEach`.
 - 2026-11-03 — Follow deixado aberto no fim do teste → a leitura na fila do pool encerrado falha 5 s depois, como rejeição sem tratamento dentro de outro arquivo; com um processo por arquivo ela sumia com o processo (#819) → pare o follow no `afterEach`.
+- 2026-11-07 — `vi.getTimerCount()` com `isolate: false` → conta os timers do processo inteiro, e um timer agendado por trabalho que outro arquivo deixou entra na conta do teste (#964, #980) → conte com `ownTimers()` (`apps/web/src/testing/own-timers.ts`), que segue só a cadeia assíncrona do que roda em `run`; com `act` assíncrono, o `await` fica dentro do `run`.
 
 ## Verificação
 
