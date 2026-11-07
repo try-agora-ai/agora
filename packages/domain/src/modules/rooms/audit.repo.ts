@@ -165,8 +165,14 @@ export async function findAccessRequest(
   auth: AuthContext,
   eventId: string,
 ): Promise<Array<{ roomId: string | null; agentId: string | null; subjectId: string; collectionId: string }>> {
-  const rows = await db
+  return (await selectAccessRequest(db, auth, eventId)).map(({ actorId: _, ...entry }) => entry);
+}
+
+/** The entries of the request with `eventId`, with who asked (#959: a resend is the asker's only). */
+async function selectAccessRequest(db: Db | Tx, auth: AuthContext, eventId: string) {
+  return db
     .select({
+      actorId: auditEntry.actorId,
       roomId: auditEntry.roomId,
       agentId: auditEntry.agentId,
       // audit_entry_subject_check: an access request always has its Collection and subject, and its Room or its agent.
@@ -182,7 +188,6 @@ export async function findAccessRequest(
       ),
     )
     .orderBy(asc(auditEntry.collectionId));
-  return rows;
 }
 
 /**
@@ -196,7 +201,7 @@ export async function holdAccessRequest(tx: Tx, auth: AuthContext, eventId: stri
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtextextended(${`access-request:${auth.workspaceId}:${eventId}`}, 0))`,
   );
-  return findAccessRequest(tx, auth, eventId);
+  return selectAccessRequest(tx, auth, eventId);
 }
 
 /**

@@ -6,7 +6,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS, memberOfRoom } from "../../testing/runs.ts";
 import { archiveAgent, createAgent } from "../agents/index.ts";
-import { createRoom, findAccessRequest, postMessage } from "../rooms/index.ts";
+import { changeMemberRole, createRoom, findAccessRequest, postMessage } from "../rooms/index.ts";
 import { createCollection } from "./create-collection.ts";
 import { grantAccess } from "./grant-access.ts";
 import { removeCollection } from "./remove-collection.ts";
@@ -179,4 +179,42 @@ it("a Collection removed while the agent was archived is not asked for", async (
   expect((await removeCollection(deps, owner, peopleId)).ok).toBe(true);
 
   expect(codeOf(await ask(deps, owner, { roomId, agentId: hr, userId: outsider.userId }))).toBe("nothing_to_request");
+});
+
+// fails if: an admin who reads what the agent knows by a grant, not as an Owner, cannot ask for the others
+it("an admin who reads the agent's knowledge by a grant asks for a member who does not", async () => {
+  const deps = makeTestDeps();
+  const { owner, reader, outsider, roomId, peopleId, hr } = await peopleOps(deps);
+  const promoted = await changeMemberRole(deps, owner, {
+    roomId,
+    eventId: randomUUID(),
+    userId: reader.userId,
+    role: "admin",
+  });
+  if (!promoted.ok) throw new Error(promoted.error.code);
+
+  expect(await ask(deps, reader, { roomId, agentId: hr, userId: outsider.userId })).toEqual({
+    ok: true,
+    value: { collections: [{ collectionId: peopleId, name: "People" }], resent: false },
+  });
+});
+
+// fails if: another admin of the Room who sends the eventId of a request learns the Collections it asked for, or
+// emails the Owners again (#959, review N2)
+it("another admin sending the eventId of a request gets a conflict, without its Collections", async () => {
+  const deps = makeTestDeps();
+  const { owner, reader, outsider, roomId, hr } = await peopleOps(deps);
+  const promoted = await changeMemberRole(deps, owner, {
+    roomId,
+    eventId: randomUUID(),
+    userId: reader.userId,
+    role: "admin",
+  });
+  if (!promoted.ok) throw new Error(promoted.error.code);
+  const eventId = randomUUID();
+  const input = { roomId, agentId: hr, userId: outsider.userId };
+  expect(codeOf(await ask(deps, owner, input, eventId))).toBe("ok");
+
+  expect(await ask(deps, reader, input, eventId)).toEqual({ ok: false, error: { code: "event_id_conflict" } });
+  expect(deps.mailer.sent).toHaveLength(2);
 });

@@ -5,7 +5,7 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
-import { findPeopleNames, listOwners, sendEmail } from "../identity/index.ts";
+import { findActiveRole, findPeopleNames, listOwners, sendEmail } from "../identity/index.ts";
 import { canRequestAccess, canSeeAgent, missingCollections } from "../policy/index.ts";
 import {
   type EntryFacts,
@@ -18,7 +18,8 @@ import {
   requireRoomAccess,
 } from "../rooms/index.ts";
 import { entryAccess, holdPersonAccess } from "./entry-requirement.ts";
-import { holdCollectionStates, listAgentCurrentCollectionIds } from "./library.repo.ts";
+import { findGrantedCollectionIds } from "./grants.repo.ts";
+import { findOpenCollectionIds, holdCollectionStates, listAgentCurrentCollectionIds } from "./library.repo.ts";
 
 type RequestAccessError =
   | RoomNotFound
@@ -58,7 +59,14 @@ async function holdAgentEntryFacts(
   // ADR-0026: the Collections' rows, by id, after the Room's.
   const states = await holdCollectionStates(tx, auth, await listAgentCurrentCollectionIds(tx, auth, input.agentId));
   const required = states.filter((state) => state.status === "active").map((state) => state.id);
-  if (!canSeeAgent(await holdPersonAccess(tx, auth, auth.userId), required)) return err({ code: "agent_not_found" });
+  // Review N1 (ADR-0054): the admin's access is only who may ask, read without locks; the person's grants alone are
+  // held, in the order of `lockGrants`, as the request of a Room's entry holds them.
+  const admin = {
+    role: await findActiveRole(tx, auth, auth.userId),
+    grantedCollectionIds: await findGrantedCollectionIds(tx, auth, auth.userId),
+    openCollectionIds: await findOpenCollectionIds(tx, auth),
+  };
+  if (!canSeeAgent(admin, required)) return err({ code: "agent_not_found" });
   if (!(await listActiveMemberIds(tx, auth, input.roomId)).includes(input.userId)) {
     return err({ code: "person_not_found" });
   }
@@ -68,8 +76,8 @@ async function holdAgentEntryFacts(
 type Decided = { collections: NamedCollection[]; resent: boolean; request?: Request };
 
 /**
- * The request already written with `eventId`, as a resend; another request with it, in this Room or in another, is a
- * conflict (#162, ADR-0053).
+ * The request already written with `eventId`, as a resend; another request with it, in this Room or in another, or
+ * (#959) another admin's, is a conflict (#162, ADR-0053): the Collections it asked for go only to who asked.
  */
 async function resendOf(
   tx: Tx,
@@ -78,7 +86,11 @@ async function resendOf(
 ): Promise<Result<Decided, { code: "event_id_conflict" }> | undefined> {
   const stored = await holdAccessRequest(tx, auth, input.eventId);
   if (stored.length === 0) return undefined;
-  if (stored.some((entry) => entry.roomId !== input.roomId || entry.subjectId !== input.userId)) {
+  if (
+    stored.some(
+      (entry) => entry.roomId !== input.roomId || entry.subjectId !== input.userId || entry.actorId !== auth.userId,
+    )
+  ) {
     return err({ code: "event_id_conflict" });
   }
   const collections = await entryAccess.name(
