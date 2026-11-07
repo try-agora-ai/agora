@@ -86,7 +86,13 @@ function auditExceptions(sources, results) {
   return { justified, refused };
 }
 
-export function mutationPlan(root, base) {
+/**
+ * @param {string} root
+ * @param {string} base
+ * @param {string} [only] one source file, from the root: the nightly run mutates file by file, each with the whole
+ * budget (ADR-0114)
+ */
+export function mutationPlan(root, base, only) {
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
   const ancestor = git("merge-base", base, "HEAD").trim();
   const untracked = git("ls-files", "--others", "--exclude-standard", "-z").split("\0").filter(Boolean);
@@ -102,6 +108,7 @@ export function mutationPlan(root, base) {
       group.tests.push(file);
       continue;
     }
+    if (only !== undefined && path !== only) continue;
     // ADR-0075: test support; what guards it is the test that proves the leak it stops, not a mutant of one hook.
     if (file.startsWith("src/testing/")) continue;
     const text = readFileSync(join(root, path), "utf8");
@@ -218,7 +225,8 @@ async function runWorker(cwd, input, remaining) {
   }
 }
 
-const baseOf = (args) => (args[0] === "--base" ? args[1] : "origin/development");
+const option = (args, name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+const baseOf = (args) => option(args, "--base") ?? "origin/development";
 
 async function main(args, counts) {
   if (args[0] === "--worker") return worker(JSON.parse(args[1]));
@@ -239,7 +247,7 @@ async function main(args, counts) {
     console.error("mutation: --dry-run-timeout-minutes takes a number of minutes above 0");
     return 2;
   }
-  const plan = mutationPlan(root, base);
+  const plan = mutationPlan(root, base, option(args, "--only"));
   if (plan.length === 0) console.log("mutation: no changed TypeScript source lines");
   for (const group of plan) {
     if (run.interrupted) return run.interrupted;

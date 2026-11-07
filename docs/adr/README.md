@@ -93,7 +93,7 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0072](0072-local-run-start-activities.md) | As activities curtas do começo do run são locais, com replay e trechos até o modelo sem conteúdo | proposta | 2026-10-27 |
 | [0073](0073-marcas-de-trabalho-no-canal-da-pessoa.md) | A lista lê runs trabalhando no Postgres e usa o aviso de atenção para atualizar a marca | proposta | 2026-10-27 |
 | [0074](0074-web-bundle-budget.md) | O build da web tem orçamento de JavaScript imposto no verify | proposta | 2026-10-28 |
-| [0075](0075-diff-mutation-testing.md) | O Stryker testa mutações nas linhas alteradas do TypeScript | proposta; emendada em 2026-11-05 (#883) | 2026-10-29 |
+| [0075](0075-diff-mutation-testing.md) | O Stryker testa mutações nas linhas alteradas do TypeScript | proposta; emendada em 2026-11-05 (#883) e pelo ADR-0114 | 2026-10-29 |
 | [0076](0076-assinaturas-internas-pelo-pi.md) | Assinaturas internas pelo pi, com OAuth persistido e uma réplica | proposta | 2026-10-30 |
 | [0077](0077-oauth-de-servidor-mcp-remoto-no-cofre-com-o-cliente-na-conexao-do-workspace.md) | O cofre conecta um servidor MCP remoto por OAuth (descoberta, registro do cliente, PKCE S256 e `resource`), o cliente fica na conexão do workspace e as operações são listadas pelo Run Worker | aceita (2026-10-30) | 2026-10-30 |
 | [0078](0078-conta-pessoal-de-tool-na-room-com-a-conta-de-quem-pediu-o-run.md) | A Tool instalada é de conta compartilhada ou pessoal; na pessoal, o run usa só a conta de quem o pediu, só o dono da conta aprova a escrita com ela, e o run pausa pedindo a conexão quando ela falta | aceita (2026-10-30) | 2026-10-30 |
@@ -126,10 +126,11 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0105](0105-groups-give-access-to-collections.md) | Grupos dão acesso a Collections por grants derivados, travados logo depois do workspace | proposta (#951) | 2026-11-07 |
 | [0106](0106-agent-visivel-so-para-quem-le-o-conhecimento-dele.md) | Fora das Rooms, o agent só aparece para quem lê todo o conhecimento dele | proposta | 2026-11-07 |
 | [0107](0107-workspace-manager-role.md) | O workspace tem três papéis, e o Manager cuida das pessoas sem ler Rooms | proposta (#952) | 2026-11-07 |
-| [0108](0108-local-ci-aceita-o-recibo-de-mutacao-do-autor.md) | O `local-ci` aceita o recibo verde de mutação do autor no mesmo commit, árvore e base | proposta (#971) | 2026-11-07 |
+| [0108](0108-local-ci-aceita-o-recibo-de-mutacao-do-autor.md) | O `local-ci` aceita o recibo verde de mutação do autor no mesmo commit, árvore e base | proposta (#971); emendada pelo ADR-0114 | 2026-11-07 |
 | [0109](0109-dominio-verificado-por-txt.md) | O domínio de email da empresa é provado por um registro TXT, e um domínio verificado é de um único workspace | proposta (#997) | 2026-11-07 |
 | [0110](0110-room-memory-confirmed-bitemporal-items.md) | A memória da Room são itens curtos confirmados por uma pessoa, com o público da Room, validade e substituição, e o log só guarda ids | proposta (#983) | 2026-11-07 |
 | [0111](0111-personal-memory-for-metis-by-card.md) | A memória pessoal do Metis só nasce do clique do dono num cartão, só o dono a lê e ela nunca entra numa Room | proposta (#983) | 2026-11-07 |
 | [0112](0112-g1-memory-origins-and-metis-reading-room-decisions.md) | O G1 aceita as origens `room_memory` e `personal_memory`, e o Metis lê as decisões das Rooms em que a pessoa é membro ativo no momento do run, com citação | proposta (#983) | 2026-11-07 |
 | [0113](0113-rolling-room-summary-and-promotion-to-a-chosen-collection.md) | O resumo da Room é derivado, limitado e refeito do log; a decisão confirmada vai à Collection que a pessoa escolhe, com prévia de impacto, bloqueio por proveniência e aprovação de quem cuida | proposta (#983) | 2026-11-07 |
+| [0114](0114-mutacao-so-na-noturna.md) | A mutação sai do CI de cada pull request e roda só na noturna | proposta (#1013) | 2026-11-07 |
 | [0115](0115-governance-por-grupo.md) | Governance aceita grupos para quem cria agents e Skills, lidos sem travar o grupo | proposta (#996) | 2026-11-07 |
