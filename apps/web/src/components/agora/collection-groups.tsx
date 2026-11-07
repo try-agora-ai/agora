@@ -163,7 +163,8 @@ function GiveGroupAccessDialog({
   /** Resolves with the message to show when the access was not given, or `null`. */
   onGive: (groupId: string, role: Role) => Promise<string | null>;
 }) {
-  // Stryker disable next-line OptionalChaining,StringLiteral: the dialog opens only with a group to choose.
+  // Stryker disable next-line OptionalChaining: the dialog opens only with a group to choose.
+  // Stryker disable next-line StringLiteral: the dialog opens only with a group to choose.
   const [groupId, setGroupId] = useState(groups[0]?.id ?? "");
   const [role, setRole] = useState<Role>("reader");
   const [submitting, setSubmitting] = useState(false);

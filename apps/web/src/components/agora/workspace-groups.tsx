@@ -51,7 +51,8 @@ const NAME_LENGTH = 80;
 function groupNameProblem(name: string) {
   const checked = GroupNameBody.safeParse({ name });
   if (checked.success) return null;
-  // Stryker disable next-line OptionalChaining,StringLiteral: a failed parse always has an issue; the default is only for the type.
+  // Stryker disable next-line OptionalChaining: a failed parse always has an issue, so the first one is never missing.
+  // Stryker disable next-line StringLiteral: the same; this default is only for the type, and no parse reaches it.
   return checked.error.issues[0]?.message ?? "Check the name.";
 }
 
