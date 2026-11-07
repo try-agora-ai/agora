@@ -85,9 +85,10 @@ it("a run in a Room without a Collection offers no tool and says nothing of cita
 
   expect(runtime.toolsOffered).toEqual([[]]);
   const [prompt] = runtime.calls.map((call) => call.systemPrompt);
+  // #984: the social closure ends the fixed parts, right after the instructions; the section follows.
   expect(
-    prompt?.endsWith(
-      "\n\nAnswer in one sentence.\n\nFor social closure only (thanks, greetings, congratulations or goodbye), you may replace your entire reply with exactly one of 👍 🙏 🎉 👋. It becomes a reaction to the message that requested this run, not a message. Do not use this for a task, a substantive question, or anything needing an answer. Never use a reaction after your own question or while an approval is pending. Otherwise answer normally. Reactions never call another agent.",
+    prompt?.includes(
+      "\n\nAnswer in one sentence.\n\nFor social closure only (thanks, greetings, congratulations or goodbye), you may replace your entire reply with exactly one of 👍 🙏 🎉 👋. It becomes a reaction to the message that requested this run, not a message. Do not use this for a task, a substantive question, or anything needing an answer. Never use a reaction after your own question or while an approval is pending. Otherwise answer normally. Reactions never call another agent.\n\nContext of this conversation:",
     ),
   ).toBe(true);
   expect(["search_library", ":cite", "Collection"].filter((word) => prompt?.includes(word))).toEqual([]);

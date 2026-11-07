@@ -429,6 +429,7 @@ it("removing a queued run: it never works, and the next request to the same agen
 function redatorWaitingFor(runId: string): AgentRuntime {
   return {
     readsImages: () => false,
+    contextWindow: () => undefined,
     async reply(input: AgentRuntimeInput): Promise<AgentReply> {
       const wait = input.tools?.find((tool) => tool.name === "wait_for_run");
       if (!wait) throw new Error("the Redator was not offered wait_for_run");
@@ -454,6 +455,7 @@ it("stopping a run that waits for another run ends it with nothing posted, and t
   const analistaModel = new FakeAgentRuntime().willReplyAfter(numbers.promise, "Revenue 12 million.");
   const runtime: AgentRuntime = {
     readsImages: () => false,
+    contextWindow: () => undefined,
     reply: (input) =>
       input.systemPrompt.includes("You are Redator.")
         ? redatorWaitingFor(analista.runId).reply(input)

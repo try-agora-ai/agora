@@ -195,6 +195,7 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
     // #709 (c2b): pi lists a subscription's model under its provider too, with what it reads.
     readsImages: (model) =>
       models.getModel(subscriptionModel(model)?.provider ?? "openai", model)?.input.includes("image") === true,
+    contextWindow: (model) => models.getModel(subscriptionModel(model)?.provider ?? "openai", model)?.contextWindow,
     async reply(input): Promise<AgentReply> {
       const subscription = subscriptionModel(input.model);
       if (
@@ -252,6 +253,8 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
             messages: resumedMessages(input.resume.transcript, input.resume.result),
           }),
         },
+        // #984: pi sends it as the provider's prompt cache key (OpenAI's `prompt_cache_key`).
+        ...(input.sessionId !== undefined && { sessionId: input.sessionId }),
         streamFn: (...args) => {
           input.onModelTiming?.("request");
           responseStatus = undefined;

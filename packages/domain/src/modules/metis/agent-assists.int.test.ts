@@ -21,6 +21,7 @@ function modelAnswering(reply: AgentReply) {
   const heard = { afterSmallCall: true, afterLargeCall: true, mayCallAgain: true };
   const runtime: AgentRuntime = {
     readsImages: () => false,
+    contextWindow: () => undefined,
     async reply(input: AgentRuntimeInput) {
       heard.afterSmallCall = input.afterModelCall(usage(8_000));
       heard.afterLargeCall = input.afterModelCall(usage(8_001));
@@ -84,6 +85,7 @@ it("an ask that is gone does not call the model", async () => {
   let called = false;
   const runtime: AgentRuntime = {
     readsImages: () => false,
+    contextWindow: () => undefined,
     async reply() {
       called = true;
       return { kind: "finished", text: "late", usage: usage(1) };
@@ -127,6 +129,7 @@ it("Metis calls the model four times at most", async () => {
   const answers: boolean[] = [];
   const runtime: AgentRuntime = {
     readsImages: () => false,
+    contextWindow: () => undefined,
     async reply(input: AgentRuntimeInput) {
       for (let i = 0; i < 5; i++) answers.push(input.mayCallModelAgain());
       return { kind: "finished", text: "done", usage: usage(1) };
