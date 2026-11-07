@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { closeIssue, openOrUpdateIssue, requireLock, runPipeline, runPr, stepEnv, waitForQuiet } from "./ci-local.mjs";
 import { failedJourneys, parseQuarantine, settleE2eFailure } from "./ci-quarantine.mjs";
-import { writeReceipt } from "./mutation-receipt.mjs";
 
 const step = (name, transient) => ({ name, command: [name], transient });
 const pipeline = (steps, results, settleE2e = async () => ({ passed: false, notes: [] })) => {
@@ -71,7 +70,6 @@ const fakeRun = ({
   realPlan = false,
   dir = "/ci",
   planned = [{ name: "lint", command: ["lint"] }],
-  base = "base1",
 } = {}) => {
   const statuses = [];
   const seen = {};
@@ -89,7 +87,6 @@ const fakeRun = ({
         fetch: () => undefined,
         isUpToDate: () => upToDate,
         changedFiles: () => files,
-        mergeBase: () => base,
       },
       plan: realPlan ? undefined : () => planned,
       settler: () => async () => ({ passed: false, notes: [] }),
@@ -103,9 +100,6 @@ const fakeRun = ({
             seen.commands = { ...seen.commands, [name]: command };
             if (name === "pr-format") seen.body = readFileSync(command[3], "utf8");
             return { code: name === "lint" ? pipelineCode : 0, output: "" };
-          },
-          note: (text) => {
-            seen.notes = [...(seen.notes ?? []), text];
           },
           close: async () => {
             closed += 1;
@@ -150,84 +144,23 @@ test("runPr posts pending and then success or failure on the head commit", async
   });
 });
 
-const MUTATION_PLAN = [
-  { name: "lint", command: ["lint"] },
-  { name: "test:mutation:changed", command: ["bun", "run", "test:mutation:changed"] },
-];
-const GREEN_RECEIPT = {
-  sha: "abc123",
-  clean: true,
-  base: "base1",
-  exit: 0,
-  counts: { Killed: 12 },
-  startedAt: "2026-11-07T10:00:00.000Z",
-  finishedAt: "2026-11-07T10:06:00.000Z",
-};
-const receiptsIn = () => join(process.env.XDG_STATE_HOME, "agora/ci/mutation-receipts");
-
-// fails if: the author's green run on the very commit is measured again, or the status and the log hide that it was not
-test("a green receipt of the same commit, tree and base replaces only the mutation step", async (t) => {
+// fails if: a pull request with new code waits for, or fails on, a mutation run: it runs only at night (#1013, ADR-0114)
+test("a pull request with new code is green with no mutation step", async (t) => {
   await withState(t, async () => {
-    writeReceipt(GREEN_RECEIPT);
-    const run = fakeRun({ planned: MUTATION_PLAN });
+    const tree = mkdtempSync(join(tmpdir(), "ci-pr-tree-"));
+    t.after(() => rmSync(tree, { recursive: true, force: true }));
+    writeFileSync(join(tree, "package.json"), JSON.stringify({ workspaces: { packages: ["apps/*"] } }));
+    mkdirSync(join(tree, "e2e"));
+    writeFileSync(join(tree, "e2e/spec-map.json"), JSON.stringify({ smoke: [], areas: [] }));
+    mkdirSync(join(tree, "apps/api"), { recursive: true });
+    writeFileSync(join(tree, "apps/api/package.json"), JSON.stringify({ name: "@agora/api", scripts: { test: "t" } }));
+    const run = fakeRun({ realPlan: true, dir: tree, files: ["apps/api/src/new-rule.ts"] });
     const { ok, lines } = await runPr(1, run.deps);
     assert.equal(ok, true);
-    assert.deepEqual(run.seen.steps, ["lint", "pr-format"]);
+    assert.ok(run.seen.steps.includes("test apps/api"), `${run.seen.steps}`);
+    assert.ok(!run.seen.steps.some((name) => /mutation/.test(name)), `${run.seen.steps}`);
     assert.equal(run.statuses.at(-1).state, "success");
-    assert.equal(run.statuses.at(-1).description, "2 steps passed locally; mutation from the author's receipt");
-    assert.equal(
-      lines[0],
-      "note test:mutation:changed taken from the author's receipt: the run of 2026-11-07T10:06:00.000Z on abc123, exit 0",
-    );
-    assert.deepEqual(run.seen.notes, [lines[0]]);
-  });
-});
-
-// fails if: a receipt of another commit, of a dirty tree, of another base or of a red run spares the mutation
-test("any other receipt runs the mutation and says why", async (t) => {
-  const cases = [
-    ["a receipt of another commit", { ...GREEN_RECEIPT, sha: "def456" }, "no receipt for abc123"],
-    [
-      "a receipt whose content names another commit",
-      { ...GREEN_RECEIPT, sha: "def456", copyTo: "abc123" },
-      "the receipt is for def456, not abc123",
-    ],
-    ["a dirty tree", { ...GREEN_RECEIPT, clean: false }, "the receipt's tree had uncommitted changes"],
-    [
-      "a receipt that does not say the tree was clean",
-      { ...GREEN_RECEIPT, clean: undefined },
-      "the receipt's tree had uncommitted changes",
-    ],
-    ["another base", { ...GREEN_RECEIPT, base: "older" }, "the receipt's base older is not base1"],
-    ["a red run", { ...GREEN_RECEIPT, exit: 1 }, "the receipt's run exited 1"],
-    ["an interrupted run", { ...GREEN_RECEIPT, exit: 143 }, "the receipt's run exited 143"],
-  ];
-  for (const [what, { copyTo, ...receipt }, reason] of cases) {
-    await withState(t, async () => {
-      writeReceipt(receipt);
-      if (copyTo) {
-        writeFileSync(
-          join(receiptsIn(), `${copyTo}.json`),
-          readFileSync(join(receiptsIn(), `${receipt.sha}.json`), "utf8"),
-        );
-      }
-      const run = fakeRun({ planned: MUTATION_PLAN });
-      const { lines } = await runPr(1, run.deps);
-      assert.deepEqual(run.seen.steps, ["lint", "pr-format", "test:mutation:changed"], what);
-      assert.equal(run.statuses.at(-1).description, "3 steps passed locally", what);
-      assert.equal(lines[0], `note test:mutation:changed runs here: ${reason}`, what);
-    });
-  }
-});
-
-// fails if: a receipt that cannot be read stops the run instead of running the mutation
-test("a broken receipt runs the mutation", async (t) => {
-  await withState(t, async () => {
-    mkdirSync(receiptsIn(), { recursive: true });
-    writeFileSync(join(receiptsIn(), "abc123.json"), "{ not json");
-    const run = fakeRun({ planned: MUTATION_PLAN });
-    assert.equal((await runPr(1, run.deps)).ok, true);
-    assert.deepEqual(run.seen.steps, ["lint", "pr-format", "test:mutation:changed"]);
+    assert.doesNotMatch(`${run.statuses.at(-1).description}\n${lines.join("\n")}`, /mutation|receipt/);
   });
 });
 

@@ -1,6 +1,7 @@
 // What `bun run ci:local` runs for a diff (#818). Some steps always run, because a pull request breaks things it does
 // not touch (lint of #743, the script test of #722). Tests follow what the diff can reach, and a path no rule knows runs
-// every package's tests. Images follow the diff; journeys run only at night until dedicated CI is ready (#842, ADR-0092).
+// every package's tests. Images follow the diff; journeys run only at night until dedicated CI is ready (#842, ADR-0092),
+// and so does the mutation, over what entered development since its own baseline (#1013, ADR-0114).
 import { execFileSync } from "node:child_process";
 import { existsSync, globSync, readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
@@ -90,7 +91,7 @@ export function phaseLimit(phase, cpus = availableParallelism()) {
   return phase ? Math.max(1, Math.floor(cpus / 2)) : 1;
 }
 
-function stepsFor({ tests, build, architecture, rust, images, e2e }, workspaces) {
+function stepsFor({ tests, build, architecture, rust, images, e2e, mutationSince }, workspaces) {
   const run = (name, ...args) => ({ name, command: ["bun", "run", ...(args.length ? args : [name])] });
   const steps = [
     { name: "install", command: ["bun", "install", "--frozen-lockfile"] },
@@ -118,8 +119,8 @@ function stepsFor({ tests, build, architecture, rust, images, e2e }, workspaces)
       transient: { again: /DidNotAnswer/, real: /assertion .*failed|left: / },
     });
   }
-  // Alone: it rewrites the sources while it runs.
-  steps.push(run("test:mutation:changed"));
+  // Alone: it rewrites the sources while it runs. ADR-0114: only the nightly run asks for it.
+  if (mutationSince) steps.push({ name: "mutation", command: ["node", "scripts/mutation-nightly.mjs", mutationSince] });
   if (build) steps.push({ ...run("build"), phase: "build" });
   if (build && tests.has("apps/web")) steps.push({ ...run("check:bundle"), phase: "build" });
   if (images) steps.push({ name: "images", command: ["./scripts/smoke-images.sh"] });
@@ -128,8 +129,13 @@ function stepsFor({ tests, build, architecture, rust, images, e2e }, workspaces)
   return steps;
 }
 
-/** The whole suite, for the nightly run. */
-export function fullPlan(root) {
+/**
+ * The whole suite, for the nightly run.
+ *
+ * @param {string} root
+ * @param {{ mutationSince?: string }} [options] the commit the mutation starts from: its baseline's
+ */
+export function fullPlan(root, { mutationSince } = {}) {
   const workspaces = readWorkspaces(root);
   return stepsFor(
     {
@@ -139,6 +145,7 @@ export function fullPlan(root) {
       rust: true,
       images: true,
       e2e: true,
+      mutationSince,
     },
     workspaces,
   );

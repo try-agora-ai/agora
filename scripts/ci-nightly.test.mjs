@@ -1,23 +1,35 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { issueBody, runNightly } from "./ci-nightly.mjs";
+import { issueBody, MUTATION_ISSUE, mutationIssueBody, mutationStart, runNightly } from "./ci-nightly.mjs";
 
-const scene = (code) => {
-  const seen = { reports: [], closed: 0, statuses: [] };
+const scene = (code, mutation, { step = "e2e", github = () => undefined } = {}) => {
+  const seen = { reports: [], closed: 0, statuses: [], resolvedAll: [], advanced: [], logs: [], order: [] };
   return {
     seen,
     run: () =>
       runNightly({
         sha: "abc",
-        plan: () => [{ name: "e2e", command: ["e2e"] }],
+        plan: () => [{ name: step, command: [step] }],
         settler: () => async () => ({ passed: false, notes: [] }),
-        report: (title, body) => seen.reports.push({ title, body }),
-        resolve: (title) => {
-          seen.resolved = title;
+        report: (title, body) => {
+          seen.order.push("issue");
+          github();
+          seen.reports.push({ title, body });
         },
-        status: (sha, state) => seen.statuses.push([sha, state]),
-        log: () => undefined,
+        resolve: (title) => {
+          seen.order.push("issue");
+          github();
+          seen.resolved = title;
+          seen.resolvedAll.push(title);
+        },
+        status: (sha, state) => {
+          seen.order.push(`status ${state}`);
+          seen.statuses.push([sha, state]);
+        },
+        log: (text) => seen.logs.push(text),
+        mutationReport: () => mutation,
+        advance: (report) => seen.advanced.push(report),
         prepare: async ({ ownInfra }) => {
           seen.ownInfra = ownInfra;
           return {
@@ -103,4 +115,117 @@ test("the timer and the script keep their promises", () => {
   assert.match(read("./systemd/agora-ci-nightly.timer"), /OnCalendar=\*-\*-\* 03:00/);
   assert.match(read("./systemd/agora-ci-nightly.service"), /ExecStart=.*scripts\/ci-nightly\.sh/);
   assert.match(read("./ci-nightly.sh"), /ci-lock\.sh/);
+});
+
+const SURVIVOR = {
+  since: "0ld",
+  head: "abc",
+  survivors: [
+    {
+      status: "Survived",
+      file: "apps/api/src/rule.ts",
+      line: 12,
+      mutator: "ConditionalExpression",
+      commit: "c0ffee1234",
+      pr: 42,
+    },
+  ],
+  unproven: [],
+};
+
+// fails if: a survivor of the night is not reported with its file, line and pull request, or the issue is not the one
+// kept for survivors (#1013, ADR-0114)
+test("a night with a survivor opens the survivors issue with the file, the line and the pull request", async () => {
+  const night = scene(1, SURVIVOR);
+  assert.equal(await night.run(), false);
+  const survivors = night.seen.reports.find(({ title }) => title === MUTATION_ISSUE);
+  assert.ok(survivors, JSON.stringify(night.seen.reports));
+  assert.match(survivors.body, /`apps\/api\/src\/rule\.ts:12`/);
+  assert.match(survivors.body, /\| #42 \|/);
+  assert.match(survivors.body, /ConditionalExpression/);
+  assert.match(survivors.body, /`0ld`/);
+  assert.ok(!night.seen.resolvedAll.includes(MUTATION_ISSUE));
+});
+
+// fails if: a clean mutation leaves the survivors issue open, or a report of another commit (a stale file) reaches it
+test("a clean mutation closes the survivors issue, and a report of another commit is ignored", async () => {
+  const clean = scene(0, { since: "0ld", head: "abc", survivors: [], unproven: [] });
+  assert.equal(await clean.run(), true);
+  assert.ok(clean.seen.resolvedAll.includes(MUTATION_ISSUE));
+  assert.ok(!clean.seen.reports.some(({ title }) => title === MUTATION_ISSUE));
+  const stale = scene(1, { ...SURVIVOR, head: "other" });
+  await stale.run();
+  assert.ok(!stale.seen.reports.some(({ title }) => title === MUTATION_ISSUE));
+  assert.ok(!stale.seen.resolvedAll.includes(MUTATION_ISSUE));
+});
+
+// fails if: a file the run could not judge, or a line with no pull request, vanishes from the issue
+test("the survivors issue lists the files with no proof and the lines with no pull request", () => {
+  const body = mutationIssueBody({
+    ...SURVIVOR,
+    survivors: [{ ...SURVIVOR.survivors[0], status: "NoCoverage", pr: undefined }],
+    unproven: [{ file: "packages/domain/src/x.ts", code: 2, reason: "mutation: time budget exceeded" }],
+  });
+  assert.match(body, /NoCoverage/);
+  assert.match(body, /commit `c0ffee1`/);
+  assert.match(body, /`packages\/domain\/src\/x\.ts`.*exit 2.*time budget exceeded/);
+});
+
+// fails if: the first night mutates from an old base, with no green night and a main far behind, or a try on another
+// ref seeds or reads development's baseline (ADR-0114)
+test("with no baseline the night seeds it at its own commit and mutates nothing; a try never touches it", () => {
+  assert.deepEqual(mutationStart({ baseline: undefined, sha: "head", tryRef: false }), {
+    since: "head",
+    seed: { sha: "head", proven: {} },
+  });
+  assert.deepEqual(mutationStart({ baseline: { sha: "base", proven: {} }, sha: "head", tryRef: false }), {
+    since: "base",
+  });
+  assert.deepEqual(mutationStart({ baseline: { sha: "base", proven: {} }, sha: "try", tryRef: true }), {
+    since: "try",
+  });
+});
+
+// fails if: a night red only by survivors also files the base as red for every author, or a failed mutation run with
+// no report hides behind the survivors issue
+test("survivors alone do not file the base as red", async () => {
+  const night = scene(1, SURVIVOR, { step: "mutation" });
+  assert.equal(await night.run(), false);
+  assert.deepEqual(night.seen.statuses.at(-1), ["abc", "failure"]);
+  assert.ok(!night.seen.reports.some(({ title }) => /Rodada noturna/.test(title)));
+  assert.ok(night.seen.reports.some(({ title }) => title === MUTATION_ISSUE));
+  const crashed = scene(1, undefined, { step: "mutation" });
+  await crashed.run();
+  assert.ok(crashed.seen.reports.some(({ title }) => /Rodada noturna/.test(title)));
+});
+
+// fails if: the baseline moves with a report of another commit, or the night does not hand the report on
+test("the night hands only its own report to the baseline", async () => {
+  const own = scene(0, { ...SURVIVOR, survivors: [] });
+  await own.run();
+  assert.equal(own.seen.advanced.length, 1);
+  const stale = scene(0, { ...SURVIVOR, head: "other" });
+  await stale.run();
+  assert.deepEqual(stale.seen.advanced, []);
+  const unreadable = scene(0, undefined);
+  await unreadable.run();
+  assert.deepEqual(unreadable.seen.advanced, []);
+});
+
+// fails if: GitHub failing on the issues after a green night turns it red or stops the run (ADR-0114)
+test("a GitHub failure on the issues comes after the green status and does not change it", async () => {
+  const night = scene(
+    0,
+    { ...SURVIVOR, survivors: [] },
+    {
+      github: () => {
+        throw new Error("gh: connection refused");
+      },
+    },
+  );
+  assert.equal(await night.run(), true);
+  assert.deepEqual(night.seen.order.slice(0, 2), ["status pending", "status success"]);
+  assert.deepEqual(night.seen.statuses.at(-1), ["abc", "success"]);
+  assert.ok(night.seen.logs.some((line) => /could not update the issues: gh: connection refused/.test(line)));
+  assert.equal(night.seen.advanced.length, 1);
 });
