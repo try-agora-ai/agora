@@ -85,12 +85,10 @@ async function resendOf(
   input: { roomId: string; eventId: string; userId: string },
 ): Promise<Result<Decided, { code: "event_id_conflict" }> | undefined> {
   const stored = await holdAccessRequest(tx, auth, input.eventId);
-  if (stored.length === 0) return undefined;
-  if (
-    stored.some(
-      (entry) => entry.roomId !== input.roomId || entry.subjectId !== input.userId || entry.actorId !== auth.userId,
-    )
-  ) {
+  // The entries of one eventId are one request's, written at once: the first says where, whose and by whom.
+  const [previous] = stored;
+  if (!previous) return undefined;
+  if (previous.roomId !== input.roomId || previous.subjectId !== input.userId || previous.actorId !== auth.userId) {
     return err({ code: "event_id_conflict" });
   }
   const collections = await entryAccess.name(
