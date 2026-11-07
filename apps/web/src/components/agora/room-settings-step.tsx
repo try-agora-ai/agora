@@ -330,6 +330,28 @@ function bringsText(agent: Pick<AgentResponse, "collections" | "hiddenCollection
   return brought.length === 0 ? undefined : `Brings ${brought.join(", ")}`;
 }
 
+/** #945: before an agent is chosen, who in the Room cannot read what it knows; nothing when everyone can. */
+function EntryWarning({
+  name,
+  missing,
+}: {
+  name: string;
+  missing: RoomAgentEntryResponse["missingAccess"] | undefined;
+}) {
+  if (!missing) return null;
+  return (
+    <div
+      role="status"
+      aria-label={`${name} can't join`}
+      className="flex flex-col gap-1 rounded-lg border border-border p-3 text-13 leading-5"
+    >
+      <p>{`${name} would be unavailable in this Room. These people can't read what it knows:`}</p>
+      <KnowledgeMissingAccess missing={missing} />
+      <p>{`Ask an Owner to give them access, then add ${name}.`}</p>
+    </div>
+  );
+}
+
 /**
  * #17: the catalog's active agents outside the Room (#945: those the admin sees), each an Agents / Mention option with
  * what it brings, or else what it does. #756 (ADR-0082): an agent whose Collections members of the Room cannot read is
@@ -425,44 +447,31 @@ function AgentsStep(props: Props) {
       }}
       actionDisabled={chosen.length === 0}
     >
-      {shown.map((agent) => {
-        const warning = warnings[agent.id];
-        return (
-          <li key={agent.id} className="flex flex-col gap-1">
-            <label className="flex w-full cursor-pointer items-center gap-2 rounded-md hover:bg-muted has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
-              <input
-                type="checkbox"
-                checked={chosen.includes(agent.id)}
-                onChange={() => void choose(agent)}
-                disabled={state.submitting || previewing === agent.id}
-                aria-label={agent.name}
-                className="sr-only"
-              />
-              <MentionOption
-                kind="agent"
-                agentId={agent.id}
-                state="default"
-                name={agent.name}
-                detail={bringsText(agent) ?? (agent.description || agent.model.name)}
-              />
-              <span className="mr-2 flex size-5 shrink-0 items-center justify-center text-primary" aria-hidden>
-                {chosen.includes(agent.id) && <Check className="size-5" />}
-              </span>
-            </label>
-            {warning && (
-              <div
-                role="status"
-                aria-label={`${agent.name} can't join`}
-                className="flex flex-col gap-1 rounded-lg border border-border p-3 text-13 leading-5"
-              >
-                <p>{`${agent.name} would be unavailable in this Room. These people can't read what it knows:`}</p>
-                <KnowledgeMissingAccess missing={warning} />
-                <p>{`Ask an Owner to give them access, then add ${agent.name}.`}</p>
-              </div>
-            )}
-          </li>
-        );
-      })}
+      {shown.map((agent) => (
+        <li key={agent.id} className="flex flex-col gap-1">
+          <label className="flex w-full cursor-pointer items-center gap-2 rounded-md hover:bg-muted has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
+            <input
+              type="checkbox"
+              checked={chosen.includes(agent.id)}
+              onChange={() => void choose(agent)}
+              disabled={state.submitting || previewing === agent.id}
+              aria-label={agent.name}
+              className="sr-only"
+            />
+            <MentionOption
+              kind="agent"
+              agentId={agent.id}
+              state="default"
+              name={agent.name}
+              detail={bringsText(agent) ?? (agent.description || agent.model.name)}
+            />
+            <span className="mr-2 flex size-5 shrink-0 items-center justify-center text-primary" aria-hidden>
+              {chosen.includes(agent.id) && <Check className="size-5" />}
+            </span>
+          </label>
+          <EntryWarning name={agent.name} missing={warnings[agent.id]} />
+        </li>
+      ))}
     </StepFrame>
   );
 }
