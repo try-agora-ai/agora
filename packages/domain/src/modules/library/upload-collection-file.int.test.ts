@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { holdingWorkspace, startAndWait } from "../../testing/locks.ts";
@@ -342,14 +343,15 @@ it("the folder of a Collection is neither listed nor browsed", async () => {
 });
 
 // fails if: the folder can be removed as a Connection, apart from its Collection
-it("the folder of a Collection is not a Connection an Owner removes", async () => {
+it("the folder of a Collection is not a Connection an Owner removes, while Files still is", async () => {
   const { deps, owner } = await allDocsAndSalaries();
-  const sent = deps.librarySources.received.find((file) => file.name === "Salaries.md");
+  const connectionOf = (name: string) =>
+    deps.librarySources.received.find((file) => file.name === name)?.connectionId ?? "";
+  const notFound = { ok: false, error: { code: "connection_not_found" } };
 
-  expect(await removeConnection(deps, owner, sent?.connectionId ?? "")).toEqual({
-    ok: false,
-    error: { code: "connection_not_found" },
-  });
+  expect(await removeConnection(deps, owner, connectionOf("Salaries.md"))).toEqual(notFound);
+  expect(await removeConnection(deps, owner, randomUUID())).toEqual(notFound);
+  expect(await removeConnection(deps, owner, connectionOf("Handbook.md"))).toEqual({ ok: true, value: undefined });
 });
 
 // fails if: two Collections share a folder, or a second file to the same Collection opens another one

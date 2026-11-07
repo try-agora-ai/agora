@@ -1,4 +1,4 @@
-import { and, asc, countDistinct, eq, gt, inArray, isNull, lt, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, countDistinct, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -52,12 +52,13 @@ export async function findFilesConnection(
  * #911: the data sources of the folders of the workspace's Collections, removed ones included: each belongs to its
  * Collection alone, so none is listed for browsing nor chosen as an item.
  */
-export async function listFolderDataSourceIds(db: Db | Tx, auth: AuthContext): Promise<Set<string>> {
+export async function listFolderDataSourceIds(db: Db | Tx, auth: AuthContext): Promise<Set<string | null>> {
   const rows = await db
     .select({ dataSourceId: connection.dataSourceId })
     .from(connection)
     .where(and(inWorkspace(connection.workspaceId, auth), eq(connection.kind, "collection_folder")));
-  return new Set(rows.flatMap((row) => (row.dataSourceId === null ? [] : [row.dataSourceId])));
+  // A folder whose data source the Core has not created yet holds no file: its null matches no data source.
+  return new Set(rows.map((row) => row.dataSourceId));
 }
 
 /**
@@ -122,18 +123,14 @@ export async function lockConnectionForRemoval(
       status: connection.status,
       dataSourceId: connection.dataSourceId,
       credentialId: connection.credentialId,
+      kind: connection.kind,
     })
     .from(connection)
     // ADR-0063: a Tool's Connection (`mcp`) leaves only with its Tool, by `retireTool`; here it is not found.
-    // #911: neither is a Collection's folder, which belongs to its Collection.
-    .where(
-      and(
-        inWorkspace(connection.workspaceId, auth),
-        eq(connection.id, connectionId),
-        notInArray(connection.kind, ["mcp", "collection_folder"]),
-      ),
-    )
+    .where(and(inWorkspace(connection.workspaceId, auth), eq(connection.id, connectionId), ne(connection.kind, "mcp")))
     .for("update");
+  // #911: nor is a Collection's folder, which belongs to its Collection.
+  if (row?.kind === "collection_folder") return undefined;
   return (
     row && {
       id: row.id,
