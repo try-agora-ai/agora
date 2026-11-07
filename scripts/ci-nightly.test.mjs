@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { issueBody, runNightly } from "./ci-nightly.mjs";
+import { issueBody, nightlyPlan, runNightly } from "./ci-nightly.mjs";
 
 const scene = (code) => {
   const seen = { reports: [], closed: 0, statuses: [] };
@@ -103,4 +103,12 @@ test("the timer and the script keep their promises", () => {
   assert.match(read("./systemd/agora-ci-nightly.timer"), /OnCalendar=\*-\*-\* 03:00/);
   assert.match(read("./systemd/agora-ci-nightly.service"), /ExecStart=.*scripts\/ci-nightly\.sh/);
   assert.match(read("./ci-nightly.sh"), /ci-lock\.sh/);
+});
+
+// fails if: the memory evals of #985 leave the night, or run before the suite and take its time and infrastructure first
+test("the night ends with the memory evals, after the whole suite", () => {
+  const plan = nightlyPlan(new URL("../", import.meta.url).pathname);
+  assert.deepEqual(plan.at(-1), { name: "evals:memory", command: ["bun", "run", "evals:memory"] });
+  assert.equal(plan.filter(({ name }) => name === "evals:memory").length, 1);
+  assert.ok(plan.some(({ name }) => name === "e2e"));
 });

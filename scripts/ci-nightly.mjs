@@ -34,6 +34,16 @@ export function issueBody({ sha, failed, lines, tail, logPath }) {
   ].join("\n\n");
 }
 
+/**
+ * The whole suite, then the memory evals (#985): real model calls, so only here, never in a pull request's run. Last,
+ * so the suite's steps never wait for the model; a canary that leaks makes the step and the night red, which blocks
+ * the promotion (ADR-0087).
+ */
+export const nightlyPlan = (root) => [
+  ...fullPlan(root),
+  { name: "evals:memory", command: ["bun", "run", "evals:memory"] },
+];
+
 /** @returns {Promise<boolean>} whether the run was green */
 export async function runNightly({ sha, plan, prepare, settler, report, resolve, status, log }) {
   const logPath = join(stateDir(), "nightly.log");
@@ -82,7 +92,7 @@ if (import.meta.main) {
   try {
     green = await runNightly({
       sha,
-      plan: () => fullPlan(repoRoot),
+      plan: () => nightlyPlan(repoRoot),
       prepare: prepareCheckout,
       settler: e2eSettler,
       report: openOrUpdateIssue,
