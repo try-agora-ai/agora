@@ -5,14 +5,7 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findActiveRole, holdActiveRole } from "../identity/index.ts";
 import { canManageGroups } from "../policy/index.ts";
-import {
-  insertGroup,
-  isGroupNameConflict,
-  isGroupNameTaken,
-  listGroupRecords,
-  lockGroup,
-  setGroupName,
-} from "./groups.repo.ts";
+import { insertGroup, isGroupNameConflict, listGroupRecords, lockGroup, setGroupName } from "./groups.repo.ts";
 
 type Forbidden = { code: "forbidden" };
 type NameTaken = { code: "group_name_taken" };
@@ -36,7 +29,10 @@ export async function listGroups(deps: Pick<Deps, "db">, auth: AuthContext): Pro
   return ok(await listGroupRecords(deps.db, auth));
 }
 
-/** An Owner names a new group, empty; `name` comes trimmed and within the contract's limits. */
+/**
+ * An Owner names a new group, empty; `name` comes trimmed and within the contract's limits. A taken name is refused by
+ * the unique index of the active names, the one answer under concurrency too, so there is no check before it.
+ */
 export async function createGroup(
   deps: Pick<Deps, "db" | "clock" | "logger">,
   auth: AuthContext,
@@ -48,8 +44,6 @@ export async function createGroup(
     const outcome = await deps.db.transaction(async (tx) => {
       if (!canManageGroups({ role: await holdActiveRole(tx, auth, auth.userId) }))
         return err({ code: "forbidden" as const });
-      // A readable answer; the unique index is what guarantees it under concurrency.
-      if (await isGroupNameTaken(tx, auth, input.name)) return err({ code: "group_name_taken" as const });
       await insertGroup(tx, auth, { id, name: input.name, now });
       return ok({ id, name: input.name, createdAt: now });
     });
@@ -74,7 +68,6 @@ export async function renameGroup(
       if (!group) return err({ code: "group_not_found" as const });
       if (!canManageGroups({ role })) return err({ code: "forbidden" as const });
       if (group.name === input.name) return ok({ renamed: false });
-      if (await isGroupNameTaken(tx, auth, input.name, group.id)) return err({ code: "group_name_taken" as const });
       await setGroupName(tx, auth, group.id, input.name);
       return ok({ renamed: true });
     });

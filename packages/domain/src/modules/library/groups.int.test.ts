@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
-import { makeTestDeps } from "../../testing/deps.ts";
+import { makeTestDeps, unreachableDb } from "../../testing/deps.ts";
 import { holdingWorkspace, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { removeFromWorkspace } from "../rooms/index.ts";
@@ -146,4 +146,15 @@ it("creating and renaming a group each write one log line with ids only", async 
     { msg: "group renamed", ...ids },
   ]);
   expect(JSON.stringify(lines)).not.toContain("Revenue");
+});
+
+// fails if: a failure that is not the unique index of the names is answered as a taken name instead of failing loudly
+it("a database that does not answer makes creating and renaming fail, not answer group_name_taken", async () => {
+  const deps = makeTestDeps();
+  const { ada } = await scenario(deps);
+  const team = await newGroup(deps, ada, "Sales team");
+  const down = { ...deps, db: unreachableDb() };
+
+  await expect(createGroup(down, ada, { name: "Other" })).rejects.toThrow();
+  await expect(renameGroup(down, ada, { groupId: team, name: "Other" })).rejects.toThrow();
 });

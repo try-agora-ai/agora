@@ -1,4 +1,4 @@
-import { and, asc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -21,22 +21,6 @@ export async function insertGroup(tx: Tx, auth: AuthContext, values: { id: strin
     createdAt: values.now,
     status: "active",
   });
-}
-
-/** Whether an active group of the workspace already has the name, in any case; `exceptId` is the group renamed. */
-export async function isGroupNameTaken(db: Db | Tx, auth: AuthContext, name: string, exceptId?: string) {
-  const [row] = await db
-    .select({ id: workspaceGroup.id })
-    .from(workspaceGroup)
-    .where(
-      and(
-        activeGroup(auth),
-        sql`lower(${workspaceGroup.name}) = lower(${name})`,
-        exceptId === undefined ? undefined : ne(workspaceGroup.id, exceptId),
-      ),
-    )
-    .limit(1);
-  return row !== undefined;
 }
 
 /** The unique index refused the name: two creations or renames with the same name raced. Drizzle wraps Postgres's error. */

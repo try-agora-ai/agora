@@ -105,14 +105,14 @@ export const workspaceGroup = pgTable(
   "workspace_group",
   // Stryker disable next-line ObjectLiteral: An empty column shape makes Drizzle read undefined.name in its index builder when the schema loads, before any test runs; checked for this table in #951 (TypeError, no tests run), as in #905.
   {
-    id: uuid("id").primaryKey(),
+    id: uuid().primaryKey(),
     workspaceId: uuid("workspace_id")
       .notNull()
       .references(() => workspace.id, { onDelete: "cascade" }),
-    name: text("name").notNull(),
+    name: text().notNull(),
     createdBy: uuid("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
-    status: text("status").notNull(),
+    status: text().notNull(),
     removedAt: timestamp("removed_at", { withTimezone: true }),
   },
   (table) => [
@@ -136,13 +136,13 @@ export const workspaceGroupMember = pgTable(
   "workspace_group_member",
   // Stryker disable next-line ObjectLiteral: An empty column shape makes Drizzle read undefined.name in its index builder when the schema loads, before any test runs; checked for this table in #951 (TypeError, no tests run), as in #905.
   {
-    id: uuid("id").primaryKey(),
+    id: uuid().primaryKey(),
     workspaceId: uuid("workspace_id").notNull(),
     groupId: uuid("group_id").notNull(),
     userId: uuid("user_id").notNull(),
     addedBy: uuid("added_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
-    status: text("status").notNull(),
+    status: text().notNull(),
     removedAt: timestamp("removed_at", { withTimezone: true }),
   },
   (table) => [
@@ -180,14 +180,14 @@ export const collectionGroupGrant = pgTable(
   "collection_group_grant",
   // Stryker disable next-line ObjectLiteral: An empty column shape makes Drizzle read undefined.name in its index builder when the schema loads, before any test runs; checked for this table in #951 (TypeError, no tests run), as in #905.
   {
-    id: uuid("id").primaryKey(),
+    id: uuid().primaryKey(),
     workspaceId: uuid("workspace_id").notNull(),
     collectionId: uuid("collection_id").notNull(),
     groupId: uuid("group_id").notNull(),
     grantedBy: uuid("granted_by").notNull(),
     role: text().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
-    status: text("status").notNull(),
+    status: text().notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
   },
   (table) => [
