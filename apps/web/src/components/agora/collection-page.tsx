@@ -86,6 +86,13 @@ const nameOf = (person: Grant["person"]) => person.name ?? "Former member";
  * access, in the Access tab, and what it picks, in Content, with Edit, Remove and Give access; a member sees only what
  * it picks. #911: an Owner or maintainer also uploads files to it, in Content. A Collection the person cannot see reads "Page not found", as one that does not exist.
  */
+/** #955: a file of the Collection's folder, by the id its item names it with. */
+const folderFileOf = (item: CollectionResponse["items"][number]) => ({
+  // Stryker disable next-line StringLiteral: a file of the folder is always a node, named by its file's id.
+  id: item.nodeId ?? "",
+  name: item.title,
+});
+
 export function CollectionPage({
   client,
   collectionId,
@@ -341,8 +348,7 @@ export function CollectionPage({
           // #955: Owners and maintainers remove a file of the folder here; content of Connections, in the editor.
           onRemove={
             collection.canManage && item.inCollectionFolder === true
-              ? // Stryker disable next-line StringLiteral: a file of the folder is always a node, its file's id.
-                () => setRemovingFile({ id: item.nodeId ?? "", name: item.title })
+              ? () => setRemovingFile(folderFileOf(item))
               : undefined
           }
         />
@@ -534,15 +540,14 @@ export function CollectionPage({
           submitError={openError}
         />
       )}
-      <RemoveDialog
-        target="file"
-        name={removingFile?.name ?? null}
-        onClose={() => setRemovingFile(null)}
-        onRemove={() =>
-          // Stryker disable next-line ConditionalExpression,ObjectLiteral: the dialog calls it only while open, with a file.
-          removingFile === null ? Promise.resolve({ kind: "removed" as const }) : removeFile(removingFile)
-        }
-      />
+      {removingFile !== null && (
+        <RemoveDialog
+          target="file"
+          name={removingFile.name}
+          onClose={() => setRemovingFile(null)}
+          onRemove={() => removeFile(removingFile)}
+        />
+      )}
       <RemoveDialog
         target="collection"
         name={removing ? collection.name : null}
