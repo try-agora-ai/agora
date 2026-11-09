@@ -29,15 +29,16 @@ beforeEach(() => {
 beforeAll(async () => {
   // #819: Testing Library sets this once, in the first file of a worker, and takes it back when that file ends.
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  const [{ preloadAreas }, { preloadLibrary }, { loadMarkdown }] = await Promise.all([
+  const [{ preloadAreas }, { preloadLibrary }, { loadMarkdown }, { preloadRoomMemory }] = await Promise.all([
     import("@/screens/areas.ts"),
     import("@/screens/Work.tsx"),
     import("@/lib/load-markdown.ts"),
+    import("@/components/agora/room-view.tsx"),
     // #819: the chunk `App.tsx` starts on its own. A worker that kept the other modules is here sooner than before, and
     // under a fake clock a test would reach the screen with the chunk still on its way, and nothing drawn.
     import("@/screens/outside.tsx"),
   ]);
-  await Promise.all([preloadAreas(), preloadLibrary(), loadMarkdown()]);
+  await Promise.all([preloadAreas(), preloadLibrary(), loadMarkdown(), preloadRoomMemory()]);
 });
 
 afterEach(() => {

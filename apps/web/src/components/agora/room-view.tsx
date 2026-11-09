@@ -1,6 +1,15 @@
 import type { AttachmentResponse, MeResponse, ProblemCode, RoomMemoryResponse, RoomResponse } from "@agora/contracts";
 import { MessageSquare } from "lucide-react";
-import { type ComponentProps, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { useCitationStates } from "@/hooks/use-citation-states.ts";
 import { useLivePresent, useLiveTyping } from "@/hooks/use-live-room.ts";
@@ -26,6 +35,7 @@ import {
   uploadAttachment,
 } from "@/lib/api.ts";
 import { citedSources, piecesOf } from "@/lib/citations.ts";
+import { lazyArea } from "@/lib/lazy-area.tsx";
 import type { LiveRoom } from "@/lib/live-room.ts";
 import type { MentionTarget } from "@/lib/mentions.ts";
 import type { Realtime } from "@/lib/realtime.ts";
@@ -44,12 +54,10 @@ import { ArchivedBar, keptWith } from "./archived-bar.tsx";
 import { Composer, type ComposerHandle } from "./composer.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { FirstAgentButton } from "./first-agent-button.tsx";
-import { MarkMemoryDialog } from "./mark-memory-dialog.tsx";
 import { PeopleGroup } from "./people-group.tsx";
 import { ReadOnlyBar } from "./read-only-bar.tsx";
 import { ROOM_CONTEXT_SOURCES_ID, RoomContext } from "./room-context.tsx";
 import { RoomConversation } from "./room-conversation.tsx";
-import { RoomMemoryPanel } from "./room-memory-panel.tsx";
 import { RoomSettings } from "./room-settings.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 import { WorkHeader } from "./work-header.tsx";
@@ -173,6 +181,18 @@ type Props = {
 // How long a read the API did not take waits before it is sent again (#17).
 const SEEN_RETRY_MS = 10_000;
 const SEEN_PAUSE_MS = 1_000;
+
+// #457: the Room's memory (panel and Mark as decision) is a chunk of its own, so Work stays under the bundle's limit.
+const memoryPanel = lazyArea("room-memory-panel", () =>
+  import("./room-memory-panel.tsx").then((module) => module.RoomMemoryPanel),
+);
+const markMemoryDialog = lazyArea("mark-memory-dialog", () =>
+  import("./mark-memory-dialog.tsx").then((module) => module.MarkMemoryDialog),
+);
+const { Area: RoomMemoryPanel } = memoryPanel;
+const { Area: MarkMemoryDialog } = markMemoryDialog;
+/** The Room's memory in, as the screen tests render it. */
+export const preloadRoomMemory = () => Promise.all([memoryPanel.preload(), markMemoryDialog.preload()]);
 
 /**
  * Figma: Journey / 01 / Room ready, Work · current and Room / Empty / New room. The header, the conversation by seq,
@@ -839,27 +859,31 @@ export function RoomView({
         )}
       </div>
       {memoryOpen && !personal && (
-        <RoomMemoryPanel
-          client={client}
-          roomId={room.id}
-          events={log.events}
-          nameOf={(userId) => names.get(userId) ?? "Someone"}
-          onClose={closeMemory}
-          onLoaded={setMemoryAccess}
-          onSignedOut={onSignedOut}
-          onViewMessage={(seq) => {
-            // Below the width where the panel sits beside the conversation, it covers it: it closes first.
-            if (window.matchMedia?.("(max-width: 1279px)").matches) setMemoryOpen(false);
-            document.querySelector(`[data-seq="${seq}"]`)?.scrollIntoView({ block: "center" });
-          }}
-        />
+        <Suspense fallback={null}>
+          <RoomMemoryPanel
+            client={client}
+            roomId={room.id}
+            events={log.events}
+            nameOf={(userId) => names.get(userId) ?? "Someone"}
+            onClose={closeMemory}
+            onLoaded={setMemoryAccess}
+            onSignedOut={onSignedOut}
+            onViewMessage={(seq) => {
+              // Below the width where the panel sits beside the conversation, it covers it: it closes first.
+              if (window.matchMedia?.("(max-width: 1279px)").matches) setMemoryOpen(false);
+              document.querySelector(`[data-seq="${seq}"]`)?.scrollIntoView({ block: "center" });
+            }}
+          />
+        </Suspense>
       )}
-      <MarkMemoryDialog
-        message={marking}
-        members={active.map((member) => ({ userId: member.userId, name: member.name }))}
-        onClose={() => setMarking(null)}
-        onMark={(input) => markMemory(client, room.id, { ...input, eventId: crypto.randomUUID() })}
-      />
+      <Suspense fallback={null}>
+        <MarkMemoryDialog
+          message={marking}
+          members={active.map((member) => ({ userId: member.userId, name: member.name }))}
+          onClose={() => setMarking(null)}
+          onMark={(input) => markMemory(client, room.id, { ...input, eventId: crypto.randomUUID() })}
+        />
+      </Suspense>
       {settings === null && contextOpen && (
         <RoomContext
           roomName={personal?.title ?? roomName}
