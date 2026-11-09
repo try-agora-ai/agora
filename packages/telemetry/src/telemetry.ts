@@ -83,7 +83,7 @@ import {
 import { recordOutputCheck } from "./output-check-metrics.ts";
 import { recordRunPhase } from "./run-phases.ts";
 import { safeSpanExporters } from "./safe-span-exporter.ts";
-import { recordToolCall } from "./tool-metrics.ts";
+import { recordMemoryRecall, recordToolCall } from "./tool-metrics.ts";
 import { recordToolServerRequest } from "./tool-server-metrics.ts";
 
 type WorkflowSpans = { processor: SpanProcessor; resource: Resource };
@@ -383,7 +383,8 @@ export async function traceRequest(
  * convention: the tool, how many results it gave the model and the call's duration; never the arguments nor what it
  * read (ADR-0014). It is counted by its result too. #319: a search adds how many chunks it asked for and whether it
  * was cut by time. #307: and how many results the Room Output Gate left out (G2), counted by tool. #385: a tool that
- * says how it ended (`wait_for_run`) is counted by that, and its span says it, with how long it waited.
+ * says how it ended (`wait_for_run`) is counted by that, and its span says it, with how long it waited. #986: a call
+ * that read the Room's history (`recall`) is measured in `agora.memory.recall` by how many messages it gave.
  */
 export async function traceToolCall<
   T extends {
@@ -392,6 +393,7 @@ export async function traceToolCall<
     dropped?: number | undefined;
     outcome?: string | undefined;
     waitedMs?: number | undefined;
+    recall?: true | undefined;
   },
 >(tool: string, call: () => Promise<T>): Promise<T> {
   const tracer = trace.getTracer("@agora/telemetry");
@@ -417,6 +419,8 @@ export async function traceToolCall<
         if (output.outcome !== undefined) span.setAttribute(ATTR_AGORA_TOOL_OUTCOME, output.outcome);
         if (output.waitedMs !== undefined) span.setAttribute(ATTR_AGORA_TOOL_WAITED_MS, output.waitedMs);
         recordToolCall(tool, output.outcome ?? (output.resultCount > 0 ? "found" : "empty"));
+        // #986: a read of the Room's history, measured by how many messages it gave.
+        if (output.recall) recordMemoryRecall(tool, output.resultCount);
         return output;
       } catch (error) {
         span.setAttribute(ATTR_ERROR_TYPE, errorType(error));

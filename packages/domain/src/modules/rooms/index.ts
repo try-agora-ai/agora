@@ -121,6 +121,8 @@ export {
   isRoomMemoryEnabled,
   isSharedRoom,
   listActiveMemberIds,
+  listMessageAuthorsUpTo,
+  listMessagesBetween,
   listMessagesUpTo,
   listPresentRoomAgents,
   listRoomAgentIds,
@@ -133,6 +135,7 @@ export {
   lockRoomsOfAgent,
   type RoomMessage,
   type RoomView,
+  searchRoomMessages,
   setRoomAgentSuspended,
   setRoomMemoryEnabled,
 } from "./rooms.repo.ts";

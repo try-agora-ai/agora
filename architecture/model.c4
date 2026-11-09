@@ -567,7 +567,10 @@ model {
           sua origem (G2), retém resultados incompatíveis com a Room e pede aprovação
           conforme o risco da tool. Em Room só valem tools de conta compartilhada cujo
           público é o Workspace ou uma Collection da Room (DEC-054); credencial pessoal
-          é proibida. Oferece ao agent a tool de esperar por outro run da Room. Na retomada, a
+          é proibida. Oferece ao agent a tool de esperar por outro run da Room.
+          #986 (ADR-0110): quando o contexto do run cortou o histórico, oferece
+          search_room_history e read_room_messages, só na Room do run e até o pedido,
+          pela busca de texto do Postgres; cada mensagem passa pelo G1. Na retomada, a
           tool aprovada só executa depois da revalidação; se não passar, não executa
           (beforeToolCall do pi). No épico 5, as Tools herdadas de uma Skill passam
           pelo mesmo filtro: a Skill não concede acesso (DEC-063).

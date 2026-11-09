@@ -181,6 +181,24 @@ it("the active grants derived from a group are indexed by workspace and group", 
   ]);
 });
 
+// fails if: the text search of a Room's history loses its index, or the index stops matching the query's expression
+// or its messages, and a Room of 50 thousand messages goes back to a p95 over 200 ms (#986, ADR-0110)
+it("the messages of the Room's log are indexed for the text search of its history", () => {
+  const meta = new URL("../migrations/meta/", import.meta.url);
+  const last = readdirSync(meta)
+    .filter((file) => file.endsWith("_snapshot.json"))
+    .sort()
+    .at(-1);
+  if (last === undefined) throw new Error("no snapshot of the migrations");
+  const { tables } = JSON.parse(readFileSync(new URL(last, meta), "utf8"));
+  const index = tables["public.room_event"].indexes.room_event_message_text_idx;
+
+  expect(index).toMatchObject({ method: "gin", isUnique: false, where: `"room_event"."type" = 'message.posted'` });
+  expect(index.columns.map((column: { expression: string }) => column.expression)).toEqual([
+    `to_tsvector('simple', "payload" ->> 'text')`,
+  ]);
+});
+
 // fails if: regenerating the event constraint drops reactions or any proposal decision.
 it("the database keeps proposal and reaction event types together", () => {
   const meta = new URL("../migrations/meta/", import.meta.url);
