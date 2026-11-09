@@ -4,7 +4,13 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { AgentTool, AgentToolOutput } from "../../ports/agent-runtime.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
-import { listMessageAuthorsUpTo, listMessagesBetween, type RoomMessage, searchRoomMessages } from "../rooms/index.ts";
+import {
+  findPermissionsVersion,
+  listMessageAuthorsUpTo,
+  listMessagesBetween,
+  type RoomMessage,
+  searchRoomMessages,
+} from "../rooms/index.ts";
 import { checkRunContext } from "./run-context.ts";
 import { findRun } from "./runs.repo.ts";
 import type { RunToolsInput } from "./tool-gateway.ts";
@@ -73,12 +79,28 @@ export async function roomHistoryTools(
 
   const call = async (tool: string, work: () => Promise<{ output: AgentToolOutput; outcome: string }>) => {
     const startedAt = performance.now();
-    const { output, outcome } = input.step()
-      ? await work()
-      : {
-          output: { content: "The run reached its limit: nothing was read.", resultCount: 0 },
-          outcome: "limit_reached",
+    const checked = async () => {
+      // ADR-0056: check G0 before every call, even when the tools were built with an earlier permissions snapshot.
+      const version = await findPermissionsVersion(deps.db, auth, roomId);
+      if (version === undefined) throw new Error("The Room of a run was not found");
+      if (input.permissionsVersion !== null && version !== input.permissionsVersion) {
+        input.onPermissionsChanged(version);
+        return {
+          output: {
+            content: "The Room's permissions changed while you worked: nothing was read.",
+            resultCount: 0,
+          },
+          outcome: "permissions_changed",
         };
+      }
+      return input.step()
+        ? work()
+        : {
+            output: { content: "The run reached its limit: nothing was read.", resultCount: 0 },
+            outcome: "limit_reached",
+          };
+    };
+    const { output, outcome } = await checked();
     // ADR-0014: the tool, its duration, how many messages and how it ended; never the query, a name nor a message.
     deps.logger.info("run tool called", {
       runId: toPublicId("run", input.runId),

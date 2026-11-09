@@ -2,12 +2,16 @@ import { randomUUID } from "node:crypto";
 import { toPublicId } from "@agora/contracts";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { AgentRuntimeInput, AgentToolOutput } from "../../ports/agent-runtime.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
+import { collectionInRoom } from "../../testing/library.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { ATLAS, mentionOf, roomWithAgent } from "../../testing/runs.ts";
 import { createAgent } from "../agents/index.ts";
+import { unlinkCollection } from "../library/index.ts";
 import { addRoomAgent, createConversation, createRoom, postMessage } from "../rooms/index.ts";
+import { beginGeneration } from "./begin-generation.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
 import type { RunLimits } from "./run-budget.ts";
@@ -295,6 +299,26 @@ it("read_room_messages reads a range in order, up to the request, at most 40 mes
   ]);
 });
 
+// fails if: a short range crossing the request includes later messages, without the 40-message cap hiding them
+it("read_room_messages excludes later messages when a short range crosses the request", async () => {
+  const { deps } = movingDeps();
+  const scene = await longRoom(deps, ["Before the request."], ["After the request canary."]);
+  let output = "";
+  const runtime = new FakeAgentRuntime().willCallTool(
+    "read_room_messages",
+    { from_seq: "0", to_seq: String(scene.requestSeq + 5) },
+    (read) => {
+      output = read;
+      return "Done.";
+    },
+  );
+
+  await generate(deps, runtime, scene.owner, scene.runId);
+
+  expect(seqsIn(output)).toEqual([scene.seqs[0], scene.requestSeq]);
+  expect(output).not.toContain("After the request canary.");
+});
+
 // fails if: the query or a message it found reaches the logs, or the call is not logged with its count
 it("the query and the messages found never reach the logs", async () => {
   const { deps } = movingDeps();
@@ -316,3 +340,76 @@ it("the query and the messages found never reach the logs", async () => {
     outcome: "found",
   });
 });
+
+// fails if: either history tool reads messages after permissions change or lets the model use its stale context
+it.each(["search_room_history", "read_room_messages"])(
+  "%s stops the generation when permissions change between calls, without reading messages or calling the model again",
+  async (tool) => {
+    const { deps } = movingDeps();
+    const scene = await longRoom(deps, ["Zebra private history."]);
+    const { collectionId } = await collectionInRoom(deps, scene.owner, scene.roomId, {
+      name: "Launch",
+      source: { name: "Acme Notion", kind: "notion" },
+      documents: [{ documentId: "launch", title: "Launch", text: "Launch info" }],
+    });
+    const begun = await beginGeneration(deps, scene.owner, { runId: scene.runId });
+    expect(begun.ok).toBe(true);
+    // Observe the third-party boundary even when the generation stops before another model call.
+    const outputs: AgentToolOutput[] = [];
+    class ObservedRuntime extends FakeAgentRuntime {
+      override reply(input: AgentRuntimeInput) {
+        return super.reply({
+          ...input,
+          tools: input.tools?.map((offered) => {
+            if ("inputSchema" in offered) return offered;
+            return {
+              ...offered,
+              execute: async (args: Record<string, string>, signal: AbortSignal) => {
+                const output = await offered.execute(args, signal);
+                outputs.push(output);
+                return output;
+              },
+            };
+          }),
+        });
+      }
+    }
+    const args: Record<string, string> =
+      tool === "search_room_history" ? { query: "zebra" } : { from_seq: "0", to_seq: "999" };
+    const runtime = new ObservedRuntime().willCallTools(
+      [
+        { tool, args },
+        {
+          tool,
+          args,
+          before: async () => {
+            const removed = await unlinkCollection(deps, scene.owner, {
+              roomId: scene.roomId,
+              collectionId,
+              eventId: randomUUID(),
+            });
+            expect(removed.ok).toBe(true);
+          },
+        },
+      ],
+      () => "Still answered after the change.",
+    );
+
+    const result = await generate(deps, runtime, scene.owner, scene.runId);
+
+    expect(result.ok && result.value.kind).toBe("permissions_changed");
+    expect(runtime.modelCalls).toBe(2);
+    expect(outputs).toHaveLength(2);
+    expect(outputs[0]?.content).toContain("Zebra private history.");
+    expect(outputs[1]).toEqual({
+      content: "The Room's permissions changed while you worked: nothing was read.",
+      resultCount: 0,
+      recall: true,
+    });
+    expect(deps.logger.lines.filter((line) => line.msg === "run tool called").at(-1)).toMatchObject({
+      tool,
+      resultCount: 0,
+      outcome: "permissions_changed",
+    });
+  },
+);
