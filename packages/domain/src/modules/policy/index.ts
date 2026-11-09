@@ -1,6 +1,13 @@
 export { canAddAgentToRoom } from "./can-add-agent-to-room.ts";
 export { canAppearInRoom } from "./can-appear-in-room.ts";
 export { canArchiveRoom, canRestoreRoom } from "./can-archive-room.ts";
+export {
+  canConfirmMemory,
+  canEraseMemory,
+  canManageRoomMemory,
+  canRetractMemory,
+  canSeeRoomMemory,
+} from "./can-change-room-memory.ts";
 export { canChangeRoomPermissions } from "./can-change-room-permissions.ts";
 export { canConnectOwnToolAccount } from "./can-connect-own-tool-account.ts";
 export { canDecideApproval } from "./can-decide-approval.ts";

@@ -8,12 +8,14 @@ import {
   DataSourceId,
   EventId,
   FileId,
+  MemoryId,
   ProposalId,
   RoomId,
   RunId,
   ToolId,
   UserId,
 } from "./ids.ts";
+import { MemoryKind } from "./memory.ts";
 
 const RoomName = z
   .string()
@@ -185,6 +187,8 @@ export const RoomResponse = RoomSummary.extend({
   archived: z.boolean().default(false),
   canArchive: z.boolean().default(false),
   canRestore: z.boolean().default(false),
+  // #988 (ADR-0110): "Mark as decision" on a message, as the `policy` module decides; false before #988.
+  canMarkMemory: z.boolean().default(false),
 });
 export type RoomResponse = z.infer<typeof RoomResponse>;
 
@@ -231,6 +235,11 @@ export const RoomEventType = z.enum([
   "creation.proposed",
   "creation.completed",
   "creation.declined",
+  // #988 (ADR-0110): an item of the Room's memory confirmed, replaced, forgotten or deleted permanently; ids only.
+  "memory.confirmed",
+  "memory.superseded",
+  "memory.retracted",
+  "memory.erased",
 ]);
 
 /** #905: expression only; never feedback to an agent or a command. */
@@ -755,6 +764,34 @@ const CreationDeclined = z.lazy(() =>
   }),
 );
 
+/**
+ * #988 (ADR-0110): the events of the Room's memory carry ids, the kind, who acted and the seqs it came from; never the
+ * statement nor the rationale, which live in the item and can be deleted permanently.
+ */
+const memoryEvent = <T extends "memory.superseded" | "memory.retracted" | "memory.erased">(type: T) =>
+  z.strictObject({
+    seq: z.number().int().positive(),
+    eventId: EventId,
+    type: z.literal(type),
+    author: z.strictObject({ type: z.literal("user"), id: UserId }),
+    payload: z.strictObject({ memoryId: MemoryId, kind: MemoryKind }),
+    createdAt: z.iso.datetime(),
+  });
+
+const MemoryConfirmed = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: EventId,
+  type: z.literal("memory.confirmed"),
+  author: z.strictObject({ type: z.literal("user"), id: UserId }),
+  payload: z.strictObject({
+    memoryId: MemoryId,
+    kind: MemoryKind,
+    sourceSeqs: z.array(z.number().int().positive()),
+    supersedesId: MemoryId.optional(),
+  }),
+  createdAt: z.iso.datetime(),
+});
+
 /** One event of the log of the Room. Its schema only grows: old events are never rewritten. */
 export const RoomEvent = z.discriminatedUnion("type", [
   MessagePosted,
@@ -797,6 +834,10 @@ export const RoomEvent = z.discriminatedUnion("type", [
   CreationProposed,
   CreationCompleted,
   CreationDeclined,
+  MemoryConfirmed,
+  memoryEvent("memory.superseded"),
+  memoryEvent("memory.retracted"),
+  memoryEvent("memory.erased"),
 ]);
 export type RoomEvent = z.infer<typeof RoomEvent>;
 

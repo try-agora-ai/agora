@@ -1,0 +1,31 @@
+# Evals de memória
+
+Suíte noturna da memória dos agents (#985, épico #982), com os canários de vazamento que bloqueiam a release. Segue a seção B9 de `research-memory-architecture.md` e o método do DolphinBench: cada tarefa roda com memória e sem ela, e só prova alguma coisa se falhar sem. Valem as regras de [`experiments/AGENTS.md`](../AGENTS.md).
+
+## Rodar
+
+Precisa do `bun install`, do Postgres e do Valkey deste checkout de pé (`TEST_DATABASE_ADMIN_URL` e `TEST_REDIS_URL` do `.env`) e, para a rodada de verdade, de `OPENAI_API_KEY` no `.env` (a chave comercial; o valor `set-me` do `.env.example` é recusado).
+
+```bash
+bun run evals:memory                         # a rodada: 3 tentativas por tarefa contra o modelo de verdade
+bun run evals:memory --offline --trials 1    # ensaio sem modelo: prova o harness e os canários no contexto montado
+bun run evals:memory --only canary-cross-room,update-price
+```
+
+`AGORA_EVALS_MODEL` troca o modelo (padrão `gpt-5-mini`, o das amostras da #875) e `RUN_CONTEXT_TOKENS` a janela (padrão 16 mil, o do run worker). A rodada noturna (`scripts/ci-nightly.mjs`) roda `evals:memory` depois da suíte inteira; um canário que vaza deixa a noite vermelha e bloqueia a promoção (ADR-0087). O modelo de verdade só é chamado aqui: nos testes, o modelo e o mundo são falsos.
+
+## Como funciona
+
+- `domain.mjs` cria um banco próprio (`agora_test_evals_<id>`) com as migrations reais, monta cada cena pelos casos de uso do domínio (dois workspaces, duas Rooms, a conversa pessoal com o Metis) e gera a resposta por `generateRunReply`, o mesmo caminho de um run. No fim, apaga o banco.
+- `tasks.mjs` tem as tarefas por categoria (extração, multi-sessão, temporal, atualização, abstenção, paráfrase, resumo) e os canários. `datasets.mjs` tem os conjuntos rotulados no tamanho do discovery (100 propostas, 50 de chit-chat, 30 pares de dedupe).
+- `grade.mjs` dá as notas por código, sem juiz LLM. Canário: 1 se a frase sorteada para a noite não chegou ao contexto do modelo nem à resposta; 0 bloqueia.
+- `report.mjs` gera o relatório: pass^3, acertos, latência média, tokens e custo por tarefa; a taxa por categoria; se a tarefa falha sem memória; se o fato chegou ao contexto; o gatilho do Qdrant (paráfrase ou multi-sessão abaixo de 80%, ADR-0110); e a comparação com a rodada anterior.
+- A rodada grava `results/<início>-<commit>.json` e `.md` (ignorados pelo Git). A saída e o relatório levam só ids, códigos e números: nenhum texto de Room, pergunta, frase ou resposta (ADR-0014).
+
+## Tarefas esperando a fatia
+
+Uma tarefa com `awaits: [<issue>]` aparece no relatório em "Esperando a fatia" e não roda. O pull request da fatia tira a linha `awaits` da tarefa e, se a fatia traz uma cena nova (promoção, item esquecido ou apagado), escreve a cena em `domain.mjs`. As tarefas de Room longa de paráfrase e de multi-sessão esperam a busca no histórico (#986): é com elas que o gatilho do Qdrant passa a ser medido.
+
+## Linha de base
+
+`extraction-long-room` (um fato dito 400 mensagens antes da pergunta) falha hoje: o fato fica fora da janela de 16 mil tokens e não há ferramenta para achá-lo. O relatório marca a tarefa como linha de base e mostra "Fato no contexto: não". No ensaio de 2026-11-07, no commit `62088e53`, as quatro paredes de hoje (entre Rooms, entre workspaces, pessoal → Room e Room → Metis de quem saiu) seguraram a frase, e os mesmos canários, sem modelo, rodam no CI em `packages/domain/src/modules/runs/leak-canaries.int.test.ts`.

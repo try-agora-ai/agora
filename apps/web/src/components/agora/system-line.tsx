@@ -2,6 +2,10 @@ import type { RoomEvent } from "@agora/contracts";
 import {
   Archive,
   ArchiveRestore,
+  BookmarkCheck,
+  BookmarkMinus,
+  BookmarkPlus,
+  BookmarkX,
   Bot,
   BotOff,
   LayersMinus,
@@ -28,6 +32,14 @@ function cancelledText(cancelled: { runs: number; approvals: number } | undefine
   ].filter((part) => part !== null);
   return parts.length === 0 ? "" : ` · ${parts.join(" and ")} canceled`;
 }
+
+/** #988: an item of Room memory, by its kind, in a line of the conversation. */
+const KIND_TEXT = {
+  decision: "a decision",
+  commitment: "a commitment",
+  fact: "a fact",
+  open_question: "an open question",
+} as const;
 
 type SystemEvent = Exclude<RoomEvent, { type: "message.posted" | "reaction.changed" | "run.dismissed" | ApprovalLine }>;
 
@@ -97,6 +109,21 @@ function lineOf(
     case "creation.completed":
     case "creation.declined":
       return null;
+    // #988 (ADR-0110): the event has no text, only the kind; the item is in Room memory. A replacement reads once, on
+    // its confirmation: the line of the replaced item would repeat it.
+    case "memory.confirmed":
+      return event.payload.supersedesId
+        ? { icon: BookmarkCheck, text: `${authorName} replaced ${KIND_TEXT[event.payload.kind]} in Room memory` }
+        : { icon: BookmarkPlus, text: `${authorName} marked ${KIND_TEXT[event.payload.kind]} for Room memory` };
+    case "memory.superseded":
+      return null;
+    case "memory.retracted":
+      return { icon: BookmarkMinus, text: `${authorName} forgot ${KIND_TEXT[event.payload.kind]} in Room memory` };
+    case "memory.erased":
+      return {
+        icon: BookmarkX,
+        text: `${authorName} deleted ${KIND_TEXT[event.payload.kind]} from Room memory permanently`,
+      };
   }
   const person = event.payload.name;
   switch (event.type) {

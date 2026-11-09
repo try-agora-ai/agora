@@ -124,6 +124,8 @@ it("the creator sees the new Room in the list and opens it with themselves as ad
     archived: false,
     canArchive: true,
     canRestore: false,
+    // #988: an active member marks decisions while the Room's memory is on, as it is by default.
+    canMarkMemory: true,
   });
   expect(deps.logger.lines).toContainEqual(
     expect.objectContaining({

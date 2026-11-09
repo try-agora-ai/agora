@@ -1,5 +1,5 @@
 {
-  "id": "ee1ca34c-bfdc-40a5-8ded-1c72fef55086",
+  "id": "9a0ea0b8-b5a2-486c-934a-410c8f4845f1",
   "prevId": "6069d1ef-2513-4836-885c-78e1bef3db04",
   "version": "7",
   "dialect": "postgresql",
@@ -4235,6 +4235,441 @@
       },
       "isRLSEnabled": false
     },
+    "public.memory_item": {
+      "name": "memory_item",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "room_id": {
+          "name": "room_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "statement": {
+          "name": "statement",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rationale": {
+          "name": "rationale",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "assignee_user_id": {
+          "name": "assignee_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "due_at": {
+          "name": "due_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "valid_from": {
+          "name": "valid_from",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valid_to": {
+          "name": "valid_to",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "superseded_at": {
+          "name": "superseded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "supersedes_id": {
+          "name": "supersedes_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source_seqs": {
+          "name": "source_seqs",
+          "type": "bigint[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_kind": {
+          "name": "source_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "origin_collection_ids": {
+          "name": "origin_collection_ids",
+          "type": "uuid[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "proposed_by_type": {
+          "name": "proposed_by_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "proposed_by_id": {
+          "name": "proposed_by_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmed_by": {
+          "name": "confirmed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmed_at": {
+          "name": "confirmed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "retracted_by": {
+          "name": "retracted_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "retracted_at": {
+          "name": "retracted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confidence": {
+          "name": "confidence",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "statement_hash": {
+          "name": "statement_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_used_at": {
+          "name": "last_used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "content_erased_at": {
+          "name": "content_erased_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "memory_item_room_live_idx": {
+          "name": "memory_item_room_live_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "room_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"memory_item\".\"status\" in ('suggested', 'active')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "memory_item_room_id_statement_hash_key": {
+          "name": "memory_item_room_id_statement_hash_key",
+          "columns": [
+            {
+              "expression": "room_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "statement_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"memory_item\".\"status\" in ('suggested', 'active') and \"memory_item\".\"room_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "memory_item_supersedes_id_key": {
+          "name": "memory_item_supersedes_id_key",
+          "columns": [
+            {
+              "expression": "supersedes_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"memory_item\".\"supersedes_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "memory_item_workspace_id_workspace_id_fk": {
+          "name": "memory_item_workspace_id_workspace_id_fk",
+          "tableFrom": "memory_item",
+          "tableTo": "workspace",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "memory_item_owner_user_id_user_id_fk": {
+          "name": "memory_item_owner_user_id_user_id_fk",
+          "tableFrom": "memory_item",
+          "tableTo": "user",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "memory_item_assignee_user_id_user_id_fk": {
+          "name": "memory_item_assignee_user_id_user_id_fk",
+          "tableFrom": "memory_item",
+          "tableTo": "user",
+          "columnsFrom": [
+            "assignee_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "memory_item_confirmed_by_user_id_fk": {
+          "name": "memory_item_confirmed_by_user_id_fk",
+          "tableFrom": "memory_item",
+          "tableTo": "user",
+          "columnsFrom": [
+            "confirmed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "memory_item_retracted_by_user_id_fk": {
+          "name": "memory_item_retracted_by_user_id_fk",
+          "tableFrom": "memory_item",
+          "tableTo": "user",
+          "columnsFrom": [
+            "retracted_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "memory_item_room_fk": {
+          "name": "memory_item_room_fk",
+          "tableFrom": "memory_item",
+          "tableTo": "room",
+          "columnsFrom": [
+            "workspace_id",
+            "room_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "memory_item_supersedes_fk": {
+          "name": "memory_item_supersedes_fk",
+          "tableFrom": "memory_item",
+          "tableTo": "memory_item",
+          "columnsFrom": [
+            "workspace_id",
+            "supersedes_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "memory_item_workspace_id_id_key": {
+          "name": "memory_item_workspace_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "memory_item_scope_check": {
+          "name": "memory_item_scope_check",
+          "value": "\"memory_item\".\"scope\" in ('room', 'personal')"
+        },
+        "memory_item_room_scope_check": {
+          "name": "memory_item_room_scope_check",
+          "value": "(\"memory_item\".\"scope\" = 'room') = (\"memory_item\".\"room_id\" is not null)"
+        },
+        "memory_item_personal_scope_check": {
+          "name": "memory_item_personal_scope_check",
+          "value": "(\"memory_item\".\"scope\" = 'personal') = (\"memory_item\".\"owner_user_id\" is not null)"
+        },
+        "memory_item_kind_check": {
+          "name": "memory_item_kind_check",
+          "value": "\"memory_item\".\"kind\" in ('decision', 'commitment', 'fact', 'open_question', 'preference')"
+        },
+        "memory_item_room_kind_check": {
+          "name": "memory_item_room_kind_check",
+          "value": "\"memory_item\".\"scope\" <> 'room' or \"memory_item\".\"kind\" <> 'preference'"
+        },
+        "memory_item_status_check": {
+          "name": "memory_item_status_check",
+          "value": "\"memory_item\".\"status\" in ('suggested', 'active', 'superseded', 'retracted', 'declined', 'expired')"
+        },
+        "memory_item_source_kind_check": {
+          "name": "memory_item_source_kind_check",
+          "value": "\"memory_item\".\"source_kind\" in ('person_message', 'agent_answer', 'manual')"
+        },
+        "memory_item_proposed_by_type_check": {
+          "name": "memory_item_proposed_by_type_check",
+          "value": "\"memory_item\".\"proposed_by_type\" in ('user', 'agent')"
+        },
+        "memory_item_active_confirmed_check": {
+          "name": "memory_item_active_confirmed_check",
+          "value": "\"memory_item\".\"status\" <> 'active' or (\"memory_item\".\"confirmed_by\" is not null and \"memory_item\".\"confirmed_at\" is not null)"
+        },
+        "memory_item_superseded_at_check": {
+          "name": "memory_item_superseded_at_check",
+          "value": "(\"memory_item\".\"status\" = 'superseded') = (\"memory_item\".\"superseded_at\" is not null)"
+        },
+        "memory_item_retracted_check": {
+          "name": "memory_item_retracted_check",
+          "value": "(\"memory_item\".\"status\" = 'retracted') = (\"memory_item\".\"retracted_at\" is not null and \"memory_item\".\"retracted_by\" is not null)"
+        },
+        "memory_item_statement_length_check": {
+          "name": "memory_item_statement_length_check",
+          "value": "char_length(\"memory_item\".\"statement\") <= 280"
+        },
+        "memory_item_rationale_length_check": {
+          "name": "memory_item_rationale_length_check",
+          "value": "char_length(\"memory_item\".\"rationale\") <= 500"
+        },
+        "memory_item_erased_check": {
+          "name": "memory_item_erased_check",
+          "value": "case when \"memory_item\".\"content_erased_at\" is null then \"memory_item\".\"statement_hash\" is not null\n        else \"memory_item\".\"statement\" = '' and \"memory_item\".\"rationale\" is null and \"memory_item\".\"statement_hash\" is null end"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.audit_entry": {
       "name": "audit_entry",
       "schema": "",
@@ -4878,6 +5313,13 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "memory_enabled": {
+          "name": "memory_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         }
       },
       "indexes": {
@@ -5239,22 +5681,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "room_event_message_text_idx": {
-          "name": "room_event_message_text_idx",
-          "columns": [
-            {
-              "expression": "to_tsvector('simple', \"payload\" ->> 'text')",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"room_event\".\"type\" = 'message.posted'",
-          "concurrently": false,
-          "method": "gin",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -5284,7 +5710,7 @@
         },
         "room_event_type_check": {
           "name": "room_event_type_check",
-          "value": "\"room_event\".\"type\" in ('message.posted', 'reaction.changed', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed', 'member.suspended', 'member.reinstated', 'approval.requested', 'approval.approved', 'approval.declined', 'approval.expired', 'action.finished', 'approval.cancelled', 'room.archived', 'room.restored', 'agent.suspended', 'agent.reinstated', 'creation.proposed', 'creation.completed', 'creation.declined')"
+          "value": "\"room_event\".\"type\" in ('message.posted', 'reaction.changed', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed', 'member.suspended', 'member.reinstated', 'approval.requested', 'approval.approved', 'approval.declined', 'approval.expired', 'action.finished', 'approval.cancelled', 'room.archived', 'room.restored', 'agent.suspended', 'agent.reinstated', 'creation.proposed', 'creation.completed', 'creation.declined', 'memory.confirmed', 'memory.superseded', 'memory.retracted', 'memory.erased')"
         },
         "room_event_author_type_check": {
           "name": "room_event_author_type_check",

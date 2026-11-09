@@ -1,4 +1,4 @@
-import { PanelRight, PanelRightClose } from "lucide-react";
+import { BookMarked, PanelRight, PanelRightClose } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -25,6 +25,9 @@ type Props =
       showPeople?: (trigger: HTMLElement) => void;
       /** The Room name, which takes the focus back when the panel opened by the address closes. */
       settingsRef?: Ref<HTMLButtonElement>;
+      /** #988: whether Room memory is open, and its button; absent, the header has none. */
+      memoryOpen?: boolean;
+      toggleMemory?: (trigger: HTMLElement) => void;
     };
 
 const settingsAction = (open: boolean) => (open ? "Close Room details" : "Open Room details");
@@ -60,6 +63,19 @@ export function WorkHeader(props: Props) {
       ) : (
         <>
           <PeopleGroup who="online" people={props.online} onOpen={props.showPeople} />
+          {props.toggleMemory && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Room memory"
+              title={props.memoryOpen ? "Close Room memory" : "Open Room memory"}
+              aria-expanded={props.memoryOpen ?? false}
+              onClick={(event) => props.toggleMemory?.(event.currentTarget)}
+              className="shrink-0 text-foreground hover:text-foreground"
+            >
+              <BookMarked aria-hidden />
+            </Button>
+          )}
           {/* #886: the same name open or closed, as aria-expanded says which; the verb only in the tooltip. */}
           <TooltipProvider>
             <Tooltip>

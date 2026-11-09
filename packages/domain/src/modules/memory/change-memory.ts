@@ -1,0 +1,79 @@
+import type { MemoryKind } from "@agora/contracts";
+import type { Deps } from "../../deps.ts";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import { err, ok } from "../../platform/result.ts";
+import { canEraseMemory, canRetractMemory } from "../policy/index.ts";
+import { appendEvent } from "../rooms/index.ts";
+import { eraseChain, findItem, retractItem } from "./memory.repo.ts";
+import { changeMemoryAccess, type MemoryAccess, type MemoryChangeError } from "./memory-access.ts";
+
+type ItemChange = { roomId: string; eventId: string; memoryId: string };
+
+type ChangeRefusal = { code: "memory_not_found" } | { code: "not_allowed" };
+
+/**
+ * Forget (ADR-0110): any active member retracts an active item, visibly in the timeline. It leaves the panel and the
+ * index; the row stays, so the history shows it existed.
+ */
+export async function forgetMemory(
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
+  auth: AuthContext,
+  input: ItemChange,
+) {
+  const payload: { memoryId: string; kind: MemoryKind } = { memoryId: input.memoryId, kind: "decision" };
+  const result = await appendEvent<ChangeRefusal | MemoryChangeError>(
+    deps,
+    auth,
+    { roomId: input.roomId, eventId: input.eventId, type: "memory.retracted", author: author(auth), payload },
+    {
+      authorize: (tx) => changeMemoryAccess(tx, deps.logger, auth, input.roomId, canRetractMemory),
+      change: async (tx) => {
+        const item = await findItem(tx, auth, input.roomId, input.memoryId);
+        if (item?.status !== "active" || item.erased) return err({ code: "memory_not_found" });
+        payload.kind = item.kind;
+        await retractItem(tx, auth, input.roomId, item.id, deps.clock.now());
+        return ok(undefined);
+      },
+    },
+  );
+  if (result.ok && !result.value.resent) deps.logger.info("memory lifecycle", { action: "retracted" });
+  return result;
+}
+
+/**
+ * Delete permanently (ADR-0110): an admin of the Room, or who confirmed the item, empties the text of its whole chain
+ * by an UPDATE (ADR-0024). The event carries the id only, so nothing of the text is left in the log.
+ */
+export async function eraseMemory(
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
+  auth: AuthContext,
+  input: ItemChange,
+) {
+  const payload: { memoryId: string; kind: MemoryKind } = { memoryId: input.memoryId, kind: "decision" };
+  let access: MemoryAccess | undefined;
+  const result = await appendEvent<ChangeRefusal | MemoryChangeError>(
+    deps,
+    auth,
+    { roomId: input.roomId, eventId: input.eventId, type: "memory.erased", author: author(auth), payload },
+    {
+      authorize: async (tx) => {
+        const read = await changeMemoryAccess(tx, deps.logger, auth, input.roomId);
+        if (read.ok) access = read.value;
+        return read;
+      },
+      change: async (tx) => {
+        const item = await findItem(tx, auth, input.roomId, input.memoryId);
+        if (item === undefined || item.erased) return err({ code: "memory_not_found" });
+        if (!access || !canEraseMemory(auth, { ...access, confirmedBy: item.confirmedBy }))
+          return err({ code: "not_allowed" });
+        payload.kind = item.kind;
+        await eraseChain(tx, auth, input.roomId, item.id, deps.clock.now());
+        return ok(undefined);
+      },
+    },
+  );
+  if (result.ok && !result.value.resent) deps.logger.info("memory lifecycle", { action: "erased" });
+  return result;
+}
+
+const author = (auth: AuthContext) => ({ type: "user" as const, id: auth.userId });
