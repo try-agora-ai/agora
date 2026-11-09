@@ -2,9 +2,10 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import { findAgentManager, findPeopleNames } from "../identity/index.ts";
+import { findPeopleNames } from "../identity/index.ts";
 import { canManageAgents, canSeeAgent, canSeeCollection } from "../policy/index.ts";
 import type { AgentCollections, WithAgentCollections } from "./agent-collections.ts";
+import type { WithAgentCreators } from "./agent-creators.ts";
 import type { WithAgentSkills } from "./agent-skills.ts";
 import type { WithAgentTools } from "./agent-tools.ts";
 import type { AgentRecord } from "./agents.repo.ts";
@@ -75,14 +76,18 @@ export async function seesAgent(
  * agents the caller does not see outside the Rooms (`canSeeAgent`, #945) are left out, as if they did not exist.
  */
 export async function toAgentViews(
-  deps: Pick<Deps, "db" | "modelProviders"> & WithAgentTools & WithAgentSkills & WithAgentCollections,
+  deps: Pick<Deps, "db" | "modelProviders"> &
+    WithAgentTools &
+    WithAgentSkills &
+    WithAgentCollections &
+    WithAgentCreators,
   auth: AuthContext,
   records: AgentRecord[],
   options: { onlySeen?: boolean } = {},
 ): Promise<{ agents: AgentView[]; canCreate: boolean }> {
   const authors = [...new Set(records.flatMap((record) => [record.createdBy, record.current.createdBy]))];
   const [viewer, names, models] = await Promise.all([
-    findAgentManager(deps.db, auth),
+    deps.agentCreators.find(deps.db, auth),
     findPeopleNames(deps.db, auth, authors),
     listSupportedModels(deps, auth),
   ]);
@@ -166,7 +171,11 @@ export async function toAgentViews(
 
 /** One agent as the caller sees it. */
 export async function toAgentView(
-  deps: Pick<Deps, "db" | "modelProviders"> & WithAgentTools & WithAgentSkills & WithAgentCollections,
+  deps: Pick<Deps, "db" | "modelProviders"> &
+    WithAgentTools &
+    WithAgentSkills &
+    WithAgentCollections &
+    WithAgentCreators,
   auth: AuthContext,
   record: AgentRecord,
 ): Promise<AgentView> {

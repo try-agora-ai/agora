@@ -59,7 +59,11 @@ export type WorkspaceResponse = z.infer<typeof WorkspaceResponse>;
 /** Response of `GET /me`. `workspace` is `null` on the first access, before the person creates one. */
 export const MeResponse = z.strictObject({
   user: z.strictObject({ id: UserId, name: z.string(), email: z.string() }),
-  workspace: WorkspaceResponse.extend({ role: WorkspaceRole }).nullable(),
+  workspace: WorkspaceResponse.extend({
+    role: WorkspaceRole,
+    /** #996: whether Governance lets the person create Skills, which shows Library → Skills. */
+    canCreateSkills: z.boolean().default(false),
+  }).nullable(),
 });
 export type MeResponse = z.infer<typeof MeResponse>;
 

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
@@ -9,6 +10,7 @@ import { modelSteps } from "./model-steps.ts";
 import { type RunAccessLost, runMayAnswer } from "./run-access.ts";
 import { afterModelCall, afterWork, passedLimit, type RunLimits, type RunSpent, reachedLimit } from "./run-budget.ts";
 import { buildRunContext } from "./run-context.ts";
+import { systemPromptOf } from "./run-prompt.ts";
 import { findRun, recordRunSpent } from "./runs.repo.ts";
 import {
   type PendingAction,
@@ -100,7 +102,11 @@ export async function generateRunReply(
 
 type GenerateInput = {
   runId: string;
+  /** #984: the conversation's budget on a model whose window is unknown, and the ceiling of one a window gives. */
   contextTokens: number;
+  mostContextTokens?: number | undefined;
+  /** #984: the most tokens each call to the model may write; without it, the model's own limit. */
+  maxOutputTokens?: number | undefined;
   /** #319: how many chunks a search of the run asks for, by the run's model. */
   searchTopK: SearchTopK;
   /** #385: the wait for another run, by the run worker's configuration. */
@@ -140,6 +146,7 @@ async function generate(
   const context = await buildRunContext(deps, auth, {
     ...input,
     readsImages: (model) => deps.agentRuntime.readsImages(model),
+    contextWindow: (model) => deps.agentRuntime.contextWindow(model),
   });
   if (!context.ok) return context;
 
@@ -194,9 +201,12 @@ async function generate(
       return true;
     },
   });
-  const systemPrompt = [context.value.systemPrompt, instructions, SOCIAL_CLOSURE]
-    .filter((part) => part !== null)
-    .join("\n\n");
+  // #984: the tools' instructions and the social closure are fixed too: before the Room's memory and what changes.
+  const { prompt, ...sent } = context.value;
+  const systemPrompt = systemPromptOf({
+    ...prompt,
+    fixed: [...prompt.fixed, ...(instructions === null ? [] : [instructions]), SOCIAL_CLOSURE],
+  });
   // #522: what the generation does shows on its agent's line; a generation after the gate refused one writes again.
   // The gate writes nothing else before a generation: its release, or its hold, ends the run.
   const redone = (await listGateEntries(deps.db, auth, input.runId)).length > 0;
@@ -204,9 +214,11 @@ async function generate(
   let reply: Awaited<ReturnType<AgentRuntime["reply"]>>;
   try {
     reply = await deps.agentRuntime.reply({
-      ...context.value,
+      ...sent,
       workspaceId: auth.workspaceId,
       systemPrompt,
+      sessionId: sessionIdOf(run),
+      ...(input.maxOutputTokens !== undefined && { maxOutputTokens: input.maxOutputTokens }),
       signal: input.signal,
       onProgress: () => {
         steps.onProgress();
@@ -281,6 +293,13 @@ async function generate(
   const sources = markedSources(reply.text, received);
   return ok({ kind: "finished", text: reply.text, usage: reply.usage, spent, ...(sources.length > 0 && { sources }) });
 }
+
+/**
+ * #984: the same for every run of an agent in a Room, whose prompts share their fixed prefix: a digest of the two ids,
+ * as OpenAI keeps 64 characters of a prompt cache key and the two public ids take 84.
+ */
+const sessionIdOf = (run: { roomId: string; agentId: string }): string =>
+  createHash("sha256").update(`${run.roomId}:${run.agentId}`).digest("base64url");
 
 /** The run reached `limit`: logged with what it spent, the source of the counter of runs by limit (#20). */
 function stopped(

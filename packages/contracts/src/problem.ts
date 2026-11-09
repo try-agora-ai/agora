@@ -35,6 +35,8 @@ export const ProblemCode = z.enum([
   "agent_name_taken",
   // #16: the model is not among those the model providers list.
   "model_not_supported",
+  // #950: the default of a new agent is a model the workspace switched off.
+  "default_model_not_allowed",
   // #16: an archived agent is restored before it is edited; #17: or before it is added to a Room.
   "agent_archived",
   // #17: a mention of an agent not in the Room or archived, or of a person not in it; `mention` says which.
@@ -123,6 +125,16 @@ export const ProblemCode = z.enum([
   "group_not_found",
   // #951: another active group of the workspace has the name, in any capitals.
   "group_name_taken",
+  // #997: the workspace already has this domain in Security.
+  "domain_already_added",
+  // #997: another workspace verified this domain; which one is not said.
+  "domain_unavailable",
+  // #997: a domain of personal email (gmail.com, outlook.com…) belongs to no company and is not taken.
+  "personal_domain",
+  // #997: the DNS answered, without the domain's TXT record; adding it and verifying again may work.
+  "domain_not_verified",
+  // #997: the DNS did not answer; trying again later may work.
+  "dns_unavailable",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 

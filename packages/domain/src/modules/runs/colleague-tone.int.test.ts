@@ -11,7 +11,8 @@ import { postMessageAndRequestRuns } from "./request-runs.ts";
 import { buildRunContext } from "./run-context.ts";
 
 // #875: every run, in a Room or in a personal conversation, tells the agent how to talk with people, before the agent's
-// own instructions, which win on style; being an AI is never up to them.
+// own instructions, which win on style; being an AI is never up to them. #984: the tone opens the prompt, and the
+// section of when and where the run is follows the fixed parts.
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
@@ -39,16 +40,15 @@ const promptOf = async (deps: TestDeps, auth: AuthContext, runId: string) => {
   return context.value.systemPrompt;
 };
 
-// fails if: a run in a Room misses the section, it comes after the agent's instructions, or the context comes after it
-it("a run in a Room has the section between the context and the agent's instructions", async () => {
+// fails if: a run in a Room misses the section, it comes after the agent's instructions, or the context comes before it
+it("a run in a Room opens with the section, then the agent's instructions, then the context", async () => {
   const deps = makeTestDeps();
   const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
   const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
 
   const prompt = await promptOf(deps, owner, run?.runId ?? "");
 
-  expect(prompt.endsWith(`\n\n${TONE}\n\n${INSTRUCTIONS}`)).toBe(true);
-  expect(prompt.startsWith("Context of this conversation:")).toBe(true);
+  expect(prompt.startsWith(`${TONE}\n\n${INSTRUCTIONS}\n\nContext of this conversation:`)).toBe(true);
 });
 
 // fails if: a run of a personal conversation misses the section or has it after the agent's instructions
@@ -74,7 +74,7 @@ it("a run in a personal conversation has the section before the agent's instruct
 
   const prompt = await promptOf(deps, owner, runId);
 
-  expect(prompt.endsWith(`\n\n${TONE}\n\n${INSTRUCTIONS}`)).toBe(true);
+  expect(prompt.startsWith(`${TONE}\n\n${INSTRUCTIONS}\n\n`)).toBe(true);
 });
 
 // fails if: Metis's real personal run omits the tone or the explicit limit against promising actions without tools
@@ -94,12 +94,13 @@ it("Metis receives the tone and the limits on external actions in its personal r
   const prompt = await promptOf(deps, owner, runId);
 
   expect(prompt).toContain("You are Metis, the assistant in this private conversation.");
-  expect(prompt).toContain(`\n\n${TONE}\n\n`);
+  expect(prompt.startsWith(`${TONE}\n\n`)).toBe(true);
   expect(prompt.indexOf(TONE)).toBeLessThan(prompt.indexOf("Skills you have."));
 });
 
-// fails if: the section comes before the Room's activity board, or after an item of the agent's version
-it("the section comes after every item of the Room and before every item of the agent's version", async () => {
+// fails if: the section comes after an item of the agent's version, or an item of the Room that changes with each run
+// (the context, the activity board) comes before one (#984: the prompt cache keeps the fixed prefix)
+it("the section and the agent's version come before every item of the Room that changes with each run", async () => {
   const deps = makeTestDeps();
   const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
   const skill = await createSkill(deps, owner, {
@@ -121,11 +122,11 @@ it("the section comes after every item of the Room and before every item of the 
   const prompt = await promptOf(deps, owner, run?.runId ?? "");
 
   const at = [
-    "Context of this conversation:",
-    "Activity board of this Room",
     "How you talk with people:",
     INSTRUCTIONS,
     "Skills you have.",
+    "Context of this conversation:",
+    "Activity board of this Room",
   ].map((text) => prompt.indexOf(text));
   expect(at.every((index) => index >= 0)).toBe(true);
   expect(at).toEqual([...at].sort((a, b) => a - b));

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
+import { setCreationRule } from "../../testing/governance.ts";
 import { holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { queuedPersonalRun, workingPersonalRun } from "../../testing/personal-run.ts";
@@ -270,6 +271,8 @@ it("a Tool outside the person's list is dropped from the proposal", async () => 
 it("only who may create gets a proposal, and only in their own conversation", async () => {
   const deps = makeTestDeps();
   const { auth } = await ownerOfNewWorkspace(deps, ada);
+  // #996: a new workspace lets everyone create Skills; these are about who may not.
+  await setCreationRule(deps, auth, "skillCreation", "owners");
   const member = await personIn(deps, auth.workspaceId, mia, "member");
 
   const hers = await conversationOf(deps, member.auth);
@@ -392,6 +395,8 @@ it("a declined proposal creates nothing and cannot be accepted, and a created on
 it("who lost the role since the proposal is refused by the policy, and can decline", async () => {
   const deps = makeTestDeps();
   const { auth } = await ownerOfNewWorkspace(deps, ada);
+  // #996: a new workspace lets everyone create Skills; these are about who may not.
+  await setCreationRule(deps, auth, "skillCreation", "owners");
   const other = await personIn(deps, auth.workspaceId, uma, "owner");
   const { conversationId, proposalId } = await proposed(deps, other.auth);
   await changeWorkspaceRole(deps, auth, { userId: other.auth.userId, role: "member" });
@@ -409,6 +414,8 @@ it("who lost the role since the proposal is refused by the policy, and can decli
 it("a resend after losing the role is refused too", async () => {
   const deps = makeTestDeps();
   const { auth } = await ownerOfNewWorkspace(deps, ada);
+  // #996: a new workspace lets everyone create Skills; these are about who may not.
+  await setCreationRule(deps, auth, "skillCreation", "owners");
   const other = await personIn(deps, auth.workspaceId, uma, "owner");
   const { conversationId, proposalId } = await proposed(deps, other.auth);
   await acceptCreationProposal(deps, other.auth, { conversationId, proposalId });
@@ -424,6 +431,8 @@ it("a resend after losing the role is refused too", async () => {
 it("losing the role also refuses Create after the proposal was declined", async () => {
   const deps = makeTestDeps();
   const { auth } = await ownerOfNewWorkspace(deps, ada);
+  // #996: a new workspace lets everyone create Skills; these are about who may not.
+  await setCreationRule(deps, auth, "skillCreation", "owners");
   const other = await personIn(deps, auth.workspaceId, uma, "owner");
   const ref = await proposed(deps, other.auth);
   expect(await declineCreationProposal(deps, other.auth, ref)).toEqual({ ok: true, value: undefined });
@@ -435,6 +444,8 @@ it("losing the role also refuses Create after the proposal was declined", async 
 it("a resend rechecks the role when it reads its Skill after the transaction", async () => {
   const deps = makeTestDeps();
   const { auth } = await ownerOfNewWorkspace(deps, ada);
+  // #996: a new workspace lets everyone create Skills; these are about who may not.
+  await setCreationRule(deps, auth, "skillCreation", "owners");
   const other = await personIn(deps, auth.workspaceId, uma, "owner");
   const ref = await proposed(deps, other.auth);
   expect((await acceptCreationProposal(deps, other.auth, ref)).ok).toBe(true);
@@ -706,6 +717,8 @@ it("the tool lists the person's Tools by public id, and takes them back", async 
 it("who may not create is not offered the tool, and a bad field is told back to the model", async () => {
   const deps = makeTestDeps();
   const { auth } = await ownerOfNewWorkspace(deps, ada);
+  // #996: a new workspace lets everyone create Skills; these are about who may not.
+  await setCreationRule(deps, auth, "skillCreation", "owners");
   const member = await personIn(deps, auth.workspaceId, mia, "member");
   const hers = await conversationOf(deps, member.auth);
   expect(await proposeSkillTools(deps, member.auth, toolInput(hers))).toEqual([]);

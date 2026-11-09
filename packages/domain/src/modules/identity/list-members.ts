@@ -19,6 +19,7 @@ export const toMemberView = ({ canManageAgents: allowed, ...member }: MemberReco
     role: member.role,
     canManageAgents: allowed,
     agentCreation: "owners",
+    inAgentGroup: false,
   }),
 });
 

@@ -152,6 +152,7 @@ it.each([
     scenario: "Owner",
     role: "owner",
     canCreate: true,
+    canCreateSkills: false,
     owner: true,
     collections: [BOARD, COMPANY, HANDBOOK],
     open: ["Company", "Handbook"],
@@ -161,6 +162,7 @@ it.each([
     scenario: "member",
     role: "member",
     canCreate: false,
+    canCreateSkills: false,
     owner: false,
     collections: [COMPANY, SALES],
     open: ["Company"],
@@ -170,6 +172,17 @@ it.each([
     scenario: "member with can_manage_agents",
     role: "member",
     canCreate: true,
+    canCreateSkills: false,
+    owner: false,
+    collections: [COMPANY],
+    open: ["Company"],
+    restricted: [],
+  },
+  {
+    scenario: "member Governance lets create Skills (#996)",
+    role: "member",
+    canCreate: true,
+    canCreateSkills: true,
     owner: false,
     collections: [COMPANY],
     open: ["Company"],
@@ -177,9 +190,9 @@ it.each([
   },
 ])(
   "Library groups Agents, Owner pages and Knowledge for $scenario and keeps Rooms in Work",
-  async ({ role, canCreate, owner, collections, open, restricted }) => {
+  async ({ role, canCreate, canCreateSkills, owner, collections, open, restricted }) => {
     renderApp({
-      "/api/me": { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role } } },
+      "/api/me": { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role, canCreateSkills } } },
       "/api/rooms": ROOMS,
       "/api/agents": { status: 200, body: { agents: [], canCreate } },
       "/api/agents/models": { status: 200, body: { models: [] } },
@@ -206,12 +219,8 @@ it.each([
     if (owner) knowledge.push(["Connections", "/library/connections"]);
     expect(linksOf(navigation.getByRole("list", { name: "Library" }))).toEqual([
       ["Agents", "/library/agents"],
-      ...(owner
-        ? [
-            ["Skills", "/library/skills"],
-            ["Tools", "/library/tools"],
-          ]
-        : []),
+      ...(owner || canCreateSkills ? [["Skills", "/library/skills"]] : []),
+      ...(owner ? [["Tools", "/library/tools"]] : []),
       ...knowledge,
     ]);
     expect(navigation.getByRole("button", { name: "Knowledge" })).toHaveAttribute("aria-expanded", "true");

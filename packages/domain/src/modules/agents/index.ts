@@ -1,4 +1,5 @@
 export type { AgentCollections, WithAgentCollections } from "./agent-collections.ts";
+export type { AgentCreators } from "./agent-creators.ts";
 export type { AgentRooms, RoomNotice } from "./agent-rooms.ts";
 export type { AgentSkills } from "./agent-skills.ts";
 export type { AgentTools } from "./agent-tools.ts";
@@ -17,5 +18,6 @@ export { editAgent } from "./edit-agent.ts";
 export { getAgent } from "./get-agent.ts";
 export { listAgents } from "./list-agents.ts";
 export { ensureMetis } from "./metis.ts";
-export { listSupportedModels } from "./models.ts";
+export { getModelSettings, saveModelSettings } from "./model-settings.ts";
+export { listAllowedModels, listSupportedModels } from "./models.ts";
 export { restoreAgent } from "./restore-agent.ts";

@@ -60,6 +60,7 @@ import {
   editAgentPath,
   GOVERNANCE_PATH,
   libraryPageOf,
+  MODELS_PATH,
   managePageOf,
   NEW_AGENT_PATH,
   NEW_CONVERSATION_PATH,
@@ -70,6 +71,7 @@ import {
   roomPath,
   routeOf,
   runPath,
+  SECURITY_PATH,
   SKILLS_PATH,
   skillPath,
   TOOLS_PATH,
@@ -302,7 +304,8 @@ export function Work({
   const showPath = setPath;
   useEffect(() => followLocation(showPath));
   // #474: Manage is only for Owners; anyone else at its address is at Work's home, with its address. ADR-0107: a
-  // Manager has People and Usage in it; at All rooms, Governance or Runs, which only an Owner reads, they are at People.
+  // Manager has People and Usage in it; at All rooms, Governance, Security or Runs, which only an Owner reads, they are
+  // at People.
   useEffect(() => {
     if (route.kind !== "manage" || workspace.role === "owner") return;
     const home = workspace.role === "manager" ? PEOPLE_PATH : "/";
@@ -679,7 +682,9 @@ export function Work({
               onOpenMembers: () => go(PEOPLE_PATH),
               onOpenAllRooms: () => go(ALL_ROOMS_PATH),
               onOpenGovernance: () => go(GOVERNANCE_PATH),
+              onOpenSecurity: () => go(SECURITY_PATH),
               onOpenRuns: () => go(RUNS_PATH),
+              onOpenModels: () => go(MODELS_PATH),
               onOpenUsage: () => go(USAGE_PATH),
             })}
         search={{

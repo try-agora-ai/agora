@@ -4,16 +4,16 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { nameBasedUuid } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { holdActiveRole } from "../identity/index.ts";
 import {
   createSkillIn,
   getSkill,
+  holdCreator,
   isSkillNameConflict,
   logSkillChange,
   type SkillFields,
   type SkillView,
 } from "../library/index.ts";
-import { canManageSkills, canReadConversation } from "../policy/index.ts";
+import { canCreateSkill, canReadConversation } from "../policy/index.ts";
 import {
   announceRoomEvent,
   appendEvent,
@@ -95,7 +95,7 @@ export async function acceptCreationProposal(
   try {
     written = await deps.db.transaction(async (tx) => {
       // ADR-0026, order of locks: the workspace row before the Room's.
-      const role = await holdActiveRole(tx, auth, auth.userId);
+      const person = await holdCreator(tx, auth);
       // appendEventIn always authorizes before change; a refusal never reaches the creation.
       let proposal!: ProposedItem;
       let created: SkillView | null = null;
@@ -123,7 +123,7 @@ export async function acceptCreationProposal(
             const open = await readProposal(locked, deps, auth, input);
             if (!open.ok) return open;
             proposal = open.value;
-            if (!role || !canManageSkills({ role })) return err({ code: "forbidden" });
+            if (!person || !canCreateSkill(person)) return err({ code: "forbidden" });
             return ok(undefined);
           },
           change: async (locked) => {

@@ -2,7 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
-import { findAgentManager } from "../identity/index.ts";
+import { findCreator } from "../library/index.ts";
 import { canDismissRun, canManageAgents, canRetryRun, canSeeRuns } from "../policy/index.ts";
 import { isRunLimit, type RoomNotFound, type RunLimit, requireRoomAccess } from "../rooms/index.ts";
 import { findUndismissedRuns, hasRunInProgress } from "./runs.repo.ts";
@@ -48,7 +48,7 @@ export async function listRunsNeedingAttention(
   // ADR-0097: nothing is tried again beside the run at work in a personal conversation.
   const busy = access.value.personal && (await hasRunInProgress(deps.db, auth, input.roomId));
   const [manager, agents] = await Promise.all([
-    findAgentManager(deps.db, auth),
+    findCreator(deps.db, auth),
     findAgentSummaries(deps.db, auth, [...new Set(runs.map((run) => run.agentId))]),
   ]);
   const mayEdit = (agentId: string) => {

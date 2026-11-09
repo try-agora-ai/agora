@@ -10,13 +10,20 @@ export { canJoin, type JoinPerson } from "./can-join.ts";
 export { canJoinThemself } from "./can-join-themself.ts";
 export { canLinkCollection } from "./can-link-collection.ts";
 export { canMaintainCollection } from "./can-maintain-collection.ts";
-export { type AgentCreation, type AgentManagerFacts, canManageAgents } from "./can-manage-agents.ts";
+export {
+  type AgentCreation,
+  type AgentManagerFacts,
+  type CreationRule,
+  canManageAgents,
+} from "./can-manage-agents.ts";
 export { canManageLibrary } from "./can-manage-library.ts";
 export { canManageMembers, canRemoveMember } from "./can-manage-members.ts";
+export { canManageModels } from "./can-manage-models.ts";
 export { canManageGroups, canManagePeople, canRemoveFromWorkspace, canSeeUsage } from "./can-manage-people.ts";
 export { canManageRoomAgents } from "./can-manage-room-agents.ts";
 export { canManageRoomCollections } from "./can-manage-room-collections.ts";
-export { canManageSkills } from "./can-manage-skills.ts";
+export { canManageSecurity } from "./can-manage-security.ts";
+export { canCreateSkill, canManageSkills, type SkillCreatorFacts } from "./can-manage-skills.ts";
 export { canManageTools } from "./can-manage-tools.ts";
 export { canManageWorkspace } from "./can-manage-workspace.ts";
 export { canPostMessage } from "./can-post-message.ts";

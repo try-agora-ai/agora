@@ -167,7 +167,7 @@ export function LibraryArea({
       return (
         connectionsPageOf({ ...common, route, role: workspace.role, user, navigate, providerReturn, go }) ??
         toolsPageOf({ ...common, route, role: workspace.role, go, navigate, toolReturn }) ??
-        skillsPageOf({ ...common, route, role: workspace.role, go })
+        skillsPageOf({ ...common, route, workspace, go })
       );
   }
 }

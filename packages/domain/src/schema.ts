@@ -7,3 +7,4 @@ export * from "./modules/identity/identity.schema.ts";
 export * from "./modules/library/library.schema.ts";
 export * from "./modules/rooms/rooms.schema.ts";
 export * from "./modules/runs/runs.schema.ts";
+export * from "./modules/security/security.schema.ts";

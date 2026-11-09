@@ -2,9 +2,9 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { holdAgentManager } from "../identity/index.ts";
 import { canManageAgents } from "../policy/index.ts";
 import { versionCollections, type WithAgentCollections } from "./agent-collections.ts";
+import type { WithAgentCreators } from "./agent-creators.ts";
 import { logAgentChange, logAgentRefusal } from "./agent-log.ts";
 import { versionSkills, type WithAgentSkills } from "./agent-skills.ts";
 import { versionTools, type WithAgentTools } from "./agent-tools.ts";
@@ -18,7 +18,7 @@ import {
   isAgentNameConflict,
   isAgentNameTaken,
 } from "./agents.repo.ts";
-import { listSupportedModels } from "./models.ts";
+import { listAllowedModels } from "./models.ts";
 
 type CreateAgentError =
   | { code: "forbidden" }
@@ -37,18 +37,19 @@ export async function createAgent(
   deps: Pick<Deps, "db" | "clock" | "logger" | "modelProviders"> &
     WithAgentTools &
     WithAgentSkills &
-    WithAgentCollections,
+    WithAgentCollections &
+    WithAgentCreators,
   auth: AuthContext,
   fields: AgentFields,
 ): Promise<Result<AgentView, CreateAgentError>> {
   // Outside the transaction: a provider may answer slowly, and nothing is locked yet.
-  const models = await listSupportedModels(deps, auth);
+  const { models } = await listAllowedModels(deps, auth);
   const now = deps.clock.now();
   const agentId = uuidv7(now);
   let outcome: { ok: true; record: AgentRecord; activeAgents: number } | { ok: false; error: CreateAgentError };
   try {
     outcome = await deps.db.transaction(async (tx) => {
-      const actor = await holdAgentManager(tx, auth);
+      const actor = await deps.agentCreators.hold(tx, auth);
       if (!actor || !canManageAgents(actor)) return { ok: false, error: { code: "forbidden" } } as const;
       if (!models.some((model) => model.id === fields.model)) {
         return { ok: false, error: { code: "model_not_supported" } } as const;

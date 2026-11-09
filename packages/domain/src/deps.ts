@@ -5,6 +5,7 @@ import type { Logger } from "./platform/logger.ts";
 import type { Redis } from "./platform/redis.ts";
 import type { AgentAssistant } from "./ports/agent-assistant.ts";
 import type { CatalogClient, ConnectionCredentials } from "./ports/connection-credentials.ts";
+import type { DomainRecords } from "./ports/domain-records.ts";
 import type { DraftRewriter } from "./ports/draft-rewriter.ts";
 import type { IdentityProvider } from "./ports/identity-provider.ts";
 import type { LibraryIndex } from "./ports/library-index.ts";
@@ -24,6 +25,8 @@ export type Deps = {
   logger: Logger;
   identity: IdentityProvider;
   mailer: Mailer;
+  /** #997 (ADR-0109): the DNS, asked for a domain's TXT records when an Owner verifies it. */
+  domainRecords: DomainRecords;
   /** Every provider of models; the agent form offers the models of all of them (#16). */
   modelProviders: ModelProvider[];
   /** Starts the durable execution of a run (#18): Temporal, behind our port. */

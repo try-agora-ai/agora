@@ -2,7 +2,7 @@ import { type AgentSuggestion, MetisIdsSuggestion, MetisTextSuggestion, toPublic
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { listSupportedModels } from "../agents/index.ts";
+import { listAllowedModels } from "../agents/index.ts";
 import { listCollections, listMetisChoices } from "../library/index.ts";
 import { type AssistError, askLogOf, askModel, conversation, countAsk, metisSkills } from "./ask-metis.ts";
 
@@ -57,7 +57,8 @@ async function choicesOf(
   auth: AuthContext,
   { tools: toolList, skills: skillList }: { tools: Array<{ id: string; name: string }>; skills: SkillChoice[] },
 ): Promise<Choices> {
-  const [models, { collections }] = await Promise.all([listSupportedModels(deps, auth), listCollections(deps, auth)]);
+  // #950: the models the workspace leaves on, as the editor offers them.
+  const [{ models }, { collections }] = await Promise.all([listAllowedModels(deps, auth), listCollections(deps, auth)]);
   const lists = {
     models: models.map((model) => ({ id: model.id, name: model.name })),
     tools: toolList.map((tool) => ({ id: toPublicId("tool", tool.id), name: tool.name })),

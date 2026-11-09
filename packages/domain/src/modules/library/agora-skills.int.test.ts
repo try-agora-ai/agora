@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { setCreationRule } from "../../testing/governance.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
 import { createAgent } from "../agents/index.ts";
@@ -56,9 +57,10 @@ it("an Owner of any workspace reads Agora help, of origin Agora, and their own S
 });
 
 // fails if: someone who does not manage the Skills learns that "Agora help" exists
-it("a member reads no Skill, Agora help included", async () => {
+it("with Owners only, a member reads no Skill, Agora help included", async () => {
   const deps = makeTestDeps();
   const owner = await ownerOfNewWorkspace(deps, ada);
+  await setCreationRule(deps, owner.auth, "skillCreation", "owners");
   const member = await personIn(deps, owner.auth.workspaceId, max, "member");
 
   expect(await getSkill(deps, member.auth, AGORA_HELP.id)).toEqual(notFound);

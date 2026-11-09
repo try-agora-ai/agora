@@ -1,7 +1,7 @@
 import { createBetterAuthIdentity } from "../adapters/better-auth/better-auth-identity.ts";
 import { createDevIdentity } from "../adapters/better-auth/dev-identity.ts";
 import type { Deps } from "../deps.ts";
-import type { AgentCollections, AgentRooms, AgentSkills, AgentTools } from "../modules/agents/index.ts";
+import type { AgentCollections, AgentCreators, AgentRooms, AgentSkills, AgentTools } from "../modules/agents/index.ts";
 import { listCredentialOperations, withAgentLibrary } from "../modules/library/index.ts";
 import type { AgentKnowledge } from "../modules/rooms/index.ts";
 import { createRoomReaders } from "../modules/rooms/index.ts";
@@ -14,6 +14,7 @@ import type { Mailer } from "../ports/mailer.ts";
 import { FakeAgentAssistant } from "./fakes/agent-assistant.ts";
 import type { FakeAgentRuntime } from "./fakes/agent-runtime.ts";
 import { FakeConnectionCredentials } from "./fakes/connection-credentials.ts";
+import { FakeDomainRecords } from "./fakes/domain-records.ts";
 import { FakeDraftRewriter } from "./fakes/draft-rewriter.ts";
 import { FakeLibraryIndex } from "./fakes/library-index.ts";
 import { FakeLibrarySources } from "./fakes/library-sources.ts";
@@ -30,6 +31,8 @@ type TestDeps = Deps & {
   logger: MemoryLogger;
   oauth: FakeOAuthProviders;
   mailer: FakeMailer;
+  /** #997: the DNS, which answers only the TXT records a test scripted. */
+  domainRecords: FakeDomainRecords;
   runLauncher: FakeRunLauncher;
   libraryIndex: FakeLibraryIndex;
   librarySources: FakeLibrarySources;
@@ -46,6 +49,7 @@ type TestDeps = Deps & {
   /** #644: the Skills of the agent versions, handed in the same way. */
   agentSkills: AgentSkills;
   agentCollections: AgentCollections;
+  agentCreators: AgentCreators;
   agentKnowledge: AgentKnowledge;
   agentRooms: AgentRooms;
   /** #384: the vault as the Run Worker reads a Tool's token from it: the same fake as `connectionCredentials`. */
@@ -137,6 +141,7 @@ export function makeTestDeps(
     Omit<
       Deps,
       | "mailer"
+      | "domainRecords"
       | "runLauncher"
       | "libraryIndex"
       | "librarySources"
@@ -190,6 +195,7 @@ export function makeTestDeps(
     db,
     redis,
     mailer,
+    domainRecords: new FakeDomainRecords(),
     runLauncher: new FakeRunLauncher(),
     libraryIndex,
     librarySources: new FakeLibrarySources(libraryIndex),

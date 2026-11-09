@@ -191,7 +191,14 @@ it("a member not allowed to create agents gets not found, and the model is not c
   await joinWorkspace(deps, member, fromPublicId("workspace", workspaceId) ?? "", "member");
   // #948: "not allowed" needs Governance on Owners only; a new workspace lets everyone create agents.
   const ownersOnly = { ...Object.fromEntries(owner), "content-type": "application/json" };
-  await app.request("/governance", { method: "PUT", headers: ownersOnly, body: '{"agentCreation":"owners"}' });
+  await app.request("/governance", {
+    method: "PUT",
+    headers: ownersOnly,
+    body: JSON.stringify({
+      agentCreation: { rule: "owners", groupIds: [] },
+      skillCreation: { rule: "everyone", groupIds: [] },
+    }),
+  });
 
   const res = await postJson(app, member, "/agents/assist", asking);
   const refused = await expectJson(res, 404, Problem);

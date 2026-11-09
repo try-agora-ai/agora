@@ -1,6 +1,7 @@
 import { FakeAgentRuntime } from "@agora/domain/testing";
 import { shutdownTelemetry, startTelemetry } from "@agora/telemetry";
 import { forgetTelemetry, startOtlpReceiver } from "@agora/telemetry/testing";
+import { recordMetricsInMemory } from "@agora/telemetry/testing/metrics";
 import { expect, it, vi } from "vitest";
 import { createAgentRuntime } from "./agent-runtime.ts";
 import { loadConfig } from "./config.ts";
@@ -55,4 +56,30 @@ it("traces API and both subscription providers without credentials", async () =>
     vi.unstubAllEnvs();
     await receiver.close();
   }
+});
+
+// fails if: a reply that sent a cut conversation is not counted by its model, a whole one is, or the wrapper loses the
+// model's window, so every run falls back to the default budget (#984)
+it("counts the replies that sent a cut conversation, by model, and keeps the model's window", async () => {
+  const counted = recordMetricsInMemory();
+  const fake = new FakeAgentRuntime().withWindows({ "gpt-5": 400_000 });
+  const runtime = tracedAgentRuntime(fake.willReply("One.").willReply("Two.").willReply("Three."));
+  const input = {
+    systemPrompt: "secret-canary",
+    messages: [],
+    model: "gpt-5",
+    signal: new AbortController().signal,
+    afterModelCall: () => true,
+    mayCallModelAgain: () => true,
+    onProgress: () => undefined,
+  };
+
+  await runtime.reply({ ...input, contextCut: true });
+  await runtime.reply({ ...input, contextCut: false });
+  await runtime.reply(input);
+
+  expect((await counted("agora.run.context.cut")).flatMap((metric) => metric.points)).toEqual([
+    { attributes: { "gen_ai.request.model": "gpt-5" }, value: 1 },
+  ]);
+  expect([runtime.contextWindow("gpt-5"), runtime.contextWindow("unknown")]).toEqual([400_000, undefined]);
 });

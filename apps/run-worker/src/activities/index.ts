@@ -474,6 +474,7 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
       let lastTokenAt: number | undefined;
       const agentRuntime: AgentRuntime = {
         readsImages: (model) => deps.agentRuntime.readsImages(model),
+        contextWindow: (model) => deps.agentRuntime.contextWindow(model),
         reply: (input) =>
           deps.agentRuntime.reply({
             ...input,
@@ -690,6 +691,8 @@ async function modelTurn(
     const generated = await generateRunReply(deps, authOf(request), {
       runId: request.runId,
       contextTokens: settings.contextTokens,
+      mostContextTokens: settings.mostContextTokens,
+      maxOutputTokens: settings.maxOutputTokens,
       searchTopK: settings.searchTopK,
       runWait: settings.runWait,
       signal,

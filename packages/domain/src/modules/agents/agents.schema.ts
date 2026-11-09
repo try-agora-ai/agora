@@ -102,3 +102,27 @@ export const agentVersion = pgTable(
     check("agent_version_number_check", sql`${table.number} > 0`),
   ],
 );
+
+/**
+ * #950: which models of the catalog the workspace's agents may use, as Manage → Models sets them. One row per
+ * workspace, written the first time an Owner saves; without it every model of the catalog is allowed and there is no
+ * default. Agents keep the model they have when it is switched off: only creating or editing them checks it.
+ */
+export const modelSetting = pgTable(
+  "model_setting",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    /** Providers switched off, by the id the model providers give them (`SupportedModel.provider`). */
+    disabledProviders: text("disabled_providers").array().notNull().default(sql`'{}'::text[]`),
+    /** Models switched off, by their id; a model of a provider switched off is off too, whatever this says. */
+    disabledModels: text("disabled_models").array().notNull().default(sql`'{}'::text[]`),
+    /** The model a new agent starts with; one switched off since is no default. */
+    defaultModel: text("default_model"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+  },
+  (table): PgTableExtraConfigValue[] => [uniqueIndex("model_setting_workspace_id_key").on(table.workspaceId)],
+);

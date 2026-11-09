@@ -2,10 +2,10 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentRecord } from "../agents/index.ts";
-import { findAgentManager } from "../identity/index.ts";
 import { canEditAgentKnowledge, canManageAgents } from "../policy/index.ts";
 import { listRoomsOfAgent } from "../rooms/index.ts";
 import { agentCollections } from "./agent-collections.ts";
+import { findCreator } from "./creators.ts";
 import { listAgentCurrentCollectionIds } from "./library.repo.ts";
 import { type MissingKnowledgeAccess, missingKnowledgeAccess } from "./missing-knowledge-access.ts";
 
@@ -29,7 +29,7 @@ export async function previewAgentKnowledgeImpact(
 ): Promise<Result<Impact, Refusal>> {
   return deps.db.transaction(
     async (tx) => {
-      const actor = await findAgentManager(tx, auth);
+      const actor = await findCreator(tx, auth);
       const agent = await findAgentRecord(tx, auth, input.agentId);
       if (!actor || !agent || !canManageAgents(actor, agent)) return err({ code: "agent_not_found" });
       if (agent.status === "archived") return err({ code: "agent_archived" });

@@ -47,6 +47,7 @@ it.each([false, true])(
     const fake = new FakeAgentRuntime().willReply("A shared reply").willReply("A private reply");
     const agentRuntime: AgentRuntime = {
       readsImages: () => fake.readsImages(),
+      contextWindow: () => undefined,
       async reply(input) {
         if (timed) {
           input.onModelTiming?.("request");

@@ -29,7 +29,7 @@ import {
   listAgentSkillChoices,
   listAgents,
   listAgentToolChoices,
-  listSupportedModels,
+  listAllowedModels,
   previewAgentKnowledgeImpact,
   requestAgentAccess,
   restoreAgent,
@@ -220,7 +220,8 @@ export const agentRoutes = (base: Deps) => {
       })
       // A literal path before `/:agentId`, or it would be read as an agent id.
       .get("/models", async (c) => {
-        const body: ModelListResponse = { models: await listSupportedModels(deps, c.get("auth")) };
+        // #950: only the models the workspace leaves on, and the default of a new agent.
+        const body: ModelListResponse = await listAllowedModels(deps, c.get("auth"));
         return c.json(body, 200);
       })
       // #390: the Tools to pick for an agent; anyone who cannot create agents is answered as for nothing there.

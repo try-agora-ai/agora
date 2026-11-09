@@ -33,7 +33,10 @@ import {
   ConversationResponse,
   ConversationSummary,
   DataSourceListResponse,
+  DomainListResponse,
+  DomainResponse,
   type DraftRewriteStyle,
+  type GovernanceBody,
   GovernanceResponse,
   GroupListResponse,
   GroupRemovalImpactResponse,
@@ -47,6 +50,8 @@ import {
   MembersResponse,
   MeResponse,
   ModelListResponse,
+  type ModelSettingsBody,
+  ModelSettingsResponse,
   NodeListResponse,
   OwnToolAccountListResponse,
   Problem,
@@ -906,7 +911,7 @@ function refusalOf(body: unknown): Refused | { ok: false; failure: "unexpected" 
 /** Sends the request; a 403, 404, 409 or 410 is a refusal with its code, any other answer goes to `then`. */
 async function act<T>(
   request: () => Promise<Response>,
-  then: (res: Response) => Promise<ApiResult<T>>,
+  then: (res: Response) => Promise<ApiResult<T> | Refused>,
 ): Promise<ApiResult<T> | Refused> {
   let res: Response;
   try {
@@ -934,13 +939,53 @@ const noContent = async (res: Response): Promise<ApiResult<null>> => {
 export const fetchMembers = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.members.$get(undefined, { init: { signal } }), 200, MembersResponse);
 
-/** Manage → Governance (#948): "Who can create agents", for an Owner. */
+/** Manage → Governance (#948, #996): "Who can create agents" and "Who can create Skills", for an Owner. */
 export const fetchGovernance = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.governance.$get(undefined, { init: { signal } }), 200, GovernanceResponse);
 
-/** "Who can create agents": Everyone (`everyone`) or Owners only (`owners`). */
-export const setAgentCreation = (client: ApiClient, agentCreation: GovernanceResponse["agentCreation"]) =>
-  act(() => client.governance.$put({ json: { agentCreation } }), answer([200], GovernanceResponse));
+/** Both Governance options, as the page shows them: Everyone, Owners only, or the groups chosen. */
+export const saveGovernance = (client: ApiClient, governance: GovernanceBody) =>
+  act(() => client.governance.$put({ json: governance }), answer([200], GovernanceResponse));
+
+/** Manage → Security (#997): the workspace's email domains, for an Owner. */
+export const fetchDomains = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.security.domains.$get(undefined, { init: { signal } }), 200, DomainListResponse);
+
+/**
+ * #997: a change of Security. Besides `act`'s refusals, a 400 (not a domain), a 422 (a personal email domain, a record
+ * not found) and the 503 of a DNS that did not answer carry what to say, as the API said it; a 503 of anything else is
+ * the API down.
+ */
+const securityAct = <T>(request: () => Promise<Response>, then: (res: Response) => Promise<ApiResult<T>>) =>
+  act(request, async (res) =>
+    [400, 422].includes(res.status) || (await dnsUnavailable(res)) ? refusal(res) : then(res),
+  );
+
+/** Whether the answer is the API's problem saying the DNS did not answer; only a 503 carries that code. */
+async function dnsUnavailable(res: Response): Promise<boolean> {
+  const problem = Problem.safeParse(
+    await res
+      .clone()
+      .json()
+      .catch(() => undefined),
+  );
+  return problem.success && problem.data.code === "dns_unavailable";
+}
+
+/** #997: adds the domain to Security, pending until its TXT record is found. */
+export const addDomain = (client: ApiClient, domain: string) =>
+  securityAct(() => client.security.domains.$post({ json: { domain } }), answer([201], DomainResponse));
+
+/** #997: asks the API to look for the domain's TXT record now. */
+export const verifyDomain = (client: ApiClient, domainId: string) =>
+  securityAct(
+    () => client.security.domains[":domainId"].verify.$post({ param: { domainId } }),
+    answer([200], DomainResponse),
+  );
+
+/** #997: takes the domain out of Security. */
+export const removeDomain = (client: ApiClient, domainId: string) =>
+  securityAct(() => client.security.domains[":domainId"].$delete({ param: { domainId } }), noContent);
 
 /** "Make owner" (`owner`) or "Change to member" (`member`). */
 export const changeWorkspaceRole = (client: ApiClient, userId: string, role: "owner" | "manager" | "member") =>
@@ -1023,7 +1068,26 @@ export const signInAsUrl = (userId: string, returnTo: string) =>
 export const fetchAgents = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.agents.$get(undefined, { init: { signal } }), 200, AgentListResponse);
 
-/** The models an agent can use, from every provider the API knows. */
+/** #950: Manage → Models, the providers and models of the workspace with their switches, for an Owner. */
+export const fetchModelSettings = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.models.$get(undefined, { init: { signal } }), 200, ModelSettingsResponse);
+
+/** #950: saves the whole choice of models; a 400 is a refusal with its code, as a default switched off. */
+export async function saveModelSettings(
+  client: ApiClient,
+  body: ModelSettingsBody,
+): Promise<ApiResult<ModelSettingsResponse> | Refused> {
+  let res: Response;
+  try {
+    res = await client.models.$put({ json: body });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if ([400, 403].includes(res.status)) return refusedWithCode(res);
+  return read(async () => res, 200, ModelSettingsResponse);
+}
+
+/** The models an agent can use, from every provider the workspace left on, and the default of a new agent (#950). */
 export const fetchModels = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.agents.models.$get(undefined, { init: { signal } }), 200, ModelListResponse);
 
