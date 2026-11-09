@@ -1,0 +1,1 @@
+CREATE INDEX "room_event_message_text_idx" ON "room_event" USING gin (to_tsvector('simple', "payload" ->> 'text')) WHERE "room_event"."type" = 'message.posted';

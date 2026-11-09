@@ -104,7 +104,6 @@ export {
 export { createRoomReaders, type RoomReaders } from "./room-readers.ts";
 export { findRoomRoster, type RoomRoster } from "./room-roster.ts";
 export {
-  countMessagesUpTo,
   findCollectionsAnsweredWith,
   findEventByEventId,
   findEventBySeq,

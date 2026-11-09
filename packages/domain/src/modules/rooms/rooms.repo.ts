@@ -1557,26 +1557,6 @@ export async function listMessagesUpTo(
   return rows.flatMap((row) => toRoomMessages(row));
 }
 
-/** #986: the messages of the Room with seq up to `upTo`, a count: whether a run's context holds the whole history. */
-export async function countMessagesUpTo(
-  db: Db | Tx,
-  auth: AuthContext,
-  input: { roomId: string; upTo: number },
-): Promise<number> {
-  const [row] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(roomEvent)
-    .where(
-      and(
-        inWorkspace(roomEvent.workspaceId, auth),
-        eq(roomEvent.roomId, input.roomId),
-        eq(roomEvent.type, "message.posted"),
-        lte(roomEvent.seq, input.upTo),
-      ),
-    );
-  return row?.count ?? 0;
-}
-
 /** #986: who wrote a message in the Room with seq up to `upTo`, once each. */
 export async function listMessageAuthorsUpTo(
   db: Db | Tx,

@@ -207,6 +207,11 @@ export const roomEvent = pgTable(
     // also serves the reading of the log by seq.
     uniqueIndex("room_event_room_id_seq_key").on(table.roomId, table.seq),
     uniqueIndex("room_event_room_id_event_id_key").on(table.roomId, table.eventId),
+    // #986 (ADR-0110): the text search of a Room's history (`searchRoomMessages`); without it a Room of 50 thousand
+    // messages took a p95 of 633 ms, with it 81 ms. The expression must match the query's to be used.
+    index("room_event_message_text_idx")
+      .using("gin", sql`to_tsvector('simple', ${table.payload} ->> 'text')`)
+      .where(sql`${table.type} = 'message.posted'`),
     check("room_event_seq_check", sql`${table.seq} > 0`),
     check("room_event_type_check", sql`${table.type} in ${sql.raw(EVENT_TYPES)}`),
     check("room_event_author_type_check", sql`${table.authorType} in ('user', 'agent', 'system')`),

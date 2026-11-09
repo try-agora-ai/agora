@@ -164,10 +164,9 @@ it("a call that read the Room's history is measured as a recall, by tool, with h
     .flatMap((scope) => scope.metrics)
     .filter((metric) => metric.descriptor.name === "agora.memory.recall")
     .flatMap((metric) =>
-      metric.dataPoints.map((point) => {
-        const value = point.value as { count: number; sum?: number };
-        return { attributes: point.attributes, count: value.count, sum: value.sum };
-      }),
+      metric.dataPoints.map(({ attributes, value }) =>
+        typeof value === "number" ? { attributes, value } : { attributes, count: value.count, sum: value.sum },
+      ),
     );
   expect(recalls).toEqual([
     { attributes: { "gen_ai.tool.name": "search_room_history" }, count: 1, sum: 4 },

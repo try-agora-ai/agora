@@ -4,13 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { AgentTool, AgentToolOutput } from "../../ports/agent-runtime.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
-import {
-  countMessagesUpTo,
-  listMessageAuthorsUpTo,
-  listMessagesBetween,
-  type RoomMessage,
-  searchRoomMessages,
-} from "../rooms/index.ts";
+import { listMessageAuthorsUpTo, listMessagesBetween, type RoomMessage, searchRoomMessages } from "../rooms/index.ts";
 import { checkRunContext } from "./run-context.ts";
 import { findRun } from "./runs.repo.ts";
 import type { RunToolsInput } from "./tool-gateway.ts";
@@ -19,8 +13,8 @@ import type { RunToolsInput } from "./tool-gateway.ts";
 // only up to its request, by the Postgres text search; each message labelled with its Room and checked by G1
 // (ADR-0059) before the model reads it.
 
-export const SEARCH_ROOM_HISTORY = "search_room_history";
-export const READ_ROOM_MESSAGES = "read_room_messages";
+const SEARCH_ROOM_HISTORY = "search_room_history";
+const READ_ROOM_MESSAGES = "read_room_messages";
 
 /** Told the model when its context does not hold the whole Room, as the line of a cut history points at the tools. */
 export const HISTORY_INSTRUCTIONS = [
@@ -62,22 +56,20 @@ const quoted = (value: string) => value.replaceAll("&", "&amp;").replaceAll('"',
 const inert = (text: string) => text.replace(/<\/message/gi, "<\\/message");
 
 /**
- * `search_room_history` and `read_room_messages`, offered only when the run's context does not hold every message of
- * its Room up to the request (`contextMessages` of them did fit): otherwise there is nothing more to reach. Each call
- * is a step of the run's limits (ADR-0036). What the model asked and what it read never reach a log (ADR-0014).
+ * `search_room_history` and `read_room_messages`, offered by the Tool Gateway only when the run's context left older
+ * messages of its Room out (#984): otherwise there is nothing more to reach. Each call is a step of the run's limits
+ * (ADR-0036). What the model asked and what it read never reach a log (ADR-0014).
  */
 export async function roomHistoryTools(
   deps: Pick<Deps, "db" | "logger">,
   auth: AuthContext,
   input: RunToolsInput & { agentVersionId: string },
-  contextMessages: number,
 ): Promise<AgentTool[]> {
   const run = await findRun(deps.db, auth, input.runId);
   // The tools are built for a run that exists: the generation just read it.
   if (!run) throw new Error("The run of its tools was not found");
   const upTo = run.triggerSeq;
   const { roomId } = input;
-  if ((await countMessagesUpTo(deps.db, auth, { roomId, upTo })) <= contextMessages) return [];
 
   const call = async (tool: string, work: () => Promise<{ output: AgentToolOutput; outcome: string }>) => {
     const startedAt = performance.now();
@@ -152,7 +144,7 @@ export async function roomHistoryTools(
       to: { description: "Only messages written on or before this day, as YYYY-MM-DD.", optional: true },
       author: { description: "Only messages of the person or agent of this name.", optional: true },
     },
-    execute: (args) =>
+    execute: (args: Record<string, string>) =>
       call(SEARCH_ROOM_HISTORY, async () => {
         const nothing = (content: string, outcome: string) => ({ output: { content, resultCount: 0 }, outcome });
         const from = args.from?.trim() ? dayStart(args.from.trim()) : undefined;
@@ -201,7 +193,7 @@ export async function roomHistoryTools(
       from_seq: { description: "The seq of the first message to read." },
       to_seq: { description: "The seq of the last message to read." },
     },
-    execute: (args) =>
+    execute: (args: Record<string, string>) =>
       call(READ_ROOM_MESSAGES, async () => {
         const from = seqOf(args.from_seq);
         const to = seqOf(args.to_seq);
