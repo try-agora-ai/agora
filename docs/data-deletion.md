@@ -26,6 +26,7 @@ Só o que é da conta e que nenhuma função de outra pessoa usa:
 - **O log da Room.** `room_event` só recebe inserções: um trigger recusa `UPDATE` e `DELETE`, por qualquer caminho, inclusive o manual (ADR-0010). As mensagens que a pessoa escreveu, os anexos delas, as entradas e saídas e os runs que ela pediu continuam no histórico de cada Room. A conversa pessoal também é uma Room (`room.kind = 'personal'`): os eventos dela ficam, mesmo marcada como apagada.
 - **A linha de `user`, anonimizada.** `room.created_by` e o registro de acesso apontam para ela.
 - **O registro de acesso** (`audit_entry`) e as linhas marcadas pelo ADR-0024, como a de `workspace_member` com `status = 'removed'`.
+- **A memória das Rooms** (`memory_item`, ADR-0110): cada item é uma cópia curta de mensagens da Room e fica como elas. `confirmed_by`, `assignee_user_id` e `retracted_by` apontam para a linha de `user` anonimizada. Quem confirmou o item, ou um admin da Room, pode esvaziar o texto dele no app com Delete permanently; isso fica bloqueado enquanto a memória da Room estiver desligada ou a Room arquivada (só de leitura, ADR-0110), e o admin religa a memória ou restaura a Room para apagar. A exclusão da conta não esvazia esses textos.
 - **O conteúdo do workspace**: arquivos de Files, Connections, Collections, agents e Skills, que outras pessoas usam. Um Owner pode removê-los no app, como sempre; isso não faz parte da regra.
 
 A interface diz isso em duas frases: apagamos os dados da conta excluída em até 30 dias, a pedido; as mensagens já postadas ficam no histórico da Room.

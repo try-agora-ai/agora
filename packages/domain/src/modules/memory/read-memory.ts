@@ -1,0 +1,53 @@
+import type { Deps } from "../../deps.ts";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import { err, ok } from "../../platform/result.ts";
+import { canConfirmMemory, canEraseMemory, canManageRoomMemory } from "../policy/index.ts";
+import { findChain, listActiveItems, listForgottenItems, type MemoryItemView } from "./memory.repo.ts";
+import { type MemoryAccess, readMemoryAccess } from "./memory-access.ts";
+
+const withPermission = (auth: AuthContext, access: MemoryAccess) => (item: MemoryItemView) => ({
+  ...item,
+  canErase: !item.erased && canEraseMemory(auth, { ...access, confirmedBy: item.confirmedBy }),
+});
+
+/**
+ * The panel "Room memory" (ADR-0110): the Room's active items, newest first, for whoever reads the Room, and what the
+ * person may do. Anyone else, or a Room of another workspace, gets `room_not_found`.
+ */
+export async function listRoomMemory(deps: Pick<Deps, "db" | "logger">, auth: AuthContext, input: { roomId: string }) {
+  return deps.db.transaction(
+    async (tx) => {
+      const access = await readMemoryAccess(tx, deps.logger, auth, input.roomId);
+      if (!access.ok) return access;
+      const items = await listActiveItems(tx, auth, input.roomId);
+      const forgotten = await listForgottenItems(tx, auth, input.roomId);
+      return ok({
+        enabled: access.value.memoryEnabled,
+        canChange: canConfirmMemory(auth, access.value),
+        canManage: canManageRoomMemory(auth, access.value),
+        items: items.map(withPermission(auth, access.value)),
+        // ADR-0110: Forget, which any member may do, never takes away the right to delete permanently.
+        forgotten: forgotten.map(withPermission(auth, access.value)).filter((item) => item.canErase),
+      });
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
+}
+
+/** History: every version of the item's chain, newest first, the replaced, forgotten and emptied ones included. */
+export async function readMemoryHistory(
+  deps: Pick<Deps, "db" | "logger">,
+  auth: AuthContext,
+  input: { roomId: string; memoryId: string },
+) {
+  return deps.db.transaction(
+    async (tx) => {
+      const access = await readMemoryAccess(tx, deps.logger, auth, input.roomId);
+      if (!access.ok) return access;
+      const chain = await findChain(tx, auth, input.roomId, input.memoryId);
+      if (chain.length === 0) return err({ code: "memory_not_found" } as const);
+      return ok(chain.map(withPermission(auth, access.value)));
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
+}

@@ -1,4 +1,4 @@
-import type { AttachmentKind, ReactionEmoji } from "@agora/contracts";
+import type { AttachmentKind, MemoryKind, ReactionEmoji } from "@agora/contracts";
 /**
  * Who wrote an event: a person, an agent for the reply of its run (#19), or the system for a change of state nobody
  * typed (#18).
@@ -248,7 +248,23 @@ type RoomEventBody =
   | ApprovalDecided<"approval.expired">
   | ActionFinished
   | ApprovalCancelled
-  | CreationProposal;
+  | CreationProposal
+  | MemoryChange;
+
+/**
+ * #988 (ADR-0110): an item of the Room's memory confirmed (replacing `supersedesId`, when given), replaced, forgotten or
+ * deleted permanently. Ids, the kind and the seqs it came from only: the statement lives in `memory_item`, which
+ * Delete permanently can empty, and never in the log, which nothing changes (ADR-0010).
+ */
+type MemoryChange =
+  | {
+      type: "memory.confirmed";
+      payload: { memoryId: string; kind: MemoryKind; sourceSeqs: number[]; supersedesId?: string };
+    }
+  | {
+      type: "memory.superseded" | "memory.retracted" | "memory.erased";
+      payload: { memoryId: string; kind: MemoryKind };
+    };
 
 /** #848: what Metis proposed to create, with its bare ids; the Tools with their names when proposed. */
 export type ProposedItem = {

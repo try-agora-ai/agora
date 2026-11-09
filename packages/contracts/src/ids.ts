@@ -38,6 +38,8 @@ const PREFIXES = {
   group: "group",
   // #997: an email domain of the company, added to the workspace's Security and verified by DNS (ADR-0109).
   domain: "domain",
+  // #988 (ADR-0110): an item of a Room's memory, one version of its chain.
+  memory: "memory",
 } as const;
 
 type IdKind = keyof typeof PREFIXES;
@@ -79,3 +81,4 @@ export const ToolId = publicIdSchema("tool");
 export const ApprovalId = publicIdSchema("approval");
 export const SkillId = publicIdSchema("skill");
 export const ProposalId = publicIdSchema("proposal");
+export const MemoryId = publicIdSchema("memory");

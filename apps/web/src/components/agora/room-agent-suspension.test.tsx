@@ -30,6 +30,7 @@ const ROOM: RoomResponse = {
   archived: false,
   canArchive: true,
   canRestore: false,
+  canMarkMemory: false,
 };
 const OLD_EVENT: RoomEvent = {
   seq: 3,

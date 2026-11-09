@@ -290,3 +290,31 @@ it("the database keeps a verified domain to one workspace and names it in the au
     `("audit_entry"."type" like 'domain.%') = ("audit_entry"."domain" is not null)`,
   );
 });
+
+// fails if: a rule of the Room's memory (ADR-0110) leaves the database: the exact dedupe, the linear chain, a person
+// behind every active item, or the memory events in the log's types
+it("the database keeps the rules of the Room's memory", () => {
+  const meta = new URL("../migrations/meta/", import.meta.url);
+  const last = readdirSync(meta)
+    .filter((file) => file.endsWith("_snapshot.json"))
+    .sort()
+    .at(-1);
+  if (last === undefined) throw new Error("no snapshot of the migrations");
+  const { tables } = JSON.parse(readFileSync(new URL(last, meta), "utf8"));
+  const memory = tables["public.memory_item"];
+
+  expect(memory.indexes.memory_item_room_id_statement_hash_key).toMatchObject({
+    isUnique: true,
+    where: `"memory_item"."status" in ('suggested', 'active') and "memory_item"."room_id" is not null`,
+  });
+  expect(memory.indexes.memory_item_supersedes_id_key).toMatchObject({
+    isUnique: true,
+    where: `"memory_item"."supersedes_id" is not null`,
+  });
+  expect(memory.checkConstraints.memory_item_active_confirmed_check.value).toBe(
+    `"memory_item"."status" <> 'active' or ("memory_item"."confirmed_by" is not null and "memory_item"."confirmed_at" is not null)`,
+  );
+  const allowed = tables["public.room_event"].checkConstraints.room_event_type_check.value;
+  for (const type of ["memory.confirmed", "memory.superseded", "memory.retracted", "memory.erased"])
+    expect(allowed).toContain(`'${type}'`);
+});

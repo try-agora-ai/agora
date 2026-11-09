@@ -60,6 +60,11 @@ export const room = pgTable(
      * it; a separate purge later removes its events. Only a personal conversation is ever deleted.
      */
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    /**
+     * #988 (ADR-0110, D6): an admin of the Room turns its memory off: no mark, no proposal, no reading by its agents;
+     * its items stay, read-only.
+     */
+    memoryEnabled: boolean("memory_enabled").notNull().default(true),
   },
   (table) => [
     // The target of room_member's composite foreign key: a member row always sits in its Room's workspace.
