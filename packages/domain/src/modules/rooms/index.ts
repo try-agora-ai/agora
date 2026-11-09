@@ -103,6 +103,7 @@ export {
 export { createRoomReaders, type RoomReaders } from "./room-readers.ts";
 export { findRoomRoster, type RoomRoster } from "./room-roster.ts";
 export {
+  countMessagesUpTo,
   findCollectionsAnsweredWith,
   findEventByEventId,
   findEventBySeq,
@@ -119,6 +120,8 @@ export {
   isRoomArchived,
   isSharedRoom,
   listActiveMemberIds,
+  listMessageAuthorsUpTo,
+  listMessagesBetween,
   listMessagesUpTo,
   listPresentRoomAgents,
   listRoomAgentIds,
@@ -131,6 +134,7 @@ export {
   lockRoomsOfAgent,
   type RoomMessage,
   type RoomView,
+  searchRoomMessages,
   setRoomAgentSuspended,
 } from "./rooms.repo.ts";
 export { auditEntry, room } from "./rooms.schema.ts";

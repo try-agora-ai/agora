@@ -1,7 +1,8 @@
-import { type Counter, metrics } from "@opentelemetry/api";
+import { type Counter, type Histogram, metrics } from "@opentelemetry/api";
 import {
   ATTR_AGORA_TOOL_RESULT,
   ATTR_GEN_AI_TOOL_NAME,
+  METRIC_MEMORY_RECALL,
   METRIC_RUN_CITATION_COUNT,
   METRIC_RUN_CITATION_DROPPED,
   METRIC_RUN_TOOL_CALL_COUNT,
@@ -13,6 +14,7 @@ const meter = () => metrics.getMeter("@agora/telemetry");
 let calls: Counter | undefined;
 let citations: Counter | undefined;
 let dropped: Counter | undefined;
+let recalls: Histogram | undefined;
 
 /**
  * #250: a call of a tool of a run, by the tool and by whether it gave the model something, nothing, or failed. #384:
@@ -41,4 +43,13 @@ export function recordReplyCitations(counts: { cited: number; dropped: number })
   });
   citations.add(counts.cited);
   dropped.add(counts.dropped);
+}
+
+/** #986: a call that read the Room's history, by tool, with how many messages it gave the model. */
+export function recordMemoryRecall(tool: string, results: number): void {
+  recalls ??= meter().createHistogram(METRIC_MEMORY_RECALL, {
+    unit: "{message}",
+    description: "Messages of the Room's history a run's call read, by tool",
+  });
+  recalls.record(results, { [ATTR_GEN_AI_TOOL_NAME]: tool });
 }

@@ -5,7 +5,7 @@ import {
   ReactionEmoji,
   StoredAttachmentRefs,
 } from "@agora/contracts";
-import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -1554,21 +1554,137 @@ export async function listMessagesUpTo(
     )
     .orderBy(desc(roomEvent.seq))
     .limit(page.limit);
-  return rows.flatMap((row) => {
-    const event = toRoomEvent(row);
-    return event.type === "message.posted"
-      ? [
-          {
-            roomId: row.roomId,
-            seq: event.seq,
-            author: event.author,
-            createdAt: event.createdAt,
-            text: event.payload.text,
-            attachments: event.payload.attachments ?? [],
-          },
-        ]
-      : [];
-  });
+  return rows.flatMap((row) => toRoomMessages(row));
+}
+
+/** #986: the messages of the Room with seq up to `upTo`, a count: whether a run's context holds the whole history. */
+export async function countMessagesUpTo(
+  db: Db | Tx,
+  auth: AuthContext,
+  input: { roomId: string; upTo: number },
+): Promise<number> {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, auth),
+        eq(roomEvent.roomId, input.roomId),
+        eq(roomEvent.type, "message.posted"),
+        lte(roomEvent.seq, input.upTo),
+      ),
+    );
+  return row?.count ?? 0;
+}
+
+/** #986: who wrote a message in the Room with seq up to `upTo`, once each. */
+export async function listMessageAuthorsUpTo(
+  db: Db | Tx,
+  auth: AuthContext,
+  input: { roomId: string; upTo: number },
+): Promise<Array<{ type: "user" | "agent"; id: string }>> {
+  const rows = await db
+    .selectDistinct({ authorType: roomEvent.authorType, authorId: roomEvent.authorId })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, auth),
+        eq(roomEvent.roomId, input.roomId),
+        eq(roomEvent.type, "message.posted"),
+        lte(roomEvent.seq, input.upTo),
+      ),
+    );
+  return rows.flatMap(({ authorType, authorId }) =>
+    (authorType === "user" || authorType === "agent") && authorId !== null ? [{ type: authorType, id: authorId }] : [],
+  );
+}
+
+/** #986: the messages of the Room with seq from `from` to `to`, in the Room's order, `limit` at most. */
+export async function listMessagesBetween(
+  db: Db | Tx,
+  auth: AuthContext,
+  input: { roomId: string; from: number; to: number; limit: number },
+): Promise<RoomMessage[]> {
+  const rows = await db
+    .select({ ...eventColumns, roomId: roomEvent.roomId })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, auth),
+        eq(roomEvent.roomId, input.roomId),
+        eq(roomEvent.type, "message.posted"),
+        gte(roomEvent.seq, input.from),
+        lte(roomEvent.seq, input.to),
+      ),
+    )
+    .orderBy(asc(roomEvent.seq))
+    .limit(input.limit);
+  return rows.flatMap((row) => toRoomMessages(row));
+}
+
+/**
+ * #986 (ADR-0110): the messages of one Room, up to `upTo`, holding a word of `words` or one that starts with it, the
+ * most relevant first and the newest on a tie: the Postgres text search, with the `simple` configuration (no stemming,
+ * the Room's languages vary). `words` hold only letters and digits, so they cannot change the query's syntax. Optional
+ * dates (`from` inclusive, `before` exclusive) and authors narrow it.
+ */
+export async function searchRoomMessages(
+  db: Db | Tx,
+  auth: AuthContext,
+  input: {
+    roomId: string;
+    upTo: number;
+    words: string[];
+    from?: Date | undefined;
+    before?: Date | undefined;
+    authors?: Array<{ type: "user" | "agent"; id: string }> | undefined;
+    limit: number;
+  },
+): Promise<RoomMessage[]> {
+  if (input.words.length === 0 || input.authors?.length === 0) return [];
+  const query = sql`to_tsquery('simple', ${input.words.map((word) => `${word}:*`).join(" | ")})`;
+  const document = sql`to_tsvector('simple', ${roomEvent.payload} ->> 'text')`;
+  const rows = await db
+    .select({ ...eventColumns, roomId: roomEvent.roomId })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, auth),
+        eq(roomEvent.roomId, input.roomId),
+        eq(roomEvent.type, "message.posted"),
+        lte(roomEvent.seq, input.upTo),
+        input.from === undefined ? undefined : gte(roomEvent.createdAt, input.from),
+        input.before === undefined ? undefined : lt(roomEvent.createdAt, input.before),
+        input.authors === undefined
+          ? undefined
+          : or(
+              ...input.authors.map((author) =>
+                and(eq(roomEvent.authorType, author.type), eq(roomEvent.authorId, author.id)),
+              ),
+            ),
+        sql`${document} @@ ${query}`,
+      ),
+    )
+    .orderBy(sql`ts_rank(${document}, ${query}) desc`, desc(roomEvent.seq))
+    .limit(input.limit);
+  return rows.flatMap((row) => toRoomMessages(row));
+}
+
+/** A message of the log as a run reads it; any other event is left out. */
+function toRoomMessages(row: EventRow & { roomId: string }): RoomMessage[] {
+  const event = toRoomEvent(row);
+  return event.type === "message.posted"
+    ? [
+        {
+          roomId: row.roomId,
+          seq: event.seq,
+          author: event.author,
+          createdAt: event.createdAt,
+          text: event.payload.text,
+          attachments: event.payload.attachments ?? [],
+        },
+      ]
+    : [];
 }
 
 /** Every Room of the caller's workspace, the most recent first: "All rooms", only for an Owner (#21). */

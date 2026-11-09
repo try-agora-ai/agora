@@ -177,6 +177,8 @@ async function generate(
     permissionsVersion: run.permissionsVersion,
     runWait: input.runWait,
     onProgress: input.onProgress,
+    // #986: the messages that fit; the history's tools reach the rest.
+    contextMessages: context.value.messages.length,
     onPermissionsChanged: (current) => {
       permissionsChangedTo = current;
     },

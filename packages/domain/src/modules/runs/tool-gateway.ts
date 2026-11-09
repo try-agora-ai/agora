@@ -10,6 +10,7 @@ import { requireRoomAccess } from "../rooms/index.ts";
 import type { RetrievedSource } from "./citations.ts";
 import { operationTools, TOOL_INSTRUCTIONS } from "./operation-tools.ts";
 import { proposeSkillTools } from "./propose-skill-tool.ts";
+import { HISTORY_INSTRUCTIONS, roomHistoryTools } from "./room-history-tools.ts";
 import { CITATION_INSTRUCTIONS, searchTool } from "./search-tool.ts";
 import { WAIT_INSTRUCTIONS, waitForRunTool } from "./wait-for-run.ts";
 
@@ -56,6 +57,11 @@ export type RunToolsInput = {
   runWait: RunWait;
   /** #385: a sign of life of the run while a tool waits, as the model's stream gives one while it writes. */
   onProgress: () => void;
+  /**
+   * #986: how many of the Room's messages the run's context holds. With fewer than the Room has up to the request, the
+   * run reaches the rest with `search_room_history` and `read_room_messages`; without it, it does not.
+   */
+  contextMessages?: number | undefined;
 };
 
 /** #386: a write of a Tool the run waits for a person of the Room to approve, as the model asked for it. */
@@ -71,7 +77,8 @@ export type PendingAction = {
 /**
  * The tools of the run of `run.roomId`, decided as its model's turn starts: `search_library` only when the Room has a
  * Collection (`searchTool`), and the operations of the Tools of the agent version that apply in the Room, read in the
- * same snapshot as the version of its permissions (`operationTools`).
+ * same snapshot as the version of its permissions (`operationTools`). #986: and the Room's own history, only when the
+ * run's context does not hold all of it (`roomHistoryTools`).
  */
 export async function runTools(
   deps: Pick<Deps, "db" | "logger" | "libraryIndex" | "redis" | "clock"> & ToolGatewayDeps,
@@ -111,13 +118,16 @@ export async function runTools(
     ? searchTool(deps, auth, input, agentToolIds)
     : [];
   const wait = await waitForRunTool(deps, auth, input);
+  const history =
+    input.contextMessages === undefined ? [] : await roomHistoryTools(deps, auth, input, input.contextMessages);
   const instructions = [
+    ...(history.length > 0 ? [HISTORY_INSTRUCTIONS] : []),
     ...(search.length > 0 ? [CITATION_INSTRUCTIONS] : []),
     ...(operations.length > 0 ? [TOOL_INSTRUCTIONS] : []),
     ...(wait.length > 0 ? [WAIT_INSTRUCTIONS] : []),
   ];
   return {
-    tools: [...search, ...operations, ...wait],
+    tools: [...history, ...search, ...operations, ...wait],
     instructions: instructions.length === 0 ? null : instructions.join("\n\n"),
   };
 }

@@ -151,3 +151,27 @@ it("a wait for another run becomes a span with how it ended and how long it wait
     ]),
   );
 });
+
+// fails if: a call that read the Room's history is not measured as a recall with its count of results, or a call of
+// another tool is, or the measure carries anything but the tool's name (#986)
+it("a call that read the Room's history is measured as a recall, by tool, with how many messages it gave", async () => {
+  await traceToolCall("search_room_history", async () => ({ content: canary, resultCount: 4, recall: true as const }));
+  await traceToolCall("read_room_messages", async () => ({ content: canary, resultCount: 0, recall: true as const }));
+  await traceToolCall("search_library", async () => ({ content: canary, resultCount: 3 }));
+
+  const { resourceMetrics } = await reader.collect();
+  const recalls = resourceMetrics.scopeMetrics
+    .flatMap((scope) => scope.metrics)
+    .filter((metric) => metric.descriptor.name === "agora.memory.recall")
+    .flatMap((metric) =>
+      metric.dataPoints.map((point) => {
+        const value = point.value as { count: number; sum?: number };
+        return { attributes: point.attributes, count: value.count, sum: value.sum };
+      }),
+    );
+  expect(recalls).toEqual([
+    { attributes: { "gen_ai.tool.name": "search_room_history" }, count: 1, sum: 4 },
+    { attributes: { "gen_ai.tool.name": "read_room_messages" }, count: 1, sum: 0 },
+  ]);
+  expect(JSON.stringify(recalls)).not.toContain(canary);
+});

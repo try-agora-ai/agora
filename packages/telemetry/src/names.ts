@@ -258,6 +258,12 @@ export const METRIC_ATTENTION_SENT = "agora.attention.sent";
 export const ATTR_AGORA_ATTENTION_KIND = "agora.attention.kind";
 
 /**
+ * #986 (ADR-0110): the calls of a run that read the Room's own history (`search_room_history`, `read_room_messages`),
+ * a histogram of how many messages each gave the model, by tool. Never the query, a message, the run nor the Room.
+ */
+export const METRIC_MEMORY_RECALL = "agora.memory.recall";
+
+/**
  * #322: the changes carrying a cookie the API refused because they did not come from the app's origin (ADR-0055), by
  * reason only: `missing`, `null` or `untrusted`. Never the origin sent, the cookie, the route nor the person.
  */
