@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { makeTestDeps } from "../../testing/deps.ts";
-import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
-import { ownerOfNewWorkspace } from "../../testing/people.ts";
-import { createRoom, postMessage } from "../rooms/index.ts";
-import type { AdmissionInput, MemorySystemActor } from "./admit-room-memory.ts";
+import type { AdmissionInput, MemorySystemActor } from "../modules/memory/admit-room-memory.ts";
+import { createRoom, postMessage } from "../modules/rooms/index.ts";
+import { makeTestDeps } from "./deps.ts";
+import { FakeAgentRuntime } from "./fakes/agent-runtime.ts";
+import { ownerOfNewWorkspace } from "./people.ts";
 
 export const TEXT = "We have agreed to launch the beta on 15 January";
 export async function scenario() {

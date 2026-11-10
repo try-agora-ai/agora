@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
+import { scenario, TEXT } from "../../testing/memory-maintenance.ts";
 import { listRoomEvents, postMessage } from "../rooms/index.ts";
 import { maintainRoomMemory } from "./maintain-room-memory.ts";
-import { scenario, TEXT } from "./maintenance.test-support.ts";
 import { listRoomMemory } from "./read-memory.ts";
 
 // fails if: the maintainer never turns a delta into verified memory or shares extractor confidence with its verifier

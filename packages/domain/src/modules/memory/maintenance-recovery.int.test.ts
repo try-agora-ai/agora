@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
+import { scenario } from "../../testing/memory-maintenance.ts";
 import { listRoomEvents, postMessage } from "../rooms/index.ts";
 import { maintainRoomMemory } from "./maintain-room-memory.ts";
-import { scenario } from "./maintenance.test-support.ts";
 import { listRoomMemory } from "./read-memory.ts";
 
 // fails if: two independently generated batches both commit, or replay duplicates versions/events after a contest
