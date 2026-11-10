@@ -8,11 +8,12 @@ import { loadConfig } from "./config.ts";
 import { tracedAgentRuntime } from "./traced-agent-runtime.ts";
 
 // fails if: the worker's wrapper omits or misidentifies billing/provider on actual exported model spans
-it("traces API and both subscription providers without credentials", async () => {
+it("traces API and both configured subscription providers without credentials in spans", async () => {
   const receiver = await startOtlpReceiver();
   vi.stubEnv("OTEL_EXPORTER_OTLP_ENDPOINT", receiver.endpoint);
   startTelemetry({ serviceName: "subscription-test" });
   const input = {
+    workspaceId: "internal",
     systemPrompt: "secret-canary",
     messages: [],
     signal: new AbortController().signal,
@@ -22,7 +23,11 @@ it("traces API and both subscription providers without credentials", async () =>
   };
   try {
     for (const model of ["gpt-4.1", "gpt-5.3-codex", "claude-sonnet-4-6"]) {
-      const runtime = tracedAgentRuntime(new FakeAgentRuntime().willReply("token-canary"));
+      const runtime = tracedAgentRuntime(new FakeAgentRuntime().willReply("token-canary"), {
+        workspaceIds: ["internal"],
+        codex: "credential-canary",
+        anthropic: "credential-canary",
+      });
       await runtime.reply({ ...input, model });
     }
     const runtime = createAgentRuntime(

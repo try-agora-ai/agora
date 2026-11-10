@@ -14,7 +14,7 @@ import {
 } from "../../ports/agent-runtime.ts";
 
 import { SubscriptionCredentials, type SubscriptionCredentialsOptions } from "./subscription-credentials.ts";
-import { subscriptionModel } from "./subscription-models.ts";
+import { configuredSubscriptionModel, subscriptionModel } from "./subscription-models.ts";
 
 // #18: the adapter that imports pi (@earendil-works/*), pinned at 1.1.0. The catalog comes from createModels()
 // with the provider registered on it; the loose getModel and streamSimple of pi-ai/compat are not used.
@@ -200,13 +200,7 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
     contextWindow: (model) => listedModel(model, subscriptionModel(model)?.provider)?.contextWindow,
     async reply(input): Promise<AgentReply> {
       const candidate = subscriptionModel(input.model);
-      const subscription =
-        candidate &&
-        input.workspaceId &&
-        options.subscriptions?.workspaceIds.includes(input.workspaceId) &&
-        (candidate.provider === "openai-codex" ? options.subscriptions.codex : options.subscriptions.anthropic)
-          ? candidate
-          : undefined;
+      const subscription = configuredSubscriptionModel(input.model, input.workspaceId, options.subscriptions);
       const listed = listedModel(input.model, subscription?.provider);
       if (!listed && candidate) {
         throw new AgentRuntimeError("The model is unavailable", { retryable: false, unavailable: true });
