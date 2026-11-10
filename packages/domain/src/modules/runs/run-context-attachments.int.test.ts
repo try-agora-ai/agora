@@ -140,7 +140,7 @@ it("a file's text is cut to what the budget leaves after the request, and says i
   ]);
   const whole = await buildRunContext(deps, owner, { runId, contextTokens: LARGE_BUDGET });
   if (!whole.ok) throw new Error(whole.error.code);
-  const sectionAndRequest = whole.value.contextSectionTokens + Math.ceil(`${AT}@Atlas read these`.length / 4);
+  const sectionAndRequest = Math.ceil(`${AT}@Atlas read these`.length / 4);
 
   const cut = await buildRunContext(deps, owner, { runId, contextTokens: sectionAndRequest + 1_100 });
 
@@ -289,6 +289,6 @@ it("a file's text cannot close its tag, and the system prompt says the tags hold
       "</attachment>",
     ].join("\n"),
   );
-  expect(context.ok && context.value.systemPrompt.endsWith(`\n\n${DATA_NOTE}`)).toBe(true);
-  expect(without.ok && without.value.systemPrompt).not.toContain(DATA_NOTE);
+  expect(context.ok && context.value.contextSuffix.endsWith(`\n\n${DATA_NOTE}`)).toBe(true);
+  expect(without.ok && without.value.contextSuffix).not.toContain(DATA_NOTE);
 });

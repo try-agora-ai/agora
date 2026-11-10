@@ -52,6 +52,13 @@ export const ATTR_AGORA_GEN_AI_COST_USD = "agora.gen_ai.cost_usd";
  * who is in it); a count, never the section, which holds the names.
  */
 export const ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS = "agora.run.context_section.tokens";
+/** #1028: estimated sizes of A, B, C and D; never their content. */
+export const CONTEXT_BAND_ATTRIBUTES = {
+  fixed: "agora.run.context.fixed.tokens",
+  snapshot: "agora.run.context.snapshot.tokens",
+  conversation: "agora.run.context.conversation.tokens",
+  dynamic: "agora.run.context.dynamic.tokens",
+} as const;
 
 /**
  * #250: a call of a tool of a run, by the same convention: the tool's name, a name of our code, and how many results
@@ -350,6 +357,7 @@ export const ALLOWED_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS,
   ATTR_AGORA_GEN_AI_COST_USD,
   ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS,
+  ...Object.values(CONTEXT_BAND_ATTRIBUTES),
   // A tool's call: which tool and how many results; never the query nor what it read (#250). A search's top-k and
   // whether it was cut by time (#319).
   ATTR_GEN_AI_TOOL_NAME,

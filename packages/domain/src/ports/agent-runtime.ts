@@ -8,7 +8,11 @@
 export type AgentRuntimeInput = {
   workspaceId?: string | undefined;
   systemPrompt: string;
-  /** #315: the estimated tokens of the section of the context in `systemPrompt`, the count the telemetry may keep. */
+  /** #1028: D, per-run context after the conversation; never part of the reusable system prefix. */
+  contextSuffix?: string | undefined;
+  /** #1028: sizes only, including oversized A/D; no prompt content may reach telemetry. */
+  contextBandTokens?: { fixed: number; snapshot: number; conversation: number; dynamic: number } | undefined;
+  /** #315: the estimated tokens of the section of the context in `contextSuffix`, the count the telemetry may keep. */
   contextSectionTokens?: number | undefined;
   /** In the Room's order, as `[Mon 2026-01-05 09:00] [Name]: text`, in UTC. The last one is the request. */
   messages: string[];
@@ -37,7 +41,7 @@ export type AgentRuntimeInput = {
   /** ADR-0072: provider timing only; no token text or stream payload crosses this observer. */
   onModelTiming?: ((event: "request" | "token" | "end") => void) | undefined;
   /**
-   * #984: what the provider may key its prompt cache and its routing on, the same for every run of an agent in a Room:
+   * #984: what the provider may key its prompt cache and its routing on, the same for every run of an agent version in a workspace:
    * ids, never content. A provider without session caching ignores it.
    */
   sessionId?: string | undefined;

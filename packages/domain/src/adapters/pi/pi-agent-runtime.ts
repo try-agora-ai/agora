@@ -329,8 +329,10 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         if (input.signal.aborted) return { kind: "aborted", text: "" };
         // prompt() does not reject on a model error nor on an abort: it resolves, and the outcome is in the last
         // message (spike #7).
-        if (input.resume === undefined) await agent.prompt(promptOf(input.messages, input.images ?? [], model.input));
-        else await agent.continue();
+        if (input.resume === undefined) {
+          const conversation = promptOf(input.messages, input.images ?? [], model.input);
+          await agent.prompt([...conversation, ...(input.contextSuffix ? [userMessage(input.contextSuffix)] : [])]);
+        } else await agent.continue();
       } finally {
         input.signal.removeEventListener("abort", abort);
         unsubscribe();

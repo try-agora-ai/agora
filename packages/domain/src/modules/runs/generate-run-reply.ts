@@ -10,10 +10,11 @@ import { modelSteps } from "./model-steps.ts";
 import { type RunAccessLost, runMayAnswer } from "./run-access.ts";
 import { afterModelCall, afterWork, passedLimit, type RunLimits, type RunSpent, reachedLimit } from "./run-budget.ts";
 import { buildRunContext } from "./run-context.ts";
-import { systemPromptOf } from "./run-prompt.ts";
+import { contextBudget, systemPromptOf, tokensOf } from "./run-prompt.ts";
 import { findRun, recordRunSpent } from "./runs.repo.ts";
 import {
   type PendingAction,
+  type RunToolsInput,
   type RunWait,
   runTools,
   type SearchTopK,
@@ -102,7 +103,7 @@ export async function generateRunReply(
 
 type GenerateInput = {
   runId: string;
-  /** #984: the conversation's budget on a model whose window is unknown, and the ceiling of one a window gives. */
+  /** #1028: C's limit and the total text ceiling, independent of catalog window growth. */
   contextTokens: number;
   mostContextTokens?: number | undefined;
   /** #984: the most tokens each call to the model may write; without it, the model's own limit. */
@@ -143,7 +144,7 @@ async function generate(
   if (!allowed.ok) return allowed;
   const already = reachedLimit(input.spent, input.limits);
   if (already) return ok(stopped(deps, input.runId, already, input.spent));
-  const context = await buildRunContext(deps, auth, {
+  let context = await buildRunContext(deps, auth, {
     ...input,
     readsImages: (model) => deps.agentRuntime.readsImages(model),
     contextWindow: (model) => deps.agentRuntime.contextWindow(model),
@@ -174,7 +175,7 @@ async function generate(
   let pending: PendingAction | undefined;
   // #305: set by the Tool Gateway when the Room's permissions are no longer the version this generation began with.
   let permissionsChangedTo: number | null = null;
-  const { tools, instructions } = await runTools(deps, auth, {
+  const toolInput: RunToolsInput = {
     runId: input.runId,
     roomId: run.roomId,
     agentId: run.agentId,
@@ -200,7 +201,41 @@ async function generate(
       record({ ...spent, steps: spent.steps + 1 });
       return true;
     },
-  });
+  };
+  let { tools, instructions } = await runTools(deps, auth, toolInput);
+  const definitionTokens = () =>
+    tokensOf(
+      JSON.stringify(
+        tools.map((tool) => ({
+          name: tool.name,
+          description: tool.description,
+          parameters: "inputSchema" in tool ? tool.inputSchema : tool.parameters,
+        })),
+      ),
+    );
+  const reservedTokens = () =>
+    definitionTokens() + tokensOf(["", ...(instructions === null ? [] : [instructions]), SOCIAL_CLOSURE].join("\n\n"));
+  // #1028: tools count in A too. Only reread C when they consume the total's remaining space; a newly cut
+  // conversation gains the history tools, whose definitions can require one more reduction.
+  for (let pass = 0; pass < 2; pass += 1) {
+    const bands = context.value.contextBandTokens;
+    const remaining = contextBudget(
+      deps.agentRuntime.contextWindow(context.value.model),
+      input,
+      bands.fixed + bands.snapshot + bands.dynamic + reservedTokens(),
+    );
+    if (bands.conversation <= remaining) break;
+    const wasCut = context.value.contextCut;
+    context = await buildRunContext(deps, auth, {
+      ...input,
+      readsImages: (model) => deps.agentRuntime.readsImages(model),
+      contextWindow: (model) => deps.agentRuntime.contextWindow(model),
+      reservedTokens: reservedTokens(),
+    });
+    if (!context.ok) return context;
+    if (wasCut || !context.value.contextCut) break;
+    ({ tools, instructions } = await runTools(deps, auth, { ...toolInput, historyCut: true }));
+  }
   // #984: the tools' instructions and the social closure are fixed too: before the Room's memory and what changes.
   const { prompt, ...sent } = context.value;
   const systemPrompt = systemPromptOf({
@@ -217,7 +252,8 @@ async function generate(
       ...sent,
       workspaceId: auth.workspaceId,
       systemPrompt,
-      sessionId: sessionIdOf(run),
+      sessionId: sessionIdOf(auth.workspaceId, run.agentVersionId),
+      contextBandTokens: { ...sent.contextBandTokens, fixed: tokensOf(systemPrompt) + definitionTokens() },
       ...(input.maxOutputTokens !== undefined && { maxOutputTokens: input.maxOutputTokens }),
       signal: input.signal,
       onProgress: () => {
@@ -294,12 +330,9 @@ async function generate(
   return ok({ kind: "finished", text: reply.text, usage: reply.usage, spent, ...(sources.length > 0 && { sources }) });
 }
 
-/**
- * #984: the same for every run of an agent in a Room, whose prompts share their fixed prefix: a digest of the two ids,
- * as OpenAI keeps 64 characters of a prompt cache key and the two public ids take 84.
- */
-const sessionIdOf = (run: { roomId: string; agentId: string }): string =>
-  createHash("sha256").update(`${run.roomId}:${run.agentId}`).digest("base64url");
+/** #1028: isolated routing per workspace and immutable agent version; ids only, within OpenAI's 64 characters. */
+const sessionIdOf = (workspaceId: string, agentVersionId: string): string =>
+  createHash("sha256").update(`${workspaceId}:${agentVersionId}`).digest("base64url");
 
 /** The run reached `limit`: logged with what it spent, the source of the counter of runs by limit (#20). */
 function stopped(

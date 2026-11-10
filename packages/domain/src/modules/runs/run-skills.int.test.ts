@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterEach, expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
@@ -8,6 +9,7 @@ import { ATLAS, roomWithAgent } from "../../testing/runs.ts";
 import { linearTool, toolServerFor } from "../../testing/tools.ts";
 import { editAgent } from "../agents/index.ts";
 import { archiveSkill, createCollection, createSkill, editSkill } from "../library/index.ts";
+import { postMessage } from "../rooms/index.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
 
@@ -164,4 +166,47 @@ it("a Tool of the Skill is offered only where the Room allows it", async () => {
   await generate(deps, runtime, owner, runId);
 
   expect(runtime.toolsOffered).toEqual([["tracker__create_issue", "tracker__get_issue", "tracker__list_issues"]]);
+});
+
+// fails if: a long fixed band is truncated or rejected, consumes no total budget, or loses the triggering request
+it("keeps long Skills whole and sends the request even when A alone exceeds the total budget", async () => {
+  const deps = makeTestDeps();
+  const scene = await roomWithAgent(deps, ada, "older conversation");
+  const skillIds = [];
+  for (const name of ["First", "Second"]) {
+    skillIds.push(await skillOf(deps, scene.owner, { name, instructions: `${name} ${"x".repeat(19_900)}` }));
+  }
+  const edited = await editAgent(deps, scene.owner, scene.agentId, { ...ATLAS, skillIds });
+  if (!edited.ok) throw new Error(edited.error.code);
+  const posted = await postMessage(deps, scene.owner, {
+    roomId: scene.roomId,
+    eventId: randomUUID(),
+    text: "@Atlas answer this request",
+  });
+  if (!posted.ok) throw new Error(posted.error.code);
+  const [run] = await queueRuns(deps, scene.owner, {
+    roomId: scene.roomId,
+    triggerSeq: posted.value.event.seq,
+    agentIds: [scene.agentId],
+  });
+  const runtime = new FakeAgentRuntime().willReply("Ok.");
+  const result = await generateRunReply({ ...deps, agentRuntime: runtime }, scene.owner, {
+    runId: run?.runId ?? "",
+    contextTokens: 10_000,
+    mostContextTokens: 9000,
+    runWait: { pollMs: 2000, maxMs: 600000 },
+    searchTopK: { fallback: 8, byModel: {} },
+    signal: new AbortController().signal,
+    limits: { maxSteps: 64, maxActiveMs: 1800000, maxCostMicroUsd: 5000000 },
+    spent: { steps: 0, activeMs: 0, costMicroUsd: 0 },
+    onSpent: () => undefined,
+    unknownUsageCalls: 0,
+    onProgress: () => undefined,
+  });
+  expect(result.ok && result.value.kind).toBe("finished");
+  expect(runtime.calls[0]?.systemPrompt).toContain(`First ${"x".repeat(19_900)}`);
+  expect(runtime.calls[0]?.systemPrompt).toContain(`Second ${"x".repeat(19_900)}`);
+  expect(runtime.calls[0]?.messages).toEqual(["[Thu 2026-01-01 00:00] [Ada]: @Atlas answer this request"]);
+  expect(runtime.calls[0]).toMatchObject({ contextCut: true, contextBandTokens: { fixed: expect.any(Number) } });
+  expect(JSON.stringify(deps.logger.lines)).not.toContain("xxxxx");
 });

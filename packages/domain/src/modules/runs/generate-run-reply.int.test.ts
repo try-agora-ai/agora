@@ -3,18 +3,24 @@ import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { personIn } from "../../testing/people.ts";
-import { mentionOf, roomWithAgent, roomWithAgents } from "../../testing/runs.ts";
+import { ATLAS, mentionOf, roomWithAgent, roomWithAgents } from "../../testing/runs.ts";
+import { editAgent } from "../agents/index.ts";
 import { entryAccess } from "../library/index.ts";
 import {
+  addRoomAgent,
   addRoomMember,
+  createRoom,
   postMessage,
   removeRoomAgent,
   removeRoomMember,
   renameRoom,
   uploadAttachment,
 } from "../rooms/index.ts";
+import { changeRunState } from "./change-run-state.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
+import { retryRun } from "./retry-run.ts";
+import { HISTORY_INSTRUCTIONS } from "./run-prompt.ts";
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 
@@ -67,17 +73,21 @@ it("the agent runtime gets the run's context, and the reply comes back with its 
         "",
         "Answer in one sentence.",
         "",
-        "For social closure only (thanks, greetings, congratulations or goodbye), you may replace your entire reply with exactly one of 👍 🙏 🎉 👋. It becomes a reaction to the message that requested this run, not a message. Do not use this for a task, a substantive question, or anything needing an answer. Never use a reaction after your own question or while an approval is pending. Otherwise answer normally. Reactions never call another agent.",
+        HISTORY_INSTRUCTIONS,
         "",
+        "For social closure only (thanks, greetings, congratulations or goodbye), you may replace your entire reply with exactly one of 👍 🙏 🎉 👋. It becomes a reaction to the message that requested this run, not a message. Do not use this for a task, a substantive question, or anything needing an answer. Never use a reaction after your own question or while an approval is pending. Otherwise answer normally. Reactions never call another agent.",
+      ].join("\n"),
+      contextSuffix: [
         "Context of this conversation:",
         "- Today is Thursday, 2026-01-01. Every time here is in UTC.",
         '- You are Atlas, an agent in the Room "General".',
         "- In the Room: the people Ada; the agents Atlas.",
-        "- Each message below starts with the day and time it was written, then who wrote it.",
+        "- Each conversation message starts with the day and time it was written, then who wrote it.",
       ].join("\n"),
       model: "test-small",
       messages: ["[Thu 2026-01-01 00:00] [Ada]: @Atlas the secret is 42"],
-      contextSectionTokens: 68,
+      contextSectionTokens: 70,
+      contextBandTokens: { fixed: expect.any(Number), snapshot: 0, conversation: 14, dynamic: 70 },
       contextCut: false,
       sessionId: expect.stringMatching(/^[\w-]{43}$/),
     },
@@ -286,7 +296,7 @@ it("the runs of an agent in a Room share one session id, which another agent of 
 
 // fails if: the run's ceiling of output tokens does not reach the model, or the budget ignores the model's window as
 // the runtime knows it (#984)
-it("the run's ceiling of output tokens and the model's window, as the runtime knows it, shape the call", async () => {
+it("forwards the output ceiling while a larger model window keeps the conversation policy", async () => {
   const deps = makeTestDeps();
   const { owner, roomId, agentId } = await roomWithAgent(deps, ada, "an older message ".repeat(40));
   const later = await postMessage(deps, owner, { roomId, eventId: randomUUID(), text: "@Atlas sum it up" });
@@ -309,6 +319,92 @@ it("the run's ceiling of output tokens and the model's window, as the runtime kn
 
   expect(narrow.calls[0]).toMatchObject({ maxOutputTokens: 2048, contextCut: true });
   expect(narrow.calls[0]?.messages).toHaveLength(1);
-  expect(wide.calls[0]).toMatchObject({ maxOutputTokens: 2048, contextCut: false });
-  expect(wide.calls[0]?.messages).toHaveLength(2);
+  expect(wide.calls[0]).toMatchObject({ maxOutputTokens: 2048, contextCut: true });
+  expect(wide.calls[0]?.messages).toHaveLength(1);
+});
+
+// fails if: cache routing is scoped to a Room instead of the workspace and immutable agent version
+it("shares a cache key across Rooms of one workspace and version, rotating for edits and other workspaces", async () => {
+  const deps = makeTestDeps();
+  const scene = await roomWithAgent(deps, ada);
+  const foreign = await roomWithAgent(deps, { subject: "globex", email: "owner@globex.test", name: "Bea" });
+  const other = await createRoom(deps, scene.owner, { name: "Launch" });
+  if (!other.ok) throw new Error(other.error.code);
+  const joined = await addRoomAgent(deps, scene.owner, {
+    roomId: other.value.id,
+    agentId: scene.agentId,
+    eventId: randomUUID(),
+  });
+  if (!joined.ok) throw new Error(joined.error.code);
+  const posted = await postMessage(deps, scene.owner, {
+    roomId: other.value.id,
+    eventId: randomUUID(),
+    text: "@Atlas launch?",
+  });
+  if (!posted.ok) throw new Error(posted.error.code);
+  const runtime = new FakeAgentRuntime();
+  const generate = async (owner: typeof scene.owner, roomId: string, agentId: string, triggerSeq: number) => {
+    const [run] = await queueRuns(deps, owner, { roomId, agentIds: [agentId], triggerSeq });
+    runtime.willReply("Ok.");
+    await generateRunReply({ ...deps, agentRuntime: runtime }, owner, {
+      runId: run?.runId ?? "",
+      contextTokens: 1000,
+      runWait: { pollMs: 2000, maxMs: 600000 },
+      searchTopK: { fallback: 8, byModel: {} },
+      signal: new AbortController().signal,
+      ...budget,
+    });
+  };
+  await generate(scene.owner, scene.roomId, scene.agentId, scene.requestSeq);
+  await generate(scene.owner, other.value.id, scene.agentId, posted.value.event.seq);
+  await generate(foreign.owner, foreign.roomId, foreign.agentId, foreign.requestSeq);
+  const edited = await editAgent(deps, scene.owner, scene.agentId, { ...ATLAS, instructions: "Answer in French." });
+  if (!edited.ok) throw new Error(edited.error.code);
+  const later = await postMessage(deps, scene.owner, {
+    roomId: scene.roomId,
+    eventId: randomUUID(),
+    text: "@Atlas again?",
+  });
+  if (!later.ok) throw new Error(later.error.code);
+  await generate(scene.owner, scene.roomId, scene.agentId, later.value.event.seq);
+  const [first, same, otherWorkspace, otherVersion] = runtime.calls.map((call) => call.sessionId);
+  expect(first).toMatch(/^[\w-]{43}$/);
+  expect(same).toBe(first);
+  expect(otherWorkspace).not.toBe(first);
+  expect(otherVersion).not.toBe(first);
+});
+
+// fails if: the runtime's actual A+B+C changes across two runs with no new conversation message
+it("sends the same complete A+B+C for two runs without a new message, with D after the conversation", async () => {
+  let now = new Date("2026-01-05T09:00:00Z");
+  const deps = makeTestDeps({ clock: { now: () => now } });
+  const scene = await roomWithAgent(deps, ada);
+  const [first] = await queueRuns(deps, scene.owner, {
+    roomId: scene.roomId,
+    triggerSeq: scene.requestSeq,
+    agentIds: [scene.agentId],
+  });
+  const runtime = new FakeAgentRuntime().willReply("First.").willReply("Second.");
+  const generate = (runId: string) =>
+    generateRunReply({ ...deps, agentRuntime: runtime }, scene.owner, {
+      runId,
+      contextTokens: 10_000,
+      runWait: { pollMs: 2000, maxMs: 600000 },
+      searchTopK: { fallback: 8, byModel: {} },
+      signal: new AbortController().signal,
+      ...budget,
+    });
+  const firstId = first?.runId ?? "";
+  await generate(firstId);
+  await changeRunState(deps, scene.owner, { runId: firstId, status: "working" });
+  await changeRunState(deps, scene.owner, { runId: firstId, status: "failed", outcome: "timeout" });
+  now = new Date("2026-01-06T09:00:00Z");
+  const next = await retryRun(deps, scene.owner, { roomId: scene.roomId, runId: firstId });
+  if (!next.ok) throw new Error(next.error.code);
+  await generate(next.value.runId);
+  const prefix = runtime.calls.map((call) => JSON.stringify([call.systemPrompt, ...call.messages]));
+  expect(prefix[0]).toBe(prefix[1]);
+  expect(runtime.calls[0]?.contextSuffix).toContain("Today is Monday");
+  expect(runtime.calls[1]?.contextSuffix).toContain("Today is Tuesday");
+  expect(runtime.calls[0]?.sessionId).toBe(runtime.calls[1]?.sessionId);
 });

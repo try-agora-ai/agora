@@ -147,13 +147,10 @@ const WorkerEnv = z.object({
     .transform((usd) => Math.round(usd * 1_000_000)),
   /** #20, item 6: the safety net of a run's whole time, longer than its active time; past it the run fails. */
   RUN_MAX_DURATION_MS: ms(2_700_000),
-  /** #18 decision, #984: the budget of the conversation sent to a model whose window is unknown, in tokens. */
-  RUN_CONTEXT_TOKENS: z.coerce.number().int().min(1).default(16_000),
-  /**
-   * #984: the ceiling of the budget an eighth of a model's window gives, as each call sends the whole conversation
-   * again. A starting value, to calibrate.
-   */
-  RUN_CONTEXT_MAX_TOKENS: z.coerce.number().int().min(1).default(64_000),
+  /** #1028: C, the conversation band; independent of the provider catalog. */
+  RUN_CONTEXT_TOKENS: z.coerce.number().int().min(1).default(10_000),
+  /** #1028: total text budget for A+B+C+D, with the triggering request preserved even above it. */
+  RUN_CONTEXT_MAX_TOKENS: z.coerce.number().int().min(1).max(64_000).default(32_000),
   /** #984: the most tokens each call of a run to the model may write; unset, the model's own limit. */
   RUN_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(1).optional(),
   /**

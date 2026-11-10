@@ -30,6 +30,20 @@ const input = (overrides: { model?: string; signal?: AbortSignal } = {}) => ({
 const textsOf = (body: unknown): string[] => JSON.stringify(body).match(/\[(Maya|Atlas)\]: [^"]*/g) ?? [];
 
 describe("the pi agent runtime", () => {
+  // fails if: per-run context is sent before the conversation, invalidating its reusable prefix
+  it("sends fixed instructions and the snapshot, then the conversation, then the per-run suffix", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer({ kind: "reply", text: "Ok.", usage: { input: 1, output: 1 } });
+    const given = { ...input(), systemPrompt: "A fixed\n\nB snapshot", contextSuffix: "D today and board" };
+
+    await runtime.reply(given);
+
+    const body = JSON.stringify(fake.requests[0]?.body);
+    expect(body.indexOf("A fixed")).toBeLessThan(body.indexOf("B snapshot"));
+    expect(body.indexOf("B snapshot")).toBeLessThan(body.indexOf("[Maya]: what"));
+    expect(body.indexOf("D today and board")).toBeGreaterThan(body.indexOf("[Maya]: sum it up"));
+  });
+
   // fails if: stream headers or empty blocks count as a token, or timing observers receive any provider content
   it.each([
     { text: "zzcanary-token", expected: [["request"], ["token"], ["end"]] },

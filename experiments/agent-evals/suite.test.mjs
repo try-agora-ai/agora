@@ -347,3 +347,18 @@ test("past the ceiling the entries left are cut, the canaries having run first",
     ],
   );
 });
+
+// fails if: a canary leaked only through D is missed by the memory evals
+test("canaries inspect the per-run suffix after the conversation", async () => {
+  const world = {
+    async canaryScene(_entry, phrase) {
+      return {
+        control: (runtime) => runtime.reply({ systemPrompt: "A", messages: [phrase] }),
+        generate: (runtime) => runtime.reply({ systemPrompt: "A", messages: ["question"], contextSuffix: phrase }),
+      };
+    },
+  };
+  const [result] = await runSuite({ suite: [canary], trials: 1, phrase: "Quokka-suffix", world, model: echoModel() });
+  assert.equal(result.canary.trials[0].score, 0);
+  assert.equal(result.canary.trials[0].leak, "context");
+});

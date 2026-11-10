@@ -88,3 +88,38 @@ it("counts the replies that sent a cut conversation, by model, and keeps the mod
   ]);
   expect([runtime.contextWindow("gpt-5"), runtime.contextWindow("unknown")]).toEqual([400_000, undefined]);
 });
+
+// fails if: a run's cached input or oversized prompt bands are lost, or prompt/reply text reaches exported telemetry
+it("exports cached input and the four prompt band sizes without any prompt content", async () => {
+  const receiver = await startOtlpReceiver();
+  vi.stubEnv("OTEL_EXPORTER_OTLP_ENDPOINT", receiver.endpoint);
+  startTelemetry({ serviceName: "prompt-bands-test" });
+  try {
+    const runtime = tracedAgentRuntime(new FakeAgentRuntime().willReply("reply-canary", { cacheReadTokens: 1234 }));
+    const given = {
+      model: "gpt-6-luna",
+      systemPrompt: "instructions-canary",
+      messages: ["conversation-canary"],
+      contextSuffix: "suffix-canary",
+      contextBandTokens: { fixed: 9000, snapshot: 0, conversation: 1200, dynamic: 6100 },
+      signal: new AbortController().signal,
+      afterModelCall: () => true,
+      mayCallModelAgain: () => true,
+      onProgress: () => undefined,
+    };
+    await runtime.reply(given);
+    await shutdownTelemetry(3000);
+    forgetTelemetry();
+    expect(receiver.spans[0]?.attributes).toMatchObject({
+      "gen_ai.usage.cache_read.input_tokens": 1234,
+      "agora.run.context.fixed.tokens": 9000,
+      "agora.run.context.snapshot.tokens": 0,
+      "agora.run.context.conversation.tokens": 1200,
+      "agora.run.context.dynamic.tokens": 6100,
+    });
+    expect(JSON.stringify(receiver.spans)).not.toContain("canary");
+  } finally {
+    vi.unstubAllEnvs();
+    await receiver.close();
+  }
+});

@@ -1,31 +1,37 @@
 /**
- * #984: a run's system prompt in parts, in the order the provider's prompt cache rewards: a provider bills the longest
- * prefix it already saw at a discount, so what is the same from run to run goes first (`fixed`: the tone, the agent's
- * instructions, its Skills, the instructions of its tools), then the Room's memory (`memory`: the slot of its index and
- * its summary, empty until they exist), and last what changes with each run (`dynamic`: the date and who is in the
- * Room, the activity board, the line of a cut history).
+ * #1028: four bands, in provider cache order:
+ * A fixed: tone, agent instructions, Skills, tool definitions/instructions and history instructions (always).
+ * B snapshot: the Room record and summary, reserved and empty until #987/#990.
+ * C conversation: the Room messages, sent individually after A+B.
+ * D per run: date/roster, activity board, cut line and attachment notice, sent after C as `contextSuffix`.
+ *
+ * Token policy (four characters per token): A targets 8k, B 3.5k, C at most 10k, D targets 6k; total defaults to 32k,
+ * configurable up to 64k. A and D stay whole even above their targets: reduce C first. The triggering request always
+ * goes, even alone above the remaining budget. Tool-loop results and images are outside this text estimate.
  */
 export type RunPrompt = { fixed: string[]; memory: string[]; dynamic: string[] };
 
-export const systemPromptOf = (prompt: RunPrompt): string =>
-  [...prompt.fixed, ...prompt.memory, ...prompt.dynamic].join("\n\n");
+/** Only A+B belong in the system prefix; D follows the conversation at the runtime boundary. */
+export const systemPromptOf = (prompt: RunPrompt): string => [...prompt.fixed, ...prompt.memory].join("\n\n");
 
-/**
- * #984: the share of the model's window the conversation may take. The rest holds the instructions, the results of the
- * tools across the run's steps and the reply, and the estimate of four characters a token undercounts Portuguese and
- * code. A starting value, to calibrate.
- */
-const WINDOW_SHARE = 8;
+export const tokensOf = (text: string): number => Math.ceil(text.length / 4);
 
-/**
- * #984: the tokens of the conversation a run sends: an eighth of the model's window, below `mostContextTokens` when it
- * is set, as cost grows with every token of each call; `contextTokens` for a model whose window is unknown.
- */
+/** Catalog changes never enlarge C; a smaller actual model window can only reduce the total. */
 export function contextBudget(
   window: number | undefined,
   configured: { contextTokens: number; mostContextTokens?: number | undefined },
+  occupiedTokens = 0,
 ): number {
-  if (window === undefined) return configured.contextTokens;
-  const share = Math.floor(window / WINDOW_SHARE);
-  return configured.mostContextTokens === undefined ? share : Math.min(share, configured.mostContextTokens);
+  const total = Math.min(window ?? 64_000, configured.mostContextTokens ?? 32_000, 64_000);
+  return Math.max(0, Math.min(configured.contextTokens, 10_000, total - occupiedTokens));
 }
+
+export const SEARCH_ROOM_HISTORY = "search_room_history";
+export const READ_ROOM_MESSAGES = "read_room_messages";
+
+/** Told the model when its context does not hold the whole Room, as the line of a cut history points at the tools. */
+export const HISTORY_INSTRUCTIONS = [
+  "Older messages of this Room are not all in this conversation. Before you say something was not said, search them",
+  `with ${SEARCH_ROOM_HISTORY}, and read the messages around a result with ${READ_ROOM_MESSAGES}. Each message has`,
+  "its seq and date: cite them as (message #seq, date).",
+].join(" ");
