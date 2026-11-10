@@ -1,6 +1,12 @@
 export { admitRoomMemory } from "./admit-room-memory.ts";
 export { contestMemory, eraseMemory, forgetMemory } from "./change-memory.ts";
 export { discoverRoomCheckpoints, inspectRoomCheckpoint } from "./checkpoint-work.ts";
+export {
+  type CollectionDigestView,
+  generateCollectionDigest,
+  generateDueCollectionDigests,
+  readCollectionDigests,
+} from "./collection-digest.ts";
 export { getCollectionWithMemory } from "./collection-memory.ts";
 export { listCitationStates } from "./list-citation-states.ts";
 export { maintainRoomMemory } from "./maintain-room-memory.ts";

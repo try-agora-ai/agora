@@ -152,12 +152,15 @@ export {
 } from "./modules/library/index.ts";
 export {
   admitRoomMemory,
+  type CollectionDigestView,
   configureMemoryPropagation,
   contestMemory,
   type DerivedMemoryView,
   discoverRoomCheckpoints,
   eraseMemory,
   forgetMemory,
+  generateCollectionDigest,
+  generateDueCollectionDigests,
   getCollectionWithMemory,
   getWorkspaceRoomMemory,
   inspectRoomCheckpoint,
@@ -166,6 +169,7 @@ export {
   maintainRoomMemory,
   markMemory,
   publishRoomCheckpoint,
+  readCollectionDigests,
   readCollectionMemory,
   readCompanyMemory,
   readMemoryHistory,

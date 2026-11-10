@@ -1,16 +1,24 @@
 import {
+  CollectionDigestQuery,
   DerivedMemoryCollectionParam,
   DerivedMemoryParam,
   DerivedMemoryQuery,
   fromPublicId,
   MemoryPropagationBody,
 } from "@agora/contracts";
-import { configureMemoryPropagation, type Deps, readCollectionMemory, readCompanyMemory } from "@agora/domain";
+import {
+  configureMemoryPropagation,
+  type Deps,
+  readCollectionDigests,
+  readCollectionMemory,
+  readCompanyMemory,
+} from "@agora/domain";
 import { z } from "zod";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
 import { type ProblemInput, problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
+import { toCollectionDigestDto } from "./collection-digest.dto.ts";
 import { toDerivedMemoryDto } from "./memory-propagation.dto.ts";
 
 const bare = (kind: Parameters<typeof fromPublicId>[0], id: string) => z.string().parse(fromPublicId(kind, id));
@@ -71,6 +79,22 @@ export const memoryPropagationRoutes = (deps: Deps) =>
         });
         if (!result.ok) return problem(c, propagationProblem(result.error));
         return c.json({ items: result.value.map(toDerivedMemoryDto) });
+      },
+    )
+    .get(
+      "/collections/:collectionId/digests",
+      validate("param", DerivedMemoryCollectionParam),
+      validate("query", CollectionDigestQuery),
+      async (c) => {
+        const query = c.req.valid("query");
+        const result = await readCollectionDigests({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+          collectionId: bare("collection", c.req.valid("param").collectionId),
+          ...(query.weekStart && { weekStart: query.weekStart }),
+          ...(query.query && { query: query.query }),
+        });
+        if (!result.ok) return problem(c, propagationProblem(result.error));
+        c.header("Cache-Control", "no-store");
+        return c.json({ digests: result.value.map(toCollectionDigestDto) });
       },
     )
     .get("/collections/:collectionId/:derivativeId/:versionId", validate("param", DerivedMemoryParam), async (c) => {

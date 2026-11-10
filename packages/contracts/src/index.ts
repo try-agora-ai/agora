@@ -137,6 +137,8 @@ export {
   StoredMemoryCitation,
 } from "./memory.ts";
 export {
+  CollectionDigestQuery,
+  CollectionDigestResponse,
   DerivedMemory,
   DerivedMemoryCollectionParam,
   DerivedMemoryParam,

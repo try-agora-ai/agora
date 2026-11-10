@@ -206,7 +206,11 @@ it("a member sees what the Collection picks and its Used by, without the access 
   ).toEqual(["Roadmap", "Files"]);
   // #429: Used by is for whoever sees the Collection; Access stays the Owners'.
   await waitFor(() =>
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Content · 2", "Used by · 0"]),
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "Content · 2",
+      "Used by · 0",
+      "What changed",
+    ]),
   );
   expect(screen.queryByRole("button", { name: /Edit|Remove|Give access/ })).toBeNull();
   expect(wasRead(api.requests, GRANTS_URL)).toBe(false);
@@ -1217,4 +1221,19 @@ it("another Collection reads its own impact", async () => {
   const dialog = await screen.findByRole("dialog", { name: "Restrict Next collection?" });
   expect(await within(dialog).findByRole("checkbox", { name: /Bruno Costa/ })).toBeVisible();
   expect(api.requests).not.toContain(`GET ${IMPACT_URL}`);
+});
+
+// fails if: the Collection's new tab is not connected to the authorized digest reader
+it("opens weekly changes from the Collection without changing its access controls", async () => {
+  const { api } = renderPage(
+    { [`/api/memory-propagation/collections/${DOCS.id}/digests`]: { status: 200, body: { digests: [] } } },
+    { ...DOCS, canManage: false },
+  );
+  const tab = await screen.findByRole("tab", { name: "What changed" });
+  fireEvent.mouseDown(tab);
+  fireEvent.mouseUp(tab);
+  fireEvent.click(tab);
+  expect(await screen.findByText("No weekly changes")).toBeVisible();
+  expect(api.requests).toContain(`GET /api/memory-propagation/collections/${DOCS.id}/digests`);
+  expect(screen.queryByRole("tab", { name: /Access/ })).not.toBeInTheDocument();
 });
