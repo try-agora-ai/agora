@@ -136,6 +136,15 @@ export {
   StoredMemoryCitation,
 } from "./memory.ts";
 export {
+  DerivedMemory,
+  DerivedMemoryCollectionParam,
+  DerivedMemoryParam,
+  DerivedMemoryQuery,
+  DerivedMemoryResponse,
+  MemoryPropagationBody,
+  MemoryPropagationResponse,
+} from "./memory-propagation.ts";
+export {
   AgentAssistBody,
   AgentAssistResponse,
   type AgentSuggestion,

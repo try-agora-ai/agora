@@ -6,6 +6,7 @@ export * from "./modules/agents/agents.schema.ts";
 export * from "./modules/identity/identity.schema.ts";
 export * from "./modules/library/library.schema.ts";
 export * from "./modules/memory/memory.schema.ts";
+export * from "./modules/memory/propagation.schema.ts";
 export * from "./modules/rooms/rooms.schema.ts";
 export * from "./modules/runs/runs.schema.ts";
 export * from "./modules/security/security.schema.ts";

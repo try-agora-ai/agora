@@ -1,8 +1,12 @@
 export { admitRoomMemory } from "./admit-room-memory.ts";
 export { contestMemory, eraseMemory, forgetMemory } from "./change-memory.ts";
 export { discoverRoomCheckpoints, inspectRoomCheckpoint } from "./checkpoint-work.ts";
+export { getCollectionWithMemory } from "./collection-memory.ts";
+export { listCitationStates } from "./list-citation-states.ts";
 export { maintainRoomMemory } from "./maintain-room-memory.ts";
 export { markMemory } from "./mark-memory.ts";
+export { configureMemoryPropagation } from "./propagate-memory.ts";
+export { type DerivedMemoryView, readCollectionMemory, readCompanyMemory } from "./read-derived-memory.ts";
 export { listRoomMemory, readMemoryHistory } from "./read-memory.ts";
 export {
   countInvalidMemorySources,

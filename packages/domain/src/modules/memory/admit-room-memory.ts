@@ -22,6 +22,7 @@ import {
   listPanelItems,
   markConflict,
 } from "./memory.repo.ts";
+import { propagateRoomMemory } from "./propagate-memory.ts";
 import { looksSensitive, statementHash } from "./statement.ts";
 
 /** ADR-0116: a system identity is scoped to one Room, without a borrowed human identity. */
@@ -334,6 +335,7 @@ export async function admitRoomMemory(
   input: AdmissionInput,
 ) {
   const result = await admit(deps, actor, input);
+  if (result.ok) await propagateRoomMemory(deps, actor);
   deps.logger.info("memory admission", {
     kind: MemoryKind.safeParse(input.kind).success ? input.kind : "invalid",
     outcome: result.ok ? (result.value.resent ? "replayed" : "admitted") : "refused",

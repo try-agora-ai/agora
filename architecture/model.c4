@@ -460,7 +460,12 @@ model {
           do resumo, publicação atômica e quatro versões com conteúdo.
           Gatilhos por tamanho, inatividade e prazo diário; faixa B recebe
           cobertura e faixa C recebe só a cauda literal. Propagação (#993)
-          segue em construção. Leitura (#990) entregue: refs por item/versão,
+          entregue: rotas administradas pelo destino, identidades estáveis e
+          versões de referências sem cópia de texto; leitura, busca e citação
+          revalidam fontes e público em todos os níveis, inclusive no retry.
+          A visão de empresa retorna somente derivados autorizados por leitor.
+          Documentos editoriais continuam no caminho próprio da Collection.
+          Leitura (#990) entregue: refs por item/versão,
           recall com seq/data e conflitos explícitos; G1 confere o snapshot e
           G4 reconfere a versão e as fontes atuais antes da citação.
           Itens bi-temporais são acrescentados e fechados, nunca sobrescritos;
@@ -1011,7 +1016,7 @@ model {
   agora.api.memory -> agora.api.policy 'acesso atual às fontes, admissão de sistema e controles de exceção; confirmação pessoal (ADR-0116, ADR-0111)'
   agora.api.memory -> agora.api.roomEngine 'eventos memory.* só com ids, pelo appendEvent (ADR-0116)'
   agora.api.memory -> agora.api.library 'propagação por rota autorizada, proveniência e invalidação de derivados sem ampliar acesso (ADR-0116)'
-  agora.api.memory -[dados]-> agora.postgres 'memory_item, room_memory_maintenance e room_summary; memory_promotion em construção'
+  agora.api.memory -[dados]-> agora.postgres 'memory_item, room_memory_maintenance, room_summary, memory_propagation_route, memory_derivative e memory_derivative_version; derivados são referências versionadas sem cópia de texto'
   agora.runWorker.runExecutor -> agora.api.memory 'snapshot, recall_memory e sinalização de trechos; sem escrita direta de itens (ADR-0116)'
   agora.runWorker -> agora.api.memory 'workflow único da Room: mantenedor, resumo incremental, retenção e cobertura atômica entregues (#989, #987; ADR-0116)'
   agora.runWorker.metis -> agora.api.memory 'memória pessoal do dono e decisões das Rooms em que ele é membro ativo (ADR-0111, ADR-0112)'

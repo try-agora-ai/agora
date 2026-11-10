@@ -1,5 +1,5 @@
 import { and, asc, count, eq, inArray, isNull, ne, or, type SQL } from "drizzle-orm";
-import type { AuthContext } from "../../platform/auth-context.ts";
+import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
@@ -19,7 +19,7 @@ const ofPerson = (auth: AuthContext, userId: string) =>
 /** Whether the person holds an active grant to the Collection of the caller's workspace. */
 export async function hasActiveGrant(
   db: Db | Tx,
-  auth: AuthContext,
+  auth: WorkspaceScope,
   collectionId: string,
   userId: string,
 ): Promise<boolean> {
