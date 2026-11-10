@@ -1,6 +1,11 @@
+import { StoredMemoryCitation } from "@agora/contracts";
 import type { RetrievedSource } from "@agora/domain";
+import { z } from "zod";
 
-const SOURCE_KINDS: unknown[] = ["notion", "google_drive", "file"] satisfies RetrievedSource["sourceKind"][];
+type LibrarySource = Exclude<RetrievedSource, { sourceKind: "room_memory" }>;
+const MemorySource = StoredMemoryCitation.omit({ number: true }).extend({ ref: z.string() });
+
+const SOURCE_KINDS: unknown[] = ["notion", "google_drive", "file"] satisfies LibrarySource["sourceKind"][];
 
 const isText = (value: unknown) => typeof value === "string";
 const isTextOrNull = (value: unknown) => value === null || typeof value === "string";
@@ -13,7 +18,8 @@ export function isRetrievedSources(value: unknown): value is RetrievedSource[] {
     Array.isArray(value) &&
     value.every((source: unknown) => {
       if (typeof source !== "object" || source === null) return false;
-      const field = (name: keyof RetrievedSource) => Reflect.get(source, name);
+      if (Reflect.get(source, "sourceKind") === "room_memory") return MemorySource.safeParse(source).success;
+      const field = (name: keyof LibrarySource) => Reflect.get(source, name);
       return (
         isText(field("ref")) &&
         SOURCE_KINDS.includes(field("sourceKind")) &&
@@ -23,7 +29,8 @@ export function isRetrievedSources(value: unknown): value is RetrievedSource[] {
         isText(field("snippet")) &&
         isText(field("documentId")) &&
         isText(field("dataSourceId")) &&
-        isTextsOrAbsent(field("collectionIds"))
+        isTextsOrAbsent(field("collectionIds")) &&
+        isTextsOrAbsent(field("parents"))
       );
     })
   );
