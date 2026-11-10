@@ -28,7 +28,7 @@ function scanInSubprocess(sources) {
 
 // fails if: JSX text containing #{ leaves the scanner at the same position forever (#1034)
 test("relativeImports finishes within one second on a source label in JSX", () => {
-  assert.deepEqual(scanInSubprocess(['const label = <span>Source #{seq}</span>;']), [[]]);
+  assert.deepEqual(scanInSubprocess(["const label = <span>Source #{seq}</span>;"]), [[]]);
 });
 
 // fails if: literal #{ in JSX, templates or comments stalls scanning or hides the surrounding imports (#1034)
