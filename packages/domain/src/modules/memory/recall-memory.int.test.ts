@@ -187,7 +187,8 @@ it("recalls automatic items with original sources, validity and optional filters
     snippet: TEXT,
     confirmedBy: null,
     status: "active",
-    validFrom: "2026-11-01T12:00:00.000Z",
+    // #1039: the verdict's uncited date is ignored; validity starts at the source message.
+    validFrom: "2026-11-10T12:00:00.000Z",
     sources: [{ seq: s.seq, at: "2026-11-10T12:00:00.000Z" }],
   });
   for (const input of [{ query: "unknown" }, { kind: "fact" as const }, { upTo: s.seq - 1 }]) {
