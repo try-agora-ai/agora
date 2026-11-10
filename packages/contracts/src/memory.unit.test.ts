@@ -1,5 +1,20 @@
 import { expect, it } from "vitest";
-import { MemoryItem } from "./memory.ts";
+import { MemoryItem, MemoryRecallTime } from "./memory.ts";
+
+// fails if: the temporal contract accepts an ambiguous date or an unsupported axis, or changes its validity default
+it("requires an explicit timestamp and distinguishes the two temporal axes additively", () => {
+  expect(MemoryRecallTime.parse({ asOf: "2026-11-10T09:00:00-03:00" })).toEqual({
+    asOf: "2026-11-10T09:00:00-03:00",
+    asOfBasis: "valid",
+  });
+  expect(MemoryRecallTime.parse({ asOf: "2026-11-10T12:00:00Z", asOfBasis: "recorded" }).asOfBasis).toBe("recorded");
+  for (const value of [
+    { asOf: "2026-11-10" },
+    { asOf: "2026-02-30T12:00:00Z" },
+    { asOf: "2026-11-10T12:00:00Z", asOfBasis: "other" },
+  ])
+    expect(MemoryRecallTime.safeParse(value).success).toBe(false);
+});
 
 // fails if: an automatically admitted item cannot expose its evidence without inventing a human confirmation
 it("a system item exposes literal evidence and validation separately from human confirmation", () => {

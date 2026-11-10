@@ -131,6 +131,7 @@ export {
   MemoryItem,
   MemoryKind,
   MemoryParam,
+  MemoryRecallTime,
   RoomMemoryResponse,
   RoomMemorySettingsBody,
   StoredMemoryCitation,

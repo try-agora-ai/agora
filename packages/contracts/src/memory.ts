@@ -148,6 +148,12 @@ export type RoomMemoryResponse = z.infer<typeof RoomMemoryResponse>;
 export const MemoryHistoryResponse = z.strictObject({ items: z.array(MemoryItem) });
 export type MemoryHistoryResponse = z.infer<typeof MemoryHistoryResponse>;
 
+/** ADR-0116: effective validity and system knowledge are separate temporal questions. */
+export const MemoryRecallTime = z.strictObject({
+  asOf: z.iso.datetime({ offset: true }),
+  asOfBasis: z.enum(["valid", "recorded"]).default("valid"),
+});
+
 /** Immutable citation metadata; the stored event uses bare entity ids. */
 export const StoredMemoryCitation = z.strictObject({
   number: z.number().int().positive(),
@@ -162,6 +168,9 @@ export const StoredMemoryCitation = z.strictObject({
   recordedAt: z.iso.datetime(),
   validFrom: z.iso.datetime(),
   validTo: z.iso.datetime().nullable(),
+  supersededAt: z.iso.datetime().nullable().optional(),
+  asOf: z.iso.datetime().optional(),
+  asOfBasis: z.enum(["valid", "recorded"]).optional(),
   status: z.enum(["active", "conflicted", "superseded"]),
   confirmedBy: z.uuid().nullable(),
   sources: z.array(z.strictObject({ seq: z.number().int().positive(), at: z.iso.datetime() })).min(1),

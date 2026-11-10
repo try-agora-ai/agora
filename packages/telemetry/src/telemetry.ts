@@ -406,6 +406,7 @@ export async function traceToolCall<
     outcome?: string | undefined;
     waitedMs?: number | undefined;
     recall?: true | undefined;
+    asOf?: boolean | undefined;
   },
 >(tool: string, call: () => Promise<T>): Promise<T> {
   const tracer = trace.getTracer("@agora/telemetry");
@@ -432,7 +433,7 @@ export async function traceToolCall<
         if (output.waitedMs !== undefined) span.setAttribute(ATTR_AGORA_TOOL_WAITED_MS, output.waitedMs);
         recordToolCall(tool, output.outcome ?? (output.resultCount > 0 ? "found" : "empty"));
         // #986: a read of the Room's history, measured by how many messages it gave.
-        if (output.recall) recordMemoryRecall(tool, output.resultCount);
+        if (output.recall) recordMemoryRecall(tool, output.resultCount, output.asOf);
         return output;
       } catch (error) {
         span.setAttribute(ATTR_ERROR_TYPE, errorType(error));

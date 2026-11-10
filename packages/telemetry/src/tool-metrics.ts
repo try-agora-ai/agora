@@ -46,10 +46,10 @@ export function recordReplyCitations(counts: { cited: number; dropped: number })
 }
 
 /** #986: a call that read the Room's history, by tool, with how many messages it gave the model. */
-export function recordMemoryRecall(tool: string, results: number): void {
+export function recordMemoryRecall(tool: string, results: number, asOf?: boolean): void {
   recalls ??= meter().createHistogram(METRIC_MEMORY_RECALL, {
     unit: "{message}",
     description: "Messages of the Room's history a run's call read, by tool",
   });
-  recalls.record(results, { [ATTR_GEN_AI_TOOL_NAME]: tool });
+  recalls.record(results, { [ATTR_GEN_AI_TOOL_NAME]: tool, ...(asOf !== undefined && { as_of: asOf }) });
 }

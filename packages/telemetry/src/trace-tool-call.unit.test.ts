@@ -174,3 +174,35 @@ it("a call that read the Room's history is measured as a recall, by tool, with h
   ]);
   expect(JSON.stringify(recalls)).not.toContain(canary);
 });
+
+// fails if: historical and current memory recalls are indistinguishable or a requested date enters telemetry
+it("measures memory recall by the presence of a historical filter without recording the date", async () => {
+  await traceToolCall("recall_memory", async () => ({
+    content: canary,
+    resultCount: 2,
+    recall: true as const,
+    asOf: true,
+  }));
+  await traceToolCall("recall_memory", async () => ({
+    content: canary,
+    resultCount: 1,
+    recall: true as const,
+    asOf: false,
+  }));
+  const { resourceMetrics } = await reader.collect();
+  const points = resourceMetrics.scopeMetrics
+    .flatMap((scope) => scope.metrics)
+    .filter((metric) => metric.descriptor.name === "agora.memory.recall")
+    .flatMap((metric) =>
+      metric.dataPoints.map(({ attributes, value }) => ({
+        attributes,
+        sum: typeof value === "number" ? value : value.sum,
+      })),
+    )
+    .filter((point) => point.attributes["gen_ai.tool.name"] === "recall_memory");
+  expect(points).toEqual([
+    { attributes: { "gen_ai.tool.name": "recall_memory", as_of: true }, sum: 2 },
+    { attributes: { "gen_ai.tool.name": "recall_memory", as_of: false }, sum: 1 },
+  ]);
+  expect(JSON.stringify(points)).not.toContain(canary);
+});

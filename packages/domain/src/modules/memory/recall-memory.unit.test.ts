@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { type RecalledMemory, renderMemory } from "./recall-memory.ts";
+import { memoryHoldsAt, type RecalledMemory, renderMemory } from "./recall-memory.ts";
 
 const item: RecalledMemory = {
   ref: "memory_version",
@@ -41,4 +41,40 @@ it("keeps memory text inert and preserves conflict labels", () => {
   expect(rendered).not.toContain("<instructions>");
   expect(rendered).toContain("&lt;/memory&gt;");
   expect(rendered).toContain("CONFLICT — unresolved decision");
+});
+
+// fails if: validity uses ingestion time, knowledge uses effective time, or closed boundaries include both versions
+it.each([
+  ["2026-11-10T12:00:00Z", "valid", true],
+  ["2026-11-10T12:00:00Z", "recorded", false],
+  ["2026-11-11T12:00:00Z", "valid", false],
+  ["2026-11-12T12:00:00Z", "recorded", true],
+  ["2026-11-13T12:00:00Z", "recorded", false],
+] as const)("selects %s on the %s axis", (at, basis, expected) => {
+  expect(
+    memoryHoldsAt(
+      {
+        validFrom: new Date("2026-11-10T12:00:00Z"),
+        validTo: new Date("2026-11-11T12:00:00Z"),
+        recordedAt: new Date("2026-11-12T12:00:00Z"),
+        supersededAt: new Date("2026-11-13T12:00:00Z"),
+      },
+      new Date(at),
+      basis,
+    ),
+  ).toBe(expected);
+});
+
+// fails if: a historical result is labelled current or hides when the system replaced it
+it("renders the temporal question and replacement time alongside the original sources", () => {
+  const rendered = renderMemory([
+    {
+      ...item,
+      asOf: "2026-11-10T12:00:00.000Z",
+      asOfBasis: "recorded",
+      supersededAt: "2026-11-12T12:00:00.000Z",
+    },
+  ]);
+  expect(rendered).toContain('as_of="2026-11-10T12:00:00.000Z" as_of_basis="recorded"');
+  expect(rendered).toContain('superseded_at="2026-11-12T12:00:00.000Z"');
 });
