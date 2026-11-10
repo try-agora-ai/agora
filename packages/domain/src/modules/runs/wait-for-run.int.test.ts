@@ -268,7 +268,7 @@ it("a run waited for that waits for an approval keeps the wait going until its l
 
 // fails if: a run is offered to wait, or may wait, for an earlier run of its own agent, which the Room's schedule only
 // starts after that one ended (ADR-0066): the wait would only spend its time
-it("a run is not offered a wait for an earlier run of its own agent alone, and waiting for one is refused", async () => {
+it("a run keeps the stable wait tool but waiting for its own agent is refused", async () => {
   const deps = makeTestDeps();
   const { owner, roomId, agentIds, runIds } = await runsOf(deps, ["Redator", "Analista"]);
   const [redatorFirst = "", analistaFirst = ""] = runIds;
@@ -296,5 +296,23 @@ it("a run is not offered a wait for an earlier run of its own agent alone, and w
   await generate(deps, alone, owner, await askAnalista());
 
   expect(withRedator.text).toBe(NOT_WAITABLE);
-  expect(alone.toolsOffered).toEqual([[]]);
+  expect(alone.toolsOffered).toEqual([["wait_for_run"]]);
+});
+
+// fails if: a Room without another active run lacks the stable tool, spends no step, or starts waiting
+it("offers the wait tool in a Room with no other active run and answers harmlessly in one step", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, runIds } = await runsOf(deps, ["Atlas"]);
+  const runId = runIds[0] ?? "";
+  const offered = new FakeAgentRuntime().willReply("Ok.");
+  await generate(deps, offered, owner, runId);
+  expect(offered.toolsOffered).toEqual([["wait_for_run"]]);
+  const runtime = new FakeAgentRuntime().willCallTool("wait_for_run", { run: "" }, (output) => output);
+  const reply = replyText(await generate(deps, runtime, owner, runId));
+  expect(reply.text).toBe("There is no run to wait for.");
+  expect(reply.spent.steps).toBe(3);
+  expect(await stepsShown(deps, roomId)).toEqual([]);
+  expect(runtime.calls[0]?.systemPrompt).toContain(
+    "Only call wait_for_run when an earlier active run by another agent is on the activity board",
+  );
 });

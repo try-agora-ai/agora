@@ -50,6 +50,7 @@ export function tracedAgentRuntime(
           }),
         {
           contextSectionTokens: input.contextSectionTokens,
+          contextBandTokens: input.contextBandTokens,
           provider: subscription?.provider ?? "openai",
           billing: subscription ? "subscription" : "api",
         },

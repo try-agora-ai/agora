@@ -119,7 +119,7 @@ it("in a Room without the Collection of its audience, the agent is not offered t
 
   await generate(deps, runtime, owner, runId);
 
-  expect(runtime.toolsOffered).toEqual([[]]);
+  expect(runtime.toolsOffered).toEqual([["wait_for_run"]]);
   expect(linear.requests.length).toBe(requestsBefore);
 });
 
@@ -136,7 +136,7 @@ it("in a Room with the Collection of its audience, the agent is offered each ope
   await generate(deps, runtime, owner, runId);
 
   expect(runtime.toolsOffered).toEqual([
-    ["search_library", "linear__create_issue", "linear__get_issue", "linear__list_issues"],
+    ["search_library", "linear__create_issue", "linear__get_issue", "linear__list_issues", "wait_for_run"],
   ]);
 });
 
@@ -161,7 +161,7 @@ it("a Tool for the workspace applies in a Room without Collections; once retired
   if (!retired.ok) throw new Error(retired.error.code);
   await generate(deps, offered, owner, await runOf(deps, owner, roomId, agentId));
 
-  expect(offered.toolsOffered).toEqual([LINEAR_OPERATIONS, []]);
+  expect(offered.toolsOffered).toEqual([[...LINEAR_OPERATIONS, "wait_for_run"], ["wait_for_run"]]);
 });
 
 // fails if: an agent gets a Tool of the workspace it was not given, because the Room allows it
@@ -175,7 +175,7 @@ it("an agent without the Tool is not offered it, even in a Room where it applies
 
   await generate(deps, runtime, owner, runId);
 
-  expect(runtime.toolsOffered).toEqual([LINEAR_OPERATIONS]);
+  expect(runtime.toolsOffered).toEqual([[...LINEAR_OPERATIONS, "wait_for_run"]]);
 });
 
 // fails if: a read does not reach the server, reaches it twice or without the account's token, its result reaches
@@ -330,7 +330,11 @@ it("a token the server refuses marks the Tool to reconnect: it is not offered un
   expect(refused.ok && refused.value.kind === "finished" && refused.value.text).toBe(
     "The Tool's account needs reconnecting by an Owner of the workspace: nothing was done.",
   );
-  expect(runtime.toolsOffered).toEqual([LINEAR_OPERATIONS, [], LINEAR_OPERATIONS]);
+  expect(runtime.toolsOffered).toEqual([
+    [...LINEAR_OPERATIONS, "wait_for_run"],
+    ["wait_for_run"],
+    [...LINEAR_OPERATIONS, "wait_for_run"],
+  ]);
   expect(linear.calls).toEqual([]);
 });
 
@@ -387,7 +391,7 @@ it("a refused token replaced during the call marks the grant of the token the se
   expect(refused.ok && refused.value.kind === "finished" && refused.value.text).toBe(
     "The Tool's account needs reconnecting by an Owner of the workspace: nothing was done.",
   );
-  expect(runtime.toolsOffered).toEqual([LINEAR_OPERATIONS, []]);
+  expect(runtime.toolsOffered).toEqual([[...LINEAR_OPERATIONS, "wait_for_run"], ["wait_for_run"]]);
   expect(linear.calls).toEqual([]);
 });
 
@@ -418,7 +422,7 @@ it("a run is offered only the Tools of its own workspace", async () => {
 
   await generate(deps, runtime, owner, runId);
 
-  expect(runtime.toolsOffered).toEqual([LINEAR_OPERATIONS]);
+  expect(runtime.toolsOffered).toEqual([[...LINEAR_OPERATIONS, "wait_for_run"]]);
 });
 
 // fails if: a result of any size reaches the model whole, or is cut in the middle of a character, or without a notice

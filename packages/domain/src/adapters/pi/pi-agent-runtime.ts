@@ -73,8 +73,8 @@ const isAgentMessage = (value: unknown): value is AgentMessage =>
  * #386: the conversation of a paused reply, to go on from, with `result` in place of what stood for the result of the
  * call it paused on. The system messages are left out: the reply that goes on has its own instructions and tools.
  */
-function resumedMessages(transcript: AgentTranscript, result: string): AgentMessage[] {
-  return transcript.messages
+function resumedMessages(transcript: AgentTranscript, result: string, contextSuffix: string | undefined) {
+  const messages: AgentMessage[] = transcript.messages
     .filter(isAgentMessage)
     .filter((message) => message.role !== "system")
     .map((message) =>
@@ -82,6 +82,18 @@ function resumedMessages(transcript: AgentTranscript, result: string): AgentMess
         ? { ...message, content: [{ type: "text", text: result }], isError: false }
         : message,
     );
+  let contextSuffixIndex = transcript.contextSuffixIndex;
+  if (contextSuffix) {
+    if (contextSuffixIndex !== undefined && messages[contextSuffixIndex]?.role === "user") {
+      messages[contextSuffixIndex] = userMessage(contextSuffix);
+    } else {
+      // #1028: old approvals kept D only in system text, outside the persisted transcript. Insert it after C,
+      // before the assistant's tool call, preserving the adjacency of the call and its result (ADR-0069).
+      contextSuffixIndex = messages.findLastIndex((message) => message.role === "user") + 1;
+      messages.splice(contextSuffixIndex, 0, userMessage(contextSuffix));
+    }
+  }
+  return { messages, contextSuffixIndex };
 }
 
 const userMessage = (text: string): UserMessage => ({
@@ -237,6 +249,12 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         heard.set(message, mayGoOn);
         return mayGoOn;
       };
+      const resumed =
+        input.resume === undefined
+          ? undefined
+          : resumedMessages(input.resume.transcript, input.resume.result, input.contextSuffix);
+      const contextSuffixIndex =
+        resumed?.contextSuffixIndex ?? (input.contextSuffix ? input.messages.length : undefined);
       const agent = new Agent({
         initialState: {
           systemPrompt: input.systemPrompt,
@@ -247,9 +265,7 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
             }),
           ),
           // #386: a paused reply goes on from where it stopped.
-          ...(input.resume !== undefined && {
-            messages: resumedMessages(input.resume.transcript, input.resume.result),
-          }),
+          ...(resumed !== undefined && { messages: resumed.messages }),
         },
         // #984: pi sends it as the provider's prompt cache key (OpenAI's `prompt_cache_key`).
         ...(input.sessionId !== undefined && { sessionId: input.sessionId }),
@@ -329,8 +345,10 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         if (input.signal.aborted) return { kind: "aborted", text: "" };
         // prompt() does not reject on a model error nor on an abort: it resolves, and the outcome is in the last
         // message (spike #7).
-        if (input.resume === undefined) await agent.prompt(promptOf(input.messages, input.images ?? [], model.input));
-        else await agent.continue();
+        if (input.resume === undefined) {
+          const conversation = promptOf(input.messages, input.images ?? [], model.input);
+          await agent.prompt([...conversation, ...(input.contextSuffix ? [userMessage(input.contextSuffix)] : [])]);
+        } else await agent.continue();
       } finally {
         input.signal.removeEventListener("abort", abort);
         unsubscribe();
@@ -355,7 +373,11 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         return {
           kind: "paused",
           usage,
-          transcript: { messages: withoutFiles(messages), pausedCallId },
+          transcript: {
+            messages: withoutFiles(messages),
+            pausedCallId,
+            ...(contextSuffixIndex !== undefined && { contextSuffixIndex }),
+          },
         };
       }
       return stopped ? { kind: "stopped", usage } : { kind: "finished", text: textOf(last), usage };

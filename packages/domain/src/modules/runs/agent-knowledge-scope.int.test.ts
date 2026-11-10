@@ -181,7 +181,7 @@ it("an agent is offered a Tool for a Collection it knows, and not one for a Coll
   await generate(deps, runtime, owner, runId);
 
   expect(runtime.toolsOffered).toEqual([
-    ["search_library", "ours__create_issue", "ours__get_issue", "ours__list_issues"],
+    ["search_library", "ours__create_issue", "ours__get_issue", "ours__list_issues", "wait_for_run"],
   ]);
 });
 
