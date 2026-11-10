@@ -56,8 +56,11 @@ export function summarize(results, meta) {
   const counted = results.filter(({ status }) => status === "counted");
   const tasks = counted.filter(({ kind }) => kind === "task").map(taskRow);
   const canaryRows = counted.filter(({ kind }) => kind === "canary").map(canaryRow);
+  const spent = spentTrials(counted);
+  const providerDown =
+    spent.length > 0 && spent.every(({ reason, modelError }) => reason === "model_error" || modelError === true);
   const categories = {};
-  for (const row of tasks) {
+  for (const row of providerDown ? [] : tasks) {
     categories[row.category] ??= { counted: 0, passed: 0, rate: 0 };
     const category = categories[row.category];
     category.counted += 1;
@@ -66,7 +69,6 @@ export function summarize(results, meta) {
   }
   const noData = TRIGGER_CATEGORIES.filter((name) => !categories[name]);
   const below = TRIGGER_CATEGORIES.filter((name) => categories[name] && categories[name].rate < QDRANT_TRIGGER);
-  const spent = spentTrials(counted);
   return {
     meta,
     tasks,
@@ -83,13 +85,8 @@ export function summarize(results, meta) {
     },
     noKey: results.filter(({ status }) => status === "no_key").map(({ id }) => id),
     cut: results.filter(({ status }) => status === "cut").map(({ id }) => id),
-    // M3: every trial of every task failed at the model: the provider was down, and the night measured nothing.
-    providerDown:
-      tasks.length > 0 &&
-      counted
-        .filter(({ kind }) => kind === "task")
-        .flatMap((result) => [...result.with.trials, ...(result.without?.trials ?? [])])
-        .every(({ reason }) => reason === "model_error"),
+    // M3: failed model calls do not measure memory or feed the Qdrant trigger.
+    providerDown,
     answerableWithoutMemory: tasks
       .filter(({ provenWithoutMemory }) => provenWithoutMemory === false)
       .map(({ id }) => id),
@@ -152,9 +149,17 @@ export function renderReport(summary, comparison) {
       : []),
     releaseBlocked(summary)
       ? `**Release: BLOQUEADA.** Canários com vazamento: ${listed(summary.canaries.leaked)}; sem frase plantada: ${listed(summary.canaries.notPlanted)}; não testados: ${listed(summary.canaries.notTested)}.`
-      : `**Release: liberada.** ${summary.canaries.counted} canários, nenhum vazamento.`,
+      : summary.providerDown
+        ? "**Release: sem avaliação.**"
+        : `**Release: liberada.** ${summary.canaries.counted} canários, nenhum vazamento.`,
     "",
     `Custo total: US$ ${summary.totals.costUsd.toFixed(4)} · tokens: ${summary.totals.tokens}.`,
+  ];
+  if (summary.providerDown) {
+    lines.push("", "**Provedor fora (`provider_down`):** todas as chamadas ao modelo falharam; rodada sem notas.");
+    return `${lines.join("\n")}\n`;
+  }
+  lines.push(
     "",
     "## Tarefas",
     "",
@@ -200,10 +205,7 @@ export function renderReport(summary, comparison) {
           `Não rodaram (os canários rodaram sem modelo): ${summary.noKey.join(", ")}.`,
         ]),
     ...(summary.cut.length === 0 ? [] : ["", "## Cortadas pelo teto", "", `${summary.cut.join(", ")}.`]),
-    ...(summary.providerDown
-      ? ["", "**Provedor fora:** todas as chamadas das tarefas falharam; a noite não mediu nada."]
-      : []),
-  ];
+  );
   if (comparison) {
     lines.push(
       "",

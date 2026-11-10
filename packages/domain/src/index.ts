@@ -11,7 +11,7 @@ export { createMcpToolServer } from "./adapters/mcp/mcp-tool-server.ts";
 export { createOpenAiModels } from "./adapters/openai/openai-models.ts";
 export { createOpenAiOutputChecker } from "./adapters/openai/openai-output-checker.ts";
 export { createPiAgentRuntime } from "./adapters/pi/pi-agent-runtime.ts";
-export { createSubscriptionModels, subscriptionModel } from "./adapters/pi/subscription-models.ts";
+export { configuredSubscriptionModel, createSubscriptionModels } from "./adapters/pi/subscription-models.ts";
 export { createResendMailer } from "./adapters/resend/resend-mailer.ts";
 export { createTemporalAgentAssistant } from "./adapters/temporal/temporal-agent-assistant.ts";
 export { createTemporalDraftRewriter } from "./adapters/temporal/temporal-draft-rewriter.ts";
@@ -27,6 +27,7 @@ export {
   getModelSettings,
   listAgents,
   listAllowedModels,
+  listSupportedModels,
   restoreAgent,
   saveModelSettings,
 } from "./modules/agents/index.ts";

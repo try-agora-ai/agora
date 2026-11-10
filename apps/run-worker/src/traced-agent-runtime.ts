@@ -1,4 +1,4 @@
-import { type AgentRuntime, type AgentTool, subscriptionModel } from "@agora/domain";
+import { type AgentRuntime, type AgentTool, configuredSubscriptionModel } from "@agora/domain";
 import { recordContextCut, traceMcpToolCall, traceModelCall, traceToolCall } from "@agora/telemetry";
 
 /** #250: a tool whose every call runs in a span of its own; #384: an operation of a Tool in the span of its kind. */
@@ -26,13 +26,17 @@ function tracedTool(tool: AgentTool): AgentTool {
  * #250: and each call of one of its tools in a span of its own, with the tool and how many results it gave. #315: and
  * the tokens of the section of the run's context.
  */
-export function tracedAgentRuntime(runtime: AgentRuntime): AgentRuntime {
+export function tracedAgentRuntime(
+  runtime: AgentRuntime,
+  subscriptions?: Parameters<typeof configuredSubscriptionModel>[2],
+): AgentRuntime {
   return {
     readsImages: (model) => runtime.readsImages(model),
     contextWindow: (model) => runtime.contextWindow(model),
     reply: (input) => {
       // #984: counted by the model alone; the reply's attempt that sent a cut conversation, never what was cut.
       if (input.contextCut === true) recordContextCut(input.model);
+      const subscription = configuredSubscriptionModel(input.model, input.workspaceId, subscriptions);
       return traceModelCall(
         input.model,
         (timing) =>
@@ -46,8 +50,8 @@ export function tracedAgentRuntime(runtime: AgentRuntime): AgentRuntime {
           }),
         {
           contextSectionTokens: input.contextSectionTokens,
-          provider: subscriptionModel(input.model)?.provider ?? "openai",
-          billing: subscriptionModel(input.model) ? "subscription" : "api",
+          provider: subscription?.provider ?? "openai",
+          billing: subscription ? "subscription" : "api",
         },
       );
     },

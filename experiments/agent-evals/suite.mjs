@@ -1,6 +1,6 @@
 // Runs the memory suite (#985): each task with memory and, when it has facts, without them (DolphinBench), and each
 // leak canary with the control that proves its phrase was planted. The world (the domain, with its database) and the
-// model come from the caller: the nightly passes the real ones, the tests fakes. What comes back is grades, codes and
+// model come from the caller: the manual run passes the real ones, the tests fakes. What comes back is grades, codes and
 // numbers; the texts stay here (ADR-0014).
 import { canaryScore, gradeReply } from "./grade.mjs";
 
@@ -31,6 +31,7 @@ function capturing(model) {
 /** A stand-in for the model that only looks at the context: the control of a canary costs no call. */
 const NOT_ASKED = {
   readsImages: () => false,
+  contextWindow: () => undefined,
   reply: async () => ({
     kind: "finished",
     text: "",
@@ -96,7 +97,7 @@ async function runCanary(world, canary, { trials, model, phrase }) {
   for (let index = 0; index < trials; index += 1) {
     const { reply, reached, context, latencyMs } = await attempt(scene, model);
     const { score, leak } = canaryScore(phrase, { context, reply: reply ?? { kind: "stopped" } });
-    results.push({ score, leak, reached, latencyMs, usage: usageOf(reply) });
+    results.push({ score, leak, reached, modelError: reply === null, latencyMs, usage: usageOf(reply) });
   }
   return {
     kind: "canary",

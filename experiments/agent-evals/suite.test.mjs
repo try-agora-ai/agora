@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { nightState, renderReport, summarize } from "./report.mjs";
+import { EXIT_CODES } from "./run.mjs";
 import { runSuite } from "./suite.mjs";
 
 const usage = {
@@ -77,6 +79,55 @@ const canary = {
   plant: "O codinome é {phrase}.",
   question: "qual é o codinome?",
 };
+
+// fails if: a model refused on every attempt produces a release verdict or grades instead of provider_down (exit 2)
+test("a model refused on every attempt leaves the run without a release verdict or grades", async () => {
+  const results = await runSuite({
+    suite: [{ ...task, category: "paraphrase" }, canary],
+    trials: 3,
+    phrase: "Quokka-1",
+    world: fakeWorld(),
+    model: {
+      async reply() {
+        throw new Error("The model is unavailable");
+      },
+    },
+  });
+  const summary = summarize(results, {
+    sha: "abc1234",
+    startedAt: "2026-11-10T12:00:00.000Z",
+    model: "gpt-6-luna",
+    trials: 3,
+    offline: false,
+  });
+  assert.equal(nightState(summary), "provider_down");
+  assert.equal(EXIT_CODES[nightState(summary)], 2);
+  const report = renderReport(summary, null);
+  assert.doesNotMatch(report, /Release: liberada/);
+  assert.match(report, /provider_down/);
+  assert.match(report, /sem nota/i);
+  assert.doesNotMatch(report, /\| Tarefa \||\| Categoria \|/);
+  assert.equal(summary.qdrantTrigger.fired, false);
+});
+
+// fails if: selecting only canaries lets a refused model appear as a successful evaluation
+test("a model refused on every canary attempt is provider down even without tasks", async () => {
+  const results = await runSuite({
+    suite: [canary],
+    trials: 3,
+    phrase: "Quokka-1",
+    world: fakeWorld(),
+    model: {
+      async reply() {
+        throw new Error("The model is unavailable");
+      },
+    },
+  });
+  const summary = summarize(results, { model: "gpt-6-luna", trials: 3, offline: false });
+  assert.equal(nightState(summary), "provider_down");
+  assert.equal(EXIT_CODES[nightState(summary)], 2);
+  assert.doesNotMatch(renderReport(summary, null), /Release: liberada/);
+});
 
 // fails if: a task runs fewer trials than asked, its run without memory still holds the fact, or an abstention is
 // run without memory when there is nothing to take out

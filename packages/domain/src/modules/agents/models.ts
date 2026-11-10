@@ -12,7 +12,12 @@ export async function listSupportedModels(
   auth?: Pick<AuthContext, "workspaceId">,
 ): Promise<SupportedModel[]> {
   const lists = await Promise.all(deps.modelProviders.map((provider) => provider.listModels(auth)));
-  return lists.flat();
+  const catalog = lists.flat();
+  // ADR-0076: a workspace's configured subscription takes precedence for the same OpenAI model id.
+  const subscriptionIds = new Set(
+    catalog.filter((model) => model.provider === "openai-codex").map((model) => model.id),
+  );
+  return catalog.filter((model) => model.provider !== "openai" || !subscriptionIds.has(model.id));
 }
 
 /** #950: whether the workspace's choice leaves the model on: neither it nor its provider switched off. */

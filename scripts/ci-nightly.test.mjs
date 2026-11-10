@@ -1,15 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import {
-  EVALS_KEY_ISSUE,
-  issueBody,
-  MUTATION_ISSUE,
-  mutationIssueBody,
-  mutationStart,
-  nightlyPlan,
-  runNightly,
-} from "./ci-nightly.mjs";
+import { issueBody, MUTATION_ISSUE, mutationIssueBody, mutationStart, nightlyPlan, runNightly } from "./ci-nightly.mjs";
 
 const scene = (code, mutation, { step = "e2e", github = () => undefined, evals } = {}) => {
   const seen = { reports: [], closed: 0, statuses: [], resolvedAll: [], advanced: [], logs: [], order: [] };
@@ -239,41 +231,33 @@ test("a GitHub failure on the issues comes after the green status and does not c
   assert.equal(night.seen.advanced.length, 1);
 });
 
-// fails if: the memory evals of #985 leave the night, run before the suite, or take the mutation of #1013 out of it
-test("the night keeps the mutation and ends with the memory evals", () => {
+// fails if: manual memory evals return to the night, or their removal takes mutation or journeys out of it
+test("the night keeps mutation and journeys and never runs the manual memory evals", () => {
   const root = new URL("../", import.meta.url).pathname;
   const names = nightlyPlan(root, { mutationSince: "0ld" }).map(({ name }) => name);
   assert.ok(names.includes("mutation"));
   assert.ok(names.includes("e2e"));
-  assert.equal(names.at(-1), "evals:memory");
-  assert.equal(names.filter((name) => name === "evals:memory").length, 1);
+  assert.ok(!names.includes("evals:memory"));
   assert.ok(!nightlyPlan(root).some(({ name }) => name === "mutation"));
-  assert.deepEqual(nightlyPlan(root).at(-1).command.slice(0, 4), ["bun", "run", "evals:memory", "--state-file"]);
+  assert.ok(!nightlyPlan(root).some(({ name }) => name === "evals:memory"));
 });
 
-// fails if: a leak or a provider down in the evals is filed as survivors, or does not turn the night red
-test("an evals failure files the base as red, never as mutation survivors", async () => {
-  const night = scene(1, undefined, { step: "evals:memory", evals: { head: "abc", state: "blocked", noKey: [] } });
+// fails if: a failed non-mutation step is filed as survivors instead of a broken base
+test("a failed suite step files the base as red, never as mutation survivors", async () => {
+  const night = scene(1, undefined, { step: "test" });
   assert.equal(await night.run(), false);
   assert.deepEqual(night.seen.statuses.at(-1), ["abc", "failure"]);
-  assert.ok(night.seen.reports.some(({ title, body }) => /Rodada noturna/.test(title) && /evals:memory/.test(body)));
+  assert.ok(night.seen.reports.some(({ title, body }) => /Rodada noturna/.test(title) && /test/.test(body)));
   assert.ok(!night.seen.reports.some(({ title }) => title === MUTATION_ISSUE));
   assert.ok(!night.seen.resolvedAll.includes(MUTATION_ISSUE));
 });
 
-// fails if: a night with no model key blocks the promotion, or nobody is told the key is missing
-test("evals without the model's key get their own issue and leave the night green", async () => {
-  const night = scene(3, undefined, {
-    step: "evals:memory",
-    evals: { head: "abc", state: "no_key", noKey: ["update-price"] },
-  });
+// fails if: an old memory eval report opens a missing-key issue or changes the nightly result
+test("manual eval reports never open a missing-key issue in the nightly run", async () => {
+  const night = scene(0, undefined, { evals: { head: "abc", state: "no_key", noKey: ["update-price"] } });
   assert.equal(await night.run(), true);
   assert.deepEqual(night.seen.statuses.at(-1), ["abc", "success"]);
-  assert.ok(night.seen.reports.some(({ title }) => title === EVALS_KEY_ISSUE));
-  assert.ok(!night.seen.reports.some(({ title }) => /Rodada noturna/.test(title)));
-  const keyed = scene(0, undefined, { step: "evals:memory", evals: { head: "abc", state: "ok", noKey: [] } });
-  await keyed.run();
-  assert.ok(keyed.seen.resolvedAll.includes(EVALS_KEY_ISSUE));
-  const stale = scene(3, undefined, { step: "evals:memory", evals: { head: "other", state: "no_key", noKey: [] } });
-  assert.equal(await stale.run(), false);
+  assert.deepEqual(night.seen.reports, []);
+  assert.equal(night.seen.resolvedAll.length, 1);
+  assert.match(night.seen.resolvedAll[0], /Rodada noturna/);
 });

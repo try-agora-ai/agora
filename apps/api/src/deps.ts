@@ -20,6 +20,7 @@ import {
   type Deps,
   errorFields,
   type Logger,
+  listSupportedModels,
   systemClock,
 } from "@agora/domain";
 import { traceHeaders } from "@agora/telemetry";
@@ -53,7 +54,7 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     mailer,
     // #997 (ADR-0109): the host's DNS, asked when an Owner verifies a domain.
     domainRecords: createDnsDomainRecords(),
-    modelProviders,
+    modelProviders: [{ listModels: (auth) => listSupportedModels({ modelProviders }, auth) }],
     runLauncher: createTemporalRunLauncher(config.temporal),
     // #332: a call to the Core goes on in the trace of the request that made it.
     libraryIndex: createCoreLibraryIndex(config.core && { ...config.core, traceHeaders }),

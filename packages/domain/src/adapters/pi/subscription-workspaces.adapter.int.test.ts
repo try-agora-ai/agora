@@ -1,11 +1,14 @@
 import { createServer } from "node:http";
 import { expect, it } from "vitest";
 import { createAgent, editAgent } from "../../modules/agents/index.ts";
+import { getModelSettings } from "../../modules/agents/model-settings.ts";
 import { listSupportedModels } from "../../modules/agents/models.ts";
 import { generateRunReply, queueRuns } from "../../modules/runs/index.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
+import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
+import { createOpenAiModels } from "../openai/openai-models.ts";
 import { createPiAgentRuntime } from "./pi-agent-runtime.ts";
 import { createSubscriptionModels } from "./subscription-models.ts";
 
@@ -99,4 +102,49 @@ it("a forced model can call the provider only from the internal workspace", asyn
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
+});
+
+// fails if: Manage Models shows the subscription to an external workspace or a commercial duplicate internally
+it("Manage Models shows commercial Luna externally and subscription Luna only in its workspace", async () => {
+  const deps = makeTestDeps();
+  const internal = await ownerOfNewWorkspace(deps, {
+    subject: "internal",
+    email: "internal@test.dev",
+    name: "Internal",
+  });
+  const external = await ownerOfNewWorkspace(deps, {
+    subject: "external",
+    email: "external@test.dev",
+    name: "External",
+  });
+  const scoped = {
+    ...deps,
+    modelProviders: [
+      createOpenAiModels(["gpt-6-luna"]),
+      ...createSubscriptionModels({ providers: ["openai-codex"], workspaceIds: [internal.auth.workspaceId] }),
+    ],
+  };
+
+  expect(await getModelSettings(scoped, external.auth)).toEqual({
+    ok: true,
+    value: {
+      providers: [
+        {
+          id: "openai",
+          name: "OpenAI",
+          enabled: true,
+          models: [{ id: "gpt-6-luna", name: "GPT-6 Luna", enabled: true }],
+        },
+      ],
+      defaultModelId: null,
+    },
+  });
+  const settings = await getModelSettings(scoped, internal.auth);
+  expect(
+    settings.ok &&
+      settings.value.providers.map((provider) => ({
+        id: provider.id,
+        models: provider.models.filter((model) => model.id === "gpt-6-luna"),
+      })),
+  ).toEqual([{ id: "openai-codex", models: [{ id: "gpt-6-luna", name: "GPT-6 Luna (subscription)", enabled: true }] }]);
 });

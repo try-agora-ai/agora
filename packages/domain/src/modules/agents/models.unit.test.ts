@@ -16,3 +16,19 @@ it("offers the models of every provider, in the order of the providers", async (
     { id: "b-2", name: "B two", provider: "b" },
   ]);
 });
+
+// fails if: a shared id appears twice or the commercial listing overrides the workspace's configured subscription
+it.each([false, true])(
+  "prefers the subscription for a shared model id regardless of provider order (%s)",
+  async (reverse) => {
+    const commercial = new FakeModelProvider([{ id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" }]);
+    const subscription = new FakeModelProvider([
+      { id: "gpt-6-luna", name: "GPT-6 Luna (subscription)", provider: "openai-codex" },
+    ]);
+    const modelProviders = reverse ? [subscription, commercial] : [commercial, subscription];
+
+    expect(await listSupportedModels({ modelProviders })).toEqual([
+      { id: "gpt-6-luna", name: "GPT-6 Luna (subscription)", provider: "openai-codex" },
+    ]);
+  },
+);
