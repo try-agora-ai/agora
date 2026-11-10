@@ -106,7 +106,7 @@ it("the board has only the runs of this Room not finished: none that ended, of a
 
   const prompt = await promptOf(deps, owner, redator);
 
-  expect(prompt.split("\n\n")[3]).toEqual(
+  expect(prompt.split("\n\n")[4]).toEqual(
     [
       "Activity board of this Room: the runs of agents not finished now, in the order they were asked for.",
       `- ${toPublicId("run", redator)}: Redator, queued; this is you.`,
@@ -127,6 +127,7 @@ it("a run with no other run open in its Room has no board", async () => {
   expect(prompt).not.toContain("Activity board");
   expect(prompt.split("\n\n").slice(1)).toEqual([
     "You are Analista.",
+    HISTORY_INSTRUCTIONS,
     expect.stringMatching(/^Context of this conversation:/),
   ]);
 });

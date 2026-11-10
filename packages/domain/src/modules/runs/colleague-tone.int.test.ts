@@ -9,6 +9,7 @@ import { createConversation, postMessage } from "../rooms/index.ts";
 import { queueRuns } from "./queue-runs.ts";
 import { postMessageAndRequestRuns } from "./request-runs.ts";
 import { buildRunContext } from "./run-context.ts";
+import { HISTORY_INSTRUCTIONS } from "./run-prompt.ts";
 
 // #875: every run, in a Room or in a personal conversation, tells the agent how to talk with people, before the agent's
 // own instructions, which win on style; being an AI is never up to them. #984: the tone opens the prompt, and the
@@ -37,7 +38,7 @@ const INSTRUCTIONS = ATLAS.instructions;
 const promptOf = async (deps: TestDeps, auth: AuthContext, runId: string) => {
   const context = await buildRunContext(deps, auth, { runId, contextTokens: 100_000 });
   if (!context.ok) throw new Error(context.error.code);
-  return context.value.systemPrompt;
+  return [context.value.systemPrompt, context.value.contextSuffix].join("\n\n");
 };
 
 // fails if: a run in a Room misses the section, it comes after the agent's instructions, or the context comes before it
@@ -48,7 +49,9 @@ it("a run in a Room opens with the section, then the agent's instructions, then 
 
   const prompt = await promptOf(deps, owner, run?.runId ?? "");
 
-  expect(prompt.startsWith(`${TONE}\n\n${INSTRUCTIONS}\n\nContext of this conversation:`)).toBe(true);
+  expect(
+    prompt.startsWith(`${TONE}\n\n${INSTRUCTIONS}\n\n${HISTORY_INSTRUCTIONS}\n\nContext of this conversation:`),
+  ).toBe(true);
 });
 
 // fails if: a run of a personal conversation misses the section or has it after the agent's instructions
