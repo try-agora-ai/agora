@@ -14,6 +14,8 @@ export type RunPrompt = { fixed: string[]; memory: string[]; dynamic: string[] }
 /** Only A+B belong in the system prefix; D follows the conversation at the runtime boundary. */
 export const systemPromptOf = (prompt: RunPrompt): string => [...prompt.fixed, ...prompt.memory].join("\n\n");
 
+export const DYNAMIC_BAND_TOKENS = 6_000;
+
 export const tokensOf = (text: string): number => Math.ceil(text.length / 4);
 
 /** Catalog changes never enlarge C; a smaller actual model window can only reduce the total. */

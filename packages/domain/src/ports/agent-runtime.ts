@@ -62,7 +62,12 @@ export type AgentRuntimeInput = {
  * #386: a paused reply as the runtime keeps it, a plain JSON value only the runtime reads: the conversation with the
  * model so far, and the call it paused on.
  */
-export type AgentTranscript = { messages: unknown[]; pausedCallId: string };
+export type AgentTranscript = {
+  messages: unknown[];
+  pausedCallId: string;
+  /** #1028: identifies D so a resume replaces it once; absent on transcripts created before prompt bands. */
+  contextSuffixIndex?: number | undefined;
+};
 
 /**
  * #250: a tool the agent decides to call, as many times as it wants within the run's limits. A tool that throws gives

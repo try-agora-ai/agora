@@ -19,15 +19,15 @@ import { quoted } from "./search-tool.ts";
 import type { RunToolsInput } from "./tool-gateway.ts";
 
 // #385 (P2, E7 of epic #4): `wait_for_run`, by which the agent decides to wait for another run of its Room, asked
-// before its own, and goes on with that run's reply. The Tool Gateway (`runTools`) offers it when the activity board has
-// such a run. It waits inside the model's turn, reading the Postgres: the run keeps its place in the Room's schedule and
+// before its own, and goes on with that run's reply. The Tool Gateway (`runTools`) always offers it, so the provider can cache the definition; execution checks whether there is one. It waits inside the model's turn, reading the Postgres: the run keeps its place in the Room's schedule and
 // its active time runs (P2), and the turn's heartbeat goes on (ADR-0068).
 
 const WAIT_FOR_RUN = "wait_for_run";
 
 /** What the run tells the model when it may wait: when to, and what it gets back. */
 export const WAIT_INSTRUCTIONS = [
-  `When your reply needs what a run of the activity board asked before you will post, call ${WAIT_FOR_RUN} with its`,
+  `Only call ${WAIT_FOR_RUN} when an earlier active run by another agent is on the activity board and your reply`,
+  "depends on its answer. Call with its",
   "id before you reply. You get its reply, or that it ended without one or is still working, and then you go on",
   "without it. Never wait for a run asked after you.",
 ].join(" ");
@@ -85,7 +85,7 @@ const labelled = (run: RunRecord, agent: string, text: string) =>
   `<run_reply source="room" run="${toPublicId("run", run.id)}" agent="${quoted(agent)}">\n${text.replaceAll("</run_reply", "<\\/run_reply")}\n</run_reply>`;
 
 /**
- * `wait_for_run`, offered when the Room's activity board has a run asked before this one. Each call reads the version of
+ * `wait_for_run`, always offered in a Room; it only waits for an earlier run of another agent. Each call reads the version of
  * the Room's permissions again, as every tool does (G0, #305); then it accepts only a run of this Room asked before
  * this one (the order of their queued events), which rules out a cycle, and of another agent; then it is a step of the run's limits
  * (ADR-0036). While it waits, the Room sees the agent "waiting for" the other run's agent, and every `runWait.pollMs` it
@@ -96,11 +96,6 @@ export async function waitForRunTool(
   auth: AuthContext,
   input: RunToolsInput,
 ): Promise<AgentTool[]> {
-  const board = await readActivityBoard(deps.db, auth, input.roomId);
-  const own = board.find((run) => run.id === input.runId);
-  // An earlier run of the same agent is never waited for: the Room's schedule starts this one only after it ended or,
-  // since #386, parked for an approval (ADR-0069).
-  if (!own || !board.some((run) => run.order < own.order && run.agentId !== own.agentId)) return [];
   const tool: AgentTool = {
     name: WAIT_FOR_RUN,
     description:
@@ -128,6 +123,13 @@ export async function waitForRunTool(
       if (input.permissionsVersion !== null && version !== input.permissionsVersion) {
         input.onPermissionsChanged(version);
         return ended(WAIT_PERMISSIONS_CHANGED, "permissions_changed");
+      }
+      // #1028: the definition is stable even on an empty board; a pointless call still consumes one step.
+      const board = await readActivityBoard(deps.db, auth, input.roomId);
+      const own = board.find((run) => run.id === input.runId);
+      if (!own || !board.some((run) => run.order < own.order && run.agentId !== own.agentId)) {
+        if (!input.step()) return ended(WAIT_LIMIT_REACHED, "limit_reached");
+        return ended("There is no run to wait for.", "not_waitable");
       }
       const waitedId = fromPublicId("run", (args.run ?? "").trim());
       const [waited, self] = await Promise.all([

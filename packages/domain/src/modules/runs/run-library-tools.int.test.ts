@@ -15,6 +15,7 @@ import { queueRuns } from "./queue-runs.ts";
 import type { RunLimits } from "./run-budget.ts";
 import { HISTORY_INSTRUCTIONS } from "./run-prompt.ts";
 import type { SearchTopK } from "./tool-gateway.ts";
+import { WAIT_INSTRUCTIONS } from "./wait-for-run.ts";
 
 // #250: the run's tools, as the Tool Gateway builds them: `search_library` only in a Room with a Collection, each
 // chunk under a ref of the run, and each call to a tool a step of the run's limits (ADR-0036).
@@ -77,19 +78,19 @@ const launchPlan = {
 const refsIn = (output: string) => [...output.matchAll(/ref="([^"]+)"/g)].map((match) => match[1]);
 
 // fails if: a Room without a Collection offers the agent a search, or tells it how to cite
-it("a run in a Room without a Collection offers no tool and says nothing of citations", async () => {
+it("a run in a Room without a Collection offers only the wait tool and says nothing of citations", async () => {
   const deps = makeTestDeps();
   const { owner, runId } = await queuedRun(deps);
   const runtime = new FakeAgentRuntime().willReply("Friday.");
 
   await generate(deps, runtime, owner, runId);
 
-  expect(runtime.toolsOffered).toEqual([[]]);
+  expect(runtime.toolsOffered).toEqual([["wait_for_run"]]);
   const [prompt] = runtime.calls.map((call) => call.systemPrompt);
   // #1028: history instructions are always fixed; per-run context follows the conversation in D.
   expect(
     prompt?.includes(
-      `\n\nAnswer in one sentence.\n\n${HISTORY_INSTRUCTIONS}\n\nFor social closure only (thanks, greetings, congratulations or goodbye), you may replace your entire reply with exactly one of 👍 🙏 🎉 👋. It becomes a reaction to the message that requested this run, not a message. Do not use this for a task, a substantive question, or anything needing an answer. Never use a reaction after your own question or while an approval is pending. Otherwise answer normally. Reactions never call another agent.`,
+      `\n\nAnswer in one sentence.\n\n${HISTORY_INSTRUCTIONS}\n\n${WAIT_INSTRUCTIONS}\n\nFor social closure only (thanks, greetings, congratulations or goodbye), you may replace your entire reply with exactly one of 👍 🙏 🎉 👋. It becomes a reaction to the message that requested this run, not a message. Do not use this for a task, a substantive question, or anything needing an answer. Never use a reaction after your own question or while an approval is pending. Otherwise answer normally. Reactions never call another agent.`,
     ),
   ).toBe(true);
   expect(runtime.calls[0]?.contextSuffix).toMatch(/^Context of this conversation:/);
@@ -128,7 +129,7 @@ it("a run in a Room with a Collection offers search_library, and the chunk the r
 
   const reply = await generate(deps, runtime, owner, runId);
 
-  expect(runtime.toolsOffered).toEqual([["search_library"]]);
+  expect(runtime.toolsOffered).toEqual([["search_library", "wait_for_run"]]);
   expect(runtime.calls[0]?.systemPrompt).toContain(":cite[ref]");
   expect(ref).toMatch(/^[a-z0-9]{3}$/);
   expect(reply.ok && reply.value.kind === "finished" && reply.value.sources).toEqual([
@@ -455,7 +456,7 @@ it("a Room run keeps its search after its requester is suspended", async () => {
   });
   const runtime = new FakeAgentRuntime().willReply("A reply under the Room's permissions.");
   expect((await generate(deps, runtime, member, run.runId)).ok).toBe(true);
-  expect(runtime.toolsOffered).toEqual([["search_library"]]);
+  expect(runtime.toolsOffered).toEqual([["search_library", "wait_for_run"]]);
   const other = await ownerOfNewWorkspace(deps, { subject: "cy", email: "cy@test.dev", name: "Cy" });
   expect(await generate(deps, runtime, other.auth, run.runId)).toEqual({ ok: false, error: { code: "run_not_found" } });
 });

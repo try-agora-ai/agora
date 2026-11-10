@@ -10,7 +10,7 @@ import { modelSteps } from "./model-steps.ts";
 import { type RunAccessLost, runMayAnswer } from "./run-access.ts";
 import { afterModelCall, afterWork, passedLimit, type RunLimits, type RunSpent, reachedLimit } from "./run-budget.ts";
 import { buildRunContext } from "./run-context.ts";
-import { contextBudget, systemPromptOf, tokensOf } from "./run-prompt.ts";
+import { contextBudget, DYNAMIC_BAND_TOKENS, systemPromptOf, tokensOf } from "./run-prompt.ts";
 import { findRun, recordRunSpent } from "./runs.repo.ts";
 import {
   type PendingAction,
@@ -217,20 +217,23 @@ async function generate(
     definitionTokens() + tokensOf(["", ...(instructions === null ? [] : [instructions]), SOCIAL_CLOSURE].join("\n\n"));
   // #1028: tools count in A too. Only reread C when they consume the total's remaining space; a newly cut
   // conversation gains the history tools, whose definitions can require one more reduction.
+  let accountedReserved = 0;
   for (let pass = 0; pass < 2; pass += 1) {
     const bands = context.value.contextBandTokens;
+    const extra = reservedTokens();
     const remaining = contextBudget(
       deps.agentRuntime.contextWindow(context.value.model),
       input,
-      bands.fixed + bands.snapshot + bands.dynamic + reservedTokens(),
+      bands.fixed - accountedReserved + bands.snapshot + Math.max(DYNAMIC_BAND_TOKENS, bands.dynamic) + extra,
     );
     if (bands.conversation <= remaining) break;
     const wasCut = context.value.contextCut;
+    accountedReserved = extra;
     context = await buildRunContext(deps, auth, {
       ...input,
       readsImages: (model) => deps.agentRuntime.readsImages(model),
       contextWindow: (model) => deps.agentRuntime.contextWindow(model),
-      reservedTokens: reservedTokens(),
+      reservedTokens: extra,
     });
     if (!context.ok) return context;
     if (wasCut || !context.value.contextCut) break;

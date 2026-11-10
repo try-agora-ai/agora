@@ -165,7 +165,9 @@ it("a Tool of the Skill is offered only where the Room allows it", async () => {
 
   await generate(deps, runtime, owner, runId);
 
-  expect(runtime.toolsOffered).toEqual([["tracker__create_issue", "tracker__get_issue", "tracker__list_issues"]]);
+  expect(runtime.toolsOffered).toEqual([
+    ["tracker__create_issue", "tracker__get_issue", "tracker__list_issues", "wait_for_run"],
+  ]);
 });
 
 // fails if: a long fixed band is truncated or rejected, consumes no total budget, or loses the triggering request

@@ -21,6 +21,7 @@ import { generateRunReply } from "./generate-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
 import { retryRun } from "./retry-run.ts";
 import { HISTORY_INSTRUCTIONS } from "./run-prompt.ts";
+import { WAIT_INSTRUCTIONS } from "./wait-for-run.ts";
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 
@@ -74,6 +75,8 @@ it("the agent runtime gets the run's context, and the reply comes back with its 
         "Answer in one sentence.",
         "",
         HISTORY_INSTRUCTIONS,
+        "",
+        WAIT_INSTRUCTIONS,
         "",
         "For social closure only (thanks, greetings, congratulations or goodbye), you may replace your entire reply with exactly one of 👍 🙏 🎉 👋. It becomes a reaction to the message that requested this run, not a message. Do not use this for a task, a substantive question, or anything needing an answer. Never use a reaction after your own question or while an approval is pending. Otherwise answer normally. Reactions never call another agent.",
       ].join("\n"),
@@ -407,4 +410,79 @@ it("sends the same complete A+B+C for two runs without a new message, with D aft
   expect(runtime.calls[0]?.contextSuffix).toContain("Today is Monday");
   expect(runtime.calls[1]?.contextSuffix).toContain("Today is Tuesday");
   expect(runtime.calls[0]?.sessionId).toBe(runtime.calls[1]?.sessionId);
+});
+
+// fails if: ending an earlier run removes fixed wait instructions while the conversation stays identical
+it("keeps A+B+C stable when an earlier run ends without posting a message", async () => {
+  const deps = makeTestDeps();
+  const scene = await roomWithAgents(deps, ada, ["Hermes", "Atlas"]);
+  const [earlier, target] = await queueRuns(deps, scene.owner, {
+    roomId: scene.roomId,
+    triggerSeq: scene.requestSeq,
+    agentIds: scene.agentIds,
+  });
+  const runtime = new FakeAgentRuntime().willReply("First.").willReply("Second.");
+  const generate = (runId: string) =>
+    generateRunReply({ ...deps, agentRuntime: runtime }, scene.owner, {
+      runId,
+      contextTokens: 10_000,
+      runWait: { pollMs: 2000, maxMs: 600000 },
+      searchTopK: { fallback: 8, byModel: {} },
+      signal: new AbortController().signal,
+      ...budget,
+    });
+  await generate(target?.runId ?? "");
+  for (const run of [earlier, target]) {
+    await changeRunState(deps, scene.owner, { runId: run?.runId ?? "", status: "working" });
+    await changeRunState(deps, scene.owner, { runId: run?.runId ?? "", status: "failed", outcome: "timeout" });
+  }
+  const next = await retryRun(deps, scene.owner, { roomId: scene.roomId, runId: target?.runId ?? "" });
+  if (!next.ok) throw new Error(next.error.code);
+  await generate(next.value.runId);
+  const [before, after] = runtime.calls;
+  expect(before?.messages).toEqual(after?.messages);
+  expect(before?.systemPrompt).toBe(after?.systemPrompt);
+  expect(runtime.toolsOffered).toEqual([["wait_for_run"], ["wait_for_run"]]);
+  expect(runtime.toolsDescribed[0]).toEqual(runtime.toolsDescribed[1]);
+});
+
+// fails if: the variable spelling of the weekday changes C and toggles history tools at the total ceiling
+it("keeps A+B+C stable at the total ceiling when only Monday changes to Wednesday", async () => {
+  let now = new Date("2026-01-05T09:00:00Z");
+  const deps = makeTestDeps({ clock: { now: () => now } });
+  const scene = await roomWithAgent(deps, ada, "older message");
+  await renameRoom(deps, scene.owner, { roomId: scene.roomId, eventId: randomUUID(), name: "GeneralX" });
+  const posted = await postMessage(deps, scene.owner, {
+    roomId: scene.roomId,
+    eventId: randomUUID(),
+    text: "@Atlas answer",
+  });
+  if (!posted.ok) throw new Error(posted.error.code);
+  const [run] = await queueRuns(deps, scene.owner, {
+    roomId: scene.roomId,
+    triggerSeq: posted.value.event.seq,
+    agentIds: [scene.agentId],
+  });
+  const runtime = new FakeAgentRuntime().willReply("First.").willReply("Second.");
+  const generate = (runId: string) =>
+    generateRunReply({ ...deps, agentRuntime: runtime }, scene.owner, {
+      runId,
+      contextTokens: 10_000,
+      mostContextTokens: 707,
+      runWait: { pollMs: 2000, maxMs: 600000 },
+      searchTopK: { fallback: 8, byModel: {} },
+      signal: new AbortController().signal,
+      ...budget,
+    });
+  const firstId = run?.runId ?? "";
+  await generate(firstId);
+  await changeRunState(deps, scene.owner, { runId: firstId, status: "working" });
+  await changeRunState(deps, scene.owner, { runId: firstId, status: "failed", outcome: "timeout" });
+  now = new Date("2026-01-07T09:00:00Z");
+  const next = await retryRun(deps, scene.owner, { roomId: scene.roomId, runId: firstId });
+  if (!next.ok) throw new Error(next.error.code);
+  await generate(next.value.runId);
+  const prefix = runtime.calls.map((call) => JSON.stringify([call.systemPrompt, ...call.messages]));
+  expect(prefix[0]).toBe(prefix[1]);
+  expect(runtime.toolsOffered[0]).toEqual(runtime.toolsOffered[1]);
 });

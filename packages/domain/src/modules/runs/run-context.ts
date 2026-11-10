@@ -19,7 +19,14 @@ import {
 import { activityBoardSection } from "./activity-board.ts";
 import { colleagueToneSection } from "./colleague-tone.ts";
 import { queuedEventId, retryEventId } from "./run-event-id.ts";
-import { contextBudget, HISTORY_INSTRUCTIONS, type RunPrompt, systemPromptOf, tokensOf } from "./run-prompt.ts";
+import {
+  contextBudget,
+  DYNAMIC_BAND_TOKENS,
+  HISTORY_INSTRUCTIONS,
+  type RunPrompt,
+  systemPromptOf,
+  tokensOf,
+} from "./run-prompt.ts";
 import { findRun, findTriggerSeqBefore, type RunRecord } from "./runs.repo.ts";
 
 /**
@@ -218,7 +225,11 @@ export async function buildRunContext(
       ATTACHMENTS_ARE_DATA,
     ].join("\n\n"),
   );
-  const budget = contextBudget(input.contextWindow?.(version.model), input, fixedTokens + dynamicTokens);
+  const budget = contextBudget(
+    input.contextWindow?.(version.model),
+    input,
+    fixedTokens + Math.max(DYNAMIC_BAND_TOKENS, dynamicTokens),
+  );
   let images: RunImage[] = [];
   let attached = false;
   // #307, G1: each message labelled with the Room its row of the log belongs to.
