@@ -25,7 +25,10 @@ export function SourceItem({ cited }: { cited: CitedSource }) {
           {deletedLabelOf(cited)}
         </Badge>
       ) : (
-        cited.href !== null && <ExternalLink aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+        cited.href !== null &&
+        cited.source !== "room_memory" && (
+          <ExternalLink aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+        )
       )}
     </>
   );
@@ -35,7 +38,16 @@ export function SourceItem({ cited }: { cited: CitedSource }) {
       {cited.href === null ? (
         <span className={row}>{content}</span>
       ) : (
-        <a href={cited.href} {...openInNewTab} className={cn(row, "hover:bg-accent")}>
+        <a
+          href={cited.href}
+          {...(cited.source === "room_memory" ? {} : openInNewTab)}
+          onClick={(event) => {
+            if (!cited.onOpen) return;
+            event.preventDefault();
+            cited.onOpen();
+          }}
+          className={cn(row, "hover:bg-accent")}
+        >
           {content}
         </a>
       )}

@@ -1,5 +1,6 @@
 import type { CitationStatesResponse, RoomEvent } from "@agora/contracts";
 import { COLLECTION_FILES } from "./collections.ts";
+import { formatDate } from "./date-format.ts";
 
 type Citation = NonNullable<Extract<RoomEvent, { type: "message.posted" }>["payload"]["citations"]>[number];
 
@@ -21,6 +22,8 @@ export type CitedSource = {
   href: string | null;
   location: string | null;
   deleted: boolean;
+  /** An anchor alone cannot reach unloaded history; memory uses the Room's history navigation. */
+  onOpen?: (() => void) | undefined;
   /** #955: a file of a Collection's own folder, named "Collection files" rather than the workspace's Files. */
   inCollectionFolder?: boolean;
 };
@@ -53,6 +56,13 @@ export const deletedLabelOf = (cited: CitedSource) =>
 export const locationOf = (cited: CitedSource) =>
   cited.location === null ? sourceNameOf(cited) : `${sourceNameOf(cited)} · ${cited.location}`;
 
+const MEMORY_KIND_LABELS = {
+  decision: "Decision",
+  commitment: "Commitment",
+  fact: "Fact",
+  open_question: "Open question",
+} as const;
+
 /**
  * The sources of a reply in the order of their numbers, each once. A page opens at its source; a file sent opens
  * through the API, which checks the person reads the Room before it redirects (#250). #285: `states` says what each is
@@ -63,17 +73,19 @@ export function citedSources(
   seq: number,
   citations: Citation[],
   states: ReadonlyMap<number, CitationState> = new Map(),
+  onViewMessage?: (seq: number) => void,
 ): CitedSource[] {
   const byNumber = new Map<number, CitedSource>();
   for (const citation of citations) {
     if (byNumber.has(citation.number)) continue;
     const state = states.get(citation.number);
     const deleted = state?.deletedAtSource ?? false;
+    const memorySource = citation.sourceKind === "room_memory" ? citation.sources[0] : undefined;
     const href = deleted
       ? null
       : citation.sourceKind === "room_memory"
-        ? citation.sources[0]
-          ? `/api/rooms/${citation.roomId}/events?after=${citation.sources[0].seq - 1}&before=${citation.sources[0].seq + 1}&limit=1`
+        ? memorySource
+          ? `/rooms/${citation.roomId}#message-${memorySource.seq}`
           : null
         : citation.sourceKind === "file"
           ? citation.fileId === null
@@ -83,15 +95,25 @@ export function citedSources(
     byNumber.set(citation.number, {
       number: citation.number,
       source: citation.sourceKind,
-      title: citation.title,
+      title:
+        citation.sourceKind === "room_memory"
+          ? `${MEMORY_KIND_LABELS[citation.kind]}${citation.status === "conflicted" ? " · In dispute" : citation.status === "superseded" ? " · Previously valid" : ""}`
+          : citation.title,
       snippet: citation.snippet,
       href,
       // #298: a file sent is located by who sent it.
       location:
         citation.sourceKind === "room_memory"
-          ? `Message #${citation.sources[0]?.seq} · ${citation.sources[0]?.at} · ${citation.versionId}`
+          ? `Message #${memorySource?.seq} · ${formatDate(new Date(memorySource?.at ?? citation.recordedAt))}`
           : (state?.location ?? (state?.uploadedBy ? `Uploaded by ${state.uploadedBy}` : null)),
       deleted,
+      ...(citation.sourceKind === "room_memory" &&
+      citation.roomId === roomId &&
+      memorySource &&
+      onViewMessage &&
+      !deleted
+        ? { onOpen: () => onViewMessage(memorySource.seq) }
+        : {}),
       inCollectionFolder: state?.inCollectionFolder ?? false,
     });
   }
