@@ -157,33 +157,39 @@ it.each(["openai-codex", "anthropic"])("persists and serializes %s refresh acros
   }
 });
 
-// fails if: a forced subscription model in another workspace ever reaches a provider
+// fails if: a forced subscription-only model in another workspace ever reaches a provider
 it.each([
   { subscriptions: undefined, workspaceId: "external" },
   {
-    subscriptions: { directory: "/unused", workspaceIds: ["internal"], codex: "secret-canary" },
+    subscriptions: { directory: "/unused", workspaceIds: ["internal"], anthropic: "secret-canary" },
     workspaceId: "external",
   },
   { subscriptions: { directory: "/unused", workspaceIds: ["external"] }, workspaceId: "external" },
   {
-    subscriptions: { directory: "/unused", workspaceIds: ["internal"], codex: "secret-canary" },
+    subscriptions: { directory: "/unused", workspaceIds: ["internal"], anthropic: "secret-canary" },
     workspaceId: undefined,
   },
 ])("refuses unavailable subscriptions for $workspaceId", async ({ subscriptions, workspaceId }) => {
-  const options = { apiKey: "api-canary", subscriptions };
+  const fake = new FakeOpenAiResponses();
+  const options = { apiKey: "api-canary", subscriptions, baseUrl: await fake.start() };
   const runtime = createPiAgentRuntime(options);
-  await expect(
-    runtime.reply({
-      workspaceId,
-      model: "gpt-5.3-codex",
-      systemPrompt: "",
-      messages: [],
-      signal: new AbortController().signal,
-      afterModelCall: () => true,
-      mayCallModelAgain: () => true,
-      onProgress: () => undefined,
-    }),
-  ).rejects.toMatchObject({ message: "The model is unavailable", retryable: false, unavailable: true });
+  try {
+    await expect(
+      runtime.reply({
+        workspaceId,
+        model: "claude-sonnet-4-6",
+        systemPrompt: "",
+        messages: [],
+        signal: new AbortController().signal,
+        afterModelCall: () => true,
+        mayCallModelAgain: () => true,
+        onProgress: () => undefined,
+      }),
+    ).rejects.toMatchObject({ message: "The model is unavailable", retryable: false, unavailable: true });
+    expect(fake.requests).toEqual([]);
+  } finally {
+    await fake.stop();
+  }
 });
 
 // fails if: subscription quota and authentication failures are retried, or raw provider errors escape

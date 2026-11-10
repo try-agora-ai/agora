@@ -28,6 +28,28 @@ it("lists subscription models only inside the configured workspace", async () =>
     "gpt-5",
     "gpt-5-mini",
     "gpt-4.1",
+    "gpt-6.1-sol",
+    "gpt-6-sol",
+    "gpt-6-luna",
+    "gpt-6-astra",
+    "gpt-5.6-luna",
   ]);
   expect(createSubscriptionModels()).toEqual([]);
+});
+
+// fails if: commercial Luna is absent, marked as subscription outside its workspace, or offered twice internally
+it("the same Luna is commercial outside and a subscription inside the configured workspace", async () => {
+  const deps = {
+    modelProviders: [
+      createOpenAiModels(["gpt-6-luna"]),
+      ...createSubscriptionModels({ providers: ["openai-codex"], workspaceIds: ["internal"] }),
+    ],
+  };
+
+  expect(await listSupportedModels(deps, { workspaceId: "external" })).toEqual([
+    { id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" },
+  ]);
+  expect(
+    (await listSupportedModels(deps, { workspaceId: "internal" })).filter((model) => model.id === "gpt-6-luna"),
+  ).toEqual([{ id: "gpt-6-luna", name: "GPT-6 Luna (subscription)", provider: "openai-codex" }]);
 });
