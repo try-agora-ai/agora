@@ -158,6 +158,7 @@ export {
   forgetMemory,
   getWorkspaceRoomMemory,
   listRoomMemory,
+  maintainRoomMemory,
   markMemory,
   readMemoryHistory,
   setRoomMemory,
