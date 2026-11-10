@@ -56,3 +56,28 @@ export const DerivedMemory = z.strictObject({
 });
 export type DerivedMemory = z.infer<typeof DerivedMemory>;
 export const DerivedMemoryResponse = z.strictObject({ items: z.array(DerivedMemory) });
+
+export const CollectionDigestQuery = z.strictObject({
+  weekStart: z.iso.datetime().optional(),
+  query: z.string().max(500).optional(),
+});
+export const CollectionDigestResponse = z.strictObject({
+  digests: z.array(
+    z.strictObject({
+      weekStart: z.iso.datetime(),
+      entries: z
+        .array(
+          z.discriminatedUnion("kind", [
+            z.strictObject({
+              kind: z.enum(["added", "superseded"]),
+              versionId: MemoryDerivativeVersionId,
+              memory: DerivedMemory,
+            }),
+            z.strictObject({ kind: z.literal("withdrawn"), versionId: MemoryDerivativeVersionId, memory: z.null() }),
+          ]),
+        )
+        .min(1),
+    }),
+  ),
+});
+export type CollectionDigestResponse = z.infer<typeof CollectionDigestResponse>;

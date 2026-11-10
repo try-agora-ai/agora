@@ -17,6 +17,7 @@ import {
   AttachmentResponse,
   CitationStatesResponse,
   CollectionAudienceImpactResponse,
+  CollectionDigestResponse,
   CollectionGrantListResponse,
   CollectionGroupsResponse,
   CollectionListResponse,
@@ -1934,3 +1935,14 @@ export async function changeReaction(
   }
   return read(async () => res, res.status === 200 ? 200 : 201, RoomEvent);
 }
+
+export const fetchCollectionDigests = (client: ApiClient, collectionId: string, signal?: AbortSignal) =>
+  read(
+    () =>
+      client["memory-propagation"].collections[":collectionId"].digests.$get(
+        { param: { collectionId }, query: {} },
+        { init: { signal, cache: "no-store" } },
+      ),
+    200,
+    CollectionDigestResponse,
+  );

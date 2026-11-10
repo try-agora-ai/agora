@@ -519,6 +519,13 @@
       "when": 1794339832206,
       "tag": "0073_memory_propagation_lineage",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1794341357392,
+      "tag": "0074_collection_memory_weekly_digest",
+      "breakpoints": true
     }
   ]
 }

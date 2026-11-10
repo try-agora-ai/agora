@@ -29,6 +29,7 @@ import {
 } from "@/lib/api.ts";
 import { dayOf, itemPath, originOf } from "@/lib/collections.ts";
 import { AccessRow } from "./access-row.tsx";
+import { CollectionDigests } from "./collection-digests.tsx";
 import { collectionItemKey, collectionItemSource } from "./collection-editor-model.ts";
 import { CollectionGroups } from "./collection-groups.tsx";
 import {
@@ -408,7 +409,20 @@ export function CollectionPage({
           <TabsTrigger className="text-muted-foreground" value="used-by">
             {usedBy === null ? "Used by" : `Used by · ${usedBy}`}
           </TabsTrigger>
+          <TabsTrigger value="changes">What changed</TabsTrigger>
         </TabsList>
+        <TabsContent value="changes">
+          {selectedTab === "changes" && (
+            <CollectionDigests
+              key={collectionId}
+              client={client}
+              collectionId={collectionId}
+              onSignedOut={onSignedOut}
+              failureText={failureText}
+              onOpenRoom={onOpenRoom}
+            />
+          )}
+        </TabsContent>
         {collection.canManage && (
           <TabsContent value="access" className="flex flex-col gap-4">
             <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">

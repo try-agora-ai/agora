@@ -24,7 +24,7 @@ export type DerivedMemoryView = {
 };
 
 /** One authorized snapshot for search, citation and company aggregation; no text-bearing derivative cache exists. */
-async function authorizedDerivatives(tx: Tx, deps: PropagationDeps, auth: AuthContext, collectionId?: string) {
+export async function authorizedDerivatives(tx: Tx, deps: PropagationDeps, auth: AuthContext, collectionId?: string) {
   const audience = await readPropagationAudience(tx, auth);
   const rows = await listDerivativeVersions(tx, auth);
   const routes = await listPropagationRoutes(tx, auth);

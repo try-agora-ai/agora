@@ -14,6 +14,7 @@ import {
   createVaultToolTokens,
   discoverRoomCheckpoints,
   errorFields,
+  generateDueCollectionDigests,
   relaunchQueuedRuns,
   reportStuckRuns,
   resendUnheardDecisions,
@@ -136,12 +137,18 @@ const stopCheckpoints = every(60_000, "room checkpoint discovery failed", async 
   checkpointAfter = page.after;
 });
 
+let digestAfter: string | undefined;
+const stopDigests = every(60_000, "collection memory digest schedule failed", async () => {
+  digestAfter = (await generateDueCollectionDigests(deps, digestAfter)).after;
+});
+
 logger.info("run worker started", { namespace: config.temporal.namespace });
 try {
   // The SDK stops the worker on SIGTERM and SIGINT: run() resolves once activities in flight were handed back.
   await worker.run();
   logger.info("run worker stopped");
 } finally {
+  stopDigests();
   stopCheckpoints();
   await checkpointLauncher.close();
   stopStuckCheck();

@@ -464,6 +464,10 @@ model {
           versões de referências sem cópia de texto; leitura, busca e citação
           revalidam fontes e público em todos os níveis, inclusive no retry.
           A visão de empresa retorna somente derivados autorizados por leitor.
+          Digest semanal da Collection (#1010) entregue: referências dos deltas
+          atuais, retirada sem texto, leitura reconferida e doze edições retidas.
+          Descoberta no worker executa cada semana concluída uma única vez por
+          Collection, sem modelo nem aprovação editorial.
           Documentos editoriais continuam no caminho próprio da Collection.
           Leitura (#990) entregue: refs por item/versão,
           recall com seq/data e conflitos explícitos; G1 confere o snapshot e
@@ -1019,7 +1023,7 @@ model {
   agora.api.memory -> agora.api.policy 'acesso atual às fontes, admissão de sistema e controles de exceção; confirmação pessoal (ADR-0116, ADR-0111)'
   agora.api.memory -> agora.api.roomEngine 'eventos memory.* só com ids, pelo appendEvent (ADR-0116)'
   agora.api.memory -> agora.api.library 'propagação por rota autorizada, proveniência e invalidação de derivados sem ampliar acesso (ADR-0116)'
-  agora.api.memory -[dados]-> agora.postgres 'memory_item, room_memory_maintenance, room_summary, memory_propagation_route, memory_derivative e memory_derivative_version; derivados são referências versionadas sem cópia de texto'
+  agora.api.memory -[dados]-> agora.postgres 'memory_item, room_memory_maintenance, room_summary, memory_propagation_route, memory_derivative, memory_derivative_version e collection_memory_digest; derivados são referências versionadas sem cópia de texto'
   agora.runWorker.runExecutor -> agora.api.memory 'snapshot, recall_memory e sinalização de trechos; sem escrita direta de itens (ADR-0116)'
   agora.runWorker -> agora.api.memory 'workflow único da Room: mantenedor, resumo incremental, retenção e cobertura atômica entregues (#989, #987; ADR-0116)'
   agora.runWorker.metis -> agora.api.memory 'decisões e combinados das Rooms atuais com fontes reconferidas (#992); memória pessoal em construção (ADR-0111, ADR-0112)'
