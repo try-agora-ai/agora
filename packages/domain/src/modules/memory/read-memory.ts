@@ -27,24 +27,29 @@ export async function listRoomMemory(
       const now = deps.clock.now();
       const effective: MemoryItemView[] = [];
       for (const head of panel) {
-        if (head.status !== "active" || (head.validFrom <= now && (head.validTo === null || head.validTo > now))) {
+        if (head.status === "conflicted") {
           effective.push(head);
           continue;
         }
-        // ADR-0116: replacement is known now, but its predecessor remains valid until the effective date.
-        // Only an admitted head permits this projection: withdrawn or disputed chains never resurrect a version.
-        const chain = await findChain(tx, auth, input.roomId, head.id);
+        // ADR-0116: select by validity without losing durable per-version invalidation or recording-time closure.
+        const chain =
+          head.status === "active" && head.validFrom <= now && (head.validTo === null || head.validTo > now)
+            ? [head]
+            : await findChain(tx, auth, input.roomId, head.id);
         const current = chain.find(
           (version) =>
-            version.status === "superseded" &&
             !version.erased &&
-            !version.contestedAt &&
             !version.conflictWithId &&
+            ["active", "superseded", "suspended"].includes(version.status) &&
             version.validFrom <= now &&
-            version.validTo !== null &&
-            version.validTo > now,
+            (version.validTo === null || version.validTo > now),
         );
-        if (current) effective.push({ ...current, status: "active" });
+        if (current) effective.push({ ...current, status: current.contestedAt ? "suspended" : "active" });
+        if (head.status === "suspended") {
+          // A future version may be contested directly, while its uncontested predecessor still holds today.
+          const contested = chain.find((version) => version.id === head.contestedVersionId) ?? head;
+          if (contested.id !== current?.id) effective.push({ ...contested, status: "suspended" });
+        }
       }
       // ADR-0116: invalidated memory can stay visible for inspection but never feeds a derived context.
       const items = input.forContext

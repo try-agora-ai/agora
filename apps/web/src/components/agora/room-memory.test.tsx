@@ -439,3 +439,33 @@ it("turning memory off invalidates the History permissions already loaded", asyn
   await within(panel).findByText(/Memory is off/);
   expect(within(panel).queryByRole("button", { name: "More memory actions" })).toBeNull();
 });
+
+// fails if: newly logged automatic conflicts add timeline noise or split a human message group
+it("automatic conflict events stay silent in the conversation", async () => {
+  renderRoom(
+    { [`/api/rooms/${ROOM_ID}/reactions?seqs=1%2C3`]: { status: 200, body: { lastSeq: 3, reactions: [] } } },
+    {
+      events: [
+        message,
+        {
+          seq: 2,
+          eventId: confirmed.eventId,
+          type: "memory.conflicted",
+          author: { type: "system" },
+          payload: { memoryId: FIRST, kind: "decision" },
+          createdAt: confirmed.createdAt,
+        },
+        {
+          ...message,
+          seq: 3,
+          eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000003",
+          payload: { text: "The conversation continues after the maintenance event" },
+          createdAt: confirmed.createdAt,
+        },
+      ],
+    },
+  );
+  const next = await screen.findByText("The conversation continues after the maintenance event");
+  expect(screen.queryByText("Room memory has an unresolved conflict")).toBeNull();
+  expect(next.closest("article")).toHaveAttribute("data-continuation", "true");
+});

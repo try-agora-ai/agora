@@ -1,0 +1,2 @@
+ALTER TABLE "memory_item" ADD COLUMN "contested_version_id" uuid;--> statement-breakpoint
+ALTER TABLE "memory_item" ADD CONSTRAINT "memory_item_contested_version_fk" FOREIGN KEY ("workspace_id","contested_version_id") REFERENCES "public"."memory_item"("workspace_id","id") ON DELETE no action ON UPDATE no action;

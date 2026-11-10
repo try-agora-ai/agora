@@ -200,3 +200,188 @@ it.each(["forget", "contest"])(
     }
   },
 );
+
+// fails if: verified reprocessing of a future successor revives the version that was actually contested
+it("does not resurrect the contested current version after scheduling a further verified replacement", async () => {
+  const { deps, owner, roomId, actor, input } = await scenario();
+  const first = await admitRoomMemory(deps, actor, input);
+  if (!first.ok || first.value.event.type !== "memory.admitted") throw Error("missing original");
+  const originalId = first.value.event.payload.memoryId;
+  const sourceB = await postMessage(deps, owner.auth, { roomId, eventId: randomUUID(), text: correction });
+  if (!sourceB.ok) throw Error(sourceB.error.code);
+  const second = await admitRoomMemory(deps, actor, {
+    ...input,
+    eventId: randomUUID(),
+    statement: correction,
+    validFrom: new Date("2026-12-01T12:00:00Z"),
+    supersedesId: originalId,
+    processedThroughSeq: sourceB.value.event.seq,
+    evidence: [{ seq: sourceB.value.event.seq, start: 0, end: correction.length, quote: correction }],
+  });
+  if (!second.ok || second.value.event.type !== "memory.admitted") throw Error("missing future correction");
+  const { contestMemory } = await import("./change-memory.ts");
+  expect((await contestMemory(deps, owner.auth, { roomId, memoryId: originalId, eventId: randomUUID() })).ok).toBe(
+    true,
+  );
+  const suspended = await listRoomMemory(deps, owner.auth, { roomId, forContext: true });
+  expect(suspended.ok && suspended.value.items).toEqual([]);
+  const latestText = "The launch is scheduled for January twenty fourth";
+  const sourceC = await postMessage(deps, owner.auth, { roomId, eventId: randomUUID(), text: latestText });
+  if (!sourceC.ok) throw Error(sourceC.error.code);
+  const third = await admitRoomMemory(deps, actor, {
+    ...input,
+    eventId: randomUUID(),
+    statement: latestText,
+    validFrom: new Date("2027-01-01T12:00:00Z"),
+    supersedesId: second.value.event.payload.memoryId,
+    processedThroughSeq: sourceC.value.event.seq,
+    evidence: [{ seq: sourceC.value.event.seq, start: 0, end: latestText.length, quote: latestText }],
+  });
+  expect(third.ok).toBe(true);
+  const context = await listRoomMemory(deps, owner.auth, { roomId, forContext: true });
+  expect(context.ok && context.value.items).toEqual([]);
+});
+
+async function pendingPair() {
+  const state = await scenario();
+  const first = await admitRoomMemory(state.deps, state.actor, state.input);
+  if (!first.ok || first.value.event.type !== "memory.admitted") throw Error("missing original");
+  const firstId = first.value.event.payload.memoryId;
+  const second = await admitRoomMemory(state.deps, state.actor, {
+    ...state.input,
+    eventId: randomUUID(),
+    statement: correction,
+    validFrom: new Date("2026-12-01T12:00:00Z"),
+    supersedesId: firstId,
+  });
+  if (!second.ok || second.value.event.type !== "memory.admitted") throw Error("missing successor");
+  return { ...state, firstId, secondId: second.value.event.payload.memoryId };
+}
+
+// fails if: the panel replaces the person's contested text with the unstarted correction's text
+it("keeps the actual contested version visible and records its suspension provenance", async () => {
+  const { deps, owner, roomId, firstId } = await pendingPair();
+  expect((await contestMemory(deps, owner.auth, { roomId, memoryId: firstId, eventId: randomUUID() })).ok).toBe(true);
+  const panel = await listRoomMemory(deps, owner.auth, { roomId });
+  expect(panel.ok && panel.value.items.map((item) => [item.id, item.statement, item.status])).toEqual([
+    [firstId, original, "suspended"],
+  ]);
+  const history = await readMemoryHistory(deps, owner.auth, { roomId, memoryId: firstId });
+  expect(history.ok && history.value.find((item) => item.id === firstId)?.contestedBy).toBe(owner.auth.userId);
+});
+
+// fails if: Forget cannot reach a contested projected version, or a scheduled descendant returns after Forget
+it.each(["current", "future"])("contesting then forgetting the %s version retires the chain", async (target) => {
+  const { deps, owner, roomId, firstId, secondId, setNow } = await pendingPair();
+  const memoryId = target === "current" ? firstId : secondId;
+  expect((await contestMemory(deps, owner.auth, { roomId, memoryId, eventId: randomUUID() })).ok).toBe(true);
+  expect((await forgetMemory(deps, owner.auth, { roomId, memoryId, eventId: randomUUID() })).ok).toBe(true);
+  for (const at of ["2026-11-10T12:00:00Z", "2026-12-01T12:00:00Z"]) {
+    setNow(at);
+    for (const forContext of [false, true]) {
+      const read = await listRoomMemory(deps, owner.auth, { roomId, forContext });
+      expect(read.ok && read.value.items).toEqual([]);
+    }
+  }
+});
+
+// fails if: contesting only the future version falsely marks or withdraws the independently valid predecessor
+it("contesting a future version preserves the uncontested current version until its own validity ends", async () => {
+  const { deps, owner, roomId, firstId, secondId, setNow } = await pendingPair();
+  expect((await contestMemory(deps, owner.auth, { roomId, memoryId: secondId, eventId: randomUUID() })).ok).toBe(true);
+  const context = await listRoomMemory(deps, owner.auth, { roomId, forContext: true });
+  expect(context.ok && context.value.items.map((item) => item.statement)).toEqual([original]);
+  const panel = await listRoomMemory(deps, owner.auth, { roomId });
+  expect(panel.ok && panel.value.items.map((item) => [item.statement, item.status])).toEqual([
+    [original, "active"],
+    [correction, "suspended"],
+  ]);
+  const history = await readMemoryHistory(deps, owner.auth, { roomId, memoryId: firstId });
+  expect(history.ok && history.value.find((item) => item.id === firstId)?.contestedAt).toBeNull();
+  setNow("2026-12-01T12:00:00Z");
+  const after = await listRoomMemory(deps, owner.auth, { roomId, forContext: true });
+  expect(after.ok && after.value.items).toEqual([]);
+});
+
+// fails if: two pending replacements skip a validity interval, or contest fails to invalidate pending descendants
+it.each([false, true])("two future corrections respect every interval (contested: %s)", async (contested) => {
+  const { deps, owner, roomId, actor, input, firstId, secondId, setNow } = await pendingPair();
+  const next = "The launch is scheduled for January twenty fourth";
+  expect(
+    (
+      await admitRoomMemory(deps, actor, {
+        ...input,
+        eventId: randomUUID(),
+        statement: next,
+        validFrom: new Date("2027-01-01T12:00:00Z"),
+        supersedesId: secondId,
+      })
+    ).ok,
+  ).toBe(true);
+  if (contested)
+    expect((await contestMemory(deps, owner.auth, { roomId, memoryId: firstId, eventId: randomUUID() })).ok).toBe(true);
+  const expected = contested ? [[], [], []] : [[original], [correction], [next]];
+  const dates = ["2026-11-10T12:00:00Z", "2026-12-01T12:00:00Z", "2027-01-01T12:00:00Z"];
+  for (let index = 0; index < dates.length; index++) {
+    setNow(dates[index] ?? "");
+    const context = await listRoomMemory(deps, owner.auth, { roomId, forContext: true });
+    expect(context.ok && context.value.items.map((item) => item.statement)).toEqual(expected[index]);
+  }
+});
+
+// fails if: a later correction lengthens an earlier validTo and resurrects an expired statement
+it("superseding only shortens an existing validity bound", async () => {
+  const { deps, owner, roomId, actor, input, setNow } = await scenario();
+  const first = await admitRoomMemory(deps, actor, { ...input, validTo: new Date("2026-11-15T12:00:00Z") });
+  if (!first.ok || first.value.event.type !== "memory.admitted") throw Error("missing original");
+  const memoryId = first.value.event.payload.memoryId;
+  expect(
+    (
+      await admitRoomMemory(deps, actor, {
+        ...input,
+        eventId: randomUUID(),
+        statement: correction,
+        validFrom: new Date("2026-12-01T12:00:00Z"),
+        supersedesId: memoryId,
+      })
+    ).ok,
+  ).toBe(true);
+  const history = await readMemoryHistory(deps, owner.auth, { roomId, memoryId });
+  expect(history.ok && history.value.find((item) => item.id === memoryId)?.validTo).toEqual(
+    new Date("2026-11-15T12:00:00Z"),
+  );
+  setNow("2026-11-20T12:00:00Z");
+  for (const forContext of [false, true]) {
+    const read = await listRoomMemory(deps, owner.auth, { roomId, forContext });
+    expect(read.ok && read.value.items).toEqual([]);
+  }
+});
+
+// fails if: a pending intermediate version cannot be contested or its scheduled descendants escape invalidation
+it("contests an intermediate future version without invalidating its uncontested predecessor", async () => {
+  const { deps, owner, roomId, actor, input, firstId, secondId, setNow } = await pendingPair();
+  const third = await admitRoomMemory(deps, actor, {
+    ...input,
+    eventId: randomUUID(),
+    statement: "The launch is scheduled for January twenty fourth",
+    supersedesId: secondId,
+    validFrom: new Date("2027-01-01T12:00:00Z"),
+  });
+  expect(third.ok).toBe(true);
+  expect((await contestMemory(deps, owner.auth, { roomId, memoryId: secondId, eventId: randomUUID() })).ok).toBe(true);
+  const panel = await listRoomMemory(deps, owner.auth, { roomId });
+  expect(panel.ok && panel.value.items.map((item) => [item.statement, item.status])).toEqual([
+    [original, "active"],
+    [correction, "suspended"],
+  ]);
+  const before = await listRoomMemory(deps, owner.auth, { roomId, forContext: true });
+  expect(before.ok && before.value.items.map((item) => item.statement)).toEqual([original]);
+  for (const date of ["2026-12-01T12:00:00Z", "2027-01-01T12:00:00Z"]) {
+    setNow(date);
+    const context = await listRoomMemory(deps, owner.auth, { roomId, forContext: true });
+    expect(context.ok && context.value.items).toEqual([]);
+  }
+  const history = await readMemoryHistory(deps, owner.auth, { roomId, memoryId: firstId });
+  expect(history.ok && history.value.find((item) => item.id === firstId)?.contestedAt).toBeNull();
+  expect(history.ok && history.value.slice(0, 2).map((item) => item.contestedVersionId)).toEqual([secondId, secondId]);
+});

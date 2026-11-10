@@ -335,8 +335,9 @@ it("the database keeps the rules of the Room's memory", () => {
     `("memory_item"."proposed_by_type" = 'system') = ("memory_item"."proposed_by_id" is null)`,
   );
   const admission = memory.checkConstraints.memory_item_system_admission_check.value;
-  for (const field of ["verdict", "evidence", "validatedAt", "extractor", "verifier"])
-    expect(admission).toContain(field);
+  expect(admission).toBe(
+    '"memory_item"."proposed_by_type" <> \'system\' or (\n      "memory_item"."scope" = \'room\' and "memory_item"."confirmed_by" is null and "memory_item"."confirmed_at" is null and (\n        "memory_item"."content_erased_at" is not null or (\n          "memory_item"."admission" is not null and coalesce("memory_item"."admission"->>\'verdict\' = \'supported\', false)\n          and coalesce(jsonb_typeof("memory_item"."admission"->\'evidence\') = \'array\', false)\n          and coalesce(jsonb_array_length("memory_item"."admission"->\'evidence\') > 0, false)\n          and jsonb_array_length(jsonb_path_query_array("memory_item"."admission", \'$.evidence[*] ? (@.quote != "" && @.seq > 0 && @.start >= 0 && @.end > @.start && (@.author.type == "user" || @.author.type == "agent") && @.author.id != "" && @.assertedAt != "")\')) = jsonb_array_length("memory_item"."admission"->\'evidence\')\n          and coalesce(length("memory_item"."admission"->>\'validatedAt\'), 0) > 0\n          and coalesce(length("memory_item"."admission"->\'extractor\'->>\'model\'), 0) > 0\n          and coalesce(length("memory_item"."admission"->\'extractor\'->>\'version\'), 0) > 0\n          and coalesce(length("memory_item"."admission"->\'extractor\'->>\'configuration\'), 0) > 0\n          and coalesce(length("memory_item"."admission"->\'verifier\'->>\'model\'), 0) > 0\n          and coalesce(length("memory_item"."admission"->\'verifier\'->>\'version\'), 0) > 0\n          and coalesce(length("memory_item"."admission"->\'verifier\'->>\'configuration\'), 0) > 0\n          and cardinality("memory_item"."source_seqs") > 0\n        )\n      ))',
+  );
   const allowed = tables["public.room_event"].checkConstraints.room_event_type_check.value;
   for (const type of [
     "memory.confirmed",

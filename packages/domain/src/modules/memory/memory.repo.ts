@@ -37,6 +37,7 @@ export type MemoryItemView = {
   admission: NonNullable<MemoryItem["admission"]> | null;
   contestedBy: string | null;
   contestedAt: Date | null;
+  contestedVersionId: string | null;
   reprocessRequestedAt: Date | null;
   conflictWithId: string | null;
   retractedBy: string | null;
@@ -62,6 +63,7 @@ const columns = {
   admission: memoryItem.admission,
   contestedBy: memoryItem.contestedBy,
   contestedAt: memoryItem.contestedAt,
+  contestedVersionId: memoryItem.contestedVersionId,
   reprocessRequestedAt: memoryItem.reprocessRequestedAt,
   conflictWithId: memoryItem.conflictWithId,
   retractedBy: memoryItem.retractedBy,
@@ -171,7 +173,11 @@ export async function closeSupersededItem(
 ) {
   const rows = await tx
     .update(memoryItem)
-    .set({ status: "superseded", validTo, supersededAt: at })
+    .set({
+      status: "superseded",
+      validTo: sql`least(${memoryItem.validTo}, ${validTo.toISOString()}::timestamptz)`,
+      supersededAt: at,
+    })
     .where(and(inRoom(auth, roomId), eq(memoryItem.id, id), inArray(memoryItem.status, statuses)))
     .returning({ id: memoryItem.id });
   return rows.length > 0;
@@ -288,15 +294,30 @@ export async function listPanelItems(db: Db | Tx, auth: WorkspaceScope, roomId: 
   return rows.map(toView);
 }
 
-export async function suspendItem(tx: Tx, auth: AuthContext, roomId: string, id: string, at: Date) {
+export async function suspendItem(
+  tx: Tx,
+  auth: AuthContext,
+  roomId: string,
+  id: string,
+  at: Date,
+  versionId = id,
+  affectedIds = [id],
+) {
   await tx
     .update(memoryItem)
-    .set({ status: "suspended", contestedBy: auth.userId, contestedAt: at, reprocessRequestedAt: at })
+    .set({
+      // ADR-0116: retain recording-time closure of old versions while invalidating their content durably.
+      status: sql`case when ${eq(memoryItem.id, id)} then 'suspended' else ${memoryItem.status} end`,
+      contestedBy: auth.userId,
+      contestedAt: at,
+      contestedVersionId: versionId,
+      reprocessRequestedAt: at,
+    })
     .where(
       and(
         inRoom(auth, roomId),
-        eq(memoryItem.id, id),
-        inArray(memoryItem.status, ["active", "conflicted"]),
+        inArray(memoryItem.id, affectedIds),
+        inArray(memoryItem.status, ["active", "conflicted", "suspended", "superseded"]),
         isNull(memoryItem.contentErasedAt),
       ),
     );

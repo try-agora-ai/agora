@@ -18,14 +18,23 @@ async function changingItem(tx: Tx, auth: AuthContext, input: ItemChange, now: D
   if (
     item?.status === "superseded" &&
     !item.erased &&
-    !item.contestedAt &&
     !item.conflictWithId &&
-    item.validFrom <= now &&
     item.validTo !== null &&
     item.validTo > now
-  )
-    return (await findChain(tx, auth, input.roomId, item.id))[0];
-  return item;
+  ) {
+    const chain = await findChain(tx, auth, input.roomId, item.id);
+    const head = chain[0];
+    return head
+      ? {
+          item,
+          head,
+          affectedIds: chain
+            .slice(0, chain.findIndex((version) => version.id === item.id) + 1)
+            .map((version) => version.id),
+        }
+      : undefined;
+  }
+  return item ? { item, head: item, affectedIds: [item.id] } : undefined;
 }
 
 /**
@@ -45,7 +54,7 @@ export async function forgetMemory(
     {
       authorize: (tx) => changeMemoryAccess(tx, deps.logger, auth, input.roomId, canRetractMemory),
       change: async (tx) => {
-        const item = await changingItem(tx, auth, input, deps.clock.now());
+        const item = (await changingItem(tx, auth, input, deps.clock.now()))?.head;
         if (!item || !["active", "suspended", "conflicted"].includes(item.status) || item.erased)
           return err({ code: "memory_not_found" });
         payload.kind = item.kind;
@@ -111,12 +120,14 @@ export async function contestMemory(
     {
       authorize: (tx) => changeMemoryAccess(tx, deps.logger, auth, input.roomId, canRetractMemory),
       change: async (tx) => {
-        const item = await changingItem(tx, auth, input, deps.clock.now());
+        const selected = await changingItem(tx, auth, input, deps.clock.now());
+        const item = selected?.head;
         if (!item || !["active", "conflicted", "suspended"].includes(item.status) || item.erased)
           return err({ code: "memory_not_found" });
-        payload.kind = item.kind;
-        payload.memoryId = item.id;
-        if (item.status !== "suspended") await suspendItem(tx, auth, input.roomId, item.id, deps.clock.now());
+        if (!selected) return err({ code: "memory_not_found" });
+        payload.kind = selected.item.kind;
+        payload.memoryId = selected.item.id;
+        await suspendItem(tx, auth, input.roomId, item.id, deps.clock.now(), selected.item.id, selected.affectedIds);
         return ok(undefined);
       },
     },

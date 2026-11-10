@@ -491,6 +491,13 @@
       "when": 1794326006175,
       "tag": "0069_memory_evidence_constraint",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1794331437761,
+      "tag": "0070_memory_contested_version",
+      "breakpoints": true
     }
   ]
 }

@@ -341,6 +341,7 @@ export function RoomConversation({
       event.type !== "memory.superseded" &&
       // ADR-0116: routine admissions stay in the log and never split a human message group.
       event.type !== "memory.admitted" &&
+      !(event.type === "memory.conflicted" && event.author.type === "system") &&
       // Founder's decision of 2026-11-04: leaving the workspace and coming back stay in the log, not in the conversation.
       !(personal && event.type.startsWith("member.")),
   );

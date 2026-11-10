@@ -58,6 +58,7 @@ export const memoryItem = pgTable(
     admission: jsonb("admission").$type<NonNullable<MemoryItem["admission"]>>(),
     contestedBy: uuid("contested_by").references(() => user.id),
     contestedAt: timestamp("contested_at", { withTimezone: true }),
+    contestedVersionId: uuid("contested_version_id"),
     reprocessRequestedAt: timestamp("reprocess_requested_at", { withTimezone: true }),
     conflictWithId: uuid("conflict_with_id"),
     runId: uuid("run_id"),
@@ -149,6 +150,11 @@ export const memoryItem = pgTable(
     foreignKey({
       name: "memory_item_conflict_fk",
       columns: [table.workspaceId, table.conflictWithId],
+      foreignColumns: [table.workspaceId, table.id],
+    }),
+    foreignKey({
+      name: "memory_item_contested_version_fk",
+      columns: [table.workspaceId, table.contestedVersionId],
       foreignColumns: [table.workspaceId, table.id],
     }),
     check(
