@@ -227,6 +227,12 @@ it.each(["contest", "retract", "erase"] as const)(
     }
     const cite = await readCollectionMemory(deps, auth, { collectionId: next.value.id, versionId: cached.versionId });
     expect(cite.ok || cite.error.code).toBe("memory_not_found");
+    // fails if: rejected derived versions are invisible to aggregate invalidation monitoring
+    expect(deps.logger.lines.filter((line) => line.msg === "memory invalidation")).toMatchObject([
+      { outcome: "observed", layer: "derivative", count: 1 },
+      { outcome: "observed", layer: "derivative", count: 1 },
+      { outcome: "observed", layer: "derivative", count: 1 },
+    ]);
     const { listRoomEvents } = await import("../rooms/index.ts");
     const events = await listRoomEvents(deps, auth, { roomId, limit: 50 });
     expect(

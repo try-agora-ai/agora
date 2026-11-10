@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { compareRuns, nightState, renderReport, summarize } from "./report.mjs";
+import { compareRuns, EVAL_MEASUREMENT, nightState, renderReport, summarize } from "./report.mjs";
 import { runSuite } from "./suite.mjs";
 import { SUITE } from "./tasks.mjs";
 
@@ -50,10 +50,17 @@ export function parseOptions(argv) {
  * L3: the latest whole night of the same model and number of trials. A rehearsal, a run with --only, another model or
  * another pass^k would make a wrong comparison.
  */
-export function previousSummary(summaries, { offline, model, trials }) {
+export function previousSummary(summaries, { offline, model, trials, measurement }) {
   return summaries
     .filter(
-      ({ meta }) => meta.offline === offline && meta.model === model && meta.trials === trials && meta.full === true,
+      ({ meta }) =>
+        meta.offline === offline &&
+        meta.model === model &&
+        meta.trials === trials &&
+        meta.full === true &&
+        meta.measurement?.prompt === measurement?.prompt &&
+        meta.measurement?.policy === measurement?.policy &&
+        meta.measurement?.configuration === measurement?.configuration,
     )
     .sort((a, b) => a.meta.startedAt.localeCompare(b.meta.startedAt))
     .at(-1);
@@ -112,6 +119,7 @@ async function main() {
   const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: here, encoding: "utf8" }).trim();
   const meta = {
     sha: head.slice(0, 8),
+    measurement: EVAL_MEASUREMENT,
     model: apiKey === null ? "offline" : selectedModel,
     offline: apiKey === null,
     full: options.only === null,

@@ -1,4 +1,5 @@
 import { MemoryKind } from "@agora/contracts";
+import type { Logger } from "../../platform/logger.ts";
 import type { AgentRuntime } from "../../ports/agent-runtime.ts";
 import type { AdmissionInput } from "./admit-room-memory.ts";
 
@@ -15,6 +16,12 @@ export type Verification = {
   validTo?: Date;
   assigneeUserId?: string;
   dueAt?: Date;
+};
+export const MEASUREMENT_CONFIGURATION = {
+  model: "gpt-6-luna",
+  prompt: "1",
+  policy: "adr-0116",
+  configuration: "room-maintenance-v1",
 };
 export const PROCESSOR = { model: "gpt-6-luna", version: "1", configuration: "room-maintenance-v1" };
 const DATA =
@@ -110,21 +117,42 @@ export async function askMaintenanceModel(
   data: unknown,
   signal: AbortSignal,
   usage: (input: number, output: number, cost: number) => void,
+  measurement?: { logger: Logger; stage: "extractor" | "verifier" | "summary" },
 ): Promise<unknown> {
-  const reply = await runtime.reply({
-    workspaceId,
-    systemPrompt: prompt,
-    messages: [JSON.stringify(data)],
-    model: PROCESSOR.model,
-    signal,
-    maxOutputTokens: 6000,
-    afterModelCall: (value) => {
-      usage(value.inputTokens, value.outputTokens, value.costUsd);
-      return true;
-    },
-    mayCallModelAgain: () => false,
-    onProgress: () => undefined,
-  });
+  let measured = false;
+  let reply: Awaited<ReturnType<AgentRuntime["reply"]>>;
+  try {
+    reply = await runtime.reply({
+      workspaceId,
+      systemPrompt: prompt,
+      messages: [JSON.stringify(data)],
+      model: PROCESSOR.model,
+      signal,
+      maxOutputTokens: 6000,
+      afterModelCall: (value) => {
+        measured = true;
+        usage(value.inputTokens, value.outputTokens, value.costUsd);
+        measurement?.logger.info("memory model usage", {
+          ...MEASUREMENT_CONFIGURATION,
+          stage: measurement.stage,
+          inputTokens: value.inputTokens,
+          outputTokens: value.outputTokens,
+          // Normalized SDK zeros do not prove that the provider reports cache usage (ADR-0116).
+          cacheReadTokens:
+            value.cacheUsageKnown === true || value.cacheReadTokens > 0 ? value.cacheReadTokens : undefined,
+          cacheWriteTokens:
+            value.cacheUsageKnown === true || value.cacheWriteTokens > 0 ? value.cacheWriteTokens : undefined,
+          costUsd: value.costUsd,
+        });
+        return true;
+      },
+      mayCallModelAgain: () => false,
+      onProgress: () => undefined,
+    });
+  } finally {
+    if (!measured)
+      measurement?.logger.info("memory model usage", { ...MEASUREMENT_CONFIGURATION, stage: measurement.stage });
+  }
   if (reply.kind !== "finished") throw new Error("Incomplete maintenance output");
   return JSON.parse(reply.text);
 }

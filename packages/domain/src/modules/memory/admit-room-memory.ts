@@ -337,6 +337,8 @@ export async function admitRoomMemory(
   const result = await admit(deps, actor, input);
   if (result.ok) await propagateRoomMemory(deps, actor);
   deps.logger.info("memory admission", {
+    operation: input.operation ?? (input.supersedesId ? "SUPERSEDE" : "ADD"),
+    conflict: input.conflictWithId !== undefined,
     kind: MemoryKind.safeParse(input.kind).success ? input.kind : "invalid",
     outcome: result.ok ? (result.value.resent ? "replayed" : "admitted") : "refused",
     ...(!result.ok && { reason: result.error.code }),

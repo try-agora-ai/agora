@@ -449,3 +449,35 @@ export const ATTR_AGORA_ROOM_DRAFT_REWRITE_OUTCOME = "agora.room.draft_rewrite.o
 
 /** ADR-0112: closed memory recall scope; never a Room or person identifier. */
 export const ATTR_AGORA_MEMORY_SCOPE = "agora.memory.scope";
+
+/** ADR-0116: automatic Room memory only; recall and Run usage retain their existing instruments. */
+export const MEMORY_METRICS = {
+  operations: "agora.memory.operation.count",
+  conflicts: "agora.memory.conflict.count",
+  lifecycle: "agora.memory.lifecycle.count",
+  quality: "agora.memory.quality.count",
+  batches: "agora.memory.batch.count",
+  coverage: "agora.memory.coverage.events",
+  lag: "agora.memory.coverage.lag",
+  saturation: "agora.memory.saturation.count",
+  size: "agora.memory.size",
+  tokens: "agora.memory.token.usage",
+  cost: "agora.memory.cost",
+  usage: "agora.memory.model_call.count",
+  propagation: "agora.memory.propagation.count",
+  invalidation: "agora.memory.invalidation.count",
+  alerts: "agora.memory.alert.count",
+} as const;
+export const MEMORY_ATTRIBUTES = {
+  operation: "agora.memory.operation",
+  outcome: "agora.memory.outcome",
+  reason: "agora.memory.reason",
+  stage: "agora.memory.stage",
+  configuration: "agora.memory.configuration",
+  prompt: "agora.memory.prompt.version",
+  policy: "agora.memory.policy.version",
+  qualitySource: "agora.memory.quality.source",
+  cache: "agora.memory.cache.status",
+  cost: "agora.memory.cost.status",
+  measure: "agora.memory.measure",
+} as const;
