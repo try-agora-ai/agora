@@ -4,10 +4,11 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import type { AgentRuntime, AgentTranscript, AgentUsage } from "../../ports/agent-runtime.ts";
-import { matchesMemorySource, type RecalledMemory, recallMemory } from "../memory/index.ts";
+import { matchesMemorySource, type RecalledMemory } from "../memory/index.ts";
 import { listGateEntries, type RunLimit } from "../rooms/index.ts";
 import { markedSources, type RetrievedSource } from "./citations.ts";
 import { modelSteps } from "./model-steps.ts";
+import { readRunMemory } from "./read-run-memory.ts";
 import { type RunAccessLost, runMayAnswer } from "./run-access.ts";
 import { afterModelCall, afterWork, passedLimit, type RunLimits, type RunSpent, reachedLimit } from "./run-budget.ts";
 import { buildRunContext } from "./run-context.ts";
@@ -167,16 +168,11 @@ async function generate(
   let resume =
     input.resume !== undefined && input.resume.permissionsVersion !== run.permissionsVersion ? undefined : input.resume;
   if (resume?.sources?.some((source) => source.sourceKind === "room_memory")) {
-    const currentMemory = await recallMemory(deps, auth, {
-      roomId: run.roomId,
-      includeHistory: true,
-      upTo: run.triggerSeq,
-    });
+    const currentMemory = await readRunMemory(deps, auth, run, { includeHistory: true });
     if (
-      !currentMemory.ok ||
       resume.sources.some(
         (source) =>
-          source.sourceKind === "room_memory" && !currentMemory.value.some((item) => matchesMemorySource(source, item)),
+          source.sourceKind === "room_memory" && !currentMemory.items.some((item) => matchesMemorySource(source, item)),
       )
     )
       resume = undefined;

@@ -3,10 +3,10 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { findAgentVersionById } from "../agents/index.ts";
+import { findAgentVersionById, isAgoraAgent } from "../agents/index.ts";
 import { holdWorkspaceRoomMemory } from "../identity/index.ts";
 import { countOutsideRoomSlices, listSkillMetisTools } from "../library/index.ts";
-import { countInvalidMemorySources } from "../memory/index.ts";
+import { countInvalidMemorySources, matchesMemorySource } from "../memory/index.ts";
 import { canReadConversation } from "../policy/index.ts";
 import {
   announceAttention,
@@ -17,6 +17,7 @@ import {
   findEventByEventId,
   findPermissionsVersion,
   isRoomArchived,
+  lockRoom,
   type NewRoomEvent,
   type ProposedItem,
   requireRoomAccess,
@@ -30,6 +31,7 @@ import { endStoppedRun } from "./end-stopped-run.ts";
 import { recordGateDecision } from "./gate-audit.ts";
 import { launchQueuedPersonalRun, queueNextPersonalRun } from "./next-personal-run.ts";
 import { reactionForReply } from "./reaction-for-reply.ts";
+import { readRunMemory } from "./read-run-memory.ts";
 import { runMayAnswer } from "./run-access.ts";
 import { replyEventId, stateEventId } from "./run-event-id.ts";
 import { findRun, isRunStopped, type RunRecord, transitionRun } from "./runs.repo.ts";
@@ -105,6 +107,7 @@ export async function postRunReply(
   // #307: the Collections of the sources the reply cites, by G2's labels; a reply citing nothing came from none.
   const marked = markedSources(input.text, input.sources ?? []);
   const origins = originsOf(marked);
+  const personal = await isAgoraAgent(deps.db, auth, run.agentId);
   if (run.status === "working") {
     const version = await agentVersionOf(deps, auth, run);
     let reacted = false;
@@ -124,13 +127,15 @@ export async function postRunReply(
         run.agentId,
         marked.filter((source) => source.sourceKind !== "room_memory"),
       );
-      facts.citedOutside += await countInvalidMemorySources(
-        deps,
-        auth,
-        run.roomId,
-        marked.filter((source) => source.sourceKind === "room_memory"),
-        tx,
-      );
+      const memories = marked.filter((source) => source.sourceKind === "room_memory");
+      if (personal && memories.length > 0) {
+        const currentMemory = await readRunMemory(deps, auth, run, {}, tx);
+        facts.citedOutside += memories.filter(
+          (source) => !currentMemory.items.some((item) => matchesMemorySource(source, item)),
+        ).length;
+      } else {
+        facts.citedOutside += await countInvalidMemorySources(deps, auth, run.roomId, memories, tx);
+      }
       const decided = checkBeforePost(run, reply, { permissionsVersion: current, citedOutside: facts.citedOutside });
       if (decided.decision === "hold") return err({ code: "held" });
       if (decided.decision === "redo") return err({ code: decided.reason });
@@ -164,7 +169,18 @@ export async function postRunReply(
       posted = await appendEvent<PostRefusal>(deps, auth, output, {
         // ADR-0026: hold the memory switch before the Room, as admission and workspace disabling do.
         before: async (tx) => {
-          if (marked.some((source) => source.sourceKind === "room_memory")) await holdWorkspaceRoomMemory(tx, auth);
+          if (marked.some((source) => source.sourceKind === "room_memory")) {
+            await holdWorkspaceRoomMemory(tx, auth);
+            // ADR-0112: source membership and validity cannot change between G4 and commit.
+            // ADR-0010: lock every involved Room in the same order as workspace membership changes.
+            if (personal) {
+              const rooms = [
+                run.roomId,
+                ...marked.flatMap((source) => (source.sourceKind === "room_memory" ? [source.roomId] : [])),
+              ];
+              for (const roomId of [...new Set(rooms)].sort()) await lockRoom(tx, auth, roomId);
+            }
+          }
         },
         // Under the Room's lock: a person removed or an agent taken out at the same time is either still there for
         // the whole post or already gone. #387: so is a stop, which posts nothing of the reply.

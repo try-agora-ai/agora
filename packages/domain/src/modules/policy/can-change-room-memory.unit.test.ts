@@ -4,6 +4,7 @@ import {
   canConfirmMemory,
   canEraseMemory,
   canManageRoomMemory,
+  canRecallMyRoomMemory,
   canRetractMemory,
   canSeeRoomMemory,
 } from "./can-change-room-memory.ts";
@@ -93,4 +94,16 @@ describe("canManageRoomMemory", () => {
   ] as const)("$membership, archived=$archived, personal=$personal: $expected", (facts) => {
     expect(canManageRoomMemory(actor, { personal: false, ...facts })).toBe(facts.expected);
   });
+});
+
+// fails if: Metis treats Owner reading as participation, includes suspended people, or reads a personal conversation as a Room
+it.each([
+  { membership: member, workspaceRole: null, personal: false, expected: true },
+  { membership: admin, workspaceRole: null, personal: false, expected: true },
+  { membership: null, workspaceRole: "owner", personal: false, expected: false },
+  { membership: null, workspaceRole: "member", personal: false, expected: false },
+  { membership: suspended, workspaceRole: "owner", personal: false, expected: false },
+  { membership: member, workspaceRole: null, personal: true, expected: false },
+] as const)("my_rooms: $membership, personal=$personal: $expected", (facts) => {
+  expect(canRecallMyRoomMemory(actor, facts)).toBe(facts.expected);
 });

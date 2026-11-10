@@ -446,3 +446,6 @@ export const ATTR_AGORA_ROOM_ATTACHMENT_UPLOAD_OUTCOME = "agora.room.attachment.
 /** #709 (d): the drafts rewritten by the workspace's model, by outcome only; never the draft nor the rewrite. */
 export const METRIC_ROOM_DRAFT_REWRITE_COUNT = "agora.room.draft_rewrite.count";
 export const ATTR_AGORA_ROOM_DRAFT_REWRITE_OUTCOME = "agora.room.draft_rewrite.outcome";
+
+/** ADR-0112: closed memory recall scope; never a Room or person identifier. */
+export const ATTR_AGORA_MEMORY_SCOPE = "agora.memory.scope";

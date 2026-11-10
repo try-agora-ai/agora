@@ -95,6 +95,7 @@ export async function runTools(
     return {
       // #932: the proposal must carry the permissions snapshot captured by this generation.
       tools: [
+        await recallMemoryTool(deps, auth, input),
         ...offered.map((tool) => ({
           ...tool,
           execute: async (args: Record<string, string>, signal: AbortSignal) => {
@@ -106,7 +107,7 @@ export async function runTools(
           ? []
           : await proposeSkillTools(deps, auth, { ...input, permissionsVersion: input.permissionsVersion })),
       ],
-      instructions: null,
+      instructions: MEMORY_INSTRUCTIONS,
     };
   }
   // #644: with the Tools of the version's Skills (ADR-0080); the Room still decides which apply.
