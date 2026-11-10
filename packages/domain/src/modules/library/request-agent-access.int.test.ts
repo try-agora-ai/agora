@@ -264,6 +264,24 @@ it("a new request names to the Owners only the Collections not already asked for
   ]);
 });
 
+// fails if: a request expires before seven days, or a new request at or after seven days emails nobody
+it.each([
+  ["2026-01-07T00:00:00.000Z", 2],
+  ["2026-01-07T23:59:59.999Z", 2],
+  ["2026-01-08T00:00:00.000Z", 4],
+  ["2026-01-09T00:00:00.000Z", 4],
+])("an agent access request made on January 1 followed by a request at %s sends %i emails", async (later, emails) => {
+  let now = new Date("2026-01-01T00:00:00.000Z");
+  const deps = makeTestDeps({ clock: { now: () => now } });
+  const { stranger, agentId } = await scenario(deps);
+  expect(await ask(deps, stranger, agentId)).toEqual({ ok: true, value: { requested: 2, resent: false } });
+  expect(deps.mailer.sent).toHaveLength(2);
+
+  now = new Date(later);
+  expect(await ask(deps, stranger, agentId)).toEqual({ ok: true, value: { requested: 2, resent: false } });
+  expect(deps.mailer.sent).toHaveLength(emails);
+});
+
 // fails if: a person asks past 20 times in an hour, or the limit counts one person's asks for another
 it("past 20 asks in an hour, a person gets rate_limited, and another person does not", async () => {
   const deps = makeTestDeps();

@@ -78,12 +78,13 @@ export async function requestAgentAccess(
       (state) => !canSeeCollection({ role }, { hasActiveGrant: granted.has(state.id), audience: state.audience }),
     );
     if (missing.length === 0) return err({ code: "nothing_to_request" });
-    // #968: the Owners hear once of a person's Collection, until its request is answered; this one is written anyway.
+    // #968, #1019: the Owners hear once until the request is answered or expires; this one is written anyway.
     const open = await holdOpenAccessRequests(
       tx,
       auth,
       auth.userId,
       missing.map((state) => state.id),
+      now,
     );
     await insertAccessRequest(tx, auth, {
       eventId: input.eventId,
