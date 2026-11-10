@@ -10,6 +10,7 @@ import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { ATLAS, mentionOf, roomWithAgent } from "../../testing/runs.ts";
 import { createAgent } from "../agents/index.ts";
 import { unlinkCollection } from "../library/index.ts";
+import { maintainRoomMemory, publishRoomCheckpoint } from "../memory/index.ts";
 import { addRoomAgent, createConversation, createRoom, postMessage } from "../rooms/index.ts";
 import { beginGeneration } from "./begin-generation.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
@@ -96,6 +97,49 @@ async function longRoom(deps: TestDeps, before: string[], after: string[] = []) 
 }
 
 const seqsIn = (output: string) => [...output.matchAll(/<message seq="(\d+)"/g)].map((match) => Number(match[1]));
+
+// fails if: a checkpoint removes literal details without offering history, or retrieval crosses Room/workspace/request boundaries
+it("retrieves pre-checkpoint details with both history tools even when the snapshot and tail fit", async () => {
+  const { deps } = movingDeps();
+  const scene = await longRoom(deps, ["The zebra vendor ships on Friday."], ["The zebra vendor moved to Monday."]);
+  const other = await createRoom(deps, scene.owner, { name: "Other" });
+  if (!other.ok) throw new Error(other.error.code);
+  await say(deps, scene.owner, other.value.id, "The zebra vendor is from the other Room.");
+  await roomWithAgent(deps, bea, "The zebra vendor is from Globex.");
+  const throughSeq = scene.seqs[0] ?? 0;
+  const actor = { type: "room_memory" as const, workspaceId: scene.owner.workspaceId, roomId: scene.roomId };
+  const maintainer = new FakeAgentRuntime()
+    .willReply('{"candidates":[]}')
+    .willReply(JSON.stringify({ summary: "Goal: plan the launch.", sourceSeqs: [throughSeq] }));
+  await maintainRoomMemory({ ...deps, agentRuntime: maintainer }, actor, { throughSeq });
+  expect((await publishRoomCheckpoint({ ...deps, agentRuntime: maintainer }, actor, throughSeq)).ok).toBe(true);
+  const probe = new FakeAgentRuntime().willReply("I will check the original messages.");
+  await generate(deps, probe, scene.owner, scene.runId, 10_000);
+  expect(probe.toolsOffered).toEqual([["search_room_history", "read_room_messages", "wait_for_run"]]);
+  const outputs: string[] = [];
+  const runtime = new FakeAgentRuntime().willCallTools(
+    [
+      { tool: "search_room_history", args: { query: "zebra vendor" } },
+      { tool: "read_room_messages", args: { from_seq: "1", to_seq: "999999" } },
+    ],
+    (read) => {
+      outputs.push(...read);
+      return "Friday.";
+    },
+  );
+
+  await generate(deps, runtime, scene.owner, scene.runId, 10_000);
+
+  expect(runtime.toolsOffered).toEqual([["search_room_history", "read_room_messages", "wait_for_run"]]);
+  expect(runtime.calls[0]?.messages.join(" ")).not.toContain("zebra vendor");
+  expect(runtime.calls[0]?.systemPrompt).not.toContain("ships on Friday");
+  expect(runtime.calls[0]?.contextSuffix).toContain(`The Room snapshot covers messages through #${throughSeq}`);
+  expect(runtime.calls[0]?.contextSuffix).toContain("does not preserve every detail");
+  expect(runtime.calls[0]?.contextSuffix).not.toContain("not covered by the snapshot");
+  expect(outputs.map(seqsIn)).toEqual([[throughSeq], [throughSeq, scene.requestSeq]]);
+  expect(outputs[0]).toContain("The zebra vendor ships on Friday.");
+  expect(outputs.join(" ")).not.toMatch(/Monday|other Room|Globex/);
+});
 
 // fails if: the search reaches a message of another Room of the same agent and person, of the person's private
 // conversation, of another workspace, or one written after the run's request

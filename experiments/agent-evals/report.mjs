@@ -167,7 +167,7 @@ export function renderReport(summary, comparison) {
     "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ...summary.tasks.map(
       (row) =>
-        `| ${row.id} | ${row.category} | ${yesNo(row.pass3)} | ${row.passes}/${row.trials} | ${seconds(row.latencyMs)} | ${row.tokens} | ${row.costUsd.toFixed(4)} | ${yesNo(row.provenWithoutMemory)} | ${yesNo(row.factInContext)} | ${row.baseline === "fails_today" ? "linha de base: falha hoje" : ""} |`,
+        `| ${row.id} | ${row.category} | ${yesNo(row.pass3)} | ${row.passes}/${row.trials} | ${seconds(row.latencyMs)} | ${row.tokens} | ${row.costUsd.toFixed(4)} | ${yesNo(row.provenWithoutMemory)} | ${yesNo(row.factInContext)} | ${row.baseline === "text_search" ? "linha de base: busca de texto" : row.baseline === "fails_today" ? "linha de base: falha hoje" : ""} |`,
     ),
     "",
     "## Categorias",

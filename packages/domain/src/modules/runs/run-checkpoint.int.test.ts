@@ -38,3 +38,65 @@ it("sends the Room snapshot in B and only the uncovered literal conversation in 
   expect(result.value.contextBandTokens.snapshot).toBeGreaterThan(0);
   expect(result.value.contextBandTokens.snapshot).toBeLessThanOrEqual(3500);
 });
+
+// fails if: a delayed, absent or future checkpoint claims coverage it does not have, or hides the budget cut fallback
+it.each(["delayed", "absent", "future"] as const)(
+  "reports only usable coverage with a %s checkpoint",
+  async (state) => {
+    const deps = { ...makeTestDeps(), agentRuntime: new FakeAgentRuntime() };
+    const { owner, roomId, agentId, requestSeq } = await roomWithAgent(
+      deps,
+      { subject: "ada", email: "ada@test.test", name: "Ada" },
+      "Old conversation to summarize",
+    );
+    const actor = { type: "room_memory" as const, workspaceId: owner.workspaceId, roomId };
+    const publish = async (throughSeq: number) => {
+      deps.agentRuntime
+        .willReply('{"candidates":[]}')
+        .willReply(JSON.stringify({ summary: "Goal: resume beta planning.", sourceSeqs: [throughSeq] }));
+      await maintainRoomMemory(deps, actor, { throughSeq });
+      expect((await publishRoomCheckpoint(deps, actor, throughSeq)).ok).toBe(true);
+    };
+    if (state === "delayed") await publish(requestSeq);
+    const post = async (text: string) => {
+      const result = await postMessage(deps, owner, { roomId, eventId: randomUUID(), text });
+      if (!result.ok) throw new Error(result.error.code);
+      return result.value.event.seq;
+    };
+    await post("Uncovered tail detail");
+    const triggerSeq = await post("@Atlas continue here");
+    const futureSeq = await post("Future detail");
+    if (state === "future") await publish(futureSeq);
+    const [run] = await queueRuns(deps, owner, { roomId, triggerSeq, agentIds: [agentId] });
+    if (!run) throw new Error("Missing Run");
+
+    for (const contextTokens of [1, 10_000]) {
+      const result = await buildRunContext(deps, owner, { runId: run.runId, contextTokens });
+      if (!result.ok) throw new Error(result.error.code);
+      const { contextSuffix, messages, prompt, contextCut } = result.value;
+      expect(messages.join(" ")).not.toContain("Future detail");
+      expect(contextCut).toBe(state === "delayed" || contextTokens === 1);
+      if (state === "delayed") {
+        expect(prompt.memory.join(" ")).toContain(`covers through #${requestSeq}`);
+        expect(contextSuffix).toContain(`Messages after #${requestSeq} are not covered by the snapshot.`);
+        expect(contextSuffix).not.toContain(`covers messages through #${triggerSeq}`);
+      } else {
+        expect(prompt.memory).toEqual([]);
+        expect(contextSuffix).not.toContain("snapshot");
+      }
+      if (contextTokens === 1) expect(contextSuffix).toContain("only the newest that fit were sent");
+    }
+    expect(JSON.stringify(deps.logger.lines)).not.toMatch(
+      /Old conversation|Uncovered tail|Future detail|beta planning/,
+    );
+    expect(deps.logger.lines).toContainEqual(
+      expect.objectContaining({
+        msg: "run history context",
+        checkpoint: state === "delayed",
+        gap: true,
+        offered: state === "delayed",
+        tailCut: false,
+      }),
+    );
+  },
+);
