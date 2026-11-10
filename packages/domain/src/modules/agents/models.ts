@@ -28,6 +28,11 @@ const isAllowed = (model: SupportedModel, choice: ModelChoice) =>
 export const defaultOf = (catalog: SupportedModel[], choice: ModelChoice) =>
   catalog.some((model) => model.id === choice.defaultModel && isAllowed(model, choice)) ? choice.defaultModel : null;
 
+/** Applies a choice read under the caller's lock without discovering providers inside a transaction. */
+export function allowedModelsOf(catalog: SupportedModel[], choice: ModelChoice) {
+  return { models: catalog.filter((model) => isAllowed(model, choice)), defaultModelId: defaultOf(catalog, choice) };
+}
+
 /**
  * #950: the models of the catalog the workspace leaves on, which a new or edited agent may use, and the default of a
  * new agent. The catalog itself still names the model of an agent that keeps one switched off since.
@@ -37,5 +42,5 @@ export async function listAllowedModels(
   auth: AuthContext,
 ): Promise<{ models: SupportedModel[]; defaultModelId: string | null }> {
   const [catalog, choice] = await Promise.all([listSupportedModels(deps, auth), findModelChoice(deps.db, auth)]);
-  return { models: catalog.filter((model) => isAllowed(model, choice)), defaultModelId: defaultOf(catalog, choice) };
+  return allowedModelsOf(catalog, choice);
 }

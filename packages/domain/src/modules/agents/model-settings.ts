@@ -3,6 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import type { SupportedModel } from "../../ports/model-provider.ts";
+import { lockWorkspaceAndReadCaller } from "../identity/index.ts";
 import { canManageModels } from "../policy/index.ts";
 import { findModelChoice, type ModelChoice, saveModelChoice } from "./agents.repo.ts";
 import { defaultOf, listSupportedModels } from "./models.ts";
@@ -87,6 +88,11 @@ export async function saveModelSettings(
     return err({ code: "default_model_not_allowed" });
   }
   const now = deps.clock.now();
-  await saveModelChoice(deps.db, auth, { id: uuidv7(now), choice, now });
-  return ok(viewOf(catalog, choice));
+  return deps.db.transaction(async (tx) => {
+    // ADR-0026: model changes serialize with agent creation on the workspace row.
+    const caller = await lockWorkspaceAndReadCaller(tx, auth);
+    if (!caller || !canManageModels(caller)) return err({ code: "forbidden" });
+    await saveModelChoice(tx, auth, { id: uuidv7(now), choice, now });
+    return ok(viewOf(catalog, choice));
+  });
 }

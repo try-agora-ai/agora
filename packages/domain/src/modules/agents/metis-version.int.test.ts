@@ -1,12 +1,66 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
+import { holdingWorkspace, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
 import { createConversation } from "../rooms/index.ts";
 import { postMessageAndRequestRuns } from "../runs/index.ts";
 import { ensureMetisRecord, findAgentRecord, findAgentVersionById } from "./agents.repo.ts";
 import { ensureMetis } from "./metis.ts";
+import { saveModelSettings } from "./model-settings.ts";
+
+// fails if: automatic Metis creation keeps a model disabled while it waits for the workspace
+it("Metis reads the model choice after a concurrent workspace change", async () => {
+  const deps = makeTestDeps();
+  const { auth } = await ownerOfNewWorkspace(deps, { subject: "ada", email: "ada@test.dev", name: "Ada" });
+  const [saving, creating] = await holdingWorkspace(auth.workspaceId, async () => {
+    const { pending: saving } = await startAndWait(1, () =>
+      saveModelSettings(deps, auth, {
+        disabledProviders: [],
+        disabledModels: ["test-small"],
+        defaultModelId: null,
+      }),
+    );
+    const { pending: creating } = await startAndWait(2, () => ensureMetis(deps, auth));
+    return [saving, creating] as const;
+  });
+  expect((await saving).ok).toBe(true);
+  const result = await creating;
+  expect(result.ok && result.value.current.model).toBe("test-large");
+});
+
+// fails if: Metis ignores the workspace's default, uses a disabled model/provider, or leaks another workspace's choice
+it.each([
+  [[], [], "last", "last"],
+  [[], ["first"], null, "second"],
+  [["test"], [], null, "last"],
+  [["test", "other"], [], null, null],
+] as const)("Metis respects providers %j, models %j and default %s", async (providers, models, preferred, expected) => {
+  const deps = makeTestDeps({
+    modelProviders: [
+      new FakeModelProvider([
+        { id: "first", name: "First", provider: "test" },
+        { id: "second", name: "Second", provider: "test" },
+        { id: "last", name: "Last", provider: "other" },
+      ]),
+    ],
+  });
+  const { auth } = await ownerOfNewWorkspace(deps, { subject: "ada", email: "ada@test.dev", name: "Ada" });
+  const { auth: other } = await ownerOfNewWorkspace(deps, { subject: "cy", email: "cy@test.dev", name: "Cy" });
+  const saved = await saveModelSettings(deps, auth, {
+    disabledProviders: [...providers],
+    disabledModels: [...models],
+    defaultModelId: preferred,
+  });
+  expect(saved.ok).toBe(true);
+  const result = await ensureMetis(deps, auth);
+  if (expected === null) expect(result).toEqual({ ok: false, error: { code: "agent_assist_unavailable" } });
+  else expect(result.ok && result.value.current.model).toBe(expected);
+  const elsewhere = await ensureMetis(deps, other);
+  expect(elsewhere.ok && elsewhere.value.current.model).toBe("first");
+});
 
 // fails if: a code deployment cannot upgrade an existing Metis's instructions without changing its identity
 it.each(["instructions", "name", "description"] as const)(
