@@ -27,6 +27,7 @@ export {
   getModelSettings,
   listAgents,
   listAllowedModels,
+  listSupportedModels,
   restoreAgent,
   saveModelSettings,
 } from "./modules/agents/index.ts";

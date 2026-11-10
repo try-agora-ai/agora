@@ -80,7 +80,7 @@ it("without RESEND_API_KEY, outside production, the emails are only logged and r
   expect(logger.lines.filter((line) => line.msg === "email not sent: no provider configured")).toHaveLength(1);
 });
 
-// fails if: the production composition omits the configured subscription providers
+// fails if: the production composition omits subscriptions, repeats model ids, or loses their internal priority
 it("wires subscription flags into the workspace catalog", async () => {
   const { logger } = makeTestDeps();
   const deps = apiDeps(
@@ -115,7 +115,21 @@ it("wires subscription flags into the workspace catalog", async () => {
     (await Promise.all(deps.modelProviders.map((provider) => provider.listModels({ workspaceId: "external" }))))
       .flat()
       .map((model) => model.id),
-  ).toEqual(["gpt-5", "gpt-5-mini", "gpt-4.1"]);
+  ).toEqual([
+    "gpt-5",
+    "gpt-5-mini",
+    "gpt-4.1",
+    "gpt-6.1-sol",
+    "gpt-6-sol",
+    "gpt-6-luna",
+    "gpt-6-astra",
+    "gpt-5.6-luna",
+  ]);
+  expect(
+    (await Promise.all(deps.modelProviders.map((provider) => provider.listModels({ workspaceId: "internal" }))))
+      .flat()
+      .filter((model) => model.id === "gpt-6-luna"),
+  ).toEqual([{ id: "gpt-6-luna", name: "GPT-6 Luna (subscription)", provider: "openai-codex" }]);
 });
 
 // fails if: OPENAI_MODELS does not narrow the catalog, or a mistyped model starts the API anyway (#646)
