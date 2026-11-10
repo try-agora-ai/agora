@@ -35,7 +35,7 @@ import { findRun, findTriggerSeqBefore, type RunRecord } from "./runs.repo.ts";
  * What a run sends to the model (#18, item 5). `contextSectionTokens`: the estimate of the section of when and where the
  * run is (#315); #1028 adds the four band sizes (ADR-0014: never their text). #984: `prompt`, the
  * parts of `systemPrompt` for whoever adds fixed ones (the tools' instructions); `contextCut`, whether older messages
- * were left out, a count for the telemetry.
+ * were left out of the literal conversation by its budget or a checkpoint, a count for the telemetry.
  */
 /** #709 (c2b): an image of the request's files, for the runtime to show the model when the model reads images. */
 type RunImage = { name: string; mediaType: string; data: string };
@@ -226,15 +226,21 @@ export async function buildRunContext(
   const memory = snapshot ? [snapshot.text] : [];
   const snapshotTokens = tokensOf(memory.join("\n\n"));
   const coveredThrough = snapshot?.throughSeq ?? 0;
-  const coverage: ContextItem[] =
-    snapshot && checkpoint?.ok && checkpoint.value.gap
-      ? [
-          {
-            origin: section.origin,
-            text: `Messages after #${coveredThrough} are not covered by the snapshot. Read them literally below; use the history tools for any omitted tail.`,
-          },
-        ]
-      : [];
+  const coverage: ContextItem[] = snapshot
+    ? [
+        {
+          origin: section.origin,
+          text: [
+            `The Room snapshot covers messages through #${coveredThrough} and replaces their literal text in this context. It does not preserve every detail. Use search_room_history and read_room_messages to retrieve the original messages.`,
+            ...(checkpoint?.ok && checkpoint.value.gap
+              ? [
+                  `Messages after #${coveredThrough} are not covered by the snapshot. Read the supplied tail literally; use the history tools for any omitted tail.`,
+                ]
+              : []),
+          ].join(" "),
+        },
+      ]
+    : [];
   const fixedTokens = tokensOf(fixed.join("\n\n")) + (input.reservedTokens ?? 0);
   // D stays whole: reserve its possible cut and attachment notices before choosing C.
   const dynamicTokens = tokensOf(
@@ -342,6 +348,14 @@ export async function buildRunContext(
       .map((item) => item.text)
       .concat(attached ? [ATTACHMENTS_ARE_DATA] : []),
   };
+  const contextCut = cut || coveredThrough > 0;
+  deps.logger.info("run history context", {
+    runId: toPublicId("run", run.id),
+    offered: contextCut,
+    checkpoint: snapshot !== null,
+    gap: checkpoint?.ok ? checkpoint.value.gap : true,
+    tailCut: cut,
+  });
   return ok({
     systemPrompt: systemPromptOf(prompt),
     contextSuffix: prompt.dynamic.join("\n\n"),
@@ -355,7 +369,7 @@ export async function buildRunContext(
     model: version.model,
     messages: lines.reverse().map((line) => line.text),
     contextSectionTokens: tokensOf(section.text),
-    contextCut: cut,
+    contextCut,
     ...(images.length > 0 && { images }),
   });
 }

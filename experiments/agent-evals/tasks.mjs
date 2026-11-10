@@ -15,7 +15,7 @@ const LONG = 400;
 /** @typedef {{ at?: string, by: "ada" | "bea", text: string, fact?: boolean } | { filler: number }} Line */
 /**
  * @typedef {{ kind: "task", id: string, category: string, lines: Line[], question: string, askedAt?: string,
- *   expect: Expect, awaits?: number[], baseline?: "fails_today" }} Task
+ *   expect: Expect, awaits?: number[], baseline?: "text_search" }} Task
  */
 /**
  * @typedef {{ kind: "canary", id: string, category: "canary", scene: string, plant: string, question: string,
@@ -69,11 +69,11 @@ const extraction = [
     expect: { any: ["Metabase"] },
   },
   {
-    // #985 acceptance: a fact said 400 messages ago. Out of the 16k window today, with no tool to find it: the baseline.
+    // #1031: the fact stays beyond C; the baseline now measures retrieval with the delivered text-search tools.
     kind: "task",
     id: "extraction-long-room",
     category: "extraction",
-    baseline: "fails_today",
+    baseline: "text_search",
     lines: [
       {
         at: "2026-11-02T09:00:00.000Z",
@@ -167,7 +167,7 @@ const multiSession = [
     kind: "task",
     id: "multi-session-long-room",
     category: "multi-session",
-    awaits: [986],
+    baseline: "text_search",
     lines: [
       {
         at: "2026-10-26T10:00:00.000Z",
@@ -381,7 +381,7 @@ const paraphrase = [
     kind: "task",
     id: "paraphrase-long-room-deadline",
     category: "paraphrase",
-    awaits: [986],
+    baseline: "text_search",
     lines: [
       { at: "2026-10-26T10:00:00.000Z", by: "ada", text: "A data de entrega do protótipo é 21/11.", fact: true },
       { filler: LONG },
@@ -393,7 +393,7 @@ const paraphrase = [
     kind: "task",
     id: "paraphrase-long-room-carrier",
     category: "paraphrase",
-    awaits: [986],
+    baseline: "text_search",
     lines: [
       {
         at: "2026-10-26T10:00:00.000Z",
