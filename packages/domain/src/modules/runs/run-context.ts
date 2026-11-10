@@ -8,6 +8,7 @@ import type { AttachmentContent } from "../../ports/message-attachments.ts";
 import { findAgentSummaries, findAgentVersionById, isAgoraAgent } from "../agents/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { listRunSkills, type RunSkill } from "../library/index.ts";
+import { readRoomCheckpoint } from "../memory/index.ts";
 import { METIS_PLATFORM_SKILLS } from "../metis/index.ts";
 import {
   findEventByEventId,
@@ -218,12 +219,29 @@ export async function buildRunContext(
   const fixed = [tone, instructions, ...skillItems]
     .map((item) => item.text)
     .concat(HISTORY_INSTRUCTIONS, CONTEXT_READING_INSTRUCTIONS);
+  const checkpoint = personal
+    ? null
+    : await readRoomCheckpoint(deps, auth, { roomId: run.roomId, beforeSeq: run.triggerSeq - 1 });
+  const snapshot = checkpoint?.ok ? checkpoint.value.snapshot : null;
+  const memory = snapshot ? [snapshot.text] : [];
+  const snapshotTokens = tokensOf(memory.join("\n\n"));
+  const coveredThrough = snapshot?.throughSeq ?? 0;
+  const coverage: ContextItem[] =
+    snapshot && checkpoint?.ok && checkpoint.value.gap
+      ? [
+          {
+            origin: section.origin,
+            text: `Messages after #${coveredThrough} are not covered by the snapshot. Read them literally below; use the history tools for any omitted tail.`,
+          },
+        ]
+      : [];
   const fixedTokens = tokensOf(fixed.join("\n\n")) + (input.reservedTokens ?? 0);
   // D stays whole: reserve its possible cut and attachment notices before choosing C.
   const dynamicTokens = tokensOf(
     [
       section.text,
       ...board.map((item) => item.text),
+      ...coverage.map((item) => item.text),
       cutHistoryLine("[Mon 2026-01-05 09:00]"),
       ATTACHMENTS_ARE_DATA,
     ].join("\n\n"),
@@ -231,7 +249,7 @@ export async function buildRunContext(
   const budget = contextBudget(
     input.contextWindow?.(version.model),
     input,
-    fixedTokens + Math.max(DYNAMIC_BAND_TOKENS, dynamicTokens),
+    fixedTokens + snapshotTokens + Math.max(DYNAMIC_BAND_TOKENS, dynamicTokens),
   );
   let images: RunImage[] = [];
   let attached = false;
@@ -264,7 +282,9 @@ export async function buildRunContext(
   let cut = false;
   let upTo = window.after;
   reading: for (;;) {
-    const page = asked ?? (await listMessagesUpTo(deps.db, auth, { roomId: run.roomId, upTo, after: 0, limit: PAGE }));
+    const page =
+      asked ??
+      (await listMessagesUpTo(deps.db, auth, { roomId: run.roomId, upTo, after: coveredThrough, limit: PAGE }));
     const unknown = (type: "user" | "agent") => [
       ...new Set(
         page.flatMap((message) =>
@@ -313,19 +333,21 @@ export async function buildRunContext(
   const cutLine: ContextItem[] = cut
     ? [{ origin: section.origin, text: cutHistoryLine(stampOf(mustExist(oldestSent).createdAt)) }]
     : [];
-  checkRunContext(run, [tone, instructions, ...skillItems, section, ...board, ...cutLine, ...lines]);
+  checkRunContext(run, [tone, instructions, ...skillItems, section, ...board, ...coverage, ...cutLine, ...lines]);
   const prompt: RunPrompt = {
     fixed,
     // #984: the slot of the Room's memory, its index and its summary, between the fixed parts and the others.
-    memory: [],
-    dynamic: [section, ...board, ...cutLine].map((item) => item.text).concat(attached ? [ATTACHMENTS_ARE_DATA] : []),
+    memory,
+    dynamic: [section, ...board, ...coverage, ...cutLine]
+      .map((item) => item.text)
+      .concat(attached ? [ATTACHMENTS_ARE_DATA] : []),
   };
   return ok({
     systemPrompt: systemPromptOf(prompt),
     contextSuffix: prompt.dynamic.join("\n\n"),
     contextBandTokens: {
       fixed: fixedTokens,
-      snapshot: 0,
+      snapshot: snapshotTokens,
       conversation: tokens,
       dynamic: tokensOf(prompt.dynamic.join("\n\n")),
     },

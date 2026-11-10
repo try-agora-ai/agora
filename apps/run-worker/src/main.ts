@@ -9,8 +9,10 @@ import {
   createMcpToolServer,
   createOpenAiOutputChecker,
   createRedis,
+  createTemporalRoomCheckpointLauncher,
   createTemporalRunLauncher,
   createVaultToolTokens,
+  discoverRoomCheckpoints,
   errorFields,
   relaunchQueuedRuns,
   reportStuckRuns,
@@ -126,12 +128,22 @@ const stopDecisionResend = every(config.approvalResend.checkEveryMs, "approval d
   await resendUnheardDecisions(deps, { decidedForMs: config.approvalResend.afterMs });
 });
 
+const checkpointLauncher = createTemporalRoomCheckpointLauncher(config.temporal);
+let checkpointAfter: string | undefined;
+const stopCheckpoints = every(60_000, "room checkpoint discovery failed", async () => {
+  const page = await discoverRoomCheckpoints(deps, checkpointAfter);
+  for (const room of page.rooms) await checkpointLauncher.launch(room);
+  checkpointAfter = page.after;
+});
+
 logger.info("run worker started", { namespace: config.temporal.namespace });
 try {
   // The SDK stops the worker on SIGTERM and SIGINT: run() resolves once activities in flight were handed back.
   await worker.run();
   logger.info("run worker stopped");
 } finally {
+  stopCheckpoints();
+  await checkpointLauncher.close();
   stopStuckCheck();
   stopRelaunch();
   stopDecisionResend();

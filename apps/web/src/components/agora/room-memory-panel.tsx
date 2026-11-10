@@ -146,6 +146,17 @@ export function RoomMemoryPanel({
                   : "Conversation coverage has not been published yet."}
               </p>
             </section>
+            {memory.continuity && (
+              <section aria-label="Continuity" className="flex flex-col gap-1 text-sm">
+                <h3 className="font-semibold">Continuity</h3>
+                {memory.continuity.summary && (
+                  <p className="whitespace-pre-wrap break-words">{memory.continuity.summary}</p>
+                )}
+                {memory.continuity.pending && (
+                  <p className="text-xs text-muted-foreground">New messages are waiting for the next update.</p>
+                )}
+              </section>
+            )}
             {error && (
               <p role="alert" className="text-destructive">
                 {error}

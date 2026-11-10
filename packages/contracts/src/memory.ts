@@ -130,6 +130,7 @@ export const RoomMemoryResponse = z.strictObject({
       processedThroughSeq: z.number().int().nonnegative().nullable(),
     })
     .optional(),
+  continuity: z.strictObject({ summary: z.string().max(6000).nullable(), pending: z.boolean() }).optional(),
   /** Marks, replaces and forgets: an active member, while the Room is not archived and its memory is on. */
   canChange: z.boolean(),
   /** Turns the memory on or off: an admin of the Room. */

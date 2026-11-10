@@ -12,6 +12,7 @@ import {
   type NewRoomEvent,
   type RoomEvent,
 } from "../rooms/index.ts";
+import { invalidateRoomCheckpoints } from "./checkpoint.repo.ts";
 import {
   closeSupersededItem,
   findItem,
@@ -149,6 +150,7 @@ async function mark(deps: Pick<Deps, "db" | "clock" | "logger">, auth: AuthConte
             supersedesId: replaced?.id ?? null,
             at: now,
           });
+          if (input.supersedesId) await invalidateRoomCheckpoints(tx, auth, input.roomId, deps.clock.now());
           return ok(undefined);
         },
       },
