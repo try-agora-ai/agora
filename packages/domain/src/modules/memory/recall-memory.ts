@@ -143,7 +143,7 @@ export function renderMemory(items: RecalledMemory[], maxCharacters = 8_000): st
     const time = item.asOf
       ? ` as_of="${item.asOf}" as_of_basis="${item.asOfBasis}" superseded_at="${item.supersededAt ?? ""}"`
       : "";
-    const row = `<memory ref="${item.ref}" item="${toPublicId("memory", item.memoryId)}" version="${toPublicId("memory", item.versionId)}" status="${item.status}" valid_from="${item.validFrom}" valid_to="${item.validTo ?? ""}" recorded_at="${item.recordedAt}"${time}>\n${item.title}: ${inert(item.snippet)}${item.confirmedBy ? ` (confirmed by ${toPublicId("user", item.confirmedBy)})` : ""}\n${item.sources.map((source) => `<source seq="${source.seq}" at="${source.at}"/>`).join("\n")}\n</memory>`;
+    const row = `<memory ref="${item.ref}" room="${toPublicId("room", item.roomId)}" item="${toPublicId("memory", item.memoryId)}" version="${toPublicId("memory", item.versionId)}" status="${item.status}" valid_from="${item.validFrom}" valid_to="${item.validTo ?? ""}" recorded_at="${item.recordedAt}"${time}>\n${item.title}: ${inert(item.snippet)}${item.confirmedBy ? ` (confirmed by ${toPublicId("user", item.confirmedBy)})` : ""}\n${item.sources.map((source) => `<source seq="${source.seq}" at="${source.at}"/>`).join("\n")}\n</memory>`;
     if ([...rows, row].join("\n").length > maxCharacters) break;
     rows.push(row);
   }

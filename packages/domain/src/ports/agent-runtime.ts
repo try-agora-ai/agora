@@ -120,6 +120,8 @@ export type AgentToolOutput = {
   recall?: true | undefined;
   /** Whether a memory recall explicitly requested a historical date; never the date itself. */
   asOf?: boolean | undefined;
+  /** ADR-0112: closed scope only; no source identifiers or content in metrics. */
+  recallScope?: "room" | "my_rooms" | undefined;
 };
 
 /**
