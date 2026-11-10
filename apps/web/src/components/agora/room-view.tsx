@@ -238,6 +238,15 @@ export function RoomView({
   const [contextOpen, setContextOpen] = useState(false);
   // ADR-0116: Room memory is the third read-only view of the panel.
   const [memoryOpen, setMemoryOpen] = useState(false);
+  const messageNavigation = useRef<((seq: number) => Promise<void>) | null>(null);
+  const viewMessage = (seq: number) => {
+    // Reveal the conversation before the shared navigation loads, scrolls to and highlights the source.
+    if (window.matchMedia?.("(max-width: 1279px)").matches) {
+      setMemoryOpen(false);
+      setContextOpen(false);
+    }
+    void messageNavigation.current?.(seq);
+  };
   const memoryTrigger = useRef<HTMLElement>(document.body);
   const [contextSeq, setContextSeq] = useState<number | null>(null);
   // #687: an opening by "N sources" takes the focus to the sources in Room context, once.
@@ -690,6 +699,7 @@ export function RoomView({
             contextEvent.seq,
             contextEvent.payload.citations ?? [],
             citationStates.get(contextEvent.seq),
+            viewMessage,
           ),
         }
       : null;
@@ -726,6 +736,7 @@ export function RoomView({
         />
         {banner}
         <RoomConversation
+          messageNavigation={messageNavigation}
           readOnly={readOnly}
           openedAt={openedAt}
           personal={
@@ -857,11 +868,7 @@ export function RoomView({
             nameOf={(userId) => names.get(userId) ?? "Someone"}
             onClose={closeMemory}
             onSignedOut={onSignedOut}
-            onViewMessage={(seq) => {
-              // Below the width where the panel sits beside the conversation, it covers it: it closes first.
-              if (window.matchMedia?.("(max-width: 1279px)").matches) setMemoryOpen(false);
-              document.querySelector(`[data-seq="${seq}"]`)?.scrollIntoView({ block: "center" });
-            }}
+            onViewMessage={viewMessage}
           />
         </Suspense>
       )}

@@ -1,4 +1,5 @@
 import type { AttachmentKind, MemoryKind, ReactionEmoji } from "@agora/contracts";
+import type { RoomMemorySource } from "../memory/index.ts";
 /**
  * Who wrote an event: a person, an agent for the reply of its run (#19), or the system for a change of state nobody
  * typed (#18).
@@ -46,7 +47,9 @@ export type MentionSpan = Mention & { start: number; end: number };
  * #250: a source an agent's reply cites, numbered in the order of its first mark in the text, which points at it as
  * `:cite[n]`. It keeps the chunk the run's search returned (`snippet`), as the source said it then. Ids are bare.
  */
-export type MessageCitation = {
+export type MessageCitation = (RoomMemorySource & { number: number }) | LibraryCitation;
+
+export type LibraryCitation = {
   number: number;
   sourceKind: "notion" | "google_drive" | "file";
   title: string;

@@ -192,6 +192,7 @@ function MessageContent(props: Props) {
   );
   return (
     <article
+      id={seq === undefined ? undefined : `message-${seq}`}
       data-side={side}
       data-seq={seq}
       data-actor={actor}

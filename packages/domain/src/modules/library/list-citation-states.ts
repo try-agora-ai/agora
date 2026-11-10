@@ -2,7 +2,8 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { ok, type Result } from "../../platform/result.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
-import { findEventsBySeqs, type MessageCitation, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
+import { matchesMemorySource, recallMemory } from "../memory/index.ts";
+import { findEventsBySeqs, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
 import { listConnectionAccounts, locationOf } from "./connections.repo.ts";
 
 /**
@@ -88,7 +89,7 @@ async function uploadersOf(
  * `room_not_found`. The Core is asked once per data source cited, whatever the number of replies and citations.
  */
 export async function listCitationStates(
-  deps: Pick<Deps, "db" | "logger" | "libraryIndex" | "librarySources">,
+  deps: Pick<Deps, "db" | "clock" | "logger" | "libraryIndex" | "librarySources">,
   auth: AuthContext,
   input: { roomId: string; seqs: number[] },
 ): Promise<Result<Array<{ seq: number; citations: CitationState[] }>, RoomNotFound>> {
@@ -99,9 +100,12 @@ export async function listCitationStates(
       ? [{ seq: event.seq, citations: event.payload.citations }]
       : [],
   );
+  const memory = cited.some((message) => message.citations.some((citation) => citation.sourceKind === "room_memory"))
+    ? await recallMemory(deps, auth, { roomId: input.roomId, includeHistory: true })
+    : null;
   const byDataSource = Map.groupBy(
-    cited.flatMap((message) => message.citations),
-    (citation: MessageCitation) => citation.dataSourceId,
+    cited.flatMap((message) => message.citations).filter((citation) => citation.sourceKind !== "room_memory"),
+    (citation) => citation.dataSourceId,
   );
   // No transaction is open: the calls to the Core run side by side, outside any lock.
   const indexed = new Map(
@@ -118,6 +122,7 @@ export async function listCitationStates(
   const accounts = await listConnectionAccounts(deps.db, auth, [...byDataSource.keys()]);
   const fileIds = new Map<string, Set<string>>();
   for (const citation of cited.flatMap((message) => message.citations)) {
+    if (citation.sourceKind === "room_memory") continue;
     const holder = accounts.get(citation.dataSourceId);
     if (citation.fileId === null || !holder || !SENT_KINDS.has(holder.kind)) continue;
     fileIds.set(holder.id, (fileIds.get(holder.id) ?? new Set()).add(citation.fileId));
@@ -126,13 +131,23 @@ export async function listCitationStates(
   return ok(
     cited.map((message) => ({
       seq: message.seq,
-      citations: message.citations.map((citation) => ({
-        number: citation.number,
-        location: locationOf(accounts.get(citation.dataSourceId)),
-        deletedAtSource: !indexed.get(citation.dataSourceId)?.has(citation.documentId),
-        uploadedBy: citation.fileId === null ? null : (uploaders.get(citation.fileId) ?? null),
-        inCollectionFolder: accounts.get(citation.dataSourceId)?.kind === "collection_folder",
-      })),
+      citations: message.citations.map((citation) =>
+        citation.sourceKind === "room_memory"
+          ? {
+              number: citation.number,
+              location: `Message #${citation.sources[0]?.seq}`,
+              deletedAtSource: !memory?.ok || !memory.value.some((item) => matchesMemorySource(citation, item)),
+              uploadedBy: null,
+              inCollectionFolder: false,
+            }
+          : {
+              number: citation.number,
+              location: locationOf(accounts.get(citation.dataSourceId)),
+              deletedAtSource: !indexed.get(citation.dataSourceId)?.has(citation.documentId),
+              uploadedBy: citation.fileId === null ? null : (uploaders.get(citation.fileId) ?? null),
+              inCollectionFolder: accounts.get(citation.dataSourceId)?.kind === "collection_folder",
+            },
+      ),
     })),
   );
 }

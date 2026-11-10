@@ -133,6 +133,7 @@ export {
   MemoryParam,
   RoomMemoryResponse,
   RoomMemorySettingsBody,
+  StoredMemoryCitation,
 } from "./memory.ts";
 export {
   AgentAssistBody,

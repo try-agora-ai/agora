@@ -21,6 +21,8 @@ type MemoryStatus = (typeof STATUSES)[number];
 /** One version of an item of a Room's memory, as the module reads it; ids are bare. */
 export type MemoryItemView = {
   id: string;
+  workspaceId: string;
+  roomId: string | null;
   kind: MemoryKind;
   status: MemoryStatus;
   statement: string;
@@ -47,6 +49,8 @@ export type MemoryItemView = {
 
 const columns = {
   id: memoryItem.id,
+  workspaceId: memoryItem.workspaceId,
+  roomId: memoryItem.roomId,
   kind: memoryItem.kind,
   status: memoryItem.status,
   statement: memoryItem.statement,
@@ -208,7 +212,7 @@ export async function retractItem(tx: Tx, auth: AuthContext, roomId: string, id:
 }
 
 /** Every version linked to `id` by `supersedes_id`, before and after it, in the Room. */
-const chainOf = (auth: AuthContext, roomId: string, id: string) => sql`
+const chainOf = (auth: WorkspaceScope, roomId: string, id: string) => sql`
   with recursive chain(id, supersedes_id) as (
     select ${memoryItem.id}, ${memoryItem.supersedesId} from ${memoryItem}
     where ${inRoom(auth, roomId)} and ${memoryItem.id} = ${id}
@@ -220,7 +224,7 @@ const chainOf = (auth: AuthContext, roomId: string, id: string) => sql`
   select id from chain`;
 
 /** The chain of `id`, newest first: its history. */
-export async function findChain(db: Db | Tx, auth: AuthContext, roomId: string, id: string) {
+export async function findChain(db: Db | Tx, auth: WorkspaceScope, roomId: string, id: string) {
   const rows = await db
     .select(columns)
     .from(memoryItem)

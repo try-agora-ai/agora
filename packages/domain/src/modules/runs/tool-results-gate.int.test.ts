@@ -143,7 +143,9 @@ it.each([
     expect(outputs.join()).not.toContain("zebracanary");
     expect(outputs.join()).not.toContain("Ship date (HR)");
     expect(
-      reply.ok && reply.value.kind === "finished" && reply.value.sources?.map((source) => source.collectionIds),
+      reply.ok &&
+        reply.value.kind === "finished" &&
+        reply.value.sources?.map((source) => (source.sourceKind === "room_memory" ? undefined : source.collectionIds)),
     ).toEqual([[launch.collectionId]]);
   },
 );

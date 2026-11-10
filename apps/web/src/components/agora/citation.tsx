@@ -1,10 +1,16 @@
 import { CircleAlert, ExternalLink } from "lucide-react";
+import type { MouseEvent } from "react";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { type CitedSource, deletedLabelOf, locationOf, sourceNameOf } from "@/lib/citations.ts";
 import { Badge } from "./badge.tsx";
 import { SourceIcon } from "./source-icon.tsx";
 
-const OPEN_LABELS = { notion: "Open in Notion", google_drive: "Open in Google Drive", file: "Open file" } as const;
+const OPEN_LABELS = {
+  notion: "Open in Notion",
+  google_drive: "Open in Google Drive",
+  file: "Open file",
+  room_memory: "Open source message",
+} as const;
 
 // The card waits a moment so a pointer crossing the text does not open every citation it passes.
 const OPEN_DELAY_MS = 300;
@@ -18,18 +24,24 @@ const NUMBER_CLASS =
 const MISSING_CLASS =
   "mx-0.5 inline-flex h-5 items-center gap-1 rounded-sm border border-border px-1 align-middle text-11 leading-none font-medium text-muted-foreground";
 
-/** How a source opens: in another tab, without handing the Room's page to it. */
+/** Documents open in another tab without handing the Room's page to them. */
 export const openInNewTab = { target: "_blank", rel: "noopener noreferrer" } as const;
 
 /**
  * pen.dev: Conversation / Citation (Source=…, State=Default|Hover|Focus) with Conversation / Citation card
  * (design/242-room-collections). The number inline after the passage it backs; hovering or focusing it opens the card
- * with the passage kept in the citation, and a click opens the origin in another tab. A source with nothing to open
+ * with the passage kept in the citation. Memory opens its source in the chat; documents open in another tab. A source with nothing to open
  * still shows its card; one deleted at the source (State=Missing, #285) says so and opens nothing.
  */
 export function Citation({ cited }: { cited: CitedSource }) {
   const name = `Source ${cited.number}: ${cited.title}, ${sourceNameOf(cited)}`;
   const deletedLabel = deletedLabelOf(cited);
+  const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!cited.onOpen) return;
+    event.preventDefault();
+    cited.onOpen();
+  };
+  const target = cited.source === "room_memory" ? {} : openInNewTab;
   return (
     <HoverCard openDelay={OPEN_DELAY_MS} closeDelay={CLOSE_DELAY_MS}>
       <HoverCardTrigger asChild>
@@ -51,7 +63,7 @@ export function Citation({ cited }: { cited: CitedSource }) {
             {cited.number}
           </button>
         ) : (
-          <a aria-label={name} href={cited.href} {...openInNewTab} className={NUMBER_CLASS}>
+          <a aria-label={name} href={cited.href} {...target} onClick={onClick} className={NUMBER_CLASS}>
             <SourceIcon source={cited.source} />
             {cited.number}
           </a>
@@ -79,11 +91,12 @@ export function Citation({ cited }: { cited: CitedSource }) {
         {cited.href !== null && (
           <a
             href={cited.href}
-            {...openInNewTab}
+            {...target}
+            onClick={onClick}
             className="flex items-center gap-1 self-start text-sm leading-normal text-primary hover:underline"
           >
             {OPEN_LABELS[cited.source]}
-            <ExternalLink aria-hidden className="size-3.5" />
+            {cited.source !== "room_memory" && <ExternalLink aria-hidden className="size-3.5" />}
           </a>
         )}
       </HoverCardContent>

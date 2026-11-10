@@ -46,6 +46,24 @@ type CitationDto = NonNullable<Extract<RoomEventDto, { type: "message.posted" }>
 
 /** #250: a citation of an agent's reply, in the ids of the API; a page with its address, a file with its id. */
 function toCitationDto(citation: MessageCitation): CitationDto {
+  if (citation.sourceKind === "room_memory")
+    return {
+      number: citation.number,
+      sourceKind: citation.sourceKind,
+      kind: citation.kind,
+      title: citation.title,
+      snippet: citation.snippet,
+      workspaceId: toPublicId("workspace", citation.workspaceId),
+      roomId: toPublicId("room", citation.roomId),
+      memoryId: toPublicId("memory", citation.memoryId),
+      versionId: toPublicId("memory", citation.versionId),
+      recordedAt: citation.recordedAt,
+      validFrom: citation.validFrom,
+      validTo: citation.validTo,
+      status: citation.status,
+      confirmedBy: citation.confirmedBy ? toPublicId("user", citation.confirmedBy) : null,
+      sources: citation.sources.map((source) => ({ seq: source.seq, at: source.at })),
+    };
   const base = {
     number: citation.number,
     title: citation.title,

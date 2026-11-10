@@ -14,11 +14,11 @@ export function SourceIcon({ source, className }: { source: Source; className?: 
       data-source={source}
       className={cn(
         "inline-flex size-4 shrink-0 items-center justify-center rounded-sm",
-        source === "file" && "border border-border bg-background text-muted-foreground",
+        (source === "file" || source === "room_memory") && "border border-border bg-background text-muted-foreground",
         className,
       )}
     >
-      {source === "file" ? (
+      {source === "file" || source === "room_memory" ? (
         <FileText className="size-2.5" />
       ) : (
         <img src={PROVIDER_LOGOS[source]} alt="" className="size-full" />

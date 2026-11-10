@@ -42,3 +42,21 @@ describe("checkRunContext", () => {
     );
   });
 });
+
+// fails if: G1 rejects the Room's admitted memory or accepts another Room/workspace's memory or an unknown origin
+it("checks memory origins against both the Run's workspace and Room", () => {
+  const current = { ...run, workspaceId: "workspace-acme" };
+  const item = (workspaceId: string, roomId: string) => ({
+    origin: { kind: "room_memory" as const, workspaceId, roomId, memoryId: "memory-one" },
+    text: "Private memory canary",
+  });
+  expect(() => checkRunContext(current, [item("workspace-acme", "room-launch")])).not.toThrow();
+  expect(() => checkRunContext(current, [item("workspace-other", "room-launch")])).toThrow();
+  expect(() => checkRunContext(current, [item("workspace-acme", "room-other")])).toThrow();
+  expect(() =>
+    Reflect.apply(checkRunContext, undefined, [
+      current,
+      [{ origin: { kind: "unknown", agentVersionId: "version-7" }, text: "canary" }],
+    ]),
+  ).toThrow();
+});

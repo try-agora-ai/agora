@@ -66,3 +66,18 @@ it("preserves the published snapshot and reports a gap after summary generation 
   expect(read.ok && read.value.gap).toBe(true);
   expect(JSON.stringify(deps.logger.lines)).not.toContain("beta planning");
 });
+
+// fails if: automatically admitted snapshot items lack a stable version ref and the original message's date
+it("labels automatic memory with version refs, source seqs and dates without inventing a confirmer", async () => {
+  const { deps, auth, roomId, actor, seq, candidate, verdict } = await scenario();
+  deps.agentRuntime.willReply(JSON.stringify({ candidates: [candidate] })).willReply(JSON.stringify(verdict));
+  await maintainRoomMemory(deps, actor, { throughSeq: seq });
+  deps.agentRuntime.willReply(JSON.stringify({ summary: "Goal: launch beta.", sourceSeqs: [seq] }));
+  await publishRoomCheckpoint(deps, actor, seq);
+  const result = await readRoomCheckpoint(deps, auth, { roomId });
+  const text = result.ok ? result.value.snapshot?.text : "";
+  expect(text).toContain('ref="memory_');
+  expect(text).toContain(`seq="${seq}" at="2026-11-10T12:00:00.000Z"`);
+  expect(text).toContain('version="memory_');
+  expect(text).not.toContain("confirmed by");
+});

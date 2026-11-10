@@ -147,3 +147,22 @@ export type RoomMemoryResponse = z.infer<typeof RoomMemoryResponse>;
 /** Response of `GET /rooms/:roomId/memory/:memoryId/history`: every version of the item's chain, newest first. */
 export const MemoryHistoryResponse = z.strictObject({ items: z.array(MemoryItem) });
 export type MemoryHistoryResponse = z.infer<typeof MemoryHistoryResponse>;
+
+/** Immutable citation metadata; the stored event uses bare entity ids. */
+export const StoredMemoryCitation = z.strictObject({
+  number: z.number().int().positive(),
+  sourceKind: z.literal("room_memory"),
+  kind: MemoryKind,
+  title: z.string(),
+  snippet: z.string(),
+  workspaceId: z.uuid(),
+  roomId: z.uuid(),
+  memoryId: z.uuid(),
+  versionId: z.uuid(),
+  recordedAt: z.iso.datetime(),
+  validFrom: z.iso.datetime(),
+  validTo: z.iso.datetime().nullable(),
+  status: z.enum(["active", "conflicted", "superseded"]),
+  confirmedBy: z.uuid().nullable(),
+  sources: z.array(z.strictObject({ seq: z.number().int().positive(), at: z.iso.datetime() })).min(1),
+});
