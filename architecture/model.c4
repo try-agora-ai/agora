@@ -460,7 +460,9 @@ model {
           do resumo, publicação atômica e quatro versões com conteúdo.
           Gatilhos por tamanho, inatividade e prazo diário; faixa B recebe
           cobertura e faixa C recebe só a cauda literal. Propagação (#993)
-          segue em construção.
+          segue em construção. Leitura (#990) entregue: refs por item/versão,
+          recall com seq/data e conflitos explícitos; G1 confere o snapshot e
+          G4 reconfere a versão e as fontes atuais antes da citação.
           Itens bi-temporais são acrescentados e fechados, nunca sobrescritos;
           conflito fica explícito. Um ponto de checagem processa itens antes do
           resumo (1,5 mil tokens), publicando cobertura e snapshot consistente.

@@ -319,7 +319,11 @@ it("a chunk whose source gives an address that is not http or https is cited wit
 
   const reply = await generate(deps, runtime, owner, runId);
 
-  expect(reply.ok && reply.value.kind === "finished" && reply.value.sources?.map((s) => s.sourceUrl)).toEqual([null]);
+  expect(
+    reply.ok &&
+      reply.value.kind === "finished" &&
+      reply.value.sources?.map((s) => (s.sourceKind === "room_memory" ? undefined : s.sourceUrl)),
+  ).toEqual([null]);
 });
 
 // fails if: the number of chunks a search asks for is not the one configured for the run's model, or a model with no

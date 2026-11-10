@@ -26,13 +26,19 @@ export type CitedSource = {
 };
 
 /** Where each source sits, in the words of the screen (pen.dev: Conversation / Citation card, Location). */
-const SOURCE_NAMES: Record<Source, string> = { notion: "Notion", google_drive: "Google Drive", file: "Files" };
+const SOURCE_NAMES: Record<Source, string> = {
+  notion: "Notion",
+  google_drive: "Google Drive",
+  file: "Files",
+  room_memory: "Room memory",
+};
 
 /** pen.dev: Conversation / Citation card, State=Missing: the badge of a document deleted at its source (#285). */
 const DELETED_LABELS: Record<Source, string> = {
   notion: "Deleted in Notion",
   google_drive: "Deleted in Google Drive",
   file: "Deleted from Files",
+  room_memory: "Memory unavailable",
 };
 
 /** The name of the citation's source: #955, "Collection files" for a file of a Collection's own folder. */
@@ -65,11 +71,15 @@ export function citedSources(
     const deleted = state?.deletedAtSource ?? false;
     const href = deleted
       ? null
-      : citation.sourceKind === "file"
-        ? citation.fileId === null
-          ? null
-          : `/api/rooms/${roomId}/messages/${seq}/citations/${citation.number}/file`
-        : citation.sourceUrl;
+      : citation.sourceKind === "room_memory"
+        ? citation.sources[0]
+          ? `/api/rooms/${citation.roomId}/events?after=${citation.sources[0].seq - 1}&before=${citation.sources[0].seq + 1}&limit=1`
+          : null
+        : citation.sourceKind === "file"
+          ? citation.fileId === null
+            ? null
+            : `/api/rooms/${roomId}/messages/${seq}/citations/${citation.number}/file`
+          : citation.sourceUrl;
     byNumber.set(citation.number, {
       number: citation.number,
       source: citation.sourceKind,
@@ -77,7 +87,10 @@ export function citedSources(
       snippet: citation.snippet,
       href,
       // #298: a file sent is located by who sent it.
-      location: state?.location ?? (state?.uploadedBy ? `Uploaded by ${state.uploadedBy}` : null),
+      location:
+        citation.sourceKind === "room_memory"
+          ? `Message #${citation.sources[0]?.seq} · ${citation.sources[0]?.at} · ${citation.versionId}`
+          : (state?.location ?? (state?.uploadedBy ? `Uploaded by ${state.uploadedBy}` : null)),
       deleted,
       inCollectionFolder: state?.inCollectionFolder ?? false,
     });

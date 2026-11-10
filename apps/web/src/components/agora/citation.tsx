@@ -4,7 +4,12 @@ import { type CitedSource, deletedLabelOf, locationOf, sourceNameOf } from "@/li
 import { Badge } from "./badge.tsx";
 import { SourceIcon } from "./source-icon.tsx";
 
-const OPEN_LABELS = { notion: "Open in Notion", google_drive: "Open in Google Drive", file: "Open file" } as const;
+const OPEN_LABELS = {
+  notion: "Open in Notion",
+  google_drive: "Open in Google Drive",
+  file: "Open file",
+  room_memory: "Open source message",
+} as const;
 
 // The card waits a moment so a pointer crossing the text does not open every citation it passes.
 const OPEN_DELAY_MS = 300;

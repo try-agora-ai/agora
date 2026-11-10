@@ -4,6 +4,13 @@ export { discoverRoomCheckpoints, inspectRoomCheckpoint } from "./checkpoint-wor
 export { maintainRoomMemory } from "./maintain-room-memory.ts";
 export { markMemory } from "./mark-memory.ts";
 export { listRoomMemory, readMemoryHistory } from "./read-memory.ts";
-
+export {
+  countInvalidMemorySources,
+  matchesMemorySource,
+  type RecalledMemory,
+  type RoomMemorySource,
+  recallMemory,
+  renderMemory,
+} from "./recall-memory.ts";
 export { publishRoomCheckpoint, readRoomCheckpoint } from "./room-checkpoint.ts";
 export { getWorkspaceRoomMemory, setRoomMemory, setWorkspaceRoomMemory } from "./set-room-memory.ts";

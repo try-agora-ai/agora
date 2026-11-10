@@ -4,6 +4,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import type { AgentRuntime, AgentTranscript, AgentUsage } from "../../ports/agent-runtime.ts";
+import { matchesMemorySource, type RecalledMemory, recallMemory } from "../memory/index.ts";
 import { listGateEntries, type RunLimit } from "../rooms/index.ts";
 import { markedSources, type RetrievedSource } from "./citations.ts";
 import { modelSteps } from "./model-steps.ts";
@@ -144,7 +145,12 @@ async function generate(
   if (!allowed.ok) return allowed;
   const already = reachedLimit(input.spent, input.limits);
   if (already) return ok(stopped(deps, input.runId, already, input.spent));
+  let memorySources: RecalledMemory[] = [];
+  const onMemorySources = (items: RecalledMemory[]) => {
+    memorySources = items;
+  };
   let context = await buildRunContext(deps, auth, {
+    onMemorySources,
     ...input,
     readsImages: (model) => deps.agentRuntime.readsImages(model),
     contextWindow: (model) => deps.agentRuntime.contextWindow(model),
@@ -158,10 +164,25 @@ async function generate(
   };
   // #386: a transcript of another version of the Room's permissions is not gone on from: it may hold what the Room no
   // longer allows. The generation starts over from the Room, as a redo does (ADR-0056).
-  const resume =
+  let resume =
     input.resume !== undefined && input.resume.permissionsVersion !== run.permissionsVersion ? undefined : input.resume;
+  if (resume?.sources?.some((source) => source.sourceKind === "room_memory")) {
+    const currentMemory = await recallMemory(deps, auth, {
+      roomId: run.roomId,
+      includeHistory: true,
+      upTo: run.triggerSeq,
+    });
+    if (
+      !currentMemory.ok ||
+      resume.sources.some(
+        (source) =>
+          source.sourceKind === "room_memory" && !currentMemory.value.some((item) => matchesMemorySource(source, item)),
+      )
+    )
+      resume = undefined;
+  }
   if (input.resume !== undefined && resume === undefined) {
-    deps.logger.info("run resumed from the start after permissions changed", {
+    deps.logger.info("run resumed from the start after origins changed", {
       runId: toPublicId("run", input.runId),
       roomId: toPublicId("room", run.roomId),
       pausedPermissionsVersion: input.resume.permissionsVersion,
@@ -230,6 +251,7 @@ async function generate(
     const wasCut = context.value.contextCut;
     accountedReserved = extra;
     context = await buildRunContext(deps, auth, {
+      onMemorySources,
       ...input,
       readsImages: (model) => deps.agentRuntime.readsImages(model),
       contextWindow: (model) => deps.agentRuntime.contextWindow(model),
@@ -241,6 +263,7 @@ async function generate(
   }
   // #984: the tools' instructions and the social closure are fixed too: before the Room's memory and what changes.
   const { prompt, ...sent } = context.value;
+  for (const source of memorySources) if (!received.some((item) => item.ref === source.ref)) received.push(source);
   const systemPrompt = systemPromptOf({
     ...prompt,
     fixed: [...prompt.fixed, ...(instructions === null ? [] : [instructions]), SOCIAL_CLOSURE],

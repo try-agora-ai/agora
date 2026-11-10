@@ -14,8 +14,9 @@ import {
   RunId,
   ToolId,
   UserId,
+  WorkspaceId,
 } from "./ids.ts";
-import { MemoryKind } from "./memory.ts";
+import { MemoryKind, StoredMemoryCitation } from "./memory.ts";
 
 const RoomName = z
   .string()
@@ -394,6 +395,13 @@ const citationOf = <T extends "notion" | "google_drive" | "file">(sourceKind: T)
  * sent opens through the API, by its id. The page's address may be missing when its source gave none.
  */
 const Citation = z.discriminatedUnion("sourceKind", [
+  StoredMemoryCitation.extend({
+    workspaceId: WorkspaceId,
+    roomId: RoomId,
+    memoryId: MemoryId,
+    versionId: MemoryId,
+    confirmedBy: UserId.nullable(),
+  }),
   z.strictObject({ ...citationOf("notion"), sourceUrl: z.url().nullable() }),
   z.strictObject({ ...citationOf("google_drive"), sourceUrl: z.url().nullable() }),
   z.strictObject({ ...citationOf("file"), fileId: FileId.nullable() }),

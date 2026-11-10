@@ -4,7 +4,9 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentVersionById } from "../agents/index.ts";
+import { holdWorkspaceRoomMemory } from "../identity/index.ts";
 import { countOutsideRoomSlices, listSkillMetisTools } from "../library/index.ts";
+import { countInvalidMemorySources } from "../memory/index.ts";
 import { canReadConversation } from "../policy/index.ts";
 import {
   announceAttention,
@@ -115,7 +117,20 @@ export async function postRunReply(
       if (current === undefined) throw new Error("The Room of a run was not found under its lock");
       facts.roomVersion = current;
       // #308, G4: the cited documents against the Room's slices now, under the same lock; #755, those its agent reaches.
-      facts.citedOutside = await countOutsideRoomSlices(tx, auth, run.roomId, run.agentId, marked);
+      facts.citedOutside = await countOutsideRoomSlices(
+        tx,
+        auth,
+        run.roomId,
+        run.agentId,
+        marked.filter((source) => source.sourceKind !== "room_memory"),
+      );
+      facts.citedOutside += await countInvalidMemorySources(
+        deps,
+        auth,
+        run.roomId,
+        marked.filter((source) => source.sourceKind === "room_memory"),
+        tx,
+      );
       const decided = checkBeforePost(run, reply, { permissionsVersion: current, citedOutside: facts.citedOutside });
       if (decided.decision === "hold") return err({ code: "held" });
       if (decided.decision === "redo") return err({ code: decided.reason });
@@ -147,6 +162,10 @@ export async function postRunReply(
     let posted: Awaited<ReturnType<typeof appendEvent<PostRefusal>>>;
     try {
       posted = await appendEvent<PostRefusal>(deps, auth, output, {
+        // ADR-0026: hold the memory switch before the Room, as admission and workspace disabling do.
+        before: async (tx) => {
+          if (marked.some((source) => source.sourceKind === "room_memory")) await holdWorkspaceRoomMemory(tx, auth);
+        },
         // Under the Room's lock: a person removed or an agent taken out at the same time is either still there for
         // the whole post or already gone. #387: so is a stop, which posts nothing of the reply.
         authorize: async (tx) => {
@@ -272,6 +291,7 @@ export async function postRunReply(
       mentionToPostMs: Math.max(deps.clock.now().getTime() - run.createdAt.getTime(), 0),
       // #250: the sources of the counters of citations and of the marks of refs the run never received.
       citations: cited.citations.length,
+      memoryCitations: marked.filter((source) => source.sourceKind === "room_memory").length,
       droppedCitationRefs: cited.dropped,
     });
   }

@@ -5,6 +5,7 @@ import {
   MemoryKind,
   ReactionEmoji,
   StoredAttachmentRefs,
+  StoredMemoryCitation,
 } from "@agora/contracts";
 import { and, asc, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
@@ -1002,13 +1003,18 @@ function mentionSpansOf(value: unknown): MentionSpan[] {
 }
 
 const SOURCE_KINDS: ReadonlySet<unknown> = new Set<MessageCitation["sourceKind"]>(["notion", "google_drive", "file"]);
-const isSourceKind = (value: unknown): value is MessageCitation["sourceKind"] => SOURCE_KINDS.has(value);
+const isSourceKind = (value: unknown): value is Exclude<MessageCitation["sourceKind"], "room_memory"> =>
+  SOURCE_KINDS.has(value);
 const stringOrNull = (value: unknown): value is string | null => value === null || typeof value === "string";
 
 /** The citations of a stored reply (#250), field by field: the log is read as written, whatever wrote it. */
 function citationsOf(value: unknown): MessageCitation[] {
   if (!Array.isArray(value)) throw new Error("A message.posted event has citations that are not a list");
   return value.map((item: Record<string, unknown>) => {
+    if (item.sourceKind === "room_memory") {
+      const parsed = StoredMemoryCitation.parse(item);
+      return parsed;
+    }
     const { number, sourceKind, title, sourceUrl, fileId, snippet, documentId, dataSourceId } = item;
     if (
       typeof number !== "number" ||
@@ -1378,8 +1384,8 @@ export async function findEventBySeq(
 
 /** #285: the events of the Room among `seqs`, in one query, by seq; a seq the Room does not have is left out. */
 export async function findEventsBySeqs(
-  db: Db,
-  auth: AuthContext,
+  db: Db | Tx,
+  auth: WorkspaceScope,
   roomId: string,
   seqs: number[],
 ): Promise<RoomEvent[]> {

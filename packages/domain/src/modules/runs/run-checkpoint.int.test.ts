@@ -100,3 +100,52 @@ it.each(["delayed", "absent", "future"] as const)(
     );
   },
 );
+
+// fails if: newly admitted memory rewrites B between checkpoints or an admission from an older source is omitted from D
+it("keeps B stable and puts a newly admitted item from an old message in D", async () => {
+  const deps = { ...makeTestDeps(), agentRuntime: new FakeAgentRuntime() };
+  const text = "We agreed to launch the zebra beta on Friday";
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(
+    deps,
+    { subject: "ada", email: "ada@test.test", name: "Ada" },
+    text,
+  );
+  const actor = { type: "room_memory" as const, workspaceId: owner.workspaceId, roomId };
+  deps.agentRuntime.willReply('{"candidates":[]}');
+  await maintainRoomMemory(deps, actor, { throughSeq: requestSeq });
+  deps.agentRuntime.willReply(JSON.stringify({ summary: "Goal: resume beta planning.", sourceSeqs: [requestSeq] }));
+  await publishRoomCheckpoint(deps, actor, requestSeq);
+  const asked = await postMessage(deps, owner, {
+    roomId,
+    eventId: randomUUID(),
+    text: "@Atlas continue",
+    mentions: [{ type: "agent", id: agentId }],
+  });
+  if (!asked.ok) throw Error(asked.error.code);
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: asked.value.event.seq, agentIds: [agentId] });
+  if (!run) throw Error("Missing Run");
+  const before = await buildRunContext(deps, owner, { runId: run.runId, contextTokens: 10_000 });
+  const { markMemory, contestMemory } = await import("../memory/index.ts");
+  const marked = await markMemory(deps, owner, {
+    roomId,
+    eventId: randomUUID(),
+    kind: "decision",
+    statement: text,
+    sourceSeq: requestSeq,
+  });
+  if (!marked.ok) throw Error(marked.error.code);
+  let sources: string[] = [];
+  const onMemorySources = (items: { versionId: string }[]) => {
+    sources = items.map((item) => item.versionId);
+  };
+  const after = await buildRunContext(deps, owner, { runId: run.runId, contextTokens: 10_000, onMemorySources });
+  if (!before.ok || !after.ok) throw Error("Missing context");
+  expect(after.value.prompt.memory).toEqual(before.value.prompt.memory);
+  expect(after.value.prompt.memory.join(" ")).not.toContain('ref="memory_');
+  expect(after.value.contextSuffix).toContain(`ref="memory_${marked.value.memoryId}"`);
+  expect(sources).toEqual([marked.value.memoryId]);
+  await contestMemory(deps, owner, { roomId, memoryId: marked.value.memoryId, eventId: randomUUID() });
+  const invalidated = await buildRunContext(deps, owner, { runId: run.runId, contextTokens: 10_000, onMemorySources });
+  expect(invalidated.ok && invalidated.value.prompt.memory).toEqual([]);
+  expect(sources).toEqual([]);
+});
