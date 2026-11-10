@@ -1,12 +1,15 @@
 import { randomUUID } from "node:crypto";
 import {
+  fromPublicId,
   MemoryHistoryResponse,
   Problem,
   RoomCreatedResponse,
   RoomEvent,
+  RoomEventsResponse,
   RoomMemoryResponse,
   toPublicId,
 } from "@agora/contracts";
+import { admitRoomMemory, postMessage } from "@agora/domain";
 import { makeTestDeps, ownerOfNewWorkspace, personIn } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -124,4 +127,91 @@ it("a person of another workspace gets 404 for every memory route", async () => 
   ];
   expect(answers.map((answer) => answer.status)).toEqual([404, 404, 404, 404, 404, 404]);
   for (const answer of answers) expect(Problem.parse(await answer.json()).code).toBe("not_found");
+});
+
+// fails if: contesting requires alternative text or leaves the item usable instead of suspended
+it("a member contests without writing a correction and sees the suspended item and reprocessing request", async () => {
+  const { ada, bea, send, memory, mark } = await scenario();
+  const marked = await expectJson(await mark(ada, LAUNCH), 201, RoomEvent);
+  if (marked.type !== "memory.confirmed") throw new Error(marked.type);
+  const response = await send(bea, "POST", `${memory}/${marked.payload.memoryId}/contest`, { eventId: randomUUID() });
+  expect(response.status).toBe(201);
+  const contested = RoomEvent.parse(await response.json());
+  expect(contested.type).toBe("memory.contested");
+  expect(JSON.stringify(contested)).not.toContain(LAUNCH);
+  const panel = await expectJson(await send(bea, "GET", memory), 200, RoomMemoryResponse);
+  expect(panel.items).toMatchObject([{ status: "suspended", contestedBy: toPublicId("user", bea.auth.userId) }]);
+  expect(panel.items[0]?.reprocessRequestedAt).toEqual(expect.any(String));
+});
+
+// fails if: a workspace shutdown is unavailable, affects another workspace, or hides preserved items from readers
+it("only an Owner disables Room memory across the workspace while its items remain readable", async () => {
+  const { deps, ada, bea, send, memory, mark } = await scenario();
+  await expectJson(await mark(ada, LAUNCH), 201, RoomEvent);
+  expect((await send(bea, "PUT", `${memory}/workspace-settings`, { enabled: false })).status).toBe(403);
+  expect((await send(ada, "PUT", `${memory}/workspace-settings`, { enabled: false })).status).toBe(200);
+  const panel = await expectJson(await send(bea, "GET", memory), 200, RoomMemoryResponse);
+  expect(panel).toMatchObject({ enabled: false, roomEnabled: true, workspaceEnabled: false, canChange: false });
+  expect(panel.items.map((item) => item.statement)).toEqual([LAUNCH]);
+  const other = await ownerOfNewWorkspace(deps, { subject: "eve", email: "eve@globex.test", name: "Eve" }, "Globex");
+  expect((await send(other, "PUT", `${memory}/workspace-settings`, { enabled: true })).status).toBe(404);
+  expect((await mark(ada, "Hiring is paused until March")).status).toBe(409);
+});
+
+// fails if: the transport attributes a system admission to a user, loses evidence attribution or permits a member to erase it
+it("serves automatic evidence with public ids and preserves admin-only erasure after a contest", async () => {
+  const { deps, ada, bea, send, memory } = await scenario();
+  const roomId = fromPublicId("room", memory.split("/")[2] ?? "");
+  if (!roomId) throw new Error("Missing Room id");
+  const posted = await postMessage(deps, ada.auth, { roomId, eventId: randomUUID(), text: LAUNCH });
+  if (!posted.ok) throw new Error(posted.error.code);
+  const seq = posted.value.event.seq;
+  expect(
+    (
+      await admitRoomMemory(
+        deps,
+        { type: "room_memory", workspaceId: ada.auth.workspaceId, roomId },
+        {
+          roomId,
+          eventId: randomUUID(),
+          kind: "decision",
+          statement: LAUNCH,
+          validFrom: deps.clock.now(),
+          processedFromSeq: seq,
+          processedThroughSeq: seq,
+          evidence: [{ seq, start: 0, end: LAUNCH.length, quote: LAUNCH }],
+          extractor: { model: "extractor", version: "1", configuration: "extract-v1" },
+          verifier: { model: "verifier", version: "1", configuration: "verify-v1" },
+          verdict: "supported",
+          validatedAt: deps.clock.now(),
+        },
+      )
+    ).ok,
+  ).toBe(true);
+  const panel = await expectJson(await send(bea, "GET", memory), 200, RoomMemoryResponse);
+  const item = panel.items[0];
+  expect(item).toMatchObject({
+    confirmedBy: null,
+    canErase: false,
+    admission: {
+      evidence: [{ seq, quote: LAUNCH, author: { type: "user", id: toPublicId("user", ada.auth.userId) } }],
+    },
+  });
+  if (!item) throw new Error("Missing item");
+  expect((await send(bea, "POST", `${memory}/${item.memoryId}/erase`, { eventId: randomUUID() })).status).toBe(403);
+  expect((await send(bea, "POST", `${memory}/${item.memoryId}/contest`, { eventId: randomUUID() })).status).toBe(201);
+  expect((await send(bea, "POST", `${memory}/${item.memoryId}/forget`, { eventId: randomUUID() })).status).toBe(201);
+  expect((await send(ada, "POST", `${memory}/${item.memoryId}/erase`, { eventId: randomUUID() })).status).toBe(201);
+  const history = await expectJson(
+    await send(ada, "GET", `${memory}/${item.memoryId}/history`),
+    200,
+    MemoryHistoryResponse,
+  );
+  expect(history.items.map((version) => [version.statement, version.admission, version.erased])).toEqual([
+    ["", null, true],
+  ]);
+  const events = await expectJson(await send(ada, "GET", memory.replace(/memory$/, "events")), 200, RoomEventsResponse);
+  expect(events.events.filter((event) => event.type === "memory.admitted")).toMatchObject([
+    { author: { type: "system" } },
+  ]);
 });

@@ -103,6 +103,8 @@ it("the real migrations build the database from scratch and record each one in t
     "0065_governance_groups.sql",
     "0066_room_memory.sql",
     "0067_room_event_text_search.sql",
+    "0068_memory_system_admission.sql",
+    "0069_memory_evidence_constraint.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);

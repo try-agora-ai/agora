@@ -37,3 +37,18 @@ export function canManageRoomMemory(
     facts.membership?.status === "active" && facts.membership.role === "admin" && !facts.archived && !facts.personal
   );
 }
+
+/** ADR-0116: the maintainer has one Room, never a human role or access to a personal conversation. */
+export function canAdmitRoomMemory(
+  actor: { type: "room_memory"; workspaceId: string; roomId: string },
+  facts: { workspaceId: string; roomId: string; personal: boolean; archived: boolean; memoryEnabled: boolean },
+): boolean {
+  return (
+    actor.type === "room_memory" &&
+    actor.workspaceId === facts.workspaceId &&
+    actor.roomId === facts.roomId &&
+    !facts.personal &&
+    !facts.archived &&
+    facts.memoryEnabled
+  );
+}

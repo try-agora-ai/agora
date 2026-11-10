@@ -1,6 +1,5 @@
 import {
   MemoryHistoryResponse,
-  type MemoryKind,
   Problem,
   type ProblemCode,
   RoomEvent,
@@ -61,20 +60,9 @@ export const fetchRoomMemory = (client: ApiClient, roomId: string, signal?: Abor
 export const fetchMemoryHistory = (client: ApiClient, roomId: string, memoryId: string) =>
   send(() => room(client)[":memoryId"].history.$get({ param: { roomId, memoryId } }), MemoryHistoryResponse);
 
-export type MarkMemoryInput = {
-  eventId: string;
-  kind: MemoryKind;
-  statement: string;
-  sourceSeq: number;
-  assigneeUserId?: string | undefined;
-  dueAt?: string | undefined;
-  supersedesId?: string | undefined;
-  keepSimilar?: boolean | undefined;
-};
-
-/** "Mark as decision" on a message. */
-export const markMemory = (client: ApiClient, roomId: string, input: MarkMemoryInput): Promise<MemoryChangeResult> =>
-  send(() => room(client).$post({ param: { roomId }, json: input }), RoomEvent);
+/** ADR-0116: contesting suspends use without requiring an alternative statement. */
+export const contestMemory = (client: ApiClient, roomId: string, memoryId: string, eventId: string) =>
+  send(() => room(client)[":memoryId"].contest.$post({ param: { roomId, memoryId }, json: { eventId } }), RoomEvent);
 
 export const forgetMemory = (client: ApiClient, roomId: string, memoryId: string, eventId: string) =>
   send(() => room(client)[":memoryId"].forget.$post({ param: { roomId, memoryId }, json: { eventId } }), RoomEvent);

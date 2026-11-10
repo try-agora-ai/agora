@@ -11,6 +11,7 @@ import {
   toPublicId,
 } from "@agora/contracts";
 import {
+  contestMemory,
   type Deps,
   eraseMemory,
   forgetMemory,
@@ -18,6 +19,7 @@ import {
   markMemory,
   readMemoryHistory,
   setRoomMemory,
+  setWorkspaceRoomMemory,
 } from "@agora/domain";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -50,6 +52,20 @@ const toMemoryItemDto = (item: ItemView): MemoryItem => ({
   supersededAt: iso(item.supersededAt),
   supersedesId: item.supersedesId === null ? null : toPublicId("memory", item.supersedesId),
   confirmedBy: userOf(item.confirmedBy),
+  admission:
+    item.admission === null
+      ? null
+      : {
+          ...item.admission,
+          evidence: item.admission.evidence.map((source) => ({
+            ...source,
+            author: { type: source.author.type, id: toPublicId(source.author.type, source.author.id) },
+          })),
+        },
+  contestedBy: userOf(item.contestedBy),
+  contestedAt: iso(item.contestedAt),
+  reprocessRequestedAt: iso(item.reprocessRequestedAt),
+  conflictWithId: item.conflictWithId === null ? null : toPublicId("memory", item.conflictWithId),
   retractedBy: userOf(item.retractedBy),
   retractedAt: iso(item.retractedAt),
   erased: item.erased,
@@ -91,6 +107,19 @@ export const roomMemoryRoutes = (deps: Deps) =>
       if (!result.ok) return problem(c, memoryProblem(result.error));
       return c.json(result.value);
     })
+    .put(
+      "/memory/workspace-settings",
+      validate("param", RoomParam),
+      validate("json", RoomMemorySettingsBody),
+      async (c) => {
+        const result = await setWorkspaceRoomMemory({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+          roomId: bare("room", c.req.valid("param").roomId),
+          enabled: c.req.valid("json").enabled,
+        });
+        if (!result.ok) return problem(c, memoryProblem(result.error));
+        return c.json(result.value);
+      },
+    )
     .get("/memory/:memoryId/history", validate("param", MemoryParam), async (c) => {
       const { roomId, memoryId } = c.req.valid("param");
       const result = await readMemoryHistory({ ...deps, logger: c.get("logger") }, c.get("auth"), {
@@ -101,6 +130,21 @@ export const roomMemoryRoutes = (deps: Deps) =>
       const body: MemoryHistoryResponse = { items: result.value.map(toMemoryItemDto) };
       return c.json(body);
     })
+    .post(
+      "/memory/:memoryId/contest",
+      validate("param", MemoryParam),
+      validate("json", MemoryChangeBody),
+      async (c) => {
+        const { roomId, memoryId } = c.req.valid("param");
+        const result = await contestMemory({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+          roomId: bare("room", roomId),
+          memoryId: bare("memory", memoryId),
+          eventId: c.req.valid("json").eventId,
+        });
+        if (!result.ok) return problem(c, memoryProblem(result.error));
+        return c.json(toRoomEventDto(result.value.event), result.value.resent ? 200 : 201);
+      },
+    )
     .post("/memory/:memoryId/forget", validate("param", MemoryParam), validate("json", MemoryChangeBody), async (c) => {
       const { roomId, memoryId } = c.req.valid("param");
       const result = await forgetMemory({ ...deps, logger: c.get("logger") }, c.get("auth"), {

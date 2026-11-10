@@ -4,6 +4,10 @@ import { expect, it } from "vitest";
 import { NO_ROOMS, renderApp, SIGNED_IN, sidebar } from "@/testing/render-app.tsx";
 import { writes } from "@/testing/requests.ts";
 
+function renderGovernance(routes: Parameters<typeof renderApp>[0], path: Parameters<typeof renderApp>[1]) {
+  return renderApp({ "/api/room-memory/settings": { status: 200, body: { enabled: true } }, ...routes }, path);
+}
+
 const GOVERNANCE = "/api/governance";
 const GROUPS = "/api/groups";
 const PATH = "/manage/governance";
@@ -40,7 +44,7 @@ const sent = (bodies: unknown[]) => bodies.map((body) => GovernanceBody.parse(bo
 // fails if: Governance is not in Manage's sidebar, does not show both options with what the workspace has, or leaves
 // an option without what it means, disabled or under an error
 it("an Owner opens Governance from Manage and sees who can create agents and Skills", async () => {
-  renderApp(
+  renderGovernance(
     {
       "/api/me": SIGNED_IN,
       "/api/rooms": NO_ROOMS,
@@ -87,7 +91,7 @@ it("an Owner opens Governance from Manage and sees who can create agents and Ski
 // sent, or the page does not show what the API answered
 it("choosing Owners only sends it and shows it chosen", async () => {
   const answer = Promise.withResolvers<{ status: number; body: unknown }>();
-  const { api } = renderApp(
+  const { api } = renderGovernance(
     {
       "/api/me": SIGNED_IN,
       "/api/rooms": NO_ROOMS,
@@ -115,7 +119,7 @@ it("choosing Owners only sends it and shows it chosen", async () => {
 
 // fails if: Groups is saved without a group, the first group checked is not sent, or the last one can be unchecked
 it("choosing Groups opens the groups, and the first one checked saves it", async () => {
-  const { api } = renderApp(
+  const { api } = renderGovernance(
     {
       "/api/me": SIGNED_IN,
       "/api/rooms": NO_ROOMS,
@@ -155,7 +159,7 @@ it("choosing Groups opens the groups, and the first one checked saves it", async
 
 // fails if: leaving Groups before checking one sends anything, or the groups stay open under another rule
 it("choosing Groups and then another rule sends only that rule", async () => {
-  const { api } = renderApp(
+  const { api } = renderGovernance(
     {
       "/api/me": SIGNED_IN,
       "/api/rooms": NO_ROOMS,
@@ -178,7 +182,7 @@ it("choosing Groups and then another rule sends only that rule", async () => {
 
 // fails if: choosing Groups again while it is the rule sends anything or closes the groups
 it("choosing Groups again while it is the rule changes nothing", async () => {
-  const { api } = renderApp(
+  const { api } = renderGovernance(
     {
       "/api/me": SIGNED_IN,
       "/api/rooms": NO_ROOMS,
@@ -198,7 +202,7 @@ it("choosing Groups again while it is the rule changes nothing", async () => {
 
 // fails if: a group checked whose save fails leaves Groups shown as the rule the workspace does not have
 it("a group whose save fails leaves the rule the workspace has", async () => {
-  renderApp(
+  renderGovernance(
     {
       "/api/me": SIGNED_IN,
       "/api/rooms": NO_ROOMS,
@@ -220,7 +224,10 @@ it("a group whose save fails leaves the rule the workspace has", async () => {
 
 // fails if: a workspace without groups shows an empty list instead of saying where to make one
 it("without groups, Groups says where to create one", async () => {
-  renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, [GOVERNANCE]: governance(), [GROUPS]: NO_GROUPS }, PATH);
+  renderGovernance(
+    { "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, [GOVERNANCE]: governance(), [GROUPS]: NO_GROUPS },
+    PATH,
+  );
   await loaded();
 
   fireEvent.click(radio(/^Groups/));
@@ -239,7 +246,7 @@ it.each([
     says: "Only Owners can manage the workspace's governance",
   },
 ])("a change that fails because $name says why and keeps the option the workspace has", async ({ reply, says }) => {
-  renderApp(
+  renderGovernance(
     {
       "/api/me": SIGNED_IN,
       "/api/rooms": NO_ROOMS,
@@ -265,7 +272,7 @@ it.each([
 
 // fails if: a session that ended while changing Governance leaves the page instead of signing out
 it("an ended session while changing Governance signs out", async () => {
-  renderApp(
+  renderGovernance(
     {
       "/api/me": [SIGNED_IN, UNAUTHENTICATED],
       "/api/rooms": NO_ROOMS,
@@ -284,7 +291,7 @@ it("an ended session while changing Governance signs out", async () => {
 
 // fails if: leaving Governance while it is read does not cancel the reading
 it("leaving Governance while it is read cancels the reading", async () => {
-  const { api } = renderApp(
+  const { api } = renderGovernance(
     {
       "/api/me": SIGNED_IN,
       "/api/rooms": NO_ROOMS,
@@ -316,7 +323,7 @@ it.each([
     groupReplies: [{ status: 503, body: {} }, NO_GROUPS],
   },
 ])("$name failing to load says so, and Try again reads it again", async ({ governanceReplies, groupReplies }) => {
-  renderApp(
+  renderGovernance(
     { "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, [GOVERNANCE]: governanceReplies, [GROUPS]: groupReplies },
     PATH,
   );
@@ -330,7 +337,7 @@ it.each([
 
 // fails if: a session that ended while reading Governance leaves the page instead of signing out
 it("an ended session while reading Governance signs out", async () => {
-  renderApp(
+  renderGovernance(
     {
       "/api/me": [SIGNED_IN, UNAUTHENTICATED],
       "/api/rooms": NO_ROOMS,
@@ -341,4 +348,24 @@ it("an ended session while reading Governance signs out", async () => {
   );
 
   expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
+});
+
+// fails if: the workspace Room memory switch remains in a Room instead of Owner-only Manage
+it("an Owner turns workspace Room memory off in Manage without changing creation rules", async () => {
+  const { api } = renderGovernance(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      [GOVERNANCE]: governance(),
+      [GROUPS]: NO_GROUPS,
+      "PUT /api/room-memory/settings": { status: 200, body: { enabled: false } },
+    },
+    PATH,
+  );
+  await loaded();
+  expect(screen.queryByRole("switch", { name: "Enable Room memory" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("switch", { name: "Enable Room memory" }));
+  await waitFor(() => expect(screen.getByRole("switch", { name: "Enable Room memory" })).not.toBeChecked());
+  expect(writes(api.requests)).toEqual(["PUT /api/room-memory/settings"]);
+  expect(api.bodies).toEqual([{ enabled: false }]);
 });

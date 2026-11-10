@@ -262,9 +262,17 @@ type MemoryChange =
       payload: { memoryId: string; kind: MemoryKind; sourceSeqs: number[]; supersedesId?: string };
     }
   | {
-      type: "memory.superseded" | "memory.retracted" | "memory.erased";
-      payload: { memoryId: string; kind: MemoryKind };
-    };
+      type: "memory.admitted";
+      payload: { memoryId: string; kind: MemoryKind; sourceSeqs: number[]; supersedesId?: string };
+    }
+  | { [T in MemoryLifecycleType]: { type: T; payload: { memoryId: string; kind: MemoryKind } } }[MemoryLifecycleType];
+
+type MemoryLifecycleType =
+  | "memory.superseded"
+  | "memory.retracted"
+  | "memory.erased"
+  | "memory.contested"
+  | "memory.conflicted";
 
 /** #848: what Metis proposed to create, with its bare ids; the Tools with their names when proposed. */
 export type ProposedItem = {

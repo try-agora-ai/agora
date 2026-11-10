@@ -1,5 +1,5 @@
 import type { AttachmentResponse } from "@agora/contracts";
-import { BookmarkPlus, BookOpen, Check, ChevronRight, Copy } from "lucide-react";
+import { BookOpen, Check, ChevronRight, Copy } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAfter } from "@/hooks/use-after.ts";
@@ -58,8 +58,6 @@ type Props = Variant & {
   reply?: { at: string; run?: Parameters<typeof RunSteps>[0] | undefined };
   /** #709: the files the message went with, each with the address that opens it. */
   attachments?: Array<AttachmentResponse & { href: string }> | undefined;
-  /** #988: "Mark as decision", for who may add to Room memory; absent, the message offers nothing. */
-  onMarkMemory?: (() => void) | undefined;
 };
 
 /**
@@ -135,7 +133,6 @@ function MessageContent(props: Props) {
     attachments = [],
     at,
     continuation = false,
-    onMarkMemory,
   } = props;
   const agent = actor === "agent";
   const own = actor === "self";
@@ -188,18 +185,6 @@ function MessageContent(props: Props) {
           <Copy role="img" aria-label="Copy" data-icon="inline-start" />
         )}
       </Button>
-      {onMarkMemory && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Mark as decision"
-          title="Mark as decision"
-          onClick={onMarkMemory}
-          className="relative size-8 text-muted-foreground opacity-0 after:absolute after:-inset-1.5 group-focus-within/message:opacity-100 group-hover/message:opacity-100 hover:text-foreground [@media(pointer:coarse)]:opacity-100"
-        >
-          <BookmarkPlus aria-hidden data-icon="inline-start" />
-        </Button>
-      )}
       <span role="status" className="sr-only">
         {copyState === "copied" ? "Copied" : copyState === "failed" ? "Could not copy. Try again." : ""}
       </span>

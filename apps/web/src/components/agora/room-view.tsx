@@ -1,4 +1,4 @@
-import type { AttachmentResponse, MeResponse, ProblemCode, RoomMemoryResponse, RoomResponse } from "@agora/contracts";
+import type { AttachmentResponse, MeResponse, ProblemCode, RoomResponse } from "@agora/contracts";
 import { MessageSquare } from "lucide-react";
 import {
   type ComponentProps,
@@ -40,7 +40,6 @@ import type { LiveRoom } from "@/lib/live-room.ts";
 import type { MentionTarget } from "@/lib/mentions.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { nameAfter, type OpenedMember } from "@/lib/room-members.ts";
-import { markMemory } from "@/lib/room-memory.ts";
 import {
   type SettingsSection,
   type SettingsStep,
@@ -182,17 +181,13 @@ type Props = {
 const SEEN_RETRY_MS = 10_000;
 const SEEN_PAUSE_MS = 1_000;
 
-// #457: the Room's memory (panel and Mark as decision) is a chunk of its own, so Work stays under the bundle's limit.
+// #457: the Room memory panel is a separate chunk to keep Work under the bundle limit.
 const memoryPanel = lazyArea("room-memory-panel", () =>
   import("./room-memory-panel.tsx").then((module) => module.RoomMemoryPanel),
 );
-const markMemoryDialog = lazyArea("mark-memory-dialog", () =>
-  import("./mark-memory-dialog.tsx").then((module) => module.MarkMemoryDialog),
-);
 const { Area: RoomMemoryPanel } = memoryPanel;
-const { Area: MarkMemoryDialog } = markMemoryDialog;
-/** The Room's memory in, as the screen tests render it. */
-export const preloadRoomMemory = () => Promise.all([memoryPanel.preload(), markMemoryDialog.preload()]);
+/** The Room's memory panel, preloaded by the screen tests. */
+export const preloadRoomMemory = () => memoryPanel.preload();
 
 /**
  * Figma: Journey / 01 / Room ready, Work · current and Room / Empty / New room. The header, the conversation by seq,
@@ -241,11 +236,9 @@ export function RoomView({
   };
   // #435: Room context, the other view of the same panel: the sources of the reply whose "N sources" opened it.
   const [contextOpen, setContextOpen] = useState(false);
-  // #988 (ADR-0110): Room memory, the third view of the panel, and the message being marked as a decision.
+  // ADR-0116: Room memory is the third read-only view of the panel.
   const [memoryOpen, setMemoryOpen] = useState(false);
   const memoryTrigger = useRef<HTMLElement>(document.body);
-  const [memoryAccess, setMemoryAccess] = useState<RoomMemoryResponse | null>(null);
-  const [marking, setMarking] = useState<{ seq: number; text: string } | null>(null);
   const [contextSeq, setContextSeq] = useState<number | null>(null);
   // #687: an opening by "N sources" takes the focus to the sources in Room context, once.
   const [sourcesOpened, setSourcesOpened] = useState(0);
@@ -525,8 +518,6 @@ export function RoomView({
   const names = new Map(people.members.map((member) => [member.userId, member.name]));
   // #310: a suspended member stays in the panel, marked, but is neither mentioned (#3, E5) nor counted among who is here.
   const active = people.members.filter((member) => member.status === "active");
-  // #988: the panel's reading, once open, is the newest word on whether the person may mark; the Room's until then.
-  const canMarkMemory = !personal && !readOnly && (memoryAccess?.canChange ?? permissions.canMarkMemory);
   // Who left keeps a name in the lines that mention them: the name recorded by each change of members.
   for (const event of log.events) {
     if (event.type.startsWith("member.") && "userId" in event.payload && !names.has(event.payload.userId)) {
@@ -769,7 +760,6 @@ export function RoomView({
           notices={notices}
           nameOf={nameOf}
           stickToBottom={stickToBottom}
-          onMarkMemory={canMarkMemory ? setMarking : undefined}
           onSources={(seq, trigger) => {
             setContextSeq(seq);
             showContext(trigger);
@@ -866,7 +856,6 @@ export function RoomView({
             events={log.events}
             nameOf={(userId) => names.get(userId) ?? "Someone"}
             onClose={closeMemory}
-            onLoaded={setMemoryAccess}
             onSignedOut={onSignedOut}
             onViewMessage={(seq) => {
               // Below the width where the panel sits beside the conversation, it covers it: it closes first.
@@ -876,14 +865,6 @@ export function RoomView({
           />
         </Suspense>
       )}
-      <Suspense fallback={null}>
-        <MarkMemoryDialog
-          message={marking}
-          members={active.map((member) => ({ userId: member.userId, name: member.name }))}
-          onClose={() => setMarking(null)}
-          onMark={(input) => markMemory(client, room.id, { ...input, eventId: crypto.randomUUID() })}
-        />
-      </Suspense>
       {settings === null && contextOpen && (
         <RoomContext
           roomName={personal?.title ?? roomName}

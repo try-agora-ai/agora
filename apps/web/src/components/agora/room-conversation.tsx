@@ -8,7 +8,7 @@ import { useQuoteNavigation } from "@/hooks/use-quote-navigation.ts";
 import type { ReplyRun } from "@/hooks/use-reply-runs.ts";
 import type { useRoomLog } from "@/hooks/use-room-log.ts";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
-import { type CitationState, citedSources, piecesOf } from "@/lib/citations.ts";
+import { type CitationState, citedSources } from "@/lib/citations.ts";
 import { dayBreaks } from "@/lib/day.ts";
 import { reactionsFor, shouldReadReactionHistory } from "@/lib/message-reactions.ts";
 import { runStepLines } from "@/lib/run-steps.ts";
@@ -61,8 +61,6 @@ type Props = {
   onSources?: (seq: number, trigger: HTMLButtonElement) => void;
   /** #687: the reply whose sources Room context shows now, and the id of that list; `null` while it shows none. */
   sourcesShown?: { seq: number; controls: string } | null;
-  /** #988: "Mark as decision" on a message, for who may add to Room memory. */
-  onMarkMemory?: ((message: { seq: number; text: string }) => void) | undefined;
   /** Whether the conversation follows new messages; the composer sets it when the person sends. */
   stickToBottom: RefObject<boolean>;
   /** #471: when the person chose the Room, from which the skeleton's second is counted. */
@@ -113,10 +111,6 @@ function attachmentLinks(roomId: string, attachments: AttachmentResponse[] | und
   }));
 }
 
-/** #988: an agent's reply without its citation marks, as "Mark as decision" fills the statement with it. */
-const plainText = (text: string) =>
-  piecesOf(text).reduce((plain, piece) => (piece.kind === "text" ? plain + piece.text : plain), "");
-
 export function RoomConversation({
   log: roomLog,
   client,
@@ -143,7 +137,6 @@ export function RoomConversation({
   stickToBottom,
   openedAt,
   personal,
-  onMarkMemory,
 }: Props) {
   // #467: the agents working, read here and not by the Room's view, so they draw the conversation without the rest,
   // and a person typing draws none of it; its items only where they show (the labels of runs).
@@ -346,6 +339,8 @@ export function RoomConversation({
       event.type !== "creation.declined" &&
       // #988: a replacement reads once, on the line of its confirmation.
       event.type !== "memory.superseded" &&
+      // ADR-0116: routine admissions stay in the log and never split a human message group.
+      event.type !== "memory.admitted" &&
       // Founder's decision of 2026-11-04: leaving the workspace and coming back stay in the log, not in the conversation.
       !(personal && event.type.startsWith("member.")),
   );
@@ -415,11 +410,9 @@ export function RoomConversation({
               replyRuns.get(event.seq),
               event.payload.replyToSeq && quotes.requestAt(event.payload.replyToSeq),
               log.newerCounts.get(event.seq),
-              Boolean(onMarkMemory),
               ...names.values(),
             ]
           : [
-              Boolean(onMarkMemory),
               JSON.stringify(reactions.current.get(event.seq)),
               viewer,
               readOnly,
@@ -494,7 +487,6 @@ export function RoomConversation({
               : { expanded: sourcesShown.seq === event.seq, controls: sourcesShown.controls }
           }
           reply={{ at: event.createdAt, run: runOfReply(event.seq, event.payload.citations ?? []) }}
-          onMarkMemory={onMarkMemory && (() => onMarkMemory({ seq: event.seq, text: plainText(event.payload.text) }))}
           quote={
             replyToSeq !== undefined &&
             request?.type === "message.posted" && (
@@ -538,7 +530,6 @@ export function RoomConversation({
           mentionSpans={event.payload.mentionSpans}
           attachments={attachmentLinks(roomId, event.payload.attachments)}
           nameOf={nameOf}
-          onMarkMemory={onMarkMemory && (() => onMarkMemory({ seq: event.seq, text: event.payload.text }))}
           below={
             <>
               {queuedOn.map((run) => (

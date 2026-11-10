@@ -1,12 +1,21 @@
-import { MemoryKind } from "@agora/contracts";
+import { type MemoryItem, MemoryKind } from "@agora/contracts";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import type { AuthContext } from "../../platform/auth-context.ts";
+import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { memoryItem } from "./memory.schema.ts";
 
-const STATUSES = ["suggested", "active", "superseded", "retracted", "declined", "expired"] as const;
+const STATUSES = [
+  "suggested",
+  "active",
+  "superseded",
+  "retracted",
+  "declined",
+  "expired",
+  "suspended",
+  "conflicted",
+] as const;
 type MemoryStatus = (typeof STATUSES)[number];
 
 /** One version of an item of a Room's memory, as the module reads it; ids are bare. */
@@ -25,6 +34,11 @@ export type MemoryItemView = {
   supersededAt: Date | null;
   supersedesId: string | null;
   confirmedBy: string | null;
+  admission: NonNullable<MemoryItem["admission"]> | null;
+  contestedBy: string | null;
+  contestedAt: Date | null;
+  reprocessRequestedAt: Date | null;
+  conflictWithId: string | null;
   retractedBy: string | null;
   retractedAt: Date | null;
   erased: boolean;
@@ -45,6 +59,11 @@ const columns = {
   supersededAt: memoryItem.supersededAt,
   supersedesId: memoryItem.supersedesId,
   confirmedBy: memoryItem.confirmedBy,
+  admission: memoryItem.admission,
+  contestedBy: memoryItem.contestedBy,
+  contestedAt: memoryItem.contestedAt,
+  reprocessRequestedAt: memoryItem.reprocessRequestedAt,
+  conflictWithId: memoryItem.conflictWithId,
   retractedBy: memoryItem.retractedBy,
   retractedAt: memoryItem.retractedAt,
   contentErasedAt: memoryItem.contentErasedAt,
@@ -63,11 +82,11 @@ function toView({ contentErasedAt, ...row }: Row): MemoryItemView {
   return { ...row, kind: MemoryKind.parse(row.kind), status, erased: contentErasedAt !== null };
 }
 
-const inRoom = (auth: AuthContext, roomId: string) =>
+const inRoom = (auth: WorkspaceScope, roomId: string) =>
   and(inWorkspace(memoryItem.workspaceId, auth), eq(memoryItem.scope, "room"), eq(memoryItem.roomId, roomId));
 
 /** The Room's active items not deleted permanently, newest first: the panel, the cap and the similarity. */
-export async function listActiveItems(db: Db | Tx, auth: AuthContext, roomId: string): Promise<MemoryItemView[]> {
+export async function listActiveItems(db: Db | Tx, auth: WorkspaceScope, roomId: string): Promise<MemoryItemView[]> {
   const rows = await db
     .select(columns)
     .from(memoryItem)
@@ -86,7 +105,7 @@ export async function listForgottenItems(db: Db | Tx, auth: AuthContext, roomId:
   return rows.map(toView);
 }
 
-export async function findItem(db: Db | Tx, auth: AuthContext, roomId: string, id: string) {
+export async function findItem(db: Db | Tx, auth: WorkspaceScope, roomId: string, id: string) {
   const [row] = await db
     .select(columns)
     .from(memoryItem)
@@ -95,10 +114,14 @@ export async function findItem(db: Db | Tx, auth: AuthContext, roomId: string, i
 }
 
 /** Whether a live item of the Room already has this hash: the readable error before the unique index refuses. */
-export async function hasLiveStatement(tx: Tx, auth: AuthContext, roomId: string, hash: string): Promise<boolean> {
+export async function hasLiveStatement(tx: Tx, auth: WorkspaceScope, roomId: string, hash: string): Promise<boolean> {
   const count = await tx.$count(
     memoryItem,
-    and(inRoom(auth, roomId), eq(memoryItem.statementHash, hash), inArray(memoryItem.status, ["suggested", "active"])),
+    and(
+      inRoom(auth, roomId),
+      eq(memoryItem.statementHash, hash),
+      inArray(memoryItem.status, ["suggested", "active", "suspended", "conflicted"]),
+    ),
   );
   return count > 0;
 }
@@ -137,11 +160,19 @@ export async function insertConfirmedItem(tx: Tx, auth: AuthContext, item: NewRo
 }
 
 /** Closes the active item a new one replaces: it held until `at` and the system knew it until `at`. */
-export async function closeSupersededItem(tx: Tx, auth: AuthContext, roomId: string, id: string, at: Date) {
+export async function closeSupersededItem(
+  tx: Tx,
+  auth: WorkspaceScope,
+  roomId: string,
+  id: string,
+  at: Date,
+  validTo = at,
+  statuses: MemoryStatus[] = ["active"],
+) {
   const rows = await tx
     .update(memoryItem)
-    .set({ status: "superseded", validTo: at, supersededAt: at })
-    .where(and(inRoom(auth, roomId), eq(memoryItem.id, id), eq(memoryItem.status, "active")))
+    .set({ status: "superseded", validTo, supersededAt: at })
+    .where(and(inRoom(auth, roomId), eq(memoryItem.id, id), inArray(memoryItem.status, statuses)))
     .returning({ id: memoryItem.id });
   return rows.length > 0;
 }
@@ -155,7 +186,7 @@ export async function retractItem(tx: Tx, auth: AuthContext, roomId: string, id:
       and(
         inRoom(auth, roomId),
         eq(memoryItem.id, id),
-        eq(memoryItem.status, "active"),
+        inArray(memoryItem.status, ["active", "suspended", "conflicted"]),
         isNull(memoryItem.contentErasedAt),
       ),
     )
@@ -206,7 +237,7 @@ export async function findChain(db: Db | Tx, auth: AuthContext, roomId: string, 
 export async function eraseChain(tx: Tx, auth: AuthContext, roomId: string, id: string, at: Date) {
   await tx
     .update(memoryItem)
-    .set({ statement: "", rationale: null, statementHash: null, contentErasedAt: at })
+    .set({ statement: "", rationale: null, statementHash: null, admission: null, contentErasedAt: at })
     .where(
       and(
         inRoom(auth, roomId),
@@ -214,4 +245,66 @@ export async function eraseChain(tx: Tx, auth: AuthContext, roomId: string, id: 
         sql`${memoryItem.id} in (${chainOf(auth, roomId, id)})`,
       ),
     );
+}
+
+export async function insertSystemItem(
+  tx: Tx,
+  auth: WorkspaceScope,
+  item: NewRoomMemoryItem & {
+    validFrom: Date;
+    validTo: Date | null;
+    status?: "active" | "conflicted";
+    conflictWithId?: string;
+    admission: NonNullable<MemoryItem["admission"]>;
+  },
+) {
+  const { at, ...values } = item;
+  await tx.insert(memoryItem).values({
+    ...values,
+    workspaceId: auth.workspaceId,
+    scope: "room",
+    status: item.status ?? "active",
+    recordedAt: at,
+    sourceKind: item.admission.evidence[0]?.author.type === "user" ? "person_message" : "agent_answer",
+    proposedByType: "system",
+    proposedById: null,
+    createdAt: at,
+  });
+}
+
+/** The read-only panel includes unresolved exceptions; context reads use active items only. */
+export async function listPanelItems(db: Db | Tx, auth: WorkspaceScope, roomId: string) {
+  const rows = await db
+    .select(columns)
+    .from(memoryItem)
+    .where(
+      and(
+        inRoom(auth, roomId),
+        inArray(memoryItem.status, ["active", "suspended", "conflicted"]),
+        isNull(memoryItem.contentErasedAt),
+      ),
+    )
+    .orderBy(desc(memoryItem.recordedAt), desc(memoryItem.id));
+  return rows.map(toView);
+}
+
+export async function suspendItem(tx: Tx, auth: AuthContext, roomId: string, id: string, at: Date) {
+  await tx
+    .update(memoryItem)
+    .set({ status: "suspended", contestedBy: auth.userId, contestedAt: at, reprocessRequestedAt: at })
+    .where(
+      and(
+        inRoom(auth, roomId),
+        eq(memoryItem.id, id),
+        inArray(memoryItem.status, ["active", "conflicted"]),
+        isNull(memoryItem.contentErasedAt),
+      ),
+    );
+}
+
+export async function markConflict(tx: Tx, auth: WorkspaceScope, roomId: string, id: string, conflictWithId: string) {
+  await tx
+    .update(memoryItem)
+    .set({ status: "conflicted", conflictWithId })
+    .where(and(inRoom(auth, roomId), eq(memoryItem.id, id), inArray(memoryItem.status, ["active", "conflicted"])));
 }

@@ -10,3 +10,6 @@ export type AuthContext = {
   workspaceId: string;
   role: WorkspaceRole;
 };
+
+/** A system operation carries its workspace without impersonating a person (ADR-0116). */
+export type WorkspaceScope = Pick<AuthContext, "workspaceId">;

@@ -4,7 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok } from "../../platform/result.ts";
 import { canEraseMemory, canRetractMemory } from "../policy/index.ts";
 import { appendEvent } from "../rooms/index.ts";
-import { eraseChain, findItem, retractItem } from "./memory.repo.ts";
+import { eraseChain, findItem, retractItem, suspendItem } from "./memory.repo.ts";
 import { changeMemoryAccess, type MemoryAccess, type MemoryChangeError } from "./memory-access.ts";
 
 type ItemChange = { roomId: string; eventId: string; memoryId: string };
@@ -29,7 +29,8 @@ export async function forgetMemory(
       authorize: (tx) => changeMemoryAccess(tx, deps.logger, auth, input.roomId, canRetractMemory),
       change: async (tx) => {
         const item = await findItem(tx, auth, input.roomId, input.memoryId);
-        if (item?.status !== "active" || item.erased) return err({ code: "memory_not_found" });
+        if (!item || !["active", "suspended", "conflicted"].includes(item.status) || item.erased)
+          return err({ code: "memory_not_found" });
         payload.kind = item.kind;
         await retractItem(tx, auth, input.roomId, item.id, deps.clock.now());
         return ok(undefined);
@@ -77,3 +78,30 @@ export async function eraseMemory(
 }
 
 const author = (auth: AuthContext) => ({ type: "user" as const, id: auth.userId });
+
+/** ADR-0116: a contest is a suspension and reprocessing request, never evidence for an alternative. */
+export async function contestMemory(
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
+  auth: AuthContext,
+  input: ItemChange,
+) {
+  const payload: { memoryId: string; kind: MemoryKind } = { memoryId: input.memoryId, kind: "decision" };
+  const result = await appendEvent<ChangeRefusal | MemoryChangeError>(
+    deps,
+    auth,
+    { roomId: input.roomId, eventId: input.eventId, type: "memory.contested", author: author(auth), payload },
+    {
+      authorize: (tx) => changeMemoryAccess(tx, deps.logger, auth, input.roomId, canRetractMemory),
+      change: async (tx) => {
+        const item = await findItem(tx, auth, input.roomId, input.memoryId);
+        if (!item || !["active", "conflicted", "suspended"].includes(item.status) || item.erased)
+          return err({ code: "memory_not_found" });
+        payload.kind = item.kind;
+        if (item.status !== "suspended") await suspendItem(tx, auth, input.roomId, item.id, deps.clock.now());
+        return ok(undefined);
+      },
+    },
+  );
+  if (result.ok && !result.value.resent) deps.logger.info("memory lifecycle", { action: "contested" });
+  return result;
+}

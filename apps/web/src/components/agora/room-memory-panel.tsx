@@ -1,21 +1,23 @@
 import type { MemoryItem, MemoryKind, RoomEvent, RoomMemoryResponse } from "@agora/contracts";
-import { History, LockKeyhole } from "lucide-react";
+import { LockKeyhole } from "lucide-react";
 import { type KeyboardEvent, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { ApiClient } from "@/lib/api.ts";
-import { formatDate } from "@/lib/date-format.ts";
 import {
+  contestMemory,
   eraseMemory,
-  fetchMemoryHistory,
   fetchRoomMemory,
   forgetMemory,
   type MemoryChangeResult,
   memoryFailureText,
   setRoomMemory,
 } from "@/lib/room-memory.ts";
-import { Badge } from "./badge.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { LoadError } from "./load-error.tsx";
+import { Notice } from "./notice.tsx";
+import { MemoryRow } from "./room-memory-row.tsx";
 import { SidePanelHeader } from "./side-panel-header.tsx";
 
 /** #988 (ADR-0110): the sections of the panel, one per kind, in this order. */
@@ -33,15 +35,6 @@ const KIND_NAMES: Record<MemoryKind, string> = {
   open_question: "open question",
 };
 
-const STATUS_TEXT: Record<MemoryItem["status"], string> = {
-  active: "Current",
-  superseded: "Replaced",
-  retracted: "Forgotten",
-  suggested: "Suggested",
-  declined: "Dismissed",
-  expired: "Expired",
-};
-
 type Props = {
   client: ApiClient;
   roomId: string;
@@ -52,8 +45,6 @@ type Props = {
   onClose: () => void;
   /** Takes the conversation to the message an item came from. */
   onViewMessage: (seq: number) => void;
-  /** What the person may do now, for "Mark as decision" on the messages. */
-  onLoaded: (memory: RoomMemoryResponse) => void;
   onSignedOut: () => void;
   /** The day the panel compares deadlines with; now by default. */
   now?: Date;
@@ -64,11 +55,7 @@ type Load =
   | { state: "failed"; message: string }
   | { state: "loaded"; memory: RoomMemoryResponse };
 
-/**
- * #988 (ADR-0110): the side panel "Room memory": what the Room confirmed, by kind, each with its source message, its
- * History, "Still true?" past a deadline, Forget and, for an admin or who confirmed it, Delete permanently. An admin
- * turns the memory on and off; off, the items stay, read-only.
- */
+/** ADR-0116: source-backed Room memory with read-only history and exception controls. */
 export function RoomMemoryPanel({
   client,
   roomId,
@@ -76,7 +63,6 @@ export function RoomMemoryPanel({
   nameOf,
   onClose,
   onViewMessage,
-  onLoaded,
   onSignedOut,
   now = new Date(),
 }: Props) {
@@ -96,12 +82,11 @@ export function RoomMemoryPanel({
       if (controller.signal.aborted) return;
       if (result.ok) {
         setLoad({ state: "loaded", memory: result.value });
-        onLoaded(result.value);
       } else if (result.failure === "unauthenticated") onSignedOut();
       else setLoad({ state: "failed", message: "Could not load Room memory." });
     });
     return () => controller.abort();
-  }, [client, roomId, lastChange, reloads, onLoaded, onSignedOut]);
+  }, [client, roomId, lastChange, reloads, onSignedOut]);
 
   async function act(key: string, change: () => Promise<{ ok: true } | Exclude<MemoryChangeResult, { ok: true }>>) {
     setBusy(key);
@@ -132,37 +117,49 @@ export function RoomMemoryPanel({
         <SidePanelHeader title="Room memory" onClose={onClose} />
       </div>
       <div className="flex flex-1 flex-col gap-5 px-5 pb-5">
-        {load.state === "loading" && <p className="text-muted-foreground">Loading Room memory…</p>}
+        {load.state === "loading" && (
+          <div role="status" aria-label="Loading Room memory" className="flex flex-col gap-3">
+            <Skeleton className="h-4 w-2/3" />
+            <Skeleton className="h-24 w-full" />
+          </div>
+        )}
         {load.state === "failed" && (
           <LoadError message={load.message} onRetry={() => setReloads((count) => count + 1)} />
         )}
         {memory && (
           <>
             {!memory.enabled && (
-              <p role="note" className="rounded-lg border border-border p-3 text-muted-foreground">
-                Memory is off. Its items stay here, read-only, and agents don't use them.
+              <Notice variant="info" label="Memory is off">
+                {memory.workspaceEnabled === false
+                  ? "Memory is off for this workspace. Its items stay here, read-only, and agents don't use them."
+                  : "Memory is off. Its items stay here, read-only, and agents don't use them."}
+              </Notice>
+            )}
+            <section aria-label="Coverage" className="flex flex-col gap-1 text-xs text-muted-foreground">
+              <h3 className="text-sm font-semibold text-foreground">Coverage</h3>
+              {memory.coverage?.latestEvidenceSeq != null && (
+                <p>{`Latest source: message #${memory.coverage.latestEvidenceSeq}`}</p>
+              )}
+              <p>
+                {memory.coverage?.processedThroughSeq != null
+                  ? `Covers through message #${memory.coverage.processedThroughSeq}.`
+                  : "Conversation coverage has not been published yet."}
               </p>
-            )}
-            {memory.canManage && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="self-start"
-                disabled={busy === "settings"}
-                onClick={() => void act("settings", () => setRoomMemory(client, roomId, !memory.enabled))}
-              >
-                {memory.enabled ? "Turn memory off" : "Turn memory on"}
-              </Button>
-            )}
+            </section>
             {error && (
               <p role="alert" className="text-destructive">
                 {error}
               </p>
             )}
             {memory.items.length === 0 ? (
-              <p className="text-muted-foreground">
-                Nothing here yet. Use “Mark as decision” on a message to keep what the Room decided.
-              </p>
+              <Empty>
+                <EmptyHeader>
+                  <EmptyTitle>Nothing here yet.</EmptyTitle>
+                  <EmptyDescription>
+                    Decisions, commitments, facts and open questions appear here with their sources.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
             ) : (
               SECTIONS.map(({ kind, title }) => {
                 const items = memory.items.filter((item) => item.kind === kind);
@@ -173,7 +170,7 @@ export function RoomMemoryPanel({
                       <ul className="flex flex-col gap-2">
                         {items.map((item) => (
                           <MemoryRow
-                            key={item.memoryId}
+                            key={`${item.memoryId}:${item.status}:${item.canErase}:${memory.canChange}:${item.erased}`}
                             item={item}
                             client={client}
                             roomId={roomId}
@@ -182,14 +179,19 @@ export function RoomMemoryPanel({
                             canForget={memory.canChange}
                             busy={busy === item.memoryId}
                             onViewMessage={onViewMessage}
+                            onContest={() =>
+                              void act(item.memoryId, () =>
+                                contestMemory(client, roomId, item.memoryId, crypto.randomUUID()),
+                              )
+                            }
                             onForget={() =>
                               void act(item.memoryId, () =>
                                 forgetMemory(client, roomId, item.memoryId, crypto.randomUUID()),
                               )
                             }
-                            onErase={() => {
+                            onErase={(target) => {
                               setEraseError(null);
-                              setErasing(item);
+                              setErasing(target);
                             }}
                           />
                         ))}
@@ -209,7 +211,7 @@ export function RoomMemoryPanel({
                 <ul className="flex flex-col gap-2">
                   {memory.forgotten.map((item) => (
                     <MemoryRow
-                      key={item.memoryId}
+                      key={`${item.memoryId}:${item.status}:${item.canErase}:${memory.canChange}:${item.erased}`}
                       item={item}
                       client={client}
                       roomId={roomId}
@@ -218,10 +220,11 @@ export function RoomMemoryPanel({
                       canForget={false}
                       busy={busy === item.memoryId}
                       onViewMessage={onViewMessage}
+                      onContest={() => undefined}
                       onForget={() => undefined}
-                      onErase={() => {
+                      onErase={(target) => {
                         setEraseError(null);
-                        setErasing(item);
+                        setErasing(target);
                       }}
                     />
                   ))}
@@ -229,6 +232,19 @@ export function RoomMemoryPanel({
               </section>
             )}
           </>
+        )}
+        {memory?.canManage && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="self-start"
+            disabled={busy === "settings"}
+            onClick={() =>
+              void act("settings", () => setRoomMemory(client, roomId, !(memory.roomEnabled ?? memory.enabled)))
+            }
+          >
+            {(memory.roomEnabled ?? memory.enabled) ? "Turn memory off" : "Turn memory on"}
+          </Button>
         )}
         <p className="mt-auto flex gap-2 border-t border-border pt-5 text-muted-foreground">
           <LockKeyhole aria-hidden className="mt-0.5 size-4 shrink-0" />
@@ -259,111 +275,5 @@ export function RoomMemoryPanel({
         }}
       />
     </aside>
-  );
-}
-
-function MemoryRow({
-  item,
-  client,
-  roomId,
-  nameOf,
-  now,
-  canForget,
-  busy,
-  onViewMessage,
-  onForget,
-  onErase,
-}: {
-  item: MemoryItem;
-  client: ApiClient;
-  roomId: string;
-  nameOf: (userId: string) => string;
-  now: Date;
-  canForget: boolean;
-  busy: boolean;
-  onViewMessage: (seq: number) => void;
-  onForget: () => void;
-  onErase: () => void;
-}) {
-  const [history, setHistory] = useState<MemoryItem[] | "loading" | string | null>(null);
-  const overdue = item.dueAt !== null && new Date(item.dueAt) < now;
-  const source = item.sourceSeqs[0];
-
-  async function toggleHistory() {
-    if (history !== null && history !== "loading") {
-      setHistory(null);
-      return;
-    }
-    setHistory("loading");
-    const result = await fetchMemoryHistory(client, roomId, item.memoryId);
-    setHistory(
-      result.ok
-        ? result.value.items
-        : memoryFailureText(result.failure === "unauthenticated" ? "unexpected" : result.failure),
-    );
-  }
-
-  return (
-    <li className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3">
-      <p className="text-sm leading-normal break-words">{item.statement}</p>
-      <p className="text-xs text-muted-foreground">
-        {item.confirmedBy && `Confirmed by ${nameOf(item.confirmedBy)} · `}
-        {formatDate(new Date(item.validFrom), now)}
-        {item.supersedesId && " · Replaces an earlier version"}
-      </p>
-      {item.retractedBy && item.retractedAt && (
-        <p className="text-xs text-muted-foreground">
-          Forgotten by {nameOf(item.retractedBy)} · {formatDate(new Date(item.retractedAt), now)}
-        </p>
-      )}
-      {item.kind === "commitment" && (item.assigneeUserId || item.dueAt) && (
-        <p className="flex flex-wrap items-center gap-2 text-xs">
-          {item.assigneeUserId && <span>Assigned to {nameOf(item.assigneeUserId)}</span>}
-          {item.dueAt && <span>Due {formatDate(new Date(item.dueAt), now)}</span>}
-          {overdue && <Badge variant="accent">Still true?</Badge>}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-1">
-        {source !== undefined && (
-          <Button variant="ghost" size="sm" onClick={() => onViewMessage(source)}>
-            View message
-          </Button>
-        )}
-        <Button variant="ghost" size="sm" aria-expanded={history !== null} onClick={() => void toggleHistory()}>
-          <History aria-hidden data-icon="inline-start" />
-          History
-        </Button>
-        {canForget && (
-          <Button variant="ghost" size="sm" disabled={busy} onClick={onForget}>
-            Forget
-          </Button>
-        )}
-        {item.canErase && (
-          <Button variant="ghost" size="sm" className="text-destructive" disabled={busy} onClick={onErase}>
-            Delete permanently
-          </Button>
-        )}
-      </div>
-      {history === "loading" && <p className="text-xs text-muted-foreground">Loading History…</p>}
-      {typeof history === "string" && history !== "loading" && (
-        <p role="alert" className="text-xs text-destructive">
-          {history}
-        </p>
-      )}
-      {Array.isArray(history) && (
-        <ol aria-label="History" className="flex flex-col gap-1 border-t border-border pt-2 text-xs">
-          {history.map((version) => (
-            <li key={version.memoryId} className="flex flex-col">
-              <span className="font-medium">
-                {STATUS_TEXT[version.status]} · {formatDate(new Date(version.recordedAt), now)}
-              </span>
-              <span className="break-words text-muted-foreground">
-                {version.erased ? "Deleted permanently" : version.statement}
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
-    </li>
   );
 }

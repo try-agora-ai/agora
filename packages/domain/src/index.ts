@@ -152,12 +152,16 @@ export {
   withAgentLibrary,
 } from "./modules/library/index.ts";
 export {
+  admitRoomMemory,
+  contestMemory,
   eraseMemory,
   forgetMemory,
+  getWorkspaceRoomMemory,
   listRoomMemory,
   markMemory,
   readMemoryHistory,
   setRoomMemory,
+  setWorkspaceRoomMemory,
 } from "./modules/memory/index.ts";
 export {
   type AgoraHelpPages,

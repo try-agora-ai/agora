@@ -1,8 +1,8 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok } from "../../platform/result.ts";
-import { canConfirmMemory, canEraseMemory, canManageRoomMemory } from "../policy/index.ts";
-import { findChain, listActiveItems, listForgottenItems, type MemoryItemView } from "./memory.repo.ts";
+import { canConfirmMemory, canEraseMemory, canManageRoomMemory, canManageWorkspace } from "../policy/index.ts";
+import { findChain, listForgottenItems, listPanelItems, type MemoryItemView } from "./memory.repo.ts";
 import { type MemoryAccess, readMemoryAccess } from "./memory-access.ts";
 
 const withPermission = (auth: AuthContext, access: MemoryAccess) => (item: MemoryItemView) => ({
@@ -14,20 +14,46 @@ const withPermission = (auth: AuthContext, access: MemoryAccess) => (item: Memor
  * The panel "Room memory" (ADR-0110): the Room's active items, newest first, for whoever reads the Room, and what the
  * person may do. Anyone else, or a Room of another workspace, gets `room_not_found`.
  */
-export async function listRoomMemory(deps: Pick<Deps, "db" | "logger">, auth: AuthContext, input: { roomId: string }) {
+export async function listRoomMemory(
+  deps: Pick<Deps, "db" | "logger" | "clock">,
+  auth: AuthContext,
+  input: { roomId: string; forContext?: boolean },
+) {
   return deps.db.transaction(
     async (tx) => {
       const access = await readMemoryAccess(tx, deps.logger, auth, input.roomId);
       if (!access.ok) return access;
-      const items = await listActiveItems(tx, auth, input.roomId);
+      const panel = await listPanelItems(tx, auth, input.roomId);
+      const now = deps.clock.now();
+      // ADR-0116: invalidated memory can stay visible for inspection but never feeds a derived context.
+      const items = input.forContext
+        ? panel.filter(
+            (item) =>
+              access.value.memoryEnabled &&
+              item.status === "active" &&
+              item.validFrom <= now &&
+              (item.validTo === null || item.validTo > now),
+          )
+        : panel;
       const forgotten = await listForgottenItems(tx, auth, input.roomId);
       return ok({
         enabled: access.value.memoryEnabled,
+        roomEnabled: access.value.roomEnabled,
+        workspaceEnabled: access.value.workspaceEnabled,
+        canManageWorkspace: canManageWorkspace(auth),
+        coverage: {
+          latestEvidenceSeq: items
+            .flatMap((item) => item.sourceSeqs)
+            .reduce<number | null>((latest, seq) => (latest === null ? seq : Math.max(latest, seq)), null),
+          processedThroughSeq: null,
+        },
         canChange: canConfirmMemory(auth, access.value),
         canManage: canManageRoomMemory(auth, access.value),
         items: items.map(withPermission(auth, access.value)),
         // ADR-0110: Forget, which any member may do, never takes away the right to delete permanently.
-        forgotten: forgotten.map(withPermission(auth, access.value)).filter((item) => item.canErase),
+        forgotten: input.forContext
+          ? []
+          : forgotten.map(withPermission(auth, access.value)).filter((item) => item.canErase),
       });
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
