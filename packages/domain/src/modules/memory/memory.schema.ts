@@ -2,10 +2,12 @@ import type { MemoryItem } from "@agora/contracts";
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   doublePrecision,
   foreignKey,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -209,6 +211,8 @@ export const roomSummary = pgTable(
       .notNull()
       .references(() => workspace.id, { onDelete: "cascade" }),
     roomId: uuid("room_id").notNull(),
+    complete: boolean().notNull().default(true),
+    messageOffset: integer("message_offset").notNull().default(0),
     throughSeq: bigint("through_seq", { mode: "number" }).notNull(),
     increment: bigint("increment", { mode: "number" }).notNull(),
     summary: text().notNull(),

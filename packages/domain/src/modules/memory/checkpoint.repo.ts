@@ -11,17 +11,38 @@ export async function latestCheckpoint(db: Db | Tx, auth: WorkspaceScope, roomId
   const [row] = await db
     .select()
     .from(roomSummary)
-    .where(and(scope(auth, roomId), beforeSeq === undefined ? undefined : lte(roomSummary.throughSeq, beforeSeq)))
+    .where(
+      and(
+        scope(auth, roomId),
+        eq(roomSummary.complete, true),
+        beforeSeq === undefined ? undefined : lte(roomSummary.throughSeq, beforeSeq),
+      ),
+    )
     .orderBy(desc(roomSummary.increment))
     .limit(1);
   return row;
 }
+export async function checkpointProgress(db: Db | Tx, auth: WorkspaceScope, roomId: string) {
+  const [row] = await db
+    .select()
+    .from(roomSummary)
+    .where(and(scope(auth, roomId), eq(roomSummary.complete, false)))
+    .limit(1);
+  return row;
+}
 export async function storeCheckpoint(tx: Tx, value: typeof roomSummary.$inferInsert) {
-  await tx.insert(roomSummary).values(value);
+  await tx
+    .insert(roomSummary)
+    .values(value)
+    .onConflictDoUpdate({
+      target: [roomSummary.workspaceId, roomSummary.roomId, roomSummary.increment],
+      set: value,
+    });
+  if (value.complete === false) return;
   const expired = await tx
     .select({ id: roomSummary.id })
     .from(roomSummary)
-    .where(scope(value, value.roomId))
+    .where(and(scope(value, value.roomId), eq(roomSummary.complete, true)))
     .orderBy(desc(roomSummary.increment))
     .offset(4);
   if (expired.length > 0)
@@ -49,6 +70,6 @@ export async function checkpointVersions(db: Db, auth: WorkspaceScope, roomId: s
   return db
     .select({ increment: roomSummary.increment, summary: roomSummary.summary, record: roomSummary.record })
     .from(roomSummary)
-    .where(scope(auth, roomId))
+    .where(and(scope(auth, roomId), eq(roomSummary.complete, true)))
     .orderBy(desc(roomSummary.increment));
 }
