@@ -1,5 +1,5 @@
 import { metrics, SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
-import { MeterProvider, MetricReader } from "@opentelemetry/sdk-metrics";
+import { AggregationTemporality, MeterProvider, MetricReader } from "@opentelemetry/sdk-metrics";
 import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { afterEach, expect, it } from "vitest";
 import { safeSpanExporter } from "./safe-span-exporter.ts";
@@ -22,7 +22,8 @@ class TestReader extends MetricReader {
   }
 }
 
-const reader = new TestReader();
+// Each collection contains only the calls of its test, so independent recall dimensions keep exact assertions.
+const reader = new TestReader({ aggregationTemporalitySelector: () => AggregationTemporality.DELTA });
 metrics.setGlobalMeterProvider(new MeterProvider({ readers: [reader] }));
 
 /** The calls of tools counted so far, by their attributes. */
@@ -173,6 +174,80 @@ it("a call that read the Room's history is measured as a recall, by tool, with h
     { attributes: { "gen_ai.tool.name": "read_room_messages" }, count: 1, sum: 0 },
   ]);
   expect(JSON.stringify(recalls)).not.toContain(canary);
+});
+
+// fails if: combining scope and date-presence metadata loses either dimension or includes private recall data
+it("measures the scope and historical filter together without recording dates, identifiers or content", async () => {
+  await traceToolCall("recall_memory", async () => ({
+    content: canary,
+    resultCount: 2,
+    recall: true as const,
+    recallScope: "room" as const,
+    asOf: true,
+  }));
+  await traceToolCall("recall_memory", async () => ({
+    content: canary,
+    resultCount: 3,
+    recall: true as const,
+    recallScope: "my_rooms" as const,
+    asOf: false,
+  }));
+  const { resourceMetrics } = await reader.collect();
+  const recalls = resourceMetrics.scopeMetrics
+    .flatMap((scope) => scope.metrics)
+    .filter((metric) => metric.descriptor.name === "agora.memory.recall")
+    .flatMap((metric) =>
+      metric.dataPoints
+        .filter((point) => point.attributes["gen_ai.tool.name"] === "recall_memory")
+        .map(({ attributes, value }) =>
+          typeof value === "number" ? { attributes, value } : { attributes, count: value.count, sum: value.sum },
+        ),
+    );
+  expect(recalls).toEqual([
+    {
+      attributes: { "gen_ai.tool.name": "recall_memory", "agora.memory.scope": "room", as_of: true },
+      count: 1,
+      sum: 2,
+    },
+    {
+      attributes: { "gen_ai.tool.name": "recall_memory", "agora.memory.scope": "my_rooms", as_of: false },
+      count: 1,
+      sum: 3,
+    },
+  ]);
+  expect(JSON.stringify(recalls)).not.toContain(canary);
+});
+
+// fails if: historical and current memory recalls are indistinguishable or a requested date enters telemetry
+it("measures memory recall by the presence of a historical filter without recording the date", async () => {
+  await traceToolCall("recall_memory", async () => ({
+    content: canary,
+    resultCount: 2,
+    recall: true as const,
+    asOf: true,
+  }));
+  await traceToolCall("recall_memory", async () => ({
+    content: canary,
+    resultCount: 1,
+    recall: true as const,
+    asOf: false,
+  }));
+  const { resourceMetrics } = await reader.collect();
+  const points = resourceMetrics.scopeMetrics
+    .flatMap((scope) => scope.metrics)
+    .filter((metric) => metric.descriptor.name === "agora.memory.recall")
+    .flatMap((metric) =>
+      metric.dataPoints.map(({ attributes, value }) => ({
+        attributes,
+        sum: typeof value === "number" ? value : value.sum,
+      })),
+    )
+    .filter((point) => point.attributes["gen_ai.tool.name"] === "recall_memory");
+  expect(points).toEqual([
+    { attributes: { "gen_ai.tool.name": "recall_memory", as_of: true }, sum: 2 },
+    { attributes: { "gen_ai.tool.name": "recall_memory", as_of: false }, sum: 1 },
+  ]);
+  expect(JSON.stringify(points)).not.toContain(canary);
 });
 
 // fails if: Room and my_rooms recalls cannot be distinguished, or memory content reaches metric attributes

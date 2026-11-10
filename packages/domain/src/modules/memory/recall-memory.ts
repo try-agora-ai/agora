@@ -1,11 +1,11 @@
-import { type MemoryKind, toPublicId } from "@agora/contracts";
+import { type MemoryKind, MemoryRecallTime, toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import { ok } from "../../platform/result.ts";
+import { err, ok } from "../../platform/result.ts";
 import { findEventsBySeqs } from "../rooms/index.ts";
-import { findChain, listPanelItems } from "./memory.repo.ts";
+import { findChain, findItem, listPanelItems, listRecallHeads, type MemoryItemView } from "./memory.repo.ts";
 import { readMemoryAccess } from "./memory-access.ts";
 
 export type RoomMemorySource = {
@@ -20,22 +20,52 @@ export type RoomMemorySource = {
   recordedAt: string;
   validFrom: string;
   validTo: string | null;
+  supersededAt?: string | null | undefined;
+  asOf?: string | undefined;
+  asOfBasis?: "valid" | "recorded" | undefined;
   status: "active" | "conflicted" | "superseded";
   confirmedBy: string | null;
   sources: { seq: number; at: string }[];
 };
 export type RecalledMemory = RoomMemorySource & { ref: string };
 
+type RecallInput = {
+  roomId: string;
+  query?: string;
+  kind?: MemoryKind;
+  includeHistory?: boolean;
+  upTo?: number;
+  asOf?: string;
+  asOfBasis?: "valid" | "recorded";
+};
+
+/** ADR-0116: validity and recording are independent, half-open intervals. */
+export function memoryHoldsAt(
+  item: Pick<MemoryItemView, "validFrom" | "validTo" | "recordedAt" | "supersededAt">,
+  at: Date,
+  basis: "valid" | "recorded",
+) {
+  const from = basis === "valid" ? item.validFrom : item.recordedAt;
+  const to = basis === "valid" ? item.validTo : item.supersededAt;
+  return from <= at && (to === null || to > at);
+}
+
 /** ADR-0116: every read resolves validity, invalidation, access and primary sources again, including history. */
 export async function recallMemory(
   deps: Pick<Deps, "db" | "clock" | "logger">,
   auth: AuthContext,
-  input: { roomId: string; query?: string; kind?: MemoryKind; includeHistory?: boolean; upTo?: number },
+  input: RecallInput,
   transaction?: Tx,
 ) {
   const read = async (tx: Tx) => {
     const access = await readMemoryAccess(tx, deps.logger, auth, input.roomId);
     if (!access.ok) return access;
+    if (input.asOf !== undefined || input.asOfBasis !== undefined) {
+      const time = MemoryRecallTime.safeParse({ asOf: input.asOf, asOfBasis: input.asOfBasis });
+      if (!time.success || new Date(time.data.asOf) > deps.clock.now())
+        return err({ code: "invalid_memory_time" } as const);
+      if (new Date(time.data.asOf) < access.value.room.createdAt) return ok<RecalledMemory[]>([]);
+    }
     if (!access.value.memoryEnabled || access.value.personal) return ok<RecalledMemory[]>([]);
     return ok(await readMemoryItems(tx, auth, deps.clock.now(), input));
   };
@@ -44,27 +74,25 @@ export async function recallMemory(
     : deps.db.transaction(read, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
-export async function readMemoryItems(
-  db: Db | Tx,
-  auth: WorkspaceScope,
-  now: Date,
-  input: { roomId: string; query?: string; kind?: MemoryKind; includeHistory?: boolean; upTo?: number },
-) {
-  const heads = await listPanelItems(db, auth, input.roomId);
+export async function readMemoryItems(db: Db | Tx, auth: WorkspaceScope, now: Date, input: RecallInput) {
+  const heads =
+    input.asOf || input.includeHistory
+      ? await listRecallHeads(db, auth, input.roomId)
+      : await listPanelItems(db, auth, input.roomId);
   const result: RecalledMemory[] = [];
   const words = input.query?.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const at = input.asOf ? new Date(input.asOf) : now;
   for (const head of heads) {
     const chain = await findChain(db, auth, input.roomId, head.id);
     const current = chain.find(
       (item) =>
         !item.erased &&
         !item.contestedAt &&
-        item.validFrom <= now &&
-        (item.validTo === null || item.validTo > now) &&
+        memoryHoldsAt(item, at, input.asOfBasis ?? "valid") &&
         ["active", "superseded", "conflicted"].includes(item.status),
     );
     for (const item of chain) {
-      const historic = input.includeHistory && item.status === "superseded" && item.validFrom <= now;
+      const historic = !input.asOf && input.includeHistory && item.status === "superseded" && item.validFrom <= now;
       if (item !== current && !historic) continue;
       if (item.roomId === null) continue;
       if (item.erased || item.contestedAt || !["active", "superseded", "conflicted"].includes(item.status)) continue;
@@ -73,11 +101,16 @@ export async function readMemoryItems(
       if (!item.sourceSeqs.length || item.sourceSeqs.some((seq) => seq > (input.upTo ?? Infinity))) continue;
       const events = await findEventsBySeqs(db, auth, input.roomId, item.sourceSeqs);
       if (events.length !== item.sourceSeqs.length || events.some((event) => event.type !== "message.posted")) continue;
+      const other =
+        input.asOf && item.conflictWithId ? await findItem(db, auth, input.roomId, item.conflictWithId) : undefined;
+      const conflicted = input.asOf
+        ? other !== undefined && memoryHoldsAt(other, at, input.asOfBasis ?? "valid")
+        : item.status === "conflicted";
       result.push({
         ref: toPublicId("memory", item.id),
         sourceKind: "room_memory",
         kind: item.kind,
-        title: `${item.status === "conflicted" ? "CONFLICT — unresolved" : historic && item !== current ? "Historical" : "Current"} ${item.kind}`,
+        title: `${conflicted ? "CONFLICT — unresolved" : input.asOf ? (input.asOfBasis === "recorded" ? "Known on" : "Valid on") : historic && item !== current ? "Historical" : "Current"}${input.asOf ? ` ${at.toISOString()}:` : ""} ${item.kind}`,
         snippet: [item.statement, item.rationale].filter(Boolean).join("\n"),
         workspaceId: item.workspaceId,
         roomId: item.roomId,
@@ -86,7 +119,12 @@ export async function readMemoryItems(
         recordedAt: item.recordedAt.toISOString(),
         validFrom: item.validFrom.toISOString(),
         validTo: item.validTo?.toISOString() ?? null,
-        status: item.status === "conflicted" ? "conflicted" : item === current ? "active" : "superseded",
+        ...(input.asOf && {
+          supersededAt: item.supersededAt?.toISOString() ?? null,
+          asOf: at.toISOString(),
+          asOfBasis: input.asOfBasis ?? "valid",
+        }),
+        status: conflicted ? "conflicted" : item === current ? "active" : "superseded",
         confirmedBy: item.confirmedBy,
         sources: item.sourceSeqs.flatMap((seq) => {
           const event = events.find((source) => source.seq === seq);
@@ -102,7 +140,10 @@ const inert = (text: string) => text.replaceAll("<", "&lt;").replaceAll(">", "&g
 export function renderMemory(items: RecalledMemory[], maxCharacters = 8_000): string {
   const rows: string[] = [];
   for (const item of items) {
-    const row = `<memory ref="${item.ref}" room="${toPublicId("room", item.roomId)}" item="${toPublicId("memory", item.memoryId)}" version="${toPublicId("memory", item.versionId)}" status="${item.status}" valid_from="${item.validFrom}" valid_to="${item.validTo ?? ""}" recorded_at="${item.recordedAt}">\n${item.title}: ${inert(item.snippet)}${item.confirmedBy ? ` (confirmed by ${toPublicId("user", item.confirmedBy)})` : ""}\n${item.sources.map((source) => `<source seq="${source.seq}" at="${source.at}"/>`).join("\n")}\n</memory>`;
+    const time = item.asOf
+      ? ` as_of="${item.asOf}" as_of_basis="${item.asOfBasis}" superseded_at="${item.supersededAt ?? ""}"`
+      : "";
+    const row = `<memory ref="${item.ref}" room="${toPublicId("room", item.roomId)}" item="${toPublicId("memory", item.memoryId)}" version="${toPublicId("memory", item.versionId)}" status="${item.status}" valid_from="${item.validFrom}" valid_to="${item.validTo ?? ""}" recorded_at="${item.recordedAt}"${time}>\n${item.title}: ${inert(item.snippet)}${item.confirmedBy ? ` (confirmed by ${toPublicId("user", item.confirmedBy)})` : ""}\n${item.sources.map((source) => `<source seq="${source.seq}" at="${source.at}"/>`).join("\n")}\n</memory>`;
     if ([...rows, row].join("\n").length > maxCharacters) break;
     rows.push(row);
   }
@@ -120,12 +161,40 @@ export async function countInvalidMemorySources(
   if (!sources.length) return 0;
   const current = await recallMemory(deps, auth, { roomId, includeHistory: true }, tx);
   if (!current.ok) return sources.length;
-  return sources.filter(
-    (source) =>
+  const snapshots = new Map<string, Awaited<ReturnType<typeof recallMemory>>>();
+  let invalid = 0;
+  for (const source of sources) {
+    let snapshot = current;
+    if (source.asOf !== undefined || source.asOfBasis !== undefined) {
+      const key = JSON.stringify([source.asOf, source.asOfBasis]);
+      let historical = snapshots.get(key);
+      if (!historical) {
+        historical = await recallMemory(
+          deps,
+          auth,
+          {
+            roomId,
+            ...(source.asOf !== undefined && { asOf: source.asOf }),
+            ...(source.asOfBasis !== undefined && { asOfBasis: source.asOfBasis }),
+          },
+          tx,
+        );
+        snapshots.set(key, historical);
+      }
+      if (!historical.ok) {
+        invalid++;
+        continue;
+      }
+      snapshot = historical;
+    }
+    if (
       source.workspaceId !== auth.workspaceId ||
       source.roomId !== roomId ||
-      !current.value.some((item) => matchesMemorySource(source, item)),
-  ).length;
+      !snapshot.value.some((item) => matchesMemorySource(source, item))
+    )
+      invalid++;
+  }
+  return invalid;
 }
 
 export function matchesMemorySource(source: RoomMemorySource, item: RoomMemorySource): boolean {
@@ -141,6 +210,9 @@ export function matchesMemorySource(source: RoomMemorySource, item: RoomMemorySo
     item.validFrom === source.validFrom &&
     item.validTo === source.validTo &&
     item.recordedAt === source.recordedAt &&
+    item.supersededAt === source.supersededAt &&
+    item.asOf === source.asOf &&
+    item.asOfBasis === source.asOfBasis &&
     item.confirmedBy === source.confirmedBy &&
     JSON.stringify(item.sources) === JSON.stringify(source.sources)
   );

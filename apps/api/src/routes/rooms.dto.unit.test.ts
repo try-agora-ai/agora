@@ -22,6 +22,51 @@ const stored: Extract<RoomEvent, { type: "agent.suspended" }> = {
   createdAt: new Date("2026-11-01T10:00:00.000Z"),
 };
 
+// fails if: transporting a historical memory citation loses the question's date, axis or replacement time
+it("preserves historical memory citation metadata in the public event", () => {
+  const id = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
+  const at = "2026-11-10T12:00:00.000Z";
+  const event: RoomEvent = {
+    seq: 5,
+    eventId: id,
+    type: "message.posted",
+    author: { type: "agent", id },
+    createdAt: new Date(at),
+    payload: {
+      text: "Then: Friday :cite[1]",
+      replyToSeq: 1,
+      citations: [
+        {
+          number: 1,
+          sourceKind: "room_memory",
+          kind: "decision",
+          title: "Known on the requested date",
+          snippet: "Friday",
+          workspaceId: id,
+          roomId: id,
+          memoryId: id,
+          versionId: id,
+          recordedAt: at,
+          validFrom: at,
+          validTo: null,
+          status: "active",
+          confirmedBy: null,
+          sources: [{ seq: 1, at }],
+          asOf: at,
+          asOfBasis: "recorded",
+          supersededAt: "2026-11-12T12:00:00.000Z",
+        },
+      ],
+    },
+  };
+  const dto = RoomEventSchema.parse(toRoomEventDto(event));
+  expect(dto.type === "message.posted" && dto.payload.citations?.[0]).toMatchObject({
+    asOf: at,
+    asOfBasis: "recorded",
+    supersededAt: "2026-11-12T12:00:00.000Z",
+  });
+});
+
 // fails if: a suspension that did not go through the reader's reading names a Collection, or does not count them all
 it("a suspension not read for a person names no Collection and counts them all", () => {
   const dto = toRoomEventDto(stored);

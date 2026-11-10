@@ -67,6 +67,22 @@ it("assembles and recalls current Room decisions in the personal conversation", 
   expect(s.received).toHaveLength(1);
 });
 
+// fails if: a historical my_rooms request silently returns today's decisions instead of an explicit limitation
+it("explains that historical recall is available only within a Room without returning current decisions", async () => {
+  const s = await scene();
+  for (const filter of [
+    { as_of: "2026-11-10T12:00:00Z" },
+    { as_of: "2026-11-10T12:00:00Z", as_of_basis: "recorded" },
+    { as_of_basis: "recorded" },
+  ]) {
+    const recalled = await s.recall({ query: "zebra", scope: "my_rooms", ...filter });
+    expect(recalled?.resultCount).toBe(0);
+    expect(recalled?.content).toBe("Historical memory queries are available only within a Room: nothing was read.");
+    expect(recalled?.content).not.toContain("Friday");
+    expect(s.received).toEqual([]);
+  }
+});
+
 // fails if: G4 treats a valid decision from a current Room as an outside citation in a Metis reply
 it("posts a current Room decision with its original version and source", async () => {
   const s = await scene();

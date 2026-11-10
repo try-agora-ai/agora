@@ -48,6 +48,111 @@ async function scene() {
   return { deps, ...room, memoryId: marked.value.memoryId, run, received, tools };
 }
 
+// fails if: the tool ignores the explicit temporal filter and returns current memory
+it("exposes both temporal axes and passes the requested date to memory", async () => {
+  const s = await scene();
+  const tool = s.tools.tools.find((tool) => tool.name === "recall_memory");
+  const result = await tool?.execute(
+    { query: "zebra", as_of: "2026-11-10T11:59:00Z", as_of_basis: "recorded" },
+    new AbortController().signal,
+  );
+  expect(result?.resultCount).toBe(0);
+  expect(result?.content).not.toContain("Friday");
+  expect(tool).toHaveProperty("parameters.as_of");
+  expect(tool).toHaveProperty("parameters.as_of_basis");
+});
+
+// fails if: G4 compares a historical lookup to today's snapshot instead of rechecking its temporal origin
+it("posts a historical citation with its date and recording axis", async () => {
+  const s = await scene();
+  s.deps.clock = { now: () => new Date("2026-11-12T12:00:00Z") };
+  await s.tools.tools
+    .find((tool) => tool.name === "recall_memory")
+    ?.execute(
+      {
+        query: "zebra",
+        as_of: "2026-11-10T12:00:00Z",
+        as_of_basis: "recorded",
+      },
+      new AbortController().signal,
+    );
+  expect(s.received[0]).toMatchObject({ asOf: "2026-11-10T12:00:00.000Z", asOfBasis: "recorded" });
+  const { changeRunState } = await import("./change-run-state.ts");
+  const { postRunReply } = await import("./post-run-reply.ts");
+  await changeRunState(s.deps, s.owner, { runId: s.run.id, status: "working" });
+  expect(
+    (
+      await postRunReply(s.deps, s.owner, {
+        runId: s.run.id,
+        text: `Then: Friday :cite[memory_${s.memoryId}]`,
+        sources: s.received,
+      })
+    ).ok,
+  ).toBe(true);
+  const { listRoomEvents } = await import("../rooms/index.ts");
+  const log = await listRoomEvents(s.deps, s.owner, { roomId: s.roomId, limit: 50 });
+  const reply =
+    log.ok && log.value.events.find((event) => event.type === "message.posted" && event.author.type === "agent");
+  expect(reply && reply.type === "message.posted" && reply.payload.citations?.[0]).toMatchObject({
+    asOf: "2026-11-10T12:00:00.000Z",
+    asOfBasis: "recorded",
+  });
+});
+
+// fails if: a historical citation bypasses invalidation between lookup and posting
+it.each(["contest", "forget", "erase", "room_off", "workspace_off"] as const)(
+  "refuses a historical citation after %s",
+  async (operation) => {
+    const s = await scene();
+    await s.tools.tools
+      .find((tool) => tool.name === "recall_memory")
+      ?.execute(
+        {
+          query: "zebra",
+          as_of: "2026-11-10T12:00:00Z",
+          as_of_basis: "recorded",
+        },
+        new AbortController().signal,
+      );
+    const memory = await import("../memory/index.ts");
+    const input = { roomId: s.roomId, memoryId: s.memoryId, eventId: randomUUID() };
+    if (operation === "contest") expect((await memory.contestMemory(s.deps, s.owner, input)).ok).toBe(true);
+    if (operation === "forget") expect((await memory.forgetMemory(s.deps, s.owner, input)).ok).toBe(true);
+    if (operation === "erase") expect((await memory.eraseMemory(s.deps, s.owner, input)).ok).toBe(true);
+    if (operation === "room_off")
+      expect((await memory.setRoomMemory(s.deps, s.owner, { roomId: s.roomId, enabled: false })).ok).toBe(true);
+    if (operation === "workspace_off")
+      expect((await memory.setWorkspaceRoomMemory(s.deps, s.owner, { enabled: false })).ok).toBe(true);
+    const { changeRunState } = await import("./change-run-state.ts");
+    const { postRunReply } = await import("./post-run-reply.ts");
+    await changeRunState(s.deps, s.owner, { runId: s.run.id, status: "working" });
+    expect(
+      await postRunReply(s.deps, s.owner, {
+        runId: s.run.id,
+        text: `Then: Friday :cite[memory_${s.memoryId}]`,
+        sources: s.received,
+      }),
+    ).toEqual({ ok: false, error: { code: "citation_outside_room" } });
+  },
+);
+
+// fails if: unsupported axes or future timestamps silently fall back to a current lookup
+it("rejects invalid temporal tool arguments without exposing current memory", async () => {
+  const s = await scene();
+  const tool = s.tools.tools.find((tool) => tool.name === "recall_memory");
+  for (const filter of [
+    { as_of: "2026-11-11T12:00:00Z" },
+    { as_of: "2026-02-30T12:00:00Z" },
+    { as_of_basis: "recorded" },
+    { as_of: "2026-11-10T12:00:00Z", as_of_basis: "unknown" },
+  ]) {
+    const result = await tool?.execute({ query: "zebra", ...filter }, new AbortController().signal);
+    expect(result?.resultCount).toBe(0);
+    expect(result?.content).toContain("Invalid memory");
+    expect(result?.content).not.toContain("Friday");
+  }
+});
+
 // fails if: a Room without Collections or a cut conversation cannot recall and cite its legacy admitted memory
 it("offers recall_memory and returns version refs, original message date and legacy attribution", async () => {
   const s = await scene();

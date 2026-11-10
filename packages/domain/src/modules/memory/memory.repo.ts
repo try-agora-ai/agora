@@ -264,6 +264,25 @@ export async function eraseChain(tx: Tx, auth: AuthContext, roomId: string, id: 
     );
 }
 
+/** ADR-0116: a resolved alternative may close without a successor, but still belongs to the historical record. */
+export async function listRecallHeads(db: Db | Tx, auth: WorkspaceScope, roomId: string) {
+  const rows = await db
+    .select(columns)
+    .from(memoryItem)
+    .where(
+      and(
+        inRoom(auth, roomId),
+        inArray(memoryItem.status, ["active", "suspended", "conflicted", "superseded"]),
+        isNull(memoryItem.contentErasedAt),
+        sql`not exists (select 1 from ${memoryItem} successor
+      where successor.workspace_id = ${auth.workspaceId} and successor.room_id = ${roomId}
+        and successor.supersedes_id = ${memoryItem.id})`,
+      ),
+    )
+    .orderBy(desc(memoryItem.recordedAt), desc(memoryItem.id));
+  return rows.map(toView);
+}
+
 export async function insertSystemItem(
   tx: Tx,
   auth: WorkspaceScope,
