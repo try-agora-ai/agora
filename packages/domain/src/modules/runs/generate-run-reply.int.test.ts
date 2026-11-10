@@ -466,26 +466,42 @@ it("keeps A+B+C stable at the total ceiling when only Monday changes to Wednesda
     triggerSeq: posted.value.event.seq,
     agentIds: [scene.agentId],
   });
-  const runtime = new FakeAgentRuntime().willReply("First.").willReply("Second.");
-  const generate = (runId: string) =>
-    generateRunReply({ ...deps, agentRuntime: runtime }, scene.owner, {
+  const runtime = new FakeAgentRuntime();
+  const generate = async (runId: string, ceiling: number) => {
+    runtime.willReply("Ok.");
+    await generateRunReply({ ...deps, agentRuntime: runtime }, scene.owner, {
       runId,
       contextTokens: 10_000,
-      mostContextTokens: 707,
+      mostContextTokens: ceiling,
       runWait: { pollMs: 2000, maxMs: 600000 },
       searchTopK: { fallback: 8, byModel: {} },
       signal: new AbortController().signal,
       ...budget,
     });
+    const call = runtime.calls.at(-1);
+    if (!call) throw new Error("The runtime was not called");
+    return call;
+  };
   const firstId = run?.runId ?? "";
-  await generate(firstId);
+  // Find the actual boundary so changes to fixed instructions cannot turn this into a loose-budget test.
+  let low = 1;
+  let high = 32_000;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    const call = await generate(firstId, middle);
+    if (call.messages.length === 2) high = middle;
+    else low = middle + 1;
+  }
+  const before = await generate(firstId, low);
+  expect(before.messages).toHaveLength(2);
   await changeRunState(deps, scene.owner, { runId: firstId, status: "working" });
   await changeRunState(deps, scene.owner, { runId: firstId, status: "failed", outcome: "timeout" });
   now = new Date("2026-01-07T09:00:00Z");
   const next = await retryRun(deps, scene.owner, { roomId: scene.roomId, runId: firstId });
   if (!next.ok) throw new Error(next.error.code);
-  await generate(next.value.runId);
-  const prefix = runtime.calls.map((call) => JSON.stringify([call.systemPrompt, ...call.messages]));
-  expect(prefix[0]).toBe(prefix[1]);
-  expect(runtime.toolsOffered[0]).toEqual(runtime.toolsOffered[1]);
+  const after = await generate(next.value.runId, low);
+  expect(JSON.stringify([before.systemPrompt, ...before.messages])).toBe(
+    JSON.stringify([after.systemPrompt, ...after.messages]),
+  );
+  expect(runtime.toolsOffered.at(-2)).toEqual(runtime.toolsOffered.at(-1));
 });
