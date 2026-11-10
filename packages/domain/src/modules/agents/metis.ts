@@ -2,8 +2,9 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok } from "../../platform/result.ts";
-import { ensureMetisRecord } from "./agents.repo.ts";
-import { listSupportedModels } from "./models.ts";
+import { holdWorkspace } from "../identity/index.ts";
+import { ensureMetisRecord, findModelChoice } from "./agents.repo.ts";
+import { allowedModelsOf, listSupportedModels } from "./models.ts";
 
 /** ADR-0083/0086: the personal assistant configuration is maintained in code. */
 const INSTRUCTIONS = `You are Metis, Agora's personal assistant. Help the person with their day-to-day work in this private conversation.
@@ -13,12 +14,15 @@ Answer in the person's language. For questions about Agora, follow your Agora he
 
 /** Model discovery stays outside the transaction; the pinned configuration is synchronized before a new run. */
 export async function ensureMetis(deps: Pick<Deps, "db" | "clock" | "modelProviders">, auth: AuthContext) {
-  const models = await listSupportedModels(deps, auth);
-  const model = models[0]?.id;
-  if (model === undefined) return err({ code: "agent_assist_unavailable" as const });
+  const catalog = await listSupportedModels(deps, auth);
   const now = deps.clock.now();
-  const identity = await deps.db.transaction((tx) =>
-    ensureMetisRecord(tx, auth, {
+  return deps.db.transaction(async (tx) => {
+    // ADR-0026: read the model choice under the workspace hold, before locking the agent.
+    await holdWorkspace(tx, auth);
+    const { models, defaultModelId } = allowedModelsOf(catalog, await findModelChoice(tx, auth));
+    const model = defaultModelId ?? models[0]?.id;
+    if (model === undefined) return err({ code: "agent_assist_unavailable" as const });
+    const identity = await ensureMetisRecord(tx, auth, {
       agentId: uuidv7(now),
       versionId: uuidv7(now),
       now,
@@ -28,7 +32,7 @@ export async function ensureMetis(deps: Pick<Deps, "db" | "clock" | "modelProvid
         instructions: INSTRUCTIONS,
         model,
       },
-    }),
-  );
-  return ok(identity);
+    });
+    return ok(identity);
+  });
 }

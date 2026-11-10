@@ -34,6 +34,7 @@ export {
   holdActiveMembership,
   holdActiveRole,
   holdCreationFacts,
+  holdWorkspace,
   listMemberRecords,
   lockWorkspaceAndReadCaller,
   updateCreationRules,

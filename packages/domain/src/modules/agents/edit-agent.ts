@@ -15,6 +15,7 @@ import {
   type AgentRecord,
   type AgentVersionRecord,
   countActiveAgents,
+  findModelChoice,
   findWrittenAgentRecord,
   insertVersion,
   isAgentNameConflict,
@@ -22,7 +23,7 @@ import {
   lockAgentRecord,
   setCurrentVersion,
 } from "./agents.repo.ts";
-import { listAllowedModels } from "./models.ts";
+import { allowedModelsOf, listSupportedModels } from "./models.ts";
 
 type EditAgentError =
   | { code: "agent_not_found" }
@@ -62,7 +63,7 @@ export async function editAgent(
   fields: AgentFields,
 ): Promise<Result<AgentView, EditAgentError>> {
   // Outside the transaction: a provider may answer slowly, and nothing is locked yet.
-  const { models } = await listAllowedModels(deps, auth);
+  const catalog = await listSupportedModels(deps, auth);
   const now = deps.clock.now();
   let outcome: Outcome;
   try {
@@ -80,6 +81,7 @@ export async function editAgent(
       // #757 (ADR-0026): the agent's Rooms, held by id under its row and before its Collections, for what the change
       // of its knowledge writes in them.
       const roomIds = await deps.agentRooms.holdRooms(tx, auth, agentId);
+      const { models } = allowedModelsOf(catalog, await findModelChoice(tx, auth));
       if (!models.some((model) => model.id === fields.model)) {
         return { ok: false, error: { code: "model_not_supported" } } as const;
       }

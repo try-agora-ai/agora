@@ -4,6 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { saveModelSettings } from "../agents/index.ts";
 import { archiveRoom } from "./archive-room.ts";
 import { createRoom } from "./create-room.ts";
 import { rewriteDraft } from "./rewrite-draft.ts";
@@ -67,10 +68,10 @@ it.each([
   expect(deps.draftModel.calls[0]?.systemPrompt).toContain(said);
 });
 
-// fails if: a fast model of the catalog is passed over, or a workspace without models is not told it has none
+// fails if: Write with AI prefers a fast model over the workspace's first enabled model (#957)
 it.each([
-  [["big", "big-mini"], "big-mini"],
-  [["big", "big-luna"], "big-luna"],
+  [["big", "big-mini"], "big"],
+  [["big", "big-luna"], "big"],
   [["big", "other"], "big"],
 ])("of %j the draft goes to %s", async (catalog, chosen) => {
   const deps = makeTestDeps({ modelProviders: models(...catalog) });
@@ -82,6 +83,51 @@ it.each([
 
   expect(deps.draftModel.calls[0]?.model).toBe(chosen);
 });
+
+// fails if: Write with AI ignores the default, calls disabled models/providers, or uses another workspace's choice
+it.each([
+  [[], [], "last", "last"],
+  [[], ["first-mini"], null, "second"],
+  [["test"], [], null, "last"],
+  [["test", "other"], [], null, null],
+] as const)(
+  "rewriting respects providers %j, models %j and default %s",
+  async (providers, disabled, preferred, expected) => {
+    const deps = makeTestDeps({
+      modelProviders: [
+        new FakeModelProvider([
+          { id: "first-mini", name: "First", provider: "test" },
+          { id: "second", name: "Second", provider: "test" },
+          { id: "last", name: "Last", provider: "other" },
+        ]),
+      ],
+    });
+    const { auth } = await ownerOfNewWorkspace(deps, ada);
+    const { auth: other } = await ownerOfNewWorkspace(deps, zed);
+    const roomId = await roomOf(deps, auth);
+    const otherRoom = await roomOf(deps, other);
+    expect(
+      (
+        await saveModelSettings(deps, auth, {
+          disabledProviders: [...providers],
+          disabledModels: [...disabled],
+          defaultModelId: preferred,
+        })
+      ).ok,
+    ).toBe(true);
+    deps.draftModel.willReply("Done.").willReply("Done.");
+    const result = await rewriteDraft(deps, auth, { roomId, text: "a draft", style: "fix" });
+    if (expected === null) {
+      expect(result).toEqual({ ok: false, error: { code: "draft_rewrite_unavailable" } });
+      expect(deps.draftRewriter.requests).toEqual([]);
+    } else {
+      expect(result.ok).toBe(true);
+      expect(deps.draftModel.calls[0]?.model).toBe(expected);
+    }
+    expect((await rewriteDraft(deps, other, { roomId: otherRoom, text: "a draft", style: "fix" })).ok).toBe(true);
+    expect(deps.draftModel.calls.at(-1)?.model).toBe("first-mini");
+  },
+);
 
 // fails if: a workspace without a usable model passes for one that has a rewrite, or still asks the Run Worker
 it("a workspace without a model has no rewrite, and the Run Worker is not asked", async () => {

@@ -4,6 +4,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import { listAllowedModels } from "../agents/index.ts";
 import { canRewriteDraft } from "../policy/index.ts";
 import { DRAFT_TTL_SECONDS, draftKey, rewriteKey } from "./draft-rewrites.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
@@ -20,12 +21,6 @@ type RewriteError =
   | { code: "room_archived" }
   | { code: "rate_limited"; retryAfterSeconds: number }
   | { code: "draft_rewrite_unavailable" };
-
-/** The workspace's fast model: a "mini" or "luna" one when its catalog has one, the first model otherwise. */
-async function fastModel(deps: Pick<Deps, "modelProviders">, auth: AuthContext): Promise<string | undefined> {
-  const listed = (await Promise.all(deps.modelProviders.map((provider) => provider.listModels(auth)))).flat();
-  return (listed.find((model) => /mini|luna/.test(model.id)) ?? listed[0])?.id;
-}
 
 /**
  * Who may write in the Room has the workspace's model rewrite a draft of it, in `style`. The draft goes to Valkey for
@@ -44,7 +39,8 @@ export async function rewriteDraft(
   const hits = await deps.redis.countInWindow(`draft-rewrite-limit:${auth.workspaceId}:${auth.userId}`, 60);
   if (hits.count > PER_MINUTE) return err({ code: "rate_limited", retryAfterSeconds: hits.secondsLeft });
   const ids = { roomId: toPublicId("room", input.roomId), style: input.style };
-  const model = await fastModel(deps, auth);
+  const { models, defaultModelId } = await listAllowedModels(deps, auth);
+  const model = defaultModelId ?? models[0]?.id;
   if (model === undefined) {
     deps.logger.info("draft rewrite", { ...ids, outcome: "no_model" });
     return err({ code: "draft_rewrite_unavailable" });

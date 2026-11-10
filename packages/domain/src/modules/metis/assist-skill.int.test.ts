@@ -5,6 +5,7 @@ import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
 import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
 import { setCreationRule } from "../../testing/governance.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { saveModelSettings } from "../agents/index.ts";
 import { setAgentPermission } from "../identity/index.ts";
 import { AGORA_HELP, createTool } from "../library/index.ts";
 import { answerKey, askKey } from "./agent-assists.ts";
@@ -21,6 +22,49 @@ const TOKEN = "lin_api_dedicated-account";
 
 const emptyDraft = { name: "", description: "", whenToUse: "", instructions: "zqdraft answer refunds", toolIds: [] };
 const asking = { draft: emptyDraft, messages: [{ from: "person" as const, text: "zqask a refunds skill" }] };
+
+// fails if: the Skill editor ignores the default, calls a disabled model/provider, or shares another workspace's choice
+it.each([
+  [[], [], "last", "last"],
+  [[], ["first"], null, "second"],
+  [["test"], [], null, "last"],
+  [["test", "other"], [], null, null],
+] as const)(
+  "the Skill editor respects providers %j, models %j and default %s",
+  async (providers, models, preferred, expected) => {
+    const deps = makeTestDeps({
+      modelProviders: [
+        new FakeModelProvider([
+          { id: "first", name: "First", provider: "test" },
+          { id: "second", name: "Second", provider: "test" },
+          { id: "last", name: "Last", provider: "other" },
+        ]),
+      ],
+    });
+    const { auth } = await ownerOfNewWorkspace(deps, ada);
+    const { auth: other } = await ownerOfNewWorkspace(deps, tess);
+    expect(
+      (
+        await saveModelSettings(deps, auth, {
+          disabledProviders: [...providers],
+          disabledModels: [...models],
+          defaultModelId: preferred,
+        })
+      ).ok,
+    ).toBe(true);
+    deps.metisModel.willReply('{"text":"Ready."}').willReply('{"text":"Ready."}');
+    const answer = await assistSkill(deps, auth, asking);
+    if (expected === null) {
+      expect(answer).toEqual({ ok: false, error: { code: "agent_assist_unavailable" } });
+      expect(deps.agentAssistant.requests).toEqual([]);
+    } else {
+      expect(answer.ok).toBe(true);
+      expect(deps.metisModel.calls[0]?.model).toBe(expected);
+    }
+    expect((await assistSkill(deps, other, asking)).ok).toBe(true);
+    expect(deps.metisModel.calls.at(-1)?.model).toBe("first");
+  },
+);
 
 function withServer(overrides: Parameters<typeof makeTestDeps>[0] = {}) {
   const toolServer = new FakeToolServer();

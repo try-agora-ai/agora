@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
+import { holdingWorkspace, lockWaiters, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { createAgent } from "./create-agent.ts";
 import { editAgent } from "./edit-agent.ts";
@@ -32,6 +33,52 @@ const twoProviders = () =>
   });
 
 const none = { disabledProviders: [], disabledModels: [], defaultModelId: null };
+
+// fails if: saving models skips the workspace lock shared with agent creation
+it("saving the model choice waits for the workspace row", async () => {
+  const deps = twoProviders();
+  const { auth } = await ownerOfNewWorkspace(deps, ada);
+  const saving = await holdingWorkspace(auth.workspaceId, async () => {
+    const { pending } = await startAndWait(1, () =>
+      saveModelSettings(deps, auth, {
+        ...none,
+        disabledModels: ["test-small"],
+      }),
+    );
+    expect(await lockWaiters()).toBe(1);
+    return { pending };
+  });
+  expect((await saving.pending).ok).toBe(true);
+});
+
+// fails if: an agent waiting behind a model change validates the choice read before the workspace lock
+it.each(["create", "edit"] as const)(
+  "%s refuses a model disabled while waiting for the workspace",
+  async (operation) => {
+    const deps = twoProviders();
+    const { auth } = await ownerOfNewWorkspace(deps, ada);
+    const original = await createAgent(deps, auth, atlas);
+    if (!original.ok) throw new Error(original.error.code);
+    const [saving, writing] = await holdingWorkspace(auth.workspaceId, async () => {
+      const { pending: saving } = await startAndWait(1, () =>
+        saveModelSettings(deps, auth, {
+          ...none,
+          disabledModels: ["test-small"],
+        }),
+      );
+      const { pending: writing } = await startAndWait(2, () =>
+        operation === "create"
+          ? createAgent(deps, auth, { ...atlas, name: "New agent" })
+          : editAgent(deps, auth, original.value.id, { ...atlas, name: "Renamed agent" }),
+      );
+      return [saving, writing] as const;
+    });
+    expect((await saving).ok).toBe(true);
+    expect(await writing).toEqual({ ok: false, error: { code: "model_not_supported" } });
+    const kept = await getAgent(deps, auth, original.value.id);
+    expect(kept.ok && kept.value.name).toBe("Atlas");
+  },
+);
 
 // fails if: a workspace that never saved a choice reads a model off, or a default it never chose
 it("without a choice, every provider and model of the catalog is on and there is no default", async () => {
