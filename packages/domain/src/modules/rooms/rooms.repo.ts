@@ -1869,3 +1869,20 @@ export async function findRoomMemoryFacts(db: Db | Tx, auth: WorkspaceScope, roo
     }
   );
 }
+
+/** ADR-0116: worker discovery crosses workspaces for routing ids only; activities re-enter a scoped Room. */
+export async function dangerouslyFindCheckpointRooms(db: Db, after: string | undefined, limit: number) {
+  return db
+    .select({ workspaceId: room.workspaceId, roomId: room.id, lastSeq: room.lastSeq })
+    .from(room)
+    .where(
+      and(
+        eq(room.kind, "room"),
+        isNull(room.archivedAt),
+        after ? gt(room.id, after) : undefined,
+        sql`exists (select 1 from ${roomEvent} where ${roomEvent.roomId} = ${room.id} and ${roomEvent.workspaceId} = ${room.workspaceId} and ${roomEvent.type} = 'message.posted')`,
+      ),
+    )
+    .orderBy(asc(room.id))
+    .limit(limit);
+}

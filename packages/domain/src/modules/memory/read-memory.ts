@@ -4,6 +4,7 @@ import { err, ok } from "../../platform/result.ts";
 import { canConfirmMemory, canEraseMemory, canManageRoomMemory, canManageWorkspace } from "../policy/index.ts";
 import { findChain, listForgottenItems, listPanelItems, type MemoryItemView } from "./memory.repo.ts";
 import { type MemoryAccess, readMemoryAccess } from "./memory-access.ts";
+import { readRoomCheckpoint } from "./room-checkpoint.ts";
 
 const withPermission = (auth: AuthContext, access: MemoryAccess) => (item: MemoryItemView) => ({
   ...item,
@@ -23,6 +24,7 @@ export async function listRoomMemory(
     async (tx) => {
       const access = await readMemoryAccess(tx, deps.logger, auth, input.roomId);
       if (!access.ok) return access;
+      const checkpoint = await readRoomCheckpoint(deps, auth, input, tx);
       const panel = await listPanelItems(tx, auth, input.roomId);
       const now = deps.clock.now();
       const effective: MemoryItemView[] = [];
@@ -80,7 +82,11 @@ export async function listRoomMemory(
           latestEvidenceSeq: items
             .flatMap((item) => item.sourceSeqs)
             .reduce<number | null>((latest, seq) => (latest === null ? seq : Math.max(latest, seq)), null),
-          processedThroughSeq: null,
+          processedThroughSeq: checkpoint.ok ? (checkpoint.value.snapshot?.throughSeq ?? null) : null,
+        },
+        continuity: {
+          summary: checkpoint.ok ? (checkpoint.value.snapshot?.summary ?? null) : null,
+          pending: checkpoint.ok && checkpoint.value.gap,
         },
         canChange: canConfirmMemory(auth, access.value),
         canManage: canManageRoomMemory(auth, access.value),

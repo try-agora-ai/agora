@@ -15,6 +15,7 @@ export { configuredSubscriptionModel, createSubscriptionModels } from "./adapter
 export { createResendMailer } from "./adapters/resend/resend-mailer.ts";
 export { createTemporalAgentAssistant } from "./adapters/temporal/temporal-agent-assistant.ts";
 export { createTemporalDraftRewriter } from "./adapters/temporal/temporal-draft-rewriter.ts";
+export { createTemporalRoomCheckpointLauncher } from "./adapters/temporal/temporal-room-checkpoint.ts";
 export { createTemporalRunLauncher } from "./adapters/temporal/temporal-run-launcher.ts";
 export { createTemporalToolOperations } from "./adapters/temporal/temporal-tool-operations.ts";
 export type { Deps } from "./deps.ts";
@@ -154,13 +155,17 @@ export {
 export {
   admitRoomMemory,
   contestMemory,
+  discoverRoomCheckpoints,
   eraseMemory,
   forgetMemory,
   getWorkspaceRoomMemory,
+  inspectRoomCheckpoint,
   listRoomMemory,
   maintainRoomMemory,
   markMemory,
+  publishRoomCheckpoint,
   readMemoryHistory,
+  readRoomCheckpoint,
   setRoomMemory,
   setWorkspaceRoomMemory,
 } from "./modules/memory/index.ts";

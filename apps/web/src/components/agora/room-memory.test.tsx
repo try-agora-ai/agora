@@ -469,3 +469,23 @@ it("automatic conflict events stay silent in the conversation", async () => {
   expect(screen.queryByText("Room memory has an unresolved conflict")).toBeNull();
   expect(next.closest("article")).toHaveAttribute("data-continuation", "true");
 });
+
+// fails if: the existing panel hides continuity or the uncovered tail while showing durable memory
+it("shows continuity and pending coverage in the existing Room memory panel", async () => {
+  const response = memoryOf([]);
+  renderRoom({
+    [MEMORY]: {
+      ...response,
+      body: {
+        ...response.body,
+        coverage: { latestEvidenceSeq: null, processedThroughSeq: 42 },
+        continuity: { summary: "Goal: resume launch planning.", pending: true },
+      },
+    },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Room memory" }));
+  const panel = await screen.findByRole("complementary", { name: "Room memory" });
+  expect(await within(panel).findByText("Goal: resume launch planning.")).toBeTruthy();
+  expect(within(panel).getByText("Covers through message #42.")).toBeTruthy();
+  expect(within(panel).getByText("New messages are waiting for the next update.")).toBeTruthy();
+});

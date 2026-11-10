@@ -5,6 +5,7 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok } from "../../platform/result.ts";
 import { canEraseMemory, canRetractMemory } from "../policy/index.ts";
 import { appendEvent } from "../rooms/index.ts";
+import { invalidateRoomCheckpoints } from "./checkpoint.repo.ts";
 import { eraseChain, findChain, findItem, retractItem, suspendItem } from "./memory.repo.ts";
 import { changeMemoryAccess, type MemoryAccess, type MemoryChangeError } from "./memory-access.ts";
 
@@ -60,6 +61,7 @@ export async function forgetMemory(
         payload.kind = item.kind;
         payload.memoryId = item.id;
         await retractItem(tx, auth, input.roomId, item.id, deps.clock.now());
+        await invalidateRoomCheckpoints(tx, auth, input.roomId, deps.clock.now());
         return ok(undefined);
       },
     },
@@ -96,6 +98,7 @@ export async function eraseMemory(
           return err({ code: "not_allowed" });
         payload.kind = item.kind;
         await eraseChain(tx, auth, input.roomId, item.id, deps.clock.now());
+        await invalidateRoomCheckpoints(tx, auth, input.roomId, deps.clock.now());
         return ok(undefined);
       },
     },
@@ -128,6 +131,7 @@ export async function contestMemory(
         payload.kind = selected.item.kind;
         payload.memoryId = selected.item.id;
         await suspendItem(tx, auth, input.roomId, item.id, deps.clock.now(), selected.item.id, selected.affectedIds);
+        await invalidateRoomCheckpoints(tx, auth, input.roomId, deps.clock.now());
         return ok(undefined);
       },
     },

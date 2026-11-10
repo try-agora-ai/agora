@@ -1,7 +1,7 @@
 /**
  * #1028: four bands, in provider cache order:
  * A fixed: tone, agent instructions, Skills, tool definitions/instructions and history instructions (always).
- * B snapshot: the Room record and summary, reserved and empty until #987/#990.
+ * B snapshot: the Room record and summary, Room record and continuity with explicit seq coverage (#987).
  * C conversation: the Room messages, sent individually after A+B.
  * D per run: date/roster, activity board, cut line and attachment notice, sent after C as `contextSuffix`.
  *
