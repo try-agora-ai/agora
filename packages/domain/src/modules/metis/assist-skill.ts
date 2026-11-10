@@ -2,7 +2,7 @@ import { MetisIdsSuggestion, MetisSkillTextSuggestion, type SkillSuggestion, toP
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { listSupportedModels } from "../agents/index.ts";
+import { listAllowedModels } from "../agents/index.ts";
 import { listSkillMetisTools } from "../library/index.ts";
 import { type AssistError, askLogOf, askModel, conversation, countAsk, metisSkills } from "./ask-metis.ts";
 
@@ -88,11 +88,10 @@ export async function assistSkill(
   const log = askLogOf(auth, "skill");
   const counted = await countAsk(deps, auth, log);
   if (!counted.ok) return counted;
-  // The workspace's first model, as in the agent's editor.
-  const [model] = await listSupportedModels(deps, auth);
+  const { models, defaultModelId } = await listAllowedModels(deps, auth);
   const list = tools.map((tool) => ({ id: toPublicId("tool", tool.id), name: tool.name }));
   const answer = await askModel(deps, auth, log, {
-    model: model?.id,
+    model: defaultModelId ?? models[0]?.id,
     systemPrompt: `${INSTRUCTIONS}\n\n${metisSkills()}\n\nThe person's Tools: ${JSON.stringify(list)}`,
     messages: [draftMessage(input.draft), ...conversation(input.messages)],
   });

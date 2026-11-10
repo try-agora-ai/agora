@@ -2,10 +2,12 @@ import type { MemoryItem } from "@agora/contracts";
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   doublePrecision,
   foreignKey,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -173,5 +175,63 @@ export const memoryItem = pgTable(
       sql`case when ${table.contentErasedAt} is null then ${table.statementHash} is not null
         else ${table.statement} = '' and ${table.rationale} is null and ${table.statementHash} is null end`,
     ),
+  ],
+);
+
+/** ADR-0116: metadata only; model output is never retained in a maintenance journal. */
+export const roomMemoryMaintenance = pgTable(
+  "room_memory_maintenance",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    roomId: uuid("room_id").notNull(),
+    processedThroughSeq: bigint("processed_through_seq", { mode: "number" }).notNull(),
+    pendingSources: jsonb("pending_sources").$type<Array<{ seqs: number[]; attempts: number }>>().notNull().default([]),
+    hygieneAt: timestamp("hygiene_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    unique("room_memory_maintenance_room_key").on(table.workspaceId, table.roomId),
+    foreignKey({
+      name: "room_memory_maintenance_room_fk",
+      columns: [table.workspaceId, table.roomId],
+      foreignColumns: [room.workspaceId, room.id],
+    }),
+    check("room_memory_maintenance_cursor_check", sql`${table.processedThroughSeq} >= 0`),
+  ],
+);
+
+/** ADR-0116: coverage and both derived texts are published atomically; old content is emptied by UPDATE. */
+export const roomSummary = pgTable(
+  "room_summary",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    roomId: uuid("room_id").notNull(),
+    complete: boolean().notNull().default(true),
+    messageOffset: integer("message_offset").notNull().default(0),
+    throughSeq: bigint("through_seq", { mode: "number" }).notNull(),
+    increment: bigint("increment", { mode: "number" }).notNull(),
+    summary: text().notNull(),
+    record: text().notNull(),
+    sourceSeqs: bigint("source_seqs", { mode: "number" }).array().notNull(),
+    memoryState: text("memory_state").notNull(),
+    invalidatedAt: timestamp("invalidated_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    unique("room_summary_workspace_id_id_key").on(table.workspaceId, table.id),
+    unique("room_summary_increment_key").on(table.workspaceId, table.roomId, table.increment),
+    foreignKey({
+      name: "room_summary_room_fk",
+      columns: [table.workspaceId, table.roomId],
+      foreignColumns: [room.workspaceId, room.id],
+    }),
+    check("room_summary_limits_check", sql`length(${table.summary}) <= 6000 and length(${table.record}) <= 7800`),
+    check("room_summary_cursor_check", sql`${table.throughSeq} > 0 and ${table.increment} > 0`),
   ],
 );

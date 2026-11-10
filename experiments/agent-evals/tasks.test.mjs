@@ -36,10 +36,27 @@ test("a task with an answer marks the messages that hold it, and an abstention m
 // fails if: the long-Room baseline of #985 moves inside the window, or stops counting as a baseline
 test("the long-Room task puts its fact 400 messages before the question and is the baseline", () => {
   const long = tasks.find(({ id }) => id === "extraction-long-room");
-  assert.equal(long?.baseline, "fails_today");
+  assert.equal(long?.baseline, "text_search");
   assert.equal(long?.awaits, undefined);
   assert.equal(fillerOf(long), 400);
   assert.equal(long.lines[0].fact, true);
+});
+
+// fails if: delivered history retrieval is still awaiting #986 or loses its explicit text-search baseline
+test("all long-Room history tasks run as the text-search baseline", () => {
+  const ids = [
+    "extraction-long-room",
+    "multi-session-long-room",
+    "paraphrase-long-room-deadline",
+    "paraphrase-long-room-carrier",
+  ];
+  const ready = tasks.filter(({ id }) => ids.includes(id));
+  assert.equal(ready.length, 4);
+  for (const entry of ready) {
+    assert.equal(entry.awaits, undefined, entry.id);
+    assert.equal(entry.baseline, "text_search", entry.id);
+    assert.equal(fillerOf(entry), entry.id === "multi-session-long-room" ? 600 : 400, entry.id);
+  }
 });
 
 // fails if: a task waits for an issue outside the epic, and never starts counting

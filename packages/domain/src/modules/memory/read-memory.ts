@@ -4,6 +4,7 @@ import { err, ok } from "../../platform/result.ts";
 import { canConfirmMemory, canEraseMemory, canManageRoomMemory, canManageWorkspace } from "../policy/index.ts";
 import { findChain, listForgottenItems, listPanelItems, type MemoryItemView } from "./memory.repo.ts";
 import { type MemoryAccess, readMemoryAccess } from "./memory-access.ts";
+import { readRoomCheckpoint } from "./room-checkpoint.ts";
 
 const withPermission = (auth: AuthContext, access: MemoryAccess) => (item: MemoryItemView) => ({
   ...item,
@@ -23,6 +24,7 @@ export async function listRoomMemory(
     async (tx) => {
       const access = await readMemoryAccess(tx, deps.logger, auth, input.roomId);
       if (!access.ok) return access;
+      const checkpoint = await readRoomCheckpoint(deps, auth, input, tx);
       const panel = await listPanelItems(tx, auth, input.roomId);
       const now = deps.clock.now();
       const effective: MemoryItemView[] = [];
@@ -48,7 +50,8 @@ export async function listRoomMemory(
         if (head.status === "suspended") {
           // A future version may be contested directly, while its uncontested predecessor still holds today.
           const contested = chain.find((version) => version.id === head.contestedVersionId) ?? head;
-          if (contested.id !== current?.id) effective.push({ ...contested, status: "suspended" });
+          if (contested.id !== current?.id && (contested.validTo === null || contested.validTo > now))
+            effective.push({ ...contested, status: "suspended" });
         }
       }
       // ADR-0116: invalidated memory can stay visible for inspection but never feeds a derived context.
@@ -79,7 +82,11 @@ export async function listRoomMemory(
           latestEvidenceSeq: items
             .flatMap((item) => item.sourceSeqs)
             .reduce<number | null>((latest, seq) => (latest === null ? seq : Math.max(latest, seq)), null),
-          processedThroughSeq: null,
+          processedThroughSeq: checkpoint.ok ? (checkpoint.value.snapshot?.throughSeq ?? null) : null,
+        },
+        continuity: {
+          summary: checkpoint.ok ? (checkpoint.value.snapshot?.summary ?? null) : null,
+          pending: checkpoint.ok && checkpoint.value.gap,
         },
         canChange: canConfirmMemory(auth, access.value),
         canManage: canManageRoomMemory(auth, access.value),

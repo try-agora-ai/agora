@@ -1,5 +1,6 @@
 import { MEMORY_STATEMENT_MAX, MEMORY_STATEMENT_MIN, type MemoryItem, MemoryKind } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
+import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok } from "../../platform/result.ts";
 import { holdWorkspaceRoomMemory } from "../identity/index.ts";
@@ -21,6 +22,7 @@ import {
   listPanelItems,
   markConflict,
 } from "./memory.repo.ts";
+import { propagateRoomMemory } from "./propagate-memory.ts";
 import { looksSensitive, statementHash } from "./statement.ts";
 
 /** ADR-0116: a system identity is scoped to one Room, without a borrowed human identity. */
@@ -36,12 +38,14 @@ export type AdmissionInput = {
   validTo?: Date;
   processedFromSeq: number;
   processedThroughSeq: number;
-  evidence: Array<{ seq: number; start: number; end: number; quote: string }>;
+  evidence: Array<{ seq: number; start?: number; end?: number; quote: string }>;
   extractor: Processor;
   verifier: Processor;
   verdict: "supported" | "ambiguous" | "unsupported";
   validatedAt: Date;
   supersedesId?: string;
+  operation?: "REINFORCE" | "RESOLVE";
+  resolvesId?: string;
   conflictWithId?: string;
   assigneeUserId?: string;
   dueAt?: Date;
@@ -49,6 +53,7 @@ export type AdmissionInput = {
 
 type AdmissionRefusal = {
   code:
+    | "conflict_unresolved"
     | "invalid_evidence"
     | "invalid_statement"
     | "sensitive"
@@ -67,6 +72,8 @@ async function admit(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
   actor: MemorySystemActor,
   input: AdmissionInput,
+  transaction?: Tx,
+  events: RoomEvent[] = [],
 ) {
   const now = deps.clock.now();
   const statement = input.statement.trim();
@@ -102,10 +109,10 @@ async function admit(
   )
     return err({ code: "invalid_evidence" } as const);
   const memoryId = uuidv7(now);
-  const events: RoomEvent[] = [];
   let replaced: { id: string; kind: MemoryKind } | undefined;
   let conflict: { id: string; kind: MemoryKind } | undefined;
-  const result = await deps.db.transaction(async (tx) => {
+  let resolved: { id: string; kind: MemoryKind } | undefined;
+  const change = async (tx: Tx) => {
     await holdWorkspaceRoomMemory(tx, actor);
     return appendEventIn<AdmissionRefusal>(
       tx,
@@ -147,10 +154,6 @@ async function admit(
               !Number.isSafeInteger(span.seq) ||
               span.seq < input.processedFromSeq ||
               span.seq > input.processedThroughSeq ||
-              !Number.isSafeInteger(span.start) ||
-              !Number.isSafeInteger(span.end) ||
-              span.start < 0 ||
-              span.end <= span.start ||
               span.quote.length === 0
             )
               return err({ code: "invalid_evidence" });
@@ -158,13 +161,20 @@ async function admit(
             if (
               message?.type !== "message.posted" ||
               message.author.type === "system" ||
-              span.end > message.payload.text.length ||
-              message.payload.text.slice(span.start, span.end) !== span.quote ||
               message.createdAt > input.validatedAt
             )
               return err({ code: "invalid_evidence" });
+            const start = message.payload.text.indexOf(span.quote);
+            if (start < 0) return err({ code: "invalid_evidence" });
             if (looksSensitive(span.quote)) return err({ code: "sensitive" });
-            evidence.push({ ...span, author: message.author, assertedAt: message.createdAt.toISOString() });
+            evidence.push({
+              seq: span.seq,
+              quote: span.quote,
+              start,
+              end: start + span.quote.length,
+              author: message.author,
+              assertedAt: message.createdAt.toISOString(),
+            });
           }
           if (
             (input.kind === "decision" || input.kind === "commitment") &&
@@ -182,6 +192,8 @@ async function admit(
             (!conflicting || !["active", "conflicted"].includes(conflicting.status) || conflicting.erased)
           )
             return err({ code: "memory_not_found" });
+          // ADR-0116: keep both unresolved sides reachable; a third claim cannot overwrite their dispute link.
+          if (conflicting?.status === "conflicted") return err({ code: "conflict_unresolved" });
           if (
             input.assigneeUserId !== undefined &&
             (await findMembership(tx, actor, input.roomId, input.assigneeUserId))?.status !== "active"
@@ -193,12 +205,49 @@ async function admit(
             input.supersedesId === undefined ? undefined : await findItem(tx, actor, input.roomId, input.supersedesId);
           if (
             input.supersedesId !== undefined &&
-            (!previous || !["active", "suspended"].includes(previous.status) || previous.erased)
+            (!previous ||
+              !(input.operation === "RESOLVE" ? ["conflicted"] : ["active", "suspended"]).includes(previous.status) ||
+              previous.erased)
           )
             return err({ code: "memory_not_found" });
+          const other = input.resolvesId ? await findItem(tx, actor, input.roomId, input.resolvesId) : undefined;
+          if (
+            input.operation === "RESOLVE" &&
+            (!previous ||
+              !other ||
+              other.erased ||
+              other.status !== "conflicted" ||
+              previous.conflictWithId !== other.id ||
+              other.conflictWithId !== previous.id ||
+              input.validFrom < other.validFrom ||
+              !evidence.some(
+                (source) =>
+                  source.author.type === "user" &&
+                  !previous.sourceSeqs.includes(source.seq) &&
+                  !other.sourceSeqs.includes(source.seq),
+              ))
+          )
+            return err({ code: "invalid_evidence" });
+          if (
+            input.operation === "REINFORCE" &&
+            (!previous ||
+              statementHash(previous.statement) !== statementHash(statement) ||
+              input.validFrom.getTime() !== previous.validFrom.getTime() ||
+              !evidence.some((source) => source.author.type === "user" && !previous.sourceSeqs.includes(source.seq)))
+          )
+            return err({ code: "invalid_evidence" });
           if (previous !== undefined && input.validFrom < previous.validFrom) return err({ code: "stale_assertion" });
           const hash = statementHash(statement);
-          if (await hasLiveStatement(tx, actor, input.roomId, hash)) return err({ code: "duplicate" });
+          if (
+            await hasLiveStatement(
+              tx,
+              actor,
+              input.roomId,
+              hash,
+              input.operation !== undefined ? previous?.id : undefined,
+            )
+          )
+            return err({ code: "duplicate" });
           if (previous === undefined && (await listPanelItems(tx, actor, input.roomId)).length >= ROOM_MEMORY_CAP)
             return err({ code: "memory_full" });
           if (previous !== undefined) {
@@ -206,7 +255,12 @@ async function admit(
             await closeSupersededItem(tx, actor, input.roomId, previous.id, now, input.validFrom, [
               "active",
               "suspended",
+              ...(input.operation === "RESOLVE" ? ["conflicted" as const] : []),
             ]);
+            if (other && input.operation === "RESOLVE") {
+              resolved = { id: other.id, kind: other.kind };
+              await closeSupersededItem(tx, actor, input.roomId, other.id, now, input.validFrom, ["conflicted"]);
+            }
           }
           await insertSystemItem(tx, actor, {
             id: memoryId,
@@ -243,6 +297,7 @@ async function admit(
           const transitions: Array<{ type: "memory.superseded" | "memory.conflicted"; id: string; kind: MemoryKind }> =
             [
               ...(replaced ? [{ type: "memory.superseded" as const, ...replaced }] : []),
+              ...(resolved ? [{ type: "memory.superseded" as const, ...resolved }] : []),
               ...(conflict
                 ? [
                     { type: "memory.conflicted" as const, id: memoryId, kind: input.kind },
@@ -270,8 +325,9 @@ async function admit(
         },
       },
     );
-  });
-  if (result.ok && !result.value.resent)
+  };
+  const result = transaction ? await change(transaction) : await deps.db.transaction(change);
+  if (!transaction && result.ok && !result.value.resent)
     for (const event of events) await announceRoomEvent(deps, { roomId: input.roomId, seq: event.seq });
   return result;
 }
@@ -282,10 +338,24 @@ export async function admitRoomMemory(
   input: AdmissionInput,
 ) {
   const result = await admit(deps, actor, input);
+  if (result.ok) await propagateRoomMemory(deps, actor);
   deps.logger.info("memory admission", {
+    operation: input.operation ?? (input.supersedesId ? "SUPERSEDE" : "ADD"),
+    conflict: input.conflictWithId !== undefined,
     kind: MemoryKind.safeParse(input.kind).success ? input.kind : "invalid",
     outcome: result.ok ? (result.value.resent ? "replayed" : "admitted") : "refused",
     ...(!result.ok && { reason: result.error.code }),
   });
   return result;
+}
+
+/** ADR-0116: a maintenance batch commits its cursor and every admission in the same transaction. */
+export function admitRoomMemoryIn(
+  tx: Tx,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
+  actor: MemorySystemActor,
+  input: AdmissionInput,
+  events: RoomEvent[],
+) {
+  return admit(deps, actor, input, tx, events);
 }

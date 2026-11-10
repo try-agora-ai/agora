@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AgentId, CollectionId, DataSourceId, EventId, FileId, RoomId, UserId } from "./ids.ts";
 import { MemberResponse } from "./members.ts";
+import { DerivedMemory } from "./memory-propagation.ts";
 
 // Collections and the access to them, person by person (#245): Library → Collections, created by Owners and maintained per Collection (ADR-0101).
 
@@ -89,6 +90,7 @@ const CollectionItemResponse = z.strictObject({
 });
 
 export const CollectionResponse = z.strictObject({
+  memory: z.array(DerivedMemory).optional(),
   id: CollectionId,
   name: z.string(),
   items: z.array(CollectionItemResponse),

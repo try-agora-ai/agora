@@ -6,7 +6,7 @@ import type { AgentTool, AgentToolOutput } from "../../ports/agent-runtime.ts";
 import type { SearchHit } from "../../ports/library-index.ts";
 import { type RoomLibraryHit, readRoomSearchScope, searchRoomLibrary } from "../library/index.ts";
 import { endAgentStep, startAgentStep } from "../rooms/index.ts";
-import type { RetrievedSource } from "./citations.ts";
+import type { LibrarySource, RetrievedSource } from "./citations.ts";
 import { recordToolCall } from "./record-tool-call.ts";
 import type { RunToolsInput } from "./tool-gateway.ts";
 
@@ -64,7 +64,7 @@ const RESULTS_UNAVAILABLE = "Some results are unavailable in this Room and were 
 const REF_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
 const newRef = () => Array.from({ length: 3 }, () => REF_ALPHABET[randomInt(REF_ALPHABET.length)]).join("");
 
-const KIND_OF_SOURCE: Record<SearchHit["sourceKind"], RetrievedSource["sourceKind"]> = {
+const KIND_OF_SOURCE: Record<SearchHit["sourceKind"], LibrarySource["sourceKind"]> = {
   notion: "notion",
   google_drive: "google_drive",
   upload: "file",
@@ -93,7 +93,7 @@ export const quoted = (value: string) => value.replaceAll("&", "&amp;").replaceA
  * #319: the opening tag of a chunk: its ref and title, the kind of its source, when its document last changed there,
  * and where it is, its Connection and the titles of its ancestors. A Connection or a path the hit lacks is left out.
  */
-function chunkTag(ref: string, kind: RetrievedSource["sourceKind"], hit: RoomLibraryHit): string {
+function chunkTag(ref: string, kind: LibrarySource["sourceKind"], hit: RoomLibraryHit): string {
   const attributes = [
     `ref="${ref}"`,
     `title="${quoted(hit.title)}"`,

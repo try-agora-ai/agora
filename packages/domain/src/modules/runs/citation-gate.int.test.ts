@@ -91,7 +91,14 @@ async function generationCiting(
   });
   if (!generated.ok || generated.value.kind !== "finished") throw new Error("the reply did not finish");
   const { text, sources = [] } = generated.value;
-  return { text, sources, permissionsVersion: begun.value.permissionsVersion };
+  return {
+    text,
+    sources: sources.map((source) => {
+      if (source.sourceKind === "room_memory") throw new Error("Expected a library citation");
+      return source;
+    }),
+    permissionsVersion: begun.value.permissionsVersion,
+  };
 }
 
 /** The texts of the agents' messages in the Room, as `reader` sees them. */

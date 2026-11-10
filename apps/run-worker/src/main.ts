@@ -9,9 +9,12 @@ import {
   createMcpToolServer,
   createOpenAiOutputChecker,
   createRedis,
+  createTemporalRoomCheckpointLauncher,
   createTemporalRunLauncher,
   createVaultToolTokens,
+  discoverRoomCheckpoints,
   errorFields,
+  generateDueCollectionDigests,
   relaunchQueuedRuns,
   reportStuckRuns,
   resendUnheardDecisions,
@@ -54,6 +57,7 @@ const deps = {
   clock: systemClock,
   logger,
   agentRuntime: createAgentRuntime(config),
+  memoryMaintenanceModel: config.memoryMaintenanceModel,
   // #250: the agent's search in the Room's Collections; #332: in the run's trace, with its id.
   libraryIndex: createCoreLibraryIndex(config.core && { ...config.core, traceHeaders }),
   // #709 (c2b): the files of the message that called the agent, read from the Connectors at the time of the run.
@@ -126,12 +130,28 @@ const stopDecisionResend = every(config.approvalResend.checkEveryMs, "approval d
   await resendUnheardDecisions(deps, { decidedForMs: config.approvalResend.afterMs });
 });
 
+const checkpointLauncher = createTemporalRoomCheckpointLauncher(config.temporal);
+let checkpointAfter: string | undefined;
+const stopCheckpoints = every(60_000, "room checkpoint discovery failed", async () => {
+  const page = await discoverRoomCheckpoints(deps, checkpointAfter);
+  for (const room of page.rooms) await checkpointLauncher.launch(room);
+  checkpointAfter = page.after;
+});
+
+let digestAfter: string | undefined;
+const stopDigests = every(60_000, "collection memory digest schedule failed", async () => {
+  digestAfter = (await generateDueCollectionDigests(deps, digestAfter)).after;
+});
+
 logger.info("run worker started", { namespace: config.temporal.namespace });
 try {
   // The SDK stops the worker on SIGTERM and SIGINT: run() resolves once activities in flight were handed back.
   await worker.run();
   logger.info("run worker stopped");
 } finally {
+  stopDigests();
+  stopCheckpoints();
+  await checkpointLauncher.close();
   stopStuckCheck();
   stopRelaunch();
   stopDecisionResend();

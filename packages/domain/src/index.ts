@@ -15,6 +15,7 @@ export { configuredSubscriptionModel, createSubscriptionModels } from "./adapter
 export { createResendMailer } from "./adapters/resend/resend-mailer.ts";
 export { createTemporalAgentAssistant } from "./adapters/temporal/temporal-agent-assistant.ts";
 export { createTemporalDraftRewriter } from "./adapters/temporal/temporal-draft-rewriter.ts";
+export { createTemporalRoomCheckpointLauncher } from "./adapters/temporal/temporal-room-checkpoint.ts";
 export { createTemporalRunLauncher } from "./adapters/temporal/temporal-run-launcher.ts";
 export { createTemporalToolOperations } from "./adapters/temporal/temporal-tool-operations.ts";
 export type { Deps } from "./deps.ts";
@@ -74,7 +75,6 @@ export {
   entryAccess,
   type GovernanceView,
   type GroupView,
-  getCollection,
   getConnectionSync,
   getGovernance,
   getSkill,
@@ -85,7 +85,6 @@ export {
   linkCollection,
   listAgentSkillChoices,
   listAgentToolChoices,
-  listCitationStates,
   listCollectionGroups,
   listCollectionPeople,
   listCollectionRooms,
@@ -153,13 +152,28 @@ export {
 } from "./modules/library/index.ts";
 export {
   admitRoomMemory,
+  type CollectionDigestView,
+  configureMemoryPropagation,
   contestMemory,
+  type DerivedMemoryView,
+  discoverRoomCheckpoints,
   eraseMemory,
   forgetMemory,
+  generateCollectionDigest,
+  generateDueCollectionDigests,
+  getCollectionWithMemory,
   getWorkspaceRoomMemory,
+  inspectRoomCheckpoint,
+  listCitationStates,
   listRoomMemory,
+  maintainRoomMemory,
   markMemory,
+  publishRoomCheckpoint,
+  readCollectionDigests,
+  readCollectionMemory,
+  readCompanyMemory,
   readMemoryHistory,
+  readRoomCheckpoint,
   setRoomMemory,
   setWorkspaceRoomMemory,
 } from "./modules/memory/index.ts";

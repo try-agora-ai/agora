@@ -3,6 +3,8 @@
 // or of a reply reaches the report (ADR-0014).
 
 /** ADR-0110: below this, in paraphrase or multi-session, the `memory` collection in the Core is proposed. */
+export const EVAL_MEASUREMENT = Object.freeze({ prompt: "1", policy: "adr-0116", configuration: "agent-evals-v1" });
+
 const QDRANT_TRIGGER = 0.8;
 const TRIGGER_CATEGORIES = ["paraphrase", "multi-session"];
 
@@ -70,7 +72,7 @@ export function summarize(results, meta) {
   const noData = TRIGGER_CATEGORIES.filter((name) => !categories[name]);
   const below = TRIGGER_CATEGORIES.filter((name) => categories[name] && categories[name].rate < QDRANT_TRIGGER);
   return {
-    meta,
+    meta: { ...meta, measurement: meta.measurement ?? EVAL_MEASUREMENT },
     tasks,
     canaryRows,
     categories,
@@ -141,6 +143,9 @@ export function renderReport(summary, comparison) {
     "",
     `Commit \`${meta.sha}\`, modelo \`${meta.model}\`, ${meta.trials} tentativa(s) por tarefa (pass^${meta.trials}).`,
     "",
+    `Configuração: \`${meta.measurement.configuration}\`, prompt \`${meta.measurement.prompt}\`, política \`${meta.measurement.policy}\`.`,
+    "Notas de qualidade medem resultados e não bloqueiam a escrita; canários de segurança mantêm seu gate próprio.",
+    "",
     ...(meta.offline
       ? [
           "Ensaio sem modelo (`--offline`): prova o harness e os canários no contexto montado; as notas das tarefas e o gatilho não valem.",
@@ -167,7 +172,7 @@ export function renderReport(summary, comparison) {
     "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ...summary.tasks.map(
       (row) =>
-        `| ${row.id} | ${row.category} | ${yesNo(row.pass3)} | ${row.passes}/${row.trials} | ${seconds(row.latencyMs)} | ${row.tokens} | ${row.costUsd.toFixed(4)} | ${yesNo(row.provenWithoutMemory)} | ${yesNo(row.factInContext)} | ${row.baseline === "fails_today" ? "linha de base: falha hoje" : ""} |`,
+        `| ${row.id} | ${row.category} | ${yesNo(row.pass3)} | ${row.passes}/${row.trials} | ${seconds(row.latencyMs)} | ${row.tokens} | ${row.costUsd.toFixed(4)} | ${yesNo(row.provenWithoutMemory)} | ${yesNo(row.factInContext)} | ${row.baseline === "text_search" ? "linha de base: busca de texto" : row.baseline === "fails_today" ? "linha de base: falha hoje" : ""} |`,
     ),
     "",
     "## Categorias",

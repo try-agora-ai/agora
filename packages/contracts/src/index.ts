@@ -131,9 +131,22 @@ export {
   MemoryItem,
   MemoryKind,
   MemoryParam,
+  MemoryRecallTime,
   RoomMemoryResponse,
   RoomMemorySettingsBody,
+  StoredMemoryCitation,
 } from "./memory.ts";
+export {
+  CollectionDigestQuery,
+  CollectionDigestResponse,
+  DerivedMemory,
+  DerivedMemoryCollectionParam,
+  DerivedMemoryParam,
+  DerivedMemoryQuery,
+  DerivedMemoryResponse,
+  MemoryPropagationBody,
+  MemoryPropagationResponse,
+} from "./memory-propagation.ts";
 export {
   AgentAssistBody,
   AgentAssistResponse,

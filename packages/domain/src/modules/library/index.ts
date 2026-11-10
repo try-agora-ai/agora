@@ -23,6 +23,7 @@ export {
   selectConnectionRoots,
 } from "./connection-sync.ts";
 export { listConnectionUsers } from "./connection-users.ts";
+export { listConnectionAccounts, locationOf } from "./connections.repo.ts";
 export { createCollection } from "./create-collection.ts";
 export { createSkill, createSkillIn } from "./create-skill.ts";
 export { type CreateToolError, createTool } from "./create-tool.ts";
@@ -52,10 +53,9 @@ export {
   renameGroup,
 } from "./groups.ts";
 // #386: an approval points at the Tool whose write it asks for.
-export { tool } from "./library.schema.ts";
+export { collection, tool } from "./library.schema.ts";
 export { logSkillChange } from "./library-log.ts";
 export { linkCollection } from "./link-collection.ts";
-export { listCitationStates } from "./list-citation-states.ts";
 export { listCollections } from "./list-collections.ts";
 export { listConnections, type SourceConnectionView } from "./list-connections.ts";
 export { listCredentialOperations } from "./list-credential-operations.ts";
@@ -77,6 +77,11 @@ export {
 export { previewAgentKnowledgeImpact } from "./preview-agent-knowledge-impact.ts";
 export { previewCollectionAudience } from "./preview-collection-audience.ts";
 export { previewRoomAgentEntry } from "./preview-room-agent-entry.ts";
+export {
+  holdPropagationCollections,
+  readPropagationAudience,
+  visiblePropagationCollection,
+} from "./propagation-access.ts";
 export { readableCollections } from "./readable-collections.ts";
 export { reconcileRoomAccess } from "./reconcile-room-access.ts";
 export { removeCollection } from "./remove-collection.ts";

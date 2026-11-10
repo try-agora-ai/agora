@@ -18,6 +18,8 @@ export function statementHash(statement: string): string {
   return createHash("sha256").update(normalized(statement)).digest("hex");
 }
 
+export const MEMORY_SIMILAR_FROM = 0.6;
+
 const wordsOf = (text: string) => new Set(normalized(text).split(" ").filter(Boolean));
 
 /** Jaccard over the normalized words: 1 for the same words, 0 for none in common. */

@@ -105,7 +105,7 @@ type SchemaAgentTool = AgentToolBase & {
 
 /**
  * What the model reads back (`content`), and how many results it holds. Only `resultCount`, `search`, `dropped`,
- * `outcome`, `waitedMs` and `recall` may be measured: #319, how many chunks a search asked for and whether it was cut by time;
+ * `outcome`, `waitedMs`, `recall` and `asOf` may be measured: #319, how many chunks a search asked for and whether it was cut by time;
  * #307, how many results the Room Output Gate left out (G2); #384, how a call of an operation of a Tool ended, a code;
  * #385, how a wait for another run ended, and how long it waited.
  */
@@ -118,6 +118,10 @@ export type AgentToolOutput = {
   waitedMs?: number | undefined;
   /** #986: the call read the Room's own history (`agora.memory.recall`), counted by how many messages it gave. */
   recall?: true | undefined;
+  /** Whether a memory recall explicitly requested a historical date; never the date itself. */
+  asOf?: boolean | undefined;
+  /** ADR-0112: closed scope only; no source identifiers or content in metrics. */
+  recallScope?: "room" | "my_rooms" | undefined;
 };
 
 /**
@@ -156,6 +160,8 @@ export type AgentUsage = {
   outputTokens: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
+  /** ADR-0116: only true when the provider explicitly reported both cache counts, including genuine zeros. */
+  cacheUsageKnown?: boolean;
   totalTokens: number;
   costUsd: number;
 };

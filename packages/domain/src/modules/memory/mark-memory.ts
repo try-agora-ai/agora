@@ -12,6 +12,7 @@ import {
   type NewRoomEvent,
   type RoomEvent,
 } from "../rooms/index.ts";
+import { invalidateRoomCheckpoints } from "./checkpoint.repo.ts";
 import {
   closeSupersededItem,
   findItem,
@@ -20,12 +21,11 @@ import {
   listActiveItems,
 } from "./memory.repo.ts";
 import { changeMemoryAccess, type MemoryChangeError } from "./memory-access.ts";
-import { looksSensitive, similarity, statementHash } from "./statement.ts";
+import { looksSensitive, MEMORY_SIMILAR_FROM, similarity, statementHash } from "./statement.ts";
 
 /** ADR-0110: a Room keeps at most this many active items; the panel asks to forget or replace one. */
 export const ROOM_MEMORY_CAP = 150;
 /** ADR-0110: an active item this alike is offered as "Replace it?" instead of a second one. */
-const SIMILAR_FROM = 0.6;
 const SIMILAR_SHOWN = 3;
 
 type Similar = { id: string; statement: string };
@@ -129,7 +129,7 @@ async function mark(deps: Pick<Deps, "db" | "clock" | "logger">, auth: AuthConte
           if (replaced === undefined && !input.keepSimilar) {
             const similar = others
               .map((item) => ({ id: item.id, statement: item.statement, score: similarity(item.statement, statement) }))
-              .filter((item) => item.score >= SIMILAR_FROM)
+              .filter((item) => item.score >= MEMORY_SIMILAR_FROM)
               .sort((a, b) => b.score - a.score)
               .slice(0, SIMILAR_SHOWN)
               .map(({ id, statement }) => ({ id, statement }));
@@ -150,6 +150,7 @@ async function mark(deps: Pick<Deps, "db" | "clock" | "logger">, auth: AuthConte
             supersedesId: replaced?.id ?? null,
             at: now,
           });
+          if (input.supersedesId) await invalidateRoomCheckpoints(tx, auth, input.roomId, deps.clock.now());
           return ok(undefined);
         },
       },

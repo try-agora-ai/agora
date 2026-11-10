@@ -1,5 +1,5 @@
 import { type MemoryItem, MemoryKind } from "@agora/contracts";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -21,6 +21,8 @@ type MemoryStatus = (typeof STATUSES)[number];
 /** One version of an item of a Room's memory, as the module reads it; ids are bare. */
 export type MemoryItemView = {
   id: string;
+  workspaceId: string;
+  roomId: string | null;
   kind: MemoryKind;
   status: MemoryStatus;
   statement: string;
@@ -47,6 +49,8 @@ export type MemoryItemView = {
 
 const columns = {
   id: memoryItem.id,
+  workspaceId: memoryItem.workspaceId,
+  roomId: memoryItem.roomId,
   kind: memoryItem.kind,
   status: memoryItem.status,
   statement: memoryItem.statement,
@@ -116,12 +120,19 @@ export async function findItem(db: Db | Tx, auth: WorkspaceScope, roomId: string
 }
 
 /** Whether a live item of the Room already has this hash: the readable error before the unique index refuses. */
-export async function hasLiveStatement(tx: Tx, auth: WorkspaceScope, roomId: string, hash: string): Promise<boolean> {
+export async function hasLiveStatement(
+  tx: Tx,
+  auth: WorkspaceScope,
+  roomId: string,
+  hash: string,
+  exceptId?: string,
+): Promise<boolean> {
   const count = await tx.$count(
     memoryItem,
     and(
       inRoom(auth, roomId),
       eq(memoryItem.statementHash, hash),
+      exceptId === undefined ? undefined : ne(memoryItem.id, exceptId),
       inArray(memoryItem.status, ["suggested", "active", "suspended", "conflicted"]),
     ),
   );
@@ -201,7 +212,7 @@ export async function retractItem(tx: Tx, auth: AuthContext, roomId: string, id:
 }
 
 /** Every version linked to `id` by `supersedes_id`, before and after it, in the Room. */
-const chainOf = (auth: AuthContext, roomId: string, id: string) => sql`
+const chainOf = (auth: WorkspaceScope, roomId: string, id: string) => sql`
   with recursive chain(id, supersedes_id) as (
     select ${memoryItem.id}, ${memoryItem.supersedesId} from ${memoryItem}
     where ${inRoom(auth, roomId)} and ${memoryItem.id} = ${id}
@@ -213,7 +224,7 @@ const chainOf = (auth: AuthContext, roomId: string, id: string) => sql`
   select id from chain`;
 
 /** The chain of `id`, newest first: its history. */
-export async function findChain(db: Db | Tx, auth: AuthContext, roomId: string, id: string) {
+export async function findChain(db: Db | Tx, auth: WorkspaceScope, roomId: string, id: string) {
   const rows = await db
     .select(columns)
     .from(memoryItem)
@@ -251,6 +262,25 @@ export async function eraseChain(tx: Tx, auth: AuthContext, roomId: string, id: 
         sql`${memoryItem.id} in (${chainOf(auth, roomId, id)})`,
       ),
     );
+}
+
+/** ADR-0116: a resolved alternative may close without a successor, but still belongs to the historical record. */
+export async function listRecallHeads(db: Db | Tx, auth: WorkspaceScope, roomId: string) {
+  const rows = await db
+    .select(columns)
+    .from(memoryItem)
+    .where(
+      and(
+        inRoom(auth, roomId),
+        inArray(memoryItem.status, ["active", "suspended", "conflicted", "superseded"]),
+        isNull(memoryItem.contentErasedAt),
+        sql`not exists (select 1 from ${memoryItem} successor
+      where successor.workspace_id = ${auth.workspaceId} and successor.room_id = ${roomId}
+        and successor.supersedes_id = ${memoryItem.id})`,
+      ),
+    )
+    .orderBy(desc(memoryItem.recordedAt), desc(memoryItem.id));
+  return rows.map(toView);
 }
 
 export async function insertSystemItem(
@@ -308,9 +338,9 @@ export async function suspendItem(
     .set({
       // ADR-0116: retain recording-time closure of old versions while invalidating their content durably.
       status: sql`case when ${eq(memoryItem.id, id)} then 'suspended' else ${memoryItem.status} end`,
-      contestedBy: auth.userId,
-      contestedAt: at,
-      contestedVersionId: versionId,
+      contestedBy: sql`coalesce(${memoryItem.contestedBy}, ${auth.userId})`,
+      contestedAt: sql`coalesce(${memoryItem.contestedAt}, ${at.toISOString()}::timestamptz)`,
+      contestedVersionId: sql`coalesce(${memoryItem.contestedVersionId}, ${versionId})`,
       reprocessRequestedAt: at,
     })
     .where(
@@ -328,4 +358,22 @@ export async function markConflict(tx: Tx, auth: WorkspaceScope, roomId: string,
     .update(memoryItem)
     .set({ status: "conflicted", conflictWithId })
     .where(and(inRoom(auth, roomId), eq(memoryItem.id, id), inArray(memoryItem.status, ["active", "conflicted"])));
+}
+
+/** ADR-0116: tombstones keep only source references after erasure and prevent automatic relearning. */
+export async function listExcludedEvidence(db: Db | Tx, auth: WorkspaceScope, roomId: string) {
+  return db
+    .select({ sourceSeqs: memoryItem.sourceSeqs })
+    .from(memoryItem)
+    .where(
+      and(
+        inRoom(auth, roomId),
+        or(
+          eq(memoryItem.status, "retracted"),
+          isNotNull(memoryItem.contestedAt),
+          isNotNull(memoryItem.contentErasedAt),
+        ),
+      ),
+    )
+    .orderBy(memoryItem.id);
 }

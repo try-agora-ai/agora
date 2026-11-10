@@ -1,6 +1,17 @@
 import type { AttachmentResponse, MeResponse, RoomEvent } from "@agora/contracts";
 import { ArrowDown, Hash } from "lucide-react";
-import { Fragment, memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  memo,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { useLiveAgents } from "@/hooks/use-live-room.ts";
 import { useMessageReactions } from "@/hooks/use-message-reactions.ts";
@@ -29,6 +40,7 @@ import { type RunNotice, STEP_TEXT, type WorkingAgent, WorkingLine } from "./wor
 type Run = Extract<RoomEvent, { type: "run.state_changed" }>["payload"];
 
 type Props = {
+  messageNavigation?: Ref<(seq: number) => Promise<void>>;
   client: ApiClient;
   /** #626: to the Tool's server, where the person connects their own account. */
   navigate: (url: string) => void;
@@ -113,6 +125,7 @@ function attachmentLinks(roomId: string, attachments: AttachmentResponse[] | und
 
 export function RoomConversation({
   log: roomLog,
+  messageNavigation,
   client,
   navigate,
   viewer,
@@ -167,6 +180,7 @@ export function RoomConversation({
   const keepFromBottom = useRef<number | null>(null);
   const readingAnchor = useRef<{ element: HTMLElement; top: number } | null>(null);
   const quotes = useQuoteNavigation({ log, conversation, stickToBottom });
+  useImperativeHandle(messageNavigation, () => quotes.goToRequest);
   // #469: a height that changes without a render of the conversation ("Sending…" after a second, a font, a citation
   // that resolves) keeps it at the end while the person is there; each child of the log is observed.
   const heights = useRef<ResizeObserver | null>(null);
@@ -407,6 +421,7 @@ export function RoomConversation({
               readOnly,
               agentName(event.author.id),
               citationStates.get(event.seq),
+              quotes.highlighted,
               sourcesShown?.seq,
               replyRuns.get(event.seq),
               event.payload.replyToSeq && quotes.requestAt(event.payload.replyToSeq),
@@ -479,7 +494,16 @@ export function RoomConversation({
           state="default"
           authorName={agentName(event.author.id)}
           text={event.payload.text}
-          citations={citedSources(roomId, event.seq, event.payload.citations ?? [], citationStates.get(event.seq))}
+          citations={citedSources(
+            roomId,
+            event.seq,
+            event.payload.citations ?? [],
+            citationStates.get(event.seq),
+            (seq) => {
+              void quotes.goToRequest(seq);
+            },
+          )}
+          highlighted={quotes.highlighted === event.seq}
           agentVersion={event.payload.agentVersion}
           onSources={onSources && ((trigger) => onSources(event.seq, trigger))}
           sourcesShown={

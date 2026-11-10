@@ -4,12 +4,14 @@ import type { AgentTool } from "../../ports/agent-runtime.ts";
 import type { ToolServer } from "../../ports/tool-server.ts";
 import type { ToolTokens } from "../../ports/tool-tokens.ts";
 import { hasRoomCollections, readRoomSearchScope, runToolIds } from "../library/index.ts";
+import { recallMemory } from "../memory/index.ts";
 import { type AgoraHelpPages, METIS_PLATFORM_SKILLS } from "../metis/index.ts";
 import { canRunAnswerFor } from "../policy/index.ts";
 import { requireRoomAccess } from "../rooms/index.ts";
 import type { RetrievedSource } from "./citations.ts";
 import { operationTools, TOOL_INSTRUCTIONS } from "./operation-tools.ts";
 import { proposeSkillTools } from "./propose-skill-tool.ts";
+import { MEMORY_INSTRUCTIONS, recallMemoryTool } from "./recall-memory-tool.ts";
 import { roomHistoryTools } from "./room-history-tools.ts";
 import { CITATION_INSTRUCTIONS, searchTool } from "./search-tool.ts";
 import { WAIT_INSTRUCTIONS, waitForRunTool } from "./wait-for-run.ts";
@@ -93,6 +95,7 @@ export async function runTools(
     return {
       // #932: the proposal must carry the permissions snapshot captured by this generation.
       tools: [
+        await recallMemoryTool(deps, auth, input),
         ...offered.map((tool) => ({
           ...tool,
           execute: async (args: Record<string, string>, signal: AbortSignal) => {
@@ -104,7 +107,7 @@ export async function runTools(
           ? []
           : await proposeSkillTools(deps, auth, { ...input, permissionsVersion: input.permissionsVersion })),
       ],
-      instructions: null,
+      instructions: MEMORY_INSTRUCTIONS,
     };
   }
   // #644: with the Tools of the version's Skills (ADR-0080); the Room still decides which apply.
@@ -119,13 +122,16 @@ export async function runTools(
     : [];
   const wait = await waitForRunTool(deps, auth, input);
   const history = input.historyCut === true ? await roomHistoryTools(deps, auth, input) : [];
+  const recalled = await recallMemory(deps, auth, { roomId: input.roomId, includeHistory: true });
+  const memory = recalled.ok && recalled.value.length > 0 ? [await recallMemoryTool(deps, auth, input)] : [];
   const instructions = [
+    ...(memory.length > 0 ? [MEMORY_INSTRUCTIONS] : []),
     ...(search.length > 0 ? [CITATION_INSTRUCTIONS] : []),
     ...(operations.length > 0 ? [TOOL_INSTRUCTIONS] : []),
     ...(wait.length > 0 ? [WAIT_INSTRUCTIONS] : []),
   ];
   return {
-    tools: [...history, ...search, ...operations, ...wait],
+    tools: [...history, ...memory, ...search, ...operations, ...wait],
     instructions: instructions.length === 0 ? null : instructions.join("\n\n"),
   };
 }

@@ -12,6 +12,8 @@ import { type NativeConnection, Worker } from "@temporalio/worker";
 import { createAgentAssistActivities } from "./activities/agent-assists.ts";
 import { createDraftActivities } from "./activities/draft-rewrites.ts";
 import { type ActivityDeps, createActivities, createApprovalActivities } from "./activities/index.ts";
+import { createCheckpointActivities } from "./activities/room-checkpoint.ts";
+import { createMemoryActivities } from "./activities/room-memory.ts";
 import { createToolActivities } from "./activities/tool-operations.ts";
 import { readAgoraHelp } from "./agora-help.ts";
 import type { RunSettings } from "./config.ts";
@@ -89,6 +91,8 @@ export function createRunWorker(options: RunWorkerOptions): Promise<Worker> {
       ...createApprovalActivities(options.deps, options.settings),
       // #642: the operations of a Tool connected by OAuth, for the API.
       ...createToolActivities(options.deps),
+      ...createMemoryActivities(options.deps),
+      ...createCheckpointActivities(options.deps),
       // #709 (d): a draft rewritten by the workspace's model.
       ...createDraftActivities({
         ...options.deps,

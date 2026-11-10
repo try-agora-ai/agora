@@ -1,0 +1,1 @@
+ALTER TABLE "room_memory_maintenance" ADD COLUMN "pending_sources" jsonb DEFAULT '[]'::jsonb NOT NULL;

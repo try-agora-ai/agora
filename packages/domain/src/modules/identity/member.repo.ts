@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
-import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts";
+import type { AuthContext, WorkspaceRole, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
@@ -38,7 +38,7 @@ const toRecord = (row: { userId: string; name: string; email: string; role: stri
 });
 
 /** The people of the caller's workspace, in the order they joined. */
-export async function listMemberRecords(db: Db | Tx, auth: AuthContext): Promise<MemberRecord[]> {
+export async function listMemberRecords(db: Db | Tx, auth: WorkspaceScope): Promise<MemberRecord[]> {
   const rows = await db
     .select(memberColumns)
     .from(workspaceMember)

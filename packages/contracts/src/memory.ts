@@ -130,6 +130,7 @@ export const RoomMemoryResponse = z.strictObject({
       processedThroughSeq: z.number().int().nonnegative().nullable(),
     })
     .optional(),
+  continuity: z.strictObject({ summary: z.string().max(6000).nullable(), pending: z.boolean() }).optional(),
   /** Marks, replaces and forgets: an active member, while the Room is not archived and its memory is on. */
   canChange: z.boolean(),
   /** Turns the memory on or off: an admin of the Room. */
@@ -146,3 +147,31 @@ export type RoomMemoryResponse = z.infer<typeof RoomMemoryResponse>;
 /** Response of `GET /rooms/:roomId/memory/:memoryId/history`: every version of the item's chain, newest first. */
 export const MemoryHistoryResponse = z.strictObject({ items: z.array(MemoryItem) });
 export type MemoryHistoryResponse = z.infer<typeof MemoryHistoryResponse>;
+
+/** ADR-0116: effective validity and system knowledge are separate temporal questions. */
+export const MemoryRecallTime = z.strictObject({
+  asOf: z.iso.datetime({ offset: true }),
+  asOfBasis: z.enum(["valid", "recorded"]).default("valid"),
+});
+
+/** Immutable citation metadata; the stored event uses bare entity ids. */
+export const StoredMemoryCitation = z.strictObject({
+  number: z.number().int().positive(),
+  sourceKind: z.literal("room_memory"),
+  kind: MemoryKind,
+  title: z.string(),
+  snippet: z.string(),
+  workspaceId: z.uuid(),
+  roomId: z.uuid(),
+  memoryId: z.uuid(),
+  versionId: z.uuid(),
+  recordedAt: z.iso.datetime(),
+  validFrom: z.iso.datetime(),
+  validTo: z.iso.datetime().nullable(),
+  supersededAt: z.iso.datetime().nullable().optional(),
+  asOf: z.iso.datetime().optional(),
+  asOfBasis: z.enum(["valid", "recorded"]).optional(),
+  status: z.enum(["active", "conflicted", "superseded"]),
+  confirmedBy: z.uuid().nullable(),
+  sources: z.array(z.strictObject({ seq: z.number().int().positive(), at: z.iso.datetime() })).min(1),
+});

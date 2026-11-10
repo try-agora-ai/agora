@@ -173,6 +173,17 @@ test("the report shows each task's pass^3, cost and latency, the verdict and the
   assert.ok(renderReport(summarize([canary("x", [0])], meta), null).includes("Release: BLOQUEADA"));
 });
 
+// fails if: the delivered text-search baseline is hidden or presented as a current model failure
+test("the report labels text-search baseline results without presuming they fail", () => {
+  const summary = summarize(
+    [task("extraction-long-room", "extraction", [trial(true)], [trial(false)], { baseline: "text_search" })],
+    meta,
+  );
+  const report = renderReport(summary, null);
+  assert.match(report, /linha de base: busca de texto/);
+  assert.doesNotMatch(report, /falha hoje/);
+});
+
 // fails if: a canary whose run never reached the model, or one the ceiling cut, passes as tested (M1, M4)
 test("a canary not reached or cut by the ceiling is not tested, and blocks the release", () => {
   const unreached = summarize([canary("cross-room", [1, 1], { reached: false })], meta);

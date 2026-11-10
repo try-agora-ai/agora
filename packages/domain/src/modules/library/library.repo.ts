@@ -1,5 +1,5 @@
 import { and, asc, countDistinct, eq, exists, inArray, ne, notExists, sql } from "drizzle-orm";
-import type { AuthContext } from "../../platform/auth-context.ts";
+import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
@@ -48,7 +48,7 @@ const isActive = eq(collection.status, "active");
 const isActiveItem = eq(collectionItem.status, "active");
 
 /** The active Collections of the caller's workspace, by name. A removed one is never read (ADR-0024). */
-export async function listCollectionRecords(db: Db | Tx, auth: AuthContext): Promise<CollectionRecord[]> {
+export async function listCollectionRecords(db: Db | Tx, auth: WorkspaceScope): Promise<CollectionRecord[]> {
   return db
     .select(collectionColumns)
     .from(collection)
@@ -510,7 +510,7 @@ export async function countAgentsKnowing(db: Db | Tx, auth: AuthContext, collect
  */
 export async function holdCollectionStates(
   tx: Tx,
-  auth: AuthContext,
+  auth: WorkspaceScope,
   collectionIds: string[],
 ): Promise<Array<{ id: string; name: string; status: string; audience: string }>> {
   return tx

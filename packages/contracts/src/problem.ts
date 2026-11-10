@@ -4,6 +4,8 @@ import { CollectionId, MemoryId, UserId } from "./ids.ts";
 /** Closed list of API error codes. The web decides by `code`, never by the text. */
 export const ProblemCode = z.enum([
   "validation_failed",
+  "propagation_would_widen_access",
+  "propagation_route_conflict",
   "not_found",
   "internal_error",
   "unauthorized",

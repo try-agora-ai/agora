@@ -513,3 +513,55 @@ it("a narrow screen shows Sources in place of the conversation and View answer r
   expect(getComputedStyle(conversation.parentElement ?? conversation).display).toBe("flex");
   await waitFor(() => expect(within(article).getByRole("button", { name: "1 source" })).toHaveFocus());
 });
+
+// fails if: opening a memory citation navigates to raw API data instead of loading, scrolling and highlighting its message
+it.each(["inline", "sources", "sources on a narrow screen"] as const)(
+  "a memory citation opens its source in the chat from %s",
+  async (from) => {
+    if (from === "sources on a narrow screen") {
+      applyAppStyles();
+      for (const sheet of Array.from(document.styleSheets)) applyNarrowScreenRules(sheet.cssRules);
+      const matchMedia = window.matchMedia;
+      vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+        ...matchMedia(query),
+        matches: query === "(max-width: 1279px)",
+      }));
+    }
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
+    renderReply({
+      text: "We should check the launch :cite[1].",
+      citations: [
+        {
+          number: 1,
+          sourceKind: "room_memory",
+          kind: "decision",
+          title: "Current decision",
+          snippet: "Check the launch",
+          workspaceId: "workspace_0199e5c2-7f3a-7b4c-8d5e-6f708192a3a1",
+          roomId: ROOM_ID,
+          memoryId: "memory_0199e5c2-7f3a-7b4c-8d5e-6f708192a3a2",
+          versionId: "memory_0199e5c2-7f3a-7b4c-8d5e-6f708192a3a2",
+          status: "active",
+          confirmedBy: null,
+          recordedAt: question.createdAt,
+          validFrom: question.createdAt,
+          validTo: null,
+          sources: [{ seq: 1, at: question.createdAt }],
+        },
+      ],
+    });
+    const article = await replyText();
+    const target = document.querySelector('[data-seq="1"]');
+    expect(target).not.toBeNull();
+    const source =
+      from === "inline"
+        ? within(article).getByRole("link", { name: "Source 1: Decision, Room memory" })
+        : within(openSources(article, "1 source")).getByRole("link", { name: /Decision/ });
+    expect(source).not.toHaveAttribute("target", "_blank");
+    fireEvent.click(source);
+    await waitFor(() => expect(target).toHaveAttribute("data-highlighted", "true"));
+    expect(scrolled.mock.contexts).toContain(target);
+    if (from === "sources on a narrow screen")
+      expect(screen.queryByRole("complementary", { name: "Sources" })).toBeNull();
+  },
+);
