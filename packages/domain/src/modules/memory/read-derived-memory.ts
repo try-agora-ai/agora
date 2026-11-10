@@ -90,9 +90,14 @@ async function authorizedDerivatives(tx: Tx, deps: PropagationDeps, auth: AuthCo
   };
   const result: DerivedMemoryView[] = [];
   const seen = new Set<string>();
+  let invalidated = 0;
   for (const row of rows.sort((a, b) => b.version.id.localeCompare(a.version.id))) {
     if (collectionId && row.identity.collectionId !== collectionId) continue;
-    if (seen.has(row.identity.id) || !(await valid(row))) continue;
+    if (seen.has(row.identity.id)) continue;
+    if (!(await valid(row))) {
+      invalidated++;
+      continue;
+    }
     const source = sourceItems.get(row.identity.roomId);
     const memory = source?.ok && source.value.find((item) => item.versionId === row.version.memoryVersionId);
     if (!memory) continue;
@@ -124,6 +129,8 @@ async function authorizedDerivatives(tx: Tx, deps: PropagationDeps, auth: AuthCo
     });
     seen.add(row.identity.id);
   }
+  if (invalidated > 0)
+    deps.logger.info("memory invalidation", { outcome: "observed", layer: "derivative", count: invalidated });
   return result;
 }
 

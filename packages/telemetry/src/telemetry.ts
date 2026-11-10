@@ -31,6 +31,7 @@ import {
   type SpanProcessor,
 } from "@opentelemetry/sdk-trace-node";
 import { countDroppedToolResults } from "./gate-metrics.ts";
+import { recordMemoryLog } from "./memory-metrics.ts";
 import {
   ATTR_AGORA_GEN_AI_COST_USD,
   ATTR_AGORA_GEN_AI_LAST_TOKEN,
@@ -235,6 +236,7 @@ export function exportLog(record: {
   msg: string;
   fields: Record<string, unknown>;
 }): void {
+  recordMemoryLog(record.msg, record.fields);
   // ADR-0072: the domain emits timings through its existing logger port, without a telemetry dependency.
   if (record.msg === "run launch responded") {
     const { runId, committedAt, respondedAt } = record.fields;

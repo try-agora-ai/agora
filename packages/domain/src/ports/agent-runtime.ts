@@ -160,6 +160,8 @@ export type AgentUsage = {
   outputTokens: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
+  /** ADR-0116: only true when the provider explicitly reported both cache counts, including genuine zeros. */
+  cacheUsageKnown?: boolean;
   totalTokens: number;
   costUsd: number;
 };

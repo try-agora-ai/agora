@@ -18,6 +18,7 @@ import { HYGIENE_INTERVAL_MS, inspectMaintenanceHygiene } from "./maintenance-hy
 import {
   askMaintenanceModel,
   EXTRACT_PROMPT,
+  MEASUREMENT_CONFIGURATION,
   parseCandidates,
   parseVerification,
   VERIFY_PROMPT,
@@ -61,6 +62,7 @@ export async function maintainRoomMemory(
   const permissions = await findPermissionsVersion(deps.db, actor, roomId);
   const existing = await listPanelItems(deps.db, actor, roomId);
   const delta = await listEvents(deps.db, actor, { roomId, after: cursor, before: input.throughSeq + 1, limit: 501 });
+  const lagMs = delta.length === 0 ? 0 : Math.max(0, deps.clock.now().getTime() - (delta[0]?.createdAt.getTime() ?? 0));
   if (delta.length > 500) return err({ code: "batch_too_large" } as const);
   // ADR-0116: retain literal context across a batch boundary; overlap alone is never fresh evidence.
   const overlap = cursor === 0 ? [] : await listEvents(deps.db, actor, { roomId, before: cursor + 1, limit: 20 });
@@ -117,6 +119,7 @@ export async function maintainRoomMemory(
               { messages, existing: related },
               signal,
               measure,
+              { logger: deps.logger, stage: "extractor" },
             ),
           );
     for (const candidate of candidates) {
@@ -129,13 +132,26 @@ export async function maintainRoomMemory(
           { candidate, sources, existing: related },
           signal,
           measure,
+          { logger: deps.logger, stage: "verifier" },
         ),
       );
+      deps.logger.info("memory quality", {
+        ...MEASUREMENT_CONFIGURATION,
+        source: "verification",
+        verdict: verification.verdict,
+      });
       verified.push({ candidate, verification });
     }
   } catch {
     // ADR-0014: provider/schema errors may quote Room content, so only a stable reason leaves this boundary.
-    deps.logger.info("memory maintenance", { outcome: "retry", reason: "model_unavailable", ...usage });
+    deps.logger.info("memory maintenance", {
+      outcome: "retry",
+      reason: "model_unavailable",
+      ...usage,
+      coveredEvents: 0,
+      pendingEvents: Math.max(0, facts.lastSeq - cursor),
+      lagMs,
+    });
     return err({ code: "model_unavailable" } as const);
   }
   const events: RoomEvent[] = [];
@@ -203,10 +219,10 @@ export async function maintainRoomMemory(
   });
   if (result.ok)
     for (const report of reports)
-      deps.logger.info(
-        report.outcome === "refused" ? "memory maintenance refusal" : "memory maintenance operation",
-        report,
-      );
+      deps.logger.info(report.outcome === "refused" ? "memory maintenance refusal" : "memory maintenance operation", {
+        ...report,
+        ...MEASUREMENT_CONFIGURATION,
+      });
   if (result.ok) await propagateRoomMemory(deps, actor);
   if (result.ok && hygiene) deps.logger.info("memory hygiene", hygiene);
   if (result.ok) for (const event of events) await announceRoomEvent(deps, { roomId, seq: event.seq });
@@ -215,10 +231,9 @@ export async function maintainRoomMemory(
     ...(!result.ok && { reason: result.error.code }),
     ...(result.ok && { admitted: result.value.admitted }),
     ...usage,
-    lagMs:
-      messages.length === 0
-        ? 0
-        : Math.max(0, deps.clock.now().getTime() - Math.max(...messages.map((source) => source.createdAt.getTime()))),
+    coveredEvents: result.ok && !result.value.replayed ? delta.length : 0,
+    pendingEvents: result.ok ? Math.max(0, facts.lastSeq - input.throughSeq) : Math.max(0, facts.lastSeq - cursor),
+    lagMs,
   });
   return result;
 }

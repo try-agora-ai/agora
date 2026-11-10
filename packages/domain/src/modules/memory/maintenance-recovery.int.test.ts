@@ -22,6 +22,13 @@ it("serializes concurrent commits and absorbs a repeated range without calling t
   const outcomes = await Promise.all([firstRun, secondRun]);
   expect(outcomes.filter((result) => result.ok && result.value.admitted === 1)).toHaveLength(1);
   expect(outcomes.filter((result) => result.ok && result.value.replayed)).toHaveLength(1);
+  // fails if: the losing concurrent attempt claims it covered the committed range again
+  expect(
+    deps.logger.lines
+      .filter((line) => line.msg === "memory maintenance")
+      .map((line) => line.coveredEvents)
+      .sort(),
+  ).toEqual([0, 1]);
   const replay = await maintainRoomMemory(deps, actor, { throughSeq: seq });
   expect(replay.ok && replay.value.replayed).toBe(true);
   expect(deps.agentRuntime.calls).toHaveLength(2);
