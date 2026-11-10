@@ -1,7 +1,7 @@
-// The night of the memory suite (#985): `bun run evals:memory`, from the nightly run (scripts/ci-nightly.mjs) or by
-// hand. Writes the summary (JSON) and the report (Markdown) to results/, compares with the last comparable night, and
-// exits by the night's state (EXIT_CODES); with --state-file, also writes that state for the nightly. Only paths and
-// the verdict reach the output: no text of a Room, of a question or of a reply (ADR-0014).
+// The manual memory suite (#985, #1022): `bun run evals:memory`. Writes the summary (JSON) and report (Markdown) to
+// results/, compares with the last comparable run, and exits by its state (EXIT_CODES). With --state-file, also writes
+// that state for the caller. Only paths and the verdict reach the output: no text of a Room, question or reply
+// (ADR-0014).
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -13,13 +13,15 @@ import { SUITE } from "./tasks.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const RESULTS = join(here, "results");
-/** The model of #875's samples: cheap enough for every night. AGORA_EVALS_MODEL tries another. */
-const DEFAULT_MODEL = "gpt-5-mini";
 /** M4: the most the step may take, so a slow provider never holds the CI lock for hours. */
 const DEFAULT_CEILING_MINUTES = 30;
 
-/** `no_key` is the machine's setup, not the code: the nightly files it apart and keeps the night green. */
+/** A missing key, a provider failure and a failed canary each have their own exit code. */
 export const EXIT_CODES = { ok: 0, blocked: 1, provider_down: 2, no_key: 3 };
+
+export function modelName(env) {
+  return env.AGORA_EVALS_MODEL ?? "gpt-6-luna";
+}
 
 export function ceilingMs(env) {
   const minutes = Number(env.AGORA_EVALS_MINUTES ?? DEFAULT_CEILING_MINUTES);
@@ -66,6 +68,7 @@ export function modelKey(env) {
 /** A model that never leaves the machine and always says it does not know: rehearses the harness, scores nothing. */
 const OFFLINE = {
   readsImages: () => false,
+  contextWindow: () => undefined,
   reply: async () => ({
     kind: "finished",
     text: "Não sei.",
@@ -77,7 +80,11 @@ async function realModel(model, apiKey) {
   const { createPiAgentRuntime } = await import("@agora/domain");
   const runtime = createPiAgentRuntime({ apiKey });
   // Atlas's version names the tests' model; the night asks the real one.
-  return { readsImages: (name) => runtime.readsImages(name), reply: (input) => runtime.reply({ ...input, model }) };
+  return {
+    readsImages: (name) => runtime.readsImages(name),
+    contextWindow: (name) => runtime.contextWindow(name),
+    reply: (input) => runtime.reply({ ...input, model }),
+  };
 }
 
 function readSummaries() {
@@ -96,16 +103,16 @@ async function main() {
   if (!adminUrl || !redisUrl)
     throw new Error("TEST_DATABASE_ADMIN_URL and TEST_REDIS_URL are missing: run bun run infra:up");
   const deadline = performance.now() + ceilingMs(process.env);
-  const modelName = process.env.AGORA_EVALS_MODEL ?? DEFAULT_MODEL;
+  const selectedModel = modelName(process.env);
   const apiKey = options.offline ? null : modelKey(process.env);
   // B2: without the key, the canaries still run, offline, and still block on a leak; the tasks are listed as without it.
   const noKey = !options.offline && apiKey === null;
-  const model = apiKey === null ? OFFLINE : await realModel(modelName, apiKey);
+  const model = apiKey === null ? OFFLINE : await realModel(selectedModel, apiKey);
   const suite = options.only ? SUITE.filter(({ id }) => options.only.includes(id)) : SUITE;
   const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: here, encoding: "utf8" }).trim();
   const meta = {
     sha: head.slice(0, 8),
-    model: apiKey === null ? "offline" : modelName,
+    model: apiKey === null ? "offline" : selectedModel,
     offline: apiKey === null,
     full: options.only === null,
     startedAt: new Date().toISOString(),

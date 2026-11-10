@@ -86,37 +86,8 @@ export function issueBody({ sha, failed, lines, tail, logPath }) {
   ].join("\n\n");
 }
 
-export const EVALS_KEY_ISSUE = "Evals de memória sem a chave do modelo";
-export const evalsReportPath = () => join(stateDir(), "nightly-evals.json");
-
-/**
- * The whole suite, the mutation among it when `mutationSince` says where it starts, then the memory evals (#985): real
- * model calls, so only here, never in a pull request's run. Last, so the suite's steps never wait for the model. A
- * canary that leaks makes the step and the night red, which blocks the promotion (ADR-0087).
- *
- * @param {{ mutationSince?: string }} [options]
- */
-export const nightlyPlan = (root, options = {}) => [
-  ...fullPlan(root, options),
-  { name: "evals:memory", command: ["bun", "run", "evals:memory", "--state-file", evalsReportPath()] },
-];
-
-/**
- * #985: the evals without the model's key ran their canaries offline and left the model's tasks out. That is the
- * machine's setup, not the code: its own issue, and the night is not red for it, as long as no canary leaked.
- */
-const evalsWithoutKey = (name, evals) => name === "evals:memory" && evals?.state === "no_key";
-
-function reportEvals({ sha, evals, report, resolve }) {
-  if (evals.state === "no_key") {
-    report(
-      EVALS_KEY_ISSUE,
-      `A rodada noturna em \`${sha}\` não tinha \`OPENAI_API_KEY\` no \`.env\` do checkout da noturna. Os canários de vazamento rodaram sem modelo e passaram; as tarefas de memória (${evals.noKey.length}) ficaram sem rodar. Ponha a chave comercial no \`.env\` do \`agora-wt-ci\`.`,
-    );
-  } else {
-    resolve(EVALS_KEY_ISSUE, `As evals de memória rodaram com o modelo em \`${sha}\`.`);
-  }
-}
+/** The whole suite and mutation; model-backed memory evals run by hand (#1022). */
+export const nightlyPlan = (root, options = {}) => fullPlan(root, options);
 
 /** @returns {Promise<boolean>} whether the run was green */
 export async function runNightly({
@@ -129,7 +100,6 @@ export async function runNightly({
   status,
   log,
   mutationReport = () => undefined,
-  evalsReport = () => undefined,
   advance = () => undefined,
 }) {
   const logPath = join(stateDir(), "nightly.log");
@@ -151,33 +121,22 @@ export async function runNightly({
     }
     // A report of another commit is an old one.
     if (mutation?.head !== sha) mutation = undefined;
-    let evals;
-    try {
-      evals = evalsReport();
-    } catch (error) {
-      log(`could not read the evals report: ${error.message}`);
-    }
-    if (evals?.head !== sha) evals = undefined;
-    const red = failed.filter((name) => !evalsWithoutKey(name, evals));
     // The status first: GitHub's issues being away must not turn the night's result into something else.
     status(
       sha,
-      red.length === 0 ? "success" : "failure",
-      red.length === 0
-        ? `whole suite passed${red.length < failed.length ? "; memory evals without the model's key" : ""}`
-        : `failed: ${red.join(", ")}`,
+      failed.length === 0 ? "success" : "failure",
+      failed.length === 0 ? "whole suite passed" : `failed: ${failed.join(", ")}`,
     );
     if (mutation) advance(mutation);
     // Survivors have their issue: a night red only by them does not tell the authors that the base is red.
-    const broken = red.filter((name) => !(name === "mutation" && mutation));
+    const broken = failed.filter((name) => !(name === "mutation" && mutation));
     try {
       if (mutation) reportMutation({ sha, mutation, report, resolve });
-      if (evals) reportEvals({ sha, evals, report, resolve });
       if (broken.length > 0) report(NIGHTLY_ISSUE, issueBody({ sha, failed, lines, tail, logPath }));
       else {
         resolve(
           NIGHTLY_ISSUE,
-          red.length === 0
+          failed.length === 0
             ? `A rodada noturna passou em \`${sha}\`.`
             : `A rodada noturna em \`${sha}\` só ficou vermelha pela mutação, que tem issue própria.`,
         );
@@ -185,7 +144,7 @@ export async function runNightly({
     } catch (error) {
       log(`could not update the issues: ${error.message}`);
     }
-    return red.length === 0;
+    return failed.length === 0;
   } finally {
     await checkout.close();
   }
@@ -213,7 +172,6 @@ if (import.meta.main) {
   const { since, seed } = mutationStart({ baseline, sha, tryRef });
   if (seed) writeBaseline(seed);
   rmSync(reportPath(), { force: true });
-  rmSync(evalsReportPath(), { force: true });
   const started = new Date().toISOString();
   let green = false;
   try {
@@ -227,8 +185,6 @@ if (import.meta.main) {
       status,
       log: console.log,
       mutationReport: () => (existsSync(reportPath()) ? JSON.parse(readFileSync(reportPath(), "utf8")) : undefined),
-      evalsReport: () =>
-        existsSync(evalsReportPath()) ? JSON.parse(readFileSync(evalsReportPath(), "utf8")) : undefined,
       advance: tryRef ? () => undefined : (report) => writeBaseline(nextBaseline(baseline ?? seed, report)),
     });
   } catch (error) {
