@@ -152,8 +152,8 @@ export async function requestAccess(
     if (facts.person.role === null) return err({ code: "person_not_found" });
     const missing = missingCollections(facts.person, facts.required);
     if (missing.length === 0) return err({ code: "nothing_to_request" });
-    // #968: the Owners hear once of a person's Collection, until its request is answered; this one is written anyway.
-    const open = await holdOpenAccessRequests(tx, auth, input.userId, missing);
+    // #968, #1019: the Owners hear once until the request is answered or expires; this one is written anyway.
+    const open = await holdOpenAccessRequests(tx, auth, input.userId, missing, now);
     await insertAccessRequest(tx, auth, {
       eventId: input.eventId,
       roomId: input.roomId,

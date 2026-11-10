@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, like, notExists, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, like, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
@@ -223,7 +223,8 @@ export async function holdAccessRequest(tx: Tx, auth: AuthContext, eventId: stri
 
 /**
  * #968: those of `collectionIds` the person was already asked access to, by anyone and for any Room or agent, in a
- * request still open: no `access.revoked` of that person and Collection came at or after it. A grant needs no look:
+ * request still open: less than seven days old (#1019), and no `access.revoked` of that person and Collection came
+ * at or after it. A grant needs no look:
  * the person who reads a Collection is never asked for it. Read under a lock of the person in the workspace, so two
  * requests for them at once take turns and the second finds the first; an advisory lock, taken after every row lock of
  * the request, out of the order of locks of ADR-0026.
@@ -233,6 +234,7 @@ export async function holdOpenAccessRequests(
   auth: AuthContext,
   subjectId: string,
   collectionIds: readonly string[],
+  now: Date,
 ): Promise<Set<string>> {
   // Stryker disable next-line StringLiteral: one key for every person only makes more requests take turns.
   const key = `access-subject:${auth.workspaceId}:${subjectId}`;
@@ -247,6 +249,7 @@ export async function holdOpenAccessRequests(
         eq(auditEntry.type, "access.requested"),
         eq(auditEntry.subjectId, subjectId),
         inArray(auditEntry.collectionId, [...collectionIds]),
+        gt(auditEntry.createdAt, new Date(now.getTime() - 7 * 24 * 60 * 60_000)),
         notExists(
           tx
             .select()

@@ -258,6 +258,24 @@ it("a new request for a person whose request for the Collection is still open em
   ]);
 });
 
+// fails if: a request expires before seven days, or a new request at or after seven days emails nobody
+it.each([
+  ["2026-01-07T00:00:00.000Z", 2],
+  ["2026-01-07T23:59:59.999Z", 2],
+  ["2026-01-08T00:00:00.000Z", 4],
+  ["2026-01-09T00:00:00.000Z", 4],
+])("a Room access request made on January 1 followed by a request at %s sends %i emails", async (later, emails) => {
+  let now = new Date("2026-01-01T00:00:00.000Z");
+  const deps = makeTestDeps({ clock: { now: () => now } });
+  const { bea, cal, roomId } = await scenario(deps);
+  expect(codeOf(await request(deps, bea, roomId, cal))).toBe("ok");
+  expect(deps.mailer.sent).toHaveLength(2);
+
+  now = new Date(later);
+  expect(codeOf(await request(deps, bea, roomId, cal))).toBe("ok");
+  expect(deps.mailer.sent).toHaveLength(emails);
+});
+
 // fails if: the email of a request names a Collection the Owners were already asked for, or leaves out a new one
 it("a request names to the Owners only the Collections not already asked for", async () => {
   const deps = makeTestDeps();
