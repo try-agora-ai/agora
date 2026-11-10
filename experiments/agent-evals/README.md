@@ -1,6 +1,6 @@
 # Evals de memória
 
-Suíte noturna da memória dos agents (#985, épico #982), com os canários de vazamento que bloqueiam a release. Segue a seção B9 de `research-memory-architecture.md` e o método do DolphinBench: cada tarefa roda com memória e sem ela, e só prova alguma coisa se falhar sem. Valem as regras de [`experiments/AGENTS.md`](../AGENTS.md).
+Suíte manual da memória dos agents (#985, #1022, épico #982), com os canários de vazamento que bloqueiam a release. Segue a seção B9 de `research-memory-architecture.md` e o método do DolphinBench: cada tarefa roda com memória e sem ela, e só prova alguma coisa se falhar sem. Valem as regras de [`experiments/AGENTS.md`](../AGENTS.md).
 
 ## Rodar
 
@@ -12,7 +12,9 @@ bun run evals:memory --offline --trials 1    # ensaio sem modelo: prova o harnes
 bun run evals:memory --only canary-cross-room,update-price
 ```
 
-`AGORA_EVALS_MODEL` troca o modelo (padrão `gpt-5-mini`, o das amostras da #875) e `RUN_CONTEXT_TOKENS` a janela (padrão 16 mil, o do run worker). A rodada noturna (`scripts/ci-nightly.mjs`) roda `evals:memory` depois da suíte inteira; um canário que vaza deixa a noite vermelha e bloqueia a promoção (ADR-0087). O modelo de verdade só é chamado aqui: nos testes, o modelo e o mundo são falsos.
+`AGORA_EVALS_MODEL` troca o modelo (padrão `gpt-6-luna`) e `RUN_CONTEXT_TOKENS` a janela (padrão 16 mil, o do run worker). A suíte roda à mão, fora da noturna. A chamada real com `gpt-6-luna` depende do suporte de roteamento da #1023; até lá, a recusa aparece como `provider_down`.
+
+Se todas as tentativas falharem no modelo, a saída é `EVALS_PROVIDER_DOWN` (código 2): o relatório fica sem notas e sem liberação. Um canário com vazamento continua bloqueando a release. Os canários sem modelo continuam no CI por PR em `leak-canaries.int.test.ts`; os testes do harness também ensaiam um canário contra o domínio real, sem chamada externa.
 
 ## Como funciona
 
