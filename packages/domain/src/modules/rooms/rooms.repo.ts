@@ -7,7 +7,7 @@ import {
   StoredAttachmentRefs,
 } from "@agora/contracts";
 import { and, asc, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
-import type { AuthContext } from "../../platform/auth-context.ts";
+import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
@@ -354,7 +354,7 @@ const activeMember = (auth: AuthContext, roomId: string, userId: string) =>
     eq(roomMember.status, "active"),
   );
 
-const liveMember = (auth: AuthContext, roomId: string, userId: string) =>
+const liveMember = (auth: WorkspaceScope, roomId: string, userId: string) =>
   and(inWorkspace(roomMember.workspaceId, auth), eq(roomMember.roomId, roomId), eq(roomMember.userId, userId), isLive);
 
 /**
@@ -362,7 +362,7 @@ const liveMember = (auth: AuthContext, roomId: string, userId: string) =>
  */
 export async function findMembership(
   tx: Tx,
-  auth: AuthContext,
+  auth: WorkspaceScope,
   roomId: string,
   userId: string,
 ): Promise<Membership | null> {
@@ -812,7 +812,7 @@ export async function setRoomMemoryEnabled(tx: Tx, auth: AuthContext, roomId: st
 }
 
 /** `SELECT ... FOR UPDATE` on the Room row (ADR-0010): appendEvent holds it until the commit. */
-export async function lockRoom(tx: Tx, auth: AuthContext, roomId: string): Promise<boolean> {
+export async function lockRoom(tx: Tx, auth: WorkspaceScope, roomId: string): Promise<boolean> {
   const rows = await tx
     .select({ id: room.id })
     .from(room)
@@ -856,7 +856,7 @@ export async function setRoomArchived(
 }
 
 /** Increments the Room's counter and returns the new value: the seq of the event about to be inserted. */
-export async function incrementLastSeq(tx: Tx, auth: AuthContext, roomId: string): Promise<number> {
+export async function incrementLastSeq(tx: Tx, auth: WorkspaceScope, roomId: string): Promise<number> {
   const [row] = await tx
     .update(room)
     .set({ lastSeq: sql`${room.lastSeq} + 1` })
@@ -1306,6 +1306,9 @@ export function toRoomEvent(row: EventRow): RoomEvent {
   }
   if (
     row.type === "memory.confirmed" ||
+    row.type === "memory.admitted" ||
+    row.type === "memory.contested" ||
+    row.type === "memory.conflicted" ||
     row.type === "memory.superseded" ||
     row.type === "memory.retracted" ||
     row.type === "memory.erased"
@@ -1313,7 +1316,8 @@ export function toRoomEvent(row: EventRow): RoomEvent {
     const memoryId = field("memoryId");
     const kind = MemoryKind.safeParse(field("kind"));
     if (typeof memoryId !== "string" || !kind.success) throw new Error(`A ${row.type} event has no memory item`);
-    if (row.type !== "memory.confirmed") return { ...base, type: row.type, payload: { memoryId, kind: kind.data } };
+    if (row.type !== "memory.confirmed" && row.type !== "memory.admitted")
+      return { ...base, type: row.type, payload: { memoryId, kind: kind.data } };
     const sourceSeqs = [field("sourceSeqs")].flat().map(Number);
     const supersedesId = field("supersedesId");
     return {
@@ -1347,7 +1351,7 @@ function stoppedActionsOf(actions: unknown): StoppedAction[] {
 
 export async function findEventByEventId(
   tx: Db | Tx,
-  auth: AuthContext,
+  auth: WorkspaceScope,
   roomId: string,
   eventId: string,
 ): Promise<RoomEvent | undefined> {
@@ -1361,7 +1365,7 @@ export async function findEventByEventId(
 /** #250: the event at `seq` of the Room, read without deciding who may see it; the caller decides first. */
 export async function findEventBySeq(
   db: Db | Tx,
-  auth: AuthContext,
+  auth: WorkspaceScope,
   roomId: string,
   seq: number,
 ): Promise<RoomEvent | undefined> {
@@ -1411,7 +1415,7 @@ export async function findEventSeqs(
 /** Only appendEvent calls it, after locking the Room and taking the seq from its counter (ADR-0010). */
 export async function insertEvent(
   tx: Tx,
-  auth: AuthContext,
+  auth: WorkspaceScope,
   event: Omit<RoomEvent, "createdAt"> & { id: string; roomId: string; createdAt: Date },
 ): Promise<RoomEvent> {
   const [row] = await tx
@@ -1848,4 +1852,20 @@ export async function searchMessagesOfCaller(
       },
     ];
   });
+}
+
+/** ADR-0116: system admission reads only the Room its identity is scoped to. The caller holds its row lock. */
+export async function findRoomMemoryFacts(db: Db | Tx, auth: WorkspaceScope, roomId: string) {
+  const [row] = await db
+    .select({ personal: room.kind, archivedAt: room.archivedAt, enabled: room.memoryEnabled, lastSeq: room.lastSeq })
+    .from(room)
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId), isKept));
+  return (
+    row && {
+      personal: row.personal === "personal",
+      archived: row.archivedAt !== null,
+      memoryEnabled: row.enabled,
+      lastSeq: row.lastSeq,
+    }
+  );
 }

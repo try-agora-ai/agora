@@ -45,6 +45,9 @@ export function membersAfter(opened: OpenedMember[], events: RoomEvent[]): Membe
       event.type === "creation.completed" ||
       event.type === "creation.declined" ||
       event.type === "memory.confirmed" ||
+      event.type === "memory.admitted" ||
+      event.type === "memory.contested" ||
+      event.type === "memory.conflicted" ||
       event.type === "memory.superseded" ||
       event.type === "memory.retracted" ||
       event.type === "memory.erased"

@@ -3,13 +3,14 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import { readWorkspaceRoomMemory } from "../identity/index.ts";
 import { canConfirmMemory, canSeeRoomMemory } from "../policy/index.ts";
 import { isRoomMemoryEnabled, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
 
 type RoomAccess = Extract<Awaited<ReturnType<typeof requireRoomAccess>>, { ok: true }>["value"];
 
 /** The Room as its memory's policy reads it: the person's place in it, and whether its memory is on (D6). */
-export type MemoryAccess = RoomAccess & { memoryEnabled: boolean };
+export type MemoryAccess = RoomAccess & { memoryEnabled: boolean; roomEnabled: boolean; workspaceEnabled: boolean };
 
 /** Why someone who reads the Room may not change its memory now. */
 type MemoryChangeRefusal = { code: "not_a_member" } | { code: "room_archived" } | { code: "memory_off" };
@@ -25,7 +26,9 @@ export async function readMemoryAccess(
 ): Promise<Result<MemoryAccess, RoomNotFound>> {
   const access = await requireRoomAccess({ db, logger }, auth, roomId, canSeeRoomMemory);
   if (!access.ok) return access;
-  return ok({ ...access.value, memoryEnabled: await isRoomMemoryEnabled(db, auth, roomId) });
+  const roomEnabled = await isRoomMemoryEnabled(db, auth, roomId);
+  const workspaceEnabled = await readWorkspaceRoomMemory(db, auth);
+  return ok({ ...access.value, roomEnabled, workspaceEnabled, memoryEnabled: roomEnabled && workspaceEnabled });
 }
 
 /** The access of a change, under the Room's lock: a reader who may not change it learns why; anyone else, 404. */

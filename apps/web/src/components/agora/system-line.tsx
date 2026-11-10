@@ -115,6 +115,13 @@ function lineOf(
       return event.payload.supersedesId
         ? { icon: BookmarkCheck, text: `${authorName} replaced ${KIND_TEXT[event.payload.kind]} in Room memory` }
         : { icon: BookmarkPlus, text: `${authorName} marked ${KIND_TEXT[event.payload.kind]} for Room memory` };
+    case "memory.admitted":
+      return null;
+    case "memory.contested":
+      return { icon: BookmarkMinus, text: `${authorName} contested ${KIND_TEXT[event.payload.kind]} in Room memory` };
+    case "memory.conflicted":
+      if (event.author.type === "system") return null;
+      return { icon: BookmarkMinus, text: "Room memory has an unresolved conflict" };
     case "memory.superseded":
       return null;
     case "memory.retracted":

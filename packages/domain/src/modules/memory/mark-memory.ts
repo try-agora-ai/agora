@@ -3,6 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok } from "../../platform/result.ts";
+import { holdWorkspaceRoomMemory } from "../identity/index.ts";
 import {
   announceRoomEvent,
   appendEventIn,
@@ -86,6 +87,7 @@ async function mark(deps: Pick<Deps, "db" | "clock" | "logger">, auth: AuthConte
     return err({ code: "sensitive" } as const);
   const hash = statementHash(statement);
   return deps.db.transaction(async (tx) => {
+    await holdWorkspaceRoomMemory(tx, auth);
     const now = deps.clock.now();
     const memoryId = uuidv7(now);
     let replaced: { id: string; kind: MemoryKind } | undefined;

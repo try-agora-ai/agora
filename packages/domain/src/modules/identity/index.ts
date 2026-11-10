@@ -8,9 +8,12 @@ export {
   dangerouslyListPeople,
   findPeopleNames,
   findPeopleNamesEverInWorkspace,
+  holdWorkspaceRoomMemory,
   listOwners,
   listPeople,
   type Person,
+  readWorkspaceRoomMemory,
+  updateWorkspaceRoomMemory,
   type WorkspaceView,
 } from "./identity.repo.ts";
 export { user, workspace, workspaceMember } from "./identity.schema.ts";

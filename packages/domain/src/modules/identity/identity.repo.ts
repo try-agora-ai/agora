@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts";
+import type { AuthContext, WorkspaceRole, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
@@ -136,4 +136,26 @@ export async function dangerouslyListPeople(db: Db): Promise<PersonInWorkspace[]
     .leftJoin(workspaceMember, and(eq(workspaceMember.userId, user.id), isActive))
     .leftJoin(workspace, eq(workspace.id, workspaceMember.workspaceId))
     .orderBy(sql`${workspace.name} asc nulls last`, asc(user.name));
+}
+
+/** ADR-0116: read under a shared workspace lock before the Room lock when admitting memory. */
+export async function readWorkspaceRoomMemory(db: Db | Tx, auth: WorkspaceScope) {
+  const [row] = await db
+    .select({ enabled: workspace.roomMemoryEnabled })
+    .from(workspace)
+    .where(inWorkspace(workspace.id, auth));
+  return row?.enabled ?? false;
+}
+
+export async function holdWorkspaceRoomMemory(tx: Tx, auth: WorkspaceScope) {
+  const [row] = await tx
+    .select({ enabled: workspace.roomMemoryEnabled })
+    .from(workspace)
+    .where(inWorkspace(workspace.id, auth))
+    .for("share");
+  return row?.enabled ?? false;
+}
+
+export async function updateWorkspaceRoomMemory(tx: Tx, auth: AuthContext, enabled: boolean) {
+  await tx.update(workspace).set({ roomMemoryEnabled: enabled }).where(inWorkspace(workspace.id, auth));
 }

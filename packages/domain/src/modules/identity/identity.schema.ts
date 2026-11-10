@@ -40,6 +40,7 @@ export const workspace = pgTable(
      * Governance → "Who can create Skills" (#996). A new workspace starts with `everyone`, as agents do; the migration
      * gave the workspaces that existed before it `owners`, so only their Owners kept creating Skills (#644).
      */
+    roomMemoryEnabled: boolean("room_memory_enabled").notNull().default(true),
     skillCreation: text("skill_creation").$type<CreationRule>().notNull().default("everyone"),
     createdAt: createdAt(),
   },

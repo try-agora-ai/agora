@@ -2,6 +2,7 @@ export { canAddAgentToRoom } from "./can-add-agent-to-room.ts";
 export { canAppearInRoom } from "./can-appear-in-room.ts";
 export { canArchiveRoom, canRestoreRoom } from "./can-archive-room.ts";
 export {
+  canAdmitRoomMemory,
   canConfirmMemory,
   canEraseMemory,
   canManageRoomMemory,

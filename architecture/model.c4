@@ -449,6 +449,11 @@ model {
           conversa recente literal, resumo incremental e prontuário com fontes.
           Um mantenedor por Room admite itens com evidência literal conferida
           por código e verificação de fidelidade separada; agents só sinalizam.
+          Base de admissão e painel de leitura entregues na #1030: identidade
+          de sistema limitada à Room, evidências e configurações verificáveis,
+          contestação, retirada, exclusão e desligamento na Room/workspace.
+          O mantenedor (#989), o checkpoint (#987) e a propagação (#993)
+          continuam em construção; nenhum escritor automático é iniciado aqui.
           Itens bi-temporais são acrescentados e fechados, nunca sobrescritos;
           conflito fica explícito. Um ponto de checagem processa itens antes do
           resumo (1,5 mil tokens), publicando cobertura e snapshot consistente.

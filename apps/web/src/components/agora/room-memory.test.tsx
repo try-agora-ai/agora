@@ -100,91 +100,12 @@ function renderRoom(
   return api;
 }
 
-const markedEvent = { status: 201, body: confirmed };
-
-// fails if: the form is not filled with the message, or the mark is not sent with its kind and its source
-it("Mark as decision opens a form filled with the message and saves the decision", async () => {
-  const api = renderRoom({ [`POST ${MEMORY}`]: markedEvent });
-
-  fireEvent.click(await screen.findByRole("button", { name: "Mark as decision" }));
-  const dialog = await screen.findByRole("dialog", { name: "Mark as decision" });
-  expect(within(dialog).getByLabelText("What to remember")).toHaveProperty("value", LAUNCH);
-  fireEvent.click(within(dialog).getByRole("button", { name: "Save decision" }));
-
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(api.bodies).toEqual([{ eventId: expect.any(String), kind: "decision", statement: LAUNCH, sourceSeq: 1 }]);
-});
-
-// fails if: a commitment loses who took it on or its deadline
-it("a commitment is saved with who takes it on and by when", async () => {
-  const api = renderRoom({ [`POST ${MEMORY}`]: markedEvent });
-
-  fireEvent.click(await screen.findByRole("button", { name: "Mark as decision" }));
-  const dialog = await screen.findByRole("dialog", { name: "Mark as decision" });
-  fireEvent.change(within(dialog).getByLabelText("Kind"), { target: { value: "commitment" } });
-  fireEvent.change(within(dialog).getByLabelText("Assigned to"), { target: { value: ADA.id } });
-  fireEvent.change(within(dialog).getByLabelText("Due"), { target: { value: "2027-01-10" } });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Save commitment" }));
-
-  await waitFor(() => expect(api.bodies).toHaveLength(1));
-  expect(api.bodies[0]).toMatchObject({
-    kind: "commitment",
-    assigneeUserId: ADA.id,
-    dueAt: expect.stringMatching(/^2027-01-1/),
-  });
-});
-
-// fails if: an item alike is saved as a second one without asking, or "Replace it" does not replace it
-it("an item alike is offered as Replace it, which sends the replacement", async () => {
-  const api = renderRoom({
-    [`POST ${MEMORY}`]: [
-      {
-        status: 409,
-        body: {
-          type: "about:blank",
-          title: "Something similar is in memory",
-          status: 409,
-          code: "possible_duplicate",
-          similar: [{ memoryId: OLDER, statement: "We launch the beta on 3 January" }],
-        },
-      },
-      markedEvent,
-    ],
-  });
-
-  fireEvent.click(await screen.findByRole("button", { name: "Mark as decision" }));
-  const dialog = await screen.findByRole("dialog", { name: "Mark as decision" });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Save decision" }));
-  expect(await within(dialog).findByText("“We launch the beta on 3 January”")).toBeTruthy();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Replace it" }));
-
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(api.bodies[1]).toMatchObject({ statement: LAUNCH, supersedesId: OLDER });
-});
-
-// fails if: a refusal closes the form or loses what was typed
-it("a refusal keeps the form open with the reason", async () => {
-  renderRoom({
-    [`POST ${MEMORY}`]: {
-      status: 422,
-      body: {
-        type: "about:blank",
-        title: "Sensitive data",
-        status: 422,
-        code: "sensitive",
-        detail: "Memory never keeps document numbers, cards, keys or passwords.",
-      },
-    },
-  });
-
-  fireEvent.click(await screen.findByRole("button", { name: "Mark as decision" }));
-  const dialog = await screen.findByRole("dialog", { name: "Mark as decision" });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Save decision" }));
-
-  expect(
-    await within(dialog).findByText("Memory never keeps document numbers, cards, keys or passwords."),
-  ).toBeTruthy();
-  expect(within(dialog).getByLabelText("What to remember")).toHaveProperty("value", LAUNCH);
+// fails if: the Room still asks people to maintain memory by marking messages
+it("a Room never offers a manual marking or confirmation flow, even with legacy permission", async () => {
+  renderRoom({}, { canMarkMemory: true });
+  expect(await screen.findByText(LAUNCH)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Mark as decision" })).toBeNull();
+  expect(screen.queryByText("Remember this?")).toBeNull();
 });
 
 // fails if: someone who may not add to Room memory is offered "Mark as decision"
@@ -226,7 +147,7 @@ it("Room memory lists the items by kind, with who confirmed them and their Histo
   expect(within(decisions).getByText(/Confirmed by Ada Lovelace/)).toBeTruthy();
   const owners = within(panel).getByRole("region", { name: "Owners & deadlines" });
   expect(within(owners).getByText("Assigned to Bea Souza")).toBeTruthy();
-  expect(within(owners).getByText("Still true?")).toBeTruthy();
+  expect(within(owners).queryByText("Still true?")).toBeNull();
 
   fireEvent.click(within(decisions).getByRole("button", { name: "History" }));
   const history = await within(decisions).findByRole("list", { name: "History" });
@@ -246,7 +167,8 @@ it("Forget sends the change and reads the panel again", async () => {
 
   fireEvent.click(await screen.findByRole("button", { name: "Room memory" }));
   const panel = await screen.findByRole("complementary", { name: "Room memory" });
-  fireEvent.click(await within(panel).findByRole("button", { name: "Forget" }));
+  fireEvent.pointerDown(await within(panel).findByRole("button", { name: "More memory actions" }), { button: 0 });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Forget" }));
 
   expect(await within(panel).findByText(/Nothing here yet/)).toBeTruthy();
   expect(api.requests).toContain(`POST ${MEMORY}/${FIRST}/forget`);
@@ -268,7 +190,8 @@ it("Delete permanently asks first, then sends it", async () => {
 
   fireEvent.click(await screen.findByRole("button", { name: "Room memory" }));
   const panel = await screen.findByRole("complementary", { name: "Room memory" });
-  fireEvent.click(await within(panel).findByRole("button", { name: "Delete permanently" }));
+  fireEvent.pointerDown(await within(panel).findByRole("button", { name: "More memory actions" }), { button: 0 });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Delete permanently" }));
   const confirm = await screen.findByRole("alertdialog", { name: "Delete this decision permanently?" });
   expect(api.requests).not.toContain(`POST ${MEMORY}/${FIRST}/erase`);
   fireEvent.click(within(confirm).getByRole("button", { name: "Delete permanently" }));
@@ -292,7 +215,7 @@ it("an admin turns the memory off: the items stay, read-only, and messages stop 
 
   fireEvent.click(await screen.findByRole("button", { name: "Room memory" }));
   const panel = await screen.findByRole("complementary", { name: "Room memory" });
-  expect(await screen.findByRole("button", { name: "Mark as decision" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Mark as decision" })).toBeNull();
   fireEvent.click(await within(panel).findByRole("button", { name: "Turn memory off" }));
 
   expect(await within(panel).findByText(/Memory is off/)).toBeTruthy();
@@ -338,10 +261,211 @@ it("who may delete a forgotten item permanently finds it under Forgotten and del
   expect(within(section).getByText(LAUNCH)).toBeTruthy();
   expect(within(section).getByText(/Forgotten by Bea Souza/)).toBeTruthy();
   expect(within(section).queryByRole("button", { name: "Forget" })).toBeNull();
-  fireEvent.click(within(section).getByRole("button", { name: "Delete permanently" }));
+  fireEvent.pointerDown(within(section).getByRole("button", { name: "More memory actions" }), { button: 0 });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Delete permanently" }));
   const confirm = await screen.findByRole("alertdialog", { name: "Delete this decision permanently?" });
   fireEvent.click(within(confirm).getByRole("button", { name: "Delete permanently" }));
 
   await waitFor(() => expect(within(panel).queryByRole("region", { name: "Forgotten" })).toBeNull());
   expect(api.requests).toContain(`POST ${MEMORY}/${FIRST}/erase`);
+});
+
+// fails if: the panel hides primary evidence, conflict or coverage, or presents system admission as human confirmation
+it("a system item shows evidence, conflict and unpublished coverage with no confirmation CTA", async () => {
+  renderRoom({
+    [MEMORY]: memoryOf([
+      item({
+        status: "conflicted",
+        confirmedBy: null,
+        admission: {
+          extractor: { model: "extractor", version: "1", configuration: "extract-v1" },
+          verifier: { model: "verifier", version: "1", configuration: "verify-v1" },
+          verdict: "supported",
+          validatedAt: "2026-10-02T10:01:00.000Z",
+          evidence: [
+            {
+              seq: 1,
+              start: 2,
+              end: 34,
+              quote: LAUNCH,
+              author: { type: "user", id: BEA.id },
+              assertedAt: message.createdAt,
+            },
+          ],
+        },
+      }),
+    ]),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Room memory" }));
+  const panel = await screen.findByRole("complementary", { name: "Room memory" });
+  expect(await within(panel).findByText("In dispute")).toBeTruthy();
+  expect(within(panel).getByText("Conversation coverage has not been published yet.")).toBeTruthy();
+  expect(within(panel).getByText("Recorded automatically")).toBeTruthy();
+  expect(within(panel).queryByText(/Confirmed by/)).toBeNull();
+  fireEvent.click(within(panel).getByRole("button", { name: "Sources" }));
+  expect(await within(panel).findByText(`“${LAUNCH}”`)).toBeTruthy();
+  expect(within(panel).getByText(/Bea Souza.*Message #1/)).toBeTruthy();
+  expect(within(panel).queryByRole("button", { name: "Keep both" })).toBeNull();
+});
+
+// fails if: a former human confirmer loses the existing right to erase their version after system admission replaces it
+it.each(["current", "forgotten"])(
+  "History preserves a legacy confirmer's right to erase a %s mixed chain",
+  async (state) => {
+    const api = renderRoom({
+      [MEMORY]: [
+        state === "current"
+          ? memoryOf([item({ confirmedBy: null, supersedesId: OLDER })])
+          : {
+              ...memoryOf([]),
+              body: {
+                ...memoryOf([]).body,
+                forgotten: [
+                  item({
+                    status: "retracted",
+                    confirmedBy: null,
+                    supersedesId: OLDER,
+                    retractedBy: ADA.id,
+                    retractedAt: "2026-10-03T10:00:00.000Z",
+                  }),
+                ],
+              },
+            },
+        memoryOf([]),
+      ],
+      [`${MEMORY}/${FIRST}/history`]: {
+        status: 200,
+        body: {
+          items: [
+            item({ confirmedBy: null, supersedesId: OLDER }),
+            item({ memoryId: OLDER, status: "superseded", canErase: true }),
+          ],
+        },
+      },
+      [`POST ${MEMORY}/${OLDER}/erase`]: {
+        status: 201,
+        body: { ...confirmed, seq: 3, type: "memory.erased", payload: { memoryId: OLDER, kind: "decision" } },
+      },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Room memory" }));
+    const panel = await screen.findByRole("complementary", { name: "Room memory" });
+    fireEvent.click(await within(panel).findByRole("button", { name: "History" }));
+    const history = await within(panel).findByRole("list", { name: "History" });
+    expect(within(history).queryByRole("button", { name: "Delete permanently" })).toBeNull();
+    fireEvent.pointerDown(within(panel).getByRole("button", { name: "More memory actions" }), { button: 0 });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete permanently" }));
+    const confirm = await screen.findByRole("alertdialog", { name: "Delete this decision permanently?" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Delete permanently" }));
+    await waitFor(() => expect(api.requests).toContain(`POST ${MEMORY}/${OLDER}/erase`));
+  },
+);
+
+// fails if: automatic maintenance fills the conversation with routine admission notices
+it.each(["decision", "commitment", "fact", "open_question"] as const)(
+  "automatic %s admissions stay in the log without a conversation line",
+  async (kind) => {
+    renderRoom(
+      {},
+      {
+        events: [
+          message,
+          {
+            ...confirmed,
+            type: "memory.admitted",
+            author: { type: "system" },
+            payload: { memoryId: FIRST, kind, sourceSeqs: [1] },
+          },
+        ],
+      },
+    );
+    expect(await screen.findByText(LAUNCH)).toBeTruthy();
+    expect(screen.queryByText(/Room memory recorded/)).toBeNull();
+  },
+);
+
+// fails if: a secondary destructive action is shown next to the ordinary source and contest controls
+it("secondary lifecycle actions stay inside the item menu", async () => {
+  renderRoom({ [MEMORY]: memoryOf([item({ canErase: true })]) });
+  fireEvent.click(await screen.findByRole("button", { name: "Room memory" }));
+  const panel = await screen.findByRole("complementary", { name: "Room memory" });
+  expect(await within(panel).findByText(LAUNCH)).toBeTruthy();
+  expect(within(panel).queryByRole("button", { name: "Forget" })).toBeNull();
+  expect(within(panel).queryByRole("button", { name: "Delete permanently" })).toBeNull();
+  expect(within(panel).getByRole("button", { name: "This is wrong" })).toBeTruthy();
+});
+
+// fails if: a hidden automatic admission still breaks the visual grouping of two messages by the same person
+it("automatic admission does not separate consecutive human messages", async () => {
+  renderRoom(
+    {
+      [`/api/rooms/${ROOM_ID}/reactions?seqs=1%2C3`]: { status: 200, body: { lastSeq: 3, reactions: [] } },
+    },
+    {
+      events: [
+        message,
+        { ...confirmed, type: "memory.admitted", author: { type: "system" } },
+        {
+          ...message,
+          seq: 3,
+          eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000003",
+          payload: { text: "Here is the next part of the plan" },
+          createdAt: "2026-10-02T10:01:00.000Z",
+        },
+      ],
+    },
+  );
+  const second = await screen.findByText("Here is the next part of the plan");
+  expect(second.closest("article")).toHaveAttribute("data-continuation", "true");
+});
+
+// fails if: a history loaded before shutdown keeps offering erasure after the server makes memory read-only
+it("turning memory off invalidates the History permissions already loaded", async () => {
+  renderRoom(
+    {
+      [MEMORY]: [
+        memoryOf([item({ canErase: true })], { canManage: true }),
+        memoryOf([item({ canErase: false })], { enabled: false, canChange: false, canManage: true }),
+      ],
+      [`${MEMORY}/${FIRST}/history`]: { status: 200, body: { items: [item({ canErase: true })] } },
+      [`PUT ${MEMORY}/settings`]: { status: 200, body: { enabled: false } },
+    },
+    { user: ADA },
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Room memory" }));
+  const panel = await screen.findByRole("complementary", { name: "Room memory" });
+  fireEvent.click(await within(panel).findByRole("button", { name: "History" }));
+  await within(panel).findByRole("list", { name: "History" });
+  fireEvent.click(within(panel).getByRole("button", { name: "Turn memory off" }));
+  await within(panel).findByText(/Memory is off/);
+  expect(within(panel).queryByRole("button", { name: "More memory actions" })).toBeNull();
+});
+
+// fails if: newly logged automatic conflicts add timeline noise or split a human message group
+it("automatic conflict events stay silent in the conversation", async () => {
+  renderRoom(
+    { [`/api/rooms/${ROOM_ID}/reactions?seqs=1%2C3`]: { status: 200, body: { lastSeq: 3, reactions: [] } } },
+    {
+      events: [
+        message,
+        {
+          seq: 2,
+          eventId: confirmed.eventId,
+          type: "memory.conflicted",
+          author: { type: "system" },
+          payload: { memoryId: FIRST, kind: "decision" },
+          createdAt: confirmed.createdAt,
+        },
+        {
+          ...message,
+          seq: 3,
+          eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000003",
+          payload: { text: "The conversation continues after the maintenance event" },
+          createdAt: confirmed.createdAt,
+        },
+      ],
+    },
+  );
+  const next = await screen.findByText("The conversation continues after the maintenance event");
+  expect(screen.queryByText("Room memory has an unresolved conflict")).toBeNull();
+  expect(next.closest("article")).toHaveAttribute("data-continuation", "true");
 });

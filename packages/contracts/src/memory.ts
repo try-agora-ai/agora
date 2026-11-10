@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { EventId, MemoryId, RoomId, UserId } from "./ids.ts";
+import { AgentId, EventId, MemoryId, RoomId, UserId } from "./ids.ts";
 
 // #988 (ADR-0110): the memory of a Room, short items a person confirmed, with the Room's audience.
 
@@ -8,7 +8,43 @@ export const MemoryKind = z.enum(["decision", "commitment", "fact", "open_questi
 export type MemoryKind = z.infer<typeof MemoryKind>;
 
 /** Where an item of the chain is: only `active` is in the panel; the others are its history. */
-const MemoryStatus = z.enum(["suggested", "active", "superseded", "retracted", "declined", "expired"]);
+const MemoryStatus = z.enum([
+  "suggested",
+  "active",
+  "superseded",
+  "retracted",
+  "declined",
+  "expired",
+  "suspended",
+  "conflicted",
+]);
+
+const MemoryProcessor = z.strictObject({
+  model: z.string().trim().min(1).max(200),
+  version: z.string().trim().min(1).max(100),
+  configuration: z.string().trim().min(1).max(200),
+});
+
+/** ADR-0116: primary evidence is checked against the original message at admission. */
+const MemoryEvidence = z.strictObject({
+  seq: z.number().int().positive(),
+  start: z.number().int().nonnegative(),
+  end: z.number().int().positive(),
+  quote: z.string().min(1),
+  author: z.discriminatedUnion("type", [
+    z.strictObject({ type: z.literal("user"), id: UserId }),
+    z.strictObject({ type: z.literal("agent"), id: AgentId }),
+  ]),
+  assertedAt: z.iso.datetime(),
+});
+
+const MemoryAdmission = z.strictObject({
+  extractor: MemoryProcessor,
+  verifier: MemoryProcessor,
+  verdict: z.literal("supported"),
+  validatedAt: z.iso.datetime(),
+  evidence: z.array(MemoryEvidence).min(1).max(20),
+});
 
 /** ADR-0110: one sentence of 15 to 280 characters, with an optional rationale of up to 500. */
 export const MEMORY_STATEMENT_MIN = 15;
@@ -65,6 +101,12 @@ export const MemoryItem = z.strictObject({
   supersededAt: z.iso.datetime().nullable(),
   supersedesId: MemoryId.nullable(),
   confirmedBy: UserId.nullable(),
+  /** Absent in older responses; null identifies a legacy human item. */
+  admission: MemoryAdmission.nullable().optional(),
+  contestedBy: UserId.nullable().optional(),
+  contestedAt: z.iso.datetime().nullable().optional(),
+  reprocessRequestedAt: z.iso.datetime().nullable().optional(),
+  conflictWithId: MemoryId.nullable().optional(),
   retractedBy: UserId.nullable(),
   retractedAt: z.iso.datetime().nullable(),
   erased: z.boolean(),
@@ -78,6 +120,16 @@ export type MemoryItem = z.infer<typeof MemoryItem>;
  */
 export const RoomMemoryResponse = z.strictObject({
   enabled: z.boolean(),
+  roomEnabled: z.boolean().optional(),
+  workspaceEnabled: z.boolean().optional(),
+  canManageWorkspace: z.boolean().optional(),
+  /** Evidence is not a checkpoint: full conversation coverage is published by #987. */
+  coverage: z
+    .strictObject({
+      latestEvidenceSeq: z.number().int().positive().nullable(),
+      processedThroughSeq: z.number().int().nonnegative().nullable(),
+    })
+    .optional(),
   /** Marks, replaces and forgets: an active member, while the Room is not archived and its memory is on. */
   canChange: z.boolean(),
   /** Turns the memory on or off: an admin of the Room. */

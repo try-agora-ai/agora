@@ -68,6 +68,7 @@ import {
   RoomEvent,
   RoomEventsResponse,
   RoomListResponse,
+  RoomMemorySettingsBody,
   RoomResponse,
   RoomToolListResponse,
   RunsNeedingAttentionResponse,
@@ -938,6 +939,13 @@ const noContent = async (res: Response): Promise<ApiResult<null>> => {
 /** Manage → Members: the people of the workspace and the pending invites, for an Owner. */
 export const fetchMembers = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.members.$get(undefined, { init: { signal } }), 200, MembersResponse);
+
+/** ADR-0116: workspace Room memory is controlled from Owner-only Manage. */
+export const fetchWorkspaceRoomMemory = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client["room-memory"].settings.$get(undefined, { init: { signal } }), 200, RoomMemorySettingsBody);
+
+export const saveWorkspaceRoomMemory = (client: ApiClient, enabled: boolean) =>
+  act(() => client["room-memory"].settings.$put({ json: { enabled } }), answer([200], RoomMemorySettingsBody));
 
 /** Manage → Governance (#948, #996): "Who can create agents" and "Who can create Skills", for an Owner. */
 export const fetchGovernance = (client: ApiClient, signal?: AbortSignal) =>

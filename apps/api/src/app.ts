@@ -28,6 +28,7 @@ import { securityRoutes } from "./routes/security.routes.ts";
 import { skillRoutes } from "./routes/skills.routes.ts";
 import { toolRoutes } from "./routes/tools.routes.ts";
 import { usageRoutes } from "./routes/usage.routes.ts";
+import { workspaceRoomMemoryRoutes } from "./routes/workspace-room-memory.routes.ts";
 import { workspaceRoutes } from "./routes/workspaces.routes.ts";
 
 /**
@@ -84,6 +85,7 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       .route("/realtime", realtimeRoutes(deps, { ...defaultRealtimeOptions, ...options.realtime }))
       .route("/members", memberRoutes(deps))
       .route("/governance", governanceRoutes(deps))
+      .route("/room-memory", workspaceRoomMemoryRoutes(deps))
       .route("/security", securityRoutes(deps))
       .route("/groups", groupRoutes(deps))
       .route("/invites", inviteRoutes(deps))

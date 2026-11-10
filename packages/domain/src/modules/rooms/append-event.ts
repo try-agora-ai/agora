@@ -1,6 +1,6 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
-import type { AuthContext } from "../../platform/auth-context.ts";
+import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { isNameBasedUuid, uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
@@ -59,7 +59,7 @@ type AppendResult<E extends { code: string }> = Result<
  */
 export async function appendEvent<E extends { code: string } = never>(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
-  auth: AuthContext,
+  auth: WorkspaceScope,
   input: NewRoomEvent,
   steps: AppendSteps<E> & { before?: (tx: Tx) => Promise<void> },
 ): Promise<AppendResult<E>> {
@@ -104,7 +104,7 @@ export async function appendEvent<E extends { code: string } = never>(
 export async function appendEventIn<E extends { code: string } = never>(
   tx: Tx,
   deps: Pick<Deps, "clock">,
-  auth: AuthContext,
+  auth: WorkspaceScope,
   input: NewRoomEvent,
   steps: AppendSteps<E> & { onLocked?: () => void },
 ): Promise<AppendResult<E>> {

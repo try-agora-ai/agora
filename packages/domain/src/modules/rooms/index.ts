@@ -116,6 +116,7 @@ export {
   findMembership,
   findPermissionsVersion,
   findRoomAgentStatus,
+  findRoomMemoryFacts,
   incrementPermissionsVersion,
   isRoomArchived,
   isRoomMemoryEnabled,

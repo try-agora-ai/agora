@@ -237,6 +237,9 @@ export const RoomEventType = z.enum([
   "creation.declined",
   // #988 (ADR-0110): an item of the Room's memory confirmed, replaced, forgotten or deleted permanently; ids only.
   "memory.confirmed",
+  "memory.admitted",
+  "memory.contested",
+  "memory.conflicted",
   "memory.superseded",
   "memory.retracted",
   "memory.erased",
@@ -768,12 +771,19 @@ const CreationDeclined = z.lazy(() =>
  * #988 (ADR-0110): the events of the Room's memory carry ids, the kind, who acted and the seqs it came from; never the
  * statement nor the rationale, which live in the item and can be deleted permanently.
  */
-const memoryEvent = <T extends "memory.superseded" | "memory.retracted" | "memory.erased">(type: T) =>
+const memoryEvent = <
+  T extends "memory.superseded" | "memory.retracted" | "memory.erased" | "memory.contested" | "memory.conflicted",
+>(
+  type: T,
+) =>
   z.strictObject({
     seq: z.number().int().positive(),
     eventId: EventId,
     type: z.literal(type),
-    author: z.strictObject({ type: z.literal("user"), id: UserId }),
+    author: z.union([
+      z.strictObject({ type: z.literal("user"), id: UserId }),
+      z.strictObject({ type: z.literal("system") }),
+    ]),
     payload: z.strictObject({ memoryId: MemoryId, kind: MemoryKind }),
     createdAt: z.iso.datetime(),
   });
@@ -835,6 +845,9 @@ export const RoomEvent = z.discriminatedUnion("type", [
   CreationCompleted,
   CreationDeclined,
   MemoryConfirmed,
+  MemoryConfirmed.extend({ type: z.literal("memory.admitted"), author: z.strictObject({ type: z.literal("system") }) }),
+  memoryEvent("memory.contested"),
+  memoryEvent("memory.conflicted"),
   memoryEvent("memory.superseded"),
   memoryEvent("memory.retracted"),
   memoryEvent("memory.erased"),

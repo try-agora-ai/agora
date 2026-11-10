@@ -287,6 +287,42 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
           payload: { ...ids, status: event.payload.status, toolCalled: event.payload.toolCalled },
         };
   }
+  // ADR-0116: system admissions do not borrow a person's identity; every memory event carries ids only.
+  if (event.type === "memory.confirmed" || event.type === "memory.admitted") {
+    const payload = {
+      memoryId: toPublicId("memory", event.payload.memoryId),
+      kind: event.payload.kind,
+      sourceSeqs: event.payload.sourceSeqs,
+      ...(event.payload.supersedesId === undefined
+        ? {}
+        : { supersedesId: toPublicId("memory", event.payload.supersedesId) }),
+    };
+    if (event.type === "memory.admitted") {
+      if (event.author.type !== "system") throw new Error("A memory.admitted event has no system author");
+      return { ...header, type: event.type, author: { type: "system" }, payload };
+    }
+    if (event.author.type !== "user") throw new Error("A memory.confirmed event has no human author");
+    return { ...header, type: event.type, author: { type: "user", id: toPublicId("user", event.author.id) }, payload };
+  }
+  if (
+    event.type === "memory.superseded" ||
+    event.type === "memory.retracted" ||
+    event.type === "memory.erased" ||
+    event.type === "memory.contested" ||
+    event.type === "memory.conflicted"
+  ) {
+    if (event.author.type === "agent") throw new Error("An agent cannot change Room memory");
+    const author =
+      event.author.type === "system"
+        ? { type: "system" as const }
+        : { type: "user" as const, id: toPublicId("user", event.author.id) };
+    return {
+      ...header,
+      type: event.type,
+      author,
+      payload: { memoryId: toPublicId("memory", event.payload.memoryId), kind: event.payload.kind },
+    };
+  }
   // Every other event is written by a person.
   if (event.author.type !== "user") throw new Error(`A ${event.type} event has no person as its author`);
   const base = { ...header, author: { type: event.author.type, id: toPublicId("user", event.author.id) } };
@@ -362,28 +398,6 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
           // #754: the agent that brought it in or took it out; an admin's link has none.
           ...(event.payload.agentId === undefined ? {} : { agentId: toPublicId("agent", event.payload.agentId) }),
         },
-      };
-    // #988 (ADR-0110): ids only, never the statement.
-    case "memory.confirmed":
-      return {
-        ...base,
-        type: event.type,
-        payload: {
-          memoryId: toPublicId("memory", event.payload.memoryId),
-          kind: event.payload.kind,
-          sourceSeqs: event.payload.sourceSeqs,
-          ...(event.payload.supersedesId === undefined
-            ? {}
-            : { supersedesId: toPublicId("memory", event.payload.supersedesId) }),
-        },
-      };
-    case "memory.superseded":
-    case "memory.retracted":
-    case "memory.erased":
-      return {
-        ...base,
-        type: event.type,
-        payload: { memoryId: toPublicId("memory", event.payload.memoryId), kind: event.payload.kind },
       };
     default:
       return {

@@ -193,8 +193,11 @@ const WRITE_ROUTES = [
   "POST /rooms/:roomId/reactions",
   "POST /rooms/:roomId/memory",
   "POST /rooms/:roomId/memory/:memoryId/forget",
+  "POST /rooms/:roomId/memory/:memoryId/contest",
   "POST /rooms/:roomId/memory/:memoryId/erase",
   "PUT /rooms/:roomId/memory/settings",
+  "PUT /rooms/:roomId/memory/workspace-settings",
+  "PUT /room-memory/settings",
   "POST /rooms/:roomId/read",
   "POST /rooms/:roomId/agents",
   "DELETE /rooms/:roomId/agents/:agentId",
@@ -287,6 +290,7 @@ it("the list holds every route of the API that may change state", () => {
 const ID = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4";
 const PARAMS: Record<string, string> = {
   roomId: `room_${ID}`,
+  memoryId: `memory_${ID}`,
   agentId: `agent_${ID}`,
   collectionId: `collection_${ID}`,
   userId: `user_${ID}`,
@@ -321,6 +325,32 @@ it.each(WRITE_ROUTES)("%s with the cookie from another origin of the same site i
 
   const res = await sendRoute(app, route, cookie, SIBLING);
 
+  expect((await expectJson(res, 403, Problem)).title).toBe("Request from an untrusted origin");
+  expect(refusals(deps)).toHaveLength(1);
+});
+
+// fails if: the new memory controls accept a cookie without an explicit trusted browser origin
+it.each(
+  [
+    "POST /rooms/:roomId/memory/:memoryId/contest",
+    "PUT /rooms/:roomId/memory/workspace-settings",
+    "PUT /room-memory/settings",
+  ].flatMap((route) => [
+    { route, origin: undefined },
+    { route, origin: "null" },
+  ]),
+)("$route refuses origin $origin before its handler", async ({ route, origin }) => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { cookie } = await adaWithAtlas(app, deps);
+  const [method, pattern] = route.split(" ");
+  if (!method || !pattern) throw new Error("Missing route fixture");
+  const path = pattern.replace(/:(\w+)/g, (_, name: string) => PARAMS[name] ?? name);
+  const res = await app.request(path, {
+    method,
+    headers: { cookie, "content-type": "application/json", ...(origin !== undefined && { origin }) },
+    body: JSON.stringify({ enabled: false, eventId: ID }),
+  });
   expect((await expectJson(res, 403, Problem)).title).toBe("Request from an untrusted origin");
   expect(refusals(deps)).toHaveLength(1);
 });

@@ -1,3 +1,4 @@
+import type { MemoryItem } from "@agora/contracts";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -5,6 +6,7 @@ import {
   doublePrecision,
   foreignKey,
   index,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -52,7 +54,13 @@ export const memoryItem = pgTable(
     /** The Collections an agent's answer drew on, inherited from its run; empty for a person's mark. */
     originCollectionIds: uuid("origin_collection_ids").array().notNull().default(sql`'{}'`),
     proposedByType: text("proposed_by_type").notNull(),
-    proposedById: uuid("proposed_by_id").notNull(),
+    proposedById: uuid("proposed_by_id"),
+    admission: jsonb("admission").$type<NonNullable<MemoryItem["admission"]>>(),
+    contestedBy: uuid("contested_by").references(() => user.id),
+    contestedAt: timestamp("contested_at", { withTimezone: true }),
+    contestedVersionId: uuid("contested_version_id"),
+    reprocessRequestedAt: timestamp("reprocess_requested_at", { withTimezone: true }),
+    conflictWithId: uuid("conflict_with_id"),
     runId: uuid("run_id"),
     confirmedBy: uuid("confirmed_by").references(() => user.id),
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
@@ -81,11 +89,13 @@ export const memoryItem = pgTable(
     // The panel and, later, the prompt's index: the live items of a Room.
     index("memory_item_room_live_idx")
       .on(table.workspaceId, table.roomId, table.status)
-      .where(sql`${table.status} in ('suggested', 'active')`),
+      .where(sql`${table.status} in ('suggested', 'active', 'suspended', 'conflicted')`),
     // ADR-0110: the exact dedupe is the database's, not the code's: the same statement live twice in a Room is refused.
     uniqueIndex("memory_item_room_id_statement_hash_key")
       .on(table.roomId, table.statementHash)
-      .where(sql`${table.status} in ('suggested', 'active') and ${table.roomId} is not null`),
+      .where(
+        sql`${table.status} in ('suggested', 'active', 'suspended', 'conflicted') and ${table.roomId} is not null`,
+      ),
     // ADR-0110: the chain is linear: an item is replaced once.
     uniqueIndex("memory_item_supersedes_id_key").on(table.supersedesId).where(sql`${table.supersedesId} is not null`),
     check("memory_item_scope_check", sql`${table.scope} in ('room', 'personal')`),
@@ -99,15 +109,54 @@ export const memoryItem = pgTable(
     check("memory_item_room_kind_check", sql`${table.scope} <> 'room' or ${table.kind} <> 'preference'`),
     check(
       "memory_item_status_check",
-      sql`${table.status} in ('suggested', 'active', 'superseded', 'retracted', 'declined', 'expired')`,
+      sql`${table.status} in ('suggested', 'active', 'superseded', 'retracted', 'declined', 'expired', 'suspended', 'conflicted')`,
     ),
     check("memory_item_source_kind_check", sql`${table.sourceKind} in ('person_message', 'agent_answer', 'manual')`),
-    check("memory_item_proposed_by_type_check", sql`${table.proposedByType} in ('user', 'agent')`),
-    // ADR-0110 (D2): nothing lasts without a person.
+    check("memory_item_proposed_by_type_check", sql`${table.proposedByType} in ('user', 'agent', 'system')`),
+    // ADR-0116: legacy human confirmations stay; the system must supply verifiable admission provenance.
     check(
       "memory_item_active_confirmed_check",
-      sql`${table.status} <> 'active' or (${table.confirmedBy} is not null and ${table.confirmedAt} is not null)`,
+      sql`${table.status} not in ('active', 'suspended', 'conflicted') or (${table.confirmedBy} is not null and ${table.confirmedAt} is not null) or ${table.proposedByType} = 'system'`,
     ),
+    check(
+      "memory_item_system_author_check",
+      sql`(${table.proposedByType} = 'system') = (${table.proposedById} is null)`,
+    ),
+    check(
+      "memory_item_system_admission_check",
+      sql`${table.proposedByType} <> 'system' or (
+      ${table.scope} = 'room' and ${table.confirmedBy} is null and ${table.confirmedAt} is null and (
+        ${table.contentErasedAt} is not null or (
+          ${table.admission} is not null and coalesce(${table.admission}->>'verdict' = 'supported', false)
+          and coalesce(jsonb_typeof(${table.admission}->'evidence') = 'array', false)
+          and coalesce(jsonb_array_length(${table.admission}->'evidence') > 0, false)
+          and jsonb_array_length(jsonb_path_query_array(${table.admission}, '$.evidence[*] ? (@.quote != "" && @.seq > 0 && @.start >= 0 && @.end > @.start && (@.author.type == "user" || @.author.type == "agent") && @.author.id != "" && @.assertedAt != "")')) = jsonb_array_length(${table.admission}->'evidence')
+          and coalesce(length(${table.admission}->>'validatedAt'), 0) > 0
+          and coalesce(length(${table.admission}->'extractor'->>'model'), 0) > 0
+          and coalesce(length(${table.admission}->'extractor'->>'version'), 0) > 0
+          and coalesce(length(${table.admission}->'extractor'->>'configuration'), 0) > 0
+          and coalesce(length(${table.admission}->'verifier'->>'model'), 0) > 0
+          and coalesce(length(${table.admission}->'verifier'->>'version'), 0) > 0
+          and coalesce(length(${table.admission}->'verifier'->>'configuration'), 0) > 0
+          and cardinality(${table.sourceSeqs}) > 0
+        )
+      ))`,
+    ),
+    check(
+      "memory_item_suspension_check",
+      sql`${table.status} <> 'suspended' or (
+      ${table.contestedBy} is not null and ${table.contestedAt} is not null and ${table.reprocessRequestedAt} is not null)`,
+    ),
+    foreignKey({
+      name: "memory_item_conflict_fk",
+      columns: [table.workspaceId, table.conflictWithId],
+      foreignColumns: [table.workspaceId, table.id],
+    }),
+    foreignKey({
+      name: "memory_item_contested_version_fk",
+      columns: [table.workspaceId, table.contestedVersionId],
+      foreignColumns: [table.workspaceId, table.id],
+    }),
     check(
       "memory_item_superseded_at_check",
       sql`(${table.status} = 'superseded') = (${table.supersededAt} is not null)`,
