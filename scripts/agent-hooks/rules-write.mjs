@@ -80,6 +80,15 @@ function allowsSnapshotCleanup(words) {
 }
 
 export function checkProtectedWrites(command, cwd, ctx) {
+  // ADR-0114: --seed skips unproven changes; normal nightly runs write their own baseline without this flag.
+  const mutationAt = programIndex(command.words, "mutation-nightly.mjs");
+  if (mutationAt !== -1 && command.words[mutationAt + 1]?.value === "--seed") {
+    return {
+      reason:
+        "seeding the mutation baseline manually skips changes the nightly mutation has not proven yet (ADR-0114).",
+      fix: "Only the founder may run `node scripts/mutation-nightly.mjs --seed [ref]`. Let `bun run ci:nightly` maintain the baseline during a normal nightly run.",
+    };
+  }
   const gitAt = programIndex(command.words, "git");
   const gitWords = gitAt === -1 ? [] : command.words.slice(gitAt);
   const directGitRemove = command.words[0]?.value === "git" && command.words[1]?.value === "rm";

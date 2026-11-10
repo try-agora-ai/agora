@@ -29,6 +29,8 @@ const INLINE_DANGER = [
   /postStatus/,
   // #973: the receipt ci:local takes in place of a mutation run; only that run, under the CI lock, writes it.
   /mutation-receipts|writeReceipt/,
+  // ADR-0114, #1017: only the nightly run writes the baseline; manual seeding belongs to the founder.
+  /mutation-baseline|writeBaseline/,
   /publish-pr\.mjs|publish:pr/,
   /\brailway\b[\s\S]*\b(up|deploy|redeploy|down)\b/,
   /\bwrangler\b[\s\S]*\bdeploy\b/,

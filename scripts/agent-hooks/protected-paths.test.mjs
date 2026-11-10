@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { pathsInPatch, protectedReason } from "./protected-paths.mjs";
@@ -200,4 +200,40 @@ test("writing into a parent of the receipts folder is free", () => {
   const { env, state } = stateHome();
   assert.equal(protectedReason(join(state, "agora/ci"), git, { env }), null);
   assert.equal(protectedReason(join(state, "agora/agent-guard-errors.log"), git, { env, removes: true }), null);
+});
+
+test("protects the mutation baseline and removal of its parents under XDG_STATE_HOME", () => {
+  // fails if: an agent advances or discards the nightly mutation baseline to skip unproven changes (#1017)
+  const state = mkdtempSync(join(tmpdir(), "guard-baseline-"));
+  const env = { XDG_STATE_HOME: state };
+  const baseline = join(state, "agora/ci/mutation-baseline");
+  for (const [path, removes] of [
+    [baseline, false],
+    [baseline, true],
+    [dirname(baseline), true],
+    [state, true],
+  ]) {
+    const block = protectedReason(path, git, { env, removes });
+    assert.ok(block);
+  }
+  const block = protectedReason(baseline, git, { env });
+  assert.match(block?.reason ?? "", /mutation baseline/);
+  assert.match(block.fix, /nightly.*founder.*--seed/);
+});
+
+test("the mutation baseline follows the state home and leaves other files free", () => {
+  // fails if: the guard protects a different baseline than the nightly writer, or blocks neighboring state files
+  const state = mkdtempSync(join(tmpdir(), "guard-baseline-"));
+  const env = { XDG_STATE_HOME: state };
+  const defaultPath = join(homedir(), ".local/state/agora/ci/mutation-baseline");
+  assert.match(protectedReason(defaultPath, git, { env: {} })?.reason ?? "", /mutation baseline/);
+  assert.equal(protectedReason(defaultPath, git, { env }), null);
+  for (const path of [
+    join(state, "agora/ci"),
+    join(state, "agora/ci/mutation-baseline-old"),
+    join(state, "agora/ci/nightly-mutation.json"),
+    join(state, "agora/agent-guard-errors.log"),
+  ]) {
+    assert.equal(protectedReason(path, git, { env }), null);
+  }
 });

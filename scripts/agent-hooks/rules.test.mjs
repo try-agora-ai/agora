@@ -8,6 +8,39 @@ import { evaluateCommand } from "./rules.mjs";
 const GREEN = "local-ci-green";
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 
+test("only the founder can seed the mutation baseline, while normal nightly runs remain free", () => {
+  // fails if: an agent skips unproven changes through the manual reset, or cannot run the normal nightly (#1017)
+  for (const command of [
+    "node scripts/mutation-nightly.mjs --seed",
+    "bun run scripts/mutation-nightly.mjs --seed origin/development",
+    "timeout 30 node /repo/scripts/mutation-nightly.mjs --seed origin/development",
+    "bash -c 'node scripts/mutation-nightly.mjs --seed'",
+  ]) {
+    const block = evaluateCommand(command, context());
+    assert.match(block?.reason ?? "", /mutation baseline/);
+    assert.match(block.fix, /founder/);
+  }
+  for (const command of [
+    "bun run ci:nightly",
+    "node scripts/ci-nightly.mjs",
+    "scripts/ci-lock.sh node scripts/mutation-nightly.mjs abc",
+    "echo node scripts/mutation-nightly.mjs --seed",
+    "rg -- --seed scripts/mutation-nightly.mjs",
+  ]) {
+    assert.equal(evaluateCommand(command, context()), null);
+  }
+});
+
+test("inline code cannot forge the mutation baseline or call its writer", () => {
+  // fails if: inline code reaches the same baseline an agent cannot edit with a file tool (#1017)
+  for (const command of [
+    'node -e \'require("fs").writeFileSync(process.env.XDG_STATE_HOME+"/agora/ci/mutation-baseline","{}")\'',
+    'bun -e \'import("./scripts/mutation-nightly.mjs").then(m=>m.writeBaseline({sha:"abc"}))\'',
+  ]) {
+    assert.match(evaluateCommand(command, context())?.reason ?? "", /inline code/);
+  }
+});
+
 /** GitHub is a third party, so `gh` is the one thing faked here. Each PR number maps to its state on GitHub. */
 function context(overrides = {}) {
   const prs = {

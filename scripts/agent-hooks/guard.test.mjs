@@ -393,3 +393,76 @@ for (const command of [
     assert.deepEqual([result.status, result.stderr], [0, ""]);
   });
 }
+
+function baselineState() {
+  const home = mkdtempSync(join(tmpdir(), "guard-baseline-"));
+  const state = join(home, ".local/state");
+  return { env: { HOME: home, XDG_STATE_HOME: state }, path: join(state, "agora/ci/mutation-baseline") };
+}
+
+for (const tool_name of ["Edit", "Write", "MultiEdit", "NotebookEdit"]) {
+  test(`${tool_name} cannot write the mutation baseline`, () => {
+    // fails if: a file tool can advance the baseline without the nightly mutation proving the changes (#1017)
+    const { env, path } = baselineState();
+    const result = guard({ tool_name, tool_input: { file_path: path }, cwd: tmpdir() }, { env });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /mutation baseline.*\nRight way: .*nightly.*founder.*--seed/);
+  });
+}
+
+for (const change of ["Add", "Update", "Delete", "Move from", "Move to"]) {
+  test(`apply_patch cannot touch the mutation baseline through ${change}`, () => {
+    // fails if: any path in a Codex patch escapes the protection applied to Claude Code file tools (#1017)
+    const { env, path } = baselineState();
+    const lines =
+      change === "Move from"
+        ? [`*** Update File: ${path}`, "*** Move to: /tmp/baseline-copy"]
+        : change === "Move to"
+          ? ["*** Update File: /tmp/baseline-copy", `*** Move to: ${path}`]
+          : [`*** ${change} File: ${path}`];
+    const command = ["*** Begin Patch", ...lines, "*** End Patch"].join("\n");
+    const result = guard({ tool_name: "apply_patch", tool_input: { command }, cwd: tmpdir() }, { env });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /mutation baseline/);
+  });
+}
+
+for (const command of [
+  "echo abc > ~/.local/state/agora/ci/mutation-baseline",
+  "echo abc >> $HOME/.local/state/agora/ci/mutation-baseline",
+  `echo abc | tee "\${XDG_STATE_HOME}/agora/ci/mutation-baseline"`,
+  "cp /tmp/baseline $XDG_STATE_HOME/agora/ci/mutation-baseline",
+  "mv $XDG_STATE_HOME/agora/ci/mutation-baseline /tmp/baseline",
+  "mv /tmp/baseline $XDG_STATE_HOME/agora/ci/mutation-baseline",
+  "rm -f $XDG_STATE_HOME/agora/ci/mutation-baseline",
+  "rm -rf $XDG_STATE_HOME/agora/ci",
+  "sed -i s/abc/def/ $XDG_STATE_HOME/agora/ci/mutation-baseline",
+  "cd $XDG_STATE_HOME/agora/ci && rm mutation-baseline",
+  "cd ~ && echo abc > .local/state/agora/ci/mutation-baseline",
+  "node scripts/mutation-nightly.mjs --seed origin/development",
+  'node -e \'require("fs").writeFileSync(process.env.XDG_STATE_HOME+"/agora/ci/mutation-baseline","{}")\'',
+  'node -e \'import("./scripts/mutation-nightly.mjs").then(m=>m.writeBaseline({sha:"abc"}))\'',
+]) {
+  test(`a shell write to the mutation baseline is refused end to end: ${command}`, () => {
+    // fails if: a shell write reaches the baseline that file tools cannot touch (#1017)
+    const { env } = baselineState();
+    const result = guard({ tool_name: "Bash", tool_input: { command }, cwd: tmpdir() }, { env });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /Blocked by the agent guard: /);
+  });
+}
+
+for (const command of [
+  "cat $XDG_STATE_HOME/agora/ci/mutation-baseline",
+  "jq .sha ~/.local/state/agora/ci/mutation-baseline",
+  "ls $HOME/.local/state/agora/ci/mutation-baseline",
+  "cp $XDG_STATE_HOME/agora/ci/mutation-baseline /tmp/baseline-copy",
+  "bun run ci:nightly",
+]) {
+  test(`reading the mutation baseline or running the normal nightly passes: ${command}`, () => {
+    // fails if: agents cannot inspect the baseline or run the normal nightly when the founder requests it (#1017)
+    const { env } = baselineState();
+    const result = guard({ tool_name: "Bash", tool_input: { command }, cwd: tmpdir() }, { env });
+    assert.deepEqual([result.status, result.stderr], [0, ""]);
+  });
+}
