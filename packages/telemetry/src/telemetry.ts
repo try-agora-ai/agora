@@ -68,6 +68,7 @@ import {
   ATTR_HTTP_REQUEST_METHOD,
   ATTR_HTTP_RESPONSE_STATUS_CODE,
   ATTR_HTTP_ROUTE,
+  CONTEXT_BAND_ATTRIBUTES,
   ERROR_TYPE_OTHER,
   GEN_AI_OPERATION_CHAT,
   GEN_AI_OPERATION_EXECUTE_TOOL,
@@ -291,7 +292,12 @@ export async function traceModelCall<
 >(
   model: string,
   call: (timing: (event: "request" | "token" | "end") => void) => Promise<T>,
-  prompt: { contextSectionTokens?: number | undefined; billing?: "api" | "subscription"; provider?: string } = {},
+  prompt: {
+    contextSectionTokens?: number | undefined;
+    contextBandTokens?: { fixed: number; snapshot: number; conversation: number; dynamic: number } | undefined;
+    billing?: "api" | "subscription";
+    provider?: string;
+  } = {},
 ): Promise<T> {
   const tracer = trace.getTracer("@agora/telemetry");
   return tracer.startActiveSpan(
@@ -299,6 +305,12 @@ export async function traceModelCall<
     {
       kind: SpanKind.CLIENT,
       attributes: {
+        ...Object.fromEntries(
+          Object.entries(prompt.contextBandTokens ?? {}).flatMap(([band, value]) => {
+            const attribute = Object.entries(CONTEXT_BAND_ATTRIBUTES).find(([key]) => key === band)?.[1];
+            return attribute === undefined ? [] : [[attribute, value]];
+          }),
+        ),
         [ATTR_GEN_AI_OPERATION_NAME]: GEN_AI_OPERATION_CHAT,
         [ATTR_GEN_AI_REQUEST_MODEL]: model,
         [ATTR_AGORA_RUN_BILLING]: prompt.billing,

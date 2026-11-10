@@ -128,9 +128,10 @@ it("the run's context tells a Room from a personal conversation, and equips Meti
   const [general] = await listRooms(deps, owner);
   const inRoom = await buildRunContext(deps, owner, { runId: room?.runId ?? "", contextTokens: 10_000 });
   if (!inRoom.ok) throw new Error(inRoom.error.code);
-  expect(inRoom.value.systemPrompt).toContain(`- You are Atlas, an agent in the Room "${general?.name}".`);
-  expect(inRoom.value.systemPrompt).toContain("- In the Room: the people Ada; the agents Atlas.");
+  expect(inRoom.value.contextSuffix).toContain(`- You are Atlas, an agent in the Room "${general?.name}".`);
+  expect(inRoom.value.contextSuffix).toContain("- In the Room: the people Ada; the agents Atlas.");
   expect(inRoom.value.systemPrompt).not.toContain("private conversation");
+  expect(inRoom.value.contextSuffix).not.toContain("private conversation");
   expect(inRoom.value.systemPrompt).not.toContain("Agora help");
   expect(inRoom.value.messages.join("\n")).toContain("@Atlas sum it up");
   expect(inRoom.value.messages.join("\n")).not.toContain("zqbetween");
@@ -141,9 +142,10 @@ it("the run's context tells a Room from a personal conversation, and equips Meti
   const metis = deps.runLauncher.launched.find((request) => request.roomId === conversation.value.id);
   const personal = await buildRunContext(deps, owner, { runId: metis?.runId ?? "", contextTokens: 10_000 });
   if (!personal.ok) throw new Error(personal.error.code);
-  expect(personal.value.systemPrompt).toContain("- You are Metis, the assistant in this private conversation.");
-  expect(personal.value.systemPrompt).toContain("- The person in this private conversation: Ada.");
+  expect(personal.value.contextSuffix).toContain("- You are Metis, the assistant in this private conversation.");
+  expect(personal.value.contextSuffix).toContain("- The person in this private conversation: Ada.");
   expect(personal.value.systemPrompt).not.toContain("an agent in the Room");
+  expect(personal.value.contextSuffix).not.toContain("an agent in the Room");
   expect(personal.value.systemPrompt).toContain("Agora help");
 });
 

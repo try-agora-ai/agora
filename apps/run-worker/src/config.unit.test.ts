@@ -66,8 +66,8 @@ it("with only the required variables, a run uses the starting values of #18, #20
       streamIdleTimeoutMs: 60_000,
       modelMaxAttempts: 4,
       modelRetryInitialMs: 2_000,
-      contextTokens: 16_000,
-      mostContextTokens: 64_000,
+      contextTokens: 10_000,
+      mostContextTokens: 32_000,
       maxOutputTokens: undefined,
       searchTopK: { fallback: 16, byModel: { "gpt-5": 32, "gpt-5-mini": 32, "gpt-4.1": 32 } },
       limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
@@ -340,4 +340,10 @@ it("the Connectors are read with their address and the API's token, both or neit
   expect(
     loadConfig({ ...required, ...connectors, CONNECTORS_URL: "https://connectors.internal" }).connectors?.url,
   ).toBe("https://connectors.internal");
+});
+
+// fails if: configuration can enlarge the total prompt beyond 64k
+it("refuses a total context ceiling above 64k and accepts the maximum", () => {
+  expect(() => loadConfig({ ...required, RUN_CONTEXT_MAX_TOKENS: "64001" })).toThrow(ConfigError);
+  expect(loadConfig({ ...required, RUN_CONTEXT_MAX_TOKENS: "64000" }).run.mostContextTokens).toBe(64_000);
 });

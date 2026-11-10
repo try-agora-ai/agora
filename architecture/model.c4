@@ -568,7 +568,9 @@ model {
           sua origem (G2), retém resultados incompatíveis com a Room e pede aprovação
           conforme o risco da tool. Em Room só valem tools de conta compartilhada cujo
           público é o Workspace ou uma Collection da Room (DEC-054); credencial pessoal
-          é proibida. Oferece ao agent a tool de esperar por outro run da Room.
+          é proibida. Oferece sempre ao agent a definição estável da tool de esperar por outro run da Room
+          (#1028); a execução revalida permissão, mesma Room, outro agent e ordem anterior.
+          Sem run anterior ativo, responde sem esperar e conta um passo.
           #986 (ADR-0110): quando o contexto do run cortou o histórico, oferece
           search_room_history e read_room_messages, só na Room do run e até o pedido,
           pela busca de texto do Postgres; cada mensagem passa pelo G1. Na retomada, a

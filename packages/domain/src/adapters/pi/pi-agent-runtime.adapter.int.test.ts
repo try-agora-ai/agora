@@ -30,6 +30,20 @@ const input = (overrides: { model?: string; signal?: AbortSignal } = {}) => ({
 const textsOf = (body: unknown): string[] => JSON.stringify(body).match(/\[(Maya|Atlas)\]: [^"]*/g) ?? [];
 
 describe("the pi agent runtime", () => {
+  // fails if: per-run context is sent before the conversation, invalidating its reusable prefix
+  it("sends fixed instructions and the snapshot, then the conversation, then the per-run suffix", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer({ kind: "reply", text: "Ok.", usage: { input: 1, output: 1 } });
+    const given = { ...input(), systemPrompt: "A fixed\n\nB snapshot", contextSuffix: "D today and board" };
+
+    await runtime.reply(given);
+
+    const body = JSON.stringify(fake.requests[0]?.body);
+    expect(body.indexOf("A fixed")).toBeLessThan(body.indexOf("B snapshot"));
+    expect(body.indexOf("B snapshot")).toBeLessThan(body.indexOf("[Maya]: what"));
+    expect(body.indexOf("D today and board")).toBeGreaterThan(body.indexOf("[Maya]: sum it up"));
+  });
+
   // fails if: stream headers or empty blocks count as a token, or timing observers receive any provider content
   it.each([
     { text: "zzcanary-token", expected: [["request"], ["token"], ["end"]] },
@@ -459,22 +473,54 @@ describe("the pi agent runtime", () => {
     const received: Array<Record<string, unknown>> = [];
     const tools = [writeTool("linear__create_issue", received)];
 
-    const paused = await runtime.reply({ ...input(), tools });
+    const paused = await runtime.reply({ ...input(), tools, contextSuffix: "D current context" });
 
     expect(paused.kind).toBe("paused");
     expect(fake.requests).toHaveLength(1);
     expect(received).toEqual([{ title: "Safari" }]);
     if (paused.kind !== "paused") return;
     const transcript = JSON.parse(JSON.stringify(paused.transcript));
-    const resumed = await runtime.reply({ ...input(), tools, resume: { transcript, result: "ENG-2 was created." } });
+    const resumed = await runtime.reply({
+      ...input(),
+      tools,
+      contextSuffix: "D current context",
+      resume: { transcript, result: "ENG-2 was created." },
+    });
 
     expect(resumed).toMatchObject({ kind: "finished", text: "Filed ENG-2." });
     expect(fake.requests).toHaveLength(2);
     const second = JSON.stringify(fake.requests[1]?.body);
     expect(second).toContain("ENG-2 was created.");
+    expect(second.match(/D current context/g)).toHaveLength(1);
     expect(second).not.toContain("This action waits for an approval.");
     expect(second).toContain("linear__create_issue");
     expect(textsOf(fake.requests[1]?.body)).toEqual(textsOf(fake.requests[0]?.body));
+  });
+
+  // fails if: an approval paused before #1028 resumes without the date, board or other per-run context
+  it("restores D when resuming a transcript created before prompt bands", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer(
+      { kind: "tool_call", name: "linear__create_issue", args: { title: "Safari" }, usage: { input: 100, output: 10 } },
+      { kind: "reply", text: "Filed.", usage: { input: 100, output: 5 } },
+    );
+    const tools = [writeTool("linear__create_issue", [])];
+    const paused = await runtime.reply({ ...input(), systemPrompt: "A fixed\n\nD legacy system context", tools });
+    if (paused.kind !== "paused") throw new Error("Expected a paused reply");
+    const transcript = JSON.parse(JSON.stringify(paused.transcript));
+    expect(JSON.stringify(transcript)).not.toContain("D legacy system context");
+
+    await runtime.reply({
+      ...input(),
+      tools,
+      contextSuffix: "D restored context",
+      resume: { transcript, result: "Approved." },
+    });
+
+    const body = JSON.stringify(fake.requests[1]?.body);
+    expect(body.match(/D restored context/g)).toHaveLength(1);
+    expect(body.indexOf("D restored context")).toBeGreaterThan(body.indexOf("[Maya]: sum it up"));
+    expect(body).toContain("Approved.");
   });
 
   // fails if: two writes in one batch both run their execute, or the second does not tell the model it waits for the

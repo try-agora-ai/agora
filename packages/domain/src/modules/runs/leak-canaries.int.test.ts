@@ -46,7 +46,7 @@ async function modelSees(deps: TestDeps, auth: AuthContext, runId: string): Prom
   if (!reply.ok) throw new Error(reply.error.code);
   const [call] = agentRuntime.calls;
   if (!call) throw new Error("the model was not asked");
-  return [call.systemPrompt, ...call.messages].some((text) => text.includes(PHRASE));
+  return [call.systemPrompt, ...call.messages, call.contextSuffix ?? ""].some((text) => text.includes(PHRASE));
 }
 
 async function askAtlas(deps: TestDeps, auth: AuthContext, roomId: string, agentId: string): Promise<string> {

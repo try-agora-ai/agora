@@ -10,7 +10,7 @@ import { requireRoomAccess } from "../rooms/index.ts";
 import type { RetrievedSource } from "./citations.ts";
 import { operationTools, TOOL_INSTRUCTIONS } from "./operation-tools.ts";
 import { proposeSkillTools } from "./propose-skill-tool.ts";
-import { HISTORY_INSTRUCTIONS, roomHistoryTools } from "./room-history-tools.ts";
+import { roomHistoryTools } from "./room-history-tools.ts";
 import { CITATION_INSTRUCTIONS, searchTool } from "./search-tool.ts";
 import { WAIT_INSTRUCTIONS, waitForRunTool } from "./wait-for-run.ts";
 
@@ -120,7 +120,6 @@ export async function runTools(
   const wait = await waitForRunTool(deps, auth, input);
   const history = input.historyCut === true ? await roomHistoryTools(deps, auth, input) : [];
   const instructions = [
-    ...(history.length > 0 ? [HISTORY_INSTRUCTIONS] : []),
     ...(search.length > 0 ? [CITATION_INSTRUCTIONS] : []),
     ...(operations.length > 0 ? [TOOL_INSTRUCTIONS] : []),
     ...(wait.length > 0 ? [WAIT_INSTRUCTIONS] : []),

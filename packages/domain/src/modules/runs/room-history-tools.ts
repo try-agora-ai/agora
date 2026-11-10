@@ -12,22 +12,13 @@ import {
   searchRoomMessages,
 } from "../rooms/index.ts";
 import { checkRunContext } from "./run-context.ts";
+import { READ_ROOM_MESSAGES, SEARCH_ROOM_HISTORY } from "./run-prompt.ts";
 import { findRun } from "./runs.repo.ts";
 import type { RunToolsInput } from "./tool-gateway.ts";
 
 // #986 (ADR-0110): the tools that reach the Room's own log beyond what fit in the run's context. Only the run's Room,
 // only up to its request, by the Postgres text search; each message labelled with its Room and checked by G1
 // (ADR-0059) before the model reads it.
-
-const SEARCH_ROOM_HISTORY = "search_room_history";
-const READ_ROOM_MESSAGES = "read_room_messages";
-
-/** Told the model when its context does not hold the whole Room, as the line of a cut history points at the tools. */
-export const HISTORY_INSTRUCTIONS = [
-  "Older messages of this Room are not all in this conversation. Before you say something was not said, search them",
-  `with ${SEARCH_ROOM_HISTORY}, and read the messages around a result with ${READ_ROOM_MESSAGES}. Each message has`,
-  "its seq and date: cite them as (message #seq, date).",
-].join(" ");
 
 /** The caps of the issue: 20 messages a search, 40 a range, and the characters of each and of a range. */
 const MOST_FOUND = 20;

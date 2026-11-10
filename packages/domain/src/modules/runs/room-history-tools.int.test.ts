@@ -130,14 +130,14 @@ it("search_room_history finds only the run's Room's messages up to its request",
 
   await generate(deps, runtime, scene.owner, scene.runId);
 
-  expect(runtime.toolsOffered).toEqual([["search_room_history", "read_room_messages"]]);
+  expect(runtime.toolsOffered).toEqual([["search_room_history", "read_room_messages", "wait_for_run"]]);
   expect(seqsIn(output)).toEqual([scene.seqs[0]]);
   expect(output).toBe(
     `<message seq="${scene.seqs[0]}" at="2026-01-01T09:00:00.000Z" author="Ada" room="${toPublicId("room", scene.roomId)}">\nThe zebra vendor ships on Friday.\n</message>`,
   );
 });
 
-// fails if: a Room whose whole history fits in the run's context offers the history's tools, or tells of them
+// fails if: a Room whose whole history fits offers unnecessary history tools, or drops the stable instructions
 it("a run whose context holds the whole Room offers no history tool", async () => {
   const { deps } = movingDeps();
   const scene = await longRoom(deps, ["The zebra vendor ships on Friday."]);
@@ -145,8 +145,8 @@ it("a run whose context holds the whole Room offers no history tool", async () =
 
   await generate(deps, runtime, scene.owner, scene.runId, 10_000);
 
-  expect(runtime.toolsOffered).toEqual([[]]);
-  expect(runtime.calls[0]?.systemPrompt).not.toContain("search_room_history");
+  expect(runtime.toolsOffered).toEqual([["wait_for_run"]]);
+  expect(runtime.calls[0]?.systemPrompt).toContain("search_room_history");
 });
 
 // fails if: a run whose history was cut is not told that older messages can be searched, and with which tools

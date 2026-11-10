@@ -135,7 +135,7 @@ async function checkRequester(kind: "operation" | "search", mode: "active" | "re
   );
   try {
     await offered.promise;
-    expect(runtime.toolsOffered).toEqual([["search_library", "tracker__search"]]);
+    expect(runtime.toolsOffered).toEqual([["search_library", "tracker__search", "wait_for_run"]]);
     if (mode === "removed" || mode === "owner") {
       expect(
         (await removeRoomMember(deps, owner, { roomId, userId: requester.userId, eventId: randomUUID() })).ok,

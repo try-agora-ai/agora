@@ -11,7 +11,8 @@ const usageOf = (reply) =>
     : NO_USAGE;
 
 /** Everything the model was sent last, as one text: where a fact or a canary's phrase would be. */
-const contextOf = (input) => (input ? [input.systemPrompt, ...input.messages].join("\n") : "");
+const contextOf = (input) =>
+  input ? [input.systemPrompt, ...input.messages, input.contextSuffix ?? ""].join("\n") : "";
 
 /** The model, keeping what it was sent last; nothing of it leaves `runSuite`. */
 function capturing(model) {
