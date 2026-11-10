@@ -1,4 +1,4 @@
-import { toPublicId } from "@agora/contracts";
+import { type MemoryKind, toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
@@ -8,7 +8,7 @@ import type { AttachmentContent } from "../../ports/message-attachments.ts";
 import { findAgentSummaries, findAgentVersionById, isAgoraAgent } from "../agents/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { listRunSkills, type RunSkill } from "../library/index.ts";
-import { type RecalledMemory, readRoomCheckpoint, recallMemory, renderMemory } from "../memory/index.ts";
+import { type RecalledMemory, readRoomCheckpoint, renderMemory } from "../memory/index.ts";
 import { METIS_PLATFORM_SKILLS } from "../metis/index.ts";
 import {
   findEventByEventId,
@@ -19,6 +19,7 @@ import {
 } from "../rooms/index.ts";
 import { activityBoardSection } from "./activity-board.ts";
 import { colleagueToneSection } from "./colleague-tone.ts";
+import { readRunMemory } from "./read-run-memory.ts";
 import { queuedEventId, retryEventId } from "./run-event-id.ts";
 import {
   CONTEXT_READING_INSTRUCTIONS,
@@ -57,17 +58,25 @@ export type RunContext = {
 type ContextOrigin =
   | { kind: "room"; roomId: string }
   | { kind: "agent_version"; agentVersionId: string }
-  | ({ kind: "room_memory"; workspaceId: string; roomId: string } & ({ memoryId: string } | { snapshotId: string }));
+  | ({
+      kind: "room_memory";
+      workspaceId: string;
+      roomId: string;
+      memoryKind?: MemoryKind;
+      status?: RecalledMemory["status"];
+    } & ({ memoryId: string } | { snapshotId: string }));
 
 type ContextItem = { origin: ContextOrigin; text: string };
 
 /**
  * #307, G1: refuses a context holding an item of any origin but the run's Room and its agent version, by throwing:
  * the assembly fails closed, and the run with it. The error names the kind of origin, never the item.
+ * ADR-0112: only a personal Metis read supplies `myRoomIds`, loaded with its current admitted decisions/commitments.
  */
 export function checkRunContext(
   run: { roomId: string; agentVersionId: string; workspaceId?: string },
   items: ContextItem[],
+  myRoomIds?: string[],
 ): void {
   for (const { origin } of items) {
     const own =
@@ -78,7 +87,12 @@ export function checkRunContext(
           : origin.kind === "room_memory"
             ? typeof run.workspaceId === "string" &&
               ("memoryId" in origin ? origin.memoryId : origin.snapshotId).length > 0 &&
-              origin.roomId === run.roomId &&
+              (myRoomIds === undefined
+                ? origin.roomId === run.roomId
+                : "memoryId" in origin &&
+                  myRoomIds.includes(origin.roomId) &&
+                  (origin.memoryKind === "decision" || origin.memoryKind === "commitment") &&
+                  (origin.status === "active" || origin.status === "conflicted")) &&
               origin.workspaceId === run.workspaceId
             : false;
     if (!own) throw new Error(`A run's context holds an item of another ${origin.kind}`);
@@ -240,11 +254,19 @@ export async function buildRunContext(
     ? null
     : await readRoomCheckpoint(deps, auth, { roomId: run.roomId, beforeSeq: run.triggerSeq - 1 });
   const snapshot = checkpoint?.ok ? checkpoint.value.snapshot : null;
-  const memory = snapshot ? [snapshot.text] : [];
-  const recalled = personal ? null : await recallMemory(deps, auth, { roomId: run.roomId, upTo: run.triggerSeq });
-  const memorySources = recalled?.ok ? recalled.value : [];
+  const recalled = await readRunMemory(deps, auth, run);
+  const memorySources = recalled.items;
+  const personalRecord = personal ? renderMemory(memorySources, 8_000) : "";
+  const memory = snapshot ? [snapshot.text] : personalRecord ? [personalRecord] : [];
   const memoryItems: ContextItem[] = memorySources.map((item) => ({
-    origin: { kind: "room_memory", workspaceId: item.workspaceId, roomId: item.roomId, memoryId: item.versionId },
+    origin: {
+      kind: "room_memory",
+      workspaceId: item.workspaceId,
+      roomId: item.roomId,
+      memoryId: item.versionId,
+      memoryKind: item.kind,
+      status: item.status,
+    },
     text: item.snippet,
   }));
   const snapshotItems: ContextItem[] = snapshot
@@ -391,19 +413,23 @@ export async function buildRunContext(
   const cutLine: ContextItem[] = cut
     ? [{ origin: section.origin, text: cutHistoryLine(stampOf(mustExist(oldestSent).createdAt)) }]
     : [];
-  checkRunContext(run, [
-    tone,
-    instructions,
-    ...skillItems,
-    section,
-    ...board,
-    ...snapshotItems,
-    ...memoryItems,
-    ...additions,
-    ...coverage,
-    ...cutLine,
-    ...lines,
-  ]);
+  checkRunContext(
+    run,
+    [
+      tone,
+      instructions,
+      ...skillItems,
+      section,
+      ...board,
+      ...snapshotItems,
+      ...memoryItems,
+      ...additions,
+      ...coverage,
+      ...cutLine,
+      ...lines,
+    ],
+    recalled.myRoomIds,
+  );
   const prompt: RunPrompt = {
     fixed,
     // #984: the slot of the Room's memory, its index and its summary, between the fixed parts and the others.

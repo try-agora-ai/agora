@@ -52,3 +52,8 @@ export function canAdmitRoomMemory(
     facts.memoryEnabled
   );
 }
+
+/** ADR-0112: Owner reading without participation never expands Metis memory. */
+export function canRecallMyRoomMemory(_actor: AuthContext, facts: RoomReadFacts & { personal: boolean }): boolean {
+  return !facts.personal && facts.membership?.status === "active";
+}

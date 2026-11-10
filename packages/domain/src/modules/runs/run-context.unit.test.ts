@@ -60,3 +60,43 @@ it("checks memory origins against both the Run's workspace and Room", () => {
     ]),
   ).toThrow();
 });
+
+// fails if: G1 admits facts, history or snapshots through Metis's current-Room decision scope
+it("accepts only current decisions and commitments in the my_rooms origin set", () => {
+  const metis = { ...run, workspaceId: "workspace-acme" };
+  const decision = {
+    kind: "room_memory" as const,
+    workspaceId: "workspace-acme",
+    roomId: "room-other",
+    memoryId: "version-one",
+    memoryKind: "decision" as const,
+    status: "active" as const,
+  };
+  expect(() => checkRunContext(metis, [{ origin: decision, text: "canary" }], ["room-other"])).not.toThrow();
+  expect(() =>
+    checkRunContext(metis, [{ origin: { ...decision, memoryKind: "fact" }, text: "canary" }], ["room-other"]),
+  ).toThrow();
+  expect(() =>
+    checkRunContext(metis, [{ origin: { ...decision, status: "superseded" }, text: "canary" }], ["room-other"]),
+  ).toThrow();
+  expect(() => checkRunContext(metis, [{ origin: decision, text: "canary" }], [])).toThrow();
+  expect(() =>
+    checkRunContext(
+      metis,
+      [{ origin: { ...decision, workspaceId: "workspace-other" }, text: "canary" }],
+      ["room-other"],
+    ),
+  ).toThrow();
+  expect(() =>
+    checkRunContext(
+      metis,
+      [
+        {
+          origin: { kind: "room_memory", workspaceId: "workspace-acme", roomId: "room-other", snapshotId: "snapshot" },
+          text: "canary",
+        },
+      ],
+      ["room-other"],
+    ),
+  ).toThrow();
+});

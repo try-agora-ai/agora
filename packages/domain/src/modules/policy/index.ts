@@ -6,6 +6,7 @@ export {
   canConfirmMemory,
   canEraseMemory,
   canManageRoomMemory,
+  canRecallMyRoomMemory,
   canRetractMemory,
   canSeeRoomMemory,
 } from "./can-change-room-memory.ts";

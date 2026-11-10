@@ -174,3 +174,35 @@ it("a call that read the Room's history is measured as a recall, by tool, with h
   ]);
   expect(JSON.stringify(recalls)).not.toContain(canary);
 });
+
+// fails if: Room and my_rooms recalls cannot be distinguished, or memory content reaches metric attributes
+it("measures memory recall by its closed scope without content or identifiers", async () => {
+  await traceToolCall("recall_memory", async () => ({
+    content: canary,
+    resultCount: 2,
+    recall: true as const,
+    recallScope: "room" as const,
+  }));
+  await traceToolCall("recall_memory", async () => ({
+    content: canary,
+    resultCount: 3,
+    recall: true as const,
+    recallScope: "my_rooms" as const,
+  }));
+  const { resourceMetrics } = await reader.collect();
+  const recalls = resourceMetrics.scopeMetrics
+    .flatMap((scope) => scope.metrics)
+    .filter((metric) => metric.descriptor.name === "agora.memory.recall")
+    .flatMap((metric) =>
+      metric.dataPoints
+        .filter((point) => point.attributes["gen_ai.tool.name"] === "recall_memory")
+        .map(({ attributes, value }) =>
+          typeof value === "number" ? { attributes, value } : { attributes, count: value.count, sum: value.sum },
+        ),
+    );
+  expect(recalls).toEqual([
+    { attributes: { "gen_ai.tool.name": "recall_memory", "agora.memory.scope": "room" }, count: 1, sum: 2 },
+    { attributes: { "gen_ai.tool.name": "recall_memory", "agora.memory.scope": "my_rooms" }, count: 1, sum: 3 },
+  ]);
+  expect(JSON.stringify(recalls)).not.toContain(canary);
+});

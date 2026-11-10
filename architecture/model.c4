@@ -472,7 +472,10 @@ model {
           Propagação automática para Collection e visão de empresa conserva
           fontes, acesso atual e invalidação transitiva, sem personificar admin.
           A memória pessoal continua com confirmação do dono (ADR-0111);
-          o Metis lê decisões só das Rooms atuais da pessoa (ADR-0112).
+          Leitura do Metis entregue (#992): decisões e combinados das Rooms
+          com participação ativa atual, inclusive arquivadas, sem cópia pessoal.
+          Montagem, recall e post reconferem acesso e fontes; Owner sem
+          participação não amplia o conjunto (ADR-0112, ADR-0116).
           Postgres e TypeScript no lançamento, sem Qdrant para memória.
           Evals medem operações e qualidade, sem barra percentual de escrita.
         '''
@@ -1014,7 +1017,7 @@ model {
   agora.api.memory -[dados]-> agora.postgres 'memory_item, room_memory_maintenance e room_summary; memory_promotion em construção'
   agora.runWorker.runExecutor -> agora.api.memory 'snapshot, recall_memory e sinalização de trechos; sem escrita direta de itens (ADR-0116)'
   agora.runWorker -> agora.api.memory 'workflow único da Room: mantenedor, resumo incremental, retenção e cobertura atômica entregues (#989, #987; ADR-0116)'
-  agora.runWorker.metis -> agora.api.memory 'memória pessoal do dono e decisões das Rooms em que ele é membro ativo (ADR-0111, ADR-0112)'
+  agora.runWorker.metis -> agora.api.memory 'decisões e combinados das Rooms atuais com fontes reconferidas (#992); memória pessoal em construção (ADR-0111, ADR-0112)'
   agora.api.library -> agora.api.roomEngine 'leva as Collections do agent à Room e as tira pelo appendEvent, na mesma transação (collection.added, collection.removed, agent.suspended, agent.reinstated)'
   agora.api.library -> agora.oauth 'guarda, troca e retira o token de uma Tool, provedor mcp; nunca o lê (#382, ADR-0063)'
   agora.api.library -> mcpExterno 'lista as operações de uma Tool com o token recebido, só https em endereço público (#382, ADR-0063)'

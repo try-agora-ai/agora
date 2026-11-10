@@ -118,6 +118,8 @@ export type AgentToolOutput = {
   waitedMs?: number | undefined;
   /** #986: the call read the Room's own history (`agora.memory.recall`), counted by how many messages it gave. */
   recall?: true | undefined;
+  /** ADR-0112: closed scope only; no source identifiers or content in metrics. */
+  recallScope?: "room" | "my_rooms" | undefined;
 };
 
 /**
