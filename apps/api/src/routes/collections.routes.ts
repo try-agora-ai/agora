@@ -24,7 +24,8 @@ import {
   changeCollectionAudience,
   createCollection,
   type Deps,
-  getCollection,
+  type DerivedMemoryView,
+  getCollectionWithMemory,
   grantAccess,
   grantGroupAccess,
   listCollectionGroups,
@@ -50,8 +51,10 @@ import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
 import { groupIdOf, groupProblem } from "./groups.routes.ts";
 import { toLibraryFileDto } from "./library.routes.ts";
+import { toDerivedMemoryDto } from "./memory-propagation.dto.ts";
 
-const toCollectionDto = (collection: CollectionView): CollectionResponse => ({
+const toCollectionDto = (collection: CollectionView & { memory?: DerivedMemoryView[] }): CollectionResponse => ({
+  ...(collection.memory?.length && { memory: collection.memory.map(toDerivedMemoryDto) }),
   id: toPublicId("collection", collection.id),
   name: collection.name,
   description: collection.description,
@@ -216,7 +219,7 @@ export const collectionRoutes = (deps: Deps) =>
       return c.json(toCollectionDto(result.value), 201);
     })
     .get("/:collectionId", validate("param", CollectionParam), async (c) => {
-      const result = await getCollection(deps, c.get("auth"), collectionIdOf(c.req.valid("param")));
+      const result = await getCollectionWithMemory(deps, c.get("auth"), collectionIdOf(c.req.valid("param")));
       if (!result.ok) return collectionProblem(c, result.error);
       return c.json(toCollectionDto(result.value), 200);
     })

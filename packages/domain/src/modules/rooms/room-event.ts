@@ -49,7 +49,7 @@ export type MentionSpan = Mention & { start: number; end: number };
  */
 export type MessageCitation = (RoomMemorySource & { number: number }) | LibraryCitation;
 
-export type LibraryCitation = {
+type LibraryCitation = {
   number: number;
   sourceKind: "notion" | "google_drive" | "file";
   title: string;

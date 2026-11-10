@@ -24,6 +24,7 @@ import {
 } from "./maintenance-model.ts";
 import { applyMaintenanceOperations, type OperationReport, type VerifiedCandidate } from "./maintenance-operations.ts";
 import { findItem, listExcludedEvidence, listPanelItems } from "./memory.repo.ts";
+import { propagateRoomMemory } from "./propagate-memory.ts";
 
 type MaintenanceDeps = Pick<Deps, "db" | "redis" | "clock" | "logger"> & { agentRuntime: AgentRuntime };
 /** #987 owns scheduling and snapshot publication; this cursor records only the durable memory half. */
@@ -53,8 +54,10 @@ export async function maintainRoomMemory(
     input.throughSeq <= cursor &&
     state &&
     deps.clock.now().getTime() - state.hygieneAt.getTime() < HYGIENE_INTERVAL_MS
-  )
+  ) {
+    await propagateRoomMemory(deps, actor);
     return ok({ admitted: 0, replayed: true, processedThroughSeq: cursor });
+  }
   const permissions = await findPermissionsVersion(deps.db, actor, roomId);
   const existing = await listPanelItems(deps.db, actor, roomId);
   const delta = await listEvents(deps.db, actor, { roomId, after: cursor, before: input.throughSeq + 1, limit: 501 });
@@ -204,6 +207,7 @@ export async function maintainRoomMemory(
         report.outcome === "refused" ? "memory maintenance refusal" : "memory maintenance operation",
         report,
       );
+  if (result.ok) await propagateRoomMemory(deps, actor);
   if (result.ok && hygiene) deps.logger.info("memory hygiene", hygiene);
   if (result.ok) for (const event of events) await announceRoomEvent(deps, { roomId, seq: event.seq });
   deps.logger.info("memory maintenance", {

@@ -40,6 +40,8 @@ const PREFIXES = {
   domain: "domain",
   // #988 (ADR-0110): an item of a Room's memory, one version of its chain.
   memory: "memory",
+  memoryDerivative: "memoryderivative",
+  memoryDerivativeVersion: "memoryversion",
 } as const;
 
 type IdKind = keyof typeof PREFIXES;
@@ -82,3 +84,6 @@ export const ApprovalId = publicIdSchema("approval");
 export const SkillId = publicIdSchema("skill");
 export const ProposalId = publicIdSchema("proposal");
 export const MemoryId = publicIdSchema("memory");
+
+export const MemoryDerivativeId = publicIdSchema("memoryDerivative");
+export const MemoryDerivativeVersionId = publicIdSchema("memoryDerivativeVersion");
