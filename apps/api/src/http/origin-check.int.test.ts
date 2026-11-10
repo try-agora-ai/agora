@@ -198,6 +198,7 @@ const WRITE_ROUTES = [
   "PUT /rooms/:roomId/memory/settings",
   "PUT /rooms/:roomId/memory/workspace-settings",
   "PUT /room-memory/settings",
+  "POST /memory-propagation/routes",
   "POST /rooms/:roomId/read",
   "POST /rooms/:roomId/agents",
   "DELETE /rooms/:roomId/agents/:agentId",
@@ -335,6 +336,7 @@ it.each(
     "POST /rooms/:roomId/memory/:memoryId/contest",
     "PUT /rooms/:roomId/memory/workspace-settings",
     "PUT /room-memory/settings",
+    "POST /memory-propagation/routes",
   ].flatMap((route) => [
     { route, origin: undefined },
     { route, origin: "null" },
@@ -353,6 +355,22 @@ it.each(
   });
   expect((await expectJson(res, 403, Problem)).title).toBe("Request from an untrusted origin");
   expect(refusals(deps)).toHaveLength(1);
+});
+
+// fails if: a trusted propagation request never reaches the handler after passing origin and body validation
+it("a memory propagation request from the app reaches the handler", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { cookie } = await adaWithAtlas(app, deps);
+
+  const res = await app.request("/memory-propagation/routes", {
+    method: "POST",
+    headers: { cookie, origin: APP, "content-type": "application/json" },
+    body: JSON.stringify({ roomId: `room_${ID}`, collectionId: `collection_${ID}` }),
+  });
+
+  expect((await expectJson(res, 404, Problem)).code).toBe("not_found");
+  expect(refusals(deps)).toEqual([]);
 });
 
 // fails if: the check refuses one of these routes from the app's own origin

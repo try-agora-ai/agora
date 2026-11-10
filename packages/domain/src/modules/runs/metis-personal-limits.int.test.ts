@@ -95,8 +95,8 @@ it("personal help consumes the run's step budget and no tools are offered to ano
   for (const actor of [owner, other])
     expect(await runTools(configured, actor, input)).toEqual({ tools: [], instructions: null });
   const offered = await runTools(configured, auth, input);
-  expect(offered.tools.map((tool) => tool.name)).toEqual(["read_agora_help"]);
-  const tool = offered.tools[0];
+  expect(offered.tools.map((tool) => tool.name)).toEqual(["recall_memory", "read_agora_help"]);
+  const tool = offered.tools.find((tool) => tool.name === "read_agora_help");
   if (!tool || "inputSchema" in tool) throw new Error("No help tool");
   const signal = new AbortController().signal;
   expect(await tool.execute({ page: "knowledge" }, signal)).toEqual({
@@ -189,11 +189,12 @@ it("Metis offers an Owner a proposal tool that writes through the generating run
     onProgress: () => undefined,
   };
   expect((await runTools(deps, auth, { ...input, permissionsVersion: null })).tools.map((tool) => tool.name)).toEqual([
+    "recall_memory",
     "read_agora_help",
   ]);
   const offered = await runTools(deps, auth, input);
-  expect(offered.tools.map((tool) => tool.name)).toEqual(["read_agora_help", "propose_skill"]);
-  const proposal = offered.tools[1];
+  expect(offered.tools.map((tool) => tool.name)).toEqual(["recall_memory", "read_agora_help", "propose_skill"]);
+  const proposal = offered.tools.find((tool) => tool.name === "propose_skill");
   if (!proposal || !("inputSchema" in proposal)) throw new Error("No proposal tool");
   expect(
     await proposal.execute(

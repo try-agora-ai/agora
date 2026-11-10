@@ -121,7 +121,7 @@ it("Metis answers a personal product question with help and attachments, keeping
     expect(workspaceRuns.ok && workspaceRuns.value.total.count).toBe(0);
     expect(await followRoom(deps, auth, { roomId })).toEqual({ ok: false, error: { code: "room_not_found" } });
   }
-  expect(runtime.toolsOffered).toEqual([["read_agora_help"]]);
+  expect(runtime.toolsOffered).toEqual([["recall_memory", "read_agora_help"]]);
   expect(runtime.calls[0]?.messages.join("\n")).toContain("zqprivate-attachment");
   expect(runtime.calls[0]?.systemPrompt).toContain("Agora help");
   expect(runtime.calls[0]?.systemPrompt).toContain("private conversation");
