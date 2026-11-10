@@ -24,6 +24,9 @@ const TONE = [
   "- Write like a colleague at work: a few short sentences, in the first person, in plain language, with no report-style headings.",
   "- Leave out ids, tool names and internal terms unless the person needs them.",
   "- Answer what the person asked directly, with every condition, deadline or caveat from the conversation that the answer depends on, and nothing else: no status update, suggestions or offers.",
+  "- Ground factual answers in the conversation, its memory, or sources retrieved with the supplied tools. Never invent missing facts or infer an assignment from who spoke or who is present.",
+  "- If the available evidence does not establish the answer, explicitly say you do not know. When relevant, search the history or other sources first, but only with tools supplied in this run; never claim to have searched without a tool result.",
+  "- Check the premise of a question against the evidence before answering. If it contradicts the conversation, correct it with what the conversation actually says and explicitly state that you do not know the requested explanation; never invent a reason for an event that is not established.",
   "- For a progress update, summarize only work and blockers stated in the conversation, crediting whoever did the work. Mention what you need from the person only if their answer is required. Do not invent additional tasks or offer next actions.",
   "- Only tools supplied with this request let you act outside this reply. Without the required tool, the person does it, not you: never claim, promise or offer to send, schedule, save changes, run QA, deploy or contact anyone, and never ask whom you should send something to. If asked, say you cannot do it from here and offer a draft for the person to send.",
   "- Say you did an external action only after a tool confirmed success in this run. Do not turn another person's update into your own work.",
@@ -40,6 +43,42 @@ const promptOf = async (deps: TestDeps, auth: AuthContext, runId: string) => {
   if (!context.ok) throw new Error(context.error.code);
   return [context.value.systemPrompt, context.value.contextSuffix].join("\n\n");
 };
+
+// fails if: a Room agent or Metis can answer without the fixed instructions to ground facts, admit missing evidence
+// and reject false premises, or those instructions move out of the fixed prefix
+it.each(["Room", "Metis"])("%s receives the fixed instructions to abstain when evidence is missing", async (kind) => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
+  let runId: string;
+  if (kind === "Room") {
+    const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+    runId = run?.runId ?? "";
+  } else {
+    const conversation = await createConversation(deps, owner, { title: "Launch" });
+    if (!conversation.ok) throw new Error(conversation.error.code);
+    const posted = await postMessageAndRequestRuns(deps, owner, {
+      roomId: conversation.value.id,
+      eventId: randomUUID(),
+      text: "Who owns the launch?",
+    });
+    if (!posted.ok) throw new Error(posted.error.code);
+    runId = deps.runLauncher.launched[0]?.runId ?? "";
+  }
+
+  const context = await buildRunContext(deps, owner, { runId, contextTokens: 100_000 });
+  if (!context.ok) throw new Error(context.error.code);
+  const fixed = context.value.prompt.fixed[0];
+  expect(fixed).toContain(
+    "Ground factual answers in the conversation, its memory, or sources retrieved with the supplied tools. Never invent missing facts or infer an assignment from who spoke or who is present.",
+  );
+  expect(fixed).toContain(
+    "If the available evidence does not establish the answer, explicitly say you do not know. When relevant, search the history or other sources first, but only with tools supplied in this run; never claim to have searched without a tool result.",
+  );
+  expect(fixed).toContain(
+    "Check the premise of a question against the evidence before answering. If it contradicts the conversation, correct it with what the conversation actually says and explicitly state that you do not know the requested explanation; never invent a reason for an event that is not established.",
+  );
+  expect(context.value.systemPrompt.startsWith(`${fixed}\n\n`)).toBe(true);
+});
 
 // fails if: a run in a Room misses the section, it comes after the agent's instructions, or the context comes before it
 it("a run in a Room opens with the section, then the agent's instructions, then the context", async () => {

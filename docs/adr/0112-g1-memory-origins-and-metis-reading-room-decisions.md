@@ -1,6 +1,6 @@
 # ADR-0112: O G1 aceita as origens `room_memory` e `personal_memory`, e o Metis lê as decisões das Rooms em que a pessoa é membro ativo no momento do run, com citação
 
-Status: proposta (#983); regra de produto D7 do épico #982 aceita pelo fundador em 2026-11-07
+Status: proposta (#983); memória da Room emendada pelo ADR-0116 (admissão, proveniência e citação); regras pessoais preservadas
 Data: 2026-11-07
 Origem: #983, épico #982 (as fatias #990, #991 e #992 aplicam). Emenda o ADR-0059 (G1); usa o ADR-0082, o ADR-0083, o ADR-0110 e o ADR-0111.
 
