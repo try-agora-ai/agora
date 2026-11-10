@@ -57,6 +57,7 @@ export type RunWorkerOptions = {
   namespace: string;
   deps: ActivityDeps;
   settings: RunSettings;
+  subscriptions?: Parameters<typeof tracedAgentRuntime>[1];
   /**
    * #18, item 9: the SDK groups heartbeats and sends one at most this often; a cancellation reaches the activity
    * only in the answer to one. Temporal's default (0.8 × the heartbeat timeout) makes it take some 22 seconds.
@@ -77,7 +78,11 @@ export function createRunWorker(options: RunWorkerOptions): Promise<Worker> {
     taskQueue: RUN_TASK_QUEUE,
     activities: {
       ...createActivities(
-        { ...options.deps, agentRuntime: tracedAgentRuntime(options.deps.agentRuntime), agoraHelp: readAgoraHelp() },
+        {
+          ...options.deps,
+          agentRuntime: tracedAgentRuntime(options.deps.agentRuntime, options.subscriptions),
+          agoraHelp: readAgoraHelp(),
+        },
         options.settings,
       ),
       // #386: the run's wait for an approval and its action.
@@ -85,11 +90,14 @@ export function createRunWorker(options: RunWorkerOptions): Promise<Worker> {
       // #642: the operations of a Tool connected by OAuth, for the API.
       ...createToolActivities(options.deps),
       // #709 (d): a draft rewritten by the workspace's model.
-      ...createDraftActivities({ ...options.deps, agentRuntime: tracedAgentRuntime(options.deps.agentRuntime) }),
+      ...createDraftActivities({
+        ...options.deps,
+        agentRuntime: tracedAgentRuntime(options.deps.agentRuntime, options.subscriptions),
+      }),
       // #761: Metis in the agent's editor; #766, with the usage guide its "Agora help" Skill reads.
       ...createAgentAssistActivities({
         ...options.deps,
-        agentRuntime: tracedAgentRuntime(options.deps.agentRuntime),
+        agentRuntime: tracedAgentRuntime(options.deps.agentRuntime, options.subscriptions),
         agoraHelp: readAgoraHelp(),
       }),
     },

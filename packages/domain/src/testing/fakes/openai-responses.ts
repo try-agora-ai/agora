@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { zstdDecompressSync } from "node:zlib";
 
 /** What the fake answers to one request, in the order they arrive. */
 export type FakeOpenAiAnswer =
@@ -63,10 +64,13 @@ export class FakeOpenAiResponses {
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(Buffer.from(chunk));
+    const payload = Buffer.concat(chunks);
     this.requests.push({
       path: request.url ?? "",
       authorization: request.headers.authorization,
-      body: JSON.parse(Buffer.concat(chunks).toString("utf8")),
+      body: JSON.parse(
+        (request.headers["content-encoding"] === "zstd" ? zstdDecompressSync(payload) : payload).toString("utf8"),
+      ),
     });
     const answer = this.answers.shift();
     if (!answer) {

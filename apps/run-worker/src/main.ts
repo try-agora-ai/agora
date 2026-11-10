@@ -84,6 +84,7 @@ const worker = await createRunWorker({
   namespace: config.temporal.namespace,
   deps,
   settings: config.run,
+  subscriptions: config.subscriptions,
   maxHeartbeatThrottleMs: config.maxHeartbeatThrottleMs,
   shutdownGraceMs: config.shutdownGraceMs,
   workflows: existsSync(bundle) ? { workflowBundle: { codePath: bundle } } : { workflowsPath },

@@ -1,4 +1,5 @@
 import type { ModelProvider, SupportedModel } from "../../ports/model-provider.ts";
+import type { SubscriptionCredentialsOptions } from "./subscription-credentials.ts";
 
 export type SubscriptionOptions = {
   providers: string[];
@@ -20,6 +21,21 @@ const MODELS: SupportedModel[] = [
 ];
 
 export const subscriptionModel = (id: string) => MODELS.find((model) => model.id === id);
+
+/** ADR-0076: transport and telemetry select a subscription only when configured for this workspace. */
+export function configuredSubscriptionModel(
+  id: string,
+  workspaceId: string | undefined,
+  options?: Pick<SubscriptionCredentialsOptions, "workspaceIds" | "codex" | "anthropic">,
+) {
+  const candidate = subscriptionModel(id);
+  return candidate &&
+    workspaceId &&
+    options?.workspaceIds.includes(workspaceId) &&
+    (candidate.provider === "openai-codex" ? options.codex : options.anthropic)
+    ? candidate
+    : undefined;
+}
 
 /** ADR-0076: one static ModelProvider per configured subscription; no credential reaches the catalog. */
 export function createSubscriptionModels(options?: SubscriptionOptions): ModelProvider[] {

@@ -18,12 +18,14 @@ afterAll(async () => {
 afterEach(() => vi.restoreAllMocks());
 const ada = { subject: "ada", email: "ada@test.dev", name: "Ada" };
 
-// fails if: a forced subscription outside the allowlist is persisted as model_refused instead of model_unavailable
+// fails if: a subscription-only model outside the allowlist calls the provider or is saved as model_refused
 it("records model_unavailable when a forced subscription model is blocked by workspace", async () => {
   const deps = makeTestDeps({
-    modelProviders: [{ listModels: async () => [{ id: "gpt-5.3-codex", name: "Codex", provider: "openai-codex" }] }],
+    modelProviders: [{ listModels: async () => [{ id: "claude-sonnet-4-6", name: "Claude", provider: "anthropic" }] }],
   });
-  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada, undefined, { model: "gpt-5.3-codex" });
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada, undefined, {
+    model: "claude-sonnet-4-6",
+  });
   const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
   if (!run) throw new Error("No run queued");
   const request = {
@@ -36,7 +38,7 @@ it("records model_unavailable when a forced subscription model is blocked by wor
   };
   const runtime = createPiAgentRuntime({
     apiKey: "unused",
-    subscriptions: { directory: "/unused", codex: "secret-canary", workspaceIds: [] },
+    subscriptions: { directory: "/unused", anthropic: "secret-canary", workspaceIds: [] },
   });
   const provider = vi.spyOn(globalThis, "fetch");
   const worker = await runWorkerFor(env, runtime, { deps });

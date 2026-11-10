@@ -14,7 +14,7 @@ import {
 } from "../../ports/agent-runtime.ts";
 
 import { SubscriptionCredentials, type SubscriptionCredentialsOptions } from "./subscription-credentials.ts";
-import { subscriptionModel } from "./subscription-models.ts";
+import { configuredSubscriptionModel, subscriptionModel } from "./subscription-models.ts";
 
 // #18: the adapter that imports pi (@earendil-works/*), pinned at 1.1.0. The catalog comes from createModels()
 // with the provider registered on it; the loose getModel and streamSimple of pi-ai/compat are not used.
@@ -191,23 +191,21 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
   models.setProvider(codexProvider);
   models.setProvider(anthropicProvider());
 
+  // ADR-0076: Codex changes the transport of OpenAI's model, so both paths use the same capabilities.
+  const listedModel = (id: string, provider = "openai") =>
+    models.getModel(provider === "openai-codex" ? "openai" : provider, id);
+
   return {
-    // #709 (c2b): pi lists a subscription's model under its provider too, with what it reads.
-    readsImages: (model) =>
-      models.getModel(subscriptionModel(model)?.provider ?? "openai", model)?.input.includes("image") === true,
-    contextWindow: (model) => models.getModel(subscriptionModel(model)?.provider ?? "openai", model)?.contextWindow,
+    readsImages: (model) => listedModel(model, subscriptionModel(model)?.provider)?.input.includes("image") === true,
+    contextWindow: (model) => listedModel(model, subscriptionModel(model)?.provider)?.contextWindow,
     async reply(input): Promise<AgentReply> {
-      const subscription = subscriptionModel(input.model);
-      if (
-        subscription &&
-        (!input.workspaceId ||
-          !options.subscriptions?.workspaceIds.includes(input.workspaceId) ||
-          !(subscription.provider === "openai-codex" ? options.subscriptions.codex : options.subscriptions.anthropic))
-      ) {
+      const candidate = subscriptionModel(input.model);
+      const subscription = configuredSubscriptionModel(input.model, input.workspaceId, options.subscriptions);
+      const listed = listedModel(input.model, subscription?.provider);
+      if (!listed && candidate) {
         throw new AgentRuntimeError("The model is unavailable", { retryable: false, unavailable: true });
       }
       const codex = subscription?.provider === "openai-codex";
-      const listed = models.getModel(codex ? "openai" : (subscription?.provider ?? "openai"), input.model);
       if (!listed) throw new AgentRuntimeError("The model is not offered by the provider", { retryable: false });
       // ADR-0076: pi lists standard Codex under OpenAI; only its transport and endpoint change for OAuth.
       const model = {
