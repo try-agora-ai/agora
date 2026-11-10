@@ -48,7 +48,8 @@ export async function listRoomMemory(
         if (head.status === "suspended") {
           // A future version may be contested directly, while its uncontested predecessor still holds today.
           const contested = chain.find((version) => version.id === head.contestedVersionId) ?? head;
-          if (contested.id !== current?.id) effective.push({ ...contested, status: "suspended" });
+          if (contested.id !== current?.id && (contested.validTo === null || contested.validTo > now))
+            effective.push({ ...contested, status: "suspended" });
         }
       }
       // ADR-0116: invalidated memory can stay visible for inspection but never feeds a derived context.

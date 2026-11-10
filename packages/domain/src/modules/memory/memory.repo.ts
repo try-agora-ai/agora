@@ -308,9 +308,9 @@ export async function suspendItem(
     .set({
       // ADR-0116: retain recording-time closure of old versions while invalidating their content durably.
       status: sql`case when ${eq(memoryItem.id, id)} then 'suspended' else ${memoryItem.status} end`,
-      contestedBy: auth.userId,
-      contestedAt: at,
-      contestedVersionId: versionId,
+      contestedBy: sql`coalesce(${memoryItem.contestedBy}, ${auth.userId})`,
+      contestedAt: sql`coalesce(${memoryItem.contestedAt}, ${at.toISOString()}::timestamptz)`,
+      contestedVersionId: sql`coalesce(${memoryItem.contestedVersionId}, ${versionId})`,
       reprocessRequestedAt: at,
     })
     .where(

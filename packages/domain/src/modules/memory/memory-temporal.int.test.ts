@@ -258,6 +258,35 @@ async function pendingPair() {
   return { ...state, firstId, secondId: second.value.event.payload.memoryId };
 }
 
+// fails if: an expired contested predecessor stays in the panel with actions that return memory_not_found
+it.each(["contest", "forget"])(
+  "hides an expired contested version and keeps %s usable on its successor",
+  async (operation) => {
+    const { deps, owner, roomId, firstId, secondId, setNow } = await pendingPair();
+    expect((await contestMemory(deps, owner.auth, { roomId, memoryId: firstId, eventId: randomUUID() })).ok).toBe(true);
+    const before = await listRoomMemory(deps, owner.auth, { roomId });
+    expect(before.ok && before.value.items.map((item) => item.id)).toEqual([firstId]);
+    setNow("2026-12-01T12:00:00Z");
+    const panel = await listRoomMemory(deps, owner.auth, { roomId });
+    expect(panel.ok && panel.value.items.map((item) => [item.id, item.status])).toEqual([[secondId, "suspended"]]);
+    const history = await readMemoryHistory(deps, owner.auth, { roomId, memoryId: secondId });
+    expect(history.ok && history.value.find((item) => item.id === firstId)?.contestedBy).toBe(owner.auth.userId);
+    const context = await listRoomMemory(deps, owner.auth, { roomId, forContext: true });
+    expect(context.ok && context.value.items).toEqual([]);
+    const outsider = await ownerOfNewWorkspace(deps, { subject: "eve", email: "eve@other.test", name: "Eve" });
+    expect(await listRoomMemory(deps, outsider.auth, { roomId })).toEqual({
+      ok: false,
+      error: { code: "room_not_found" },
+    });
+    const change = operation === "contest" ? contestMemory : forgetMemory;
+    expect(await change(deps, outsider.auth, { roomId, memoryId: secondId, eventId: randomUUID() })).toEqual({
+      ok: false,
+      error: { code: "room_not_found" },
+    });
+    expect((await change(deps, owner.auth, { roomId, memoryId: secondId, eventId: randomUUID() })).ok).toBe(true);
+  },
+);
+
 // fails if: the panel replaces the person's contested text with the unstarted correction's text
 it("keeps the actual contested version visible and records its suspension provenance", async () => {
   const { deps, owner, roomId, firstId } = await pendingPair();
@@ -268,6 +297,80 @@ it("keeps the actual contested version visible and records its suspension proven
   ]);
   const history = await readMemoryHistory(deps, owner.auth, { roomId, memoryId: firstId });
   expect(history.ok && history.value.find((item) => item.id === firstId)?.contestedBy).toBe(owner.auth.userId);
+});
+
+// fails if: contesting an already suspended version or its predecessor overwrites the first contest's provenance
+it("preserves each version's first contest when its predecessor and the same version are contested again", async () => {
+  const { deps, owner, roomId, firstId, secondId, setNow } = await pendingPair();
+  const member = await personIn(
+    deps,
+    owner.auth.workspaceId,
+    { subject: "bea", email: "bea@acme.test", name: "Bea" },
+    "member",
+  );
+  expect(
+    (await addRoomMember(deps, owner.auth, { roomId, eventId: randomUUID(), userId: member.auth.userId }, entryAccess))
+      .ok,
+  ).toBe(true);
+  expect((await contestMemory(deps, member.auth, { roomId, memoryId: secondId, eventId: randomUUID() })).ok).toBe(true);
+  setNow("2026-11-10T13:00:00Z");
+  expect((await contestMemory(deps, owner.auth, { roomId, memoryId: firstId, eventId: randomUUID() })).ok).toBe(true);
+  const afterPredecessor = await readMemoryHistory(deps, owner.auth, { roomId, memoryId: secondId });
+  expect(afterPredecessor.ok && afterPredecessor.value[0]).toMatchObject({
+    id: secondId,
+    contestedBy: member.auth.userId,
+    contestedAt: new Date("2026-11-10T12:00:00Z"),
+    contestedVersionId: secondId,
+  });
+  setNow("2026-11-10T14:00:00Z");
+  expect((await contestMemory(deps, owner.auth, { roomId, memoryId: secondId, eventId: randomUUID() })).ok).toBe(true);
+  const outsider = await ownerOfNewWorkspace(deps, { subject: "eve", email: "eve@other.test", name: "Eve" });
+  expect(await contestMemory(deps, outsider.auth, { roomId, memoryId: secondId, eventId: randomUUID() })).toEqual({
+    ok: false,
+    error: { code: "room_not_found" },
+  });
+  expect(await readMemoryHistory(deps, outsider.auth, { roomId, memoryId: secondId })).toEqual({
+    ok: false,
+    error: { code: "room_not_found" },
+  });
+  const history = await readMemoryHistory(deps, owner.auth, { roomId, memoryId: secondId });
+  expect(
+    history.ok &&
+      history.value.map(({ id, contestedBy, contestedAt, contestedVersionId }) => ({
+        id,
+        contestedBy,
+        contestedAt,
+        contestedVersionId,
+      })),
+  ).toEqual([
+    {
+      id: secondId,
+      contestedBy: member.auth.userId,
+      contestedAt: new Date("2026-11-10T12:00:00Z"),
+      contestedVersionId: secondId,
+    },
+    {
+      id: firstId,
+      contestedBy: owner.auth.userId,
+      contestedAt: new Date("2026-11-10T13:00:00Z"),
+      contestedVersionId: firstId,
+    },
+  ]);
+  const panel = await listRoomMemory(deps, owner.auth, { roomId });
+  expect(panel.ok && panel.value.items.map((item) => [item.id, item.status])).toEqual([
+    [firstId, "suspended"],
+    [secondId, "suspended"],
+  ]);
+  const context = await listRoomMemory(deps, owner.auth, { roomId, forContext: true });
+  expect(context.ok && context.value.items).toEqual([]);
+  const events = await listRoomEvents(deps, owner.auth, { roomId, limit: 50 });
+  expect(
+    events.ok && events.value.events.filter((event) => event.type === "memory.contested").map((event) => event.author),
+  ).toEqual([
+    { type: "user", id: member.auth.userId },
+    { type: "user", id: owner.auth.userId },
+    { type: "user", id: owner.auth.userId },
+  ]);
 });
 
 // fails if: Forget cannot reach a contested projected version, or a scheduled descendant returns after Forget
