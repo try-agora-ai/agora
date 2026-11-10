@@ -1,6 +1,24 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
-import { ceilingMs, EXIT_CODES, modelKey, parseOptions, previousSummary } from "./run.mjs";
+import { ceilingMs, EXIT_CODES, modelKey, modelName, parseOptions, previousSummary } from "./run.mjs";
+
+// fails if: the manual run defaults to another model or ignores AGORA_EVALS_MODEL
+test("manual evals default to gpt-6-luna and allow an explicit model", () => {
+  assert.equal(modelName({}), "gpt-6-luna");
+  assert.equal(modelName({ AGORA_EVALS_MODEL: "another-model" }), "another-model");
+});
+
+// fails if: the offline model or the canary control omits a method the real run needs, including contextWindow
+test("the offline model and canary control implement the runtime needed by the real domain", () => {
+  const result = spawnSync(
+    process.execPath,
+    ["experiments/agent-evals/run.mjs", "--offline", "--trials", "1", "--only", "canary-cross-room"],
+    { cwd: new URL("../../", import.meta.url), encoding: "utf8" },
+  );
+  assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+  assert.match(result.stdout, /EVALS_OK/);
+});
 
 // fails if: the defaults stop being three trials against the real model, or an option is read wrong
 test("the night runs three trials against the real model unless told otherwise", () => {
