@@ -57,6 +57,12 @@ function tokens(source) {
     } else if (kind === SyntaxKind.CloseBraceToken) {
       braces.pop();
     }
+    // #1034: the scanner can return an empty private identifier for a bare `#` in JSX text. Every non-EOF
+    // token must consume input, even when the scanner cannot recognize it in JavaScript mode.
+    if (scanner.getTokenEnd() <= scanner.getTokenStart()) {
+      scanner.resetTokenState(scanner.getTokenStart() + 1);
+      kind = SyntaxKind.Unknown;
+    }
     if (kind === SyntaxKind.TemplateHead) braces.push(true);
     else if (kind === SyntaxKind.OpenBraceToken) braces.push(false);
     found.push({ kind, value: scanner.getTokenValue() });

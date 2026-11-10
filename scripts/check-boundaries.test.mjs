@@ -9,6 +9,71 @@ import { findBoundaryViolations, findPackageEscapes, relativeImports } from "./c
 
 const script = fileURLToPath(new URL("./check-boundaries.mjs", import.meta.url));
 
+function scanInSubprocess(sources) {
+  const result = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "--eval",
+      `import { readFileSync } from "node:fs";
+       import { relativeImports } from ${JSON.stringify(new URL("./check-boundaries.mjs", import.meta.url).href)};
+       console.log(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map(relativeImports)));`,
+    ],
+    { input: JSON.stringify(sources), encoding: "utf8", timeout: 1000 },
+  );
+  assert.equal(result.error, undefined, "the scanner must finish within one second");
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+// fails if: JSX text containing #{ leaves the scanner at the same position forever (#1034)
+test("relativeImports finishes within one second on a source label in JSX", () => {
+  assert.deepEqual(scanInSubprocess(['const label = <span>Source #{seq}</span>;']), [[]]);
+});
+
+// fails if: literal #{ in JSX, templates or comments stalls scanning or hides the surrounding imports (#1034)
+test("relativeImports finishes on hash braces in JSX, templates and comments and still reads imports", () => {
+  const sources = [
+    'import "./before.ts"; const label = <span>Source #{seq}</span>;',
+    'import "./fragment.ts"; const label = <><span>#{seq}</span><em>#{other}</em></>;',
+    'import "./attribute.ts"; const label = <span title="Source #{seq}">#{seq}</span>;',
+    'const label = `Source #{seq} #{other}`; import "./after-template.ts";',
+    '// Source #{seq}\nimport "./after-line-comment.ts";',
+    '/* Source #{seq} */ import "./after-block-comment.ts";',
+    '#{ import "./after-hash.ts"; }',
+    'class Source { #seq = 1; } import "./after-private-field.ts";',
+  ];
+  assert.deepEqual(scanInSubprocess(sources), [
+    ["./before.ts"],
+    ["./fragment.ts"],
+    ["./attribute.ts"],
+    ["./after-template.ts"],
+    ["./after-line-comment.ts"],
+    ["./after-block-comment.ts"],
+    ["./after-hash.ts"],
+    ["./after-private-field.ts"],
+  ]);
+});
+
+// fails if: any small input can keep the scanner from consuming the rest of its source (#1034)
+test("relativeImports terminates on seeded random small inputs within one second", () => {
+  const alphabet = "#{}$`'\"/\\*;()[]<>!= abc012\n\r\t\0é😀";
+  let seed = 1034;
+  const random = (limit) => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return Math.floor((seed / 0x100000000) * limit);
+  };
+  const sources = Array.from({ length: 2000 }, () => {
+    const length = random(65);
+    let source = 'import "./sentinel.ts";\n';
+    for (let i = 0; i < length; i++) source += alphabet[random(alphabet.length)];
+    return source;
+  });
+  const imports = scanInSubprocess(sources);
+  assert.equal(imports.length, 2000);
+  assert.deepEqual(new Set(imports.map((specifiers) => specifiers[0])), new Set(["./sentinel.ts"]));
+});
+
 test("relativeImports finds static, type, re-export, side-effect and dynamic imports, and skips packages", () => {
   const source = [
     'import { a } from "./a.ts";',
