@@ -111,9 +111,9 @@ it("never admits an agent-only agreement even with a supporting verifier", async
   expect(panel.ok && panel.value.items).toEqual([]);
 });
 
-// fails if: malformed/absent verification lets a candidate through or irreversibly consumes its range
+// fails if: malformed/absent candidate output is admitted or prevents the completed batch from advancing
 it.each(["missing_verdict", "invalid_json", "invalid_date", "invalid_kind"])(
-  "fails closed on %s and retries the unchanged range",
+  "refuses %s without blocking the completed range",
   async (reason) => {
     const { deps, auth, roomId, seq, actor, candidate, verdict } = await scenario();
     deps.agentRuntime.willReply(
@@ -128,11 +128,13 @@ it.each(["missing_verdict", "invalid_json", "invalid_date", "invalid_kind"])(
             : "{}",
       );
     const result = await maintainRoomMemory(deps, actor, { throughSeq: seq });
-    expect(result.ok || result.error.code).toBe("model_unavailable");
+    expect(result.ok && result.value.admitted).toBe(0);
+    expect(result.ok && result.value.processedThroughSeq).toBe(seq);
+    expect(JSON.stringify(deps.logger.lines)).toContain("invalid_output");
     const panel = await listRoomMemory(deps, auth, { roomId });
     expect(panel.ok && panel.value.items).toEqual([]);
-    deps.agentRuntime.willReply(JSON.stringify({ candidates: [candidate] })).willReply(JSON.stringify(verdict));
-    expect((await maintainRoomMemory(deps, actor, { throughSeq: seq })).ok).toBe(true);
+    const replay = await maintainRoomMemory(deps, actor, { throughSeq: seq });
+    expect(replay.ok && replay.value.replayed).toBe(true);
   },
 );
 
@@ -143,7 +145,8 @@ it.each(["backfill", "discussion"])("preserves the current decision against %s",
   await maintainRoomMemory(deps, actor, { throughSeq: seq });
   const before = await listRoomMemory(deps, auth, { roomId });
   if (!before.ok || !before.value.items[0]) throw new Error("Missing item");
-  const text = reason === "discussion" ? "Vamos considerar dia 22" : "Our old launch decision was 22 January";
+  const text =
+    reason === "discussion" ? "Vamos considerar dia 22" : "As of 2026-10-01 our old launch decision was 22 January";
   const posted = await postMessage(deps, auth, { roomId, eventId: randomUUID(), text });
   if (!posted.ok) throw new Error(posted.error.code);
   deps.agentRuntime

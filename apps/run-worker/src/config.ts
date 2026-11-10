@@ -53,6 +53,10 @@ const WorkerEnv = z.object({
   OPENAI_API_KEY: z.string().min(1),
   /** An endpoint that speaks OpenAI's API in its place; unset, OpenAI's own. */
   OPENAI_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
+  MEMORY_MAINTENANCE_MODEL: z
+    .string()
+    .regex(/^[\w.\-:/]+$/)
+    .default("gpt-6-luna"),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
   /**
    * #302: the OpenAI model of the Output Checker, which scores each reply posted with sources, in shadow (ADR-0057).
@@ -274,6 +278,7 @@ export function loadConfig(env: Env = process.env) {
       apiKey: parsed.TEMPORAL_API_KEY,
     },
     openai: { apiKey: parsed.OPENAI_API_KEY, baseUrl: parsed.OPENAI_BASE_URL },
+    memoryMaintenanceModel: parsed.MEMORY_MAINTENANCE_MODEL,
     outputCheckerModel: parsed.OUTPUT_CHECKER_MODEL,
     core:
       parsed.CORE_URL && parsed.CORE_RUN_WORKER_TOKEN

@@ -188,6 +188,7 @@ export const roomMemoryMaintenance = pgTable(
       .references(() => workspace.id, { onDelete: "cascade" }),
     roomId: uuid("room_id").notNull(),
     processedThroughSeq: bigint("processed_through_seq", { mode: "number" }).notNull(),
+    pendingSources: jsonb("pending_sources").$type<Array<{ seqs: number[]; attempts: number }>>().notNull().default([]),
     hygieneAt: timestamp("hygiene_at", { withTimezone: true }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },

@@ -16,7 +16,7 @@ it("extracts, independently verifies and admits a Room batch with evidence", asy
     {
       statement: TEXT,
       confirmedBy: null,
-      validFrom: new Date("2026-11-01T12:00:00Z"),
+      validFrom: new Date("2026-11-10T12:00:00Z"),
       admission: { verdict: "supported", evidence: [{ seq, quote: TEXT }] },
     },
   ]);
@@ -57,7 +57,7 @@ it("supersedes the latest head with an explicit correction and keeps bitemporal 
   const history = await readMemoryHistory(deps, auth, { roomId, memoryId: previous.id });
   expect(history.ok && history.value.map((item) => [item.statement, item.status, item.validTo])).toEqual([
     [text, "active", null],
-    [TEXT, "superseded", new Date("2026-11-03T12:00:00Z")],
+    [TEXT, "superseded", new Date("2026-11-10T12:00:00Z")],
   ]);
 });
 
@@ -224,8 +224,8 @@ it("corrects the newest recorded head even when the panel still projects an earl
   const { readMemoryHistory } = await import("./read-memory.ts");
   let targetId = originalId;
   for (const [text, validFrom] of [
-    ["The team explicitly changes the launch to 20 January", "2026-11-20T12:00:00Z"],
-    ["Correction: the team changes the launch to 21 January", "2026-11-21T12:00:00Z"],
+    ["The team explicitly changes the launch to 20 January, valid from 2026-11-20", "2026-11-20T12:00:00Z"],
+    ["Correction: the team changes the launch to 21 January, valid from 2026-11-21", "2026-11-21T12:00:00Z"],
   ]) {
     if (!text || !validFrom) throw new Error("Missing correction fixture");
     const posted = await postMessage(deps, auth, { roomId, eventId: randomUUID(), text });

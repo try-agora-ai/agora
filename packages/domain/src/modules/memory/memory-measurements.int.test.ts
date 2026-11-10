@@ -33,7 +33,7 @@ it("reports each model attempt by stage and reports committed coverage without c
   ]);
   expect(usage[0]).toMatchObject({
     model: "gpt-6-luna",
-    prompt: "1",
+    prompt: "2",
     policy: "adr-0116",
     configuration: "room-maintenance-v1",
     cacheReadTokens: 0,
@@ -123,7 +123,7 @@ it("keeps absent provider cache reporting unknown while retaining positive repor
 // fails if: a provider failure without usage is silently billed as free or disappears from attempted calls
 it("reports unknown usage when a provider fails before reporting tokens", async () => {
   const { deps, actor, seq } = await scenario();
-  deps.agentRuntime.willFail(503, true);
+  deps.agentRuntime.willFail(401, false);
   await maintainRoomMemory(deps, actor, { throughSeq: seq });
   const usage = deps.logger.lines.filter((line) => line.msg === "memory model usage");
   expect(usage).toMatchObject([{ stage: "extractor" }]);

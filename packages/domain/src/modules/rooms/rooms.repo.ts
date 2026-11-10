@@ -336,7 +336,7 @@ export async function listLiveMembers(
  * #301: the people active in the Room, the oldest first: those the Room's permissions must all be readable by. A
  * suspended or removed member is not among them. Read under the Room's lock, so nobody joins in the meantime.
  */
-export async function listActiveMemberIds(tx: Tx, auth: AuthContext, roomId: string): Promise<string[]> {
+export async function listActiveMemberIds(tx: Db | Tx, auth: WorkspaceScope, roomId: string): Promise<string[]> {
   const rows = await tx
     .select({ userId: roomMember.userId })
     .from(roomMember)

@@ -5,7 +5,9 @@ import type { ActivityDeps } from "./index.ts";
 /** ADR-0116: only ids and coverage cross Temporal; all Room/model content stays in the activity. */
 export type RoomMemoryMaintenanceRequest = { workspaceId: string; roomId: string; throughSeq: number };
 
-export function createMemoryActivities(deps: Pick<ActivityDeps, "db" | "redis" | "clock" | "logger" | "agentRuntime">) {
+export function createMemoryActivities(
+  deps: Pick<ActivityDeps, "db" | "redis" | "clock" | "logger" | "agentRuntime" | "memoryMaintenanceModel">,
+) {
   return {
     async maintainRoomMemory(input: RoomMemoryMaintenanceRequest) {
       const result = await maintainRoomMemory(

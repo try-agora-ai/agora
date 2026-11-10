@@ -54,7 +54,7 @@ it("runs daily hygiene on quiet Rooms without renewing validity or consulting th
   expect(JSON.stringify(hygiene)).not.toContain(roomId);
   expect(deps.agentRuntime.calls).toHaveLength(2);
   const panel = await listRoomMemory(deps, auth, { roomId });
-  expect(panel.ok && panel.value.items[0]?.validFrom).toEqual(new Date("2026-11-01T12:00:00Z"));
+  expect(panel.ok && panel.value.items[0]?.validFrom).toEqual(new Date("2026-11-10T12:00:00Z"));
 });
 
 // fails if: expired/future heads disappear from dedupe/cap or hygiene deletes valid items to make room

@@ -38,7 +38,7 @@ export type AdmissionInput = {
   validTo?: Date;
   processedFromSeq: number;
   processedThroughSeq: number;
-  evidence: Array<{ seq: number; start: number; end: number; quote: string }>;
+  evidence: Array<{ seq: number; start?: number; end?: number; quote: string }>;
   extractor: Processor;
   verifier: Processor;
   verdict: "supported" | "ambiguous" | "unsupported";
@@ -154,10 +154,6 @@ async function admit(
               !Number.isSafeInteger(span.seq) ||
               span.seq < input.processedFromSeq ||
               span.seq > input.processedThroughSeq ||
-              !Number.isSafeInteger(span.start) ||
-              !Number.isSafeInteger(span.end) ||
-              span.start < 0 ||
-              span.end <= span.start ||
               span.quote.length === 0
             )
               return err({ code: "invalid_evidence" });
@@ -165,13 +161,20 @@ async function admit(
             if (
               message?.type !== "message.posted" ||
               message.author.type === "system" ||
-              span.end > message.payload.text.length ||
-              message.payload.text.slice(span.start, span.end) !== span.quote ||
               message.createdAt > input.validatedAt
             )
               return err({ code: "invalid_evidence" });
+            const start = message.payload.text.indexOf(span.quote);
+            if (start < 0) return err({ code: "invalid_evidence" });
             if (looksSensitive(span.quote)) return err({ code: "sensitive" });
-            evidence.push({ ...span, author: message.author, assertedAt: message.createdAt.toISOString() });
+            evidence.push({
+              seq: span.seq,
+              quote: span.quote,
+              start,
+              end: start + span.quote.length,
+              author: message.author,
+              assertedAt: message.createdAt.toISOString(),
+            });
           }
           if (
             (input.kind === "decision" || input.kind === "commitment") &&

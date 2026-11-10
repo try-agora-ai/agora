@@ -69,7 +69,7 @@ const known = (value: unknown): value is number => typeof value === "number" && 
 function configuration(fields: Record<string, unknown>) {
   return {
     [ATTR_GEN_AI_REQUEST_MODEL]: choice(fields.model, ["gpt-6-luna"]) ?? "unknown",
-    [A.prompt]: choice(fields.prompt, ["1"]) ?? "unknown",
+    [A.prompt]: choice(fields.prompt, ["1", "2"]) ?? "unknown",
     [A.policy]: choice(fields.policy, ["adr-0116"]) ?? "unknown",
     [A.configuration]: choice(fields.configuration, ["room-maintenance-v1", "agent-evals-v1"]) ?? "unknown",
   };
