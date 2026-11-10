@@ -7,7 +7,7 @@ import type { AgentRuntime } from "../../ports/agent-runtime.ts";
 import { holdWorkspaceRoomMemory, readWorkspaceRoomMemory } from "../identity/index.ts";
 import { findPermissionsVersion, findRoomMemoryFacts, listEvents, listMessagesUpTo, lockRoom } from "../rooms/index.ts";
 import type { MemorySystemActor } from "./admit-room-memory.ts";
-import { latestCheckpoint, storeCheckpoint } from "./checkpoint.repo.ts";
+import { checkpointProgress, latestCheckpoint, storeCheckpoint } from "./checkpoint.repo.ts";
 import { readMaintenance } from "./maintenance.repo.ts";
 import { askMaintenanceModel } from "./maintenance-model.ts";
 import { listExcludedEvidence, listPanelItems } from "./memory.repo.ts";
@@ -26,6 +26,7 @@ async function memoryState(db: Deps["db"] | Tx, actor: MemorySystemActor, now: D
   // The fingerprint carries no message/item text, so invalidation and erasure cannot retain derived content here.
   const key = JSON.stringify({
     enabled,
+    permissions: await findPermissionsVersion(db, actor, actor.roomId),
     items: items.map((item) => [
       item.id,
       item.status,
@@ -64,99 +65,179 @@ export async function publishRoomCheckpoint(deps: CheckpointDeps, actor: MemoryS
     increment % 10 === 0 ||
     !snapshotStateValid(previous.memoryState, state.key);
   const permissions = await findPermissionsVersion(deps.db, actor, actor.roomId);
-  const messages = [];
-  let after = rebuild ? 0 : previous.throughSeq;
-  while (after < throughSeq) {
-    const page = await listEvents(deps.db, actor, { roomId: actor.roomId, after, before: throughSeq + 1, limit: 500 });
-    if (page.length === 0) break;
-    for (const event of page)
-      if (event.type === "message.posted" && !state.excluded.has(event.seq))
-        messages.push({ seq: event.seq, author: event.author, at: event.createdAt, text: event.payload.text });
-    after = page.at(-1)?.seq ?? throughSeq;
-  }
-  let summary: string;
-  let sourceSeqs: number[];
+  const progress = await checkpointProgress(deps.db, actor, actor.roomId);
+  const resumable =
+    progress &&
+    !progress.invalidatedAt &&
+    progress.increment === increment &&
+    progress.memoryState === state.key &&
+    progress.throughSeq <= throughSeq;
+  let summary: string | null = resumable ? progress.summary : rebuild ? null : previous.summary;
+  let sourceSeqs: number[] = resumable ? progress.sourceSeqs : rebuild ? [] : previous.sourceSeqs;
+  const after = resumable ? progress.throughSeq : rebuild ? 0 : previous.throughSeq;
+  let expectedProgressId = progress?.id;
   const usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
   try {
-    const output = await askMaintenanceModel(
-      deps.agentRuntime,
-      actor.workspaceId,
-      PROMPT,
-      { messages, previous: rebuild ? null : previous.summary, record },
-      AbortSignal.timeout(120_000),
-      (input, output, cost) => {
-        usage.inputTokens += input;
-        usage.outputTokens += output;
-        usage.costUsd += cost;
-      },
-      { logger: deps.logger, stage: "summary" },
-    );
-    if (
-      typeof output !== "object" ||
-      output === null ||
-      !("summary" in output) ||
-      typeof output.summary !== "string" ||
-      !output.summary.trim() ||
-      output.summary.length > 6000 ||
-      !("sourceSeqs" in output) ||
-      !Array.isArray(output.sourceSeqs)
-    )
-      throw new Error("Invalid continuity");
-    summary = output.summary;
-    const permitted = new Set([...messages.map((message) => message.seq), ...(rebuild ? [] : previous.sourceSeqs)]);
-    if (!output.sourceSeqs.every((seq) => Number.isSafeInteger(seq) && permitted.has(seq)))
-      throw new Error("Invalid sources");
-    sourceSeqs = [...new Set([...output.sourceSeqs, ...(rebuild ? [] : previous.sourceSeqs)])];
+    for await (const batch of checkpointBatches(
+      deps,
+      actor,
+      after,
+      throughSeq,
+      state.excluded,
+      () => ({ previous: summary, record }),
+      resumable ? progress.messageOffset : 0,
+    )) {
+      const output = await askMaintenanceModel(
+        deps.agentRuntime,
+        actor.workspaceId,
+        PROMPT,
+        { messages: batch.messages, previous: summary, record },
+        AbortSignal.timeout(120_000),
+        (input, output, cost) => {
+          usage.inputTokens += input;
+          usage.outputTokens += output;
+          usage.costUsd += cost;
+        },
+        { logger: deps.logger, stage: "summary" },
+      );
+      if (
+        typeof output !== "object" ||
+        output === null ||
+        !("summary" in output) ||
+        typeof output.summary !== "string" ||
+        !output.summary.trim() ||
+        output.summary.length > 6000 ||
+        !("sourceSeqs" in output) ||
+        !Array.isArray(output.sourceSeqs)
+      )
+        throw new Error("Invalid continuity");
+      const permitted = new Set([...batch.messages.map((message) => message.seq), ...sourceSeqs]);
+      if (!output.sourceSeqs.every((seq) => Number.isSafeInteger(seq) && permitted.has(seq)))
+        throw new Error("Invalid sources");
+      const nextSummary = output.summary;
+      summary = nextSummary;
+      sourceSeqs = [...new Set([...output.sourceSeqs, ...sourceSeqs])];
+      const result = await deps.db.transaction(async (tx) => {
+        await holdWorkspaceRoomMemory(tx, actor);
+        if (!(await lockRoom(tx, actor, actor.roomId))) return err({ code: "room_not_found" } as const);
+        const currentFacts = await findRoomMemoryFacts(tx, actor, actor.roomId);
+        if (!currentFacts || currentFacts.archived) return err({ code: "room_archived" } as const);
+        const current = await latestCheckpoint(tx, actor, actor.roomId);
+        const currentProgress = await checkpointProgress(tx, actor, actor.roomId);
+        const atCommit = await memoryState(tx, actor, deps.clock.now());
+        if (
+          current?.id !== previous?.id ||
+          currentProgress?.id !== expectedProgressId ||
+          atCommit.key !== state.key ||
+          (await findPermissionsVersion(tx, actor, actor.roomId)) !== permissions
+        )
+          return err({ code: "stale_batch" } as const);
+        const now = deps.clock.now();
+        const id = uuidv7(now);
+        await storeCheckpoint(tx, {
+          id,
+          complete: batch.throughSeq === throughSeq && batch.messageOffset === 0,
+          workspaceId: actor.workspaceId,
+          roomId: actor.roomId,
+          throughSeq: batch.throughSeq,
+          messageOffset: batch.messageOffset,
+          invalidatedAt: null,
+          increment,
+          summary: nextSummary,
+          record,
+          sourceSeqs,
+          memoryState: state.key,
+          createdAt: now,
+        });
+        expectedProgressId = id;
+        return ok({ processedThroughSeq: batch.throughSeq });
+      });
+      if (!result.ok) return result;
+      deps.logger.info("room checkpoint", {
+        outcome: batch.throughSeq === throughSeq && batch.messageOffset === 0 ? "published" : "progress",
+        rebuild,
+        throughSeq: batch.throughSeq,
+        durationMs: deps.clock.now().getTime() - startedAt,
+        ...usage,
+      });
+    }
   } catch {
     deps.logger.info("room checkpoint", { outcome: "retry", stage: "summary", reason: "model_unavailable", ...usage });
     return err({ code: "model_unavailable" } as const);
   }
-  const result = await deps.db.transaction(async (tx) => {
-    await holdWorkspaceRoomMemory(tx, actor);
-    if (!(await lockRoom(tx, actor, actor.roomId))) return err({ code: "room_not_found" } as const);
-    const currentFacts = await findRoomMemoryFacts(tx, actor, actor.roomId);
-    if (!currentFacts || currentFacts.archived) return err({ code: "room_archived" } as const);
-    const current = await latestCheckpoint(tx, actor, actor.roomId);
-    const atCommit = await memoryState(tx, actor, deps.clock.now());
-    if (
-      current?.id !== previous?.id ||
-      atCommit.key !== state.key ||
-      (await findPermissionsVersion(tx, actor, actor.roomId)) !== permissions
-    )
-      return err({ code: "stale_batch" } as const);
-    const now = deps.clock.now();
-    await storeCheckpoint(tx, {
-      id: uuidv7(now),
-      workspaceId: actor.workspaceId,
-      roomId: actor.roomId,
-      throughSeq,
-      increment,
-      summary,
-      record,
-      sourceSeqs,
-      memoryState: state.key,
-      createdAt: now,
-    });
-    return ok({ processedThroughSeq: throughSeq });
-  });
-  deps.logger.info("room checkpoint", {
-    outcome: result.ok ? "published" : "retry",
-    rebuild,
-    recordTokens: Math.ceil(record.length / 4),
-    summaryTokens: Math.ceil(summary.length / 4),
-    throughSeq: result.ok ? result.value.processedThroughSeq : (previous?.throughSeq ?? 0),
-    durationMs: deps.clock.now().getTime() - startedAt,
-    ...usage,
-  });
-  return result;
+  if (summary === null) return err({ code: "invalid_range" } as const);
+  return ok({ processedThroughSeq: throughSeq });
+}
+
+/** ADR-0116: include JSON escaping, metadata and previous continuity in the per-call input budget. */
+async function* checkpointBatches(
+  deps: CheckpointDeps,
+  actor: MemorySystemActor,
+  after: number,
+  throughSeq: number,
+  excluded: Set<number>,
+  context: () => { previous: string | null; record: string },
+  messageOffset: number,
+) {
+  type Message = { seq: number; author: unknown; at: Date; text: string };
+  let messages: Message[] = [];
+  let cursor = after;
+  const fits = (message: Message) =>
+    PROMPT.length + JSON.stringify({ messages: [...messages, message], ...context() }).length <= 48_000;
+  if (messageOffset > 0) after--;
+  while (after < throughSeq) {
+    const page = await listEvents(deps.db, actor, { roomId: actor.roomId, after, before: throughSeq + 1, limit: 500 });
+    if (!page.length) break;
+    for (const event of page) {
+      if (event.type === "message.posted" && !excluded.has(event.seq)) {
+        let offset = messageOffset;
+        messageOffset = 0;
+        while (offset < event.payload.text.length) {
+          const message = {
+            seq: event.seq,
+            author: event.author,
+            at: event.createdAt,
+            text: event.payload.text.slice(offset),
+          };
+          if (fits(message)) {
+            messages.push(message);
+            break;
+          }
+          if (messages.length) {
+            yield { messages, throughSeq: cursor, messageOffset: 0 };
+            messages = [];
+            continue;
+          }
+          let low = 0;
+          let high = message.text.length;
+          while (low < high) {
+            const mid = Math.ceil((low + high) / 2);
+            if (fits({ ...message, text: message.text.slice(0, mid) })) low = mid;
+            else high = mid - 1;
+          }
+          if (low === 0) throw new Error("Checkpoint context exceeds input budget");
+          offset += low;
+          yield {
+            messages: [{ ...message, text: message.text.slice(0, low) }],
+            throughSeq: event.seq,
+            messageOffset: offset,
+          };
+        }
+      }
+      cursor = event.seq;
+    }
+    after = page.at(-1)?.seq ?? throughSeq;
+  }
+  yield { messages, throughSeq, messageOffset: 0 };
 }
 
 function snapshotStateValid(stored: string, current: string): boolean {
   if (!stored) return false;
-  const before: { enabled: boolean; items: unknown[][]; excluded: unknown } = JSON.parse(stored);
+  const before: { enabled: boolean; permissions?: number; items: unknown[][]; excluded: unknown } = JSON.parse(stored);
   const after: typeof before = JSON.parse(current);
   return (
     before.enabled === after.enabled &&
+    before.permissions === after.permissions &&
     JSON.stringify(before.excluded) === JSON.stringify(after.excluded) &&
     before.items.every((item) => after.items.some((candidate) => JSON.stringify(candidate) === JSON.stringify(item)))
   );

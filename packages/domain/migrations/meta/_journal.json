@@ -526,6 +526,13 @@
       "when": 1794341357392,
       "tag": "0074_collection_memory_weekly_digest",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1794346193214,
+      "tag": "0075_room_summary_bounded_progress",
+      "breakpoints": true
     }
   ]
 }
