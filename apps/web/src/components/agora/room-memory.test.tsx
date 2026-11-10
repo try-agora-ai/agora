@@ -309,34 +309,56 @@ it("a system item shows evidence, conflict and unpublished coverage with no conf
 });
 
 // fails if: a former human confirmer loses the existing right to erase their version after system admission replaces it
-it("History preserves a legacy confirmer's right to erase the chain through their version", async () => {
-  const api = renderRoom({
-    [MEMORY]: [memoryOf([item({ confirmedBy: null, supersedesId: OLDER })]), memoryOf([])],
-    [`${MEMORY}/${FIRST}/history`]: {
-      status: 200,
-      body: {
-        items: [
-          item({ confirmedBy: null, supersedesId: OLDER }),
-          item({ memoryId: OLDER, status: "superseded", canErase: true }),
-        ],
+it.each(["current", "forgotten"])(
+  "History preserves a legacy confirmer's right to erase a %s mixed chain",
+  async (state) => {
+    const api = renderRoom({
+      [MEMORY]: [
+        state === "current"
+          ? memoryOf([item({ confirmedBy: null, supersedesId: OLDER })])
+          : {
+              ...memoryOf([]),
+              body: {
+                ...memoryOf([]).body,
+                forgotten: [
+                  item({
+                    status: "retracted",
+                    confirmedBy: null,
+                    supersedesId: OLDER,
+                    retractedBy: ADA.id,
+                    retractedAt: "2026-10-03T10:00:00.000Z",
+                  }),
+                ],
+              },
+            },
+        memoryOf([]),
+      ],
+      [`${MEMORY}/${FIRST}/history`]: {
+        status: 200,
+        body: {
+          items: [
+            item({ confirmedBy: null, supersedesId: OLDER }),
+            item({ memoryId: OLDER, status: "superseded", canErase: true }),
+          ],
+        },
       },
-    },
-    [`POST ${MEMORY}/${OLDER}/erase`]: {
-      status: 201,
-      body: { ...confirmed, seq: 3, type: "memory.erased", payload: { memoryId: OLDER, kind: "decision" } },
-    },
-  });
-  fireEvent.click(await screen.findByRole("button", { name: "Room memory" }));
-  const panel = await screen.findByRole("complementary", { name: "Room memory" });
-  fireEvent.click(await within(panel).findByRole("button", { name: "History" }));
-  const history = await within(panel).findByRole("list", { name: "History" });
-  expect(within(history).queryByRole("button", { name: "Delete permanently" })).toBeNull();
-  fireEvent.pointerDown(within(panel).getByRole("button", { name: "More memory actions" }), { button: 0 });
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Delete permanently" }));
-  const confirm = await screen.findByRole("alertdialog", { name: "Delete this decision permanently?" });
-  fireEvent.click(within(confirm).getByRole("button", { name: "Delete permanently" }));
-  await waitFor(() => expect(api.requests).toContain(`POST ${MEMORY}/${OLDER}/erase`));
-});
+      [`POST ${MEMORY}/${OLDER}/erase`]: {
+        status: 201,
+        body: { ...confirmed, seq: 3, type: "memory.erased", payload: { memoryId: OLDER, kind: "decision" } },
+      },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Room memory" }));
+    const panel = await screen.findByRole("complementary", { name: "Room memory" });
+    fireEvent.click(await within(panel).findByRole("button", { name: "History" }));
+    const history = await within(panel).findByRole("list", { name: "History" });
+    expect(within(history).queryByRole("button", { name: "Delete permanently" })).toBeNull();
+    fireEvent.pointerDown(within(panel).getByRole("button", { name: "More memory actions" }), { button: 0 });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete permanently" }));
+    const confirm = await screen.findByRole("alertdialog", { name: "Delete this decision permanently?" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Delete permanently" }));
+    await waitFor(() => expect(api.requests).toContain(`POST ${MEMORY}/${OLDER}/erase`));
+  },
+);
 
 // fails if: automatic maintenance fills the conversation with routine admission notices
 it.each(["decision", "commitment", "fact", "open_question"] as const)(

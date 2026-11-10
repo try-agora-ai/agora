@@ -309,8 +309,7 @@ it("the database keeps a verified domain to one workspace and names it in the au
   );
 });
 
-// fails if: a rule of the Room's memory (ADR-0110) leaves the database: the exact dedupe, the linear chain, a person
-// behind every active item, or the memory events in the log's types
+// fails if: Room memory loses exact dedupe, linear versioning, human/system admission gates or lifecycle event types (ADR-0116)
 it("the database keeps the rules of the Room's memory", () => {
   const meta = new URL("../migrations/meta/", import.meta.url);
   const last = readdirSync(meta)
@@ -323,16 +322,30 @@ it("the database keeps the rules of the Room's memory", () => {
 
   expect(memory.indexes.memory_item_room_id_statement_hash_key).toMatchObject({
     isUnique: true,
-    where: `"memory_item"."status" in ('suggested', 'active') and "memory_item"."room_id" is not null`,
+    where: `"memory_item"."status" in ('suggested', 'active', 'suspended', 'conflicted') and "memory_item"."room_id" is not null`,
   });
   expect(memory.indexes.memory_item_supersedes_id_key).toMatchObject({
     isUnique: true,
     where: `"memory_item"."supersedes_id" is not null`,
   });
   expect(memory.checkConstraints.memory_item_active_confirmed_check.value).toBe(
-    `"memory_item"."status" <> 'active' or ("memory_item"."confirmed_by" is not null and "memory_item"."confirmed_at" is not null)`,
+    `"memory_item"."status" not in ('active', 'suspended', 'conflicted') or ("memory_item"."confirmed_by" is not null and "memory_item"."confirmed_at" is not null) or "memory_item"."proposed_by_type" = 'system'`,
   );
+  expect(memory.checkConstraints.memory_item_system_author_check.value).toBe(
+    `("memory_item"."proposed_by_type" = 'system') = ("memory_item"."proposed_by_id" is null)`,
+  );
+  const admission = memory.checkConstraints.memory_item_system_admission_check.value;
+  for (const field of ["verdict", "evidence", "validatedAt", "extractor", "verifier"])
+    expect(admission).toContain(field);
   const allowed = tables["public.room_event"].checkConstraints.room_event_type_check.value;
-  for (const type of ["memory.confirmed", "memory.superseded", "memory.retracted", "memory.erased"])
+  for (const type of [
+    "memory.confirmed",
+    "memory.admitted",
+    "memory.superseded",
+    "memory.conflicted",
+    "memory.contested",
+    "memory.retracted",
+    "memory.erased",
+  ])
     expect(allowed).toContain(`'${type}'`);
 });

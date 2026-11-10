@@ -1,15 +1,32 @@
 import type { MemoryKind } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok } from "../../platform/result.ts";
 import { canEraseMemory, canRetractMemory } from "../policy/index.ts";
 import { appendEvent } from "../rooms/index.ts";
-import { eraseChain, findItem, retractItem, suspendItem } from "./memory.repo.ts";
+import { eraseChain, findChain, findItem, retractItem, suspendItem } from "./memory.repo.ts";
 import { changeMemoryAccess, type MemoryAccess, type MemoryChangeError } from "./memory-access.ts";
 
 type ItemChange = { roomId: string; eventId: string; memoryId: string };
 
 type ChangeRefusal = { code: "memory_not_found" } | { code: "not_allowed" };
+
+/** ADR-0116: an exception to today's version also invalidates its already recorded future replacement. */
+async function changingItem(tx: Tx, auth: AuthContext, input: ItemChange, now: Date) {
+  const item = await findItem(tx, auth, input.roomId, input.memoryId);
+  if (
+    item?.status === "superseded" &&
+    !item.erased &&
+    !item.contestedAt &&
+    !item.conflictWithId &&
+    item.validFrom <= now &&
+    item.validTo !== null &&
+    item.validTo > now
+  )
+    return (await findChain(tx, auth, input.roomId, item.id))[0];
+  return item;
+}
 
 /**
  * Forget (ADR-0110): any active member retracts an active item, visibly in the timeline. It leaves the panel and the
@@ -28,10 +45,11 @@ export async function forgetMemory(
     {
       authorize: (tx) => changeMemoryAccess(tx, deps.logger, auth, input.roomId, canRetractMemory),
       change: async (tx) => {
-        const item = await findItem(tx, auth, input.roomId, input.memoryId);
+        const item = await changingItem(tx, auth, input, deps.clock.now());
         if (!item || !["active", "suspended", "conflicted"].includes(item.status) || item.erased)
           return err({ code: "memory_not_found" });
         payload.kind = item.kind;
+        payload.memoryId = item.id;
         await retractItem(tx, auth, input.roomId, item.id, deps.clock.now());
         return ok(undefined);
       },
@@ -93,10 +111,11 @@ export async function contestMemory(
     {
       authorize: (tx) => changeMemoryAccess(tx, deps.logger, auth, input.roomId, canRetractMemory),
       change: async (tx) => {
-        const item = await findItem(tx, auth, input.roomId, input.memoryId);
+        const item = await changingItem(tx, auth, input, deps.clock.now());
         if (!item || !["active", "conflicted", "suspended"].includes(item.status) || item.erased)
           return err({ code: "memory_not_found" });
         payload.kind = item.kind;
+        payload.memoryId = item.id;
         if (item.status !== "suspended") await suspendItem(tx, auth, input.roomId, item.id, deps.clock.now());
         return ok(undefined);
       },

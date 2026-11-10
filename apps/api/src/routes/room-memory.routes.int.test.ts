@@ -122,10 +122,11 @@ it("a person of another workspace gets 404 for every memory route", async () => 
     await mark(eve, "Hiring is paused until March"),
     await send(eve, "GET", `${item}/history`),
     await send(eve, "POST", `${item}/forget`, { eventId: randomUUID() }),
+    await send(eve, "POST", `${item}/contest`, { eventId: randomUUID() }),
     await send(eve, "POST", `${item}/erase`, { eventId: randomUUID() }),
     await send(eve, "PUT", `${memory}/settings`, { enabled: false }),
   ];
-  expect(answers.map((answer) => answer.status)).toEqual([404, 404, 404, 404, 404, 404]);
+  expect(answers.map((answer) => answer.status)).toEqual([404, 404, 404, 404, 404, 404, 404]);
   for (const answer of answers) expect(Problem.parse(await answer.json()).code).toBe("not_found");
 });
 

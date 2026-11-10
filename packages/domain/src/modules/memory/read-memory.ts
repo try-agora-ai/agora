@@ -25,17 +25,46 @@ export async function listRoomMemory(
       if (!access.ok) return access;
       const panel = await listPanelItems(tx, auth, input.roomId);
       const now = deps.clock.now();
+      const effective: MemoryItemView[] = [];
+      for (const head of panel) {
+        if (head.status !== "active" || (head.validFrom <= now && (head.validTo === null || head.validTo > now))) {
+          effective.push(head);
+          continue;
+        }
+        // ADR-0116: replacement is known now, but its predecessor remains valid until the effective date.
+        // Only an admitted head permits this projection: withdrawn or disputed chains never resurrect a version.
+        const chain = await findChain(tx, auth, input.roomId, head.id);
+        const current = chain.find(
+          (version) =>
+            version.status === "superseded" &&
+            !version.erased &&
+            !version.contestedAt &&
+            !version.conflictWithId &&
+            version.validFrom <= now &&
+            version.validTo !== null &&
+            version.validTo > now,
+        );
+        if (current) effective.push({ ...current, status: "active" });
+      }
       // ADR-0116: invalidated memory can stay visible for inspection but never feeds a derived context.
       const items = input.forContext
-        ? panel.filter(
+        ? effective.filter(
             (item) =>
               access.value.memoryEnabled &&
               item.status === "active" &&
               item.validFrom <= now &&
               (item.validTo === null || item.validTo > now),
           )
-        : panel;
-      const forgotten = await listForgottenItems(tx, auth, input.roomId);
+        : effective;
+      const forgotten = input.forContext ? [] : await listForgottenItems(tx, auth, input.roomId);
+      const reachableForgotten = [];
+      for (const item of forgotten) {
+        const permitted = withPermission(auth, access.value)(item);
+        // ADR-0116: a system replacement does not take away the former human confirmer's right to erase the chain.
+        const chain = permitted.canErase ? [] : await findChain(tx, auth, input.roomId, item.id);
+        if (permitted.canErase || chain.some((version) => withPermission(auth, access.value)(version).canErase))
+          reachableForgotten.push(permitted);
+      }
       return ok({
         enabled: access.value.memoryEnabled,
         roomEnabled: access.value.roomEnabled,
@@ -51,9 +80,7 @@ export async function listRoomMemory(
         canManage: canManageRoomMemory(auth, access.value),
         items: items.map(withPermission(auth, access.value)),
         // ADR-0110: Forget, which any member may do, never takes away the right to delete permanently.
-        forgotten: input.forContext
-          ? []
-          : forgotten.map(withPermission(auth, access.value)).filter((item) => item.canErase),
+        forgotten: reachableForgotten,
       });
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
