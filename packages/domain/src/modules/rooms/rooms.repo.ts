@@ -887,7 +887,7 @@ export async function incrementPermissionsVersion(tx: Tx, auth: AuthContext, roo
  */
 export async function findPermissionsVersion(
   db: Db | Tx,
-  auth: AuthContext,
+  auth: WorkspaceScope,
   roomId: string,
 ): Promise<number | undefined> {
   const [row] = await db
@@ -1443,7 +1443,7 @@ export async function insertEvent(
  */
 export async function listEvents(
   db: Db | Tx,
-  auth: AuthContext,
+  auth: WorkspaceScope,
   page: { roomId: string; after?: number | undefined; before?: number | undefined; limit: number },
 ): Promise<RoomEvent[]> {
   const fromTheEnd = page.after === undefined;
@@ -1627,7 +1627,7 @@ export async function listMessageAuthorsUpTo(
 /** #986: the messages of the Room with seq from `from` to `to`, in the Room's order, `limit` at most. */
 export async function listMessagesBetween(
   db: Db | Tx,
-  auth: AuthContext,
+  auth: WorkspaceScope,
   input: { roomId: string; from: number; to: number; limit: number },
 ): Promise<RoomMessage[]> {
   const rows = await db

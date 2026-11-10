@@ -1,5 +1,6 @@
 export { admitRoomMemory } from "./admit-room-memory.ts";
 export { contestMemory, eraseMemory, forgetMemory } from "./change-memory.ts";
+export { maintainRoomMemory } from "./maintain-room-memory.ts";
 export { markMemory } from "./mark-memory.ts";
 export { listRoomMemory, readMemoryHistory } from "./read-memory.ts";
 export { getWorkspaceRoomMemory, setRoomMemory, setWorkspaceRoomMemory } from "./set-room-memory.ts";

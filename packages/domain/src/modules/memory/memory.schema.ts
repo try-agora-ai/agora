@@ -175,3 +175,27 @@ export const memoryItem = pgTable(
     ),
   ],
 );
+
+/** ADR-0116: metadata only; model output is never retained in a maintenance journal. */
+export const roomMemoryMaintenance = pgTable(
+  "room_memory_maintenance",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    roomId: uuid("room_id").notNull(),
+    processedThroughSeq: bigint("processed_through_seq", { mode: "number" }).notNull(),
+    hygieneAt: timestamp("hygiene_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    unique("room_memory_maintenance_room_key").on(table.workspaceId, table.roomId),
+    foreignKey({
+      name: "room_memory_maintenance_room_fk",
+      columns: [table.workspaceId, table.roomId],
+      foreignColumns: [room.workspaceId, room.id],
+    }),
+    check("room_memory_maintenance_cursor_check", sql`${table.processedThroughSeq} >= 0`),
+  ],
+);

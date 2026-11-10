@@ -1,5 +1,5 @@
 import { type MemoryItem, MemoryKind } from "@agora/contracts";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -116,12 +116,19 @@ export async function findItem(db: Db | Tx, auth: WorkspaceScope, roomId: string
 }
 
 /** Whether a live item of the Room already has this hash: the readable error before the unique index refuses. */
-export async function hasLiveStatement(tx: Tx, auth: WorkspaceScope, roomId: string, hash: string): Promise<boolean> {
+export async function hasLiveStatement(
+  tx: Tx,
+  auth: WorkspaceScope,
+  roomId: string,
+  hash: string,
+  exceptId?: string,
+): Promise<boolean> {
   const count = await tx.$count(
     memoryItem,
     and(
       inRoom(auth, roomId),
       eq(memoryItem.statementHash, hash),
+      exceptId === undefined ? undefined : ne(memoryItem.id, exceptId),
       inArray(memoryItem.status, ["suggested", "active", "suspended", "conflicted"]),
     ),
   );
@@ -328,4 +335,22 @@ export async function markConflict(tx: Tx, auth: WorkspaceScope, roomId: string,
     .update(memoryItem)
     .set({ status: "conflicted", conflictWithId })
     .where(and(inRoom(auth, roomId), eq(memoryItem.id, id), inArray(memoryItem.status, ["active", "conflicted"])));
+}
+
+/** ADR-0116: tombstones keep only source references after erasure and prevent automatic relearning. */
+export async function listExcludedEvidence(db: Db | Tx, auth: WorkspaceScope, roomId: string) {
+  return db
+    .select({ sourceSeqs: memoryItem.sourceSeqs })
+    .from(memoryItem)
+    .where(
+      and(
+        inRoom(auth, roomId),
+        or(
+          eq(memoryItem.status, "retracted"),
+          isNotNull(memoryItem.contestedAt),
+          isNotNull(memoryItem.contentErasedAt),
+        ),
+      ),
+    )
+    .orderBy(memoryItem.id);
 }

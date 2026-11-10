@@ -122,6 +122,7 @@ export {
   isRoomMemoryEnabled,
   isSharedRoom,
   listActiveMemberIds,
+  listEvents,
   listMessageAuthorsUpTo,
   listMessagesBetween,
   listMessagesUpTo,
