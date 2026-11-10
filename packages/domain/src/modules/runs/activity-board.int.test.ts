@@ -10,7 +10,7 @@ import { changeRunState } from "./change-run-state.ts";
 import { postRunReply } from "./post-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
 import { buildRunContext } from "./run-context.ts";
-import { HISTORY_INSTRUCTIONS } from "./run-prompt.ts";
+import { CONTEXT_READING_INSTRUCTIONS, HISTORY_INSTRUCTIONS } from "./run-prompt.ts";
 import { insertQueuedRun } from "./runs.repo.ts";
 
 // #385: every generation is told what the other agents of the Room are doing: the activity board, the runs of the
@@ -64,6 +64,7 @@ it("a run's context has the Room's activity board, in the order the runs were as
     expect.stringContaining("How you talk with people:"),
     "You are Redator.",
     HISTORY_INSTRUCTIONS,
+    CONTEXT_READING_INSTRUCTIONS,
     expect.stringContaining("Context of this conversation:"),
     [
       "Activity board of this Room: the runs of agents not finished now, in the order they were asked for.",
@@ -106,7 +107,7 @@ it("the board has only the runs of this Room not finished: none that ended, of a
 
   const prompt = await promptOf(deps, owner, redator);
 
-  expect(prompt.split("\n\n")[4]).toEqual(
+  expect(prompt.split("\n\n")[5]).toEqual(
     [
       "Activity board of this Room: the runs of agents not finished now, in the order they were asked for.",
       `- ${toPublicId("run", redator)}: Redator, queued; this is you.`,
@@ -128,6 +129,7 @@ it("a run with no other run open in its Room has no board", async () => {
   expect(prompt.split("\n\n").slice(1)).toEqual([
     "You are Analista.",
     HISTORY_INSTRUCTIONS,
+    CONTEXT_READING_INSTRUCTIONS,
     expect.stringMatching(/^Context of this conversation:/),
   ]);
 });

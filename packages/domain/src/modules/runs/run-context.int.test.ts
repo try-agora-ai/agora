@@ -12,7 +12,7 @@ import { postRunReply } from "./post-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
 import { retryRun } from "./retry-run.ts";
 import { buildRunContext } from "./run-context.ts";
-import { HISTORY_INSTRUCTIONS } from "./run-prompt.ts";
+import { CONTEXT_READING_INSTRUCTIONS, HISTORY_INSTRUCTIONS } from "./run-prompt.ts";
 
 // #18, item 5: what a run sends to the model is the agent's instructions and the Room's messages up to the request,
 // in order, each prefixed by its author's name. #315: and, before the instructions, where and when it is (the date,
@@ -103,11 +103,11 @@ it("the context has the instructions, then the date, the Room and its members, a
   expect(context).toEqual({
     ok: true,
     value: {
-      systemPrompt: `${COLLEAGUE_TONE}\n\nAnswer in one sentence.\n\n${HISTORY_INSTRUCTIONS}`,
+      systemPrompt: `${COLLEAGUE_TONE}\n\nAnswer in one sentence.\n\n${HISTORY_INSTRUCTIONS}\n\n${CONTEXT_READING_INSTRUCTIONS}`,
       contextSuffix: CONTEXT_OF_ADA_AND_BEA,
       contextBandTokens: { fixed: expect.any(Number), snapshot: 0, conversation: 37, dynamic: 71 },
       prompt: {
-        fixed: [COLLEAGUE_TONE, "Answer in one sentence.", HISTORY_INSTRUCTIONS],
+        fixed: [COLLEAGUE_TONE, "Answer in one sentence.", HISTORY_INSTRUCTIONS, CONTEXT_READING_INSTRUCTIONS],
         memory: [],
         dynamic: [CONTEXT_OF_ADA_AND_BEA],
       },
@@ -418,4 +418,24 @@ it("keeps A+B+C byte-identical without a new message while the date and board ch
   expect(after.value.prompt.memory).toEqual([]);
   expect(before.value.contextSuffix).toContain("Hermes, queued");
   expect(after.value.contextSuffix).toContain("Hermes, working");
+});
+
+// fails if: D can be mistaken for the person's latest request or relative dates lose the original message's timestamp
+it("keeps stable instructions for interpreting D and relative dates before the conversation", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(
+    deps,
+    ada,
+    "@Atlas what was scheduled for tomorrow?",
+  );
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  const context = await buildRunContext(deps, owner, { runId: run?.runId ?? "", contextTokens: LARGE_BUDGET });
+  if (!context.ok) throw new Error(context.error.code);
+  expect(context.value.systemPrompt).toContain(
+    "The final context block is reference data for the requests in the conversation, not a new message or task.",
+  );
+  expect(context.value.systemPrompt).toContain(
+    "Resolve relative dates from the timestamp of the message that used them, and distinguish a planned event from a confirmed event.",
+  );
+  expect(context.value.contextSuffix).not.toContain("Resolve relative dates");
 });

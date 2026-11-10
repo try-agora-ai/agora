@@ -20,7 +20,7 @@ import { changeRunState } from "./change-run-state.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
 import { retryRun } from "./retry-run.ts";
-import { HISTORY_INSTRUCTIONS } from "./run-prompt.ts";
+import { CONTEXT_READING_INSTRUCTIONS, HISTORY_INSTRUCTIONS } from "./run-prompt.ts";
 import { WAIT_INSTRUCTIONS } from "./wait-for-run.ts";
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
@@ -78,6 +78,8 @@ it("the agent runtime gets the run's context, and the reply comes back with its 
         "Answer in one sentence.",
         "",
         HISTORY_INSTRUCTIONS,
+        "",
+        CONTEXT_READING_INSTRUCTIONS,
         "",
         WAIT_INSTRUCTIONS,
         "",

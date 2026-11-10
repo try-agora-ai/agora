@@ -13,7 +13,7 @@ import { generateRunReply } from "./generate-run-reply.ts";
 import { postRunReply } from "./post-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
 import type { RunLimits } from "./run-budget.ts";
-import { HISTORY_INSTRUCTIONS } from "./run-prompt.ts";
+import { CONTEXT_READING_INSTRUCTIONS, HISTORY_INSTRUCTIONS } from "./run-prompt.ts";
 import type { SearchTopK } from "./tool-gateway.ts";
 import { WAIT_INSTRUCTIONS } from "./wait-for-run.ts";
 
@@ -90,7 +90,7 @@ it("a run in a Room without a Collection offers only the wait tool and says noth
   // #1028: history instructions are always fixed; per-run context follows the conversation in D.
   expect(
     prompt?.includes(
-      `\n\nAnswer in one sentence.\n\n${HISTORY_INSTRUCTIONS}\n\n${WAIT_INSTRUCTIONS}\n\nFor social closure only (thanks, greetings, congratulations or goodbye), you may replace your entire reply with exactly one of 👍 🙏 🎉 👋. It becomes a reaction to the message that requested this run, not a message. Do not use this for a task, a substantive question, or anything needing an answer. Never use a reaction after your own question or while an approval is pending. Otherwise answer normally. Reactions never call another agent.`,
+      `\n\nAnswer in one sentence.\n\n${HISTORY_INSTRUCTIONS}\n\n${CONTEXT_READING_INSTRUCTIONS}\n\n${WAIT_INSTRUCTIONS}\n\nFor social closure only (thanks, greetings, congratulations or goodbye), you may replace your entire reply with exactly one of 👍 🙏 🎉 👋. It becomes a reaction to the message that requested this run, not a message. Do not use this for a task, a substantive question, or anything needing an answer. Never use a reaction after your own question or while an approval is pending. Otherwise answer normally. Reactions never call another agent.`,
     ),
   ).toBe(true);
   expect(runtime.calls[0]?.contextSuffix).toMatch(/^Context of this conversation:/);

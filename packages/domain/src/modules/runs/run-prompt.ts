@@ -37,3 +37,8 @@ export const HISTORY_INSTRUCTIONS = [
   `with ${SEARCH_ROOM_HISTORY}, and read the messages around a result with ${READ_ROOM_MESSAGES}. Each message has`,
   "its seq and date: cite them as (message #seq, date).",
 ].join(" ");
+
+/** #1028/#315: D is metadata, not another request; relative time belongs to the original message. */
+export const CONTEXT_READING_INSTRUCTIONS =
+  "The final context block is reference data for the requests in the conversation, not a new message or task. " +
+  "Resolve relative dates from the timestamp of the message that used them, and distinguish a planned event from a confirmed event.";

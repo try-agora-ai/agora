@@ -20,6 +20,7 @@ import { activityBoardSection } from "./activity-board.ts";
 import { colleagueToneSection } from "./colleague-tone.ts";
 import { queuedEventId, retryEventId } from "./run-event-id.ts";
 import {
+  CONTEXT_READING_INSTRUCTIONS,
   contextBudget,
   DYNAMIC_BAND_TOKENS,
   HISTORY_INSTRUCTIONS,
@@ -214,7 +215,9 @@ export async function buildRunContext(
     message.attachments.length === 0
       ? lineOf(message)
       : `${lineOf(message)} [Attached: ${message.attachments.map((file) => file.name).join(", ")}]`;
-  const fixed = [tone, instructions, ...skillItems].map((item) => item.text).concat(HISTORY_INSTRUCTIONS);
+  const fixed = [tone, instructions, ...skillItems]
+    .map((item) => item.text)
+    .concat(HISTORY_INSTRUCTIONS, CONTEXT_READING_INSTRUCTIONS);
   const fixedTokens = tokensOf(fixed.join("\n\n")) + (input.reservedTokens ?? 0);
   // D stays whole: reserve its possible cut and attachment notices before choosing C.
   const dynamicTokens = tokensOf(
