@@ -445,21 +445,22 @@ model {
       memory = modulo 'Memory' {
         #typescript #v1 #proprio #gate #construindo
         description '''
-          Memória da Room, memória pessoal do Metis, resumo da Room e promoção
-          (épico #982, ADR-0110 a ADR-0113). memory_item é bi-temporal, com
-          substituição em cadeia linear; item ativo sempre tem quem o confirmou.
-          A memória da Room tem o público da Room e só os agents dela a usam, ali;
-          a pessoal só o dono lê e nunca entra numa Room. O agent propõe por
-          propose_memory, com portões no servidor (1 proposta por run, 3 cartões
-          pendentes, 150 itens ativos por Room, dedupe e dado sensível); uma
-          pessoa confirma. Os eventos memory.* entram pelo appendEvent só com ids;
-          Delete permanently é um UPDATE que esvazia a cadeia. room_summary é
-          derivado, limitado a 2 mil tokens e refeito do log. memory_promotion
-          leva uma decisão à Collection escolhida, com prévia de impacto, bloqueio
-          promotion_would_widen_access e aprovação de quem cuida, pela pasta da
-          Collection. Fora do Qdrant no lançamento: busca no texto do Postgres e
-          dedupe no TypeScript. Se a eval pedir, uma collection memory no Core,
-          particionada por workspace e com filtro de Room, aprovada pelo fundador.
+          Memória viva da Room (ADR-0116, épico #982), ainda em construção:
+          conversa recente literal, resumo incremental e prontuário com fontes.
+          Um mantenedor por Room admite itens com evidência literal conferida
+          por código e verificação de fidelidade separada; agents só sinalizam.
+          Itens bi-temporais são acrescentados e fechados, nunca sobrescritos;
+          conflito fica explícito. Um ponto de checagem processa itens antes do
+          resumo (1,5 mil tokens), publicando cobertura e snapshot consistente.
+          Prontuário: até 150 itens ativos, visão de até 2 mil tokens. Eventos
+          memory.* só com ids via appendEvent; exclusão esvazia a cadeia e os
+          derivados. Contestação suspende o uso e pede reprocessamento.
+          Propagação automática para Collection e visão de empresa conserva
+          fontes, acesso atual e invalidação transitiva, sem personificar admin.
+          A memória pessoal continua com confirmação do dono (ADR-0111);
+          o Metis lê decisões só das Rooms atuais da pessoa (ADR-0112).
+          Postgres e TypeScript no lançamento, sem Qdrant para memória.
+          Evals medem operações e qualidade, sem barra percentual de escrita.
         '''
       }
 
@@ -990,12 +991,13 @@ model {
   agora.api.library -> agora.core.index 'cria o data source de uma Connection (idempotente; ADR-0046)'
   agora.api.library -[dados]-> agora.postgres 'conexões (quem conectou, quando, a conta), state OAuth só pelo hash, Collections e Views (versão e auditoria); o estado do sync fica nos Connectors (ADR-0049)'
   agora.api.library -> agora.api.attention 'avisa o Owner'
-  agora.api.gateway -> agora.api.memory 'Mark as decision, confirmar, esquecer, apagar de vez e promover (ADR-0110, ADR-0113)'
-  agora.api.memory -> agora.api.policy 'quem lê, confirma, esquece e apaga (canConfirmMemory, canEraseMemory)'
-  agora.api.memory -> agora.api.roomEngine 'eventos memory.* só com ids, pelo appendEvent (ADR-0110)'
-  agora.api.memory -> agora.api.library 'promoção: público do destino, proveniência e upload pela pasta da Collection como quem aprovou (ADR-0113)'
+  agora.api.gateway -> agora.api.memory 'ler prontuário, contestar, retirar, apagar e desligar; pessoal conserva cartão (ADR-0116, ADR-0111)'
+  agora.api.memory -> agora.api.policy 'acesso atual às fontes, admissão de sistema e controles de exceção; confirmação pessoal (ADR-0116, ADR-0111)'
+  agora.api.memory -> agora.api.roomEngine 'eventos memory.* só com ids, pelo appendEvent (ADR-0116)'
+  agora.api.memory -> agora.api.library 'propagação por rota autorizada, proveniência e invalidação de derivados sem ampliar acesso (ADR-0116)'
   agora.api.memory -[dados]-> agora.postgres 'memory_item, room_summary e memory_promotion'
-  agora.runWorker.runExecutor -> agora.api.memory 'índice, recall_memory, propose_memory e resumo da Room (ADR-0110, ADR-0112, ADR-0113)'
+  agora.runWorker.runExecutor -> agora.api.memory 'snapshot, recall_memory e sinalização de trechos; sem escrita direta de itens (ADR-0116)'
+  agora.runWorker -> agora.api.memory 'mantenedor único por Room: lote, admissão, resumo e cobertura; ainda a implementar (ADR-0116)'
   agora.runWorker.metis -> agora.api.memory 'memória pessoal do dono e decisões das Rooms em que ele é membro ativo (ADR-0111, ADR-0112)'
   agora.api.library -> agora.api.roomEngine 'leva as Collections do agent à Room e as tira pelo appendEvent, na mesma transação (collection.added, collection.removed, agent.suspended, agent.reinstated)'
   agora.api.library -> agora.oauth 'guarda, troca e retira o token de uma Tool, provedor mcp; nunca o lê (#382, ADR-0063)'
