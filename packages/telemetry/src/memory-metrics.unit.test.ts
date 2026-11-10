@@ -271,6 +271,23 @@ it("exports freshness, bounded size and propagation without source attributes", 
   ]);
 });
 
+// fails if: measurements for the new maintenance prompt are mixed with the previous prompt or labeled unknown
+it("keeps both reviewed prompt versions separate", async () => {
+  const metric = recordMetricsInMemory();
+  for (const prompt of ["1", "2"])
+    emit("memory model usage", {
+      stage: "extractor",
+      model: "gpt-6-luna",
+      prompt,
+      policy: "adr-0116",
+      configuration: "room-maintenance-v1",
+      inputTokens: 10,
+      outputTokens: 2,
+    });
+  const points = (await metric("agora.memory.model_call.count"))[0]?.points;
+  expect(points?.map((point) => point.attributes["agora.memory.prompt.version"])).toEqual(["1", "2"]);
+});
+
 // fails if: a direct admission correction is mislabeled ADD, or operational comparisons lose their configuration
 it("retains the operation and reviewed configuration on direct admissions", async () => {
   const metric = recordMetricsInMemory();

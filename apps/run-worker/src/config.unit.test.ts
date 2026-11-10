@@ -7,6 +7,15 @@ const required = {
   OPENAI_API_KEY: "sk-test",
 };
 
+// fails if: deployment configuration cannot choose the memory model or the default changes silently
+it("configures the maintenance model and defaults to Luna", () => {
+  expect(loadConfig(required).memoryMaintenanceModel).toBe("gpt-6-luna");
+  expect(loadConfig({ ...required, MEMORY_MAINTENANCE_MODEL: "gpt-6.1-sol" }).memoryMaintenanceModel).toBe(
+    "gpt-6.1-sol",
+  );
+  expect(() => loadConfig({ ...required, MEMORY_MAINTENANCE_MODEL: "invalid model" })).toThrow(ConfigError);
+});
+
 // fails if: configuring subscriptions is ignored or a worker starts without durable token storage
 it("reads optional subscription credentials and requires durable storage when configured", () => {
   const env = {
@@ -52,6 +61,7 @@ it("with only the required variables, a run uses the starting values of #18, #20
     redisUrl: "redis://cache.internal:6379",
     temporal: { address: "localhost:7233", namespace: "default" },
     openai: { apiKey: "sk-test" },
+    memoryMaintenanceModel: "gpt-6-luna",
     logLevel: "info",
     maxHeartbeatThrottleMs: 2_000,
     shutdownGraceMs: 0,

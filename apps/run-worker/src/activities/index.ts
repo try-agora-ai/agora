@@ -141,6 +141,7 @@ export type ActivityDeps = Pick<
   "db" | "redis" | "clock" | "logger" | "libraryIndex" | "toolServer" | "messageAttachments" | "runLauncher"
 > & {
   agentRuntime: AgentRuntime;
+  memoryMaintenanceModel?: string;
   agoraHelp?: AgoraHelpPages;
   /** #384: the vault, where an operation of a Tool reads its token (ADR-0063). */
   toolTokens: ToolTokens;

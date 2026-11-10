@@ -1,13 +1,14 @@
 import type { Deps } from "../../deps.ts";
 import { err, ok } from "../../platform/result.ts";
 import type { AgentRuntime } from "../../ports/agent-runtime.ts";
-import { holdWorkspaceRoomMemory, readWorkspaceRoomMemory } from "../identity/index.ts";
+import { findPeopleNamesEverInWorkspace, holdWorkspaceRoomMemory, readWorkspaceRoomMemory } from "../identity/index.ts";
 import { canAdmitRoomMemory } from "../policy/index.ts";
 import {
   announceRoomEvent,
   findEventBySeq,
   findPermissionsVersion,
   findRoomMemoryFacts,
+  listActiveMemberIds,
   listEvents,
   lockRoom,
   type RoomEvent,
@@ -19,15 +20,20 @@ import {
   askMaintenanceModel,
   EXTRACT_PROMPT,
   MEASUREMENT_CONFIGURATION,
+  maintenanceFailureCategory,
   parseCandidates,
   parseVerification,
+  sourceValidity,
   VERIFY_PROMPT,
 } from "./maintenance-model.ts";
 import { applyMaintenanceOperations, type OperationReport, type VerifiedCandidate } from "./maintenance-operations.ts";
 import { findItem, listExcludedEvidence, listPanelItems } from "./memory.repo.ts";
 import { propagateRoomMemory } from "./propagate-memory.ts";
 
-type MaintenanceDeps = Pick<Deps, "db" | "redis" | "clock" | "logger"> & { agentRuntime: AgentRuntime };
+type MaintenanceDeps = Pick<Deps, "db" | "redis" | "clock" | "logger"> & {
+  agentRuntime: AgentRuntime;
+  memoryMaintenanceModel?: string;
+};
 /** #987 owns scheduling and snapshot publication; this cursor records only the durable memory half. */
 export async function maintainRoomMemory(
   deps: MaintenanceDeps,
@@ -51,8 +57,15 @@ export async function maintainRoomMemory(
   if (input.throughSeq > facts.lastSeq) return err({ code: "invalid_range" } as const);
   const state = await readMaintenance(deps.db, actor, roomId);
   const cursor = state?.processedThroughSeq ?? 0;
+  const pendingSources = state?.pendingSources ?? [];
+  const pendingSeqs = pendingSources.flatMap((source) => source.seqs);
+  if (input.throughSeq < cursor) {
+    await propagateRoomMemory(deps, actor);
+    return ok({ admitted: 0, replayed: true, processedThroughSeq: cursor });
+  }
   if (
-    input.throughSeq <= cursor &&
+    input.throughSeq === cursor &&
+    pendingSources.length === 0 &&
     state &&
     deps.clock.now().getTime() - state.hygieneAt.getTime() < HYGIENE_INTERVAL_MS
   ) {
@@ -69,6 +82,11 @@ export async function maintainRoomMemory(
   const sources = new Map(
     [...overlap, ...delta].filter((event) => event.type === "message.posted").map((event) => [event.seq, event]),
   );
+  for (const seq of pendingSeqs) {
+    if (seq > input.throughSeq) continue;
+    const source = await findEventBySeq(deps.db, actor, roomId, seq);
+    if (source?.type === "message.posted") sources.set(seq, source);
+  }
   for (const event of delta) {
     if (event.type !== "memory.contested") continue;
     const item = await findItem(deps.db, actor, roomId, event.payload.memoryId);
@@ -81,6 +99,18 @@ export async function maintainRoomMemory(
   const messages = [...sources.values()]
     .filter((event) => event.type === "message.posted")
     .map((event) => ({ seq: event.seq, author: event.author, createdAt: event.createdAt, text: event.payload.text }));
+  const memberIds = await listActiveMemberIds(deps.db, actor, roomId);
+  const names = await findPeopleNamesEverInWorkspace(deps.db, actor, [
+    ...new Set([
+      ...memberIds,
+      ...messages.flatMap((source) => (source.author.type === "user" ? [source.author.id] : [])),
+    ]),
+  ]);
+  const members = memberIds.map((id) => ({ id, name: names.get(id) }));
+  const today = deps.clock.now().toISOString().slice(0, 10);
+  const model = deps.memoryMaintenanceModel ?? MEASUREMENT_CONFIGURATION.model;
+  for (const message of messages)
+    Object.assign(message, { authorName: message.author.type === "user" ? names.get(message.author.id) : undefined });
   const exclusions = await listExcludedEvidence(deps.db, actor, roomId);
   const related = existing.map(
     ({ id, kind, status, statement, sourceSeqs, validFrom, validTo, assigneeUserId, dueAt, conflictWithId }) => ({
@@ -108,45 +138,67 @@ export async function maintainRoomMemory(
   try {
     candidates =
       messages.length === 0 ||
-      input.throughSeq <= cursor ||
-      !delta.some((event) => event.type === "message.posted" || event.type === "memory.contested")
+      (pendingSources.length === 0 &&
+        (input.throughSeq <= cursor ||
+          !delta.some((event) => event.type === "message.posted" || event.type === "memory.contested")))
         ? []
         : parseCandidates(
             await askMaintenanceModel(
               deps.agentRuntime,
               actor.workspaceId,
               EXTRACT_PROMPT,
-              { messages, existing: related },
+              { messages, members, today, pendingSourceSeqs: pendingSeqs, existing: related },
               signal,
               measure,
-              { logger: deps.logger, stage: "extractor" },
+              { logger: deps.logger, stage: "extractor", model },
             ),
+            () =>
+              deps.logger.info("memory maintenance refusal", {
+                ...MEASUREMENT_CONFIGURATION,
+                model,
+                outcome: "refused",
+                reason: "invalid_output",
+                operation: "NOOP",
+              }),
           );
     for (const candidate of candidates) {
-      const sources = messages.filter((source) => candidate.evidence.some((span) => span.seq === source.seq));
-      const verification = parseVerification(
-        await askMaintenanceModel(
-          deps.agentRuntime,
-          actor.workspaceId,
-          VERIFY_PROMPT,
-          { candidate, sources, existing: related },
-          signal,
-          measure,
-          { logger: deps.logger, stage: "verifier" },
-        ),
-      );
-      deps.logger.info("memory quality", {
-        ...MEASUREMENT_CONFIGURATION,
-        source: "verification",
-        verdict: verification.verdict,
-      });
-      verified.push({ candidate, verification });
+      try {
+        const sources = messages.filter((source) => candidate.evidence.some((span) => span.seq === source.seq));
+        const verification = parseVerification(
+          await askMaintenanceModel(
+            deps.agentRuntime,
+            actor.workspaceId,
+            VERIFY_PROMPT,
+            { candidate, sources, members, today, existing: related },
+            signal,
+            measure,
+            { logger: deps.logger, stage: "verifier", model },
+          ),
+        );
+        verification.validFrom = sourceValidity(candidate, verification, sources);
+        deps.logger.info("memory quality", {
+          ...MEASUREMENT_CONFIGURATION,
+          model,
+          source: "verification",
+          verdict: verification.verdict,
+        });
+        verified.push({ candidate, verification });
+      } catch (error) {
+        deps.logger.info("memory maintenance refusal", {
+          ...MEASUREMENT_CONFIGURATION,
+          model,
+          outcome: "refused",
+          reason: maintenanceFailureCategory(error, signal),
+          operation: "NOOP",
+        });
+      }
     }
-  } catch {
+  } catch (error) {
     // ADR-0014: provider/schema errors may quote Room content, so only a stable reason leaves this boundary.
     deps.logger.info("memory maintenance", {
       outcome: "retry",
       reason: "model_unavailable",
+      category: maintenanceFailureCategory(error, signal),
       ...usage,
       coveredEvents: 0,
       pendingEvents: Math.max(0, facts.lastSeq - cursor),
@@ -172,7 +224,10 @@ export async function maintainRoomMemory(
     )
       return err({ code: current.archived ? "room_archived" : "memory_off" } as const);
     const atCommit = await readMaintenance(tx, actor, roomId);
-    if ((atCommit?.processedThroughSeq ?? 0) >= input.throughSeq) {
+    if (
+      (atCommit?.processedThroughSeq ?? 0) >= input.throughSeq &&
+      (pendingSources.length === 0 || JSON.stringify(atCommit?.pendingSources ?? []) !== JSON.stringify(pendingSources))
+    ) {
       hygiene = await inspectMaintenanceHygiene(
         tx,
         actor,
@@ -184,6 +239,7 @@ export async function maintainRoomMemory(
     }
     if (
       (atCommit?.processedThroughSeq ?? 0) !== cursor ||
+      JSON.stringify(atCommit?.pendingSources ?? []) !== JSON.stringify(pendingSources) ||
       current.lastSeq < input.throughSeq ||
       JSON.stringify(await listPanelItems(tx, actor, roomId)) !== JSON.stringify(existing) ||
       JSON.stringify(await listExcludedEvidence(tx, actor, roomId)) !== JSON.stringify(exclusions) ||
@@ -200,21 +256,46 @@ export async function maintainRoomMemory(
         fromSeq: Math.min(cursor + 1, ...messages.map((source) => source.seq)),
         sourceSeqs: messages.map((source) => source.seq),
         excludedSeqs: exclusions.flatMap((item) => item.sourceSeqs),
+        model,
+        pendingSeqs,
+        pendingKey: JSON.stringify(pendingSources),
         verified,
       },
       events,
     );
     reports = applied.reports;
+    const nextPending: typeof pendingSources = [];
+    const deferred = applied.deferred.map((candidate) => ({
+      seqs: [...new Set(candidate.evidence.map((span) => span.seq))],
+    }));
+    for (const pending of pendingSources) {
+      if (!candidates.some((candidate) => candidate.evidence.some((span) => pending.seqs.includes(span.seq))))
+        deferred.push(pending);
+    }
+    for (const { seqs } of deferred) {
+      if (
+        seqs.length === 0 ||
+        !seqs.every((seq) => sources.has(seq)) ||
+        seqs.every((seq) => exclusions.some((item) => item.sourceSeqs.includes(seq)))
+      )
+        continue;
+      const previous = pendingSources.filter((pending) => pending.seqs.some((seq) => seqs.includes(seq)));
+      const attempts = previous.length === 0 ? 0 : Math.max(...previous.map((pending) => pending.attempts)) + 1;
+      if (attempts >= 2) {
+        reports.push({ outcome: "refused", reason: "pending_exhausted", operation: "NOOP" });
+      } else if (!nextPending.some((pending) => JSON.stringify(pending.seqs) === JSON.stringify(seqs)))
+        nextPending.push({ seqs, attempts });
+    }
     hygiene = await inspectMaintenanceHygiene(tx, actor, roomId, input.throughSeq, deps.clock.now());
-    if (!hygiene)
-      await advanceMaintenance(
-        tx,
-        actor,
-        roomId,
-        input.throughSeq,
-        atCommit?.hygieneAt ?? deps.clock.now(),
-        deps.clock.now(),
-      );
+    await advanceMaintenance(
+      tx,
+      actor,
+      roomId,
+      input.throughSeq,
+      hygiene ? deps.clock.now() : (atCommit?.hygieneAt ?? deps.clock.now()),
+      deps.clock.now(),
+      nextPending,
+    );
     return ok({ admitted: applied.admitted, replayed: false, processedThroughSeq: input.throughSeq });
   });
   if (result.ok)
@@ -222,6 +303,7 @@ export async function maintainRoomMemory(
       deps.logger.info(report.outcome === "refused" ? "memory maintenance refusal" : "memory maintenance operation", {
         ...report,
         ...MEASUREMENT_CONFIGURATION,
+        model,
       });
   if (result.ok) await propagateRoomMemory(deps, actor);
   if (result.ok && hygiene) deps.logger.info("memory hygiene", hygiene);

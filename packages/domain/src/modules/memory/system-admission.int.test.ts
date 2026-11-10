@@ -200,11 +200,24 @@ it("a verified correction creates a new version after a contest instead of react
   expect(context.ok && context.value.items.map((item) => item.statement)).toEqual([correction]);
 });
 
+// fails if: admission still trusts model offsets instead of locating the first exact quote in the primary message
+it("recalculates offsets for a literal quote at the persistence gate", async () => {
+  const { deps, auth, roomId, actor, input } = await scenario();
+  const result = await admitRoomMemory(deps, actor, {
+    ...input,
+    evidence: [{ seq: input.processedFromSeq, quote: STATEMENT, start: 999, end: 1000 }],
+  });
+  expect(result.ok).toBe(true);
+  const panel = await listRoomMemory(deps, auth, { roomId });
+  expect(panel.ok && panel.value.items[0]?.admission?.evidence).toMatchObject([
+    { start: 0, end: 32, quote: STATEMENT },
+  ]);
+});
+
 // fails if: unverifiable spans, missing processors or a non-supporting verdict become admitted items
 it.each([
   "empty_evidence",
   "fabricated_quote",
-  "wrong_offset",
   "outside_batch",
   "unsupported",
   "ambiguous",
@@ -218,7 +231,6 @@ it.each([
   if (!span) throw new Error("Missing evidence fixture");
   if (reason === "empty_evidence") changed.evidence = [];
   if (reason === "fabricated_quote") changed.evidence = [{ ...span, quote: "An unsupported alternative claim" }];
-  if (reason === "wrong_offset") changed.evidence = [{ ...span, start: 1 }];
   if (reason === "outside_batch") changed.processedFromSeq = input.processedThroughSeq + 1;
   if (reason === "unsupported") changed.verdict = "unsupported";
   if (reason === "ambiguous") changed.verdict = "ambiguous";

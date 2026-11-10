@@ -27,6 +27,9 @@ export async function applyMaintenanceOperations(
     sourceSeqs: number[];
     excludedSeqs: number[];
     verified: VerifiedCandidate[];
+    model?: string;
+    pendingSeqs?: number[];
+    pendingKey?: string;
   },
   events: RoomEvent[],
 ) {
@@ -36,6 +39,7 @@ export async function applyMaintenanceOperations(
   const excludedSeqs = new Set(input.excludedSeqs);
   let admitted = 0;
   const reports: OperationReport[] = [];
+  const deferred: Candidate[] = [];
   for (const [index, { candidate, verification }] of verified.entries()) {
     const refusal =
       verification.verdict !== "supported"
@@ -52,6 +56,11 @@ export async function applyMaintenanceOperations(
                 : undefined;
     if (refusal) {
       reports.push({ outcome: "refused", reason: refusal, operation: verification.operation });
+      if (
+        refusal === "ambiguous" &&
+        candidate.evidence.some((span) => span.seq > cursor || input.pendingSeqs?.includes(span.seq))
+      )
+        deferred.push(candidate);
       continue;
     }
     const liveItems = await listPanelItems(tx, actor, roomId);
@@ -76,7 +85,7 @@ export async function applyMaintenanceOperations(
       reports.push({ outcome: "refused", reason: "excluded_evidence", operation: verification.operation });
       continue;
     }
-    if (!candidate.evidence.some((span) => span.seq > cursor)) {
+    if (!candidate.evidence.some((span) => span.seq > cursor || input.pendingSeqs?.includes(span.seq))) {
       reports.push({ outcome: "refused", reason: "no_new_primary_evidence", operation: verification.operation });
       continue;
     }
@@ -94,6 +103,7 @@ export async function applyMaintenanceOperations(
     }
     if (admitted >= 3) {
       reports.push({ outcome: "refused", reason: "batch_full", operation: verification.operation });
+      deferred.push(candidate);
       continue;
     }
     const changed = await admitRoomMemoryIn(
@@ -103,14 +113,19 @@ export async function applyMaintenanceOperations(
       {
         ...candidate,
         roomId,
-        eventId: nameBasedUuid(`memory:${actor.workspaceId}:${roomId}:${cursor}:${throughSeq}:${index}`),
+        eventId: nameBasedUuid(
+          `memory:${actor.workspaceId}:${roomId}:${cursor}:${throughSeq}:${index}:${input.pendingKey ?? ""}`,
+        ),
         processedFromSeq: fromSeq,
         processedThroughSeq: throughSeq,
-        extractor: { ...PROCESSOR, configuration: "room-extractor-v1" },
-        verifier: { ...PROCESSOR, configuration: "room-verifier-v1" },
+        extractor: { ...PROCESSOR, model: input.model ?? PROCESSOR.model, configuration: "room-extractor-v1" },
+        verifier: { ...PROCESSOR, model: input.model ?? PROCESSOR.model, configuration: "room-verifier-v1" },
         verdict: "supported",
         validatedAt: deps.clock.now(),
-        validFrom: verification.operation === "REINFORCE" && target ? target.validFrom : verification.validFrom,
+        validFrom:
+          verification.operation === "REINFORCE" && target
+            ? target.validFrom
+            : (verification.validFrom ?? new Date(Number.NaN)),
         ...(verification.operation === "REINFORCE" && target
           ? {
               statement: target.statement,
@@ -148,5 +163,5 @@ export async function applyMaintenanceOperations(
     if (!changed.ok)
       reports.push({ outcome: "refused", reason: changed.error.code, operation: verification.operation });
   }
-  return { admitted, reports };
+  return { admitted, reports, deferred };
 }

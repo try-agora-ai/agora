@@ -88,7 +88,7 @@ export async function findPeopleNames(db: Db | Tx, auth: AuthContext, userIds: s
  */
 export async function findPeopleNamesEverInWorkspace(
   db: Db | Tx,
-  auth: AuthContext,
+  auth: WorkspaceScope,
   userIds: string[],
 ): Promise<Map<string, string>> {
   if (userIds.length === 0) return new Map();

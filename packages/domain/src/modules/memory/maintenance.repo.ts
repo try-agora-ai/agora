@@ -21,6 +21,7 @@ export async function advanceMaintenance(
   throughSeq: number,
   hygieneAt: Date,
   now: Date,
+  pendingSources?: Array<{ seqs: number[]; attempts: number }>,
 ) {
   await tx
     .insert(roomMemoryMaintenance)
@@ -29,11 +30,12 @@ export async function advanceMaintenance(
       workspaceId: auth.workspaceId,
       roomId,
       processedThroughSeq: throughSeq,
+      pendingSources: pendingSources ?? [],
       hygieneAt,
       createdAt: now,
     })
     .onConflictDoUpdate({
       target: [roomMemoryMaintenance.workspaceId, roomMemoryMaintenance.roomId],
-      set: { processedThroughSeq: throughSeq, hygieneAt },
+      set: { processedThroughSeq: throughSeq, hygieneAt, ...(pendingSources !== undefined && { pendingSources }) },
     });
 }

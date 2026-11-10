@@ -533,6 +533,13 @@
       "when": 1794346193214,
       "tag": "0075_room_summary_bounded_progress",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1794346592972,
+      "tag": "0076_room_memory_pending_sources",
+      "breakpoints": true
     }
   ]
 }

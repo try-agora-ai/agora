@@ -38,8 +38,8 @@ it("serializes concurrent commits and absorbs a repeated range without calling t
   expect(events.ok && events.value.events.filter((event) => event.type === "memory.admitted")).toHaveLength(1);
 });
 
-// fails if: a verifier failure advances coverage or a retry has to skip over a partially committed candidate
-it("leaves the whole range retryable when verification fails after an earlier candidate was verified", async () => {
+// fails if: an unavailable verifier discards already-verified candidates or retries the same call more than twice
+it("completes other candidates after one verifier exhausts its transient retries", async () => {
   const { deps, auth, roomId, seq, actor, candidate, verdict } = await scenario();
   deps.agentRuntime
     .willReply(
@@ -48,15 +48,16 @@ it("leaves the whole range retryable when verification fails after an earlier ca
       }),
     )
     .willReply(JSON.stringify(verdict))
+    .willFail(503, true)
+    .willFail(503, true)
     .willFail(503, true);
-  const failed = await maintainRoomMemory(deps, actor, { throughSeq: seq });
-  expect(failed.ok || failed.error.code).toBe("model_unavailable");
-  const empty = await listRoomMemory(deps, auth, { roomId });
-  expect(empty.ok && empty.value.items).toEqual([]);
-  deps.agentRuntime.willReply(JSON.stringify({ candidates: [candidate] })).willReply(JSON.stringify(verdict));
-  const retry = await maintainRoomMemory(deps, actor, { throughSeq: seq });
-  expect(retry.ok && retry.value.admitted).toBe(1);
-  expect(retry.ok && retry.value.processedThroughSeq).toBe(seq);
+  const result = await maintainRoomMemory(deps, actor, { throughSeq: seq });
+  expect(result.ok && result.value.admitted).toBe(1);
+  expect(result.ok && result.value.processedThroughSeq).toBe(seq);
+  const panel = await listRoomMemory(deps, auth, { roomId });
+  expect(panel.ok && panel.value.items).toHaveLength(1);
+  expect(deps.agentRuntime.calls).toHaveLength(5);
+  expect(JSON.stringify(deps.logger.lines)).toContain("transient");
 });
 
 // fails if: disabling maintenance while the verifier runs still allows its result to commit or consumes the range

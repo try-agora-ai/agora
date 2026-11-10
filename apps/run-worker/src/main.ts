@@ -57,6 +57,7 @@ const deps = {
   clock: systemClock,
   logger,
   agentRuntime: createAgentRuntime(config),
+  memoryMaintenanceModel: config.memoryMaintenanceModel,
   // #250: the agent's search in the Room's Collections; #332: in the run's trace, with its id.
   libraryIndex: createCoreLibraryIndex(config.core && { ...config.core, traceHeaders }),
   // #709 (c2b): the files of the message that called the agent, read from the Connectors at the time of the run.
