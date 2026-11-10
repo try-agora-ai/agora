@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { receiptsDir } from "../mutation-receipt.mjs";
 
@@ -88,6 +89,16 @@ function receiptReason(absolutePath, removes, env) {
   };
 }
 
+/** ADR-0114: advancing or deleting the baseline skips changes the nightly mutation has not proven yet (#1017). */
+function baselineReason(absolutePath, removes, env) {
+  const baseline = resolve(env.XDG_STATE_HOME ?? join(homedir(), ".local/state"), "agora/ci/mutation-baseline");
+  if (absolutePath !== baseline && !(removes && within(baseline, absolutePath))) return null;
+  return {
+    reason: `${absolutePath} is or holds the mutation baseline, which decides what the nightly mutation still has to prove (ADR-0114).`,
+    fix: "Let the nightly run write its own baseline. Only the founder may reset it manually with `node scripts/mutation-nightly.mjs --seed [ref]`. To read it, use `cat` or `jq`.",
+  };
+}
+
 function isFolder(path) {
   try {
     return statSync(path).isDirectory();
@@ -103,6 +114,8 @@ function isFolder(path) {
 export function protectedReason(absolutePath, git, { removes = false, gitRemove = false, env = process.env } = {}) {
   const receipt = receiptReason(absolutePath, removes, env);
   if (receipt) return receipt;
+  const baseline = baselineReason(absolutePath, removes, env);
+  if (baseline) return baseline;
   const holdsFiles = removes && isFolder(absolutePath);
   if (!holdsFiles && !looksProtected(`${absolutePath}/`)) return null;
   const top = git(["rev-parse", "--show-toplevel"], nearestExisting(absolutePath));
