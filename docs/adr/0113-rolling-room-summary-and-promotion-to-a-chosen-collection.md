@@ -1,6 +1,6 @@
 # ADR-0113: O resumo da Room é derivado, limitado e refeito do log; a decisão confirmada vai à Collection que a pessoa escolhe, com prévia de impacto, bloqueio por proveniência e aprovação de quem cuida
 
-Status: proposta (#983); regras de produto D4 e D5 do épico #982 aceitas pelo fundador em 2026-11-07
+Status: proposta (#983); resumo e propagação da Room emendados pelo ADR-0116; texto histórico preservado
 Data: 2026-11-07
 Origem: #983, épico #982 (as fatias #987 e #993 aplicam), sobre `discovery-room-memory.md` (2026-11-07). Usa o ADR-0024, o ADR-0059, o ADR-0101 (pasta da Collection, #911; remoção, #955), o ADR-0104 e o ADR-0110.
 

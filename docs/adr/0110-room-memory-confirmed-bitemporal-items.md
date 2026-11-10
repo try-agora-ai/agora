@@ -1,6 +1,6 @@
 # ADR-0110: A memória da Room são itens curtos confirmados por uma pessoa, com o público da Room, validade e substituição, e o log só guarda ids
 
-Status: proposta (#983); regras de produto D1, D2, D3, D6 e D10 do épico #982 aceitas pelo fundador em 2026-11-07; memória fora do Qdrant no lançamento, decidida pelo fundador na mesma data
+Status: substituída por ADR-0116 no escopo da memória da Room; regras pessoais referenciadas pelo ADR-0111 preservadas
 Data: 2026-11-07
 Origem: #983, épico #982 (fatias #988, #989 e #990 aplicam), sobre `discovery-room-memory.md` e `research-memory-architecture.md` e `discovery-memory-qdrant.md` (2026-11-07). Usa o ADR-0010, o ADR-0014, o ADR-0024, o ADR-0059 (emendado pelo ADR-0112) e o ADR-0082.
 
