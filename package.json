@@ -57,7 +57,8 @@
     "branches:prune": "node scripts/prune-branches.mjs",
     "measure:web": "bun run check:node && node scripts/measure-web.mjs",
     "lab:latency": "bun run check:node && node experiments/latency-lab/lab.mjs",
-    "evals:memory": "bun run check:node && node experiments/agent-evals/run.mjs"
+    "evals:memory": "bun run check:node && node experiments/agent-evals/run.mjs",
+    "evals:participation": "bun run check:node && node scripts/participation-eval.mjs"
   },
   "devDependencies": {
     "@agora/domain": "workspace:*",

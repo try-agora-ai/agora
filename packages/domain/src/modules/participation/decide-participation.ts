@@ -22,7 +22,7 @@ export type ParticipationInput = RulesInput & {
 };
 
 /** What the caller must change in the agent's state: the rules' effects, and an uncalled entry when there is one. */
-export type ParticipationEffects = GateEffects & { handRaised?: boolean; entryAt?: number };
+type ParticipationEffects = GateEffects & { handRaised?: boolean; entryAt?: number };
 
 export type ParticipationDecision = {
   action: "silent" | "raise_hand" | "speak";

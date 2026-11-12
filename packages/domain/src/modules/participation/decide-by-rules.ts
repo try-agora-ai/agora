@@ -8,12 +8,12 @@ import { PROFILES } from "./profiles.ts";
 
 export type Profile = "room" | "call";
 
-export type Speaker = { kind: "person" | "agent"; name: string; id?: string };
+type Speaker = { kind: "person" | "agent"; name: string; id?: string };
 
 /** A message of a Room or an utterance of a call, with the scope it was read from. */
-export type Line = { workspaceId: string; roomId: string; seq: number; at: number; speaker: Speaker; text: string };
+type Line = { workspaceId: string; roomId: string; seq: number; at: number; speaker: Speaker; text: string };
 
-export type AgentGateState = {
+type AgentGateState = {
   /** When the agent last spoke in this Room or call, called or not. */
   lastSpokeAt: number | null;
   /** When the agent entered on its own (raised its hand or spoke uncalled), within the profile's cap window or older. */

@@ -10,6 +10,7 @@ export { createLogMailer } from "./adapters/log-mailer/log-mailer.ts";
 export { createMcpToolServer } from "./adapters/mcp/mcp-tool-server.ts";
 export { createOpenAiModels } from "./adapters/openai/openai-models.ts";
 export { createOpenAiOutputChecker } from "./adapters/openai/openai-output-checker.ts";
+export { createOpenAiProactivityClassifier } from "./adapters/openai/openai-proactivity-classifier.ts";
 export { createPiAgentRuntime } from "./adapters/pi/pi-agent-runtime.ts";
 export { configuredSubscriptionModel, createSubscriptionModels } from "./adapters/pi/subscription-models.ts";
 export { createResendMailer } from "./adapters/resend/resend-mailer.ts";
@@ -185,6 +186,7 @@ export {
   declineCreationProposal,
   writeAgentAssist,
 } from "./modules/metis/index.ts";
+export { decideParticipation } from "./modules/participation/index.ts";
 export {
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_MAX_NAME_LENGTH,

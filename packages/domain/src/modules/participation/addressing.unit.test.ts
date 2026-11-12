@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { asksToBeQuiet, callsByName } from "./addressing.ts";
+import { asksToBeQuiet, callsByName, isQuestion } from "./addressing.ts";
 
 // #1045: live captions lose accents and gain or drop a letter; the agent is called at the start of a line, at its
 // end, or by its name followed by a comma. A name in the middle of a sentence talks about the agent, not to it.
@@ -37,4 +37,20 @@ it.each([
   { text: "Atlas, qual o prazo?", quiet: false },
 ])("$text asks to be quiet: $quiet", ({ text, quiet }) => {
   expect(asksToBeQuiet(text)).toBe(quiet);
+});
+
+// fails if: a question as people say it in a call, often without a question mark, is not watched, or a statement is
+it.each([
+  { text: "qual foi o valor que fechamos?", question: true },
+  { text: "quando é a entrega do material", question: true },
+  { text: "alguém lembra quando a gráfica entrega os folhetos", question: true },
+  { text: "vocês lembram quem aprovou o orçamento", question: true },
+  { text: "alguém sabe o prazo", question: true },
+  { text: "does anyone remember who approved the budget", question: true },
+  { text: "anyone know when the files are due", question: true },
+  { text: "o fornecedor vai entregar na terça", question: false },
+  { text: "beleza então a gráfica vai cobrar quinze mil", question: false },
+  { text: "so for the launch ads we have sixty thousand to spend", question: false },
+])("$text is a question: $question", ({ text, question }) => {
+  expect(isQuestion(text)).toBe(question);
 });
