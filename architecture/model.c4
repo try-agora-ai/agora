@@ -313,6 +313,23 @@ model {
         '''
       }
 
+      participation = modulo 'Participation Gate' {
+        #typescript #v1 #proprio #gate #construindo
+        description '''
+          Decide se um agent fica em silêncio, levanta a mão ou fala quando ninguém
+          o chamou, numa Room de texto ou numa call (#1045, ADR-0117, épicos #526 e
+          #1043). Regras em código primeiro: chamado pelo nome (fala), pedido de
+          silêncio (por um tempo), alguém falando, fala para outra pessoa, intervalo,
+          teto, mão levantada, sem evidência do prontuário ou de Collection, e a
+          regra de tempo da pergunta sem resposta. O que sobra vai à porta
+          ProactivityClassifier, que só propõe motivo e nota: levanta a mão a partir
+          de 0,80 e fala a partir de 0,95, salvo a configuração do agent. Falha fecha
+          em silêncio, sem nova tentativa. Função pura sobre um retrato autorizado
+          pelo chamador; sem texto em log. Ainda não ligada a Rooms nem a calls
+          (#1052, #540).
+        '''
+      }
+
       authz = modulo 'Authz & Grants' {
         #typescript #v1 #fork-dust #gate #e1 #construindo
         description '''
@@ -1020,6 +1037,7 @@ model {
   agora.api.library -[dados]-> agora.postgres 'conexões (quem conectou, quando, a conta), state OAuth só pelo hash, Collections e Views (versão e auditoria); o estado do sync fica nos Connectors (ADR-0049)'
   agora.api.library -> agora.api.attention 'avisa o Owner'
   agora.api.gateway -> agora.api.memory 'ler prontuário, contestar, retirar, apagar e desligar; pessoal conserva cartão (ADR-0116, ADR-0111)'
+  agora.api.participation -> llm 'proposta de entrada sem chamado: motivo de lista fechada e nota, saída estruturada, nada guardado no provedor (porta ProactivityClassifier, #1045)'
   agora.api.memory -> agora.api.policy 'acesso atual às fontes, admissão de sistema e controles de exceção; confirmação pessoal (ADR-0116, ADR-0111)'
   agora.api.memory -> agora.api.roomEngine 'eventos memory.* só com ids, pelo appendEvent (ADR-0116)'
   agora.api.memory -> agora.api.library 'propagação por rota autorizada, proveniência e invalidação de derivados sem ampliar acesso (ADR-0116)'
