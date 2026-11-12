@@ -26,8 +26,9 @@ function input(overrides: Partial<RulesInput> = {}): RulesInput {
     trigger: { kind: "line", line: line(9, "Bom dia a todos", ANA) },
     recent: [],
     participants: [],
-    state: { lastSpokeAt: null, entries: [], silenced: false, handRaised: false, pendingQuestion: null },
+    state: { lastSpokeAt: null, entries: [], silencedUntil: null, handRaised: false, pendingQuestion: null },
     speechInProgress: false,
+    proactivity: "speak",
     evidence: { recordItems: 1, collections: 0 },
     grounding: true,
     ...overrides,
@@ -41,18 +42,29 @@ it("an agent called by name speaks", () => {
   );
   expect(result).toEqual({
     ok: true,
-    value: { kind: "final", action: "speak", reason: "addressed", effects: { silenced: false } },
+    value: { kind: "final", action: "speak", reason: "addressed", effects: { silencedUntil: null } },
   });
 });
 
-const SILENCED = { lastSpokeAt: null, entries: [], silenced: true, handRaised: false, pendingQuestion: null };
+const SILENCED = {
+  lastSpokeAt: null,
+  entries: [],
+  silencedUntil: NOW + MINUTE,
+  handRaised: false,
+  pendingQuestion: null,
+};
 
 // fails if: the precedence between being called, being asked to be quiet and an agent's own lines is broken
 it.each<Case>([
   {
     rule: "being asked to be quiet in the same line that calls the agent wins, and silences it",
     overrides: { trigger: { kind: "line", line: line(9, "Atlas, fica quieto", ANA) } },
-    expected: { kind: "final", action: "silent", reason: "asked_to_be_quiet", effects: { silenced: true } },
+    expected: {
+      kind: "final",
+      action: "silent",
+      reason: "asked_to_be_quiet",
+      effects: { silencedUntil: NOW + 10 * MINUTE },
+    },
   },
   {
     rule: "a line written by an agent never makes an agent speak, even calling it by name",
@@ -72,13 +84,13 @@ it.each<Case>([
   {
     rule: "a silenced agent called by name speaks again, and the silence ends",
     overrides: { state: SILENCED, trigger: { kind: "line", line: line(9, "Atlas, e agora, qual o prazo?", ANA) } },
-    expected: { kind: "final", action: "speak", reason: "addressed", effects: { silenced: false } },
+    expected: { kind: "final", action: "speak", reason: "addressed", effects: { silencedUntil: null } },
   },
 ])("$rule", ({ overrides, expected }) => {
   expect(decideByRules(input(overrides))).toEqual({ ok: true, value: expected });
 });
 
-const QUIET_STATE = { lastSpokeAt: null, entries: [], silenced: false, handRaised: false, pendingQuestion: null };
+const QUIET_STATE = { lastSpokeAt: null, entries: [], silencedUntil: null, handRaised: false, pendingQuestion: null };
 const STATEMENT = { kind: "line", line: line(9, "o fornecedor vai entregar na terça", ANA) } as const;
 
 // fails if: an uncalled entry gets past a barrier it should stop at, or is stopped with none in the way.
@@ -247,4 +259,41 @@ it.each<Refusal>([
   },
 ])("refuses $rule", ({ overrides, code }) => {
   expect(decideByRules(input(overrides))).toEqual({ ok: false, error: { code } });
+});
+
+// fails if: the silence of "be quiet" never ends, ends early, or a meeting setting that turns proactivity off still
+// lets the agent enter uncalled. Founder's decision (2026-11-12): quiet for a while, then back; called, it answers.
+it.each<Case>([
+  {
+    rule: "in a call, the silence ends 10 min after it was asked, and the agent may enter on its own again",
+    overrides: { trigger: STATEMENT, state: { ...QUIET_STATE, silencedUntil: NOW } },
+    expected: { kind: "ask_classifier", hint: null, effects: {} },
+  },
+  {
+    rule: "in a call, one millisecond before the silence ends, the agent is still silent",
+    overrides: { trigger: STATEMENT, state: { ...QUIET_STATE, silencedUntil: NOW + 1 } },
+    expected: { kind: "final", action: "silent", reason: "silenced", effects: {} },
+  },
+  {
+    rule: "in a Room, being asked to be quiet silences the agent for 1 h",
+    overrides: { profile: "room", trigger: { kind: "line", line: line(9, "Atlas, be quiet", ANA) } },
+    expected: {
+      kind: "final",
+      action: "silent",
+      reason: "asked_to_be_quiet",
+      effects: { silencedUntil: NOW + 60 * MINUTE },
+    },
+  },
+  {
+    rule: "with proactivity off, the agent never enters on its own",
+    overrides: { trigger: STATEMENT, proactivity: "off" },
+    expected: { kind: "final", action: "silent", reason: "proactivity_off", effects: {} },
+  },
+  {
+    rule: "with proactivity off, the agent called by name still speaks",
+    overrides: { proactivity: "off", trigger: { kind: "line", line: line(9, "Atlas, qual o prazo?", ANA) } },
+    expected: { kind: "final", action: "speak", reason: "addressed", effects: { silencedUntil: null } },
+  },
+])("$rule", ({ overrides, expected }) => {
+  expect(decideByRules(input(overrides))).toEqual({ ok: true, value: expected });
 });

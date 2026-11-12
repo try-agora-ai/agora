@@ -13,11 +13,23 @@ export type ProfileLimits = {
   cap: { count: number; windowMs: number };
   /** A person's question no one answered for this long may be taken up by the agent. */
   questionWaitMs: number;
+  /** Asked to be quiet, the agent does not enter on its own for this long; called by name, it still answers. */
+  quietForMs: number;
 };
 
 export const PROFILES: Record<Profile, ProfileLimits> = {
-  room: { cooldownMs: 10 * MINUTE, cap: { count: 3, windowMs: 60 * MINUTE }, questionWaitMs: 5 * MINUTE },
-  call: { cooldownMs: 90 * SECOND, cap: { count: 4, windowMs: 30 * MINUTE }, questionWaitMs: 10 * SECOND },
+  room: {
+    cooldownMs: 10 * MINUTE,
+    cap: { count: 3, windowMs: 60 * MINUTE },
+    questionWaitMs: 5 * MINUTE,
+    quietForMs: 60 * MINUTE,
+  },
+  call: {
+    cooldownMs: 90 * SECOND,
+    cap: { count: 4, windowMs: 30 * MINUTE },
+    questionWaitMs: 10 * SECOND,
+    quietForMs: 10 * MINUTE,
+  },
 };
 
 /**

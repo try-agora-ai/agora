@@ -71,7 +71,8 @@ export async function decideParticipation(
   if (proposal.reason === "nothing_to_add") {
     return ok({ action: "silent", reason: "nothing_to_add", ...decided, effects: outcome.effects });
   }
-  if (proposal.score >= THRESHOLDS.speak) {
+  // The meeting setting "raise_hand" caps an uncalled entry at a raised hand, however sure the classifier is.
+  if (proposal.score >= THRESHOLDS.speak && input.proactivity === "speak") {
     return ok({
       action: "speak",
       reason: proposal.reason,

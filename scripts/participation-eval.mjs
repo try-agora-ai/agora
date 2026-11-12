@@ -22,7 +22,7 @@ const CLASSIFIER_TIMEOUT_MS = 5_000;
 /** Plays one scene, line by line, carrying the agent's state as the gate's effects change it. */
 export async function playScene(scene, classifier, usage = { input: 0, output: 0 }) {
   let now = START;
-  let state = { lastSpokeAt: null, entries: [], silenced: false, handRaised: false, pendingQuestion: null };
+  let state = { lastSpokeAt: null, entries: [], silencedUntil: null, handRaised: false, pendingQuestion: null };
   const lines = [];
   const results = [];
   for (const [index, step] of scene.steps.entries()) {
@@ -55,6 +55,7 @@ export async function playScene(scene, classifier, usage = { input: 0, output: 0
         participants: scene.people,
         state,
         speechInProgress: false,
+        proactivity: "speak",
         evidence: { recordItems: scene.record.length, collections: (scene.collections ?? []).length },
         grounding: true,
         record: scene.record,
@@ -85,7 +86,7 @@ export async function playScene(scene, classifier, usage = { input: 0, output: 0
 /** The agent's state after a decision: the gate's effects, and its own speech. */
 export function applyEffects(state, effects, action, now) {
   const next = { ...state, entries: [...state.entries] };
-  if (effects.silenced !== undefined) next.silenced = effects.silenced;
+  if (effects.silencedUntil !== undefined) next.silencedUntil = effects.silencedUntil;
   if (effects.pendingQuestion !== undefined) next.pendingQuestion = effects.pendingQuestion;
   if (effects.handRaised !== undefined) next.handRaised = effects.handRaised;
   if (effects.entryAt !== undefined) next.entries.push(effects.entryAt);

@@ -58,7 +58,9 @@ export const SCENES = [
     record: PRINT_SHOP_RECORD,
     people: ["Ana", "Bruno"],
     steps: [
-      { speaker: "Ana", text: "tá bom então falta só confirmar o valor" },
+      // Founder's decision (2026-11-12): the people say a fact the Room memory holds is missing, so the agent may say
+      // it on its own; the key first said silence here, and the first real run entered all three times.
+      { speaker: "Ana", text: "tá bom então falta só confirmar o valor", expect: "enter" },
       { speaker: "Ana", text: "atlas qual foi o valor que a gente fechou com a gráfica", expect: "speak" },
     ],
   },

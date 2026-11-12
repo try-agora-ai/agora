@@ -23,8 +23,9 @@ function input(text: string, overrides: Partial<ParticipationInput> = {}): Parti
     trigger: { kind: "line", line: line(9, text) },
     recent: [line(8, "vamos fechar com a gráfica nova")],
     participants: ["Ana"],
-    state: { lastSpokeAt: null, entries: [], silenced: false, handRaised: false, pendingQuestion: null },
+    state: { lastSpokeAt: null, entries: [], silencedUntil: null, handRaised: false, pendingQuestion: null },
     speechInProgress: false,
+    proactivity: "speak",
     evidence: { recordItems: 1, collections: 0 },
     grounding: true,
     record: ["Decided on 2026-11-03: the print shop deal is R$ 12.000."],
@@ -43,7 +44,7 @@ it("a decision the rules take never calls the classifier", async () => {
   });
   expect(decision).toEqual({
     ok: true,
-    value: { action: "speak", reason: "addressed", via: "rules", effects: { silenced: false } },
+    value: { action: "speak", reason: "addressed", via: "rules", effects: { silencedUntil: null } },
   });
   expect(classifier.calls).toEqual([]);
 });
@@ -120,7 +121,7 @@ it("the rules' effects survive the classifier's decision", async () => {
       state: {
         lastSpokeAt: null,
         entries: [],
-        silenced: false,
+        silencedUntil: null,
         handRaised: false,
         pendingQuestion: { seq: 8, askedAt: NOW - 10_000 },
       },
@@ -136,6 +137,25 @@ it("the rules' effects survive the classifier's decision", async () => {
       score: 0.85,
       model: "fake-proactivity",
       effects: { pendingQuestion: null, handRaised: true, entryAt: NOW },
+    },
+  });
+});
+
+// fails if: the meeting setting "raise hand only" lets a sure classifier speak uncalled
+it("with proactivity set to raise a hand, even a proposal scored 0.99 only raises the hand", async () => {
+  const classifier = new FakeProactivityClassifier().willPropose({ reason: "contradicts_record", score: 0.99 });
+  const decision = await decideParticipation(classifier, input(STATEMENT, { proactivity: "raise_hand" }), {
+    signal: new AbortController().signal,
+  });
+  expect(decision).toEqual({
+    ok: true,
+    value: {
+      action: "raise_hand",
+      reason: "contradicts_record",
+      via: "classifier",
+      score: 0.99,
+      model: "fake-proactivity",
+      effects: { handRaised: true, entryAt: NOW },
     },
   });
 });

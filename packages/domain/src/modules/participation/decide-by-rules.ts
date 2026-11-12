@@ -18,8 +18,8 @@ type AgentGateState = {
   lastSpokeAt: number | null;
   /** When the agent entered on its own (raised its hand or spoke uncalled), within the profile's cap window or older. */
   entries: number[];
-  /** Asked to be quiet, until called by name again. */
-  silenced: boolean;
+  /** Asked to be quiet: silent on its own until then, or until called by name. */
+  silencedUntil: number | null;
   /** The agent's hand is up and not yet answered. */
   handRaised: boolean;
   /** A person's question no one answered yet, by seq and when it was asked. */
@@ -41,6 +41,11 @@ export type RulesInput = {
   state: AgentGateState;
   /** Someone is speaking right now (a call); an agent never talks over a person. */
   speechInProgress: boolean;
+  /**
+   * How the agent behaves when nobody called it (its meeting setting): speak when sure, only raise a hand, or never
+   * enter on its own. Called by name, it always answers.
+   */
+  proactivity: "speak" | "raise_hand" | "off";
   /** What could ground an uncalled entry: related items of the Room memory and Collections the agent reads. */
   evidence: { recordItems: number; collections: number };
   /** Without evidence the agent does not enter on its own (founder's decision, 2026-11-12). */
@@ -52,6 +57,7 @@ export type RuleReason =
   | "asked_to_be_quiet"
   | "agent_author"
   | "silenced"
+  | "proactivity_off"
   | "someone_speaking"
   | "addressed_to_someone_else"
   | "cooldown"
@@ -63,7 +69,7 @@ export type RuleReason =
 
 /** What the caller must change in the agent's state, whatever the action. */
 export type GateEffects = {
-  silenced?: boolean;
+  silencedUntil?: number | null;
   pendingQuestion?: { seq: number; askedAt: number } | null;
 };
 
@@ -78,6 +84,8 @@ export function decideByRules(input: RulesInput): Result<RulesOutcome, RulesRefu
   if (refusal !== null) return err(refusal);
   const { trigger, state, now } = input;
   const limits = PROFILES[input.profile];
+  // Founder's decision (2026-11-12): asked to be quiet, the agent keeps out for a while, then may enter again.
+  const silenced = state.silencedUntil !== null && now < state.silencedUntil;
   let hint: "unanswered_question" | null = null;
   let effects: GateEffects = {};
 
@@ -87,10 +95,13 @@ export function decideByRules(input: RulesInput): Result<RulesOutcome, RulesRefu
     if (line.speaker.kind === "agent") return final("silent", "agent_author");
     if (callsByName(line.text, input.agent.name)) {
       // Asking to be quiet wins over being called in the same line; being called otherwise ends the silence.
-      if (asksToBeQuiet(line.text)) return final("silent", "asked_to_be_quiet", { silenced: true });
-      return final("speak", "addressed", { silenced: false });
+      if (asksToBeQuiet(line.text)) {
+        return final("silent", "asked_to_be_quiet", { silencedUntil: now + limits.quietForMs });
+      }
+      return final("speak", "addressed", { silencedUntil: null });
     }
-    if (state.silenced) return final("silent", "silenced");
+    if (silenced) return final("silent", "silenced");
+    if (input.proactivity === "off") return final("silent", "proactivity_off");
     if (callsSomeoneElse(line, input)) return final("silent", "addressed_to_someone_else");
     // A question to no one in particular is the people's to answer first: the agent only watches it, and the time
     // rule below, not the model, says when it went unanswered (the lab of #526: models misjudge elapsed time).
@@ -100,7 +111,8 @@ export function decideByRules(input: RulesInput): Result<RulesOutcome, RulesRefu
     // Any other line of a person answers the pending question, or moves past it.
     if (state.pendingQuestion !== null) effects = { pendingQuestion: null };
   } else {
-    if (state.silenced) return final("silent", "silenced");
+    if (silenced) return final("silent", "silenced");
+    if (input.proactivity === "off") return final("silent", "proactivity_off");
     if (state.pendingQuestion === null) return final("silent", "nothing_pending");
     if (now - state.pendingQuestion.askedAt < limits.questionWaitMs) return final("silent", "question_pending");
     // A due question gets one chance: whatever the barriers below say, it is not taken up again on the next tick.

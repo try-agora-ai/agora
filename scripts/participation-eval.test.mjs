@@ -36,9 +36,9 @@ test("a raised hand or speech where silence was expected is a wrong entry; eithe
 
 // fails if: the agent's state between lines loses the silence, the question, the raised hand or its own speech
 test("the state follows the gate's effects and the agent's own speech", () => {
-  const start = { lastSpokeAt: null, entries: [], silenced: false, handRaised: true, pendingQuestion: null };
-  const silenced = applyEffects(start, { silenced: true, pendingQuestion: { seq: 3, askedAt: 5 } }, "silent", 10);
-  assert.deepEqual(silenced, { ...start, silenced: true, pendingQuestion: { seq: 3, askedAt: 5 } });
+  const start = { lastSpokeAt: null, entries: [], silencedUntil: null, handRaised: true, pendingQuestion: null };
+  const silenced = applyEffects(start, { silencedUntil: 99, pendingQuestion: { seq: 3, askedAt: 5 } }, "silent", 10);
+  assert.deepEqual(silenced, { ...start, silencedUntil: 99, pendingQuestion: { seq: 3, askedAt: 5 } });
   const spoke = applyEffects(start, { entryAt: 20 }, "speak", 20);
   assert.deepEqual(spoke, { ...start, lastSpokeAt: 20, handRaised: false, entries: [20] });
 });
