@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -20,14 +20,20 @@ export async function upsertPushSubscription(
     .values({ ...input, workspaceId: auth.workspaceId, userId: auth.userId })
     .onConflictDoUpdate({
       target: [pushSubscription.workspaceId, pushSubscription.endpoint],
-      set: { userId: auth.userId, p256dh: input.p256dh, auth: input.auth },
+      set: { userId: auth.userId, p256dh: input.p256dh, auth: input.auth, revokedAt: null },
     });
 }
 
-/** Forgets the caller's subscription of that endpoint; another person's is left alone. */
-export async function deletePushSubscriptionOfCaller(db: Db | Tx, auth: AuthContext, endpoint: string): Promise<void> {
+/** Revokes the caller's subscription of that endpoint; another person's is left alone (ADR-0024: marked, kept). */
+export async function revokePushSubscriptionOfCaller(
+  db: Db | Tx,
+  auth: AuthContext,
+  endpoint: string,
+  at: Date,
+): Promise<void> {
   await db
-    .delete(pushSubscription)
+    .update(pushSubscription)
+    .set({ revokedAt: at })
     .where(
       and(
         inWorkspace(pushSubscription.workspaceId, auth),
@@ -37,10 +43,16 @@ export async function deletePushSubscriptionOfCaller(db: Db | Tx, auth: AuthCont
     );
 }
 
-/** The push service said the subscription is gone. */
-export async function deletePushSubscription(db: Db | Tx, auth: WorkspaceScope, endpoint: string): Promise<void> {
+/** The push service said the subscription is gone: revoked, kept (ADR-0024). */
+export async function revokePushSubscription(
+  db: Db | Tx,
+  auth: WorkspaceScope,
+  endpoint: string,
+  at: Date,
+): Promise<void> {
   await db
-    .delete(pushSubscription)
+    .update(pushSubscription)
+    .set({ revokedAt: at })
     .where(and(inWorkspace(pushSubscription.workspaceId, auth), eq(pushSubscription.endpoint, endpoint)));
 }
 
@@ -49,7 +61,13 @@ export async function countPushSubscriptionsOfCaller(db: Db | Tx, auth: AuthCont
   const [row] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(pushSubscription)
-    .where(and(inWorkspace(pushSubscription.workspaceId, auth), eq(pushSubscription.userId, auth.userId)));
+    .where(
+      and(
+        inWorkspace(pushSubscription.workspaceId, auth),
+        eq(pushSubscription.userId, auth.userId),
+        isNull(pushSubscription.revokedAt),
+      ),
+    );
   return row?.count ?? 0;
 }
 
@@ -68,5 +86,11 @@ export async function findPushSubscriptions(
       auth: pushSubscription.auth,
     })
     .from(pushSubscription)
-    .where(and(inWorkspace(pushSubscription.workspaceId, auth), inArray(pushSubscription.userId, userIds)));
+    .where(
+      and(
+        inWorkspace(pushSubscription.workspaceId, auth),
+        inArray(pushSubscription.userId, userIds),
+        isNull(pushSubscription.revokedAt),
+      ),
+    );
 }

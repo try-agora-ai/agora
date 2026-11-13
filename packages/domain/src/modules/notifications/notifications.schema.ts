@@ -3,8 +3,9 @@ import { workspaceMember } from "../identity/index.ts";
 
 /**
  * ADR-0124: a browser of the person that accepted notifications, as its push service gave it: where to deliver and the
- * keys that encrypt what goes. One row per browser; subscribing again with the same endpoint replaces its keys. The
- * push service's answer that it is gone deletes it.
+ * keys that encrypt what goes. One row per browser; subscribing again with the same endpoint replaces its keys and
+ * revives it. Turning it off, or the push service's answer that it is gone, marks it revoked: rows are never deleted
+ * (ADR-0024).
  */
 export const pushSubscription = pgTable(
   "push_subscription",
@@ -16,6 +17,7 @@ export const pushSubscription = pgTable(
     p256dh: text().notNull(),
     auth: text().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
   },
   (table) => [
     // Only a person of the workspace subscribes in it. Leaving the workspace keeps the row of workspace_member

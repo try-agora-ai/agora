@@ -4,7 +4,7 @@ import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import { errorFields } from "../../platform/logger.ts";
 import type { PushMessage } from "../../ports/web-push.ts";
 import { isActiveInApp } from "./app-activity.ts";
-import { deletePushSubscription, findPushSubscriptions } from "./notifications.repo.ts";
+import { findPushSubscriptions, revokePushSubscription } from "./notifications.repo.ts";
 
 /**
  * ADR-0124: what a browser notification is about. `approval`: an agent asks for a decision the person may take;
@@ -21,7 +21,7 @@ export type PushNotice = {
   roomName: string | null;
 };
 
-type NoticeDeps = Pick<Deps, "db" | "redis" | "logger"> & { webPush?: Deps["webPush"] };
+type NoticeDeps = Pick<Deps, "db" | "redis" | "logger" | "clock"> & { webPush?: Deps["webPush"] };
 
 /**
  * ADR-0124: the text is generic by rule: who, what kind, which Room. Never the message, the request's arguments nor
@@ -67,7 +67,7 @@ export async function pushNotice(
       targets.map(async (target) => {
         try {
           const answer = await webPush.send(target, message);
-          if (answer === "gone") await deletePushSubscription(deps.db, auth, target.endpoint);
+          if (answer === "gone") await revokePushSubscription(deps.db, auth, target.endpoint, deps.clock.now());
           return answer === "sent" ? 1 : 0;
         } catch (error) {
           // ADR-0014, ADR-0124: ids only; the endpoint identifies a device, so it stays out too.

@@ -5,7 +5,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import type { PushSubscriptionTarget } from "../../ports/web-push.ts";
 import {
   countPushSubscriptionsOfCaller,
-  deletePushSubscriptionOfCaller,
+  revokePushSubscriptionOfCaller,
   upsertPushSubscription,
 } from "./notifications.repo.ts";
 
@@ -41,9 +41,9 @@ export async function subscribeToPush(
 
 /** ADR-0124: the person turned notifications off in this browser. Forgetting one already gone is not an error. */
 export async function unsubscribeFromPush(
-  deps: Pick<Deps, "db">,
+  deps: Pick<Deps, "db" | "clock">,
   auth: AuthContext,
   input: { endpoint: string },
 ): Promise<void> {
-  await deletePushSubscriptionOfCaller(deps.db, auth, input.endpoint);
+  await revokePushSubscriptionOfCaller(deps.db, auth, input.endpoint, deps.clock.now());
 }

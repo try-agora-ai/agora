@@ -12,7 +12,7 @@ import { listActiveRoomMembers, listActiveRoomsOfCaller } from "../rooms/index.t
  * asked for the run, as the run acts for them.
  */
 export async function pushApprovalRequest(
-  deps: Pick<Deps, "db" | "redis" | "logger"> & { webPush?: Deps["webPush"] },
+  deps: Pick<Deps, "db" | "redis" | "logger" | "clock"> & { webPush?: Deps["webPush"] },
   auth: AuthContext,
   input: { roomId: string; agentId: string; kind: "write" | "account"; personalTool: boolean },
 ): Promise<void> {

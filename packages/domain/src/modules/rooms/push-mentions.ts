@@ -10,7 +10,7 @@ import { findRoomName } from "./rooms.repo.ts";
  * so each of them was an active member then.
  */
 export async function pushMentions(
-  deps: Pick<Deps, "db" | "redis" | "logger"> & { webPush?: Deps["webPush"] },
+  deps: Pick<Deps, "db" | "redis" | "logger" | "clock"> & { webPush?: Deps["webPush"] },
   auth: AuthContext,
   input: { roomId: string; userIds: string[] },
 ): Promise<void> {

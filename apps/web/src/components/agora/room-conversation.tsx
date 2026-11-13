@@ -629,7 +629,7 @@ export function RoomConversation({
           onSignedOut={onSignedOut}
         />
       );
-        if (event.type === "run.dismissed" || event.type === "run.messages_read" || event.type === "action.finished")
+    if (event.type === "run.dismissed" || event.type === "run.messages_read" || event.type === "action.finished")
       return null;
     if (
       event.type === "approval.approved" ||
