@@ -41,11 +41,15 @@ const isRetryable = (status: number | undefined) =>
  * outcome stays as it was (QA in staging, 2026-11-13: every subscription run read as "model refused", with no why).
  */
 const AUTH_FAILURES: Array<[RegExp, AgentRuntimeFailureReason]> = [
+  // Our store hides the provider's answer to a refused refresh behind its own phrase (ADR-0014); pi wraps it in its
+  // "modify" failure, so this goes first (review of #1068: a revoked refresh token is not the volume failing).
+  [/^Credential store modify failed\b.*: The subscription credential could not be renewed$/, "oauth_refresh"],
   [/^Credential store read failed\b/, "credential_read"],
   [/^Credential store modify failed\b/, "credential_store"],
   [/^OAuth refresh (?:failed|returned)\b/, "oauth_refresh"],
   [/^OAuth auth derivation failed\b/, "oauth_auth"],
   [/^API key auth failed\b/, "api_key_auth"],
+  [/^Provider is not configured\b/, "not_configured"],
 ];
 
 function failureOf(

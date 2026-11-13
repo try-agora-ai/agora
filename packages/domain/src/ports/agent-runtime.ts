@@ -195,11 +195,6 @@ export type AgentRuntime = {
 };
 
 /**
- * The model failed. `retryable` is false when trying again cannot help (the provider refused the request: 400,
- * 401, 404…) and true for what may pass on another try (429, 5xx, the network). The message never carries the
- * conversation (ADR-0014).
- */
-/**
  * Why the model could not be reached before any answer of the provider: a closed set, safe to log (ADR-0014), read from
  * the fixed phrases of the runtime's own errors, never from what the provider said.
  */
@@ -208,8 +203,14 @@ export type AgentRuntimeFailureReason =
   | "credential_store"
   | "oauth_refresh"
   | "oauth_auth"
-  | "api_key_auth";
+  | "api_key_auth"
+  | "not_configured";
 
+/**
+ * The model failed. `retryable` is false when trying again cannot help (the provider refused the request: 400,
+ * 401, 404…) and true for what may pass on another try (429, 5xx, the network). The message never carries the
+ * conversation (ADR-0014).
+ */
 export class AgentRuntimeError extends Error {
   override name = "AgentRuntimeError";
   readonly retryable: boolean;
