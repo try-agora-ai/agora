@@ -36,7 +36,7 @@ services:
   # Temporal's development server, for the run worker in development (#18). In memory: a restart forgets the runs in
   # flight. The tests do not use it: they start their own (TestWorkflowEnvironment.createLocal()).
   temporal:
-    image: temporalio/temporal:1.9.1@sha256:ad4c82c97bd12b417d1ea942610dbcd511afb250c4d5ed26c694009533df447e
+    image: temporalio/temporal:1.10.0@sha256:003508da05989e7cf0d583cfce521c4bb2732e733574e3040db8f1284783baa2
     command: ["server", "start-dev", "--ip", "0.0.0.0", "--ui-ip", "0.0.0.0"]
     ports:
       - "127.0.0.1:${TEMPORAL_PORT:-7233}:7233"
@@ -49,7 +49,7 @@ services:
 
   # The Core's vector index (#238). The Core speaks gRPC; the HTTP port serves the dashboard at /dashboard.
   qdrant:
-    image: qdrant/qdrant:v1.19.2@sha256:b7b0444c4c351c970b98e90a6f89c2ee4287c65b44e52b4cb503fa5b2aa927ad
+    image: qdrant/qdrant:v1.20.0@sha256:9bfc89f9914fc14876a88c05270685921a55b8877b254a98bcc1cc2f0a424cd2
     ports:
       - "127.0.0.1:${QDRANT_PORT:-6333}:6333"
       - "127.0.0.1:${QDRANT_GRPC_PORT:-6334}:6334"
@@ -67,7 +67,7 @@ services:
   # The credentials are public: the published port listens on 127.0.0.1 only. The folder `agora-connectors` is the
   # development bucket; the tests create a bucket of their own.
   s3:
-    image: versity/versitygw:v1.9.0@sha256:eb7f786fcd91e72194e48fcf1ac16302d686bf8e3a71434bdbc067a6efd3fdc7
+    image: versity/versitygw:v1.10.0@sha256:89cad13cc981986ee284cbafea4613f9533ce6fd5f37a2c96c4c4fb8adb3a316
     entrypoint: ["/bin/sh", "-c", "mkdir -p /data/agora-connectors && exec versitygw --port :7070 posix /data"]
     environment:
       ROOT_ACCESS_KEY_ID: agora
