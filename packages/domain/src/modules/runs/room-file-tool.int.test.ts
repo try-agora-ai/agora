@@ -80,6 +80,10 @@ it("an agent reads a file sent with an older message of its Room", async () => {
   expect(runtime.toolsOffered[0]).toContain("read_room_file");
   expect(read).toContain(`<file name="sales.csv" seq="${seq}"`);
   expect(read).toContain("region,revenue\nSouth,119348\n");
+  // ADR-0014: the log says the tool and how it ended, never the file's name nor its content.
+  const logged = deps.logger.lines.filter((line) => line.msg === "run tool called" && line.tool === "read_room_file");
+  expect(logged.map((line) => line.outcome)).toEqual(["read"]);
+  expect(JSON.stringify(logged)).not.toMatch(/sales\.csv|119348/);
 });
 
 // fails if: of two files of the same name the agent reads the older one, or is not told another exists to say which
@@ -101,8 +105,11 @@ it("of two files of a name the agent reads the newest and is told the other exis
   expect(read).toContain(`<file name="Sales.csv" seq="${newest}"`);
   expect(read).toContain("South,2\n");
   expect(read).not.toContain("South,1");
-  expect(read).toContain(`This is the newest of 2 files named Sales.csv (#${newest}, `);
+  expect(read).toContain(`This is the newest of 2 files named "Sales.csv" (#${newest}, `);
   expect(read).toContain(`the others: #${first} (`);
+  const description = runtime.toolsDescribed[0]?.find((tool) => tool.name === "read_room_file")?.description ?? "";
+  expect(description).toContain(`"Sales.csv" (#${newest}, `);
+  expect(description.toLowerCase().split('"sales.csv"').length).toBe(2);
 });
 
 // fails if: the agent reads a file of another Room of the same workspace, of another workspace, or one sent after the
@@ -144,6 +151,6 @@ it("only the run's Room's files up to its request are read, and a Room with none
   expect(reads[3]).toContain("ours");
   expect(reads.join(" ")).not.toMatch(/secret of|sent after the request/);
   expect(runtime.toolsDescribed[0]?.find((tool) => tool.name === "read_room_file")?.description).toContain(
-    "ours.csv (#",
+    '"ours.csv" (#',
   );
 });

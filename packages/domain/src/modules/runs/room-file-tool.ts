@@ -23,11 +23,14 @@ const MOST_LISTED = 30;
 /** A file's text the model reads at most: quality first, about 15k tokens (founder, 2026-11-13). */
 const FILE_CHARACTERS = 60_000;
 
-type RoomFile = { id: string; name: string; seq: number; at: Date; author: string };
+type RoomFile = { id: string; name: string; roomId: string; seq: number; at: Date; author: string };
 
 const quoted = (value: string) => value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
-/** A file's own text cannot close its tag. */
-const inert = (text: string) => text.replace(/<\/file/gi, "<\\/file");
+/** A file's own text can neither close its tag nor open another (as `run-context.ts` does for attachments). */
+const inert = (text: string) => text.replace(/<(\/?)file/gi, "&lt;$1file");
+/** A file's name as the model reads it: quoted, so a name cannot break the list nor read as an instruction. */
+const named = (name: string) => JSON.stringify(name);
+const keyOf = (name: string) => name.trim().toLowerCase();
 const day = (at: Date) => at.toISOString().slice(0, 10);
 
 const UNREADABLE: Record<Extract<AttachmentContent, { kind: "unreadable" }>["reason"], string> = {
@@ -65,14 +68,18 @@ export async function roomFileTool(
     message.attachments.map((file) => ({
       id: file.id,
       name: file.name,
+      roomId: message.roomId,
       seq: message.seq,
       at: message.createdAt,
       author: (message.author.type === "system" ? undefined : names.get(message.author.id)) ?? "Someone",
     })),
   );
-  const listed = [...new Map(files.map((file) => [file.name, file])).values()]
+  // One line a name, the newest, as the tool reads it.
+  const newest = new Map<string, RoomFile>();
+  for (const file of files) if (!newest.has(keyOf(file.name))) newest.set(keyOf(file.name), file);
+  const listed = [...newest.values()]
     .slice(0, MOST_LISTED)
-    .map((file) => `${file.name} (#${file.seq}, ${day(file.at)}, ${file.author})`);
+    .map((file) => `${named(file.name)} (#${file.seq}, ${day(file.at)}, ${file.author})`);
   const call = roomToolCall(deps, auth, input);
 
   const read: AgentTool = {
@@ -84,8 +91,8 @@ export async function roomFileTool(
     parameters: { name: { description: "The file's name, as listed." } },
     execute: (args: Record<string, string>) =>
       call(READ_ROOM_FILE, async () => {
-        const wanted = (args.name ?? "").trim().toLowerCase();
-        const same = files.filter((file) => file.name.trim().toLowerCase() === wanted);
+        const wanted = keyOf(args.name ?? "");
+        const same = files.filter((file) => keyOf(file.name) === wanted);
         const [file] = same;
         if (!file) {
           return {
@@ -107,7 +114,7 @@ export async function roomFileTool(
         const versions =
           same.length > 1
             ? [
-                `This is the newest of ${same.length} files named ${file.name} (#${file.seq}, ${day(file.at)}); the others: ${older}. Tell the person which one you read.`,
+                `This is the newest of ${same.length} files named ${named(file.name)} (#${file.seq}, ${day(file.at)}); the others: ${older}. Tell the person which one you read.`,
               ]
             : [];
         if (content.kind !== "text") {
@@ -118,9 +125,9 @@ export async function roomFileTool(
             outcome: content.kind === "image" ? "image" : "unreadable",
           };
         }
-        // G1 (ADR-0059): what the model reads is of the run's Room.
+        // G1 (ADR-0059): the file's message, as the database gave it, is of the run's Room.
         checkRunContext({ roomId, agentVersionId: input.agentVersionId }, [
-          { origin: { kind: "room", roomId }, text: content.text },
+          { origin: { kind: "room", roomId: file.roomId }, text: content.text },
         ]);
         const cut = content.cut || content.text.length > FILE_CHARACTERS;
         const text = inert(content.text.slice(0, FILE_CHARACTERS));
