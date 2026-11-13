@@ -41,7 +41,11 @@ const KIND_TEXT = {
   open_question: "an open question",
 } as const;
 
-type SystemEvent = Exclude<RoomEvent, { type: "message.posted" | "reaction.changed" | "run.dismissed" | ApprovalLine }>;
+// ADR-0117: a run's receipt is not a line of its own; it shows under the messages it read.
+type SystemEvent = Exclude<
+  RoomEvent,
+  { type: "message.posted" | "reaction.changed" | "run.dismissed" | "run.messages_read" | ApprovalLine }
+>;
 
 /**
  * #386: the request for an approval, its decision and its action; their cards are #391's, and no line shows them yet.

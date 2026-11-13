@@ -833,6 +833,24 @@ export function RoomView({
               typingSignal.changed(text);
             }}
             candidates={mentionCandidates}
+            {...(!personal && {
+              // ADR-0117: a message to an agent at work goes into its run; "Stop and send" asks it afresh instead.
+              working: [...runControls.runs.values()]
+                .filter((run) => run.status === "working")
+                .map((run) => ({ id: run.agentId, name: agentName(run.agentId) })),
+              onStopAndSend: (agentIds: string[], text: string, mentions: MessageParts) => {
+                stickToBottom.current = true;
+                void runControls.stopAgents(agentIds).then((stopped) => {
+                  if (stopped) log.send(text, mentions);
+                  else
+                    composer.current?.giveBack(
+                      text,
+                      "Couldn't stop the agent. Try again in a moment.",
+                      mentions.mentionSpans,
+                    );
+                });
+              },
+            })}
             onViewMembers={showMembers}
             filesBack={filesBack}
             onAttach={async (file) => {
