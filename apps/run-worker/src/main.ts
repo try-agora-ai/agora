@@ -12,6 +12,8 @@ import {
   createTemporalRoomCheckpointLauncher,
   createTemporalRunLauncher,
   createVaultToolTokens,
+  createWebPush,
+  developmentVapidKeys,
   discoverRoomCheckpoints,
   errorFields,
   generateDueCollectionDigests,
@@ -75,6 +77,10 @@ const deps = {
   }),
   // For the sweep that launches again a run whose launch by the API was lost (ADR-0034).
   runLauncher: createTemporalRunLauncher(config.temporal),
+  // ADR-0117: the browser notification of an approval the run asks for.
+  ...(config.vapid !== undefined && {
+    webPush: createWebPush(config.vapid === "development" ? developmentVapidKeys() : config.vapid),
+  }),
 };
 
 // The image carries the workflows bundled by the build next to this file; from source they are bundled now.

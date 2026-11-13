@@ -20,6 +20,14 @@ export {
 } from "./agents.ts";
 export { AttachmentKind, StoredAttachmentRefs } from "./attachments.ts";
 export {
+  MessageSearchQuery,
+  MessageSearchResponse,
+  PushSettingsResponse,
+  PushSubscriptionBody,
+  PushUnsubscribeBody,
+  WaitingOnYouResponse,
+} from "./attention.ts";
+export {
   ChangeCollectionAudienceBody,
   CollectionAudienceImpactResponse,
   CollectionFileParam,

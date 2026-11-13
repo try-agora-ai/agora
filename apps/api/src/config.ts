@@ -87,6 +87,23 @@ const ApiEnv = DatabaseEnv.extend({
     .regex(/^(?:[^<>]+ <[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+>|[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+)$/, "not an email sender")
     .optional(),
   /**
+   * ADR-0117: the VAPID key pair (base64url, as `web-push generate-vapid-keys` prints it) and the contact the push
+   * services see, `mailto:` or `https:`. Without them no browser notification is sent; in development, a fixed pair is
+   * derived instead, the same in the API and the Run Worker. The Run Worker needs the same three.
+   */
+  VAPID_PUBLIC_KEY: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{80,100}$/, "not a VAPID public key")
+    .optional(),
+  VAPID_PRIVATE_KEY: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{40,50}$/, "not a VAPID private key")
+    .optional(),
+  VAPID_SUBJECT: z
+    .string()
+    .regex(/^(mailto:\S+@\S+|https:\/\/\S+)$/, "a mailto: or https: contact")
+    .default("mailto:support@agora.localhost"),
+  /**
    * The Core's internal address and this service's token for it (#245, ADR-0042): the Library browses its data sources
    * and checks the items of a Collection there. Without them the API starts, and the Library's routes fail.
    */
@@ -185,6 +202,10 @@ const ApiEnv = DatabaseEnv.extend({
   .refine((env) => env.RESEND_API_KEY !== undefined || env.NODE_ENV !== "production", {
     path: ["RESEND_API_KEY"],
     message: "in production the emails are sent through Resend",
+  })
+  .refine((env) => (env.VAPID_PUBLIC_KEY === undefined) === (env.VAPID_PRIVATE_KEY === undefined), {
+    path: ["VAPID_PRIVATE_KEY"],
+    message: "the VAPID keys go in pairs: set both or neither",
   })
   .refine((env) => env.RESEND_FROM !== undefined || env.RESEND_API_KEY === undefined, {
     path: ["RESEND_FROM"],
@@ -293,6 +314,13 @@ export function loadConfig(env: Env = process.env) {
       parsed.RESEND_API_KEY && parsed.RESEND_FROM
         ? { apiKey: parsed.RESEND_API_KEY, from: parsed.RESEND_FROM }
         : undefined,
+    // ADR-0117: "development" asks for the derived pair, only there; elsewhere, no keys means no notifications.
+    vapid:
+      parsed.VAPID_PUBLIC_KEY && parsed.VAPID_PRIVATE_KEY
+        ? { publicKey: parsed.VAPID_PUBLIC_KEY, privateKey: parsed.VAPID_PRIVATE_KEY, subject: parsed.VAPID_SUBJECT }
+        : parsed.NODE_ENV === "development"
+          ? ("development" as const)
+          : undefined,
   };
 }
 

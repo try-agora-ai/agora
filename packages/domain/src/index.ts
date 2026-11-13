@@ -18,6 +18,7 @@ export { createTemporalDraftRewriter } from "./adapters/temporal/temporal-draft-
 export { createTemporalRoomCheckpointLauncher } from "./adapters/temporal/temporal-room-checkpoint.ts";
 export { createTemporalRunLauncher } from "./adapters/temporal/temporal-run-launcher.ts";
 export { createTemporalToolOperations } from "./adapters/temporal/temporal-tool-operations.ts";
+export { createWebPush, developmentVapidKeys, type VapidKeys } from "./adapters/web-push/web-push.ts";
 export type { Deps } from "./deps.ts";
 export {
   type AgentView,
@@ -186,6 +187,12 @@ export {
   writeAgentAssist,
 } from "./modules/metis/index.ts";
 export {
+  markActiveInApp,
+  readPushSettings,
+  subscribeToPush,
+  unsubscribeFromPush,
+} from "./modules/notifications/index.ts";
+export {
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_MAX_NAME_LENGTH,
   acceptInviteIntoDefaultRoom,
@@ -233,6 +240,7 @@ export {
   renewPresence,
   restoreRoom,
   rewriteDraft,
+  searchMessages,
   searchWork,
   signalTyping,
   startAgentStep,
@@ -265,6 +273,7 @@ export {
   listReplyRuns,
   listRoomsWithApprovals,
   listRunsNeedingAttention,
+  listWaitingOnYou,
   listWorkspaceRuns,
   type PendingAction,
   postMessageAndRequestRuns,

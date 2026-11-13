@@ -135,3 +135,6 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0114](0114-mutacao-so-na-noturna.md) | A mutação sai do CI de cada pull request e roda só na noturna | proposta (#1013) | 2026-11-07 |
 | [0115](0115-governance-por-grupo.md) | Governance aceita grupos para quem cria agents e Skills, lidos sem travar o grupo | proposta (#996) | 2026-11-07 |
 | [0116](0116-living-room-memory-in-three-layers.md) | Um mantenedor único escreve a memória viva da Room, com evidência e contexto em três camadas | aceita | 2026-11-10 |
+| [0117](0117-notificacoes-do-navegador-genericas-e-so-para-quem-esta-fora.md) | Notificações do navegador (Web Push) genéricas, só para quem está fora do app, atrás de uma porta nossa | proposta | 2026-11-13 |
+| [0118](0118-busca-de-mensagens-por-texto-completo-com-filtros.md) | A busca de mensagens usa a busca de texto do Postgres, com filtros escritos na própria consulta | proposta | 2026-11-13 |
+| [0119](0119-waiting-on-you-lido-dos-dados-que-ja-existem.md) | "Waiting on you" é lido do que o produto já guarda, sem tabela nem Attention Broker | proposta | 2026-11-13 |

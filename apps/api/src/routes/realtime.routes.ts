@@ -20,6 +20,7 @@ import {
   followAttention,
   followMentions,
   followRoom,
+  markActiveInApp,
   type RoomFollow,
   type RoomLiveState,
   readableCollections,
@@ -133,7 +134,14 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
         let closeReason = "client";
         const closed = Promise.withResolvers<"client" | "lifetime" | "ended" | "failed">();
         stream.onAbort(() => closed.resolve("client"));
-        const heartbeat = setInterval(() => void stream.write(": ping\n\n"), options.heartbeatMs);
+        // ADR-0117: while a stream of theirs is open, the person has the app open, and no browser notification goes
+        // to them; the mark is renewed with each ping and expires by itself after the last stream closes.
+        const active = { ...deps, logger };
+        void markActiveInApp(active, c.get("auth"));
+        const heartbeat = setInterval(() => {
+          void stream.write(": ping\n\n");
+          void markActiveInApp(active, c.get("auth"));
+        }, options.heartbeatMs);
         let rotating = false;
         let drain: ReturnType<typeof setTimeout> | undefined;
         let lifetime: ReturnType<typeof setTimeout> | undefined;

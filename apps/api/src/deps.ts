@@ -17,7 +17,9 @@ import {
   createTemporalRunLauncher,
   createTemporalToolOperations,
   createVaultConnectionCredentials,
+  createWebPush,
   type Deps,
+  developmentVapidKeys,
   errorFields,
   type Logger,
   listSupportedModels,
@@ -76,6 +78,10 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     ownerOpeningWindowMs: config.ownerOpeningWindowMs,
     roomReaders: createRoomReaders(),
     agentRequestCaps: config.agentRequestCaps,
+    // ADR-0117: browser notifications with the configured keys, or the derived pair in development only.
+    ...(config.vapid !== undefined && {
+      webPush: createWebPush(config.vapid === "development" ? developmentVapidKeys() : config.vapid),
+    }),
     // The configuration turns devSignIn on only with NODE_ENV=development (#133).
     identity: config.devSignIn ? createDevIdentity(identityOptions) : createBetterAuthIdentity(identityOptions),
   };

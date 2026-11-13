@@ -167,6 +167,19 @@ export async function findAgentSummaries(
   );
 }
 
+/**
+ * The agents of the caller's workspace whose name starts with `prefix`, any case: who a search's `from:` names. Only
+ * ids: what is found with them is limited by the Rooms the caller reads, never by this.
+ */
+export async function findAgentIdsNamed(db: Db | Tx, auth: AuthContext, prefix: string): Promise<string[]> {
+  const escaped = prefix.replace(/[\\%_]/g, (character) => `\\${character}`);
+  const rows = await db
+    .select({ id: agent.id })
+    .from(agent)
+    .where(and(inWorkspace(agent.workspaceId, auth), sql`${agent.name} ilike ${`${escaped}%`}`));
+  return rows.map((row) => row.id);
+}
+
 /** ADR-0086: whether the agent is Agora's own, the workspace's Metis. */
 export async function isAgoraAgent(db: Db | Tx, auth: AuthContext, agentId: string): Promise<boolean> {
   const [row] = await db

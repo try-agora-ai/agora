@@ -52,6 +52,11 @@ model {
     description 'A outra forma de entrar: conta Microsoft pessoal ou de trabalho. O login roda no nosso backend (ADR-0020).'
   }
 
+  pushService = externo 'Serviço de push do navegador' {
+    #v1 #construindo
+    description 'Web Push (FCM, Mozilla, Apple): entrega a notificação ao navegador inscrito, cifrada com VAPID (ADR-0117).'
+  }
+
   email = externo 'Provedor de email' {
     technology 'Resend, pela API HTTP (#134)'
     description 'Entrega o link de entrada por email, o convite para o workspace e o pedido de acesso aos Owners (#303), do domínio tryagora.ai. Fica atrás da porta Mailer: em produção a API não sobe sem a chave do Resend; em desenvolvimento e nos testes, sem a chave, a implementação só registra no log que um email não saiu, sem destinatário, texto nem token.'
@@ -504,6 +509,11 @@ model {
           conta como menção a quem pediu: marca "@" e room.mentioned. Não envia nada a
           membros suspensos. Prioridade, deduplicação e orçamento por pessoa ficam
           para quando um aviso sair do produto.
+          ADR-0117: o módulo notifications guarda as inscrições de Web Push e manda,
+          depois do commit, uma notificação genérica (quem, tipo e Room, nunca o
+          conteúdo) a quem está fora do app, na aprovação pedida e na menção.
+          ADR-0119: GET /waiting ("Waiting on you") lê aprovações, agents esperando,
+          menções e runs terminados do que já existe, sem tabela própria.
         '''
       }
     }
@@ -1003,6 +1013,7 @@ model {
   agora.api.catalog -[dados]-> agora.postgres 'agents, versões, skills, modelos permitidos do workspace'
   agora.api.catalog -> agora.api.identity 'papel e autorização de quem cria e altera agents (canManageAgents)'
   agora.api.attention -> agora.api.gateway 'entrega notificações'
+  agora.api.attention -> pushService 'envia Web Push genérico (ADR-0117)'
   agora.api.library -> agora.core.index 'lista data sources e filhos de um nó; confere que os nós escolhidos existem; remove data source'
   agora.api.library -> agora.core.index 'confere quais documentos citados nas respostas ainda estão no índice, uma vez por data source, na hora da leitura (#285, ADR-0048)'
   agora.api.library -> agora.oauth 'endereço de autorização e troca do código de uma fonte, e retirada da credencial de uma Connection que não chegou a ser criada; nunca lê token (HTTP interno, com token; ADR-0044)'

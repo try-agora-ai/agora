@@ -39,9 +39,11 @@ export const BOUNDARIES = {
       "@temporalio/interceptors-opentelemetry-v2",
       // ADR-0063: the MCP client, behind the ToolServer port, in adapters/mcp only.
       "@modelcontextprotocol/client",
+      // ADR-0117: Web Push (VAPID and payload encryption), behind the WebPush port, in adapters/web-push only.
+      "web-push",
     ],
     // ADR-0063: the MCP server only for the fake Linear of the tests, in src/testing.
-    devDependencies: [...TOOLS, "@types/pg", "drizzle-kit", "@modelcontextprotocol/server"],
+    devDependencies: [...TOOLS, "@types/pg", "@types/web-push", "drizzle-kit", "@modelcontextprotocol/server"],
   },
   // ADR-0033: the only package that imports OpenTelemetry, and it imports nothing else.
   "packages/telemetry": {
