@@ -11,6 +11,7 @@ import { agentRoutes } from "./routes/agents.routes.ts";
 import { approvalRuleRoutes } from "./routes/approval-rules.routes.ts";
 import { pushRoutes, searchRoutes, waitingRoutes } from "./routes/attention.routes.ts";
 import { authRoutes } from "./routes/auth.routes.ts";
+import { calendarInviteRoutes } from "./routes/calendar-invites.routes.ts";
 import { collectionRoutes } from "./routes/collections.routes.ts";
 import { conversationRoutes } from "./routes/conversations.routes.ts";
 import { exampleRoutes } from "./routes/example.routes.ts";
@@ -20,6 +21,7 @@ import { healthRoutes } from "./routes/health.routes.ts";
 import { inviteRoutes } from "./routes/invites.routes.ts";
 import { libraryRoutes } from "./routes/library.routes.ts";
 import { meRoutes } from "./routes/me.routes.ts";
+import { meetingBotWebhookRoutes } from "./routes/meeting-bot-webhooks.routes.ts";
 import { memberRoutes } from "./routes/members.routes.ts";
 import { memoryPropagationRoutes } from "./routes/memory-propagation.routes.ts";
 import { modelRoutes } from "./routes/models.routes.ts";
@@ -79,6 +81,8 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
         return problem(c, { status: 500, code: "internal_error", title: "Internal server error" });
       })
       .route("/health", healthRoutes(deps))
+      .route("/internal/meeting-bot", meetingBotWebhookRoutes(deps))
+      .route("/internal/calendar", calendarInviteRoutes(deps))
       .route("/example", exampleRoutes(deps))
       .route("/auth", authRoutes(deps))
       // #624: before "/me", whose sub-app answers only its own paths.

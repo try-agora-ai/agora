@@ -203,6 +203,18 @@ export function AgentPage({
               <dd>{nameOf(agent.createdBy)}</dd>
               <dt className="text-muted-foreground">Last edited by</dt>
               <dd>{nameOf(agent.editedBy)}</dd>
+              {/* #1043 (F8): invited to a Google Calendar event at this address, the agent joins its Meet. */}
+              {agent.inviteEmail ? (
+                <>
+                  <dt className="text-muted-foreground">Calendar invites</dt>
+                  <dd className="break-all">
+                    <span className="font-mono text-xs">{agent.inviteEmail}</span>
+                    <span className="block text-muted-foreground">
+                      Invite this address to a Google Calendar event to have {agent.name} join its Meet.
+                    </span>
+                  </dd>
+                </>
+              ) : null}
             </dl>
             {ratings &&
               section(

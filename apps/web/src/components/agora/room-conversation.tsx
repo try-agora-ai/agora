@@ -20,12 +20,14 @@ import { useReplyRatings } from "@/hooks/use-reply-ratings.ts";
 import type { ReplyRun } from "@/hooks/use-reply-runs.ts";
 import type { useRoomLog } from "@/hooks/use-room-log.ts";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
+import { callCards } from "@/lib/call-cards.ts";
 import { type CitationState, citedSources } from "@/lib/citations.ts";
 import { dayBreaks } from "@/lib/day.ts";
 import { reactionsFor, shouldReadReactionHistory } from "@/lib/message-reactions.ts";
 import { runStepLines } from "@/lib/run-steps.ts";
 import { cn } from "@/lib/utils.ts";
 import { ApprovalCard } from "./approval-card.tsx";
+import { CallCard } from "./call-card.tsx";
 import { CreationProposalCard } from "./creation-proposal-card.tsx";
 import { DaySeparator } from "./day-separator.tsx";
 import { HistoryLoader } from "./history-loader.tsx";
@@ -75,6 +77,8 @@ type Props = {
   emptyActions: ReactNode;
   /** #435: "N sources" of a reply, by its seq, which opens them in Room context. */
   onSources?: (seq: number, trigger: HTMLButtonElement) => void;
+  /** #1043: a call's card opens the call in Meetings; absent, calls show no card. */
+  onOpenCall?: (callId: string, trigger: HTMLElement) => void;
   /** #687: the reply whose sources Room context shows now, and the id of that list; `null` while it shows none. */
   sourcesShown?: { seq: number; controls: string } | null;
   /** Whether the conversation follows new messages; the composer sets it when the person sends. */
@@ -150,6 +154,7 @@ export function RoomConversation({
   emptyPeople,
   emptyActions,
   onSources,
+  onOpenCall,
   sourcesShown = null,
   stickToBottom,
   openedAt,
@@ -366,7 +371,7 @@ export function RoomConversation({
   const withoutReactions = log.events.filter(
     (event): event is Exclude<RoomEvent, { type: "reaction.changed" }> => event.type !== "reaction.changed",
   );
-  const shown = withoutReactions.filter(
+  const listed = withoutReactions.filter(
     (event) =>
       (event.type !== "run.state_changed" ||
         (event.payload.status === "cancelled" &&
@@ -389,6 +394,9 @@ export function RoomConversation({
       // Founder's decision of 2026-11-04: leaving the workspace and coming back stay in the log, not in the conversation.
       !(personal && event.type.startsWith("member.")),
   );
+  // #1043: a call reads as one card where it started; its lines are read in Meetings.
+  const cards = callCards(listed);
+  const shown = listed.filter((event) => event.type !== "call.utterance" || cards.has(event.seq));
   const needsReactionHistory = shouldReadReactionHistory(log);
   // #905: hidden reaction pages cannot produce scroll events; continue until a message or the log's start.
   useEffect(() => {
@@ -475,6 +483,9 @@ export function RoomConversation({
               ...names.values(),
             ];
       }
+      case "call.started":
+      case "call.utterance":
+        return [cards.get(event.seq)?.lines, cards.get(event.seq)?.live, Boolean(onOpenCall), ...names.values()];
       default:
         return [...names.values()];
     }
@@ -631,6 +642,9 @@ export function RoomConversation({
       );
     if (event.type === "run.dismissed" || event.type === "run.messages_read" || event.type === "action.finished")
       return null;
+    const card = cards.get(event.seq);
+    const callCard = card && onOpenCall && <CallCard card={card} onOpen={onOpenCall} />;
+    if (event.type === "call.utterance") return callCard ?? null;
     if (
       event.type === "approval.approved" ||
       event.type === "approval.declined" ||
@@ -640,7 +654,15 @@ export function RoomConversation({
       return null;
     // #304: the system writes a suspension the reconciliation found; no line names it.
     const authorName = event.author.type === "system" ? "Someone" : (names.get(event.author.id) ?? "Someone");
-    return <SystemLine event={event} authorName={authorName} nameOfAgent={agentName} />;
+    const line = <SystemLine event={event} authorName={authorName} nameOfAgent={agentName} />;
+    return callCard ? (
+      <div className="flex flex-col gap-2">
+        {line}
+        {callCard}
+      </div>
+    ) : (
+      line
+    );
   }
 
   return (

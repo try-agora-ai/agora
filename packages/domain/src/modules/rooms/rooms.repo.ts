@@ -1519,6 +1519,31 @@ export function toRoomEvent(row: EventRow): RoomEvent {
       },
     };
   }
+  // #1043: a Google Meet call of the Room.
+  if (row.type === "call.started" || row.type === "call.utterance" || row.type === "call.ended") {
+    const callId = field("callId");
+    if (typeof callId !== "string") throw new Error(`A ${row.type} event has no call`);
+    if (row.type === "call.ended") return { ...base, type: row.type, payload: { callId } };
+    if (row.type === "call.started") {
+      const agentIds = [field("agentIds")].flat().filter((id): id is string => typeof id === "string");
+      return { ...base, type: row.type, payload: { callId, agentIds, platform: "google_meet" } };
+    }
+    const speaker = field("speaker");
+    const text = field("text");
+    const name = speaker !== null && typeof speaker === "object" && "name" in speaker ? speaker.name : undefined;
+    const userId = speaker !== null && typeof speaker === "object" && "userId" in speaker ? speaker.userId : undefined;
+    if (typeof name !== "string" || typeof text !== "string") throw new Error("A call.utterance event is incomplete");
+    return {
+      ...base,
+      type: row.type,
+      payload: {
+        callId,
+        speaker: { name, ...(typeof userId === "string" && { userId }) },
+        text,
+        durationMs: Number(field("durationMs") ?? 0),
+      },
+    };
+  }
   // The other types of the check constraint have no writer yet; each arrives with the issue that writes it.
   throw new Error(`room_event has a type this code does not read yet: ${row.type}`);
 }
@@ -1578,6 +1603,91 @@ export async function findEventsBySeqs(
     .where(and(inWorkspace(roomEvent.workspaceId, auth), eq(roomEvent.roomId, roomId), inArray(roomEvent.seq, seqs)))
     .orderBy(asc(roomEvent.seq));
   return rows.map(toRoomEvent);
+}
+
+/** #1043: how many lines each call of the Room has, and the seq of its `call.ended` (null while it goes on). */
+export async function countCallEvents(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  roomId: string,
+  callIds: string[],
+): Promise<Map<string, { lines: number; endedSeq: number | null }>> {
+  if (callIds.length === 0) return new Map();
+  const callId = sql<string>`${roomEvent.payload} ->> 'callId'`;
+  const rows = await db
+    .select({
+      callId,
+      lines: sql<number>`count(*) filter (where ${roomEvent.type} = 'call.utterance')`.mapWith(Number),
+      endedSeq: sql<number | null>`min(${roomEvent.seq}) filter (where ${roomEvent.type} = 'call.ended')`.mapWith(
+        (value) => (value === null ? null : Number(value)),
+      ),
+    })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, scope),
+        eq(roomEvent.roomId, roomId),
+        inArray(roomEvent.type, ["call.utterance", "call.ended"]),
+        inArray(callId, callIds),
+      ),
+    )
+    .groupBy(callId);
+  return new Map(rows.map((row) => [row.callId, { lines: row.lines, endedSeq: row.endedSeq }]));
+}
+
+/** #1043: the lines spoken in one call of the Room, its `call.utterance` events, by seq. */
+export async function listCallUtterances(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  roomId: string,
+  callId: string,
+): Promise<Array<Extract<RoomEvent, { type: "call.utterance" }>>> {
+  const rows = await db
+    .select(eventColumns)
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, scope),
+        eq(roomEvent.roomId, roomId),
+        eq(roomEvent.type, "call.utterance"),
+        sql`${roomEvent.payload} ->> 'callId' = ${callId}`,
+      ),
+    )
+    .orderBy(asc(roomEvent.seq));
+  return rows.map(toRoomEvent).filter((event) => event.type === "call.utterance");
+}
+
+/**
+ * #1043: the agents' replies to the events of the Room among `seqs` (`message.posted` by an agent whose `replyToSeq`
+ * is one of them), by seq. For a call's `call.ended`, the reply is the summary of the call.
+ */
+export async function listAgentRepliesTo(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  roomId: string,
+  seqs: number[],
+): Promise<Array<{ seq: number; replyToSeq: number; agentId: string; text: string }>> {
+  if (seqs.length === 0) return [];
+  const rows = await db
+    .select(eventColumns)
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, scope),
+        eq(roomEvent.roomId, roomId),
+        eq(roomEvent.type, "message.posted"),
+        eq(roomEvent.authorType, "agent"),
+        inArray(sql`(${roomEvent.payload} ->> 'replyToSeq')::bigint`, seqs),
+      ),
+    )
+    .orderBy(asc(roomEvent.seq));
+  return rows
+    .map(toRoomEvent)
+    .flatMap((event) =>
+      event.type === "message.posted" && event.author.type === "agent" && event.payload.replyToSeq !== undefined
+        ? [{ seq: event.seq, replyToSeq: event.payload.replyToSeq, agentId: event.author.id, text: event.payload.text }]
+        : [],
+    );
 }
 
 /**
@@ -1711,6 +1821,8 @@ export type RoomMessage = {
   roomId: string;
   seq: number;
   author: RoomEventAuthor;
+  /** #1043: a line spoken in a call, by the name the call showed; the author is then the system. */
+  speaker?: string;
   createdAt: Date;
   text: string;
   /** #709: the files the message went with, by id and name; none for most messages. */
@@ -1780,7 +1892,7 @@ export async function listMessagesUpTo(
       and(
         inWorkspace(roomEvent.workspaceId, auth),
         eq(roomEvent.roomId, page.roomId),
-        eq(roomEvent.type, "message.posted"),
+        inArray(roomEvent.type, CONVERSATION_TYPES),
         lte(roomEvent.seq, page.upTo),
         gt(roomEvent.seq, page.after),
       ),
@@ -1825,7 +1937,7 @@ export async function listMessagesBetween(
       and(
         inWorkspace(roomEvent.workspaceId, auth),
         eq(roomEvent.roomId, input.roomId),
-        eq(roomEvent.type, "message.posted"),
+        inArray(roomEvent.type, CONVERSATION_TYPES),
         gte(roomEvent.seq, input.from),
         lte(roomEvent.seq, input.to),
       ),
@@ -1884,8 +1996,24 @@ export async function searchRoomMessages(
 }
 
 /** A message of the log as a run reads it; any other event is left out. */
+/** #1043: what a run and the history tools read as the conversation: messages, and the lines spoken in a call. */
+const CONVERSATION_TYPES = ["message.posted", "call.utterance"];
+
 function toRoomMessages(row: EventRow & { roomId: string }): RoomMessage[] {
   const event = toRoomEvent(row);
+  if (event.type === "call.utterance") {
+    return [
+      {
+        roomId: row.roomId,
+        seq: event.seq,
+        author: event.author,
+        speaker: event.payload.speaker.name,
+        createdAt: event.createdAt,
+        text: event.payload.text,
+        attachments: [],
+      },
+    ];
+  }
   return event.type === "message.posted"
     ? [
         {

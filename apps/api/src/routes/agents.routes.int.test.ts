@@ -119,6 +119,8 @@ it("an Owner creates an agent and it is listed in the catalog", async () => {
     skills: [],
     collections: [],
     hiddenCollectionCount: 0,
+    // #1043 (F8): no calendar invites are configured in the tests.
+    inviteEmail: null,
   });
   const list = await expectJson(await app.request("/agents", { headers: owner.session }), 200, AgentListResponse);
   expect(list).toEqual({ agents: [agent], canCreate: true });

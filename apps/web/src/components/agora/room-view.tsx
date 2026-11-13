@@ -1,5 +1,5 @@
 import type { AttachmentResponse, MeResponse, ProblemCode, RoomResponse } from "@agora/contracts";
-import { MessageSquare } from "lucide-react";
+import { MessageSquare, Phone } from "lucide-react";
 import {
   type ComponentProps,
   type ReactNode,
@@ -16,6 +16,7 @@ import { useLivePresent, useLiveTyping } from "@/hooks/use-live-room.ts";
 import { useReplyRuns } from "@/hooks/use-reply-runs.ts";
 import { useRoomAgentKnowledge } from "@/hooks/use-room-agent-knowledge.ts";
 import { useRoomArchive } from "@/hooks/use-room-archive.ts";
+import { useRoomCall } from "@/hooks/use-room-call.ts";
 import { useRoomCollections } from "@/hooks/use-room-collections.ts";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
 import { useRoomMembers } from "@/hooks/use-room-members.ts";
@@ -49,7 +50,9 @@ import {
 import { editAgentPath, runPath } from "@/lib/route.ts";
 import type { Outgoing } from "@/lib/send-queue.ts";
 import { createTypingSignal } from "@/lib/typing-signal.ts";
+import { AddAgentToCallDialog } from "./add-agent-to-call-dialog.tsx";
 import { ArchivedBar, keptWith } from "./archived-bar.tsx";
+import { CallStrip } from "./call-strip.tsx";
 import { Composer, type ComposerHandle } from "./composer.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { FirstAgentButton } from "./first-agent-button.tsx";
@@ -188,6 +191,10 @@ const memoryPanel = lazyArea("room-memory-panel", () =>
   import("./room-memory-panel.tsx").then((module) => module.RoomMemoryPanel),
 );
 const { Area: RoomMemoryPanel } = memoryPanel;
+// #1043: Meetings, a separate chunk as Room memory.
+const { Area: RoomMeetingsPanel } = lazyArea("room-meetings-panel", () =>
+  import("./room-meetings-panel.tsx").then((module) => module.RoomMeetingsPanel),
+);
 /** The Room's memory panel, preloaded by the screen tests. */
 export const preloadRoomMemory = () => memoryPanel.preload();
 
@@ -241,11 +248,15 @@ export function RoomView({
   const [contextOpen, setContextOpen] = useState(false);
   // ADR-0116: Room memory is the third read-only view of the panel.
   const [memoryOpen, setMemoryOpen] = useState(false);
+  // #1043: Meetings is the fourth view of the panel: the Room's calls, or one call's page (`callId`).
+  const [meetings, setMeetings] = useState<{ callId: string | null } | null>(null);
+  const meetingsTrigger = useRef<HTMLElement>(document.body);
   const messageNavigation = useRef<((seq: number) => Promise<void>) | null>(null);
   const viewMessage = (seq: number) => {
     // Reveal the conversation before the shared navigation loads, scrolls to and highlights the source.
     if (window.matchMedia?.("(max-width: 1279px)").matches) {
       setMemoryOpen(false);
+      setMeetings(null);
       setContextOpen(false);
     }
     void messageNavigation.current?.(seq);
@@ -259,6 +270,7 @@ export function RoomView({
     if (settings === null && !contextOpen && opener instanceof HTMLElement) settingsOpener.current = opener;
     setContextOpen(false);
     setMemoryOpen(false);
+    setMeetings(null);
     setSettings(section);
     showSettingsSection(section);
   };
@@ -270,6 +282,7 @@ export function RoomView({
     setStep(null);
     showSettingsSection(null);
     setMemoryOpen(false);
+    setMeetings(null);
     setContextOpen(true);
   };
   const toggleMemory = (trigger: HTMLElement) => {
@@ -283,7 +296,30 @@ export function RoomView({
     setStep(null);
     showSettingsSection(null);
     setContextOpen(false);
+    setMeetings(null);
     setMemoryOpen(true);
+  };
+  /** #1043: Meetings at the list, or at `callId` when a call's card in the chat opened it. */
+  const openMeetings = (trigger: HTMLElement, callId: string | null) => {
+    if (meetings === null) meetingsTrigger.current = trigger;
+    setSettings(null);
+    setStep(null);
+    showSettingsSection(null);
+    setContextOpen(false);
+    setMemoryOpen(false);
+    setMeetings({ callId });
+  };
+  const toggleMeetings = (trigger: HTMLElement) => {
+    if (meetings === null) {
+      openMeetings(trigger, null);
+      return;
+    }
+    setMeetings(null);
+    returnFocus.current = { target: trigger };
+  };
+  const closeMeetings = () => {
+    setMeetings(null);
+    returnFocus.current = { target: meetingsTrigger.current };
   };
   const closeMemory = () => {
     setMemoryOpen(false);
@@ -464,6 +500,26 @@ export function RoomView({
     onSignedOut,
   });
   const { archived } = archive;
+  // #1043: the Room's Google Meet call. Read only where one can be: a server with a meeting bot lets an admin start one
+  // (canStartCall), and the log shows anyone else that one happened.
+  const callsShown =
+    !personal && (permissions.canStartCall || log.events.some((event) => event.type.startsWith("call.")));
+  const roomCall = useRoomCall({
+    client,
+    roomId: room.id,
+    enabled: callsShown,
+    events: log.events,
+    failureText,
+    onSignedOut,
+  });
+  const [callDialog, setCallDialog] = useState(false);
+  const activeCall = roomCall.call;
+  const startedCall =
+    activeCall !== null &&
+    log.events.some(
+      (event) =>
+        event.type === "call.started" && event.payload.callId === activeCall.callId && event.author.id === user.id,
+    );
   // The parent hears each change the log brings, not the state the Room opened with.
   const wasArchived = useRef(archived);
   // A layout effect, so the band shows with what it keeps, in the same commit.
@@ -710,7 +766,7 @@ export function RoomView({
   return (
     <div className="relative flex h-svh">
       <div
-        data-panel-open={settings !== null || contextOpen || memoryOpen}
+        data-panel-open={settings !== null || contextOpen || memoryOpen || meetings !== null}
         className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-4 pt-4 pb-5 sm:px-6 max-xl:data-[panel-open=true]:hidden [&>:not(header)]:mx-auto [&>:not(header)]:w-full [&>:not(header)]:max-w-190"
       >
         <LiveWorkHeader
@@ -736,8 +792,33 @@ export function RoomView({
           }}
           memoryOpen={memoryOpen}
           toggleMemory={toggleMemory}
+          meetingsOpen={meetings !== null}
+          toggleMeetings={callsShown ? toggleMeetings : undefined}
+          callAction={
+            permissions.canStartCall && activeCall === null && !archived && !personal ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Add agent to call"
+                title="Add agent to call"
+                onClick={() => setCallDialog(true)}
+                className="shrink-0 text-foreground hover:text-foreground"
+              >
+                <Phone aria-hidden />
+              </Button>
+            ) : undefined
+          }
         />
         {banner}
+        {activeCall !== null && (
+          <CallStrip
+            call={activeCall}
+            canEnd={permissions.canStartCall || startedCall}
+            ending={roomCall.ending}
+            endError={roomCall.endError}
+            onEnd={() => void roomCall.end()}
+          />
+        )}
         <RoomConversation
           messageNavigation={messageNavigation}
           readOnly={readOnly}
@@ -774,6 +855,7 @@ export function RoomView({
           notices={notices}
           nameOf={nameOf}
           stickToBottom={stickToBottom}
+          onOpenCall={callsShown ? (callId, trigger) => openMeetings(trigger, callId) : undefined}
           onSources={(seq, trigger) => {
             setContextSeq(seq);
             showContext(trigger);
@@ -894,6 +976,19 @@ export function RoomView({
           />
         </Suspense>
       )}
+      {meetings !== null && !personal && (
+        <Suspense fallback={null}>
+          <RoomMeetingsPanel
+            client={client}
+            roomId={room.id}
+            events={log.events}
+            callId={meetings.callId}
+            onOpenCall={(callId) => setMeetings({ callId })}
+            onClose={closeMeetings}
+            onSignedOut={onSignedOut}
+          />
+        </Suspense>
+      )}
       {settings === null && contextOpen && (
         <RoomContext
           roomName={personal?.title ?? roomName}
@@ -966,6 +1061,12 @@ export function RoomView({
           onArchive={permissions.canArchive ? archive.ask : undefined}
         />
       )}
+      <AddAgentToCallDialog
+        open={callDialog}
+        onClose={() => setCallDialog(false)}
+        agents={people.agents.filter((agent) => !agent.archived)}
+        onSubmit={roomCall.start}
+      />
       <ConfirmDialog
         className="top-1/3 translate-y-0"
         open={runControls.confirming !== null}

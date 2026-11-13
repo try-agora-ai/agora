@@ -31,6 +31,7 @@ const ROOM: RoomResponse = {
   canArchive: true,
   canRestore: false,
   canMarkMemory: false,
+  canStartCall: false,
 };
 const OLD_EVENT: RoomEvent = {
   seq: 3,

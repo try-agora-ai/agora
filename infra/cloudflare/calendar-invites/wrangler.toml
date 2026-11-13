@@ -1,0 +1,8 @@
+# #1043 (F8): the Email Worker of the agents' invite domain. Not deployed by any script: see README.md.
+name = "agora-calendar-invites"
+main = "worker.js"
+compatibility_date = "2026-10-01"
+
+[vars]
+# The API that receives the invites; the secret is set with `wrangler secret put CALENDAR_INVITE_SECRET`.
+AGORA_API_URL = "https://api.staging.tryagora.ai"
