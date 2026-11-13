@@ -955,10 +955,11 @@ export function Work({
           />
         )}
         {waitingPage && (
-          <div className="flex min-h-svh flex-col gap-5 px-7 pt-4 pb-5">
+          // The page scrolls inside, under its header, as Library's do: the sidebar stays where it is.
+          <div className="flex h-svh flex-col gap-5 px-7 pt-4">
             <WorkHeader context="Work" title="Waiting on you" />
             {banner}
-            <div className="mx-auto flex w-full max-w-3xl flex-col">
+            <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col overflow-y-auto pb-5">
               <WaitingOnYou
                 waiting={waiting.waiting}
                 now={new Date()}
@@ -970,10 +971,11 @@ export function Work({
           </div>
         )}
         {searchPage && (
-          <div className="flex min-h-svh flex-col gap-5 px-7 pt-4 pb-5">
+          // The page scrolls inside, under its header, as Library's do: the sidebar stays where it is.
+          <div className="flex h-svh flex-col gap-5 px-7 pt-4">
             <WorkHeader context="Work" title="Search messages" />
             {banner}
-            <div className="mx-auto flex w-full max-w-3xl flex-col">
+            <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col overflow-y-auto pb-5">
               <MessageSearch
                 key={searchSeed}
                 client={client}
