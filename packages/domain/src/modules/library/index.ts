@@ -113,6 +113,7 @@ export { startConnection } from "./start-connection.ts";
 export { startReconnection } from "./start-reconnection.ts";
 export { startToolOAuth, startToolReconnection } from "./start-tool-oauth.ts";
 export { toolAccountLabels } from "./tool-account-labels.ts";
+export { findToolCatalogId } from "./tool-mark.ts";
 export { listToolUsers } from "./tool-users.ts";
 export type { ToolView } from "./tool-view.ts";
 export { findToolAccountMode } from "./tools.repo.ts";

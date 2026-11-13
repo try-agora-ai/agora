@@ -30,6 +30,8 @@ const PREFIXES = {
   tool: "tool",
   // #386: a request of an agent's run for a person of the Room to approve a write of a Tool.
   approval: "approval",
+  // Launch pack (ADR-0117): a standing "Always allow" of an agent's operation of a Tool.
+  approvalRule: "approvalrule",
   // #644: a Skill of the workspace's Library.
   skill: "skill",
   // #848: what Metis proposed to create in a personal conversation; its bare id is its event's `eventId`.
@@ -81,6 +83,7 @@ export const DomainId = publicIdSchema("domain");
 export const FileId = publicIdSchema("file");
 export const ToolId = publicIdSchema("tool");
 export const ApprovalId = publicIdSchema("approval");
+export const ApprovalRuleId = publicIdSchema("approvalRule");
 export const SkillId = publicIdSchema("skill");
 export const ProposalId = publicIdSchema("proposal");
 export const MemoryId = publicIdSchema("memory");

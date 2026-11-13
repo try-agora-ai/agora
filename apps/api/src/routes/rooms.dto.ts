@@ -240,6 +240,15 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
         expiresAt: payload.expiresAt,
         ...(payload.accountOwner === undefined ? {} : { accountOwner: toPublicId("user", payload.accountOwner) }),
         ...(payload.needsAccount && { needsAccount: true as const }),
+        ...(payload.toolServer === undefined ? {} : { toolServer: payload.toolServer }),
+        ...(payload.rule === undefined
+          ? {}
+          : {
+              rule: {
+                ruleId: toPublicId("approvalRule", payload.rule.ruleId),
+                createdBy: toPublicId("user", payload.rule.createdBy),
+              },
+            }),
       },
     };
   }
@@ -388,7 +397,19 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
         type: event.type,
         payload: { runId: toPublicId("run", event.payload.runId), agentId: toPublicId("agent", event.payload.agentId) },
       };
-    case "approval.approved":
+    case "approval.approved": {
+      const { rule } = event.payload;
+      return {
+        ...base,
+        type: event.type,
+        payload: {
+          approvalId: toPublicId("approval", event.payload.approvalId),
+          runId: toPublicId("run", event.payload.runId),
+          // ADR-0117: the standing rule the approval made, and where it applies.
+          ...(rule ? { rule: { ruleId: toPublicId("approvalRule", rule.ruleId), scope: rule.scope } } : {}),
+        },
+      };
+    }
     case "approval.declined":
       return {
         ...base,
@@ -396,6 +417,7 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
         payload: {
           approvalId: toPublicId("approval", event.payload.approvalId),
           runId: toPublicId("run", event.payload.runId),
+          ...(event.payload.reason === undefined ? {} : { reason: event.payload.reason }),
         },
       };
     case "agent.added":

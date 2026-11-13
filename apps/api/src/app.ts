@@ -8,6 +8,7 @@ import { requireAppOrigin } from "./http/middlewares/origin-check.ts";
 import { requestContext } from "./http/middlewares/request-context.ts";
 import { clientErrorProblem, problem } from "./http/problem.ts";
 import { agentRoutes } from "./routes/agents.routes.ts";
+import { approvalRuleRoutes } from "./routes/approval-rules.routes.ts";
 import { authRoutes } from "./routes/auth.routes.ts";
 import { collectionRoutes } from "./routes/collections.routes.ts";
 import { conversationRoutes } from "./routes/conversations.routes.ts";
@@ -97,6 +98,7 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       .route("/library/skills", skillRoutes(deps))
       .route("/library", libraryRoutes(deps))
       .route("/runs", runRoutes(deps))
+      .route("/approval-rules", approvalRuleRoutes(deps))
       .route("/models", modelRoutes(deps))
       .route("/usage", usageRoutes(deps))
   );
