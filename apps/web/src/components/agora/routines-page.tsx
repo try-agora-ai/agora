@@ -1,6 +1,6 @@
 import { ROUTINE_MAX_CONSECUTIVE_FAILURES, type RoutineFiringResponse, type RoutineResponse } from "@agora/contracts";
 import { ArrowRight, ChevronDown, ChevronRight, Repeat } from "lucide-react";
-import { type ReactNode, useCallback, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
@@ -57,6 +57,25 @@ const TRIGGER: Record<RoutineFiringResponse["trigger"], string> = {
   manual: "Run now",
 };
 
+/** How often a page with a run still queued or working reads again, to show how it ended. */
+const IN_FLIGHT_POLL_MS = 3_000;
+
+/** A firing whose run has not ended yet: what it shows will change without the person doing anything. */
+const inFlight = (firing: RoutineFiringResponse | null) =>
+  firing?.run?.status === "queued" || firing?.run?.status === "working";
+
+/**
+ * Reads again `IN_FLIGHT_POLL_MS` after each answer while `active`; `answer` is the last one read, so a new answer
+ * schedules the next reading and the readings stop once nothing is in flight (or a reading failed).
+ */
+function useReadAgainWhile(active: boolean, read: () => Promise<void>, answer: unknown) {
+  useEffect(() => {
+    if (!active || answer === null) return;
+    const timer = setTimeout(() => void read(), IN_FLIGHT_POLL_MS);
+    return () => clearTimeout(timer);
+  }, [active, read, answer]);
+}
+
 /** A refusal's code as words: `creator_lost_access` → "Creator lost access". */
 const reasonText = (reason: string) => {
   const words = reason.replace(/[_-]+/g, " ").trim();
@@ -105,6 +124,8 @@ export function RoutinesPage({ client, agentId, failureText, onSignedOut, onShow
       else setError(failureText(result.failure));
     },
   );
+
+  useReadAgainWhile(routines?.some((routine) => inFlight(routine.lastFiring)) ?? false, reading.load, routines);
 
   const replace = (next: RoutineResponse) =>
     setRoutines((listed) => listed?.map((each) => (each.id === next.id ? next : each)) ?? null);
@@ -436,6 +457,7 @@ function RoutineHistory({
       else setError(failureText(result.failure));
     },
   );
+  useReadAgainWhile(firings?.some(inFlight) ?? false, reading.load, firings);
   if (error !== null) {
     return <Notice action={{ label: "Try again", onClick: () => void reading.retry() }}>{error}</Notice>;
   }

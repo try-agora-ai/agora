@@ -1,6 +1,6 @@
 import type { RoutineResponse } from "@agora/contracts";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { localTimeZone } from "@/lib/routine-schedule.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
@@ -238,4 +238,45 @@ it("says when the agent cannot be asked in the Room", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "Create routine" }));
 
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("This agent can't be asked in this Room.");
+});
+
+const firedNow = (status: "queued" | "done"): RoutineResponse => ({
+  ...STANDUP,
+  lastFiring: {
+    id: "firing_0199e5c2-7f3a-7b4c-8d5e-6f708192a6a3",
+    trigger: "manual",
+    status: "requested",
+    reason: null,
+    firedAt: "2026-11-12T12:00:00.000Z",
+    roomSeq: 5,
+    run: { id: "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a7a2", status },
+  },
+});
+
+// fails if: a last run still queued stays "Queued" until a reload, or the list keeps being read once nothing is in
+// flight
+it("reads the list again while a last run is in flight, and stops once it ended", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const api = renderPage({
+      "/api/routines": [
+        { status: 200, body: { routines: [firedNow("queued")] } },
+        { status: 200, body: { routines: [firedNow("done")] } },
+      ],
+    });
+    const standup = await rowOf("Standup");
+    expect(standup.getByText(/: Queued$/)).toBeVisible();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+    await waitFor(() => expect(standup.getByText(/: Done$/)).toBeVisible());
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(api.requests.filter((call) => call === "GET /api/routines")).toHaveLength(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });
