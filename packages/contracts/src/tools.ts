@@ -23,10 +23,17 @@ export const CreateToolBody = z.strictObject({
 /** Body of `PUT /library/tools/:toolId/audience`. */
 export const ChangeToolAudienceBody = z.strictObject({ audience: ToolAudienceBody });
 
+/**
+ * How an operation of a Tool may be used: "Read" (`read`), run without asking; "Ask approval" (`write`), each call asks
+ * the Room; "Off" (`off`, ADR-0119), never offered to an agent. There is no "Allowed without approval" for a write: the
+ * gate asks a person for every write (ADR-0069); a standing "Always allow" of one agent does that (ADR-0119).
+ */
+const ToolOperationAccess = z.enum(["read", "write", "off"]);
+
 /** Body of `PUT /library/tools/:toolId/operations`: how the Owner classifies the operations named; the others stay. */
 export const ClassifyToolOperationsBody = z.strictObject({
   operations: z
-    .array(z.strictObject({ name: z.string().min(1).max(128), access: z.enum(["read", "write"]) }))
+    .array(z.strictObject({ name: z.string().min(1).max(128), access: ToolOperationAccess }))
     .min(1)
     .max(500),
 });
@@ -80,7 +87,7 @@ const ToolOperationResponse = z.strictObject({
   name: z.string(),
   description: z.string().nullable(),
   inputSchema: z.record(z.string(), z.unknown()),
-  access: z.enum(["read", "write"]),
+  access: ToolOperationAccess,
   readOnlyHint: z.boolean(),
 });
 

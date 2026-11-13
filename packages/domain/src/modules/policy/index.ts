@@ -19,6 +19,7 @@ export { canJoin, type JoinPerson } from "./can-join.ts";
 export { canJoinThemself } from "./can-join-themself.ts";
 export { canLinkCollection } from "./can-link-collection.ts";
 export { canMaintainCollection } from "./can-maintain-collection.ts";
+export { canMakeApprovalRule, canRevokeApprovalRule } from "./can-make-approval-rule.ts";
 export {
   type AgentCreation,
   type AgentManagerFacts,
@@ -31,12 +32,14 @@ export { canManageModels } from "./can-manage-models.ts";
 export { canManageGroups, canManagePeople, canRemoveFromWorkspace, canSeeUsage } from "./can-manage-people.ts";
 export { canManageRoomAgents } from "./can-manage-room-agents.ts";
 export { canManageRoomCollections } from "./can-manage-room-collections.ts";
+export { canCreateRoutine, canEditRoutine, canManageRoutine } from "./can-manage-routine.ts";
 export { canManageSecurity } from "./can-manage-security.ts";
 export { canCreateSkill, canManageSkills, type SkillCreatorFacts } from "./can-manage-skills.ts";
 export { canManageTools } from "./can-manage-tools.ts";
 export { canManageWorkspace } from "./can-manage-workspace.ts";
 export { canPostMessage } from "./can-post-message.ts";
 export { canDistributeMemory, canReadDerivedMemory } from "./can-propagate-memory.ts";
+export { canRateReply, canSeeReplyRatings } from "./can-rate-reply.ts";
 export { canReact } from "./can-react.ts";
 export {
   canChangeConversation,
@@ -56,6 +59,8 @@ export { canSeeCollection } from "./can-see-collection.ts";
 export { canSeeEntryRequirement } from "./can-see-entry-requirement.ts";
 export { canSeeRuns } from "./can-see-runs.ts";
 export { canEndCall, canStartCall } from "./can-start-call.ts";
+export { canSetUpWorkspace } from "./can-set-up-workspace.ts";
+export { canSteerRun } from "./can-steer-run.ts";
 export { canStopRun } from "./can-stop-run.ts";
 export { canUseToolInRoom, toolRefusalInRoom } from "./can-use-tool-in-room.ts";
 export { type CollectionAccessFacts, missingCollections } from "./missing-collections.ts";

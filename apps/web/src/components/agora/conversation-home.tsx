@@ -25,6 +25,8 @@ type Props = {
   onSignedOut: () => void;
   /** "Create your first agent", while the workspace has none (#647). */
   firstAgent?: ReactNode;
+  /** Launch pack (ADR-0121): "Get started", the first-run checklist of a new workspace's Owner. */
+  checklist?: ReactNode;
   /** The first message started a conversation: it opens, and what was written goes there, in order. */
   onStarted: (conversation: ConversationSummary, messages: FirstMessage[]) => void;
 };
@@ -57,6 +59,7 @@ export function ConversationHome({
   asking,
   failureText,
   firstAgent,
+  checklist,
   onSignedOut,
   onStarted,
 }: Props) {
@@ -166,6 +169,7 @@ export function ConversationHome({
             ))}
           </ul>
           {firstAgent}
+          {checklist}
         </div>
       </div>
     </div>

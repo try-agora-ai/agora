@@ -5,7 +5,7 @@ import {
   WorkspaceParam,
   type WorkspaceResponse,
 } from "@agora/contracts";
-import { createWorkspaceWithDefaultRoom, type Deps, getWorkspace, type WorkspaceView } from "@agora/domain";
+import { createWorkspaceWithOnboarding, type Deps, getWorkspace, type WorkspaceView } from "@agora/domain";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
@@ -26,7 +26,8 @@ export const workspaceRoutes = (deps: Deps) =>
     .createApp()
     .use(requireSession(deps))
     .post("/", validate("json", CreateWorkspaceBody), async (c) => {
-      const result = await createWorkspaceWithDefaultRoom(
+      // Launch pack (ADR-0121): a workspace created from the web starts its first run.
+      const result = await createWorkspaceWithOnboarding(
         { ...deps, logger: c.get("logger") },
         c.get("viewer"),
         c.req.valid("json"),

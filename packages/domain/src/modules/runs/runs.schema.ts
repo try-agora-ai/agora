@@ -174,6 +174,61 @@ export const run = pgTable(
 );
 
 /**
+ * Launch pack (ADR-0119): "Always allow" — a person who could approve a write lets the agent make the same operation of
+ * the same Tool again without asking, in one Room (`room_id`) or in every Room (`null`). A later request that matches
+ * is approved by the rule, still through the gate, and only while its creator could still approve it there; the action
+ * runs as any approved one, with the permissions checked again. Revoked, never deleted (ADR-0024).
+ */
+export const approvalRule = pgTable(
+  "approval_rule",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    agentId: uuid("agent_id").notNull(),
+    toolId: uuid("tool_id").notNull(),
+    operation: text("operation").notNull(),
+    roomId: uuid("room_id"),
+    createdBy: uuid("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    revokedBy: uuid("revoked_by"),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("approval_rule_workspace_id_id_key").on(table.workspaceId, table.id),
+    foreignKey({
+      name: "approval_rule_agent_fk",
+      columns: [table.workspaceId, table.agentId],
+      foreignColumns: [agent.workspaceId, agent.id],
+    }),
+    foreignKey({
+      name: "approval_rule_tool_fk",
+      columns: [table.workspaceId, table.toolId],
+      foreignColumns: [tool.workspaceId, tool.id],
+    }),
+    foreignKey({
+      name: "approval_rule_room_fk",
+      columns: [table.workspaceId, table.roomId],
+      foreignColumns: [room.workspaceId, room.id],
+    }),
+    foreignKey({
+      name: "approval_rule_created_by_fk",
+      columns: [table.workspaceId, table.createdBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    foreignKey({
+      name: "approval_rule_revoked_by_fk",
+      columns: [table.workspaceId, table.revokedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    // The rules a request looks up: the active ones of the agent's operation.
+    index("approval_rule_active_idx")
+      .on(table.workspaceId, table.agentId, table.toolId, table.operation)
+      .where(sql`${table.revokedAt} is null`),
+    check("approval_rule_revoked_check", sql`(${table.revokedBy} is null) = (${table.revokedAt} is null)`),
+  ],
+);
+
+/**
  * #386 (E5 of epic #4): a write of a Tool an agent's run asked the Room to approve, its decision and how the action
  * ended. Never deleted (ADR-0024). The arguments are only in the `approval.requested` event; the row keeps their hash,
  * which the execution checks them against. ADR-0069: `status` is one state machine, `pending → approved | declined |
@@ -203,6 +258,13 @@ export const approval = pgTable(
      * on a personal Tool (`account`), which their connecting approves; nobody approves it by hand.
      */
     kind: text().$type<"write" | "account">().notNull().default("write"),
+    /**
+     * Launch pack: why the person declined, when they said; the run's next generation reads it in place of the action's
+     * result. Written with `declined` only. Never logged (ADR-0014: it is text a person typed).
+     */
+    declineReason: text("decline_reason"),
+    /** Launch pack: the standing rule that approved it, without a person deciding now; `decided_by` is its creator. */
+    ruleId: uuid("rule_id"),
   },
   (table) => [
     uniqueIndex("approval_run_id_park_key").on(table.runId, table.park),
@@ -237,6 +299,16 @@ export const approval = pgTable(
       sql`${table.status} in ('pending', 'approved', 'declined', 'expired', 'cancelled', 'executing', 'executed', 'failed', 'interrupted', 'not_allowed')`,
     ),
     check("approval_park_check", sql`${table.park} > 0`),
+    check(
+      "approval_decline_reason_check",
+      sql`${table.declineReason} is null or (${table.status} = 'declined' and char_length(${table.declineReason}) <= 500)`,
+    ),
+    check("approval_rule_check", sql`${table.ruleId} is null or ${table.kind} = 'write'`),
+    foreignKey({
+      name: "approval_rule_fk",
+      columns: [table.workspaceId, table.ruleId],
+      foreignColumns: [approvalRule.workspaceId, approvalRule.id],
+    }),
     // A person decided it, or nobody did: every state after `approved` was approved by someone.
     check(
       "approval_decided_check",
@@ -282,5 +354,59 @@ export const runToolCall = pgTable(
       "run_tool_call_operation_check",
       sql`(${table.kind} = 'operation') = (${table.toolId} is not null) and (${table.toolId} is null) = (${table.operation} is null)`,
     ),
+  ],
+);
+
+/**
+ * ADR-0122: a person's message that called an agent while its run worked in the Room, attached to that run instead of
+ * queueing one of its own (a steer). Written with the message, under the Room's lock. The run reads it at its next
+ * safe point, between two calls to the model (`read_at`, with `run.messages_read` in the log); a run that ends before
+ * reading it queues a run for it in the transaction that ends it (`fallback_run_id`). One or the other, never both:
+ * no message is lost and none is answered twice. Never deleted (ADR-0024); ids only, never the message's text.
+ */
+export const runSteer = pgTable(
+  "run_steer",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    roomId: uuid("room_id").notNull(),
+    runId: uuid("run_id").notNull(),
+    // The seq of the message in the Room's log; its author is who asked, as a mention asks for a run.
+    messageSeq: bigint("message_seq", { mode: "number" }).notNull(),
+    requestedBy: uuid("requested_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    fallbackRunId: uuid("fallback_run_id"),
+  },
+  (table) => [
+    foreignKey({
+      name: "run_steer_run_fk",
+      columns: [table.workspaceId, table.runId],
+      foreignColumns: [run.workspaceId, run.id],
+    }),
+    foreignKey({
+      name: "run_steer_room_fk",
+      columns: [table.workspaceId, table.roomId],
+      foreignColumns: [room.workspaceId, room.id],
+    }),
+    foreignKey({
+      name: "run_steer_requested_by_fk",
+      columns: [table.workspaceId, table.requestedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    foreignKey({
+      name: "run_steer_fallback_run_fk",
+      columns: [table.workspaceId, table.fallbackRunId],
+      foreignColumns: [run.workspaceId, run.id],
+    }),
+    // A message steers a run at most once; a resent message finds the steer it wrote.
+    uniqueIndex("run_steer_run_id_message_seq_key").on(table.runId, table.messageSeq),
+    index("run_steer_room_id_message_seq_idx").on(table.roomId, table.messageSeq),
+    // The steers a run has yet to read, polled at each of its steps.
+    index("run_steer_unread_run_id_idx")
+      .on(table.runId)
+      .where(sql`${table.readAt} is null and ${table.fallbackRunId} is null`),
+    check("run_steer_message_seq_check", sql`${table.messageSeq} > 0`),
+    check("run_steer_read_or_fallback_check", sql`${table.readAt} is null or ${table.fallbackRunId} is null`),
   ],
 );

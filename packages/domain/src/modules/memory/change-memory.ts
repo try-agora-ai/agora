@@ -6,10 +6,13 @@ import { err, ok } from "../../platform/result.ts";
 import { canEraseMemory, canRetractMemory } from "../policy/index.ts";
 import { appendEvent } from "../rooms/index.ts";
 import { invalidateRoomCheckpoints } from "./checkpoint.repo.ts";
-import { eraseChain, findChain, findItem, retractItem, suspendItem } from "./memory.repo.ts";
+import { eraseChain, findChain, findItem, type MemoryRetractReason, retractItem, suspendItem } from "./memory.repo.ts";
 import { changeMemoryAccess, type MemoryAccess, type MemoryChangeError } from "./memory-access.ts";
 
 type ItemChange = { roomId: string; eventId: string; memoryId: string };
+
+/** Launch pack: "Undo" on the "Memory updated" card, or Forget with a reason, invalidates the item as of now. */
+type ForgetChange = ItemChange & { reason?: MemoryRetractReason | undefined; note?: string | undefined };
 
 type ChangeRefusal = { code: "memory_not_found" } | { code: "not_allowed" };
 
@@ -45,8 +48,9 @@ async function changingItem(tx: Tx, auth: AuthContext, input: ItemChange, now: D
 export async function forgetMemory(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
   auth: AuthContext,
-  input: ItemChange,
+  input: ForgetChange,
 ) {
+  const why = input.reason && { reason: input.reason, note: input.note?.trim() || null };
   const payload: { memoryId: string; kind: MemoryKind } = { memoryId: input.memoryId, kind: "decision" };
   const result = await appendEvent<ChangeRefusal | MemoryChangeError>(
     deps,
@@ -60,13 +64,14 @@ export async function forgetMemory(
           return err({ code: "memory_not_found" });
         payload.kind = item.kind;
         payload.memoryId = item.id;
-        await retractItem(tx, auth, input.roomId, item.id, deps.clock.now());
+        await retractItem(tx, auth, input.roomId, item.id, deps.clock.now(), why);
         await invalidateRoomCheckpoints(tx, auth, input.roomId, deps.clock.now());
         return ok(undefined);
       },
     },
   );
-  if (result.ok && !result.value.resent) deps.logger.info("memory lifecycle", { action: "retracted" });
+  if (result.ok && !result.value.resent)
+    deps.logger.info("memory lifecycle", { action: "retracted", ...(why && { reason: why.reason }) });
   return result;
 }
 

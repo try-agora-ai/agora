@@ -112,9 +112,14 @@ it("the real migrations build the database from scratch and record each one in t
     "0074_collection_memory_weekly_digest.sql",
     "0075_room_summary_bounded_progress.sql",
     "0076_room_memory_pending_sources.sql",
-    "0077_perfect_warbound.sql",
-    "0078_long_brood.sql",
-    "0079_ancient_ego.sql",
+    "0077_clumsy_lizard.sql",
+    "0078_launch_pack_reply_rating.sql",
+    "0079_launch_pack_onboarding.sql",
+    "0080_launch_pack_steering.sql",
+    "0081_launch_pack_routines.sql",
+    "0082_launch_pack_push.sql",
+    "0083_launch_pack_push_revoked.sql",
+    "0084_meet_calls.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);

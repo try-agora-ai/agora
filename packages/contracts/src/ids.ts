@@ -30,6 +30,8 @@ const PREFIXES = {
   tool: "tool",
   // #386: a request of an agent's run for a person of the Room to approve a write of a Tool.
   approval: "approval",
+  // Launch pack (ADR-0119): a standing "Always allow" of an agent's operation of a Tool.
+  approvalRule: "approvalrule",
   // #644: a Skill of the workspace's Library.
   skill: "skill",
   // #848: what Metis proposed to create in a personal conversation; its bare id is its event's `eventId`.
@@ -44,6 +46,9 @@ const PREFIXES = {
   memoryDerivativeVersion: "memoryversion",
   // #1043: an agent's presence in a Google Meet call of a Room, through a meeting bot.
   call: "call",
+  // Launch pack: a Routine, an agent's request sent to a Room on a schedule or by a webhook, and one of its firings.
+  routine: "routine",
+  routineFiring: "firing",
 } as const;
 
 type IdKind = keyof typeof PREFIXES;
@@ -80,9 +85,12 @@ export const DataSourceId = publicIdSchema("dataSource");
 export const ConnectionId = publicIdSchema("connection");
 export const GroupId = publicIdSchema("group");
 export const DomainId = publicIdSchema("domain");
+export const RoutineId = publicIdSchema("routine");
+export const RoutineFiringId = publicIdSchema("routineFiring");
 export const FileId = publicIdSchema("file");
 export const ToolId = publicIdSchema("tool");
 export const ApprovalId = publicIdSchema("approval");
+export const ApprovalRuleId = publicIdSchema("approvalRule");
 export const SkillId = publicIdSchema("skill");
 export const ProposalId = publicIdSchema("proposal");
 export const MemoryId = publicIdSchema("memory");

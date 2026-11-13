@@ -59,6 +59,22 @@ const WorkerEnv = z.object({
     .default("gpt-6-luna"),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
   /**
+   * ADR-0124: the same VAPID pair and contact as the API's: the Run Worker sends the browser notification of an
+   * approval it asks for. Without them none; in development, the same derived pair as the API's.
+   */
+  VAPID_PUBLIC_KEY: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{80,100}$/, "not a VAPID public key")
+    .optional(),
+  VAPID_PRIVATE_KEY: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{40,50}$/, "not a VAPID private key")
+    .optional(),
+  VAPID_SUBJECT: z
+    .string()
+    .regex(/^(mailto:\S+@\S+|https:\/\/\S+)$/, "a mailto: or https: contact")
+    .default("mailto:support@agora.localhost"),
+  /**
    * #302: the OpenAI model of the Output Checker, which scores each reply posted with sources, in shadow (ADR-0057).
    * Unset, the checker is off: nothing is called and nothing is recorded.
    */
@@ -190,6 +206,9 @@ const WorkerEnv = z.object({
    * that waits for an approval does not count.
    */
   ROOM_MAX_ACTIVE_RUNS: z.coerce.number().int().min(1).max(100).default(3),
+  /** ADR-0123: a Routine's request goes through the same caps as a person's message (#383), as the API reads them. */
+  MESSAGE_MAX_AGENTS: z.coerce.number().int().min(1).max(100).default(3),
+  AGENT_MAX_QUEUED_RUNS: z.coerce.number().int().min(1).max(1_000).default(5),
   /**
    * #383, the review's first round: how often the Room's schedule asks the runs it no longer hears ending (started
    * before it continued as new) whether they are still open, while it holds one of them.
@@ -280,6 +299,9 @@ export function loadConfig(env: Env = process.env) {
       "Invalid environment: TOOL_SERVER_ALLOWED_HOSTS is invalid (a host that skips the defence against SSRF is for development only)",
     );
   }
+  if ((parsed.VAPID_PUBLIC_KEY === undefined) !== (parsed.VAPID_PRIVATE_KEY === undefined)) {
+    throw new ConfigError("Invalid environment: VAPID_PRIVATE_KEY is invalid (the VAPID keys go in pairs)");
+  }
   if (parsed.RUN_MAX_DURATION_MS <= parsed.RUN_MAX_ACTIVE_MS) {
     throw new ConfigError(
       "Invalid environment: RUN_MAX_DURATION_MS is invalid (it must be longer than RUN_MAX_ACTIVE_MS)",
@@ -316,6 +338,14 @@ export function loadConfig(env: Env = process.env) {
             proactivity: parsed.CALL_PROACTIVITY,
           }
         : undefined,
+    agentRequestCaps: { messageMaxAgents: parsed.MESSAGE_MAX_AGENTS, agentMaxQueuedRuns: parsed.AGENT_MAX_QUEUED_RUNS },
+    // ADR-0124: "development" asks for the derived pair, only there.
+    vapid:
+      parsed.VAPID_PUBLIC_KEY && parsed.VAPID_PRIVATE_KEY
+        ? { publicKey: parsed.VAPID_PUBLIC_KEY, privateKey: parsed.VAPID_PRIVATE_KEY, subject: parsed.VAPID_SUBJECT }
+        : parsed.NODE_ENV === "development"
+          ? ("development" as const)
+          : undefined,
     core:
       parsed.CORE_URL && parsed.CORE_RUN_WORKER_TOKEN
         ? { url: parsed.CORE_URL, token: parsed.CORE_RUN_WORKER_TOKEN }

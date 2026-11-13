@@ -544,3 +544,15 @@ export async function listCollectionOrigins(
   }
   return origins;
 }
+
+/**
+ * Launch pack: whether the Library has knowledge, for the checklist's "Add knowledge to the Library": an active
+ * Connection other than a Tool's. The Files' one is created by the first file sent (#246).
+ */
+export async function hasKnowledgeConnection(db: Db | Tx, auth: AuthContext): Promise<boolean> {
+  const n = await db.$count(
+    connection,
+    and(inWorkspace(connection.workspaceId, auth), eq(connection.status, "active"), ne(connection.kind, "mcp")),
+  );
+  return n > 0;
+}

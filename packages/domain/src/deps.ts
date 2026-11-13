@@ -17,10 +17,12 @@ import type { MeetingNotesWriter } from "./ports/meeting-notes-writer.ts";
 import type { MessageAttachments } from "./ports/message-attachments.ts";
 import type { ModelProvider } from "./ports/model-provider.ts";
 import type { ProactivityClassifier } from "./ports/proactivity-classifier.ts";
+import type { RoutineScheduler } from "./ports/routine-scheduler.ts";
 import type { RunLauncher } from "./ports/run-launcher.ts";
 import type { SpeechSynthesizer } from "./ports/speech-synthesizer.ts";
 import type { ToolOperations } from "./ports/tool-operations.ts";
 import type { ToolServer } from "./ports/tool-server.ts";
+import type { WebPush } from "./ports/web-push.ts";
 
 /** Dependencies passed explicitly to every use case. Nothing arrives through a singleton. */
 export type Deps = {
@@ -36,6 +38,8 @@ export type Deps = {
   modelProviders: ModelProvider[];
   /** Starts the durable execution of a run (#18): Temporal, behind our port. */
   runLauncher: RunLauncher;
+  /** ADR-0123: the clock of the Routines on a schedule: Temporal's Schedules, behind our port. */
+  routineScheduler: RoutineScheduler;
   /**
    * #383 (P1 of epic #4): how many agents a person's message may call, and how many requests may wait for one agent
    * in a Room; past either, the whole message is refused.
@@ -64,6 +68,11 @@ export type Deps = {
    * server listed here goes with every authorization at it (#628), so the vault never registers a dynamic one instead.
    */
   toolCatalogClients: Array<{ serverUrl: string; client: CatalogClient }>;
+  /**
+   * ADR-0124: browser notifications, when the server has VAPID keys; without them no notification is sent and the web
+   * offers none.
+   */
+  webPush?: WebPush | undefined;
   /** The web's origin (`https://app.example`): the links in emails point to it. */
   webOrigin: string;
   /**

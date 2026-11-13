@@ -21,6 +21,8 @@ type Props = {
    * #310: a Room the person is suspended in: the label stays dimmed; the lock names No access in its tooltip and aria-label.
    */
   noAccess?: boolean;
+  /** ADR-0126: how many things wait on the person, as a badge; 0 shows none. */
+  count?: number;
   /** #801: room at the end of the link for the row's "…", which `children` lays over it. */
   actionRoom?: boolean;
   /** What hangs under the link in the same menu item: the Collections of Library (#425). */
@@ -50,6 +52,7 @@ export function Item({
   approval = false,
   noAccess = false,
   actionRoom = false,
+  count = 0,
   children,
 }: Props) {
   const active = state === "active";
@@ -74,6 +77,14 @@ export function Item({
                 />
               </span>
             </>
+          )}
+          {count > 0 && (
+            <span className="flex w-10 shrink-0 justify-center">
+              <span className="min-w-5 rounded-full bg-(--sidebar-approval) px-1.5 text-center text-11 leading-4.25 font-medium text-sidebar">
+                {count > 99 ? "99+" : count}
+                <span className="sr-only"> waiting</span>
+              </span>
+            </span>
           )}
         </a>
       </SidebarMenuButton>

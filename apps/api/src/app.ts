@@ -8,6 +8,8 @@ import { requireAppOrigin } from "./http/middlewares/origin-check.ts";
 import { requestContext } from "./http/middlewares/request-context.ts";
 import { clientErrorProblem, problem } from "./http/problem.ts";
 import { agentRoutes } from "./routes/agents.routes.ts";
+import { approvalRuleRoutes } from "./routes/approval-rules.routes.ts";
+import { pushRoutes, searchRoutes, waitingRoutes } from "./routes/attention.routes.ts";
 import { authRoutes } from "./routes/auth.routes.ts";
 import { calendarInviteRoutes } from "./routes/calendar-invites.routes.ts";
 import { collectionRoutes } from "./routes/collections.routes.ts";
@@ -23,9 +25,11 @@ import { meetingBotWebhookRoutes } from "./routes/meeting-bot-webhooks.routes.ts
 import { memberRoutes } from "./routes/members.routes.ts";
 import { memoryPropagationRoutes } from "./routes/memory-propagation.routes.ts";
 import { modelRoutes } from "./routes/models.routes.ts";
+import { onboardingRoutes, teamTemplateRoutes } from "./routes/onboarding.routes.ts";
 import { ownToolRoutes } from "./routes/own-tools.routes.ts";
 import { defaultRealtimeOptions, type RealtimeOptions, realtimeRoutes } from "./routes/realtime.routes.ts";
 import { roomRoutes } from "./routes/rooms.routes.ts";
+import { routineHookRoutes, routineRoutes } from "./routes/routines.routes.ts";
 import { runRoutes } from "./routes/runs.routes.ts";
 import { securityRoutes } from "./routes/security.routes.ts";
 import { skillRoutes } from "./routes/skills.routes.ts";
@@ -90,6 +94,8 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       .route("/realtime", realtimeRoutes(deps, { ...defaultRealtimeOptions, ...options.realtime }))
       .route("/members", memberRoutes(deps))
       .route("/governance", governanceRoutes(deps))
+      .route("/onboarding", onboardingRoutes(deps))
+      .route("/team-templates", teamTemplateRoutes(deps))
       .route("/memory-propagation", memoryPropagationRoutes(deps))
       .route("/room-memory", workspaceRoomMemoryRoutes(deps))
       .route("/security", securityRoutes(deps))
@@ -101,8 +107,15 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       .route("/library/skills", skillRoutes(deps))
       .route("/library", libraryRoutes(deps))
       .route("/runs", runRoutes(deps))
+      .route("/approval-rules", approvalRuleRoutes(deps))
       .route("/models", modelRoutes(deps))
       .route("/usage", usageRoutes(deps))
+      // ADR-0123: the Routines, and their webhooks, which carry no session.
+      .route("/routines", routineRoutes(deps))
+      .route("/hooks/routines", routineHookRoutes(deps))
+      .route("/search", searchRoutes(deps))
+      .route("/waiting", waitingRoutes(deps))
+      .route("/push", pushRoutes(deps))
   );
 }
 

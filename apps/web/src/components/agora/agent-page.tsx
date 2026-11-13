@@ -1,11 +1,13 @@
-import type { AgentResponse, AgentRoomsResponse } from "@agora/contracts";
-import { BookOpen, ChevronLeft, Sparkles, Wrench } from "lucide-react";
+import type { AgentReplyRatingsResponse, AgentResponse, AgentRoomsResponse } from "@agora/contracts";
+import { BookOpen, ChevronLeft, Repeat, Sparkles, Wrench } from "lucide-react";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchAgent, fetchAgentRooms, requestAgentAccess } from "@/lib/api.ts";
+import { fetchAgentReplyRatings } from "@/lib/reply-ratings.ts";
 import { AgentBadge } from "./agent-badge.tsx";
+import { ApprovalRuleList } from "./approval-rule-list.tsx";
 import { Avatar } from "./avatar.tsx";
 import { LibraryHeading } from "./library-heading.tsx";
 import { LibraryListContent } from "./library-list-content.tsx";
@@ -22,6 +24,8 @@ type Props = {
   onEdit: () => void;
   /** Opens a Room of Used by. */
   onOpenRoom: (roomId: string) => void;
+  /** ADR-0123: Library → Routines, narrowed to this agent's. */
+  onOpenRoutines?: () => void;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
 };
@@ -35,7 +39,17 @@ const collectionsText = (count: number) => (count === 1 ? "1 Collection" : `${co
  * description, Edit for who may manage it, and the tabs Info and Used by. Used by names the Rooms the agent is in that
  * the person is a member of and counts the others (#17), which the person learns only as a number.
  */
-export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, onEdit, onOpenRoom, banner }: Props) {
+export function AgentPage({
+  client,
+  agentId,
+  failureText,
+  onSignedOut,
+  onBack,
+  onEdit,
+  onOpenRoom,
+  onOpenRoutines,
+  banner,
+}: Props) {
   const [agent, setAgent] = useState<AgentResponse | null>(null);
   /** Why the agent is not on the page: still reading (`null`), not found, or the failure's text. */
   const [state, setState] = useState<"missing" | string | null>(null);
@@ -81,6 +95,16 @@ export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, o
         setRoomsError(null);
       } else if (result.failure === "unauthenticated") onSignedOut();
       else setRoomsError(failureText(result.failure));
+    },
+  );
+
+  // Launch pack: the counts of the agent's reply ratings, only for who sees Usage; anyone else is answered 404.
+  const [ratings, setRatings] = useState<AgentReplyRatingsResponse | null>(null);
+  useReadRetry(
+    useCallback((signal: AbortSignal) => fetchAgentReplyRatings(client, agentId, signal), [client, agentId]),
+    (result) => {
+      if (result.ok) setRatings(result.value);
+      else if (result.failure === "unauthenticated") onSignedOut();
     },
   );
 
@@ -131,12 +155,19 @@ export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, o
               title={agent.name}
               description={agent.description === "" ? "No description." : agent.description}
               action={
-                agent.canManage &&
-                !agent.archived && (
-                  <Button variant="outline" onClick={onEdit}>
-                    Edit
-                  </Button>
-                )
+                <div className="flex items-center gap-2">
+                  {onOpenRoutines && (
+                    <Button variant="outline" onClick={onOpenRoutines}>
+                      <Repeat aria-hidden />
+                      Routines
+                    </Button>
+                  )}
+                  {agent.canManage && !agent.archived && (
+                    <Button variant="outline" onClick={onEdit}>
+                      Edit
+                    </Button>
+                  )}
+                </div>
               }
             />
           </div>
@@ -154,6 +185,12 @@ export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, o
             <TabsTrigger value="used-by" className="px-3 text-muted-foreground">
               {usedBy === null ? "Used by" : `Used by · ${usedBy}`}
             </TabsTrigger>
+            {/* ADR-0119: what the agent may do without asking, read only when the tab opens. */}
+            {agent.tools.length > 0 && (
+              <TabsTrigger value="always-allowed" className="px-3 text-muted-foreground">
+                Always allowed
+              </TabsTrigger>
+            )}
           </TabsList>
           <TabsContent value="info" className="flex flex-col gap-6 pt-4">
             <dl className="grid grid-cols-[--spacing(35)_1fr] gap-x-6 gap-y-3 text-sm leading-normal">
@@ -179,6 +216,18 @@ export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, o
                 </>
               ) : null}
             </dl>
+            {ratings &&
+              section(
+                "Reply ratings",
+                <div className="flex flex-col gap-1 text-sm">
+                  <p>{`👍 ${ratings.up} · 👎 ${ratings.down}`}</p>
+                  {ratings.down > 0 && (
+                    <p className="text-muted-foreground">
+                      {`Wrong facts ${ratings.reasons.wrong_facts} · Missed context ${ratings.reasons.missed_context} · Tone ${ratings.reasons.tone} · Other ${ratings.reasons.other} · Redone ${ratings.corrections}`}
+                    </p>
+                  )}
+                </div>,
+              )}
             {section("Instructions", <p className="text-sm whitespace-pre-line">{agent.instructions}</p>)}
             {agent.tools.length > 0 &&
               section("Tools", named(<Wrench aria-hidden className="size-4 text-muted-foreground" />, agent.tools))}
@@ -220,6 +269,16 @@ export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, o
               onOpenRoom={onOpenRoom}
             />
           </TabsContent>
+          {agent.tools.length > 0 && (
+            <TabsContent value="always-allowed" className="flex flex-col gap-3 pt-4">
+              <ApprovalRuleList
+                client={client}
+                agentId={agent.id}
+                failureText={failureText}
+                onSignedOut={onSignedOut}
+              />
+            </TabsContent>
+          )}
         </Tabs>
       </div>
     </div>

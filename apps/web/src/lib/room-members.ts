@@ -22,7 +22,8 @@ export function membersAfter(opened: OpenedMember[], events: RoomEvent[]): Membe
       event.type === "room.archived" ||
       event.type === "room.restored" ||
       event.type === "run.state_changed" ||
-      event.type === "run.dismissed"
+      event.type === "run.dismissed" ||
+      event.type === "run.messages_read"
     )
       continue;
     if (

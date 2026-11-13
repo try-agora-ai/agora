@@ -5,4 +5,5 @@ export { callSessionWorkflow } from "./call-session.ts";
 export { draftRewriteWorkflow } from "./draft-rewrite.ts";
 export { roomCheckpoint } from "./room-checkpoint.ts";
 export { roomScheduleWorkflow } from "./room-schedule.ts";
+export { routineFireWorkflow } from "./routine-fire.ts";
 export { toolOperationsWorkflow } from "./tool-operations.ts";

@@ -1,4 +1,5 @@
 import {
+  ForgetMemoryBody,
   fromPublicId,
   MarkMemoryBody,
   MemoryChangeBody,
@@ -68,6 +69,8 @@ const toMemoryItemDto = (item: ItemView): MemoryItem => ({
   conflictWithId: item.conflictWithId === null ? null : toPublicId("memory", item.conflictWithId),
   retractedBy: userOf(item.retractedBy),
   retractedAt: iso(item.retractedAt),
+  retractedReason: item.retractedReason,
+  retractedNote: item.retractedNote,
   erased: item.erased,
   canErase: item.canErase,
 });
@@ -145,12 +148,12 @@ export const roomMemoryRoutes = (deps: Deps) =>
         return c.json(toRoomEventDto(result.value.event), result.value.resent ? 200 : 201);
       },
     )
-    .post("/memory/:memoryId/forget", validate("param", MemoryParam), validate("json", MemoryChangeBody), async (c) => {
+    .post("/memory/:memoryId/forget", validate("param", MemoryParam), validate("json", ForgetMemoryBody), async (c) => {
       const { roomId, memoryId } = c.req.valid("param");
       const result = await forgetMemory({ ...deps, logger: c.get("logger") }, c.get("auth"), {
         roomId: bare("room", roomId),
         memoryId: bare("memory", memoryId),
-        eventId: c.req.valid("json").eventId,
+        ...c.req.valid("json"),
       });
       if (!result.ok) return problem(c, memoryProblem(result.error));
       return c.json(toRoomEventDto(result.value.event), result.value.resent ? 200 : 201);

@@ -25,12 +25,14 @@
     "@temporalio/interceptors-opentelemetry-v2": "catalog:",
     "better-auth": "catalog:",
     "drizzle-orm": "catalog:",
-    "pg": "catalog:"
+    "pg": "catalog:",
+    "web-push": "catalog:"
   },
   "devDependencies": {
     "@modelcontextprotocol/server": "catalog:",
     "@types/node": "catalog:",
     "@types/pg": "catalog:",
+    "@types/web-push": "catalog:",
     "drizzle-kit": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

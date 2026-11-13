@@ -11,8 +11,10 @@ import {
   editAgentPath,
   NEW_AGENT_FROM_SCRATCH_PATH,
   NEW_AGENT_PATH,
+  ROUTINES_PATH,
   type Route,
   roomPath,
+  routinesPath,
 } from "@/lib/route.ts";
 import type { ToolReturn } from "@/lib/tools.ts";
 import { AgentBuilder } from "./agent-builder.tsx";
@@ -24,6 +26,7 @@ import type { NavigationCollection } from "./collection-navigation.tsx";
 import { CollectionPage } from "./collection-page.tsx";
 import { connectionsPageOf } from "./connections-area.tsx";
 import { OwnAccounts } from "./own-accounts.tsx";
+import { RoutinesPage } from "./routines-page.tsx";
 import { skillsPageOf } from "./skills-area.tsx";
 import { toolsPageOf } from "./tools-area.tsx";
 
@@ -116,8 +119,22 @@ export function LibraryArea({
           onBack={() => go(AGENTS_PATH)}
           onEdit={() => go(editAgentPath(route.agentId))}
           onOpenRoom={(roomId) => go(roomPath(roomId))}
+          onOpenRoutines={() => go(routinesPath(route.agentId))}
         />
       );
+    case "routines": {
+      // ADR-0123: `?agentId=` from the agent's page narrows the list; the address, not the route, carries it.
+      const agentId = new URLSearchParams(window.location.search).get("agentId");
+      return (
+        <RoutinesPage
+          key={agentId ?? ""}
+          {...common}
+          agentId={agentId}
+          onShowAll={() => go(ROUTINES_PATH)}
+          onOpenRoom={(roomId) => go(roomPath(roomId))}
+        />
+      );
+    }
     case "collections":
       return (
         <CollectionList

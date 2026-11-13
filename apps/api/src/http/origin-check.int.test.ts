@@ -175,6 +175,23 @@ it.each([
 // Every route of the API that may change state. A new one goes here in the pull request that creates it, and the test
 // below fails until it does: it is then refused from another origin like these.
 const WRITE_ROUTES = [
+  // Launch pack (ADR-0119 to ADR-0126).
+  "DELETE /approval-rules/:ruleId",
+  "DELETE /push/subscriptions",
+  "DELETE /routines/:routineId",
+  "PATCH /routines/:routineId",
+  "POST /hooks/routines/:token",
+  "POST /onboarding/checklist/dismiss",
+  "POST /onboarding/invite/done",
+  "POST /push/subscriptions",
+  "POST /routines",
+  "POST /routines/:routineId/pause",
+  "POST /routines/:routineId/resume",
+  "POST /routines/:routineId/run",
+  "POST /routines/:routineId/webhook-token",
+  "POST /team-templates/:templateId/team",
+  "PUT /onboarding/company",
+  "PUT /rooms/:roomId/replies/:seq/rating",
   "POST /auth/email-link",
   "POST /auth/sign-out",
   "POST /workspaces",
@@ -307,6 +324,11 @@ const PARAMS: Record<string, string> = {
   fileId: `file_${ID}`,
   conversationId: `room_${ID}`,
   proposalId: `proposal_${ID}`,
+  ruleId: `approvalrule_${ID}`,
+  routineId: `routine_${ID}`,
+  templateId: "product",
+  token: "token",
+  seq: "1",
 };
 
 /** `route` sent with Ada's cookie from `origin`, its parameters filled with ids of the right shape. */

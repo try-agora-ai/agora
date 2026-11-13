@@ -52,6 +52,11 @@ model {
     description 'A outra forma de entrar: conta Microsoft pessoal ou de trabalho. O login roda no nosso backend (ADR-0020).'
   }
 
+  pushService = externo 'Serviço de push do navegador' {
+    #v1 #construindo
+    description 'Web Push (FCM, Mozilla, Apple): entrega a notificação ao navegador inscrito, cifrada com VAPID (ADR-0124).'
+  }
+
   email = externo 'Provedor de email' {
     technology 'Resend, pela API HTTP (#134)'
     description 'Entrega o link de entrada por email, o convite para o workspace e o pedido de acesso aos Owners (#303), do domínio tryagora.ai. Fica atrás da porta Mailer: em produção a API não sobe sem a chave do Resend; em desenvolvimento e nos testes, sem a chave, a implementação só registra no log que um email não saiu, sem destinatário, texto nem token.'
@@ -530,6 +535,29 @@ model {
         '''
       }
 
+      onboarding = modulo 'Onboarding' {
+        #typescript #v1 #proprio #construindo
+        description '''
+          Primeiro uso de um workspace novo (ADR-0121): três passos (o que a
+          empresa faz, um time pronto, convites) e o checklist "Get started",
+          lidos dos dados do workspace e não do navegador; só o Owner os vê.
+          Os modelos de time são dados: um clique cria os agents pelo caso de
+          uso do catálogo (Governance, versão 1 imutável), no modelo padrão do
+          workspace ou no GPT-6 Luna, e os põe na Room padrão, sem chamar modelo.
+        '''
+      }
+
+      routines = modulo 'Routines' {
+        #typescript #v1 #proprio #construindo
+        description '''
+          ADR-0123 (launch pack): pedidos a um agent numa Room num horário (cron com fuso)
+          ou por webhook (POST /hooks/routines/:token, sem sessão, token guardado como hash,
+          Idempotency-Key). Cada disparo é uma mensagem de quem criou, marcada com a Routine,
+          que entra pelo Room Orchestrator como uma menção; três falhas seguidas pausam a
+          Routine. O horário é um Temporal Schedule por Routine, atrás da porta RoutineScheduler.
+        '''
+      }
+
       attention = modulo 'Attention Broker' {
         #typescript #v1 #proprio #e4 #entregue
         description '''
@@ -544,6 +572,11 @@ model {
           conta como menção a quem pediu: marca "@" e room.mentioned. Não envia nada a
           membros suspensos. Prioridade, deduplicação e orçamento por pessoa ficam
           para quando um aviso sair do produto.
+          ADR-0124: o módulo notifications guarda as inscrições de Web Push e manda,
+          depois do commit, uma notificação genérica (quem, tipo e Room, nunca o
+          conteúdo) a quem está fora do app, na aprovação pedida e na menção.
+          ADR-0126: GET /waiting ("Waiting on you") lê aprovações, agents esperando,
+          menções e runs terminados do que já existe, sem tabela própria.
         '''
       }
     }
@@ -1026,14 +1059,22 @@ model {
   agora.api.roomEngine -> agora.api.orchestrator 'nova mensagem (com menções, ou sem menção no chat pessoal)'
   agora.api.roomEngine -> agora.api.policy 'acesso à Room (canReadRoom) e decisões dentro da transação (canJoin, canChangeRoomPermissions, suspensão)'
   agora.api.roomEngine -[dados]-> agora.postgres 'Rooms e membros (room, room_member); grava eventos com seq'
+  agora.api.roomEngine -[dados]-> agora.postgres 'reply_rating: avaliação privada da resposta e correção; o Redo posta como mensagem da pessoa (ADR-0120)'
   agora.api.roomEngine -> agora.api.identity 'nomes das pessoas do workspace que são membros da Room'
   agora.api.library -> agora.api.identity 'cria workspace e Owner na transação que inicializa Company e General (ADR-0103)'
+  agora.api.onboarding -> agora.api.library 'cria o workspace com a linha do primeiro uso na mesma transação (ADR-0121)'
+  agora.api.onboarding -> agora.api.catalog 'cria os agents de um modelo de time pelo caso de uso do catálogo'
+  agora.api.onboarding -> agora.api.roomEngine 'põe os agents do time na Room padrão (agent.added)'
+  agora.api.onboarding -[dados]-> agora.postgres 'workspace_onboarding: respostas dos passos e checklist dispensado'
   agora.api.library -> agora.api.roomEngine 'inicializa General com o Owner como admin na transação do cadastro (ADR-0103)'
   agora.api.roomEngine -> agora.api.identity 'aceita o convite com entrada na Room padrão na mesma transação'
   agora.api.roomEngine -[async]-> agora.redis 'publica eventos para fan-out (após o commit)'
   agora.api.gateway -[async]-> agora.redis 'assina eventos, presença e digitação'
   agora.api.orchestrator -> agora.api.policy 'pode este agent ser chamado aqui? quem aprova ou para é membro ativo?'
   agora.api.orchestrator -[async]-> temporal 'inicia ou relança workflow do run'
+  agora.api.routines -> agora.api.orchestrator 'disparo de "Run now" e do webhook: mensagem de quem criou, com a menção ao agent (ADR-0123)'
+  agora.api.routines -[async]-> temporal 'cria, pausa e apaga o Schedule de cada Routine; lê o próximo horário (ADR-0123)'
+  temporal -[async]-> agora.runWorker 'inicia routineFireWorkflow a cada horário de uma Routine; a activity relê a Routine e pede o run como o "Run now" (ADR-0123)'
   agora.api.policy -> agora.api.authz 'grants (FOR SHARE)'
   agora.api.policy -[dados]-> agora.postgres 'permissões declaradas da Room e versão; eventos de auditoria'
   agora.api.policy -[dados]-> agora.redis 'Collections permitidas por versão'
@@ -1043,6 +1084,7 @@ model {
   agora.api.catalog -[dados]-> agora.postgres 'agents, versões, skills, modelos permitidos do workspace'
   agora.api.catalog -> agora.api.identity 'papel e autorização de quem cria e altera agents (canManageAgents)'
   agora.api.attention -> agora.api.gateway 'entrega notificações'
+  agora.api.attention -> pushService 'envia Web Push genérico (ADR-0124)'
   agora.api.library -> agora.core.index 'lista data sources e filhos de um nó; confere que os nós escolhidos existem; remove data source'
   agora.api.library -> agora.core.index 'confere quais documentos citados nas respostas ainda estão no índice, uma vez por data source, na hora da leitura (#285, ADR-0048)'
   agora.api.library -> agora.oauth 'endereço de autorização e troca do código de uma fonte, e retirada da credencial de uma Connection que não chegou a ser criada; nunca lê token (HTTP interno, com token; ADR-0044)'

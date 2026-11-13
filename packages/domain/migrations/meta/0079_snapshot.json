@@ -1,6 +1,6 @@
 {
-  "id": "164f25b0-a274-42d8-95be-c88f0c891d2e",
-  "prevId": "71ed9d92-b209-4abf-b5e8-acadfd954177",
+  "id": "7ed6c528-4d92-40c4-a0e7-cdc4cf2bd76a",
+  "prevId": "1e55c9ee-c2fd-44aa-bb49-be8e4fc134e6",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -400,392 +400,6 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.call": {
-      "name": "call",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "room_id": {
-          "name": "room_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "started_by": {
-          "name": "started_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "meeting_url": {
-          "name": "meeting_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "platform": {
-          "name": "platform",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ended_at": {
-          "name": "ended_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "notes": {
-          "name": "notes",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "call_room_id_active_key": {
-          "name": "call_room_id_active_key",
-          "columns": [
-            {
-              "expression": "room_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"call\".\"state\" = 'active'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "call_room_fk": {
-          "name": "call_room_fk",
-          "tableFrom": "call",
-          "tableTo": "room",
-          "columnsFrom": [
-            "workspace_id",
-            "room_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "call_started_by_fk": {
-          "name": "call_started_by_fk",
-          "tableFrom": "call",
-          "tableTo": "user",
-          "columnsFrom": [
-            "started_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "call_workspace_id_id_key": {
-          "name": "call_workspace_id_id_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "workspace_id",
-            "id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "call_platform_check": {
-          "name": "call_platform_check",
-          "value": "\"call\".\"platform\" in ('google_meet')"
-        },
-        "call_state_check": {
-          "name": "call_state_check",
-          "value": "\"call\".\"state\" in ('active', 'ended')"
-        },
-        "call_ended_at_check": {
-          "name": "call_ended_at_check",
-          "value": "(\"call\".\"state\" = 'ended') = (\"call\".\"ended_at\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.call_agent": {
-      "name": "call_agent",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "call_id": {
-          "name": "call_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "bot_ref": {
-          "name": "bot_ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "gate": {
-          "name": "gate",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "call_agent_bot_ref_key": {
-          "name": "call_agent_bot_ref_key",
-          "columns": [
-            {
-              "expression": "bot_ref",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "call_agent_call_fk": {
-          "name": "call_agent_call_fk",
-          "tableFrom": "call_agent",
-          "tableTo": "call",
-          "columnsFrom": [
-            "workspace_id",
-            "call_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "call_agent_agent_fk": {
-          "name": "call_agent_agent_fk",
-          "tableFrom": "call_agent",
-          "tableTo": "agent",
-          "columnsFrom": [
-            "workspace_id",
-            "agent_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "call_agent_call_id_agent_id_key": {
-          "name": "call_agent_call_id_agent_id_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "call_id",
-            "agent_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "call_agent_state_check": {
-          "name": "call_agent_state_check",
-          "value": "\"call_agent\".\"state\" in ('joining', 'waiting_room', 'in_call', 'left', 'failed')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.call_invite": {
-      "name": "call_invite",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "uid": {
-          "name": "uid",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sequence": {
-          "name": "sequence",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "room_id": {
-          "name": "room_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "call_id": {
-          "name": "call_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "starts_at": {
-          "name": "starts_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "call_invite_room_fk": {
-          "name": "call_invite_room_fk",
-          "tableFrom": "call_invite",
-          "tableTo": "room",
-          "columnsFrom": [
-            "workspace_id",
-            "room_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "call_invite_agent_fk": {
-          "name": "call_invite_agent_fk",
-          "tableFrom": "call_invite",
-          "tableTo": "agent",
-          "columnsFrom": [
-            "workspace_id",
-            "agent_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "call_invite_call_fk": {
-          "name": "call_invite_call_fk",
-          "tableFrom": "call_invite",
-          "tableTo": "call",
-          "columnsFrom": [
-            "workspace_id",
-            "call_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "call_invite_workspace_id_agent_id_uid_key": {
-          "name": "call_invite_workspace_id_agent_id_uid_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "workspace_id",
-            "agent_id",
-            "uid"
-          ]
-        }
-      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -4351,7 +3965,7 @@
       "checkConstraints": {
         "tool_operation_access_check": {
           "name": "tool_operation_access_check",
-          "value": "\"tool_operation\".\"access\" in ('read', 'write')"
+          "value": "\"tool_operation\".\"access\" in ('read', 'write', 'off')"
         },
         "tool_operation_status_check": {
           "name": "tool_operation_status_check",
@@ -4925,6 +4539,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "retracted_reason": {
+          "name": "retracted_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "retracted_note": {
+          "name": "retracted_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "confidence": {
           "name": "confidence",
           "type": "double precision",
@@ -5232,6 +4858,14 @@
         "memory_item_retracted_check": {
           "name": "memory_item_retracted_check",
           "value": "(\"memory_item\".\"status\" = 'retracted') = (\"memory_item\".\"retracted_at\" is not null and \"memory_item\".\"retracted_by\" is not null)"
+        },
+        "memory_item_retracted_reason_check": {
+          "name": "memory_item_retracted_reason_check",
+          "value": "\"memory_item\".\"retracted_reason\" is null or (\"memory_item\".\"retracted_reason\" in ('undo', 'outdated', 'wrong', 'other') and \"memory_item\".\"retracted_at\" is not null)"
+        },
+        "memory_item_retracted_note_length_check": {
+          "name": "memory_item_retracted_note_length_check",
+          "value": "char_length(\"memory_item\".\"retracted_note\") <= 280"
         },
         "memory_item_statement_length_check": {
           "name": "memory_item_statement_length_check",
@@ -5924,6 +5558,96 @@
           "value": "\"memory_propagation_route\".\"via_collection_id\" is null or \"memory_propagation_route\".\"via_collection_id\" <> \"memory_propagation_route\".\"collection_id\""
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.workspace_onboarding": {
+      "name": "workspace_onboarding",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_description": {
+          "name": "company_description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "company_answered_at": {
+          "name": "company_answered_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "team_template": {
+          "name": "team_template",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "team_chosen_at": {
+          "name": "team_chosen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "invite_step_done_at": {
+          "name": "invite_step_done_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "checklist_dismissed_at": {
+          "name": "checklist_dismissed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "workspace_onboarding_workspace_id_workspace_id_fk": {
+          "name": "workspace_onboarding_workspace_id_workspace_id_fk",
+          "tableFrom": "workspace_onboarding",
+          "tableTo": "workspace",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "workspace_onboarding_workspace_id_key": {
+          "name": "workspace_onboarding_workspace_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.audit_entry": {
@@ -6982,7 +6706,7 @@
         },
         "room_event_type_check": {
           "name": "room_event_type_check",
-          "value": "\"room_event\".\"type\" in ('message.posted', 'reaction.changed', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed', 'member.suspended', 'member.reinstated', 'approval.requested', 'approval.approved', 'approval.declined', 'approval.expired', 'action.finished', 'approval.cancelled', 'room.archived', 'room.restored', 'agent.suspended', 'agent.reinstated', 'creation.proposed', 'creation.completed', 'creation.declined', 'memory.confirmed', 'memory.admitted', 'memory.contested', 'memory.conflicted', 'memory.superseded', 'memory.retracted', 'memory.erased', 'call.started', 'call.utterance', 'call.ended')"
+          "value": "\"room_event\".\"type\" in ('message.posted', 'reaction.changed', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed', 'member.suspended', 'member.reinstated', 'approval.requested', 'approval.approved', 'approval.declined', 'approval.expired', 'action.finished', 'approval.cancelled', 'room.archived', 'room.restored', 'agent.suspended', 'agent.reinstated', 'creation.proposed', 'creation.completed', 'creation.declined', 'memory.confirmed', 'memory.admitted', 'memory.contested', 'memory.conflicted', 'memory.superseded', 'memory.retracted', 'memory.erased')"
         },
         "room_event_author_type_check": {
           "name": "room_event_author_type_check",
@@ -7161,6 +6885,199 @@
       },
       "isRLSEnabled": false
     },
+    "public.reply_rating": {
+      "name": "reply_rating",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "room_id": {
+          "name": "room_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "message_seq": {
+          "name": "message_seq",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agent_id": {
+          "name": "agent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rating": {
+          "name": "rating",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "correction_seq": {
+          "name": "correction_seq",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "reply_rating_room_id_message_seq_user_id_key": {
+          "name": "reply_rating_room_id_message_seq_user_id_key",
+          "columns": [
+            {
+              "expression": "room_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "message_seq",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "reply_rating_workspace_id_agent_id_idx": {
+          "name": "reply_rating_workspace_id_agent_id_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "agent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "reply_rating_room_fk": {
+          "name": "reply_rating_room_fk",
+          "tableFrom": "reply_rating",
+          "tableTo": "room",
+          "columnsFrom": [
+            "workspace_id",
+            "room_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "reply_rating_agent_fk": {
+          "name": "reply_rating_agent_fk",
+          "tableFrom": "reply_rating",
+          "tableTo": "agent",
+          "columnsFrom": [
+            "workspace_id",
+            "agent_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "reply_rating_user_fk": {
+          "name": "reply_rating_user_fk",
+          "tableFrom": "reply_rating",
+          "tableTo": "workspace_member",
+          "columnsFrom": [
+            "workspace_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "reply_rating_rating_check": {
+          "name": "reply_rating_rating_check",
+          "value": "\"reply_rating\".\"rating\" is null or \"reply_rating\".\"rating\" in ('up', 'down')"
+        },
+        "reply_rating_reason_check": {
+          "name": "reply_rating_reason_check",
+          "value": "\"reply_rating\".\"reason\" is null or (\"reply_rating\".\"reason\" in ('wrong_facts', 'missed_context', 'tone', 'other') and \"reply_rating\".\"rating\" = 'down')"
+        },
+        "reply_rating_note_check": {
+          "name": "reply_rating_note_check",
+          "value": "\"reply_rating\".\"note\" is null or (\"reply_rating\".\"rating\" = 'down' and char_length(\"reply_rating\".\"note\") <= 500)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.approval": {
       "name": "approval",
       "schema": "",
@@ -7249,6 +7166,18 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'write'"
+        },
+        "decline_reason": {
+          "name": "decline_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rule_id": {
+          "name": "rule_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -7372,6 +7301,21 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "approval_rule_fk": {
+          "name": "approval_rule_fk",
+          "tableFrom": "approval",
+          "tableTo": "approval_rule",
+          "columnsFrom": [
+            "workspace_id",
+            "rule_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -7390,9 +7334,227 @@
           "name": "approval_park_check",
           "value": "\"approval\".\"park\" > 0"
         },
+        "approval_decline_reason_check": {
+          "name": "approval_decline_reason_check",
+          "value": "\"approval\".\"decline_reason\" is null or (\"approval\".\"status\" = 'declined' and char_length(\"approval\".\"decline_reason\") <= 500)"
+        },
+        "approval_rule_check": {
+          "name": "approval_rule_check",
+          "value": "\"approval\".\"rule_id\" is null or \"approval\".\"kind\" = 'write'"
+        },
         "approval_decided_check": {
           "name": "approval_decided_check",
           "value": "(\"approval\".\"status\" in ('approved', 'declined', 'executing', 'executed', 'failed', 'interrupted', 'not_allowed')) = (\"approval\".\"decided_by\" is not null) and (\"approval\".\"decided_by\" is null) = (\"approval\".\"decided_at\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.approval_rule": {
+      "name": "approval_rule",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agent_id": {
+          "name": "agent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tool_id": {
+          "name": "tool_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "operation": {
+          "name": "operation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "room_id": {
+          "name": "room_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revoked_by": {
+          "name": "revoked_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "approval_rule_workspace_id_id_key": {
+          "name": "approval_rule_workspace_id_id_key",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "approval_rule_active_idx": {
+          "name": "approval_rule_active_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "agent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "tool_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "operation",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"approval_rule\".\"revoked_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "approval_rule_agent_fk": {
+          "name": "approval_rule_agent_fk",
+          "tableFrom": "approval_rule",
+          "tableTo": "agent",
+          "columnsFrom": [
+            "workspace_id",
+            "agent_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "approval_rule_tool_fk": {
+          "name": "approval_rule_tool_fk",
+          "tableFrom": "approval_rule",
+          "tableTo": "tool",
+          "columnsFrom": [
+            "workspace_id",
+            "tool_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "approval_rule_room_fk": {
+          "name": "approval_rule_room_fk",
+          "tableFrom": "approval_rule",
+          "tableTo": "room",
+          "columnsFrom": [
+            "workspace_id",
+            "room_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "approval_rule_created_by_fk": {
+          "name": "approval_rule_created_by_fk",
+          "tableFrom": "approval_rule",
+          "tableTo": "workspace_member",
+          "columnsFrom": [
+            "workspace_id",
+            "created_by"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "approval_rule_revoked_by_fk": {
+          "name": "approval_rule_revoked_by_fk",
+          "tableFrom": "approval_rule",
+          "tableTo": "workspace_member",
+          "columnsFrom": [
+            "workspace_id",
+            "revoked_by"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "approval_rule_revoked_check": {
+          "name": "approval_rule_revoked_check",
+          "value": "(\"approval_rule\".\"revoked_by\" is null) = (\"approval_rule\".\"revoked_at\" is null)"
         }
       },
       "isRLSEnabled": false

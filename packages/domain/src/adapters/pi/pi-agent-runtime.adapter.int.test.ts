@@ -44,6 +44,43 @@ describe("the pi agent runtime", () => {
     expect(body.indexOf("D today and board")).toBeGreaterThan(body.indexOf("[Maya]: sum it up"));
   });
 
+  // fails if: a steer read at the safe point after a call does not reach the next call to the model, or the reply ends
+  // with the text written before it (ADR-0122)
+  it("a steer read after a call goes to the model as a person's message, and the next call's text is the reply", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer(
+      { kind: "reply", text: "We ship Friday.", usage: { input: 1, output: 1 } },
+      { kind: "reply", text: "We ship Friday, with the Safari fix.", usage: { input: 1, output: 1 } },
+    );
+    const steers = [["[Bea]: also the Safari bug"]];
+
+    const reply = await runtime.reply({ ...input(), takeSteering: async () => steers.shift() ?? [] });
+
+    expect(reply).toEqual(expect.objectContaining({ kind: "finished", text: "We ship Friday, with the Safari fix." }));
+    expect(fake.requests).toHaveLength(2);
+    expect(JSON.stringify(fake.requests[0]?.body)).not.toContain("[Bea]: also the Safari bug");
+    expect(JSON.stringify(fake.requests[1]?.body)).toContain("[Bea]: also the Safari bug");
+  });
+
+  // fails if: a steer is read, and so marked read, after a call that reached the run's limit, which makes no next call
+  it("no steer is asked for after a call the run's limit stops", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer({ kind: "reply", text: "We ship Friday.", usage: { input: 1, output: 1 } });
+    let asked = 0;
+
+    await runtime.reply({
+      ...input(),
+      afterModelCall: () => false,
+      takeSteering: async () => {
+        asked++;
+        return ["[Bea]: also the Safari bug"];
+      },
+    });
+
+    expect(asked).toBe(0);
+    expect(fake.requests).toHaveLength(1);
+  });
+
   // fails if: stream headers or empty blocks count as a token, or timing observers receive any provider content
   it.each([
     { text: "zzcanary-token", expected: [["request"], ["token"], ["end"]] },

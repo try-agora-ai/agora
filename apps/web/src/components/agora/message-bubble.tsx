@@ -58,6 +58,8 @@ type Props = Variant & {
   reply?: { at: string; run?: Parameters<typeof RunSteps>[0] | undefined };
   /** #709: the files the message went with, each with the address that opens it. */
   attachments?: Array<AttachmentResponse & { href: string }> | undefined;
+  /** ADR-0123: a request a Routine sent in its creator's name, marked with the Routine's name. */
+  routineName?: string | undefined;
 };
 
 /**
@@ -133,6 +135,7 @@ function MessageContent(props: Props) {
     attachments = [],
     at,
     continuation = false,
+    routineName,
   } = props;
   const agent = actor === "agent";
   const own = actor === "self";
@@ -254,6 +257,11 @@ function MessageContent(props: Props) {
               <time dateTime={postedAt} className="text-xs leading-normal font-normal text-muted-foreground">
                 {formatTime(new Date(postedAt))}
               </time>
+            )}
+            {routineName !== undefined && (
+              <span data-routine="" className="text-xs leading-normal font-normal text-muted-foreground">
+                {`via Routine · ${routineName}`}
+              </span>
             )}
           </p>
         </div>

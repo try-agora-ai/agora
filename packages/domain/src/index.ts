@@ -21,8 +21,10 @@ export { createTemporalAgentAssistant } from "./adapters/temporal/temporal-agent
 export { createTemporalCallSessions } from "./adapters/temporal/temporal-call-sessions.ts";
 export { createTemporalDraftRewriter } from "./adapters/temporal/temporal-draft-rewriter.ts";
 export { createTemporalRoomCheckpointLauncher } from "./adapters/temporal/temporal-room-checkpoint.ts";
+export { createTemporalRoutineScheduler } from "./adapters/temporal/temporal-routine-scheduler.ts";
 export { createTemporalRunLauncher } from "./adapters/temporal/temporal-run-launcher.ts";
 export { createTemporalToolOperations } from "./adapters/temporal/temporal-tool-operations.ts";
+export { createWebPush, developmentVapidKeys } from "./adapters/web-push/web-push.ts";
 export type { Deps } from "./deps.ts";
 export {
   type AgentView,
@@ -211,6 +213,24 @@ export {
 } from "./modules/metis/index.ts";
 export { decideParticipation } from "./modules/participation/index.ts";
 export {
+  markActiveInApp,
+  readPushSettings,
+  subscribeToPush,
+  unsubscribeFromPush,
+} from "./modules/notifications/index.ts";
+export {
+  answerCompanyStep,
+  type CreatedTeam,
+  createTeamFromTemplate,
+  createWorkspaceWithOnboarding,
+  dismissChecklist,
+  finishInviteStep,
+  getOnboarding,
+  listTeamTemplates,
+  type OnboardingView,
+  type TeamTemplate,
+} from "./modules/onboarding/index.ts";
+export {
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_MAX_NAME_LENGTH,
   acceptInviteIntoDefaultRoom,
@@ -258,6 +278,7 @@ export {
   renewPresence,
   restoreRoom,
   rewriteDraft,
+  searchMessages,
   searchWork,
   signalTyping,
   startAgentStep,
@@ -266,7 +287,24 @@ export {
 } from "./modules/rooms/index.ts";
 export { changeReaction, listReactions } from "./modules/rooms/reactions.ts";
 export {
+  callRoutineWebhook,
+  createRoutine,
+  deleteRoutine,
+  editRoutine,
+  type FiringView,
+  fireRoutine,
+  listRoutineFirings,
+  listRoutines,
+  pauseRoutine,
+  type RoutineView,
+  replaceWebhookToken,
+  resumeRoutine,
+  runRoutineNow,
+  syncRoutineSchedules,
+} from "./modules/routines/index.ts";
+export {
   type ActionResult,
+  type ApprovalRuleView,
   afterWork,
   archiveRoomStoppingRuns,
   beginGeneration,
@@ -285,11 +323,14 @@ export {
   getWorkspaceRun,
   getWorkspaceUsage,
   interruptAction,
+  listApprovalRules,
   listGateDecisions,
   listOutputChecks,
+  listOwnRatings,
   listReplyRuns,
   listRoomsWithApprovals,
   listRunsNeedingAttention,
+  listWaitingOnYou,
   listWorkspaceRuns,
   type PendingAction,
   postMessageAndRequestRuns,
@@ -301,6 +342,8 @@ export {
   type RunNeedingAttention,
   type RunOutcome,
   type RunSpent,
+  rateReply,
+  readAgentReplyRatings,
   readPersonalRunReply,
   readRunStart,
   relaunchQueuedRuns,
@@ -310,10 +353,12 @@ export {
   resendUnheardDecisions,
   resumeAfterDecision,
   retryRun,
+  revokeApprovalRule,
   runSpentSoFar,
   startRunWorking,
   stopRun,
   storePersonalRunReply,
+  takeRunSteering,
   type WorkspaceRun,
   type WorkspaceRunDetail,
 } from "./modules/runs/index.ts";
