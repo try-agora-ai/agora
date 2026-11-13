@@ -91,7 +91,7 @@ it("Redo posts the correction as the member's message to the same agent and queu
   const posted = await findEventBySeq(deps.db, member, roomId, seq);
   expect(posted?.type === "message.posted" && posted.author).toEqual({ type: "user", id: member.userId });
   expect(posted?.type === "message.posted" && posted.payload.text).toBe(
-    `@Atlas Please redo your last reply. What was wrong: missed context. ${NOTE}`,
+    `@Atlas Please redo your reply that starts "We launch in January." What was wrong: missed context. ${NOTE}`,
   );
   expect(posted?.type === "message.posted" && posted.payload.mentions).toEqual([{ type: "agent", id: agentId }]);
   expect(deps.runLauncher.launched.map((run) => [run.agentId, run.requestedBy])).toContainEqual([

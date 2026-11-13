@@ -34,6 +34,15 @@ export type RateReplyInput = {
  * evidence it admits (ADR-0116). "Just note it" keeps the correction private: it never becomes Room memory, since the
  * Room never saw it. Anyone who does not read the Room, or a seq that is not an agent's reply, gets `room_not_found`.
  */
+/** The first words of a reply, without Markdown marks, to name it in the Room. */
+function openingOf(text: string): string {
+  const plain = text
+    .replace(/[#>*_`~]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return plain.length > 60 ? `${plain.slice(0, 60).trimEnd()}…` : plain;
+}
+
 export async function rateReply(deps: RateReplyDeps, auth: AuthContext, input: RateReplyInput) {
   const access = await requireRoomAccess(deps, auth, input.roomId);
   if (!access.ok) return access;
@@ -73,8 +82,9 @@ export async function rateReply(deps: RateReplyDeps, auth: AuthContext, input: R
   if (!agent) return err({ code: "ask_again_refused", cause: "mention_not_available" } as const);
   const mention = `@${agent.name}`;
   const text = [
-    // Read by people in the Room, so no seq: the rating row links the rated reply to this message (`correctionSeq`).
-    `${mention} Please redo your last reply.`,
+    // Read by people in the Room, so no seq: the start of the rated reply says which one; the rating row links them
+    // (`correctionSeq`).
+    `${mention} Please redo your reply that starts "${openingOf(reply.payload.text)}"`,
     reason !== null ? `What was wrong: ${REASON_TEXT[reason]}.` : null,
     note,
   ]
