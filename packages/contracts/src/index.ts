@@ -239,7 +239,7 @@ export {
   ROUTINE_MAX_CONSECUTIVE_FAILURES,
   type RoutineFireRequest,
   RoutineFiringListResponse,
-  type RoutineFiringResponse,
+  RoutineFiringResponse,
   RoutineListQuery,
   RoutineListResponse,
   RoutineParam,
