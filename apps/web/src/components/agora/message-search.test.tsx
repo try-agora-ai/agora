@@ -18,7 +18,7 @@ const FOUND = {
         seq: 4,
         author: { type: "agent", id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", name: "Atlas" },
         createdAt: "2026-11-12T10:00:00.000Z",
-        snippet: "The launch plan is ready",
+        snippet: "# The launch plan\n**is** ready",
       },
     ],
   },
@@ -43,6 +43,7 @@ it("searches with the author filter of the chips and opens the Room of a result"
 
   fireEvent.click(screen.getByRole("button", { name: "Agents" }));
   expect(screen.getByRole("searchbox", { name: "Search messages" })).toHaveValue("launch is:agent");
+  // The preview reads as text, without the Markdown of the message.
   fireEvent.click(await screen.findByRole("button", { name: /The launch plan is ready/ }));
   expect(onOpenRoom).toHaveBeenCalledWith(ROOM);
 });

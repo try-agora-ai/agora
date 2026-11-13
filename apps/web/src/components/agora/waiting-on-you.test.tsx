@@ -53,7 +53,7 @@ const waiting = WaitingOnYouResponse.parse({
       roomName: "weekly-sync",
       seq: 3,
       author: { type: "user", ...BEA },
-      snippet: "@Ada thanks",
+      snippet: "# Launch plan\n- **@Ada** thanks, see [the doc](https://example.com)",
       createdAt: "2026-11-12T09:00:00.000Z",
       unread: false,
     },
@@ -68,6 +68,16 @@ const waiting = WaitingOnYouResponse.parse({
       snippet: null,
       createdAt: "2026-11-13T09:30:00.000Z",
       unread: true,
+    },
+    {
+      roomId: ROOM,
+      roomName: "weekly-sync",
+      seq: 12,
+      agent: ATLAS,
+      status: "replied",
+      snippet: "## Introducing AquaFlow 3\n*Made* for farms",
+      createdAt: "2026-11-13T09:40:00.000Z",
+      unread: false,
     },
   ],
   unread: 4,
@@ -88,7 +98,18 @@ it("groups what waits on the person and marks what was not seen", () => {
   expect(titles("Mentions")).toEqual(["Bea mentioned you in #weekly-sync", "Bea mentioned you in #weekly-sync"]);
   const mentions = within(screen.getByRole("region", { name: /^Mentions/ })).getAllByRole("button");
   expect(mentions.map((button) => within(button).queryByText("Unread") !== null)).toEqual([true, false]);
-  expect(titles("Finished runs")).toEqual(["Atlas couldn't respond in #weekly-sync"]);
+  expect(titles("Finished runs")).toEqual([
+    "Atlas couldn't respond in #weekly-sync",
+    "Atlas replied to you in #weekly-sync",
+  ]);
+});
+
+// fails if: a preview shows the Markdown of the message instead of its text
+it("previews mentions and finished runs as plain text", () => {
+  render(<WaitingOnYou waiting={waiting} now={NOW} onOpen={() => undefined} onRetry={async () => undefined} />);
+
+  expect(screen.getByText("Launch plan @Ada thanks, see the doc")).toBeTruthy();
+  expect(screen.getByText("Introducing AquaFlow 3 Made for farms")).toBeTruthy();
 });
 
 // fails if: an item opens somewhere else than where it is, a conversation as a Room

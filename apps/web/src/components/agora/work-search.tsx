@@ -3,6 +3,7 @@ import { Bot, Hash, MessageSquare, Search, Sparkles, X } from "lucide-react";
 import type { Ref } from "react";
 import { Badge } from "@/components/ui/badge";
 import type { AskableAgent, AskOffer } from "@/lib/ask-agent.ts";
+import { plainPreview } from "@/lib/plain-preview.ts";
 import { Shortcut, searchKeys } from "./shortcut.tsx";
 
 const RESULT_CLASS =
@@ -162,7 +163,10 @@ export function WorkSearchResults({
                   {message.roomArchived && <Badge variant="outline">Archived</Badge>}
                 </span>
                 <span className="text-11 leading-4 text-sidebar-foreground/64"> {message.author.name}</span>
-                <span className="line-clamp-2 text-xs leading-normal break-words"> {message.snippet}</span>
+                <span className="line-clamp-2 text-xs leading-normal break-words">
+                  {" "}
+                  {plainPreview(message.snippet)}
+                </span>
               </span>
             </button>
           ))}

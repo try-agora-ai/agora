@@ -25,7 +25,7 @@ const FOUND = {
         seq: 4,
         author: { type: "user", id: USER.id, name: "Ada Lovelace" },
         createdAt: "2026-10-31T10:00:00.000Z",
-        snippet: "The launch is on Friday",
+        snippet: "## The launch is on **Friday**",
       },
     ],
   },

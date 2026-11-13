@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type ApiClient, fetchMessageSearch } from "@/lib/api.ts";
 import { formatDateTime } from "@/lib/date-format.ts";
+import { plainPreview } from "@/lib/plain-preview.ts";
 import { cn } from "@/lib/utils.ts";
 
 // As Work's search (#651): the search waits for a pause in the typing, and for a query the API takes.
@@ -145,7 +146,9 @@ export function MessageSearch({
                       {formatDateTime(new Date(message.createdAt))}
                     </span>
                   </span>
-                  <span className="line-clamp-3 text-xs leading-normal break-words">{message.snippet}</span>
+                  <span className="line-clamp-3 text-xs leading-normal break-words">
+                    {plainPreview(message.snippet)}
+                  </span>
                 </span>
               </button>
             </li>

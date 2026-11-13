@@ -2,6 +2,7 @@ import type { WaitingOnYouResponse } from "@agora/contracts";
 import { AtSign, Bot, CircleCheck, Hourglass, Inbox, ShieldQuestion } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatDateTime } from "@/lib/date-format.ts";
+import { plainPreview } from "@/lib/plain-preview.ts";
 import { cn } from "@/lib/utils.ts";
 import { LoadError } from "./load-error.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
@@ -159,7 +160,7 @@ export function WaitingOnYou({
                 unread={each.unread}
                 onOpen={() => onOpen(each)}
                 title={`${each.author.name} mentioned you in ${placeOf(each)}`}
-                detail={each.snippet}
+                detail={plainPreview(each.snippet)}
                 meta={formatDateTime(new Date(each.createdAt), now)}
               />
             ))}
@@ -172,7 +173,7 @@ export function WaitingOnYou({
                 unread={each.unread}
                 onOpen={() => onOpen(each)}
                 title={`${RUN_END[each.status](each.agent.name)} in ${placeOf(each)}`}
-                detail={each.snippet}
+                detail={each.snippet === null ? null : plainPreview(each.snippet)}
                 meta={formatDateTime(new Date(each.createdAt), now)}
               />
             ))}
