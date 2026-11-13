@@ -258,7 +258,7 @@ export function AppSidebar(props: Props) {
                   variant="outline"
                   aria-label={activeArea.label}
                   aria-current="page"
-                  className="sidebar-area-selector h-10 w-full justify-start gap-3 border-sidebar-border bg-transparent px-1.75 has-data-[icon=inline-start]:pl-1.75 text-13 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground group-data-[collapsed=true]/app-sidebar:h-8 group-data-[collapsed=true]/app-sidebar:justify-center group-data-[collapsed=true]/app-sidebar:px-0"
+                  className="sidebar-area-selector h-10 w-full justify-start gap-3 border-sidebar-border bg-transparent px-1.75 has-data-[icon=inline-start]:pl-1.75 text-13 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground group-data-[collapsed=true]/app-sidebar:h-8 group-data-[collapsed=true]/app-sidebar:justify-center group-data-[collapsed=true]/app-sidebar:px-0 group-data-[collapsed=true]/app-sidebar:has-data-[icon=inline-start]:pl-0"
                 >
                   <ActiveAreaIcon aria-hidden data-icon="inline-start" />
                   {!collapsed && (

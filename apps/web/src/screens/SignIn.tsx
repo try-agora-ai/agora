@@ -1,10 +1,9 @@
 import { EmailSignInBody, type SignInPeopleResponse } from "@agora/contracts";
 import { Hourglass, Mail, MailCheck } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
-import googleButton from "@/assets/brand/google-signin-light-square.svg";
-import microsoftButton from "@/assets/brand/ms-symbollockup_signin_light.svg";
 import { AuthHeader, AuthPage } from "@/components/agora/auth-page.tsx";
 import { Notice } from "@/components/agora/notice.tsx";
+import { SignInProviderLogo } from "@/components/agora/sign-in-provider-logo.tsx";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -24,20 +23,13 @@ const EXPIRED_LINK = "INVALID_TOKEN";
 const LINK_MINUTES = 10;
 
 /**
- * Each brand's sign-in button, to the letter of its guidelines (#488, the founder's call): the button the brand itself
- * publishes, label drawn as vectors, so it reads the same on any system without the brand's font (Segoe UI ships only
- * with Windows and cannot be bundled). The files are the brands' own, byte for byte, at the size they drew them; their
- * SHA-256 is checked in e2e/sign-in-page.spec.ts.
- * - Google: "Theme=Light, Show text=Yes, Shape=Square, Platform=Android+Web.svg" of
- *   https://developers.google.com/static/identity/images/signin-assets.zip (https://developers.google.com/identity/branding-guidelines).
- * - Microsoft: https://learn.microsoft.com/en-us/entra/identity-platform/media/howto-add-branding-in-apps/ms-symbollockup_signin_light.svg
- *   (https://learn.microsoft.com/en-us/entra/identity-platform/howto-add-branding-in-apps).
+ * The providers' buttons span the column like the email field and its button, with the brand's mark beside the
+ * label (the founder's call, replacing #488's fixed-width published buttons, which looked out of place on the dark page).
  */
 const PROVIDERS = [
-  // `corner`: the asset's own, so the focus ring follows the outline the brand drew.
-  { id: "google", label: "Sign in with Google", asset: googleButton, corner: "rounded-[4px]" },
-  { id: "microsoft", label: "Sign in with Microsoft", asset: microsoftButton, corner: "rounded-none" },
-] as const satisfies readonly { id: SignInProvider; label: string; asset: string; corner: string }[];
+  { id: "google", label: "Sign in with Google" },
+  { id: "microsoft", label: "Sign in with Microsoft" },
+] as const satisfies readonly { id: SignInProvider; label: string }[];
 
 /** How asking for an emailed link went. */
 export type EmailLinkOutcome = "sent" | "rate_limited" | "failed";
@@ -177,17 +169,17 @@ export function SignIn({ error, onSignIn, onEmailLink, notice, lastEmail, people
       {failure !== null && <Notice>{failure}</Notice>}
       <div className="flex flex-col gap-3">
         {PROVIDERS.map((provider) => (
-          // The asset draws neither hover nor focus: the hover dims it as a whole, without touching its colours, and
-          // the focus is the app's ring.
-          <button
+          // The fill reaches the transparent border, so its edges meet the field's and the email button's borders.
+          <Button
             key={provider.id}
             type="button"
-            className={`self-start transition-[filter] outline-none select-none hover:brightness-95 focus-visible:ring-3 focus-visible:ring-ring/50 ${provider.corner}`}
+            variant="outline"
+            className="h-10 gap-2.5 bg-clip-border"
             onClick={() => onSignIn(provider.id)}
           >
-            <img src={provider.asset} alt="" aria-hidden="true" className="block max-w-none" />
-            <span className="sr-only">{provider.label}</span>
-          </button>
+            <SignInProviderLogo provider={provider.id} />
+            {provider.label}
+          </Button>
         ))}
       </div>
       <div className="flex items-center gap-3 text-xs text-muted-foreground">
