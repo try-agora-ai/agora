@@ -410,9 +410,12 @@ export async function buildRunContext(
     upTo = oldest.seq - 1;
   }
 
-  const steered = personal
-    ? []
-    : await steerLines(deps, auth, run, await findReadSteerSeqs(deps.db, auth, run.retryOf ?? run.id));
+  // ADR-0117: what the run read, and, for a Try again, what the run it repeats had read before it.
+  const readSeqs = [
+    ...(run.retryOf === null ? [] : await findReadSteerSeqs(deps.db, auth, run.retryOf)),
+    ...(await findReadSteerSeqs(deps.db, auth, run.id)),
+  ];
+  const steered = personal ? [] : await steerLines(deps, auth, run, [...new Set(readSeqs)]);
   // #984: a line of the platform's, about the Room's own log, labelled with the run's Room as the tone is.
   const cutLine: ContextItem[] = cut
     ? [{ origin: section.origin, text: cutHistoryLine(stampOf(mustExist(oldestSent).createdAt)) }]
