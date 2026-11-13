@@ -103,7 +103,8 @@ function expectStyle(element: Element, values: Partial<CSSStyleDeclaration>) {
 }
 const nav = () => screen.getByRole("navigation", { name: "Sidebar" });
 
-// fails if: the compact shell loses its widths, aligned rows, vertical rail, or account spacing.
+// fails if: the compact shell loses its widths, aligned rows, vertical rail, or account spacing, or the collapsed area
+// selector keeps the expanded left padding that pushes its icon off the rail's axis.
 it("the expanded and collapsed shell retain their compact geometry", () => {
   applyAppStyles();
   render(shell());
@@ -137,7 +138,11 @@ it("the expanded and collapsed shell retain their compact geometry", () => {
     width: "calc(var(--spacing) * 14)",
   });
   expectStyle(brandRow, { display: "flex", flexDirection: "column" });
+  // The icon sits on the rail's axis with the toggle and Search above and below it: no padding on one side only.
   expectStyle(selector, { height: "calc(var(--spacing) * 8)", justifyContent: "center" });
+  expect(
+    [getComputedStyle(selector).paddingLeft, getComputedStyle(selector).paddingRight].map(Number.parseFloat),
+  ).toEqual([0, 0]);
   expect(getComputedStyle(content).display).toBe("none");
   expectStyle(profile, {
     height: "calc(var(--spacing) * 10)",
