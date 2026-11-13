@@ -187,7 +187,6 @@ export {
 } from "./modules/metis/index.ts";
 export {
   answerCompanyStep,
-  COMPANY_DESCRIPTION_MAX,
   type CreatedTeam,
   createTeamFromTemplate,
   createWorkspaceWithOnboarding,

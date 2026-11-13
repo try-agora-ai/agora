@@ -1,7 +1,6 @@
 export { type CreatedTeam, createTeamFromTemplate, listTeamTemplates } from "./create-team.ts";
 export {
   answerCompanyStep,
-  COMPANY_DESCRIPTION_MAX,
   createWorkspaceWithOnboarding,
   dismissChecklist,
   finishInviteStep,

@@ -1,0 +1,146 @@
+import {
+  CreatedTeamResponse,
+  MeResponse,
+  OnboardingResponse,
+  Problem,
+  RoomResponse,
+  TeamTemplateListResponse,
+  WorkspaceResponse,
+} from "@agora/contracts";
+import { makeTestDeps, signIn } from "@agora/domain/testing";
+import { expect, it } from "vitest";
+import { createApp } from "../app.ts";
+import { expectJson } from "../testing/expect-json.ts";
+
+type App = ReturnType<typeof createApp>;
+type TestDeps = ReturnType<typeof makeTestDeps>;
+type Account = { subject: string; email: string; name: string };
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
+const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linus" };
+
+const send = (app: App, session: Headers, method: string, path: string, body?: unknown) =>
+  app.request(path, {
+    method,
+    headers: { ...Object.fromEntries(session), "content-type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+async function ownerOf(app: App, deps: TestDeps, account: Account, name: string) {
+  const session = await signIn(deps, "google", account);
+  await expectJson(await send(app, session, "POST", "/workspaces", { name }), 201, WorkspaceResponse);
+  return session;
+}
+
+async function memberOf(app: App, deps: TestDeps, owner: Headers, account: Account) {
+  await send(app, owner, "POST", "/invites", { email: account.email });
+  const session = await signIn(deps, "google", account);
+  const token = new URL(deps.mailer.lastLinkTo(account.email)).hash.replace(/^#token=/, "");
+  await expectJson(await send(app, session, "POST", "/invites/accept", { token }), 200, WorkspaceResponse);
+  await expectJson(await app.request("/me", { headers: session }), 200, MeResponse);
+  return session;
+}
+
+/** The test catalog has no GPT-6 Luna: the Owner chooses the default model, as Manage → Models does. */
+async function chooseDefaultModel(app: App, owner: Headers) {
+  const res = await send(app, owner, "PUT", "/models", {
+    disabledProviders: [],
+    disabledModels: [],
+    defaultModelId: "test-small",
+  });
+  expect(res.status).toBe(200);
+}
+
+// fails if: a workspace created from the web does not start its first run, or a step's answer is not kept
+it("the Owner of a new workspace walks the first run, and it resumes from the server", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+
+  const first = await expectJson(await app.request("/onboarding", { headers: owner }), 200, OnboardingResponse);
+  const company = await expectJson(
+    await send(app, owner, "PUT", "/onboarding/company", { description: "  We sell solar panels to farms. " }),
+    200,
+    OnboardingResponse,
+  );
+  const resumed = await expectJson(await app.request("/onboarding", { headers: owner }), 200, OnboardingResponse);
+
+  expect(first.step).toBe("company");
+  expect(company.step).toBe("team");
+  expect(resumed).toEqual(company);
+  expect(resumed.companyDescription).toBe("We sell solar panels to farms.");
+});
+
+// fails if: the route does not write the team, put it in General, or name the Room by its public id
+it("POST /team-templates/:id/team writes the team into General with one click", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  await chooseDefaultModel(app, owner);
+
+  const listed = await expectJson(
+    await app.request("/team-templates", { headers: owner }),
+    200,
+    TeamTemplateListResponse,
+  );
+  const team = await expectJson(
+    await send(app, owner, "POST", "/team-templates/product/team"),
+    201,
+    CreatedTeamResponse,
+  );
+
+  expect(listed.canCreate).toBe(true);
+  expect(listed.templates.map((template) => template.id)).toEqual(["product", "support", "engineering", "scratch"]);
+  expect(team.agents.map((agent) => agent.name)).toEqual(["PM", "Researcher", "Writer"]);
+  const room = await expectJson(await app.request(`/rooms/${team.roomId}`, { headers: owner }), 200, RoomResponse);
+  expect(room.agents.map((agent) => agent.name).sort()).toEqual(["PM", "Researcher", "Writer"]);
+  const onboarding = await expectJson(await app.request("/onboarding", { headers: owner }), 200, OnboardingResponse);
+  expect(onboarding.teamTemplate).toBe("product");
+  expect(onboarding.checklist.items.find((item) => item.id === "team")?.done).toBe(true);
+});
+
+// fails if: a member reads the setup, or a refusal by Governance is not 403 with its code
+it("a member gets 404 for the onboarding, and 403 for a team when Owners only create agents", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const member = await memberOf(app, deps, owner, bea);
+  await send(app, owner, "PUT", "/governance", { agentCreation: { rule: "owners", groupIds: [] } });
+
+  const onboarding = await app.request("/onboarding", { headers: member });
+  const dismissed = await send(app, member, "POST", "/onboarding/checklist/dismiss");
+  const team = await send(app, member, "POST", "/team-templates/support/team");
+
+  expect((await expectJson(onboarding, 404, Problem)).code).toBe("not_found");
+  expect((await expectJson(dismissed, 404, Problem)).code).toBe("not_found");
+  expect((await expectJson(team, 403, Problem)).code).toBe("forbidden");
+});
+
+// fails if: one workspace's onboarding answers reach another, or an unknown template is not 404
+it("each workspace has its own onboarding, and an unknown template is not found", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const acme = await ownerOf(app, deps, ada, "Acme");
+  const globex = await ownerOf(app, deps, linus, "Globex");
+
+  await send(app, acme, "PUT", "/onboarding/company", { description: "Acme sells anvils." });
+  const theirs = await expectJson(await app.request("/onboarding", { headers: globex }), 200, OnboardingResponse);
+  const unknown = await send(app, acme, "POST", "/team-templates/sales/team");
+
+  expect([theirs.step, theirs.companyDescription]).toEqual(["company", null]);
+  expect((await expectJson(unknown, 404, Problem)).code).toBe("not_found");
+});
+
+// fails if: a description over the limit or on several lines is kept
+it("PUT /onboarding/company refuses a description that is too long or on several lines", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+
+  const long = await send(app, owner, "PUT", "/onboarding/company", { description: "a".repeat(301) });
+  const lines = await send(app, owner, "PUT", "/onboarding/company", { description: "one\ntwo" });
+
+  expect((await expectJson(long, 400, Problem)).code).toBe("validation_failed");
+  expect((await expectJson(lines, 400, Problem)).code).toBe("validation_failed");
+});

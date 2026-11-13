@@ -23,9 +23,6 @@ export type OnboardingView = {
 
 type OnboardingNotFound = { code: "onboarding_not_found" };
 
-/** The most a company's description takes: one or two sentences, which go into each template agent's instructions. */
-export const COMPANY_DESCRIPTION_MAX = 300;
-
 /**
  * Launch pack (ADR-0117): the workspace, with General, Company and the row of its first-run setup, in one transaction.
  * Only the web's creation starts it; the sample and demo workspaces have none, and show no steps.
