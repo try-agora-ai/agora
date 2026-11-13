@@ -477,7 +477,9 @@ it("the wait is per conversation and workspace, and a deleted conversation start
   expect(launchedIn(deps, roomId)).toHaveLength(1);
 });
 
-// fails if: the wait reaches shared Rooms, where each mention keeps its own run and a run's end starts nothing
+// fails if: the wait reaches shared Rooms, where each mention keeps its own answer and a message that calls nobody
+// starts nothing. ADR-0122: a mention of an agent at work goes into its run as a steer; the run that ends without
+// reading it queues its own run, so each mention is still answered once.
 it("in a Room each mention keeps its own run, and a run's end starts none", async () => {
   const deps = makeTestDeps();
   const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
@@ -487,7 +489,7 @@ it("in a Room each mention keeps its own run, and a run's end starts none", asyn
   const first = launchedIn(deps, roomId)[0]?.runId ?? "";
   await changeRunState(deps, owner, { runId: first, status: "working" });
   await asked("@Atlas two");
-  expect(launchedIn(deps, roomId)).toHaveLength(2);
+  expect(launchedIn(deps, roomId)).toHaveLength(1);
   await asked("Nobody is called here");
   await postRunReply(deps, owner, { runId: first, text: "One" });
   expect(launchedIn(deps, roomId)).toHaveLength(2);

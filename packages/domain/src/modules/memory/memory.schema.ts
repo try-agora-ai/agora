@@ -68,6 +68,9 @@ export const memoryItem = pgTable(
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
     retractedBy: uuid("retracted_by").references(() => user.id),
     retractedAt: timestamp("retracted_at", { withTimezone: true }),
+    /** Launch pack: why it was taken out ("Undo" is `undo`) and a short note; on the item, never in the event. */
+    retractedReason: text("retracted_reason"),
+    retractedNote: text("retracted_note"),
     /** Only a suggestion of an agent has it. */
     confidence: doublePrecision(),
     /** The hash of the normalized statement, the exact dedupe; `null` once the text was deleted permanently. */
@@ -167,6 +170,11 @@ export const memoryItem = pgTable(
       "memory_item_retracted_check",
       sql`(${table.status} = 'retracted') = (${table.retractedAt} is not null and ${table.retractedBy} is not null)`,
     ),
+    check(
+      "memory_item_retracted_reason_check",
+      sql`${table.retractedReason} is null or (${table.retractedReason} in ('undo', 'outdated', 'wrong', 'other') and ${table.retractedAt} is not null)`,
+    ),
+    check("memory_item_retracted_note_length_check", sql`char_length(${table.retractedNote}) <= 280`),
     check("memory_item_statement_length_check", sql`char_length(${table.statement}) <= 280`),
     check("memory_item_rationale_length_check", sql`char_length(${table.rationale}) <= 500`),
     // Deleted permanently: no text and no hash left; a kept item always has its hash.

@@ -30,6 +30,7 @@ import {
   systemPromptOf,
   tokensOf,
 } from "./run-prompt.ts";
+import { findReadSteerSeqs } from "./run-steer.repo.ts";
 import { findRun, findTriggerSeqBefore, type RunRecord } from "./runs.repo.ts";
 
 /**
@@ -409,6 +410,12 @@ export async function buildRunContext(
     upTo = oldest.seq - 1;
   }
 
+  // ADR-0122: what the run read, and, for a Try again, what the run it repeats had read before it.
+  const readSeqs = [
+    ...(run.retryOf === null ? [] : await findReadSteerSeqs(deps.db, auth, run.retryOf)),
+    ...(await findReadSteerSeqs(deps.db, auth, run.id)),
+  ];
+  const steered = personal ? [] : await steerLines(deps, auth, run, [...new Set(readSeqs)]);
   // #984: a line of the platform's, about the Room's own log, labelled with the run's Room as the tone is.
   const cutLine: ContextItem[] = cut
     ? [{ origin: section.origin, text: cutHistoryLine(stampOf(mustExist(oldestSent).createdAt)) }]
@@ -466,10 +473,49 @@ export async function buildRunContext(
     },
     prompt,
     model: version.model,
-    messages: lines.reverse().map((line) => line.text),
+    // ADR-0122: the steers the run read come after its request, as it read them; a generation that starts again (a
+    // retried attempt, a redo, a Try again) reads them again.
+    messages: [...lines.reverse().map((line) => line.text), ...steered],
     contextSectionTokens: tokensOf(section.text),
     contextCut,
     ...(images.length > 0 && { images }),
+  });
+}
+
+/** ADR-0122: what the model is told of a message that reached it at a step of its work, before the message. */
+const STEER_PREAMBLE =
+  "This message was sent to you in the Room while you were working. Take it into account in your current work.";
+
+/**
+ * ADR-0122: the steers at `seqs` as the model reads them, each a message line of the Room as in the context, after the
+ * preamble; in the Room's order. Only messages of the run's Room.
+ */
+export async function steerLines(
+  deps: Pick<Deps, "db">,
+  auth: AuthContext,
+  run: Pick<RunRecord, "roomId">,
+  seqs: number[],
+): Promise<string[]> {
+  if (seqs.length === 0) return [];
+  const wanted = new Set(seqs);
+  const messages = (
+    await listMessagesUpTo(deps.db, auth, {
+      roomId: run.roomId,
+      upTo: Math.max(...seqs),
+      after: Math.min(...seqs) - 1,
+      limit: RECENT_MESSAGES,
+    })
+  )
+    .filter((message) => wanted.has(message.seq))
+    .reverse();
+  const people = await findPeopleNamesEverInWorkspace(deps.db, auth, [
+    ...new Set(messages.flatMap((message) => (message.author.type === "user" ? [message.author.id] : []))),
+  ]);
+  return messages.map((message) => {
+    const name = message.author.type === "user" ? people.get(message.author.id) : undefined;
+    const files =
+      message.attachments.length === 0 ? "" : ` [Attached: ${message.attachments.map((file) => file.name).join(", ")}]`;
+    return `${STEER_PREAMBLE}\n${stampOf(message.createdAt)} [${name ?? "Someone"}]: ${message.text}${files}`;
   });
 }
 

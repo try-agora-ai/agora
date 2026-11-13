@@ -1,5 +1,6 @@
 export { completeToolReturn } from "./account-requests.ts";
 export type { ActionResult } from "./action-end.ts";
+export { type ApprovalRuleView, listApprovalRules, revokeApprovalRule } from "./approval-rules.ts";
 export { archiveRoomStoppingRuns } from "./archive-room-stopping-runs.ts";
 export { beginGeneration } from "./begin-generation.ts";
 export { changeRunState } from "./change-run-state.ts";
@@ -25,6 +26,7 @@ export { readPersonalRunReply, storePersonalRunReply } from "./personal-run-repl
 export { postRunReply, proposeCreation } from "./post-run-reply.ts";
 export { proposeSkillTools } from "./propose-skill-tool.ts";
 export { queueRuns } from "./queue-runs.ts";
+export { listOwnRatings, rateReply, readAgentReplyRatings } from "./rate-reply.ts";
 export { relaunchQueuedRuns } from "./relaunch-runs.ts";
 export { reportFinishedRun } from "./report-finished-run.ts";
 export { requestApproval } from "./request-approval.ts";
@@ -35,10 +37,12 @@ export { retryRun } from "./retry-run.ts";
 export { afterWork, type RunSpent } from "./run-budget.ts";
 export { runSpentSoFar } from "./run-spent.ts";
 export { readRunStart } from "./run-start.ts";
-export type { RunOutcome } from "./runs.repo.ts";
+export { takeRunSteering } from "./run-steering.ts";
+export { findRunsOfRequests, hasRequestedRun, type RunOutcome, type RunStatusValue } from "./runs.repo.ts";
 export { startRunWorking } from "./start-run-working.ts";
 export { stopRun } from "./stop-run.ts";
 export { reportStuckRuns } from "./stuck-runs.ts";
 export type { PendingAction } from "./tool-gateway.ts";
+export { listWaitingOnYou } from "./waiting-on-you.ts";
 export type { WorkspaceRun } from "./workspace-run.ts";
 export { getWorkspaceUsage } from "./workspace-usage.ts";

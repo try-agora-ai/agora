@@ -44,8 +44,13 @@ export type MemoryItemView = {
   conflictWithId: string | null;
   retractedBy: string | null;
   retractedAt: Date | null;
+  retractedReason: MemoryRetractReason | null;
+  retractedNote: string | null;
   erased: boolean;
 };
+
+const RETRACT_REASONS = ["undo", "outdated", "wrong", "other"] as const;
+export type MemoryRetractReason = (typeof RETRACT_REASONS)[number];
 
 const columns = {
   id: memoryItem.id,
@@ -72,12 +77,15 @@ const columns = {
   conflictWithId: memoryItem.conflictWithId,
   retractedBy: memoryItem.retractedBy,
   retractedAt: memoryItem.retractedAt,
+  retractedReason: memoryItem.retractedReason,
+  retractedNote: memoryItem.retractedNote,
   contentErasedAt: memoryItem.contentErasedAt,
 };
 
-type Row = Omit<MemoryItemView, "kind" | "status" | "erased"> & {
+type Row = Omit<MemoryItemView, "kind" | "status" | "erased" | "retractedReason"> & {
   kind: string;
   status: string;
+  retractedReason: string | null;
   contentErasedAt: Date | null;
 };
 
@@ -85,7 +93,13 @@ function toView({ contentErasedAt, ...row }: Row): MemoryItemView {
   const status = STATUSES.find((each) => each === row.status);
   // The check constraints allow only these; anything else is a broken table.
   if (!status) throw new Error(`memory_item.status has an unknown value: ${row.status}`);
-  return { ...row, kind: MemoryKind.parse(row.kind), status, erased: contentErasedAt !== null };
+  return {
+    ...row,
+    kind: MemoryKind.parse(row.kind),
+    status,
+    retractedReason: RETRACT_REASONS.find((reason) => reason === row.retractedReason) ?? null,
+    erased: contentErasedAt !== null,
+  };
 }
 
 const inRoom = (auth: WorkspaceScope, roomId: string) =>
@@ -195,10 +209,27 @@ export async function closeSupersededItem(
 }
 
 /** Forget: the active item leaves the panel; its row stays, so the history shows it existed (ADR-0024). */
-export async function retractItem(tx: Tx, auth: AuthContext, roomId: string, id: string, at: Date) {
+export async function retractItem(
+  tx: Tx,
+  auth: AuthContext,
+  roomId: string,
+  id: string,
+  at: Date,
+  why?: { reason: MemoryRetractReason; note: string | null },
+) {
   const rows = await tx
     .update(memoryItem)
-    .set({ status: "retracted", retractedBy: auth.userId, retractedAt: at })
+    .set({
+      status: "retracted",
+      retractedBy: auth.userId,
+      retractedAt: at,
+      // Launch pack: with a reason it is invalidated as a fact too: it held until now, never before it began.
+      ...(why && {
+        retractedReason: why.reason,
+        retractedNote: why.note,
+        validTo: sql`greatest(${memoryItem.validFrom}, least(${memoryItem.validTo}, ${at.toISOString()}::timestamptz))`,
+      }),
+    })
     .where(
       and(
         inRoom(auth, roomId),

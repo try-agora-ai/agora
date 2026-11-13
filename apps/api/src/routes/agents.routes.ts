@@ -8,6 +8,7 @@ import {
   type AgentKnowledgeImpactResponse,
   type AgentListResponse,
   AgentParam,
+  type AgentReplyRatingsResponse,
   type AgentResponse,
   type AgentRoomsResponse,
   type AgentSkillChoiceListResponse,
@@ -31,6 +32,7 @@ import {
   listAgentToolChoices,
   listAllowedModels,
   previewAgentKnowledgeImpact,
+  readAgentReplyRatings,
   requestAgentAccess,
   restoreAgent,
   withAgentLibrary,
@@ -278,6 +280,13 @@ export const agentRoutes = (base: Deps) => {
         const result = await getAgent(deps, c.get("auth"), agentIdOf(c.req.valid("param")));
         if (!result.ok) return agentProblem(c, result.error);
         return c.json(toAgentDto(result.value), 200);
+      })
+      // Launch pack: the counts of the agent's reply ratings, for who sees Usage; anyone else gets 404.
+      .get("/:agentId/reply-ratings", validate("param", AgentParam), async (c) => {
+        const result = await readAgentReplyRatings(deps, c.get("auth"), { agentId: agentIdOf(c.req.valid("param")) });
+        if (!result.ok) return problem(c, { status: 404, code: "not_found", title: "Not found" });
+        const body: AgentReplyRatingsResponse = result.value;
+        return c.json(body, 200);
       })
       // #756 (ADR-0082): a person asks the Owners, for themself, for the access to the agent's Collections they lack.
       .post(

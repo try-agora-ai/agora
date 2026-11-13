@@ -15,9 +15,15 @@ export type ApprovalState =
 
 /** Project only events after this request: a run may ask for several approvals in succession. */
 export function approvalAfter(request: Request, events: RoomEvent[]) {
-  let state: ApprovalState = "pending";
-  let decidedBy: string | undefined;
-  let decidedAt: string | undefined;
+  // ADR-0119: a request a standing rule approved starts approved, by who made the rule.
+  const rule = request.payload.rule;
+  let state: ApprovalState = rule ? "approved" : "pending";
+  let decidedBy: string | undefined = rule?.createdBy;
+  let decidedAt: string | undefined = rule ? request.createdAt : undefined;
+  /** Launch pack: why it was declined, when the person said. */
+  let reason: string | undefined;
+  /** ADR-0119: the approval also made a rule, for this Room or every Room. */
+  let alwaysAllowed: "room" | "everywhere" | undefined;
   let stoppedBy: string | undefined;
   let finishedAt: string | undefined;
   // #493: on an interruption, whether the Tool was called first; absent when its writer did not know.
@@ -31,6 +37,8 @@ export function approvalAfter(request: Request, events: RoomEvent[]) {
           state = event.type === "approval.approved" ? "approved" : "declined";
           decidedBy = event.author.id;
           decidedAt = event.createdAt;
+          if (event.type === "approval.declined") reason = event.payload.reason;
+          else alwaysAllowed = event.payload.rule?.scope;
           break;
         case "approval.cancelled":
           state = "notNeeded";
@@ -60,5 +68,15 @@ export function approvalAfter(request: Request, events: RoomEvent[]) {
       }
     }
   }
-  return { state, decidedBy, decidedAt, finishedAt, stoppedBy, toolCalled };
+  return {
+    state,
+    decidedBy,
+    decidedAt,
+    finishedAt,
+    stoppedBy,
+    toolCalled,
+    reason,
+    alwaysAllowed,
+    byRule: rule !== undefined,
+  };
 }

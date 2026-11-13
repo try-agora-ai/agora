@@ -1,4 +1,5 @@
 import { toPublicId } from "@agora/contracts";
+import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
@@ -15,6 +16,7 @@ import { type ApprovalRecord, findRunApprovals, transitionApproval } from "./app
 import type { Ended } from "./end-run-without-reply.ts";
 import { interruptAction } from "./interrupt-action.ts";
 import { approvalCancelledEventId, approvalRequestEventId, stateEventId } from "./run-event-id.ts";
+import { launchSteerFallbackRuns, queueUnreadSteersIn } from "./run-steering.ts";
 import { findRun, type RunRecord, transitionRun } from "./runs.repo.ts";
 
 /**
@@ -27,7 +29,7 @@ import { findRun, type RunRecord, transitionRun } from "./runs.repo.ts";
  * the run ended. Ends the agent's writing.
  */
 export async function endStoppedRun(
-  deps: ActDeps,
+  deps: ActDeps & Pick<Deps, "runLauncher">,
   auth: AuthContext,
   input: { runId: string },
 ): Promise<Result<Ended, { code: "run_not_found" }>> {
@@ -76,6 +78,9 @@ export async function endStoppedRun(
         });
         if (!moved) return err({ code: "run_not_in_state" });
         actions.push(...(await executedActions(tx, auth, run)));
+        // ADR-0122: unlike a personal conversation's waiting messages (ADR-0097), a steer the stopped run never read
+        // still gets a run of its own: whoever wrote it did not ask for the stop.
+        await queueUnreadSteersIn(tx, deps, auth, run);
         return ok(undefined);
       },
     },
@@ -97,6 +102,7 @@ export async function endStoppedRun(
     }
     // ADR-0094: the Stop signal and the post gate both end here, after the transaction has committed.
     await clearConversationReplyBuffers(deps, auth, run.roomId, run.id);
+    await launchSteerFallbackRuns(deps, auth, run.id);
     return ok({ outcome: "stopped", resent: written.value.resent });
   }
   // The Room is never deleted (ADR-0024), the run points at it, and the event id is the run's own.

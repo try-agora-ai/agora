@@ -5,6 +5,9 @@ export type { AgentSkills } from "./agent-skills.ts";
 export type { AgentTools } from "./agent-tools.ts";
 export { type AgentView, seesAgent } from "./agent-view.ts";
 export {
+  countActiveAgents,
+  findActiveAgentIdByName,
+  findAgentIdsNamed,
   findAgentRecord,
   findAgentSummaries,
   findAgentVersionById,

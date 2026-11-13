@@ -151,6 +151,8 @@ type Props = {
   onSeen?: (seq: number, keepalive?: boolean) => Promise<boolean>;
   /** #649: the mention the composer starts with, when "Try it in a Room" opened the Room. */
   initialMention?: MentionTarget;
+  /** The text after it, when "Ask Atlas: …" in Work's search opened the Room. */
+  initialText?: string | undefined;
   /** #471: when the person chose the Room, from which the skeleton's second is counted. */
   openedAt?: number | undefined;
   /** #647: opens the editor of a new agent, which the empty Room offers while the workspace has none. */
@@ -212,6 +214,7 @@ export function RoomView({
   onSeen,
   onCreateAgent,
   initialMention,
+  initialText,
   openedAt,
   onOpenAgents,
   onOpenTools,
@@ -827,12 +830,31 @@ export function RoomView({
             ref={composer}
             roomName={roomName}
             initialMention={initialMention}
+            initialText={initialText}
             {...(personal && { mentionable: false, autoFocus: true, placeholder: "Ask Metis…" })}
             onDraftChange={(text) => {
               draft.current = text;
               typingSignal.changed(text);
             }}
             candidates={mentionCandidates}
+            {...(!personal && {
+              // ADR-0122: a message to an agent at work goes into its run; "Stop and send" asks it afresh instead.
+              working: [...runControls.runs.values()]
+                .filter((run) => run.status === "working")
+                .map((run) => ({ id: run.agentId, name: agentName(run.agentId) })),
+              onStopAndSend: (agentIds: string[], text: string, mentions: MessageParts) => {
+                stickToBottom.current = true;
+                void runControls.stopAgents(agentIds).then((stopped) => {
+                  if (stopped) log.send(text, mentions);
+                  else
+                    composer.current?.giveBack(
+                      text,
+                      "Couldn't stop the agent. Try again in a moment.",
+                      mentions.mentionSpans,
+                    );
+                });
+              },
+            })}
             onViewMembers={showMembers}
             filesBack={filesBack}
             onAttach={async (file) => {

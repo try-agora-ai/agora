@@ -4,6 +4,7 @@ import { CreatedItem, ProposedItem } from "./creation-proposals.ts";
 import {
   AgentId,
   ApprovalId,
+  ApprovalRuleId,
   CollectionId,
   DataSourceId,
   EventId,
@@ -17,6 +18,7 @@ import {
   WorkspaceId,
 } from "./ids.ts";
 import { MemoryKind, StoredMemoryCitation } from "./memory.ts";
+import { RoutineMark } from "./routines.ts";
 
 const RoomName = z
   .string()
@@ -244,6 +246,8 @@ export const RoomEventType = z.enum([
   "memory.superseded",
   "memory.retracted",
   "memory.erased",
+  // ADR-0122: a working run read messages sent to it while it worked (steers), at its next step.
+  "run.messages_read",
 ]);
 
 /** #905: expression only; never feedback to an agent or a command. */
@@ -446,6 +450,8 @@ const MessagePosted = z.strictObject({
     agentVersion: z.number().int().positive().optional(),
     // #709: only a message sent with files has them.
     attachments: z.array(AttachmentResponse).optional(),
+    // ADR-0123: only a request a Routine sent, in the name of whoever created it, has it.
+    routine: RoutineMark.optional(),
   }),
   createdAt: z.iso.datetime(),
 });
@@ -636,6 +642,23 @@ const RunStateChanged = z.strictObject({
 });
 
 /**
+ * ADR-0122: a working run read, at its next step, the messages that called its agent while it worked (steers): each
+ * one by its `seq`, so the Room shows "Read by Atlas" under it. Ids only; the text is the messages' own.
+ */
+const RunMessagesRead = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: EventId,
+  type: z.literal("run.messages_read"),
+  author: z.strictObject({ type: z.literal("system") }),
+  payload: z.strictObject({
+    runId: RunId,
+    agentId: AgentId,
+    messageSeqs: z.array(z.number().int().positive()).min(1),
+  }),
+  createdAt: z.iso.datetime(),
+});
+
+/**
  * A person dismissed, for everyone in the Room, the line of a run that stopped at a limit or failed (#20): who asked
  * for it or an admin of the Room. The author is who dismissed it.
  */
@@ -678,20 +701,35 @@ const ApprovalRequested = z.strictObject({
      * connecting approves it, and they may decline it. Absent for a write's decision.
      */
     needsAccount: z.literal(true).optional(),
+    /** Launch pack: the catalog's id of the Tool's server (`linear`, `github`), for its mark; absent for another server. */
+    toolServer: z.string().optional(),
+    /**
+     * Launch pack (ADR-0119): a standing "Always allow" approved it as it was requested, without asking now; `createdBy`
+     * is who made the rule. The request is not pending: it is approved from the start.
+     */
+    rule: z.strictObject({ ruleId: ApprovalRuleId, createdBy: UserId }).optional(),
   }),
   createdAt: z.iso.datetime(),
 });
 
-/** #386: an active member of the Room approved or declined the request; the author is who decided. */
-const approvalDecision = <T extends "approval.approved" | "approval.declined">(type: T) =>
+/**
+ * #386: an active member of the Room approved or declined the request; the author is who decided. Launch pack
+ * (ADR-0119): an approval may also make a standing rule (`ruleId`, with where it applies: this Room or every Room);
+ * a decline may say why (`reason`), which the agent reads.
+ */
+const decisionOf = <T extends "approval.approved" | "approval.declined", P extends z.ZodRawShape>(type: T, extra: P) =>
   z.strictObject({
     seq: z.number().int().positive(),
     eventId: EventId,
     type: z.literal(type),
     author: z.strictObject({ type: z.literal("user"), id: UserId }),
-    payload: z.strictObject({ approvalId: ApprovalId, runId: RunId }),
+    payload: z.strictObject({ approvalId: ApprovalId, runId: RunId, ...extra }),
     createdAt: z.iso.datetime(),
   });
+const ApprovalApproved = decisionOf("approval.approved", {
+  rule: z.strictObject({ ruleId: ApprovalRuleId, scope: z.enum(["room", "everywhere"]) }).optional(),
+});
+const ApprovalDeclined = decisionOf("approval.declined", { reason: z.string().optional() });
 
 /** #386: nobody decided the request in its time, which counts as declined; nobody typed it. */
 const ApprovalExpired = z.strictObject({
@@ -843,9 +881,10 @@ export const RoomEvent = z.discriminatedUnion("type", [
   RoomRestored,
   RunStateChanged,
   RunDismissed,
+  RunMessagesRead,
   ApprovalRequested,
-  approvalDecision("approval.approved"),
-  approvalDecision("approval.declined"),
+  ApprovalApproved,
+  ApprovalDeclined,
   ApprovalExpired,
   ActionFinished,
   ApprovalCancelled,
@@ -1041,7 +1080,20 @@ export const ApprovalParam = z.strictObject({ roomId: RoomId, approvalId: Approv
  * Body of `POST /rooms/:roomId/approvals/:approvalId/decision` (#386): an active member of the Room approves or declines
  * an agent's request. `eventId` as in a message: a resend of it decides nothing again.
  */
-export const DecideApprovalBody = z.strictObject({ eventId: EventId, decision: z.enum(["approve", "decline"]) });
+export const DecideApprovalBody = z.discriminatedUnion("decision", [
+  z.strictObject({
+    eventId: EventId,
+    decision: z.literal("approve"),
+    /** Launch pack (ADR-0119): "Always allow" this operation for the agent, in this Room or in every Room. */
+    alwaysAllow: z.enum(["room", "everywhere"]).optional(),
+  }),
+  z.strictObject({
+    eventId: EventId,
+    decision: z.literal("decline"),
+    /** Launch pack: why, for the agent to adapt; optional. */
+    reason: z.string().trim().max(500).optional(),
+  }),
+]);
 export type DecideApprovalBody = z.infer<typeof DecideApprovalBody>;
 
 /**

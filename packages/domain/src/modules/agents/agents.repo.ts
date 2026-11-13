@@ -167,6 +167,19 @@ export async function findAgentSummaries(
   );
 }
 
+/**
+ * The agents of the caller's workspace whose name starts with `prefix`, any case: who a search's `from:` names. Only
+ * ids: what is found with them is limited by the Rooms the caller reads, never by this.
+ */
+export async function findAgentIdsNamed(db: Db | Tx, auth: AuthContext, prefix: string): Promise<string[]> {
+  const escaped = prefix.replace(/[\\%_]/g, (character) => `\\${character}`);
+  const rows = await db
+    .select({ id: agent.id })
+    .from(agent)
+    .where(and(inWorkspace(agent.workspaceId, auth), sql`${agent.name} ilike ${`${escaped}%`}`));
+  return rows.map((row) => row.id);
+}
+
 /** ADR-0086: whether the agent is Agora's own, the workspace's Metis. */
 export async function isAgoraAgent(db: Db | Tx, auth: AuthContext, agentId: string): Promise<boolean> {
   const [row] = await db
@@ -391,4 +404,17 @@ export async function saveModelChoice(
     .insert(modelSetting)
     .values({ id: input.id, workspaceId: auth.workspaceId, ...choice, createdAt: now, updatedAt: now })
     .onConflictDoUpdate({ target: modelSetting.workspaceId, set: { ...choice, updatedAt: now } });
+}
+
+/** Launch pack: the active agent of the workspace with this name, which a team template finds already written. */
+export async function findActiveAgentIdByName(
+  db: Db | Tx,
+  auth: AuthContext,
+  name: string,
+): Promise<string | undefined> {
+  const [row] = await db
+    .select({ id: agent.id })
+    .from(agent)
+    .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.status, "active"), eq(agent.name, name)));
+  return row?.id;
 }

@@ -168,6 +168,12 @@ type RunStateChanged = {
 /** A person dismissed, for everyone in the Room, the line of a run that stopped or failed (#20). */
 type RunDismissed = { type: "run.dismissed"; payload: { runId: string; agentId: string } };
 
+/** ADR-0122: a working run read, at its next step, the messages sent to it while it worked (steers), by `seq`. */
+type RunMessagesRead = {
+  type: "run.messages_read";
+  payload: { runId: string; agentId: string; messageSeqs: number[] };
+};
+
 /**
  * #386: an agent's run asks the Room to approve a write of a Tool, with each argument as it will run: only this event
  * holds them, the approval's row only their hash.
@@ -188,12 +194,25 @@ type ApprovalRequested = {
     accountOwner?: string;
     /** #626: the run waits for the account of `accountOwner`, which their connecting gives. */
     needsAccount?: true;
+    /** Launch pack: the catalog's id of the Tool's server, for its mark. */
+    toolServer?: string;
+    /** ADR-0119: a standing rule approved it as it was requested; `createdBy` made the rule. */
+    rule?: { ruleId: string; createdBy: string };
   };
 };
 
 /** #386: a person decided the request, or it expired. */
 type ApprovalDecisionType = "approval.approved" | "approval.declined" | "approval.expired";
-type ApprovalDecided<T extends ApprovalDecisionType> = { type: T; payload: { approvalId: string; runId: string } };
+type ApprovalDecided<T extends ApprovalDecisionType> = {
+  type: T;
+  payload: { approvalId: string; runId: string } & (T extends "approval.approved"
+    ? /** ADR-0119: the approval also made a standing rule, for this Room or every Room. */
+      { rule?: { ruleId: string; scope: "room" | "everywhere" } }
+    : T extends "approval.declined"
+      ? /** Launch pack: why, when the person said. */
+        { reason?: string }
+      : unknown);
+};
 
 /** #386: how an approved action ended; its state, never what the Tool answered. */
 export type ActionStatus = "executed" | "failed" | "interrupted" | "not_allowed";
@@ -233,6 +252,8 @@ type RoomEventBody =
         agentVersion?: number;
         // #709: only a message sent with files has them, as the Room shows them; the file stays in the Connectors.
         attachments?: MessageAttachmentRef[];
+        // ADR-0123: only a request a Routine sent, in its creator's name, has it: the Routine's bare id and its name.
+        routine?: { id: string; name: string };
       };
     }
   | { type: "reaction.changed"; payload: { messageSeq: number; emoji: ReactionEmoji | null } }
@@ -245,6 +266,7 @@ type RoomEventBody =
   | RoomArchiveChange
   | RunStateChanged
   | RunDismissed
+  | RunMessagesRead
   | ApprovalRequested
   | ApprovalDecided<"approval.approved">
   | ApprovalDecided<"approval.declined">

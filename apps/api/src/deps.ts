@@ -14,10 +14,13 @@ import {
   createSubscriptionModels,
   createTemporalAgentAssistant,
   createTemporalDraftRewriter,
+  createTemporalRoutineScheduler,
   createTemporalRunLauncher,
   createTemporalToolOperations,
   createVaultConnectionCredentials,
+  createWebPush,
   type Deps,
+  developmentVapidKeys,
   errorFields,
   type Logger,
   listSupportedModels,
@@ -56,6 +59,8 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     domainRecords: createDnsDomainRecords(),
     modelProviders: [{ listModels: (auth) => listSupportedModels({ modelProviders }, auth) }],
     runLauncher: createTemporalRunLauncher(config.temporal),
+    // ADR-0123: the Routines' schedules, as Temporal Schedules.
+    routineScheduler: createTemporalRoutineScheduler(config.temporal),
     // #332: a call to the Core goes on in the trace of the request that made it.
     libraryIndex: createCoreLibraryIndex(config.core && { ...config.core, traceHeaders }),
     librarySources: connectors,
@@ -76,6 +81,10 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     ownerOpeningWindowMs: config.ownerOpeningWindowMs,
     roomReaders: createRoomReaders(),
     agentRequestCaps: config.agentRequestCaps,
+    // ADR-0124: browser notifications with the configured keys, or the derived pair in development only.
+    ...(config.vapid !== undefined && {
+      webPush: createWebPush(config.vapid === "development" ? developmentVapidKeys() : config.vapid),
+    }),
     // The configuration turns devSignIn on only with NODE_ENV=development (#133).
     identity: config.devSignIn ? createDevIdentity(identityOptions) : createBetterAuthIdentity(identityOptions),
   };

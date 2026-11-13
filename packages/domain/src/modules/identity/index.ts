@@ -17,7 +17,7 @@ export {
   type WorkspaceView,
 } from "./identity.repo.ts";
 export { user, workspace, workspaceMember } from "./identity.schema.ts";
-export type { InviteView } from "./invite.repo.ts";
+export { hasTeammates, type InviteView } from "./invite.repo.ts";
 export { invitePerson } from "./invite-person.ts";
 export { listMembers, type MemberView, toMemberView } from "./list-members.ts";
 export { resendInvite, revokeInvite } from "./manage-invite.ts";

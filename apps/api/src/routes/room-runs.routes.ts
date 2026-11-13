@@ -142,7 +142,9 @@ export const roomRunRoutes = (deps: Deps) =>
           roomId: fromPublicId("room", param.roomId) ?? "",
           approvalId: fromPublicId("approval", param.approvalId) ?? "",
           eventId: body.eventId,
-          decision: body.decision,
+          ...(body.decision === "approve"
+            ? { decision: "approve" as const, alwaysAllow: body.alwaysAllow }
+            : { decision: "decline" as const, reason: body.reason }),
         });
         if (!result.ok) return problem(c, decideApprovalProblem(result.error));
         if (result.value.decided) recordApprovalDecision(result.value);

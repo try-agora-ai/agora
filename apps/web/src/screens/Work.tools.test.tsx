@@ -273,7 +273,7 @@ it("an Owner finds Tools in Library", async () => {
     within(library)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Agents", "Skills", "Tools", "Collections", "Connections"]);
+  ).toEqual(["Agents", "Routines", "Skills", "Tools", "Collections", "Connections"]);
   const knowledge = within(sidebar()).getByRole("list", { name: "Knowledge" });
   expect(
     within(knowledge)

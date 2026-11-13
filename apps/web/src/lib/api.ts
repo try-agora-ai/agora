@@ -14,6 +14,7 @@ import {
   AgentSkillChoiceListResponse,
   AgentToolChoiceListResponse,
   AllRoomsResponse,
+  ApprovalRuleListResponse,
   AttachmentResponse,
   CitationStatesResponse,
   CollectionAudienceImpactResponse,
@@ -33,6 +34,9 @@ import {
   ConversationListResponse,
   ConversationResponse,
   ConversationSummary,
+  CreatedRoutineResponse,
+  CreatedTeamResponse,
+  type CreateRoutineBody,
   DataSourceListResponse,
   DomainListResponse,
   DomainResponse,
@@ -50,13 +54,17 @@ import {
   MemberResponse,
   MembersResponse,
   MeResponse,
+  MessageSearchResponse,
   ModelListResponse,
   type ModelSettingsBody,
   ModelSettingsResponse,
   NodeListResponse,
+  OnboardingResponse,
   OwnToolAccountListResponse,
   Problem,
   type ProblemCode,
+  PushSettingsResponse,
+  type PushSubscriptionBody,
   type ReactionEmoji,
   ReactionsResponse,
   ReplyRunsResponse,
@@ -72,6 +80,9 @@ import {
   RoomMemorySettingsBody,
   RoomResponse,
   RoomToolListResponse,
+  RoutineFiringListResponse,
+  RoutineListResponse,
+  RoutineResponse,
   RunsNeedingAttentionResponse,
   SignInPeopleResponse,
   type SkillAssistBody,
@@ -81,10 +92,14 @@ import {
   SkillResponse,
   StartConnectionResponse,
   StopRunResponse,
+  TeamTemplateListResponse,
   ToolCatalogResponse,
   ToolListResponse,
   ToolResponse,
   ToolUsersResponse,
+  type UpdateRoutineBody,
+  WaitingOnYouResponse,
+  WebhookTokenResponse,
   WorkSearchResponse,
   WorkspaceResponse,
   WorkspaceRunResponse,
@@ -759,6 +774,30 @@ export const unlinkRoomCollection = (
 /** #651: the search of Work, in the Rooms the person reads. */
 export const fetchWorkSearch = (client: ApiClient, q: string, signal?: AbortSignal) =>
   read(() => client.rooms.search.$get({ query: { q } }, { init: { signal } }), 200, WorkSearchResponse);
+
+/** ADR-0125: the search page, the messages that match in the Rooms the person reads, with the query's filters. */
+export const fetchMessageSearch = (client: ApiClient, q: string, signal?: AbortSignal) =>
+  read(() => client.search.messages.$get({ query: { q } }, { init: { signal } }), 200, MessageSearchResponse);
+
+/** ADR-0126: "Waiting on you", and the count of its badge. */
+export const fetchWaiting = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.waiting.$get(undefined, { init: { signal } }), 200, WaitingOnYouResponse);
+
+/** ADR-0124: whether the server sends browser notifications, with the key to subscribe. */
+export const fetchPushSettings = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.push.$get(undefined, { init: { signal } }), 200, PushSettingsResponse);
+
+/** ADR-0124: keeps this browser's subscription; whether the API took it. */
+export async function savePushSubscription(client: ApiClient, body: PushSubscriptionBody): Promise<boolean> {
+  const res = await client.push.subscriptions.$post({ json: body }).catch(() => undefined);
+  return res?.status === 204;
+}
+
+/** ADR-0124: forgets this browser's subscription; whether the API answered. */
+export async function removePushSubscription(client: ApiClient, endpoint: string): Promise<boolean> {
+  const res = await client.push.subscriptions.$delete({ json: { endpoint } }).catch(() => undefined);
+  return res?.status === 204;
+}
 
 /** Manage → All rooms (#21): every Room of the workspace. `refused` for anyone who is not an Owner. */
 export async function fetchAllRooms(
@@ -1715,11 +1754,11 @@ export const changeToolAudience = (client: ApiClient, toolId: string, audience: 
     [400, 403, 404, 422],
   );
 
-/** "Read" or "Needs approval" for the operations named; the others stay as they are. */
+/** "Read", "Ask approval" or "Off" (ADR-0119) for the operations named; the others stay as they are. */
 export const classifyToolOperations = (
   client: ApiClient,
   toolId: string,
-  operations: Array<{ name: string; access: "read" | "write" }>,
+  operations: Array<{ name: string; access: "read" | "write" | "off" }>,
 ) =>
   decided(
     () => client.library.tools[":toolId"].operations.$put({ param: { toolId }, json: { operations } }),
@@ -1883,12 +1922,26 @@ export const decideApproval = (
   client: ApiClient,
   roomId: string,
   approvalId: string,
-  json: { eventId: string; decision: "approve" | "decline" },
+  json:
+    | { eventId: string; decision: "approve"; alwaysAllow?: "room" | "everywhere" }
+    | { eventId: string; decision: "decline"; reason?: string },
 ) =>
   act(
     () => client.rooms[":roomId"].approvals[":approvalId"].decision.$post({ param: { roomId, approvalId }, json }),
     noContent,
   );
+
+/** ADR-0119: the standing "Always allow" rules the person sees, of one agent when given. */
+export const fetchApprovalRules = (client: ApiClient, agentId?: string, signal?: AbortSignal) =>
+  read(
+    () => client["approval-rules"].$get({ query: agentId === undefined ? {} : { agentId } }, { init: { signal } }),
+    200,
+    ApprovalRuleListResponse,
+  );
+
+/** ADR-0119: revokes a rule; the agent's next identical action asks the Room again. */
+export const revokeApprovalRule = (client: ApiClient, ruleId: string) =>
+  act(() => client["approval-rules"][":ruleId"].$delete({ param: { ruleId } }), noContent);
 
 /** ADR-0101: role changes remain scoped to the Collection's access policy. */
 export const setCollectionGrantRole = (
@@ -1945,4 +1998,122 @@ export const fetchCollectionDigests = (client: ApiClient, collectionId: string, 
       ),
     200,
     CollectionDigestResponse,
+  );
+
+/**
+ * Launch pack (ADR-0121): the first run of a new workspace and its checklist, for its Owner. `not_found` for anyone
+ * else and for a workspace from before it: nothing to show.
+ */
+export async function fetchOnboarding(
+  client: ApiClient,
+  signal?: AbortSignal,
+): Promise<ApiResult<OnboardingResponse> | { ok: false; failure: "not_found" }> {
+  let res: Response;
+  try {
+    res = await client.onboarding.$get(undefined, { init: { signal } });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if (res.status === 404) return { ok: false, failure: "not_found" };
+  return read(async () => res, 200, OnboardingResponse);
+}
+
+/** "What does your company do?": one sentence, or `null` to skip it. */
+export const answerCompanyStep = (client: ApiClient, description: string | null) =>
+  act(() => client.onboarding.company.$put({ json: { description } }), answer([200], OnboardingResponse));
+
+/** The invite step left, with or without an invite sent. */
+export const finishInviteStep = (client: ApiClient) =>
+  act(() => client.onboarding.invite.done.$post(), answer([200], OnboardingResponse));
+
+/** The checklist closed for good. */
+export const dismissChecklist = (client: ApiClient) =>
+  act(() => client.onboarding.checklist.dismiss.$post(), answer([200], OnboardingResponse));
+
+/** The team templates, and whether the person may apply one (Governance, #948). */
+export const fetchTeamTemplates = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client["team-templates"].$get(undefined, { init: { signal } }), 200, TeamTemplateListResponse);
+
+/** One click: the agents of the template, put in the default Room. A 400 is no model for new agents. */
+export async function createTeam(
+  client: ApiClient,
+  templateId: string,
+): Promise<ApiResult<CreatedTeamResponse> | Refused> {
+  let res: Response;
+  try {
+    res = await client["team-templates"][":templateId"].team.$post({ param: { templateId } });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if ([400, 403, 404].includes(res.status)) return refusedWithCode(res);
+  return read(async () => res, 201, CreatedTeamResponse);
+}
+// ADR-0123: Routines. A refusal carries the problem's code (`routine_target_unavailable`, `routine_paused`, …).
+const ROUTINE_REFUSALS = [400, 403, 404, 409, 422, 429];
+const RoutineFiring = RoutineFiringListResponse.shape.firings.element;
+
+/** The caller's own Routines (an Owner sees all), only those of one agent with `agentId`. */
+export const fetchRoutines = (client: ApiClient, agentId: string | null, signal?: AbortSignal) =>
+  read(
+    () => client.routines.$get({ query: agentId === null ? {} : { agentId } }, { init: { signal } }),
+    200,
+    RoutineListResponse,
+  );
+
+/** A new Routine; a webhook one comes with its secret path, shown once. */
+export const createRoutine = (client: ApiClient, body: CreateRoutineBody) =>
+  decided(() => client.routines.$post({ json: body }), 201, CreatedRoutineResponse, ROUTINE_REFUSALS);
+
+export const editRoutine = (client: ApiClient, routineId: string, body: UpdateRoutineBody) =>
+  decided(
+    () => client.routines[":routineId"].$patch({ param: { routineId }, json: body }),
+    200,
+    RoutineResponse,
+    ROUTINE_REFUSALS,
+  );
+
+export const pauseRoutine = (client: ApiClient, routineId: string) =>
+  decided(
+    () => client.routines[":routineId"].pause.$post({ param: { routineId } }),
+    200,
+    RoutineResponse,
+    ROUTINE_REFUSALS,
+  );
+
+export const resumeRoutine = (client: ApiClient, routineId: string) =>
+  decided(
+    () => client.routines[":routineId"].resume.$post({ param: { routineId } }),
+    200,
+    RoutineResponse,
+    ROUTINE_REFUSALS,
+  );
+
+/** "Run now": the same `eventId` on a retry fires once; a duplicate answers 200, a new firing 201. */
+export const runRoutine = (client: ApiClient, routineId: string, eventId: string) =>
+  act(
+    () => client.routines[":routineId"].run.$post({ param: { routineId }, json: { eventId } }),
+    async (res) => {
+      if ([400, 422, 429].includes(res.status)) return refusedWithCode(res);
+      return answer([201, 200], RoutineFiring)(res);
+    },
+  );
+
+/** A new webhook token; the old one stops working. */
+export const replaceRoutineWebhook = (client: ApiClient, routineId: string) =>
+  decided(
+    () => client.routines[":routineId"]["webhook-token"].$post({ param: { routineId } }),
+    200,
+    WebhookTokenResponse,
+    ROUTINE_REFUSALS,
+  );
+
+export const deleteRoutine = (client: ApiClient, routineId: string) =>
+  act(() => client.routines[":routineId"].$delete({ param: { routineId } }), noContent);
+
+/** A Routine's firings, the newest first. */
+export const fetchRoutineFirings = (client: ApiClient, routineId: string, signal?: AbortSignal) =>
+  read(
+    () => client.routines[":routineId"].firings.$get({ param: { routineId } }, { init: { signal } }),
+    200,
+    RoutineFiringListResponse,
   );

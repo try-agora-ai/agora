@@ -11,9 +11,10 @@ import type { ActivityExecuteInput, ActivityInboundCallsInterceptor, Next } from
 import { type NativeConnection, Worker } from "@temporalio/worker";
 import { createAgentAssistActivities } from "./activities/agent-assists.ts";
 import { createDraftActivities } from "./activities/draft-rewrites.ts";
-import { type ActivityDeps, createActivities, createApprovalActivities } from "./activities/index.ts";
+import { createActivities, createApprovalActivities } from "./activities/index.ts";
 import { createCheckpointActivities } from "./activities/room-checkpoint.ts";
 import { createMemoryActivities } from "./activities/room-memory.ts";
+import { createRoutineActivities, type RoutineActivityDeps } from "./activities/routines.ts";
 import { createToolActivities } from "./activities/tool-operations.ts";
 import { readAgoraHelp } from "./agora-help.ts";
 import type { RunSettings } from "./config.ts";
@@ -57,7 +58,7 @@ class RunActivityInboundInterceptor implements ActivityInboundCallsInterceptor {
 export type RunWorkerOptions = {
   connection: NativeConnection;
   namespace: string;
-  deps: ActivityDeps;
+  deps: RoutineActivityDeps;
   settings: RunSettings;
   subscriptions?: Parameters<typeof tracedAgentRuntime>[1];
   /**
@@ -93,6 +94,8 @@ export function createRunWorker(options: RunWorkerOptions): Promise<Worker> {
       ...createToolActivities(options.deps),
       ...createMemoryActivities(options.deps),
       ...createCheckpointActivities(options.deps),
+      // ADR-0123: a Routine's firing, started by its Temporal Schedule.
+      ...createRoutineActivities(options.deps),
       // #709 (d): a draft rewritten by the workspace's model.
       ...createDraftActivities({
         ...options.deps,

@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { useLiveAgents } from "@/hooks/use-live-room.ts";
 import { useMessageReactions } from "@/hooks/use-message-reactions.ts";
 import { useQuoteNavigation } from "@/hooks/use-quote-navigation.ts";
+import { useReplyRatings } from "@/hooks/use-reply-ratings.ts";
 import type { ReplyRun } from "@/hooks/use-reply-runs.ts";
 import type { useRoomLog } from "@/hooks/use-room-log.ts";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
@@ -29,9 +30,12 @@ import { CreationProposalCard } from "./creation-proposal-card.tsx";
 import { DaySeparator } from "./day-separator.tsx";
 import { HistoryLoader } from "./history-loader.tsx";
 import { LoadError } from "./load-error.tsx";
+import { MemoryUpdateCard } from "./memory-update-card.tsx";
 import { MessageBubble } from "./message-bubble.tsx";
 import { MessageReactions } from "./message-reactions.tsx";
+import { ReadReceipt } from "./read-receipt.tsx";
 import { ReplyQuote } from "./reply-quote.tsx";
+import { ReplyRating } from "./reply-rating.tsx";
 import { RunLabel } from "./run-label.tsx";
 import { SystemLine } from "./system-line.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
@@ -164,6 +168,23 @@ export function RoomConversation({
         viewer === "member" && !readOnly ? (emoji, eventId) => reactions.change(seq, emoji, eventId) : undefined
       }
     />
+  );
+  // Launch pack: a member's private rating of each agent's reply; never in a personal conversation's Metis replies.
+  const canRate = viewer === "member" && !readOnly;
+  // Read only once a reply is loaded: a Room of people alone never asks.
+  const hasReply = log.events.some((event) => event.type === "message.posted" && event.author.type === "agent");
+  const ratings = useReplyRatings(client, roomId, canRate && hasReply, onSignedOut);
+  const replyControls = (seq: number, agentId: string) => (
+    <div className="flex flex-col gap-1">
+      {reactionControls(seq)}
+      {canRate && (
+        <ReplyRating
+          agentName={agentName(agentId)}
+          current={ratings.current.get(seq)}
+          onRate={(body) => ratings.rate(seq, body)}
+        />
+      )}
+    </div>
   );
   // #666: a reply's run, once read, with its steps from what the Room holds: the actions it asked for, its sources.
   const runOfReply = (seq: number, cited: Array<{ title: string }>) => {
@@ -333,6 +354,15 @@ export function RoomConversation({
 
   // P10: a member stopping a run writes a system line. Other run states stay beside their mentions.
   // Approval decisions and results update the request card instead of adding conversation lines.
+  // ADR-0122: the agents whose runs read each message while they worked, by the message's seq, each once.
+  const readBy = new Map<number, string[]>();
+  for (const event of log.events) {
+    if (event.type !== "run.messages_read") continue;
+    for (const seq of event.payload.messageSeqs) {
+      const agents = readBy.get(seq) ?? [];
+      if (!agents.includes(event.payload.agentId)) readBy.set(seq, [...agents, event.payload.agentId]);
+    }
+  }
   const withoutReactions = log.events.filter(
     (event): event is Exclude<RoomEvent, { type: "reaction.changed" }> => event.type !== "reaction.changed",
   );
@@ -342,6 +372,8 @@ export function RoomConversation({
         (event.payload.status === "cancelled" &&
           (event.payload.reason === "stopped" || event.payload.reason === "removed_from_queue"))) &&
       event.type !== "run.dismissed" &&
+      // ADR-0122: shown under the messages it read, not as a line.
+      event.type !== "run.messages_read" &&
       event.type !== "approval.approved" &&
       event.type !== "approval.declined" &&
       event.type !== "approval.expired" &&
@@ -353,8 +385,6 @@ export function RoomConversation({
       event.type !== "creation.declined" &&
       // #988: a replacement reads once, on the line of its confirmation.
       event.type !== "memory.superseded" &&
-      // ADR-0116: routine admissions stay in the log and never split a human message group.
-      event.type !== "memory.admitted" &&
       !(event.type === "memory.conflicted" && event.author.type === "system") &&
       // Founder's decision of 2026-11-04: leaving the workspace and coming back stay in the log, not in the conversation.
       !(personal && event.type.startsWith("member.")),
@@ -384,7 +414,9 @@ export function RoomConversation({
     return label === undefined ? null : <DaySeparator label={label} />;
   };
 
-  const before = new Map(shown.map((event, index) => [event.seq, shown[index - 1]]));
+  // ADR-0116: a "Memory updated" card never splits a person's message group.
+  const grouped = shown.filter((event) => event.type !== "memory.admitted");
+  const before = new Map(grouped.map((event, index) => [event.seq, grouped[index - 1]]));
   // #851: called only for people. Entity ids distinguish people from agents, even with the same name.
   function continuesPerson(event: Extract<RoomEvent, { type: "message.posted" }>) {
     const previous = before.get(event.seq);
@@ -417,6 +449,7 @@ export function RoomConversation({
         return event.author.type === "agent"
           ? [
               JSON.stringify(reactions.current.get(event.seq)),
+              JSON.stringify(ratings.current.get(event.seq)),
               viewer,
               readOnly,
               agentName(event.author.id),
@@ -487,7 +520,7 @@ export function RoomConversation({
       return (
         <MessageBubble
           seq={event.seq}
-          reactions={reactionControls(event.seq)}
+          reactions={replyControls(event.seq, event.author.id)}
           side="start"
           actor="agent"
           agentId={personal ? undefined : event.author.id}
@@ -532,6 +565,7 @@ export function RoomConversation({
     }
     if (event.type === "message.posted") {
       const own = event.author.id === user.id;
+      const readers = readBy.get(event.seq) ?? [];
       const queuedOn = [...runs.values()].filter((run) => run.triggerSeq === event.seq && run.status === "queued");
       // #873: with one agent asked, the message already says whose run waits.
       const agentsAsked = Math.max(
@@ -545,7 +579,9 @@ export function RoomConversation({
           seq={event.seq}
           reactions={reactionControls(event.seq)}
           at={event.createdAt}
-          continuation={continuesPerson(event)}
+          // ADR-0123: a Routine's request always shows its author line, where its mark is.
+          continuation={event.payload.routine === undefined && continuesPerson(event)}
+          routineName={event.payload.routine?.name}
           highlighted={quotes.highlighted === event.seq}
           {...(own
             ? { side: "end", actor: "self", state: "default" }
@@ -566,6 +602,7 @@ export function RoomConversation({
                 />
               ))}
               {lastWaiting === event.seq && <RunLabel since={new Date(event.createdAt).getTime()} />}
+              <ReadReceipt agents={readers.map(agentName)} />
             </>
           }
         />
@@ -581,7 +618,19 @@ export function RoomConversation({
         />
       );
     }
-    if (event.type === "run.dismissed" || event.type === "action.finished") return null;
+    if (event.type === "memory.admitted")
+      return (
+        <MemoryUpdateCard
+          client={client}
+          roomId={roomId}
+          memoryId={event.payload.memoryId}
+          canChange={viewer === "member" && !readOnly}
+          nameOf={(userId) => names.get(userId) ?? "Someone"}
+          onSignedOut={onSignedOut}
+        />
+      );
+    if (event.type === "run.dismissed" || event.type === "run.messages_read" || event.type === "action.finished")
+      return null;
     if (
       event.type === "approval.approved" ||
       event.type === "approval.declined" ||
