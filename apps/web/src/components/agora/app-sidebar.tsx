@@ -61,7 +61,6 @@ import {
   PEOPLE_PATH,
   ROUTINES_PATH,
   RUNS_PATH,
-  SEARCH_PATH,
   SECURITY_PATH,
   SKILLS_PATH,
   TOOLS_PATH,
@@ -116,7 +115,6 @@ type RoomsArea = {
   /** ADR-0126: "Waiting on you", with the count of what was not seen. */
   waiting?: { count: number; active: boolean; onOpen: () => void };
   /** ADR-0125: the search of messages, a page of Work. */
-  messageSearch?: { active: boolean; onOpen: () => void };
   /** #651: the search of Work, at the top of the content; while it searches, its results take the area's place. */
   search?: { field: ReactNode; results: ReactNode | null };
   /** #944: Agents, the Owner pages Skills and Tools, and Knowledge with Collections and Connections. */
@@ -392,15 +390,6 @@ export function AppSidebar(props: Props) {
                 href={AGENTS_PATH}
                 onOpen={props.library.onOpenAgents}
               />
-              {props.library.onOpenRoutines && (
-                <Item
-                  state={props.library.page === "routines" ? "active" : undefined}
-                  icon={Repeat}
-                  label="Routines"
-                  href={ROUTINES_PATH}
-                  onOpen={props.library.onOpenRoutines}
-                />
-              )}
               {/* #996: Skills for whoever Governance lets create them; Tools stay with the Owner. */}
               {createsSkills(workspace) && (
                 <Item
@@ -409,6 +398,15 @@ export function AppSidebar(props: Props) {
                   label="Skills"
                   href={SKILLS_PATH}
                   onOpen={props.library.onOpenSkills}
+                />
+              )}
+              {props.library.onOpenRoutines && (
+                <Item
+                  state={props.library.page === "routines" ? "active" : undefined}
+                  icon={Repeat}
+                  label="Routines"
+                  href={ROUTINES_PATH}
+                  onOpen={props.library.onOpenRoutines}
                 />
               )}
               {owner && (
@@ -465,7 +463,7 @@ export function AppSidebar(props: Props) {
         )}
         {props.area === "work" && !props.search?.results && (
           <>
-            {(props.waiting || props.messageSearch) && (
+            {props.waiting && (
               <SidebarMenu aria-label="Your work" className="gap-1 pb-2">
                 {props.waiting && (
                   <Item
@@ -475,15 +473,6 @@ export function AppSidebar(props: Props) {
                     href={WAITING_PATH}
                     onOpen={props.waiting.onOpen}
                     count={props.waiting.count}
-                  />
-                )}
-                {props.messageSearch && (
-                  <Item
-                    state={props.messageSearch.active ? "active" : "default"}
-                    icon={Search}
-                    label="Search messages"
-                    href={SEARCH_PATH}
-                    onOpen={props.messageSearch.onOpen}
                   />
                 )}
               </SidebarMenu>

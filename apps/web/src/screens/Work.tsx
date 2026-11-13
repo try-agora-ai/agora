@@ -790,7 +790,6 @@ export function Work({
           active: waitingPage,
           onOpen: () => go(WAITING_PATH),
         }}
-        messageSearch={{ active: searchPage, onOpen: () => go(SEARCH_PATH) }}
         user={user}
         workspace={workspace}
         rooms={showArchived ? archivedRooms : rooms}

@@ -3,7 +3,9 @@ import { Plus, SmilePlus } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { HOVER_REVEAL } from "@/lib/hover-reveal.ts";
 import { reactionAuthorId } from "@/lib/message-reactions.ts";
+import { cn } from "@/lib/utils.ts";
 
 type MessageReaction = ({ userId: string } | { agentId: string }) & { emoji: ReactionEmoji };
 export type MessageReactionsProps = {
@@ -125,7 +127,8 @@ function EditableMessageReactions({
               size="icon-sm"
               aria-label="Add reaction"
               disabled={pending}
-              className="size-9 rounded-full"
+              data-reveal="hover"
+              className={cn("size-9 rounded-full", HOVER_REVEAL)}
             >
               <SmilePlus data-icon="inline-start" aria-hidden="true" />
             </Button>

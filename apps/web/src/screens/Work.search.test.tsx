@@ -213,12 +213,14 @@ it("opening Search Work consumes the browser shortcut", async () => {
   expect(field()).toHaveFocus();
 });
 
-// fails if: opening Search messages leaves the focus on the page's title, so what the person types goes nowhere
-it("Search messages from the sidebar puts the cursor in its field", async () => {
-  renderWork({ "/api/waiting": { status: 200, body: NO_WAITING } });
+// fails if: a second search sits in the sidebar, or opening the search of messages leaves the focus on the page title
+it("the one search in Work leads to the search of messages, with its cursor in the field", async () => {
+  renderWork({ "/api/waiting": { status: 200, body: NO_WAITING }, "/api/rooms/search?q=launch": FOUND });
   await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
+  expect(within(sidebar()).queryByRole("link", { name: "Search messages" })).toBeNull();
 
-  fireEvent.click(within(sidebar()).getByRole("link", { name: "Search messages" }));
+  fireEvent.change(field(), { target: { value: "launch" } });
+  fireEvent.click(await screen.findByRole("button", { name: "Search all messages, with filters" }));
 
   await screen.findByRole("heading", { level: 1, name: "Search messages" });
   await waitFor(() => expect(screen.getByRole("searchbox", { name: "Search messages" })).toHaveFocus());

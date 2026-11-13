@@ -236,3 +236,17 @@ it("an agent reaction names the agent and does not become the person's own choic
   expect(reaction.getAttribute("title")).toBe("Atlas");
   expect(reaction.getAttribute("aria-pressed")).toBe("false");
 });
+
+// fails if: "Add reaction" shows under every message at all times on a desktop, cluttering the conversation
+it("Add reaction shows on hover of the message; reactions people gave stay in view", () => {
+  render(
+    <MessageReactions
+      reactions={[{ emoji: "👍", userId: "bea" }]}
+      userId="ada"
+      nameOf={(id) => id}
+      onChange={async () => undefined}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Add reaction" }).getAttribute("data-reveal")).toBe("hover");
+  expect(screen.getByRole("button", { name: /^👍 1 reaction/ }).getAttribute("data-reveal")).toBeNull();
+});
