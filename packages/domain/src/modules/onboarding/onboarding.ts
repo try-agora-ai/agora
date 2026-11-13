@@ -1,0 +1,124 @@
+import { toPublicId } from "@agora/contracts";
+import type { Deps } from "../../deps.ts";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import { err, ok, type Result } from "../../platform/result.ts";
+import { countActiveAgents } from "../agents/index.ts";
+import { hasTeammates, type Viewer } from "../identity/index.ts";
+import { createWorkspaceWithDefaultRoom, hasActiveTool, hasKnowledgeConnection } from "../library/index.ts";
+import { canSetUpWorkspace } from "../policy/index.ts";
+import { hasRequestedRun } from "../runs/index.ts";
+import { findOnboarding, insertOnboarding, type OnboardingRecord, updateOnboarding } from "./onboarding.repo.ts";
+
+/** The steps of the first run, in order; `done` once all three are answered. */
+export type OnboardingStep = "company" | "team" | "invite" | "done";
+
+export type ChecklistItemId = "team" | "tool" | "knowledge" | "invite" | "ask";
+
+export type OnboardingView = {
+  step: OnboardingStep;
+  companyDescription: string | null;
+  teamTemplate: string | null;
+  checklist: { dismissed: boolean; items: Array<{ id: ChecklistItemId; done: boolean }> };
+};
+
+type OnboardingNotFound = { code: "onboarding_not_found" };
+
+/** The most a company's description takes: one or two sentences, which go into each template agent's instructions. */
+export const COMPANY_DESCRIPTION_MAX = 300;
+
+/**
+ * Launch pack (ADR-0117): the workspace, with General, Company and the row of its first-run setup, in one transaction.
+ * Only the web's creation starts it; the sample and demo workspaces have none, and show no steps.
+ */
+export async function createWorkspaceWithOnboarding(
+  deps: Pick<Deps, "db" | "clock" | "logger">,
+  viewer: { user: Pick<Viewer["user"], "id"> },
+  input: { name: string },
+) {
+  return createWorkspaceWithDefaultRoom(deps, viewer, input, (tx, auth) =>
+    insertOnboarding(tx, auth, deps.clock.now()),
+  );
+}
+
+/**
+ * Where the first run is and what is left to do, read from the workspace's own data: a step is done by its answer or
+ * by what it asks for already existing (an agent, a second person), so it resumes wherever the Owner left it, on any
+ * device. Only an Owner sees it (`canSetUpWorkspace`); anyone else, and a workspace from before it, gets not found.
+ */
+export async function getOnboarding(
+  deps: Pick<Deps, "db">,
+  auth: AuthContext,
+): Promise<Result<OnboardingView, OnboardingNotFound>> {
+  if (!canSetUpWorkspace(auth)) return err({ code: "onboarding_not_found" });
+  const record = await findOnboarding(deps.db, auth);
+  if (!record) return err({ code: "onboarding_not_found" });
+  return ok(await viewOf(deps, auth, record));
+}
+
+async function viewOf(deps: Pick<Deps, "db">, auth: AuthContext, record: OnboardingRecord): Promise<OnboardingView> {
+  const [agents, tool, knowledge, teammates, asked] = await Promise.all([
+    countActiveAgents(deps.db, auth),
+    hasActiveTool(deps.db, auth),
+    hasKnowledgeConnection(deps.db, auth),
+    hasTeammates(deps.db, auth),
+    hasRequestedRun(deps.db, auth),
+  ]);
+  const team = agents > 0;
+  const step: OnboardingStep =
+    record.companyAnsweredAt === null
+      ? "company"
+      : record.teamTemplate === null && !team
+        ? "team"
+        : record.inviteStepDoneAt === null && !teammates
+          ? "invite"
+          : "done";
+  return {
+    step,
+    companyDescription: record.companyDescription,
+    teamTemplate: record.teamTemplate,
+    checklist: {
+      dismissed: record.checklistDismissedAt !== null,
+      items: [
+        { id: "team", done: team },
+        { id: "tool", done: tool },
+        { id: "knowledge", done: knowledge },
+        { id: "invite", done: teammates },
+        { id: "ask", done: asked },
+      ],
+    },
+  };
+}
+
+/** A change of the first run by its Owner, then the state it leaves. */
+async function change(
+  deps: Pick<Deps, "db" | "clock" | "logger">,
+  auth: AuthContext,
+  what: string,
+  changeOf: (now: Date) => Parameters<typeof updateOnboarding>[2],
+): Promise<Result<OnboardingView, OnboardingNotFound>> {
+  if (!canSetUpWorkspace(auth)) return err({ code: "onboarding_not_found" });
+  if (!(await updateOnboarding(deps.db, auth, changeOf(deps.clock.now()))))
+    return err({ code: "onboarding_not_found" });
+  // The step, never the description: it is the company's own text (as the Rooms' messages, kept out of logs).
+  deps.logger.info("onboarding step done", { workspaceId: toPublicId("workspace", auth.workspaceId), step: what });
+  return getOnboarding(deps, auth);
+}
+
+/** "What does your company do?": one sentence, or `null` to skip it. `description` comes trimmed by the contract. */
+export const answerCompanyStep = (
+  deps: Pick<Deps, "db" | "clock" | "logger">,
+  auth: AuthContext,
+  input: { description: string | null },
+) =>
+  change(deps, auth, "company", (now) => ({
+    companyDescription: input.description === "" ? null : input.description,
+    companyAnsweredAt: now,
+  }));
+
+/** The optional invite step left, whether the Owner invited someone or not. */
+export const finishInviteStep = (deps: Pick<Deps, "db" | "clock" | "logger">, auth: AuthContext) =>
+  change(deps, auth, "invite", (now) => ({ inviteStepDoneAt: now }));
+
+/** The checklist closed for good; its rows are still done by the data. */
+export const dismissChecklist = (deps: Pick<Deps, "db" | "clock" | "logger">, auth: AuthContext) =>
+  change(deps, auth, "checklist_dismissed", (now) => ({ checklistDismissedAt: now }));

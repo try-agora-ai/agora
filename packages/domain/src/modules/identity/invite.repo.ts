@@ -220,3 +220,12 @@ export function isSecondWorkspaceRefusal(error: unknown): boolean {
     cause.constraint === ONE_WORKSPACE_PER_PERSON
   );
 }
+
+/** Launch pack: whether the workspace invited someone or has a second person, for "Invite a teammate". */
+export async function hasTeammates(db: Db | Tx, auth: AuthContext): Promise<boolean> {
+  const [invites, members] = await Promise.all([
+    db.$count(invite, inWorkspace(invite.workspaceId, auth)),
+    db.$count(workspaceMember, inWorkspace(workspaceMember.workspaceId, auth)),
+  ]);
+  return invites > 0 || members > 1;
+}

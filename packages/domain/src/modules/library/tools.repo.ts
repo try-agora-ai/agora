@@ -624,3 +624,9 @@ export async function listToolUsers(
     .orderBy(asc(sql`lower(${agent.name})`), asc(agent.id));
   return rows.map((row) => ({ id: row.id, name: row.name, archived: row.status === "archived" }));
 }
+
+/** Launch pack: whether the workspace has an active Tool, for the checklist's "Connect a tool". */
+export async function hasActiveTool(db: Db | Tx, auth: AuthContext): Promise<boolean> {
+  const n = await db.$count(tool, and(inWorkspace(tool.workspaceId, auth), eq(tool.status, "active")));
+  return n > 0;
+}

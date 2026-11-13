@@ -186,6 +186,19 @@ export {
   writeAgentAssist,
 } from "./modules/metis/index.ts";
 export {
+  answerCompanyStep,
+  COMPANY_DESCRIPTION_MAX,
+  type CreatedTeam,
+  createTeamFromTemplate,
+  createWorkspaceWithOnboarding,
+  dismissChecklist,
+  finishInviteStep,
+  getOnboarding,
+  listTeamTemplates,
+  type OnboardingView,
+  type TeamTemplate,
+} from "./modules/onboarding/index.ts";
+export {
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_MAX_NAME_LENGTH,
   acceptInviteIntoDefaultRoom,

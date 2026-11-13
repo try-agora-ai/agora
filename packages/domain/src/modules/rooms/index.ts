@@ -106,6 +106,7 @@ export { findRoomRoster, type RoomRoster } from "./room-roster.ts";
 export {
   dangerouslyFindCheckpointRooms,
   findCollectionsAnsweredWith,
+  findDefaultRoomId,
   findEventByEventId,
   findEventBySeq,
   findEventSeqs,
