@@ -375,3 +375,27 @@ it("Knowledge of Collections the person reads none of only counts them, and Requ
   pending.resolve({ status: 201, body: { hiddenCollectionCount: 3 } });
   expect(await screen.findByRole("status")).toHaveTextContent("about the 3 Collections you can't read");
 });
+
+// fails if: the agent's page has no way to its Routines (ADR-0117)
+it("Routines opens the agent's routines", async () => {
+  const api = fakeApiFetch({
+    [`/api/agents/${ID}`]: { status: 200, body: ATLAS },
+    [`/api/agents/${ID}/rooms`]: { status: 200, body: ROOMS },
+  });
+  const opened: string[] = [];
+  render(
+    <AgentPage
+      client={createApiClient({ fetch: api.fetch })}
+      agentId={ID}
+      failureText={() => "Could not reach Agora."}
+      onSignedOut={() => opened.push("signed out")}
+      onBack={() => opened.push("back")}
+      onEdit={() => opened.push("edit")}
+      onOpenRoom={(roomId) => opened.push(`room ${roomId}`)}
+      onOpenRoutines={() => opened.push("routines")}
+    />,
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Routines" }));
+  expect(opened).toEqual(["routines"]);
+});

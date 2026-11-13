@@ -16,6 +16,7 @@ import {
   PanelLeftClose,
   PanelsTopLeft,
   Plug,
+  Repeat,
   Search,
   Settings2,
   ShieldCheck,
@@ -57,6 +58,7 @@ import {
   GOVERNANCE_PATH,
   MODELS_PATH,
   PEOPLE_PATH,
+  ROUTINES_PATH,
   RUNS_PATH,
   SECURITY_PATH,
   SKILLS_PATH,
@@ -110,8 +112,10 @@ type RoomsArea = {
   search?: { field: ReactNode; results: ReactNode | null };
   /** #944: Agents, the Owner pages Skills and Tools, and Knowledge with Collections and Connections. */
   library?: {
-    page: "agents" | "connections" | "collections" | "tools" | "skills" | "accounts";
+    page: "agents" | "connections" | "collections" | "tools" | "skills" | "accounts" | "routines";
     onOpenAgents: () => void;
+    /** ADR-0117: Library → Routines, for anyone of the workspace. */
+    onOpenRoutines?: () => void;
     onOpenConnections: () => void;
     onOpenCollections: () => void;
     onOpenTools: () => void;
@@ -378,6 +382,15 @@ export function AppSidebar(props: Props) {
                 href={AGENTS_PATH}
                 onOpen={props.library.onOpenAgents}
               />
+              {props.library.onOpenRoutines && (
+                <Item
+                  state={props.library.page === "routines" ? "active" : undefined}
+                  icon={Repeat}
+                  label="Routines"
+                  href={ROUTINES_PATH}
+                  onOpen={props.library.onOpenRoutines}
+                />
+              )}
               {/* #996: Skills for whoever Governance lets create them; Tools stay with the Owner. */}
               {createsSkills(workspace) && (
                 <Item

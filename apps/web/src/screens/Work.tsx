@@ -66,6 +66,7 @@ import {
   NEW_CONVERSATION_PATH,
   PEOPLE_PATH,
   pagePathOf,
+  ROUTINES_PATH,
   type Route,
   RUNS_PATH,
   roomPath,
@@ -705,6 +706,7 @@ export function Work({
             ? {
                 page: libraryPage,
                 onOpenAgents: () => go(AGENTS_PATH),
+                onOpenRoutines: () => go(ROUTINES_PATH),
                 onOpenConnections: () => go(CONNECTIONS_PATH),
                 onOpenCollections: () => go(COLLECTIONS_PATH),
                 onOpenTools: () => go(TOOLS_PATH),

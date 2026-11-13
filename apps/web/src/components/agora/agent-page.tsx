@@ -1,5 +1,5 @@
 import type { AgentResponse, AgentRoomsResponse } from "@agora/contracts";
-import { BookOpen, ChevronLeft, Sparkles, Wrench } from "lucide-react";
+import { BookOpen, ChevronLeft, Repeat, Sparkles, Wrench } from "lucide-react";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -22,6 +22,8 @@ type Props = {
   onEdit: () => void;
   /** Opens a Room of Used by. */
   onOpenRoom: (roomId: string) => void;
+  /** ADR-0117: Library → Routines, narrowed to this agent's. */
+  onOpenRoutines?: () => void;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
 };
@@ -35,7 +37,17 @@ const collectionsText = (count: number) => (count === 1 ? "1 Collection" : `${co
  * description, Edit for who may manage it, and the tabs Info and Used by. Used by names the Rooms the agent is in that
  * the person is a member of and counts the others (#17), which the person learns only as a number.
  */
-export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, onEdit, onOpenRoom, banner }: Props) {
+export function AgentPage({
+  client,
+  agentId,
+  failureText,
+  onSignedOut,
+  onBack,
+  onEdit,
+  onOpenRoom,
+  onOpenRoutines,
+  banner,
+}: Props) {
   const [agent, setAgent] = useState<AgentResponse | null>(null);
   /** Why the agent is not on the page: still reading (`null`), not found, or the failure's text. */
   const [state, setState] = useState<"missing" | string | null>(null);
@@ -131,12 +143,19 @@ export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, o
               title={agent.name}
               description={agent.description === "" ? "No description." : agent.description}
               action={
-                agent.canManage &&
-                !agent.archived && (
-                  <Button variant="outline" onClick={onEdit}>
-                    Edit
-                  </Button>
-                )
+                <div className="flex items-center gap-2">
+                  {onOpenRoutines && (
+                    <Button variant="outline" onClick={onOpenRoutines}>
+                      <Repeat aria-hidden />
+                      Routines
+                    </Button>
+                  )}
+                  {agent.canManage && !agent.archived && (
+                    <Button variant="outline" onClick={onEdit}>
+                      Edit
+                    </Button>
+                  )}
+                </div>
               }
             />
           </div>
