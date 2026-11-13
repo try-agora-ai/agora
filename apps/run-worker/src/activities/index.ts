@@ -733,7 +733,12 @@ async function modelTurn(
     const why = stopped();
     if (why) throw why;
     if (!(error instanceof AgentRuntimeError)) throw error;
-    deps.logger.warn("run model call failed", { ...fields, status: error.status, retryable: error.retryable });
+    deps.logger.warn("run model call failed", {
+      ...fields,
+      status: error.status,
+      retryable: error.retryable,
+      reason: error.reason,
+    });
     // A refusal of the provider (400, 401, 404…) is not retried; a failure for now (429, 5xx, network) is, up to
     // the maximum of attempts.
     throw error.retryable
