@@ -11,7 +11,8 @@ import { agentVersionTool, connection, tool, toolAccount, toolOperation } from "
 // #382: the only functions that touch `tool` and `tool_operation`, and the Connections of `kind = 'mcp'`. Each one is
 // limited to the caller's workspace, and no reading sees a retired Tool or a removed operation (ADR-0024).
 
-export type ToolAccess = "read" | "write";
+/** "Read", "Needs approval" (`write`) or, ADR-0117, "Off": never offered to a run. */
+export type ToolAccess = "read" | "write" | "off";
 
 /** #642: how the Tool's account was connected: a pasted API key, or the server's OAuth (ADR-0077). */
 export type ToolAuthMethod = "api_key" | "oauth";
@@ -51,7 +52,7 @@ export type ToolOperationRecord = {
 
 const asAccess = (value: string): ToolAccess => {
   // tool_operation_access_check allows only these.
-  if (value === "read" || value === "write") return value;
+  if (value === "read" || value === "write" || value === "off") return value;
   throw new Error(`A Tool's operation has an unknown access: ${value}`);
 };
 

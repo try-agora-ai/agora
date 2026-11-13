@@ -242,6 +242,7 @@ export {
 export { changeReaction, listReactions } from "./modules/rooms/reactions.ts";
 export {
   type ActionResult,
+  type ApprovalRuleView,
   afterWork,
   archiveRoomStoppingRuns,
   beginGeneration,
@@ -260,6 +261,7 @@ export {
   getWorkspaceRun,
   getWorkspaceUsage,
   interruptAction,
+  listApprovalRules,
   listGateDecisions,
   listOutputChecks,
   listReplyRuns,
@@ -285,6 +287,7 @@ export {
   resendUnheardDecisions,
   resumeAfterDecision,
   retryRun,
+  revokeApprovalRule,
   runSpentSoFar,
   startRunWorking,
   stopRun,

@@ -19,6 +19,7 @@ export { canJoin, type JoinPerson } from "./can-join.ts";
 export { canJoinThemself } from "./can-join-themself.ts";
 export { canLinkCollection } from "./can-link-collection.ts";
 export { canMaintainCollection } from "./can-maintain-collection.ts";
+export { canMakeApprovalRule, canRevokeApprovalRule } from "./can-make-approval-rule.ts";
 export {
   type AgentCreation,
   type AgentManagerFacts,

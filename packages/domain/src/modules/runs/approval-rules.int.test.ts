@@ -1,0 +1,240 @@
+import { randomUUID } from "node:crypto";
+import { afterEach, expect, it } from "vitest";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import { makeTestDeps } from "../../testing/deps.ts";
+import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
+import { ownerOfNewWorkspace } from "../../testing/people.ts";
+import { memberOfRoom, mentionOf, roomWithAgent } from "../../testing/runs.ts";
+import { askApproval, giveAtlasTools, linearTool, toolServerFor } from "../../testing/tools.ts";
+import { classifyToolOperations, listRoomTools } from "../library/index.ts";
+import { findPermissionsVersion, listRoomEvents, postMessage, removeRoomMember } from "../rooms/index.ts";
+import { listApprovalRules, revokeApprovalRule } from "./approval-rules.ts";
+import { findApproval } from "./approvals.repo.ts";
+import { decideApproval } from "./decide-approval.ts";
+import { executeAction } from "./execute-action.ts";
+import { resumeAfterDecision } from "./resume-after-decision.ts";
+
+// Launch pack (ADR-0117): the reason of a decline fed back to the run, the standing "Always allow" rules, and the
+// operations turned off; against Postgres and the fake Linear on the network.
+
+type TestDeps = ReturnType<typeof makeTestDeps>;
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
+const cal = { subject: "google-cal", email: "cal@acme.test", name: "Cal" };
+const bob = { subject: "google-bob", email: "bob@globex.test", name: "Bob" };
+const TOKEN = "lin_api_dedicated-account";
+const ISSUE = { title: "Checkout fails on Safari", team: "ENG" };
+
+let linear: FakeLinearMcpServer | undefined;
+afterEach(async () => {
+  await linear?.close();
+  linear = undefined;
+});
+
+async function withLinear() {
+  linear = await startFakeLinearMcpServer(TOKEN);
+  return { deps: makeTestDeps({ toolServer: toolServerFor(linear) }), linear };
+}
+
+/** Ada's Room with Atlas, given the Linear Tool for the whole workspace, and Bea an active member there. */
+async function roomWithLinear(deps: TestDeps, server: FakeLinearMcpServer, people = { owner: ada, member: bea }) {
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, people.owner, "@Atlas file the Safari bug");
+  const toolId = await linearTool(deps, owner, server, { token: TOKEN });
+  await giveAtlasTools(deps, owner, agentId, [toolId]);
+  const member = await memberOfRoom(deps, owner, roomId, people.member);
+  return { owner, member, roomId, agentId, toolId, requestSeq };
+}
+
+/** A new message of the Owner asking Atlas again, for a new run. */
+async function askAgain(deps: TestDeps, owner: AuthContext, roomId: string, agentId: string) {
+  const text = "@Atlas file it again";
+  const posted = await postMessage(deps, owner, { roomId, eventId: randomUUID(), text, ...mentionOf(text, agentId) });
+  if (!posted.ok) throw new Error(posted.error.code);
+  return posted.value.event.seq;
+}
+
+const eventsOf = async (deps: TestDeps, auth: AuthContext, roomId: string) => {
+  const log = await listRoomEvents(deps, auth, { roomId, limit: 100 });
+  if (!log.ok) throw new Error(log.error.code);
+  return log.value.events;
+};
+
+// fails if: the reason of a decline is not kept on the decision, or the run does not read it in place of the result
+it("a decline's reason is on the decision and is what the run reads in place of the action", async () => {
+  const { deps, linear } = await withLinear();
+  const room = await roomWithLinear(deps, linear);
+  const asked = await askApproval(deps, room.owner, { ...room, triggerSeq: room.requestSeq, args: ISSUE });
+
+  const declined = await decideApproval(deps, room.member, {
+    roomId: room.roomId,
+    approvalId: asked.approvalId,
+    eventId: randomUUID(),
+    decision: "decline",
+    reason: "  Use the Mobile team, not ENG  ",
+  });
+
+  expect(declined.ok).toBe(true);
+  const decision = (await eventsOf(deps, room.owner, room.roomId)).find((each) => each.type === "approval.declined");
+  expect(decision?.payload).toMatchObject({ reason: "Use the Mobile team, not ENG" });
+  const resumed = await resumeAfterDecision(deps, room.owner, { runId: asked.runId, approvalId: asked.approvalId });
+  expect(resumed.ok && resumed.value.decision === "declined" && resumed.value.result).toContain(
+    "Use the Mobile team, not ENG",
+  );
+  expect(linear.calls).toEqual([]);
+});
+
+// fails if: "Always allow" makes no rule, or a later identical call of the agent still waits for a person, or one
+// approved by the rule skips the execution's checks and calls the Tool other than once
+it("always allow approves the agent's next identical call by the rule, which still runs once through the checks", async () => {
+  const { deps, linear } = await withLinear();
+  const room = await roomWithLinear(deps, linear);
+  const first = await askApproval(deps, room.owner, { ...room, triggerSeq: room.requestSeq, args: ISSUE });
+  const approved = await decideApproval(deps, room.member, {
+    roomId: room.roomId,
+    approvalId: first.approvalId,
+    eventId: randomUUID(),
+    decision: "approve",
+    alwaysAllow: "room",
+  });
+  expect(approved.ok).toBe(true);
+
+  const triggerSeq = await askAgain(deps, room.owner, room.roomId, room.agentId);
+  const second = await askApproval(deps, room.owner, { ...room, triggerSeq, args: { ...ISSUE, title: "Again" } });
+
+  const row = await findApproval(deps.db, room.owner, second.approvalId);
+  expect(row?.status).toBe("approved");
+  expect(row?.decidedBy).toBe(room.member.userId);
+  expect(row?.ruleId).not.toBeNull();
+  const request = (await eventsOf(deps, room.owner, room.roomId)).find(
+    (each) => each.type === "approval.requested" && each.payload.approvalId === second.approvalId,
+  );
+  expect(request?.type === "approval.requested" && request.payload.rule?.createdBy).toBe(room.member.userId);
+  expect(deps.runLauncher.decisions).toContainEqual({ runId: second.runId, approvalId: second.approvalId });
+  const resumed = await resumeAfterDecision(deps, room.owner, { runId: second.runId, approvalId: second.approvalId });
+  expect(resumed.ok && resumed.value.decision).toBe("approved");
+  const done = await executeAction(deps, room.owner, {
+    runId: second.runId,
+    approvalId: second.approvalId,
+    permissionsVersion: (await findPermissionsVersion(deps.db, room.owner, room.roomId)) ?? -1,
+  });
+  expect(done.ok).toBe(true);
+  expect((await findApproval(deps.db, room.owner, second.approvalId))?.status).toBe("executed");
+  expect(linear.calls.filter((call) => call.operation === "create_issue")).toHaveLength(1);
+});
+
+// fails if: a rule keeps approving after its creator left the Room, who could no longer approve that write there
+it("a rule whose creator left the Room no longer approves: the request waits for a person", async () => {
+  const { deps, linear } = await withLinear();
+  const room = await roomWithLinear(deps, linear);
+  const first = await askApproval(deps, room.owner, { ...room, triggerSeq: room.requestSeq, args: ISSUE });
+  await decideApproval(deps, room.member, {
+    roomId: room.roomId,
+    approvalId: first.approvalId,
+    eventId: randomUUID(),
+    decision: "approve",
+    alwaysAllow: "everywhere",
+  });
+  const removed = await removeRoomMember(deps, room.owner, {
+    roomId: room.roomId,
+    eventId: randomUUID(),
+    userId: room.member.userId,
+  });
+  expect(removed.ok).toBe(true);
+
+  const triggerSeq = await askAgain(deps, room.owner, room.roomId, room.agentId);
+  const second = await askApproval(deps, room.owner, { ...room, triggerSeq, args: ISSUE });
+
+  expect((await findApproval(deps.db, room.owner, second.approvalId))?.status).toBe("pending");
+});
+
+// fails if: a revoked rule still approves, a member revokes someone else's rule, or the list shows it to them
+it("who made a rule and an Owner see and revoke it; another member neither; once revoked, the Room is asked again", async () => {
+  const { deps, linear } = await withLinear();
+  const room = await roomWithLinear(deps, linear);
+  const cal_ = await memberOfRoom(deps, room.owner, room.roomId, cal);
+  const first = await askApproval(deps, room.owner, { ...room, triggerSeq: room.requestSeq, args: ISSUE });
+  await decideApproval(deps, room.member, {
+    roomId: room.roomId,
+    approvalId: first.approvalId,
+    eventId: randomUUID(),
+    decision: "approve",
+    alwaysAllow: "room",
+  });
+  const [rule] = await listApprovalRules(deps, room.member, { agentId: room.agentId });
+  if (!rule) throw new Error("no rule was made");
+  expect(rule).toMatchObject({ operation: "create_issue", room: { id: room.roomId }, tool: { name: "Linear" } });
+  expect((await listApprovalRules(deps, room.owner, {})).map((each) => each.id)).toEqual([rule.id]);
+  expect(await listApprovalRules(deps, cal_, {})).toEqual([]);
+
+  const refused = await revokeApprovalRule(deps, cal_, { ruleId: rule.id });
+  expect(refused.ok ? "ok" : refused.error.code).toBe("approval_rule_not_found");
+  const revoked = await revokeApprovalRule(deps, room.owner, { ruleId: rule.id });
+  expect(revoked.ok).toBe(true);
+
+  const triggerSeq = await askAgain(deps, room.owner, room.roomId, room.agentId);
+  const second = await askApproval(deps, room.owner, { ...room, triggerSeq, args: ISSUE });
+  expect((await findApproval(deps.db, room.owner, second.approvalId))?.status).toBe("pending");
+  expect(await listApprovalRules(deps, room.member, {})).toEqual([]);
+});
+
+// fails if: a person of another workspace sees or revokes a workspace's rule
+it("a rule of one workspace is neither listed nor revoked from another", async () => {
+  const { deps, linear } = await withLinear();
+  const room = await roomWithLinear(deps, linear);
+  const first = await askApproval(deps, room.owner, { ...room, triggerSeq: room.requestSeq, args: ISSUE });
+  await decideApproval(deps, room.member, {
+    roomId: room.roomId,
+    approvalId: first.approvalId,
+    eventId: randomUUID(),
+    decision: "approve",
+    alwaysAllow: "room",
+  });
+  const [rule] = await listApprovalRules(deps, room.owner, {});
+  if (!rule) throw new Error("no rule was made");
+  const { auth: globex } = await ownerOfNewWorkspace(deps, bob, "Globex");
+
+  expect(await listApprovalRules(deps, globex, {})).toEqual([]);
+  const revoked = await revokeApprovalRule(deps, globex, { ruleId: rule.id });
+  expect(revoked.ok ? "ok" : revoked.error.code).toBe("approval_rule_not_found");
+  expect(await listApprovalRules(deps, room.owner, {})).toHaveLength(1);
+});
+
+// fails if: "Always allow" is accepted from someone who may not approve the write
+it("only who may approve the write makes a rule: someone who left the Room is refused", async () => {
+  const { deps, linear } = await withLinear();
+  const room = await roomWithLinear(deps, linear);
+  const asked = await askApproval(deps, room.owner, { ...room, triggerSeq: room.requestSeq, args: ISSUE });
+  const gone = await memberOfRoom(deps, room.owner, room.roomId, cal);
+  await removeRoomMember(deps, room.owner, { roomId: room.roomId, eventId: randomUUID(), userId: gone.userId });
+
+  const refused = await decideApproval(deps, gone, {
+    roomId: room.roomId,
+    approvalId: asked.approvalId,
+    eventId: randomUUID(),
+    decision: "approve",
+    alwaysAllow: "everywhere",
+  });
+
+  expect(refused.ok).toBe(false);
+  expect(await listApprovalRules(deps, room.owner, {})).toEqual([]);
+});
+
+// fails if: an operation the Owner turned off is still offered to the agent in the Room
+it("an operation turned off is not offered to a run; the others are", async () => {
+  const { deps, linear } = await withLinear();
+  const room = await roomWithLinear(deps, linear);
+  const off = await classifyToolOperations(deps, room.owner, {
+    toolId: room.toolId,
+    operations: [{ name: "create_issue", access: "off" }],
+  });
+  expect(off.ok && off.value.operations.find((each) => each.name === "create_issue")?.access).toBe("off");
+
+  const [tool] = await deps.db.transaction((tx) =>
+    listRoomTools(tx, room.owner, room.roomId, room.agentId, [room.toolId]),
+  );
+
+  const names = tool?.operations.map((each) => each.name) ?? [];
+  expect(names).not.toContain("create_issue");
+  expect(names.length).toBeGreaterThan(0);
+});

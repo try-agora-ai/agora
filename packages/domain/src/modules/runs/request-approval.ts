@@ -3,16 +3,22 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
+import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { findToolAccountMode } from "../library/index.ts";
+import { findActiveRole } from "../identity/index.ts";
+import { findToolAccountMode, findToolCatalogId } from "../library/index.ts";
+import { canMakeApprovalRule } from "../policy/index.ts";
 import {
   announceAttention,
   appendEvent,
   findPermissionsVersion,
+  insertApprovalEntry,
   isRoomArchived,
+  requireRoomAccess,
   stopAgentWriting,
 } from "../rooms/index.ts";
 import { hashOfArgs } from "./approval-args.ts";
+import { findMatchingApprovalRules } from "./approval-rules.repo.ts";
 import { findApprovalOfPark, insertApproval } from "./approvals.repo.ts";
 import { checkBeforePost } from "./check-before-post.ts";
 import { type Ended, endRun } from "./end-run-without-reply.ts";
@@ -67,7 +73,62 @@ export async function requestApproval(
   const expiresAt = new Date(now.getTime() + input.ttlMs);
   // #693 (D2): a write with the own account of who asked, on a personal Tool, is theirs alone to decide; the Room says so.
   const personal = (await findToolAccountMode(deps.db, auth, action.toolId)) === "personal";
+  const toolServer = await findToolCatalogId(deps.db, auth, action.toolId);
   const facts = { roomVersion: 0 };
+  // ADR-0117: the standing rule that approves this request, chosen under the Room's lock.
+  let byRule: { ruleId: string; createdBy: string; role: AuthContext["role"] } | undefined;
+  const payload: {
+    approvalId: string;
+    runId: string;
+    requestedBy: string;
+    toolId: string;
+    toolName: string;
+    operation: string;
+    args: Record<string, unknown>;
+    expiresAt: string;
+    accountOwner?: string;
+    needsAccount?: true;
+    toolServer?: string;
+    rule?: { ruleId: string; createdBy: string };
+  } = {
+    approvalId,
+    runId: run.id,
+    requestedBy: run.requestedBy,
+    toolId: action.toolId,
+    toolName: action.toolName,
+    operation: action.operation,
+    args: action.args,
+    expiresAt: expiresAt.toISOString(),
+    ...(personal ? { accountOwner: run.requestedBy } : {}),
+    // #626: what the run waits for is the requester's own account, which their connecting gives.
+    ...(action.needsAccount ? { needsAccount: true as const } : {}),
+    ...(toolServer !== null ? { toolServer } : {}),
+  };
+  /**
+   * ADR-0117: the first active rule of the agent's operation (the Room's own, then every Room's) whose creator could
+   * still approve this write here, read under the Room's lock; nothing for a request for an account.
+   */
+  const ruleThatApproves = async (tx: Tx) => {
+    if (action.needsAccount) return undefined;
+    const rules = await findMatchingApprovalRules(tx, auth, {
+      agentId: run.agentId,
+      toolId: action.toolId,
+      operation: action.operation,
+      roomId: run.roomId,
+    });
+    for (const rule of rules) {
+      const role = await findActiveRole(tx, auth, rule.createdBy);
+      if (role === null) continue;
+      const creator: AuthContext = { userId: rule.createdBy, workspaceId: auth.workspaceId, role };
+      const access = await requireRoomAccess({ db: tx, logger: deps.logger }, creator, run.roomId);
+      if (!access.ok) continue;
+      const write = { accountOwner: personal ? run.requestedBy : null, kind: "write" as const };
+      if (canMakeApprovalRule({ type: "user", userId: rule.createdBy }, access.value, write)) {
+        return { ruleId: rule.id, createdBy: rule.createdBy, role };
+      }
+    }
+    return undefined;
+  };
   const gate = async (tx: Tx): Promise<Result<void, { code: "permissions_changed" }>> => {
     const current = await findPermissionsVersion(tx, auth, run.roomId);
     // The Room is locked, so it is there: the run points at it, and Rooms are never deleted (ADR-0024).
@@ -75,7 +136,12 @@ export async function requestApproval(
     facts.roomVersion = current;
     const request = { text: "", permissionsVersion: input.permissionsVersion };
     const decided = checkBeforePost(run, request, { permissionsVersion: current, citedOutside: 0 });
-    return decided.decision === "release" ? ok(undefined) : err({ code: "permissions_changed" });
+    if (decided.decision !== "release") return err({ code: "permissions_changed" });
+    byRule = await ruleThatApproves(tx);
+    // The event is written after `authorize`, from this same object: the request says the rule approved it.
+    if (byRule) payload.rule = { ruleId: byRule.ruleId, createdBy: byRule.createdBy };
+    else delete payload.rule;
+    return ok(undefined);
   };
   const written = await appendEvent<
     RequestApprovalError | { code: "requester_lost_access" | "agent_not_in_room" | "run_stopped" | "room_archived" }
@@ -87,19 +153,7 @@ export async function requestApproval(
       eventId: approvalRequestEventId(run.id, input.park),
       type: "approval.requested",
       author: { type: "agent", id: run.agentId },
-      payload: {
-        approvalId,
-        runId: run.id,
-        requestedBy: run.requestedBy,
-        toolId: action.toolId,
-        toolName: action.toolName,
-        operation: action.operation,
-        args: action.args,
-        expiresAt: expiresAt.toISOString(),
-        ...(personal ? { accountOwner: run.requestedBy } : {}),
-        // #626: what the run waits for is the requester's own account, which their connecting gives.
-        ...(action.needsAccount ? { needsAccount: true as const } : {}),
-      },
+      payload,
     },
     {
       authorize: async (tx) => {
@@ -114,18 +168,34 @@ export async function requestApproval(
         if (!(await transitionRun(tx, auth, { runId: run.id, from: "working", to: "awaiting_approval" }))) {
           return err({ code: "run_not_in_state" });
         }
-        await insertApproval(tx, auth, {
-          id: approvalId,
-          roomId: run.roomId,
-          runId: run.id,
-          park: input.park,
-          toolId: action.toolId,
-          operation: action.operation,
-          argsHash: hashOfArgs(action.args),
-          createdAt: now,
-          expiresAt,
-          kind: action.needsAccount ? "account" : "write",
-        });
+        await insertApproval(
+          tx,
+          auth,
+          {
+            id: approvalId,
+            roomId: run.roomId,
+            runId: run.id,
+            park: input.park,
+            toolId: action.toolId,
+            operation: action.operation,
+            argsHash: hashOfArgs(action.args),
+            createdAt: now,
+            expiresAt,
+            kind: action.needsAccount ? "account" : "write",
+          },
+          byRule,
+        );
+        if (byRule) {
+          // E12: the rule's creator decided this write, standing; the log of audit says so, as for a decision by hand.
+          const creator = { userId: byRule.createdBy, workspaceId: auth.workspaceId, role: byRule.role };
+          await insertApprovalEntry(tx, creator, {
+            id: uuidv7(now),
+            type: "approval.approved",
+            roomId: run.roomId,
+            runId: run.id,
+            createdAt: now,
+          });
+        }
         return ok(undefined);
       },
     },
@@ -171,7 +241,18 @@ export async function requestApproval(
   await parkRun(deps, auth, run, input.park);
   // #388: every active member's list of Rooms marks it, after the commit; a resend was told by the call that wrote it.
   // #626: a request for an account is not counted there, and changes no list.
-  const noticed = written.value.resent || action.needsAccount ? 0 : await announceAttention(deps, auth, run.roomId);
+  // ADR-0117: one a rule approved asks nobody, and the run is told at once, as by a person's decision.
+  const ruled = stored.payload.rule !== undefined;
+  const noticed =
+    written.value.resent || action.needsAccount || ruled ? 0 : await announceAttention(deps, auth, run.roomId);
+  if (ruled) {
+    try {
+      await deps.runLauncher.tellDecision({ runId: run.id, approvalId: stored.payload.approvalId });
+    } catch (error) {
+      // The decision is stored: the worker's sweep tells the run again (`resendUnheardDecisions`).
+      deps.logger.warn("approval decision not told to the run", { ...ids, ...errorFields(error) });
+    }
+  }
   if (!written.value.resent) {
     // ADR-0014: ids and the operation's name, configuration of the workspace; never an argument.
     deps.logger.info("approval requested", {
@@ -179,6 +260,7 @@ export async function requestApproval(
       approvalId: toPublicId("approval", stored.payload.approvalId),
       toolId: toPublicId("tool", action.toolId),
       operation: action.operation,
+      ...(stored.payload.rule ? { ruleId: toPublicId("approvalRule", stored.payload.rule.ruleId) } : {}),
     });
   }
   return ok({

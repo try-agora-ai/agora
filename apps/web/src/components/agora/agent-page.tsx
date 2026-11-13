@@ -6,6 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchAgent, fetchAgentRooms, requestAgentAccess } from "@/lib/api.ts";
 import { AgentBadge } from "./agent-badge.tsx";
+import { ApprovalRuleList } from "./approval-rule-list.tsx";
 import { Avatar } from "./avatar.tsx";
 import { LibraryHeading } from "./library-heading.tsx";
 import { LibraryListContent } from "./library-list-content.tsx";
@@ -154,6 +155,12 @@ export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, o
             <TabsTrigger value="used-by" className="px-3 text-muted-foreground">
               {usedBy === null ? "Used by" : `Used by · ${usedBy}`}
             </TabsTrigger>
+            {/* ADR-0117: what the agent may do without asking, read only when the tab opens. */}
+            {agent.tools.length > 0 && (
+              <TabsTrigger value="always-allowed" className="px-3 text-muted-foreground">
+                Always allowed
+              </TabsTrigger>
+            )}
           </TabsList>
           <TabsContent value="info" className="flex flex-col gap-6 pt-4">
             <dl className="grid grid-cols-[--spacing(35)_1fr] gap-x-6 gap-y-3 text-sm leading-normal">
@@ -208,6 +215,16 @@ export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, o
               onOpenRoom={onOpenRoom}
             />
           </TabsContent>
+          {agent.tools.length > 0 && (
+            <TabsContent value="always-allowed" className="flex flex-col gap-3 pt-4">
+              <ApprovalRuleList
+                client={client}
+                agentId={agent.id}
+                failureText={failureText}
+                onSignedOut={onSignedOut}
+              />
+            </TabsContent>
+          )}
         </Tabs>
       </div>
     </div>

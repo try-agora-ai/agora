@@ -18,6 +18,7 @@ export {
   RoomAgentEntryResponse,
   RoomAgentKnowledgeResponse,
 } from "./agents.ts";
+export { ApprovalRuleListQuery, ApprovalRuleListResponse, ApprovalRuleParam } from "./approval-rules.ts";
 export { AttachmentKind, StoredAttachmentRefs } from "./attachments.ts";
 export {
   ChangeCollectionAudienceBody,

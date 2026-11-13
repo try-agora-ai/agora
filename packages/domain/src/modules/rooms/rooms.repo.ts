@@ -1229,6 +1229,8 @@ export function toRoomEvent(row: EventRow): RoomEvent {
     const args = field("args");
     const accountOwner = field("accountOwner");
     const needsAccount = field("needsAccount");
+    const toolServer = field("toolServer");
+    const rule = field("rule");
     if (
       typeof approvalId !== "string" ||
       typeof runId !== "string" ||
@@ -1258,6 +1260,8 @@ export function toRoomEvent(row: EventRow): RoomEvent {
         // #693: only in the requests of a write with a person's own account, written since.
         ...(typeof accountOwner === "string" ? { accountOwner } : {}),
         ...(needsAccount === true ? { needsAccount: true as const } : {}),
+        ...(typeof toolServer === "string" ? { toolServer } : {}),
+        ...(isRuleRef(rule) ? { rule: { ruleId: rule.ruleId, createdBy: rule.createdBy } } : {}),
       },
     };
   }
@@ -1266,6 +1270,22 @@ export function toRoomEvent(row: EventRow): RoomEvent {
     const runId = field("runId");
     if (typeof approvalId !== "string" || typeof runId !== "string")
       throw new Error(`A ${row.type} event has no approval`);
+    if (row.type === "approval.approved") {
+      const rule = field("rule");
+      const made =
+        typeof rule === "object" && rule !== null && "ruleId" in rule && "scope" in rule
+          ? { ruleId: String(rule.ruleId), scope: rule.scope === "room" ? ("room" as const) : ("everywhere" as const) }
+          : undefined;
+      return { ...base, type: row.type, payload: { approvalId, runId, ...(made ? { rule: made } : {}) } };
+    }
+    if (row.type === "approval.declined") {
+      const reason = field("reason");
+      return {
+        ...base,
+        type: row.type,
+        payload: { approvalId, runId, ...(typeof reason === "string" ? { reason } : {}) },
+      };
+    }
     return { ...base, type: row.type, payload: { approvalId, runId } };
   }
   if (row.type === "approval.cancelled") {
@@ -1891,4 +1911,16 @@ export async function dangerouslyFindCheckpointRooms(db: Db, after: string | und
     )
     .orderBy(asc(room.id))
     .limit(limit);
+}
+
+/** ADR-0117: the rule an `approval.requested` says approved it. */
+function isRuleRef(value: unknown): value is { ruleId: string; createdBy: string } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "ruleId" in value &&
+    typeof value.ruleId === "string" &&
+    "createdBy" in value &&
+    typeof value.createdBy === "string"
+  );
 }
