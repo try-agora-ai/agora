@@ -12,7 +12,7 @@ export type ReplyRatingValue = z.infer<typeof ReplyRatingValue>;
 export const CorrectionReason = z.enum(["wrong_facts", "missed_context", "tone", "other"]);
 export type CorrectionReason = z.infer<typeof CorrectionReason>;
 
-export const CORRECTION_NOTE_MAX = 500;
+const CORRECTION_NOTE_MAX = 500;
 
 export const ReplyRatingParam = z.strictObject({ roomId: RoomId, seq: z.coerce.number().int().positive() });
 

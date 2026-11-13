@@ -80,7 +80,7 @@ export const MemoryParam = z.strictObject({ roomId: RoomId, memoryId: MemoryId }
 export const MemoryChangeBody = z.strictObject({ eventId: EventId });
 
 /** Launch pack: why an item was taken out of Room memory; "Undo" on the "Memory updated" card is `undo`. */
-export const MemoryRetractReason = z.enum(["undo", "outdated", "wrong", "other"]);
+const MemoryRetractReason = z.enum(["undo", "outdated", "wrong", "other"]);
 
 /**
  * Body of Forget. With a `reason`, the item is invalidated as of now (its validity ends) and the reason and an
