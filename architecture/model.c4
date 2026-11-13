@@ -490,6 +490,17 @@ model {
         '''
       }
 
+      routines = modulo 'Routines' {
+        #typescript #v1 #proprio #construindo
+        description '''
+          ADR-0117 (launch pack): pedidos a um agent numa Room num horário (cron com fuso)
+          ou por webhook (POST /hooks/routines/:token, sem sessão, token guardado como hash,
+          Idempotency-Key). Cada disparo é uma mensagem de quem criou, marcada com a Routine,
+          que entra pelo Room Orchestrator como uma menção; três falhas seguidas pausam a
+          Routine. O horário é um Temporal Schedule por Routine, atrás da porta RoutineScheduler.
+        '''
+      }
+
       attention = modulo 'Attention Broker' {
         #typescript #v1 #proprio #e4 #entregue
         description '''
@@ -994,6 +1005,9 @@ model {
   agora.api.gateway -[async]-> agora.redis 'assina eventos, presença e digitação'
   agora.api.orchestrator -> agora.api.policy 'pode este agent ser chamado aqui? quem aprova ou para é membro ativo?'
   agora.api.orchestrator -[async]-> temporal 'inicia ou relança workflow do run'
+  agora.api.routines -> agora.api.orchestrator 'disparo de "Run now" e do webhook: mensagem de quem criou, com a menção ao agent (ADR-0117)'
+  agora.api.routines -[async]-> temporal 'cria, pausa e apaga o Schedule de cada Routine; lê o próximo horário (ADR-0117)'
+  temporal -[async]-> agora.runWorker 'inicia routineFireWorkflow a cada horário de uma Routine; a activity relê a Routine e pede o run como o "Run now" (ADR-0117)'
   agora.api.policy -> agora.api.authz 'grants (FOR SHARE)'
   agora.api.policy -[dados]-> agora.postgres 'permissões declaradas da Room e versão; eventos de auditoria'
   agora.api.policy -[dados]-> agora.redis 'Collections permitidas por versão'
