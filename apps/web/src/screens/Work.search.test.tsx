@@ -30,7 +30,7 @@ const FOUND = {
     ],
   },
 };
-const NO_WAITING = { approvals: [], agentsWaiting: [], mentions: [], finishedRuns: [], unread: 0 };
+const NO_WAITING = { approvals: [], agentsWaiting: [], failures: [], updates: [], needsYou: 0, updatesSinceYouLeft: 0 };
 const NOTHING = { status: 200, body: { rooms: [], messages: [] } };
 
 function renderWork(routes: Parameters<typeof renderApp>[0] = {}) {
