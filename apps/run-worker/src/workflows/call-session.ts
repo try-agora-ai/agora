@@ -46,6 +46,7 @@ const MAX_BATCH = 6;
  * meeting never started. Without this, a bot that cannot get in keeps trying for many minutes.
  */
 const JOIN_DEADLINE_MS = 4 * 60_000;
+const SCHEDULED_JOIN_DEADLINE_MS = 12 * 60_000;
 /** A call with no line for this long is checked against the meeting bot. */
 const IDLE_MS = 15 * 60_000;
 
@@ -74,7 +75,8 @@ async function session(start: CallSessionStart, carried: number[]): Promise<void
   // Only the first run of the workflow watches the join; one continued as new already did. A scheduled call counts
   // the deadline from its time.
   let joinChecked = carried.length > 0 || workflowInfo().continuedFromExecutionRunId !== undefined;
-  const joinBy = (start.joinAt ?? Date.now()) + JOIN_DEADLINE_MS;
+  // A scheduled call waits as long as the meeting bot waits for the host (10 min), and a little more.
+  const joinBy = start.joinAt === undefined ? Date.now() + JOIN_DEADLINE_MS : start.joinAt + SCHEDULED_JOIN_DEADLINE_MS;
   while (!ended) {
     const nextTick = questionPending ? QUESTION_TICK_MS : IDLE_MS;
     const wait = joinChecked ? nextTick : Math.min(Math.max(0, joinBy - Date.now()), nextTick);

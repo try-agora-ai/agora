@@ -169,9 +169,9 @@ export function createAttendeeMeetingBot(options: AttendeeOptions): MeetingBot {
             only_participant_in_meeting_timeout_seconds: 60,
             max_uptime_seconds: 3 * 3600,
             // The other agents' bots do not keep a bot in a meeting the people left.
-            ...(otherBotNames.length > 0
-              ? { bot_keywords: otherBotNames.flatMap((name) => name.split(/[\s_-]+/)) }
-              : {}),
+            // Whole names: Attendee matches a keyword of several words as a sequence, and a single word ("de") would
+            // make a person count as a bot.
+            ...(otherBotNames.length > 0 ? { bot_keywords: otherBotNames } : {}),
           },
           ...(options.googleLogin === undefined
             ? {}

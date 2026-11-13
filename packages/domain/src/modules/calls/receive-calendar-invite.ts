@@ -6,7 +6,7 @@ import { dangerouslyFindAgentsByIdSuffix } from "../agents/index.ts";
 import { findActiveRole, listMemberRecords } from "../identity/index.ts";
 import { entryAccess, withAgentLibrary } from "../library/index.ts";
 import { addRoomAgent, addRoomMember, createRoom } from "../rooms/index.ts";
-import { readCalendarInvite } from "./calendar-invite.ts";
+import { type CalendarInvite, readCalendarInvite } from "./calendar-invite.ts";
 import { findCall, findCallInvite, listCallAgents, saveCallInvite } from "./calls.repo.ts";
 import { endCallForInvite } from "./end-call.ts";
 import { readInviteAddress, slugOf } from "./invite-address.ts";
@@ -76,6 +76,28 @@ export async function receiveCalendarInvite(
   const now0 = deps.clock.now().getTime();
   const lockKey = `call-invite:${agent.id}:${invite.uid}:${invite.sequence}:${invite.method}`;
   if (!(await deps.redis.addToExpiringSet(lockKey, "1", now0 + 600_000, 600_000))) return { status: "unchanged" };
+  try {
+    return await takeInvite(deps, { agent, scope, ids, invite, organizerEmail, people, auth });
+  } catch (error) {
+    // A failure part way (the database, the meeting bot) lets Email Routing's retry take this version again.
+    await deps.redis.removeFromExpiringSet(lockKey, "1");
+    throw error;
+  }
+}
+
+async function takeInvite(
+  deps: InviteDeps,
+  context: {
+    agent: { id: string; name: string };
+    scope: WorkspaceScope;
+    ids: { agentId: string };
+    invite: CalendarInvite;
+    organizerEmail: string;
+    people: Array<{ userId: string; email: string }>;
+    auth: AuthContext;
+  },
+): Promise<InviteOutcome> {
+  const { agent, scope, ids, invite, organizerEmail, people, auth } = context;
   if (invite.recurring) return refuse(deps, organizerEmail, agent.name, "recurring");
   const known = await findCallInvite(deps.db, scope, agent.id, invite.uid);
   if (invite.method === "cancel") {

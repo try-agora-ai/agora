@@ -110,7 +110,7 @@ it("sends a bot that records nothing, has every wait bounded, and signs in only 
       waiting_room_timeout_seconds: 300,
       only_participant_in_meeting_timeout_seconds: 60,
       max_uptime_seconds: 10_800,
-      bot_keywords: ["Scout", "Bot"],
+      bot_keywords: ["Scout Bot"],
     },
   });
   expect(bodies[0]).not.toHaveProperty("google_meet_settings");
