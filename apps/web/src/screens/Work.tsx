@@ -256,6 +256,8 @@ export function Work({
   const chatHome = route.kind === "home" || route.kind === "new-conversation";
   // Launch pack (ADR-0121): the first run of a new workspace, for its Owner, read again each time the home opens.
   const setup = useOnboarding(client, workspace.role === "owner", chatHome ? path : null);
+  // Bumped when the first run creates a team, so "Create your first agent" reads the workspace's agents again.
+  const [agentsCreated, setAgentsCreated] = useState(0);
   // #475: the tab's name and, on a move to another page, the focus, from what `main` shows.
   const main = useRef<HTMLElement>(null);
   usePageTitle(main);
@@ -933,7 +935,7 @@ export function Work({
             banner={banner}
             failureText={failureText}
             onSignedOut={onSignedOut}
-            firstAgent={<FirstAgentButton client={client} onCreate={() => go(NEW_AGENT_PATH)} />}
+            firstAgent={<FirstAgentButton key={agentsCreated} client={client} onCreate={() => go(NEW_AGENT_PATH)} />}
             checklist={
               setup.onboarding !== null &&
               !setup.onboarding.checklist.dismissed && (
@@ -1017,6 +1019,7 @@ export function Work({
           client={client}
           step={setup.step}
           onAnswered={setup.answered}
+          onTeamCreated={() => setAgentsCreated((count) => count + 1)}
           onClose={setup.close}
         />
       )}

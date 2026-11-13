@@ -1,4 +1,9 @@
-import type { ChecklistItemId, OnboardingResponse, TeamTemplateListResponse } from "@agora/contracts";
+import type {
+  AgentListResponse,
+  ChecklistItemId,
+  OnboardingResponse,
+  TeamTemplateListResponse,
+} from "@agora/contracts";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { NO_ROOMS, renderApp, SIGNED_IN, USER, WORKSPACE } from "../testing/render-app.tsx";
@@ -137,4 +142,56 @@ it("a member sees neither the steps nor the checklist, and does not ask for them
   await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
   expect(api.requests).not.toContain("GET /api/onboarding");
   expect(screen.queryByRole("region", { name: "Get started" })).toBeNull();
+});
+
+// fails if: the home keeps offering "Create your first agent" after the team created the workspace's agents
+it("after the team is created, the home no longer offers Create your first agent", async () => {
+  const { api } = renderApp({
+    ...BASE,
+    "/api/agents": [
+      AGENTS,
+      {
+        status: 200,
+        body: {
+          agents: [
+            {
+              id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1",
+              name: "PM",
+              description: "Priorities",
+              instructions: "Keep the roadmap.",
+              model: { id: "gpt-5", name: "GPT-5" },
+              version: 1,
+              archived: false,
+              createdBy: { id: USER.id, name: USER.name },
+              editedBy: { id: USER.id, name: USER.name },
+              canManage: true,
+              tools: [],
+              skills: [],
+              collections: [],
+              hiddenCollectionCount: 0,
+            },
+          ],
+          canCreate: true,
+        } satisfies AgentListResponse,
+      },
+    ],
+    "/api/onboarding": [onboarding("team"), onboarding("done")],
+    "/api/team-templates": TEMPLATES,
+    "POST /api/team-templates/product/team": {
+      status: 201,
+      body: {
+        agents: [{ id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", name: "PM" }],
+        roomId: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1",
+      },
+    },
+  });
+
+  const team = await screen.findByRole("form", { name: "Start with a ready team" });
+  expect(await screen.findByRole("button", { name: "Create your first agent", hidden: true })).toBeInTheDocument();
+  await within(team).findByRole("button", { name: /Product team/ });
+  fireEvent.click(within(team).getByRole("button", { name: "Create team" }));
+
+  await waitFor(() => expect(screen.queryByRole("form", { name: "Start with a ready team" })).toBeNull());
+  await waitFor(() => expect(api.requests.filter((call) => call === "GET /api/agents")).toHaveLength(2));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Create your first agent" })).toBeNull());
 });
