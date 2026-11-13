@@ -50,7 +50,9 @@ async function messages(deps: TestDeps, reader: AuthContext, roomId: string) {
   const log = await listRoomEvents(deps, reader, { roomId, limit: 50 });
   if (!log.ok) throw new Error(log.error.code);
   return log.value.events.flatMap((event) =>
-    event.type === "message.posted" ? [[event.author.id, event.payload.text, event.payload.routine?.id]] : [],
+    event.type === "message.posted" && event.author.type === "user"
+      ? [[event.author.id, event.payload.text, event.payload.routine?.id]]
+      : [],
   );
 }
 
@@ -166,7 +168,7 @@ it("a firing whose run failed counts as a failure", async () => {
 // fails if: a webhook's token is not checked, its key does not dedupe, or its body does not reach the agent
 it("a webhook call fires once per Idempotency-Key and sends its body; an unknown token is not found", async () => {
   const deps = makeTestDeps();
-  const { owner, roomId, routine, webhookToken } = await routineIn(deps, { type: "webhook" });
+  const { owner, roomId, webhookToken } = await routineIn(deps, { type: "webhook" });
   if (!webhookToken) throw new Error("a webhook Routine got no token");
 
   const first = await callRoutineWebhook(deps, { token: webhookToken, idempotencyKey: "k1", payload: '{"a":1}' });
