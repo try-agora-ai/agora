@@ -73,7 +73,8 @@ export async function rateReply(deps: RateReplyDeps, auth: AuthContext, input: R
   if (!agent) return err({ code: "ask_again_refused", cause: "mention_not_available" } as const);
   const mention = `@${agent.name}`;
   const text = [
-    `${mention} Please redo your reply (message #${input.messageSeq}).`,
+    // Read by people in the Room, so no seq: the rating row links the rated reply to this message (`correctionSeq`).
+    `${mention} Please redo your last reply.`,
     reason !== null ? `What was wrong: ${REASON_TEXT[reason]}.` : null,
     note,
   ]
