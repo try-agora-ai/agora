@@ -630,3 +630,32 @@ it("Message grows with the draft up to its ceiling and shrinks back when the dra
   write("");
   expect(message.style.height).toBe("24px");
 });
+
+// fails if: the height Message took for a draft stays when the field's width changes (a phone turned, a panel opened),
+// clipping the draft or leaving empty lines; review of #1067
+it("Message measures its height again when its width changes", () => {
+  let content = 0;
+  const observed: Array<() => void> = [];
+  vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockImplementation(() => content);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private readonly react: () => void) {
+        observed.push(() => this.react());
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  renderComposer();
+  const message = screen.getByRole("textbox", { name: "Message" });
+  content = 60;
+  write("a line that wraps once the field is narrower");
+  expect(message.style.height).toBe("60px");
+  content = 100;
+  act(() => {
+    for (const react of observed) react();
+  });
+  expect(message.style.height).toBe("100px");
+});

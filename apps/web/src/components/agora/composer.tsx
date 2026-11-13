@@ -6,6 +6,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type Ref,
+  useCallback,
   useEffect,
   useId,
   useImperativeHandle,
@@ -259,16 +260,36 @@ export function Composer({
 
   // Founder's request (2026-11-13): Message grows with the draft, like ChatGPT's composer, up to the ceiling its
   // max-height sets; past it, the field scrolls. Measured from "auto" so a shorter draft shrinks it back, and without
-  // the placeholder, which wraps on a narrow screen and would grow an empty composer.
-  useLayoutEffect(() => {
+  // the placeholder, which wraps on a narrow screen and would grow an empty composer. Its scroll is kept (the mention
+  // highlights follow it), and nothing is written when the height did not change.
+  const fitHeight = useCallback(() => {
     const field = textarea.current;
     if (!field) return;
-    const placeholder = field.placeholder;
+    const { placeholder, scrollTop } = field;
+    const before = field.style.height;
     field.placeholder = "";
     field.style.height = "auto";
-    field.style.height = `${field.scrollHeight}px`;
+    const height = `${field.scrollHeight}px`;
+    field.style.height = height === before ? before : height;
     field.placeholder = placeholder;
-  }, [draft.text]);
+    field.scrollTop = scrollTop;
+  }, []);
+
+  // The draft's text is what changes the height: an emptied draft takes the base height back at once.
+  const drafted = draft.text !== "";
+  useLayoutEffect(() => {
+    if (drafted || textarea.current?.style.height) fitHeight();
+  }, [drafted, draft.text.length, fitHeight]);
+
+  // Review of #1067: the same draft wraps differently when the field's width changes (a phone turned, a panel opened).
+  useLayoutEffect(() => {
+    const field = textarea.current;
+    if (!field || typeof ResizeObserver === "undefined") return;
+    // A change of its own height reports here too; fitHeight then measures the same and writes nothing.
+    const observer = new ResizeObserver(() => fitHeight());
+    observer.observe(field);
+    return () => observer.disconnect();
+  }, [fitHeight]);
 
   useLayoutEffect(() => {
     if (moveCaret.current === null || !textarea.current) return;

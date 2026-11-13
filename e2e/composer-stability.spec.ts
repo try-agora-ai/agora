@@ -146,6 +146,8 @@ for (const theme of ["Light", "Dark"] as const) {
         // The previous pass ends with a long draft, which grows Message: the baseline is the short draft's.
         await composer(member.page).fill("Keep this draft");
         const baseline = await geometry(member.page);
+        // A short draft keeps the composer's base height at every width (review of #1067).
+        expect(baseline.composer.height).toBe(112);
         for (const draft of ["Keep this draft", "x".repeat(19_000), "x".repeat(20_001)]) {
           await composer(member.page).fill(draft);
           if (draft.length === 19_000)
@@ -326,6 +328,8 @@ for (const theme of ["Light", "Dark"] as const) {
 
       const before = await measure("empty-feedback");
       expect(before.tail.readable).toBe(true);
+      // Empty, the composer keeps its base height, even where the placeholder wraps (review of #1067).
+      expect(before.dimensions.composer.height).toBe(112);
       await composer(member.page).fill("Keep this draft");
       await startTyping(writer.page, "Someone is writing");
       const typing = member.page.getByRole("status", { name: "Typing", exact: true });
