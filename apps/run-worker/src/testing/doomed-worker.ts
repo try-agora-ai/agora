@@ -13,7 +13,7 @@ import {
   createVaultToolTokens,
   systemClock,
 } from "@agora/domain";
-import { FakeAgentRuntime, FakeRunLauncher } from "@agora/domain/testing";
+import { FakeAgentRuntime, FakeRoutineScheduler, FakeRunLauncher } from "@agora/domain/testing";
 import { NativeConnection } from "@temporalio/worker";
 import type { RunSettings } from "../config.ts";
 import { createRunWorker, workflowsPath } from "../worker.ts";
@@ -51,6 +51,10 @@ const worker = await createRunWorker({
     // Nor a Tool: no server nor the vault is ever asked (#384).
     toolServer: createMcpToolServer({ allowedHosts: [] }),
     toolTokens: createVaultToolTokens(undefined),
+    // ADR-0117: nor a Routine.
+    routineScheduler: new FakeRoutineScheduler(),
+    agentRequestCaps: { messageMaxAgents: 3, agentMaxQueuedRuns: 5 },
+    modelProviders: [],
   },
   settings: input.settings,
   maxHeartbeatThrottleMs: 1_000,

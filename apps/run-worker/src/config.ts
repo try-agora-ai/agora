@@ -168,6 +168,9 @@ const WorkerEnv = z.object({
    * that waits for an approval does not count.
    */
   ROOM_MAX_ACTIVE_RUNS: z.coerce.number().int().min(1).max(100).default(3),
+  /** ADR-0117: a Routine's request goes through the same caps as a person's message (#383), as the API reads them. */
+  MESSAGE_MAX_AGENTS: z.coerce.number().int().min(1).max(100).default(3),
+  AGENT_MAX_QUEUED_RUNS: z.coerce.number().int().min(1).max(1_000).default(5),
   /**
    * #383, the review's first round: how often the Room's schedule asks the runs it no longer hears ending (started
    * before it continued as new) whether they are still open, while it holds one of them.
@@ -280,6 +283,7 @@ export function loadConfig(env: Env = process.env) {
     openai: { apiKey: parsed.OPENAI_API_KEY, baseUrl: parsed.OPENAI_BASE_URL },
     memoryMaintenanceModel: parsed.MEMORY_MAINTENANCE_MODEL,
     outputCheckerModel: parsed.OUTPUT_CHECKER_MODEL,
+    agentRequestCaps: { messageMaxAgents: parsed.MESSAGE_MAX_AGENTS, agentMaxQueuedRuns: parsed.AGENT_MAX_QUEUED_RUNS },
     core:
       parsed.CORE_URL && parsed.CORE_RUN_WORKER_TOKEN
         ? { url: parsed.CORE_URL, token: parsed.CORE_RUN_WORKER_TOKEN }
