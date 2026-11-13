@@ -79,6 +79,18 @@ export const MemoryParam = z.strictObject({ roomId: RoomId, memoryId: MemoryId }
 /** Body of Forget and of Delete permanently: `eventId` as in a message, for the event each writes. */
 export const MemoryChangeBody = z.strictObject({ eventId: EventId });
 
+/** Launch pack: why an item was taken out of Room memory; "Undo" on the "Memory updated" card is `undo`. */
+export const MemoryRetractReason = z.enum(["undo", "outdated", "wrong", "other"]);
+
+/**
+ * Body of Forget. With a `reason`, the item is invalidated as of now (its validity ends) and the reason and an
+ * optional note stay on the item, never in the event (ADR-0116).
+ */
+export const ForgetMemoryBody = MemoryChangeBody.extend({
+  reason: MemoryRetractReason.optional(),
+  note: z.string().trim().max(MEMORY_STATEMENT_MAX).optional(),
+});
+
 /** Body of `PUT /rooms/:roomId/memory/settings`: an admin of the Room turns its memory on or off (D6). */
 export const RoomMemorySettingsBody = z.strictObject({ enabled: z.boolean() });
 
@@ -109,6 +121,9 @@ export const MemoryItem = z.strictObject({
   conflictWithId: MemoryId.nullable().optional(),
   retractedBy: UserId.nullable(),
   retractedAt: z.iso.datetime().nullable(),
+  /** Absent in older responses. */
+  retractedReason: MemoryRetractReason.nullable().optional(),
+  retractedNote: z.string().nullable().optional(),
   erased: z.boolean(),
   canErase: z.boolean(),
 });

@@ -123,6 +123,7 @@ export {
   MembersResponse,
 } from "./members.ts";
 export {
+  ForgetMemoryBody,
   MarkMemoryBody,
   MEMORY_STATEMENT_MAX,
   MEMORY_STATEMENT_MIN,
@@ -175,6 +176,15 @@ export {
   RealtimeTyping,
   RealtimeTypingBody,
 } from "./realtime.ts";
+export {
+  AgentReplyRatingsResponse,
+  CorrectionReason,
+  RateReplyBody,
+  ReplyRating,
+  ReplyRatingParam,
+  ReplyRatingsResponse,
+  ReplyRatingValue,
+} from "./reply-ratings.ts";
 export {
   AccessLogQuery,
   AccessLogResponse,

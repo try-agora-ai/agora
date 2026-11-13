@@ -37,6 +37,7 @@ export { canManageTools } from "./can-manage-tools.ts";
 export { canManageWorkspace } from "./can-manage-workspace.ts";
 export { canPostMessage } from "./can-post-message.ts";
 export { canDistributeMemory, canReadDerivedMemory } from "./can-propagate-memory.ts";
+export { canRateReply, canSeeReplyRatings } from "./can-rate-reply.ts";
 export { canReact } from "./can-react.ts";
 export {
   canChangeConversation,

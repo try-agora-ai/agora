@@ -147,6 +147,8 @@ export const ProblemCode = z.enum([
   "sensitive",
   // #988 (D6): an admin turned the Room's memory off; its items stay, read-only.
   "memory_off",
+  // Launch pack: a thumbs down was saved, but its "Redo" message was refused as a message would be.
+  "ask_again_refused",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 
