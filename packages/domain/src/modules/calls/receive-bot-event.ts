@@ -51,12 +51,23 @@ export async function receiveMeetingBotEvent(
   if (!self) return null;
   const scope: WorkspaceScope = { workspaceId: self.workspaceId };
   const found = await findCall(deps.db, scope, self.callId);
-  if (found?.state !== "active") return null;
+  if (found?.state !== "active") {
+    // The call ended but this bot is still around (its leave was lost): take it out again; once out, forget it.
+    if (event.kind === "state" && found) {
+      if (event.state === "left" || event.state === "failed") await forgetBot(deps, event.botRef);
+      else await leaveAgain(deps, event.botRef);
+      await setCallAgentState(deps.db, scope, self.id, event.state);
+    }
+    return null;
+  }
 
   if (event.kind === "state") {
     await setCallAgentState(deps.db, scope, self.id, event.state);
     if (event.state === "in_call") await announce(deps, scope, found.roomId, self);
-    if (event.state === "left" || event.state === "failed") await endCallWhenEveryBotLeft(deps, scope, found.id);
+    if (event.state === "left" || event.state === "failed") {
+      await forgetBot(deps, event.botRef);
+      await endCallWhenEveryBotLeft(deps, scope, found.id);
+    }
     return null;
   }
 
@@ -133,8 +144,9 @@ export async function receiveMeetingBotEvent(
 async function announce(deps: ReceiveDeps, scope: WorkspaceScope, roomId: string, self: CallAgentRecord) {
   const services = deps.calls;
   if (services === undefined || self.botRef === null) return;
-  if ((await deps.redis.get(announcedKey(self.id))) !== null) return;
-  await deps.redis.putExpiring(announcedKey(self.id), "1", 86_400);
+  // Atomic: two `in_call` delivered at once announce once.
+  const now = deps.clock.now().getTime();
+  if (!(await deps.redis.addToExpiringSet(announcedKey(self.id), "1", now + 86_400_000, 86_400_000))) return;
   const found = await findCall(deps.db, scope, self.callId);
   const auth = found ? await starterOf(deps.db, scope, found) : null;
   if (auth === null) return;
@@ -150,5 +162,22 @@ async function announce(deps: ReceiveDeps, scope: WorkspaceScope, roomId: string
       callId: toPublicId("call", self.callId),
       ...errorFields(error),
     });
+  }
+}
+
+/** ADR-0118: nothing of the call stays in the meeting bot once its bot is out. Best effort: it may not have ended yet. */
+async function forgetBot(deps: ReceiveDeps, botRef: string) {
+  try {
+    await deps.calls?.meetingBot.forget(botRef);
+  } catch {
+    // Not ended yet: the `ended` state that follows forgets it.
+  }
+}
+
+async function leaveAgain(deps: ReceiveDeps, botRef: string) {
+  try {
+    await deps.calls?.meetingBot.leave(botRef);
+  } catch (error) {
+    deps.logger.warn("call bot leave failed again", errorFields(error));
   }
 }

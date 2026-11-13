@@ -31,7 +31,9 @@ export function useRoomCall({
   const [endError, setEndError] = useState<string | null>(null);
   // The start whose last attempt got no definite answer: the same call sent again keeps its eventId.
   const pendingStart = useRef<{ eventId: string; key: string } | null>(null);
-  const lastCallEvent = events.findLast((event) => event.type.startsWith("call.")) ?? null;
+  // The start and the end of a call change it; its lines do not, and reading again on each would cost a request a line.
+  const lastCallEvent =
+    events.findLast((event) => event.type === "call.started" || event.type === "call.ended") ?? null;
   const callSeq = lastCallEvent?.seq;
   const active = call !== null && call.state === "active";
 
@@ -39,9 +41,12 @@ export function useRoomCall({
     if (!enabled) return;
     const controller = new AbortController();
     const read = () =>
-      void fetchActiveCall(client, roomId, controller.signal).then((result) => {
-        if (!controller.signal.aborted && result.ok) setCall(result.value.call);
-      });
+      // A hidden tab does not poll; the read on its next change of the call brings it up to date.
+      document.hidden && call !== null
+        ? undefined
+        : void fetchActiveCall(client, roomId, controller.signal).then((result) => {
+            if (!controller.signal.aborted && result.ok) setCall(result.value.call);
+          });
     read();
     const poll = active ? setInterval(read, POLL_MS) : undefined;
     return () => {

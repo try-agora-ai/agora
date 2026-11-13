@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils.ts";
 type CallAgent = CallResponse["agents"][number];
 
 /** #1043: what each agent is doing in the call, as the person reads it. */
-export function agentCallText(agent: CallAgent, now: Date): string {
+function agentCallText(agent: CallAgent, now: Date): string {
   switch (agent.state) {
     case "joining":
       return "Joining…";

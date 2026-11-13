@@ -21,7 +21,6 @@ export {
 export { AttachmentKind, StoredAttachmentRefs } from "./attachments.ts";
 export {
   ActiveCallResponse,
-  CallAgentState,
   CallParam,
   CallResponse,
   StartCallBody,

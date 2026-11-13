@@ -7,7 +7,7 @@ import { findActiveRole, listMemberRecords } from "../identity/index.ts";
 import { entryAccess, withAgentLibrary } from "../library/index.ts";
 import { addRoomAgent, addRoomMember, createRoom } from "../rooms/index.ts";
 import { readCalendarInvite } from "./calendar-invite.ts";
-import { findCallInvite, saveCallInvite } from "./calls.repo.ts";
+import { findCall, findCallInvite, listCallAgents, saveCallInvite } from "./calls.repo.ts";
 import { endCallForInvite } from "./end-call.ts";
 import { readInviteAddress, slugOf } from "./invite-address.ts";
 import { startCall } from "./start-call.ts";
@@ -23,7 +23,9 @@ export type InviteOutcome =
       reason:
         | "not_an_agent"
         | "unreadable"
+        | "sender_not_organizer"
         | "organizer_not_in_workspace"
+        | "recurring"
         | "no_meeting_link"
         | "in_the_past"
         | "not_scheduled";
@@ -55,16 +57,26 @@ export async function receiveCalendarInvite(
   const ids = { agentId: toPublicId("agent", agent.id) };
 
   const invite = readCalendarInvite(input.ics);
-  if (invite === null) return refuse(deps, input.from, agent.name, "unreadable");
-  const organizerEmail = invite.organizerEmail ?? input.from?.toLowerCase() ?? null;
+  if (invite === null) return refuse(deps, null, agent.name, "unreadable");
+  // The .ics is the sender's text: its ORGANIZER counts only when it is who sent the email, whose domain the email
+  // worker checked (SPF, DKIM). Anyone else could name a member as organizer and bring the agent to their meeting.
+  const sender = input.from?.trim().toLowerCase() ?? null;
+  const organizerEmail = invite.organizerEmail ?? sender;
+  if (sender === null || organizerEmail !== sender) return refuse(deps, null, agent.name, "sender_not_organizer");
   const people = await listMemberRecords(deps.db, scope);
   const organizer = people.find((person) => person.email.toLowerCase() === organizerEmail);
-  if (organizer === undefined) return refuse(deps, organizerEmail, agent.name, "organizer_not_in_workspace");
+  // No email back to someone outside the workspace: it would answer whoever forged the sender.
+  if (organizer === undefined) return refuse(deps, null, agent.name, "organizer_not_in_workspace");
   const probe: AuthContext = { ...scope, userId: organizer.userId, role: "member" };
   const role = await findActiveRole(deps.db, probe, organizer.userId);
-  if (role === null) return refuse(deps, organizerEmail, agent.name, "organizer_not_in_workspace");
+  if (role === null) return refuse(deps, null, agent.name, "organizer_not_in_workspace");
   const auth: AuthContext = { ...scope, userId: organizer.userId, role };
 
+  // The same email delivered twice at once (Email Routing retries) takes this version of the event once.
+  const now0 = deps.clock.now().getTime();
+  const lockKey = `call-invite:${agent.id}:${invite.uid}:${invite.sequence}:${invite.method}`;
+  if (!(await deps.redis.addToExpiringSet(lockKey, "1", now0 + 600_000, 600_000))) return { status: "unchanged" };
+  if (invite.recurring) return refuse(deps, organizerEmail, agent.name, "recurring");
   const known = await findCallInvite(deps.db, scope, agent.id, invite.uid);
   if (invite.method === "cancel") {
     if (known?.callId) await endCallForInvite(deps, scope, known.callId);
@@ -83,15 +95,18 @@ export async function receiveCalendarInvite(
   const now = deps.clock.now();
   if (invite.startsAt.getTime() < now.getTime() - LATE_MS)
     return refuse(deps, organizerEmail, agent.name, "in_the_past");
-  if (
-    known &&
-    known.sequence >= invite.sequence &&
-    known.startsAt.getTime() === invite.startsAt.getTime() &&
-    known.callId
-  ) {
-    return { status: "unchanged" };
+  if (known?.callId) {
+    const previous = await findCall(deps.db, scope, known.callId);
+    const moved = known.startsAt.getTime() !== invite.startsAt.getTime() || previous?.meetingUrl !== invite.meetingUrl;
+    const inCall = (await listCallAgents(deps.db, scope, known.callId)).some((one) => one.state === "in_call");
+    // Only a new time or a new link moves the bot, and never one already in the meeting: an edit of the title or of
+    // the guests changes nothing, and a meeting that already ended is not joined again.
+    if (!moved || inCall || (previous?.state === "ended" && invite.startsAt.getTime() <= now.getTime())) {
+      await saveCallInvite(deps.db, scope, { ...known, agentId: agent.id, sequence: invite.sequence, createdAt: now });
+      return { status: "unchanged" };
+    }
+    await endCallForInvite(deps, scope, known.callId);
   }
-  if (known?.callId) await endCallForInvite(deps, scope, known.callId);
 
   const roomId =
     known?.roomId ?? (await meetingRoom(deps, auth, agent.id, invite.title, invite.attendeeEmails, people));
@@ -154,6 +169,8 @@ const REFUSALS: Record<Exclude<InviteOutcome, { status: "scheduled" | "cancelled
   {
     not_an_agent: "",
     unreadable: "the invite could not be read",
+    sender_not_organizer: "",
+    recurring: "recurring meetings are not supported yet; invite it to a single event",
     organizer_not_in_workspace: "only people of its Ágora workspace can invite it",
     no_meeting_link: "the event has no Google Meet link",
     in_the_past: "the event is over",

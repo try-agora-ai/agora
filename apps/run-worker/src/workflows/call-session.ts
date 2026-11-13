@@ -18,6 +18,10 @@ const { takeCallTurn } = proxyActivities<ReturnType<typeof createCallActivities>
   startToCloseTimeout: "20 seconds",
   retry: { maximumAttempts: 2 },
 });
+const { abandonUnjoinedBots, reconcileCall } = proxyActivities<ReturnType<typeof createCallActivities>>({
+  startToCloseTimeout: "30 seconds",
+  retry: { maximumAttempts: 3 },
+});
 const { speakCallReply } = proxyActivities<ReturnType<typeof createCallActivities>>({
   startToCloseTimeout: "45 seconds",
   retry: { maximumAttempts: 2 },
@@ -28,11 +32,17 @@ const endedSignal = defineSignal<[]>(CALL_ENDED_SIGNAL);
 
 /** How long a reply may take before the call stops waiting for it: the moment has passed. */
 const REPLY_WAIT_MS = 90_000;
-const REPLY_POLL_MS = 700;
 /** The gate's wait for an unanswered question in a call (ADR-0117) is 10 s; a tick a little after it. */
-const QUESTION_TICK = "11 seconds";
-/** A call with no line for this long lets its workflow end; the next line starts it again. */
-const IDLE = "30 minutes";
+const QUESTION_TICK_MS = 11_000;
+/** The most lines taken at once after the agent spoke; each costs the gate a turn. */
+const MAX_BATCH = 6;
+/**
+ * A bot that is not in the call this long after it was sent is taken out: Google refused it, nobody admitted it, or the
+ * meeting never started. Without this, a bot that cannot get in keeps trying for many minutes.
+ */
+const JOIN_DEADLINE_MS = 4 * 60_000;
+/** A call with no line for this long is checked against the meeting bot. */
+const IDLE_MS = 15 * 60_000;
 
 /**
  * #1043 (F4, F6): one workflow per call. It takes the call's lines one at a time, in the order of the Room's log: the
@@ -50,40 +60,71 @@ export async function callSessionWorkflow(start: CallSessionStart, carried: numb
     ended = true;
   });
   let questionPending = false;
+  // Only the first run of the workflow watches the join; one continued as new already did. A scheduled call counts
+  // the deadline from its time.
+  let joinChecked = carried.length > 0 || workflowInfo().continuedFromExecutionRunId !== undefined;
+  const joinBy = (start.joinAt ?? Date.now()) + JOIN_DEADLINE_MS;
   while (!ended) {
-    const arrived = await condition(() => pending.length > 0 || ended, questionPending ? QUESTION_TICK : IDLE);
+    const nextTick = questionPending ? QUESTION_TICK_MS : IDLE_MS;
+    const wait = joinChecked ? nextTick : Math.min(Math.max(0, joinBy - Date.now()), nextTick);
+    const arrived = await condition(() => pending.length > 0 || ended, wait);
     if (ended) return;
-    if (!arrived && !questionPending) return;
-    // A turn or a reply that fails is skipped, not the call: the next line is a new moment.
-    try {
-      const batch = [...new Set(pending.splice(0))].sort((a, b) => a - b);
-      let turn: Awaited<ReturnType<typeof takeCallTurn>> | undefined;
-      if (batch.length === 0) {
-        turn = await takeCallTurn({ ...start, seq: null, mayStart: true });
-      } else {
-        for (const [index, seq] of batch.entries()) {
-          turn = await takeCallTurn({ ...start, seq, mayStart: index === batch.length - 1 });
-        }
-      }
-      questionPending = turn?.kind === "listen" && turn.questionPending;
-      if (turn?.kind === "speak") {
-        for (let waited = 0; waited < REPLY_WAIT_MS && !ended; waited += REPLY_POLL_MS) {
-          const spoken = await speakCallReply({ ...start, callAgentId: turn.callAgentId, runId: turn.runId });
-          if (spoken.status === "working") {
-            await sleep(REPLY_POLL_MS);
-            continue;
-          }
-          if (spoken.status === "spoken") await sleep(spoken.durationMs);
-          break;
-        }
-      }
-    } catch (error) {
-      if (isCancellation(error) || !(error instanceof ActivityFailure)) throw error;
-      log.warn("Call turn failed", { reason: "activity_failed" });
-      questionPending = false;
+    // Lines from one bot in the call do not stop the check of another one still trying to join.
+    if (!joinChecked && Date.now() >= joinBy) {
+      joinChecked = true;
+      await step(() => abandonUnjoinedBots(start));
+      if (!arrived) continue;
     }
+    if (!arrived && !questionPending) {
+      // A long silence: ask the meeting bot where the bots are, in case a webhook was lost; end when the call did.
+      const reconciled = await step(() => reconcileCall(start));
+      if (reconciled && !reconciled.active) return;
+      continue;
+    }
+    // Only the newest lines are taken: older ones were moments that passed while the agent was speaking.
+    const batch = [...new Set(pending.splice(0))].sort((a, b) => a - b).slice(-MAX_BATCH);
+    const turn = await step(async () => {
+      let last: Awaited<ReturnType<typeof takeCallTurn>> | undefined;
+      if (batch.length === 0) return takeCallTurn({ ...start, seq: null, mayStart: true });
+      for (const [index, seq] of batch.entries()) {
+        last = await takeCallTurn({ ...start, seq, mayStart: index === batch.length - 1 });
+      }
+      return last;
+    });
+    questionPending = turn?.kind === "listen" && turn.questionPending;
+    if (turn?.kind === "speak") await speak(start, turn, () => ended);
     if (workflowInfo().continueAsNewSuggested || workflowInfo().historyLength > 3000) {
       await continueAsNew<typeof callSessionWorkflow>(start, pending.splice(0));
     }
+  }
+}
+
+/**
+ * Waits for the run's reply and speaks it. The wait grows from 0.5 s to 3 s, and the deadline counts the time spent in
+ * the steps too, so a slow reply costs a few dozen steps at most.
+ */
+async function speak(start: CallSessionStart, turn: { callAgentId: string; runId: string }, ended: () => boolean) {
+  const until = Date.now() + REPLY_WAIT_MS;
+  let pause = 500;
+  while (Date.now() < until && !ended()) {
+    const spoken = await step(() => speakCallReply({ ...start, ...turn }));
+    if (spoken === undefined || spoken.status === "ended") return;
+    if (spoken.status === "spoken") {
+      await sleep(spoken.durationMs);
+      return;
+    }
+    await sleep(pause);
+    pause = Math.min(3_000, Math.round(pause * 1.5));
+  }
+}
+
+/** A step that fails is skipped, not the call: the next line is a new moment. Undefined when it failed. */
+async function step<T>(run: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await run();
+  } catch (error) {
+    if (isCancellation(error) || !(error instanceof ActivityFailure)) throw error;
+    log.warn("Call step failed", { reason: "activity_failed" });
+    return undefined;
   }
 }

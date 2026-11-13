@@ -147,7 +147,7 @@ export function createAttendeeMeetingBot(options: AttendeeOptions): MeetingBot {
   }
 
   return {
-    async join({ meetingUrl, botName, webhookUrl, joinAt }) {
+    async join({ meetingUrl, botName, webhookUrl, joinAt, otherBotNames }) {
       const created = record(
         await call("join", "/bots", {
           meeting_url: meetingUrl,
@@ -155,6 +155,18 @@ export function createAttendeeMeetingBot(options: AttendeeOptions): MeetingBot {
           ...(joinAt === undefined ? {} : { join_at: joinAt.toISOString() }),
           // The call lives in the Room's log; Attendee keeps no recording of it.
           recording_settings: { format: "none" },
+          // #1043: every wait of a bot is bounded, so a bot that cannot get in, or stays alone, never runs on and on.
+          automatic_leave_settings: {
+            waiting_room_timeout_seconds: 300,
+            wait_for_host_to_start_meeting_timeout_seconds: 600,
+            enable_closed_captions_timeout_seconds: 120,
+            only_participant_in_meeting_timeout_seconds: 60,
+            max_uptime_seconds: 3 * 3600,
+            // The other agents' bots do not keep a bot in a meeting the people left.
+            ...(otherBotNames.length > 0
+              ? { bot_keywords: otherBotNames.flatMap((name) => name.split(/[\s_-]+/)) }
+              : {}),
+          },
           transcription_settings: {
             meeting_closed_captions: { google_meet_language: options.captionsLanguage ?? "pt-BR" },
           },
@@ -196,6 +208,24 @@ export function createAttendeeMeetingBot(options: AttendeeOptions): MeetingBot {
         type: "audio/mp3",
         data: Buffer.from(mp3).toString("base64"),
       });
+    },
+    async state(botRef) {
+      let response: Response;
+      try {
+        response = await fetch(`${api}/bots/${encodeURIComponent(botRef)}`, { headers });
+      } catch {
+        throw new MeetingBotError("state", null);
+      }
+      if (response.status === 404) return null;
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new MeetingBotError("state", response.status);
+      }
+      const body = record(await response.json().catch(() => null));
+      return STATES[str(body?.state) ?? ""] ?? null;
+    },
+    async forget(botRef) {
+      await call("forget", `/bots/${encodeURIComponent(botRef)}/delete_data`, {});
     },
     async sendChat(botRef, text) {
       await call("send_chat", `/bots/${encodeURIComponent(botRef)}/send_chat_message`, { message: text });

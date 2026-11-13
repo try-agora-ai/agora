@@ -11,6 +11,8 @@ export type CalendarInvite = {
   organizerEmail: string | null;
   attendeeEmails: string[];
   meetingUrl: string | null;
+  /** A series (RRULE) or one occurrence of it (RECURRENCE-ID): not supported yet. */
+  recurring: boolean;
 };
 
 const MEET = /https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}/;
@@ -52,7 +54,7 @@ function colonOutsideQuotes(line: string): number {
 }
 
 const unescapeText = (value: string) =>
-  value.replace(/\\n/gi, "\n").replace(/\\,/g, ",").replace(/;/g, ";").replace(/\\\\/g, "\\");
+  value.replace(/\\n/gi, "\n").replace(/\\,/g, ",").replace(/\\;/g, ";").replace(/\\\\/g, "\\");
 
 const mailto = (value: string) => {
   const match = /mailto:(.+)/i.exec(value);
@@ -126,5 +128,6 @@ export function readCalendarInvite(ics: string): CalendarInvite | null {
     organizerEmail: mailto(get("ORGANIZER")?.value ?? ""),
     attendeeEmails: event.flatMap((one) => (one.name === "ATTENDEE" ? (mailto(one.value) ?? []) : [])),
     meetingUrl: MEET.exec(unescapeText(searchable))?.[0] ?? null,
+    recurring: get("RRULE") !== undefined || get("RECURRENCE-ID") !== undefined,
   };
 }

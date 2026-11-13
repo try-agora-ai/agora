@@ -166,8 +166,18 @@ services:
   attendee-worker:
     profiles: [calls]
     image: agora-attendee:c02b5bc
-    command: ["celery", "-A", "attendee", "worker", "-l", "INFO", "--concurrency=1"]
+    # docker/attendee/patch.py fixes a Meet step of the pinned commit before the worker starts.
+    # One bot per worker process, never a second one reserved behind a call in progress, and a fresh process (and
+    # Chrome) for each bot.
+    command:
+      [
+        "sh",
+        "-c",
+        "python /agora/patch.py && exec celery -A attendee worker -l INFO --concurrency=1 --prefetch-multiplier=1 -O fair --max-tasks-per-child=1",
+      ]
     environment: *attendee-env
+    volumes:
+      - ./docker/attendee:/agora:ro
     shm_size: 2gb
     deploy:
       replicas: ${ATTENDEE_WORKERS:-2}

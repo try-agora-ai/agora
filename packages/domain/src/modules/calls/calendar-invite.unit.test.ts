@@ -23,7 +23,7 @@ const GOOGLE = [
   "ATTENDEE;CN=Bruno:mailto:bruno@acme.test",
   "X-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij",
   "SEQUENCE:0",
-  "SUMMARY:Weekly sync\\, launch",
+  "SUMMARY:Weekly sync\\, launch\\; Q4",
   "DESCRIPTION:Join with Google Meet: https://meet.google.com/abc-defg-hij\\n",
   "END:VEVENT",
   "END:VCALENDAR",
@@ -35,13 +35,20 @@ it("reads a Google Calendar invite", () => {
     method: "request",
     uid: "7kq2abc@google.com",
     sequence: 0,
-    title: "Weekly sync, launch",
+    title: "Weekly sync, launch; Q4",
     // 15:00 in São Paulo (UTC-3, no daylight saving) is 18:00 UTC.
     startsAt: new Date("2026-11-13T18:00:00Z"),
     organizerEmail: "ana@acme.test",
     attendeeEmails: ["atlas-0123456789ab@agents.tryagora.ai", "bruno@acme.test"],
     meetingUrl: "https://meet.google.com/abc-defg-hij",
+    recurring: false,
   });
+});
+
+it("marks a recurring event", () => {
+  expect(readCalendarInvite(GOOGLE.replace("SEQUENCE:0", "RRULE:FREQ=WEEKLY;BYDAY=TH\r\nSEQUENCE:0"))?.recurring).toBe(
+    true,
+  );
 });
 
 it("reads a cancellation and a new version", () => {

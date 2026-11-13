@@ -6,7 +6,7 @@ import {
   callSessionWorkflowId,
   RUN_TASK_QUEUE,
 } from "@agora/contracts";
-import { Client, Connection, WorkflowNotFoundError } from "@temporalio/client";
+import { Client, Connection, WorkflowExecutionAlreadyStartedError, WorkflowNotFoundError } from "@temporalio/client";
 import type { CallSessions } from "../../ports/call-sessions.ts";
 
 /**
@@ -24,6 +24,19 @@ export function createTemporalCallSessions(options: {
   });
   const client = new Client({ connection, namespace: options.namespace });
   return {
+    async watch({ callId, workspaceId, joinAt }) {
+      const start: CallSessionStart = { callId, workspaceId, ...(joinAt === undefined ? {} : { joinAt }) };
+      try {
+        await client.workflow.start(CALL_SESSION_WORKFLOW, {
+          workflowId: callSessionWorkflowId(callId),
+          taskQueue: RUN_TASK_QUEUE,
+          args: [start],
+        });
+      } catch (error) {
+        // A line arrived first and started it: it watches the same deadline.
+        if (!(error instanceof WorkflowExecutionAlreadyStartedError)) throw error;
+      }
+    },
     async tellLine({ callId, workspaceId, seq }) {
       const start: CallSessionStart = { callId, workspaceId };
       await client.workflow.signalWithStart(CALL_SESSION_WORKFLOW, {

@@ -10,6 +10,7 @@ import { canStartCall } from "../policy/index.ts";
 import { appendEvent, listRoomAgentIds, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
 import { type CallView, readCallView } from "./call-view.ts";
 import { findActiveCallOfRoom, findCall, insertCall, setCallAgentBot } from "./calls.repo.ts";
+import { endCallWhenEveryBotLeft } from "./end-call.ts";
 
 type StartCallError =
   | RoomNotFound
@@ -26,7 +27,7 @@ type StartCallError =
  * refuses is marked failed without undoing the call. Whoever started it is the requester of every run of the call.
  */
 export async function startCall(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "calls">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "calls" | "runLauncher">,
   auth: AuthContext,
   input: { roomId: string; meetingUrl: string; agentIds: string[]; eventId: string; joinAt?: Date },
 ): Promise<Result<CallView, StartCallError>> {
@@ -87,6 +88,9 @@ export async function startCall(
           meetingUrl: input.meetingUrl,
           botName: name,
           webhookUrl,
+          otherBotNames: callAgents.flatMap((other) =>
+            other.agentId === one.agentId ? [] : [agents.get(other.agentId)?.name ?? ""],
+          ),
           ...(input.joinAt === undefined ? {} : { joinAt: input.joinAt }),
         });
         await setCallAgentBot(deps.db, auth, one.id, { botRef, state: "joining" });
@@ -100,6 +104,19 @@ export async function startCall(
       }
     }),
   );
+  // No bot could even be sent: the call ends now instead of waiting for the join deadline.
+  await endCallWhenEveryBotLeft(deps, auth, callId);
+  // #1043: the call's workflow starts now, to give up on a bot that is not in the call by the join deadline, counted
+  // from the time it joins (now, or the invite's time).
+  try {
+    await services.sessions?.watch({
+      callId,
+      workspaceId: auth.workspaceId,
+      ...(input.joinAt === undefined ? {} : { joinAt: input.joinAt.getTime() }),
+    });
+  } catch (error) {
+    deps.logger.warn("call session not started", { callId: toPublicId("call", callId), ...errorFields(error) });
+  }
   deps.logger.info("call started", {
     callId: toPublicId("call", callId),
     roomId: toPublicId("room", input.roomId),

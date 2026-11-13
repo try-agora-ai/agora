@@ -20,13 +20,15 @@ function fakeMeetingBot(): MeetingBot & { joined: string[] } {
       return { botRef };
     },
     leave: async () => undefined,
+    forget: async () => undefined,
+    state: async () => null,
     playAudio: async () => undefined,
     sendChat: async () => undefined,
     readWebhook: () => null,
   };
 }
 
-const sessions = { tellLine: async () => undefined, tellEnded: async () => undefined };
+const sessions = { watch: async () => undefined, tellLine: async () => undefined, tellEnded: async () => undefined };
 const callsWith = (meetingBot: MeetingBot) => ({ meetingBot, webhookUrl: "http://api.test/hook", sessions });
 
 const line = (botRef: string, text: string): MeetingBotEvent => ({

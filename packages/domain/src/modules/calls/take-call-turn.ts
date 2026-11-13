@@ -58,7 +58,9 @@ export async function takeCallTurn(
   const messages = await listMessagesUpTo(deps.db, auth, { roomId: found.roomId, upTo, after: 0, limit: RECENT_LINES });
   const lines = await toLines(deps, auth, found.roomId, messages.reverse());
   const triggerLine = input.seq === null ? undefined : lines.find((line) => line.seq === input.seq);
-  if (input.seq !== null && (triggerLine === undefined || triggerLine.speaker.kind !== "person")) return listen;
+  if (input.seq !== null && (triggerLine === undefined || triggerLine.speaker.kind !== "person")) {
+    return { kind: "listen", questionPending: agents.some((one) => one.gate.pendingQuestion !== null) };
+  }
   const recent = lines.filter((line) => input.seq === null || line.seq < input.seq);
 
   const now = deps.clock.now().getTime();
@@ -77,7 +79,8 @@ export async function takeCallTurn(
   const decided: Array<{ agent: CallAgentRecord; decision: ParticipationDecision; questionSeq: number | null }> = [];
   for (const agent of agents) {
     const decision = await decideParticipation(
-      services.classifier ?? SILENT_CLASSIFIER,
+      // A line whose moment passed (`mayStart` false) only moves the rules' state: no classifier call for it.
+      input.mayStart ? (services.classifier ?? SILENT_CLASSIFIER) : SILENT_CLASSIFIER,
       {
         workspaceId: scope.workspaceId,
         roomId: found.roomId,
@@ -129,8 +132,12 @@ export async function takeCallTurn(
     }
   }
   if (turn.kind === "listen") {
+    // Only an agent in the call gets the tick of an unanswered question; one that left would wake the call forever.
     const after = await listCallAgents(deps.db, scope, found.id);
-    return { kind: "listen", questionPending: after.some((one) => one.gate.pendingQuestion !== null) };
+    return {
+      kind: "listen",
+      questionPending: after.some((one) => one.state === "in_call" && one.gate.pendingQuestion !== null),
+    };
   }
   return turn;
 }

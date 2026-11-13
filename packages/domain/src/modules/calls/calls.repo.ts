@@ -153,7 +153,14 @@ export async function setCallAgentBot(
     .where(and(inWorkspace(callAgent.workspaceId, scope), eq(callAgent.id, callAgentId)));
 }
 
-/** A state the bot reported; a bot that left or failed stays so. */
+/** How far a bot got: its state only moves forward, whatever order the meeting bot's webhooks arrive in. */
+const RANK: Record<MeetingBotState, number> = { joining: 0, waiting_room: 1, in_call: 2, left: 3, failed: 3 };
+const rankOf = sql`case ${callAgent.state} when 'joining' then 0 when 'waiting_room' then 1 when 'in_call' then 2 else 3 end`;
+
+/**
+ * A state the bot reported, only when it is further than the stored one: a `joining` delivered again after `in_call`
+ * must not make a bot in the call look outside it. A bot that left or failed stays so.
+ */
 export async function setCallAgentState(
   db: Db | Tx,
   scope: WorkspaceScope,
@@ -164,11 +171,7 @@ export async function setCallAgentState(
     .update(callAgent)
     .set({ state })
     .where(
-      and(
-        inWorkspace(callAgent.workspaceId, scope),
-        eq(callAgent.id, callAgentId),
-        sql`${callAgent.state} not in ('left', 'failed')`,
-      ),
+      and(inWorkspace(callAgent.workspaceId, scope), eq(callAgent.id, callAgentId), sql`${rankOf} < ${RANK[state]}`),
     );
 }
 

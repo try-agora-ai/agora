@@ -80,6 +80,12 @@ export default {
       return;
     }
     const raw = await new Response(message.raw).text();
+    // The API trusts the sender as the organizer: only an email whose sender domain passed SPF or DKIM goes on.
+    const results = (message.headers.get("authentication-results") ?? "").toLowerCase();
+    if (!/\b(spf|dkim)=pass\b/.test(results)) {
+      message.setReject("Unauthenticated sender");
+      return;
+    }
     const ics = findCalendar(raw);
     // Not an invite: nothing to do; the sender gets no answer, as for any address that takes no mail.
     if (ics === null) return;

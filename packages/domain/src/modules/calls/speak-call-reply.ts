@@ -6,7 +6,7 @@ import { starterOf } from "./call-view.ts";
 import { findCall, listCallAgents } from "./calls.repo.ts";
 
 /** A reply as it sounds: no markdown, no citation marks, no links. */
-export function toSpokenText(text: string): string {
+function toSpokenText(text: string): string {
   return text
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/\[(\d+)\]/g, "")
@@ -26,7 +26,7 @@ const spokenMs = (text: string) => Math.min(60_000, Math.round((text.length / 14
  * `spoken` with about how long it lasts. Played once per run, so a retried step does not say it twice.
  */
 export async function speakCallReply(
-  deps: Pick<Deps, "db" | "redis" | "logger" | "calls">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "calls">,
   input: { workspaceId: string; callId: string; callAgentId: string; runId: string },
 ): Promise<{ status: "working" } | { status: "ended" } | { status: "spoken"; durationMs: number }> {
   const scope = { workspaceId: input.workspaceId };
@@ -42,13 +42,16 @@ export async function speakCallReply(
   const text = toSpokenText(reply.text);
   if (text === "") return { status: "ended" };
   const playedKey = `call-spoken:${input.runId}`;
-  if ((await deps.redis.get(playedKey)) !== null) return { status: "spoken", durationMs: 0 };
+  // Atomic: a retried or doubled step never says the reply twice.
+  const now = deps.clock.now().getTime();
+  if (!(await deps.redis.addToExpiringSet(playedKey, "1", now + 86_400_000, 86_400_000))) {
+    return { status: "spoken", durationMs: 0 };
+  }
   const ids = { callId: toPublicId("call", found.id), runId: toPublicId("run", input.runId) };
   const startedAt = performance.now();
   try {
     const mp3 = await services.speech.synthesize(text, { signal: AbortSignal.timeout(20_000) });
     const synthesizedMs = Math.round(performance.now() - startedAt);
-    await deps.redis.putExpiring(playedKey, "1", 86_400);
     await services.meetingBot.playAudio(agent.botRef, mp3);
     deps.logger.info("call reply spoken", { ...ids, synthesizedMs, chars: text.length, voice: services.speech.voice });
   } catch (error) {

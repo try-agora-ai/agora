@@ -4,7 +4,7 @@ import { AgentId, CallId, EventId, RoomId } from "./ids.ts";
 // #1043: a Google Meet call of a Room, with agents that listen and speak in it through a meeting bot each.
 
 /** Only a Google Meet link: `https://meet.google.com/abc-defg-hij`, with or without a query. */
-export const MeetingUrl = z
+const MeetingUrl = z
   .url()
   .regex(/^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}(\?.*)?$/, { error: "Expected a Google Meet link" });
 
@@ -20,8 +20,7 @@ export type StartCallBody = z.infer<typeof StartCallBody>;
 export const CallParam = z.strictObject({ roomId: RoomId, callId: CallId });
 
 /** How each agent is in the call, as the meeting bot reports it and the participation gate leaves it. */
-export const CallAgentState = z.enum(["joining", "waiting_room", "in_call", "left", "failed"]);
-export type CallAgentState = z.infer<typeof CallAgentState>;
+const CallAgentState = z.enum(["joining", "waiting_room", "in_call", "left", "failed"]);
 
 /** Response of `POST /rooms/:roomId/calls` and `GET /rooms/:roomId/calls/active` (null when there is none). */
 export const CallResponse = z.strictObject({

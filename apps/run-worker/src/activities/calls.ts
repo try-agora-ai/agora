@@ -1,5 +1,5 @@
 import type { CallSessionStart } from "@agora/contracts";
-import { type CallTurn, speakCallReply, takeCallTurn } from "@agora/domain";
+import { abandonUnjoinedBots, type CallTurn, reconcileCall, speakCallReply, takeCallTurn } from "@agora/domain";
 import type { ActivityDeps } from "./index.ts";
 
 /**
@@ -7,6 +7,8 @@ import type { ActivityDeps } from "./index.ts";
  * into the workflow's history (ADR-0014), only ids, seqs and what to do next.
  */
 type CallActivities = {
+  abandonUnjoinedBots(input: CallSessionStart): Promise<{ abandoned: number }>;
+  reconcileCall(input: CallSessionStart): Promise<{ active: boolean }>;
   takeCallTurn(input: CallSessionStart & { seq: number | null; mayStart: boolean }): Promise<CallTurn>;
   speakCallReply(input: CallSessionStart & { callAgentId: string; runId: string }): ReturnType<typeof speakCallReply>;
 };
@@ -15,6 +17,12 @@ export function createCallActivities(
   deps: Pick<ActivityDeps, "db" | "redis" | "clock" | "logger" | "runLauncher" | "messageAttachments" | "calls">,
 ): CallActivities {
   return {
+    async abandonUnjoinedBots(input: CallSessionStart) {
+      return abandonUnjoinedBots(deps, input);
+    },
+    async reconcileCall(input: CallSessionStart) {
+      return reconcileCall(deps, input);
+    },
     async takeCallTurn(input: CallSessionStart & { seq: number | null; mayStart: boolean }): Promise<CallTurn> {
       return takeCallTurn(deps, input);
     },

@@ -32,7 +32,13 @@ export type MeetingBot = {
     webhookUrl: string;
     /** When to join, for a scheduled meeting; now when absent. */
     joinAt?: Date;
+    /** The names of the other bots of the call: a bot alone with them is alone in the meeting, and leaves. */
+    otherBotNames: string[];
   }): Promise<{ botRef: string }>;
+  /** Where the bot is now, asked of the meeting bot itself; null when it does not know the bot. */
+  state(botRef: string): Promise<MeetingBotState | null>;
+  /** Deletes what the meeting bot kept of a bot that left (its lines, its webhooks); best effort, before it ended too. */
+  forget(botRef: string): Promise<void>;
   /** Takes the bot out of the meeting; a bot that already left is a success. */
   leave(botRef: string): Promise<void>;
   /** Plays an mp3 in the meeting, as the bot's voice. */
@@ -47,7 +53,7 @@ export type MeetingBot = {
 };
 
 export class MeetingBotError extends Error {
-  readonly operation: "join" | "leave" | "play_audio" | "send_chat";
+  readonly operation: "join" | "leave" | "play_audio" | "send_chat" | "forget" | "state";
   readonly status: number | null;
   constructor(operation: MeetingBotError["operation"], status: number | null) {
     super(`The meeting bot failed to ${operation}${status === null ? "" : ` (status ${status})`}`);

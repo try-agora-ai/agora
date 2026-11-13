@@ -108,4 +108,4 @@ export const CALL_LINE_SIGNAL = "callLine";
 export const CALL_ENDED_SIGNAL = "callEnded";
 export const callSessionWorkflowId = (callId: string): string => `session_${toPublicId("call", callId)}`;
 /** #1043: what the call's workflow starts with; database ids, without prefix. */
-export type CallSessionStart = { callId: string; workspaceId: string };
+export type CallSessionStart = { callId: string; workspaceId: string; joinAt?: number };

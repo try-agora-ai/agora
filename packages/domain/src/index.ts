@@ -22,7 +22,7 @@ export { createTemporalDraftRewriter } from "./adapters/temporal/temporal-draft-
 export { createTemporalRoomCheckpointLauncher } from "./adapters/temporal/temporal-room-checkpoint.ts";
 export { createTemporalRunLauncher } from "./adapters/temporal/temporal-run-launcher.ts";
 export { createTemporalToolOperations } from "./adapters/temporal/temporal-tool-operations.ts";
-export type { CallServices, Deps } from "./deps.ts";
+export type { Deps } from "./deps.ts";
 export {
   type AgentView,
   archiveAgent,
@@ -37,6 +37,7 @@ export {
   saveModelSettings,
 } from "./modules/agents/index.ts";
 export {
+  abandonUnjoinedBots,
   type CallTurn,
   type CallView,
   endCall,
@@ -44,6 +45,7 @@ export {
   inviteAddressOf,
   receiveCalendarInvite,
   receiveMeetingBotEvent,
+  reconcileCall,
   speakCallReply,
   startCall,
   takeCallTurn,

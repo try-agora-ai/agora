@@ -80,7 +80,7 @@ export type Deps = {
 };
 
 /** #1043: what the calls need beyond the rest of the dependencies. */
-export type CallServices = {
+type CallServices = {
   meetingBot: MeetingBot;
   /** On the API only: where the meeting bot delivers its webhooks (the API's internal route), and the calls' workflows. */
   webhookUrl?: string;
