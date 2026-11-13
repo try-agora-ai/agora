@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { NO_ROOMS, renderApp, SIGNED_IN } from "../testing/render-app.tsx";
 
 // fails if: Sign out stays loose in the sidebar, the person's button does not open a menu, or the menu offers more
-// than My accounts (#624), Notifications (ADR-0117) and Sign out (#180: no workspace switching in epic 1)
+// than My accounts (#624), Notifications (ADR-0124) and Sign out (#180: no workspace switching in epic 1)
 it("Sign out is only in the profile menu, which the person's button opens with their name and email", async () => {
   renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS });
   expect(await screen.findByRole("list", { name: "Rooms" })).toBeInTheDocument();

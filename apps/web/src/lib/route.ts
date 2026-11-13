@@ -39,9 +39,9 @@ export type Route =
   | { kind: "accounts" }
   /** #474: any address under Manage, in Work's shell; an Owner's page of it is `managePageOf`. */
   | { kind: "manage" }
-  /** ADR-0119: "Waiting on you", what needs the person. */
+  /** ADR-0126: "Waiting on you", what needs the person. */
   | { kind: "waiting" }
-  /** ADR-0118: the search of messages, with its filters. */
+  /** ADR-0125: the search of messages, with its filters. */
   | { kind: "search" };
 
 /** #801: the home of the personal chat, where the first message starts a conversation. */
@@ -65,9 +65,9 @@ export const NEW_SKILL_PATH = `${SKILLS_PATH}/new`;
 export const NEW_SKILL_FROM_SCRATCH_PATH = `${NEW_SKILL_PATH}/scratch`;
 /** #624: the person's own accounts on the personal Tools; any person of the workspace opens it. */
 export const ACCOUNTS_PATH = "/accounts";
-/** ADR-0119: "Waiting on you". */
+/** ADR-0126: "Waiting on you". */
 export const WAITING_PATH = "/waiting";
-/** ADR-0118: the search of messages. */
+/** ADR-0125: the search of messages. */
 export const SEARCH_PATH = "/search";
 // Files is a Connection of the list (design/240-library-connections, decision 2), at an address of its own.
 export const FILES_PATH = `${CONNECTIONS_PATH}/files`;

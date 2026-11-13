@@ -1,4 +1,4 @@
-# ADR-0119: "Waiting on you" é lido do que o produto já guarda, sem tabela nem Attention Broker
+# ADR-0126: "Waiting on you" é lido do que o produto já guarda, sem tabela nem Attention Broker
 
 Status: proposta
 Data: 2026-11-13

@@ -161,7 +161,7 @@ export async function countPendingApprovals(
 }
 
 /**
- * ADR-0119: the approvals still pending in `roomIds`, with the run each waits in: who asked for it and its agent. The
+ * ADR-0126: the approvals still pending in `roomIds`, with the run each waits in: who asked for it and its agent. The
  * soonest to expire first. Read for the person's "Waiting on you"; who may decide each is the policy's.
  */
 export async function listPendingApprovalsIn(

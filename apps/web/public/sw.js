@@ -1,4 +1,4 @@
-// ADR-0117: the service worker of browser notifications. It only shows what the API pushed, a generic line ("Atlas
+// ADR-0124: the service worker of browser notifications. It only shows what the API pushed, a generic line ("Atlas
 // needs your approval in #weekly-sync") with the path to open, and opens it on a click. It caches nothing.
 
 self.addEventListener("push", (event) => {

@@ -30,7 +30,7 @@ const authorFilterOf = (query: string) =>
   /(^|\s)is:agent\b/i.test(query) ? "is:agent" : /(^|\s)is:(person|user)\b/i.test(query) ? "is:person" : "";
 
 /**
- * ADR-0118: the search of messages, over the Rooms the person reads: words (a phrase in quotes, `or`, `-` to leave a
+ * ADR-0125: the search of messages, over the Rooms the person reads: words (a phrase in quotes, `or`, `-` to leave a
  * word out) and filters (`from:`, `in:`, `after:`, `before:`, `on:`, and People or Agents). Each result opens its Room.
  */
 export function MessageSearch({

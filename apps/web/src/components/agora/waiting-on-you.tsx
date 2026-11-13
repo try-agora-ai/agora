@@ -80,7 +80,7 @@ const RUN_END = {
 } as const;
 
 /**
- * ADR-0119: "Waiting on you". What needs the person, in groups: approvals they may decide (the soonest to expire
+ * ADR-0126: "Waiting on you". What needs the person, in groups: approvals they may decide (the soonest to expire
  * first), agents waiting on them, mentions and finished runs (unread first in weight). Each opens its Room. It
  * resolves itself: a decided approval leaves, and a read Room marks its items read.
  */

@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { NO_ROOMS, renderApp, SIGNED_IN, sidebar } from "../testing/render-app.tsx";
 
-// ADR-0119: "Waiting on you" in Work: its link in the sidebar with the count of what was not seen, and its page.
+// ADR-0126: "Waiting on you" in Work: its link in the sidebar with the count of what was not seen, and its page.
 
 const ROOM = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const WAITING = {

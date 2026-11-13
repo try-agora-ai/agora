@@ -33,7 +33,7 @@ const placeDto = (place: { roomId: string; roomName: string | null }) => ({
   roomName: place.roomName,
 });
 
-/** ADR-0118: the search of messages. The query is never logged nor counted: it is often a part of a message. */
+/** ADR-0125: the search of messages. The query is never logged nor counted: it is often a part of a message. */
 export const searchRoutes = (deps: Deps) =>
   factory
     .createApp()
@@ -54,7 +54,7 @@ export const searchRoutes = (deps: Deps) =>
       return c.json(body, 200);
     });
 
-/** ADR-0119: "Waiting on you", what needs the person now. */
+/** ADR-0126: "Waiting on you", what needs the person now. */
 export const waitingRoutes = (deps: Deps) =>
   factory
     .createApp()
@@ -114,7 +114,7 @@ const PUSH_UNAVAILABLE = {
   title: "Browser notifications are not available on this server",
 } as const;
 
-/** ADR-0117: browser notifications, the person's own browsers. The endpoint is never logged: it names a device. */
+/** ADR-0124: browser notifications, the person's own browsers. The endpoint is never logged: it names a device. */
 export const pushRoutes = (deps: Deps) =>
   factory
     .createApp()

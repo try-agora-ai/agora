@@ -203,10 +203,10 @@ export function Work({
   // #651: the search of Work and its shortcuts; C is New Room.
   const search = useWorkSearch(client, onSignedOut);
   const route = routeOf(path);
-  // ADR-0119: "Waiting on you", for its page and the sidebar's badge.
+  // ADR-0126: "Waiting on you", for its page and the sidebar's badge.
   const waiting = useWaiting(client, realtime, onSignedOut);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  // ADR-0118: the query the search page opens with, from Work's search.
+  // ADR-0125: the query the search page opens with, from Work's search.
   const [searchSeed, setSearchSeed] = useState("");
   // "Ask Metis: …" from Work's search: the personal chat's home opens with the question.
   const [askingMetis, setAskingMetis] = useState<string | undefined>(undefined);

@@ -4,7 +4,7 @@ import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { MessageSearch, withAuthorFilter } from "./message-search.tsx";
 
-// ADR-0118: the search page asks the API with the query as typed, filters included, and opens the Room of a result.
+// ADR-0125: the search page asks the API with the query as typed, filters included, and opens the Room of a result.
 
 const ROOM = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const FOUND = {

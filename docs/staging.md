@@ -65,7 +65,7 @@ Só os nomes. Os valores ficam nas variáveis do Railway e em lugar nenhum do re
 | `api` | `NODE_ENV` | `production` (a imagem já define; `staging` impede a partida) |
 | `api` | `RESEND_API_KEY` | Chave do Resend só de envio ("Sending access"), restrita ao domínio `tryagora.ai`. Sem ela a API não sobe (ADR-0032) |
 | `api` | `RESEND_FROM` | `Ágora <no-reply@tryagora.ai>` |
-| `api`, `run-worker` | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Par VAPID das notificações do navegador (ADR-0117), o mesmo nos dois serviços: `bunx web-push generate-vapid-keys`; contato `mailto:support@tryagora.ai`. Sem o par, nenhuma notificação sai |
+| `api`, `run-worker` | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Par VAPID das notificações do navegador (ADR-0124), o mesmo nos dois serviços: `bunx web-push generate-vapid-keys`; contato `mailto:support@tryagora.ai`. Sem o par, nenhuma notificação sai |
 | `api` | `PORT`, `HOST` | Não definir: `3000` e `::`, que escuta em IPv6 e IPv4 |
 | `api` | `RAILWAY_DOCKERFILE_PATH` | `apps/api/Dockerfile` |
 | `api` | `OTEL_EXPORTER_OTLP_ENDPOINT` | Endpoint OTLP da stack do Grafana Cloud (`https://otlp-gateway-<região>.grafana.net/otlp`), do tile "OpenTelemetry" do portal (ADR-0033). Sem ela, nada é enviado |

@@ -59,7 +59,7 @@ const WorkerEnv = z.object({
     .default("gpt-6-luna"),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
   /**
-   * ADR-0117: the same VAPID pair and contact as the API's: the Run Worker sends the browser notification of an
+   * ADR-0124: the same VAPID pair and contact as the API's: the Run Worker sends the browser notification of an
    * approval it asks for. Without them none; in development, the same derived pair as the API's.
    */
   VAPID_PUBLIC_KEY: z
@@ -299,7 +299,7 @@ export function loadConfig(env: Env = process.env) {
     openai: { apiKey: parsed.OPENAI_API_KEY, baseUrl: parsed.OPENAI_BASE_URL },
     memoryMaintenanceModel: parsed.MEMORY_MAINTENANCE_MODEL,
     outputCheckerModel: parsed.OUTPUT_CHECKER_MODEL,
-    // ADR-0117: "development" asks for the derived pair, only there.
+    // ADR-0124: "development" asks for the derived pair, only there.
     vapid:
       parsed.VAPID_PUBLIC_KEY && parsed.VAPID_PRIVATE_KEY
         ? { publicKey: parsed.VAPID_PUBLIC_KEY, privateKey: parsed.VAPID_PRIVATE_KEY, subject: parsed.VAPID_SUBJECT }

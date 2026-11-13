@@ -1,4 +1,4 @@
-# ADR-0118: A busca de mensagens usa a busca de texto do Postgres, com filtros escritos na própria consulta
+# ADR-0125: A busca de mensagens usa a busca de texto do Postgres, com filtros escritos na própria consulta
 
 Status: proposta
 Data: 2026-11-13

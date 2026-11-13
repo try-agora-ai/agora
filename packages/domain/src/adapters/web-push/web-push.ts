@@ -2,7 +2,7 @@ import { createECDH, createHash } from "node:crypto";
 import webPush from "web-push";
 import type { PushMessage, PushSubscriptionTarget, WebPush } from "../../ports/web-push.ts";
 
-/** The VAPID identity of the server (ADR-0117): its key pair, base64url, and a `mailto:` or `https:` contact. */
+/** The VAPID identity of the server (ADR-0124): its key pair, base64url, and a `mailto:` or `https:` contact. */
 export type VapidKeys = { publicKey: string; privateKey: string; subject: string };
 
 // How long the push service keeps a notification for a device that is offline. A day: what waits on the person still
@@ -44,7 +44,7 @@ function topicOf(tag: string): string {
 }
 
 /**
- * ADR-0117: VAPID keys for development only, when none are configured: derived from a fixed seed, so the API and the
+ * ADR-0124: VAPID keys for development only, when none are configured: derived from a fixed seed, so the API and the
  * Run Worker, two processes, sign with the same pair without sharing a file. Never used outside development; the
  * configuration refuses to start production without real keys.
  */

@@ -1,4 +1,4 @@
-# ADR-0117: Notificações do navegador (Web Push) genéricas, só para quem está fora do app, atrás de uma porta nossa
+# ADR-0124: Notificações do navegador (Web Push) genéricas, só para quem está fora do app, atrás de uma porta nossa
 
 Status: proposta
 Data: 2026-11-13

@@ -212,7 +212,7 @@ export async function postMessage(
       mentioned.push(mention.id);
     }
   }
-  // ADR-0117: and a browser notification to whoever does not have the app open.
+  // ADR-0124: and a browser notification to whoever does not have the app open.
   await pushMentions(deps, auth, { roomId: input.roomId, userIds: mentioned });
   return outcome;
 }

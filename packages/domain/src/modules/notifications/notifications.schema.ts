@@ -2,7 +2,7 @@ import { foreignKey, index, pgTable, text, timestamp, uniqueIndex, uuid } from "
 import { workspaceMember } from "../identity/index.ts";
 
 /**
- * ADR-0117: a browser of the person that accepted notifications, as its push service gave it: where to deliver and the
+ * ADR-0124: a browser of the person that accepted notifications, as its push service gave it: where to deliver and the
  * keys that encrypt what goes. One row per browser; subscribing again with the same endpoint replaces its keys. The
  * push service's answer that it is gone deletes it.
  */

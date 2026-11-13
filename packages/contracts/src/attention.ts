@@ -2,7 +2,7 @@ import { z } from "zod";
 import { AgentId, ApprovalId, RoomId, UserId } from "./ids.ts";
 
 /**
- * Query of `GET /search/messages` (ADR-0118): what the person typed, with its filters (`from:`, `in:`, `after:`,
+ * Query of `GET /search/messages` (ADR-0125): what the person typed, with its filters (`from:`, `in:`, `after:`,
  * `before:`, `on:`, `is:agent`, `is:person`).
  */
 export const MessageSearchQuery = z.strictObject({
@@ -40,7 +40,7 @@ const Place = { roomId: RoomId, roomName: z.string().nullable() };
 const Agent = z.strictObject({ id: AgentId, name: z.string() });
 
 /**
- * Response of `GET /waiting` (ADR-0119): "Waiting on you". Approvals the person may decide, the soonest to expire
+ * Response of `GET /waiting` (ADR-0126): "Waiting on you". Approvals the person may decide, the soonest to expire
  * first; the runs they asked for that wait on them; mentions of them and the runs they asked for that ended, the most
  * recent first, each saying whether it was seen. `unread` is the badge's count.
  */
@@ -94,7 +94,7 @@ export const WaitingOnYouResponse = z.strictObject({
 });
 export type WaitingOnYouResponse = z.infer<typeof WaitingOnYouResponse>;
 
-/** Response of `GET /push` (ADR-0117): whether the server sends browser notifications, and the key to subscribe. */
+/** Response of `GET /push` (ADR-0124): whether the server sends browser notifications, and the key to subscribe. */
 export const PushSettingsResponse = z.discriminatedUnion("available", [
   z.strictObject({ available: z.literal(false) }),
   z.strictObject({ available: z.literal(true), publicKey: z.string(), subscriptions: z.number().int().min(0) }),

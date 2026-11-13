@@ -6,7 +6,7 @@ import { canDecideApproval } from "../policy/index.ts";
 import { listActiveRoomMembers, listActiveRoomsOfCaller } from "../rooms/index.ts";
 
 /**
- * ADR-0117: after an approval was asked for, a browser notification to who it waits on: the person who asked for the
+ * ADR-0124: after an approval was asked for, a browser notification to who it waits on: the person who asked for the
  * run ("Atlas is waiting on you in #weekly-sync"), and every other active member who may decide it ("Atlas needs your
  * approval in #weekly-sync"). The agent's name and the Room's, never the request. After the commit; `auth` is who
  * asked for the run, as the run acts for them.

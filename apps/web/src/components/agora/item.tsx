@@ -21,7 +21,7 @@ type Props = {
    * #310: a Room the person is suspended in: the label stays dimmed; the lock names No access in its tooltip and aria-label.
    */
   noAccess?: boolean;
-  /** ADR-0119: how many things wait on the person, as a badge; 0 shows none. */
+  /** ADR-0126: how many things wait on the person, as a badge; 0 shows none. */
   count?: number;
   /** #801: room at the end of the link for the row's "…", which `children` lays over it. */
   actionRoom?: boolean;

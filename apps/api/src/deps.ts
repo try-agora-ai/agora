@@ -78,7 +78,7 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     ownerOpeningWindowMs: config.ownerOpeningWindowMs,
     roomReaders: createRoomReaders(),
     agentRequestCaps: config.agentRequestCaps,
-    // ADR-0117: browser notifications with the configured keys, or the derived pair in development only.
+    // ADR-0124: browser notifications with the configured keys, or the derived pair in development only.
     ...(config.vapid !== undefined && {
       webPush: createWebPush(config.vapid === "development" ? developmentVapidKeys() : config.vapid),
     }),

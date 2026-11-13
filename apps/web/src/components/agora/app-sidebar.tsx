@@ -89,7 +89,7 @@ type Common = {
   signOutError: string | null;
   /** #624: My accounts, the person's own accounts on the personal Tools. */
   onOpenAccounts?: () => void;
-  /** ADR-0117: Notifications, this browser's notifications on or off. */
+  /** ADR-0124: Notifications, this browser's notifications on or off. */
   onOpenNotifications?: () => void;
 };
 
@@ -111,9 +111,9 @@ type RoomsArea = {
   archivedRooms?: { shown: boolean; onToggle: () => void };
   /** ADR-0086, #801: the personal chat in Work: where a new conversation starts, above the Rooms, and its history, under them. */
   personalChat?: { start: ReactNode; history: ReactNode };
-  /** ADR-0119: "Waiting on you", with the count of what was not seen. */
+  /** ADR-0126: "Waiting on you", with the count of what was not seen. */
   waiting?: { count: number; active: boolean; onOpen: () => void };
-  /** ADR-0118: the search of messages, a page of Work. */
+  /** ADR-0125: the search of messages, a page of Work. */
   messageSearch?: { active: boolean; onOpen: () => void };
   /** #651: the search of Work, at the top of the content; while it searches, its results take the area's place. */
   search?: { field: ReactNode; results: ReactNode | null };

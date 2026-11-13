@@ -12,7 +12,7 @@ import { removeRoomMember } from "./remove-room-member.ts";
 import { searchMessages } from "./search-messages.ts";
 import { searchWork } from "./search-work.ts";
 
-// ADR-0118: the full-text search of messages, with its filters, over the Rooms the person reads in their workspace.
+// ADR-0125: the full-text search of messages, with its filters, over the Rooms the person reads in their workspace.
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 

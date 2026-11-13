@@ -764,25 +764,25 @@ export const unlinkRoomCollection = (
 export const fetchWorkSearch = (client: ApiClient, q: string, signal?: AbortSignal) =>
   read(() => client.rooms.search.$get({ query: { q } }, { init: { signal } }), 200, WorkSearchResponse);
 
-/** ADR-0118: the search page, the messages that match in the Rooms the person reads, with the query's filters. */
+/** ADR-0125: the search page, the messages that match in the Rooms the person reads, with the query's filters. */
 export const fetchMessageSearch = (client: ApiClient, q: string, signal?: AbortSignal) =>
   read(() => client.search.messages.$get({ query: { q } }, { init: { signal } }), 200, MessageSearchResponse);
 
-/** ADR-0119: "Waiting on you", and the count of its badge. */
+/** ADR-0126: "Waiting on you", and the count of its badge. */
 export const fetchWaiting = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.waiting.$get(undefined, { init: { signal } }), 200, WaitingOnYouResponse);
 
-/** ADR-0117: whether the server sends browser notifications, with the key to subscribe. */
+/** ADR-0124: whether the server sends browser notifications, with the key to subscribe. */
 export const fetchPushSettings = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.push.$get(undefined, { init: { signal } }), 200, PushSettingsResponse);
 
-/** ADR-0117: keeps this browser's subscription; whether the API took it. */
+/** ADR-0124: keeps this browser's subscription; whether the API took it. */
 export async function savePushSubscription(client: ApiClient, body: PushSubscriptionBody): Promise<boolean> {
   const res = await client.push.subscriptions.$post({ json: body }).catch(() => undefined);
   return res?.status === 204;
 }
 
-/** ADR-0117: forgets this browser's subscription; whether the API answered. */
+/** ADR-0124: forgets this browser's subscription; whether the API answered. */
 export async function removePushSubscription(client: ApiClient, endpoint: string): Promise<boolean> {
   const res = await client.push.subscriptions.$delete({ json: { endpoint } }).catch(() => undefined);
   return res?.status === 204;

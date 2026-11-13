@@ -7,7 +7,7 @@ import { isActiveInApp } from "./app-activity.ts";
 import { deletePushSubscription, findPushSubscriptions } from "./notifications.repo.ts";
 
 /**
- * ADR-0117: what a browser notification is about. `approval`: an agent asks for a decision the person may take;
+ * ADR-0124: what a browser notification is about. `approval`: an agent asks for a decision the person may take;
  * `agent_waiting`: the run the person asked for waits on them; `mention`: someone mentioned them.
  */
 type PushNoticeKind = "approval" | "agent_waiting" | "mention";
@@ -24,7 +24,7 @@ export type PushNotice = {
 type NoticeDeps = Pick<Deps, "db" | "redis" | "logger"> & { webPush?: Deps["webPush"] };
 
 /**
- * ADR-0117: the text is generic by rule: who, what kind, which Room. Never the message, the request's arguments nor
+ * ADR-0124: the text is generic by rule: who, what kind, which Room. Never the message, the request's arguments nor
  * anything the Room holds, because the push service and the device's lock screen are outside the product.
  */
 function pushMessageOf(notice: PushNotice): PushMessage {
@@ -45,7 +45,7 @@ function pushMessageOf(notice: PushNotice): PushMessage {
 }
 
 /**
- * ADR-0117: sends the notice to every subscribed browser of these people who does not have the app open. After the
+ * ADR-0124: sends the notice to every subscribed browser of these people who does not have the app open. After the
  * commit, never inside a transaction: the push service is outside. A failure is logged with ids only and never fails
  * the caller: the inbox has it anyway. A subscription the service says is gone is forgotten. Answers how many were sent.
  */
@@ -70,7 +70,7 @@ export async function pushNotice(
           if (answer === "gone") await deletePushSubscription(deps.db, auth, target.endpoint);
           return answer === "sent" ? 1 : 0;
         } catch (error) {
-          // ADR-0014, ADR-0117: ids only; the endpoint identifies a device, so it stays out too.
+          // ADR-0014, ADR-0124: ids only; the endpoint identifies a device, so it stays out too.
           deps.logger.warn("push notification failed", { ...ids, ...errorFields(error) });
           return 0;
         }

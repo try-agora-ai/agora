@@ -23,7 +23,7 @@ type Props = {
   signingOut: boolean;
   /** #624: opens My accounts. */
   onOpenAccounts?: () => void;
-  /** ADR-0117: opens Notifications, this browser's notifications. */
+  /** ADR-0124: opens Notifications, this browser's notifications. */
   onOpenNotifications?: () => void;
 };
 

@@ -11,7 +11,7 @@ import { createRoom, listRooms, markRoomRead, postMessage } from "../rooms/index
 import { decideApproval } from "./decide-approval.ts";
 import { listWaitingOnYou } from "./waiting-on-you.ts";
 
-// ADR-0119: "Waiting on you" lists what needs the person, from what the product keeps; ADR-0117: browser
+// ADR-0126: "Waiting on you" lists what needs the person, from what the product keeps; ADR-0124: browser
 // notifications of it, generic, to whoever does not have the app open.
 
 type TestDeps = ReturnType<typeof makeTestDeps>;

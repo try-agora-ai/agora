@@ -87,7 +87,7 @@ const ApiEnv = DatabaseEnv.extend({
     .regex(/^(?:[^<>]+ <[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+>|[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+)$/, "not an email sender")
     .optional(),
   /**
-   * ADR-0117: the VAPID key pair (base64url, as `web-push generate-vapid-keys` prints it) and the contact the push
+   * ADR-0124: the VAPID key pair (base64url, as `web-push generate-vapid-keys` prints it) and the contact the push
    * services see, `mailto:` or `https:`. Without them no browser notification is sent; in development, a fixed pair is
    * derived instead, the same in the API and the Run Worker. The Run Worker needs the same three.
    */
@@ -314,7 +314,7 @@ export function loadConfig(env: Env = process.env) {
       parsed.RESEND_API_KEY && parsed.RESEND_FROM
         ? { apiKey: parsed.RESEND_API_KEY, from: parsed.RESEND_FROM }
         : undefined,
-    // ADR-0117: "development" asks for the derived pair, only there; elsewhere, no keys means no notifications.
+    // ADR-0124: "development" asks for the derived pair, only there; elsewhere, no keys means no notifications.
     vapid:
       parsed.VAPID_PUBLIC_KEY && parsed.VAPID_PRIVATE_KEY
         ? { publicKey: parsed.VAPID_PUBLIC_KEY, privateKey: parsed.VAPID_PRIVATE_KEY, subject: parsed.VAPID_SUBJECT }

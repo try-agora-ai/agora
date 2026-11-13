@@ -61,7 +61,7 @@ export type Deps = {
    */
   toolCatalogClients: Array<{ serverUrl: string; client: CatalogClient }>;
   /**
-   * ADR-0117: browser notifications, when the server has VAPID keys; without them no notification is sent and the web
+   * ADR-0124: browser notifications, when the server has VAPID keys; without them no notification is sent and the web
    * offers none.
    */
   webPush?: WebPush | undefined;

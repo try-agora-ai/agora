@@ -82,7 +82,7 @@ export function WorkSearchResults({
   ask?: AskOffer;
   onPickAgent?: (agent: AskableAgent) => void;
   onAsk?: (agent: AskableAgent, text: string) => void;
-  /** ADR-0118: the search page, with this query and more results. */
+  /** ADR-0125: the search page, with this query and more results. */
   onSeeAllMessages?: () => void;
 }) {
   const found = results !== null && results !== "failed" ? results : null;

@@ -3,7 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { errorFields } from "../../platform/logger.ts";
 
 /**
- * ADR-0117: a person with the app open is told in it (the "@" and the marks of the list, the inbox's count), so no
+ * ADR-0124: a person with the app open is told in it (the "@" and the marks of the list, the inbox's count), so no
  * browser notification goes to them. The mark lives only in Valkey, renewed while a realtime stream of theirs is
  * open, and expires by itself a little after the last one closes.
  */

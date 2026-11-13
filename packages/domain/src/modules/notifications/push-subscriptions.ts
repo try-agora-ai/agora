@@ -12,7 +12,7 @@ import {
 type PushDeps = Pick<Deps, "db" | "clock"> & { webPush?: Deps["webPush"] };
 
 /**
- * ADR-0117: whether this server sends browser notifications, the key a browser subscribes with, and how many of the
+ * ADR-0124: whether this server sends browser notifications, the key a browser subscribes with, and how many of the
  * person's browsers are subscribed. Without VAPID keys the server sends none, and the web offers nothing.
  */
 export async function readPushSettings(
@@ -27,7 +27,7 @@ export async function readPushSettings(
   };
 }
 
-/** ADR-0117: the person's browser accepted notifications; it receives them from now on. */
+/** ADR-0124: the person's browser accepted notifications; it receives them from now on. */
 export async function subscribeToPush(
   deps: PushDeps,
   auth: AuthContext,
@@ -39,7 +39,7 @@ export async function subscribeToPush(
   return ok(undefined);
 }
 
-/** ADR-0117: the person turned notifications off in this browser. Forgetting one already gone is not an error. */
+/** ADR-0124: the person turned notifications off in this browser. Forgetting one already gone is not an error. */
 export async function unsubscribeFromPush(
   deps: Pick<Deps, "db">,
   auth: AuthContext,

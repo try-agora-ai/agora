@@ -1,7 +1,7 @@
 import { type ApiClient, fetchPushSettings, removePushSubscription, savePushSubscription } from "@/lib/api.ts";
 
 /**
- * ADR-0117: where this browser stands on notifications. `unsupported`: no service worker or Push API (an insecure
+ * ADR-0124: where this browser stands on notifications. `unsupported`: no service worker or Push API (an insecure
  * origin, an old browser); `unavailable`: the server has no keys; `denied`: the person blocked them in the browser;
  * `off` and `on`: whether this browser is subscribed.
  */

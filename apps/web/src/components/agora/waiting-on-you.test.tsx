@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { expiryOf, WaitingOnYou } from "./waiting-on-you.tsx";
 
-// ADR-0119: "Waiting on you" groups what needs the person, marks what was not seen, and opens where each item is.
+// ADR-0126: "Waiting on you" groups what needs the person, marks what was not seen, and opens where each item is.
 
 const ROOM = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const CHAT = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c2";

@@ -55,7 +55,7 @@ type TestDeps = Deps & {
   agentRooms: AgentRooms;
   /** #384: the vault as the Run Worker reads a Tool's token from it: the same fake as `connectionCredentials`. */
   toolTokens: FakeConnectionCredentials;
-  /** ADR-0117: the push service, which keeps every notification it accepted. */
+  /** ADR-0124: the push service, which keeps every notification it accepted. */
   webPush: FakeWebPush;
 };
 

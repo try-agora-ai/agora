@@ -11,7 +11,7 @@ import { listPendingApprovalsIn } from "./approvals.repo.ts";
 type Place = { roomId: string; roomName: string | null };
 type Named = { id: string; name: string };
 
-/** ADR-0119: an approval the person may decide, of a run someone else asked for. */
+/** ADR-0126: an approval the person may decide, of a run someone else asked for. */
 type ApprovalWaiting = Place & {
   approvalId: string;
   agent: Named;
@@ -22,7 +22,7 @@ type ApprovalWaiting = Place & {
   expiresAt: Date;
 };
 
-/** ADR-0119: a run the person asked for waits on them: a decision only they take, or their own account. */
+/** ADR-0126: a run the person asked for waits on them: a decision only they take, or their own account. */
 type AgentWaiting = Place & {
   approvalId: string;
   agent: Named;
@@ -67,7 +67,7 @@ const SNIPPET = 160;
 const snippetOf = (text: string) => (text.length <= SNIPPET ? text : `${text.slice(0, SNIPPET).trimEnd()}…`);
 
 /**
- * ADR-0119: "Waiting on you": what needs the person, read from what the product already keeps (ADR-0070: no
+ * ADR-0126: "Waiting on you": what needs the person, read from what the product already keeps (ADR-0070: no
  * Attention Broker). Approvals they may decide (`canDecideApproval`), the soonest to expire first; the runs they asked
  * for that wait on them; mentions of them; and the runs they asked for that ended. Only Rooms they are an active member
  * of, in their workspace. It resolves itself: an approval decided or expired leaves, and a mention or a finished run

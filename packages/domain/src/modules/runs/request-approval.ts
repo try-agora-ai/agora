@@ -174,7 +174,7 @@ export async function requestApproval(
   // #626: a request for an account is not counted there, and changes no list.
   const noticed = written.value.resent || action.needsAccount ? 0 : await announceAttention(deps, auth, run.roomId);
   if (!written.value.resent) {
-    // ADR-0117: and a browser notification to whoever it waits on and does not have the app open.
+    // ADR-0124: and a browser notification to whoever it waits on and does not have the app open.
     await pushApprovalRequest(deps, auth, {
       roomId: run.roomId,
       agentId: run.agentId,

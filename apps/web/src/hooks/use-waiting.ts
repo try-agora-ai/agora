@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { type ApiClient, fetchWaiting } from "@/lib/api.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 
-// ADR-0119: read again on each notice of the person's channel, and this often anyway: an approval expires on its own.
+// ADR-0126: read again on each notice of the person's channel, and this often anyway: an approval expires on its own.
 const POLL_MS = 60_000;
 
 export type WaitingState = {
@@ -12,7 +12,7 @@ export type WaitingState = {
   reload: () => Promise<void>;
 };
 
-/** ADR-0119: "Waiting on you", kept fresh by the person's realtime channel, for the page and the sidebar's badge. */
+/** ADR-0126: "Waiting on you", kept fresh by the person's realtime channel, for the page and the sidebar's badge. */
 export function useWaiting(client: ApiClient, realtime: Realtime, onSignedOut: () => void): WaitingState {
   const [waiting, setWaiting] = useState<WaitingOnYouResponse | "failed" | null>(null);
   const reading = useRef(0);

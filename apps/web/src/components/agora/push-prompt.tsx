@@ -7,7 +7,7 @@ import type { ApiClient } from "@/lib/api.ts";
 import { type PushState, readPushState, turnPushOff, turnPushOn } from "@/lib/web-push.ts";
 import { DialogCloseButton, DialogSurface } from "./dialog-surface.tsx";
 
-/** ADR-0117: this browser's notifications, read once and changed by the person. */
+/** ADR-0124: this browser's notifications, read once and changed by the person. */
 function usePushState(client: ApiClient, active: boolean) {
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
@@ -39,7 +39,7 @@ function usePushState(client: ApiClient, active: boolean) {
 const dismissedKey = (userId: string) => `agora:push-prompt-dismissed:${userId}`;
 
 /**
- * ADR-0117: the gentle offer on "Waiting on you": only while this browser can be told and is not, until the person
+ * ADR-0124: the gentle offer on "Waiting on you": only while this browser can be told and is not, until the person
  * turns it on or says not now (kept in this browser).
  */
 export function PushPrompt({ client, userId }: { client: ApiClient; userId: string }) {
@@ -86,7 +86,7 @@ const EXPLAINED: Record<PushState, string> = {
 };
 
 /**
- * ADR-0117: Notifications, from the account menu: this browser's notifications on or off. They say who and where,
+ * ADR-0124: Notifications, from the account menu: this browser's notifications on or off. They say who and where,
  * never what was written, and don't come while Agora is open.
  */
 export function NotificationsDialog({

@@ -28,7 +28,7 @@ const MESSAGE_LIMIT = 20;
  * #651: the search of Work. The Rooms the person is in, by name, and the messages of the Rooms they read, in their
  * workspace only. An Owner finds what is in the Rooms they are in; the others stay in All rooms, whose opening is
  * recorded (#21). The query never goes to a log: it is what the person typed, often a part of a message.
- * ADR-0118: the messages are found by the full-text search, with the filters of `searchMessages` (`from:`, `in:`,
+ * ADR-0125: the messages are found by the full-text search, with the filters of `searchMessages` (`from:`, `in:`,
  * dates, `is:agent`); a query without a letter or digit (`40%`) still finds the text as typed.
  */
 export async function searchWork(deps: { db: Db }, auth: AuthContext, input: { query: string }): Promise<WorkSearch> {

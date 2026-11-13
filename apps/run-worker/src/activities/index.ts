@@ -147,7 +147,7 @@ export type ActivityDeps = Pick<
   toolTokens: ToolTokens;
   /** #302: the Output Checker, when OUTPUT_CHECKER_MODEL is set; without it no reply is scored. */
   outputChecker?: OutputChecker;
-  /** ADR-0117: browser notifications, when the VAPID keys are set. */
+  /** ADR-0124: browser notifications, when the VAPID keys are set. */
   webPush?: Deps["webPush"];
 };
 

@@ -37,7 +37,7 @@ export function snippetOf(text: string, terms: string[]): string {
 const termsOf = (text: string) => text.split(/[\s"]+/).filter((word) => word !== "" && !word.startsWith("-"));
 
 /**
- * ADR-0118: the messages that match the query in the Rooms the person reads, in their workspace. `from:` and `in:`
+ * ADR-0125: the messages that match the query in the Rooms the person reads, in their workspace. `from:` and `in:`
  * name people, agents and Rooms by the beginning of their names; a name that matches nobody finds nothing. Only Rooms
  * the person is an active member of are searched: an Owner finds what is in the Rooms they are in, as in Work's search
  * (#651). The query never goes to a log: it is what the person typed, often a part of a message.

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import script from "../../public/sw.js?raw";
 
-// ADR-0117: the service worker shows the pushed line as it came, and a click opens only a path of this origin.
+// ADR-0124: the service worker shows the pushed line as it came, and a click opens only a path of this origin.
 
 type Listener = (event: Record<string, unknown>) => void;
 

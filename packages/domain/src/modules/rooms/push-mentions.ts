@@ -5,7 +5,7 @@ import { pushNotice } from "../notifications/index.ts";
 import { findRoomName } from "./rooms.repo.ts";
 
 /**
- * ADR-0117: a browser notification to each person a message mentions, after the commit: "Ana mentioned you in
+ * ADR-0124: a browser notification to each person a message mentions, after the commit: "Ana mentioned you in
  * #weekly-sync". Who wrote and the Room's name, never the message. The mention was checked under the Room's lock,
  * so each of them was an active member then.
  */

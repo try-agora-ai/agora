@@ -282,7 +282,7 @@ export async function listRoomsOfCaller(
 }
 
 /**
- * ADR-0119: the Rooms, and personal conversations, the caller is an active member of now, not archived nor deleted,
+ * ADR-0126: the Rooms, and personal conversations, the caller is an active member of now, not archived nor deleted,
  * with the last seq they saw: where something can wait on them.
  */
 export async function listActiveRoomsOfCaller(
@@ -318,7 +318,7 @@ export async function listActiveRoomsOfCaller(
   }));
 }
 
-/** ADR-0119: what in a Room is for the caller: a message mentioning them, or the end of a run they asked for. */
+/** ADR-0126: what in a Room is for the caller: a message mentioning them, or the end of a run they asked for. */
 export type CallerAttentionEvent = {
   roomId: string;
   seq: number;
@@ -331,7 +331,7 @@ export type CallerAttentionEvent = {
 );
 
 /**
- * ADR-0119: the events of `rooms` that are for the caller, as the "@" of the list counts them (`listRoomsOfCaller`):
+ * ADR-0126: the events of `rooms` that are for the caller, as the "@" of the list counts them (`listRoomsOfCaller`):
  * a message after the last seq they saw that mentions them, written by someone else, and the reply, the failure or the
  * limit of a run they asked for; plus, already seen, those since `since`. The most recent first.
  */
@@ -1997,7 +1997,7 @@ export type FoundMessage = {
 };
 
 /**
- * ADR-0118: the messages of the Rooms the caller is an active member of that match the full-text search, the most
+ * ADR-0125: the messages of the Rooms the caller is an active member of that match the full-text search, the most
  * recent first. `words` go to `websearch_to_tsquery('simple', …)`, which takes any text without error; `prefix`, a
  * word of letters and digits only, matches the beginning of a word. The expression is the one of
  * `room_event_message_text_idx`, so the GIN index serves it. Filters narrow it: Rooms, authors, author type, dates.

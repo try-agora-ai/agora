@@ -134,7 +134,7 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
         let closeReason = "client";
         const closed = Promise.withResolvers<"client" | "lifetime" | "ended" | "failed">();
         stream.onAbort(() => closed.resolve("client"));
-        // ADR-0117: while a stream of theirs is open, the person has the app open, and no browser notification goes
+        // ADR-0124: while a stream of theirs is open, the person has the app open, and no browser notification goes
         // to them; the mark is renewed with each ping and expires by itself after the last stream closes.
         const active = { ...deps, logger };
         void markActiveInApp(active, c.get("auth"));

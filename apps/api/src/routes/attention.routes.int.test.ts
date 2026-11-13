@@ -13,7 +13,7 @@ import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
 
-// ADR-0117, ADR-0118, ADR-0119: GET /search/messages, GET /waiting and the browser notifications' routes, each
+// ADR-0124, ADR-0125, ADR-0126: GET /search/messages, GET /waiting and the browser notifications' routes, each
 // limited to the person's workspace and to the Rooms they read.
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
