@@ -211,7 +211,6 @@ export {
   declineCreationProposal,
   writeAgentAssist,
 } from "./modules/metis/index.ts";
-export { decideParticipation } from "./modules/participation/index.ts";
 export {
   markActiveInApp,
   readPushSettings,
@@ -230,6 +229,7 @@ export {
   type OnboardingView,
   type TeamTemplate,
 } from "./modules/onboarding/index.ts";
+export { decideParticipation } from "./modules/participation/index.ts";
 export {
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_MAX_NAME_LENGTH,

@@ -4,8 +4,8 @@ import { CreatedItem, ProposedItem } from "./creation-proposals.ts";
 import {
   AgentId,
   ApprovalId,
-  CallId,
   ApprovalRuleId,
+  CallId,
   CollectionId,
   DataSourceId,
   EventId,
