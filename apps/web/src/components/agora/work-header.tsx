@@ -1,4 +1,4 @@
-import { BookMarked, PanelRight, PanelRightClose } from "lucide-react";
+import { BookMarked, PanelRight, PanelRightClose, Video } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -30,6 +30,9 @@ type Props =
       /** #988: whether Room memory is open, and its button; absent, the header has none. */
       memoryOpen?: boolean;
       toggleMemory?: (trigger: HTMLElement) => void;
+      /** #1043: whether Meetings is open, and its button; absent, the header has none. */
+      meetingsOpen?: boolean;
+      toggleMeetings?: (trigger: HTMLElement) => void;
     };
 
 const settingsAction = (open: boolean) => (open ? "Close Room details" : "Open Room details");
@@ -66,6 +69,19 @@ export function WorkHeader(props: Props) {
         <>
           <PeopleGroup who="online" people={props.online} onOpen={props.showPeople} />
           {props.callAction}
+          {props.toggleMeetings && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Meetings"
+              title={props.meetingsOpen ? "Close Meetings" : "Open Meetings"}
+              aria-expanded={props.meetingsOpen ?? false}
+              onClick={(event) => props.toggleMeetings?.(event.currentTarget)}
+              className="shrink-0 text-foreground hover:text-foreground"
+            >
+              <Video aria-hidden />
+            </Button>
+          )}
           {props.toggleMemory && (
             <Button
               variant="ghost"

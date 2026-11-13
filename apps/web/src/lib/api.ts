@@ -65,6 +65,8 @@ import {
   RewriteDraftResponse,
   RoomAgentEntryResponse,
   RoomAgentKnowledgeResponse,
+  RoomCallResponse,
+  RoomCallsResponse,
   RoomCandidatesResponse,
   RoomCollectionListResponse,
   RoomCreatedResponse,
@@ -946,6 +948,18 @@ export const fetchActiveCall = (client: ApiClient, roomId: string, signal?: Abor
     () => client.rooms[":roomId"].calls.active.$get({ param: { roomId } }, { init: { signal } }),
     200,
     ActiveCallResponse,
+  );
+
+/** #1043: the Room's calls for its Meetings, the newest first. */
+export const fetchRoomCalls = (client: ApiClient, roomId: string, signal?: AbortSignal) =>
+  read(() => client.rooms[":roomId"].calls.$get({ param: { roomId } }, { init: { signal } }), 200, RoomCallsResponse);
+
+/** #1043: one call's page in Meetings: its transcript and its summary. */
+export const fetchRoomCall = (client: ApiClient, roomId: string, callId: string, signal?: AbortSignal) =>
+  read(
+    () => client.rooms[":roomId"].calls[":callId"].$get({ param: { roomId, callId } }, { init: { signal } }),
+    200,
+    RoomCallResponse,
   );
 
 /**
