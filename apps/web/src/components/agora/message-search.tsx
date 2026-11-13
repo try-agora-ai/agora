@@ -72,7 +72,8 @@ export function MessageSearch({
   const author = authorFilterOf(query);
   const found = results !== null && results !== "failed" ? results.messages : null;
   return (
-    <div className="flex flex-col gap-4">
+    // `data-editor`: a move to this page puts the focus in the field, not on the page's title (usePageFocus, #475).
+    <div data-editor className="flex flex-col gap-4">
       <div className="flex h-10 items-center gap-3 rounded-md border border-input px-3 focus-within:outline-2 focus-within:outline-ring">
         <Search aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <input

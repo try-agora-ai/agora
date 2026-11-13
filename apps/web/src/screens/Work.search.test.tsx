@@ -30,6 +30,7 @@ const FOUND = {
     ],
   },
 };
+const NO_WAITING = { approvals: [], agentsWaiting: [], mentions: [], finishedRuns: [], unread: 0 };
 const NOTHING = { status: 200, body: { rooms: [], messages: [] } };
 
 function renderWork(routes: Parameters<typeof renderApp>[0] = {}) {
@@ -210,4 +211,15 @@ it("opening Search Work consumes the browser shortcut", async () => {
   fireEvent(document.body, event);
   expect(event.defaultPrevented).toBe(true);
   expect(field()).toHaveFocus();
+});
+
+// fails if: opening Search messages leaves the focus on the page's title, so what the person types goes nowhere
+it("Search messages from the sidebar puts the cursor in its field", async () => {
+  renderWork({ "/api/waiting": { status: 200, body: NO_WAITING } });
+  await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
+
+  fireEvent.click(within(sidebar()).getByRole("link", { name: "Search messages" }));
+
+  await screen.findByRole("heading", { level: 1, name: "Search messages" });
+  await waitFor(() => expect(screen.getByRole("searchbox", { name: "Search messages" })).toHaveFocus());
 });
