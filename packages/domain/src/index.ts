@@ -19,6 +19,7 @@ export { createTemporalRoomCheckpointLauncher } from "./adapters/temporal/tempor
 export { createTemporalRoutineScheduler } from "./adapters/temporal/temporal-routine-scheduler.ts";
 export { createTemporalRunLauncher } from "./adapters/temporal/temporal-run-launcher.ts";
 export { createTemporalToolOperations } from "./adapters/temporal/temporal-tool-operations.ts";
+export { createWebPush, developmentVapidKeys } from "./adapters/web-push/web-push.ts";
 export type { Deps } from "./deps.ts";
 export {
   type AgentView,
@@ -187,6 +188,12 @@ export {
   writeAgentAssist,
 } from "./modules/metis/index.ts";
 export {
+  markActiveInApp,
+  readPushSettings,
+  subscribeToPush,
+  unsubscribeFromPush,
+} from "./modules/notifications/index.ts";
+export {
   answerCompanyStep,
   type CreatedTeam,
   createTeamFromTemplate,
@@ -246,6 +253,7 @@ export {
   renewPresence,
   restoreRoom,
   rewriteDraft,
+  searchMessages,
   searchWork,
   signalTyping,
   startAgentStep,
@@ -297,6 +305,7 @@ export {
   listReplyRuns,
   listRoomsWithApprovals,
   listRunsNeedingAttention,
+  listWaitingOnYou,
   listWorkspaceRuns,
   type PendingAction,
   postMessageAndRequestRuns,

@@ -13,6 +13,8 @@ import {
   createTemporalRoutineScheduler,
   createTemporalRunLauncher,
   createVaultToolTokens,
+  createWebPush,
+  developmentVapidKeys,
   discoverRoomCheckpoints,
   errorFields,
   generateDueCollectionDigests,
@@ -83,6 +85,10 @@ const deps = {
   agentRequestCaps: config.agentRequestCaps,
   // Only Metis in a personal conversation reads the providers; a Routine never targets one (`canCreateRoutine`).
   modelProviders: [],
+  // ADR-0124: the browser notification of an approval the run asks for.
+  ...(config.vapid !== undefined && {
+    webPush: createWebPush(config.vapid === "development" ? developmentVapidKeys() : config.vapid),
+  }),
 };
 
 // The image carries the workflows bundled by the build next to this file; from source they are bundled now.

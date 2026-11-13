@@ -140,3 +140,6 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0121](0121-primeiro-uso-com-time-pronto.md) | O primeiro uso de um workspace novo vem do servidor, e o time pronto é feito pelos casos de uso do catálogo | proposta (launch pack) | 2026-11-13 |
 | [0122](0122-mensagem-ao-agent-em-trabalho-entra-no-run-no-proximo-passo.md) | A mensagem a um agent que está trabalhando entra no run dele no próximo passo, e volta à agenda se o run terminar antes de lê-la | proposta | 2026-11-13 |
 | [0123](0123-routines-por-temporal-schedules-em-nome-de-quem-criou.md) | Routines disparam por Temporal Schedules ou webhook e pedem o run em nome de quem criou | proposta (launch pack) | 2026-11-13 |
+| [0124](0124-notificacoes-do-navegador-genericas-e-so-para-quem-esta-fora.md) | Notificações do navegador (Web Push) genéricas, só para quem está fora do app, atrás de uma porta nossa | proposta | 2026-11-13 |
+| [0125](0125-busca-de-mensagens-por-texto-completo-com-filtros.md) | A busca de mensagens usa a busca de texto do Postgres, com filtros escritos na própria consulta | proposta | 2026-11-13 |
+| [0126](0126-waiting-on-you-lido-dos-dados-que-ja-existem.md) | "Waiting on you" é lido do que o produto já guarda, sem tabela nem Attention Broker | proposta | 2026-11-13 |

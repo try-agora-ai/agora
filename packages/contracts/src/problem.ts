@@ -7,6 +7,8 @@ export const ProblemCode = z.enum([
   "propagation_would_widen_access",
   "propagation_route_conflict",
   "not_found",
+  // ADR-0124: the server has no VAPID keys, so it sends no browser notification.
+  "push_unavailable",
   "internal_error",
   "unauthorized",
   "payload_too_large",

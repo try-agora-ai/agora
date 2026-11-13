@@ -176,6 +176,51 @@ export async function countPendingApprovals(
   return new Map(rows.map((row) => [row.roomId, row.pending]));
 }
 
+/**
+ * ADR-0126: the approvals still pending in `roomIds`, with the run each waits in: who asked for it and its agent. The
+ * soonest to expire first. Read for the person's "Waiting on you"; who may decide each is the policy's.
+ */
+export async function listPendingApprovalsIn(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomIds: string[],
+): Promise<
+  Array<{
+    id: string;
+    roomId: string;
+    runId: string;
+    agentId: string;
+    requestedBy: string;
+    toolId: string;
+    operation: string;
+    kind: "write" | "account";
+    createdAt: Date;
+    expiresAt: Date;
+  }>
+> {
+  if (roomIds.length === 0) return [];
+  const rows = await db
+    .select({
+      id: approval.id,
+      roomId: approval.roomId,
+      runId: approval.runId,
+      agentId: run.agentId,
+      requestedBy: run.requestedBy,
+      toolId: approval.toolId,
+      operation: approval.operation,
+      kind: approval.kind,
+      createdAt: approval.createdAt,
+      expiresAt: approval.expiresAt,
+    })
+    .from(approval)
+    .innerJoin(run, and(eq(run.id, approval.runId), eq(run.workspaceId, approval.workspaceId)))
+    .where(
+      and(inWorkspace(approval.workspaceId, auth), inArray(approval.roomId, roomIds), eq(approval.status, "pending")),
+    )
+    .orderBy(asc(approval.expiresAt), asc(approval.id));
+  return rows.map((row) => ({ ...row, kind: row.kind === "account" ? "account" : "write" }));
+}
+
 type Transition =
   | { approvalId: string; from: "pending"; to: "approved" | "declined"; at: Date; reason?: string | undefined }
   | {

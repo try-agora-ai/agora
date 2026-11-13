@@ -76,6 +76,8 @@ type Props = {
   candidates: MentionTarget[];
   /** #649: the composer starts with this mention and a space, as "Try it in a Room" opens the Room. */
   initialMention?: MentionTarget;
+  /** "Ask Atlas: …" from Work's search: the text after the mention, ready to edit or send. */
+  initialText?: string | undefined;
   /** "View Room members", at the foot of the list. */
   onViewMembers: () => void;
   /** #709: without it, the composer offers no attachment. */
@@ -212,6 +214,7 @@ export function Composer({
   candidates,
   onViewMembers,
   initialMention,
+  initialText,
   onAttach,
   filesBack,
   onRewrite,
@@ -224,7 +227,11 @@ export function Composer({
   onStopAndSend,
   ref,
 }: Props) {
-  const [draft, setDraft] = useState<Draft>(() => (initialMention ? draftMentioning(initialMention) : emptyDraft));
+  const [draft, setDraft] = useState<Draft>(() => {
+    if (!initialMention) return initialText ? { ...emptyDraft, text: initialText } : emptyDraft;
+    const mentioning = draftMentioning(initialMention);
+    return initialText ? { ...mentioning, text: `${mentioning.text}${initialText}` } : mentioning;
+  });
   const [caret, setCaret] = useState(0);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [refusalAction, setRefusalAction] = useState<RefusalAction | null>(null);

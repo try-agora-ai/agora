@@ -9,6 +9,7 @@ import { requestContext } from "./http/middlewares/request-context.ts";
 import { clientErrorProblem, problem } from "./http/problem.ts";
 import { agentRoutes } from "./routes/agents.routes.ts";
 import { approvalRuleRoutes } from "./routes/approval-rules.routes.ts";
+import { pushRoutes, searchRoutes, waitingRoutes } from "./routes/attention.routes.ts";
 import { authRoutes } from "./routes/auth.routes.ts";
 import { collectionRoutes } from "./routes/collections.routes.ts";
 import { conversationRoutes } from "./routes/conversations.routes.ts";
@@ -108,6 +109,9 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       // ADR-0123: the Routines, and their webhooks, which carry no session.
       .route("/routines", routineRoutes(deps))
       .route("/hooks/routines", routineHookRoutes(deps))
+      .route("/search", searchRoutes(deps))
+      .route("/waiting", waitingRoutes(deps))
+      .route("/push", pushRoutes(deps))
   );
 }
 

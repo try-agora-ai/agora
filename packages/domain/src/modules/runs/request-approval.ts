@@ -18,6 +18,7 @@ import {
   stopAgentWriting,
 } from "../rooms/index.ts";
 import { hashOfArgs } from "./approval-args.ts";
+import { pushApprovalRequest } from "./approval-push.ts";
 import { findMatchingApprovalRules } from "./approval-rules.repo.ts";
 import { findApprovalOfPark, insertApproval } from "./approvals.repo.ts";
 import { checkBeforePost } from "./check-before-post.ts";
@@ -27,7 +28,7 @@ import { approvalRequestEventId, parkedEventId } from "./run-event-id.ts";
 import { findRun, isRunStopped, type RunRecord, transitionRun } from "./runs.repo.ts";
 import type { PendingAction } from "./tool-gateway.ts";
 
-type RequestDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher">;
+type RequestDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher"> & { webPush?: Deps["webPush"] };
 
 type RequestApprovalError = { code: "run_not_found" } | { code: "run_not_in_state" } | { code: "permissions_changed" };
 
@@ -254,6 +255,16 @@ export async function requestApproval(
     }
   }
   if (!written.value.resent) {
+    // ADR-0124: and a browser notification to whoever it waits on and does not have the app open; one a rule
+    // approved waits on nobody (ADR-0119).
+    if (!ruled) {
+      await pushApprovalRequest(deps, auth, {
+        roomId: run.roomId,
+        agentId: run.agentId,
+        kind: action.needsAccount ? "account" : "write",
+        personalTool: personal,
+      });
+    }
     // ADR-0014: ids and the operation's name, configuration of the workspace; never an argument.
     deps.logger.info("approval requested", {
       ...ids,

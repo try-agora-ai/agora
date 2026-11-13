@@ -25,6 +25,7 @@ import { FakeOAuthProviders } from "./fakes/oauth-providers.ts";
 import { FakeRoutineScheduler } from "./fakes/routine-scheduler.ts";
 import { FakeRunLauncher } from "./fakes/run-launcher.ts";
 import { FakeToolServer } from "./fakes/tool-server.ts";
+import { FakeWebPush } from "./fakes/web-push.ts";
 import { type MemoryLogger, memoryLogger } from "./logger.ts";
 import { testWorker } from "./worker.ts";
 
@@ -57,6 +58,8 @@ type TestDeps = Deps & {
   agentRooms: AgentRooms;
   /** #384: the vault as the Run Worker reads a Tool's token from it: the same fake as `connectionCredentials`. */
   toolTokens: FakeConnectionCredentials;
+  /** ADR-0124: the push service, which keeps every notification it accepted. */
+  webPush: FakeWebPush;
 };
 
 const closers: Array<() => Promise<void>> = [];
@@ -154,6 +157,7 @@ export function makeTestDeps(
       | "agentAssistant"
       | "connectionCredentials"
       | "toolOperations"
+      | "webPush"
     >
   > = {},
   { directSignIn = false } = {},
@@ -207,6 +211,7 @@ export function makeTestDeps(
     messageAttachments: new FakeMessageAttachments(),
     connectionCredentials,
     toolTokens: connectionCredentials,
+    webPush: new FakeWebPush(),
   });
   // #642: the Run Worker's listing, called in this process with the same vault and servers the test uses.
   const toolDeps = { toolServer: base.toolServer, toolTokens: connectionCredentials };

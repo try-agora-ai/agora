@@ -17,6 +17,7 @@ import type { RoutineScheduler } from "./ports/routine-scheduler.ts";
 import type { RunLauncher } from "./ports/run-launcher.ts";
 import type { ToolOperations } from "./ports/tool-operations.ts";
 import type { ToolServer } from "./ports/tool-server.ts";
+import type { WebPush } from "./ports/web-push.ts";
 
 /** Dependencies passed explicitly to every use case. Nothing arrives through a singleton. */
 export type Deps = {
@@ -62,6 +63,11 @@ export type Deps = {
    * server listed here goes with every authorization at it (#628), so the vault never registers a dynamic one instead.
    */
   toolCatalogClients: Array<{ serverUrl: string; client: CatalogClient }>;
+  /**
+   * ADR-0124: browser notifications, when the server has VAPID keys; without them no notification is sent and the web
+   * offers none.
+   */
+  webPush?: WebPush | undefined;
   /** The web's origin (`https://app.example`): the links in emails point to it. */
   webOrigin: string;
   /**

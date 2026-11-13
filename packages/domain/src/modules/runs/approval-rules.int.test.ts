@@ -7,6 +7,7 @@ import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { memberOfRoom, mentionOf, roomWithAgent } from "../../testing/runs.ts";
 import { askApproval, giveAtlasTools, linearTool, toolServerFor } from "../../testing/tools.ts";
 import { classifyToolOperations, listRoomTools } from "../library/index.ts";
+import { subscribeToPush } from "../notifications/index.ts";
 import { findPermissionsVersion, listRoomEvents, postMessage, removeRoomMember } from "../rooms/index.ts";
 import { listApprovalRules, revokeApprovalRule } from "./approval-rules.ts";
 import { findApproval } from "./approvals.repo.ts";
@@ -100,8 +101,16 @@ it("always allow approves the agent's next identical call by the rule, which sti
   expect(approved.ok).toBe(true);
 
   const triggerSeq = await askAgain(deps, room.owner, room.roomId, room.agentId);
+  for (const [auth, endpoint] of [
+    [room.owner, "https://push.test/ada"],
+    [room.member, "https://push.test/bea"],
+  ] as const) {
+    await subscribeToPush(deps, auth, { endpoint, p256dh: "key", auth: "secret" });
+  }
   const second = await askApproval(deps, room.owner, { ...room, triggerSeq, args: { ...ISSUE, title: "Again" } });
 
+  // ADR-0124 with ADR-0119: a request the rule approved waits on nobody, so nobody is notified.
+  expect(deps.webPush.sent).toEqual([]);
   const row = await findApproval(deps.db, room.owner, second.approvalId);
   expect(row?.status).toBe("approved");
   expect(row?.decidedBy).toBe(room.member.userId);
