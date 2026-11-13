@@ -123,6 +123,37 @@ it("always allow approves the agent's next identical call by the rule, which sti
   expect(linear.calls.filter((call) => call.operation === "create_issue")).toHaveLength(1);
 });
 
+// fails if: a rule revoked after it approved a request, but before the action ran, still lets the Tool be called
+it("a rule revoked between its approval and the action stops the action, which asks the Room again", async () => {
+  const { deps, linear } = await withLinear();
+  const room = await roomWithLinear(deps, linear);
+  const first = await askApproval(deps, room.owner, { ...room, triggerSeq: room.requestSeq, args: ISSUE });
+  await decideApproval(deps, room.member, {
+    roomId: room.roomId,
+    approvalId: first.approvalId,
+    eventId: randomUUID(),
+    decision: "approve",
+    alwaysAllow: "room",
+  });
+  const triggerSeq = await askAgain(deps, room.owner, room.roomId, room.agentId);
+  const second = await askApproval(deps, room.owner, { ...room, triggerSeq, args: { ...ISSUE, title: "Again" } });
+  const ruleId = (await findApproval(deps.db, room.owner, second.approvalId))?.ruleId;
+  if (!ruleId) throw new Error("the rule did not approve the request");
+
+  const [rule] = await listApprovalRules(deps, room.member, {});
+  const revoked = await revokeApprovalRule(deps, room.member, { ruleId: rule?.id ?? "" });
+  expect(revoked.ok).toBe(true);
+  const done = await executeAction(deps, room.owner, {
+    runId: second.runId,
+    approvalId: second.approvalId,
+    permissionsVersion: (await findPermissionsVersion(deps.db, room.owner, room.roomId)) ?? -1,
+  });
+
+  expect(done.ok).toBe(true);
+  expect((await findApproval(deps.db, room.owner, second.approvalId))?.status).toBe("not_allowed");
+  expect(linear.calls.filter((call) => call.operation === "create_issue")).toHaveLength(0);
+});
+
 // fails if: a rule keeps approving after its creator left the Room, who could no longer approve that write there
 it("a rule whose creator left the Room no longer approves: the request waits for a person", async () => {
   const { deps, linear } = await withLinear();

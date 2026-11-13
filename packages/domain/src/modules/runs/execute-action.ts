@@ -6,6 +6,7 @@ import { listRoomTools, markToolNeedsReconnecting, type RoomTool, runToolIds } f
 import { findEventByEventId, findPermissionsVersion, lockRoom } from "../rooms/index.ts";
 import { type ActDeps, type ActionResult, finished, recorded, requireApproval } from "./action-end.ts";
 import { hashOfArgs } from "./approval-args.ts";
+import { findApprovalRule } from "./approval-rules.repo.ts";
 import { type ApprovalRecord, type ApprovalStatus, transitionApproval } from "./approvals.repo.ts";
 import { labelled } from "./operation-tools.ts";
 import { runMayAnswer } from "./run-access.ts";
@@ -117,7 +118,10 @@ async function prepare(
     tool !== undefined &&
     approval.kind === "account" &&
     !tool.operations.some((each) => each.name === approval.operation && each.access === "read");
-  if (tool === undefined || asksAgain) {
+  // ADR-0119: a rule revoked after it approved the request, under this same lock, no longer lets the action run.
+  const ruleRevoked =
+    approval.ruleId !== null && (await findApprovalRule(tx, auth, approval.ruleId))?.revoked !== false;
+  if (tool === undefined || asksAgain || ruleRevoked) {
     const refused = await transitionApproval(tx, auth, {
       approvalId: approval.id,
       from: "approved",
