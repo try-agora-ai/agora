@@ -1608,6 +1608,32 @@ export async function listMessagesUpTo(
   return rows.flatMap((row) => toRoomMessages(row));
 }
 
+/**
+ * The messages of the Room with seq up to `upTo` that went with files, the newest first, `limit` at most: what a run
+ * reads with `read_room_file` (founder's request, 2026-11-13).
+ */
+export async function listMessagesWithFilesUpTo(
+  db: Db | Tx,
+  auth: AuthContext,
+  input: { roomId: string; upTo: number; limit: number },
+): Promise<RoomMessage[]> {
+  const rows = await db
+    .select({ ...eventColumns, roomId: roomEvent.roomId })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, auth),
+        eq(roomEvent.roomId, input.roomId),
+        eq(roomEvent.type, "message.posted"),
+        lte(roomEvent.seq, input.upTo),
+        sql`jsonb_array_length(coalesce(${roomEvent.payload} -> 'attachments', '[]'::jsonb)) > 0`,
+      ),
+    )
+    .orderBy(desc(roomEvent.seq))
+    .limit(input.limit);
+  return rows.flatMap((row) => toRoomMessages(row));
+}
+
 /** #986: who wrote a message in the Room with seq up to `upTo`, once each. */
 export async function listMessageAuthorsUpTo(
   db: Db | Tx,
