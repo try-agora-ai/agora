@@ -53,11 +53,8 @@ export function PushPrompt({ client, userId }: { client: ApiClient; userId: stri
   const { state, busy, change } = usePushState(client, !dismissed);
   if (dismissed || state !== "off") return null;
   const dismiss = () => {
-    try {
-      localStorage.setItem(dismissedKey(userId), "1");
-    } catch {
-      // A blocked browser store only means the offer comes back next time.
-    }
+    // A blocked browser store only means the offer comes back next time.
+    rememberDismissal(dismissedKey(userId));
     setDismissed(true);
   };
   return (
@@ -133,4 +130,14 @@ export function NotificationsDialog({
       </DialogSurface>
     </Dialog>
   );
+}
+
+/** Whether the dismissal was kept: false where the browser blocks its store, and the offer comes back next time. */
+function rememberDismissal(key: string): boolean {
+  try {
+    localStorage.setItem(key, "1");
+    return true;
+  } catch {
+    return false;
+  }
 }
