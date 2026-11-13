@@ -20,6 +20,13 @@ export {
 } from "./agents.ts";
 export { AttachmentKind, StoredAttachmentRefs } from "./attachments.ts";
 export {
+  ActiveCallResponse,
+  CallAgentState,
+  CallParam,
+  CallResponse,
+  StartCallBody,
+} from "./calls.ts";
+export {
   ChangeCollectionAudienceBody,
   CollectionAudienceImpactResponse,
   CollectionFileParam,
@@ -237,6 +244,11 @@ export {
   AGENT_QUEUE_WORKFLOW,
   APPROVAL_DECIDED_SIGNAL,
   agentQueueWorkflowId,
+  CALL_ENDED_SIGNAL,
+  CALL_LINE_SIGNAL,
+  CALL_SESSION_WORKFLOW,
+  type CallSessionStart,
+  callSessionWorkflowId,
   DRAFT_REWRITE_WORKFLOW,
   ENQUEUE_RUN_SIGNAL,
   ROOM_SCHEDULE_WORKFLOW,

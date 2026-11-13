@@ -1,4 +1,5 @@
 import {
+  createAttendeeMeetingBot,
   createBetterAuthIdentity,
   createConnectorsLibrarySources,
   createCoreLibraryIndex,
@@ -13,6 +14,7 @@ import {
   createRoomReaders,
   createSubscriptionModels,
   createTemporalAgentAssistant,
+  createTemporalCallSessions,
   createTemporalDraftRewriter,
   createTemporalRunLauncher,
   createTemporalToolOperations,
@@ -75,6 +77,14 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     webOrigin: new URL(config.auth.baseUrl).origin,
     ownerOpeningWindowMs: config.ownerOpeningWindowMs,
     roomReaders: createRoomReaders(),
+    // #1043: agents in Google Meet calls, where the meeting bot is configured.
+    ...(config.meetingBot && {
+      calls: {
+        meetingBot: createAttendeeMeetingBot(config.meetingBot),
+        webhookUrl: config.meetingBot.webhookUrl,
+        sessions: createTemporalCallSessions(config.temporal),
+      },
+    }),
     agentRequestCaps: config.agentRequestCaps,
     // The configuration turns devSignIn on only with NODE_ENV=development (#133).
     identity: config.devSignIn ? createDevIdentity(identityOptions) : createBetterAuthIdentity(identityOptions),

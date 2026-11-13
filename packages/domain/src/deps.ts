@@ -4,6 +4,7 @@ import type { Db } from "./platform/db/create-db.ts";
 import type { Logger } from "./platform/logger.ts";
 import type { Redis } from "./platform/redis.ts";
 import type { AgentAssistant } from "./ports/agent-assistant.ts";
+import type { CallSessions } from "./ports/call-sessions.ts";
 import type { CatalogClient, ConnectionCredentials } from "./ports/connection-credentials.ts";
 import type { DomainRecords } from "./ports/domain-records.ts";
 import type { DraftRewriter } from "./ports/draft-rewriter.ts";
@@ -11,9 +12,12 @@ import type { IdentityProvider } from "./ports/identity-provider.ts";
 import type { LibraryIndex } from "./ports/library-index.ts";
 import type { LibraryFileKind, LibrarySources } from "./ports/library-sources.ts";
 import type { Mailer } from "./ports/mailer.ts";
+import type { MeetingBot } from "./ports/meeting-bot.ts";
 import type { MessageAttachments } from "./ports/message-attachments.ts";
 import type { ModelProvider } from "./ports/model-provider.ts";
+import type { ProactivityClassifier } from "./ports/proactivity-classifier.ts";
 import type { RunLauncher } from "./ports/run-launcher.ts";
+import type { SpeechSynthesizer } from "./ports/speech-synthesizer.ts";
 import type { ToolOperations } from "./ports/tool-operations.ts";
 import type { ToolServer } from "./ports/tool-server.ts";
 
@@ -68,4 +72,22 @@ export type Deps = {
   ownerOpeningWindowMs: number;
   /** The readers of the Rooms followed on this instance (#517): one per process, shared by all its streams. */
   roomReaders: RoomReaders;
+  /**
+   * #1043: agents in Google Meet calls, where a meeting bot is configured; absent, "Add agent to call" is not offered.
+   * The API joins and hears the bots; the Run Worker decides who speaks and speaks.
+   */
+  calls?: CallServices;
+};
+
+/** #1043: what the calls need beyond the rest of the dependencies. */
+export type CallServices = {
+  meetingBot: MeetingBot;
+  /** On the API only: where the meeting bot delivers its webhooks (the API's internal route), and the calls' workflows. */
+  webhookUrl?: string;
+  sessions?: CallSessions;
+  /** On the Run Worker only: the agents' voice, and the classifier of the participation gate. */
+  speech?: SpeechSynthesizer;
+  classifier?: ProactivityClassifier;
+  /** How the agents enter a call uncalled (ADR-0117): speak when sure (the default), only raise a hand, or never. */
+  proactivity?: "speak" | "raise_hand" | "off";
 };

@@ -2,12 +2,15 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   closeDb,
+  createAttendeeMeetingBot,
   createConnectorsLibrarySources,
   createCoreLibraryIndex,
   createDb,
   createJsonLogger,
   createMcpToolServer,
   createOpenAiOutputChecker,
+  createOpenAiProactivityClassifier,
+  createOpenAiSpeechSynthesizer,
   createRedis,
   createTemporalRoomCheckpointLauncher,
   createTemporalRunLauncher,
@@ -75,6 +78,17 @@ const deps = {
   }),
   // For the sweep that launches again a run whose launch by the API was lost (ADR-0034).
   runLauncher: createTemporalRunLauncher(config.temporal),
+  // #1043: the agents in Google Meet calls: the meeting bot, their voice and the participation gate's classifier.
+  ...(config.calls && {
+    calls: {
+      meetingBot: createAttendeeMeetingBot({ ...config.calls.meetingBot }),
+      speech: createOpenAiSpeechSynthesizer({ ...config.openai, ...config.calls.speech }),
+      ...(config.calls.classifierModel !== undefined && {
+        classifier: createOpenAiProactivityClassifier({ ...config.openai, model: config.calls.classifierModel }),
+      }),
+      proactivity: config.calls.proactivity,
+    },
+  }),
 };
 
 // The image carries the workflows bundled by the build next to this file; from source they are bundled now.

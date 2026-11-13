@@ -62,6 +62,15 @@ const ApiEnv = DatabaseEnv.extend({
   /** Temporal Cloud's API key; it turns TLS on. Unset only for the local development server. */
   TEMPORAL_API_KEY: z.string().min(1).optional(),
   /**
+   * #1043: the meeting bot (Attendee) that brings agents to Google Meet calls: its API, its key, the secret its
+   * webhooks are signed with, and where it delivers them (the API's internal route, on the private network). All four
+   * or none; without them, "Add agent to call" is not offered.
+   */
+  MEETING_BOT_URL: z.url().optional(),
+  MEETING_BOT_TOKEN: z.string().min(1).optional(),
+  MEETING_BOT_WEBHOOK_SECRET: z.string().min(1).optional(),
+  MEETING_BOT_WEBHOOK_URL: z.url().optional(),
+  /**
    * How long after an Owner's recorded opening of a Room they are not in another reading of it records nothing (#21):
    * reconnections, reloads and pages of history of the same reading session. 30 minutes by default.
    */
@@ -292,6 +301,18 @@ export function loadConfig(env: Env = process.env) {
     resend:
       parsed.RESEND_API_KEY && parsed.RESEND_FROM
         ? { apiKey: parsed.RESEND_API_KEY, from: parsed.RESEND_FROM }
+        : undefined,
+    meetingBot:
+      parsed.MEETING_BOT_URL &&
+      parsed.MEETING_BOT_TOKEN &&
+      parsed.MEETING_BOT_WEBHOOK_SECRET &&
+      parsed.MEETING_BOT_WEBHOOK_URL
+        ? {
+            baseUrl: parsed.MEETING_BOT_URL,
+            apiKey: parsed.MEETING_BOT_TOKEN,
+            webhookSecret: parsed.MEETING_BOT_WEBHOOK_SECRET,
+            webhookUrl: parsed.MEETING_BOT_WEBHOOK_URL,
+          }
         : undefined,
   };
 }

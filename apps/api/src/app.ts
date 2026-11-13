@@ -18,6 +18,7 @@ import { healthRoutes } from "./routes/health.routes.ts";
 import { inviteRoutes } from "./routes/invites.routes.ts";
 import { libraryRoutes } from "./routes/library.routes.ts";
 import { meRoutes } from "./routes/me.routes.ts";
+import { meetingBotWebhookRoutes } from "./routes/meeting-bot-webhooks.routes.ts";
 import { memberRoutes } from "./routes/members.routes.ts";
 import { memoryPropagationRoutes } from "./routes/memory-propagation.routes.ts";
 import { modelRoutes } from "./routes/models.routes.ts";
@@ -75,6 +76,7 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
         return problem(c, { status: 500, code: "internal_error", title: "Internal server error" });
       })
       .route("/health", healthRoutes(deps))
+      .route("/internal/meeting-bot", meetingBotWebhookRoutes(deps))
       .route("/example", exampleRoutes(deps))
       .route("/auth", authRoutes(deps))
       // #624: before "/me", whose sub-app answers only its own paths.

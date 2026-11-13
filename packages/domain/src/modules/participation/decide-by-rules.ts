@@ -13,7 +13,7 @@ type Speaker = { kind: "person" | "agent"; name: string; id?: string };
 /** A message of a Room or an utterance of a call, with the scope it was read from. */
 type Line = { workspaceId: string; roomId: string; seq: number; at: number; speaker: Speaker; text: string };
 
-type AgentGateState = {
+export type AgentGateState = {
   /** When the agent last spoke in this Room or call, called or not. */
   lastSpokeAt: number | null;
   /** When the agent entered on its own (raised its hand or spoke uncalled), within the profile's cap window or older. */

@@ -11,6 +11,7 @@ export type RoomPermissions = Pick<
   | "canArchive"
   | "canRestore"
   | "canMarkMemory"
+  | "canStartCall"
 >;
 
 const flagsOf = (room: Partial<RoomPermissions>): RoomPermissions => ({
@@ -21,6 +22,7 @@ const flagsOf = (room: Partial<RoomPermissions>): RoomPermissions => ({
   canArchive: room.canArchive ?? false,
   canRestore: room.canRestore ?? false,
   canMarkMemory: room.canMarkMemory ?? false,
+  canStartCall: room.canStartCall ?? false,
 });
 
 // A removal or a suspension ends the person's view of the Room instead (#14, #310).

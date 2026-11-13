@@ -1,0 +1,140 @@
+import { toPublicId } from "@agora/contracts";
+import type { Deps } from "../../deps.ts";
+import type { WorkspaceScope } from "../../platform/auth-context.ts";
+import { nameBasedUuid } from "../../platform/ids.ts";
+import { errorFields } from "../../platform/logger.ts";
+import type { MeetingBotEvent } from "../../ports/meeting-bot.ts";
+import { findAgentSummaries } from "../agents/index.ts";
+import { findPeopleNames } from "../identity/index.ts";
+import { appendEvent, findRoomRoster, listActiveMemberIds } from "../rooms/index.ts";
+import { starterOf } from "./call-view.ts";
+import {
+  type CallAgentRecord,
+  dangerouslyFindCallAgentByBotRef,
+  findCall,
+  listCallAgents,
+  setCallAgentState,
+} from "./calls.repo.ts";
+import { endCallWhenEveryBotLeft } from "./end-call.ts";
+import { matchSpeaker, normalizeName } from "./speaker-names.ts";
+
+type ReceiveDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "calls">;
+
+/** Who is speaking in the call now, by name, as the listening bot hears it; a stop or 30 s without one clears it. */
+export const speakingKey = (callId: string) => `call-speaking:${callId}`;
+const SPEAKING_MS = 30_000;
+const announcedKey = (callAgentId: string) => `call-announced:${callAgentId}`;
+
+/**
+ * #1043: every bot of the call hears the same meeting; only one, the first brought that is still in it, is listened
+ * to, so a line is written once whatever the number of agents.
+ */
+function listenerOf(agents: CallAgentRecord[]): CallAgentRecord | undefined {
+  return agents.find((one) => one.state === "in_call") ?? agents.find((one) => one.state === "joining");
+}
+
+/**
+ * #1043: what a verified webhook of the meeting bot changes. A line spoken by a person becomes a `call.utterance` of
+ * the Room, written by the system with the speaker by name, and is returned for the call's workflow; a line of an
+ * agent's own voice is not written again (its reply is already in the Room). A bot that is not ours, or of a call
+ * that ended, changes nothing.
+ */
+export async function receiveMeetingBotEvent(
+  deps: ReceiveDeps,
+  event: MeetingBotEvent,
+): Promise<{ callId: string; workspaceId: string; seq: number } | null> {
+  if (event.kind === "ignored") return null;
+  const self = await dangerouslyFindCallAgentByBotRef(deps.db, event.botRef);
+  if (!self) return null;
+  const scope: WorkspaceScope = { workspaceId: self.workspaceId };
+  const found = await findCall(deps.db, scope, self.callId);
+  if (found?.state !== "active") return null;
+
+  if (event.kind === "state") {
+    await setCallAgentState(deps.db, scope, self.id, event.state);
+    if (event.state === "in_call") await announce(deps, scope, found.roomId, self);
+    if (event.state === "left" || event.state === "failed") await endCallWhenEveryBotLeft(deps, scope, found.id);
+    return null;
+  }
+
+  const agents = await listCallAgents(deps.db, scope, found.id);
+  if (listenerOf(agents)?.id !== self.id) return null;
+  const auth = await starterOf(deps.db, scope, found);
+  if (auth === null) return null;
+  const agentNames = await findAgentSummaries(
+    deps.db,
+    auth,
+    agents.map((one) => one.agentId),
+  );
+  const isAgentVoice = (name: string) =>
+    [...agentNames.values()].some((agent) => normalizeName(agent.name) === normalizeName(name));
+
+  if (event.kind === "speech") {
+    if (isAgentVoice(event.participant.name)) return null;
+    const now = deps.clock.now().getTime();
+    if (event.speaking) {
+      await deps.redis.addToExpiringSet(speakingKey(found.id), event.participant.name, now + SPEAKING_MS, SPEAKING_MS);
+    } else {
+      await deps.redis.removeFromExpiringSet(speakingKey(found.id), event.participant.name);
+    }
+    return null;
+  }
+
+  if (isAgentVoice(event.speaker.name)) return null;
+  const memberIds = await listActiveMemberIds(deps.db, auth, found.roomId);
+  const names = await findPeopleNames(deps.db, auth, memberIds);
+  const userId = matchSpeaker(
+    event.speaker.name,
+    memberIds.flatMap((id) => {
+      const name = names.get(id);
+      return name === undefined ? [] : [{ userId: id, name }];
+    }),
+  );
+  const appended = await appendEvent(
+    deps,
+    scope,
+    {
+      roomId: found.roomId,
+      // The same line delivered again finds the event it already wrote.
+      eventId: nameBasedUuid(`call.utterance:${found.id}:${event.key}`),
+      type: "call.utterance",
+      author: { type: "system" },
+      payload: {
+        callId: found.id,
+        speaker: { name: event.speaker.name, ...(userId === undefined ? {} : { userId }) },
+        text: event.text,
+        durationMs: event.durationMs,
+      },
+    },
+    { authorize: async () => ({ ok: true, value: undefined }) },
+  );
+  if (!appended.ok || appended.value.resent) return null;
+  return { callId: found.id, workspaceId: scope.workspaceId, seq: appended.value.event.seq };
+}
+
+/**
+ * #1043: once in the meeting, each bot says in the meeting's chat who it is and where the call is written, so a
+ * person outside the Room knows it is heard. Once per bot.
+ */
+async function announce(deps: ReceiveDeps, scope: WorkspaceScope, roomId: string, self: CallAgentRecord) {
+  const services = deps.calls;
+  if (services === undefined || self.botRef === null) return;
+  if ((await deps.redis.get(announcedKey(self.id))) !== null) return;
+  await deps.redis.putExpiring(announcedKey(self.id), "1", 86_400);
+  const found = await findCall(deps.db, scope, self.callId);
+  const auth = found ? await starterOf(deps.db, scope, found) : null;
+  if (auth === null) return;
+  const roster = await findRoomRoster(deps, auth, roomId);
+  const agent = (await findAgentSummaries(deps.db, auth, [self.agentId])).get(self.agentId);
+  const text =
+    `Hi, I'm ${agent?.name ?? "an agent"} from Ágora. This call is transcribed into the Room "${roster?.name ?? ""}". ` +
+    `Say my name to ask me something.`;
+  try {
+    await services.meetingBot.sendChat(self.botRef, text);
+  } catch (error) {
+    deps.logger.warn("call bot announcement failed", {
+      callId: toPublicId("call", self.callId),
+      ...errorFields(error),
+    });
+  }
+}

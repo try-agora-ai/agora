@@ -123,6 +123,65 @@ services:
       postgres:
         condition: service_healthy
 
+  # #1043: the meeting bot (Attendee, ELv2) that joins a Google Meet for an agent, only for `bun run calls:up` (profile
+  # `calls`). Built from a pinned commit. The app serves the API and the dashboard; each worker runs one bot at a time
+  # (two bots in one worker share the audio devices), so the replicas are how many agents can be in calls at once.
+  # Webhooks go to the API on the host over plain HTTP; nothing here is reachable from other machines.
+  attendee-app:
+    profiles: [calls]
+    image: agora-attendee:c02b5bc
+    build:
+      context: https://github.com/attendee-labs/attendee.git#c02b5bcc1e6371ed3e3c1a663ee6bd66ae164007
+    entrypoint: []
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"]
+    environment: &attendee-env
+      DJANGO_SETTINGS_MODULE: attendee.settings.development
+      ALLOWED_HOSTS: localhost,attendee-app
+      POSTGRES_HOST: postgres
+      REDIS_URL: redis://redis:6379/5
+      DJANGO_SECRET_KEY: ${ATTENDEE_DJANGO_SECRET_KEY:-}
+      CREDENTIALS_ENCRYPTION_KEY: ${ATTENDEE_CREDENTIALS_ENCRYPTION_KEY:-}
+      REQUIRE_HTTPS_WEBHOOKS: "false"
+      MASK_TRANSCRIPT_IN_LOGS: "true"
+      DISABLE_EMAIL: "true"
+      DISABLE_RATE_LIMITING: "true"
+      AWS_RECORDING_STORAGE_BUCKET_NAME: agora-attendee
+      AWS_ENDPOINT_URL: http://s3:7070
+      AWS_ACCESS_KEY_ID: agora
+      AWS_SECRET_ACCESS_KEY: agora-local-secret
+      AWS_DEFAULT_REGION: us-east-1
+      ENABLE_CHROME_SANDBOX: "false"
+    ports:
+      - "127.0.0.1:${ATTENDEE_PORT:-8100}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  attendee-worker:
+    profiles: [calls]
+    image: agora-attendee:c02b5bc
+    command: ["celery", "-A", "attendee", "worker", "-l", "INFO", "--concurrency=1"]
+    environment: *attendee-env
+    shm_size: 2gb
+    deploy:
+      replicas: ${ATTENDEE_WORKERS:-2}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - attendee-app
+
+  # Launches the bots scheduled with `join_at` (#1054, invites from the calendar).
+  attendee-scheduler:
+    profiles: [calls]
+    image: agora-attendee:c02b5bc
+    entrypoint: []
+    command: ["python", "manage.py", "run_scheduler"]
+    environment: *attendee-env
+    depends_on:
+      - attendee-app
+
 volumes:
   postgres-data:
   qdrant-data:

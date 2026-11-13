@@ -1,0 +1,70 @@
+import { sql } from "drizzle-orm";
+import { check, foreignKey, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { agent } from "../agents/index.ts";
+import { user } from "../identity/index.ts";
+import { room } from "../rooms/index.ts";
+
+/**
+ * #1043: a Google Meet call of a Room, started by a person who is the requester of every run of the call. The link to
+ * the meeting is kept here, never in the Room's log. One active call per Room.
+ */
+export const call = pgTable(
+  "call",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    roomId: uuid("room_id").notNull(),
+    startedBy: uuid("started_by").notNull(),
+    meetingUrl: text("meeting_url").notNull(),
+    platform: text("platform").notNull(),
+    state: text("state").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (table) => [
+    unique("call_workspace_id_id_key").on(table.workspaceId, table.id),
+    foreignKey({
+      name: "call_room_fk",
+      columns: [table.workspaceId, table.roomId],
+      foreignColumns: [room.workspaceId, room.id],
+    }).onDelete("cascade"),
+    foreignKey({ name: "call_started_by_fk", columns: [table.startedBy], foreignColumns: [user.id] }),
+    uniqueIndex("call_room_id_active_key").on(table.roomId).where(sql`${table.state} = 'active'`),
+    check("call_platform_check", sql`${table.platform} in ('google_meet')`),
+    check("call_state_check", sql`${table.state} in ('active', 'ended')`),
+    check("call_ended_at_check", sql`(${table.state} = 'ended') = (${table.endedAt} is not null)`),
+  ],
+);
+
+/**
+ * #1043: an agent in a call, through a bot of its own. `gate` is the participation gate's state of the agent in this
+ * call (silenced until, raised hand, entries, pending question, last spoke), which only the call's workflow changes.
+ */
+export const callAgent = pgTable(
+  "call_agent",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    callId: uuid("call_id").notNull(),
+    agentId: uuid("agent_id").notNull(),
+    botRef: text("bot_ref"),
+    state: text("state").notNull(),
+    gate: jsonb("gate").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "call_agent_call_fk",
+      columns: [table.workspaceId, table.callId],
+      foreignColumns: [call.workspaceId, call.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "call_agent_agent_fk",
+      columns: [table.workspaceId, table.agentId],
+      foreignColumns: [agent.workspaceId, agent.id],
+    }),
+    unique("call_agent_call_id_agent_id_key").on(table.callId, table.agentId),
+    uniqueIndex("call_agent_bot_ref_key").on(table.botRef),
+    check("call_agent_state_check", sql`${table.state} in ('joining', 'waiting_room', 'in_call', 'left', 'failed')`),
+  ],
+);

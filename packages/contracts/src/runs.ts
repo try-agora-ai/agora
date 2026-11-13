@@ -96,3 +96,16 @@ export type RunRequest = {
   /** #233: the run this one repeats, for its spans and logs; only a run launched again by "Try again" has it. */
   retryOf?: string;
 };
+
+/**
+ * #1043: one workflow per call of a Room, which takes the call's lines one at a time and decides, for each agent in
+ * it, whether it speaks (the participation gate), and speaks the reply of the run it asks for. Its id is the call's.
+ */
+export const CALL_SESSION_WORKFLOW = "callSessionWorkflow";
+/** #1043: a line of the call was written to the Room's log at `seq`; the workflow reads it from the Postgres. */
+export const CALL_LINE_SIGNAL = "callLine";
+/** #1043: the call ended; the workflow ends once it has spoken what it was speaking. */
+export const CALL_ENDED_SIGNAL = "callEnded";
+export const callSessionWorkflowId = (callId: string): string => `session_${toPublicId("call", callId)}`;
+/** #1043: what the call's workflow starts with; database ids, without prefix. */
+export type CallSessionStart = { callId: string; workspaceId: string };

@@ -1529,6 +1529,8 @@ export type RoomMessage = {
   roomId: string;
   seq: number;
   author: RoomEventAuthor;
+  /** #1043: a line spoken in a call, by the name the call showed; the author is then the system. */
+  speaker?: string;
   createdAt: Date;
   text: string;
   /** #709: the files the message went with, by id and name; none for most messages. */
@@ -1598,7 +1600,7 @@ export async function listMessagesUpTo(
       and(
         inWorkspace(roomEvent.workspaceId, auth),
         eq(roomEvent.roomId, page.roomId),
-        eq(roomEvent.type, "message.posted"),
+        inArray(roomEvent.type, CONVERSATION_TYPES),
         lte(roomEvent.seq, page.upTo),
         gt(roomEvent.seq, page.after),
       ),
@@ -1643,7 +1645,7 @@ export async function listMessagesBetween(
       and(
         inWorkspace(roomEvent.workspaceId, auth),
         eq(roomEvent.roomId, input.roomId),
-        eq(roomEvent.type, "message.posted"),
+        inArray(roomEvent.type, CONVERSATION_TYPES),
         gte(roomEvent.seq, input.from),
         lte(roomEvent.seq, input.to),
       ),
@@ -1702,8 +1704,24 @@ export async function searchRoomMessages(
 }
 
 /** A message of the log as a run reads it; any other event is left out. */
+/** #1043: what a run and the history tools read as the conversation: messages, and the lines spoken in a call. */
+const CONVERSATION_TYPES = ["message.posted", "call.utterance"];
+
 function toRoomMessages(row: EventRow & { roomId: string }): RoomMessage[] {
   const event = toRoomEvent(row);
+  if (event.type === "call.utterance") {
+    return [
+      {
+        roomId: row.roomId,
+        seq: event.seq,
+        author: event.author,
+        speaker: event.payload.speaker.name,
+        createdAt: event.createdAt,
+        text: event.payload.text,
+        attachments: [],
+      },
+    ];
+  }
   return event.type === "message.posted"
     ? [
         {
