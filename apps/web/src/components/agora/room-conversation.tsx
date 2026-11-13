@@ -19,12 +19,14 @@ import { useQuoteNavigation } from "@/hooks/use-quote-navigation.ts";
 import type { ReplyRun } from "@/hooks/use-reply-runs.ts";
 import type { useRoomLog } from "@/hooks/use-room-log.ts";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
+import { transcriptGroups } from "@/lib/call-transcript.ts";
 import { type CitationState, citedSources } from "@/lib/citations.ts";
 import { dayBreaks } from "@/lib/day.ts";
 import { reactionsFor, shouldReadReactionHistory } from "@/lib/message-reactions.ts";
 import { runStepLines } from "@/lib/run-steps.ts";
 import { cn } from "@/lib/utils.ts";
 import { ApprovalCard } from "./approval-card.tsx";
+import { CallTranscript } from "./call-transcript.tsx";
 import { CreationProposalCard } from "./creation-proposal-card.tsx";
 import { DaySeparator } from "./day-separator.tsx";
 import { HistoryLoader } from "./history-loader.tsx";
@@ -336,7 +338,7 @@ export function RoomConversation({
   const withoutReactions = log.events.filter(
     (event): event is Exclude<RoomEvent, { type: "reaction.changed" }> => event.type !== "reaction.changed",
   );
-  const shown = withoutReactions.filter(
+  const listed = withoutReactions.filter(
     (event) =>
       (event.type !== "run.state_changed" ||
         (event.payload.status === "cancelled" &&
@@ -359,6 +361,9 @@ export function RoomConversation({
       // Founder's decision of 2026-11-04: leaving the workspace and coming back stay in the log, not in the conversation.
       !(personal && event.type.startsWith("member.")),
   );
+  // #1043: consecutive lines of a call read as one transcript card, drawn at its first line.
+  const transcripts = transcriptGroups(listed);
+  const shown = listed.filter((event) => !transcripts.continued.has(event.seq));
   const needsReactionHistory = shouldReadReactionHistory(log);
   // #905: hidden reaction pages cannot produce scroll events; continue until a message or the log's start.
   useEffect(() => {
@@ -442,6 +447,8 @@ export function RoomConversation({
               ...names.values(),
             ];
       }
+      case "call.utterance":
+        return [transcripts.groups.get(event.seq)?.length];
       default:
         return [...names.values()];
     }
@@ -582,6 +589,7 @@ export function RoomConversation({
       );
     }
     if (event.type === "run.dismissed" || event.type === "action.finished") return null;
+    if (event.type === "call.utterance") return <CallTranscript lines={transcripts.groups.get(event.seq) ?? [event]} />;
     if (
       event.type === "approval.approved" ||
       event.type === "approval.declined" ||

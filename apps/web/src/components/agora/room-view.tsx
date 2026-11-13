@@ -1,5 +1,5 @@
 import type { AttachmentResponse, MeResponse, ProblemCode, RoomResponse } from "@agora/contracts";
-import { MessageSquare } from "lucide-react";
+import { MessageSquare, Phone } from "lucide-react";
 import {
   type ComponentProps,
   type ReactNode,
@@ -16,6 +16,7 @@ import { useLivePresent, useLiveTyping } from "@/hooks/use-live-room.ts";
 import { useReplyRuns } from "@/hooks/use-reply-runs.ts";
 import { useRoomAgentKnowledge } from "@/hooks/use-room-agent-knowledge.ts";
 import { useRoomArchive } from "@/hooks/use-room-archive.ts";
+import { useRoomCall } from "@/hooks/use-room-call.ts";
 import { useRoomCollections } from "@/hooks/use-room-collections.ts";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
 import { useRoomMembers } from "@/hooks/use-room-members.ts";
@@ -49,7 +50,9 @@ import {
 import { editAgentPath, runPath } from "@/lib/route.ts";
 import type { Outgoing } from "@/lib/send-queue.ts";
 import { createTypingSignal } from "@/lib/typing-signal.ts";
+import { AddAgentToCallDialog } from "./add-agent-to-call-dialog.tsx";
 import { ArchivedBar, keptWith } from "./archived-bar.tsx";
+import { CallStrip } from "./call-strip.tsx";
 import { Composer, type ComposerHandle } from "./composer.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { FirstAgentButton } from "./first-agent-button.tsx";
@@ -461,6 +464,24 @@ export function RoomView({
     onSignedOut,
   });
   const { archived } = archive;
+  // #1043: the Room's Google Meet call. Read only where one can be: a server with a meeting bot lets an admin start one
+  // (canStartCall), and the log shows anyone else that one happened.
+  const roomCall = useRoomCall({
+    client,
+    roomId: room.id,
+    enabled: !personal && (permissions.canStartCall || log.events.some((event) => event.type.startsWith("call."))),
+    events: log.events,
+    failureText,
+    onSignedOut,
+  });
+  const [callDialog, setCallDialog] = useState(false);
+  const activeCall = roomCall.call;
+  const startedCall =
+    activeCall !== null &&
+    log.events.some(
+      (event) =>
+        event.type === "call.started" && event.payload.callId === activeCall.callId && event.author.id === user.id,
+    );
   // The parent hears each change the log brings, not the state the Room opened with.
   const wasArchived = useRef(archived);
   // A layout effect, so the band shows with what it keeps, in the same commit.
@@ -733,8 +754,31 @@ export function RoomView({
           }}
           memoryOpen={memoryOpen}
           toggleMemory={toggleMemory}
+          callAction={
+            permissions.canStartCall && activeCall === null && !archived && !personal ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Add agent to call"
+                title="Add agent to call"
+                onClick={() => setCallDialog(true)}
+                className="shrink-0 text-foreground hover:text-foreground"
+              >
+                <Phone aria-hidden />
+              </Button>
+            ) : undefined
+          }
         />
         {banner}
+        {activeCall !== null && (
+          <CallStrip
+            call={activeCall}
+            canEnd={permissions.canStartCall || startedCall}
+            ending={roomCall.ending}
+            endError={roomCall.endError}
+            onEnd={() => void roomCall.end()}
+          />
+        )}
         <RoomConversation
           messageNavigation={messageNavigation}
           readOnly={readOnly}
@@ -944,6 +988,12 @@ export function RoomView({
           onArchive={permissions.canArchive ? archive.ask : undefined}
         />
       )}
+      <AddAgentToCallDialog
+        open={callDialog}
+        onClose={() => setCallDialog(false)}
+        agents={people.agents.filter((agent) => !agent.archived)}
+        onSubmit={roomCall.start}
+      />
       <ConfirmDialog
         className="top-1/3 translate-y-0"
         open={runControls.confirming !== null}

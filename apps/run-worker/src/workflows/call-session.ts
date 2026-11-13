@@ -1,8 +1,11 @@
 import { CALL_ENDED_SIGNAL, CALL_LINE_SIGNAL, type CallSessionStart } from "@agora/contracts";
 import {
+  ActivityFailure,
   condition,
   continueAsNew,
   defineSignal,
+  isCancellation,
+  log,
   proxyActivities,
   setHandler,
   sleep,
@@ -51,26 +54,33 @@ export async function callSessionWorkflow(start: CallSessionStart, carried: numb
     const arrived = await condition(() => pending.length > 0 || ended, questionPending ? QUESTION_TICK : IDLE);
     if (ended) return;
     if (!arrived && !questionPending) return;
-    const batch = [...new Set(pending.splice(0))].sort((a, b) => a - b);
-    let turn: Awaited<ReturnType<typeof takeCallTurn>> | undefined;
-    if (batch.length === 0) {
-      turn = await takeCallTurn({ ...start, seq: null, mayStart: true });
-    } else {
-      for (const [index, seq] of batch.entries()) {
-        turn = await takeCallTurn({ ...start, seq, mayStart: index === batch.length - 1 });
-      }
-    }
-    questionPending = turn?.kind === "listen" && turn.questionPending;
-    if (turn?.kind === "speak") {
-      for (let waited = 0; waited < REPLY_WAIT_MS && !ended; waited += REPLY_POLL_MS) {
-        const spoken = await speakCallReply({ ...start, callAgentId: turn.callAgentId, runId: turn.runId });
-        if (spoken.status === "working") {
-          await sleep(REPLY_POLL_MS);
-          continue;
+    // A turn or a reply that fails is skipped, not the call: the next line is a new moment.
+    try {
+      const batch = [...new Set(pending.splice(0))].sort((a, b) => a - b);
+      let turn: Awaited<ReturnType<typeof takeCallTurn>> | undefined;
+      if (batch.length === 0) {
+        turn = await takeCallTurn({ ...start, seq: null, mayStart: true });
+      } else {
+        for (const [index, seq] of batch.entries()) {
+          turn = await takeCallTurn({ ...start, seq, mayStart: index === batch.length - 1 });
         }
-        if (spoken.status === "spoken") await sleep(spoken.durationMs);
-        break;
       }
+      questionPending = turn?.kind === "listen" && turn.questionPending;
+      if (turn?.kind === "speak") {
+        for (let waited = 0; waited < REPLY_WAIT_MS && !ended; waited += REPLY_POLL_MS) {
+          const spoken = await speakCallReply({ ...start, callAgentId: turn.callAgentId, runId: turn.runId });
+          if (spoken.status === "working") {
+            await sleep(REPLY_POLL_MS);
+            continue;
+          }
+          if (spoken.status === "spoken") await sleep(spoken.durationMs);
+          break;
+        }
+      }
+    } catch (error) {
+      if (isCancellation(error) || !(error instanceof ActivityFailure)) throw error;
+      log.warn("Call turn failed", { reason: "activity_failed" });
+      questionPending = false;
     }
     if (workflowInfo().continueAsNewSuggested || workflowInfo().historyLength > 3000) {
       await continueAsNew<typeof callSessionWorkflow>(start, pending.splice(0));

@@ -102,6 +102,17 @@ function translate(body: Record<string, unknown>): MeetingBotEvent {
         participant: { name, ref: str(data.participant_uuid) },
       };
     }
+    case "participant_events.join_leave": {
+      const type = str(data.event_type);
+      const name = str(data.participant_name);
+      if (name === null || (type !== "join" && type !== "leave")) return { kind: "ignored" };
+      return {
+        kind: "presence",
+        botRef,
+        present: type === "join",
+        participant: { name, ref: str(data.participant_uuid) },
+      };
+    }
     default:
       return { kind: "ignored" };
   }
@@ -141,7 +152,12 @@ export function createAttendeeMeetingBot(options: AttendeeOptions): MeetingBot {
           webhooks: [
             {
               url: webhookUrl,
-              triggers: ["bot.state_change", "transcript.update", "participant_events.speech_start_stop"],
+              triggers: [
+                "bot.state_change",
+                "transcript.update",
+                "participant_events.speech_start_stop",
+                "participant_events.join_leave",
+              ],
             },
           ],
         }),

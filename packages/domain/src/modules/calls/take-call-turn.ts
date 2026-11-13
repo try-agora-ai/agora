@@ -12,7 +12,7 @@ import { findLastSeq, findRoomRoster, listMessagesUpTo, type RoomMessage } from 
 import { queueRuns } from "../runs/index.ts";
 import { starterOf } from "./call-view.ts";
 import { type CallAgentRecord, findCall, listCallAgents, setCallAgentGate } from "./calls.repo.ts";
-import { speakingKey } from "./receive-bot-event.ts";
+import { presentKey, speakingKey } from "./receive-bot-event.ts";
 
 type TurnDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher" | "messageAttachments" | "calls">;
 
@@ -63,13 +63,10 @@ export async function takeCallTurn(
 
   const now = deps.clock.now().getTime();
   const roster = await findRoomRoster(deps, auth, found.roomId);
-  const participants = [
-    ...new Set([
-      ...(roster?.people ?? []),
-      ...lines.filter((l) => l.speaker.kind === "person").map((l) => l.speaker.name),
-    ]),
-  ];
-  const [speaking] = await deps.redis.readExpiringSets([speakingKey(found.id)], now);
+  const [speaking, present] = await deps.redis.readExpiringSets([speakingKey(found.id), presentKey(found.id)], now);
+  // Who a line may address: the people of the Room, whoever is in the meeting, and whoever spoke in it.
+  const spoke = lines.filter((line) => line.speaker.kind === "person").map((line) => line.speaker.name);
+  const participants = [...new Set([...(roster?.people ?? []), ...(present ?? []), ...spoke])];
   const evidence = await readEvidence(deps, auth, found.roomId);
   const names = await findAgentSummaries(
     deps.db,

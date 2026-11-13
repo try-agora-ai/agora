@@ -1337,6 +1337,31 @@ export function toRoomEvent(row: EventRow): RoomEvent {
       },
     };
   }
+  // #1043: a Google Meet call of the Room.
+  if (row.type === "call.started" || row.type === "call.utterance" || row.type === "call.ended") {
+    const callId = field("callId");
+    if (typeof callId !== "string") throw new Error(`A ${row.type} event has no call`);
+    if (row.type === "call.ended") return { ...base, type: row.type, payload: { callId } };
+    if (row.type === "call.started") {
+      const agentIds = [field("agentIds")].flat().filter((id): id is string => typeof id === "string");
+      return { ...base, type: row.type, payload: { callId, agentIds, platform: "google_meet" } };
+    }
+    const speaker = field("speaker");
+    const text = field("text");
+    const name = speaker !== null && typeof speaker === "object" && "name" in speaker ? speaker.name : undefined;
+    const userId = speaker !== null && typeof speaker === "object" && "userId" in speaker ? speaker.userId : undefined;
+    if (typeof name !== "string" || typeof text !== "string") throw new Error("A call.utterance event is incomplete");
+    return {
+      ...base,
+      type: row.type,
+      payload: {
+        callId,
+        speaker: { name, ...(typeof userId === "string" && { userId }) },
+        text,
+        durationMs: Number(field("durationMs") ?? 0),
+      },
+    };
+  }
   // The other types of the check constraint have no writer yet; each arrives with the issue that writes it.
   throw new Error(`room_event has a type this code does not read yet: ${row.type}`);
 }

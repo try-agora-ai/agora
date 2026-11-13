@@ -20,6 +20,7 @@ export type MeetingBotEvent =
     }
   | { kind: "state"; botRef: string; state: MeetingBotState }
   | { kind: "speech"; botRef: string; speaking: boolean; participant: { name: string; ref: string | null } }
+  | { kind: "presence"; botRef: string; present: boolean; participant: { name: string; ref: string | null } }
   | { kind: "ignored" };
 
 export type MeetingBot = {

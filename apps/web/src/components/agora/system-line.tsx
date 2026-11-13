@@ -140,7 +140,10 @@ function lineOf(
       return { icon: Phone, text: `${authorName} brought ${who} to a Google Meet call` };
     }
     case "call.ended":
-      return { icon: PhoneOff, text: event.author.type === "system" ? "The call ended" : `${authorName} ended the call` };
+      return {
+        icon: PhoneOff,
+        text: event.author.type === "system" ? "The call ended" : `${authorName} ended the call`,
+      };
     case "call.utterance":
       return null;
   }

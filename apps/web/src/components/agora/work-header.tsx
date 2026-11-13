@@ -25,6 +25,8 @@ type Props =
       showPeople?: (trigger: HTMLElement) => void;
       /** The Room name, which takes the focus back when the panel opened by the address closes. */
       settingsRef?: Ref<HTMLButtonElement>;
+      /** #1043: "Add agent to call", before the Room's other buttons; absent, the header has none. */
+      callAction?: ReactNode;
       /** #988: whether Room memory is open, and its button; absent, the header has none. */
       memoryOpen?: boolean;
       toggleMemory?: (trigger: HTMLElement) => void;
@@ -63,6 +65,7 @@ export function WorkHeader(props: Props) {
       ) : (
         <>
           <PeopleGroup who="online" people={props.online} onOpen={props.showPeople} />
+          {props.callAction}
           {props.toggleMemory && (
             <Button
               variant="ghost"

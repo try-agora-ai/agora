@@ -23,6 +23,9 @@ type ReceiveDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "calls">;
 /** Who is speaking in the call now, by name, as the listening bot hears it; a stop or 30 s without one clears it. */
 export const speakingKey = (callId: string) => `call-speaking:${callId}`;
 const SPEAKING_MS = 30_000;
+/** Who is in the meeting, by name, as the listening bot sees them join and leave; kept for the length of a long call. */
+export const presentKey = (callId: string) => `call-present:${callId}`;
+const PRESENT_MS = 8 * 3_600_000;
 const announcedKey = (callAgentId: string) => `call-announced:${callAgentId}`;
 
 /**
@@ -68,6 +71,17 @@ export async function receiveMeetingBotEvent(
   );
   const isAgentVoice = (name: string) =>
     [...agentNames.values()].some((agent) => normalizeName(agent.name) === normalizeName(name));
+
+  if (event.kind === "presence") {
+    if (isAgentVoice(event.participant.name)) return null;
+    const now = deps.clock.now().getTime();
+    if (event.present) {
+      await deps.redis.addToExpiringSet(presentKey(found.id), event.participant.name, now + PRESENT_MS, PRESENT_MS);
+    } else {
+      await deps.redis.removeFromExpiringSet(presentKey(found.id), event.participant.name);
+    }
+    return null;
+  }
 
   if (event.kind === "speech") {
     if (isAgentVoice(event.participant.name)) return null;

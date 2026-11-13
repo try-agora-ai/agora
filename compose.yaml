@@ -151,6 +151,10 @@ services:
       AWS_SECRET_ACCESS_KEY: agora-local-secret
       AWS_DEFAULT_REGION: us-east-1
       ENABLE_CHROME_SANDBOX: "false"
+      # A worker runs one bot for the whole call: the short tasks (webhooks, captions) get workers of their own.
+      DELIVER_WEBHOOK_CELERY_QUEUE: short
+      PROCESS_UTTERANCE_CELERY_QUEUE: short
+      LAUNCH_SCHEDULED_BOT_CELERY_QUEUE: short
     ports:
       - "127.0.0.1:${ATTENDEE_PORT:-8100}:8000"
     depends_on:
@@ -167,6 +171,17 @@ services:
     shm_size: 2gb
     deploy:
       replicas: ${ATTENDEE_WORKERS:-2}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - attendee-app
+
+  # The webhooks and the other short tasks, never stuck behind a bot that is in a call.
+  attendee-tasks:
+    profiles: [calls]
+    image: agora-attendee:c02b5bc
+    command: ["celery", "-A", "attendee", "worker", "-l", "INFO", "-Q", "short", "--concurrency=4"]
+    environment: *attendee-env
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
