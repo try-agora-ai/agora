@@ -1,10 +1,11 @@
-import type { AgentResponse, AgentRoomsResponse } from "@agora/contracts";
+import type { AgentReplyRatingsResponse, AgentResponse, AgentRoomsResponse } from "@agora/contracts";
 import { BookOpen, ChevronLeft, Sparkles, Wrench } from "lucide-react";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchAgent, fetchAgentRooms, requestAgentAccess } from "@/lib/api.ts";
+import { fetchAgentReplyRatings } from "@/lib/reply-ratings.ts";
 import { AgentBadge } from "./agent-badge.tsx";
 import { Avatar } from "./avatar.tsx";
 import { LibraryHeading } from "./library-heading.tsx";
@@ -81,6 +82,16 @@ export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, o
         setRoomsError(null);
       } else if (result.failure === "unauthenticated") onSignedOut();
       else setRoomsError(failureText(result.failure));
+    },
+  );
+
+  // Launch pack: the counts of the agent's reply ratings, only for who sees Usage; anyone else is answered 404.
+  const [ratings, setRatings] = useState<AgentReplyRatingsResponse | null>(null);
+  useReadRetry(
+    useCallback((signal: AbortSignal) => fetchAgentReplyRatings(client, agentId, signal), [client, agentId]),
+    (result) => {
+      if (result.ok) setRatings(result.value);
+      else if (result.failure === "unauthenticated") onSignedOut();
     },
   );
 
@@ -167,6 +178,18 @@ export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, o
               <dt className="text-muted-foreground">Last edited by</dt>
               <dd>{nameOf(agent.editedBy)}</dd>
             </dl>
+            {ratings &&
+              section(
+                "Reply ratings",
+                <div className="flex flex-col gap-1 text-sm">
+                  <p>{`👍 ${ratings.up} · 👎 ${ratings.down}`}</p>
+                  {ratings.down > 0 && (
+                    <p className="text-muted-foreground">
+                      {`Wrong facts ${ratings.reasons.wrong_facts} · Missed context ${ratings.reasons.missed_context} · Tone ${ratings.reasons.tone} · Other ${ratings.reasons.other} · Redone ${ratings.corrections}`}
+                    </p>
+                  )}
+                </div>,
+              )}
             {section("Instructions", <p className="text-sm whitespace-pre-line">{agent.instructions}</p>)}
             {agent.tools.length > 0 &&
               section("Tools", named(<Wrench aria-hidden className="size-4 text-muted-foreground" />, agent.tools))}

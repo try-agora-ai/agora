@@ -375,3 +375,25 @@ it("Knowledge of Collections the person reads none of only counts them, and Requ
   pending.resolve({ status: 201, body: { hiddenCollectionCount: 3 } });
   expect(await screen.findByRole("status")).toHaveTextContent("about the 3 Collections you can't read");
 });
+
+// fails if: who sees Usage does not get the agent's rating counts, or a refused read shows an empty section
+it("the agent's reply ratings show as counts for who may read them, and stay hidden for anyone else", async () => {
+  renderPage({
+    [`/api/agents/${ID}/reply-ratings`]: {
+      status: 200,
+      body: { up: 5, down: 2, reasons: { wrong_facts: 1, missed_context: 0, tone: 1, other: 0 }, corrections: 1 },
+    },
+  });
+  expect(await screen.findByText("👍 5 · 👎 2")).toBeTruthy();
+  expect(screen.getByText("Wrong facts 1 · Missed context 0 · Tone 1 · Other 0 · Redone 1")).toBeTruthy();
+  cleanup();
+
+  renderPage({
+    [`/api/agents/${ID}/reply-ratings`]: {
+      status: 404,
+      body: { type: "about:blank", code: "not_found", title: "Not found", status: 404 },
+    },
+  });
+  expect(await screen.findByText("Be brief.")).toBeTruthy();
+  expect(screen.queryByText("Reply ratings")).toBeNull();
+});
