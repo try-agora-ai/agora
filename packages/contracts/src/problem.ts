@@ -147,6 +147,10 @@ export const ProblemCode = z.enum([
   "sensitive",
   // #988 (D6): an admin turned the Room's memory off; its items stay, read-only.
   "memory_off",
+  // ADR-0117: the Routine is paused; its webhook fires nothing until someone resumes it.
+  "routine_paused",
+  // ADR-0117: the agent is not available in the Room (not in it, archived), or the Room takes no Routine (personal, archived).
+  "routine_target_unavailable",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 

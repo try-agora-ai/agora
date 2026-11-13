@@ -13,6 +13,7 @@ import type { LibraryFileKind, LibrarySources } from "./ports/library-sources.ts
 import type { Mailer } from "./ports/mailer.ts";
 import type { MessageAttachments } from "./ports/message-attachments.ts";
 import type { ModelProvider } from "./ports/model-provider.ts";
+import type { RoutineScheduler } from "./ports/routine-scheduler.ts";
 import type { RunLauncher } from "./ports/run-launcher.ts";
 import type { ToolOperations } from "./ports/tool-operations.ts";
 import type { ToolServer } from "./ports/tool-server.ts";
@@ -31,6 +32,8 @@ export type Deps = {
   modelProviders: ModelProvider[];
   /** Starts the durable execution of a run (#18): Temporal, behind our port. */
   runLauncher: RunLauncher;
+  /** ADR-0117: the clock of the Routines on a schedule: Temporal's Schedules, behind our port. */
+  routineScheduler: RoutineScheduler;
   /**
    * #383 (P1 of epic #4): how many agents a person's message may call, and how many requests may wait for one agent
    * in a Room; past either, the whole message is refused.

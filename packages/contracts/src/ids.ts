@@ -42,6 +42,9 @@ const PREFIXES = {
   memory: "memory",
   memoryDerivative: "memoryderivative",
   memoryDerivativeVersion: "memoryversion",
+  // Launch pack: a Routine, an agent's request sent to a Room on a schedule or by a webhook, and one of its firings.
+  routine: "routine",
+  routineFiring: "firing",
 } as const;
 
 type IdKind = keyof typeof PREFIXES;
@@ -78,6 +81,8 @@ export const DataSourceId = publicIdSchema("dataSource");
 export const ConnectionId = publicIdSchema("connection");
 export const GroupId = publicIdSchema("group");
 export const DomainId = publicIdSchema("domain");
+export const RoutineId = publicIdSchema("routine");
+export const RoutineFiringId = publicIdSchema("routineFiring");
 export const FileId = publicIdSchema("file");
 export const ToolId = publicIdSchema("tool");
 export const ApprovalId = publicIdSchema("approval");

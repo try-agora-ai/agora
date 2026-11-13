@@ -16,6 +16,7 @@ export { createResendMailer } from "./adapters/resend/resend-mailer.ts";
 export { createTemporalAgentAssistant } from "./adapters/temporal/temporal-agent-assistant.ts";
 export { createTemporalDraftRewriter } from "./adapters/temporal/temporal-draft-rewriter.ts";
 export { createTemporalRoomCheckpointLauncher } from "./adapters/temporal/temporal-room-checkpoint.ts";
+export { createTemporalRoutineScheduler } from "./adapters/temporal/temporal-routine-scheduler.ts";
 export { createTemporalRunLauncher } from "./adapters/temporal/temporal-run-launcher.ts";
 export { createTemporalToolOperations } from "./adapters/temporal/temporal-tool-operations.ts";
 export type { Deps } from "./deps.ts";
@@ -240,6 +241,22 @@ export {
   writeDraftRewrite,
 } from "./modules/rooms/index.ts";
 export { changeReaction, listReactions } from "./modules/rooms/reactions.ts";
+export {
+  callRoutineWebhook,
+  createRoutine,
+  deleteRoutine,
+  editRoutine,
+  type FiringView,
+  fireRoutine,
+  listRoutineFirings,
+  listRoutines,
+  pauseRoutine,
+  type RoutineView,
+  replaceWebhookToken,
+  resumeRoutine,
+  runRoutineNow,
+  syncRoutineSchedules,
+} from "./modules/routines/index.ts";
 export {
   type ActionResult,
   afterWork,

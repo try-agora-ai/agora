@@ -17,6 +17,7 @@ import {
   WorkspaceId,
 } from "./ids.ts";
 import { MemoryKind, StoredMemoryCitation } from "./memory.ts";
+import { RoutineMark } from "./routines.ts";
 
 const RoomName = z
   .string()
@@ -446,6 +447,8 @@ const MessagePosted = z.strictObject({
     agentVersion: z.number().int().positive().optional(),
     // #709: only a message sent with files has them.
     attachments: z.array(AttachmentResponse).optional(),
+    // ADR-0117: only a request a Routine sent, in the name of whoever created it, has it.
+    routine: RoutineMark.optional(),
   }),
   createdAt: z.iso.datetime(),
 });

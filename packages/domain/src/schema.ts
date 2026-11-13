@@ -9,5 +9,6 @@ export * from "./modules/memory/collection-digest.schema.ts";
 export * from "./modules/memory/memory.schema.ts";
 export * from "./modules/memory/propagation.schema.ts";
 export * from "./modules/rooms/rooms.schema.ts";
+export * from "./modules/routines/routines.schema.ts";
 export * from "./modules/runs/runs.schema.ts";
 export * from "./modules/security/security.schema.ts";

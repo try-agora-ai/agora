@@ -645,3 +645,45 @@ export async function sumRunCost(db: Db, auth: AuthContext, window: { from: Date
     .where(and(inWorkspace(run.workspaceId, auth), gte(run.createdAt, window.from), lt(run.createdAt, window.to)));
   return rows.reduce((total, row) => total + row.cost, 0);
 }
+
+/** The status a run of the run machine is in (the check constraint on `run.status` allows only these). */
+export type RunStatusValue =
+  | "queued"
+  | "working"
+  | "awaiting_approval"
+  | "done"
+  | "limit_reached"
+  | "failed"
+  | "cancelled";
+
+/**
+ * ADR-0117: the run each `(roomId, triggerSeq)` request asked of `agentId`, by `${roomId}:${triggerSeq}`: what a
+ * Routine's firings show of the run they asked for. A request whose run was refused or not written yet is left out.
+ */
+export async function findRunsOfRequests(
+  db: Db | Tx,
+  auth: Pick<AuthContext, "workspaceId">,
+  requests: Array<{ roomId: string; triggerSeq: number; agentId: string }>,
+): Promise<Map<string, { id: string; status: RunStatusValue }>> {
+  if (requests.length === 0) return new Map();
+  const rows = await db
+    .select({ id: run.id, roomId: run.roomId, triggerSeq: run.triggerSeq, agentId: run.agentId, status: run.status })
+    .from(run)
+    .where(
+      and(
+        inWorkspace(run.workspaceId, auth),
+        or(
+          ...requests.map((request) =>
+            and(
+              eq(run.roomId, request.roomId),
+              eq(run.triggerSeq, request.triggerSeq),
+              eq(run.agentId, request.agentId),
+            ),
+          ),
+        ),
+      ),
+    );
+  return new Map(
+    rows.map((row) => [`${row.roomId}:${row.triggerSeq}`, { id: row.id, status: asRunStatus(row.status) }]),
+  );
+}

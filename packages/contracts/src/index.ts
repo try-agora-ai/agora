@@ -233,6 +233,28 @@ export {
   WorkSearchResponse,
 } from "./rooms.ts";
 export {
+  CreatedRoutineResponse,
+  CreateRoutineBody,
+  ROUTINE_FIRE_WORKFLOW,
+  ROUTINE_MAX_CONSECUTIVE_FAILURES,
+  type RoutineFireRequest,
+  RoutineFiringListResponse,
+  type RoutineFiringResponse,
+  RoutineListQuery,
+  RoutineListResponse,
+  RoutineParam,
+  RoutineResponse,
+  type RoutineTrigger,
+  RunRoutineBody,
+  routineFireWorkflowId,
+  routineScheduleId,
+  routineWebhookPath,
+  UpdateRoutineBody,
+  WebhookAcceptedResponse,
+  WebhookParam,
+  WebhookTokenResponse,
+} from "./routines.ts";
+export {
   AGENT_ASSIST_WORKFLOW,
   AGENT_QUEUE_WORKFLOW,
   APPROVAL_DECIDED_SIGNAL,
