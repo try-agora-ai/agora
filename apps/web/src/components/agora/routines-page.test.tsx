@@ -182,6 +182,20 @@ it("creates a routine from the Daily standup template", async () => {
   expect(await screen.findByRole("heading", { level: 2, name: "Daily standup summary" })).toBeVisible();
 });
 
+// fails if: a summary template asks about a calendar day or week, which the agent reads literally and finds empty
+it.each([
+  ["Daily standup summary", "last 24 hours"],
+  ["Weekly report", "last 7 days"],
+])("the %s template asks about the %s", async (template, window) => {
+  renderPage(ROOM_READS);
+
+  const dialog = await fillFromTemplate(template);
+
+  const instructions = within(dialog).getByLabelText<HTMLTextAreaElement>("Instructions").value;
+  expect(instructions).toContain(window);
+  expect(instructions).not.toMatch(/yesterday|last week/);
+});
+
 // fails if: a webhook routine's secret URL is not shown, in full, after creating it
 it("shows the webhook URL once after creating a webhook routine", async () => {
   renderPage({

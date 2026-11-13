@@ -32,7 +32,7 @@ const ROUTINE_TEMPLATES: Template[] = [
     label: "Daily standup summary",
     name: "Daily standup summary",
     instructions:
-      "Summarize yesterday's conversation in this Room: the decisions made, what moved forward and the open questions that still need an answer. Keep it short and list the open questions at the end.",
+      "Summarize this Room's conversation from the last 24 hours: the decisions made, what moved forward and the open questions that still need an answer. Keep it short and list the open questions at the end.",
     trigger: "schedule",
     schedule: { frequency: "weekdays", time: "09:00", weekday: 1 },
   },
@@ -41,7 +41,7 @@ const ROUTINE_TEMPLATES: Template[] = [
     label: "Weekly report",
     name: "Weekly report",
     instructions:
-      "Write a weekly report of this Room: what was done last week, what is in progress, the risks and blockers, and what comes next.",
+      "Write a report of this Room's last 7 days: what was done, what is in progress, the risks and blockers, and what comes next.",
     trigger: "schedule",
     schedule: { frequency: "weekly", time: "09:00", weekday: 1 },
   },
