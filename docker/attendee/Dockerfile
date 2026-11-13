@@ -137,6 +137,7 @@ COPY --from=source --chown=app:app /src/ .
 COPY docker/attendee/patch.py /agora/patch.py
 RUN python /agora/patch.py
 COPY --chmod=0755 docker/attendee/start.sh /agora/start.sh
+COPY docker/attendee/bootstrap.py /agora/bootstrap.py
 
 # Make STATIC_ROOT writeable for the non-root user so collectstatic can run at startup
 RUN mkdir -p "$cwd/staticfiles" && chown -R app:app "$cwd/staticfiles"

@@ -8,6 +8,7 @@ set -euo pipefail
 case "${1:-${ATTENDEE_ROLE:-}}" in
   control)
     python manage.py migrate --noinput
+    python /agora/bootstrap.py
     celery -A attendee worker -l INFO -Q short --concurrency=4 &
     python manage.py run_scheduler &
     gunicorn attendee.wsgi --bind "[::]:${PORT:-8000}" --workers 2 --timeout 120 &
