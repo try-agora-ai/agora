@@ -244,7 +244,6 @@ export {
   RoutineListResponse,
   RoutineParam,
   RoutineResponse,
-  type RoutineTrigger,
   RunRoutineBody,
   routineFireWorkflowId,
   routineScheduleId,

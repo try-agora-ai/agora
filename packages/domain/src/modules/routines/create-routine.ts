@@ -42,7 +42,7 @@ export async function saveSchedule(deps: ScheduleDeps, routine: RoutineRecord): 
  * ADR-0117: whoever may ask the agent in the Room themselves may have a Routine ask it (`canCreateRoutine`). A Room
  * they do not read is not found; one they read where the agent cannot be asked is `routine_target_unavailable`.
  */
-export async function checkRoutineTarget(
+async function checkRoutineTarget(
   deps: Pick<Deps, "db" | "logger">,
   auth: AuthContext,
   target: { roomId: string; agentId: string },

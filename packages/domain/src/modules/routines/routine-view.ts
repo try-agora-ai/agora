@@ -13,7 +13,7 @@ import { type FiringRecord, listFiringRecords, type RoutineRecord } from "./rout
 export const MAX_CONSECUTIVE_FAILURES = 3;
 
 /** How many of a Routine's last firings are read to count its failures in a row and to show its history. */
-export const FIRINGS_READ = 20;
+const FIRINGS_READ = 20;
 
 export type FiringView = FiringRecord & { run: { id: string; status: RunStatusValue } | null };
 
@@ -32,13 +32,13 @@ const failed = (firing: FiringView) =>
   firing.status === "refused" || firing.run?.status === "failed" || firing.run?.status === "limit_reached";
 
 /** The failed firings in a row, from the newest: a firing that succeeded, or whose run is still going, ends the count. */
-export function countConsecutiveFailures(newestFirst: FiringView[]): number {
+function countConsecutiveFailures(newestFirst: FiringView[]): number {
   const index = newestFirst.findIndex((firing) => !failed(firing));
   return index < 0 ? newestFirst.length : index;
 }
 
 /** The firings with the run each asked for, as they are now. */
-export async function withRuns(
+async function withRuns(
   db: Db | Tx,
   scope: WorkspaceScope,
   routine: Pick<RoutineRecord, "roomId" | "agentId">,

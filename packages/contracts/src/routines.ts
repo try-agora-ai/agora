@@ -25,7 +25,7 @@ const CRON_FIELD =
   /^(\*|[0-9]+(-[0-9]+)?|[A-Za-z]{3}(-[A-Za-z]{3})?)(\/[0-9]+)?(,(\*|[0-9]+(-[0-9]+)?|[A-Za-z]{3}(-[A-Za-z]{3})?)(\/[0-9]+)?)*$/;
 
 /** Five fields: minute, hour, day of month, month, day of week. */
-export const CronExpression = z
+const CronExpression = z
   .string()
   .trim()
   .refine((value) => {
@@ -34,7 +34,7 @@ export const CronExpression = z
   }, "Expected a cron expression of five fields: minute, hour, day of month, month, day of week");
 
 /** An IANA time zone, as `America/Sao_Paulo` or `UTC`. */
-export const TimeZone = z
+const TimeZone = z
   .string()
   .min(1)
   .refine((value) => {
@@ -48,8 +48,7 @@ export const TimeZone = z
 
 const ScheduleTrigger = z.strictObject({ type: z.literal("schedule"), cron: CronExpression, timezone: TimeZone });
 const WebhookTrigger = z.strictObject({ type: z.literal("webhook") });
-export const RoutineTrigger = z.discriminatedUnion("type", [ScheduleTrigger, WebhookTrigger]);
-export type RoutineTrigger = z.infer<typeof RoutineTrigger>;
+const RoutineTrigger = z.discriminatedUnion("type", [ScheduleTrigger, WebhookTrigger]);
 
 const RoutineName = z.string().trim().min(1).max(80);
 const RoutineInstructions = z.string().trim().min(1).max(4_000);
@@ -78,13 +77,13 @@ export const WebhookParam = z.strictObject({ token: z.string().min(20).max(200) 
 /** "Run now": `eventId` from the client, so a retry fires once. */
 export const RunRoutineBody = z.strictObject({ eventId: EventId });
 
-export const RoutineFiringTrigger = z.enum(["schedule", "webhook", "manual"]);
+const RoutineFiringTrigger = z.enum(["schedule", "webhook", "manual"]);
 
 /**
  * `requested`: the message is in the Room and the agent's run was asked for. `refused`: nothing was sent, as when the
  * creator lost access to the Room or the agent left it; `reason` says why.
  */
-export const RoutineFiringStatus = z.enum(["requested", "refused"]);
+const RoutineFiringStatus = z.enum(["requested", "refused"]);
 
 const RunStatus = z.enum(["queued", "working", "awaiting_approval", "done", "limit_reached", "failed", "cancelled"]);
 
