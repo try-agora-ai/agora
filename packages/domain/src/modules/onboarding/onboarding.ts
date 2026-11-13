@@ -10,9 +10,9 @@ import { hasRequestedRun } from "../runs/index.ts";
 import { findOnboarding, insertOnboarding, type OnboardingRecord, updateOnboarding } from "./onboarding.repo.ts";
 
 /** The steps of the first run, in order; `done` once all three are answered. */
-export type OnboardingStep = "company" | "team" | "invite" | "done";
+type OnboardingStep = "company" | "team" | "invite" | "done";
 
-export type ChecklistItemId = "team" | "tool" | "knowledge" | "invite" | "ask";
+type ChecklistItemId = "team" | "tool" | "knowledge" | "invite" | "ask";
 
 export type OnboardingView = {
   step: OnboardingStep;

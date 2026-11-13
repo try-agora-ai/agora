@@ -21,7 +21,7 @@ export type TeamTemplate = {
 };
 
 /** The template that writes no agent: the Owner builds the team themselves. */
-export const SCRATCH_TEMPLATE_ID = "scratch";
+const SCRATCH_TEMPLATE_ID = "scratch";
 
 const lines = (...text: string[]) => text.join("\n");
 

@@ -14,7 +14,7 @@ type TeamDeps = Parameters<typeof createAgent>[0] & Parameters<typeof addRoomAge
  * The model of the agents Agora writes: the workspace's default for new agents (#950) when the Owner chose one, else
  * GPT-6 Luna while the workspace leaves it on (founder's rule of 2026-11-13: never GPT-5).
  */
-export const TEMPLATE_FALLBACK_MODEL = "gpt-6-luna";
+const TEMPLATE_FALLBACK_MODEL = "gpt-6-luna";
 
 /** The catalog of team templates, and whether the person may apply one: whether they create agents (#948, #996). */
 export async function listTeamTemplates(

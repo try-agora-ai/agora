@@ -36,7 +36,7 @@ import { cn } from "@/lib/utils.ts";
 import { DialogCloseButton, DialogSurface } from "./dialog-surface.tsx";
 
 /** The steps the dialog asks, in order; the server says which one the workspace is at. */
-export type OnboardingDialogStep = "company" | "team" | "invite";
+type OnboardingDialogStep = "company" | "team" | "invite";
 
 type Props = {
   client: ApiClient;
