@@ -14,6 +14,7 @@ import {
   createSubscriptionModels,
   createTemporalAgentAssistant,
   createTemporalDraftRewriter,
+  createTemporalRoutineScheduler,
   createTemporalRunLauncher,
   createTemporalToolOperations,
   createVaultConnectionCredentials,
@@ -56,6 +57,8 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     domainRecords: createDnsDomainRecords(),
     modelProviders: [{ listModels: (auth) => listSupportedModels({ modelProviders }, auth) }],
     runLauncher: createTemporalRunLauncher(config.temporal),
+    // ADR-0117: the Routines' schedules, as Temporal Schedules.
+    routineScheduler: createTemporalRoutineScheduler(config.temporal),
     // #332: a call to the Core goes on in the trace of the request that made it.
     libraryIndex: createCoreLibraryIndex(config.core && { ...config.core, traceHeaders }),
     librarySources: connectors,

@@ -119,6 +119,8 @@ export const RoutineResponse = z.strictObject({
   lastFiring: RoutineFiringResponse.nullable(),
   createdBy: z.strictObject({ id: UserId, name: z.string() }),
   createdAt: z.iso.datetime(),
+  /** Whether the caller, its creator, may edit it, run it now and get a new webhook token. */
+  canEdit: z.boolean(),
 });
 export type RoutineResponse = z.infer<typeof RoutineResponse>;
 

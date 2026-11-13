@@ -39,7 +39,7 @@ export async function editRoutine(
   input: {
     name?: string | undefined;
     instructions?: string | undefined;
-    schedule?: { cron: string; timezone: string };
+    schedule?: { cron: string; timezone: string } | undefined;
   },
 ): Promise<Result<RoutineView, RoutineNotFound | { code: "not_a_schedule" }>> {
   const found = await requireRoutine(deps, auth, routineId, canEditRoutine);
