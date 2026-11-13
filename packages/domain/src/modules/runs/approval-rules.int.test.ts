@@ -14,7 +14,7 @@ import { decideApproval } from "./decide-approval.ts";
 import { executeAction } from "./execute-action.ts";
 import { resumeAfterDecision } from "./resume-after-decision.ts";
 
-// Launch pack (ADR-0117): the reason of a decline fed back to the run, the standing "Always allow" rules, and the
+// Launch pack (ADR-0119): the reason of a decline fed back to the run, the standing "Always allow" rules, and the
 // operations turned off; against Postgres and the fake Linear on the network.
 
 type TestDeps = ReturnType<typeof makeTestDeps>;

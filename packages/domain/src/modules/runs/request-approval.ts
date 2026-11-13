@@ -75,7 +75,7 @@ export async function requestApproval(
   const personal = (await findToolAccountMode(deps.db, auth, action.toolId)) === "personal";
   const toolServer = await findToolCatalogId(deps.db, auth, action.toolId);
   const facts = { roomVersion: 0 };
-  // ADR-0117: the standing rule that approves this request, chosen under the Room's lock.
+  // ADR-0119: the standing rule that approves this request, chosen under the Room's lock.
   let byRule: { ruleId: string; createdBy: string; role: AuthContext["role"] } | undefined;
   const payload: {
     approvalId: string;
@@ -105,7 +105,7 @@ export async function requestApproval(
     ...(toolServer !== null ? { toolServer } : {}),
   };
   /**
-   * ADR-0117: the first active rule of the agent's operation (the Room's own, then every Room's) whose creator could
+   * ADR-0119: the first active rule of the agent's operation (the Room's own, then every Room's) whose creator could
    * still approve this write here, read under the Room's lock; nothing for a request for an account.
    */
   const ruleThatApproves = async (tx: Tx) => {
@@ -241,7 +241,7 @@ export async function requestApproval(
   await parkRun(deps, auth, run, input.park);
   // #388: every active member's list of Rooms marks it, after the commit; a resend was told by the call that wrote it.
   // #626: a request for an account is not counted there, and changes no list.
-  // ADR-0117: one a rule approved asks nobody, and the run is told at once, as by a person's decision.
+  // ADR-0119: one a rule approved asks nobody, and the run is told at once, as by a person's decision.
   const ruled = stored.payload.rule !== undefined;
   const noticed =
     written.value.resent || action.needsAccount || ruled ? 0 : await announceAttention(deps, auth, run.roomId);

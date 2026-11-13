@@ -190,7 +190,7 @@ type ApprovalRequested = {
     needsAccount?: true;
     /** Launch pack: the catalog's id of the Tool's server, for its mark. */
     toolServer?: string;
-    /** ADR-0117: a standing rule approved it as it was requested; `createdBy` made the rule. */
+    /** ADR-0119: a standing rule approved it as it was requested; `createdBy` made the rule. */
     rule?: { ruleId: string; createdBy: string };
   };
 };
@@ -200,7 +200,7 @@ type ApprovalDecisionType = "approval.approved" | "approval.declined" | "approva
 type ApprovalDecided<T extends ApprovalDecisionType> = {
   type: T;
   payload: { approvalId: string; runId: string } & (T extends "approval.approved"
-    ? /** ADR-0117: the approval also made a standing rule, for this Room or every Room. */
+    ? /** ADR-0119: the approval also made a standing rule, for this Room or every Room. */
       { rule?: { ruleId: string; scope: "room" | "everywhere" } }
     : T extends "approval.declined"
       ? /** Launch pack: why, when the person said. */

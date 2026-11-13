@@ -51,7 +51,7 @@ export async function decideApproval(
     decision: "approve" | "decline";
     /** Launch pack: why a decline, which the agent reads in place of the action's result. */
     reason?: string | undefined;
-    /** Launch pack (ADR-0117): "Always allow" with the approval, in this Room or in every Room. */
+    /** Launch pack (ADR-0119): "Always allow" with the approval, in this Room or in every Room. */
     alwaysAllow?: "room" | "everywhere" | undefined;
   },
   /** #626: the requester connected their own account, which alone approves a request for it. */
@@ -71,7 +71,7 @@ export async function decideApproval(
   const to = input.decision === "approve" ? "approved" : "declined";
   const reason = to === "declined" ? input.reason?.trim().slice(0, 500) || undefined : undefined;
   const scope = to === "approved" ? input.alwaysAllow : undefined;
-  // ADR-0117: the rule's id is known before the lock, for the event; the row is written only with the approval.
+  // ADR-0119: the rule's id is known before the lock, for the event; the row is written only with the approval.
   const ruleId = scope === undefined ? undefined : uuidv7(deps.clock.now());
   const run = scope === undefined ? undefined : await findRun(deps.db, auth, found.runId);
   if (scope !== undefined && !run) throw new Error("An approval's run was not found");
@@ -118,7 +118,7 @@ export async function decideApproval(
         ) {
           return err({ code: "cannot_decide_approval" });
         }
-        // ADR-0117: "Always allow" only by who could approve this write, never for someone else's own account.
+        // ADR-0119: "Always allow" only by who could approve this write, never for someone else's own account.
         if (
           scope !== undefined &&
           !canMakeApprovalRule({ type: "user", userId: auth.userId }, access.value, { accountOwner, kind: found.kind })

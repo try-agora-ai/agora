@@ -113,6 +113,7 @@ it("the real migrations build the database from scratch and record each one in t
     "0075_room_summary_bounded_progress.sql",
     "0076_room_memory_pending_sources.sql",
     "0077_clumsy_lizard.sql",
+    "0078_launch_pack_reply_rating.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);

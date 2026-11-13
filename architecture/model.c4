@@ -986,6 +986,7 @@ model {
   agora.api.roomEngine -> agora.api.orchestrator 'nova mensagem (com menções, ou sem menção no chat pessoal)'
   agora.api.roomEngine -> agora.api.policy 'acesso à Room (canReadRoom) e decisões dentro da transação (canJoin, canChangeRoomPermissions, suspensão)'
   agora.api.roomEngine -[dados]-> agora.postgres 'Rooms e membros (room, room_member); grava eventos com seq'
+  agora.api.roomEngine -[dados]-> agora.postgres 'reply_rating: avaliação privada da resposta e correção; o Redo posta como mensagem da pessoa (ADR-0120)'
   agora.api.roomEngine -> agora.api.identity 'nomes das pessoas do workspace que são membros da Room'
   agora.api.library -> agora.api.identity 'cria workspace e Owner na transação que inicializa Company e General (ADR-0103)'
   agora.api.library -> agora.api.roomEngine 'inicializa General com o Owner como admin na transação do cadastro (ADR-0103)'

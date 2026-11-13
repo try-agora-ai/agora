@@ -7,7 +7,7 @@ import { ApprovalRuleList } from "./approval-rule-list.tsx";
 import { isUnclear, OperationRow } from "./operation-row.tsx";
 import { RoomView } from "./room-view.tsx";
 
-// Launch pack (ADR-0117): the approval card's preview, the reason of a decline, "Always allow", the line of an action a
+// Launch pack (ADR-0119): the approval card's preview, the reason of a decline, "Always allow", the line of an action a
 // rule approved, the list of rules and the operation turned off.
 
 const ANA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ana Souza", email: "ana@example.com" };

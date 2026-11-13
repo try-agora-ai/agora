@@ -8,7 +8,7 @@ import { tool } from "../library/index.ts";
 import { room } from "../rooms/index.ts";
 import { approvalRule } from "./runs.schema.ts";
 
-// Launch pack (ADR-0117): the standing "Always allow" rules of agents' writes. Only inserted, and revoked by a
+// Launch pack (ADR-0119): the standing "Always allow" rules of agents' writes. Only inserted, and revoked by a
 // compare-and-set on `revoked_at`; never deleted (ADR-0024).
 
 export type ApprovalRuleRecord = {

@@ -25,8 +25,8 @@ export const ChangeToolAudienceBody = z.strictObject({ audience: ToolAudienceBod
 
 /**
  * How an operation of a Tool may be used: "Read" (`read`), run without asking; "Ask approval" (`write`), each call asks
- * the Room; "Off" (`off`, ADR-0117), never offered to an agent. There is no "Allowed without approval" for a write: the
- * gate asks a person for every write (ADR-0069); a standing "Always allow" of one agent does that (ADR-0117).
+ * the Room; "Off" (`off`, ADR-0119), never offered to an agent. There is no "Allowed without approval" for a write: the
+ * gate asks a person for every write (ADR-0069); a standing "Always allow" of one agent does that (ADR-0119).
  */
 const ToolOperationAccess = z.enum(["read", "write", "off"]);
 

@@ -1716,7 +1716,7 @@ export const changeToolAudience = (client: ApiClient, toolId: string, audience: 
     [400, 403, 404, 422],
   );
 
-/** "Read", "Ask approval" or "Off" (ADR-0117) for the operations named; the others stay as they are. */
+/** "Read", "Ask approval" or "Off" (ADR-0119) for the operations named; the others stay as they are. */
 export const classifyToolOperations = (
   client: ApiClient,
   toolId: string,
@@ -1893,7 +1893,7 @@ export const decideApproval = (
     noContent,
   );
 
-/** ADR-0117: the standing "Always allow" rules the person sees, of one agent when given. */
+/** ADR-0119: the standing "Always allow" rules the person sees, of one agent when given. */
 export const fetchApprovalRules = (client: ApiClient, agentId?: string, signal?: AbortSignal) =>
   read(
     () => client["approval-rules"].$get({ query: agentId === undefined ? {} : { agentId } }, { init: { signal } }),
@@ -1901,7 +1901,7 @@ export const fetchApprovalRules = (client: ApiClient, agentId?: string, signal?:
     ApprovalRuleListResponse,
   );
 
-/** ADR-0117: revokes a rule; the agent's next identical action asks the Room again. */
+/** ADR-0119: revokes a rule; the agent's next identical action asks the Room again. */
 export const revokeApprovalRule = (client: ApiClient, ruleId: string) =>
   act(() => client["approval-rules"][":ruleId"].$delete({ param: { ruleId } }), noContent);
 

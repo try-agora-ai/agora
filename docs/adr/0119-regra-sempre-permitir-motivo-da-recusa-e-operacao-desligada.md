@@ -1,4 +1,4 @@
-# ADR-0117: "Always allow" é uma regra permanente de um agent para uma operação de uma Tool, aprovada pelo gate e só enquanto quem a criou ainda poderia aprovar; a recusa leva o motivo ao run; uma operação pode ser desligada
+# ADR-0119: "Always allow" é uma regra permanente de um agent para uma operação de uma Tool, aprovada pelo gate e só enquanto quem a criou ainda poderia aprovar; a recusa leva o motivo ao run; uma operação pode ser desligada
 
 Status: proposta (launch pack, aprovado pelo fundador em 2026-11-13 para o lançamento)
 Data: 2026-11-13

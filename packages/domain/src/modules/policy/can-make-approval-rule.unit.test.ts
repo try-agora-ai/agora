@@ -11,7 +11,7 @@ const member: RoomAccessFacts & { archived: boolean } = {
 };
 
 // fails if: a standing rule is made, or keeps approving, by someone who could not approve the write by hand, for
-// someone else's own account, for a request for an account, or in an archived Room (ADR-0117)
+// someone else's own account, for a request for an account, or in an archived Room (ADR-0119)
 it.each<{
   name: string;
   actor: ApprovalActor;
@@ -81,7 +81,7 @@ it.each<{
   expect(canMakeApprovalRule(actor, facts, { accountOwner, kind })).toBe(expected);
 });
 
-// fails if: a rule is revoked by someone other than who made it or an Owner (ADR-0117)
+// fails if: a rule is revoked by someone other than who made it or an Owner (ADR-0119)
 it.each<{ name: string; person: { userId: string; role: "owner" | "manager" | "member" }; expected: boolean }>([
   { name: "who made it", person: { userId: "ada", role: "member" }, expected: true },
   { name: "an Owner", person: { userId: "olga", role: "owner" }, expected: true },

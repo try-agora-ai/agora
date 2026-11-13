@@ -7,7 +7,7 @@ type Access = "read" | "write" | "off";
 type Props = {
   name: string;
   description: string | null;
-  /** pen.dev: Access=Read|Needs approval (`write`); ADR-0117: Off, never offered to an agent. */
+  /** pen.dev: Access=Read|Needs approval (`write`); ADR-0119: Off, never offered to an agent. */
   access: Access;
   /** Launch pack: its description or the server's hint leaves what it does unclear; listed first, to check. */
   unclear?: boolean;
@@ -35,7 +35,7 @@ export function isUnclear(operation: { description: string | null; access: Acces
 
 /**
  * pen.dev: Library / Operation row (Access=Needs approval|Read), design/379-tools. One operation the server offers, with
- * the choice between Read, Needs approval and Off (ADR-0117) drawn as Controls / Tab: one of three, so radios to
+ * the choice between Read, Needs approval and Off (ADR-0119) drawn as Controls / Tab: one of three, so radios to
  * assistive technology.
  */
 export function OperationRow({

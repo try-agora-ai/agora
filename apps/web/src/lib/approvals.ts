@@ -15,14 +15,14 @@ export type ApprovalState =
 
 /** Project only events after this request: a run may ask for several approvals in succession. */
 export function approvalAfter(request: Request, events: RoomEvent[]) {
-  // ADR-0117: a request a standing rule approved starts approved, by who made the rule.
+  // ADR-0119: a request a standing rule approved starts approved, by who made the rule.
   const rule = request.payload.rule;
   let state: ApprovalState = rule ? "approved" : "pending";
   let decidedBy: string | undefined = rule?.createdBy;
   let decidedAt: string | undefined = rule ? request.createdAt : undefined;
   /** Launch pack: why it was declined, when the person said. */
   let reason: string | undefined;
-  /** ADR-0117: the approval also made a rule, for this Room or every Room. */
+  /** ADR-0119: the approval also made a rule, for this Room or every Room. */
   let alwaysAllowed: "room" | "everywhere" | undefined;
   let stoppedBy: string | undefined;
   let finishedAt: string | undefined;

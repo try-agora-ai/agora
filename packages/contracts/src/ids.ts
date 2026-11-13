@@ -30,7 +30,7 @@ const PREFIXES = {
   tool: "tool",
   // #386: a request of an agent's run for a person of the Room to approve a write of a Tool.
   approval: "approval",
-  // Launch pack (ADR-0117): a standing "Always allow" of an agent's operation of a Tool.
+  // Launch pack (ADR-0119): a standing "Always allow" of an agent's operation of a Tool.
   approvalRule: "approvalrule",
   // #644: a Skill of the workspace's Library.
   skill: "skill",

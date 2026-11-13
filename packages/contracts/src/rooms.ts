@@ -682,7 +682,7 @@ const ApprovalRequested = z.strictObject({
     /** Launch pack: the catalog's id of the Tool's server (`linear`, `github`), for its mark; absent for another server. */
     toolServer: z.string().optional(),
     /**
-     * Launch pack (ADR-0117): a standing "Always allow" approved it as it was requested, without asking now; `createdBy`
+     * Launch pack (ADR-0119): a standing "Always allow" approved it as it was requested, without asking now; `createdBy`
      * is who made the rule. The request is not pending: it is approved from the start.
      */
     rule: z.strictObject({ ruleId: ApprovalRuleId, createdBy: UserId }).optional(),
@@ -692,7 +692,7 @@ const ApprovalRequested = z.strictObject({
 
 /**
  * #386: an active member of the Room approved or declined the request; the author is who decided. Launch pack
- * (ADR-0117): an approval may also make a standing rule (`ruleId`, with where it applies: this Room or every Room);
+ * (ADR-0119): an approval may also make a standing rule (`ruleId`, with where it applies: this Room or every Room);
  * a decline may say why (`reason`), which the agent reads.
  */
 const decisionOf = <T extends "approval.approved" | "approval.declined", P extends z.ZodRawShape>(type: T, extra: P) =>
@@ -1061,7 +1061,7 @@ export const DecideApprovalBody = z.discriminatedUnion("decision", [
   z.strictObject({
     eventId: EventId,
     decision: z.literal("approve"),
-    /** Launch pack (ADR-0117): "Always allow" this operation for the agent, in this Room or in every Room. */
+    /** Launch pack (ADR-0119): "Always allow" this operation for the agent, in this Room or in every Room. */
     alwaysAllow: z.enum(["room", "everywhere"]).optional(),
   }),
   z.strictObject({

@@ -255,7 +255,7 @@ function WriteApprovalCard({
     setBusy(false);
   }
   if (byRule) {
-    // ADR-0117: nobody was asked: a compact line says which rule let it run, with what it did a click away.
+    // ADR-0119: nobody was asked: a compact line says which rule let it run, with what it did a click away.
     return (
       <article
         aria-label={`${agentName} action approved by rule`}

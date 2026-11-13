@@ -1913,7 +1913,7 @@ export async function dangerouslyFindCheckpointRooms(db: Db, after: string | und
     .limit(limit);
 }
 
-/** ADR-0117: the rule an `approval.requested` says approved it. */
+/** ADR-0119: the rule an `approval.requested` says approved it. */
 function isRuleRef(value: unknown): value is { ruleId: string; createdBy: string } {
   return (
     typeof value === "object" &&

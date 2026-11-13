@@ -547,6 +547,13 @@
       "when": 1794544687112,
       "tag": "0077_clumsy_lizard",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1794546065101,
+      "tag": "0078_launch_pack_reply_rating",
+      "breakpoints": true
     }
   ]
 }

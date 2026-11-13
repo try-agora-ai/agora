@@ -23,7 +23,7 @@ function whereText(rule: Rule): string {
 }
 
 /**
- * Launch pack (ADR-0117): Agents / Approval rules. The standing "Always allow" rules the person sees (theirs, or every
+ * Launch pack (ADR-0119): Agents / Approval rules. The standing "Always allow" rules the person sees (theirs, or every
  * one for an Owner), each with what it lets the agent do, where, who made it and when, and "Revoke".
  */
 export function ApprovalRuleList({ client, agentId, failureText, onSignedOut }: Props) {

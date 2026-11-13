@@ -37,7 +37,7 @@ export const refusedText = (tool: Tool, now: Date) =>
     ? "Agents can't use it"
     : `Since ${formatDate(new Date(tool.needsReconnectingSince), now)} · agents can't use it`;
 
-/** "12 operations · 5 Read", and (ADR-0117) "· 2 Off" when some are turned off. */
+/** "12 operations · 5 Read", and (ADR-0119) "· 2 Off" when some are turned off. */
 export function operationsText(tool: Tool): string {
   const count = tool.operations.length;
   const read = tool.operations.filter((operation) => operation.access === "read").length;

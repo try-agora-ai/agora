@@ -23,7 +23,7 @@ const toRuleDto = (rule: ApprovalRuleView): ApprovalRuleListResponse["rules"][nu
 });
 
 /**
- * Launch pack (ADR-0117): the standing "Always allow" rules, made from an approval in a Room (`POST …/decision` with
+ * Launch pack (ADR-0119): the standing "Always allow" rules, made from an approval in a Room (`POST …/decision` with
  * `alwaysAllow`): listed for who made them and for Owners, and revoked by them.
  */
 export const approvalRuleRoutes = (deps: Deps) =>

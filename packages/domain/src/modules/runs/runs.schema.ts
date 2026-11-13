@@ -174,7 +174,7 @@ export const run = pgTable(
 );
 
 /**
- * Launch pack (ADR-0117): "Always allow" — a person who could approve a write lets the agent make the same operation of
+ * Launch pack (ADR-0119): "Always allow" — a person who could approve a write lets the agent make the same operation of
  * the same Tool again without asking, in one Room (`room_id`) or in every Room (`null`). A later request that matches
  * is approved by the rule, still through the gate, and only while its creator could still approve it there; the action
  * runs as any approved one, with the permissions checked again. Revoked, never deleted (ADR-0024).

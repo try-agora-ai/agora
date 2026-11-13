@@ -11,7 +11,7 @@ import { agentVersionTool, connection, tool, toolAccount, toolOperation } from "
 // #382: the only functions that touch `tool` and `tool_operation`, and the Connections of `kind = 'mcp'`. Each one is
 // limited to the caller's workspace, and no reading sees a retired Tool or a removed operation (ADR-0024).
 
-/** "Read", "Needs approval" (`write`) or, ADR-0117, "Off": never offered to a run. */
+/** "Read", "Needs approval" (`write`) or, ADR-0119, "Off": never offered to a run. */
 export type ToolAccess = "read" | "write" | "off";
 
 /** #642: how the Tool's account was connected: a pasted API key, or the server's OAuth (ADR-0077). */

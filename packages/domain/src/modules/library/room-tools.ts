@@ -126,7 +126,7 @@ function toRoomTool(
       audienceCollectionId === null
         ? null
         : { collectionId: audienceCollectionId, name: collectionNames.get(audienceCollectionId) ?? "" },
-    // ADR-0117: an operation the Owner turned off is never offered to a run, nor callable by one.
+    // ADR-0119: an operation the Owner turned off is never offered to a run, nor callable by one.
     operations: operations.flatMap(({ toolId, name, description, inputSchema, access }) =>
       toolId === record.id && access !== "off" ? [{ name, description, inputSchema, access }] : [],
     ),

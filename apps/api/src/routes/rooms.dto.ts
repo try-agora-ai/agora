@@ -405,7 +405,7 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
         payload: {
           approvalId: toPublicId("approval", event.payload.approvalId),
           runId: toPublicId("run", event.payload.runId),
-          // ADR-0117: the standing rule the approval made, and where it applies.
+          // ADR-0119: the standing rule the approval made, and where it applies.
           ...(rule ? { rule: { ruleId: toPublicId("approvalRule", rule.ruleId), scope: rule.scope } } : {}),
         },
       };

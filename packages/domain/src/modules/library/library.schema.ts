@@ -545,7 +545,7 @@ export const toolAccount = pgTable(
 /**
  * An operation of a Tool (glossary, #382): one tool its server offers, as it described it when the list was last read,
  * and how the Owner classified it. Every operation starts `write`, "Needs approval", because the server's annotations
- * are not to be trusted (P7); only the Owner marks one `read`, or `off` (ADR-0117), which no run is offered. `read_only_hint` keeps what the server said, shown as a
+ * are not to be trusted (P7); only the Owner marks one `read`, or `off` (ADR-0119), which no run is offered. `read_only_hint` keeps what the server said, shown as a
  * suggestion. An operation the server stopped offering is marked removed when the list is read again (ADR-0024).
  */
 export const toolOperation = pgTable(
@@ -575,7 +575,7 @@ export const toolOperation = pgTable(
       .on(table.toolId, table.name)
       .where(sql`${table.status} = 'active'`),
     index("tool_operation_workspace_id_tool_id_idx").on(table.workspaceId, table.toolId),
-    // Launch pack (ADR-0117): `off`, an operation the Owner turned off, which no run is offered.
+    // Launch pack (ADR-0119): `off`, an operation the Owner turned off, which no run is offered.
     check("tool_operation_access_check", sql`${table.access} in ('read', 'write', 'off')`),
     check("tool_operation_status_check", sql`${table.status} in ('active', 'removed')`),
     check("tool_operation_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),

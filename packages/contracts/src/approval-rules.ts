@@ -2,7 +2,7 @@ import { z } from "zod";
 import { AgentId, ApprovalRuleId, RoomId, ToolId, UserId } from "./ids.ts";
 
 /**
- * Launch pack (ADR-0117): a standing "Always allow" of an agent's operation of a Tool, in one Room (`room`) or in every
+ * Launch pack (ADR-0119): a standing "Always allow" of an agent's operation of a Tool, in one Room (`room`) or in every
  * Room (`null`): who made it and when. The Room's name is given only to who reads it; to anyone else it is `null`, and
  * the rule still says it is for one Room.
  */

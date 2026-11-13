@@ -7,7 +7,7 @@ import { canRevokeApprovalRule } from "../policy/index.ts";
 import { requireRoomAccess } from "../rooms/index.ts";
 import { findApprovalRule, listActiveApprovalRules, revokeApprovalRuleRow } from "./approval-rules.repo.ts";
 
-/** Launch pack (ADR-0117): a standing rule as its list shows it. */
+/** Launch pack (ADR-0119): a standing rule as its list shows it. */
 export type ApprovalRuleView = {
   id: string;
   agent: { id: string; name: string };
@@ -21,7 +21,7 @@ export type ApprovalRuleView = {
 };
 
 /**
- * ADR-0117: the active "Always allow" rules the person sees, of one agent when given: an Owner every rule of the
+ * ADR-0119: the active "Always allow" rules the person sees, of one agent when given: an Owner every rule of the
  * workspace, anyone else the ones they made (`canRevokeApprovalRule`, which also decides who sees one). A Room the
  * person does not read is named by nothing, so a rule does not reveal it.
  */
@@ -56,7 +56,7 @@ export async function listApprovalRules(
 }
 
 /**
- * ADR-0117: who made the rule, or an Owner, revokes it; the next request of that write asks the Room again. A rule the
+ * ADR-0119: who made the rule, or an Owner, revokes it; the next request of that write asks the Room again. A rule the
  * person may not revoke reads as one that does not exist; a rule already revoked, as revoked by this call.
  */
 export async function revokeApprovalRule(

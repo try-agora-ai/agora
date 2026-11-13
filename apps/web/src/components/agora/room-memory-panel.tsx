@@ -200,6 +200,15 @@ export function RoomMemoryPanel({
                                 forgetMemory(client, roomId, item.memoryId, crypto.randomUUID()),
                               )
                             }
+                            onInvalidate={() =>
+                              void act(item.memoryId, () =>
+                                forgetMemory(client, roomId, item.memoryId, crypto.randomUUID(), {
+                                  reason: "outdated",
+                                }),
+                              )
+                            }
+                            onChanged={() => setReloads((count) => count + 1)}
+                            onSignedOut={onSignedOut}
                             onErase={(target) => {
                               setEraseError(null);
                               setErasing(target);

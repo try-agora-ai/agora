@@ -59,7 +59,7 @@ export type ApprovalRecord = {
   kind: ApprovalKind;
   /** Launch pack: why the person declined it, when they said. */
   declineReason: string | null;
-  /** Launch pack (ADR-0117): the standing rule that approved it; `decidedBy` is who made the rule. */
+  /** Launch pack (ADR-0119): the standing rule that approved it; `decidedBy` is who made the rule. */
   ruleId: string | null;
 };
 
@@ -93,7 +93,7 @@ function toRecord(row: Omit<ApprovalRecord, "status"> & { status: string }): App
 }
 
 /**
- * Writes a pending approval; only `requestApproval` calls it, in the transaction of its `approval.requested`. ADR-0117:
+ * Writes a pending approval; only `requestApproval` calls it, in the transaction of its `approval.requested`. ADR-0119:
  * one a standing rule approves is written `approved` at once, decided by the rule's creator at the request's time.
  */
 export async function insertApproval(

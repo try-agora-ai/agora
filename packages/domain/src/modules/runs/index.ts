@@ -26,6 +26,7 @@ export { readPersonalRunReply, storePersonalRunReply } from "./personal-run-repl
 export { postRunReply, proposeCreation } from "./post-run-reply.ts";
 export { proposeSkillTools } from "./propose-skill-tool.ts";
 export { queueRuns } from "./queue-runs.ts";
+export { listOwnRatings, rateReply, readAgentReplyRatings } from "./rate-reply.ts";
 export { relaunchQueuedRuns } from "./relaunch-runs.ts";
 export { reportFinishedRun } from "./report-finished-run.ts";
 export { requestApproval } from "./request-approval.ts";

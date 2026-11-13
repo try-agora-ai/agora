@@ -425,7 +425,7 @@ it("a decline's reason reaches the log; a decline with always allow is refused w
 });
 
 // fails if: "Always allow" makes no rule, the rule is listed or revoked by someone other than who made it or an Owner,
-// another workspace sees it, or the list needs no session (ADR-0117)
+// another workspace sees it, or the list needs no session (ADR-0119)
 it("always allow makes a rule that its maker and an Owner list and revoke, and nobody else, nor another workspace", async () => {
   const { app, deps, beaSession, calSession, olgaSession, roomId, path, agentId } = await scenario();
 

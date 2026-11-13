@@ -1,6 +1,6 @@
 # ADR-0069: A escrita de uma Tool pausa a geração e vira pedido de aprovação na Room, pelo gate; o run espera o sinal da decisão com prazo, sem prender o agent, e a ação aprovada roda uma vez, numa activity própria, por uma máquina de estados de compare-and-set
 
-Status: proposta; emendada (ADR-0071: a aprovação do run parado, `pending → cancelled` e `approved → interrupted`; ADR-0078: só o dono da conta aprova a escrita com a conta pessoal, e a pausa pelo pedido de conexão; ADR-0117: a regra "Always allow" e o motivo da recusa)
+Status: proposta; emendada (ADR-0071: a aprovação do run parado, `pending → cancelled` e `approved → interrupted`; ADR-0078: só o dono da conta aprova a escrita com a conta pessoal, e a pausa pelo pedido de conexão; ADR-0119: a regra "Always allow" e o motivo da recusa)
 Data: 2026-10-25
 Origem: #386. Aplica o épico #4 ("Decisões já tomadas (2026-10-25)": P3, P4, P9, P13, E5, E9, E11, E12 e E13). Emenda os ADRs 0035, 0036, 0056 e 0068.
 
