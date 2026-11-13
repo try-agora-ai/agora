@@ -19,7 +19,7 @@ import {
   type RoomRoster,
 } from "../rooms/index.ts";
 import { activityBoardSection } from "./activity-board.ts";
-import { colleagueToneSection, spokenReplySection } from "./colleague-tone.ts";
+import { callSummarySection, colleagueToneSection, spokenReplySection } from "./colleague-tone.ts";
 import { readRunMemory } from "./read-run-memory.ts";
 import { queuedEventId, retryEventId } from "./run-event-id.ts";
 import {
@@ -240,14 +240,9 @@ export async function buildRunContext(
   // #1043: a run a line of a call asked for answers aloud in the call.
   const trigger = await findEventBySeq(deps.db, auth, run.roomId, run.triggerSeq);
   const spoken = trigger?.type === "call.utterance";
-  const tone: ContextItem = {
-    origin: section.origin,
-    text: spoken
-      ? `${colleagueToneSection()}
-
-${spokenReplySection()}`
-      : colleagueToneSection(),
-  };
+  const callEnded = trigger?.type === "call.ended";
+  const extra = spoken ? [spokenReplySection()] : callEnded ? [callSummarySection()] : [];
+  const tone: ContextItem = { origin: section.origin, text: [colleagueToneSection(), ...extra].join("\n\n") };
 
   // A person's name and an agent's (#19: the agents' replies) by id; uuids of both kinds never collide.
   const names = new Map<string, string>();

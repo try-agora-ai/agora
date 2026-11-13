@@ -37,3 +37,19 @@ export function spokenReplySection(): string {
     "- Speak in the language the person spoke.",
   ].join("\n");
 }
+
+/**
+ * #1043 (F7): the run asked for by the end of a call: it writes the call's summary in the Room, from the call's lines
+ * in the conversation. Not spoken: the call is over.
+ */
+export function callSummarySection(): string {
+  return [
+    "The Google Meet call whose lines are marked `· call` above just ended. Write its summary for the Room:",
+    "- One or two sentences on what the call was about.",
+    "- Decisions: what was decided, as it was said.",
+    "- Action items: each with its owner and deadline when the call named them; never invent an owner or a date.",
+    "- Open questions: what was asked and not answered.",
+    "Use short lists under those headings and leave out a heading with nothing under it. Only what the call's lines say.",
+    "Write in the language the call was held in.",
+  ].join("\n");
+}

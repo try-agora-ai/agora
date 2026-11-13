@@ -1,13 +1,46 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
-import { nameBasedUuid } from "../../platform/ids.ts";
+import { nameBasedUuid, uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { canEndCall } from "../policy/index.ts";
-import { appendEvent, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
-import { type CallView, readCallView } from "./call-view.ts";
+import { appendEvent, listMessagesUpTo, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
+import { queueRuns } from "../runs/index.ts";
+import { type CallView, readCallView, starterOf } from "./call-view.ts";
 import { type CallRecord, findCall, listCallAgents, markCallEnded } from "./calls.repo.ts";
+
+type CallEndDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "calls" | "runLauncher">;
+
+/**
+ * #1043 (F7): the first agent of the call writes its summary in the Room, a run whose trigger is the `call.ended` and
+ * whose requester is who started the call. A call with no line has nothing to summarize.
+ */
+async function requestCallSummary(deps: CallEndDeps, scope: WorkspaceScope, found: CallRecord, endedSeq: number) {
+  const auth = await starterOf(deps.db, scope, found);
+  const [first] = await listCallAgents(deps.db, scope, found.id);
+  if (auth === null || first === undefined) return;
+  const lines = await listMessagesUpTo(deps.db, auth, { roomId: found.roomId, upTo: endedSeq, after: 0, limit: 200 });
+  if (!lines.some((line) => line.speaker !== undefined)) return;
+  try {
+    const [queued] = await queueRuns(deps, auth, {
+      roomId: found.roomId,
+      triggerSeq: endedSeq,
+      agentIds: [first.agentId],
+    });
+    if (queued?.status !== "queued") return;
+    await deps.runLauncher.launch({
+      runId: queued.runId,
+      roomId: found.roomId,
+      agentId: first.agentId,
+      workspaceId: auth.workspaceId,
+      requestedBy: auth.userId,
+      role: auth.role,
+    });
+  } catch (error) {
+    deps.logger.warn("call summary not requested", { callId: toPublicId("call", found.id), ...errorFields(error) });
+  }
+}
 
 /** The `call.ended` of a call: one per call, whoever ends it, the system included. */
 const endedEventId = (callId: string) => nameBasedUuid(`call.ended:${callId}`);
@@ -17,30 +50,33 @@ const endedEventId = (callId: string) => nameBasedUuid(`call.ended:${callId}`);
  * asks for the summary of the call. A bot that does not leave is logged; the call is ended anyway.
  */
 async function finishCall(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "calls">,
+  deps: CallEndDeps,
   scope: WorkspaceScope,
   found: CallRecord,
   author: { type: "user"; id: string } | { type: "system" },
 ): Promise<void> {
-  const ended = await appendEvent(
+  // ADR-0040: a person's event never takes a name-based id; the call's one end is held by `markCallEnded` instead.
+  const ended = await appendEvent<{ code: "call_already_ended" }>(
     deps,
     scope,
     {
       roomId: found.roomId,
-      eventId: endedEventId(found.id),
+      eventId: author.type === "user" ? uuidv7(deps.clock.now()) : endedEventId(found.id),
       type: "call.ended",
       author,
       payload: { callId: found.id },
     },
     {
       authorize: async () => ok(undefined),
-      change: async (tx) => {
-        await markCallEnded(tx, scope, found.id, deps.clock.now());
-        return ok(undefined);
-      },
+      change: async (tx) =>
+        (await markCallEnded(tx, scope, found.id, deps.clock.now()))
+          ? ok(undefined)
+          : err({ code: "call_already_ended" as const }),
     },
   );
+  if (!ended.ok && ended.error.code === "call_already_ended") return;
   if (!ended.ok) throw new Error(`The end of a call was refused: ${ended.error.code}`);
+  if (!ended.value.resent) await requestCallSummary(deps, scope, found, ended.value.event.seq);
   const services = deps.calls;
   if (services === undefined) return;
   for (const one of await listCallAgents(deps.db, scope, found.id)) {
@@ -59,7 +95,7 @@ async function finishCall(
 }
 
 export async function endCall(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "calls">,
+  deps: CallEndDeps,
   auth: AuthContext,
   input: { roomId: string; callId: string },
 ): Promise<Result<CallView, RoomNotFound | { code: "not_found" } | { code: "forbidden" }>> {
@@ -74,11 +110,7 @@ export async function endCall(
 }
 
 /** #1043: every bot of the call left the meeting (the meeting ended, or they were removed): the call ends by itself. */
-export async function endCallWhenEveryBotLeft(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "calls">,
-  scope: WorkspaceScope,
-  callId: string,
-): Promise<void> {
+export async function endCallWhenEveryBotLeft(deps: CallEndDeps, scope: WorkspaceScope, callId: string): Promise<void> {
   const found = await findCall(deps.db, scope, callId);
   if (found?.state !== "active") return;
   const agents = await listCallAgents(deps.db, scope, callId);

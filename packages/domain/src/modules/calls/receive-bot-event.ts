@@ -18,7 +18,7 @@ import {
 import { endCallWhenEveryBotLeft } from "./end-call.ts";
 import { matchSpeaker, normalizeName } from "./speaker-names.ts";
 
-type ReceiveDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "calls">;
+type ReceiveDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "calls" | "runLauncher">;
 
 /** Who is speaking in the call now, by name, as the listening bot hears it; a stop or 30 s without one clears it. */
 export const speakingKey = (callId: string) => `call-speaking:${callId}`;
