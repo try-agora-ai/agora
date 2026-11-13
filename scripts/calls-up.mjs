@@ -99,12 +99,8 @@ if (Object.keys(updates).length > 0) {
   console.log(`[calls] wrote to .env: ${Object.keys(updates).join(", ")}`);
 }
 
-run(
-  "docker",
-  ["compose", "--profile", "calls", "up", "-d", "attendee-bots"],
-  {
-    env: { ...composeEnv, ...updates },
-    stdio: "inherit",
-  },
-);
+run("docker", ["compose", "--profile", "calls", "up", "-d", "attendee-bots"], {
+  env: { ...composeEnv, ...updates },
+  stdio: "inherit",
+});
 console.log(`[calls] Attendee is up at http://localhost:${port}. Start (or restart) \`bun run dev\` to use calls.`);
