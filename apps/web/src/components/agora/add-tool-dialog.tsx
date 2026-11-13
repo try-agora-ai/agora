@@ -1,5 +1,5 @@
 import type { CollectionListResponse, ToolCatalogResponse } from "@agora/contracts";
-import { Plus, Server, User, Users } from "lucide-react";
+import { Plus, User, Users } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -28,6 +28,7 @@ import {
 import { cn } from "@/lib/utils.ts";
 import { Badge } from "./badge.tsx";
 import { CatalogDialog } from "./catalog-dialog.tsx";
+import { CatalogMark } from "./catalog-mark.tsx";
 import { FilterSelect } from "./filter-select.tsx";
 import { FormDialog } from "./form-dialog.tsx";
 import { LoadError } from "./load-error.tsx";
@@ -62,21 +63,6 @@ const EMPTY: Draft = { name: "", serverUrl: "", token: "", accountName: "" };
 const WORKSPACE = "workspace";
 
 const FIELD_CLASS = "h-10 px-3 text-sm leading-normal aria-invalid:ring-0 md:text-sm";
-
-/** #623: the logo of a server of the catalog, copied from Dust (public/assets/providers/README.md); decorative. */
-function CatalogMark({ id }: { id: string | null }) {
-  if (id === null) {
-    return (
-      <span
-        aria-hidden
-        className="flex size-6 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground"
-      >
-        <Server className="size-4" />
-      </span>
-    );
-  }
-  return <img src={`/assets/providers/${id}.svg`} alt="" className="size-6 shrink-0 rounded-md" />;
-}
 
 /**
  * "Add tool" (#390). #623, as Dust's Add tools (ADR-0079, J4): first the catalog, with a search and each server with its

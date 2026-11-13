@@ -32,7 +32,7 @@ import { FilterSelect } from "./filter-select.tsx";
 import { LibraryNotFound } from "./library-not-found.tsx";
 import { LoadError } from "./load-error.tsx";
 import { Notice } from "./notice.tsx";
-import { OperationRow } from "./operation-row.tsx";
+import { isUnclear, OperationRow } from "./operation-row.tsx";
 import { ProviderMark } from "./provider-mark.tsx";
 import { ReplaceTokenDialog } from "./replace-token-dialog.tsx";
 import { ToolUsedBy, useToolUsers } from "./tool-used-by.tsx";
@@ -210,10 +210,10 @@ export function ToolPage({
     options.push({ value: chosen, name: tool.audience.name });
   }
   const added = new Set(listChange?.added ?? []);
-  const operations = [
-    ...tool.operations.filter((operation) => added.has(operation.name)),
-    ...tool.operations.filter((operation) => !added.has(operation.name)),
-  ];
+  // The new ones first, then (launch pack) the ones whose effect is unclear, then the rest, each in the server's order.
+  const rank = (operation: (typeof tool.operations)[number]) =>
+    added.has(operation.name) ? 0 : isUnclear(operation) ? 1 : 2;
+  const operations = [...tool.operations].sort((a, b) => rank(a) - rank(b));
   const label = "w-36 shrink-0 text-sm leading-normal text-muted-foreground";
   // #405: the day the server refused the token, unknown for a refusal recorded before it was kept.
   const refusedAt = tool.needsReconnectingSince === null ? null : new Date(tool.needsReconnectingSince);
@@ -339,7 +339,7 @@ export function ToolPage({
                   {`Operations · ${tool.operations.length}`}
                 </h2>
                 <p className="text-13 leading-5 text-muted-foreground">
-                  {`Each one not marked Read waits for someone in the Room to approve the call. What ${tool.name} starts to offer reaches agents only after ${signedIn ? "Reconnect" : "Update list"}, and as Needs approval.`}
+                  {`Each one marked Needs approval waits for someone in the Room to approve the call, and one turned Off is never offered to agents. What ${tool.name} starts to offer reaches agents only after ${signedIn ? "Reconnect" : "Update list"}, and as Needs approval.`}
                 </p>
               </div>
               <span className="shrink-0 self-center text-xs leading-normal text-muted-foreground">
@@ -370,6 +370,7 @@ export function ToolPage({
                   access={operation.access}
                   readOnlyHint={operation.readOnlyHint}
                   isNew={added.has(operation.name)}
+                  unclear={isUnclear(operation)}
                   disabled={changing}
                   onChange={(access) =>
                     void change(classifyToolOperations(client, tool.id, [{ name: operation.name, access }]))

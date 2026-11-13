@@ -14,6 +14,7 @@ import {
   AgentSkillChoiceListResponse,
   AgentToolChoiceListResponse,
   AllRoomsResponse,
+  ApprovalRuleListResponse,
   AttachmentResponse,
   CitationStatesResponse,
   CollectionAudienceImpactResponse,
@@ -1715,11 +1716,11 @@ export const changeToolAudience = (client: ApiClient, toolId: string, audience: 
     [400, 403, 404, 422],
   );
 
-/** "Read" or "Needs approval" for the operations named; the others stay as they are. */
+/** "Read", "Ask approval" or "Off" (ADR-0117) for the operations named; the others stay as they are. */
 export const classifyToolOperations = (
   client: ApiClient,
   toolId: string,
-  operations: Array<{ name: string; access: "read" | "write" }>,
+  operations: Array<{ name: string; access: "read" | "write" | "off" }>,
 ) =>
   decided(
     () => client.library.tools[":toolId"].operations.$put({ param: { toolId }, json: { operations } }),
@@ -1883,12 +1884,26 @@ export const decideApproval = (
   client: ApiClient,
   roomId: string,
   approvalId: string,
-  json: { eventId: string; decision: "approve" | "decline" },
+  json:
+    | { eventId: string; decision: "approve"; alwaysAllow?: "room" | "everywhere" }
+    | { eventId: string; decision: "decline"; reason?: string },
 ) =>
   act(
     () => client.rooms[":roomId"].approvals[":approvalId"].decision.$post({ param: { roomId, approvalId }, json }),
     noContent,
   );
+
+/** ADR-0117: the standing "Always allow" rules the person sees, of one agent when given. */
+export const fetchApprovalRules = (client: ApiClient, agentId?: string, signal?: AbortSignal) =>
+  read(
+    () => client["approval-rules"].$get({ query: agentId === undefined ? {} : { agentId } }, { init: { signal } }),
+    200,
+    ApprovalRuleListResponse,
+  );
+
+/** ADR-0117: revokes a rule; the agent's next identical action asks the Room again. */
+export const revokeApprovalRule = (client: ApiClient, ruleId: string) =>
+  act(() => client["approval-rules"][":ruleId"].$delete({ param: { ruleId } }), noContent);
 
 /** ADR-0101: role changes remain scoped to the Collection's access policy. */
 export const setCollectionGrantRole = (

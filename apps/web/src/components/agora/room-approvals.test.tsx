@@ -35,7 +35,7 @@ const requested = {
       title: "Checkout fails on Safari",
       priority: 2,
       labels: ["launch", "onboarding"],
-      description: "Exact arguments\n".repeat(12),
+      details: "Exact arguments\n".repeat(12),
     },
     expiresAt: "2026-10-27T14:02:00.000Z",
   },
@@ -78,13 +78,15 @@ function setup({
   return { api, live, ...view };
 }
 
-// fails if: any argument is omitted, associated with the wrong name, truncated, or reformatted
-it("every argument is shown with its exact name and complete value", async () => {
+// fails if: any argument is omitted, associated with the wrong name, truncated, or reformatted; launch pack: or its
+// label is not in words with the exact name kept
+it("every argument is shown under a readable label, with its exact name and complete value", async () => {
   setup();
   await screen.findByText("create_issue");
   const card = screen.getByRole("article", { name: "Atlas approval request" });
   const terms = within(card).getAllByRole("term");
-  expect(terms.map((term) => term.textContent)).toEqual(["team", "title", "priority", "labels", "description"]);
+  expect(terms.map((term) => term.textContent)).toEqual(["Team", "Title", "Priority", "Labels", "Details"]);
+  expect(terms.map((term) => term.getAttribute("title"))).toEqual(["team", "title", "priority", "labels", "details"]);
   const values = terms.map((term) => term.nextElementSibling?.firstElementChild?.textContent);
   expect(values).toEqual([
     "Product",
@@ -100,7 +102,8 @@ it("every argument is shown with its exact name and complete value", async () =>
 // fails if: the pending card omits the relative deadline or assumes every request has 24 hours left
 it.each([
   ["2026-10-26T14:02:00.000Z", "Expires in 24 h · Oct 27 at 2:02 PM"],
-  ["2026-10-27T13:42:00.000Z", "Expires in 20 min · Oct 27 at 2:02 PM"],
+  // Launch pack: in the last hour, the countdown goes to the second.
+  ["2026-10-27T13:42:00.000Z", "Expires in 20 min 00 s · Oct 27 at 2:02 PM"],
 ])("the pending request shows its remaining time at %s", async (now, expected) => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(now));
@@ -133,7 +136,7 @@ it("a pending request expiring next year includes the year in its deadline", asy
   });
 
   const card = await screen.findByRole("article", { name: "Atlas approval request" });
-  expect(within(card).getByRole("status")).toHaveTextContent("Expires in 60 min · Jan 1, 2027 at 12:30 AM");
+  expect(within(card).getByRole("status")).toHaveTextContent("Expires in 60 min 00 s · Jan 1, 2027 at 12:30 AM");
 });
 
 // fails if: the request is hidden, any argument is omitted or reformatted, or two clicks send two decisions
@@ -293,9 +296,11 @@ it("a failed send keeps the same decision and eventId when retried", async () =>
       [`/api/rooms/${ROOM}/events?after=1`]: { status: 200, body: { events: [], lastSeq: 1 } },
     },
   });
+  // Launch pack: Decline first asks why, optionally; declining without a reason sends none.
+  fireEvent.click(await screen.findByRole("button", { name: "Decline" }));
   fireEvent.click(await screen.findByRole("button", { name: "Decline" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't send the decision.");
-  expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Decline" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(api.bodies).toHaveLength(2));
   expect(api.bodies[0]).toEqual({ decision: "decline", eventId: expect.any(String) });
