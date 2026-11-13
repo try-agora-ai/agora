@@ -135,3 +135,4 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0114](0114-mutacao-so-na-noturna.md) | A mutação sai do CI de cada pull request e roda só na noturna | proposta (#1013) | 2026-11-07 |
 | [0115](0115-governance-por-grupo.md) | Governance aceita grupos para quem cria agents e Skills, lidos sem travar o grupo | proposta (#996) | 2026-11-07 |
 | [0116](0116-living-room-memory-in-three-layers.md) | Um mantenedor único escreve a memória viva da Room, com evidência e contexto em três camadas | aceita | 2026-11-10 |
+| [0117](0117-avaliacao-de-resposta-e-memoria-visivel.md) | A avaliação da resposta é privada; a correção só vira evidência quando postada na Room; a memória automática aparece na conversa com Undo e Edit | proposta | 2026-11-13 |
