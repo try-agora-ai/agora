@@ -344,6 +344,20 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
       payload: { memoryId: toPublicId("memory", event.payload.memoryId), kind: event.payload.kind },
     };
   }
+  // ADR-0117: the receipt of the messages a run read at a step; the system writes it.
+  if (event.type === "run.messages_read") {
+    if (event.author.type !== "system") throw new Error("A run.messages_read event has no system as its author");
+    return {
+      ...header,
+      type: event.type,
+      author: { type: "system" },
+      payload: {
+        runId: toPublicId("run", event.payload.runId),
+        agentId: toPublicId("agent", event.payload.agentId),
+        messageSeqs: event.payload.messageSeqs,
+      },
+    };
+  }
   // Every other event is written by a person.
   if (event.author.type !== "user") throw new Error(`A ${event.type} event has no person as its author`);
   const base = { ...header, author: { type: event.author.type, id: toPublicId("user", event.author.id) } };

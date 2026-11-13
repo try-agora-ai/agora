@@ -284,3 +284,57 @@ export const runToolCall = pgTable(
     ),
   ],
 );
+
+/**
+ * ADR-0117: a person's message that called an agent while its run worked in the Room, attached to that run instead of
+ * queueing one of its own (a steer). Written with the message, under the Room's lock. The run reads it at its next
+ * safe point, between two calls to the model (`read_at`, with `run.messages_read` in the log); a run that ends before
+ * reading it queues a run for it in the transaction that ends it (`fallback_run_id`). One or the other, never both:
+ * no message is lost and none is answered twice. Never deleted (ADR-0024); ids only, never the message's text.
+ */
+export const runSteer = pgTable(
+  "run_steer",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    roomId: uuid("room_id").notNull(),
+    runId: uuid("run_id").notNull(),
+    // The seq of the message in the Room's log; its author is who asked, as a mention asks for a run.
+    messageSeq: bigint("message_seq", { mode: "number" }).notNull(),
+    requestedBy: uuid("requested_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    fallbackRunId: uuid("fallback_run_id"),
+  },
+  (table) => [
+    foreignKey({
+      name: "run_steer_run_fk",
+      columns: [table.workspaceId, table.runId],
+      foreignColumns: [run.workspaceId, run.id],
+    }),
+    foreignKey({
+      name: "run_steer_room_fk",
+      columns: [table.workspaceId, table.roomId],
+      foreignColumns: [room.workspaceId, room.id],
+    }),
+    foreignKey({
+      name: "run_steer_requested_by_fk",
+      columns: [table.workspaceId, table.requestedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    foreignKey({
+      name: "run_steer_fallback_run_fk",
+      columns: [table.workspaceId, table.fallbackRunId],
+      foreignColumns: [run.workspaceId, run.id],
+    }),
+    // A message steers a run at most once; a resent message finds the steer it wrote.
+    uniqueIndex("run_steer_run_id_message_seq_key").on(table.runId, table.messageSeq),
+    index("run_steer_room_id_message_seq_idx").on(table.roomId, table.messageSeq),
+    // The steers a run has yet to read, polled at each of its steps.
+    index("run_steer_unread_run_id_idx")
+      .on(table.runId)
+      .where(sql`${table.readAt} is null and ${table.fallbackRunId} is null`),
+    check("run_steer_message_seq_check", sql`${table.messageSeq} > 0`),
+    check("run_steer_read_or_fallback_check", sql`${table.readAt} is null or ${table.fallbackRunId} is null`),
+  ],
+);

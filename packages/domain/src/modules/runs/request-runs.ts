@@ -6,6 +6,8 @@ import { errorFields } from "../../platform/logger.ts";
 import { ensureMetis, findAgentSummaries } from "../agents/index.ts";
 import { listRoomAgentIds, type Mention, postMessage, type RoomEvent, requireRoomAccess } from "../rooms/index.ts";
 import { logRunCreated, type QueuedRun, queueRuns, queueRunsIn } from "./queue-runs.ts";
+import { findSteeredAgentIds } from "./run-steer.repo.ts";
+import { steerRunsIn } from "./run-steering.ts";
 import { countQueuedRuns, findQueuedRunsOfRoom, hasRunInProgress } from "./runs.repo.ts";
 import { refuseAgentRequests, selectAgentsToRun } from "./select-agents.ts";
 
@@ -38,8 +40,11 @@ async function requestRunsAgain(
     // An agent archived in the catalog stays in the Room but answers no one (#16).
     agentsInRoom: inRoom.filter((agentId) => agents.get(agentId)?.archived === false),
   });
-  if (agentIds.length === 0) return [];
-  return queueRuns(deps, auth, { roomId, triggerSeq: event.seq, agentIds });
+  // ADR-0117: an agent the message steered got it in its working run, and gets no run of its own.
+  const steered = new Set(await findSteeredAgentIds(deps.db, auth, roomId, event.seq));
+  const unsteered = agentIds.filter((agentId) => !steered.has(agentId));
+  if (unsteered.length === 0) return [];
+  return queueRuns(deps, auth, { roomId, triggerSeq: event.seq, agentIds: unsteered });
 }
 
 /** The agents of `mentions`, each once: every one is in the Room and not archived, or the message was refused. */
@@ -102,11 +107,16 @@ export async function postMessageAndRequestRuns(
       const agentIds = mentionedAgents(event.payload.mentions ?? []);
       // ADR-0097: under the Room's lock, a message sent while a run works waits for that run's end.
       const metisIds = metis && !(await hasRunInProgress(tx, auth, roomId)) ? [metis.id] : [];
-      const queued = await queueRunsIn(tx, deps, auth, {
-        roomId,
-        triggerSeq: event.seq,
-        agentIds: metis ? metisIds : agentIds,
-      });
+      // ADR-0117: an agent at work in the Room reads the message at its next step instead of queueing another run.
+      const { rest } = metis
+        ? { rest: metisIds }
+        : await steerRunsIn(tx, deps, auth, {
+            roomId,
+            messageSeq: event.seq,
+            agentIds,
+            facts: access.value,
+          });
+      const queued = await queueRunsIn(tx, deps, auth, { roomId, triggerSeq: event.seq, agentIds: rest });
       created = queued;
       return queued.map((run) => run.seq);
     },

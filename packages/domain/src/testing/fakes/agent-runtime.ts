@@ -44,7 +44,12 @@ type Step =
       after?: (() => Promise<void>) | undefined;
     }
   /** #386: a paused reply that goes on: one call writes what `write` makes of the paused call's result. */
-  | { kind: "resume"; usage: AgentUsage; write: (result: string) => string };
+  | { kind: "resume"; usage: AgentUsage; write: (result: string) => string }
+  /**
+   * ADR-0117: as pi with steering: one call, then, once `gate` resolves, the safe point after it, where the runtime
+   * asks for steers; with any, one more call writes what `write` makes of them, else the first call's text stands.
+   */
+  | { kind: "steerable"; gate: Promise<void>; usage: AgentUsage; write: (steers: string[]) => string };
 
 /**
  * A call to a tool; `before` runs first, as whatever happens in the world while the model thinks, and `after` once the
@@ -82,7 +87,7 @@ export class FakeAgentRuntime implements AgentRuntime {
   readonly calls: Array<
     Omit<
       AgentRuntimeInput,
-      "signal" | "afterModelCall" | "mayCallModelAgain" | "onProgress" | "onModelTiming" | "tools"
+      "signal" | "afterModelCall" | "mayCallModelAgain" | "onProgress" | "onModelTiming" | "takeSteering" | "tools"
     >
   > = [];
   /** #250: the names of the tools each reply was offered. */
@@ -91,6 +96,8 @@ export class FakeAgentRuntime implements AgentRuntime {
   readonly toolsDescribed: Array<Array<{ name: string; description: string; write: boolean }>> = [];
   /** #386: what each resumed reply was given as the result of the call it paused on, in order. */
   readonly resumedWith: string[] = [];
+  /** ADR-0117: what each safe point of a steerable reply was given, in order, as the next call would read it. */
+  readonly steersRead: string[][] = [];
   /** How many calls to the model every reply made in all, as `afterModelCall` was told (#20). */
   modelCalls = 0;
   /** When each endless generation saw its signal aborted, in `performance.now()` milliseconds. */
@@ -178,6 +185,15 @@ export class FakeAgentRuntime implements AgentRuntime {
     return this;
   }
 
+  /**
+   * ADR-0117: a reply whose first call ends, then waits for `gate` before its safe point, where it reads the steers the
+   * Room sent meanwhile; `write` makes the text of the call after them, or of the first call when there were none.
+   */
+  willReadSteersAfter(gate: Promise<void>, write: (steers: string[]) => string): this {
+    this.steps.push({ kind: "steerable", gate, usage: usageOf({}), write });
+    return this;
+  }
+
   /** A generation that ends with `text`, of one call to the model with `usage`, only when `gate` resolves. */
   willReplyAfter(gate: Promise<void>, text: string, usage: Partial<AgentUsage> = {}): this {
     this.steps.push({ kind: "gated", gate, usage: usageOf(usage), text });
@@ -238,6 +254,7 @@ export class FakeAgentRuntime implements AgentRuntime {
       mayCallModelAgain,
       onProgress,
       onModelTiming: _timing,
+      takeSteering,
       tools = [],
       resume,
       ...received
@@ -308,6 +325,15 @@ export class FakeAgentRuntime implements AgentRuntime {
       if (!mayCallModelAgain()) return { kind: "stopped", usage: step.usage };
       callModel(1, step.usage);
       return { kind: "finished", text: step.write(output.content), usage: times(step.usage, 2) };
+    }
+    if (step.kind === "steerable") {
+      callModel(1, step.usage);
+      await step.gate;
+      const steers = (await takeSteering?.()) ?? [];
+      this.steersRead.push(steers);
+      if (steers.length === 0) return { kind: "finished", text: step.write([]), usage: step.usage };
+      callModel(1, step.usage);
+      return { kind: "finished", text: step.write(steers), usage: times(step.usage, 2) };
     }
     if (step.kind === "resume" && resume !== undefined) {
       this.resumedWith.push(resume.result);

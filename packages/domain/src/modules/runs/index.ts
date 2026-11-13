@@ -35,6 +35,7 @@ export { retryRun } from "./retry-run.ts";
 export { afterWork, type RunSpent } from "./run-budget.ts";
 export { runSpentSoFar } from "./run-spent.ts";
 export { readRunStart } from "./run-start.ts";
+export { takeRunSteering } from "./run-steering.ts";
 export type { RunOutcome } from "./runs.repo.ts";
 export { startRunWorking } from "./start-run-working.ts";
 export { stopRun } from "./stop-run.ts";
