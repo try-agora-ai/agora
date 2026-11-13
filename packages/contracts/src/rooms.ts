@@ -245,6 +245,8 @@ export const RoomEventType = z.enum([
   "memory.superseded",
   "memory.retracted",
   "memory.erased",
+  // ADR-0122: a working run read messages sent to it while it worked (steers), at its next step.
+  "run.messages_read",
 ]);
 
 /** #905: expression only; never feedback to an agent or a command. */
@@ -637,6 +639,23 @@ const RunStateChanged = z.strictObject({
 });
 
 /**
+ * ADR-0122: a working run read, at its next step, the messages that called its agent while it worked (steers): each
+ * one by its `seq`, so the Room shows "Read by Atlas" under it. Ids only; the text is the messages' own.
+ */
+const RunMessagesRead = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: EventId,
+  type: z.literal("run.messages_read"),
+  author: z.strictObject({ type: z.literal("system") }),
+  payload: z.strictObject({
+    runId: RunId,
+    agentId: AgentId,
+    messageSeqs: z.array(z.number().int().positive()).min(1),
+  }),
+  createdAt: z.iso.datetime(),
+});
+
+/**
  * A person dismissed, for everyone in the Room, the line of a run that stopped at a limit or failed (#20): who asked
  * for it or an admin of the Room. The author is who dismissed it.
  */
@@ -859,6 +878,7 @@ export const RoomEvent = z.discriminatedUnion("type", [
   RoomRestored,
   RunStateChanged,
   RunDismissed,
+  RunMessagesRead,
   ApprovalRequested,
   ApprovalApproved,
   ApprovalDeclined,

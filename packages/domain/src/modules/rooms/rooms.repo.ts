@@ -1223,6 +1223,19 @@ export function toRoomEvent(row: EventRow): RoomEvent {
     if (typeof runId !== "string" || typeof agentId !== "string") throw new Error("A run.dismissed event has no run");
     return { ...base, type: "run.dismissed", payload: { runId, agentId } };
   }
+  if (row.type === "run.messages_read") {
+    const runId = field("runId");
+    const agentId = field("agentId");
+    const messageSeqs = field("messageSeqs");
+    if (
+      typeof runId !== "string" ||
+      typeof agentId !== "string" ||
+      !Array.isArray(messageSeqs) ||
+      !messageSeqs.every((seq) => typeof seq === "number")
+    )
+      throw new Error("A run.messages_read event has no run or messages");
+    return { ...base, type: "run.messages_read", payload: { runId, agentId, messageSeqs } };
+  }
   if (row.type === "approval.requested") {
     const ids = ["approvalId", "runId", "requestedBy", "toolId", "toolName", "operation", "expiresAt"] as const;
     const [approvalId, runId, requestedBy, toolId, toolName, operation, expiresAt] = ids.map(field);

@@ -13,6 +13,7 @@ import { type RunAccessLost, runMayAnswer } from "./run-access.ts";
 import { afterModelCall, afterWork, passedLimit, type RunLimits, type RunSpent, reachedLimit } from "./run-budget.ts";
 import { buildRunContext } from "./run-context.ts";
 import { contextBudget, DYNAMIC_BAND_TOKENS, systemPromptOf, tokensOf } from "./run-prompt.ts";
+import { takeRunSteering } from "./run-steering.ts";
 import { findRun, recordRunSpent } from "./runs.repo.ts";
 import {
   type PendingAction,
@@ -289,6 +290,12 @@ async function generate(
         input.onUsage(usage);
         record(afterModelCall(spent, usage));
         return reachedLimit(spent, input.limits) === null;
+      },
+      // ADR-0122: a steer is read only while the run may make the call it adds; one left unread goes with the run's end.
+      takeSteering: async () => {
+        if (permissionsChangedTo !== null || pending !== undefined || reachedLimit(spent, input.limits) !== null)
+          return [];
+        return takeRunSteering(deps, auth, { runId: input.runId });
       },
       // ADR-0036: the time the tools took counts before the next call; the last record is from before they ran.
       mayCallModelAgain: () => {

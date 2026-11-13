@@ -168,6 +168,12 @@ type RunStateChanged = {
 /** A person dismissed, for everyone in the Room, the line of a run that stopped or failed (#20). */
 type RunDismissed = { type: "run.dismissed"; payload: { runId: string; agentId: string } };
 
+/** ADR-0122: a working run read, at its next step, the messages sent to it while it worked (steers), by `seq`. */
+type RunMessagesRead = {
+  type: "run.messages_read";
+  payload: { runId: string; agentId: string; messageSeqs: number[] };
+};
+
 /**
  * #386: an agent's run asks the Room to approve a write of a Tool, with each argument as it will run: only this event
  * holds them, the approval's row only their hash.
@@ -258,6 +264,7 @@ type RoomEventBody =
   | RoomArchiveChange
   | RunStateChanged
   | RunDismissed
+  | RunMessagesRead
   | ApprovalRequested
   | ApprovalDecided<"approval.approved">
   | ApprovalDecided<"approval.declined">

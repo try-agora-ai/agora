@@ -307,6 +307,7 @@ export {
   startRunWorking,
   stopRun,
   storePersonalRunReply,
+  takeRunSteering,
   type WorkspaceRun,
   type WorkspaceRunDetail,
 } from "./modules/runs/index.ts";

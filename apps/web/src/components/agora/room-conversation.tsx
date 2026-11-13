@@ -33,6 +33,7 @@ import { LoadError } from "./load-error.tsx";
 import { MemoryUpdateCard } from "./memory-update-card.tsx";
 import { MessageBubble } from "./message-bubble.tsx";
 import { MessageReactions } from "./message-reactions.tsx";
+import { ReadReceipt } from "./read-receipt.tsx";
 import { ReplyQuote } from "./reply-quote.tsx";
 import { ReplyRating } from "./reply-rating.tsx";
 import { RunLabel } from "./run-label.tsx";
@@ -353,6 +354,15 @@ export function RoomConversation({
 
   // P10: a member stopping a run writes a system line. Other run states stay beside their mentions.
   // Approval decisions and results update the request card instead of adding conversation lines.
+  // ADR-0122: the agents whose runs read each message while they worked, by the message's seq, each once.
+  const readBy = new Map<number, string[]>();
+  for (const event of log.events) {
+    if (event.type !== "run.messages_read") continue;
+    for (const seq of event.payload.messageSeqs) {
+      const agents = readBy.get(seq) ?? [];
+      if (!agents.includes(event.payload.agentId)) readBy.set(seq, [...agents, event.payload.agentId]);
+    }
+  }
   const withoutReactions = log.events.filter(
     (event): event is Exclude<RoomEvent, { type: "reaction.changed" }> => event.type !== "reaction.changed",
   );
@@ -362,6 +372,8 @@ export function RoomConversation({
         (event.payload.status === "cancelled" &&
           (event.payload.reason === "stopped" || event.payload.reason === "removed_from_queue"))) &&
       event.type !== "run.dismissed" &&
+      // ADR-0122: shown under the messages it read, not as a line.
+      event.type !== "run.messages_read" &&
       event.type !== "approval.approved" &&
       event.type !== "approval.declined" &&
       event.type !== "approval.expired" &&
@@ -553,6 +565,7 @@ export function RoomConversation({
     }
     if (event.type === "message.posted") {
       const own = event.author.id === user.id;
+      const readers = readBy.get(event.seq) ?? [];
       const queuedOn = [...runs.values()].filter((run) => run.triggerSeq === event.seq && run.status === "queued");
       // #873: with one agent asked, the message already says whose run waits.
       const agentsAsked = Math.max(
@@ -587,6 +600,7 @@ export function RoomConversation({
                 />
               ))}
               {lastWaiting === event.seq && <RunLabel since={new Date(event.createdAt).getTime()} />}
+              <ReadReceipt agents={readers.map(agentName)} />
             </>
           }
         />
@@ -613,7 +627,8 @@ export function RoomConversation({
           onSignedOut={onSignedOut}
         />
       );
-    if (event.type === "run.dismissed" || event.type === "action.finished") return null;
+        if (event.type === "run.dismissed" || event.type === "run.messages_read" || event.type === "action.finished")
+      return null;
     if (
       event.type === "approval.approved" ||
       event.type === "approval.declined" ||

@@ -255,7 +255,17 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
           : resumedMessages(input.resume.transcript, input.resume.result, input.contextSuffix);
       const contextSuffixIndex =
         resumed?.contextSuffixIndex ?? (input.contextSuffix ? input.messages.length : undefined);
-      const agent = new Agent({
+      // ADR-0122: pi's contract for a steering source is never to reject; a failed read leaves the steers unread, for
+      // the next step or the run's end.
+      const takeSteering = async (): Promise<string[]> => {
+        if (!input.takeSteering || input.signal.aborted) return [];
+        try {
+          return await input.takeSteering();
+        } catch {
+          return [];
+        }
+      };
+      const agent: Agent = new Agent({
         initialState: {
           systemPrompt: input.systemPrompt,
           model,
@@ -295,6 +305,8 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
           });
         },
         getApiKey: () => (subscription ? undefined : options.apiKey),
+        // ADR-0122: every steer read at a step goes to the model before its next call, not one per call.
+        steeringMode: "all",
         beforeToolCall: async ({ assistantMessage, toolCall }) => {
           if (!hear(assistantMessage)) return { block: true, reason: "The run reached its limit.", terminate: true };
           if (!writes.has(toolCall.name)) return undefined;
@@ -305,7 +317,7 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         },
         // #20: each call to the model ends here, a failed one too, before pi makes the next. A no from the run, while
         // the agent still has tool results to answer, ends the loop without that call.
-        finishTurn: (turn) => {
+        finishTurn: async (turn) => {
           const counted = heard.has(turn.message);
           // #386: the batch ran its reads; the write waits for the Room, and nothing more is asked of the model.
           if (pausedCallId !== undefined) {
@@ -313,6 +325,11 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
             return { action: "end" };
           }
           const mayGoOn = hear(turn.message) && (!counted || input.mayCallModelAgain());
+          // ADR-0122: the safe point. pi drains its steering queue right after this, also after a call that asked for
+          // no tool: with a steer the reply goes on with one more call instead of ending.
+          if (mayGoOn && turn.message.stopReason !== "error" && turn.message.stopReason !== "aborted") {
+            for (const steer of await takeSteering()) agent.steer(userMessage(steer));
+          }
           if (mayGoOn || turn.toolResults.length === 0) return undefined;
           stopped = true;
           return { action: "end" };

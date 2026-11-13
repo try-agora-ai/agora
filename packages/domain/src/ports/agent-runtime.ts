@@ -36,6 +36,13 @@ export type AgentRuntimeInput = {
    * the reply without that call.
    */
   mayCallModelAgain: () => boolean;
+  /**
+   * ADR-0122: asked at each safe point of the reply, after a call to the model and the tools it asked for ran, before
+   * the next call: messages the Room sent to the agent meanwhile (steers), each to go to the model as a person's
+   * message. When it gives any, the reply goes on with one more call, even after a call that asked for no tool, so the
+   * agent takes them into account. Never rejects; an empty list when there is none.
+   */
+  takeSteering?: (() => Promise<string[]>) | undefined;
   /** #37: told of each event of the model's stream, a sign of life: a stream silent for too long has hung. */
   onProgress: () => void;
   /** ADR-0072: provider timing only; no token text or stream payload crosses this observer. */
