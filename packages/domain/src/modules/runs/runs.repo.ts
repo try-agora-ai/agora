@@ -647,14 +647,21 @@ export async function sumRunCost(db: Db, auth: AuthContext, window: { from: Date
 }
 
 /** The status a run of the run machine is in (the check constraint on `run.status` allows only these). */
-export type RunStatusValue =
-  | "queued"
-  | "working"
-  | "awaiting_approval"
-  | "done"
-  | "limit_reached"
-  | "failed"
-  | "cancelled";
+const RUN_STATUSES = [
+  "queued",
+  "working",
+  "awaiting_approval",
+  "done",
+  "limit_reached",
+  "failed",
+  "cancelled",
+] as const;
+export type RunStatusValue = (typeof RUN_STATUSES)[number];
+const asRunStatus = (status: string): RunStatusValue => {
+  const known = RUN_STATUSES.find((value) => value === status);
+  if (!known) throw new Error(`run.status has an unknown value: ${status}`);
+  return known;
+};
 
 /**
  * ADR-0117: the run each `(roomId, triggerSeq)` request asked of `agentId`, by `${roomId}:${triggerSeq}`: what a

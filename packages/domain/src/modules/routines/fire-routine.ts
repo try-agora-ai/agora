@@ -1,7 +1,7 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
-import { nameBasedUuid, uuidv7 } from "../../platform/ids.ts";
+import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { findActiveRole } from "../identity/index.ts";
@@ -20,7 +20,7 @@ import {
   type RoutineRecord,
   updateRoutine,
 } from "./routines.repo.ts";
-import { hashWebhookToken } from "./webhook-token.ts";
+import { firingEventId, hashWebhookToken } from "./webhook-token.ts";
 
 export type FireDeps = Pick<
   Deps,
@@ -105,7 +105,7 @@ async function send(
   const posted = await postMessageAndRequestRuns(deps, creator, {
     roomId: routine.roomId,
     // A firing retried, or a webhook called again with its key, finds the message it already sent (ADR-0010).
-    eventId: nameBasedUuid(`routine:${routine.id}:${input.dedupeKey}`),
+    eventId: firingEventId(routine.id, input.dedupeKey),
     text,
     mentions: [mention],
     mentionSpans: [{ ...mention, start: 0, end }],

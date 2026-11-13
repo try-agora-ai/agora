@@ -131,10 +131,10 @@ it("three failed firings in a row pause the Routine as failing; resuming starts 
   for (const key of ["wf-1", "wf-2", "wf-3"]) {
     await fireRoutine(deps, owner, { routineId: routine.id, trigger: "schedule", dedupeKey: key });
   }
+  const [paused] = await listRoutines(deps, owner);
   const fourth = await fireRoutine(deps, owner, { routineId: routine.id, trigger: "schedule", dedupeKey: "wf-4" });
 
   expect(fourth).toEqual({ ok: false, error: { code: "routine_paused" } });
-  const [paused] = await listRoutines(deps, owner);
   expect([paused?.status, paused?.pausedReason, paused?.consecutiveFailures, paused?.lastFiring?.reason]).toEqual([
     "paused",
     "failing",
@@ -201,7 +201,7 @@ it("a Routine is invisible from another workspace", async () => {
 
 // fails if: a member sees or changes someone else's Routine, or an Owner cannot pause it but can send in its name
 it("only the creator and an Owner manage a Routine; only the creator edits or runs it", async () => {
-  const deps = makeTestDeps();
+  const deps = movingDeps();
   const { owner, roomId, agentId } = await roomWithAgent(deps, ada, "hello");
   const member = await memberOfRoom(deps, owner, roomId, bob);
   const created = await createRoutine(deps, member, {

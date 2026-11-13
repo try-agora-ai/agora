@@ -1113,11 +1113,22 @@ export function toRoomEvent(row: EventRow): RoomEvent {
       const mentionSpans = mentionSpansOf(field("mentionSpans"));
       return { ...base, type: "message.posted", payload: { ...payload, mentions: mentionsOf(mentions), mentionSpans } };
     }
-    if (mentions === undefined) return { ...base, type: "message.posted", payload: { text } };
+    // ADR-0117: a Routine's request carries the Routine's id and name; any other message has none.
+    const stored = field("routine");
+    const routine =
+      isRecord(stored) && isText(stored.id) && isText(stored.name)
+        ? { routine: { id: stored.id, name: stored.name } }
+        : undefined;
+    if (mentions === undefined) return { ...base, type: "message.posted", payload: { text, ...routine } };
     return {
       ...base,
       type: "message.posted",
-      payload: { text, mentions: mentionsOf(mentions), mentionSpans: mentionSpansOf(field("mentionSpans")) },
+      payload: {
+        text,
+        mentions: mentionsOf(mentions),
+        mentionSpans: mentionSpansOf(field("mentionSpans")),
+        ...routine,
+      },
     };
   }
   if (isAgentChange(row.type)) {
