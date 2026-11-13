@@ -1924,3 +1924,12 @@ function isRuleRef(value: unknown): value is { ruleId: string; createdBy: string
     typeof value.createdBy === "string"
   );
 }
+
+/** Launch pack: the id of the workspace's default Room, without a lock; `undefined` for a workspace without one. */
+export async function findDefaultRoomId(db: Db | Tx, auth: AuthContext): Promise<string | undefined> {
+  const [row] = await db
+    .select({ id: room.id })
+    .from(room)
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.isDefault, true)));
+  return row?.id;
+}

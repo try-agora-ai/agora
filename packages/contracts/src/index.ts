@@ -162,6 +162,14 @@ export {
   type SkillSuggestion,
   StoredAgentAssist,
 } from "./metis.ts";
+export {
+  ChecklistItemId,
+  CompanyStepBody,
+  CreatedTeamResponse,
+  OnboardingResponse,
+  TeamTemplateListResponse,
+  TeamTemplateParam,
+} from "./onboarding.ts";
 export { Problem, ProblemCode } from "./problem.ts";
 export {
   RealtimeAttention,

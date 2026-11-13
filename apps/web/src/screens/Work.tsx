@@ -12,10 +12,12 @@ import { FirstAgentButton } from "@/components/agora/first-agent-button.tsx";
 import { LoadError } from "@/components/agora/load-error.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
 import { Notice } from "@/components/agora/notice.tsx";
+import { OnboardingDialog } from "@/components/agora/onboarding-dialog.tsx";
 import { CONVERSATION_ID } from "@/components/agora/room-conversation.tsx";
 import { RoomNoAccess } from "@/components/agora/room-no-access.tsx";
 import { RoomShell } from "@/components/agora/room-shell.tsx";
 import { RoomView } from "@/components/agora/room-view.tsx";
+import { SetupChecklist } from "@/components/agora/setup-checklist.tsx";
 import { SkipLink } from "@/components/agora/skip-link.tsx";
 import { WorkEmptyState } from "@/components/agora/work-empty-state.tsx";
 import { WorkHeader } from "@/components/agora/work-header.tsx";
@@ -23,6 +25,7 @@ import { focusWorkSearch, WorkSearchField, WorkSearchResults } from "@/component
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
 import { useConversations } from "@/hooks/use-conversations.ts";
+import { useOnboarding } from "@/hooks/use-onboarding.ts";
 import { usePageFocus, usePageTitle } from "@/hooks/use-page-title.ts";
 import { useProviderReturn } from "@/hooks/use-provider-return.ts";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
@@ -212,6 +215,8 @@ export function Work({
   // Founder's decision of 2026-11-05 (ADR-0086): opening Work leads to the home of the personal chat; a Room opens by a
   // click or its link.
   const chatHome = route.kind === "home" || route.kind === "new-conversation";
+  // Launch pack (ADR-0121): the first run of a new workspace, for its Owner, read again each time the home opens.
+  const setup = useOnboarding(client, workspace.role === "owner", chatHome ? path : null);
   // #475: the tab's name and, on a move to another page, the focus, from what `main` shows.
   const main = useRef<HTMLElement>(null);
   usePageTitle(main);
@@ -862,6 +867,17 @@ export function Work({
             failureText={failureText}
             onSignedOut={onSignedOut}
             firstAgent={<FirstAgentButton client={client} onCreate={() => go(NEW_AGENT_PATH)} />}
+            checklist={
+              setup.onboarding !== null &&
+              !setup.onboarding.checklist.dismissed && (
+                <SetupChecklist
+                  checklist={setup.onboarding.checklist}
+                  go={go}
+                  onCreateTeam={setup.openTeam}
+                  onDismiss={() => void setup.dismiss()}
+                />
+              )
+            }
             onStarted={(conversation, messages) => {
               firstMessages.current = { roomId: conversation.id, messages };
               history.add(conversation);
@@ -896,6 +912,15 @@ export function Work({
         )}
       </main>
       <NewRoomDialog open={creatingRoom} onClose={() => setCreatingRoom(false)} onCreate={addRoom} />
+      {setup.step !== null && (
+        <OnboardingDialog
+          key={setup.step}
+          client={client}
+          step={setup.step}
+          onAnswered={setup.answered}
+          onClose={setup.close}
+        />
+      )}
     </SidebarProvider>
   );
 }

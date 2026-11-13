@@ -34,6 +34,7 @@ import {
   ConversationListResponse,
   ConversationResponse,
   ConversationSummary,
+  CreatedTeamResponse,
   DataSourceListResponse,
   DomainListResponse,
   DomainResponse,
@@ -55,6 +56,7 @@ import {
   type ModelSettingsBody,
   ModelSettingsResponse,
   NodeListResponse,
+  OnboardingResponse,
   OwnToolAccountListResponse,
   Problem,
   type ProblemCode,
@@ -82,6 +84,7 @@ import {
   SkillResponse,
   StartConnectionResponse,
   StopRunResponse,
+  TeamTemplateListResponse,
   ToolCatalogResponse,
   ToolListResponse,
   ToolResponse,
@@ -1961,3 +1964,52 @@ export const fetchCollectionDigests = (client: ApiClient, collectionId: string, 
     200,
     CollectionDigestResponse,
   );
+
+/**
+ * Launch pack (ADR-0121): the first run of a new workspace and its checklist, for its Owner. `not_found` for anyone
+ * else and for a workspace from before it: nothing to show.
+ */
+export async function fetchOnboarding(
+  client: ApiClient,
+  signal?: AbortSignal,
+): Promise<ApiResult<OnboardingResponse> | { ok: false; failure: "not_found" }> {
+  let res: Response;
+  try {
+    res = await client.onboarding.$get(undefined, { init: { signal } });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if (res.status === 404) return { ok: false, failure: "not_found" };
+  return read(async () => res, 200, OnboardingResponse);
+}
+
+/** "What does your company do?": one sentence, or `null` to skip it. */
+export const answerCompanyStep = (client: ApiClient, description: string | null) =>
+  act(() => client.onboarding.company.$put({ json: { description } }), answer([200], OnboardingResponse));
+
+/** The invite step left, with or without an invite sent. */
+export const finishInviteStep = (client: ApiClient) =>
+  act(() => client.onboarding.invite.done.$post(), answer([200], OnboardingResponse));
+
+/** The checklist closed for good. */
+export const dismissChecklist = (client: ApiClient) =>
+  act(() => client.onboarding.checklist.dismiss.$post(), answer([200], OnboardingResponse));
+
+/** The team templates, and whether the person may apply one (Governance, #948). */
+export const fetchTeamTemplates = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client["team-templates"].$get(undefined, { init: { signal } }), 200, TeamTemplateListResponse);
+
+/** One click: the agents of the template, put in the default Room. A 400 is no model for new agents. */
+export async function createTeam(
+  client: ApiClient,
+  templateId: string,
+): Promise<ApiResult<CreatedTeamResponse> | Refused> {
+  let res: Response;
+  try {
+    res = await client["team-templates"][":templateId"].team.$post({ param: { templateId } });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if ([400, 403, 404].includes(res.status)) return refusedWithCode(res);
+  return read(async () => res, 201, CreatedTeamResponse);
+}

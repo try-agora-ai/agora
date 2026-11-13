@@ -490,6 +490,18 @@ model {
         '''
       }
 
+      onboarding = modulo 'Onboarding' {
+        #typescript #v1 #proprio #construindo
+        description '''
+          Primeiro uso de um workspace novo (ADR-0121): três passos (o que a
+          empresa faz, um time pronto, convites) e o checklist "Get started",
+          lidos dos dados do workspace e não do navegador; só o Owner os vê.
+          Os modelos de time são dados: um clique cria os agents pelo caso de
+          uso do catálogo (Governance, versão 1 imutável), no modelo padrão do
+          workspace ou no GPT-6 Luna, e os põe na Room padrão, sem chamar modelo.
+        '''
+      }
+
       attention = modulo 'Attention Broker' {
         #typescript #v1 #proprio #e4 #entregue
         description '''
@@ -989,6 +1001,10 @@ model {
   agora.api.roomEngine -[dados]-> agora.postgres 'reply_rating: avaliação privada da resposta e correção; o Redo posta como mensagem da pessoa (ADR-0120)'
   agora.api.roomEngine -> agora.api.identity 'nomes das pessoas do workspace que são membros da Room'
   agora.api.library -> agora.api.identity 'cria workspace e Owner na transação que inicializa Company e General (ADR-0103)'
+  agora.api.onboarding -> agora.api.library 'cria o workspace com a linha do primeiro uso na mesma transação (ADR-0121)'
+  agora.api.onboarding -> agora.api.catalog 'cria os agents de um modelo de time pelo caso de uso do catálogo'
+  agora.api.onboarding -> agora.api.roomEngine 'põe os agents do time na Room padrão (agent.added)'
+  agora.api.onboarding -[dados]-> agora.postgres 'workspace_onboarding: respostas dos passos e checklist dispensado'
   agora.api.library -> agora.api.roomEngine 'inicializa General com o Owner como admin na transação do cadastro (ADR-0103)'
   agora.api.roomEngine -> agora.api.identity 'aceita o convite com entrada na Room padrão na mesma transação'
   agora.api.roomEngine -[async]-> agora.redis 'publica eventos para fan-out (após o commit)'

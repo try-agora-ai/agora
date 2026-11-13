@@ -645,3 +645,9 @@ export async function sumRunCost(db: Db, auth: AuthContext, window: { from: Date
     .where(and(inWorkspace(run.workspaceId, auth), gte(run.createdAt, window.from), lt(run.createdAt, window.to)));
   return rows.reduce((total, row) => total + row.cost, 0);
 }
+
+/** Launch pack: whether the person asked an agent something, in a Room or a conversation, for "Ask an agent". */
+export async function hasRequestedRun(db: Db | Tx, auth: AuthContext): Promise<boolean> {
+  const n = await db.$count(run, and(inWorkspace(run.workspaceId, auth), eq(run.requestedBy, auth.userId)));
+  return n > 0;
+}

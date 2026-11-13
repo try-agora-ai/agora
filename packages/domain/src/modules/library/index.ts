@@ -23,7 +23,7 @@ export {
   selectConnectionRoots,
 } from "./connection-sync.ts";
 export { listConnectionUsers } from "./connection-users.ts";
-export { listConnectionAccounts, locationOf } from "./connections.repo.ts";
+export { hasKnowledgeConnection, listConnectionAccounts, locationOf } from "./connections.repo.ts";
 export { createCollection } from "./create-collection.ts";
 export { createSkill, createSkillIn } from "./create-skill.ts";
 export { type CreateToolError, createTool } from "./create-tool.ts";
@@ -116,7 +116,7 @@ export { toolAccountLabels } from "./tool-account-labels.ts";
 export { findToolCatalogId } from "./tool-mark.ts";
 export { listToolUsers } from "./tool-users.ts";
 export type { ToolView } from "./tool-view.ts";
-export { findToolAccountMode } from "./tools.repo.ts";
+export { findToolAccountMode, hasActiveTool } from "./tools.repo.ts";
 export { unlinkCollection } from "./unlink-collection.ts";
 export { uploadCollectionFile } from "./upload-collection-file.ts";
 export { uploadLibraryFile } from "./upload-library-file.ts";

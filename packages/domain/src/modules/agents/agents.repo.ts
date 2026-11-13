@@ -392,3 +392,16 @@ export async function saveModelChoice(
     .values({ id: input.id, workspaceId: auth.workspaceId, ...choice, createdAt: now, updatedAt: now })
     .onConflictDoUpdate({ target: modelSetting.workspaceId, set: { ...choice, updatedAt: now } });
 }
+
+/** Launch pack: the active agent of the workspace with this name, which a team template finds already written. */
+export async function findActiveAgentIdByName(
+  db: Db | Tx,
+  auth: AuthContext,
+  name: string,
+): Promise<string | undefined> {
+  const [row] = await db
+    .select({ id: agent.id })
+    .from(agent)
+    .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.status, "active"), eq(agent.name, name)));
+  return row?.id;
+}

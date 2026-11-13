@@ -57,6 +57,7 @@ export { canSeeAllRooms } from "./can-see-all-rooms.ts";
 export { canSeeCollection } from "./can-see-collection.ts";
 export { canSeeEntryRequirement } from "./can-see-entry-requirement.ts";
 export { canSeeRuns } from "./can-see-runs.ts";
+export { canSetUpWorkspace } from "./can-set-up-workspace.ts";
 export { canStopRun } from "./can-stop-run.ts";
 export { canUseToolInRoom, toolRefusalInRoom } from "./can-use-tool-in-room.ts";
 export { type CollectionAccessFacts, missingCollections } from "./missing-collections.ts";
