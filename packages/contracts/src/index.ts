@@ -267,7 +267,6 @@ export {
   ToolCatalogResponse,
   ToolListResponse,
   ToolOAuthErrorCode,
-  ToolOperationAccess,
   ToolParam,
   ToolResponse,
   ToolUsersResponse,

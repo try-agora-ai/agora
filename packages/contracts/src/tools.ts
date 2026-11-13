@@ -28,8 +28,7 @@ export const ChangeToolAudienceBody = z.strictObject({ audience: ToolAudienceBod
  * the Room; "Off" (`off`, ADR-0117), never offered to an agent. There is no "Allowed without approval" for a write: the
  * gate asks a person for every write (ADR-0069); a standing "Always allow" of one agent does that (ADR-0117).
  */
-export const ToolOperationAccess = z.enum(["read", "write", "off"]);
-export type ToolOperationAccess = z.infer<typeof ToolOperationAccess>;
+const ToolOperationAccess = z.enum(["read", "write", "off"]);
 
 /** Body of `PUT /library/tools/:toolId/operations`: how the Owner classifies the operations named; the others stay. */
 export const ClassifyToolOperationsBody = z.strictObject({
