@@ -1423,6 +1423,91 @@ export async function findEventsBySeqs(
   return rows.map(toRoomEvent);
 }
 
+/** #1043: how many lines each call of the Room has, and the seq of its `call.ended` (null while it goes on). */
+export async function countCallEvents(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  roomId: string,
+  callIds: string[],
+): Promise<Map<string, { lines: number; endedSeq: number | null }>> {
+  if (callIds.length === 0) return new Map();
+  const callId = sql<string>`${roomEvent.payload} ->> 'callId'`;
+  const rows = await db
+    .select({
+      callId,
+      lines: sql<number>`count(*) filter (where ${roomEvent.type} = 'call.utterance')`.mapWith(Number),
+      endedSeq: sql<number | null>`min(${roomEvent.seq}) filter (where ${roomEvent.type} = 'call.ended')`.mapWith(
+        (value) => (value === null ? null : Number(value)),
+      ),
+    })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, scope),
+        eq(roomEvent.roomId, roomId),
+        inArray(roomEvent.type, ["call.utterance", "call.ended"]),
+        inArray(callId, callIds),
+      ),
+    )
+    .groupBy(callId);
+  return new Map(rows.map((row) => [row.callId, { lines: row.lines, endedSeq: row.endedSeq }]));
+}
+
+/** #1043: the lines spoken in one call of the Room, its `call.utterance` events, by seq. */
+export async function listCallUtterances(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  roomId: string,
+  callId: string,
+): Promise<Array<Extract<RoomEvent, { type: "call.utterance" }>>> {
+  const rows = await db
+    .select(eventColumns)
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, scope),
+        eq(roomEvent.roomId, roomId),
+        eq(roomEvent.type, "call.utterance"),
+        sql`${roomEvent.payload} ->> 'callId' = ${callId}`,
+      ),
+    )
+    .orderBy(asc(roomEvent.seq));
+  return rows.map(toRoomEvent).filter((event) => event.type === "call.utterance");
+}
+
+/**
+ * #1043: the agents' replies to the events of the Room among `seqs` (`message.posted` by an agent whose `replyToSeq`
+ * is one of them), by seq. For a call's `call.ended`, the reply is the summary of the call.
+ */
+export async function listAgentRepliesTo(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  roomId: string,
+  seqs: number[],
+): Promise<Array<{ seq: number; replyToSeq: number; agentId: string; text: string }>> {
+  if (seqs.length === 0) return [];
+  const rows = await db
+    .select(eventColumns)
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, scope),
+        eq(roomEvent.roomId, roomId),
+        eq(roomEvent.type, "message.posted"),
+        eq(roomEvent.authorType, "agent"),
+        inArray(sql`(${roomEvent.payload} ->> 'replyToSeq')::bigint`, seqs),
+      ),
+    )
+    .orderBy(asc(roomEvent.seq));
+  return rows
+    .map(toRoomEvent)
+    .flatMap((event) =>
+      event.type === "message.posted" && event.author.type === "agent" && event.payload.replyToSeq !== undefined
+        ? [{ seq: event.seq, replyToSeq: event.payload.replyToSeq, agentId: event.author.id, text: event.payload.text }]
+        : [],
+    );
+}
+
 /**
  * #385: the seq of each event of the Room among `eventIds`, by event id, in one query by the Room's unique index of
  * event ids; an id the Room does not have is left out. Only the seq: the caller reads no content.

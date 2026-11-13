@@ -3,11 +3,24 @@ import {
   CallParam,
   type CallResponse,
   fromPublicId,
+  type RoomCallListing,
+  type RoomCallResponse,
+  type RoomCallsResponse,
   RoomParam,
   StartCallBody,
   toPublicId,
 } from "@agora/contracts";
-import { type CallView, type Deps, endCall, getActiveCall, startCall } from "@agora/domain";
+import {
+  type CallListing,
+  type CallPage,
+  type CallView,
+  type Deps,
+  endCall,
+  getActiveCall,
+  getRoomCall,
+  listRoomCalls,
+  startCall,
+} from "@agora/domain";
 import { Hono } from "hono";
 import type { WorkspaceEnv } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
@@ -26,6 +39,35 @@ const toCallDto = (call: CallView): CallResponse => ({
     silencedUntil: agent.silencedUntil?.toISOString() ?? null,
     handRaised: agent.handRaised,
   })),
+});
+
+const toListingDto = (call: CallListing): RoomCallListing => ({
+  callId: toPublicId("call", call.callId),
+  state: call.state,
+  title: call.title,
+  startedAt: call.startedAt.toISOString(),
+  endedAt: call.endedAt?.toISOString() ?? null,
+  scheduledFor: call.scheduledFor?.toISOString() ?? null,
+  agents: call.agents.map((agent) => ({ agentId: toPublicId("agent", agent.agentId), name: agent.name })),
+  lines: call.lines,
+  hasSummary: call.hasSummary,
+});
+
+const toPageDto = (call: CallPage): RoomCallResponse => ({
+  ...toListingDto(call),
+  transcript: call.transcript.map((line) => ({
+    seq: line.seq,
+    speaker: {
+      name: line.speaker.name,
+      ...(line.speaker.userId !== undefined && { userId: toPublicId("user", line.speaker.userId) }),
+    },
+    text: line.text,
+    createdAt: line.createdAt.toISOString(),
+  })),
+  summary:
+    call.summary === null
+      ? null
+      : { seq: call.summary.seq, agentId: toPublicId("agent", call.summary.agentId), text: call.summary.text },
 });
 
 const FORBIDDEN = {
@@ -80,6 +122,17 @@ export const roomCallRoutes = (deps: Deps) =>
       }
       return c.json(toCallDto(result.value), 201);
     })
+    // #1043: the Room's Meetings: its calls, and one call's transcript and summary.
+    .get("/:roomId/calls", validate("param", RoomParam), async (c) => {
+      const result = await listRoomCalls(
+        { ...deps, logger: c.get("logger") },
+        c.get("auth"),
+        fromPublicId("room", c.req.valid("param").roomId) ?? "",
+      );
+      if (!result.ok) return problem(c, NOT_FOUND);
+      const body: RoomCallsResponse = { calls: result.value.map(toListingDto) };
+      return c.json(body, 200);
+    })
     .get("/:roomId/calls/active", validate("param", RoomParam), async (c) => {
       const result = await getActiveCall(
         { ...deps, logger: c.get("logger") },
@@ -89,6 +142,16 @@ export const roomCallRoutes = (deps: Deps) =>
       if (!result.ok) return problem(c, NOT_FOUND);
       const body: ActiveCallResponse = { call: result.value === null ? null : toCallDto(result.value) };
       return c.json(body, 200);
+    })
+    // After `/calls/active`, which a call's id would otherwise take.
+    .get("/:roomId/calls/:callId", validate("param", CallParam), async (c) => {
+      const param = c.req.valid("param");
+      const result = await getRoomCall({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+        roomId: fromPublicId("room", param.roomId) ?? "",
+        callId: fromPublicId("call", param.callId) ?? "",
+      });
+      if (!result.ok) return problem(c, NOT_FOUND);
+      return c.json(toPageDto(result.value), 200);
     })
     .delete("/:roomId/calls/:callId", validate("param", CallParam), async (c) => {
       const param = c.req.valid("param");

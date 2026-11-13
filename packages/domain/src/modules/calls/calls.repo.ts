@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -15,6 +15,7 @@ export type CallRecord = {
   meetingUrl: string;
   state: "active" | "ended";
   createdAt: Date;
+  endedAt: Date | null;
 };
 
 export type CallAgentRecord = {
@@ -35,6 +36,7 @@ const callColumns = {
   meetingUrl: call.meetingUrl,
   state: call.state,
   createdAt: call.createdAt,
+  endedAt: call.endedAt,
 };
 
 const agentColumns = {
@@ -88,7 +90,7 @@ const toAgent = (row: AgentRow): CallAgentRecord => ({
 export async function insertCall(
   tx: Tx,
   scope: WorkspaceScope,
-  row: Omit<CallRecord, "workspaceId" | "state">,
+  row: Omit<CallRecord, "workspaceId" | "state" | "endedAt">,
   agents: Array<{ id: string; agentId: string; gate: AgentGateState }>,
 ) {
   await tx.insert(call).values({ ...row, workspaceId: scope.workspaceId, platform: "google_meet", state: "active" });
@@ -119,6 +121,48 @@ export async function findCall(db: Db | Tx, scope: WorkspaceScope, callId: strin
     .where(and(inWorkspace(call.workspaceId, scope), eq(call.id, callId)))
     .limit(1);
   return row && toCall(row);
+}
+
+/** #1043: the Room's calls, the newest first, at most `limit`. */
+export async function listCallsOfRoom(db: Db | Tx, scope: WorkspaceScope, roomId: string, limit: number) {
+  const rows = await db
+    .select(callColumns)
+    .from(call)
+    .where(and(inWorkspace(call.workspaceId, scope), eq(call.roomId, roomId)))
+    .orderBy(desc(call.createdAt), desc(call.id))
+    .limit(limit);
+  return rows.map(toCall);
+}
+
+/** #1043: the agents of each call among `callIds`, each call's in the order they were brought. */
+export async function listAgentsOfCalls(db: Db | Tx, scope: WorkspaceScope, callIds: string[]) {
+  if (callIds.length === 0) return [];
+  const rows = await db
+    .select(agentColumns)
+    .from(callAgent)
+    .where(and(inWorkspace(callAgent.workspaceId, scope), inArray(callAgent.callId, callIds)))
+    .orderBy(asc(callAgent.createdAt), asc(callAgent.id));
+  return rows.map(toAgent);
+}
+
+/** #1043 (F8): when the calendar event of each call among `callIds` starts, for the calls an invite scheduled. */
+export async function findInviteStartsOfCalls(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  callIds: string[],
+): Promise<Map<string, Date>> {
+  if (callIds.length === 0) return new Map();
+  const rows = await db
+    .select({ callId: callInvite.callId, startsAt: callInvite.startsAt })
+    .from(callInvite)
+    .where(
+      and(
+        inWorkspace(callInvite.workspaceId, scope),
+        isNotNull(callInvite.callId),
+        inArray(callInvite.callId, callIds),
+      ),
+    );
+  return new Map(rows.flatMap((row) => (row.callId === null ? [] : [[row.callId, row.startsAt] as const])));
 }
 
 /** The agents of the call, in the order they were brought. */

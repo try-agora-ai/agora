@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentId, CallId, EventId, RoomId } from "./ids.ts";
+import { AgentId, CallId, EventId, RoomId, UserId } from "./ids.ts";
 
 // #1043: a Google Meet call of a Room, with agents that listen and speak in it through a meeting bot each.
 
@@ -44,3 +44,43 @@ export type CallResponse = z.infer<typeof CallResponse>;
 
 export const ActiveCallResponse = z.strictObject({ call: CallResponse.nullable() });
 export type ActiveCallResponse = z.infer<typeof ActiveCallResponse>;
+
+/**
+ * #1043: a call as the Room's Meetings list shows it. `scheduled` is a call a calendar invite set for later, with no
+ * bot in the meeting yet; `scheduledFor` is the event's start, only for a call an invite made.
+ */
+export const RoomCallListing = z.strictObject({
+  callId: CallId,
+  state: z.enum(["scheduled", "active", "ended"]),
+  title: z.string(),
+  startedAt: z.iso.datetime(),
+  endedAt: z.iso.datetime().nullable(),
+  scheduledFor: z.iso.datetime().nullable(),
+  agents: z.array(z.strictObject({ agentId: AgentId, name: z.string() })),
+  /** How many lines were spoken in the call. */
+  lines: z.number().int().min(0),
+  /** Whether an agent posted the call's summary, its reply to the `call.ended`. */
+  hasSummary: z.boolean(),
+});
+export type RoomCallListing = z.infer<typeof RoomCallListing>;
+
+/** Response of `GET /rooms/:roomId/calls`: the Room's calls, the newest first. */
+export const RoomCallsResponse = z.strictObject({ calls: z.array(RoomCallListing) });
+export type RoomCallsResponse = z.infer<typeof RoomCallsResponse>;
+
+/**
+ * Response of `GET /rooms/:roomId/calls/:callId`: the call's listing, every line spoken in it in order (its
+ * `call.utterance` events) and its summary (the agent's reply to its `call.ended`), null while there is none.
+ */
+export const RoomCallResponse = RoomCallListing.extend({
+  transcript: z.array(
+    z.strictObject({
+      seq: z.number().int().positive(),
+      speaker: z.strictObject({ name: z.string(), userId: UserId.optional() }),
+      text: z.string(),
+      createdAt: z.iso.datetime(),
+    }),
+  ),
+  summary: z.strictObject({ seq: z.number().int().positive(), agentId: AgentId, text: z.string() }).nullable(),
+});
+export type RoomCallResponse = z.infer<typeof RoomCallResponse>;

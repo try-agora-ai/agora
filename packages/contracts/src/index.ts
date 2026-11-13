@@ -23,6 +23,9 @@ export {
   ActiveCallResponse,
   CallParam,
   CallResponse,
+  RoomCallListing,
+  RoomCallResponse,
+  RoomCallsResponse,
   StartCallBody,
 } from "./calls.ts";
 export {

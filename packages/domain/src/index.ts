@@ -38,11 +38,15 @@ export {
 } from "./modules/agents/index.ts";
 export {
   abandonUnjoinedBots,
+  type CallListing,
+  type CallPage,
   type CallTurn,
   type CallView,
   endCall,
   getActiveCall,
+  getRoomCall,
   inviteAddressOf,
+  listRoomCalls,
   receiveCalendarInvite,
   receiveMeetingBotEvent,
   reconcileCall,

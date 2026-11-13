@@ -1,3 +1,4 @@
+export { callWithLines, fakeCallServices } from "./calls.ts";
 export {
   closeTestResources,
   makeTestDeps,
