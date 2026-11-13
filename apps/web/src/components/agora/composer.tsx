@@ -257,6 +257,19 @@ export function Composer({
     setFiles(next);
   }, [filesBack]);
 
+  // Founder's request (2026-11-13): Message grows with the draft, like ChatGPT's composer, up to the ceiling its
+  // max-height sets; past it, the field scrolls. Measured from "auto" so a shorter draft shrinks it back, and without
+  // the placeholder, which wraps on a narrow screen and would grow an empty composer.
+  useLayoutEffect(() => {
+    const field = textarea.current;
+    if (!field) return;
+    const placeholder = field.placeholder;
+    field.placeholder = "";
+    field.style.height = "auto";
+    field.style.height = `${field.scrollHeight}px`;
+    field.placeholder = placeholder;
+  }, [draft.text]);
+
   useLayoutEffect(() => {
     if (moveCaret.current === null || !textarea.current) return;
     textarea.current.setSelectionRange(moveCaret.current, moveCaret.current);
@@ -538,7 +551,7 @@ export function Composer({
         onDragOver={(event) => onAttach && event.preventDefault()}
         onDrop={onDrop}
         className={cn(
-          "flex h-28 shrink-0 flex-col gap-4 rounded-composer border border-border p-4 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring",
+          "flex min-h-28 shrink-0 flex-col gap-4 rounded-composer border border-border p-4 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring",
           note?.error &&
             "border-destructive ring-1 ring-destructive focus-within:border-destructive focus-within:ring-destructive",
         )}
@@ -572,7 +585,7 @@ export function Composer({
             // Founder's decision (#108): opening a Room puts the cursor in the composer, ready to write. #762: Metis's tab
             // gives its composer the focus itself, once the editor gave its title the focus as it opened.
             autoFocus={autoFocus}
-            className="relative h-full min-h-0 resize-none rounded-none border-0 bg-transparent p-0 text-sm leading-normal shadow-none focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
+            className="relative max-h-60 min-h-0 resize-none overflow-y-auto rounded-none border-0 bg-transparent p-0 text-sm leading-normal shadow-none focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
           />
         </div>
         <div className="flex h-9 items-center justify-between gap-3">

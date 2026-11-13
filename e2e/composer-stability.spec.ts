@@ -143,16 +143,25 @@ for (const theme of ["Light", "Dark"] as const) {
         }, position);
         await expect.poll(() => conversation(member.page).evaluate((element) => element.scrollTop > 0)).toBe(true);
         await composer(member.page).focus();
+        // The previous pass ends with a long draft, which grows Message: the baseline is the short draft's.
+        await composer(member.page).fill("Keep this draft");
         const baseline = await geometry(member.page);
         for (const draft of ["Keep this draft", "x".repeat(19_000), "x".repeat(20_001)]) {
           await composer(member.page).fill(draft);
           if (draft.length === 19_000)
             await expect(member.page.getByText("19,000 / 20,000", { exact: true })).toBeVisible();
           if (draft.length === 20_001) await expect(member.page.getByRole("alert")).toContainText("Shorten it to send");
-          expect(await geometry(member.page)).toEqual(baseline);
+          // Since 2026-11-13 (founder's request) Message grows with a long draft up to its ceiling, max-h-60 (240 px) of text plus
+          // the composer's padding, gap, actions bar and border: 326 px at this viewport, with its bottom edge where it was.
+          const drafted = await geometry(member.page);
+          if (draft.length < 100) expect(drafted).toEqual(baseline);
+          else {
+            expect(drafted.composer.height).toBe(326);
+            expect(drafted.composer.y + drafted.composer.height).toBe(baseline.composer.y + baseline.composer.height);
+          }
           await startTyping(writer.page, `Writing ${position} ${draft.length}`);
           await expect(typing).toContainText("Igor Santos");
-          expect(await geometry(member.page)).toEqual(baseline);
+          expect(await geometry(member.page)).toEqual(drafted);
           await expect(composer(member.page)).toHaveValue(draft);
           await expect(composer(member.page)).toBeFocused();
           await expect(attachments).toContainText("brief.txt");
@@ -162,7 +171,7 @@ for (const theme of ["Light", "Dark"] as const) {
             const noticeBox = await member.page.getByRole("alert").boundingBox();
             if (!typingBox || !noticeBox) throw new Error("Typing or feedback is missing");
             expect(typingBox.y + typingBox.height).toBeLessThanOrEqual(noticeBox.y);
-            expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(baseline.composer.y);
+            expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(drafted.composer.y);
             await info.attach(`${position}-typing-notice`, {
               body: await member.page.screenshot(),
               contentType: "image/png",
@@ -170,7 +179,7 @@ for (const theme of ["Light", "Dark"] as const) {
           }
           await composer(writer.page).fill("");
           await expect(typing).toHaveCount(0);
-          expect(await geometry(member.page)).toEqual(baseline);
+          expect(await geometry(member.page)).toEqual(drafted);
         }
       }
 
@@ -329,8 +338,13 @@ for (const theme of ["Light", "Dark"] as const) {
       await expect(typing).toHaveCount(0);
       const after = await measure("limit-feedback");
       expect(during.dimensions).toEqual(before.dimensions);
-      expect(withNotice.dimensions).toEqual(before.dimensions);
-      expect(after.dimensions).toEqual(before.dimensions);
+      // Since 2026-11-13 the long draft grows Message to its ceiling, its bottom edge in place; typing that stops
+      // then moves nothing.
+      expect(withNotice.dimensions.composer.height).toBe(326);
+      expect(withNotice.dimensions.composer.y + withNotice.dimensions.composer.height).toBe(
+        before.dimensions.composer.y + before.dimensions.composer.height,
+      );
+      expect(after.dimensions).toEqual(withNotice.dimensions);
       expect({
         typing: during.tail.readable,
         typingLimit: withNotice.tail.readable,

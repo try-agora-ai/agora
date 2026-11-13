@@ -456,17 +456,18 @@ it("focusing an action shows its name beside it", async () => {
   }
 });
 
-// fails if: the composer's corner stops being its token, or its height leaves the spacing scale (#481)
-it("the composer has the corner of its token, and its height comes from the spacing scale", () => {
+// fails if: the composer's corner stops being its token, or its base height leaves the spacing scale (#481). Since
+// 2026-11-13 the base is a minimum: Message grows with a long draft (founder's request).
+it("the composer has the corner of its token, and its base height comes from the spacing scale", () => {
   applyAppStyles();
   const { composer } = renderComposer();
 
   const form = composer()?.querySelector("form");
   if (!form) throw new Error("No composer");
-  const { borderRadius, height } = getComputedStyle(form);
-  expect({ borderRadius, height }).toEqual({
+  const { borderRadius, minHeight } = getComputedStyle(form);
+  expect({ borderRadius, minHeight }).toEqual({
     borderRadius: "var(--composer-radius)",
-    height: "calc(var(--spacing) * 28)",
+    minHeight: "calc(var(--spacing) * 28)",
   });
   expect(getComputedStyle(screen.getByRole("button", { name: "Send message" })).borderRadius).toBe(
     "calc(var(--radius) * 0.8)",
@@ -613,4 +614,19 @@ it("fill puts the caret after the text, as typing would: a mention in it opens t
   const { ref } = renderComposer([JULIA]);
   act(() => ref.current?.fill("@Ju"));
   expect(screen.getByRole("listbox")).toBeVisible();
+});
+
+// fails if: a draft longer than the composer's base height stays clipped, with its first lines scrolled out of view,
+// instead of the field growing to show it (founder's request, 2026-11-13: follow ChatGPT's composer).
+it("Message grows with the draft up to its ceiling and shrinks back when the draft is cleared", () => {
+  let content = 0;
+  vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockImplementation(() => content);
+  renderComposer();
+  const message = screen.getByRole("textbox", { name: "Message" });
+  content = 120;
+  write("a line\n".repeat(5));
+  expect(message.style.height).toBe("120px");
+  content = 24;
+  write("");
+  expect(message.style.height).toBe("24px");
 });
