@@ -397,3 +397,27 @@ it("the agent's reply ratings show as counts for who may read them, and stay hid
   expect(await screen.findByText("Be brief.")).toBeTruthy();
   expect(screen.queryByText("Reply ratings")).toBeNull();
 });
+
+// fails if: the agent's page has no way to its Routines (ADR-0123)
+it("Routines opens the agent's routines", async () => {
+  const api = fakeApiFetch({
+    [`/api/agents/${ID}`]: { status: 200, body: ATLAS },
+    [`/api/agents/${ID}/rooms`]: { status: 200, body: ROOMS },
+  });
+  const opened: string[] = [];
+  render(
+    <AgentPage
+      client={createApiClient({ fetch: api.fetch })}
+      agentId={ID}
+      failureText={() => "Could not reach Agora."}
+      onSignedOut={() => opened.push("signed out")}
+      onBack={() => opened.push("back")}
+      onEdit={() => opened.push("edit")}
+      onOpenRoom={(roomId) => opened.push(`room ${roomId}`)}
+      onOpenRoutines={() => opened.push("routines")}
+    />,
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Routines" }));
+  expect(opened).toEqual(["routines"]);
+});

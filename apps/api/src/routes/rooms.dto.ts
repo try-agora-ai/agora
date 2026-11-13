@@ -189,13 +189,21 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
         },
       };
     }
+    // ADR-0123: a Routine's request says which Routine sent it, in its creator's name.
+    const { routine } = event.payload;
+    const mark = routine && { routine: { id: toPublicId("routine", routine.id), name: routine.name } };
     // A message without mentions answers only its text, as before #17.
-    if (mentions === undefined) return { ...header, type: event.type, author, payload: { text } };
+    if (mentions === undefined) return { ...header, type: event.type, author, payload: { text, ...mark } };
     return {
       ...header,
       type: event.type,
       author,
-      payload: { text, mentions: mentions.map(toMentionDto), mentionSpans: (mentionSpans ?? []).map(toMentionDto) },
+      payload: {
+        text,
+        mentions: mentions.map(toMentionDto),
+        mentionSpans: (mentionSpans ?? []).map(toMentionDto),
+        ...mark,
+      },
     };
   }
   // #304: a suspension or a return, by who changed the access, or by the system for the reconciliation.

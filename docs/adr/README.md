@@ -139,3 +139,4 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0120](0120-avaliacao-de-resposta-e-memoria-visivel.md) | A avaliação da resposta é privada; a correção só vira evidência quando postada na Room; a memória automática aparece na conversa com Undo e Edit | proposta | 2026-11-13 |
 | [0121](0121-primeiro-uso-com-time-pronto.md) | O primeiro uso de um workspace novo vem do servidor, e o time pronto é feito pelos casos de uso do catálogo | proposta (launch pack) | 2026-11-13 |
 | [0122](0122-mensagem-ao-agent-em-trabalho-entra-no-run-no-proximo-passo.md) | A mensagem a um agent que está trabalhando entra no run dele no próximo passo, e volta à agenda se o run terminar antes de lê-la | proposta | 2026-11-13 |
+| [0123](0123-routines-por-temporal-schedules-em-nome-de-quem-criou.md) | Routines disparam por Temporal Schedules ou webhook e pedem o run em nome de quem criou | proposta (launch pack) | 2026-11-13 |

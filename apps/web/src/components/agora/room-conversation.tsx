@@ -579,7 +579,9 @@ export function RoomConversation({
           seq={event.seq}
           reactions={reactionControls(event.seq)}
           at={event.createdAt}
-          continuation={continuesPerson(event)}
+          // ADR-0123: a Routine's request always shows its author line, where its mark is.
+          continuation={event.payload.routine === undefined && continuesPerson(event)}
+          routineName={event.payload.routine?.name}
           highlighted={quotes.highlighted === event.seq}
           {...(own
             ? { side: "end", actor: "self", state: "default" }

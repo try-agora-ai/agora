@@ -80,6 +80,8 @@ export async function postMessage(
     /** #709: files sent to the Room before, by `uploadAttachment`. */
     attachments?: string[] | undefined;
     openedAtSeq?: number | undefined;
+    /** ADR-0123: the Routine that sends this request in its creator's name; the Room shows the mark. */
+    routine?: { id: string; name: string } | undefined;
   },
   /**
    * #383: the Room Orchestrator, under the Room's lock and in the message's transaction, neither run for a resend:
@@ -150,6 +152,7 @@ export async function postMessage(
         text,
         ...(mentions.length > 0 && { mentions, mentionSpans }),
         ...(attachments.length > 0 && { attachments }),
+        ...(input.routine && { routine: input.routine }),
       },
     },
     {

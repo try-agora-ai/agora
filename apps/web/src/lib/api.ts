@@ -35,6 +35,8 @@ import {
   ConversationResponse,
   ConversationSummary,
   CreatedTeamResponse,
+  CreatedRoutineResponse,
+  type CreateRoutineBody,
   DataSourceListResponse,
   DomainListResponse,
   DomainResponse,
@@ -75,6 +77,9 @@ import {
   RoomMemorySettingsBody,
   RoomResponse,
   RoomToolListResponse,
+  RoutineFiringListResponse,
+  RoutineListResponse,
+  RoutineResponse,
   RunsNeedingAttentionResponse,
   SignInPeopleResponse,
   type SkillAssistBody,
@@ -89,6 +94,8 @@ import {
   ToolListResponse,
   ToolResponse,
   ToolUsersResponse,
+  type UpdateRoutineBody,
+  WebhookTokenResponse,
   WorkSearchResponse,
   WorkspaceResponse,
   WorkspaceRunResponse,
@@ -2013,3 +2020,72 @@ export async function createTeam(
   if ([400, 403, 404].includes(res.status)) return refusedWithCode(res);
   return read(async () => res, 201, CreatedTeamResponse);
 }
+// ADR-0123: Routines. A refusal carries the problem's code (`routine_target_unavailable`, `routine_paused`, …).
+const ROUTINE_REFUSALS = [400, 403, 404, 409, 422, 429];
+const RoutineFiring = RoutineFiringListResponse.shape.firings.element;
+
+/** The caller's own Routines (an Owner sees all), only those of one agent with `agentId`. */
+export const fetchRoutines = (client: ApiClient, agentId: string | null, signal?: AbortSignal) =>
+  read(
+    () => client.routines.$get({ query: agentId === null ? {} : { agentId } }, { init: { signal } }),
+    200,
+    RoutineListResponse,
+  );
+
+/** A new Routine; a webhook one comes with its secret path, shown once. */
+export const createRoutine = (client: ApiClient, body: CreateRoutineBody) =>
+  decided(() => client.routines.$post({ json: body }), 201, CreatedRoutineResponse, ROUTINE_REFUSALS);
+
+export const editRoutine = (client: ApiClient, routineId: string, body: UpdateRoutineBody) =>
+  decided(
+    () => client.routines[":routineId"].$patch({ param: { routineId }, json: body }),
+    200,
+    RoutineResponse,
+    ROUTINE_REFUSALS,
+  );
+
+export const pauseRoutine = (client: ApiClient, routineId: string) =>
+  decided(
+    () => client.routines[":routineId"].pause.$post({ param: { routineId } }),
+    200,
+    RoutineResponse,
+    ROUTINE_REFUSALS,
+  );
+
+export const resumeRoutine = (client: ApiClient, routineId: string) =>
+  decided(
+    () => client.routines[":routineId"].resume.$post({ param: { routineId } }),
+    200,
+    RoutineResponse,
+    ROUTINE_REFUSALS,
+  );
+
+/** "Run now": the same `eventId` on a retry fires once; a duplicate answers 200, a new firing 201. */
+export const runRoutine = (client: ApiClient, routineId: string, eventId: string) =>
+  act(
+    () => client.routines[":routineId"].run.$post({ param: { routineId }, json: { eventId } }),
+    async (res) => {
+      if ([400, 422, 429].includes(res.status)) return refusedWithCode(res);
+      return answer([201, 200], RoutineFiring)(res);
+    },
+  );
+
+/** A new webhook token; the old one stops working. */
+export const replaceRoutineWebhook = (client: ApiClient, routineId: string) =>
+  decided(
+    () => client.routines[":routineId"]["webhook-token"].$post({ param: { routineId } }),
+    200,
+    WebhookTokenResponse,
+    ROUTINE_REFUSALS,
+  );
+
+export const deleteRoutine = (client: ApiClient, routineId: string) =>
+  act(() => client.routines[":routineId"].$delete({ param: { routineId } }), noContent);
+
+/** A Routine's firings, the newest first. */
+export const fetchRoutineFirings = (client: ApiClient, routineId: string, signal?: AbortSignal) =>
+  read(
+    () => client.routines[":routineId"].firings.$get({ param: { routineId } }, { init: { signal } }),
+    200,
+    RoutineFiringListResponse,
+  );

@@ -219,6 +219,7 @@ it.each([
     if (owner) knowledge.push(["Connections", "/library/connections"]);
     expect(linksOf(navigation.getByRole("list", { name: "Library" }))).toEqual([
       ["Agents", "/library/agents"],
+      ["Routines", "/library/routines"],
       ...(owner || canCreateSkills ? [["Skills", "/library/skills"]] : []),
       ...(owner ? [["Tools", "/library/tools"]] : []),
       ...knowledge,

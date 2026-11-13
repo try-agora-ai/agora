@@ -281,6 +281,20 @@ export async function listRoomsOfCaller(
     .orderBy(desc(room.createdAt), desc(room.id));
 }
 
+/** ADR-0123: the names of the Rooms of `roomIds` in the caller's workspace; one of another workspace is left out. */
+export async function findRoomNames(
+  db: Db | Tx,
+  auth: WorkspaceScope,
+  roomIds: string[],
+): Promise<Map<string, string>> {
+  if (roomIds.length === 0) return new Map();
+  const rows = await db
+    .select({ id: room.id, name: room.name })
+    .from(room)
+    .where(and(inWorkspace(room.workspaceId, auth), inArray(room.id, roomIds)));
+  return new Map(rows.map((row) => [row.id, row.name]));
+}
+
 /** The Room's name in the caller's workspace; none when it is not one of its Rooms. */
 export async function findRoomName(db: Db | Tx, auth: AuthContext, roomId: string): Promise<string | undefined> {
   const [row] = await db
@@ -1099,11 +1113,22 @@ export function toRoomEvent(row: EventRow): RoomEvent {
       const mentionSpans = mentionSpansOf(field("mentionSpans"));
       return { ...base, type: "message.posted", payload: { ...payload, mentions: mentionsOf(mentions), mentionSpans } };
     }
-    if (mentions === undefined) return { ...base, type: "message.posted", payload: { text } };
+    // ADR-0123: a Routine's request carries the Routine's id and name; any other message has none.
+    const stored = field("routine");
+    const routine =
+      isRecord(stored) && isText(stored.id) && isText(stored.name)
+        ? { routine: { id: stored.id, name: stored.name } }
+        : undefined;
+    if (mentions === undefined) return { ...base, type: "message.posted", payload: { text, ...routine } };
     return {
       ...base,
       type: "message.posted",
-      payload: { text, mentions: mentionsOf(mentions), mentionSpans: mentionSpansOf(field("mentionSpans")) },
+      payload: {
+        text,
+        mentions: mentionsOf(mentions),
+        mentionSpans: mentionSpansOf(field("mentionSpans")),
+        ...routine,
+      },
     };
   }
   if (isAgentChange(row.type)) {

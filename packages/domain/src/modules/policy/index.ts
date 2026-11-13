@@ -32,6 +32,7 @@ export { canManageModels } from "./can-manage-models.ts";
 export { canManageGroups, canManagePeople, canRemoveFromWorkspace, canSeeUsage } from "./can-manage-people.ts";
 export { canManageRoomAgents } from "./can-manage-room-agents.ts";
 export { canManageRoomCollections } from "./can-manage-room-collections.ts";
+export { canCreateRoutine, canEditRoutine, canManageRoutine } from "./can-manage-routine.ts";
 export { canManageSecurity } from "./can-manage-security.ts";
 export { canCreateSkill, canManageSkills, type SkillCreatorFacts } from "./can-manage-skills.ts";
 export { canManageTools } from "./can-manage-tools.ts";

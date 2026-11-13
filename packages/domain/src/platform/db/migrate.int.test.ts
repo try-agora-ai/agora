@@ -116,6 +116,7 @@ it("the real migrations build the database from scratch and record each one in t
     "0078_launch_pack_reply_rating.sql",
     "0079_launch_pack_onboarding.sql",
     "0080_launch_pack_steering.sql",
+    "0081_launch_pack_routines.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);

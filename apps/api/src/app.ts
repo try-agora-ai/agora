@@ -26,6 +26,7 @@ import { onboardingRoutes, teamTemplateRoutes } from "./routes/onboarding.routes
 import { ownToolRoutes } from "./routes/own-tools.routes.ts";
 import { defaultRealtimeOptions, type RealtimeOptions, realtimeRoutes } from "./routes/realtime.routes.ts";
 import { roomRoutes } from "./routes/rooms.routes.ts";
+import { routineHookRoutes, routineRoutes } from "./routes/routines.routes.ts";
 import { runRoutes } from "./routes/runs.routes.ts";
 import { securityRoutes } from "./routes/security.routes.ts";
 import { skillRoutes } from "./routes/skills.routes.ts";
@@ -104,6 +105,9 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       .route("/approval-rules", approvalRuleRoutes(deps))
       .route("/models", modelRoutes(deps))
       .route("/usage", usageRoutes(deps))
+      // ADR-0123: the Routines, and their webhooks, which carry no session.
+      .route("/routines", routineRoutes(deps))
+      .route("/hooks/routines", routineHookRoutes(deps))
   );
 }
 

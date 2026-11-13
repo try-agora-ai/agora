@@ -37,6 +37,8 @@ export type Route =
   | { kind: "new-skill-from-scratch" }
   | { kind: "edit-skill"; skillId: string }
   | { kind: "accounts" }
+  /** ADR-0123: Library → Routines; `?agentId=` narrows the list to one agent's. */
+  | { kind: "routines" }
   /** #474: any address under Manage, in Work's shell; an Owner's page of it is `managePageOf`. */
   | { kind: "manage" };
 
@@ -61,6 +63,11 @@ export const NEW_SKILL_PATH = `${SKILLS_PATH}/new`;
 export const NEW_SKILL_FROM_SCRATCH_PATH = `${NEW_SKILL_PATH}/scratch`;
 /** #624: the person's own accounts on the personal Tools; any person of the workspace opens it. */
 export const ACCOUNTS_PATH = "/accounts";
+/** ADR-0123: Library → Routines, the person's own (an Owner's, all of the workspace). */
+export const ROUTINES_PATH = "/library/routines";
+/** Library → Routines, narrowed to one agent's when `agentId` is given. */
+export const routinesPath = (agentId?: string) =>
+  agentId === undefined ? ROUTINES_PATH : `${ROUTINES_PATH}?agentId=${encodeURIComponent(agentId)}`;
 // Files is a Connection of the list (design/240-library-connections, decision 2), at an address of its own.
 export const FILES_PATH = `${CONNECTIONS_PATH}/files`;
 
@@ -88,6 +95,8 @@ export function routeOf(pathname: string): Route {
     return conversationId === null ? { kind: "conversation-not-found" } : { kind: "conversation", conversationId };
   }
   if (path === AGENTS_PATH) return { kind: "agents" };
+  // The address may carry `?agentId=`, which the page reads; the route is the path alone.
+  if (path.split("?")[0]?.replace(/\/$/, "") === ROUTINES_PATH) return { kind: "routines" };
   if (path === NEW_AGENT_PATH) return { kind: "new-agent" };
   if (path === NEW_AGENT_FROM_SCRATCH_PATH) return { kind: "new-agent-from-scratch" };
   const editAgent = EDIT_AGENT_PATH.exec(pathname);
@@ -141,7 +150,7 @@ export function routeOf(pathname: string): Route {
 /** The page of Library a route is on, or `null` out of Library; read from the address alone, before Library loads. */
 export function libraryPageOf(
   route: Route,
-): "agents" | "collections" | "connections" | "tools" | "skills" | "accounts" | null {
+): "agents" | "collections" | "connections" | "tools" | "skills" | "accounts" | "routines" | null {
   switch (route.kind) {
     case "agents":
     case "new-agent":
@@ -170,6 +179,8 @@ export function libraryPageOf(
     // #624: a page of Library's area, which no item of its navigation names.
     case "accounts":
       return "accounts";
+    case "routines":
+      return "routines";
     default:
       return null;
   }

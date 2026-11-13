@@ -252,6 +252,8 @@ type RoomEventBody =
         agentVersion?: number;
         // #709: only a message sent with files has them, as the Room shows them; the file stays in the Connectors.
         attachments?: MessageAttachmentRef[];
+        // ADR-0123: only a request a Routine sent, in its creator's name, has it: the Routine's bare id and its name.
+        routine?: { id: string; name: string };
       };
     }
   | { type: "reaction.changed"; payload: { messageSeq: number; emoji: ReactionEmoji | null } }

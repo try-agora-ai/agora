@@ -149,6 +149,10 @@ export const ProblemCode = z.enum([
   "memory_off",
   // Launch pack: a thumbs down was saved, but its "Redo" message was refused as a message would be.
   "ask_again_refused",
+  // ADR-0123: the Routine is paused; its webhook fires nothing until someone resumes it.
+  "routine_paused",
+  // ADR-0123: the agent is not available in the Room (not in it, archived), or the Room takes no Routine (personal, archived).
+  "routine_target_unavailable",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 

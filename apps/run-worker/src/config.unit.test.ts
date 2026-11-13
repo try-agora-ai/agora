@@ -68,6 +68,7 @@ it("with only the required variables, a run uses the starting values of #18, #20
     stuck: { afterMs: 600_000, checkEveryMs: 60_000 },
     relaunch: { afterMs: 5_000, checkEveryMs: 5_000 },
     approvalResend: { afterMs: 10_000, checkEveryMs: 10_000 },
+    agentRequestCaps: { messageMaxAgents: 3, agentMaxQueuedRuns: 5 },
     toolServerAllowedHosts: [],
     run: {
       heartbeatIntervalMs: 2_000,

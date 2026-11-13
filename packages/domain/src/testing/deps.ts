@@ -22,6 +22,7 @@ import { FakeMailer } from "./fakes/mailer.ts";
 import { FakeMessageAttachments } from "./fakes/message-attachments.ts";
 import { FakeModelProvider } from "./fakes/model-provider.ts";
 import { FakeOAuthProviders } from "./fakes/oauth-providers.ts";
+import { FakeRoutineScheduler } from "./fakes/routine-scheduler.ts";
 import { FakeRunLauncher } from "./fakes/run-launcher.ts";
 import { FakeToolServer } from "./fakes/tool-server.ts";
 import { type MemoryLogger, memoryLogger } from "./logger.ts";
@@ -34,6 +35,8 @@ type TestDeps = Deps & {
   /** #997: the DNS, which answers only the TXT records a test scripted. */
   domainRecords: FakeDomainRecords;
   runLauncher: FakeRunLauncher;
+  /** ADR-0123: Temporal's Schedules, in memory. */
+  routineScheduler: FakeRoutineScheduler;
   libraryIndex: FakeLibraryIndex;
   librarySources: FakeLibrarySources;
   messageAttachments: FakeMessageAttachments;
@@ -143,6 +146,7 @@ export function makeTestDeps(
       | "mailer"
       | "domainRecords"
       | "runLauncher"
+      | "routineScheduler"
       | "libraryIndex"
       | "librarySources"
       | "messageAttachments"
@@ -197,6 +201,7 @@ export function makeTestDeps(
     mailer,
     domainRecords: new FakeDomainRecords(),
     runLauncher: new FakeRunLauncher(),
+    routineScheduler: new FakeRoutineScheduler(),
     libraryIndex,
     librarySources: new FakeLibrarySources(libraryIndex),
     messageAttachments: new FakeMessageAttachments(),
