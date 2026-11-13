@@ -4,6 +4,7 @@ import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import type { MeetingBotState } from "../../ports/meeting-bot.ts";
+import type { MeetingNotes } from "../../ports/meeting-notes-writer.ts";
 import type { AgentGateState } from "../participation/index.ts";
 import { call, callAgent, callInvite } from "./calls.schema.ts";
 
@@ -278,4 +279,39 @@ export async function saveCallInvite(
       target: [callInvite.workspaceId, callInvite.agentId, callInvite.uid],
       set: { sequence: row.sequence, callId: row.callId, startsAt: row.startsAt, roomId: row.roomId },
     });
+}
+
+/** #1043: the call's notes, written once: a second writer of the same call changes nothing and returns false. */
+export async function saveCallNotes(db: Db | Tx, scope: WorkspaceScope, callId: string, notes: MeetingNotes) {
+  const rows = await db
+    .update(call)
+    .set({ notes })
+    .where(and(inWorkspace(call.workspaceId, scope), eq(call.id, callId), sql`${call.notes} is null`))
+    .returning({ id: call.id });
+  return rows.length > 0;
+}
+
+export async function findCallNotes(db: Db | Tx, scope: WorkspaceScope, callId: string): Promise<MeetingNotes | null> {
+  const [row] = await db
+    .select({ notes: call.notes })
+    .from(call)
+    .where(and(inWorkspace(call.workspaceId, scope), eq(call.id, callId)))
+    .limit(1);
+  return isNotes(row?.notes) ? row.notes : null;
+}
+
+/** Only `saveCallNotes` writes the column, from a `MeetingNotes`. */
+function isNotes(value: unknown): value is MeetingNotes {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    "summary" in value &&
+    typeof value.summary === "string" &&
+    "tasks" in value &&
+    Array.isArray(value.tasks) &&
+    "decisions" in value &&
+    Array.isArray(value.decisions) &&
+    "openQuestions" in value &&
+    Array.isArray(value.openQuestions)
+  );
 }

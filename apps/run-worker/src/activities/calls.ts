@@ -1,5 +1,12 @@
 import type { CallSessionStart } from "@agora/contracts";
-import { abandonUnjoinedBots, type CallTurn, reconcileCall, speakCallReply, takeCallTurn } from "@agora/domain";
+import {
+  abandonUnjoinedBots,
+  type CallTurn,
+  reconcileCall,
+  speakCallReply,
+  takeCallTurn,
+  writeCallNotes,
+} from "@agora/domain";
 import type { ActivityDeps } from "./index.ts";
 
 /**
@@ -9,6 +16,7 @@ import type { ActivityDeps } from "./index.ts";
 type CallActivities = {
   abandonUnjoinedBots(input: CallSessionStart): Promise<{ abandoned: number }>;
   reconcileCall(input: CallSessionStart): Promise<{ active: boolean }>;
+  writeCallNotes(input: CallSessionStart): Promise<{ status: "written" | "already" | "skipped" }>;
   takeCallTurn(input: CallSessionStart & { seq: number | null; mayStart: boolean }): Promise<CallTurn>;
   speakCallReply(input: CallSessionStart & { callAgentId: string; runId: string }): ReturnType<typeof speakCallReply>;
 };
@@ -22,6 +30,9 @@ export function createCallActivities(
     },
     async reconcileCall(input: CallSessionStart) {
       return reconcileCall(deps, input);
+    },
+    async writeCallNotes(input: CallSessionStart) {
+      return writeCallNotes(deps, input);
     },
     async takeCallTurn(input: CallSessionStart & { seq: number | null; mayStart: boolean }): Promise<CallTurn> {
       return takeCallTurn(deps, input);

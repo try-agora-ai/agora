@@ -22,6 +22,11 @@ const { abandonUnjoinedBots, reconcileCall } = proxyActivities<ReturnType<typeof
   startToCloseTimeout: "30 seconds",
   retry: { maximumAttempts: 3 },
 });
+// The notes read the whole transcript: a long call takes a while, and a second try costs one more model call at most.
+const { writeCallNotes } = proxyActivities<ReturnType<typeof createCallActivities>>({
+  startToCloseTimeout: "3 minutes",
+  retry: { maximumAttempts: 2 },
+});
 const { speakCallReply } = proxyActivities<ReturnType<typeof createCallActivities>>({
   startToCloseTimeout: "45 seconds",
   retry: { maximumAttempts: 2 },
@@ -51,6 +56,12 @@ const IDLE_MS = 15 * 60_000;
  * a moment that has passed. While a question waits for an answer, a tick lets the gate see it went unanswered.
  */
 export async function callSessionWorkflow(start: CallSessionStart, carried: number[] = []): Promise<void> {
+  await session(start, carried);
+  // However the call ended (a person, every bot leaving, a lost webhook found later), its notes are written once.
+  await step(() => writeCallNotes(start));
+}
+
+async function session(start: CallSessionStart, carried: number[]): Promise<void> {
   const pending: number[] = [...carried];
   let ended = false;
   setHandler(lineSignal, (seq) => {
@@ -73,6 +84,9 @@ export async function callSessionWorkflow(start: CallSessionStart, carried: numb
     if (!joinChecked && Date.now() >= joinBy) {
       joinChecked = true;
       await step(() => abandonUnjoinedBots(start));
+      // No bot got in: the call ended there, and so does its workflow.
+      const after = await step(() => reconcileCall(start));
+      if (after && !after.active) return;
       if (!arrived) continue;
     }
     if (!arrived && !questionPending) {
@@ -95,6 +109,7 @@ export async function callSessionWorkflow(start: CallSessionStart, carried: numb
     if (turn?.kind === "speak") await speak(start, turn, () => ended);
     if (workflowInfo().continueAsNewSuggested || workflowInfo().historyLength > 3000) {
       await continueAsNew<typeof callSessionWorkflow>(start, pending.splice(0));
+      return;
     }
   }
 }

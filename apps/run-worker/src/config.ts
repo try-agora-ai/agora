@@ -81,6 +81,11 @@ const WorkerEnv = z.object({
     .string()
     .regex(/^[\w.\-:/]+$/)
     .optional(),
+  /** #1043: the model that writes a call's notes (summary, decisions, tasks, open questions) when it ends. */
+  CALL_NOTES_MODEL: z
+    .string()
+    .regex(/^[\w.\-:/]+$/)
+    .default("gpt-6-luna"),
   /** ADR-0117: how the agents enter a call uncalled. */
   CALL_PROACTIVITY: z.enum(["speak", "raise_hand", "off"]).default("speak"),
   /**
@@ -307,6 +312,7 @@ export function loadConfig(env: Env = process.env) {
             },
             speech: { model: parsed.CALL_SPEECH_MODEL, voice: parsed.CALL_SPEECH_VOICE },
             classifierModel: parsed.PROACTIVITY_CLASSIFIER_MODEL,
+            notesModel: parsed.CALL_NOTES_MODEL,
             proactivity: parsed.CALL_PROACTIVITY,
           }
         : undefined,

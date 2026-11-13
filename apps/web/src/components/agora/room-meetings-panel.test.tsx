@@ -41,6 +41,7 @@ const page = (overrides: Partial<RoomCallResponse> = {}): RoomCallResponse => ({
     line(6, "Ada", "And the budget?"),
   ],
   summary: { seq: 9, agentId: AGENT, text: "**Decisions**\n\n- Ship the beta on Friday" },
+  notes: null,
   ...overrides,
 });
 
@@ -114,9 +115,11 @@ it("opens a meeting at its summary, rendered as Markdown, then its whole transcr
 
   fireEvent.click(await screen.findByRole("button", { name: /Google Meet call/ }));
 
-  const summary = await screen.findByRole("region", { name: "Summary" });
+  // Before the notes are written, the Summary tab shows the agent's summary from the Room.
+  const summary = await screen.findByRole("tabpanel", { name: "Summary" });
   expect(await within(summary).findByText("Decisions")).toHaveProperty("tagName", "STRONG");
   expect(within(summary).getByText("Ship the beta on Friday")).toBeTruthy();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Transcript · 3" }));
   const lines = within(screen.getByRole("list", { name: "Lines" })).getAllByRole("listitem");
   expect(lines.map((item) => item.querySelector("p")?.textContent)).toEqual([
     "Ada: What is the deadline?",
@@ -132,6 +135,7 @@ it("opens a meeting at its summary, rendered as Markdown, then its whole transcr
 // fails if: the search does not narrow the transcript, or matches only the text and not who spoke
 it("the search keeps only the lines that match, by what was said or who said it", async () => {
   renderPanel({ [`${CALLS}/${CALL_1}`]: { status: 200, body: page() } }, CALL_1);
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Transcript · 3" }));
   const search = await screen.findByRole("searchbox", { name: "Search transcript" });
   const shown = () =>
     within(screen.getByRole("list", { name: "Lines" }))
@@ -161,9 +165,10 @@ it("a live call says the summary comes at its end, and a call with no lines says
     CALL_1,
   );
 
-  expect(await screen.findByText("An agent posts the summary when the call ends.")).toBeTruthy();
+  expect(await screen.findByText("The summary is written when the call ends.")).toBeTruthy();
   expect(screen.getByText("Live")).toBeTruthy();
-  expect(screen.getByText("Nothing was said in this call yet.")).toBeTruthy();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Transcript · 0" }));
+  expect(await screen.findByText("Nothing was said in this call yet.")).toBeTruthy();
   expect(screen.queryByRole("searchbox")).toBeNull();
 });
 
@@ -190,4 +195,33 @@ it("a failed reading says so and reads again on Try again", async () => {
 
   expect(await screen.findByRole("list", { name: "Meetings of the Room" })).toBeTruthy();
   expect(api.requests.filter((request) => request === `GET ${CALLS}`)).toHaveLength(2);
+});
+
+// fails if: the meeting's notes (decisions, tasks with owner and deadline, open questions) are not on its Summary, or
+// the transcript is not on its own tab
+it("a meeting's Summary shows its notes with the tasks, and the transcript has a tab of its own", async () => {
+  renderPanel(
+    {
+      [`GET ${CALLS}/${CALL_1}`]: {
+        status: 200,
+        body: page({
+          notes: {
+            summary: "The team agreed on the beta.",
+            decisions: ["Ship the beta on Friday"],
+            tasks: [{ title: "Send the deck", owner: "Grace", due: "Thursday" }],
+            openQuestions: ["What is the budget?"],
+          },
+        }),
+      },
+    },
+    CALL_1,
+  );
+  expect(await screen.findByText("The team agreed on the beta.")).toBeVisible();
+  expect(screen.getByText("Ship the beta on Friday")).toBeVisible();
+  expect(screen.getByText("Send the deck")).toBeVisible();
+  expect(screen.getByText("Grace · Due Thursday")).toBeVisible();
+  expect(screen.getByText("What is the budget?")).toBeVisible();
+  expect(screen.queryByText("Friday, for the beta.")).toBeNull();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Transcript · 3" }));
+  expect(await screen.findByText("Friday, for the beta.")).toBeVisible();
 });

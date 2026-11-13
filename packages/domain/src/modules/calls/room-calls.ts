@@ -2,6 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import type { MeetingNotes } from "../../ports/meeting-notes-writer.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import {
   countCallEvents,
@@ -14,6 +15,7 @@ import {
   type CallAgentRecord,
   type CallRecord,
   findCall,
+  findCallNotes,
   findInviteStartsOfCalls,
   listAgentsOfCalls,
   listCallsOfRoom,
@@ -48,6 +50,8 @@ export type CallListing = {
 export type CallPage = CallListing & {
   transcript: Array<{ seq: number; speaker: { name: string; userId?: string }; text: string; createdAt: Date }>;
   summary: { seq: number; agentId: string; text: string } | null;
+  /** The notes written from the transcript when the call ended; null before, or when they could not be written. */
+  notes: MeetingNotes | null;
 };
 
 async function listingsOf(
@@ -125,9 +129,10 @@ export async function getRoomCall(
   const listing = listings[0];
   if (listing === undefined) throw new Error("A call found was not listed");
   const endedSeq = endedSeqs.get(found.id);
-  const [lines, replies] = await Promise.all([
+  const [lines, replies, notes] = await Promise.all([
     listCallUtterances(deps.db, auth, input.roomId, found.id),
     listAgentRepliesTo(deps.db, auth, input.roomId, endedSeq === undefined ? [] : [endedSeq]),
+    findCallNotes(deps.db, auth, found.id),
   ]);
   const summary = replies[0];
   return ok({
@@ -139,5 +144,6 @@ export async function getRoomCall(
       createdAt: line.createdAt,
     })),
     summary: summary ? { seq: summary.seq, agentId: summary.agentId, text: summary.text } : null,
+    notes,
   });
 }

@@ -13,6 +13,7 @@ import type { LibraryIndex } from "./ports/library-index.ts";
 import type { LibraryFileKind, LibrarySources } from "./ports/library-sources.ts";
 import type { Mailer } from "./ports/mailer.ts";
 import type { MeetingBot } from "./ports/meeting-bot.ts";
+import type { MeetingNotesWriter } from "./ports/meeting-notes-writer.ts";
 import type { MessageAttachments } from "./ports/message-attachments.ts";
 import type { ModelProvider } from "./ports/model-provider.ts";
 import type { ProactivityClassifier } from "./ports/proactivity-classifier.ts";
@@ -88,6 +89,8 @@ type CallServices = {
   /** On the Run Worker only: the agents' voice, and the classifier of the participation gate. */
   speech?: SpeechSynthesizer;
   classifier?: ProactivityClassifier;
+  /** On the Run Worker only: the notes of a call that ended (summary, decisions, tasks, open questions). */
+  notesWriter?: MeetingNotesWriter;
   /**
    * #1043 (F8), on the API only: calendar invites by email: the domain of the agents' invite addresses, and the secret
    * the email worker signs each invite with.

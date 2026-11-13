@@ -554,6 +554,13 @@
       "when": 1794541377270,
       "tag": "0078_long_brood",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1794545333023,
+      "tag": "0079_ancient_ego",
+      "breakpoints": true
     }
   ]
 }

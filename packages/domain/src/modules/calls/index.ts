@@ -8,3 +8,4 @@ export { type CallListing, type CallPage, getRoomCall, listRoomCalls } from "./r
 export { speakCallReply } from "./speak-call-reply.ts";
 export { startCall } from "./start-call.ts";
 export { type CallTurn, takeCallTurn } from "./take-call-turn.ts";
+export { writeCallNotes } from "./write-call-notes.ts";

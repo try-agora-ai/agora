@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { type ApiClient, fetchRoomCall, fetchRoomCalls } from "@/lib/api.ts";
 import { formatDateTime, formatTime } from "@/lib/date-format.ts";
 import { LoadError } from "./load-error.tsx";
@@ -264,59 +265,138 @@ function MeetingPage({
         </h3>
         <CallFacts call={call} now={now} />
       </section>
-      <section aria-label="Summary" className="flex flex-col gap-2">
-        <h4 className="text-sm font-semibold">Summary</h4>
-        {call.summary ? (
-          <div className="flex min-w-0 flex-col gap-2 rounded-lg bg-background p-3 text-sm leading-normal break-words whitespace-pre-line">
-            <MessageMarkdown text={call.summary.text} citations={NO_CITATIONS} />
-          </div>
-        ) : (
-          <p className="text-muted-foreground">
-            {call.state === "ended"
-              ? "No summary was posted for this call."
-              : "An agent posts the summary when the call ends."}
-          </p>
-        )}
-      </section>
-      <section aria-label="Transcript" className="flex flex-col gap-2">
-        <h4 className="text-sm font-semibold">Transcript</h4>
-        {call.transcript.length === 0 ? (
-          <p className="text-muted-foreground">Nothing was said in this call yet.</p>
-        ) : (
-          <>
-            <div className="relative">
-              <Search
-                aria-hidden
-                className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                type="search"
-                aria-label="Search transcript"
-                placeholder="Search transcript"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                className="bg-background pl-8"
-              />
-            </div>
-            {lines.length === 0 ? (
-              <p className="text-muted-foreground">No lines match “{query.trim()}”.</p>
-            ) : (
-              <ul aria-label="Lines" className="flex flex-col gap-2">
-                {lines.map((line) => (
-                  <li key={line.seq} className="flex gap-2 text-sm leading-normal">
-                    <time dateTime={line.createdAt} className="w-16 shrink-0 text-xs leading-5 text-muted-foreground">
-                      {formatTime(new Date(line.createdAt))}
-                    </time>
-                    <p className="min-w-0 flex-1 break-words">
-                      <span className="font-medium">{line.speaker.name}:</span> {line.text}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        )}
-      </section>
+      <Tabs defaultValue="summary" className="flex flex-col gap-3">
+        <TabsList aria-label="Meeting">
+          <TabsTrigger value="summary">Summary</TabsTrigger>
+          <TabsTrigger value="transcript">{`Transcript · ${call.transcript.length}`}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="summary" className="flex flex-col gap-4">
+          <MeetingSummary call={call} />
+        </TabsContent>
+        <TabsContent value="transcript" className="flex flex-col gap-2">
+          {call.transcript.length === 0 ? (
+            <p className="text-muted-foreground">Nothing was said in this call yet.</p>
+          ) : (
+            <>
+              <div className="relative">
+                <Search
+                  aria-hidden
+                  className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+                <Input
+                  type="search"
+                  aria-label="Search transcript"
+                  placeholder="Search transcript"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  className="bg-background pl-8"
+                />
+              </div>
+              {lines.length === 0 ? (
+                <p className="text-muted-foreground">No lines match “{query.trim()}”.</p>
+              ) : (
+                <ul aria-label="Lines" className="flex flex-col gap-2">
+                  {lines.map((line) => (
+                    <li key={line.seq} className="flex gap-2 text-sm leading-normal">
+                      <time dateTime={line.createdAt} className="w-16 shrink-0 text-xs leading-5 text-muted-foreground">
+                        {formatTime(new Date(line.createdAt))}
+                      </time>
+                      <p className="min-w-0 flex-1 break-words">
+                        <span className="font-medium">{line.speaker.name}:</span> {line.text}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+        </TabsContent>
+      </Tabs>
     </>
+  );
+}
+
+/**
+ * #1043: what came out of the meeting: the notes written from its transcript when it ended (summary, decisions, tasks
+ * with owner and deadline, open questions); before them, the summary its agent posted in the Room.
+ */
+function MeetingSummary({ call }: { call: RoomCallResponse }) {
+  const notes = call.notes;
+  if (notes === null) {
+    if (call.summary)
+      return (
+        <div className="flex min-w-0 flex-col gap-2 rounded-lg bg-background p-3 text-sm leading-normal break-words whitespace-pre-line">
+          <MessageMarkdown text={call.summary.text} citations={NO_CITATIONS} />
+        </div>
+      );
+    return (
+      <p className="text-muted-foreground">
+        {call.state === "ended"
+          ? "No summary was written for this call."
+          : "The summary is written when the call ends."}
+      </p>
+    );
+  }
+  return (
+    <>
+      <p className="text-sm leading-normal break-words">{notes.summary}</p>
+      <NotesList
+        title="Decisions"
+        empty="No decisions."
+        items={notes.decisions.map((text) => ({ key: text, body: text }))}
+      />
+      <section aria-label="Tasks" className="flex flex-col gap-2">
+        <h4 className="text-sm font-semibold">{`Tasks · ${notes.tasks.length}`}</h4>
+        {notes.tasks.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No tasks.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {notes.tasks.map((task) => (
+              <li
+                key={`${task.title}-${task.owner ?? ""}`}
+                className="flex flex-col gap-0.5 rounded-lg bg-background p-2.5 text-sm"
+              >
+                <span className="break-words">{task.title}</span>
+                <span className="text-xs text-muted-foreground">
+                  {[task.owner ?? "No owner", task.due ? `Due ${task.due}` : null].filter(Boolean).join(" · ")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <NotesList
+        title="Open questions"
+        empty="No open questions."
+        items={notes.openQuestions.map((text) => ({ key: text, body: text }))}
+      />
+    </>
+  );
+}
+
+function NotesList({
+  title,
+  empty,
+  items,
+}: {
+  title: string;
+  empty: string;
+  items: Array<{ key: string; body: string }>;
+}) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-2">
+      <h4 className="text-sm font-semibold">{title}</h4>
+      {items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{empty}</p>
+      ) : (
+        <ul className="flex list-disc flex-col gap-1 pl-5 text-sm leading-normal">
+          {items.map((item) => (
+            <li key={item.key} className="break-words">
+              {item.body}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

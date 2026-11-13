@@ -8,6 +8,7 @@ import {
   createDb,
   createJsonLogger,
   createMcpToolServer,
+  createOpenAiMeetingNotesWriter,
   createOpenAiOutputChecker,
   createOpenAiProactivityClassifier,
   createOpenAiSpeechSynthesizer,
@@ -87,6 +88,7 @@ const deps = {
         classifier: createOpenAiProactivityClassifier({ ...config.openai, model: config.calls.classifierModel }),
       }),
       proactivity: config.calls.proactivity,
+      notesWriter: createOpenAiMeetingNotesWriter({ ...config.openai, model: config.calls.notesModel }),
     },
   }),
 };

@@ -82,5 +82,15 @@ export const RoomCallResponse = RoomCallListing.extend({
     }),
   ),
   summary: z.strictObject({ seq: z.number().int().positive(), agentId: AgentId, text: z.string() }).nullable(),
+  /** The notes written from the transcript when the call ended; null before, or when they could not be written. */
+  notes: z
+    .strictObject({
+      summary: z.string(),
+      decisions: z.array(z.string()),
+      tasks: z.array(z.strictObject({ title: z.string(), owner: z.string().nullable(), due: z.string().nullable() })),
+      openQuestions: z.array(z.string()),
+    })
+    .nullable()
+    .default(null),
 });
 export type RoomCallResponse = z.infer<typeof RoomCallResponse>;

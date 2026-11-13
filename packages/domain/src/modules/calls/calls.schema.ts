@@ -31,6 +31,8 @@ export const call = pgTable(
     state: text("state").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     endedAt: timestamp("ended_at", { withTimezone: true }),
+    /** The notes written from the transcript when the call ended (`MeetingNotes`); null before, or with no line. */
+    notes: jsonb("notes"),
   },
   (table) => [
     unique("call_workspace_id_id_key").on(table.workspaceId, table.id),

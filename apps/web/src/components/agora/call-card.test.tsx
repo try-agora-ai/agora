@@ -106,6 +106,7 @@ it("the card opens the call in Meetings", async () => {
     hasSummary: false,
     transcript: [{ seq: 2, speaker: { name: USER.name }, text: "What is the deadline?", createdAt: at }],
     summary: null,
+    notes: null,
   };
   const { api } = openRoom(
     [started(1, CALL_1), utterance(2, CALL_1, USER.name, "What is the deadline?"), ended(3, CALL_1)],
@@ -115,6 +116,7 @@ it("the card opens the call in Meetings", async () => {
   fireEvent.click(await screen.findByRole("button", { name: /^Google Meet call/ }));
 
   const meetings = await screen.findByRole("complementary", { name: "Meetings" });
+  fireEvent.mouseDown(await within(meetings).findByRole("tab", { name: "Transcript · 1" }));
   expect(await within(meetings).findByText("What is the deadline?")).toBeTruthy();
   expect(api.requests).toContain(`GET ${CALLS}/${CALL_1}`);
 });

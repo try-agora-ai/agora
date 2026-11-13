@@ -68,6 +68,15 @@ const toPageDto = (call: CallPage): RoomCallResponse => ({
     call.summary === null
       ? null
       : { seq: call.summary.seq, agentId: toPublicId("agent", call.summary.agentId), text: call.summary.text },
+  notes:
+    call.notes === null
+      ? null
+      : {
+          summary: call.notes.summary,
+          decisions: call.notes.decisions,
+          tasks: call.notes.tasks.map((task) => ({ title: task.title, owner: task.owner, due: task.due })),
+          openQuestions: call.notes.openQuestions,
+        },
 });
 
 const FORBIDDEN = {

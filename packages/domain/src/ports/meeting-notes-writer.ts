@@ -1,0 +1,27 @@
+// #1043: the notes of a call, written from its transcript when it ends: what it was about, what was decided, the tasks
+// with their owner and deadline, and what was left open. The first implementation is an OpenAI model.
+
+export type MeetingNotes = {
+  summary: string;
+  decisions: string[];
+  /** `owner` is a name the call said, as it said it; `due` is the deadline as it was said ("Thursday"). */
+  tasks: Array<{ title: string; owner: string | null; due: string | null }>;
+  openQuestions: string[];
+};
+
+export type MeetingNotesWriter = {
+  readonly model: string;
+  write(
+    input: { lines: Array<{ speaker: string; text: string }>; people: string[] },
+    options: { signal?: AbortSignal },
+  ): Promise<MeetingNotes>;
+};
+
+export class MeetingNotesWriterError extends Error {
+  readonly status: number | null;
+  constructor(status: number | null) {
+    super(`The meeting notes writer failed${status === null ? "" : ` (status ${status})`}`);
+    this.name = "MeetingNotesWriterError";
+    this.status = status;
+  }
+}
