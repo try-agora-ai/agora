@@ -297,18 +297,21 @@ export async function findRoomNames(
 
 /**
  * ADR-0126: the Rooms, and personal conversations, the caller is an active member of now, not archived nor deleted,
- * with the last seq they saw: where something can wait on them.
+ * with the last seq they saw and the Room's last seq: where something can wait on them.
  */
 export async function listActiveRoomsOfCaller(
   db: Db | Tx,
   auth: AuthContext,
-): Promise<Array<{ id: string; name: string; personal: boolean; lastReadSeq: number; role: RoomRole }>> {
+): Promise<
+  Array<{ id: string; name: string; personal: boolean; lastReadSeq: number; lastSeq: number; role: RoomRole }>
+> {
   const rows = await db
     .select({
       id: room.id,
       name: room.name,
       kind: room.kind,
       lastReadSeq: roomMember.lastReadSeq,
+      lastSeq: room.lastSeq,
       role: roomMember.role,
     })
     .from(roomMember)
@@ -328,6 +331,7 @@ export async function listActiveRoomsOfCaller(
     name: row.name,
     personal: row.kind === "personal",
     lastReadSeq: row.lastReadSeq,
+    lastSeq: row.lastSeq,
     role: asRole(row.role),
   }));
 }
@@ -341,7 +345,8 @@ export type CallerAttentionEvent = {
   unread: boolean;
 } & (
   | { kind: "mention"; author: { type: "user" | "agent"; id: string }; text: string }
-  | { kind: "run_end"; agentId: string; status: "replied" | "failed" | "limit_reached"; text: string | null }
+  | { kind: "run_end"; agentId: string; status: "replied"; text: string | null }
+  | { kind: "run_end"; agentId: string; status: "failed" | "limit_reached"; runId: string; text: null }
 );
 
 /**
@@ -379,6 +384,7 @@ export async function listAttentionEventsOfCaller(
       text: sql<string | null>`${roomEvent.payload} ->> 'text'`,
       status: sql<string | null>`${roomEvent.payload} ->> 'status'`,
       runAgentId: sql<string | null>`${roomEvent.payload} ->> 'agentId'`,
+      runId: sql<string | null>`${roomEvent.payload} ->> 'runId'`,
       createdAt: roomEvent.createdAt,
       unread: sql<boolean>`${roomEvent.seq} > ${lastRead}`,
       mentioned: sql<boolean>`${mentions}`,
@@ -407,13 +413,14 @@ export async function listAttentionEventsOfCaller(
     if (row.type === "message.posted" && row.authorType === "agent" && row.authorId !== null) {
       return [{ ...base, kind: "run_end", agentId: row.authorId, status: "replied", text }];
     }
-    const { status, runAgentId: agentId } = row;
+    const { status, runAgentId: agentId, runId } = row;
     if (
       row.type === "run.state_changed" &&
       typeof agentId === "string" &&
+      typeof runId === "string" &&
       (status === "failed" || status === "limit_reached")
     ) {
-      return [{ ...base, kind: "run_end", agentId, status, text: null }];
+      return [{ ...base, kind: "run_end", agentId, status, runId, text: null }];
     }
     return [];
   });

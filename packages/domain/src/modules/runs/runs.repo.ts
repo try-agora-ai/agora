@@ -432,6 +432,16 @@ export async function findUndismissedRuns(db: Db | Tx, auth: AuthContext, roomId
   return rows.map(toRecord);
 }
 
+/** ADR-0126: which of `runIds`, in the caller's workspace, had their Room line dismissed or were tried again. */
+export async function findDismissedRunIds(db: Db | Tx, auth: AuthContext, runIds: string[]): Promise<Set<string>> {
+  if (runIds.length === 0) return new Set();
+  const rows = await db
+    .select({ id: run.id })
+    .from(run)
+    .where(and(inWorkspace(run.workspaceId, auth), inArray(run.id, runIds), isNotNull(run.dismissedAt)));
+  return new Set(rows.map((row) => row.id));
+}
+
 /**
  * Dismisses the Room line of a run of `roomId` that stopped, failed or was cancelled without text (#20, #37); false
  * when it is not one, or someone

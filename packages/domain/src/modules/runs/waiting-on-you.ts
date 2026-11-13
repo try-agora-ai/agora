@@ -6,6 +6,7 @@ import { findActiveToolNames, findToolAccountMode } from "../library/index.ts";
 import { canDecideApproval } from "../policy/index.ts";
 import { listActiveRoomsOfCaller, listAttentionEventsOfCaller } from "../rooms/index.ts";
 import { listPendingApprovalsIn } from "./approvals.repo.ts";
+import { findDismissedRunIds } from "./runs.repo.ts";
 
 /** Where an item is: a Room by its name, or the person's own conversation, which has none to show. */
 type Place = { roomId: string; roomName: string | null };
@@ -33,45 +34,61 @@ type AgentWaiting = Place & {
   expiresAt: Date;
 };
 
-type MentionOfYou = Place & {
-  seq: number;
-  author: Named & { type: "user" | "agent" };
-  snippet: string;
-  createdAt: Date;
-  unread: boolean;
+/** ADR-0126: the runs the person asked for that failed, one item per Room and agent, until tried again or answered. */
+type FailedRuns = Place & {
+  agent: Named;
+  /** How the most recent one ended. */
+  status: "failed" | "limit_reached";
+  /** The most recent one: what "Retry" launches again. */
+  runId: string;
+  count: number;
+  lastAt: Date;
 };
 
-type FinishedRun = Place & {
-  seq: number;
-  agent: Named;
-  status: "replied" | "failed" | "limit_reached";
-  snippet: string | null;
-  createdAt: Date;
-  unread: boolean;
+/** ADR-0126: replies to the person and mentions of them in one Room, told as a one-line story. */
+type RoomUpdates = Place & {
+  /** The Room's last seq: how far "Mark all read" reads it. */
+  lastSeq: number;
+  /** Where the person stopped reading, or `null` when they read it all. */
+  firstUnreadSeq: number | null;
+  /** How many came since the person last read the Room; 0 for a Room already read (shown under "Earlier"). */
+  unread: number;
+  /** How many the story is about: those not yet read, or, once all were read, the recent ones. */
+  count: number;
+  /** Who is in the story: agents that replied and whoever mentioned the person, in the order they spoke. */
+  people: string[];
+  /** The last steps of the story, the oldest first: who, and what they wrote, cut to a snippet. */
+  story: Array<{ name: string; text: string }>;
+  lastAt: Date;
 };
 
 export type WaitingOnYou = {
   approvals: ApprovalWaiting[];
   agentsWaiting: AgentWaiting[];
-  mentions: MentionOfYou[];
-  finishedRuns: FinishedRun[];
-  /** What the badge counts: every approval and agent waiting, and the mentions and finished runs not yet seen. */
-  unread: number;
+  failures: FailedRuns[];
+  updates: RoomUpdates[];
+  /** What the badge counts: approvals, agents waiting and failures. Updates are not counted. */
+  needsYou: number;
+  /** Replies and mentions the person has not read yet. */
+  updatesSinceYouLeft: number;
 };
 
 // What was already seen still shows for this long, below what was not.
 const SEEN_FOR_MS = 7 * 24 * 60 * 60 * 1000;
-const EVENT_LIMIT = 60;
+const EVENT_LIMIT = 200;
+const STORY_STEPS = 3;
 const SNIPPET = 160;
 
 const snippetOf = (text: string) => (text.length <= SNIPPET ? text : `${text.slice(0, SNIPPET).trimEnd()}…`);
 
 /**
  * ADR-0126: "Waiting on you": what needs the person, read from what the product already keeps (ADR-0070: no
- * Attention Broker). Approvals they may decide (`canDecideApproval`), the soonest to expire first; the runs they asked
- * for that wait on them; mentions of them; and the runs they asked for that ended. Only Rooms they are an active member
- * of, in their workspace. It resolves itself: an approval decided or expired leaves, and a mention or a finished run
- * counts as seen once the person reads the Room past it (`markRoomRead`).
+ * Attention Broker). What needs them: approvals they may decide (`canDecideApproval`), the soonest to expire first; the
+ * runs they asked for that wait on them; and the runs they asked for that failed, one item per Room and agent. Then the
+ * updates: replies to them and mentions of them, one item per Room with a one-line story. Only Rooms they are an
+ * active member of, in their workspace. It resolves itself: an approval decided or expired leaves, a failure tried
+ * again, dismissed or followed by a reply of the agent leaves, and updates count as read once the person reads the Room
+ * past them (`markRoomRead`).
  */
 export async function listWaitingOnYou(deps: Pick<Deps, "db" | "clock">, auth: AuthContext): Promise<WaitingOnYou> {
   const rooms = await listActiveRoomsOfCaller(deps.db, auth);
@@ -142,26 +159,80 @@ export async function listWaitingOnYou(deps: Pick<Deps, "db" | "clock">, auth: A
     }
   }
 
-  const mentions: MentionOfYou[] = [];
-  const finishedRuns: FinishedRun[] = [];
+  // Failures, newest first per Room and agent. One is resolved when its run was tried again or dismissed, and so is
+  // every older one of that agent there; and so when the agent replied to the person after it.
+  const failureEvents = events.flatMap((event) =>
+    event.kind === "run_end" && event.status !== "replied" ? [{ ...event, runId: event.runId }] : [],
+  );
+  const dismissed = await findDismissedRunIds(
+    deps.db,
+    auth,
+    failureEvents.map((each) => each.runId),
+  );
+  const keyOf = (roomId: string, agentId: string) => `${roomId}:${agentId}`;
+  const resolvedUpTo = new Map<string, number>();
+  const resolve = (key: string, seq: number) => resolvedUpTo.set(key, Math.max(resolvedUpTo.get(key) ?? 0, seq));
   for (const event of events) {
-    const base = { ...placeOf(event.roomId), seq: event.seq, createdAt: event.createdAt, unread: event.unread };
-    if (event.kind === "mention") {
-      const author = event.author.type === "agent" ? agentOf(event.author.id) : personOf(event.author.id);
-      mentions.push({ ...base, author: { ...author, type: event.author.type }, snippet: snippetOf(event.text) });
-    } else {
-      finishedRuns.push({
-        ...base,
-        agent: agentOf(event.agentId),
-        status: event.status,
-        snippet: event.text === null ? null : snippetOf(event.text),
+    if (event.kind === "run_end" && event.status === "replied") resolve(keyOf(event.roomId, event.agentId), event.seq);
+  }
+  for (const each of failureEvents) {
+    if (dismissed.has(each.runId)) resolve(keyOf(each.roomId, each.agentId), each.seq);
+  }
+  const failures = new Map<string, FailedRuns>();
+  for (const each of failureEvents) {
+    const key = keyOf(each.roomId, each.agentId);
+    if (each.seq <= (resolvedUpTo.get(key) ?? 0)) continue;
+    const found = failures.get(key);
+    if (found) found.count += 1;
+    else {
+      failures.set(key, {
+        ...placeOf(each.roomId),
+        agent: agentOf(each.agentId),
+        status: each.status,
+        runId: each.runId,
+        count: 1,
+        lastAt: each.createdAt,
       });
     }
   }
-  const unread =
-    approvals.length +
-    agentsWaiting.length +
-    mentions.filter((each) => each.unread).length +
-    finishedRuns.filter((each) => each.unread).length;
-  return { approvals, agentsWaiting, mentions, finishedRuns, unread };
+
+  // Updates, per Room: the replies and mentions not read yet, or, in a Room read already, the recent ones.
+  const byRoom = new Map<string, typeof events>();
+  for (const event of events) {
+    if (event.kind === "run_end" && event.status !== "replied") continue;
+    byRoom.set(event.roomId, [...(byRoom.get(event.roomId) ?? []), event]);
+  }
+  const updates: RoomUpdates[] = [];
+  for (const [roomId, newestFirst] of byRoom) {
+    const unread = newestFirst.filter((event) => event.unread);
+    const told = (unread.length > 0 ? unread : newestFirst).toReversed();
+    const steps = told.map((event) => {
+      if (event.kind === "mention") {
+        const author = event.author.type === "agent" ? agentOf(event.author.id) : personOf(event.author.id);
+        return { name: author.name, text: snippetOf(event.text) };
+      }
+      return { name: agentOf(event.agentId).name, text: event.text === null ? "" : snippetOf(event.text) };
+    });
+    updates.push({
+      ...placeOf(roomId),
+      lastSeq: byId.get(roomId)?.lastSeq ?? 0,
+      firstUnreadSeq: unread.at(-1)?.seq ?? null,
+      unread: unread.length,
+      count: told.length,
+      people: [...new Set(steps.map((step) => step.name))],
+      story: steps.slice(-STORY_STEPS),
+      // The events come the most recent first.
+      lastAt: newestFirst[0]?.createdAt ?? deps.clock.now(),
+    });
+  }
+
+  const failed = [...failures.values()];
+  return {
+    approvals,
+    agentsWaiting,
+    failures: failed,
+    updates,
+    needsYou: approvals.length + agentsWaiting.length + failed.length,
+    updatesSinceYouLeft: updates.reduce((sum, each) => sum + each.unread, 0),
+  };
 }
