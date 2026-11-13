@@ -62,6 +62,18 @@ model {
     description 'Responde os registros TXT do domínio de email que um Owner verifica em Manage → Security (#997, ADR-0109). Fica atrás da porta DomainRecords; os testes usam um fake com roteiro.'
   }
 
+  attendee = externo 'Attendee' {
+    #construindo
+    technology 'Bot de reunião self-hosted (ELv2), Django e Celery com um Chrome por bot (#1043, ADR-0118)'
+    description 'Entra no Google Meet por um agent, lê as legendas do Meet em português, entrega webhooks assinados (falas, estado, quem fala e quem está) e toca a voz do agent na call. Não grava nada. Fica atrás da porta MeetingBot; o Recall.ai é o plano B.'
+  }
+
+  cloudflareEmail = externo 'Cloudflare Email Routing' {
+    #construindo
+    technology 'Email Routing e um Email Worker (infra/cloudflare/calendar-invites, #1043)'
+    description 'Recebe os convites do Google Calendar enviados aos endereços dos agents em agents.tryagora.ai e posta o .ics, assinado, na API.'
+  }
+
   llm = externo 'Provedores de LLM' {
     technology 'OpenAI no início; outros depois'
     description 'Geração de respostas, tool calls e embeddings. Chamados pelo loop dos agents, pela busca (embedding da consulta) e pela ingestão.'
@@ -310,6 +322,17 @@ model {
           para a mesma mensagem, pela mesma agenda, que guarda o run que repete; um run é
           repetido no máximo uma vez, e o motivo da falha não vai à Room (ADR-0040).
           v2: proatividade controlada pelo grupo e coordenação de tarefas.
+        '''
+      }
+
+      calls = modulo 'Calls' {
+        #typescript #v1 #proprio #construindo
+        description '''
+          A call do Google Meet de uma Room (#1043, ADR-0118): iniciar e encerrar,
+          receber os webhooks do bot de reunião (falas viram call.utterance, escritas
+          pelo sistema), a vez de cada agent pelo portão de participação, a fala da
+          resposta, o resumo ao fim e os convites da agenda por e-mail. Um bot por
+          agent; quem inicia a call é a requester de todos os Runs dela.
         '''
       }
 
@@ -1037,6 +1060,11 @@ model {
   agora.api.library -[dados]-> agora.postgres 'conexões (quem conectou, quando, a conta), state OAuth só pelo hash, Collections e Views (versão e auditoria); o estado do sync fica nos Connectors (ADR-0049)'
   agora.api.library -> agora.api.attention 'avisa o Owner'
   agora.api.gateway -> agora.api.memory 'ler prontuário, contestar, retirar, apagar e desligar; pessoal conserva cartão (ADR-0116, ADR-0111)'
+  agora.api.calls -> attendee 'envia e retira bots, toca a voz do agent e escreve no chat da call (HTTP, porta MeetingBot, #1043)'
+  attendee -> agora.api.calls 'webhooks assinados por HMAC: falas, estado do bot, quem fala e quem está (#1043)'
+  cloudflareEmail -> agora.api.calls 'convite da agenda, assinado com carimbo de tempo (#1043, F8)'
+  agora.runWorker -> agora.api.calls 'workflow da call: a vez de cada agent e a fala da resposta (#1043)'
+  agora.api.calls -> llm 'voz do agent (OpenAI TTS, porta SpeechSynthesizer, #1043)'
   agora.api.participation -> llm 'proposta de entrada sem chamado: motivo de lista fechada e nota, saída estruturada, nada guardado no provedor (porta ProactivityClassifier, #1045)'
   agora.api.memory -> agora.api.policy 'acesso atual às fontes, admissão de sistema e controles de exceção; confirmação pessoal (ADR-0116, ADR-0111)'
   agora.api.memory -> agora.api.roomEngine 'eventos memory.* só com ids, pelo appendEvent (ADR-0116)'
