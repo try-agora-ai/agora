@@ -1,4 +1,4 @@
-import { Ellipsis, KeyRound, LogOut } from "lucide-react";
+import { Bell, Ellipsis, KeyRound, LogOut } from "lucide-react";
 
 import {
   DropdownMenu,
@@ -23,6 +23,8 @@ type Props = {
   signingOut: boolean;
   /** #624: opens My accounts. */
   onOpenAccounts?: () => void;
+  /** ADR-0117: opens Notifications, this browser's notifications. */
+  onOpenNotifications?: () => void;
 };
 
 /**
@@ -30,7 +32,15 @@ type Props = {
  * opens (design/180-profile-menu/, a proposal pending the founder). State=Open is Radix's `aria-expanded`, not a prop.
  * No workspace switching: the founder left it out of epic 1 (#171, #180).
  */
-export function ProfileButton({ name, email, onSignOut, signingOut, onOpenAccounts, collapsed }: Props) {
+export function ProfileButton({
+  name,
+  email,
+  onSignOut,
+  signingOut,
+  onOpenAccounts,
+  onOpenNotifications,
+  collapsed,
+}: Props) {
   const { theme, chooseTheme } = useTheme();
   return (
     <DropdownMenu>
@@ -71,6 +81,7 @@ export function ProfileButton({ name, email, onSignOut, signingOut, onOpenAccoun
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           {onOpenAccounts && <MenuItem icon={KeyRound} label="My accounts" onSelect={onOpenAccounts} />}
+          {onOpenNotifications && <MenuItem icon={Bell} label="Notifications" onSelect={onOpenNotifications} />}
           <MenuItem icon={LogOut} label="Sign out" onSelect={onSignOut} />
         </DropdownMenuGroup>
       </DropdownMenuContent>

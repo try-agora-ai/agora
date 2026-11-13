@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Cpu,
   Folder,
+  Inbox,
   Library,
   Lock,
   MessagesSquare,
@@ -58,10 +59,12 @@ import {
   MODELS_PATH,
   PEOPLE_PATH,
   RUNS_PATH,
+  SEARCH_PATH,
   SECURITY_PATH,
   SKILLS_PATH,
   TOOLS_PATH,
   USAGE_PATH,
+  WAITING_PATH,
 } from "@/lib/route.ts";
 import { createsSkills, managesPeople } from "@/lib/workspace-role.ts";
 import { CollectionNavigation, type NavigationCollection } from "./collection-navigation.tsx";
@@ -86,6 +89,8 @@ type Common = {
   signOutError: string | null;
   /** #624: My accounts, the person's own accounts on the personal Tools. */
   onOpenAccounts?: () => void;
+  /** ADR-0117: Notifications, this browser's notifications on or off. */
+  onOpenNotifications?: () => void;
 };
 
 /**
@@ -106,6 +111,10 @@ type RoomsArea = {
   archivedRooms?: { shown: boolean; onToggle: () => void };
   /** ADR-0086, #801: the personal chat in Work: where a new conversation starts, above the Rooms, and its history, under them. */
   personalChat?: { start: ReactNode; history: ReactNode };
+  /** ADR-0119: "Waiting on you", with the count of what was not seen. */
+  waiting?: { count: number; active: boolean; onOpen: () => void };
+  /** ADR-0118: the search of messages, a page of Work. */
+  messageSearch?: { active: boolean; onOpen: () => void };
   /** #651: the search of Work, at the top of the content; while it searches, its results take the area's place. */
   search?: { field: ReactNode; results: ReactNode | null };
   /** #944: Agents, the Owner pages Skills and Tools, and Knowledge with Collections and Connections. */
@@ -154,6 +163,7 @@ export function AppSidebar(props: Props) {
     signingOut,
     signOutError,
     onOpenAccounts,
+    onOpenNotifications,
   } = props;
   const current = props.area;
   const { isMobile, openMobile, setOpenMobile, open, setOpen } = useSidebar();
@@ -442,6 +452,29 @@ export function AppSidebar(props: Props) {
         )}
         {props.area === "work" && !props.search?.results && (
           <>
+            {(props.waiting || props.messageSearch) && (
+              <SidebarMenu aria-label="Your work" className="gap-1 pb-2">
+                {props.waiting && (
+                  <Item
+                    state={props.waiting.active ? "active" : "default"}
+                    icon={Inbox}
+                    label="Waiting on you"
+                    href={WAITING_PATH}
+                    onOpen={props.waiting.onOpen}
+                    count={props.waiting.count}
+                  />
+                )}
+                {props.messageSearch && (
+                  <Item
+                    state={props.messageSearch.active ? "active" : "default"}
+                    icon={Search}
+                    label="Search messages"
+                    href={SEARCH_PATH}
+                    onOpen={props.messageSearch.onOpen}
+                  />
+                )}
+              </SidebarMenu>
+            )}
             {props.personalChat?.start}
             <RoomList
               rooms={props.rooms}
@@ -543,6 +576,7 @@ export function AppSidebar(props: Props) {
           onSignOut={onSignOut}
           signingOut={signingOut}
           {...(onOpenAccounts === undefined ? {} : { onOpenAccounts })}
+          {...(onOpenNotifications === undefined ? {} : { onOpenNotifications })}
         />
       </SidebarFooter>
     </Sidebar>

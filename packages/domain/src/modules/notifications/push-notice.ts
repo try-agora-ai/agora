@@ -10,7 +10,7 @@ import { deletePushSubscription, findPushSubscriptions } from "./notifications.r
  * ADR-0117: what a browser notification is about. `approval`: an agent asks for a decision the person may take;
  * `agent_waiting`: the run the person asked for waits on them; `mention`: someone mentioned them.
  */
-export type PushNoticeKind = "approval" | "agent_waiting" | "mention";
+type PushNoticeKind = "approval" | "agent_waiting" | "mention";
 
 export type PushNotice = {
   kind: PushNoticeKind;
@@ -27,7 +27,7 @@ type NoticeDeps = Pick<Deps, "db" | "redis" | "logger"> & { webPush?: Deps["webP
  * ADR-0117: the text is generic by rule: who, what kind, which Room. Never the message, the request's arguments nor
  * anything the Room holds, because the push service and the device's lock screen are outside the product.
  */
-export function pushMessageOf(notice: PushNotice): PushMessage {
+function pushMessageOf(notice: PushNotice): PushMessage {
   const where = notice.roomName === null ? "your conversation" : `#${notice.roomName}`;
   const body =
     notice.kind === "approval"

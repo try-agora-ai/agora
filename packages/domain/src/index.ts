@@ -18,7 +18,7 @@ export { createTemporalDraftRewriter } from "./adapters/temporal/temporal-draft-
 export { createTemporalRoomCheckpointLauncher } from "./adapters/temporal/temporal-room-checkpoint.ts";
 export { createTemporalRunLauncher } from "./adapters/temporal/temporal-run-launcher.ts";
 export { createTemporalToolOperations } from "./adapters/temporal/temporal-tool-operations.ts";
-export { createWebPush, developmentVapidKeys, type VapidKeys } from "./adapters/web-push/web-push.ts";
+export { createWebPush, developmentVapidKeys } from "./adapters/web-push/web-push.ts";
 export type { Deps } from "./deps.ts";
 export {
   type AgentView,

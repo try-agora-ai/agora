@@ -12,7 +12,7 @@ type Place = { roomId: string; roomName: string | null };
 type Named = { id: string; name: string };
 
 /** ADR-0119: an approval the person may decide, of a run someone else asked for. */
-export type ApprovalWaiting = Place & {
+type ApprovalWaiting = Place & {
   approvalId: string;
   agent: Named;
   requestedBy: Named;
@@ -23,7 +23,7 @@ export type ApprovalWaiting = Place & {
 };
 
 /** ADR-0119: a run the person asked for waits on them: a decision only they take, or their own account. */
-export type AgentWaiting = Place & {
+type AgentWaiting = Place & {
   approvalId: string;
   agent: Named;
   kind: "write" | "account";
@@ -33,7 +33,7 @@ export type AgentWaiting = Place & {
   expiresAt: Date;
 };
 
-export type MentionOfYou = Place & {
+type MentionOfYou = Place & {
   seq: number;
   author: Named & { type: "user" | "agent" };
   snippet: string;
@@ -41,7 +41,7 @@ export type MentionOfYou = Place & {
   unread: boolean;
 };
 
-export type FinishedRun = Place & {
+type FinishedRun = Place & {
   seq: number;
   agent: Named;
   status: "replied" | "failed" | "limit_reached";

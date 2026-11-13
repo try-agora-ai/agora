@@ -38,7 +38,11 @@ export type Route =
   | { kind: "edit-skill"; skillId: string }
   | { kind: "accounts" }
   /** #474: any address under Manage, in Work's shell; an Owner's page of it is `managePageOf`. */
-  | { kind: "manage" };
+  | { kind: "manage" }
+  /** ADR-0119: "Waiting on you", what needs the person. */
+  | { kind: "waiting" }
+  /** ADR-0118: the search of messages, with its filters. */
+  | { kind: "search" };
 
 /** #801: the home of the personal chat, where the first message starts a conversation. */
 export const NEW_CONVERSATION_PATH = "/conversations";
@@ -61,6 +65,10 @@ export const NEW_SKILL_PATH = `${SKILLS_PATH}/new`;
 export const NEW_SKILL_FROM_SCRATCH_PATH = `${NEW_SKILL_PATH}/scratch`;
 /** #624: the person's own accounts on the personal Tools; any person of the workspace opens it. */
 export const ACCOUNTS_PATH = "/accounts";
+/** ADR-0119: "Waiting on you". */
+export const WAITING_PATH = "/waiting";
+/** ADR-0118: the search of messages. */
+export const SEARCH_PATH = "/search";
 // Files is a Connection of the list (design/240-library-connections, decision 2), at an address of its own.
 export const FILES_PATH = `${CONNECTIONS_PATH}/files`;
 
@@ -79,6 +87,8 @@ export function routeOf(pathname: string): Route {
   if (isManagePath(pathname)) return { kind: "manage" };
   const path = pathname.replace(/\/$/, "");
   if (path === NEW_CONVERSATION_PATH) return { kind: "new-conversation" };
+  if (path === WAITING_PATH) return { kind: "waiting" };
+  if (path === SEARCH_PATH) return { kind: "search" };
   // #848: opening the home prepares a message without sending it.
   if (path === NEW_SKILL_CONVERSATION_PATH) return { kind: "new-conversation", asking: "Help me create a new skill" };
   const conversation = CONVERSATION_PATH.exec(pathname);

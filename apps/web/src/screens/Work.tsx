@@ -10,13 +10,16 @@ import { ConversationHome, type FirstMessage } from "@/components/agora/conversa
 import { ConversationList, NewConversationItem, UNTITLED_CONVERSATION } from "@/components/agora/conversation-list.tsx";
 import { FirstAgentButton } from "@/components/agora/first-agent-button.tsx";
 import { LoadError } from "@/components/agora/load-error.tsx";
+import { MessageSearch } from "@/components/agora/message-search.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
 import { Notice } from "@/components/agora/notice.tsx";
+import { NotificationsDialog, PushPrompt } from "@/components/agora/push-prompt.tsx";
 import { CONVERSATION_ID } from "@/components/agora/room-conversation.tsx";
 import { RoomNoAccess } from "@/components/agora/room-no-access.tsx";
 import { RoomShell } from "@/components/agora/room-shell.tsx";
 import { RoomView } from "@/components/agora/room-view.tsx";
 import { SkipLink } from "@/components/agora/skip-link.tsx";
+import { WaitingOnYou } from "@/components/agora/waiting-on-you.tsx";
 import { WorkEmptyState } from "@/components/agora/work-empty-state.tsx";
 import { WorkHeader } from "@/components/agora/work-header.tsx";
 import { focusWorkSearch, WorkSearchField, WorkSearchResults } from "@/components/agora/work-search.tsx";
@@ -26,6 +29,7 @@ import { useConversations } from "@/hooks/use-conversations.ts";
 import { usePageFocus, usePageTitle } from "@/hooks/use-page-title.ts";
 import { useProviderReturn } from "@/hooks/use-provider-return.ts";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
+import { useWaiting } from "@/hooks/use-waiting.ts";
 import { useWorkSearch } from "@/hooks/use-work-search.ts";
 import { useWorkShortcuts } from "@/hooks/use-work-shortcuts.ts";
 import type { ListedRoom } from "@/lib/api.ts";
@@ -34,12 +38,14 @@ import {
   type ApiFailure,
   addRoomAgent,
   createRoom,
+  fetchAgents,
   fetchCollections,
   fetchConversation,
   type fetchRoomEvents,
   fetchRooms,
   markRoomRead,
 } from "@/lib/api.ts";
+import { type AskableAgent, askOffer, askPrefix } from "@/lib/ask-agent.ts";
 import { lazyArea } from "@/lib/lazy-area.tsx";
 import { loadMarkdown } from "@/lib/load-markdown.ts";
 import { followLocation } from "@/lib/location.ts";
@@ -71,11 +77,13 @@ import {
   roomPath,
   routeOf,
   runPath,
+  SEARCH_PATH,
   SECURITY_PATH,
   SKILLS_PATH,
   skillPath,
   TOOLS_PATH,
   USAGE_PATH,
+  WAITING_PATH,
 } from "@/lib/route.ts";
 import { managerSees, managesPeople } from "@/lib/workspace-role.ts";
 import { ManageArea } from "./ManageArea.tsx";
@@ -182,15 +190,45 @@ export function Work({
   // #310: the Room whose stream ended with `suspended` while it was open; its No access screen says so (#3, E5).
   const [lostWhileOpen, setLostWhileOpen] = useState<{ roomId: string; name: string } | null>(null);
   // #649: the Room "Try it in a Room" opened for an agent, and whether adding the agent to it failed.
-  const [trying, setTrying] = useState<{ roomId: string; agent: { id: string; name: string }; failed: boolean } | null>(
-    null,
-  );
+  const [trying, setTrying] = useState<{
+    roomId: string;
+    agent: { id: string; name: string };
+    failed: boolean;
+    /** "Ask Atlas: …" from Work's search: the text after the mention. */
+    text?: string;
+  } | null>(null);
   // Here, not in the Room: outside one the band still shows the browser being offline. Another Room opens a new
   // connection, so the count of a drop starts over with it, as when the page opens (#121, Connecting).
   const connection = useConnectionBanner(realtime);
   // #651: the search of Work and its shortcuts; C is New Room.
   const search = useWorkSearch(client, onSignedOut);
   const route = routeOf(path);
+  // ADR-0119: "Waiting on you", for its page and the sidebar's badge.
+  const waiting = useWaiting(client, realtime, onSignedOut);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  // ADR-0118: the query the search page opens with, from Work's search.
+  const [searchSeed, setSearchSeed] = useState("");
+  // "Ask Metis: …" from Work's search: the personal chat's home opens with the question.
+  const [askingMetis, setAskingMetis] = useState<string | undefined>(undefined);
+  // The agents "Ask …" offers, read the first time the person types it.
+  const [askable, setAskable] = useState<AskableAgent[] | null>(null);
+  const asking = /^\s*ask\b/i.test(search.query);
+  useEffect(() => {
+    if (!asking || askable !== null) return;
+    const controller = new AbortController();
+    void fetchAgents(client, controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      const metis: AskableAgent = { id: "metis", name: "Metis", metis: true };
+      const listed = result.ok
+        ? result.value.agents
+            .filter((agent) => !agent.archived && agent.name !== "Metis")
+            .map((agent) => ({ id: agent.id, name: agent.name, metis: false }))
+        : [];
+      setAskable([metis, ...listed]);
+    });
+    return () => controller.abort();
+  }, [asking, askable, client]);
+  const ask = asking && askable !== null ? askOffer(search.query, askable) : ({ kind: "none" } as const);
   // #474: Manage's page, for an Owner; anyone else's address under Manage is Work's home, as it was. ADR-0107: a
   // Manager has People and Usage in it, and People in place of the rest.
   const addressed = managePageOf(path);
@@ -511,7 +549,7 @@ export function Work({
    * The person's Room of that name is used again, so trying again after a failure never makes a second one. Resolves
    * with what to show in the editor when no Room could be opened, or `null`.
    */
-  async function tryAgent(agent: { id: string; name: string }): Promise<string | null> {
+  async function tryAgent(agent: { id: string; name: string }, text?: string): Promise<string | null> {
     const name = `Test ${agent.name}`;
     let roomId = rooms?.find((listed) => listed.name === name && listed.access === "member")?.id;
     if (roomId === undefined) {
@@ -537,7 +575,7 @@ export function Work({
     }
     // Already in the Room from an earlier try: that is the Room ready to use.
     const ready = added.ok || (added.failure === "refused" && added.code === "already_a_member");
-    setTrying({ roomId, agent, failed: !ready });
+    setTrying({ roomId, agent, failed: !ready, ...(text !== undefined && { text }) });
     openRoom(roomId);
     return null;
   }
@@ -641,7 +679,12 @@ export function Work({
   const libraryPage = libraryPageOf(route);
   const library = libraryPage !== null;
   // An area with a page of its own, where Work's empty states do not show.
-  const paged = library || chatHome;
+  const waitingPage = route.kind === "waiting";
+  const searchPage = route.kind === "search";
+  const paged = library || chatHome || waitingPage || searchPage;
+  /** Opens where an item of "Waiting on you" is: a Room, or the person's own conversation. */
+  const openPlace = (place: { roomId: string; roomName: string | null }) =>
+    place.roomName === null ? go(conversationPath(place.roomId)) : openRoom(place.roomId);
   // #471: the reading of the Room the address names has answered; until then, its shell stands in for it.
   const answered =
     room !== null && room.kind !== "loading" && (room.kind === "loaded" ? room.room.id : room.roomId) === roomId;
@@ -697,6 +740,20 @@ export function Work({
                 search.setQuery("");
                 openRoom(id);
               }}
+              ask={ask}
+              onPickAgent={(agent) => search.setQuery(askPrefix(agent))}
+              onAsk={(agent, text) => {
+                search.setQuery("");
+                if (agent.metis) {
+                  setAskingMetis(text);
+                  go(NEW_CONVERSATION_PATH);
+                } else void tryAgent(agent, text);
+              }}
+              onSeeAllMessages={() => {
+                setSearchSeed(search.query);
+                search.setQuery("");
+                go(SEARCH_PATH);
+              }}
             />
           ) : null,
         }}
@@ -718,6 +775,13 @@ export function Work({
         }
         onOpenManage={() => go(PEOPLE_PATH)}
         onOpenAccounts={() => go(ACCOUNTS_PATH)}
+        onOpenNotifications={() => setNotificationsOpen(true)}
+        waiting={{
+          count: waiting.waiting !== null && waiting.waiting !== "failed" ? waiting.waiting.unread : 0,
+          active: waitingPage,
+          onOpen: () => go(WAITING_PATH),
+        }}
+        messageSearch={{ active: searchPage, onOpen: () => go(SEARCH_PATH) }}
         user={user}
         workspace={workspace}
         rooms={showArchived ? archivedRooms : rooms}
@@ -803,6 +867,7 @@ export function Work({
             initialMention={
               trying?.roomId === room.room.id && !trying.failed ? { type: "agent", ...trying.agent } : undefined
             }
+            initialText={trying?.roomId === room.room.id && !trying.failed ? trying.text : undefined}
             banner={
               trying?.roomId === room.room.id && trying.failed ? (
                 <>
@@ -855,7 +920,7 @@ export function Work({
         {chatHome && (
           <ConversationHome
             key={path}
-            asking={questionFor(route)}
+            asking={askingMetis ?? questionFor(route)}
             client={client}
             user={user}
             banner={banner}
@@ -863,11 +928,42 @@ export function Work({
             onSignedOut={onSignedOut}
             firstAgent={<FirstAgentButton client={client} onCreate={() => go(NEW_AGENT_PATH)} />}
             onStarted={(conversation, messages) => {
+              setAskingMetis(undefined);
               firstMessages.current = { roomId: conversation.id, messages };
               history.add(conversation);
               go(conversationPath(conversation.id));
             }}
           />
+        )}
+        {waitingPage && (
+          <div className="flex min-h-svh flex-col gap-5 px-7 pt-4 pb-5">
+            <WorkHeader context="Work" title="Waiting on you" />
+            {banner}
+            <div className="mx-auto flex w-full max-w-3xl flex-col">
+              <WaitingOnYou
+                waiting={waiting.waiting}
+                now={new Date()}
+                onOpen={openPlace}
+                onRetry={waiting.reload}
+                prompt={<PushPrompt client={client} userId={user.id} />}
+              />
+            </div>
+          </div>
+        )}
+        {searchPage && (
+          <div className="flex min-h-svh flex-col gap-5 px-7 pt-4 pb-5">
+            <WorkHeader context="Work" title="Search messages" />
+            {banner}
+            <div className="mx-auto flex w-full max-w-3xl flex-col">
+              <MessageSearch
+                key={searchSeed}
+                client={client}
+                initialQuery={searchSeed}
+                onOpenRoom={openRoom}
+                onSignedOut={onSignedOut}
+              />
+            </div>
+          </div>
         )}
         {!paged && managePage === null && !roomSuspended && (room === null || notFound || room.kind === "failed") && (
           <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
@@ -895,6 +991,7 @@ export function Work({
           </div>
         )}
       </main>
+      <NotificationsDialog client={client} open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
       <NewRoomDialog open={creatingRoom} onClose={() => setCreatingRoom(false)} onCreate={addRoom} />
     </SidebarProvider>
   );

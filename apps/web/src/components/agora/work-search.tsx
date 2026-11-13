@@ -1,7 +1,8 @@
 import type { WorkSearchResponse } from "@agora/contracts";
-import { Hash, MessageSquare, Search, X } from "lucide-react";
+import { Bot, Hash, MessageSquare, Search, Sparkles, X } from "lucide-react";
 import type { Ref } from "react";
 import { Badge } from "@/components/ui/badge";
+import type { AskableAgent, AskOffer } from "@/lib/ask-agent.ts";
 import { Shortcut, searchKeys } from "./shortcut.tsx";
 
 const RESULT_CLASS =
@@ -69,15 +70,47 @@ export function WorkSearchResults({
   results,
   query,
   onOpenRoom,
+  ask = { kind: "none" },
+  onPickAgent,
+  onAsk,
+  onSeeAllMessages,
 }: {
   results: WorkSearchResponse | "failed" | null;
   query: string;
   onOpenRoom: (roomId: string) => void;
+  /** "Ask Atlas: …": the agent to ask, or the agents to pick from while the name is typed. */
+  ask?: AskOffer;
+  onPickAgent?: (agent: AskableAgent) => void;
+  onAsk?: (agent: AskableAgent, text: string) => void;
+  /** ADR-0118: the search page, with this query and more results. */
+  onSeeAllMessages?: () => void;
 }) {
   const found = results !== null && results !== "failed" ? results : null;
   const total = found === null ? 0 : found.rooms.length + found.messages.length;
   return (
     <section aria-label="Work search results" className="flex flex-col">
+      {ask.kind === "ask" && onAsk && (
+        <section aria-label="Ask an agent" className="pb-2">
+          <button type="button" className={RESULT_CLASS} onClick={() => onAsk(ask.agent, ask.text)}>
+            {ask.agent.metis ? <Sparkles aria-hidden /> : <Bot aria-hidden />}
+            <span className="min-w-0 break-words">
+              <span className="font-medium">{`Ask ${ask.agent.name}`}</span>
+              {ask.text !== "" && <span className="text-sidebar-foreground/64">{` · ${ask.text}`}</span>}
+            </span>
+          </button>
+        </section>
+      )}
+      {ask.kind === "pick" && onPickAgent && (
+        <section aria-label="Ask an agent" className="pb-2">
+          <h2 className={GROUP_LABEL}>Ask</h2>
+          {ask.agents.map((agent) => (
+            <button key={agent.id} type="button" className={RESULT_CLASS} onClick={() => onPickAgent(agent)}>
+              {agent.metis ? <Sparkles aria-hidden /> : <Bot aria-hidden />}
+              <span className="min-w-0 font-medium break-words">{`Ask ${agent.name}…`}</span>
+            </button>
+          ))}
+        </section>
+      )}
       <p role="status" className="text-11 leading-4 text-sidebar-foreground/64">
         {results === null
           ? "Searching…"
@@ -134,6 +167,12 @@ export function WorkSearchResults({
             </button>
           ))}
         </section>
+      )}
+      {found !== null && onSeeAllMessages && (
+        <button type="button" className={`${RESULT_CLASS} mt-1 text-sidebar-foreground/80`} onClick={onSeeAllMessages}>
+          <Search aria-hidden />
+          <span>Search all messages, with filters</span>
+        </button>
       )}
     </section>
   );
