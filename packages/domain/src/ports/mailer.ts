@@ -2,7 +2,8 @@
 // that only logs is in `adapters/log-mailer/`. No type of a provider's SDK appears here.
 
 /** What the email is for. It is what logs and counters group by: never the address or the text. */
-type EmailKind = "sign_in_link" | "invite" | "access_request";
+// #1043: "call_invite_refused", the answer to a calendar invite an agent cannot take.
+type EmailKind = "sign_in_link" | "invite" | "access_request" | "call_invite_refused";
 
 export type Email = {
   kind: EmailKind;

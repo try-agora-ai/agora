@@ -11,6 +11,7 @@
     "dev": "bun run check:node && node scripts/dev.mjs",
     "dev:library": "bun run check:node && node scripts/dev.mjs --library",
     "calls:up": "node scripts/calls-up.mjs",
+    "calls:invite": "node scripts/calls-invite.mjs",
     "infra:up": "docker compose up -d --wait postgres redis qdrant s3",
     "infra:down": "docker compose down",
     "worktree:env": "node scripts/worktree-env.mjs",

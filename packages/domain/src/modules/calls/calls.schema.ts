@@ -1,5 +1,16 @@
 import { sql } from "drizzle-orm";
-import { check, foreignKey, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  check,
+  foreignKey,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { agent } from "../agents/index.ts";
 import { user } from "../identity/index.ts";
 import { room } from "../rooms/index.ts";
@@ -66,5 +77,43 @@ export const callAgent = pgTable(
     unique("call_agent_call_id_agent_id_key").on(table.callId, table.agentId),
     uniqueIndex("call_agent_bot_ref_key").on(table.botRef),
     check("call_agent_state_check", sql`${table.state} in ('joining', 'waiting_room', 'in_call', 'left', 'failed')`),
+  ],
+);
+
+/**
+ * #1043 (F8): a calendar event an agent was invited to, by the event's own id (`UID`) and version (`SEQUENCE`): the
+ * Room made for the meeting, and the call its bot is scheduled for. A new version reschedules it; a cancellation ends
+ * the call.
+ */
+export const callInvite = pgTable(
+  "call_invite",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    agentId: uuid("agent_id").notNull(),
+    uid: text("uid").notNull(),
+    sequence: integer("sequence").notNull(),
+    roomId: uuid("room_id").notNull(),
+    callId: uuid("call_id"),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    unique("call_invite_workspace_id_agent_id_uid_key").on(table.workspaceId, table.agentId, table.uid),
+    foreignKey({
+      name: "call_invite_room_fk",
+      columns: [table.workspaceId, table.roomId],
+      foreignColumns: [room.workspaceId, room.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "call_invite_agent_fk",
+      columns: [table.workspaceId, table.agentId],
+      foreignColumns: [agent.workspaceId, agent.id],
+    }),
+    foreignKey({
+      name: "call_invite_call_fk",
+      columns: [table.workspaceId, table.callId],
+      foreignColumns: [call.workspaceId, call.id],
+    }),
   ],
 );

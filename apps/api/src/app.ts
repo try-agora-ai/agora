@@ -9,6 +9,7 @@ import { requestContext } from "./http/middlewares/request-context.ts";
 import { clientErrorProblem, problem } from "./http/problem.ts";
 import { agentRoutes } from "./routes/agents.routes.ts";
 import { authRoutes } from "./routes/auth.routes.ts";
+import { calendarInviteRoutes } from "./routes/calendar-invites.routes.ts";
 import { collectionRoutes } from "./routes/collections.routes.ts";
 import { conversationRoutes } from "./routes/conversations.routes.ts";
 import { exampleRoutes } from "./routes/example.routes.ts";
@@ -77,6 +78,7 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       })
       .route("/health", healthRoutes(deps))
       .route("/internal/meeting-bot", meetingBotWebhookRoutes(deps))
+      .route("/internal/calendar", calendarInviteRoutes(deps))
       .route("/example", exampleRoutes(deps))
       .route("/auth", authRoutes(deps))
       // #624: before "/me", whose sub-app answers only its own paths.

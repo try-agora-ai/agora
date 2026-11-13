@@ -28,7 +28,7 @@ type StartCallError =
 export async function startCall(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "calls">,
   auth: AuthContext,
-  input: { roomId: string; meetingUrl: string; agentIds: string[]; eventId: string },
+  input: { roomId: string; meetingUrl: string; agentIds: string[]; eventId: string; joinAt?: Date },
 ): Promise<Result<CallView, StartCallError>> {
   const services = deps.calls;
   const webhookUrl = services?.webhookUrl;
@@ -87,6 +87,7 @@ export async function startCall(
           meetingUrl: input.meetingUrl,
           botName: name,
           webhookUrl,
+          ...(input.joinAt === undefined ? {} : { joinAt: input.joinAt }),
         });
         await setCallAgentBot(deps.db, auth, one.id, { botRef, state: "joining" });
       } catch (error) {

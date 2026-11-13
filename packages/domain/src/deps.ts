@@ -88,6 +88,11 @@ export type CallServices = {
   /** On the Run Worker only: the agents' voice, and the classifier of the participation gate. */
   speech?: SpeechSynthesizer;
   classifier?: ProactivityClassifier;
+  /**
+   * #1043 (F8), on the API only: calendar invites by email: the domain of the agents' invite addresses, and the secret
+   * the email worker signs each invite with.
+   */
+  calendarInvites?: { domain: string; secret: string };
   /** How the agents enter a call uncalled (ADR-0117): speak when sure (the default), only raise a hand, or never. */
   proactivity?: "speak" | "raise_hand" | "off";
 };

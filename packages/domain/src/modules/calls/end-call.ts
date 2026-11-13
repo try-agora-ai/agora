@@ -117,3 +117,10 @@ export async function endCallWhenEveryBotLeft(deps: CallEndDeps, scope: Workspac
   if (agents.some((one) => one.state !== "left" && one.state !== "failed")) return;
   await finishCall(deps, scope, found, { type: "system" });
 }
+
+/** #1043 (F8): the calendar event was cancelled or moved: its call ends, written by the system. */
+export async function endCallForInvite(deps: CallEndDeps, scope: WorkspaceScope, callId: string): Promise<void> {
+  const found = await findCall(deps.db, scope, callId);
+  if (found?.state !== "active") return;
+  await finishCall(deps, scope, found, { type: "system" });
+}

@@ -41,6 +41,8 @@ export {
   type CallView,
   endCall,
   getActiveCall,
+  inviteAddressOf,
+  receiveCalendarInvite,
   receiveMeetingBotEvent,
   speakCallReply,
   startCall,

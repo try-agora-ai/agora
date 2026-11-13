@@ -71,6 +71,12 @@ const ApiEnv = DatabaseEnv.extend({
   MEETING_BOT_WEBHOOK_SECRET: z.string().min(1).optional(),
   MEETING_BOT_WEBHOOK_URL: z.url().optional(),
   /**
+   * #1043 (F8): calendar invites by email. The domain of the agents' invite addresses, and the secret the email
+   * worker signs each invite with. Both or none; without them the invite route answers 404.
+   */
+  CALENDAR_INVITE_DOMAIN: z.string().min(3).optional(),
+  CALENDAR_INVITE_SECRET: z.string().min(32).optional(),
+  /**
    * How long after an Owner's recorded opening of a Room they are not in another reading of it records nothing (#21):
    * reconnections, reloads and pages of history of the same reading session. 30 minutes by default.
    */
@@ -301,6 +307,10 @@ export function loadConfig(env: Env = process.env) {
     resend:
       parsed.RESEND_API_KEY && parsed.RESEND_FROM
         ? { apiKey: parsed.RESEND_API_KEY, from: parsed.RESEND_FROM }
+        : undefined,
+    calendarInvites:
+      parsed.CALENDAR_INVITE_DOMAIN && parsed.CALENDAR_INVITE_SECRET
+        ? { domain: parsed.CALENDAR_INVITE_DOMAIN, secret: parsed.CALENDAR_INVITE_SECRET }
         : undefined,
     meetingBot:
       parsed.MEETING_BOT_URL &&

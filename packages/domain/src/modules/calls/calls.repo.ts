@@ -5,7 +5,7 @@ import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import type { MeetingBotState } from "../../ports/meeting-bot.ts";
 import type { AgentGateState } from "../participation/index.ts";
-import { call, callAgent } from "./calls.schema.ts";
+import { call, callAgent, callInvite } from "./calls.schema.ts";
 
 export type CallRecord = {
   id: string;
@@ -191,4 +191,44 @@ export async function dangerouslyFindCallAgentByBotRef(db: Db, botRef: string) {
     .where(eq(callAgent.botRef, botRef))
     .limit(1);
   return row && { ...toAgent(row), workspaceId: row.workspaceId };
+}
+
+export type CallInviteRecord = {
+  id: string;
+  uid: string;
+  sequence: number;
+  roomId: string;
+  callId: string | null;
+  startsAt: Date;
+};
+
+export async function findCallInvite(db: Db | Tx, scope: WorkspaceScope, agentId: string, uid: string) {
+  const [row] = await db
+    .select({
+      id: callInvite.id,
+      uid: callInvite.uid,
+      sequence: callInvite.sequence,
+      roomId: callInvite.roomId,
+      callId: callInvite.callId,
+      startsAt: callInvite.startsAt,
+    })
+    .from(callInvite)
+    .where(and(inWorkspace(callInvite.workspaceId, scope), eq(callInvite.agentId, agentId), eq(callInvite.uid, uid)))
+    .limit(1);
+  return row satisfies CallInviteRecord | undefined;
+}
+
+/** The invite's latest version: inserted the first time, updated after; one row per agent and event. */
+export async function saveCallInvite(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  row: CallInviteRecord & { agentId: string; createdAt: Date },
+) {
+  await db
+    .insert(callInvite)
+    .values({ ...row, workspaceId: scope.workspaceId })
+    .onConflictDoUpdate({
+      target: [callInvite.workspaceId, callInvite.agentId, callInvite.uid],
+      set: { sequence: row.sequence, callId: row.callId, startsAt: row.startsAt, roomId: row.roomId },
+    });
 }

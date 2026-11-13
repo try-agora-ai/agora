@@ -32,7 +32,10 @@ const updates = {};
 if (!env.ATTENDEE_DJANGO_SECRET_KEY) updates.ATTENDEE_DJANGO_SECRET_KEY = randomBytes(36).toString("base64url");
 if (!env.ATTENDEE_CREDENTIALS_ENCRYPTION_KEY)
   // Fernet wants the padded url-safe base64 of 32 bytes.
-  updates.ATTENDEE_CREDENTIALS_ENCRYPTION_KEY = randomBytes(32).toString("base64").replaceAll("+", "-").replaceAll("/", "_");
+  updates.ATTENDEE_CREDENTIALS_ENCRYPTION_KEY = randomBytes(32)
+    .toString("base64")
+    .replaceAll("+", "-")
+    .replaceAll("/", "_");
 const composeEnv = { ...process.env, ...env, ...updates };
 
 console.log("[calls] starting Attendee (the first build takes minutes)…");
@@ -89,12 +92,19 @@ if (Object.keys(updates).length > 0) {
   const block = Object.entries(updates)
     .map(([name, value]) => `${name}=${value}`)
     .join("\n");
-  writeFileSync(envFile, `${text.replace(/\n*$/, "\n")}\n# #1043: agents in Google Meet calls (bun run calls:up)\n${block}\n`);
+  writeFileSync(
+    envFile,
+    `${text.replace(/\n*$/, "\n")}\n# #1043: agents in Google Meet calls (bun run calls:up)\n${block}\n`,
+  );
   console.log(`[calls] wrote to .env: ${Object.keys(updates).join(", ")}`);
 }
 
-run("docker", ["compose", "--profile", "calls", "up", "-d", "attendee-worker", "attendee-tasks", "attendee-scheduler"], {
-  env: { ...composeEnv, ...updates },
-  stdio: "inherit",
-});
+run(
+  "docker",
+  ["compose", "--profile", "calls", "up", "-d", "attendee-worker", "attendee-tasks", "attendee-scheduler"],
+  {
+    env: { ...composeEnv, ...updates },
+    stdio: "inherit",
+  },
+);
 console.log(`[calls] Attendee is up at http://localhost:${port}. Start (or restart) \`bun run dev\` to use calls.`);

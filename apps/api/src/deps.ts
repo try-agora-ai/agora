@@ -83,6 +83,7 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
         meetingBot: createAttendeeMeetingBot(config.meetingBot),
         webhookUrl: config.meetingBot.webhookUrl,
         sessions: createTemporalCallSessions(config.temporal),
+        ...(config.calendarInvites && { calendarInvites: config.calendarInvites }),
       },
     }),
     agentRequestCaps: config.agentRequestCaps,

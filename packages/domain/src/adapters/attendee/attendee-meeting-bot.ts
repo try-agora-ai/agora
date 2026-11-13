@@ -122,10 +122,19 @@ export function createAttendeeMeetingBot(options: AttendeeOptions): MeetingBot {
   const api = `${options.baseUrl.replace(/\/$/, "")}/api/v1`;
   const headers = { authorization: `Token ${options.apiKey}`, "content-type": "application/json" };
 
-  async function call(operation: MeetingBotError["operation"], path: string, body: unknown): Promise<unknown> {
+  async function call(
+    operation: MeetingBotError["operation"],
+    path: string,
+    body: unknown,
+    method: "POST" | "DELETE" = "POST",
+  ): Promise<unknown> {
     let response: Response;
     try {
-      response = await fetch(`${api}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+      response = await fetch(`${api}${path}`, {
+        method,
+        headers,
+        ...(method === "POST" ? { body: JSON.stringify(body) } : {}),
+      });
     } catch {
       throw new MeetingBotError(operation, null);
     }
@@ -169,9 +178,16 @@ export function createAttendeeMeetingBot(options: AttendeeOptions): MeetingBot {
     async leave(botRef) {
       try {
         await call("leave", `/bots/${encodeURIComponent(botRef)}/leave`, {});
+        return;
       } catch (error) {
-        // A bot that already left answers that it is not in a state to leave.
-        if (error instanceof MeetingBotError && error.status === 400) return;
+        // A bot that already left, or that is only scheduled, answers that it is not in a state to leave.
+        if (!(error instanceof MeetingBotError && error.status === 400)) throw error;
+      }
+      try {
+        // A scheduled bot is deleted instead, so it never joins.
+        await call("leave", `/bots/${encodeURIComponent(botRef)}`, null, "DELETE");
+      } catch (error) {
+        if (error instanceof MeetingBotError && (error.status === 400 || error.status === 404)) return;
         throw error;
       }
     },
