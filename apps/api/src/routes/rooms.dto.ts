@@ -35,6 +35,7 @@ export const toRoomDto = (room: RoomDetail): RoomResponse => ({
   canArchive: room.canArchive,
   canRestore: room.canRestore,
   canMarkMemory: room.canMarkMemory,
+  canStartCall: room.canStartCall,
 });
 
 export const toMentionDto = <M extends Mention>(mention: M): M => ({
@@ -344,6 +345,33 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
       payload: { memoryId: toPublicId("memory", event.payload.memoryId), kind: event.payload.kind },
     };
   }
+  // #1043: a line spoken in a call, written by the system, and the end of a call, by a person or the system.
+  if (event.type === "call.utterance") {
+    if (event.author.type !== "system") throw new Error("A call.utterance event has no system author");
+    const { speaker } = event.payload;
+    return {
+      ...header,
+      type: event.type,
+      author: { type: "system" },
+      payload: {
+        callId: toPublicId("call", event.payload.callId),
+        speaker: {
+          name: speaker.name,
+          ...(speaker.userId === undefined ? {} : { userId: toPublicId("user", speaker.userId) }),
+        },
+        text: event.payload.text,
+        durationMs: event.payload.durationMs,
+      },
+    };
+  }
+  if (event.type === "call.ended") {
+    if (event.author.type === "agent") throw new Error("An agent cannot end a call");
+    const author =
+      event.author.type === "system"
+        ? { type: "system" as const }
+        : { type: "user" as const, id: toPublicId("user", event.author.id) };
+    return { ...header, type: event.type, author, payload: { callId: toPublicId("call", event.payload.callId) } };
+  }
   // Every other event is written by a person.
   if (event.author.type !== "user") throw new Error(`A ${event.type} event has no person as its author`);
   const base = { ...header, author: { type: event.author.type, id: toPublicId("user", event.author.id) } };
@@ -377,6 +405,16 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
     }
     case "room.renamed":
       return { ...base, type: event.type, payload: { name: event.payload.name } };
+    case "call.started":
+      return {
+        ...base,
+        type: event.type,
+        payload: {
+          callId: toPublicId("call", event.payload.callId),
+          agentIds: event.payload.agentIds.map((agentId) => toPublicId("agent", agentId)),
+          platform: event.payload.platform,
+        },
+      };
     case "room.archived":
       // #440: what the archive cancelled, by count; absent from an archive of #439, and from its JSON.
       return { ...base, type: event.type, payload: { cancelled: event.payload.cancelled } };

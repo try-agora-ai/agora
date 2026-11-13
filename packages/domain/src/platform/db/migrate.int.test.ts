@@ -112,6 +112,9 @@ it("the real migrations build the database from scratch and record each one in t
     "0074_collection_memory_weekly_digest.sql",
     "0075_room_summary_bounded_progress.sql",
     "0076_room_memory_pending_sources.sql",
+    "0077_perfect_warbound.sql",
+    "0078_long_brood.sql",
+    "0079_ancient_ego.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);

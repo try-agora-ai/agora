@@ -42,6 +42,8 @@ const PREFIXES = {
   memory: "memory",
   memoryDerivative: "memoryderivative",
   memoryDerivativeVersion: "memoryversion",
+  // #1043: an agent's presence in a Google Meet call of a Room, through a meeting bot.
+  call: "call",
 } as const;
 
 type IdKind = keyof typeof PREFIXES;
@@ -84,6 +86,7 @@ export const ApprovalId = publicIdSchema("approval");
 export const SkillId = publicIdSchema("skill");
 export const ProposalId = publicIdSchema("proposal");
 export const MemoryId = publicIdSchema("memory");
+export const CallId = publicIdSchema("call");
 
 export const MemoryDerivativeId = publicIdSchema("memoryDerivative");
 export const MemoryDerivativeVersionId = publicIdSchema("memoryDerivativeVersion");

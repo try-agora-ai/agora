@@ -1,0 +1,96 @@
+import { z } from "zod";
+import { AgentId, CallId, EventId, RoomId, UserId } from "./ids.ts";
+
+// #1043: a Google Meet call of a Room, with agents that listen and speak in it through a meeting bot each.
+
+/** Only a Google Meet link: `https://meet.google.com/abc-defg-hij`, with or without a query. */
+const MeetingUrl = z
+  .url()
+  .regex(/^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}(\?.*)?$/, { error: "Expected a Google Meet link" });
+
+/** Body of `POST /rooms/:roomId/calls`: the meeting and the agents of the Room to bring, one bot each. */
+export const StartCallBody = z.strictObject({
+  /** The `call.started` event's id, kept for every retry of the same start. */
+  eventId: EventId,
+  meetingUrl: MeetingUrl,
+  agentIds: z.array(AgentId).min(1).max(3),
+});
+export type StartCallBody = z.infer<typeof StartCallBody>;
+
+export const CallParam = z.strictObject({ roomId: RoomId, callId: CallId });
+
+/** How each agent is in the call, as the meeting bot reports it and the participation gate leaves it. */
+const CallAgentState = z.enum(["joining", "waiting_room", "in_call", "left", "failed"]);
+
+/** Response of `POST /rooms/:roomId/calls` and `GET /rooms/:roomId/calls/active` (null when there is none). */
+export const CallResponse = z.strictObject({
+  callId: CallId,
+  roomId: RoomId,
+  state: z.enum(["active", "ended"]),
+  startedAt: z.iso.datetime(),
+  agents: z.array(
+    z.strictObject({
+      agentId: AgentId,
+      name: z.string(),
+      state: CallAgentState,
+      /** Asked to be quiet in the call: silent on its own until then, unless called by name. */
+      silencedUntil: z.iso.datetime().nullable(),
+      /** The participation gate found something to add and is waiting to be let in. */
+      handRaised: z.boolean(),
+    }),
+  ),
+});
+export type CallResponse = z.infer<typeof CallResponse>;
+
+export const ActiveCallResponse = z.strictObject({ call: CallResponse.nullable() });
+export type ActiveCallResponse = z.infer<typeof ActiveCallResponse>;
+
+/**
+ * #1043: a call as the Room's Meetings list shows it. `scheduled` is a call a calendar invite set for later, with no
+ * bot in the meeting yet; `scheduledFor` is the event's start, only for a call an invite made.
+ */
+export const RoomCallListing = z.strictObject({
+  callId: CallId,
+  state: z.enum(["scheduled", "active", "ended"]),
+  title: z.string(),
+  startedAt: z.iso.datetime(),
+  endedAt: z.iso.datetime().nullable(),
+  scheduledFor: z.iso.datetime().nullable(),
+  agents: z.array(z.strictObject({ agentId: AgentId, name: z.string() })),
+  /** How many lines were spoken in the call. */
+  lines: z.number().int().min(0),
+  /** Whether an agent posted the call's summary, its reply to the `call.ended`. */
+  hasSummary: z.boolean(),
+});
+export type RoomCallListing = z.infer<typeof RoomCallListing>;
+
+/** Response of `GET /rooms/:roomId/calls`: the Room's calls, the newest first. */
+export const RoomCallsResponse = z.strictObject({ calls: z.array(RoomCallListing) });
+export type RoomCallsResponse = z.infer<typeof RoomCallsResponse>;
+
+/**
+ * Response of `GET /rooms/:roomId/calls/:callId`: the call's listing, every line spoken in it in order (its
+ * `call.utterance` events) and its summary (the agent's reply to its `call.ended`), null while there is none.
+ */
+export const RoomCallResponse = RoomCallListing.extend({
+  transcript: z.array(
+    z.strictObject({
+      seq: z.number().int().positive(),
+      speaker: z.strictObject({ name: z.string(), userId: UserId.optional() }),
+      text: z.string(),
+      createdAt: z.iso.datetime(),
+    }),
+  ),
+  summary: z.strictObject({ seq: z.number().int().positive(), agentId: AgentId, text: z.string() }).nullable(),
+  /** The notes written from the transcript when the call ended; null before, or when they could not be written. */
+  notes: z
+    .strictObject({
+      summary: z.string(),
+      decisions: z.array(z.string()),
+      tasks: z.array(z.strictObject({ title: z.string(), owner: z.string().nullable(), due: z.string().nullable() })),
+      openQuestions: z.array(z.string()),
+    })
+    .nullable()
+    .default(null),
+});
+export type RoomCallResponse = z.infer<typeof RoomCallResponse>;

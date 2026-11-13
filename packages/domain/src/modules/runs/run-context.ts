@@ -12,13 +12,14 @@ import { type RecalledMemory, readRoomCheckpoint, renderMemory } from "../memory
 import { METIS_PLATFORM_SKILLS } from "../metis/index.ts";
 import {
   findEventByEventId,
+  findEventBySeq,
   findRoomRoster,
   listMessagesUpTo,
   type RoomMessage,
   type RoomRoster,
 } from "../rooms/index.ts";
 import { activityBoardSection } from "./activity-board.ts";
-import { colleagueToneSection } from "./colleague-tone.ts";
+import { callSummarySection, colleagueToneSection, spokenReplySection } from "./colleague-tone.ts";
 import { readRunMemory } from "./read-run-memory.ts";
 import { queuedEventId, retryEventId } from "./run-event-id.ts";
 import {
@@ -236,12 +237,20 @@ export async function buildRunContext(
   const board: ContextItem[] =
     boardText === null ? [] : [{ origin: { kind: "room", roomId: run.roomId }, text: boardText }];
   // #875: the platform's own text, nothing of a Room or an agent; G1 only asks that it be labelled with the run's Room.
-  const tone: ContextItem = { origin: section.origin, text: colleagueToneSection() };
+  // #1043: a run a line of a call asked for answers aloud in the call.
+  const trigger = await findEventBySeq(deps.db, auth, run.roomId, run.triggerSeq);
+  const spoken = trigger?.type === "call.utterance";
+  const callEnded = trigger?.type === "call.ended";
+  const extra = spoken ? [spokenReplySection()] : callEnded ? [callSummarySection()] : [];
+  const tone: ContextItem = { origin: section.origin, text: [colleagueToneSection(), ...extra].join("\n\n") };
 
   // A person's name and an agent's (#19: the agents' replies) by id; uuids of both kinds never collide.
   const names = new Map<string, string>();
+  // #1043: a line spoken in a call reads `[Ana · call]`, by the name the call showed.
   const lineOf = (message: RoomMessage) =>
-    `${stampOf(message.createdAt)} [${(message.author.type === "system" ? undefined : names.get(message.author.id)) ?? "Someone"}]: ${message.text}`;
+    message.speaker !== undefined
+      ? `${stampOf(message.createdAt)} [${message.speaker} · call]: ${message.text}`
+      : `${stampOf(message.createdAt)} [${(message.author.type === "system" ? undefined : names.get(message.author.id)) ?? "Someone"}]: ${message.text}`;
   // #709: an older message names its files; only the request's are read, below.
   const named = (message: RoomMessage) =>
     message.attachments.length === 0

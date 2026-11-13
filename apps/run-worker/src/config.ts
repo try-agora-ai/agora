@@ -67,6 +67,28 @@ const WorkerEnv = z.object({
     .regex(/^[\w.\-:/]+$/)
     .optional(),
   /**
+   * #1043: the meeting bot the agents speak through in Google Meet calls, as in the API (its URL, key and webhook
+   * secret). All three or none; without them the worker takes no call's turns.
+   */
+  MEETING_BOT_URL: z.url().optional(),
+  MEETING_BOT_TOKEN: z.string().min(1).optional(),
+  MEETING_BOT_WEBHOOK_SECRET: z.string().min(1).optional(),
+  /** #1043: the agents' voice in a call, on OpenAI's text-to-speech with the same key. */
+  CALL_SPEECH_MODEL: z.string().min(1).default("gpt-4o-mini-tts"),
+  CALL_SPEECH_VOICE: z.string().min(1).default("alloy"),
+  /** #1045 (ADR-0117): the participation gate's classifier; unset, an agent enters a call only when called. */
+  PROACTIVITY_CLASSIFIER_MODEL: z
+    .string()
+    .regex(/^[\w.\-:/]+$/)
+    .optional(),
+  /** #1043: the model that writes a call's notes (summary, decisions, tasks, open questions) when it ends. */
+  CALL_NOTES_MODEL: z
+    .string()
+    .regex(/^[\w.\-:/]+$/)
+    .default("gpt-6-luna"),
+  /** ADR-0117: how the agents enter a call uncalled. */
+  CALL_PROACTIVITY: z.enum(["speak", "raise_hand", "off"]).default("speak"),
+  /**
    * #302: how long one call to the Output Checker may take; past it the call is aborted, and on the second attempt
    * recorded as failed with `timeout`. Under the 10 s of its activity (`OUTPUT_CHECK_TIMEOUT` of the workflow), so the
    * failure is recorded before Temporal gives the attempt up.
@@ -280,6 +302,20 @@ export function loadConfig(env: Env = process.env) {
     openai: { apiKey: parsed.OPENAI_API_KEY, baseUrl: parsed.OPENAI_BASE_URL },
     memoryMaintenanceModel: parsed.MEMORY_MAINTENANCE_MODEL,
     outputCheckerModel: parsed.OUTPUT_CHECKER_MODEL,
+    calls:
+      parsed.MEETING_BOT_URL && parsed.MEETING_BOT_TOKEN && parsed.MEETING_BOT_WEBHOOK_SECRET
+        ? {
+            meetingBot: {
+              baseUrl: parsed.MEETING_BOT_URL,
+              apiKey: parsed.MEETING_BOT_TOKEN,
+              webhookSecret: parsed.MEETING_BOT_WEBHOOK_SECRET,
+            },
+            speech: { model: parsed.CALL_SPEECH_MODEL, voice: parsed.CALL_SPEECH_VOICE },
+            classifierModel: parsed.PROACTIVITY_CLASSIFIER_MODEL,
+            notesModel: parsed.CALL_NOTES_MODEL,
+            proactivity: parsed.CALL_PROACTIVITY,
+          }
+        : undefined,
     core:
       parsed.CORE_URL && parsed.CORE_RUN_WORKER_TOKEN
         ? { url: parsed.CORE_URL, token: parsed.CORE_RUN_WORKER_TOKEN }

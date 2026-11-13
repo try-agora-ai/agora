@@ -3,6 +3,7 @@ import {
   AcceptedProposal,
   AccessLogResponse,
   AccessRequestResponse,
+  ActiveCallResponse,
   AgentAccessRequestResponse,
   type AgentAssistBody,
   AgentAssistResponse,
@@ -15,6 +16,7 @@ import {
   AgentToolChoiceListResponse,
   AllRoomsResponse,
   AttachmentResponse,
+  CallResponse,
   CitationStatesResponse,
   CollectionAudienceImpactResponse,
   CollectionDigestResponse,
@@ -63,6 +65,8 @@ import {
   RewriteDraftResponse,
   RoomAgentEntryResponse,
   RoomAgentKnowledgeResponse,
+  RoomCallResponse,
+  RoomCallsResponse,
   RoomCandidatesResponse,
   RoomCollectionListResponse,
   RoomCreatedResponse,
@@ -79,6 +83,7 @@ import {
   type SkillBody,
   SkillListResponse,
   SkillResponse,
+  type StartCallBody,
   StartConnectionResponse,
   StopRunResponse,
   ToolCatalogResponse,
@@ -936,6 +941,54 @@ const noContent = async (res: Response): Promise<ApiResult<null>> => {
   if (res.status === 401) return { ok: false, failure: "unauthenticated" };
   return res.status === 204 ? { ok: true, value: null } : { ok: false, failure: "unexpected" };
 };
+
+/** #1043: the Room's Google Meet call in progress, `null` when there is none. */
+export const fetchActiveCall = (client: ApiClient, roomId: string, signal?: AbortSignal) =>
+  read(
+    () => client.rooms[":roomId"].calls.active.$get({ param: { roomId } }, { init: { signal } }),
+    200,
+    ActiveCallResponse,
+  );
+
+/** #1043: the Room's calls for its Meetings, the newest first. */
+export const fetchRoomCalls = (client: ApiClient, roomId: string, signal?: AbortSignal) =>
+  read(() => client.rooms[":roomId"].calls.$get({ param: { roomId } }, { init: { signal } }), 200, RoomCallsResponse);
+
+/** #1043: one call's page in Meetings: its transcript and its summary. */
+export const fetchRoomCall = (client: ApiClient, roomId: string, callId: string, signal?: AbortSignal) =>
+  read(
+    () => client.rooms[":roomId"].calls[":callId"].$get({ param: { roomId, callId } }, { init: { signal } }),
+    200,
+    RoomCallResponse,
+  );
+
+/**
+ * #1043: "Add agent to call". A 503 is a refusal only when the API says calls need a meeting bot this server lacks
+ * (`calls_unavailable`); any other 503 is the API unavailable, as for every call.
+ */
+export const startRoomCall = (client: ApiClient, roomId: string, body: StartCallBody) =>
+  act(
+    () => client.rooms[":roomId"].calls.$post({ param: { roomId }, json: body }),
+    async (res) => {
+      if (res.status === 503) {
+        const refused = refusalOf(
+          await res
+            .clone()
+            .json()
+            .catch(() => undefined),
+        );
+        if (refused.failure === "refused" && refused.code === "calls_unavailable") return refused;
+      }
+      return answer([201], CallResponse)(res);
+    },
+  );
+
+/** #1043: "End call": every agent leaves the meeting; answers the call, ended. */
+export const endRoomCall = (client: ApiClient, roomId: string, callId: string) =>
+  act(
+    () => client.rooms[":roomId"].calls[":callId"].$delete({ param: { roomId, callId } }),
+    answer([200], CallResponse),
+  );
 
 /** Manage → Members: the people of the workspace and the pending invites, for an Owner. */
 export const fetchMembers = (client: ApiClient, signal?: AbortSignal) =>

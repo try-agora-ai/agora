@@ -1,0 +1,132 @@
+import type { RoomCallResponse, RoomEvent } from "@agora/contracts";
+import { fireEvent, screen, within } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { NO_ROOMS, ROOM_A, renderApp, roomDetail, SIGNED_IN, USER } from "@/testing/render-app.tsx";
+
+// #1043: a Google Meet call reads in the chat as one card where it started; its lines are read in Meetings.
+
+const CALL_1 = "call_0199e5c2-7f3a-7b4c-8d5e-000000000001";
+const CALL_2 = "call_0199e5c2-7f3a-7b4c-8d5e-000000000002";
+const AGENT = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9";
+const at = "2026-10-02T10:00:00.000Z";
+const eventId = (seq: number) => `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`;
+const started = (seq: number, callId: string): RoomEvent => ({
+  seq,
+  eventId: eventId(seq),
+  type: "call.started",
+  author: { type: "user", id: USER.id },
+  payload: { callId, agentIds: [AGENT], platform: "google_meet" },
+  createdAt: at,
+});
+const ended = (seq: number, callId: string): RoomEvent => ({
+  seq,
+  eventId: eventId(seq),
+  type: "call.ended",
+  author: { type: "system" },
+  payload: { callId },
+  createdAt: at,
+});
+const utterance = (seq: number, callId: string, name: string, text: string): RoomEvent => ({
+  seq,
+  eventId: eventId(seq),
+  type: "call.utterance",
+  author: { type: "system" },
+  payload: { callId, speaker: { name }, text, durationMs: 1200 },
+  createdAt: at,
+});
+const reply = (seq: number, text: string): RoomEvent => ({
+  seq,
+  eventId: eventId(seq),
+  type: "message.posted",
+  author: { type: "agent", id: AGENT },
+  payload: { text },
+  createdAt: at,
+});
+
+const CALLS = `/api/rooms/${ROOM_A.id}/calls`;
+
+function openRoom(events: RoomEvent[], routes: Parameters<typeof renderApp>[0] = {}) {
+  return renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: { status: 200, body: { events, lastSeq: events.at(-1)?.seq ?? 0 } },
+      [`${CALLS}/active`]: { status: 200, body: { call: null } },
+      ...routes,
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+}
+
+const cardTexts = async () =>
+  (await screen.findAllByRole("button", { name: /^Google Meet call/ })).map((card) => card.textContent);
+
+// fails if: the chat still shows each line spoken, a call gets more than one card, or an agent's reply is folded away
+it("each call is one card with its number of lines, the lines out of the chat and the replies in it", async () => {
+  openRoom([
+    started(1, CALL_1),
+    utterance(2, CALL_1, USER.name, "What is the deadline?"),
+    reply(3, "The launch is on Friday."),
+    utterance(4, CALL_1, "Grace Hopper", "Great."),
+    ended(5, CALL_1),
+    started(6, CALL_2),
+    utterance(7, CALL_2, USER.name, "New call here."),
+  ]);
+
+  const conversation = await screen.findByRole("log", { name: "Conversation" });
+  await within(conversation).findByText("The launch is on Friday.");
+  expect(await cardTexts()).toEqual([
+    "Google Meet call · 2 lines · Open in Meetings",
+    "Google Meet call · 1 line · Open in MeetingsLive",
+  ]);
+  expect(within(conversation).queryByText(/What is the deadline\?/)).toBeNull();
+  expect(within(conversation).queryByText(/New call here\./)).toBeNull();
+  expect(within(conversation).getAllByRole("article")).toHaveLength(1);
+});
+
+// fails if: a call whose start is in an older page loses its card, or gets one per line
+it("a call whose start is not loaded yet has its card at its first loaded line", async () => {
+  openRoom([utterance(8, CALL_1, USER.name, "Still here."), utterance(9, CALL_1, USER.name, "And here.")]);
+
+  expect(await cardTexts()).toEqual(["Google Meet call · 2 lines · Open in MeetingsLive"]);
+});
+
+// fails if: the card does not open Meetings at its own call
+it("the card opens the call in Meetings", async () => {
+  const page: RoomCallResponse = {
+    callId: CALL_1,
+    state: "ended",
+    title: "Google Meet call",
+    startedAt: at,
+    endedAt: "2026-10-02T10:20:00.000Z",
+    scheduledFor: null,
+    agents: [{ agentId: AGENT, name: "Atlas" }],
+    lines: 1,
+    hasSummary: false,
+    transcript: [{ seq: 2, speaker: { name: USER.name }, text: "What is the deadline?", createdAt: at }],
+    summary: null,
+    notes: null,
+  };
+  const { api } = openRoom(
+    [started(1, CALL_1), utterance(2, CALL_1, USER.name, "What is the deadline?"), ended(3, CALL_1)],
+    { [`${CALLS}/${CALL_1}`]: { status: 200, body: page } },
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: /^Google Meet call/ }));
+
+  const meetings = await screen.findByRole("complementary", { name: "Meetings" });
+  fireEvent.mouseDown(await within(meetings).findByRole("tab", { name: "Transcript · 1" }));
+  expect(await within(meetings).findByText("What is the deadline?")).toBeTruthy();
+  expect(api.requests).toContain(`GET ${CALLS}/${CALL_1}`);
+});
+
+// fails if: the Room's header does not open Meetings at the list
+it("the header's Meetings opens the list of the Room's calls", async () => {
+  openRoom([started(1, CALL_1), ended(2, CALL_1)], { [CALLS]: { status: 200, body: { calls: [] } } });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Meetings" }));
+
+  const meetings = await screen.findByRole("complementary", { name: "Meetings" });
+  expect(await within(meetings).findByText("No meetings yet.")).toBeTruthy();
+});

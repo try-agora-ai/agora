@@ -25,6 +25,7 @@ import {
   type Deps,
   editAgent,
   getAgent,
+  inviteAddressOf,
   listAgentRooms,
   listAgentSkillChoices,
   listAgents,
@@ -44,7 +45,8 @@ import { toMissingKnowledgeAccessDto } from "./agent-knowledge.dto.ts";
 import { metisBodyLimit, metisProblem } from "./metis.problems.ts";
 import { ACCESS_REQUESTS_LIMITED } from "./rooms.problems.ts";
 
-const toAgentDto = (agent: AgentView): AgentResponse => ({
+const toAgentDto = (agent: AgentView, inviteDomain?: string): AgentResponse => ({
+  inviteEmail: inviteDomain === undefined ? null : inviteAddressOf(agent, inviteDomain),
   id: toPublicId("agent", agent.id),
   name: agent.name,
   description: agent.description,
@@ -215,7 +217,10 @@ export const agentRoutes = (base: Deps) => {
       .use(requireSession(deps), requireWorkspace)
       .get("/", async (c) => {
         const { agents, canCreate } = await listAgents(deps, c.get("auth"));
-        const body: AgentListResponse = { agents: agents.map(toAgentDto), canCreate };
+        const body: AgentListResponse = {
+          agents: agents.map((agent) => toAgentDto(agent, deps.calls?.calendarInvites?.domain)),
+          canCreate,
+        };
         return c.json(body, 200);
       })
       // A literal path before `/:agentId`, or it would be read as an agent id.
@@ -258,7 +263,7 @@ export const agentRoutes = (base: Deps) => {
           fieldsOf(c.req.valid("json")),
         );
         if (!result.ok) return agentProblem(c, result.error);
-        return c.json(toAgentDto(result.value), 201);
+        return c.json(toAgentDto(result.value, deps.calls?.calendarInvites?.domain), 201);
       })
       // #761, ADR-0083: Metis in the agent's editor; who may not create agents is answered as for nothing there.
       .post("/assist", metisBodyLimit, validate("json", AgentAssistBody), async (c) => {
@@ -277,7 +282,7 @@ export const agentRoutes = (base: Deps) => {
       .get("/:agentId", validate("param", AgentParam), async (c) => {
         const result = await getAgent(deps, c.get("auth"), agentIdOf(c.req.valid("param")));
         if (!result.ok) return agentProblem(c, result.error);
-        return c.json(toAgentDto(result.value), 200);
+        return c.json(toAgentDto(result.value, deps.calls?.calendarInvites?.domain), 200);
       })
       // #756 (ADR-0082): a person asks the Owners, for themself, for the access to the agent's Collections they lack.
       .post(
@@ -345,7 +350,7 @@ export const agentRoutes = (base: Deps) => {
           fieldsOf(c.req.valid("json")),
         );
         if (!result.ok) return agentProblem(c, result.error);
-        return c.json(toAgentDto(result.value), 200);
+        return c.json(toAgentDto(result.value, deps.calls?.calendarInvites?.domain), 200);
       })
       .post("/:agentId/archive", validate("param", AgentParam), async (c) => {
         const result = await archiveAgent(
@@ -354,7 +359,7 @@ export const agentRoutes = (base: Deps) => {
           agentIdOf(c.req.valid("param")),
         );
         if (!result.ok) return agentProblem(c, result.error);
-        return c.json(toAgentDto(result.value), 200);
+        return c.json(toAgentDto(result.value, deps.calls?.calendarInvites?.domain), 200);
       })
       .post("/:agentId/restore", validate("param", AgentParam), validate("json", RestoreAgentBody), async (c) => {
         const { name } = c.req.valid("json");
@@ -365,7 +370,7 @@ export const agentRoutes = (base: Deps) => {
           name === undefined ? {} : { name },
         );
         if (!result.ok) return agentProblem(c, result.error);
-        return c.json(toAgentDto(result.value), 200);
+        return c.json(toAgentDto(result.value, deps.calls?.calendarInvites?.domain), 200);
       })
   );
 };

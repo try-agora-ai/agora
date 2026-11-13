@@ -4,6 +4,7 @@ import { CreatedItem, ProposedItem } from "./creation-proposals.ts";
 import {
   AgentId,
   ApprovalId,
+  CallId,
   CollectionId,
   DataSourceId,
   EventId,
@@ -190,6 +191,8 @@ export const RoomResponse = RoomSummary.extend({
   canRestore: z.boolean().default(false),
   // #988 (ADR-0110): "Mark as decision" on a message, as the `policy` module decides; false before #988.
   canMarkMemory: z.boolean().default(false),
+  // #1043: "Add agent to call", when a meeting bot is configured and the person may bring agents of the Room to a call.
+  canStartCall: z.boolean().default(false),
 });
 export type RoomResponse = z.infer<typeof RoomResponse>;
 
@@ -244,6 +247,12 @@ export const RoomEventType = z.enum([
   "memory.superseded",
   "memory.retracted",
   "memory.erased",
+  // #1043: a Google Meet call of the Room: started by a person with the agents it brings, each line spoken in it as the
+  // meeting's captions gave it (the speaker by name, a person of the workspace by id when the name is theirs), and its
+  // end.
+  "call.started",
+  "call.utterance",
+  "call.ended",
 ]);
 
 /** #905: expression only; never feedback to an agent or a command. */
@@ -810,6 +819,44 @@ const MemoryConfirmed = z.strictObject({
   createdAt: z.iso.datetime(),
 });
 
+/** #1043: a person brought agents to a Google Meet call; the link to the meeting stays out of the log. */
+const CallStarted = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: EventId,
+  type: z.literal("call.started"),
+  author: z.strictObject({ type: z.literal("user"), id: UserId }),
+  payload: z.strictObject({ callId: CallId, agentIds: z.array(AgentId), platform: z.literal("google_meet") }),
+  createdAt: z.iso.datetime(),
+});
+
+/** #1043: one line spoken in the call, written by the system: who spoke is in the payload, by the name the call shows. */
+const CallUtterance = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: EventId,
+  type: z.literal("call.utterance"),
+  author: z.strictObject({ type: z.literal("system") }),
+  payload: z.strictObject({
+    callId: CallId,
+    speaker: z.strictObject({ name: z.string(), userId: UserId.optional() }),
+    text: z.string(),
+    durationMs: z.number().int().min(0),
+  }),
+  createdAt: z.iso.datetime(),
+});
+
+/** #1043: the call ended, by a person or because every bot left. */
+const CallEnded = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: EventId,
+  type: z.literal("call.ended"),
+  author: z.union([
+    z.strictObject({ type: z.literal("user"), id: UserId }),
+    z.strictObject({ type: z.literal("system") }),
+  ]),
+  payload: z.strictObject({ callId: CallId }),
+  createdAt: z.iso.datetime(),
+});
+
 /** One event of the log of the Room. Its schema only grows: old events are never rewritten. */
 export const RoomEvent = z.discriminatedUnion("type", [
   MessagePosted,
@@ -859,6 +906,9 @@ export const RoomEvent = z.discriminatedUnion("type", [
   memoryEvent("memory.superseded"),
   memoryEvent("memory.retracted"),
   memoryEvent("memory.erased"),
+  CallStarted,
+  CallUtterance,
+  CallEnded,
 ]);
 export type RoomEvent = z.infer<typeof RoomEvent>;
 

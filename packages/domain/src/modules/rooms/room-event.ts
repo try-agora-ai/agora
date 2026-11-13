@@ -252,7 +252,20 @@ type RoomEventBody =
   | ActionFinished
   | ApprovalCancelled
   | CreationProposal
-  | MemoryChange;
+  | MemoryChange
+  | CallEvent;
+
+/**
+ * #1043: a Google Meet call of the Room. The utterance is written by the system: who spoke is in the payload, by the
+ * name the call shows, with the person's id when that name is of a member of the Room. The meeting's link stays out.
+ */
+type CallEvent =
+  | { type: "call.started"; payload: { callId: string; agentIds: string[]; platform: "google_meet" } }
+  | {
+      type: "call.utterance";
+      payload: { callId: string; speaker: { name: string; userId?: string }; text: string; durationMs: number };
+    }
+  | { type: "call.ended"; payload: { callId: string } };
 
 /**
  * #988 (ADR-0110): an item of the Room's memory confirmed (replacing `supersedesId`, when given), replaced, forgotten or

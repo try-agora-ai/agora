@@ -540,6 +540,27 @@
       "when": 1794346592972,
       "tag": "0076_room_memory_pending_sources",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1794539804627,
+      "tag": "0077_perfect_warbound",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1794541377270,
+      "tag": "0078_long_brood",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1794545333023,
+      "tag": "0079_ancient_ego",
+      "breakpoints": true
     }
   ]
 }

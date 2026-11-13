@@ -202,6 +202,11 @@ const WRITE_ROUTES = [
   "POST /rooms/:roomId/read",
   "POST /rooms/:roomId/agents",
   "DELETE /rooms/:roomId/agents/:agentId",
+  // #1043: a Google Meet call of the Room; and the meeting bot's webhooks and the calendar invites, without a session.
+  "POST /rooms/:roomId/calls",
+  "DELETE /rooms/:roomId/calls/:callId",
+  "POST /internal/meeting-bot/webhooks",
+  "POST /internal/calendar/invites",
   "POST /rooms/:roomId/collections",
   "DELETE /rooms/:roomId/collections/:collectionId",
   "POST /rooms/:roomId/join",

@@ -135,3 +135,5 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0114](0114-mutacao-so-na-noturna.md) | A mutação sai do CI de cada pull request e roda só na noturna | proposta (#1013) | 2026-11-07 |
 | [0115](0115-governance-por-grupo.md) | Governance aceita grupos para quem cria agents e Skills, lidos sem travar o grupo | proposta (#996) | 2026-11-07 |
 | [0116](0116-living-room-memory-in-three-layers.md) | Um mantenedor único escreve a memória viva da Room, com evidência e contexto em três camadas | aceita | 2026-11-10 |
+| [0117](0117-participation-gate-rules-before-a-classifier-that-only-proposes.md) | Quando ninguém chamou o agent, regras em código decidem primeiro, e um classificador só propõe | proposta (#1045) | 2026-11-12 |
+| [0118](0118-meet-call-is-a-room-meeting-bot-behind-a-port.md) | A call do Google Meet é uma Room; cada agent entra por um bot de reunião atrás da porta MeetingBot | proposta (#1043) | 2026-11-13 |

@@ -126,6 +126,8 @@ it("the creator sees the new Room in the list and opens it with themselves as ad
     canRestore: false,
     // #988: an active member marks decisions while the Room's memory is on, as it is by default.
     canMarkMemory: true,
+    // #1043: no meeting bot is configured in the tests.
+    canStartCall: false,
   });
   expect(deps.logger.lines).toContainEqual(
     expect.objectContaining({

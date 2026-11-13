@@ -11,6 +11,7 @@ import {
   canManageRoomCollections,
   canRenameRoom,
   canRestoreRoom,
+  canStartCall,
 } from "../policy/index.ts";
 import { openRoomForReading } from "./owner-opening.ts";
 import type { RoomNotFound } from "./require-room-access.ts";
@@ -34,10 +35,12 @@ export type RoomDetail = RoomView & {
   canRestore: boolean;
   /** #988 (ADR-0110): "Mark as decision" on a message, while the Room is not archived and its memory is on. */
   canMarkMemory: boolean;
+  /** #1043: "Add agent to call": an admin of the Room, where a meeting bot is configured. */
+  canStartCall: boolean;
 };
 
 export async function getRoom(
-  deps: Pick<Deps, "db" | "clock" | "logger" | "ownerOpeningWindowMs">,
+  deps: Pick<Deps, "db" | "clock" | "logger" | "ownerOpeningWindowMs" | "calls">,
   auth: AuthContext,
   roomId: string,
 ): Promise<Result<RoomDetail, RoomNotFound>> {
@@ -70,6 +73,7 @@ export async function getRoom(
       ...access.value,
       memoryEnabled: await isRoomMemoryEnabled(deps.db, auth, roomId),
     }),
+    canStartCall: canStartCall(auth, { ...access.value, meetingBotConfigured: deps.calls !== undefined }),
     agents: agentIds.map((agentId) => {
       const agent = agents.get(agentId);
       // room_agent points to agent with a foreign key in the same workspace, and agents are never deleted.
