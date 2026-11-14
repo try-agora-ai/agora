@@ -92,6 +92,28 @@ try {
     `SSE ${route} (${selected.words.join(" ")}) must explicitly set proxy_buffering off`,
   );
   console.log(`SSE ${route}: ${selected.words.join(" ")} sets proxy_buffering off`);
+
+  // #1043 (voice latency): the meeting bots' audio socket is a WebSocket through the same proxy. Without HTTP/1.1 and
+  // the Upgrade and Connection headers passed on, nginx answers the handshake as a plain request and the bot never
+  // connects; buffering would hold the agent's voice back.
+  const socketRoute = "/api/internal/meeting-bot/audio/token";
+  const socket = locations
+    .filter((node) => node.words[1] !== "=" && node.words[1] !== "@" && socketRoute.startsWith(node.words.at(-1)))
+    .sort((a, b) => b.words.at(-1).length - a.words.at(-1).length)[0];
+  assert.ok(socket, "No nginx location serves the meeting bots' audio socket");
+  const directives = socket.children.map((node) => node.words.join(" "));
+  for (const required of [
+    "proxy_http_version 1.1",
+    "proxy_set_header Upgrade $http_upgrade",
+    "proxy_set_header Connection $connection_upgrade",
+    "proxy_buffering off",
+  ]) {
+    assert.ok(
+      directives.includes(required),
+      `WebSocket ${socketRoute} (${socket.words.join(" ")}) must set ${required}`,
+    );
+  }
+  console.log(`WebSocket ${socketRoute}: ${socket.words.join(" ")} passes the upgrade, unbuffered`);
 } catch (error) {
   console.error(`SSE proxy check: ${error.message}`);
   process.exitCode = 1;
