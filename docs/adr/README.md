@@ -145,3 +145,4 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0124](0124-notificacoes-do-navegador-genericas-e-so-para-quem-esta-fora.md) | Notificações do navegador (Web Push) genéricas, só para quem está fora do app, atrás de uma porta nossa | proposta | 2026-11-13 |
 | [0125](0125-busca-de-mensagens-por-texto-completo-com-filtros.md) | A busca de mensagens usa a busca de texto do Postgres, com filtros escritos na própria consulta | proposta | 2026-11-13 |
 | [0126](0126-waiting-on-you-lido-dos-dados-que-ja-existem.md) | "Waiting on you" é lido do que o produto já guarda, sem tabela nem Attention Broker | proposta | 2026-11-13 |
+| [0127](0127-voz-da-call-pelo-gpt-live-com-delegacao-ao-run.md) | A voz da call é uma sessão GPT-Live por agent, que delega ao Run da Room, e o portão do ADR-0117 decide quem tem a palavra (revê o ADR-0118) | proposta (spike #1043) | 2026-11-14 |
