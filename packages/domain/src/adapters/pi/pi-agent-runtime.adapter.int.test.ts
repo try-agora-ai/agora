@@ -113,6 +113,22 @@ describe("the pi agent runtime", () => {
     expect(Object(fake.requests[1]?.body).max_output_tokens).toBe(32768);
   });
 
+  // fails if: a call reply's "least reasoning" does not reach the provider as the lowest effort each model takes (GPT-5
+  // has no "none", GPT-6 Luna no "minimal"), or a run that did not ask for it starts sending an effort
+  it("the least reasoning goes as each model's lowest effort; without it, no effort is asked of GPT-5", async () => {
+    const runtime = await startRuntime();
+    const short = { kind: "reply", text: "Short.", usage: { input: 1, output: 1 } } as const;
+    fake.willAnswer(short, short, short);
+
+    await runtime.reply({ ...input({ model: "gpt-5" }), reasoning: "least" });
+    await runtime.reply({ ...input({ model: "gpt-6-luna" }), reasoning: "least" });
+    await runtime.reply(input({ model: "gpt-5" }));
+
+    expect(Object(fake.requests[0]?.body).reasoning).toMatchObject({ effort: "minimal" });
+    expect(Object(fake.requests[1]?.body).reasoning).toEqual({ effort: "none" });
+    expect(Object(fake.requests[2]?.body).reasoning).toBeUndefined();
+  });
+
   // fails if: the adapter does not return the final text, or reads the usage or the cost from the wrong fields
   it("returns the reply's text and its usage, with the cost from the model's prices", async () => {
     const runtime = await startRuntime();

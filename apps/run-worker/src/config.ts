@@ -102,6 +102,15 @@ const WorkerEnv = z.object({
     .string()
     .regex(/^[\w.\-:/]+$/)
     .default("gpt-6-luna"),
+  /**
+   * #1043: the model of a reply spoken in a call, whatever the agent's chat model is (the founder's decision of
+   * 2026-11-14), asked for the least reasoning it takes; and the most tokens each of its calls may write.
+   */
+  CALL_REPLY_MODEL: z
+    .string()
+    .regex(/^[\w.\-:/]+$/)
+    .default("gpt-6-luna"),
+  CALL_REPLY_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(16).max(4_000).default(150),
   /** ADR-0117: how the agents enter a call uncalled. */
   CALL_PROACTIVITY: z.enum(["speak", "raise_hand", "off"]).default("speak"),
   /**
@@ -375,6 +384,7 @@ export function loadConfig(env: Env = process.env) {
       contextTokens: parsed.RUN_CONTEXT_TOKENS,
       mostContextTokens: parsed.RUN_CONTEXT_MAX_TOKENS,
       maxOutputTokens: parsed.RUN_MAX_OUTPUT_TOKENS,
+      callReply: { model: parsed.CALL_REPLY_MODEL, maxOutputTokens: parsed.CALL_REPLY_MAX_OUTPUT_TOKENS },
       searchTopK: { fallback: parsed.RUN_SEARCH_TOP_K, byModel: parsed.RUN_SEARCH_TOP_K_BY_MODEL },
       limits: {
         maxSteps: parsed.RUN_MAX_STEPS,

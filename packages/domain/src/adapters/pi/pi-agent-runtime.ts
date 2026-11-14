@@ -1,5 +1,11 @@
 import { Agent, type AgentMessage, type AgentTool as PiTool } from "@earendil-works/pi-agent-core";
-import { type AssistantMessage, createModels, Type, type UserMessage } from "@earendil-works/pi-ai";
+import {
+  type AssistantMessage,
+  createModels,
+  getSupportedThinkingLevels,
+  Type,
+  type UserMessage,
+} from "@earendil-works/pi-ai";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
@@ -269,6 +275,10 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         initialState: {
           systemPrompt: input.systemPrompt,
           model,
+          // #1043: the lowest level the catalog lists for the model: "off" is sent as effort "none" where the model
+          // takes it (GPT-6 Luna), else its first level ("minimal" on GPT-5). pi's default, "off", sends no effort to
+          // a model without "none", which then reasons at the provider's default.
+          ...(input.reasoning === "least" && { thinkingLevel: getSupportedThinkingLevels(model)[0] ?? "off" }),
           tools: (input.tools ?? []).map((tool) =>
             piToolOf(tool, input.signal, (toolCallId) => {
               pausedCallId = toolCallId;

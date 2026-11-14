@@ -35,6 +35,7 @@ export { resendUnheardDecisions } from "./resend-unheard-decisions.ts";
 export { type Decision, resumeAfterDecision } from "./resume-after-decision.ts";
 export { retryRun } from "./retry-run.ts";
 export { afterWork, type RunSpent } from "./run-budget.ts";
+export type { MeetingFacts } from "./run-context.ts";
 export { readRunReplyText } from "./run-reply-text.ts";
 export { runSpentSoFar } from "./run-spent.ts";
 export { readRunStart } from "./run-start.ts";

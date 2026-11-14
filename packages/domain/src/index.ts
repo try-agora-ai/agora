@@ -50,6 +50,7 @@ export {
   getRoomCall,
   inviteAddressOf,
   listRoomCalls,
+  readMeetingFacts,
   receiveCalendarInvite,
   receiveMeetingBotEvent,
   reconcileCall,

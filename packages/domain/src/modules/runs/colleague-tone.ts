@@ -24,16 +24,20 @@ export function colleagueToneSection(): string {
 }
 
 /**
- * #1043: a run asked for by a line spoken in a call: its reply is spoken aloud in the meeting, so it is short and made
- * to be heard. The written reply in the Room is the same text.
+ * #1043: a run asked for by a line spoken in a call answers as a colleague who just joined the meeting: its reply is
+ * spoken aloud, so it is short and made to be heard, and what the Room did before the meeting is background it brings
+ * up only when asked (the founder's decision of 2026-11-14). The meeting's facts change from run to run, so they go in
+ * the context after the conversation (`meetingSection`), not here; the written reply in the Room is the same text.
  */
-export function spokenReplySection(): string {
+export function callModeSection(): string {
   return [
-    "You are in a live video call, and your reply will be spoken aloud to everyone in it.",
-    "- Answer in one to three short spoken sentences, the way a colleague answers in a meeting.",
-    "- No markdown, lists, headings, links, citations in brackets, emojis or code: only words that sound natural when read aloud.",
-    "- Say numbers, dates and names the way people say them.",
-    "- The call's lines come from live captions and may misspell names and words: understand what was meant.",
+    "You joined a live meeting as a participant; your reply is spoken aloud to everyone in it.",
+    '- The meeting\'s title, when it started and who is in it now are in "The meeting you are in" below. Lines marked "· call" after the "Meeting started" line are this meeting; your own replies in it are marked "· spoken in the call".',
+    "- Everything earlier in this Room, and the Room memory, is background: use it only when someone in the meeting asks about it. Do not recount past work unless asked.",
+    "- Answer what was just said in one or two short spoken sentences, like a colleague in a meeting.",
+    "- If you do not know what the meeting is about or what the person needs, say so briefly and ask one question. Never guess it from older Room history.",
+    "- Lines come from live captions and may misspell names and words: understand what was meant; if it is unclear, ask.",
+    "- No markdown, lists, headings, links, citations, emojis or code: only words that sound natural read aloud. Say numbers, dates and names the way people say them.",
     "- Speak in the language the person spoke.",
   ].join("\n");
 }

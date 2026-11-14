@@ -56,6 +56,11 @@ export type AgentRuntimeInput = {
   contextCut?: boolean | undefined;
   /** #761: the most tokens each call to the model may write; without it, the model's own limit. */
   maxOutputTokens?: number | undefined;
+  /**
+   * #1043: "least" asks for the lowest reasoning the model takes (a reply spoken in a call, where every second counts);
+   * without it, the runtime's default.
+   */
+  reasoning?: "least" | undefined;
   /** #250: what the agent may call while it replies; without it, or empty, the model only writes. */
   tools?: AgentTool[] | undefined;
   /**

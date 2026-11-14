@@ -36,7 +36,10 @@ const JOIN_EARLY_MS = 60_000;
 /** An event that started longer ago than this is not joined. */
 const LATE_MS = 2 * 3_600_000;
 
-const roomNameOf = (title: string) => `Meeting · ${title || "Untitled"}`.slice(0, 80);
+/** The start of the name of a Room made for an invite; what follows it is the event's title, as the run reads it. */
+export const MEETING_ROOM_PREFIX = "Meeting · ";
+
+const roomNameOf = (title: string) => `${MEETING_ROOM_PREFIX}${title || "Untitled"}`.slice(0, 80);
 
 /**
  * #1043 (F8): an agent invited to a Google Calendar event by email. The address names the agent; the organizer, who

@@ -11,7 +11,7 @@ import { modelSteps } from "./model-steps.ts";
 import { readRunMemory } from "./read-run-memory.ts";
 import { type RunAccessLost, runMayAnswer } from "./run-access.ts";
 import { afterModelCall, afterWork, passedLimit, type RunLimits, type RunSpent, reachedLimit } from "./run-budget.ts";
-import { buildRunContext } from "./run-context.ts";
+import { buildRunContext, type CallRunOptions } from "./run-context.ts";
 import { contextBudget, DYNAMIC_BAND_TOKENS, systemPromptOf, tokensOf } from "./run-prompt.ts";
 import { takeRunSteering } from "./run-steering.ts";
 import { findRun, recordRunSpent } from "./runs.repo.ts";
@@ -129,6 +129,8 @@ type GenerateInput = {
   pauseOnWrites?: boolean | undefined;
   /** #386: the paused reply this generation goes on from. */
   resume?: ResumedReply | undefined;
+  /** #1043: how a run a line of a call asked for answers: its model, its ceiling and the meeting's facts. */
+  call?: CallRunOptions | undefined;
 };
 
 async function generate(
@@ -231,8 +233,10 @@ async function generate(
         })),
       ),
     );
+  // #1043: a spoken reply is never a reaction: an emoji cannot be said aloud, and the meeting would hear nothing.
+  const closure = context.value.spokenInCall ? [] : [SOCIAL_CLOSURE];
   const reservedTokens = () =>
-    definitionTokens() + tokensOf(["", ...(instructions === null ? [] : [instructions]), SOCIAL_CLOSURE].join("\n\n"));
+    definitionTokens() + tokensOf(["", ...(instructions === null ? [] : [instructions]), ...closure].join("\n\n"));
   // #1028: tools count in A too. Only reread C when they consume the total's remaining space; a newly cut
   // conversation gains the history tools, whose definitions can require one more reduction.
   let accountedReserved = 0;
@@ -259,12 +263,17 @@ async function generate(
     ({ tools, instructions } = await runTools(deps, auth, { ...toolInput, historyCut: true }));
   }
   // #984: the tools' instructions and the social closure are fixed too: before the Room's memory and what changes.
-  const { prompt, ...sent } = context.value;
+  const { prompt, spokenInCall, ...sent } = context.value;
   for (const source of memorySources) if (!received.some((item) => item.ref === source.ref)) received.push(source);
   const systemPrompt = systemPromptOf({
     ...prompt,
-    fixed: [...prompt.fixed, ...(instructions === null ? [] : [instructions]), SOCIAL_CLOSURE],
+    fixed: [...prompt.fixed, ...(instructions === null ? [] : [instructions]), ...closure],
   });
+  // #1043: a spoken reply is one or two sentences, so its ceiling is the call's (never above the run's), and it takes
+  // the least reasoning the model allows: the meeting waits for every token.
+  const callCeiling = spokenInCall ? input.call?.maxOutputTokens : undefined;
+  const maxOutputTokens =
+    callCeiling === undefined ? input.maxOutputTokens : Math.min(callCeiling, input.maxOutputTokens ?? callCeiling);
   // #522: what the generation does shows on its agent's line; a generation after the gate refused one writes again.
   // The gate writes nothing else before a generation: its release, or its hold, ends the run.
   const redone = (await listGateEntries(deps.db, auth, input.runId)).length > 0;
@@ -277,7 +286,8 @@ async function generate(
       systemPrompt,
       sessionId: sessionIdOf(auth.workspaceId, run.agentVersionId),
       contextBandTokens: { ...sent.contextBandTokens, fixed: tokensOf(systemPrompt) + definitionTokens() },
-      ...(input.maxOutputTokens !== undefined && { maxOutputTokens: input.maxOutputTokens }),
+      ...(maxOutputTokens !== undefined && { maxOutputTokens }),
+      ...(spokenInCall && { reasoning: "least" as const }),
       signal: input.signal,
       onProgress: () => {
         steps.onProgress();

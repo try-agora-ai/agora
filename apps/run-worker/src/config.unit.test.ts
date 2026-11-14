@@ -80,6 +80,7 @@ it("with only the required variables, a run uses the starting values of #18, #20
       contextTokens: 10_000,
       mostContextTokens: 32_000,
       maxOutputTokens: undefined,
+      callReply: { model: "gpt-6-luna", maxOutputTokens: 150 },
       searchTopK: { fallback: 16, byModel: { "gpt-5": 32, "gpt-5-mini": 32, "gpt-4.1": 32 } },
       limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
       maxDurationMs: 2_700_000,
@@ -91,6 +92,14 @@ it("with only the required variables, a run uses the starting values of #18, #20
       dailyCostAlertMicroUsd: 20_000_000,
     },
   });
+});
+
+// fails if: the model or the ceiling of a reply spoken in a call is fixed in code, or a bad ceiling is let through (#1043)
+it("reads the model and the output ceiling of a reply spoken in a call from the environment", () => {
+  const config = loadConfig({ ...required, CALL_REPLY_MODEL: "gpt-6.1-terra", CALL_REPLY_MAX_OUTPUT_TOKENS: "200" });
+
+  expect(config.run.callReply).toEqual({ model: "gpt-6.1-terra", maxOutputTokens: 200 });
+  expect(() => loadConfig({ ...required, CALL_REPLY_MAX_OUTPUT_TOKENS: "0" })).toThrow("CALL_REPLY_MAX_OUTPUT_TOKENS");
 });
 
 // fails if: the budget of a run's conversation, its ceiling or the ceiling of its output is fixed in code (#984)

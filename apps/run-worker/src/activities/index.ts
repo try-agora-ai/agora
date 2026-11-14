@@ -27,6 +27,7 @@ import {
   type RunLimit,
   type RunOutcome,
   type RunSpent,
+  readMeetingFacts,
   readPersonalRunReply,
   readRunStart,
   renewAgentWriting,
@@ -705,6 +706,12 @@ async function modelTurn(
       onProgress: quiet,
       pauseOnWrites,
       resume: options.resume,
+      // #1043: a line of a call asked for this run: the meeting's facts come from the calls module, composed here as
+      // runs does not import calls.
+      call: {
+        ...settings.callReply,
+        meetingFacts: (callId) => readMeetingFacts(deps, authOf(request), callId),
+      },
       onSpent: (next) => {
         spent = next;
         spentAt = deps.clock.now().getTime();

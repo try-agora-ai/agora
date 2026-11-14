@@ -1834,6 +1834,8 @@ export type RoomMessage = {
   text: string;
   /** #709: the files the message went with, by id and name; none for most messages. */
   attachments: Array<{ id: string; name: string; kind: AttachmentKind; sizeBytes: number }>;
+  /** #1043: the message an agent's reply answers (its run's request); a run's context tells a reply spoken in a call. */
+  replyToSeq?: number;
 };
 
 /** ADR-0097: the seq of the last message a person wrote in the Room past `seq`; none when nobody did. */
@@ -2030,6 +2032,7 @@ function toRoomMessages(row: EventRow & { roomId: string }): RoomMessage[] {
           createdAt: event.createdAt,
           text: event.payload.text,
           attachments: event.payload.attachments ?? [],
+          ...(event.payload.replyToSeq !== undefined && { replyToSeq: event.payload.replyToSeq }),
         },
       ]
     : [];
