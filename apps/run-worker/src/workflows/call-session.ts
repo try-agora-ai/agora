@@ -1,6 +1,7 @@
 import { CALL_ENDED_SIGNAL, CALL_LINE_SIGNAL, type CallSessionStart } from "@agora/contracts";
 import {
   ActivityFailure,
+  CancellationScope,
   condition,
   continueAsNew,
   defineSignal,
@@ -27,9 +28,16 @@ const { writeCallNotes } = proxyActivities<ReturnType<typeof createCallActivitie
   startToCloseTimeout: "3 minutes",
   retry: { maximumAttempts: 2 },
 });
+// Voice latency: one step waits for the reply (woken by the Room's notice of its post) and speaks it, instead of a
+// poll every few seconds; its heartbeat brings the call's end to it.
 const { speakCallReply } = proxyActivities<ReturnType<typeof createCallActivities>>({
-  startToCloseTimeout: "45 seconds",
+  startToCloseTimeout: "150 seconds",
+  heartbeatTimeout: "10 seconds",
   retry: { maximumAttempts: 2 },
+});
+const { giveUpCallRun } = proxyActivities<ReturnType<typeof createCallActivities>>({
+  startToCloseTimeout: "30 seconds",
+  retry: { maximumAttempts: 3 },
 });
 
 const lineSignal = defineSignal<[number]>(CALL_LINE_SIGNAL);
@@ -117,22 +125,26 @@ async function session(start: CallSessionStart, carried: number[]): Promise<void
 }
 
 /**
- * Waits for the run's reply and speaks it. The wait grows from 0.5 s to 3 s, and the deadline counts the time spent in
- * the steps too, so a slow reply costs a few dozen steps at most.
+ * Waits for the run's reply and speaks it, in one step that waits until the deadline: the activity is woken by the
+ * Room's notice of the post. The call's end cancels the wait. A reply still not there at the deadline is given up:
+ * its run is stopped, so it does not hold its agent's place in the Room's schedule for the next turn (bug c).
  */
 async function speak(start: CallSessionStart, turn: { callAgentId: string; runId: string }, ended: () => boolean) {
-  const until = Date.now() + REPLY_WAIT_MS;
-  let pause = 500;
-  while (Date.now() < until && !ended()) {
-    const spoken = await step(() => speakCallReply({ ...start, ...turn }));
-    if (spoken === undefined || spoken.status === "ended") return;
-    if (spoken.status === "spoken") {
-      await sleep(spoken.durationMs);
-      return;
-    }
-    await sleep(pause);
-    pause = Math.min(3_000, Math.round(pause * 1.5));
+  const replyBy = Date.now() + REPLY_WAIT_MS;
+  const scope = new CancellationScope();
+  const waiting = scope.run(() => step(() => speakCallReply({ ...start, ...turn, replyBy })));
+  const spoken = await Promise.race([waiting, condition(ended).then(() => "ended" as const)]);
+  if (spoken === "ended") {
+    scope.cancel();
+    await waiting.catch(() => undefined);
+    return;
   }
+  if (spoken?.status === "working") {
+    log.info("Call reply given up", { waitedMs: REPLY_WAIT_MS });
+    await step(() => giveUpCallRun({ ...start, runId: turn.runId }));
+    return;
+  }
+  if (spoken?.status === "spoken") await sleep(spoken.durationMs);
 }
 
 /** A step that fails is skipped, not the call: the next line is a new moment. Undefined when it failed. */

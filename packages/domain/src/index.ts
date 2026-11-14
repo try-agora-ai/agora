@@ -48,6 +48,7 @@ export {
   endCall,
   getActiveCall,
   getRoomCall,
+  giveUpCallRun,
   inviteAddressOf,
   listRoomCalls,
   receiveCalendarInvite,

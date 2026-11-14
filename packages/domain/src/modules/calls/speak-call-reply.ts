@@ -1,7 +1,8 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
+import type { AuthContext } from "../../platform/auth-context.ts";
 import { errorFields } from "../../platform/logger.ts";
-import { findEventBySeq } from "../rooms/index.ts";
+import { findEventBySeq, roomChannel } from "../rooms/index.ts";
 import { readRunReplyText } from "../runs/index.ts";
 import { starterOf } from "./call-view.ts";
 import { findCall, listCallAgents } from "./calls.repo.ts";
@@ -24,11 +25,14 @@ const spokenMs = (text: string) => Math.min(60_000, Math.round((text.length / 14
 
 /**
  * #1043 (F4): the reply of a run of the call, spoken by its agent's bot: still `working`, `ended` without a reply, or
- * `spoken` with about how long it lasts. Played once per run, so a retried step does not say it twice.
+ * `spoken` with about how long it lasts. Played once per run, so a retried step does not say it twice. With `replyBy`,
+ * it waits for the reply until then: woken by the Room's notice of the post, so the reply is spoken as soon as it is
+ * written; the notice is at most once, so the run is read again every `recheckMs` too. Without it, it looks once.
  */
 export async function speakCallReply(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "calls">,
-  input: { workspaceId: string; callId: string; callAgentId: string; runId: string },
+  input: { workspaceId: string; callId: string; callAgentId: string; runId: string; replyBy?: number },
+  options: { signal?: AbortSignal; recheckMs?: number } = {},
 ): Promise<{ status: "working" } | { status: "ended" } | { status: "spoken"; durationMs: number }> {
   const scope = { workspaceId: input.workspaceId };
   const services = deps.calls;
@@ -36,7 +40,7 @@ export async function speakCallReply(
   if (services?.speech === undefined || !found || found.state !== "active") return { status: "ended" };
   const auth = await starterOf(deps.db, scope, found);
   if (auth === null) return { status: "ended" };
-  const reply = await readRunReplyText(deps, auth, input.runId);
+  const reply = await waitForReply(deps, auth, found.roomId, input, options);
   if (reply.status !== "replied") return reply;
   const agent = (await listCallAgents(deps.db, scope, found.id)).find((one) => one.id === input.callAgentId);
   if (agent?.botRef == null || agent.state !== "in_call") return { status: "ended" };
@@ -110,4 +114,41 @@ function hopTimes(hops: Hops): Record<string, string | number> {
     ...delta("firstAudioToAcceptedMs", hops.firstAudio, hops.audioAccepted),
     ...delta("lineToAcceptedMs", hops.line, hops.audioAccepted),
   };
+}
+
+/** How often a wait for a reply reads the run again, in case the Room's notice of its post was lost. */
+const RECHECK_MS = 1_000;
+
+async function waitForReply(
+  deps: Pick<Deps, "db" | "redis" | "clock">,
+  auth: AuthContext,
+  roomId: string,
+  input: { runId: string; replyBy?: number },
+  options: { signal?: AbortSignal; recheckMs?: number },
+) {
+  if (input.replyBy === undefined) return readRunReplyText(deps, auth, input.runId);
+  const replyBy = input.replyBy;
+  let wake = Promise.withResolvers<void>();
+  // Subscribed before the first read: a post between the two still wakes the wait.
+  const leave = await deps.redis.subscribe(roomChannel(roomId), () => wake.resolve());
+  try {
+    for (;;) {
+      wake = Promise.withResolvers<void>();
+      const reply = await readRunReplyText(deps, auth, input.runId);
+      const left = replyBy - deps.clock.now().getTime();
+      if (reply.status !== "working" || left <= 0 || options.signal?.aborted) return reply;
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, Math.min(left, options.recheckMs ?? RECHECK_MS));
+        const done = () => {
+          clearTimeout(timer);
+          options.signal?.removeEventListener("abort", done);
+          resolve();
+        };
+        void wake.promise.then(done);
+        options.signal?.addEventListener("abort", done, { once: true });
+      });
+    }
+  } finally {
+    await leave();
+  }
 }
