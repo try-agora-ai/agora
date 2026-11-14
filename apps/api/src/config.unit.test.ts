@@ -397,3 +397,22 @@ it("reads the catalog's OAuth clients by server, and refuses TOOL_CATALOG_CLIENT
   ]);
   expect(() => loadConfig({ ...valid, TOOL_CATALOG_CLIENTS: "[{" })).toThrow("TOOL_CATALOG_CLIENTS");
 });
+
+// fails if: the bots' audio socket is configured without a meeting bot, from a URL that is not a WebSocket's, or with
+// a secret of its own instead of the meeting bot's (#1043, voice latency)
+it("the bots' audio socket is the meeting bot's, at a ws or wss URL", () => {
+  const meetingBot = {
+    MEETING_BOT_URL: "http://attendee.internal:8000",
+    MEETING_BOT_TOKEN: "token",
+    MEETING_BOT_WEBHOOK_SECRET: "c2VjcmV0",
+    MEETING_BOT_WEBHOOK_URL: "https://api.example.com/internal/meeting-bot/webhooks",
+  };
+  const audio = "wss://api.example.com/internal/meeting-bot/audio";
+
+  expect(loadConfig({ ...valid, ...meetingBot, MEETING_BOT_AUDIO_URL: audio }).meetingBot?.audioUrl).toBe(audio);
+  expect(loadConfig({ ...valid, ...meetingBot }).meetingBot?.audioUrl).toBeUndefined();
+  expect(loadConfig({ ...valid, MEETING_BOT_AUDIO_URL: audio }).meetingBot).toBeUndefined();
+  expect(() => loadConfig({ ...valid, ...meetingBot, MEETING_BOT_AUDIO_URL: "https://api.example.com/a" })).toThrow(
+    "MEETING_BOT_AUDIO_URL",
+  );
+});

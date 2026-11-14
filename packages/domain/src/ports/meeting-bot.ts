@@ -34,6 +34,11 @@ export type MeetingBot = {
     joinAt?: Date;
     /** The names of the other bots of the call: a bot alone with them is alone in the meeting, and leaves. */
     otherBotNames: string[];
+    /**
+     * #1043 (voice latency): where the bot opens its realtime audio socket, to take the agent's voice as it is made;
+     * none, and the bot only plays files.
+     */
+    audioUrl?: string;
   }): Promise<{ botRef: string }>;
   /** Where the bot is now, asked of the meeting bot itself; null when it does not know the bot. */
   state(botRef: string): Promise<MeetingBotState | null>;
@@ -41,6 +46,11 @@ export type MeetingBot = {
   forget(botRef: string): Promise<void>;
   /** Takes the bot out of the meeting; a bot that already left is a success. */
   leave(botRef: string): Promise<void>;
+  /**
+   * #1043 (voice latency): a chunk of 16-bit mono PCM as the vendor's message on the bot's realtime audio socket;
+   * absent when the vendor has none.
+   */
+  audioMessage?(chunk: { pcm: Uint8Array; sampleRate: number }): string;
   /** Plays an mp3 in the meeting, as the bot's voice. */
   playAudio(botRef: string, mp3: Uint8Array): Promise<void>;
   /** Writes in the meeting's chat, as the bot. */

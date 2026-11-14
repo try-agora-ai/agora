@@ -86,6 +86,10 @@ if (!env.MEETING_BOT_URL) updates.MEETING_BOT_URL = `http://localhost:${port}`;
 // The bots run in containers: the API on the host is host.docker.internal to them.
 if (!env.MEETING_BOT_WEBHOOK_URL)
   updates.MEETING_BOT_WEBHOOK_URL = `http://host.docker.internal:${env.PORT || "3000"}/internal/meeting-bot/webhooks`;
+// #1043 (voice latency): the bots open their realtime audio socket to the API too, over ws:// (development only: the
+// compose sets AGORA_ALLOW_WS_AUDIO for Attendee's patch).
+if (!env.MEETING_BOT_AUDIO_URL)
+  updates.MEETING_BOT_AUDIO_URL = `ws://host.docker.internal:${env.PORT || "3000"}/internal/meeting-bot/audio`;
 if (!env.PROACTIVITY_CLASSIFIER_MODEL) updates.PROACTIVITY_CLASSIFIER_MODEL = "gpt-6-luna";
 
 if (Object.keys(updates).length > 0) {

@@ -118,3 +118,31 @@ it("sends a bot that records nothing, has every wait bounded, and signs in only 
     google_meet_settings: { use_login: true, login_mode: "only_if_required", login_group_name: "agent-Atlas" },
   });
 });
+
+// fails if: a bot with an audio socket is not told where to open it, one without is, or the agent's voice is not in
+// the message Attendee reads on that socket (#1043, voice latency)
+it("sends a bot its realtime audio socket only when given one, and frames PCM as Attendee's bot output", async () => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return new Response(JSON.stringify({ id: "bot_new" }), { status: 201 });
+  });
+  const join = {
+    meetingUrl: "https://meet.google.com/abc-defg-hij",
+    botName: "Atlas",
+    webhookUrl: "http://api/hook",
+    otherBotNames: [],
+  };
+  await bot.join({ ...join, audioUrl: "wss://api.test/internal/meeting-bot/audio/t0k3n" });
+  await bot.join(join);
+  fetchSpy.mockRestore();
+
+  expect(bodies[0]?.websocket_settings).toEqual({
+    audio: { url: "wss://api.test/internal/meeting-bot/audio/t0k3n", sample_rate: 16_000 },
+  });
+  expect(bodies[1]).not.toHaveProperty("websocket_settings");
+  expect(JSON.parse(bot.audioMessage?.({ pcm: new Uint8Array([1, 2, 3, 4]), sampleRate: 24_000 }) ?? "null")).toEqual({
+    trigger: "realtime_audio.bot_output",
+    data: { chunk: "AQIDBA==", sample_rate: 24_000 },
+  });
+});

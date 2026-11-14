@@ -7,7 +7,8 @@ import {
 } from "../../ports/meeting-bot.ts";
 
 // #1043 (ADR-0118): the MeetingBot on Attendee, self-hosted, called over HTTP: no SDK, so no dependency. The bot hears
-// the call through Google Meet's own captions in Portuguese, records nothing, and speaks by playing an mp3.
+// the call through Google Meet's own captions in Portuguese, records nothing, and speaks by playing an mp3, or (#1043,
+// voice latency) by PCM streamed on its realtime audio socket.
 
 type AttendeeOptions = {
   /** Where Attendee's API is: `http://localhost:8100` in development. */
@@ -153,7 +154,7 @@ export function createAttendeeMeetingBot(options: AttendeeOptions): MeetingBot {
   }
 
   return {
-    async join({ meetingUrl, botName, webhookUrl, joinAt, otherBotNames }) {
+    async join({ meetingUrl, botName, webhookUrl, joinAt, otherBotNames, audioUrl }) {
       const created = record(
         await call("join", "/bots", {
           meeting_url: meetingUrl,
@@ -182,6 +183,9 @@ export function createAttendeeMeetingBot(options: AttendeeOptions): MeetingBot {
                   login_group_name: options.googleLogin.loginGroupOf(botName),
                 },
               }),
+          // #1043 (voice latency): the bot opens this socket to the API, sends the meeting's audio on it (16 kHz, unused
+          // for now) and plays what comes back as it comes, instead of a whole mp3 uploaded at once.
+          ...(audioUrl === undefined ? {} : { websocket_settings: { audio: { url: audioUrl, sample_rate: 16_000 } } }),
           transcription_settings: {
             meeting_closed_captions: { google_meet_language: options.captionsLanguage ?? "pt-BR" },
           },
@@ -217,6 +221,13 @@ export function createAttendeeMeetingBot(options: AttendeeOptions): MeetingBot {
         if (error instanceof MeetingBotError && (error.status === 400 || error.status === 404)) return;
         throw error;
       }
+    },
+    audioMessage({ pcm, sampleRate }) {
+      // Attendee's RealtimeAudioOutputManager: 16-bit mono PCM at 8, 16 or 24 kHz, played in 100 ms slices.
+      return JSON.stringify({
+        trigger: "realtime_audio.bot_output",
+        data: { chunk: Buffer.from(pcm).toString("base64"), sample_rate: sampleRate },
+      });
     },
     async playAudio(botRef, mp3) {
       await call("play_audio", `/bots/${encodeURIComponent(botRef)}/output_audio`, {

@@ -13,6 +13,7 @@ export { createOpenAiMeetingNotesWriter } from "./adapters/openai/openai-meeting
 export { createOpenAiModels } from "./adapters/openai/openai-models.ts";
 export { createOpenAiOutputChecker } from "./adapters/openai/openai-output-checker.ts";
 export { createOpenAiProactivityClassifier } from "./adapters/openai/openai-proactivity-classifier.ts";
+export { createOpenAiRealtimeSpeech } from "./adapters/openai/openai-realtime-speech.ts";
 export { createOpenAiSpeechSynthesizer } from "./adapters/openai/openai-speech.ts";
 export { createPiAgentRuntime } from "./adapters/pi/pi-agent-runtime.ts";
 export { configuredSubscriptionModel, createSubscriptionModels } from "./adapters/pi/subscription-models.ts";
@@ -41,11 +42,14 @@ export {
 } from "./modules/agents/index.ts";
 export {
   abandonUnjoinedBots,
+  CALL_AUDIO_RENEW_MS,
   type CallListing,
   type CallPage,
   type CallTurn,
   type CallView,
+  callAudioChannel,
   endCall,
+  followCallAudio,
   getActiveCall,
   getRoomCall,
   giveUpCallRun,

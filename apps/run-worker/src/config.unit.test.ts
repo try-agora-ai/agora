@@ -358,3 +358,20 @@ it("refuses a total context ceiling above 64k and accepts the maximum", () => {
   expect(() => loadConfig({ ...required, RUN_CONTEXT_MAX_TOKENS: "64001" })).toThrow(ConfigError);
   expect(loadConfig({ ...required, RUN_CONTEXT_MAX_TOKENS: "64000" }).run.mostContextTokens).toBe(64_000);
 });
+
+// fails if: a call's voice is not the realtime one by default, the file voice cannot be chosen back, or an unknown
+// mode is taken (#1043, voice latency)
+it("a call's voice is streamed by the realtime model unless the file voice is chosen", () => {
+  const meetingBot = {
+    MEETING_BOT_URL: "http://attendee:8000",
+    MEETING_BOT_TOKEN: "t",
+    MEETING_BOT_WEBHOOK_SECRET: "s",
+  };
+
+  expect(loadConfig({ ...required, ...meetingBot }).calls?.realtimeSpeech).toEqual({
+    model: "gpt-realtime-2.1-mini",
+    voice: "marin",
+  });
+  expect(loadConfig({ ...required, ...meetingBot, CALL_SPEECH_MODE: "file" }).calls?.realtimeSpeech).toBeUndefined();
+  expect(() => loadConfig({ ...required, ...meetingBot, CALL_SPEECH_MODE: "loud" })).toThrow("CALL_SPEECH_MODE");
+});

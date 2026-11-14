@@ -58,6 +58,8 @@ export const BOUNDARIES = {
       "@agora/telemetry",
       "hono",
       "@hono/node-server",
+      // #1043 (voice latency): the meeting bots' realtime audio sockets; brings `ws`.
+      "@hono/node-ws",
       "@hono/zod-validator",
       "zod",
     ],

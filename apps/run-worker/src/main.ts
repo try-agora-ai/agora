@@ -11,6 +11,7 @@ import {
   createOpenAiMeetingNotesWriter,
   createOpenAiOutputChecker,
   createOpenAiProactivityClassifier,
+  createOpenAiRealtimeSpeech,
   createOpenAiSpeechSynthesizer,
   createRedis,
   createTemporalRoomCheckpointLauncher,
@@ -88,6 +89,10 @@ const deps = {
     calls: {
       meetingBot: createAttendeeMeetingBot({ ...config.calls.meetingBot }),
       speech: createOpenAiSpeechSynthesizer({ ...config.openai, ...config.calls.speech }),
+      // #1043 (voice latency): streamed to the bots whose audio socket is open; the file voice above for the rest.
+      ...(config.calls.realtimeSpeech !== undefined && {
+        speechStream: createOpenAiRealtimeSpeech({ apiKey: config.openai.apiKey, ...config.calls.realtimeSpeech }),
+      }),
       ...(config.calls.classifierModel !== undefined && {
         classifier: createOpenAiProactivityClassifier({ ...config.openai, model: config.calls.classifierModel }),
       }),
