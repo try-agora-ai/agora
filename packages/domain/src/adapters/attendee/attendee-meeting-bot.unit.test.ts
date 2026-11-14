@@ -146,3 +146,48 @@ it("sends a bot its realtime audio socket only when given one, and frames PCM as
     data: { chunk: "AQIDBA==", sample_rate: 24_000 },
   });
 });
+
+// fails if: a listening bot is not asked for each participant's audio on its socket, a bot that does not listen is, or
+// a participant's audio is not read with who it is (#1043, listening)
+it("asks a listening bot for each participant's audio, and reads it with the participant's reference", async () => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return new Response(JSON.stringify({ id: "bot_new" }), { status: 201 });
+  });
+  const join = {
+    meetingUrl: "https://meet.google.com/abc-defg-hij",
+    botName: "Atlas",
+    webhookUrl: "http://api/hook",
+    otherBotNames: [],
+    audioUrl: "wss://api.test/internal/meeting-bot/audio/t0k3n",
+  };
+  await bot.join({ ...join, participantAudio: true });
+  await bot.join(join);
+  fetchSpy.mockRestore();
+
+  expect(bodies[0]?.websocket_settings).toEqual({
+    audio: { url: join.audioUrl, sample_rate: 16_000 },
+    per_participant_audio: { url: join.audioUrl, sample_rate: 16_000 },
+  });
+  expect(bodies[1]?.websocket_settings).toEqual({ audio: { url: join.audioUrl, sample_rate: 16_000 } });
+  const frame = {
+    trigger: "realtime_audio.per_participant",
+    bot_id: "bot_new",
+    data: {
+      participant_uuid: "spaces/x/devices/7",
+      chunk: "AQIDBA==",
+      timestamp_ms: 1_700_000_000_000,
+      sample_rate: 16_000,
+    },
+  };
+  expect(bot.readAudioMessage?.(JSON.stringify(frame))).toEqual({
+    participantRef: "spaces/x/devices/7",
+    pcm: new Uint8Array([1, 2, 3, 4]),
+    sampleRate: 16_000,
+    at: 1_700_000_000_000,
+  });
+  const mixed = { trigger: "realtime_audio.mixed", data: { chunk: "AQI=", sample_rate: 16_000, timestamp_ms: 1 } };
+  expect(bot.readAudioMessage?.(JSON.stringify(mixed))).toBeNull();
+  expect(bot.readAudioMessage?.("not json")).toBeNull();
+});

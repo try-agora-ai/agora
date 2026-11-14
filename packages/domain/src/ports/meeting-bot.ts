@@ -23,6 +23,9 @@ export type MeetingBotEvent =
   | { kind: "presence"; botRef: string; present: boolean; participant: { name: string; ref: string | null } }
   | { kind: "ignored" };
 
+/** #1043 (listening): a chunk of one participant's audio, from the bot's audio socket. */
+export type ParticipantAudio = { participantRef: string; pcm: Uint8Array; sampleRate: number; at: number };
+
 export type MeetingBot = {
   /** Sends a bot named `botName` to the meeting; resolves with the bot's reference once the vendor accepted it. */
   join(input: {
@@ -39,6 +42,11 @@ export type MeetingBot = {
      * none, and the bot only plays files.
      */
     audioUrl?: string;
+    /**
+     * #1043 (listening): also send each participant's own audio on that socket, for the API to transcribe instead of
+     * waiting for the meeting's captions.
+     */
+    participantAudio?: boolean;
   }): Promise<{ botRef: string }>;
   /** Where the bot is now, asked of the meeting bot itself; null when it does not know the bot. */
   state(botRef: string): Promise<MeetingBotState | null>;
@@ -51,6 +59,11 @@ export type MeetingBot = {
    * absent when the vendor has none.
    */
   audioMessage?(chunk: { pcm: Uint8Array; sampleRate: number }): string;
+  /**
+   * #1043 (listening): a message that came up the bot's audio socket, read as one participant's 16-bit mono PCM, with
+   * the participant's reference (as in `presence` and `speech`) and the meeting's time; null for anything else.
+   */
+  readAudioMessage?(raw: string): ParticipantAudio | null;
   /** Plays an mp3 in the meeting, as the bot's voice. */
   playAudio(botRef: string, mp3: Uint8Array): Promise<void>;
   /** Writes in the meeting's chat, as the bot. */

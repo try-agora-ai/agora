@@ -154,7 +154,7 @@ export function createAttendeeMeetingBot(options: AttendeeOptions): MeetingBot {
   }
 
   return {
-    async join({ meetingUrl, botName, webhookUrl, joinAt, otherBotNames, audioUrl }) {
+    async join({ meetingUrl, botName, webhookUrl, joinAt, otherBotNames, audioUrl, participantAudio }) {
       const created = record(
         await call("join", "/bots", {
           meeting_url: meetingUrl,
@@ -185,7 +185,17 @@ export function createAttendeeMeetingBot(options: AttendeeOptions): MeetingBot {
               }),
           // #1043 (voice latency): the bot opens this socket to the API, sends the meeting's audio on it (16 kHz, unused
           // for now) and plays what comes back as it comes, instead of a whole mp3 uploaded at once.
-          ...(audioUrl === undefined ? {} : { websocket_settings: { audio: { url: audioUrl, sample_rate: 16_000 } } }),
+          // #1043 (listening): each participant's audio too, on the same socket (Attendee shares one client for one URL).
+          ...(audioUrl === undefined
+            ? {}
+            : {
+                websocket_settings: {
+                  audio: { url: audioUrl, sample_rate: 16_000 },
+                  ...(participantAudio === true
+                    ? { per_participant_audio: { url: audioUrl, sample_rate: 16_000 } }
+                    : {}),
+                },
+              }),
           transcription_settings: {
             meeting_closed_captions: { google_meet_language: options.captionsLanguage ?? "pt-BR" },
           },
@@ -228,6 +238,23 @@ export function createAttendeeMeetingBot(options: AttendeeOptions): MeetingBot {
         trigger: "realtime_audio.bot_output",
         data: { chunk: Buffer.from(pcm).toString("base64"), sample_rate: sampleRate },
       });
+    },
+    readAudioMessage(raw) {
+      let body: unknown;
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        return null;
+      }
+      const message = record(body);
+      const data = record(message?.data);
+      if (message?.trigger !== "realtime_audio.per_participant" || data === null) return null;
+      const participantRef = str(data.participant_uuid);
+      const chunk = str(data.chunk);
+      const sampleRate = num(data.sample_rate);
+      const at = num(data.timestamp_ms);
+      if (participantRef === null || chunk === null || sampleRate === null || at === null) return null;
+      return { participantRef, pcm: new Uint8Array(Buffer.from(chunk, "base64")), sampleRate, at };
     },
     async playAudio(botRef, mp3) {
       await call("play_audio", `/bots/${encodeURIComponent(botRef)}/output_audio`, {
