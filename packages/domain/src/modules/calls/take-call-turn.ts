@@ -119,6 +119,8 @@ export async function takeCallTurn(
     deps.logger.info("call turn decided", {
       callId: toPublicId("call", found.id),
       agentId: toPublicId("agent", one.agent.agentId),
+      seq: input.seq,
+      at: new Date(now).toISOString(),
       action: decision.action,
       reason: decision.reason,
       via: decision.via,
@@ -128,7 +130,15 @@ export async function takeCallTurn(
       const triggerSeq = input.seq ?? one.questionSeq;
       if (triggerSeq === null) continue;
       const runId = await startRun(deps, auth, found.roomId, triggerSeq, one.agent.agentId);
-      if (runId !== null) turn = { kind: "speak", callAgentId: one.agent.id, runId };
+      if (runId !== null) {
+        turn = { kind: "speak", callAgentId: one.agent.id, runId };
+        deps.logger.info("call run queued", {
+          callId: toPublicId("call", found.id),
+          runId: toPublicId("run", runId),
+          seq: triggerSeq,
+          at: deps.clock.now().toISOString(),
+        });
+      }
     }
   }
   if (turn.kind === "listen") {

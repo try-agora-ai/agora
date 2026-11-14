@@ -177,6 +177,16 @@ export async function findRun(db: Db | Tx, auth: AuthContext, runId: string): Pr
   return row && toRecord(row);
 }
 
+/** #1043 (voice latency): when the run began working; empty while it waits in its Room's schedule. */
+export async function findRunStartedAt(db: Db | Tx, auth: AuthContext, runId: string): Promise<Date | null> {
+  const [row] = await db
+    .select({ startedAt: run.startedAt })
+    .from(run)
+    .where(and(inWorkspace(run.workspaceId, auth), eq(run.id, runId)))
+    .limit(1);
+  return row?.startedAt ?? null;
+}
+
 /**
  * ADR-0097: whether a run of the conversation is at work: not ended, and nobody stopped it. A run someone stopped no
  * longer counts, though its workflow may not have ended it yet: what is written after the stop does not wait for it.

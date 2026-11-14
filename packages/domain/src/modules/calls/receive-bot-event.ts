@@ -134,6 +134,17 @@ export async function receiveMeetingBotEvent(
     { authorize: async () => ({ ok: true, value: undefined }) },
   );
   if (!appended.ok || appended.value.resent) return null;
+  // Voice latency, first hop: Meet finalizes a caption a while after its speaker stopped; this is how long.
+  const receivedAt = deps.clock.now().getTime();
+  const captionEndedAt = event.startedAt + event.durationMs;
+  deps.logger.info("call line received", {
+    callId: toPublicId("call", found.id),
+    seq: appended.value.event.seq,
+    captionStartedAt: new Date(event.startedAt).toISOString(),
+    captionDurationMs: event.durationMs,
+    receivedAt: new Date(receivedAt).toISOString(),
+    captionEndToReceivedMs: receivedAt - captionEndedAt,
+  });
   return { callId: found.id, workspaceId: scope.workspaceId, seq: appended.value.event.seq };
 }
 
