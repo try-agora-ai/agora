@@ -79,3 +79,25 @@ it("a call of another workspace is not found", async () => {
 
   expect(await readMeetingFacts(deps, theirs.owner, callId)).toBeNull();
 });
+
+// fails if: the lines spoken before an invite's time, with the bot let in early, read as from before the meeting
+it("a call an invite made that was spoken in before the event's time began at its first line", async () => {
+  let now = new Date(NOW);
+  const deps = makeTestDeps({ calls: fakeCallServices(), clock: { now: () => now } });
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
+  now = new Date("2026-11-10T14:55:00.000Z");
+  const { callId } = await callWithLines(deps, owner, { roomId, agentId, lines: ["Early, hello."], end: false });
+  now = new Date("2026-11-10T15:01:00.000Z");
+  await saveCallInvite(deps.db, owner, {
+    id: randomUUID(),
+    agentId,
+    uid: "event-1",
+    sequence: 0,
+    roomId,
+    callId,
+    startsAt: new Date("2026-11-10T15:00:00.000Z"),
+    createdAt: new Date(NOW),
+  });
+
+  expect((await readMeetingFacts(deps, owner, callId))?.startedAt).toEqual(new Date("2026-11-10T14:55:00.000Z"));
+});

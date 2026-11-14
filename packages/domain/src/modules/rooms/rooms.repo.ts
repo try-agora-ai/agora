@@ -1664,6 +1664,29 @@ export async function listCallUtterances(
   return rows.map(toRoomEvent).filter((event) => event.type === "call.utterance");
 }
 
+/** #1043: when the first line of `callId` was spoken in the Room; none before any. */
+export async function findFirstCallUtteranceAt(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  roomId: string,
+  callId: string,
+): Promise<Date | undefined> {
+  const [row] = await db
+    .select({ createdAt: roomEvent.createdAt })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, scope),
+        eq(roomEvent.roomId, roomId),
+        eq(roomEvent.type, "call.utterance"),
+        sql`${roomEvent.payload} ->> 'callId' = ${callId}`,
+      ),
+    )
+    .orderBy(asc(roomEvent.seq))
+    .limit(1);
+  return row?.createdAt;
+}
+
 /**
  * #1043: the agents' replies to the events of the Room among `seqs` (`message.posted` by an agent whose `replyToSeq`
  * is one of them), by seq. For a call's `call.ended`, the reply is the summary of the call.
