@@ -1,4 +1,5 @@
-export { CALL_AUDIO_RENEW_MS, callAudioChannel, followCallAudio } from "./call-audio.ts";
+export { callAudioChannel, followCallAudio } from "./call-audio.ts";
+export { CALL_AUDIO_RENEW_MS } from "./call-audio-socket.ts";
 export type { CallView } from "./call-view.ts";
 export { abandonUnjoinedBots, endCall, reconcileCall } from "./end-call.ts";
 export { getActiveCall } from "./get-active-call.ts";

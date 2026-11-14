@@ -19,7 +19,7 @@ const silence = (ms: number) => tone(ms, 40);
 
 /** The events, with the audio they carry in ms and the time they come at. */
 function run(chunks: Uint8Array[], chunkBytes?: number) {
-  const vad = new VoiceActivity({ sampleRate: RATE });
+  const vad = new VoiceActivity({ sampleRate: RATE, silenceMs: 400 });
   const all = Buffer.concat(chunks);
   const size = chunkBytes ?? 640;
   const events: Array<{ kind: VoiceEvent["kind"]; ms: number; atMs: number }> = [];

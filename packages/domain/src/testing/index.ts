@@ -12,6 +12,7 @@ export { FakeOutputChecker } from "./fakes/output-checker.ts";
 export { FakeProactivityClassifier } from "./fakes/proactivity-classifier.ts";
 export { FakeRoutineScheduler } from "./fakes/routine-scheduler.ts";
 export { FakeRunLauncher } from "./fakes/run-launcher.ts";
+export { FakeSpeechTranscriber } from "./fakes/speech-transcriber.ts";
 export { setCreationRule } from "./governance.ts";
 export { joinRoom, leaveRoom } from "./join-room.ts";
 export { joinWorkspace } from "./join-workspace.ts";

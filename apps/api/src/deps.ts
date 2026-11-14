@@ -8,6 +8,7 @@ import {
   createDnsDomainRecords,
   createLogMailer,
   createMcpToolServer,
+  createOpenAiLiveTranscriber,
   createOpenAiModels,
   createRedis,
   createResendMailer,
@@ -91,6 +92,10 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
         ...(config.calendarInvites && { calendarInvites: config.calendarInvites }),
         ...(config.meetingBot.audioUrl !== undefined && {
           audioSocket: { url: config.meetingBot.audioUrl, secret: config.meetingBot.webhookSecret },
+        }),
+        // #1043 (listening): CALL_TRANSCRIPTION=audio.
+        ...(config.meetingBot.transcription !== undefined && {
+          transcriber: createOpenAiLiveTranscriber(config.meetingBot.transcription),
         }),
       },
     }),

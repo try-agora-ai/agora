@@ -77,6 +77,25 @@ const ApiEnv = DatabaseEnv.extend({
    */
   MEETING_BOT_AUDIO_URL: z.url({ protocol: /^wss?$/ }).optional(),
   /**
+   * #1043 (listening): how a call is heard. `captions` (the default): Meet's own captions, ~5 s after each turn.
+   * `audio`: each participant's audio on the bot's audio socket, turns found by our VAD and transcribed here by
+   * CALL_TRANSCRIPTION_MODEL, ~1 s after each turn; it needs MEETING_BOT_AUDIO_URL and OPENAI_API_KEY (the API's own
+   * use of OpenAI: only this). Captions stay the fallback while a bot's socket is closed.
+   */
+  CALL_TRANSCRIPTION: z.enum(["captions", "audio"]).default("captions"),
+  CALL_TRANSCRIPTION_MODEL: z.string().min(1).default("gpt-live-transcribe"),
+  /** The languages the calls are spoken in, ISO 639-1, separated by commas. */
+  CALL_TRANSCRIPTION_LANGUAGES: z
+    .string()
+    .default("pt")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((code) => code.trim())
+        .filter(Boolean),
+    ),
+  OPENAI_API_KEY: z.string().min(1).optional(),
+  /**
    * #1043 (F8): calendar invites by email. The domain of the agents' invite addresses, and the secret the email
    * worker signs each invite with. Both or none; without them the invite route answers 404.
    */
@@ -228,6 +247,14 @@ const ApiEnv = DatabaseEnv.extend({
     path: ["VAPID_PRIVATE_KEY"],
     message: "the VAPID keys go in pairs: set both or neither",
   })
+  .refine((env) => env.CALL_TRANSCRIPTION !== "audio" || env.MEETING_BOT_AUDIO_URL !== undefined, {
+    path: ["MEETING_BOT_AUDIO_URL"],
+    message: "CALL_TRANSCRIPTION=audio hears the participants on the bots' audio socket",
+  })
+  .refine((env) => env.CALL_TRANSCRIPTION !== "audio" || env.OPENAI_API_KEY !== undefined, {
+    path: ["OPENAI_API_KEY"],
+    message: "CALL_TRANSCRIPTION=audio transcribes with OpenAI",
+  })
   .refine((env) => env.RESEND_FROM !== undefined || env.RESEND_API_KEY === undefined, {
     path: ["RESEND_FROM"],
     message: "Resend needs a sender",
@@ -350,6 +377,14 @@ export function loadConfig(env: Env = process.env) {
             webhookSecret: parsed.MEETING_BOT_WEBHOOK_SECRET,
             webhookUrl: parsed.MEETING_BOT_WEBHOOK_URL,
             ...(parsed.MEETING_BOT_AUDIO_URL === undefined ? {} : { audioUrl: parsed.MEETING_BOT_AUDIO_URL }),
+            ...(parsed.CALL_TRANSCRIPTION === "audio" &&
+              parsed.OPENAI_API_KEY !== undefined && {
+                transcription: {
+                  apiKey: parsed.OPENAI_API_KEY,
+                  model: parsed.CALL_TRANSCRIPTION_MODEL,
+                  languages: parsed.CALL_TRANSCRIPTION_LANGUAGES,
+                },
+              }),
           }
         : undefined,
     // ADR-0124: "development" asks for the derived pair, only there; elsewhere, no keys means no notifications.

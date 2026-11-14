@@ -416,3 +416,30 @@ it("the bots' audio socket is the meeting bot's, at a ws or wss URL", () => {
     "MEETING_BOT_AUDIO_URL",
   );
 });
+
+// fails if: a call is heard from its audio by default, without the bots' audio socket, or without the key that pays
+// for its transcription (#1043, listening)
+it("a call is heard from its captions unless CALL_TRANSCRIPTION=audio, which needs the audio socket and a key", () => {
+  const meetingBot = {
+    MEETING_BOT_URL: "http://attendee.internal:8000",
+    MEETING_BOT_TOKEN: "token",
+    MEETING_BOT_WEBHOOK_SECRET: "c2VjcmV0",
+    MEETING_BOT_WEBHOOK_URL: "https://api.example.com/internal/meeting-bot/webhooks",
+    MEETING_BOT_AUDIO_URL: "wss://api.example.com/internal/meeting-bot/audio",
+  };
+  const audio = { ...valid, ...meetingBot, CALL_TRANSCRIPTION: "audio", OPENAI_API_KEY: "sk-canary" };
+
+  expect(loadConfig({ ...valid, ...meetingBot }).meetingBot?.transcription).toBeUndefined();
+  expect(loadConfig(audio).meetingBot?.transcription).toEqual({
+    apiKey: "sk-canary",
+    model: "gpt-live-transcribe",
+    languages: ["pt"],
+  });
+  expect(loadConfig({ ...audio, CALL_TRANSCRIPTION_LANGUAGES: "pt, en" }).meetingBot?.transcription?.languages).toEqual(
+    ["pt", "en"],
+  );
+  const { OPENAI_API_KEY: _key, ...withoutKey } = audio;
+  expect(() => loadConfig(withoutKey)).toThrow("OPENAI_API_KEY");
+  const { MEETING_BOT_AUDIO_URL: _url, ...withoutSocket } = audio;
+  expect(() => loadConfig(withoutSocket)).toThrow("MEETING_BOT_AUDIO_URL");
+});

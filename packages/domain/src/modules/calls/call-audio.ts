@@ -2,6 +2,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import { errorFields } from "../../platform/logger.ts";
+import { markCallAudioSocket, unmarkCallAudioSocket } from "./call-audio-socket.ts";
+import { listenToCall } from "./call-listening.ts";
 import { findCall, findCallAgent } from "./calls.repo.ts";
 
 // #1043 (voice latency): the agent's voice in a call, streamed. The meeting bot (Attendee) opens a WebSocket to the
@@ -11,12 +13,6 @@ import { findCall, findCallAgent } from "./calls.repo.ts";
 
 /** The Pub/Sub channel of a call agent's voice; the Redis interface adds the environment's prefix. */
 export const callAudioChannel = (callAgentId: string): string => `call-audio:${callAgentId}`;
-const socketKey = (callAgentId: string) => `call-audio-socket:${callAgentId}`;
-/** How long a socket counts as open after its last renewal; the API renews it well within this. */
-const SOCKET_MS = 60_000;
-/** How often the API renews an open socket. */
-export const CALL_AUDIO_RENEW_MS = 20_000;
-
 /** One frame of a reply's voice on the channel: the run, its order, 16-bit mono PCM in base64. */
 export type CallAudioFrame = { runId: string; n: number; pcm: string; sampleRate: number };
 
@@ -65,22 +61,19 @@ function readToken(secret: string, token: string): { workspaceId: string; callAg
   return { workspaceId, callAgentId };
 }
 
-/** Whether the bot of the call agent has its audio socket open on some API instance now. */
-export async function hasCallAudioSocket(deps: Pick<Deps, "redis" | "clock">, callAgentId: string): Promise<boolean> {
-  const [open] = await deps.redis.readExpiringSets([socketKey(callAgentId)], deps.clock.now().getTime());
-  return (open ?? []).length > 0;
-}
-
 /**
  * The API's side of a bot's audio socket: null when the token is not one the API made, or its call agent is not in an
  * active call; otherwise each frame published for the call agent is sent through `send`, in the vendor's format, until
- * `stop`. `renew` keeps the socket counted as open; the API calls it every `CALL_AUDIO_RENEW_MS`.
+ * `stop`. `renew` keeps the socket counted as open; the API calls it every `CALL_AUDIO_RENEW_MS`. #1043 (listening):
+ * with a transcriber, `hear` takes what came up the socket, and each participant's turn becomes a line of the call,
+ * given to `onLine` for the call's workflow.
  */
 export async function followCallAudio(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "calls">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "calls" | "runLauncher">,
   token: string,
   send: (message: string) => void,
-): Promise<{ renew(): Promise<void>; stop(): Promise<void> } | null> {
+  options: { onLine?: (line: { callId: string; workspaceId: string; seq: number }) => void } = {},
+): Promise<{ renew(): Promise<void>; stop(): Promise<void>; hear(raw: string): void } | null> {
   const services = deps.calls;
   const toMessage = services?.meetingBot.audioMessage;
   if (services?.audioSocket === undefined || toMessage === undefined) return null;
@@ -90,10 +83,7 @@ export async function followCallAudio(
   const agent = await findCallAgentById(deps, scope, ref.callAgentId);
   if (agent === null) return null;
   const ids = { callId: toPublicId("call", agent.callId) };
-  const renew = async () => {
-    const now = deps.clock.now().getTime();
-    await deps.redis.addToExpiringSet(socketKey(ref.callAgentId), "1", now + SOCKET_MS, SOCKET_MS);
-  };
+  const renew = () => markCallAudioSocket(deps, ref.callAgentId);
   const leave = await deps.redis.subscribe(callAudioChannel(ref.callAgentId), (raw) => {
     const frame = readCallAudioFrame(raw);
     if (frame === null) return;
@@ -112,13 +102,29 @@ export async function followCallAudio(
       });
     }
   });
+  const readAudio = services.meetingBot.readAudioMessage;
+  const listener =
+    services.transcriber === undefined || readAudio === undefined || agent.botRef === null
+      ? null
+      : listenToCall(
+          deps,
+          { workspaceId: ref.workspaceId, callId: agent.callId, callAgentId: ref.callAgentId, botRef: agent.botRef },
+          services.transcriber,
+          (line) => options.onLine?.(line),
+        );
   await renew();
-  deps.logger.info("call audio socket opened", ids);
+  deps.logger.info("call audio socket opened", { ...ids, listening: listener !== null });
   return {
     renew,
+    hear(raw) {
+      if (listener === null || readAudio === undefined) return;
+      const audio = readAudio(raw);
+      if (audio !== null) listener.hear(audio);
+    },
     async stop() {
+      listener?.close();
       await leave();
-      await deps.redis.removeFromExpiringSet(socketKey(ref.callAgentId), "1");
+      await unmarkCallAudioSocket(deps, ref.callAgentId);
       deps.logger.info("call audio socket closed", ids);
     },
   };
@@ -128,9 +134,9 @@ async function findCallAgentById(
   deps: Pick<Deps, "db">,
   scope: { workspaceId: string },
   callAgentId: string,
-): Promise<{ callId: string } | null> {
+): Promise<{ callId: string; botRef: string | null } | null> {
   const agent = await findCallAgent(deps.db, scope, callAgentId);
   if (agent === undefined) return null;
   const found = await findCall(deps.db, scope, agent.callId);
-  return found?.state === "active" ? { callId: found.id } : null;
+  return found?.state === "active" ? { callId: found.id, botRef: agent.botRef } : null;
 }

@@ -21,6 +21,7 @@ import type { RoutineScheduler } from "./ports/routine-scheduler.ts";
 import type { RunLauncher } from "./ports/run-launcher.ts";
 import type { StreamingSpeech } from "./ports/speech-stream.ts";
 import type { SpeechSynthesizer } from "./ports/speech-synthesizer.ts";
+import type { SpeechTranscriber } from "./ports/speech-transcriber.ts";
 import type { ToolOperations } from "./ports/tool-operations.ts";
 import type { ToolServer } from "./ports/tool-server.ts";
 import type { WebPush } from "./ports/web-push.ts";
@@ -116,6 +117,11 @@ type CallServices = {
    * route, `ws://` only in development) and the secret its tokens are signed with.
    */
   audioSocket?: { url: string; secret: string };
+  /**
+   * #1043 (listening), on the API only, with `audioSocket`: CALL_TRANSCRIPTION=audio. The call is heard from each
+   * participant's own audio on the bot's socket, transcribed here, instead of Meet's captions; absent, captions.
+   */
+  transcriber?: SpeechTranscriber;
   /** How the agents enter a call uncalled (ADR-0117): speak when sure (the default), only raise a hand, or never. */
   proactivity?: "speak" | "raise_hand" | "off";
 };

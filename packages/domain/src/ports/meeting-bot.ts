@@ -17,6 +17,8 @@ export type MeetingBotEvent =
       /** When the line started, in ms since the epoch, by the meeting's clock. */
       startedAt: number;
       durationMs: number;
+      /** #1043 (listening): heard from the participant's own audio by Agora; Meet's captions when absent. */
+      source?: "audio";
     }
   | { kind: "state"; botRef: string; state: MeetingBotState }
   | { kind: "speech"; botRef: string; speaking: boolean; participant: { name: string; ref: string | null } }

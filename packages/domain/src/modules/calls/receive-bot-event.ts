@@ -7,6 +7,7 @@ import type { MeetingBotEvent } from "../../ports/meeting-bot.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { findPeopleNames } from "../identity/index.ts";
 import { appendEvent, findRoomRoster, listActiveMemberIds } from "../rooms/index.ts";
+import { hasCallAudioSocket } from "./call-audio-socket.ts";
 import { starterOf } from "./call-view.ts";
 import {
   type CallAgentRecord,
@@ -27,6 +28,32 @@ const SPEAKING_MS = 30_000;
 export const presentKey = (callId: string) => `call-present:${callId}`;
 const PRESENT_MS = 8 * 3_600_000;
 const announcedKey = (callAgentId: string) => `call-announced:${callAgentId}`;
+/** #1043 (listening): a participant's name by their reference in the meeting, to name the lines of their audio. */
+const participantKey = (callId: string, ref: string) => `call-participant:${callId}:${ref}`;
+
+/** #1043 (listening): the name of the participant `ref` of the call, as the meeting showed it; null when not seen. */
+export function participantName(deps: Pick<Deps, "redis">, callId: string, ref: string): Promise<string | null> {
+  return deps.redis.get(participantKey(callId, ref));
+}
+
+/** #1043 (listening): whether `name` is the voice of one of the call's agents (its own bot, or another agent's). */
+export async function isAgentVoiceInCall(
+  deps: Pick<Deps, "db">,
+  scope: WorkspaceScope,
+  callId: string,
+  name: string,
+): Promise<boolean> {
+  const found = await findCall(deps.db, scope, callId);
+  const auth = found ? await starterOf(deps.db, scope, found) : null;
+  if (!found || auth === null) return false;
+  const agents = await listCallAgents(deps.db, scope, found.id);
+  const names = await findAgentSummaries(
+    deps.db,
+    auth,
+    agents.map((one) => one.agentId),
+  );
+  return [...names.values()].some((agent) => normalizeName(agent.name) === normalizeName(name));
+}
 
 /**
  * #1043: every bot of the call hears the same meeting; only one, the first brought that is still in it, is listened
@@ -83,6 +110,15 @@ export async function receiveMeetingBotEvent(
   const isAgentVoice = (name: string) =>
     [...agentNames.values()].some((agent) => normalizeName(agent.name) === normalizeName(name));
 
+  if ((event.kind === "presence" || event.kind === "speech") && event.participant.ref !== null) {
+    // Every participant's name by reference, agents too: the listener skips an agent's audio by it.
+    await deps.redis.putExpiring(
+      participantKey(found.id, event.participant.ref),
+      event.participant.name,
+      PRESENT_MS / 1000,
+    );
+  }
+
   if (event.kind === "presence") {
     if (isAgentVoice(event.participant.name)) return null;
     const now = deps.clock.now().getTime();
@@ -106,6 +142,11 @@ export async function receiveMeetingBotEvent(
   }
 
   if (isAgentVoice(event.speaker.name)) return null;
+  // #1043 (listening): while the call is heard from the listener's own audio, Meet's captions of the same speech are
+  // not written twice; if that socket closed, the captions are the call's transcript again.
+  if (event.source !== "audio" && deps.calls?.transcriber !== undefined && (await hasCallAudioSocket(deps, self.id))) {
+    return null;
+  }
   const memberIds = await listActiveMemberIds(deps.db, auth, found.roomId);
   const names = await findPeopleNames(deps.db, auth, memberIds);
   const userId = matchSpeaker(
@@ -140,6 +181,7 @@ export async function receiveMeetingBotEvent(
   deps.logger.info("call line received", {
     callId: toPublicId("call", found.id),
     seq: appended.value.event.seq,
+    source: event.source ?? "captions",
     captionStartedAt: new Date(event.startedAt).toISOString(),
     captionDurationMs: event.durationMs,
     receivedAt: new Date(receivedAt).toISOString(),

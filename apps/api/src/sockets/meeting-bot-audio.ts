@@ -1,4 +1,5 @@
 import type { Server } from "node:http";
+import { toPublicId } from "@agora/contracts";
 import { CALL_AUDIO_RENEW_MS, type Deps, errorFields, followCallAudio } from "@agora/domain";
 import { createNodeWebSocket } from "@hono/node-ws";
 import { Hono } from "hono";
@@ -26,6 +27,12 @@ type Follow = NonNullable<Awaited<ReturnType<typeof followCallAudio>>>;
 /** A bot's follow of its call agent's voice, and where it sends: queued until the socket opens. */
 type Link = { follow: Follow; bind(send: (message: string) => void): void };
 
+function tellLine(deps: Deps, line: { callId: string; workspaceId: string; seq: number }) {
+  deps.calls?.sessions?.tellLine(line).catch((error: unknown) => {
+    deps.logger.warn("call line not told", { callId: toPublicId("call", line.callId), ...errorFields(error) });
+  });
+}
+
 export function createBotAudioHost(deps: Deps): BotAudioHost {
   // A Hono app of its own: the upgrade runs only this route, never the API's session or origin middleware, and the
   // API's chain (and its client type) stays as it is.
@@ -41,10 +48,16 @@ export function createBotAudioHost(deps: Deps): BotAudioHost {
       const outbox: string[] = [];
       let target: ((message: string) => void) | null = null;
       // Checked before the upgrade: a token the API did not make gets 401 and no socket.
-      const follow = await followCallAudio(deps, c.req.param("token"), (message) => {
-        if (target === null) outbox.push(message);
-        else target(message);
-      });
+      const follow = await followCallAudio(
+        deps,
+        c.req.param("token"),
+        (message) => {
+          if (target === null) outbox.push(message);
+          else target(message);
+        },
+        // #1043 (listening): a line heard from a participant's audio goes to the call's workflow, as a webhook's does.
+        { onLine: (line) => tellLine(deps, line) },
+      );
       if (follow === null) {
         deps.logger.warn("call audio socket refused", { reason: "token" });
         return c.body(null, 401);
@@ -70,9 +83,10 @@ export function createBotAudioHost(deps: Deps): BotAudioHost {
             });
           }, CALL_AUDIO_RENEW_MS);
         },
-        // The meeting's mixed audio: not used yet (the captions are), so it is read and dropped.
-        onMessage() {
-          // Dropped.
+        // #1043 (listening): each participant's audio, transcribed with CALL_TRANSCRIPTION=audio; the meeting's mixed
+        // audio, and everything without a transcriber, is dropped there.
+        onMessage(event) {
+          if (typeof event.data === "string") link?.follow.hear(event.data);
         },
         onClose() {
           clearInterval(renewal);

@@ -9,8 +9,9 @@ export type RealtimeSocket = {
 };
 
 export function nodeSocket(url: string, headers: Record<string, string>): RealtimeSocket {
-  // Node's WebSocket (undici) takes the headers in its init, which the browser's does not.
-  const socket = new WebSocket(url, { headers });
+  // Node's WebSocket (undici) takes the headers in its init; the DOM's type, which the web's typecheck compiles this
+  // with, knows only protocols. Built by reflection so both read it.
+  const socket: WebSocket = Reflect.construct(WebSocket, [url, { headers }]);
   return {
     send: (data) => socket.send(data),
     close: () => socket.close(),

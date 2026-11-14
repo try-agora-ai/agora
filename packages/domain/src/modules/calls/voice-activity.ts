@@ -16,7 +16,7 @@ export type VoiceEvent =
 type Options = {
   sampleRate: number;
   /** Silence that ends a turn. */
-  silenceMs?: number;
+  silenceMs: number;
   /** RMS, on the 16-bit scale, above which a frame is speech. */
   floor?: number;
 };
@@ -25,7 +25,6 @@ const FRAME_MS = 20;
 const START_FRAMES = 3;
 const PREROLL_FRAMES = 10;
 const MAX_TURN_MS = 15_000;
-export const DEFAULT_SILENCE_MS = 400;
 const DEFAULT_FLOOR = 300;
 
 function rms(frame: Uint8Array): number {
@@ -58,7 +57,7 @@ export class VoiceActivity {
 
   constructor(options: Options) {
     this.frameBytes = ((options.sampleRate * FRAME_MS) / 1000) * 2;
-    this.silenceFrames = Math.ceil((options.silenceMs ?? DEFAULT_SILENCE_MS) / FRAME_MS);
+    this.silenceFrames = Math.ceil(options.silenceMs / FRAME_MS);
     this.maxTurnFrames = MAX_TURN_MS / FRAME_MS;
     this.floor = options.floor ?? DEFAULT_FLOOR;
   }

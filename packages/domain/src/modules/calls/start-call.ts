@@ -83,7 +83,9 @@ export async function startCall(
 
   const audioOf = (callAgentId: string) => {
     const audioUrl = callAudioUrl(services, { workspaceId: auth.workspaceId, callAgentId });
-    return audioUrl === undefined ? {} : { audioUrl };
+    if (audioUrl === undefined) return {};
+    // #1043 (listening): with a transcriber, the bot also sends each participant's audio on its socket.
+    return services.transcriber === undefined ? { audioUrl } : { audioUrl, participantAudio: true };
   };
   await Promise.all(
     callAgents.map(async (one) => {
