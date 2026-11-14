@@ -89,6 +89,9 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
         webhookUrl: config.meetingBot.webhookUrl,
         sessions: createTemporalCallSessions(config.temporal),
         ...(config.calendarInvites && { calendarInvites: config.calendarInvites }),
+        ...(config.meetingBot.audioUrl !== undefined && {
+          audioSocket: { url: config.meetingBot.audioUrl, secret: config.meetingBot.webhookSecret },
+        }),
       },
     }),
     agentRequestCaps: config.agentRequestCaps,

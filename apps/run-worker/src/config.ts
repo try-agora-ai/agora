@@ -89,9 +89,19 @@ const WorkerEnv = z.object({
   MEETING_BOT_URL: z.url().optional(),
   MEETING_BOT_TOKEN: z.string().min(1).optional(),
   MEETING_BOT_WEBHOOK_SECRET: z.string().min(1).optional(),
-  /** #1043: the agents' voice in a call, on OpenAI's text-to-speech with the same key. */
+  /**
+   * #1043: the agents' voice in a call, on OpenAI's text-to-speech with the same key: a whole mp3 per reply, played by
+   * the bot. Since the voice latency work, the fallback for a bot without a realtime audio socket.
+   */
   CALL_SPEECH_MODEL: z.string().min(1).default("gpt-4o-mini-tts"),
   CALL_SPEECH_VOICE: z.string().min(1).default("alloy"),
+  /**
+   * #1043 (voice latency): `realtime` streams the reply sentence by sentence through OpenAI's Realtime API to the
+   * bot's audio socket (gpt-4o-mini-tts shuts down on 2027-01-06); `file` keeps only the mp3 voice above.
+   */
+  CALL_SPEECH_MODE: z.enum(["realtime", "file"]).default("realtime"),
+  CALL_REALTIME_SPEECH_MODEL: z.string().min(1).default("gpt-realtime-2.1-mini"),
+  CALL_REALTIME_SPEECH_VOICE: z.string().min(1).default("marin"),
   /** #1045 (ADR-0117): the participation gate's classifier; unset, an agent enters a call only when called. */
   PROACTIVITY_CLASSIFIER_MODEL: z
     .string()
@@ -342,6 +352,9 @@ export function loadConfig(env: Env = process.env) {
               webhookSecret: parsed.MEETING_BOT_WEBHOOK_SECRET,
             },
             speech: { model: parsed.CALL_SPEECH_MODEL, voice: parsed.CALL_SPEECH_VOICE },
+            ...(parsed.CALL_SPEECH_MODE === "realtime" && {
+              realtimeSpeech: { model: parsed.CALL_REALTIME_SPEECH_MODEL, voice: parsed.CALL_REALTIME_SPEECH_VOICE },
+            }),
             classifierModel: parsed.PROACTIVITY_CLASSIFIER_MODEL,
             notesModel: parsed.CALL_NOTES_MODEL,
             proactivity: parsed.CALL_PROACTIVITY,

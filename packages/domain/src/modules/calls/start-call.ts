@@ -8,6 +8,7 @@ import { findAgentSummaries } from "../agents/index.ts";
 import { EMPTY_GATE_STATE } from "../participation/index.ts";
 import { canStartCall } from "../policy/index.ts";
 import { appendEvent, listRoomAgentIds, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
+import { callAudioUrl } from "./call-audio.ts";
 import { type CallView, readCallView } from "./call-view.ts";
 import { findActiveCallOfRoom, findCall, insertCall, setCallAgentBot } from "./calls.repo.ts";
 import { endCallWhenEveryBotLeft } from "./end-call.ts";
@@ -80,6 +81,10 @@ export async function startCall(
   if (!stored) throw new Error("A started call was not found");
   if (appended.value.resent) return ok(await readCallView(deps.db, auth, stored, deps.clock.now()));
 
+  const audioOf = (callAgentId: string) => {
+    const audioUrl = callAudioUrl(services, { workspaceId: auth.workspaceId, callAgentId });
+    return audioUrl === undefined ? {} : { audioUrl };
+  };
   await Promise.all(
     callAgents.map(async (one) => {
       const name = agents.get(one.agentId)?.name ?? "Agent";
@@ -92,6 +97,7 @@ export async function startCall(
             other.agentId === one.agentId ? [] : [agents.get(other.agentId)?.name ?? ""],
           ),
           ...(input.joinAt === undefined ? {} : { joinAt: input.joinAt }),
+          ...audioOf(one.id),
         });
         await setCallAgentBot(deps.db, auth, one.id, { botRef, state: "joining" });
       } catch (error) {

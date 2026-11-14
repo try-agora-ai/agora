@@ -41,6 +41,22 @@ PATCHES = [
     ),
 ]
 
+# #1043 (voice latency): the bots open their realtime audio socket to Agora's API, which in development is plain HTTP
+# on the host (host.docker.internal). Attendee accepts only wss://; ws:// is allowed only where the compose of local
+# development sets AGORA_ALLOW_WS_AUDIO=true. Staging does not set it and keeps wss://.
+PATCHES.append(
+    (
+        "ws:// audio sockets in development only",
+        pathlib.Path("/attendee/bots/serializers.py"),
+        """                    if not audio_url.lower().startswith("wss://"):
+                        raise serializers.ValidationError({audio_type: {"url": "URL must start with wss://"}})""",
+        """                    # agora-patch: ws:// only in Agora's local development (AGORA_ALLOW_WS_AUDIO=true).
+                    insecure_allowed = os.environ.get("AGORA_ALLOW_WS_AUDIO") == "true" and audio_url.lower().startswith("ws://")
+                    if not audio_url.lower().startswith("wss://") and not insecure_allowed:
+                        raise serializers.ValidationError({audio_type: {"url": "URL must start with wss://"}})""",
+    )
+)
+
 OLD_CAPTION = '        caption_id = str(caption_data["captionId"])\n        device_id = caption_data["deviceId"]\n        key = f"{device_id}:{caption_id}"\n'
 NEW_CAPTION = '        caption_id = str(caption_data["captionId"])\n        # agora-patch: Meet\'s v2 captions sometimes come without the speaker\'s device; reuse the one seen for the same\n        # caption, or skip it, instead of a KeyError that takes down the connection that brings every caption.\n        speakers = self.__dict__.setdefault("agora_device_by_caption", {})\n        device_id = caption_data.get("deviceId") or speakers.get(caption_id)\n        if device_id is None:\n            return\n        caption_data["deviceId"] = device_id\n        speakers[caption_id] = device_id\n        key = f"{device_id}:{caption_id}"\n'
 

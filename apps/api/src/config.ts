@@ -71,6 +71,12 @@ const ApiEnv = DatabaseEnv.extend({
   MEETING_BOT_WEBHOOK_SECRET: z.string().min(1).optional(),
   MEETING_BOT_WEBHOOK_URL: z.url().optional(),
   /**
+   * #1043 (voice latency): where the meeting bots open their realtime audio socket to the API, to play the agents'
+   * voice as it is made (`wss://`; `ws://` only with the development patch of Attendee). Without it, the bots play
+   * whole mp3 files. Its tokens are signed with MEETING_BOT_WEBHOOK_SECRET.
+   */
+  MEETING_BOT_AUDIO_URL: z.url({ protocol: /^wss?$/ }).optional(),
+  /**
    * #1043 (F8): calendar invites by email. The domain of the agents' invite addresses, and the secret the email
    * worker signs each invite with. Both or none; without them the invite route answers 404.
    */
@@ -343,6 +349,7 @@ export function loadConfig(env: Env = process.env) {
             apiKey: parsed.MEETING_BOT_TOKEN,
             webhookSecret: parsed.MEETING_BOT_WEBHOOK_SECRET,
             webhookUrl: parsed.MEETING_BOT_WEBHOOK_URL,
+            ...(parsed.MEETING_BOT_AUDIO_URL === undefined ? {} : { audioUrl: parsed.MEETING_BOT_AUDIO_URL }),
           }
         : undefined,
     // ADR-0124: "development" asks for the derived pair, only there; elsewhere, no keys means no notifications.

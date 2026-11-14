@@ -145,6 +145,8 @@ services:
       DJANGO_SECRET_KEY: ${ATTENDEE_DJANGO_SECRET_KEY:-}
       CREDENTIALS_ENCRYPTION_KEY: ${ATTENDEE_CREDENTIALS_ENCRYPTION_KEY:-}
       REQUIRE_HTTPS_WEBHOOKS: "false"
+      # #1043 (voice latency): the bots may open their audio socket to the API over ws:// (docker/attendee/patch.py).
+      AGORA_ALLOW_WS_AUDIO: "true"
       MASK_TRANSCRIPT_IN_LOGS: "true"
       DISABLE_EMAIL: "true"
       DISABLE_RATE_LIMITING: "true"

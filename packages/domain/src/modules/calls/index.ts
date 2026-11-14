@@ -1,6 +1,8 @@
+export { CALL_AUDIO_RENEW_MS, callAudioChannel, followCallAudio } from "./call-audio.ts";
 export type { CallView } from "./call-view.ts";
 export { abandonUnjoinedBots, endCall, reconcileCall } from "./end-call.ts";
 export { getActiveCall } from "./get-active-call.ts";
+export { giveUpCallRun } from "./give-up-call-run.ts";
 export { inviteAddressOf } from "./invite-address.ts";
 export { readMeetingFacts } from "./meeting-facts.ts";
 export { receiveMeetingBotEvent } from "./receive-bot-event.ts";

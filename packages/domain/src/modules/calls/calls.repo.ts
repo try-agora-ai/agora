@@ -176,6 +176,16 @@ export async function listCallAgents(db: Db | Tx, scope: WorkspaceScope, callId:
   return rows.map(toAgent);
 }
 
+/** #1043 (voice latency): one agent of a call, by its id; none when it is not of this workspace. */
+export async function findCallAgent(db: Db | Tx, scope: WorkspaceScope, callAgentId: string) {
+  const [row] = await db
+    .select(agentColumns)
+    .from(callAgent)
+    .where(and(inWorkspace(callAgent.workspaceId, scope), eq(callAgent.id, callAgentId)))
+    .limit(1);
+  return row === undefined ? undefined : toAgent(row);
+}
+
 /** Ends the call once: the second ending, or of a call already ended, changes nothing and returns false. */
 export async function markCallEnded(tx: Tx, scope: WorkspaceScope, callId: string, at: Date): Promise<boolean> {
   const rows = await tx

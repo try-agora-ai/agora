@@ -8,18 +8,27 @@ import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { listRoomCollections } from "../library/index.ts";
 import { listRoomMemory } from "../memory/index.ts";
 import { applyGateEffects, decideParticipation, type ParticipationDecision } from "../participation/index.ts";
-import { findLastSeq, findRoomRoster, listMessagesUpTo, type RoomMessage } from "../rooms/index.ts";
+import {
+  findLastSeq,
+  findRoomRoster,
+  listMessagesBetween,
+  listMessagesUpTo,
+  type RoomMessage,
+} from "../rooms/index.ts";
 import { queueRuns } from "../runs/index.ts";
 import { starterOf } from "./call-view.ts";
 import { type CallAgentRecord, findCall, listCallAgents, setCallAgentGate } from "./calls.repo.ts";
 import { presentKey, speakingKey } from "./receive-bot-event.ts";
+import { normalizeName } from "./speaker-names.ts";
 
 type TurnDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher" | "messageAttachments" | "calls">;
 
 /** What the call's workflow does after a line: speak the reply of this run, or wait for the next line. */
 export type CallTurn =
   | { kind: "speak"; callAgentId: string; runId: string }
-  | { kind: "listen"; questionPending: boolean };
+  | { kind: "listen"; questionPending: boolean }
+  /** The line's speaker is still talking: take it again with the lines that follow, or after a short wait. */
+  | { kind: "hold" };
 
 /** How many lines of the conversation the gate reads; the Room's memory holds what is older. */
 const RECENT_LINES = 20;
@@ -36,11 +45,25 @@ const SILENT_CLASSIFIER: ProactivityClassifier = {
  * for every agent in it, then the floor: one agent speaks at a time. Called by name wins; otherwise the surest uncalled
  * entry; any other agent that would speak raises its hand instead. The winner's run is queued with the line as its
  * trigger and the person who started the call as its requester. `mayStart` false (a line older than the newest one
- * the workflow holds) still moves every agent's state, but starts no run: the moment of that line has passed.
+ * the workflow holds) still moves every agent's state, but starts no run: the moment of that line has passed; unless
+ * `mayStartIfCalled` and the line called the agent by name (voice latency, bug a): a call by name is not a moment that
+ * passes, and the workflow allows it while no other line of the batch started a run.
+ *
+ * Voice latency, bug b: Meet may split one question into consecutive captions. With `mayHold`, a line whose speaker
+ * is still talking (the meeting's speech events, which come at once, unlike captions) is `hold`: nothing is decided,
+ * and the workflow takes it again with what followed. A run's trigger is the last of the consecutive lines its
+ * speaker already said, so the run (whose context ends at its trigger) reads the whole question.
  */
 export async function takeCallTurn(
   deps: TurnDeps,
-  input: { workspaceId: string; callId: string; seq: number | null; mayStart: boolean },
+  input: {
+    workspaceId: string;
+    callId: string;
+    seq: number | null;
+    mayStart: boolean;
+    mayStartIfCalled?: boolean;
+    mayHold?: boolean;
+  },
 ): Promise<CallTurn> {
   const scope: WorkspaceScope = { workspaceId: input.workspaceId };
   const listen: CallTurn = { kind: "listen", questionPending: false };
@@ -64,8 +87,16 @@ export async function takeCallTurn(
   const recent = lines.filter((line) => input.seq === null || line.seq < input.seq);
 
   const now = deps.clock.now().getTime();
-  const roster = await findRoomRoster(deps, auth, found.roomId);
   const [speaking, present] = await deps.redis.readExpiringSets([speakingKey(found.id), presentKey(found.id)], now);
+  if (
+    input.mayHold === true &&
+    triggerLine !== undefined &&
+    (speaking ?? []).some((name) => normalizeName(name) === normalizeName(triggerLine.speaker.name))
+  ) {
+    deps.logger.info("call turn held", { callId: toPublicId("call", found.id), seq: input.seq, reason: "speaking" });
+    return { kind: "hold" };
+  }
+  const roster = await findRoomRoster(deps, auth, found.roomId);
   // Who a line may address: the people of the Room, whoever is in the meeting, and whoever spoke in it.
   const spoke = lines.filter((line) => line.speaker.kind === "person").map((line) => line.speaker.name);
   const participants = [...new Set([...(roster?.people ?? []), ...(present ?? []), ...spoke])];
@@ -114,21 +145,36 @@ export async function takeCallTurn(
     if (decision.action === "speak" && one !== winner) {
       decision = { ...decision, action: "raise_hand", effects: { ...decision.effects, handRaised: true } };
     }
-    if (one === winner && !input.mayStart) decision = { ...decision, action: "silent" };
+    const calledByName = decision.via === "rules" && decision.reason === "addressed";
+    if (one === winner && !input.mayStart && !(input.mayStartIfCalled === true && calledByName)) {
+      decision = { ...decision, action: "silent" };
+    }
     await setCallAgentGate(deps.db, scope, one.agent.id, applyGateEffects(one.agent.gate, decision, now));
     deps.logger.info("call turn decided", {
       callId: toPublicId("call", found.id),
       agentId: toPublicId("agent", one.agent.agentId),
+      seq: input.seq,
+      at: new Date(now).toISOString(),
       action: decision.action,
       reason: decision.reason,
       via: decision.via,
       ...(decision.score === undefined ? {} : { score: decision.score }),
     });
     if (one === winner && decision.action === "speak") {
-      const triggerSeq = input.seq ?? one.questionSeq;
-      if (triggerSeq === null) continue;
+      const lineSeq = input.seq ?? one.questionSeq;
+      if (lineSeq === null) continue;
+      const triggerSeq =
+        triggerLine === undefined ? lineSeq : await lastLineOfSpeaker(deps, auth, found.roomId, triggerLine);
       const runId = await startRun(deps, auth, found.roomId, triggerSeq, one.agent.agentId);
-      if (runId !== null) turn = { kind: "speak", callAgentId: one.agent.id, runId };
+      if (runId !== null) {
+        turn = { kind: "speak", callAgentId: one.agent.id, runId };
+        deps.logger.info("call run queued", {
+          callId: toPublicId("call", found.id),
+          runId: toPublicId("run", runId),
+          seq: triggerSeq,
+          at: deps.clock.now().toISOString(),
+        });
+      }
     }
   }
   if (turn.kind === "listen") {
@@ -225,4 +271,26 @@ async function toLines(
     const id = message.author.type === "user" ? message.author.id : undefined;
     return { ...base, speaker: { kind: "person" as const, name: (id && people.get(id)) || "Someone" } };
   });
+}
+
+/** How many lines after a trigger may continue it: a split question is two or three captions, never many. */
+const CONTINUATION_LINES = 4;
+
+/**
+ * Voice latency, bug b: the last line of the run of consecutive lines `line`'s speaker said from it on, already in the
+ * Room; `line` itself when another speaker, or a message, came next.
+ */
+async function lastLineOfSpeaker(deps: TurnDeps, auth: AuthContext, roomId: string, line: GateLine): Promise<number> {
+  const after = await listMessagesBetween(deps.db, auth, {
+    roomId,
+    from: line.seq + 1,
+    to: line.seq + 1_000,
+    limit: CONTINUATION_LINES,
+  });
+  let last = line.seq;
+  for (const next of after) {
+    if (next.speaker === undefined || normalizeName(next.speaker) !== normalizeName(line.speaker.name)) break;
+    last = next.seq;
+  }
+  return last;
 }

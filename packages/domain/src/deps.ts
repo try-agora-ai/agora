@@ -19,6 +19,7 @@ import type { ModelProvider } from "./ports/model-provider.ts";
 import type { ProactivityClassifier } from "./ports/proactivity-classifier.ts";
 import type { RoutineScheduler } from "./ports/routine-scheduler.ts";
 import type { RunLauncher } from "./ports/run-launcher.ts";
+import type { StreamingSpeech } from "./ports/speech-stream.ts";
 import type { SpeechSynthesizer } from "./ports/speech-synthesizer.ts";
 import type { ToolOperations } from "./ports/tool-operations.ts";
 import type { ToolServer } from "./ports/tool-server.ts";
@@ -97,6 +98,11 @@ type CallServices = {
   sessions?: CallSessions;
   /** On the Run Worker only: the agents' voice, and the classifier of the participation gate. */
   speech?: SpeechSynthesizer;
+  /**
+   * #1043 (voice latency), on the Run Worker only: the agents' voice streamed, sentence by sentence, to the bot's
+   * realtime audio socket; `speech` stays the fallback when the bot has none connected.
+   */
+  speechStream?: StreamingSpeech;
   classifier?: ProactivityClassifier;
   /** On the Run Worker only: the notes of a call that ended (summary, decisions, tasks, open questions). */
   notesWriter?: MeetingNotesWriter;
@@ -105,6 +111,11 @@ type CallServices = {
    * the email worker signs each invite with.
    */
   calendarInvites?: { domain: string; secret: string };
+  /**
+   * #1043 (voice latency), on the API only: where the bots open their realtime audio socket (the API's internal
+   * route, `ws://` only in development) and the secret its tokens are signed with.
+   */
+  audioSocket?: { url: string; secret: string };
   /** How the agents enter a call uncalled (ADR-0117): speak when sure (the default), only raise a hand, or never. */
   proactivity?: "speak" | "raise_hand" | "off";
 };

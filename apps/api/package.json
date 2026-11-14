@@ -25,6 +25,7 @@
     "@agora/domain": "workspace:*",
     "@agora/telemetry": "workspace:*",
     "@hono/node-server": "catalog:",
+    "@hono/node-ws": "catalog:",
     "@hono/zod-validator": "catalog:",
     "hono": "catalog:",
     "zod": "catalog:"
