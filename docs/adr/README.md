@@ -136,7 +136,7 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0115](0115-governance-por-grupo.md) | Governance aceita grupos para quem cria agents e Skills, lidos sem travar o grupo | proposta (#996) | 2026-11-07 |
 | [0116](0116-living-room-memory-in-three-layers.md) | Um mantenedor único escreve a memória viva da Room, com evidência e contexto em três camadas | aceita | 2026-11-10 |
 | [0117](0117-participation-gate-rules-before-a-classifier-that-only-proposes.md) | Quando ninguém chamou o agent, regras em código decidem primeiro, e um classificador só propõe | proposta (#1045) | 2026-11-12 |
-| [0118](0118-meet-call-is-a-room-meeting-bot-behind-a-port.md) | A call do Google Meet é uma Room; cada agent entra por um bot de reunião atrás da porta MeetingBot | proposta (#1043) | 2026-11-13 |
+| [0118](0118-meet-call-is-a-room-meeting-bot-behind-a-port.md) | A call do Google Meet é uma Room; cada agent entra por um bot de reunião atrás da porta MeetingBot | proposta (#1043); emendada (ADR-0127) | 2026-11-13 |
 | [0119](0119-regra-sempre-permitir-motivo-da-recusa-e-operacao-desligada.md) | "Always allow" é uma regra permanente de um agent para uma operação de uma Tool, aprovada pelo gate só enquanto quem a criou ainda poderia aprovar; a recusa leva o motivo ao run; uma operação pode ser desligada | proposta | 2026-11-13 |
 | [0120](0120-avaliacao-de-resposta-e-memoria-visivel.md) | A avaliação da resposta é privada; a correção só vira evidência quando postada na Room; a memória automática aparece na conversa com Undo e Edit | proposta | 2026-11-13 |
 | [0121](0121-primeiro-uso-com-time-pronto.md) | O primeiro uso de um workspace novo vem do servidor, e o time pronto é feito pelos casos de uso do catálogo | proposta (launch pack) | 2026-11-13 |
@@ -145,3 +145,4 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0124](0124-notificacoes-do-navegador-genericas-e-so-para-quem-esta-fora.md) | Notificações do navegador (Web Push) genéricas, só para quem está fora do app, atrás de uma porta nossa | proposta | 2026-11-13 |
 | [0125](0125-busca-de-mensagens-por-texto-completo-com-filtros.md) | A busca de mensagens usa a busca de texto do Postgres, com filtros escritos na própria consulta | proposta | 2026-11-13 |
 | [0126](0126-waiting-on-you-lido-dos-dados-que-ja-existem.md) | "Waiting on you" é lido do que o produto já guarda, sem tabela nem Attention Broker | proposta | 2026-11-13 |
+| [0127](0127-voz-e-escuta-da-call-em-tempo-real.md) | A call fala e escuta em tempo real: modelo próprio para a resposta, voz por WebSocket servido pela API Node e escuta pelo áudio de cada pessoa na call | proposta (#1043) | 2026-11-14 |

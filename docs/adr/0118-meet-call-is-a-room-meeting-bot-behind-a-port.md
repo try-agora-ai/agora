@@ -1,6 +1,6 @@
 # ADR-0118: A call do Google Meet é uma Room; cada agent entra por um bot de reunião atrás da porta MeetingBot
 
-Status: proposta
+Status: proposta; voz por streaming, escuta pelo áudio e modelo próprio da resposta emendados pelo ADR-0127
 Data: 2026-11-13
 Origem: épico #1043 (#1044, #1047 a #1054)
 
