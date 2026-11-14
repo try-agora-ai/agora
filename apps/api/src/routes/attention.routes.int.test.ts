@@ -103,8 +103,9 @@ it("searches only the Rooms the person reads in their workspace, with filters, a
   expect((await expectJson(short, 400, Problem)).code).toBe("validation_failed");
 });
 
-// fails if: "Waiting on you" shows a mention to someone else, or to another workspace, or does not mark it read
-it("lists the person's mentions as unread until they read the Room, and nothing to anyone else", async () => {
+// fails if: "Waiting on you" shows a mention to someone else, or to another workspace, counts it in the badge, or
+// does not mark it read once the Room is read up to the update's last seq
+it("lists the person's mentions as an update of the Room until they read it, and nothing to anyone else", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
   const acme = await owner(app, deps, ada, "Acme");
@@ -119,27 +120,31 @@ it("lists the person's mentions as unread until they read the Room, and nothing 
   const waiting = async (session: Headers) =>
     expectJson(await app.request("/waiting", { headers: session }), 200, WaitingOnYouResponse);
   const forBea = await waiting(beaSession);
-  expect(forBea.unread).toBe(1);
-  expect(forBea.mentions).toMatchObject([
-    { roomId: launch, roomName: "Product launch", author: { name: "Ada" }, snippet: "@Bea please review the deck" },
+  expect(forBea).toMatchObject({ needsYou: 0, updatesSinceYouLeft: 1 });
+  expect(forBea.updates).toMatchObject([
+    {
+      roomId: launch,
+      roomName: "Product launch",
+      people: ["Ada"],
+      unread: 1,
+      count: 1,
+      story: [{ name: "Ada", text: "@Bea please review the deck" }],
+    },
   ]);
-  expect(await waiting(acme.session)).toMatchObject({ mentions: [], unread: 0 });
-  expect(await waiting(globex.session)).toEqual({
-    approvals: [],
-    agentsWaiting: [],
-    mentions: [],
-    finishedRuns: [],
-    unread: 0,
-  });
+  expect(await waiting(acme.session)).toMatchObject({ updates: [], needsYou: 0 });
+  const nothing = { approvals: [], agentsWaiting: [], failures: [], updates: [], needsYou: 0, updatesSinceYouLeft: 0 };
+  expect(await waiting(globex.session)).toEqual(nothing);
 
-  const seq = forBea.mentions[0]?.seq ?? 0;
   const read = await app.request(`/rooms/${launch}/read`, {
     method: "POST",
     headers: json(beaSession),
-    body: JSON.stringify({ seq }),
+    body: JSON.stringify({ seq: forBea.updates[0]?.lastSeq }),
   });
   expect(read.status).toBe(204);
-  expect(await waiting(beaSession)).toMatchObject({ mentions: [{ unread: false }], unread: 0 });
+  expect(await waiting(beaSession)).toMatchObject({
+    updates: [{ unread: 0, firstUnreadSeq: null }],
+    updatesSinceYouLeft: 0,
+  });
   expect((await app.request("/waiting")).status).toBe(401);
 });
 

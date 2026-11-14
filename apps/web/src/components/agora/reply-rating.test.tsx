@@ -73,3 +73,20 @@ it("a refused rating says why", async () => {
 
   expect((await screen.findByRole("alert")).textContent).toBe("Only active members of the Room rate replies.");
 });
+
+// fails if: an unrated reply shows 👍/👎 at all times on a desktop, or a rated one hides what the person chose
+it("the rating shows on hover until the person rates; once rated it stays in view", () => {
+  const { onRate } = rated();
+  const { rerender } = render(<ReplyRating agentName="Atlas" current={undefined} onRate={onRate} />);
+  const fieldset = () => screen.getByRole("group", { name: "Rate this reply" });
+  expect(fieldset().getAttribute("data-reveal")).toBe("hover");
+
+  rerender(
+    <ReplyRating
+      agentName="Atlas"
+      current={{ messageSeq: 3, rating: "up", reason: null, note: null, correctionSeq: null }}
+      onRate={onRate}
+    />,
+  );
+  expect(fieldset().getAttribute("data-reveal")).toBeNull();
+});

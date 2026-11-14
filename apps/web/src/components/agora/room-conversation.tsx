@@ -180,7 +180,7 @@ export function RoomConversation({
   const hasReply = log.events.some((event) => event.type === "message.posted" && event.author.type === "agent");
   const ratings = useReplyRatings(client, roomId, canRate && hasReply, onSignedOut);
   const replyControls = (seq: number, agentId: string) => (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-wrap items-start gap-1">
       {reactionControls(seq)}
       {canRate && (
         <ReplyRating

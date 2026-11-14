@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentId, ApprovalId, RoomId, UserId } from "./ids.ts";
+import { AgentId, ApprovalId, RoomId, RunId, UserId } from "./ids.ts";
 
 /**
  * Query of `GET /search/messages` (ADR-0125): what the person typed, with its filters (`from:`, `in:`, `after:`,
@@ -40,9 +40,10 @@ const Place = { roomId: RoomId, roomName: z.string().nullable() };
 const Agent = z.strictObject({ id: AgentId, name: z.string() });
 
 /**
- * Response of `GET /waiting` (ADR-0126): "Waiting on you". Approvals the person may decide, the soonest to expire
- * first; the runs they asked for that wait on them; mentions of them and the runs they asked for that ended, the most
- * recent first, each saying whether it was seen. `unread` is the badge's count.
+ * Response of `GET /waiting` (ADR-0126): "Waiting on you". What needs the person: approvals they may decide, the
+ * soonest to expire first; the runs they asked for that wait on them; the runs they asked for that failed, one item per
+ * Room and agent. Then the updates: replies to them and mentions of them, one item per Room, the most recent first,
+ * each with a one-line story; one with `unread` 0 was read already. `needsYou` is the badge's count.
  */
 export const WaitingOnYouResponse = z.strictObject({
   approvals: z.array(
@@ -69,28 +70,33 @@ export const WaitingOnYouResponse = z.strictObject({
       expiresAt: z.iso.datetime(),
     }),
   ),
-  mentions: z.array(
+  failures: z.array(
     z.strictObject({
       ...Place,
-      seq: z.number().int().positive(),
-      author: Author,
-      snippet: z.string(),
-      createdAt: z.iso.datetime(),
-      unread: z.boolean(),
-    }),
-  ),
-  finishedRuns: z.array(
-    z.strictObject({
-      ...Place,
-      seq: z.number().int().positive(),
       agent: Agent,
-      status: z.enum(["replied", "failed", "limit_reached"]),
-      snippet: z.string().nullable(),
-      createdAt: z.iso.datetime(),
-      unread: z.boolean(),
+      /** How the most recent one ended; `runId` is that one, which "Retry" launches again (ADR-0040). */
+      status: z.enum(["failed", "limit_reached"]),
+      runId: RunId,
+      count: z.number().int().positive(),
+      lastAt: z.iso.datetime(),
     }),
   ),
-  unread: z.number().int().min(0),
+  updates: z.array(
+    z.strictObject({
+      ...Place,
+      /** The Room's last seq, which "Mark all read" reads it up to. */
+      lastSeq: z.number().int().min(0),
+      firstUnreadSeq: z.number().int().positive().nullable(),
+      unread: z.number().int().min(0),
+      count: z.number().int().positive(),
+      people: z.array(z.string()),
+      /** The last steps, the oldest first: who, and the start of what they wrote, as Markdown. */
+      story: z.array(z.strictObject({ name: z.string(), text: z.string() })),
+      lastAt: z.iso.datetime(),
+    }),
+  ),
+  needsYou: z.number().int().min(0),
+  updatesSinceYouLeft: z.number().int().min(0),
 });
 export type WaitingOnYouResponse = z.infer<typeof WaitingOnYouResponse>;
 
