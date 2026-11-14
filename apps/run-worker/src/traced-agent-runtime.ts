@@ -36,7 +36,9 @@ export function tracedAgentRuntime(
     reply: (input) => {
       // #984: counted by the model alone; the reply's attempt that sent a cut conversation, never what was cut.
       if (input.contextCut === true) recordContextCut(input.model);
-      const subscription = configuredSubscriptionModel(input.model, input.workspaceId, subscriptions);
+      // #1043: a reply sent through the API key (`route: "api"`) is billed to the API, as the adapter sends it.
+      const subscription =
+        input.route === "api" ? undefined : configuredSubscriptionModel(input.model, input.workspaceId, subscriptions);
       return traceModelCall(
         input.model,
         (timing) =>

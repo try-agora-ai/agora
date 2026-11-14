@@ -7,7 +7,8 @@ import { createAgentRuntime } from "./agent-runtime.ts";
 import { loadConfig } from "./config.ts";
 import { tracedAgentRuntime } from "./traced-agent-runtime.ts";
 
-// fails if: the worker's wrapper omits or misidentifies billing/provider on actual exported model spans
+// fails if: the worker's wrapper omits or misidentifies billing/provider on actual exported model spans, or bills a
+// call reply sent through the API key (#1043, `route: "api"`) to the subscription
 it("traces API and both configured subscription providers without credentials in spans", async () => {
   const receiver = await startOtlpReceiver();
   vi.stubEnv("OTEL_EXPORTER_OTLP_ENDPOINT", receiver.endpoint);
@@ -22,13 +23,18 @@ it("traces API and both configured subscription providers without credentials in
     onProgress: () => undefined,
   };
   try {
-    for (const model of ["gpt-4.1", "gpt-5.3-codex", "claude-sonnet-4-6"]) {
+    for (const [model, route] of [
+      ["gpt-4.1", undefined],
+      ["gpt-5.3-codex", undefined],
+      ["claude-sonnet-4-6", undefined],
+      ["gpt-6-luna", "api"],
+    ] as const) {
       const runtime = tracedAgentRuntime(new FakeAgentRuntime().willReply("token-canary"), {
         workspaceIds: ["internal"],
         codex: "credential-canary",
         anthropic: "credential-canary",
       });
-      await runtime.reply({ ...input, model });
+      await runtime.reply({ ...input, model, route });
     }
     const runtime = createAgentRuntime(
       loadConfig({
@@ -55,6 +61,7 @@ it("traces API and both configured subscription providers without credentials in
       { provider: "openai", billing: "api" },
       { provider: "openai-codex", billing: "subscription" },
       { provider: "anthropic", billing: "subscription" },
+      { provider: "openai", billing: "api" },
     ]);
     expect(JSON.stringify(receiver.spans)).not.toContain("canary");
   } finally {

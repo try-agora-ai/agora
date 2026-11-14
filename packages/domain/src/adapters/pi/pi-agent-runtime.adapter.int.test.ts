@@ -129,6 +129,26 @@ describe("the pi agent runtime", () => {
     expect(Object(fake.requests[2]?.body).reasoning).toBeUndefined();
   });
 
+  // fails if: a call reply in a workspace on the Codex subscription goes through the subscription (where GPT-6 Luna was
+  // refused in staging) instead of the API key, the founder's decision on #1043
+  it("the API route takes a subscription model through the API key, even in a workspace on the subscription", async () => {
+    fake = new FakeOpenAiResponses();
+    const baseUrl = await fake.start();
+    const runtime = createPiAgentRuntime({
+      apiKey: "test-key",
+      baseUrl,
+      subscriptions: { directory: "/unused", workspaceIds: ["internal"], codex: "secret-canary" },
+    });
+    fake.willAnswer({ kind: "reply", text: "Short.", usage: { input: 1, output: 1 } });
+
+    const reply = await runtime.reply({ ...input({ model: "gpt-6-luna" }), workspaceId: "internal", route: "api" });
+
+    expect(reply).toMatchObject({ kind: "finished", text: "Short." });
+    expect(fake.requests).toMatchObject([
+      { path: "/v1/responses", authorization: "Bearer test-key", body: { model: "gpt-6-luna" } },
+    ]);
+  });
+
   // fails if: the adapter does not return the final text, or reads the usage or the cost from the wrong fields
   it("returns the reply's text and its usage, with the cost from the model's prices", async () => {
     const runtime = await startRuntime();

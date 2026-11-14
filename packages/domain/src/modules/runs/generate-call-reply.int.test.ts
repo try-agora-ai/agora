@@ -31,8 +31,8 @@ const settings = {
   },
 };
 
-// fails if: a spoken reply keeps the agent's model, its output ceiling or the default reasoning, or may become an emoji
-// reaction; or a written reply gets any of the call's settings
+// fails if: a spoken reply keeps the agent's model, its output ceiling, the default reasoning or the subscription route,
+// or may become an emoji reaction; or a written reply gets any of the call's settings
 it("a reply spoken in a call uses the call's model, its ceiling and the least reasoning, with no reaction; a written one does not", async () => {
   const deps = makeTestDeps({ calls: fakeCallServices() });
   const { owner, roomId, agentId } = await roomWithAgent(deps, ada, "@Atlas hello");
@@ -55,10 +55,12 @@ it("a reply spoken in a call uses the call's model, its ceiling and the least re
   expect(spoken?.model).toBe("gpt-6-luna");
   expect(spoken?.maxOutputTokens).toBe(150);
   expect(spoken?.reasoning).toBe("least");
+  expect(spoken?.route).toBe("api");
   expect(spoken?.systemPrompt).not.toContain("For social closure only");
   expect(spoken).not.toHaveProperty("spokenInCall");
   expect(typed?.model).toBe(ATLAS.model);
   expect(typed?.maxOutputTokens).toBe(4_000);
   expect(typed?.reasoning).toBeUndefined();
+  expect(typed?.route).toBeUndefined();
   expect(typed?.systemPrompt).toContain("For social closure only");
 });

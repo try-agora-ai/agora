@@ -61,6 +61,12 @@ export type AgentRuntimeInput = {
    * without it, the runtime's default.
    */
   reasoning?: "least" | undefined;
+  /**
+   * #1043: "api" sends the model through the provider's API key even when the workspace is on a subscription that
+   * lists it (ADR-0076): a reply spoken in a call must not depend on the subscription. Without it, the subscription
+   * when configured for the workspace.
+   */
+  route?: "api" | undefined;
   /** #250: what the agent may call while it replies; without it, or empty, the model only writes. */
   tools?: AgentTool[] | undefined;
   /**

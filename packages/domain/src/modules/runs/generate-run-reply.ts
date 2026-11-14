@@ -287,7 +287,9 @@ async function generate(
       sessionId: sessionIdOf(auth.workspaceId, run.agentVersionId),
       contextBandTokens: { ...sent.contextBandTokens, fixed: tokensOf(systemPrompt) + definitionTokens() },
       ...(maxOutputTokens !== undefined && { maxOutputTokens }),
-      ...(spokenInCall && { reasoning: "least" as const }),
+      // #1043: the call's model goes through the API key, never a workspace's subscription (the orchestrator's
+      // decision of 2026-11-14: GPT-6 Luna was refused on the subscription in staging, and a meeting cannot wait).
+      ...(spokenInCall && { reasoning: "least" as const, route: "api" as const }),
       signal: input.signal,
       onProgress: () => {
         steps.onProgress();

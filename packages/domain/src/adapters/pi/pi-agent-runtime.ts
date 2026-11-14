@@ -218,7 +218,10 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
     contextWindow: (model) => listedModel(model, subscriptionModel(model)?.provider)?.contextWindow,
     async reply(input): Promise<AgentReply> {
       const candidate = subscriptionModel(input.model);
-      const subscription = configuredSubscriptionModel(input.model, input.workspaceId, options.subscriptions);
+      const subscription =
+        input.route === "api"
+          ? undefined
+          : configuredSubscriptionModel(input.model, input.workspaceId, options.subscriptions);
       const listed = listedModel(input.model, subscription?.provider);
       if (!listed && candidate) {
         throw new AgentRuntimeError("The model is unavailable", { retryable: false, unavailable: true });
