@@ -191,3 +191,14 @@ it("asks a listening bot for each participant's audio, and reads it with the par
   expect(bot.readAudioMessage?.(JSON.stringify(mixed))).toBeNull();
   expect(bot.readAudioMessage?.("not json")).toBeNull();
 });
+
+// fails if: a frame with a sample rate the VAD cannot frame (zero makes a frame of 0 bytes, and the VAD never consumes
+// its buffer) reaches the listener (#1043, review)
+it.each(["0", "-16000", "16000.5", "1e999", "44100", '"16000"'])(
+  "drops a participant frame at sample_rate %s",
+  (rate) => {
+    const raw = `{"trigger":"realtime_audio.per_participant","data":{"participant_uuid":"p","chunk":"AAAA","timestamp_ms":1,"sample_rate":${rate}}}`;
+
+    expect(bot.readAudioMessage?.(raw)).toBeNull();
+  },
+);

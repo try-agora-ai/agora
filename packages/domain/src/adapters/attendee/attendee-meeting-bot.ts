@@ -66,6 +66,9 @@ export function signAttendeePayload(payload: unknown, secret: string): string {
     .digest("base64");
 }
 
+/** The sample rates of Attendee's per-participant audio (8 and 16 kHz), and 24 kHz, its mixed audio's top rate. */
+const PARTICIPANT_AUDIO_RATES = new Set([8_000, 16_000, 24_000]);
+
 const str = (value: unknown): string | null => (typeof value === "string" ? value : null);
 const num = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -253,7 +256,9 @@ export function createAttendeeMeetingBot(options: AttendeeOptions): MeetingBot {
       const chunk = str(data.chunk);
       const sampleRate = num(data.sample_rate);
       const at = num(data.timestamp_ms);
+      // #1043 (review): only the rates Attendee sends; anything else (zero, negative, fractional) never reaches the VAD.
       if (participantRef === null || chunk === null || sampleRate === null || at === null) return null;
+      if (!PARTICIPANT_AUDIO_RATES.has(sampleRate)) return null;
       return { participantRef, pcm: new Uint8Array(Buffer.from(chunk, "base64")), sampleRate, at };
     },
     async playAudio(botRef, mp3) {

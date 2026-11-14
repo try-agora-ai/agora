@@ -36,6 +36,7 @@ type Participant =
   | {
       kind: "live";
       session: TranscriptionSession;
+      sampleRate: number;
       vad: VoiceActivity;
       turnStartedAt: number | null;
       lastAt: number;
@@ -65,7 +66,11 @@ export function listenToCall(
 
   async function open(ref: string, state: Extract<Participant, { kind: "opening" }>) {
     let session: TranscriptionSession | null = null;
+    const sampleRate = state.waiting[0]?.sampleRate ?? 16_000;
+    let vad: VoiceActivity;
     try {
+      // A rate the VAD cannot frame ignores this participant (the adapter already drops the rates it does not send).
+      vad = new VoiceActivity({ sampleRate, silenceMs: TURN_SILENCE_MS });
       if (!(await shouldTranscribe(ref))) {
         participants.set(ref, { kind: "ignored", until: null });
         return;
@@ -83,7 +88,8 @@ export function listenToCall(
     const live: Participant = {
       kind: "live",
       session,
-      vad: new VoiceActivity({ sampleRate: state.waiting[0]?.sampleRate ?? 16_000, silenceMs: TURN_SILENCE_MS }),
+      sampleRate,
+      vad,
       turnStartedAt: null,
       lastAt: state.lastAt,
     };
@@ -92,6 +98,8 @@ export function listenToCall(
   }
 
   function feed(ref: string, live: Extract<Participant, { kind: "live" }>, audio: ParticipantAudio) {
+    // The VAD frames one rate: a frame at another is dropped.
+    if (audio.sampleRate !== live.sampleRate) return;
     live.lastAt = deps.clock.now().getTime();
     for (const event of live.vad.push(audio.pcm)) {
       if (event.kind === "start") {

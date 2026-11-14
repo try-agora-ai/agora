@@ -56,7 +56,12 @@ export class VoiceActivity {
   private silent = 0;
 
   constructor(options: Options) {
-    this.frameBytes = ((options.sampleRate * FRAME_MS) / 1000) * 2;
+    const frameSamples = (options.sampleRate * FRAME_MS) / 1000;
+    // A frame of no samples, or of a fraction of one, would never be consumed: push() would spin on its buffer.
+    if (!Number.isInteger(frameSamples) || frameSamples <= 0) {
+      throw new RangeError("The sample rate does not make whole 20 ms frames");
+    }
+    this.frameBytes = frameSamples * 2;
     this.silenceFrames = Math.ceil(options.silenceMs / FRAME_MS);
     this.maxTurnFrames = MAX_TURN_MS / FRAME_MS;
     this.floor = options.floor ?? DEFAULT_FLOOR;

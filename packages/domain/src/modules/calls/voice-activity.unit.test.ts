@@ -86,3 +86,8 @@ it("a turn is cut at 15 s, and the speech that goes on is a new turn without rep
     { kind: "start", ms: 60, atMs: 15_060 },
   ]);
 });
+
+// fails if: a sample rate that cannot be cut in 20 ms frames of whole samples is taken, and push() spins forever
+it.each([0, -16_000, 16_000.5, Number.POSITIVE_INFINITY, Number.NaN, 11_025])("refuses a sample rate of %s", (rate) => {
+  expect(() => new VoiceActivity({ sampleRate: rate, silenceMs: 400 })).toThrow(RangeError);
+});
