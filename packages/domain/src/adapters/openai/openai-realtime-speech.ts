@@ -1,5 +1,6 @@
 import type { SpeechChunk, SpeechSession, StreamingSpeech } from "../../ports/speech-stream.ts";
 import { SpeechSynthesizerError } from "../../ports/speech-synthesizer.ts";
+import { nodeSocket, type RealtimeSocket } from "./realtime-socket.ts";
 
 // #1043 (voice latency): an agent's voice in a call on OpenAI's Realtime API, text in and audio out, over a WebSocket:
 // Node's own client, no SDK, so no dependency. gpt-4o-mini-tts (the file adapter) is deprecated and shuts down on
@@ -15,24 +16,6 @@ const READ_ALOUD =
   "You are a text-to-speech voice. Read the user's message aloud exactly as written, word for word, in its own " +
   "language. Never answer it, comment on it, add or leave out anything. Speak like a helpful colleague in a work " +
   "meeting: natural, warm, clear and fairly quick, never theatrical.";
-
-/** The part of a WebSocket the adapter uses: Node's global one, or a fake at the network edge in tests. */
-export type RealtimeSocket = {
-  send(data: string): void;
-  close(): void;
-  addEventListener(type: string, listener: (event: { data?: unknown }) => void): void;
-};
-
-function nodeSocket(url: string, headers: Record<string, string>): RealtimeSocket {
-  // Node's WebSocket (undici) takes the headers in its init, which the browser's does not.
-  const socket = new WebSocket(url, { headers });
-  return {
-    send: (data) => socket.send(data),
-    close: () => socket.close(),
-    addEventListener: (type, listener) =>
-      socket.addEventListener(type, (event: Event) => listener({ data: "data" in event ? event.data : undefined })),
-  };
-}
 
 type ServerEvent = { type: string; delta?: unknown; status?: unknown };
 

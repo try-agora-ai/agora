@@ -1,0 +1,194 @@
+import {
+  type SpeechTranscriber,
+  SpeechTranscriberError,
+  type TranscriptionSession,
+} from "../../ports/speech-transcriber.ts";
+import { nodeSocket, type RealtimeSocket } from "./realtime-socket.ts";
+
+// #1043 (listening): a participant's speech to text on OpenAI's realtime transcription (gpt-live-transcribe), over a
+// WebSocket: no SDK, so no dependency. The model has no turn detection of its own (no server or semantic VAD): the
+// caller appends the audio while the person talks and commits when their turn ends (our VAD), and the text of the
+// committed item comes ~0.5 s later. It takes PCM at 24 kHz only; Attendee sends 16 kHz, resampled here.
+
+const OPENAI_TRANSCRIPTION = "wss://api.openai.com/v1/realtime?intent=transcription";
+const RATE = 24_000;
+
+/**
+ * Linear resampling of 16-bit mono PCM to 24 kHz, one stream: the position of the next sample carries over from chunk
+ * to chunk, so a stream of chunks resamples as one.
+ */
+class Resampler {
+  private position = 0;
+  private readonly from: number;
+
+  constructor(from: number) {
+    this.from = from;
+  }
+
+  push(pcm: Uint8Array): Uint8Array {
+    if (this.from === RATE) return pcm;
+    const input = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+    const samples = Math.floor(pcm.byteLength / 2);
+    const step = this.from / RATE;
+    const out: number[] = [];
+    while (this.position < samples) {
+      const index = Math.floor(this.position);
+      const fraction = this.position - index;
+      const a = input.getInt16(index * 2, true);
+      const b = index + 1 < samples ? input.getInt16((index + 1) * 2, true) : a;
+      out.push(Math.round(a + (b - a) * fraction));
+      this.position += step;
+    }
+    this.position -= samples;
+    const bytes = new Uint8Array(out.length * 2);
+    const view = new DataView(bytes.buffer);
+    for (const [i, value] of out.entries()) view.setInt16(i * 2, value, true);
+    return bytes;
+  }
+}
+
+type ServerEvent = { type: string; itemId?: string; transcript?: string };
+
+function readServerEvent(raw: unknown): ServerEvent | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(String(raw));
+  } catch {
+    return null;
+  }
+  if (typeof value !== "object" || value === null || !("type" in value) || typeof value.type !== "string") return null;
+  const itemId = "item_id" in value && typeof value.item_id === "string" ? value.item_id : undefined;
+  const transcript = "transcript" in value && typeof value.transcript === "string" ? value.transcript : undefined;
+  return {
+    type: value.type,
+    ...(itemId === undefined ? {} : { itemId }),
+    ...(transcript === undefined ? {} : { transcript }),
+  };
+}
+
+export function createOpenAiLiveTranscriber(options: {
+  apiKey: string;
+  model: string;
+  /** The languages the meeting is spoken in, as ISO 639-1 codes. */
+  languages: string[];
+  /** Latency against accuracy: `minimal` gives text earliest. */
+  delay?: "minimal" | "low" | "medium" | "high" | "xhigh";
+  connect?: (url: string, headers: Record<string, string>) => RealtimeSocket;
+}): SpeechTranscriber {
+  const connect = options.connect ?? nodeSocket;
+  return {
+    model: options.model,
+    async open({ signal }): Promise<TranscriptionSession> {
+      const opened = Promise.withResolvers<void>();
+      const socket = (() => {
+        try {
+          return connect(OPENAI_TRANSCRIPTION, { authorization: `Bearer ${options.apiKey}` });
+        } catch {
+          throw new SpeechTranscriberError(null);
+        }
+      })();
+      /** Commits sent and not yet acknowledged, in order; then each turn by its item. */
+      const committing: Array<PromiseWithResolvers<string>> = [];
+      const turns = new Map<string, PromiseWithResolvers<string>>();
+      let lost = false;
+      const failAll = () => {
+        lost = true;
+        for (const turn of [...committing.splice(0), ...turns.values()]) turn.reject(new SpeechTranscriberError(null));
+        turns.clear();
+      };
+      socket.addEventListener("open", () => opened.resolve());
+      socket.addEventListener("message", (event) => {
+        const parsed = readServerEvent(event.data);
+        if (parsed === null) return;
+        switch (parsed.type) {
+          case "input_audio_buffer.committed": {
+            const turn = committing.shift();
+            if (turn !== undefined && parsed.itemId !== undefined) turns.set(parsed.itemId, turn);
+            return;
+          }
+          case "conversation.item.input_audio_transcription.completed": {
+            const turn = parsed.itemId === undefined ? undefined : turns.get(parsed.itemId);
+            if (turn === undefined || parsed.itemId === undefined) return;
+            turns.delete(parsed.itemId);
+            turn.resolve((parsed.transcript ?? "").trim());
+            return;
+          }
+          case "conversation.item.input_audio_transcription.failed": {
+            const turn = parsed.itemId === undefined ? undefined : turns.get(parsed.itemId);
+            if (turn === undefined || parsed.itemId === undefined) return;
+            turns.delete(parsed.itemId);
+            // The vendor's message may quote the speech: never read into the error (ADR-0014).
+            turn.reject(new SpeechTranscriberError(null));
+            return;
+          }
+          case "error":
+            // An error of a commit (an empty buffer) comes before its `committed`: it fails the oldest commit.
+            committing.shift()?.reject(new SpeechTranscriberError(null));
+            return;
+          default:
+            return;
+        }
+      });
+      const lose = () => {
+        failAll();
+        opened.reject(new SpeechTranscriberError(null));
+      };
+      socket.addEventListener("error", lose);
+      socket.addEventListener("close", lose);
+      const onAbort = () => socket.close();
+      signal?.addEventListener("abort", onAbort, { once: true });
+      try {
+        await opened.promise;
+      } catch (error) {
+        socket.close();
+        throw error;
+      } finally {
+        signal?.removeEventListener("abort", onAbort);
+      }
+      socket.send(
+        JSON.stringify({
+          type: "session.update",
+          session: {
+            type: "transcription",
+            audio: {
+              input: {
+                format: { type: "audio/pcm", rate: RATE },
+                transcription: {
+                  model: options.model,
+                  delay: options.delay ?? "minimal",
+                  languages: options.languages,
+                },
+                // gpt-live-transcribe has no server or semantic VAD: the caller commits each turn.
+                turn_detection: null,
+              },
+            },
+          },
+        }),
+      );
+      const resamplers = new Map<number, Resampler>();
+      return {
+        append(pcm, sampleRate) {
+          if (lost) return;
+          let resampler = resamplers.get(sampleRate);
+          if (resampler === undefined) {
+            resampler = new Resampler(sampleRate);
+            resamplers.set(sampleRate, resampler);
+          }
+          const audio = Buffer.from(resampler.push(pcm)).toString("base64");
+          socket.send(JSON.stringify({ type: "input_audio_buffer.append", audio }));
+        },
+        commit() {
+          if (lost) return Promise.reject(new SpeechTranscriberError(null));
+          const turn = Promise.withResolvers<string>();
+          committing.push(turn);
+          socket.send(JSON.stringify({ type: "input_audio_buffer.commit" }));
+          return turn.promise;
+        },
+        close() {
+          lost = true;
+          socket.close();
+        },
+      };
+    },
+  };
+}

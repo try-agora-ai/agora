@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { SpeechSynthesizerError } from "../../ports/speech-synthesizer.ts";
-import { createOpenAiRealtimeSpeech, type RealtimeSocket } from "./openai-realtime-speech.ts";
+import { createOpenAiRealtimeSpeech } from "./openai-realtime-speech.ts";
+import type { RealtimeSocket } from "./realtime-socket.ts";
 
 // #1043 (voice latency): our translation to OpenAI's Realtime API, text in and audio out, against a socket faked at the
 // network edge: what we send for each sentence, and the PCM we take from its audio deltas.
