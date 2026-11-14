@@ -12,6 +12,13 @@ log_format agora escape=json
   '"method":"$request_method","path":"$agora_log_path","status":$status,"duration_s":$request_time,'
   '"bytes_sent":$body_bytes_sent,"upstream_status":"$upstream_status","upstream_addr":"$upstream_addr",'
   '"upstream_duration_s":"$upstream_response_time"}';
+# #1043: the meeting bots' audio socket carries its token in the path, a credential for as long as the call lasts. Its
+# lines name the route, never the path: the same fields as `agora` otherwise.
+log_format agora_audio_socket escape=json
+  '{"time":"$time_iso8601","request_id":"$request_id","api_request_id":"$upstream_http_x_request_id",'
+  '"method":"$request_method","path":"/api/internal/meeting-bot/audio/<token>","status":$status,'
+  '"duration_s":$request_time,"bytes_sent":$body_bytes_sent,"upstream_status":"$upstream_status",'
+  '"upstream_addr":"$upstream_addr","upstream_duration_s":"$upstream_response_time"}';
 
 # #1043 (voice latency): the meeting bots' audio sockets are WebSockets; a request without Upgrade closes as before.
 map $http_upgrade $connection_upgrade {
@@ -64,6 +71,7 @@ server {
   # API's /internal/meeting-bot/audio/<token>. A call lasts up to 3 h (Attendee's max uptime); the meeting's audio
   # comes up the socket all the time and the client pings, so the 1 h read timeout of api-proxy.conf is never reached.
   location ^~ /api/internal/meeting-bot/audio/ {
+    access_log /var/log/nginx/access.log agora_audio_socket;
     include /etc/nginx/snippets/api-proxy.conf;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection $connection_upgrade;

@@ -114,6 +114,41 @@ try {
     );
   }
   console.log(`WebSocket ${socketRoute}: ${socket.words.join(" ")} passes the upgrade, unbuffered`);
+
+  // #1043 (review): the socket's path carries its token, a credential for as long as the call lasts. The location must
+  // log in a format of its own that names no variable holding the path or the request line (ADR-0014).
+  const formats = new Map(
+    http[0].children
+      .filter((node) => node.words[0] === "log_format")
+      .map((node) => [
+        node.words[1],
+        node.words
+          .slice(2)
+          .filter((word) => word !== "escape=json")
+          .join(""),
+      ]),
+  );
+  const logs = socket.children.filter((node) => node.words[0] === "access_log");
+  assert.ok(logs.length > 0, `WebSocket ${socketRoute} must set its own access_log, without the token`);
+  for (const log of logs) {
+    if (log.words[1] === "off") continue;
+    const format = formats.get(log.words[2] ?? "combined");
+    assert.ok(format !== undefined, `WebSocket ${socketRoute} logs in an unknown format: ${log.words.join(" ")}`);
+    for (const leak of [
+      "$request_uri",
+      "$uri",
+      "$request ",
+      '$request"',
+      "$document_uri",
+      "$agora_log_path",
+      "$args",
+    ]) {
+      assert.ok(!`${format} `.includes(leak), `WebSocket ${socketRoute} logs the token through ${leak.trim()}`);
+    }
+  }
+  console.log(
+    `WebSocket ${socketRoute}: logged without its path (${logs.map((log) => log.words.join(" ")).join("; ")})`,
+  );
 } catch (error) {
   console.error(`SSE proxy check: ${error.message}`);
   process.exitCode = 1;
