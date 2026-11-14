@@ -17,7 +17,11 @@ export type TranscriptionSession = {
 export type SpeechTranscriber = {
   /** The model, for the logs; never the text. */
   readonly model: string;
-  open(options: { signal?: AbortSignal }): Promise<TranscriptionSession>;
+  /**
+   * `onLost` is called once if the session dies on its own (the provider closed it, the network failed); a session we
+   * closed never calls it. A lost session takes no more audio and rejects every commit.
+   */
+  open(options: { signal?: AbortSignal; onLost?: () => void }): Promise<TranscriptionSession>;
 };
 
 export class SpeechTranscriberError extends Error {

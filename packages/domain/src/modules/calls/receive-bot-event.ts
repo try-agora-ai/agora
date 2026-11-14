@@ -7,7 +7,7 @@ import type { MeetingBotEvent } from "../../ports/meeting-bot.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { findPeopleNames } from "../identity/index.ts";
 import { appendEvent, findRoomRoster, listActiveMemberIds } from "../rooms/index.ts";
-import { hasCallAudioSocket } from "./call-audio-socket.ts";
+import { isCallHeardFromAudio } from "./call-audio-socket.ts";
 import { starterOf } from "./call-view.ts";
 import {
   type CallAgentRecord,
@@ -143,8 +143,12 @@ export async function receiveMeetingBotEvent(
 
   if (isAgentVoice(event.speaker.name)) return null;
   // #1043 (listening): while the call is heard from the listener's own audio, Meet's captions of the same speech are
-  // not written twice; if that socket closed, the captions are the call's transcript again.
-  if (event.source !== "audio" && deps.calls?.transcriber !== undefined && (await hasCallAudioSocket(deps, self.id))) {
+  // not written twice; if that socket closed, or a transcription on it is down, the captions are the transcript again.
+  if (
+    event.source !== "audio" &&
+    deps.calls?.transcriber !== undefined &&
+    (await isCallHeardFromAudio(deps, self.id))
+  ) {
     return null;
   }
   const memberIds = await listActiveMemberIds(deps.db, auth, found.roomId);

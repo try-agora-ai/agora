@@ -24,3 +24,28 @@ export async function hasCallAudioSocket(deps: Pick<Deps, "redis" | "clock">, ca
   const [open] = await deps.redis.readExpiringSets([socketKey(callAgentId)], deps.clock.now().getTime());
   return (open ?? []).length > 0;
 }
+
+/**
+ * #1043 (review): a transcription of the listener's socket is down (a lost session, one that could not open). While it
+ * is, Meet's captions are the transcript again. The mark expires on its own, so a listener that died does not keep it.
+ */
+const listeningDownKey = (callAgentId: string) => `call-listening-down:${callAgentId}`;
+const LISTENING_DOWN_MS = 2 * 60_000;
+
+export async function markCallListeningDown(deps: Pick<Deps, "redis" | "clock">, callAgentId: string): Promise<void> {
+  const now = deps.clock.now().getTime();
+  await deps.redis.addToExpiringSet(listeningDownKey(callAgentId), "1", now + LISTENING_DOWN_MS, LISTENING_DOWN_MS);
+}
+
+export async function clearCallListeningDown(deps: Pick<Deps, "redis">, callAgentId: string): Promise<void> {
+  await deps.redis.removeFromExpiringSet(listeningDownKey(callAgentId), "1");
+}
+
+/** Whether the call agent's socket is open and every transcription on it is up: only then are captions dropped. */
+export async function isCallHeardFromAudio(deps: Pick<Deps, "redis" | "clock">, callAgentId: string): Promise<boolean> {
+  const [open, down] = await deps.redis.readExpiringSets(
+    [socketKey(callAgentId), listeningDownKey(callAgentId)],
+    deps.clock.now().getTime(),
+  );
+  return (open ?? []).length > 0 && (down ?? []).length === 0;
+}

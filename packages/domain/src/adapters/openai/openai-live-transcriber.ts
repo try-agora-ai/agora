@@ -78,7 +78,7 @@ export function createOpenAiLiveTranscriber(options: {
   const connect = options.connect ?? nodeSocket;
   return {
     model: options.model,
-    async open({ signal }): Promise<TranscriptionSession> {
+    async open({ signal, onLost }): Promise<TranscriptionSession> {
       const opened = Promise.withResolvers<void>();
       const socket = (() => {
         try {
@@ -91,6 +91,8 @@ export function createOpenAiLiveTranscriber(options: {
       const committing: Array<PromiseWithResolvers<string>> = [];
       const turns = new Map<string, PromiseWithResolvers<string>>();
       let lost = false;
+      /** Set once the session opened; a loss before that is the open's own failure. */
+      let ready = false;
       const failAll = () => {
         lost = true;
         for (const turn of [...committing.splice(0), ...turns.values()]) turn.reject(new SpeechTranscriberError(null));
@@ -130,8 +132,11 @@ export function createOpenAiLiveTranscriber(options: {
         }
       });
       const lose = () => {
+        // A session we closed is not lost; one the provider or the network ended is told to the caller once.
+        const wasUp = ready && !lost;
         failAll();
         opened.reject(new SpeechTranscriberError(null));
+        if (wasUp) onLost?.();
       };
       socket.addEventListener("error", lose);
       socket.addEventListener("close", lose);
@@ -165,6 +170,7 @@ export function createOpenAiLiveTranscriber(options: {
           },
         }),
       );
+      ready = true;
       const resamplers = new Map<number, Resampler>();
       return {
         append(pcm, sampleRate) {

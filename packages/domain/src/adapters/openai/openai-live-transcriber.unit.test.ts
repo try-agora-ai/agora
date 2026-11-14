@@ -47,6 +47,8 @@ function fakeSocket() {
     sent,
     complete: (itemId: string, transcript: string) =>
       message({ type: "conversation.item.input_audio_transcription.completed", item_id: itemId, transcript }),
+    /** The provider (or the network) closes the socket. */
+    closeFromServer: () => emit("close"),
     fail: (itemId: string) =>
       message({
         type: "conversation.item.input_audio_transcription.failed",
@@ -128,4 +130,36 @@ it("a turn the transcriber failed rejects with an error that holds no vendor tex
   await expect(turn).rejects.toBeInstanceOf(SpeechTranscriberError);
   await expect(turn).rejects.not.toThrow(/what was said/);
   session.close();
+});
+
+// fails if: a socket the provider closed is not told to the caller (the person would never be heard again), or one we
+// closed is (#1043, review)
+it("tells the caller once when the provider closes the session, and never when the caller closed it", async () => {
+  const fake = fakeSocket();
+  const transcriber = createOpenAiLiveTranscriber({
+    apiKey: "sk-test",
+    model: "gpt-live-transcribe",
+    languages: ["pt"],
+    connect: () => fake.socket,
+  });
+  let lost = 0;
+  const session = await transcriber.open({ onLost: () => (lost += 1) });
+
+  fake.closeFromServer();
+  fake.closeFromServer();
+
+  expect(lost).toBe(1);
+  await expect(session.commit()).rejects.toBeInstanceOf(SpeechTranscriberError);
+
+  const other = fakeSocket();
+  let otherLost = 0;
+  const closing = await createOpenAiLiveTranscriber({
+    apiKey: "sk-test",
+    model: "gpt-live-transcribe",
+    languages: ["pt"],
+    connect: () => other.socket,
+  }).open({ onLost: () => (otherLost += 1) });
+  closing.close();
+  other.closeFromServer();
+  expect(otherLost).toBe(0);
 });

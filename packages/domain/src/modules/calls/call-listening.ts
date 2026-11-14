@@ -3,6 +3,7 @@ import type { Deps } from "../../deps.ts";
 import { errorFields } from "../../platform/logger.ts";
 import type { ParticipantAudio } from "../../ports/meeting-bot.ts";
 import type { SpeechTranscriber, TranscriptionSession } from "../../ports/speech-transcriber.ts";
+import { clearCallListeningDown, markCallListeningDown } from "./call-audio-socket.ts";
 import { listCallAgents } from "./calls.repo.ts";
 import { isAgentVoiceInCall, participantName, receiveMeetingBotEvent } from "./receive-bot-event.ts";
 import { VoiceActivity } from "./voice-activity.ts";
@@ -20,8 +21,10 @@ type Line = { callId: string; workspaceId: string; seq: number };
 const MAX_WAITING_BYTES = 16_000 * 2 * 5;
 /** A participant silent this long has their session closed; their next word opens another. */
 const IDLE_MS = 5 * 60_000;
-/** A participant whose session could not be opened is tried again after this. */
-const RETRY_MS = 30_000;
+/** A participant whose session was lost, or could not open, is tried again after 1 s, then 2, 4… up to 30 s. */
+const RETRY_FIRST_MS = 1_000;
+const RETRY_MAX_MS = 30_000;
+const retryAfter = (failures: number) => Math.min(RETRY_MAX_MS, RETRY_FIRST_MS * 2 ** Math.max(0, failures - 1));
 /**
  * The silence that ends a turn. Measured on pt-BR speech (#1043, 2026-11-14): 400 ms split a sentence at a comma's pause into
  * two lines, so the agent would hear half a question; 600 ms kept every sentence whole, for ~150 ms more.
@@ -31,8 +34,8 @@ const TURN_SILENCE_MS = 600;
 const UNKNOWN_SPEAKER = "Someone";
 
 type Participant =
-  | { kind: "opening"; waiting: ParticipantAudio[]; lastAt: number }
-  | { kind: "ignored"; until: number | null }
+  | { kind: "opening"; waiting: ParticipantAudio[]; lastAt: number; failures: number }
+  | { kind: "ignored"; until: number | null; failures: number }
   | {
       kind: "live";
       session: TranscriptionSession;
@@ -40,6 +43,7 @@ type Participant =
       vad: VoiceActivity;
       turnStartedAt: number | null;
       lastAt: number;
+      failures: number;
     };
 
 export type CallListener = { hear(audio: ParticipantAudio): void; close(): void };
@@ -53,7 +57,33 @@ export function listenToCall(
   const scope = { workspaceId: call.workspaceId };
   const ids = { callId: toPublicId("call", call.callId) };
   const participants = new Map<string, Participant>();
+  /** The participants whose transcription is down: while any is, the captions are the transcript (review, P2). */
+  const down = new Set<string>();
   let closed = false;
+
+  function fail(ref: string, failures: number) {
+    participants.set(ref, { kind: "ignored", until: deps.clock.now().getTime() + retryAfter(failures), failures });
+    down.add(ref);
+    markCallListeningDown(deps, call.callAgentId).catch((error: unknown) => {
+      deps.logger.warn("call listening down not marked", { ...ids, ...errorFields(error) });
+    });
+  }
+
+  function recovered(ref: string) {
+    if (!down.delete(ref) || down.size > 0) return;
+    clearCallListeningDown(deps, call.callAgentId).catch((error: unknown) => {
+      deps.logger.warn("call listening down not cleared", { ...ids, ...errorFields(error) });
+    });
+  }
+
+  /** The provider dropped a participant's session: it is closed, and their next turn opens another after a wait. */
+  function lost(ref: string, session: TranscriptionSession) {
+    const state = participants.get(ref);
+    if (closed || state?.kind !== "live" || state.session !== session) return;
+    session.close();
+    deps.logger.warn("call listening lost", { ...ids, failures: state.failures + 1 });
+    fail(ref, state.failures + 1);
+  }
 
   /** Only the bot whose lines are written transcribes, and never an agent's voice. */
   async function shouldTranscribe(ref: string): Promise<boolean> {
@@ -72,13 +102,19 @@ export function listenToCall(
       // A rate the VAD cannot frame ignores this participant (the adapter already drops the rates it does not send).
       vad = new VoiceActivity({ sampleRate, silenceMs: TURN_SILENCE_MS });
       if (!(await shouldTranscribe(ref))) {
-        participants.set(ref, { kind: "ignored", until: null });
+        participants.set(ref, { kind: "ignored", until: null, failures: 0 });
         return;
       }
-      session = await transcriber.open({});
+      const opened: { session: TranscriptionSession | null } = { session: null };
+      session = await transcriber.open({
+        onLost: () => {
+          if (opened.session !== null) lost(ref, opened.session);
+        },
+      });
+      opened.session = session;
     } catch (error) {
       deps.logger.warn("call listening not opened", { ...ids, ...errorFields(error) });
-      participants.set(ref, { kind: "ignored", until: deps.clock.now().getTime() + RETRY_MS });
+      fail(ref, state.failures + 1);
       return;
     }
     if (closed) {
@@ -92,8 +128,10 @@ export function listenToCall(
       vad,
       turnStartedAt: null,
       lastAt: state.lastAt,
+      failures: state.failures,
     };
     participants.set(ref, live);
+    recovered(ref);
     for (const audio of state.waiting) feed(ref, live, audio);
   }
 
@@ -125,6 +163,9 @@ export function listenToCall(
       return;
     }
     const transcribedAt = deps.clock.now().getTime();
+    const state = participants.get(ref);
+    // A turn heard: a later loss waits from the start again.
+    if (state?.kind === "live" && state.session === session) state.failures = 0;
     if (text === "" || closed) return;
     try {
       const name = (await participantName(deps, call.callId, ref)) ?? UNKNOWN_SPEAKER;
@@ -170,7 +211,8 @@ export function listenToCall(
       const state = participants.get(audio.participantRef);
       if (state === undefined || (state.kind === "ignored" && state.until !== null && now >= state.until)) {
         sweep(now);
-        const opening: Participant = { kind: "opening", waiting: [audio], lastAt: now };
+        const failures = state?.kind === "ignored" ? state.failures : 0;
+        const opening: Participant = { kind: "opening", waiting: [audio], lastAt: now, failures };
         participants.set(audio.participantRef, opening);
         void open(audio.participantRef, opening);
         return;

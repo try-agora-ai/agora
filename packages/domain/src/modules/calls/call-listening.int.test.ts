@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
+import type { Clock } from "../../platform/clock.ts";
 import type { MeetingBot } from "../../ports/meeting-bot.ts";
 import { fakeCallServices } from "../../testing/calls.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
@@ -54,9 +55,16 @@ function listeningBot() {
   return { bot, joins };
 }
 
-async function listeningCall(transcriber: FakeSpeechTranscriber) {
+/** A clock the test moves forward, for the waits before a lost session is opened again. */
+function movingClock(): Clock & { advance: (ms: number) => void } {
+  let now = Date.parse("2026-01-01T10:00:00.000Z");
+  return { now: () => new Date(now), advance: (ms) => (now += ms) };
+}
+
+async function listeningCall(transcriber: FakeSpeechTranscriber, clock = movingClock()) {
   const { bot, joins } = listeningBot();
   const deps = makeTestDeps({
+    clock,
     calls: { ...fakeCallServices(), meetingBot: bot, audioSocket: AUDIO, transcriber },
   });
   const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
@@ -75,10 +83,12 @@ async function listeningCall(transcriber: FakeSpeechTranscriber) {
   const lines: number[] = [];
   const follow = await followCallAudio(deps, token, () => undefined, { onLine: (line) => lines.push(line.seq) });
   if (follow === null) throw new Error("the socket was refused");
-  /** `ref` says `audio` on the socket, in chunks of 20 ms, as Attendee sends it. */
+  /** `ref` says `audio` on the socket, in chunks of 20 ms, as Attendee sends it; the meeting's time goes on. */
+  let meetingMs = 1_000;
   const say = (ref: string, audio: Buffer) => {
     for (let i = 0; i < audio.length; i += 640) {
-      follow.hear(JSON.stringify({ ref, pcm: audio.subarray(i, i + 640).toString("base64"), at: 1_000 + i / 32 }));
+      follow.hear(JSON.stringify({ ref, pcm: audio.subarray(i, i + 640).toString("base64"), at: meetingMs }));
+      meetingMs += 20;
     }
   };
   const present = (ref: string, name: string) =>
@@ -87,7 +97,17 @@ async function listeningCall(transcriber: FakeSpeechTranscriber) {
     (await listEvents(deps.db, owner, { roomId, after: 0, limit: 100 })).flatMap((event) =>
       event.type === "call.utterance" ? [{ speaker: event.payload.speaker.name, text: event.payload.text }] : [],
     );
-  return { deps, botRef, joins, follow, say, present, utterances, lines };
+  const caption = (key: string) =>
+    receiveMeetingBotEvent(deps, {
+      kind: "utterance",
+      botRef,
+      key,
+      speaker: { name: "Ada", ref: "spaces/x/devices/7" },
+      text: `caption ${key}`,
+      startedAt: 1,
+      durationMs: 1_000,
+    });
+  return { deps, botRef, joins, follow, say, present, utterances, lines, caption };
 }
 
 const turn = () => Buffer.concat([tone(300, 40), tone(900), tone(600, 40)]);
@@ -153,4 +173,36 @@ it("a turn transcribed as nothing writes nothing", async () => {
 
   expect(await call.utterances()).toEqual([]);
   expect(call.lines).toEqual([]);
+});
+
+// fails if: a session the provider dropped is used for good (the person is never heard again), or the captions stay
+// dropped while nothing transcribes (#1043, review)
+it("a lost transcription lets the captions through, and the person's next turn opens a new session after a wait", async () => {
+  const clock = movingClock();
+  const transcriber = new FakeSpeechTranscriber().willHear("primeira", "segunda");
+  const call = await listeningCall(transcriber, clock);
+  await call.present("spaces/x/devices/7", "Ada");
+  call.say("spaces/x/devices/7", turn());
+  await expect.poll(() => call.lines.length).toBe(1);
+
+  transcriber.sessions[0]?.lose();
+
+  // Nothing transcribes now: Meet's caption is the transcript again.
+  expect(await call.caption("while-down")).not.toBeNull();
+  // Within the wait, the person's speech opens no session.
+  call.say("spaces/x/devices/7", turn());
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(transcriber.sessions.length).toBe(1);
+  // After it, the next turn opens one and is heard; the captions are dropped again.
+  clock.advance(1_000);
+  call.say("spaces/x/devices/7", turn());
+  // `lines` counts what the listener told the workflow; the caption was written by the webhook's path.
+  await expect.poll(() => call.lines.length).toBe(2);
+  expect(transcriber.sessions.length).toBe(2);
+  expect(await call.caption("after")).toBeNull();
+  expect(await call.utterances()).toEqual([
+    { speaker: "Ada", text: "primeira" },
+    { speaker: "Ada", text: "caption while-down" },
+    { speaker: "Ada", text: "segunda" },
+  ]);
 });
