@@ -30,7 +30,7 @@ type Recorded = { name: string; input: Record<string, unknown> };
 
 /** The call's activities faked: each records what it got; the test scripts the turn and the reply. */
 function fakeActivities(script: {
-  turn: (seq: number | null, mayStart: boolean) => Awaited<ReturnType<CallActivities["takeCallTurn"]>>;
+  turn: (input: Parameters<CallActivities["takeCallTurn"]>[0]) => Awaited<ReturnType<CallActivities["takeCallTurn"]>>;
   speak: () => Awaited<ReturnType<CallActivities["speakCallReply"]>>;
 }) {
   const recorded: Recorded[] = [];
@@ -50,7 +50,7 @@ function fakeActivities(script: {
     },
     takeCallTurn: async (input) => {
       record("takeCallTurn", input);
-      return script.turn(input.seq, input.mayStart);
+      return script.turn(input);
     },
     speakCallReply: async (input) => {
       record("speakCallReply", input);
@@ -64,7 +64,12 @@ function fakeActivities(script: {
   return { activities, recorded };
 }
 
-async function runCall(activities: CallActivities, lines: number[], until: () => boolean): Promise<void> {
+async function runCall(
+  activities: CallActivities,
+  lines: number[],
+  until: () => boolean,
+  carried: number[] = [],
+): Promise<void> {
   const worker = await Worker.create({
     connection: env.nativeConnection,
     namespace: env.namespace ?? "default",
@@ -77,7 +82,7 @@ async function runCall(activities: CallActivities, lines: number[], until: () =>
     const handle = await env.client.workflow.start(CALL_SESSION_WORKFLOW, {
       workflowId: `session_test_${begun.callId}`,
       taskQueue: RUN_TASK_QUEUE,
-      args: [begun],
+      args: [begun, carried],
     });
     for (const seq of lines) await handle.signal(CALL_LINE_SIGNAL, seq);
     await expect.poll(until, { timeout: 20_000 }).toBe(true);
@@ -101,4 +106,49 @@ it("a reply that never comes is waited for once, until a deadline, and its run i
   expect(speaks.length).toBe(1);
   expect(typeof speaks[0]?.input.replyBy).toBe("number");
   expect(recorded.filter((one) => one.name === "giveUpCallRun").map((one) => one.input.runId)).toEqual([RUN]);
+});
+
+const turnsOf = (recorded: Recorded[]) =>
+  recorded
+    .filter((one) => one.name === "takeCallTurn")
+    .map(({ input }) => ({
+      seq: input.seq,
+      mayStart: input.mayStart,
+      mayStartIfCalled: input.mayStartIfCalled,
+      mayHold: input.mayHold,
+    }));
+
+// fails if: only the newest line of a batch may start a run, dropping an older line that called the agent by name;
+// or a line after the one that started a run may start a second
+it("an older line of a batch may start its run when called by name, and the lines after it start none", async () => {
+  const { activities, recorded } = fakeActivities({
+    turn: (input) =>
+      input.seq === 5 && input.mayStartIfCalled === true
+        ? { kind: "speak", callAgentId: "agent-in-call", runId: RUN }
+        : { kind: "listen", questionPending: false },
+    speak: () => ({ status: "spoken", durationMs: 0 }),
+  });
+
+  await runCall(activities, [], () => recorded.some((one) => one.name === "speakCallReply"), [5, 6]);
+
+  expect(turnsOf(recorded)).toEqual([
+    { seq: 5, mayStart: false, mayStartIfCalled: true, mayHold: false },
+    { seq: 6, mayStart: false, mayStartIfCalled: false, mayHold: false },
+  ]);
+});
+
+// fails if: a line whose speaker is still talking is decided at once, or held more than once
+it("a held line is taken again once, without the hold, after the speaker's next line or a short wait", async () => {
+  const { activities, recorded } = fakeActivities({
+    turn: (input) =>
+      input.mayHold === true ? { kind: "hold" } : { kind: "speak", callAgentId: "agent-in-call", runId: RUN },
+    speak: () => ({ status: "spoken", durationMs: 0 }),
+  });
+
+  await runCall(activities, [], () => recorded.some((one) => one.name === "speakCallReply"), [9]);
+
+  expect(turnsOf(recorded)).toEqual([
+    { seq: 9, mayStart: true, mayStartIfCalled: true, mayHold: true },
+    { seq: 9, mayStart: true, mayStartIfCalled: true, mayHold: false },
+  ]);
 });

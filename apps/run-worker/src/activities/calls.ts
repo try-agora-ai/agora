@@ -11,6 +11,8 @@ import {
 import { Context } from "@temporalio/activity";
 import type { ActivityDeps } from "./index.ts";
 
+type TurnFlags = { seq: number | null; mayStart: boolean; mayStartIfCalled?: boolean; mayHold?: boolean };
+
 /**
  * #1043: the steps of a call's workflow. Each reads the call from the Postgres by its id: the call's text never goes
  * into the workflow's history (ADR-0014), only ids, seqs and what to do next.
@@ -19,7 +21,7 @@ type CallActivities = {
   abandonUnjoinedBots(input: CallSessionStart): Promise<{ abandoned: number }>;
   reconcileCall(input: CallSessionStart): Promise<{ active: boolean }>;
   writeCallNotes(input: CallSessionStart): Promise<{ status: "written" | "already" | "skipped" }>;
-  takeCallTurn(input: CallSessionStart & { seq: number | null; mayStart: boolean }): Promise<CallTurn>;
+  takeCallTurn(input: CallSessionStart & TurnFlags): Promise<CallTurn>;
   speakCallReply(
     input: CallSessionStart & { callAgentId: string; runId: string; replyBy?: number },
   ): ReturnType<typeof speakCallReply>;
@@ -42,7 +44,7 @@ export function createCallActivities(
     async writeCallNotes(input: CallSessionStart) {
       return writeCallNotes(deps, input);
     },
-    async takeCallTurn(input: CallSessionStart & { seq: number | null; mayStart: boolean }): Promise<CallTurn> {
+    async takeCallTurn(input: CallSessionStart & TurnFlags): Promise<CallTurn> {
       return takeCallTurn(deps, input);
     },
     async speakCallReply(input: CallSessionStart & { callAgentId: string; runId: string; replyBy?: number }) {
