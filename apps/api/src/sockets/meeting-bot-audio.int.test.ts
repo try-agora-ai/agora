@@ -188,3 +188,19 @@ it("a participant's turn sent up the bot's socket becomes a line told to the cal
   expect(transcriber.sessions.map((one) => one.commits)).toEqual([1]);
   socket.close();
 });
+
+// fails if: a message larger than any real audio frame is read into memory instead of closing the socket (#1043, review)
+it("a message over the socket's size limit closes it as too big", async () => {
+  const { audioUrl } = await botWithSocket();
+  const socket = new WebSocket(audioUrl);
+  await new Promise((resolve, reject) => {
+    socket.addEventListener("open", resolve);
+    socket.addEventListener("error", reject);
+  });
+  const closed = new Promise<number>((resolve) => socket.addEventListener("close", (event) => resolve(event.code)));
+
+  socket.send("x".repeat(300 * 1024));
+
+  // 1009: message too big (RFC 6455).
+  expect(await closed).toBe(1009);
+});

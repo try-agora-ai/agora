@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { MeetingBot } from "../../ports/meeting-bot.ts";
 import type { SpeechChunk, StreamingSpeech } from "../../ports/speech-stream.ts";
@@ -190,4 +190,29 @@ it("only a token the API made opens a call agent's audio socket", async () => {
   const real = await followCallAudio(deps, token, () => undefined);
   expect(real).not.toBeNull();
   await real?.stop();
+});
+
+/** A token signed as the API signs it, for any pair: only the lookup by workspace can refuse it. */
+function signedToken(workspaceId: string, callAgentId: string): string {
+  const payload = `${workspaceId}.${callAgentId}`;
+  const mac = createHmac("sha256", Buffer.from(AUDIO.secret, "base64"))
+    .update(`agora-call-audio:${payload}`)
+    .digest("base64url");
+  return `${payload}.${mac}`;
+}
+
+// fails if: a validly signed token that pairs one workspace with another workspace's call agent opens its socket
+// (#1043, review)
+it("a validly signed token of another workspace's call agent opens nothing", async () => {
+  const { bot, joins } = recordingBot();
+  const voice = fakeVoice(() => [[1, 2]]);
+  const { deps } = await callWithReply(servicesWith(bot, voice.voice));
+  const token = joins[0]?.audioUrl?.slice(`${AUDIO.url}/`.length) ?? "";
+  const [workspaceId, callAgentId] = token.split(".");
+  if (!workspaceId || !callAgentId) throw new Error("no token");
+  const other = await roomWithAgent(deps, bob);
+
+  // The signature itself holds: the same signer gives back the API's own token for the real pair.
+  expect(signedToken(workspaceId, callAgentId)).toBe(token);
+  expect(await followCallAudio(deps, signedToken(other.owner.workspaceId, callAgentId), () => undefined)).toBeNull();
 });
