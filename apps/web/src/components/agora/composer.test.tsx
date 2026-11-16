@@ -640,12 +640,18 @@ it("Message measures its height again when its width changes", () => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      constructor(private readonly react: () => void) {
-        observed.push(() => this.react());
+      constructor(react: () => void) {
+        observed.push(react);
       }
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() {
+        // The test fires the resize itself through `observed`; nothing to watch.
+      }
+      unobserve() {
+        // Nothing was watched, so nothing to stop.
+      }
+      disconnect() {
+        // Nothing was watched, so nothing to stop.
+      }
     },
   );
   renderComposer();
