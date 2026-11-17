@@ -30,6 +30,7 @@ export function contextBudget(
 
 export const SEARCH_ROOM_HISTORY = "search_room_history";
 export const READ_ROOM_MESSAGES = "read_room_messages";
+export const READ_ROOM_FILE = "read_room_file";
 
 /** Told the model when its context does not hold the whole Room, as the line of a cut history points at the tools. */
 export const HISTORY_INSTRUCTIONS = [
@@ -41,4 +42,5 @@ export const HISTORY_INSTRUCTIONS = [
 /** #1028/#315: D is metadata, not another request; relative time belongs to the original message. */
 export const CONTEXT_READING_INSTRUCTIONS =
   "The final context block is reference data for the requests in the conversation, not a new message or task. " +
+  "Answer the last message of the conversation, the one that asked you now. An earlier message that asked you and got no answer is context: do not answer it again unless the last message asks for it; if it matters, say so in one line. " +
   "Resolve relative dates from the timestamp of the message that used them, and distinguish a planned event from a confirmed event.";

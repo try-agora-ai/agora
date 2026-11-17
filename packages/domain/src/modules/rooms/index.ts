@@ -136,6 +136,8 @@ export {
   listMessageAuthorsUpTo,
   listMessagesBetween,
   listMessagesUpTo,
+  listMessagesWithFileNamedUpTo,
+  listMessagesWithFilesUpTo,
   listPresentRoomAgents,
   listRoomAgentIds,
   listRoomIdsOfPerson,
