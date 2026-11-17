@@ -83,6 +83,7 @@ import {
   TOOL_KIND_MCP,
 } from "./names.ts";
 import { recordOutputCheck } from "./output-check-metrics.ts";
+import { observeProcessUp } from "./process-metrics.ts";
 import { recordRunPhase } from "./run-phases.ts";
 import { safeSpanExporters } from "./safe-span-exporter.ts";
 import { recordMemoryRecall, recordToolCall } from "./tool-metrics.ts";
@@ -172,6 +173,7 @@ export function startTelemetry(options: { serviceName: string }): void {
     readers: [new PeriodicExportingMetricReader({ exporter: new OTLPMetricExporter() })],
   });
   metrics.setGlobalMeterProvider(meterProvider);
+  observeProcessUp(meterProvider);
   // Only queries made inside a request: background work does not open traces of its own. Never
   // `enhancedDatabaseReporting`, which records the parameters.
   new PgInstrumentation({ requireParentSpan: true });

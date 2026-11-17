@@ -128,6 +128,12 @@ export const TEMPORAL_SPAN_OPERATIONS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * #1078: a heartbeat of each process, 1 at every export and without attributes. The absence alerts of `docs/alerts.md`
+ * read it: a counter only shows after its first event, so without it an idle process and a dead one look the same.
+ */
+export const METRIC_PROCESS_UP = "agora.process.up";
+
+/**
  * #22: the metrics of the runs and their attributes. Every attribute value comes from our code: a state, an outcome
  * code, a model's id from the providers' list or a workspace's id; never anything a person wrote.
  */
