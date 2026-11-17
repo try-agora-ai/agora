@@ -132,6 +132,18 @@ start_image_redis() {
   wait_for 5 redis_up || as_root timeout "$(limit 15)" runuser -u redis -- redis-server /etc/redis/redis.conf --daemonize yes >>"$LOG" 2>&1 || true
 }
 
+# ADR-0127: the Core's migrations create the pgvector extension, which compose.yaml's image has and the system
+# package of the image's Postgres may not. Only the Core's tests need it, so a failed install warns and goes on.
+ensure_pgvector() {
+  local available
+  available="$(psql_admin -c "SELECT 1 FROM pg_available_extensions WHERE name = 'vector'" 2>>"$LOG" || true)"
+  [ "$available" = 1 ] && return 0
+  local major
+  major="$(psql_admin -c "SHOW server_version_num" 2>>"$LOG" | cut -c1-2)"
+  as_root timeout "$(limit 120)" apt-get install -y -q "postgresql-$major-pgvector" >>"$LOG" 2>&1 ||
+    echo "[agora-cloud] pgvector is not installed for Postgres $major: the Core's tests (cargo test -p agora-core) need it; install postgresql-$major-pgvector or use AGORA_CLOUD_INFRA=compose." >&2
+}
+
 start_services() {
   command -v pg_lsclusters >/dev/null && command -v redis-cli >/dev/null ||
     fail "Postgres or Redis is not installed in this image" \
@@ -150,6 +162,7 @@ SELECT format('CREATE ROLE %I', '$DB_USER') WHERE NOT EXISTS (SELECT FROM pg_rol
 ALTER ROLE $DB_USER WITH LOGIN SUPERUSER PASSWORD '$DB_PASSWORD';
 SELECT format('CREATE DATABASE %I OWNER %I', '$DB_NAME', '$DB_USER') WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '$DB_NAME') \gexec
 SQL
+  ensure_pgvector
 
   REDIS_PORT="$(awk '$1 == "port" {print $2}' /etc/redis/redis.conf 2>/dev/null | tail -n 1)"
   REDIS_PORT="${REDIS_PORT:-6379}"

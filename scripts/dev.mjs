@@ -1,5 +1,5 @@
 // Single development command: .env, Postgres, Redis and Temporal, migrations, API, web and the run worker. With
-// `--library` (`bun run dev:library`, #652), the Library too: Qdrant and the S3 server, the Core and the vault built
+// `--library` (`bun run dev:library`, #652), the Library too: the S3 server, the Core and the vault built
 // from their Dockerfiles into containers (no Rust toolchain needed), and the Connectors from source.
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -36,7 +36,7 @@ if (refusal !== null) {
   process.exit(1);
 }
 
-run("docker", ["compose", "up", "-d", "--wait", "postgres", "redis", "temporal", ...(library ? ["qdrant", "s3"] : [])]);
+run("docker", ["compose", "up", "-d", "--wait", "postgres", "redis", "temporal", ...(library ? ["s3"] : [])]);
 // The first build of each takes minutes; later ones reuse Docker's cache. Each applies its own migrations on start.
 if (library) {
   // The Core and the vault do not create their database, and a Postgres volume older than its init script lacks them.
