@@ -1,15 +1,12 @@
 #![cfg(test)]
 mod common;
 
-use std::sync::Arc;
-use std::time::Duration;
-
-use common::held_delete::HeldDelete;
 use common::{TestCore, document, workspace};
 use serde_json::{Value, json};
 
-// #323: a write puts its chunks in Qdrant before it publishes the revision in Postgres. A write that fails between the
-// two must not show its text, and the next write of the document repairs what the failed one left in the index.
+// ADR-0128: a write publishes the row, its chunks and the version in one transaction. A write that fails at any step
+// leaves the document as it was, in the search and in the index: never a row without its chunks, nor chunks without
+// their row.
 
 fn page(ws: &str, ds: &str, text: &str, version: i64) -> Value {
     let mut body = document(ws, ds, "page", &["page"], &[json!({ "level": 0, "content": text })]);
@@ -24,14 +21,14 @@ fn chunk(text: &str) -> String {
 const A: &str = "The offsite is in Lisbon.";
 const B: &str = "The offsite moved to Porto.";
 
-/// Makes every change of a document's text fail in Postgres, after the Core wrote the new chunks in Qdrant.
+/// Makes every change of a document's text fail in Postgres, after the Core embedded the new chunks.
 const REFUSE_NEW_TEXT: &str = "CREATE FUNCTION refuse_new_text() RETURNS trigger LANGUAGE plpgsql AS $$
        BEGIN RAISE EXCEPTION 'the test refuses the new text'; END $$;
      CREATE TRIGGER refuse_new_text BEFORE UPDATE ON document FOR EACH ROW
        WHEN (NEW.text_hash <> OLD.text_hash) EXECUTE FUNCTION refuse_new_text();";
 const ACCEPT_NEW_TEXT: &str = "DROP TRIGGER refuse_new_text ON document; DROP FUNCTION refuse_new_text();";
 
-/// Starts a Core where `A` was written at version 1 and `B` failed at version 2 between Qdrant and Postgres.
+/// Writes `A` at version 1, then `B` at version 2, which fails when its row is written.
 async fn after_a_failed_write(core: &TestCore, ws: &str, ds: &str) {
     let (status, body) = core.post("/v1/documents", &page(ws, ds, A, 1)).await;
     assert_eq!(status, 200, "{body}");
@@ -55,6 +52,67 @@ async fn the_text_of_a_write_whose_row_failed_is_not_found() {
 
     assert_eq!(failed, 500);
     assert_eq!(found, vec![chunk(A)]);
+    assert_eq!(core.indexed_texts(&ws).await, vec![chunk(A)]);
+}
+
+/// Makes every new chunk fail in Postgres, the step of a write after its row.
+const REFUSE_CHUNKS: &str = "CREATE FUNCTION refuse_chunks() RETURNS trigger LANGUAGE plpgsql AS $$
+       BEGIN RAISE EXCEPTION 'the test refuses the chunks'; END $$;
+     CREATE TRIGGER refuse_chunks BEFORE INSERT ON chunk FOR EACH ROW EXECUTE FUNCTION refuse_chunks();";
+
+// fails if: the row of a write is published while its chunks are not: the document would be listed with a text the
+// search never finds, or lose the chunks of the text it had
+#[tokio::test]
+async fn a_write_whose_chunks_failed_leaves_the_row_and_the_chunks_as_they_were() {
+    let core = TestCore::start().await;
+    let ws = workspace();
+    let ds = core.data_source(&ws, "notion").await;
+    core.post("/v1/documents", &page(&ws, &ds, A, 1)).await;
+    let keys = core.document_keys(&ws).await;
+    core.execute_as_admin(REFUSE_CHUNKS).await;
+
+    let (failed, _) = core.post("/v1/documents", &page(&ws, &ds, B, 2)).await;
+    let mut db = core.connect_as_admin().await;
+    let (hash_of_b, title): (bool, String) = sqlx::query_as(
+        "SELECT chunk_count = 0 OR text_hash IS NULL, title FROM document WHERE workspace_id = $1::uuid",
+    )
+    .bind(ws.trim_start_matches("workspace_"))
+    .fetch_one(&mut db)
+    .await
+    .expect("read the row");
+    let version: Option<i64> = sqlx::query_scalar("SELECT version FROM document_version WHERE workspace_id = $1::uuid")
+        .bind(ws.trim_start_matches("workspace_"))
+        .fetch_optional(&mut db)
+        .await
+        .expect("read the version");
+
+    assert_eq!(failed, 500);
+    assert_eq!(
+        core.search("offsite", &ws, json!([{ "data_source_id": ds }])).await,
+        vec![chunk(A)]
+    );
+    assert_eq!(core.indexed_texts(&ws).await, vec![chunk(A)]);
+    assert_eq!((hash_of_b, title.as_str(), version), (false, "Title of page", Some(1)));
+    assert_eq!(core.document_keys(&ws).await, keys);
+}
+
+// fails if: the first write of a document leaves its row when its chunks fail, a document without chunks
+#[tokio::test]
+async fn a_new_document_whose_chunks_failed_leaves_no_row() {
+    let core = TestCore::start().await;
+    let ws = workspace();
+    let ds = core.data_source(&ws, "notion").await;
+    core.execute_as_admin(REFUSE_CHUNKS).await;
+
+    let (failed, _) = core.post("/v1/documents", &page(&ws, &ds, A, 1)).await;
+    let (_, nodes) = core
+        .post("/v1/nodes", &json!({ "workspace_id": ws, "data_source_id": ds }))
+        .await;
+
+    assert_eq!(failed, 500);
+    assert_eq!(core.document_keys(&ws).await, Vec::<String>::new());
+    assert_eq!(core.indexed_texts(&ws).await, Vec::<String>::new());
+    assert_eq!(nodes, json!({ "nodes": [], "next_cursor": null }));
 }
 
 // fails if: the row of a write is published while its version is not, and a write that failed shows its text
@@ -79,8 +137,8 @@ async fn the_text_of_a_write_whose_version_failed_is_not_found() {
     assert_eq!(found, vec![chunk(A)]);
 }
 
-// fails if: a write of the published text after a failed one takes the index as matching the row, and the failed
-// write's chunks stay in it
+// fails if: a write of the published text after a failed one is not what is found, or the failed write's chunks are
+// in the index
 #[tokio::test]
 async fn after_a_failed_write_a_newer_write_of_the_published_text_is_what_is_found() {
     let core = TestCore::start().await;
@@ -131,7 +189,8 @@ async fn the_failed_older_write_stays_refused_after_a_newer_one_is_confirmed() {
     assert_eq!(found, vec![chunk(A)]);
 }
 
-// fails if: a write of the same text takes the row's hash as proof that the index holds its chunks
+// fails if: a write of the same text takes the row's hash as proof that the index holds its chunks: after the move
+// from the former index, every document's chunks come back this way (ADR-0128)
 #[tokio::test]
 async fn a_write_of_the_same_text_puts_back_the_chunks_the_index_lost() {
     let core = TestCore::start().await;
@@ -168,72 +227,4 @@ async fn a_failed_write_and_its_repair_leave_the_same_document_id_of_another_wor
     assert_eq!(ours, vec![chunk(A)]);
     assert_eq!(found, vec![chunk(theirs)]);
     assert_eq!(core.indexed_texts(&other).await, vec![chunk(theirs)]);
-}
-
-/// A/v1 is published. B/v2 publishes its row, and its Postgres connection ends before its cleanup of the other
-/// revisions reaches Qdrant: the lock goes with the connection. `newer` at v3 takes the lock, publishes and cleans,
-/// and only then B's cleanup reaches Qdrant. Returns the status of B and of `newer`, the search and the index.
-async fn a_late_cleanup_after(newer: &str) -> ((u16, u16), Vec<String>, Vec<String>) {
-    let qdrant = HeldDelete::start(&common::qdrant_url()).await;
-    let core = Arc::new(TestCore::start_through(&qdrant.url).await);
-    let ws = workspace();
-    let ds = core.data_source(&ws, "notion").await;
-    let (status, body) = core.post("/v1/documents", &page(&ws, &ds, A, 1)).await;
-    assert_eq!(status, 200, "{body}");
-
-    qdrant.arm();
-    let late = tokio::spawn({
-        let (core, body) = (Arc::clone(&core), page(&ws, &ds, B, 2));
-        async move { core.post("/v1/documents", &body).await }
-    });
-    // A guard against a proxy that never sees the cleanup, not a wait for an order.
-    tokio::time::timeout(Duration::from_secs(30), qdrant.wait_held())
-        .await
-        .expect("B's cleanup reaches the proxy");
-    assert_eq!(core.terminate_the_lock_holder().await, 1);
-    let (newer_status, body) = core.post("/v1/documents", &page(&ws, &ds, newer, 3)).await;
-    assert_eq!(newer_status, 200, "{body}");
-    qdrant.release();
-    let (late_status, body) = late.await.expect("B's request");
-    assert_eq!(late_status, 200, "{body}");
-
-    let found = core.search("offsite", &ws, json!([{ "data_source_id": ds }])).await;
-    ((late_status, newer_status), found, core.indexed_texts(&ws).await)
-}
-
-// fails if: the cleanup of a write whose lock was lost after it published deletes a newer revision published since
-#[tokio::test]
-async fn a_late_cleanup_leaves_the_revision_published_after_it() {
-    const C: &str = "The offsite is cancelled.";
-
-    let (statuses, found, indexed) = a_late_cleanup_after(C).await;
-
-    assert_eq!(statuses, (200, 200));
-    assert_eq!(found, vec![chunk(C)]);
-    assert_eq!(indexed, vec![chunk(C)]);
-}
-
-// fails if: the late cleanup deletes the revisions it knew of, and one of them is published again since
-#[tokio::test]
-async fn a_late_cleanup_leaves_an_older_text_published_again_after_it() {
-    let (statuses, found, indexed) = a_late_cleanup_after(A).await;
-
-    assert_eq!(statuses, (200, 200));
-    assert_eq!(found, vec![chunk(A)]);
-    assert_eq!(indexed, vec![chunk(A)]);
-}
-
-// fails if: the chunks a Core older than the generations wrote are never cleaned
-#[tokio::test]
-async fn the_chunks_written_before_generations_are_cleaned_by_the_next_write() {
-    let core = TestCore::start().await;
-    let ws = workspace();
-    let ds = core.data_source(&ws, "notion").await;
-    core.post("/v1/documents", &page(&ws, &ds, A, 1)).await;
-    core.forget_generations(&ws).await;
-
-    let (status, body) = core.post("/v1/documents", &page(&ws, &ds, B, 2)).await;
-
-    assert_eq!(status, 200, "{body}");
-    assert_eq!(core.indexed_texts(&ws).await, vec![chunk(B)]);
 }

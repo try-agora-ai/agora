@@ -7,16 +7,13 @@ mod documents;
 mod extract;
 mod nodes;
 mod search;
-mod sweep;
 mod text;
-
-pub use sweep::Sweep;
 
 use std::fmt;
 use std::sync::Arc;
 
 use opentelemetry::KeyValue;
-use opentelemetry::metrics::{Counter, Gauge, Histogram};
+use opentelemetry::metrics::{Counter, Histogram};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tokio::sync::Semaphore;
@@ -26,9 +23,9 @@ use crate::config::Config;
 use crate::embedder::{EmbedError, Embedder};
 use crate::extract::ExtractError;
 use crate::ids::{DataSourceId, WorkspaceId};
-use crate::index::{ChunkIndex, IndexError};
+use crate::index::{ChunkIndex, SearchError};
 use crate::split::{SplitError, Tokenizer};
-use crate::store::{self, StoreError};
+use crate::store::StoreError;
 
 #[derive(Debug)]
 pub enum CoreError {
@@ -36,7 +33,8 @@ pub enum CoreError {
     DataSourceNotFound,
     Extract(ExtractError),
     Store(StoreError),
-    Index(IndexError),
+    /// A chunk of another workspace came back from the search: the filter is broken (ADR-0042).
+    OutsideWorkspace,
     Embed(EmbedError),
 }
 
@@ -47,7 +45,7 @@ impl fmt::Display for CoreError {
             Self::DataSourceNotFound => write!(f, "data source not found"),
             Self::Extract(error) => write!(f, "{}", error.reason()),
             Self::Store(error) => write!(f, "postgres: {}", store_error_kind(error)),
-            Self::Index(error) => write!(f, "{error}"),
+            Self::OutsideWorkspace => write!(f, "a chunk outside the filter's workspace"),
             Self::Embed(error) => write!(f, "{error}"),
         }
     }
@@ -69,9 +67,12 @@ impl From<StoreError> for CoreError {
     }
 }
 
-impl From<IndexError> for CoreError {
-    fn from(error: IndexError) -> Self {
-        Self::Index(error)
+impl From<SearchError> for CoreError {
+    fn from(error: SearchError) -> Self {
+        match error {
+            SearchError::Store(error) => Self::Store(error),
+            SearchError::OutsideWorkspace => Self::OutsideWorkspace,
+        }
     }
 }
 
@@ -90,8 +91,8 @@ impl From<SplitError> for CoreError {
     }
 }
 
-/// The document a divergence or a repair of its revision is about (#323), with the version of the write that found it,
-/// or the version the document has published when the search found it.
+/// The document whose published revision lacked its chunks and was indexed again (ADR-0128), with the version of the
+/// write that did it.
 struct RevisionOf {
     workspace: WorkspaceId,
     data_source: DataSourceId,
@@ -111,37 +112,27 @@ pub struct Core {
     max_table_rows: usize,
     search_duration: Histogram<f64>,
     extraction_failures: Counter<u64>,
-    revision_divergences: Counter<u64>,
     revision_repairs: Counter<u64>,
-    pending_cleanups: Gauge<u64>,
-    oldest_pending_cleanup: Gauge<f64>,
-    /// #507: what the sweep of the index took out, by kind.
-    swept: Counter<u64>,
-    /// #507: the writes recorded and not published, measured by each round of the sweep.
-    recorded_writes: Gauge<u64>,
     /// Extractions running at once: each holds a file of up to 50 MB and what its reader makes of it.
     extractions: Arc<Semaphore>,
 }
 
 impl Core {
-    /// Connects to Postgres and Qdrant, applies the migrations and creates the collection of the embedder's model.
+    /// Connects to Postgres and applies the migrations, pgvector among them (ADR-0128).
     pub async fn start(config: &Config, embedder: Arc<dyn Embedder>) -> Result<Self, Box<dyn std::error::Error>> {
         let pool = PgPoolOptions::new()
             .max_connections(10)
+            .after_connect(|conn, _| {
+                Box::pin(async move {
+                    sqlx::Executor::execute(&mut *conn, crate::index::SESSION_SETTINGS).await?;
+                    Ok(())
+                })
+            })
             .connect(&config.database_url)
             .await?;
         // sqlx applies each file in its own transaction, under an advisory lock: two replicas starting at once is safe.
         sqlx::migrate!("./migrations").run(&pool).await?;
-        let collection = format!("{}_{}", config.collection_prefix, embedder.model());
-        let index = ChunkIndex::connect(
-            &config.qdrant_url,
-            config.qdrant_api_key.as_deref(),
-            collection,
-            embedder.dimensions(),
-            config.qdrant_creation_wait,
-        )?;
-        index.ensure_collection().await?;
-        store::dangerously_place_unplaced_documents(&pool, index.collection()).await?;
+        let index = ChunkIndex::new(embedder.model(), embedder.dimensions());
         let search_duration = opentelemetry::global::meter("agora-core")
             .f64_histogram("core.search.duration")
             .with_unit("ms")
@@ -151,30 +142,9 @@ impl Core {
             .u64_counter("core.extract.failures")
             .with_description("Files whose text could not be extracted, by reason")
             .build();
-        let revision_divergences = opentelemetry::global::meter("agora-core")
-            .u64_counter("core.revision.divergences")
-            .with_description("Documents whose chunks in the index are not of the revision the row published (#323)")
-            .build();
         let revision_repairs = opentelemetry::global::meter("agora-core")
             .u64_counter("core.revision.repairs")
-            .with_description("Writes that put back the published revision's chunks or removed the others (#323)")
-            .build();
-        let pending_cleanups = opentelemetry::global::meter("agora-core")
-            .u64_gauge("core.index_cleanup.pending")
-            .with_description("Removed documents whose chunks Qdrant has not confirmed deleted yet (#324)")
-            .build();
-        let oldest_pending_cleanup = opentelemetry::global::meter("agora-core")
-            .f64_gauge("core.index_cleanup.oldest_age")
-            .with_unit("s")
-            .with_description("How long the oldest pending cleanup of a removed document has waited (#324)")
-            .build();
-        let swept = opentelemetry::global::meter("agora-core")
-            .u64_counter("core.index_sweep.cleaned")
-            .with_description("Recorded writes and pending cleanups the sweep of the index took out, by kind (#507)")
-            .build();
-        let recorded_writes = opentelemetry::global::meter("agora-core")
-            .u64_gauge("core.index_write.pending")
-            .with_description("Writes recorded before Qdrant and not published yet (#507)")
+            .with_description("Writes that indexed again a published revision whose chunks were missing (ADR-0128)")
             .build();
         Ok(Self {
             pool,
@@ -185,32 +155,14 @@ impl Core {
             max_table_rows: config.max_table_rows,
             search_duration,
             extraction_failures,
-            revision_divergences,
             revision_repairs,
-            pending_cleanups,
-            oldest_pending_cleanup,
-            swept,
-            recorded_writes,
             extractions: Arc::new(Semaphore::new(EXTRACTIONS_AT_ONCE)),
         })
     }
 
-    /// #323: the ids go to the log line, never to the metric's attributes; neither carries a text or a query.
-    fn revision_divergence(&self, of: &RevisionOf, found_in: &'static str, chunks: u64) {
-        self.revision_divergences.add(1, &[KeyValue::new("found_in", found_in)]);
-        tracing::info!(
-            workspace_id = %of.workspace,
-            data_source_id = %of.data_source,
-            document_key = %of.document_key,
-            version = of.version,
-            found_in,
-            chunks,
-            "chunks of an unpublished revision"
-        );
-    }
-
-    /// `kind` is `missing_chunks` when the published revision lacked chunks in the index, and `stale_chunks` when
-    /// another revision's were left from a write that failed.
+    /// The ids go to the log line, never to the metric's attributes; neither carries a text or a query. `kind` is
+    /// `missing_chunks`: the published revision had fewer chunks of this model than the row counts, as every document
+    /// has after the move from the former index until its next write (ADR-0128), and this write indexed it again.
     fn revision_repair(&self, of: &RevisionOf, kind: &'static str) {
         self.revision_repairs.add(1, &[KeyValue::new("kind", kind)]);
         tracing::info!(
@@ -223,25 +175,8 @@ impl Core {
         );
     }
 
-    /// #324: measured when a removal marks a document or a cleanup ends, finished or failed; between two, the age is
-    /// the one measured last.
-    async fn measure_pending_cleanups(&self) {
-        match store::dangerously_pending_index_cleanups(&self.pool).await {
-            Ok((pending, oldest_age)) => {
-                self.pending_cleanups.record(u64::try_from(pending).unwrap_or(0), &[]);
-                self.oldest_pending_cleanup.record(oldest_age, &[]);
-            }
-            Err(error) => tracing::warn!(error = %CoreError::from(error), "pending cleanups not measured"),
-        }
-    }
-
-    pub fn collection(&self) -> &str {
-        self.index.collection()
-    }
-
     pub async fn health(&self) -> Result<(), CoreError> {
         sqlx::query("SELECT 1").execute(&self.pool).await?;
-        self.index.health().await?;
         Ok(())
     }
 }

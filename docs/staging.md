@@ -14,11 +14,10 @@ O código não sabe que roda no Railway (ADR-0021): nada em `apps/`, `packages/`
 | `core` | `rust/crates/core/Dockerfile`, porta 3100; banco `agora_core` | Não | Sim |
 | `credentials` | `rust/crates/credentials/Dockerfile`, porta 3200; banco `agora_credentials` | Não | Sim |
 | `connectors` | `apps/connectors/Dockerfile`, porta 3300; banco `agora_connectors`; workers no Temporal Cloud | Não | Não: long-poll no Temporal |
-| `qdrant` | Imagem `qdrant/qdrant:v1.19.2`, volume em `/qdrant/storage`, API key, gRPC na porta 6334 | Não | Não |
-| `Postgres` | Template oficial do Railway, PostgreSQL 18 | Não | Não |
+| `Postgres` | PostgreSQL 18 com a extensão pgvector (os vetores do Core, [ADR-0128](adr/0128-busca-vetorial-do-core-em-pgvector.md)): imagem `pgvector/pgvector:0.8.6-pg18-trixie`, volume do template oficial do Railway | Não | Não |
 | `valkey` | Imagem `valkey/valkey:9.1` com volume em `/data` (ADR-0017) | Não | Não |
 
-O bucket `connectors` é do Railway e usa seu endpoint S3 e as variáveis `CONNECTORS_S3_*`; não participa da rede privada dos containers (ADR-0021). O Temporal Cloud é externo ao Railway: os workers `upsert-queue` e `connectors` executam no serviço `connectors`, e os de runs no `run-worker`. Só a `web` tem domínio público; API, Core, cofre, Connectors e Qdrant se comunicam pela rede privada.
+O bucket `connectors` é do Railway e usa seu endpoint S3 e as variáveis `CONNECTORS_S3_*`; não participa da rede privada dos containers (ADR-0021). O Temporal Cloud é externo ao Railway: os workers `upsert-queue` e `connectors` executam no serviço `connectors`, e os de runs no `run-worker`. Só a `web` tem domínio público; API, Core, cofre e Connectors se comunicam pela rede privada.
 
 O sono automático dos bancos fica desligado. Isso é diferente do desligamento explícito de todo o staging, incluindo os bancos, quando ninguém o usa (ver "Operação").
 
@@ -92,13 +91,12 @@ Nomes conferidos em `apps/{api,run-worker,connectors}/src/config.ts` e `rust/cra
 | --- | --- |
 | `api` | `CORE_URL`, `CORE_API_TOKEN`, `CONNECTORS_URL`, `CONNECTORS_API_TOKEN`, `CREDENTIALS_URL`, `CREDENTIALS_API_TOKEN` |
 | `run-worker` | `CORE_URL`, `CORE_RUN_WORKER_TOKEN`, `CREDENTIALS_URL`, `CREDENTIALS_RUN_WORKER_TOKEN`, `OPENAI_API_KEY`, `CONNECTORS_URL` e `CONNECTORS_API_TOKEN` (os mesmos valores da `api`; o run lê os anexos da mensagem, #709) |
-| `core` | `CORE_PORT`, `CORE_DATABASE_URL`, `QDRANT_URL`, `QDRANT_API_KEY`, `CORE_CALLER_TOKENS`, `CORE_EMBEDDER`, `CORE_OPENAI_API_KEY`, `RUST_LOG` |
+| `core` | `CORE_PORT`, `CORE_DATABASE_URL`, `CORE_CALLER_TOKENS`, `CORE_EMBEDDER`, `CORE_OPENAI_API_KEY`, `RUST_LOG` |
 | `credentials` | `CREDENTIALS_PORT`, `CREDENTIALS_DATABASE_URL`, `CREDENTIALS_ENCRYPTION_KEY`, `CREDENTIALS_CALLER_TOKENS`, `RUST_LOG` |
 | `connectors` | `CONNECTORS_PORT`, `CONNECTORS_DATABASE_URL`, `CONNECTORS_API_TOKEN`, `CONNECTORS_CORE_URL`, `CONNECTORS_CORE_TOKEN`, `CONNECTORS_CREDENTIALS_URL`, `CONNECTORS_CREDENTIALS_TOKEN` |
 | `connectors` (bucket) | `CONNECTORS_S3_ENDPOINT`, `CONNECTORS_S3_REGION`, `CONNECTORS_S3_BUCKET`, `CONNECTORS_S3_ACCESS_KEY_ID`, `CONNECTORS_S3_SECRET_ACCESS_KEY`, `CONNECTORS_S3_FORCE_PATH_STYLE` |
 | `api`, `connectors`, `run-worker` (Temporal Cloud) | `TEMPORAL_ADDRESS`, `TEMPORAL_NAMESPACE`, `TEMPORAL_API_KEY` |
 | `core`, `credentials`, `connectors`, `run-worker` (Grafana Cloud) | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` |
-| `qdrant` | `QDRANT__SERVICE__API_KEY`, `QDRANT__SERVICE__HOST`, `QDRANT__TELEMETRY_DISABLED` |
 
 As URLs internas usam referências do Railway, sem endereço fixo:
 
@@ -107,12 +105,11 @@ As URLs internas usam referências do Railway, sem endereço fixo:
 | Core (`CORE_URL`, `CONNECTORS_CORE_URL`) | `http://${{core.RAILWAY_PRIVATE_DOMAIN}}:3100` |
 | Credentials (`CREDENTIALS_URL`, `CONNECTORS_CREDENTIALS_URL`) | `http://${{credentials.RAILWAY_PRIVATE_DOMAIN}}:3200` |
 | Connectors (`CONNECTORS_URL`) | `http://${{connectors.RAILWAY_PRIVATE_DOMAIN}}:3300` |
-| Qdrant (`QDRANT_URL`, gRPC) | `http://${{qdrant.RAILWAY_PRIVATE_DOMAIN}}:6334` |
 | Postgres (`*_DATABASE_URL`) | `postgresql://${{Postgres.PGUSER}}:${{Postgres.PGPASSWORD}}@${{Postgres.RAILWAY_PRIVATE_DOMAIN}}:5432/<banco>` |
 
 No fim da URL do Postgres, use `agora_api`, `agora_core`, `agora_credentials` ou `agora_connectors`, conforme o dono do banco. Tokens de chamadores são distintos por serviço; `CORE_CALLER_TOKENS` e `CREDENTIALS_CALLER_TOKENS` registram os chamadores `api`, `connectors` e `run-worker` com seus respectivos tokens.
 
-No Core, `CORE_EMBEDDER=openai` e `CORE_OPENAI_API_KEY` são obrigatórios no staging: não use `fake`. Confira na partida a collection `<prefixo>_text-embedding-3-small`. No Qdrant, `QDRANT__SERVICE__HOST=::` habilita a escuta na rede privada, e `QDRANT__TELEMETRY_DISABLED=true` desliga a telemetria do fornecedor. A API key é exigida nas chamadas ao Qdrant. Core e Credentials usam as portas 3100 e 3200, e Connectors, 3300.
+No Core, `CORE_EMBEDDER=openai` e `CORE_OPENAI_API_KEY` são obrigatórios no staging: não use `fake`. Confira na partida o embedder `text-embedding-3-small` na linha `core listening`. O Core guarda os trechos e os vetores no próprio banco, `agora_core`, e a migration dele cria a extensão `vector`: o Postgres precisa trazê-la (ver [Busca vetorial no Postgres](#busca-vetorial-no-postgres)). Core e Credentials usam as portas 3100 e 3200, e Connectors, 3300.
 
 Todos esses processos de aplicação exportam direto ao Grafana Cloud (ADR-0033), com `deployment.environment.name=staging` em `OTEL_RESOURCE_ATTRIBUTES`. Os nomes de serviço são `agora-core`, `agora-credentials`, `agora-connectors` e `agora-run-worker`.
 
@@ -145,7 +142,7 @@ Não acrescente `--bind`. Sem arquivo de configuração, o Valkey já escuta em 
 
 ## Dormir
 
-O "Serverless" do Railway fica ligado em `web`, `api`, `core` e `credentials`, e desligado em `Postgres`, `valkey`, `qdrant`, `connectors` e `run-worker`. Connectors e Run Worker fazem long-poll no Temporal e não dormem. Core e Credentials podem dormir quando ociosos. O ambiente inteiro fica desligado por padrão, por decisão do fundador em 2026-10-29; o sono automático só se aplica enquanto ele estiver ligado. Um serviço dorme depois de alguns minutos sem enviar pacotes para fora, e acorda com o primeiro pedido que chega pela rede privada ou pelo domínio; esse primeiro pedido pode receber 502 enquanto o contêiner sobe.
+O "Serverless" do Railway fica ligado em `web`, `api`, `core` e `credentials`, e desligado em `Postgres`, `valkey`, `connectors` e `run-worker`. Connectors e Run Worker fazem long-poll no Temporal e não dormem. Core e Credentials podem dormir quando ociosos. O ambiente inteiro fica desligado por padrão, por decisão do fundador em 2026-10-29; o sono automático só se aplica enquanto ele estiver ligado. Um serviço dorme depois de alguns minutos sem enviar pacotes para fora, e acorda com o primeiro pedido que chega pela rede privada ou pelo domínio; esse primeiro pedido pode receber 502 enquanto o contêiner sobe.
 
 A `web` não abre conexão sozinha e dorme. A `api` mantém conexões abertas com o Postgres e com o Valkey, e o cliente do Valkey liga o keepalive de TCP; um stream SSE aberto também a mantém acordada. Se a `api` não aparecer dormindo depois do período sem uso, é isso: o ajuste (fechar conexões ociosas) é uma mudança de código, que vira issue própria.
 
@@ -167,29 +164,43 @@ Por decisão do fundador em **2026-10-29**, o staging fica **desligado por padr�
 | --- | --- |
 | Ver logs | Painel do serviço, aba Logs, ou `railway logs --service api --environment staging`. A API escreve uma linha JSON por evento, com `x-request-id`; o conteúdo das Rooms não vai para os logs. |
 | Rodar uma migration à mão | Normalmente não precisa: o Pre-deploy Command roda em todo deploy da `api`, e "Redeploy" no painel roda de novo. À mão: `railway ssh --service api --environment staging` e, no contêiner, `node dist/migrate.mjs`. |
-| Desligar | Usar o comando do orquestrador: para todos os serviços, inclusive `Postgres`, `valkey` e `qdrant`. Os volumes preservam os dados; não apagar volumes nem o bucket. |
-| Ligar | Usar o comando do orquestrador: sobe a última versão de cada serviço, sem build, na ordem bancos (`Postgres`, `valkey`, `qdrant`), Rust (`core`, `credentials`), apps (`api`, `run-worker`, `connectors`, `web`). Leva cerca de 1 minuto. |
+| Desligar | Usar o comando do orquestrador: para todos os serviços, inclusive `Postgres` e `valkey`. Os volumes preservam os dados; não apagar volumes nem o bucket. |
+| Ligar | Usar o comando do orquestrador: sobe a última versão de cada serviço, sem build, na ordem bancos (`Postgres`, `valkey`), Rust (`core`, `credentials`), apps (`api`, `run-worker`, `connectors`, `web`). Leva cerca de 1 minuto. |
 | Restaurar o banco | O staging não tem PITR (fica para a produção). Restaure um backup do volume do `Postgres` pela aba Backups do serviço (o Railway troca o volume e reinicia o banco) e faça "Redeploy" da `api` para ela reabrir as conexões. Para levar um dump: `pg_dump` contra a URL pública temporária do Postgres e `pg_restore --clean` no banco `agora_api`. |
 
 ### Nota de segurança — 2026-10-29
 
-No incidente de segurança do Railway de **20 a 22/10/2026**, variáveis de clientes foram decifradas. Em 2026-10-29, todos os segredos gerados por nós foram trocados: auth, senha do Valkey, API key do Qdrant, chave do cofre e tokens entre serviços, conforme a verificação da #256. A chave revogada da OpenAI foi substituída. Os segredos de fornecedores **Google, Resend, Temporal e Grafana ainda estão para trocar**. Esta nota registra o estado nessa data; não contém valores de segredos nem comprova uma rotação posterior.
+No incidente de segurança do Railway de **20 a 22/10/2026**, variáveis de clientes foram decifradas. Em 2026-10-29, todos os segredos gerados por nós foram trocados: auth, senha do Valkey, API key do Qdrant (serviço retirado na #1073), chave do cofre e tokens entre serviços, conforme a verificação da #256. A chave revogada da OpenAI foi substituída. Os segredos de fornecedores **Google, Resend, Temporal e Grafana ainda estão para trocar**. Esta nota registra o estado nessa data; não contém valores de segredos nem comprova uma rotação posterior.
+
+## Busca vetorial no Postgres
+
+Desde a [#1073](https://github.com/try-agora-ai/agora/issues/1073) ([ADR-0128](adr/0128-busca-vetorial-do-core-em-pgvector.md)), os trechos e os vetores ficam na tabela `chunk` do banco `agora_core`, com a extensão `vector` (pgvector 0.8). O template oficial do Railway não traz a extensão: a imagem do serviço `Postgres` é a do pgvector, PostgreSQL 18 como antes, sobre o mesmo volume. As duas imagens são Debian, então o volume não precisa de reindexação.
+
+Conferência de completude, a qualquer momento, no banco `agora_core`: quantos documentos ativos têm menos trechos do modelo atual do que a linha publicou. O esperado é 0.
+
+```sql
+SELECT count(*) AS incompletos
+FROM document d JOIN data_source s ON s.id = d.data_source_id AND s.workspace_id = d.workspace_id
+WHERE d.status = 'active' AND s.status = 'active'
+  AND d.chunk_count <> (SELECT count(*) FROM chunk c
+                        WHERE c.document_id = d.id AND c.model = 'text-embedding-3-small');
+```
+
+Um documento incompleto se repara na próxima escrita dele (o mesmo texto refaz os trechos e chama o embedder); a métrica `core.revision.repairs` (`kind=missing_chunks`) conta esses reparos. O roteiro da passagem do staging para esta forma, com a cópia dos vetores que já existiam, está na [#1073](https://github.com/try-agora-ai/agora/issues/1073).
 
 ## Custo estimado das peças novas
 
 O plano **Hobby custa US$ 5/mês e inclui US$ 5 de uso**. O uso que exceder esse crédito é cobrado à parte; não se soma US$ 5 novamente ao uso total acima de US$ 5. Os [preços do Railway](https://docs.railway.com/pricing/plans), conferidos em 2026-10-29, são RAM a US$ 10/GB/mês, CPU a US$ 20/vCPU/mês e volume a US$ 0,15/GB/mês. O [bucket custa US$ 0,015/GB/mês](https://railway.com/pricing).
 
-Premissas de orçamento, **não medições nem limites configurados**: uma réplica por serviço, carga leve, mês de 30 dias (720 h), RAM e CPU médias constantes durante o tempo ligado. Não descontamos o sono automático de Core/Credentials, para comparar um mês inteiro ligado com 22 dias úteis de 4 h (88 h, ou 12,22% do mês). Supomos 1 GB de volume ocupado no Qdrant e 1 GB no bucket, retidos o mês todo mesmo com os serviços parados.
+Premissas de orçamento, **não medições nem limites configurados**: uma réplica por serviço, carga leve, mês de 30 dias (720 h), RAM e CPU médias constantes durante o tempo ligado. Não descontamos o sono automático de Core/Credentials, para comparar um mês inteiro ligado com 22 dias úteis de 4 h (88 h, ou 12,22% do mês). Supomos 1 GB no bucket, retido o mês todo mesmo com os serviços parados. Os vetores do Core ficam no Postgres existente ([ADR-0128](adr/0128-busca-vetorial-do-core-em-pgvector.md)), cujo crescimento a tabela não estima.
 
 | Peça nova | RAM média (GB) | CPU média (vCPU) | Ligada 720 h | Ligada 88 h |
 | --- | --- | --- | --- | --- |
 | Core | 0,25 | 0,010 | US$ 2,70 | US$ 0,33 |
 | Credentials | 0,125 | 0,005 | US$ 1,35 | US$ 0,17 |
 | Connectors | 0,50 | 0,020 | US$ 5,40 | US$ 0,66 |
-| Qdrant (compute) | 0,50 | 0,010 | US$ 5,20 | US$ 0,64 |
-| Volume do Qdrant (1 GB) | — | — | US$ 0,15 | US$ 0,15 |
 | Bucket (1 GB) | — | — | US$ 0,015 | US$ 0,015 |
-| **Total das peças novas** | **1,375** | **0,045** | **US$ 14,82** | **US$ 1,96** |
+| **Total das peças novas** | **0,875** | **0,035** | **US$ 9,47** | **US$ 1,17** |
 
 Compute = `(RAM × 10 + vCPU × 20) × horas/720`; volume e bucket não são reduzidos pelas horas. Totais arredondados só ao fim. A fatura do projeto é `máximo(US$ 5, uso total do projeto)`: inclui também as peças já existentes, que não foram estimadas aqui. A tabela exclui o crescimento incremental dos bancos no Postgres existente, backups, tráfego de saída, impostos, OpenAI, Temporal Cloud e Grafana Cloud. O consumo real deve ser conferido no painel de uso após as sessões; mais documentos ou sincronizações podem aumentar RAM, CPU e armazenamento.
 
@@ -198,9 +209,9 @@ Compute = `(RAM × 10 + vCPU × 20) × horas/720`; volume e bucket não são red
 A ordem que o ambiente foi montado, para refazer ou criar outro igual:
 
 1. Projeto `agora`, ambiente `staging`, região US East.
-2. `Postgres` pelo template oficial. Uma vez, crie os bancos `agora_api`, `agora_core`, `agora_credentials` e `agora_connectors` (ADR-0004: um banco por serviço), pelo Data do serviço no painel ou com `psql` na URL do Postgres. O Pre-deploy Command da `api` não cria o banco e falha até ele existir.
+2. `Postgres` pelo template oficial, com a imagem do serviço trocada por `pgvector/pgvector:0.8.6-pg18-trixie` (a mesma do `compose.yaml`), que traz a extensão do Core. Uma vez, crie os bancos `agora_api`, `agora_core`, `agora_credentials` e `agora_connectors` (ADR-0004: um banco por serviço), pelo Data do serviço no painel ou com `psql` na URL do Postgres. O Pre-deploy Command da `api` não cria o banco e falha até ele existir.
 3. `valkey` com a imagem, o volume e o Start Command acima.
-4. `qdrant` com a imagem oficial, volume e variáveis acima; bucket `connectors` com as credenciais S3 só nas variáveis.
+4. Bucket `connectors` com as credenciais S3 só nas variáveis.
 5. `core` e `credentials` a partir da `development`, com Root Directory `rust`, Dockerfile `crates/<serviço>/Dockerfile`, watch path `rust/**` e as variáveis acima.
 6. `api`, `run-worker`, `connectors` e `web` a partir da `development`, com as variáveis da tabela e o Pre-deploy Command da `api`. Workers conectados ao Temporal Cloud. Instalar o app do Railway no GitHub é um passo único pelo navegador.
 7. Domínio só da `web` e registros no Cloudflare. Serverless em `web`, `api`, `core` e `credentials`.
@@ -208,4 +219,4 @@ A ordem que o ambiente foi montado, para refazer ou criar outro igual:
 
 Conferência: `curl -I https://staging.tryagora.ai/` responde 200 com os cabeçalhos de segurança da #32, e `curl https://staging.tryagora.ai/api/health` responde `{"status":"ok",…}`.
 
-A [verificação do orquestrador de 2026-10-29](https://github.com/try-agora-ai/agora/issues/256#issuecomment-6510354509) registrou migrations dos Connectors aplicadas, workers `upsert-queue` e `connectors` em `RUNNING` e o caminho API → Core → OpenAI → Qdrant: criação da fonte 201, indexação 200 (`chunk_count:1, embedded_chunks:1`), busca 200 com o trecho (score 0,33) e remoção da fonte de teste 200. **Parcial: falta o fundador enviar um MD pela Library com login do Google** e buscá-lo numa Room. O teste direto ao Core a partir do container da API não substitui essa prova pela tela.
+A [verificação do orquestrador de 2026-10-29](https://github.com/try-agora-ai/agora/issues/256#issuecomment-6510354509) registrou migrations dos Connectors aplicadas, workers `upsert-queue` e `connectors` em `RUNNING` e o caminho API → Core → OpenAI → Qdrant (o índice da época, retirado na #1073): criação da fonte 201, indexação 200 (`chunk_count:1, embedded_chunks:1`), busca 200 com o trecho (score 0,33) e remoção da fonte de teste 200. **Parcial: falta o fundador enviar um MD pela Library com login do Google** e buscá-lo numa Room. O teste direto ao Core a partir do container da API não substitui essa prova pela tela.
