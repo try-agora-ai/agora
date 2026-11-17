@@ -50,6 +50,17 @@ it.each(["transient", "invalid_output", "timeout"])(
   },
 );
 
+// fails if: the maintenance line hides why the model could not be called (#1072: staging read only model_unavailable)
+it("names the runtime's reason when the model cannot be called", async () => {
+  const { deps, seq, actor } = await scenario();
+  deps.agentRuntime.willFailBeforeAnswer("oauth_auth");
+  const result = await maintainRoomMemory(deps, actor, { throughSeq: seq });
+  expect(result.ok || result.error.code).toBe("model_unavailable");
+  expect(deps.logger.lines).toContainEqual(
+    expect.objectContaining({ msg: "memory maintenance", reason: "model_unavailable", modelFailure: "oauth_auth" }),
+  );
+});
+
 // fails if: the model cannot name Room members, gets no current date, ignores its configured model or sees unrelated workspace members
 it("supplies Room names and today's date using the configured maintenance model", async () => {
   const { deps, auth, roomId, seq, actor, candidate, verdict } = await scenario();
