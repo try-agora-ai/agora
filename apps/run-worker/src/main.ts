@@ -106,7 +106,8 @@ const deps = {
   }),
 };
 
-primeFailedRunCounts(RUN_FAILURES);
+// #1078: the zeros reach the collector before the worker takes a run; a collector that is down waits 5 s at most.
+await primeFailedRunCounts(RUN_FAILURES, 5_000);
 
 const connection = await NativeConnection.connect({
   address: config.temporal.address,

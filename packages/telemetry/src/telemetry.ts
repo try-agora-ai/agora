@@ -91,7 +91,7 @@ import { recordMemoryRecall, recordToolCall } from "./tool-metrics.ts";
 import { recordToolServerRequest } from "./tool-server-metrics.ts";
 
 type WorkflowSpans = { processor: SpanProcessor; resource: Resource };
-type Started = WorkflowSpans & { shutdown(): Promise<unknown> };
+type Started = WorkflowSpans & { shutdown(): Promise<unknown>; flushMetrics(): Promise<unknown> };
 
 const RUN_ID_KEY = createContextKey(ATTR_AGORA_RUN_ID);
 const RETRY_OF_KEY = createContextKey(ATTR_AGORA_RUN_RETRY_OF);
@@ -191,6 +191,7 @@ export function startTelemetry(options: { serviceName: string }): void {
     processor,
     resource,
     shutdown: () => Promise.all([tracerProvider.shutdown(), loggerProvider.shutdown(), meterProvider.shutdown()]),
+    flushMetrics: () => meterProvider.forceFlush(),
   };
 }
 
@@ -215,6 +216,25 @@ export async function shutdownTelemetry(timeoutMs: number): Promise<void> {
   timer.unref();
   await Promise.race([
     started.shutdown().then(
+      () => undefined,
+      () => undefined,
+    ),
+    deadline.promise,
+  ]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * #1078: exports the metrics now, giving up after `timeoutMs`, so a collector that is down never holds the caller.
+ * Resolves at once when the telemetry never started.
+ */
+export async function flushMetrics(timeoutMs: number): Promise<void> {
+  const started = globalThis.agoraTelemetry;
+  if (started === undefined) return;
+  const deadline = Promise.withResolvers<void>();
+  const timer = setTimeout(deadline.resolve, timeoutMs);
+  timer.unref();
+  await Promise.race([
+    started.flushMetrics().then(
       () => undefined,
       () => undefined,
     ),

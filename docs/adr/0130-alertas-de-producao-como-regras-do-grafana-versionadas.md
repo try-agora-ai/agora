@@ -15,7 +15,7 @@ O `model_refused` do staging ficou dias sem aviso: só o QA manual o encontrou. 
 - **Regras do Grafana (Grafana-managed), e não do ruler do Mimir ou do Loki:** um só lugar para regras de métricas, de logs e do Synthetic Monitoring, com a mesma política de notificação.
 - **Heartbeat.** `startTelemetry` registra o gauge observável `agora.process.up`, com valor 1 e sem atributos, lido a cada exportação. As regras de processo parado leem a ausência dele. No Core, o gauge do sweep do índice faz o mesmo papel, sem mudar o Rust.
 - **O ambiente isolado de ponta a ponta.** Os grupos levam o ambiente no nome, porque o `PUT` substitui o grupo inteiro. Cada processo Node ganha um `service.instance.id` aleatório, que vira o `instance` da série; sem ele, o cruzamento com `target_info` misturaria staging e produção. No Core e na Credentials, o id vem da variável.
-- **Contadores de falha a partir de zero.** O Run Worker põe em 0, na partida, a contagem de cada motivo de falha. Um contador cumulativo exportado pela primeira vez já com 3 não mostra aumento.
+- **Contadores de falha a partir de zero.** O Run Worker põe em 0, na partida, a contagem de cada motivo de falha e a exporta antes de pegar o primeiro Run, esperando por até 5 s. Um contador cumulativo exportado pela primeira vez já com 3 não mostra aumento. Se o coletor não responder nesse prazo, o worker parte assim mesmo, e as primeiras falhas podem não alertar.
 - **O contato fica fora do repositório.** O e-mail do fundador, o contact point e a política são configurados no Grafana, como descreve `docs/alerts.md`.
 - `scripts/grafana-alerts.test.mjs` confere:
   - a filtragem por ambiente;
