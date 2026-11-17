@@ -29,9 +29,12 @@ const NO_RUNTIME_EFFECT = [
  * the package's configuration spends preparing them. ci-plan.test.mjs fails on a test that reads outside its workspace
  * without being here.
  */
-/** The product files of `folders` with these extensions: the guards leave out tests, and read neither Markdown nor Rust. */
+/**
+ * The files of `folders` with these extensions. Some guards leave out the TypeScript tests, as their own `TEST` pattern
+ * does (`.test.ts`, `.test.tsx`), and none reads Markdown or Rust.
+ */
 const sources = (folders, extensions, { tests }) =>
-  new RegExp(`^(${folders.join("|")})/.*${tests ? "" : "(?<!\\.test)"}\\.(${extensions.join("|")})$`);
+  new RegExp(`^(${folders.join("|")})/.*\\.(${extensions.join("|")})$${tests ? "" : "(?<!\\.test\\.tsx?)"}`);
 const CODE = ["ts", "tsx", "mts", "js", "mjs"];
 
 export const READERS = [

@@ -173,6 +173,25 @@ test("a change selects the tests that read it from disk, though no package depen
     "src/modules/rooms/only-append-event-writes.unit.test.ts",
     "src/no-hard-delete.unit.test.ts",
   ]);
+  // The guards leave out only TypeScript tests, as their own patterns do: a script's test or a SQL file named .test is
+  // still read.
+  const domainReaders = (file) =>
+    plan([file])
+      .find(({ name }) => name === "readers packages/domain")
+      ?.command.filter((arg) => arg.startsWith("src/"));
+  assert.deepEqual(domainReaders("scripts/backfill.test.mjs"), [
+    "src/adapters/better-auth/only-adapter-imports.unit.test.ts",
+    "src/adapters/pi/only-adapter-imports.unit.test.ts",
+    "src/modules/rooms/only-append-event-writes.unit.test.ts",
+    "src/no-hard-delete.unit.test.ts",
+  ]);
+  assert.deepEqual(domainReaders("rust/crates/core/migrations/0009_x.test.sql"), [
+    "src/modules/rooms/only-append-event-writes.unit.test.ts",
+  ]);
+  assert.deepEqual(domainReaders("apps/web/src/x.test.tsx"), [
+    "src/adapters/better-auth/only-adapter-imports.unit.test.ts",
+    "src/adapters/pi/only-adapter-imports.unit.test.ts",
+  ]);
   // The worker's trace test starts the API as its image runs it; the worker does not depend on the API.
   has(["apps/api/src/deps.ts"], "readers apps/run-worker", "readers packages/domain");
   // biome.json holds the rule that the worker's lint probe proves.
@@ -192,7 +211,9 @@ test("a change selects the tests that read it from disk, though no package depen
   lacks(["packages/domain/src/x.ts"], "readers packages/domain");
 });
 
-// fails if: a test starts reading another folder from disk and nobody declares what it reads, so its changes escape it
+// fails if: a test starts reading another folder from disk and nobody declares what it reads, so its changes escape it.
+// It finds the reads written as `new URL("../…", import.meta.url)`, the form every such test uses today; a path built
+// another way (path.resolve, a helper) is not found.
 test("every test that reads outside its workspace is declared, and every declared one reads outside it", () => {
   const URL_IN_SOURCE = /new URL\(\s*"(\.\.?\/[^"]*)",\s*import\.meta\.url\s*\)/g;
   const outside = globSync(["{apps,packages}/*/src/**/*.test.{ts,tsx}"], { cwd: root, exclude: ["**/node_modules/**"] })
