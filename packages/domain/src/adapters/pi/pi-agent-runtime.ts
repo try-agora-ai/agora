@@ -7,6 +7,7 @@ import {
   type AgentReply,
   type AgentRuntime,
   AgentRuntimeError,
+  type AgentRuntimeFailureReason,
   type AgentRuntimeInput,
   type AgentTool,
   type AgentTranscript,
@@ -34,18 +35,38 @@ const STATUS_IN_MESSAGE = /API error \((\d{3})\)/;
 const isRetryable = (status: number | undefined) =>
   status === undefined || status === 408 || status === 429 || status >= 500;
 
+/**
+ * The fixed phrases pi opens its own auth errors with (pi-ai 1.1.0, `auth/resolve.js`), before any call to the
+ * provider: a credential that cannot be read, stored, refreshed or turned into auth. Only the reason is new; the run's
+ * outcome stays as it was (QA in staging, 2026-11-13: every subscription run read as "model refused", with no why).
+ */
+const AUTH_FAILURES: Array<[RegExp, AgentRuntimeFailureReason]> = [
+  // Our store hides the provider's answer to a refused refresh behind its own phrase (ADR-0014); pi wraps it in its
+  // "modify" failure, so this goes first (review of #1068: a revoked refresh token is not the volume failing).
+  [/^Credential store modify failed\b.*: The subscription credential could not be renewed$/, "oauth_refresh"],
+  [/^Credential store read failed\b/, "credential_read"],
+  [/^Credential store modify failed\b/, "credential_store"],
+  [/^OAuth refresh (?:failed|returned)\b/, "oauth_refresh"],
+  [/^OAuth auth derivation failed\b/, "oauth_auth"],
+  [/^API key auth failed\b/, "api_key_auth"],
+  [/^Provider is not configured\b/, "not_configured"],
+];
+
 function failureOf(
   message: AssistantMessage,
   responseStatus: number | undefined,
   quotaExhausted: boolean,
 ): AgentRuntimeError {
-  const match = STATUS_IN_MESSAGE.exec(message.errorMessage ?? "");
+  const said = String(message.errorMessage ?? "");
+  const match = STATUS_IN_MESSAGE.exec(said);
   const status = responseStatus ?? (match?.[1] === undefined ? undefined : Number(match[1]));
-  // ADR-0014: the provider's answer may echo the conversation, so only the status crosses into the error.
+  // ADR-0014: the provider's answer may echo the conversation, so only the status and a closed reason cross into it.
+  const reason = status === undefined ? AUTH_FAILURES.find(([phrase]) => phrase.test(said))?.[1] : undefined;
   const detail = status === undefined ? "without an HTTP status" : `with status ${status}`;
   return new AgentRuntimeError(`The call to the model failed ${detail}`, {
-    retryable: isRetryable(status) && !/OAuth|[Cc]redential/.test(String(message.errorMessage)) && !quotaExhausted,
+    retryable: isRetryable(status) && !/OAuth|[Cc]redential/.test(said) && !quotaExhausted,
     status,
+    reason,
   });
 }
 
