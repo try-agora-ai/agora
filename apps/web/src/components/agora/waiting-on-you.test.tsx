@@ -173,6 +173,7 @@ it("lists the updates of each Room by day as one-line stories, and folds the Roo
   expect(row.textContent).toContain("6");
   const story = row.querySelector("[data-line]");
   expect(story?.textContent).toBe("Dara: Checked the CSV: three rows are… → Bea: @Ada can you look at the…");
+  expect(story?.children).toHaveLength(0);
   const yesterday = within(updates).getByRole("list", { name: "Yesterday" });
   expect(within(yesterday).getByRole("button").textContent).toContain("Your conversation with Metis");
 
