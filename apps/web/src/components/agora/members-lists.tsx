@@ -134,7 +134,8 @@ export function PeopleList({
         ) : (
           <MenuItem icon={UserCog} label="Make manager" onSelect={() => onAsk({ kind: "make-manager", person })} />
         )}
-        {person.canCreateAgents ? (
+        {/* #1115: the menu changes the per-person permission; the badge shows the workspace's rule. */}
+        {person.allowedToCreateAgents ? (
           <MenuItem icon={BotOff} label="Stop allowing creating agents" onSelect={() => onAllowAgents(person, false)} />
         ) : (
           <MenuItem icon={Bot} label="Allow creating agents" onSelect={() => onAllowAgents(person, true)} />
