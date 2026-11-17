@@ -512,6 +512,9 @@ export function RoomView({
     failureText,
     onSignedOut,
   });
+  // #1070: Meetings, and the cards of calls that open it, only where the server has calls: a member sees them once it
+  // answered the call. One without the meeting bot answers 404, and the Room shows nothing of the calls it had.
+  const meetingsShown = callsShown && (permissions.canStartCall || roomCall.answered);
   const [callDialog, setCallDialog] = useState(false);
   const activeCall = roomCall.call;
   const startedCall =
@@ -793,7 +796,7 @@ export function RoomView({
           memoryOpen={memoryOpen}
           toggleMemory={toggleMemory}
           meetingsOpen={meetings !== null}
-          toggleMeetings={callsShown ? toggleMeetings : undefined}
+          toggleMeetings={meetingsShown ? toggleMeetings : undefined}
           callAction={
             permissions.canStartCall && activeCall === null && !archived && !personal ? (
               <Button
@@ -855,7 +858,7 @@ export function RoomView({
           notices={notices}
           nameOf={nameOf}
           stickToBottom={stickToBottom}
-          onOpenCall={callsShown ? (callId, trigger) => openMeetings(trigger, callId) : undefined}
+          onOpenCall={meetingsShown ? (callId, trigger) => openMeetings(trigger, callId) : undefined}
           onSources={(seq, trigger) => {
             setContextSeq(seq);
             showContext(trigger);
@@ -976,7 +979,7 @@ export function RoomView({
           />
         </Suspense>
       )}
-      {meetings !== null && !personal && (
+      {meetings !== null && meetingsShown && (
         <Suspense fallback={null}>
           <RoomMeetingsPanel
             client={client}

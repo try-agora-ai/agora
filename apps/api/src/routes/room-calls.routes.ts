@@ -92,6 +92,11 @@ const FORBIDDEN = {
  */
 export const roomCallRoutes = (deps: Deps) =>
   new Hono<WorkspaceEnv>()
+    // #1070: calls are off for the launch. Without a meeting bot no call can be, so its routes do not exist either.
+    .use("/:roomId/calls/*", async (c, next) => {
+      if (deps.calls === undefined) return problem(c, NOT_FOUND);
+      await next();
+    })
     .post("/:roomId/calls", validate("param", RoomParam), validate("json", StartCallBody), async (c) => {
       const body = c.req.valid("json");
       const result = await startCall({ ...deps, logger: c.get("logger") }, c.get("auth"), {
