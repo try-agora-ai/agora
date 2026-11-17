@@ -2,6 +2,7 @@ import {
   type AgentReply,
   type AgentRuntime,
   AgentRuntimeError,
+  type AgentRuntimeFailureReason,
   type AgentRuntimeInput,
   type AgentUsage,
 } from "../../ports/agent-runtime.ts";
@@ -209,6 +210,12 @@ export class FakeAgentRuntime implements AgentRuntime {
   /** As the provider refusing the request (`retryable: false`, 401…) or failing for now (5xx). */
   willFail(status: number, retryable: boolean): this {
     this.steps.push({ kind: "fail", error: new AgentRuntimeError(`fake failure ${status}`, { retryable, status }) });
+    return this;
+  }
+
+  /** As pi failing before any call to the provider, with the closed reason it names (#1068): a credential, its auth. */
+  willFailBeforeAnswer(reason: AgentRuntimeFailureReason): this {
+    this.steps.push({ kind: "fail", error: new AgentRuntimeError("fake failure", { retryable: false, reason }) });
     return this;
   }
 

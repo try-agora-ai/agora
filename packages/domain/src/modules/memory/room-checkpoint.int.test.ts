@@ -195,6 +195,18 @@ it("preserves the published snapshot and reports a gap after summary generation 
   expect(JSON.stringify(deps.logger.lines)).not.toContain("beta planning");
 });
 
+// fails if: the summary's line hides why the model could not be called (#1072: staging read only model_unavailable)
+it("names the runtime's reason when the summary's model cannot be called", async () => {
+  const { deps, actor, seq } = await scenario();
+  deps.agentRuntime.willReply('{"candidates":[]}');
+  await maintainRoomMemory(deps, actor, { throughSeq: seq });
+  deps.agentRuntime.willFailBeforeAnswer("oauth_auth");
+  expect(await publishRoomCheckpoint(deps, actor, seq)).toEqual({ ok: false, error: { code: "model_unavailable" } });
+  expect(deps.logger.lines).toContainEqual(
+    expect.objectContaining({ msg: "room checkpoint", outcome: "retry", modelFailure: "oauth_auth" }),
+  );
+});
+
 // fails if: automatically admitted snapshot items lack a stable version ref and the original message's date
 it("labels automatic memory with version refs, source seqs and dates without inventing a confirmer", async () => {
   const { deps, auth, roomId, actor, seq, candidate, verdict } = await scenario();

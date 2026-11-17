@@ -1,8 +1,6 @@
 import { Agent, type AgentMessage, type AgentTool as PiTool } from "@earendil-works/pi-agent-core";
 import { type AssistantMessage, createModels, Type, type UserMessage } from "@earendil-works/pi-ai";
-import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
-import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import {
   type AgentReply,
   type AgentRuntime,
@@ -16,6 +14,7 @@ import {
 
 import { SubscriptionCredentials, type SubscriptionCredentialsOptions } from "./subscription-credentials.ts";
 import { configuredSubscriptionModel, subscriptionModel } from "./subscription-models.ts";
+import { subscriptionProviders } from "./subscription-providers.ts";
 
 // #18: the adapter that imports pi (@earendil-works/*), pinned at 1.1.0. The catalog comes from createModels()
 // with the provider registered on it; the loose getModel and streamSimple of pi-ai/compat are not used.
@@ -220,9 +219,9 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
     }),
   });
   models.setProvider(openaiProvider());
-  const codexProvider = openaiCodexProvider();
+  const { codex: codexProvider, anthropic } = subscriptionProviders();
   models.setProvider(codexProvider);
-  models.setProvider(anthropicProvider());
+  models.setProvider(anthropic);
 
   // ADR-0076: Codex changes the transport of OpenAI's model, so both paths use the same capabilities.
   const listedModel = (id: string, provider = "openai") =>

@@ -171,6 +171,9 @@ export function maintenanceFailureCategory(
   return error instanceof AgentRuntimeError ? "transient" : "invalid_output";
 }
 
+/** #1072: the runtime's closed reason (#1068), safe to log, for a model that could not be called; else undefined. */
+export const modelFailureOf = (error: unknown) => (error instanceof AgentRuntimeError ? error.reason : undefined);
+
 export async function askMaintenanceModel(
   runtime: AgentRuntime,
   workspaceId: string,

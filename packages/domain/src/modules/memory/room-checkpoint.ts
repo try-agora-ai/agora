@@ -9,7 +9,7 @@ import { findPermissionsVersion, findRoomMemoryFacts, listEvents, listMessagesUp
 import type { MemorySystemActor } from "./admit-room-memory.ts";
 import { checkpointProgress, latestCheckpoint, storeCheckpoint } from "./checkpoint.repo.ts";
 import { readMaintenance } from "./maintenance.repo.ts";
-import { askMaintenanceModel } from "./maintenance-model.ts";
+import { askMaintenanceModel, modelFailureOf } from "./maintenance-model.ts";
 import { listExcludedEvidence, listPanelItems } from "./memory.repo.ts";
 import { readMemoryAccess } from "./memory-access.ts";
 import { readMemoryItems, renderMemory } from "./recall-memory.ts";
@@ -161,8 +161,14 @@ export async function publishRoomCheckpoint(deps: CheckpointDeps, actor: MemoryS
         ...usage,
       });
     }
-  } catch {
-    deps.logger.info("room checkpoint", { outcome: "retry", stage: "summary", reason: "model_unavailable", ...usage });
+  } catch (error) {
+    deps.logger.info("room checkpoint", {
+      outcome: "retry",
+      stage: "summary",
+      reason: "model_unavailable",
+      modelFailure: modelFailureOf(error),
+      ...usage,
+    });
     return err({ code: "model_unavailable" } as const);
   }
   if (summary === null) return err({ code: "invalid_range" } as const);
