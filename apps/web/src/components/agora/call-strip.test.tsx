@@ -236,7 +236,7 @@ const CALLS_OFF: { status: number; body: unknown } = {
   body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" },
 };
 
-// fails if: a Room that had calls shows Meetings, the band or "Add agent to call" on a server without the meeting bot
+// fails if: a Room that had calls shows Meetings, its call's card, the band or "Add agent to call" without the meeting bot
 it("a Room that had calls shows nothing of calls on a server without the meeting bot", async () => {
   const { api } = openRoom(
     { [ACTIVE]: CALLS_OFF, [`${ROOM_URL}/calls`]: CALLS_OFF },
@@ -247,4 +247,5 @@ it("a Room that had calls shows nothing of calls on a server without the meeting
   expect(screen.queryByRole("button", { name: "Meetings" })).toBeNull();
   expect(screen.queryByRole("region", { name: "Call" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Add agent to call" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Open in Meetings/ })).toBeNull();
 });
