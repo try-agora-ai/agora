@@ -1,5 +1,3 @@
-import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import {
   closeDb,
   createAttendeeMeetingBot,
@@ -32,7 +30,7 @@ import { exportLog, shutdownTelemetry, traceFields, traceHeaders } from "@agora/
 import { NativeConnection } from "@temporalio/worker";
 import { createAgentRuntime } from "./agent-runtime.ts";
 import { ConfigError, loadConfig } from "./config.ts";
-import { createRunWorker, workflowsPath } from "./worker.ts";
+import { createRunWorker, workflowsFor } from "./worker.ts";
 
 // How long the exit waits for the telemetry to send what is queued; an exporter that is down never holds it longer.
 const TELEMETRY_SHUTDOWN_MS = 3_000;
@@ -107,8 +105,6 @@ const deps = {
   }),
 };
 
-// The image carries the workflows bundled by the build next to this file; from source they are bundled now.
-const bundle = fileURLToPath(new URL("./workflow-bundle.js", import.meta.url));
 const connection = await NativeConnection.connect({
   address: config.temporal.address,
   ...(config.temporal.apiKey === undefined ? {} : { tls: true, apiKey: config.temporal.apiKey }),
@@ -121,7 +117,8 @@ const worker = await createRunWorker({
   subscriptions: config.subscriptions,
   maxHeartbeatThrottleMs: config.maxHeartbeatThrottleMs,
   shutdownGraceMs: config.shutdownGraceMs,
-  workflows: existsSync(bundle) ? { workflowBundle: { codePath: bundle } } : { workflowsPath },
+  // The image carries the workflows bundled by the build next to this file; from source they are bundled now.
+  workflows: workflowsFor(config.calls !== undefined, new URL("./", import.meta.url)),
 });
 
 /** Runs `sweep` every `everyMs`, one at a time: a slow sweep delays the next one instead of overlapping it. */

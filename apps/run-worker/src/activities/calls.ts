@@ -42,3 +42,13 @@ export function createCallActivities(
     },
   };
 }
+
+/**
+ * #1070: calls are off for the launch. A worker without the meeting bot registers no step of a call: nothing starts a
+ * call's workflow there (only the API does, with the meeting bot), and the code stays for when calls come back.
+ */
+export function createCallActivitiesIfConfigured(
+  deps: Parameters<typeof createCallActivities>[0],
+): CallActivities | Record<string, never> {
+  return deps.calls === undefined ? {} : createCallActivities(deps);
+}

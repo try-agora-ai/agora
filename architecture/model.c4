@@ -68,15 +68,15 @@ model {
   }
 
   attendee = externo 'Attendee' {
-    #construindo
+    #construindo #desligado
     technology 'Bot de reunião self-hosted (ELv2), Django e Celery com um Chrome por bot (#1043, ADR-0118)'
-    description 'Entra no Google Meet por um agent, lê as legendas do Meet em português, entrega webhooks assinados (falas, estado, quem fala e quem está) e toca a voz do agent na call. Não grava nada. Fica atrás da porta MeetingBot; o Recall.ai é o plano B.'
+    description 'Entra no Google Meet por um agent, lê as legendas do Meet em português, entrega webhooks assinados (falas, estado, quem fala e quem está) e toca a voz do agent na call. Não grava nada. Fica atrás da porta MeetingBot; o Recall.ai é o plano B. Desligado no lançamento (#1070, decisão de 2026-11-17): sem as variáveis MEETING_BOT_* nada de call roda.'
   }
 
   cloudflareEmail = externo 'Cloudflare Email Routing' {
-    #construindo
+    #construindo #desligado
     technology 'Email Routing e um Email Worker (infra/cloudflare/calendar-invites, #1043)'
-    description 'Recebe os convites do Google Calendar enviados aos endereços dos agents em agents.tryagora.ai e posta o .ics, assinado, na API.'
+    description 'Recebe os convites do Google Calendar enviados aos endereços dos agents em agents.tryagora.ai e posta o .ics, assinado, na API. Desligado no lançamento (#1070, decisão de 2026-11-17): sem as variáveis MEETING_BOT_* nada de call roda. A API responde 404 aos convites.'
   }
 
   llm = externo 'Provedores de LLM' {
@@ -336,13 +336,16 @@ model {
       }
 
       calls = modulo 'Calls' {
-        #typescript #v1 #proprio #construindo
+        #typescript #v1 #proprio #construindo #desligado
         description '''
           A call do Google Meet de uma Room (#1043, ADR-0118): iniciar e encerrar,
           receber os webhooks do bot de reunião (falas viram call.utterance, escritas
           pelo sistema), a vez de cada agent pelo portão de participação, a fala da
           resposta, o resumo ao fim e os convites da agenda por e-mail. Um bot por
           agent; quem inicia a call é a requester de todos os Runs dela.
+          Desligado no lançamento (#1070, decisão de 2026-11-17): sem as variáveis
+          MEETING_BOT_* as rotas de call respondem 404, a web não mostra nada de
+          call e o run-worker não registra o workflow nem os passos da call.
         '''
       }
 
