@@ -12,8 +12,8 @@ export async function sendSignInLink(
     method: "POST",
     body: JSON.stringify({
       email,
-      // Only used when the address has no account yet; the person can change it later.
-      name: email.split("@")[0],
+      // #1080: no name. An address gives none, and its local part is no one's name; the library stores "" for a new
+      // account, and the person gives their name before joining a workspace.
       callbackURL: returnTo,
       newUserCallbackURL: returnTo,
       errorCallbackURL: SIGN_IN_PAGE,

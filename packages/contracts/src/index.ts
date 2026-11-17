@@ -118,6 +118,8 @@ export {
   SignInParam,
   SignInPeopleResponse,
   SignInQuery,
+  SignUpState,
+  WaitlistResponse,
   WorkspaceParam,
   WorkspaceResponse,
 } from "./identity.ts";
@@ -129,6 +131,7 @@ export {
   UploadLibraryFileForm,
 } from "./library-files.ts";
 export {
+  AcceptInviteBody,
   AgentPermissionBody,
   ChangeRoleBody,
   InviteBody,

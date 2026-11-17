@@ -1,3 +1,4 @@
+import type { SignUpMode } from "./modules/policy/index.ts";
 import type { RoomReaders } from "./modules/rooms/index.ts";
 import type { Clock } from "./platform/clock.ts";
 import type { Db } from "./platform/db/create-db.ts";
@@ -73,6 +74,11 @@ export type Deps = {
    * offers none.
    */
   webPush?: WebPush | undefined;
+  /**
+   * #1074 (ADR-0127): who creates a workspace from the web: `invite`, only who holds a sign-up invite from the operator;
+   * `open`, anyone signed in.
+   */
+  signUp: SignUpMode;
   /** The web's origin (`https://app.example`): the links in emails point to it. */
   webOrigin: string;
   /**

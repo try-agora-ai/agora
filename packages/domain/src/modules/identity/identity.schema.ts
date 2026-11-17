@@ -120,6 +120,47 @@ export const invite = pgTable(
   ],
 );
 
+/**
+ * #1074 (ADR-0127): the Ágora operator's permission for an email to create a workspace while sign-up is by
+ * invitation. Global, as `user`: it belongs to no workspace until it creates one. `expired` is derived from
+ * `expires_at`, as an invite's.
+ */
+export const signupInvite = pgTable(
+  "signup_invite",
+  {
+    id: uuid().primaryKey(),
+    /** Lowercase, so that the same address in other letters is the same invite. */
+    email: text().notNull(),
+    status: text().$type<"pending" | "used" | "revoked">().notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** Who created a workspace with it; set with `used`. */
+    usedBy: uuid("used_by").references(() => user.id, { onDelete: "set null" }),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    // One open invite per address: inviting it again renews this one.
+    uniqueIndex("signup_invite_email_pending_key").on(table.email).where(sql`${table.status} = 'pending'`),
+    index("signup_invite_email_idx").on(table.email, table.createdAt),
+    check("signup_invite_status_check", sql`${table.status} in ('pending', 'used', 'revoked')`),
+    check("signup_invite_email_check", sql`${table.email} = lower(${table.email})`),
+    check("signup_invite_used_at_check", sql`(${table.status} = 'used') = (${table.usedAt} is not null)`),
+    check("signup_invite_revoked_at_check", sql`(${table.status} = 'revoked') = (${table.revokedAt} is not null)`),
+  ],
+);
+
+/** #1074: a signed-in person without a workspace or a sign-up invite who asked for one. Global, as `user`. */
+export const waitlistEntry = pgTable("waitlist_entry", {
+  id: uuid().primaryKey(),
+  /** Once per person: asking again keeps the first request. */
+  userId: uuid("user_id")
+    .notNull()
+    .unique()
+    .references(() => user.id, { onDelete: "cascade" }),
+  createdAt: createdAt(),
+});
+
 /** A signed-in browser. Global by design (ADR-0020); the workspace it acts in is `active_workspace_id`. */
 export const session = pgTable(
   "session",

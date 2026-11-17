@@ -1,4 +1,5 @@
 import {
+  AcceptInviteBody,
   fromPublicId,
   InviteBody,
   InviteParam,
@@ -66,6 +67,13 @@ function refusalProblem(c: Context, refusal: InviteRefusal) {
       });
     case "already_in_workspace":
       return problem(c, { status: 409, code: "already_in_workspace", title: "You already belong to a workspace" });
+    case "name_required":
+      return problem(c, {
+        status: 422,
+        code: "name_required",
+        title: "Tell us your name to join",
+        detail: "Your account has no name. Give the name people will see in the workspace.",
+      });
     default:
       return assertNever(refusal);
   }
@@ -103,12 +111,14 @@ export const inviteRoutes = (deps: Deps) =>
       const body: InvitePreviewResponse = result.value;
       return c.json(body, 200);
     })
-    .post("/accept", validate("json", InviteTokenBody), async (c) => {
+    .post("/accept", validate("json", AcceptInviteBody), async (c) => {
+      const { token, name } = c.req.valid("json");
       const result = await acceptInviteIntoDefaultRoom(
         { ...deps, logger: c.get("logger") },
         c.get("viewer"),
-        c.req.valid("json").token,
+        token,
         entryAccess,
+        name,
       );
       if (!result.ok) return refusalProblem(c, result.error);
       const body: WorkspaceResponse = {
