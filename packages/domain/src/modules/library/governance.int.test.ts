@@ -211,17 +211,21 @@ it("an Owner's session for a workspace that does not exist reads no Governance",
   expect(await getGovernance(deps, gone)).toEqual({ ok: false, error: { code: "forbidden" } });
 });
 
-// fails if: Members shows Everyone instead of the per-person permission, which People keeps beside Governance
-it("with Everyone, Members still shows who an Owner allowed, person by person", async () => {
+// fails if: under Everyone, People shows only who an Owner allowed instead of everyone, or loses the per-person
+// permission it shows apart (#1115)
+it("with Everyone, Members shows every person creating agents, and who an Owner allowed apart", async () => {
   const deps = makeTestDeps();
   const owner = await ownerOfNewWorkspace(deps, ada);
   await personIn(deps, owner.auth.workspaceId, grace, "member");
 
   const members = await listMembers(deps, owner.auth);
 
-  expect(members.ok && members.value.members.map((member) => [member.name, member.canCreateAgents])).toEqual([
-    ["Ada", true],
-    ["Grace", false],
+  const shown = members.ok
+    ? members.value.members.map((member) => [member.name, member.canCreateAgents, member.allowedToCreateAgents])
+    : [];
+  expect(shown).toEqual([
+    ["Ada", true, false],
+    ["Grace", true, false],
   ]);
 });
 
