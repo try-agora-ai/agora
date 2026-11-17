@@ -88,7 +88,7 @@ export async function acceptInvite<T>(
         if (refusal || !found) return err(refusal ?? { code: "invite_not_found" });
         if (isUnnamed(viewer)) {
           if (name === "") return err({ code: "name_required" });
-          await nameUnnamedUser(tx, viewer.user.id, name);
+          await nameUnnamedUser(tx, viewer.user.id, viewer.user.name, name);
         }
         const auth: AuthContext = { userId: viewer.user.id, workspaceId: found.workspaceId, role: "member" };
         // ADR-0026: putting a person in a Room from their place in the workspace holds the workspace row first.

@@ -98,6 +98,31 @@ it("a person signed in by the email link gives their name before joining, and jo
   });
 });
 
+// fails if: a name of only spaces from the provider is asked for but not replaced, leaving the person blank in the Room
+it("a person whose provider gave a name of only spaces gives their name, and joins with it", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const token = await inviteOf(deps, owner.auth, grace.email);
+  const headers = await signIn(deps, "google", { ...grace, name: "   " });
+
+  const preview = await viewInvite(deps, await viewerOf(deps, headers), token);
+  const joined = await acceptInviteIntoDefaultRoom(
+    deps,
+    await viewerOf(deps, headers),
+    token,
+    entryAccess,
+    "Grace Hopper",
+  );
+
+  expect(preview.ok && preview.value.nameRequired).toBe(true);
+  expect(joined.ok).toBe(true);
+  expect((await viewerOf(deps, headers)).user.name).toBe("Grace Hopper");
+  expect(await namesSeenBy(deps, owner.auth)).toEqual({
+    members: ["Ada Lovelace", "Grace Hopper"],
+    added: ["Grace Hopper"],
+  });
+});
+
 // fails if: the email link stops naming whoever creates a workspace, leaving the Owner without a name in its Rooms
 it("a person signed in by the email link who creates a workspace is still named by their address", async () => {
   const deps = makeTestDeps();

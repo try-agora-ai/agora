@@ -161,14 +161,15 @@ export async function updateWorkspaceRoomMemory(tx: Tx, auth: AuthContext, enabl
 }
 
 /**
- * #1080: names a person whose sign-in gave no name (`""`). A name the account already has is kept, so a second
- * acceptance or a stale screen changes nothing. Global, as the `user` row is (ADR-0020).
+ * #1080: names a person whose sign-in gave no name. `unnamed` is the blank name the caller read and judged absent;
+ * the row changes only while it still holds it, so the rule of what is blank lives in one place (`accept-invite.ts`)
+ * and a name given meanwhile is kept. Global, as the `user` row is (ADR-0020).
  */
-export async function nameUnnamedUser(tx: Tx, userId: string, name: string): Promise<void> {
+export async function nameUnnamedUser(tx: Tx, userId: string, unnamed: string, name: string): Promise<void> {
   await tx
     .update(user)
     .set({ name, updatedAt: sql`now()` })
-    .where(and(eq(user.id, userId), eq(user.name, "")));
+    .where(and(eq(user.id, userId), eq(user.name, unnamed)));
 }
 
 /**
@@ -179,5 +180,6 @@ export async function nameUnnamedUserByEmail(tx: Tx, userId: string): Promise<vo
   await tx
     .update(user)
     .set({ name: sql`split_part(${user.email}, '@', 1)`, updatedAt: sql`now()` })
-    .where(and(eq(user.id, userId), eq(user.name, "")));
+    // Blank or whitespace, as `accept-invite.ts` judges a name absent.
+    .where(and(eq(user.id, userId), sql`${user.name} ~ '^[[:space:]]*$'`));
 }
