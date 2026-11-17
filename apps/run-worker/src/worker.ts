@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { RUN_TASK_QUEUE, toPublicId } from "@agora/contracts";
@@ -23,6 +24,21 @@ import { tracedAgentRuntime } from "./traced-agent-runtime.ts";
 
 /** The workflows from source, bundled when the worker starts: in development and in tests. */
 export const workflowsPath = fileURLToPath(new URL("./workflows/index.ts", import.meta.url));
+/** #1070: the same and a call's, for a worker with the meeting bot. */
+export const callWorkflowsPath = fileURLToPath(new URL("./workflows/with-calls.ts", import.meta.url));
+
+/** The names of the bundles the build writes next to the worker (`bundle-workflows.ts`), without and with calls. */
+export const workflowBundles = { plain: "workflow-bundle.js", calls: "workflow-bundle-calls.js" } as const;
+
+/**
+ * #1070: the workflows a worker loads. A worker without the meeting bot does not have a call's, so none can run there.
+ * The image carries both bundles in `bundleDir`; from source they are bundled when the worker starts.
+ */
+export function workflowsFor(calls: boolean, bundleDir: URL): RunWorkerOptions["workflows"] {
+  const bundle = fileURLToPath(new URL(calls ? workflowBundles.calls : workflowBundles.plain, bundleDir));
+  if (existsSync(bundle)) return { workflowBundle: { codePath: bundle } };
+  return { workflowsPath: calls ? callWorkflowsPath : workflowsPath };
+}
 
 /**
  * ADR-0033: the part of Temporal's OpenTelemetry interceptor that runs in the workflows' sandbox, bundled with them.
