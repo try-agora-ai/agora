@@ -20,7 +20,7 @@ const NEAR: &str = "The offsite moved to Porto.";
 /// Farther: one word of the query.
 const FAR: &str = "The offsite is in Lisbon.";
 const QUERY: &str = "offsite moved Porto";
-/// More than pgvector's candidate list while searching (`index::EF_SEARCH`, 100), so a scan that stopped there would
+/// More than pgvector's candidate list while searching (`index::SESSION_SETTINGS`, 100), so a scan that stopped there would
 /// find only chunks outside the filter.
 const OUTSIDE: usize = 150;
 

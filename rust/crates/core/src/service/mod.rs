@@ -122,6 +122,12 @@ impl Core {
     pub async fn start(config: &Config, embedder: Arc<dyn Embedder>) -> Result<Self, Box<dyn std::error::Error>> {
         let pool = PgPoolOptions::new()
             .max_connections(10)
+            .after_connect(|conn, _| {
+                Box::pin(async move {
+                    sqlx::Executor::execute(&mut *conn, crate::index::SESSION_SETTINGS).await?;
+                    Ok(())
+                })
+            })
             .connect(&config.database_url)
             .await?;
         // sqlx applies each file in its own transaction, under an advisory lock: two replicas starting at once is safe.

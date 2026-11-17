@@ -14,8 +14,11 @@ use crate::store::StoreError;
 
 /// Chunks per insert: each carries its vector as text, about 15 kB for 1536 dimensions.
 const CHUNKS_PER_INSERT: usize = 256;
-/// pgvector's HNSW candidate list while searching (40 by default): wider, for the recall the Qdrant index had.
-const EF_SEARCH: u32 = 100;
+/// Set on every connection of the pool (`service::Core::start`). pgvector 0.8: the HNSW scan goes on past its candidate
+/// list while the filter leaves fewer than the search's limit, in the order of distance, so a filter that keeps few
+/// chunks still gets the nearest ones it keeps; and the candidate list is 100 instead of 40, for the recall the former
+/// index had. A connection-wide setting, not one per search: a transaction around each search cost three round trips.
+pub const SESSION_SETTINGS: &str = "SET hnsw.iterative_scan = strict_order; SET hnsw.ef_search = 100";
 
 /// A chunk of a document, with its vector.
 pub struct ChunkRow {
@@ -94,23 +97,32 @@ impl ChunkIndex {
     /// The filter (`SearchFilter`, ADR-0042): the workspace, then one of the slices (a data source, and, if given, a
     /// node in the document's `parents`), then the cut by time, on the date the row published (#319). The document
     /// and its data source must be active (ADR-0024, #316).
+    ///
+    /// The text is read only for the nearest `limit`, outside the ordering: when the planner orders every chunk of the
+    /// workspace exactly, carrying each one's text through the sort halved the speed (measured in #1073).
     fn search_sql(model: &str, dimensions: u64) -> String {
         let model = model.replace('\'', "''");
         let distance = format!("c.embedding::vector({dimensions}) <=> $1::vector({dimensions})");
         format!(
-            "SELECT c.workspace_id, c.document_id, c.data_source_id, c.chunk_offset, c.text,
-                    (1 - ({distance}))::real AS score
-             FROM chunk c
-             JOIN document d ON d.id = c.document_id AND d.workspace_id = c.workspace_id AND d.status = 'active'
-             JOIN data_source s ON s.id = c.data_source_id AND s.workspace_id = c.workspace_id AND s.status = 'active'
-             WHERE c.workspace_id = $2 AND c.model = '{model}'
-               AND EXISTS (
-                 SELECT 1 FROM jsonb_to_recordset($3::jsonb) AS f(data_source_id uuid, descends_from text[])
-                 WHERE f.data_source_id = c.data_source_id
-                   AND (f.descends_from IS NULL OR d.parents && f.descends_from))
-               AND ($4::bigint IS NULL OR d.source_updated_at > to_timestamp($4::double precision / 1000))
-             ORDER BY {distance}
-             LIMIT $5"
+            "SELECT top.workspace_id, top.document_id, top.data_source_id, top.chunk_offset, t.text,
+                    (1 - top.distance)::real AS score
+             FROM (
+               SELECT c.id, c.workspace_id, c.document_id, c.data_source_id, c.chunk_offset, {distance} AS distance
+               FROM chunk c
+               JOIN document d ON d.id = c.document_id AND d.workspace_id = c.workspace_id AND d.status = 'active'
+               JOIN data_source s ON s.id = c.data_source_id AND s.workspace_id = c.workspace_id
+                                 AND s.status = 'active'
+               WHERE c.workspace_id = $2 AND c.model = '{model}'
+                 AND EXISTS (
+                   SELECT 1 FROM jsonb_to_recordset($3::jsonb) AS f(data_source_id uuid, descends_from text[])
+                   WHERE f.data_source_id = c.data_source_id
+                     AND (f.descends_from IS NULL OR d.parents && f.descends_from))
+                 AND ($4::bigint IS NULL OR d.source_updated_at > to_timestamp($4::double precision / 1000))
+               ORDER BY {distance}
+               LIMIT $5
+             ) top
+             JOIN chunk t ON t.id = top.id
+             ORDER BY top.distance, top.id"
         )
     }
 
@@ -195,24 +207,14 @@ impl ChunkIndex {
         vector: &[f32],
         limit: u32,
     ) -> Result<Vec<IndexHit>, SearchError> {
-        let mut tx = pool.begin().await?;
-        // pgvector 0.8: the HNSW scan goes on past its candidate list while the filter leaves fewer than `limit`, in
-        // the order of distance, so a filter that keeps few chunks still gets the nearest ones it keeps.
-        sqlx::query(
-            "SELECT set_config('hnsw.iterative_scan', 'strict_order', true), set_config('hnsw.ef_search', $1, true)",
-        )
-        .bind(EF_SEARCH.to_string())
-        .execute(&mut *tx)
-        .await?;
         let records: Vec<HitRecord> = sqlx::query_as(&self.search_sql)
             .bind(vector_literal(vector))
             .bind(filter.workspace().uuid())
             .bind(filter.slices_json())
             .bind(filter.updated_after_ms())
             .bind(i64::from(limit))
-            .fetch_all(&mut *tx)
+            .fetch_all(pool)
             .await?;
-        tx.commit().await?;
         let mut hits = Vec::with_capacity(records.len());
         for record in records {
             // The query already requires the workspace; a chunk of another one here is a bug, and fails the search.
