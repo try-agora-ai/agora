@@ -2,13 +2,21 @@ import { randomUUID } from "node:crypto";
 import { type RunRequest, roomScheduleWorkflowId, runWorkflowId } from "@agora/contracts";
 import {
   type AuthContext,
+  createPiAgentRuntime,
   createTemporalRunLauncher,
   listRoomEvents,
   postMessageAndRequestRuns,
   queueRuns,
   type RoomEvent,
 } from "@agora/domain";
-import { FakeAgentRuntime, makeTestDeps, memberOfRoom, mentionOf, roomWithAgent } from "@agora/domain/testing";
+import {
+  FakeAgentRuntime,
+  FakeOpenAiResponses,
+  makeTestDeps,
+  memberOfRoom,
+  mentionOf,
+  roomWithAgent,
+} from "@agora/domain/testing";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { runWorkerFor, startTemporal, untilStarted } from "../testing/temporal.ts";
@@ -35,8 +43,13 @@ afterAll(async () => {
 });
 
 /** Ada's Room with Atlas, Bea an active member of it, and a run queued for Ada's request. */
-async function queuedRun(deps: TestDeps) {
-  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada, "@Atlas when do we ship?");
+async function queuedRun(deps: TestDeps, { model }: { model?: string } = {}) {
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(
+    deps,
+    ada,
+    "@Atlas when do we ship?",
+    model === undefined ? {} : { model },
+  );
   const member = await memberOfRoom(deps, owner, roomId, bea);
   const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
   if (!run) throw new Error("no run was queued");
@@ -148,4 +161,49 @@ it("a message the run never read, as it ended first, gets a run of its own that 
   expect(queuedOn(events)).toEqual([requestSeq, steerSeq]);
   expect(events.some((event) => event.type === "run.messages_read")).toBe(false);
   expect(runtime.calls[1]?.messages.at(-1)).toContain(`[Bea]: ${STEER}`);
+});
+
+// fails if: the text of the call a steer made go on is dropped, and the Room gets only what the model wrote after the
+// steer: the reply asked for is lost (#1121)
+it("a run steered after it wrote the reply posts that reply followed by what the steer added", async () => {
+  const deps = makeTestDeps({
+    modelProviders: [{ listModels: async () => [{ id: "gpt-4.1", name: "GPT-4.1", provider: "openai" }] }],
+  });
+  const { owner, member, request } = await queuedRun(deps, { model: "gpt-4.1" });
+  // The people signed in; from here the worker's calls go to the fake OpenAI, which the fake sign-in fetch refuses.
+  deps.oauth.restore();
+  const openai = new FakeOpenAiResponses();
+  const gate = Promise.withResolvers<void>();
+  openai.willAnswer(
+    {
+      kind: "reply",
+      text: "We ship Friday, after the release checklist.",
+      usage: { input: 1, output: 1 },
+      after: gate.promise,
+    },
+    { kind: "reply", text: "Security: the Safari bug is fixed too.", usage: { input: 1, output: 1 } },
+  );
+  const runtime = createPiAgentRuntime({ apiKey: "test-key", baseUrl: await openai.start() });
+  const worker = await runWorkerFor(env, runtime, { deps });
+
+  try {
+    const end = await worker.runUntil(async () => {
+      await launcher.launch(request);
+      await untilStarted(env, request.runId);
+      await openai.received(1);
+      await steer(deps, member, request);
+      gate.resolve();
+      return ended(request);
+    });
+
+    expect(end).toEqual({ outcome: "posted" });
+    expect(openai.requests).toHaveLength(2);
+    expect(JSON.stringify(openai.requests[1]?.body)).toContain(`[Bea]: ${STEER}`);
+    const events = await eventsOf(deps, owner, request.roomId);
+    expect(agentReplies(events)).toEqual([
+      "We ship Friday, after the release checklist.\n\nSecurity: the Safari bug is fixed too.",
+    ]);
+  } finally {
+    await openai.stop();
+  }
 });
