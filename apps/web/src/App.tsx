@@ -9,6 +9,7 @@ import {
   createWorkspace,
   fetchMe,
   fetchSignInPeople,
+  joinWaitlist,
   sendSignInLink,
   signInAsUrl,
   signInUrl,
@@ -55,6 +56,7 @@ function outsideScreen<P extends object>(pick: (module: Awaited<typeof outside>)
 const SignIn = outsideScreen((module) => module.SignIn);
 const AcceptInvite = outsideScreen((module) => module.AcceptInvite);
 const CreateWorkspace = outsideScreen((module) => module.CreateWorkspace);
+const InviteOnly = outsideScreen((module) => module.InviteOnly);
 const SessionFailed = outsideScreen((module) => module.SessionFailed);
 
 const { Area: Work } = work;
@@ -270,6 +272,19 @@ function Screens({
         }}
         onSignOut={endSession}
         onEmailLink={(email) => emailLink(email, INVITE_PATH)}
+      />
+    );
+  }
+
+  // #1074 (ADR-0127): sign-up by invitation; `null` from an API before it, as `allowed`.
+  if (!me.workspace && me.signUp && me.signUp.status !== "allowed") {
+    return (
+      <InviteOnly
+        email={me.user.email}
+        status={me.signUp.status}
+        waitlisted={me.signUp.waitlisted}
+        onJoinWaitlist={async () => (await joinWaitlist(client)).ok}
+        onSignOut={endSession}
       />
     );
   }

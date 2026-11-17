@@ -5,7 +5,7 @@ type Refusal = Exclude<SignUpState["status"], "allowed">;
 /** #1074 (ADR-0127): what a person refused a workspace by sign-up reads; the web shows the same words on its screen. */
 const TEXTS: Record<Refusal, { title: string; detail: string }> = {
   signup_invite_required: {
-    title: "Ágora is invite-only for now",
+    title: "Agora is invite-only for now",
     detail: "Creating a workspace takes an invite. Join the waitlist and we will email you when yours is ready.",
   },
   signup_invite_expired: {

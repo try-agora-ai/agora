@@ -104,6 +104,7 @@ import {
   ToolUsersResponse,
   type UpdateRoutineBody,
   WaitingOnYouResponse,
+  WaitlistResponse,
   WebhookTokenResponse,
   WorkSearchResponse,
   WorkspaceResponse,
@@ -938,9 +939,13 @@ export async function createWorkspace(client: ApiClient, name: string): Promise<
   } catch {
     return { ok: false, failure: "unreachable" };
   }
-  if (res.status === 400 || res.status === 409) return refusal(res);
+  // #1074: 403, sign-up by invitation refused it after /me allowed it (the invite was revoked meanwhile).
+  if (res.status === 400 || res.status === 403 || res.status === 409) return refusal(res);
   return read(async () => res, 201, WorkspaceResponse);
 }
+
+/** #1074 (ADR-0127): a person without a sign-up invite asks for one. */
+export const joinWaitlist = (client: ApiClient) => read(() => client.me.waitlist.$post(), 200, WaitlistResponse);
 
 /** A refusal of the API, by `code` (the web decides by it, ADR-0011), with the message to show. */
 export type Refused = { ok: false; failure: "refused"; code: Problem["code"]; message: string };

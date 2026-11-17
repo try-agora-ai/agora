@@ -36,7 +36,7 @@ it("without a sign-up invite, POST /workspaces answers 403 and /me says an invit
 
   expect(await expectJson(res, 403, Problem)).toMatchObject({
     code: "signup_invite_required",
-    title: "Ágora is invite-only for now",
+    title: "Agora is invite-only for now",
   });
   expect(await meOf(app, session)).toMatchObject({
     workspace: null,
