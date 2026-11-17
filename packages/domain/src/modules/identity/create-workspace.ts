@@ -5,12 +5,14 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import type { SignUpMode, SignUpRefusal } from "../policy/index.ts";
 import { dangerouslyFindMembershipOfUser, insertWorkspace, type WorkspaceView } from "./identity.repo.ts";
 import { isSecondWorkspaceRefusal } from "./invite.repo.ts";
 import { insertOwner } from "./member.repo.ts";
 import type { Viewer } from "./resolve-viewer.ts";
+import { takeSignUp } from "./signup-invite.ts";
 
-type CreateWorkspaceError = { code: "workspace_name_required" } | { code: "already_in_workspace" };
+type CreateWorkspaceError = { code: "workspace_name_required" } | { code: "already_in_workspace" } | SignUpRefusal;
 
 /** `"Acme Ltda."` → `"acme-ltda-3f9a1c"`: readable, and unique without asking the database first. */
 function slugFor(name: string): string {
@@ -39,6 +41,9 @@ export async function createWorkspace<T>(
   viewer: { user: Pick<Viewer["user"], "id"> },
   input: { name: string },
   startRooms: (tx: Tx, auth: AuthContext) => Promise<T>,
+  // #1074 (ADR-0127): the web's creation passes the sign-up mode, and by invitation it takes a sign-up invite. The
+  // operator's sample and demo workspaces pass none.
+  signUp?: SignUpMode,
 ): Promise<Result<{ workspace: WorkspaceView; started: T }, CreateWorkspaceError>> {
   const name = input.name.trim();
   if (name === "") return err({ code: "workspace_name_required" });
@@ -48,17 +53,28 @@ export async function createWorkspace<T>(
   const now = deps.clock.now();
   const auth: AuthContext = { userId: viewer.user.id, workspaceId: uuidv7(now), role: "owner" };
   const slug = slugFor(name);
-  let started: T;
+  let outcome: Result<{ started: T; signupInviteId: string | null }, SignUpRefusal>;
   try {
-    started = await deps.db.transaction(async (tx) => {
+    outcome = await deps.db.transaction(async (tx) => {
+      const taken = signUp ? await takeSignUp(tx, signUp, viewer.user.id, now) : ok({ signupInviteId: null });
+      if (!taken.ok) return taken;
       await insertWorkspace(tx, auth, { name, slug });
       await insertOwner(tx, auth, uuidv7(now));
-      return startRooms(tx, auth);
+      return ok({ started: await startRooms(tx, auth), signupInviteId: taken.value.signupInviteId });
     });
   } catch (error) {
     // Two creations at once, or an invite accepted meanwhile: the database decides, with the same answer.
     if (isSecondWorkspaceRefusal(error)) return err({ code: "already_in_workspace" });
     throw error;
+  }
+  if (!outcome.ok) return outcome;
+  const { started, signupInviteId } = outcome.value;
+  // The source of the "sign-up invites used" counter.
+  if (signupInviteId) {
+    deps.logger.info("signup invite used", {
+      signupInviteId: toPublicId("signupInvite", signupInviteId),
+      workspaceId: toPublicId("workspace", auth.workspaceId),
+    });
   }
   deps.logger.info("workspace created", {
     userId: toPublicId("user", auth.userId),

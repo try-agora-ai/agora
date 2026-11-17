@@ -58,6 +58,12 @@ export { canSeeAllRooms } from "./can-see-all-rooms.ts";
 export { canSeeCollection } from "./can-see-collection.ts";
 export { canSeeEntryRequirement } from "./can-see-entry-requirement.ts";
 export { canSeeRuns } from "./can-see-runs.ts";
+export {
+  canCreateWorkspace,
+  type SignUpInviteState,
+  type SignUpMode,
+  type SignUpRefusal,
+} from "./can-create-workspace.ts";
 export { canSetUpWorkspace } from "./can-set-up-workspace.ts";
 export { canEndCall, canStartCall } from "./can-start-call.ts";
 export { canSteerRun } from "./can-steer-run.ts";

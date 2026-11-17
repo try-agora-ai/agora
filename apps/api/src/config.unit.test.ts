@@ -109,6 +109,7 @@ it("uses the defaults when only the required variables are set", () => {
     temporal: { address: "localhost:7233", namespace: "default" },
     fullErrorStack: false,
     devSignIn: false,
+    signUp: "invite",
     ownerOpeningWindowMs: 1_800_000,
     agentRequestCaps: { messageMaxAgents: 3, agentMaxQueuedRuns: 5 },
     libraryUpload: { maxBytes: 52_428_800, kinds: ["md", "txt", "pdf", "docx", "pptx", "csv"] },
@@ -195,6 +196,13 @@ it("turns the sign-in without a provider on only with DEV_SIGN_IN=true and NODE_
   expect(loadConfig({ ...valid, NODE_ENV: "development", DEV_SIGN_IN: "false" }).devSignIn).toBe(false);
   expect(loadConfig({ ...valid, NODE_ENV: "development", DEV_SIGN_IN: "true" }).devSignIn).toBe(true);
   expect(() => loadConfig({ ...valid, NODE_ENV: "development", DEV_SIGN_IN: "yes" })).toThrow("DEV_SIGN_IN");
+});
+
+// fails if: sign-up cannot be opened without a code change, or a typo opens it (#1074)
+it("sign-up is by invitation unless SIGN_UP opens it", () => {
+  expect(loadConfig({ ...valid, SIGN_UP: "open" }).signUp).toBe("open");
+  expect(loadConfig({ ...valid, SIGN_UP: "invite" }).signUp).toBe("invite");
+  expect(() => loadConfig({ ...valid, SIGN_UP: "true" })).toThrow("SIGN_UP");
 });
 
 // fails if: the window that keeps one recorded opening per reading session of an Owner cannot be set (#21)
