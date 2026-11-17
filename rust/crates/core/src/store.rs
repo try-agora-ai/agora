@@ -1,8 +1,6 @@
 //! The only code that reads or writes the Core's tables. Every query takes the workspace and filters by it, and the
 //! readings of documents see only active rows (ADR-0024).
 
-use std::collections::HashMap;
-
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
@@ -45,7 +43,7 @@ fn kind_column(kind: DataSourceKind) -> &'static str {
     }
 }
 
-fn kind_from_column(column: &str) -> Result<DataSourceKind, StoreError> {
+pub(crate) fn kind_from_column(column: &str) -> Result<DataSourceKind, StoreError> {
     match column {
         "notion" => Ok(DataSourceKind::Notion),
         "google_drive" => Ok(DataSourceKind::GoogleDrive),
@@ -377,71 +375,4 @@ pub async fn find_nodes(
     .bind(ids)
     .fetch_all(pool)
     .await
-}
-
-pub struct HitDocument {
-    pub external_id: String,
-    pub title: String,
-    pub source_url: Option<String>,
-    pub source_kind: DataSourceKind,
-    pub updated_at_ms: i64,
-    /// The titles of its active ancestors in the data source, the root first.
-    pub path: Vec<String>,
-    /// #307: the ids it descends from, itself first, as written: what a slice's `descends_from` matches.
-    pub parents: Vec<String>,
-}
-
-#[derive(sqlx::FromRow)]
-struct HitRecord {
-    id: Uuid,
-    external_id: String,
-    title: String,
-    source_url: Option<String>,
-    kind: String,
-    updated_at_ms: i64,
-    path: Vec<String>,
-    parents: Vec<String>,
-}
-
-/// The active documents among `keys`, which the search found. #319: with the date of each at its source and the titles of its ancestors, which `parents` holds
-/// nearest first after the document itself; each is read by the index of active ids, `document_active_external_id`.
-pub async fn active_documents(
-    pool: &PgPool,
-    workspace: WorkspaceId,
-    keys: &[Uuid],
-) -> Result<HashMap<Uuid, HitDocument>, StoreError> {
-    let records: Vec<HitRecord> = sqlx::query_as(
-        "SELECT d.id, d.external_id, d.title, d.source_url, s.kind,
-                (extract(epoch FROM d.source_updated_at) * 1000)::bigint AS updated_at_ms,
-                ARRAY(SELECT a.title
-                      FROM unnest(d.parents[2:]) WITH ORDINALITY AS p(id, n)
-                      JOIN document a ON a.workspace_id = d.workspace_id AND a.data_source_id = d.data_source_id
-                                     AND a.external_id = p.id AND a.status = 'active'
-                      ORDER BY p.n DESC) AS path,
-                d.parents
-         FROM document d JOIN data_source s ON s.workspace_id = d.workspace_id AND s.id = d.data_source_id
-         WHERE d.workspace_id = $1 AND d.id = ANY($2) AND d.status = 'active' AND s.status = 'active'",
-    )
-    .bind(workspace.uuid())
-    .bind(keys)
-    .fetch_all(pool)
-    .await?;
-    records
-        .into_iter()
-        .map(|r| {
-            let source_kind = kind_from_column(&r.kind)?;
-            Ok((
-                r.id,
-                HitDocument {
-                    external_id: r.external_id,
-                    title: r.title,
-                    source_url: r.source_url,
-                    source_kind,
-                    updated_at_ms: r.updated_at_ms,
-                    path: r.path,
-                    parents: r.parents,
-                },
-            ))
-        })
-        .collect()
 }

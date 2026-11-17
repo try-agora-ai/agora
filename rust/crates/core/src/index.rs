@@ -8,9 +8,10 @@ use std::fmt::Write as _;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
+use crate::contract::DataSourceKind;
 use crate::filter::SearchFilter;
 use crate::ids::{DataSourceId, WorkspaceId};
-use crate::store::StoreError;
+use crate::store::{StoreError, kind_from_column};
 
 /// Chunks per insert: each carries its vector as text, about 15 kB for 1536 dimensions.
 const CHUNKS_PER_INSERT: usize = 256;
@@ -29,22 +30,38 @@ pub struct ChunkRow {
     pub vector: String,
 }
 
+/// A chunk the search found, with what its document's row said in the same snapshot that matched the filter.
 pub struct IndexHit {
-    pub document_key: Uuid,
     pub data_source: DataSourceId,
     pub chunk_offset: u32,
     pub text: String,
     pub score: f32,
+    pub document_id: String,
+    pub title: String,
+    pub source_url: Option<String>,
+    pub source_kind: DataSourceKind,
+    /// #319: when the document last changed at its source, in milliseconds since the Unix epoch.
+    pub updated_at_ms: i64,
+    /// #319: the titles of its active ancestors in the data source, the root first.
+    pub path: Vec<String>,
+    /// #307: the ids it descends from, itself first, as written: what a slice's `descends_from` matches.
+    pub parents: Vec<String>,
 }
 
 #[derive(sqlx::FromRow)]
 struct HitRecord {
     workspace_id: Uuid,
-    document_id: Uuid,
     data_source_id: Uuid,
     chunk_offset: i32,
     text: String,
     score: f32,
+    external_id: String,
+    title: String,
+    source_url: Option<String>,
+    kind: String,
+    updated_at_ms: i64,
+    path: Vec<String>,
+    parents: Vec<String>,
 }
 
 #[derive(Debug)]
@@ -99,15 +116,26 @@ impl ChunkIndex {
     /// and its data source must be active (ADR-0024, #316).
     ///
     /// The text is read only for the nearest `limit`, outside the ordering: when the planner orders every chunk of the
-    /// workspace exactly, carrying each one's text through the sort halved the speed (measured in #1073).
+    /// workspace exactly, carrying each one's text through the sort halved the speed (measured in #1073). The
+    /// document's title, place and date come from the row that matched the filter, in the same statement: read apart,
+    /// a write between the two reads could pair a chunk found inside the filter with the row's new place outside it.
+    /// #319: `path` is the titles of the document's active ancestors (`parents` holds them nearest first, after the
+    /// document itself), the root first.
     fn search_sql(model: &str, dimensions: u64) -> String {
         let model = model.replace('\'', "''");
         let distance = format!("c.embedding::vector({dimensions}) <=> $1::vector({dimensions})");
         format!(
-            "SELECT top.workspace_id, top.document_id, top.data_source_id, top.chunk_offset, t.text,
-                    (1 - top.distance)::real AS score
+            "SELECT top.workspace_id, top.data_source_id, top.chunk_offset, t.text, (1 - top.distance)::real AS score,
+                    top.external_id, top.title, top.source_url, top.kind, top.updated_at_ms, top.parents,
+                    ARRAY(SELECT a.title
+                          FROM unnest(top.parents[2:]) WITH ORDINALITY AS p(id, n)
+                          JOIN document a ON a.workspace_id = top.workspace_id AND a.data_source_id = top.data_source_id
+                                         AND a.external_id = p.id AND a.status = 'active'
+                          ORDER BY p.n DESC) AS path
              FROM (
-               SELECT c.id, c.workspace_id, c.document_id, c.data_source_id, c.chunk_offset, {distance} AS distance
+               SELECT c.id, c.workspace_id, c.data_source_id, c.chunk_offset, {distance} AS distance,
+                      d.external_id, d.title, d.source_url, s.kind, d.parents,
+                      (extract(epoch FROM d.source_updated_at) * 1000)::bigint AS updated_at_ms
                FROM chunk c
                JOIN document d ON d.id = c.document_id AND d.workspace_id = c.workspace_id AND d.status = 'active'
                JOIN data_source s ON s.id = c.data_source_id AND s.workspace_id = c.workspace_id
@@ -222,11 +250,17 @@ impl ChunkIndex {
                 return Err(SearchError::OutsideWorkspace);
             }
             hits.push(IndexHit {
-                document_key: record.document_id,
                 data_source: DataSourceId::from_uuid(record.data_source_id),
                 chunk_offset: u32::try_from(record.chunk_offset).unwrap_or(0),
                 text: record.text,
                 score: record.score,
+                document_id: record.external_id,
+                title: record.title,
+                source_url: record.source_url,
+                source_kind: kind_from_column(&record.kind)?,
+                updated_at_ms: record.updated_at_ms,
+                path: record.path,
+                parents: record.parents,
             });
         }
         Ok(hits)

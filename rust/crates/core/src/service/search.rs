@@ -8,7 +8,6 @@ use super::{Core, CoreError};
 use crate::contract::{ChunkHit, SearchRequest};
 use crate::embedder::EmbedError;
 use crate::filter::SearchFilter;
-use crate::store;
 
 impl Core {
     /// The search takes a `SearchFilter`, which only exists non-empty; the index has no search without one.
@@ -48,32 +47,26 @@ impl Core {
             .into_iter()
             .next()
             .ok_or(EmbedError::UnexpectedResponse)?;
-        // ADR-0127: the index holds only the chunks of each document's published revision, and the query keeps only
-        // active documents and data sources, so the nearest `top_k` inside the filter are the answer: no candidate is
-        // dropped afterwards, and there is no second round (#506).
+        // ADR-0127: one statement finds the nearest `top_k` inside the filter, among the chunks of each document's
+        // published revision, and reads their documents in the same snapshot: nothing is dropped afterwards, and there
+        // is no second round (#506).
         let hits = self.index.search(&self.pool, filter, &vector, query.top_k).await?;
-        let keys: Vec<_> = hits.iter().map(|hit| hit.document_key).collect();
-        let documents = store::active_documents(&self.pool, filter.workspace(), &keys).await?;
-        let mut chunks = Vec::with_capacity(hits.len());
-        for hit in hits {
-            // Removed between the two reads: left out, as it would be a moment later.
-            let Some(document) = documents.get(&hit.document_key) else {
-                continue;
-            };
-            chunks.push(ChunkHit {
+        let chunks: Vec<ChunkHit> = hits
+            .into_iter()
+            .map(|hit| ChunkHit {
                 text: hit.text,
                 score: hit.score,
-                document_id: document.external_id.clone(),
+                document_id: hit.document_id,
                 data_source_id: hit.data_source,
-                title: document.title.clone(),
-                source_url: document.source_url.clone(),
-                source_kind: document.source_kind,
+                title: hit.title,
+                source_url: hit.source_url,
+                source_kind: hit.source_kind,
                 chunk_offset: hit.chunk_offset,
-                updated_at_ms: document.updated_at_ms,
-                path: document.path.clone(),
-                parents: document.parents.clone(),
-            });
-        }
+                updated_at_ms: hit.updated_at_ms,
+                path: hit.path,
+                parents: hit.parents,
+            })
+            .collect();
         Ok(chunks)
     }
 }
