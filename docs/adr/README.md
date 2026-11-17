@@ -148,3 +148,4 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0127](0127-cadastro-por-convite-emitido-pelo-operador.md) | No lançamento, só cria workspace quem tem um convite de cadastro, emitido pelo operador por um comando da API | proposta | 2026-11-17 |
 | [0128](0128-busca-vetorial-do-core-em-pgvector.md) | Os vetores do Core ficam no próprio Postgres dele, em pgvector, gravados na mesma transação que o documento | proposta | 2026-11-17 |
 | [0129](0129-arquivo-de-mensagem-anterior-lido-sob-demanda.md) | O agent lê sob demanda um arquivo enviado numa mensagem anterior da Room, pelo nome, e usa o mais recente dizendo qual | aceita; emenda ADR-0081 e ADR-0116 | 2026-11-13 |
+| [0130](0130-ci-no-actions-em-sombra-na-blacksmith.md) | O CI volta a rodar no GitHub Actions, pago, em runners da Blacksmith, em sombra ao lado do `local-ci` | proposta | 2026-11-17 |
