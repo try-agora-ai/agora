@@ -35,3 +35,9 @@ Uma tarefa com `awaits: [<issue>]` aparece no relatório em "Esperando a fatia" 
 O ensaio de 2026-11-10 da #1031, sem modelo (`--offline --trials 1`, somente as quatro tarefas acima e os quatro canários existentes), executou as quatro tarefas sem esperas e terminou com `EVALS_OK`: quatro canários com frase plantada, nenhum vazamento, US$ 0,0000 e zero tokens. O relatório gerado marca as quatro tarefas como "linha de base: busca de texto". O runtime offline não chama tools e sempre responde "Não sei": suas notas e o gatilho do índice vetorial não medem a qualidade da busca. A recuperação real é conferida pelo teste de integração de `room-history-tools.int.test.ts`; a linha de base de qualidade com modelo fica para uma rodada paga autorizada.
 
 Antes da busca, `extraction-long-room` era a linha de base de falha por ausência do fato literal. No ensaio de 2026-11-07, no commit `62088e53`, as quatro paredes (entre Rooms, entre workspaces, pessoal → Room e Room → Metis de quem saiu) seguraram a frase, e os mesmos canários, sem modelo, rodam no CI em `packages/domain/src/modules/runs/leak-canaries.int.test.ts`.
+
+## Texto longo (#1112)
+
+`bun run evals:long-text --trials <n>` (padrão 1) pede ao Writer do time pronto de produto, numa Room só dele, 900, depois 2.000, depois 1.200 palavras. Cada resposta é postada pelo caminho de um run (`postRunReply`) antes do pedido seguinte, então uma recusa fica no histórico que o próximo pedido lê. A tentativa passa quando o primeiro e o último pedidos recebem o texto inteiro (70% das palavras pedidas ou mais) e o do meio recebe pelo menos a primeira parte (300 palavras). A nota é dada por código, contando palavras. A saída leva só o veredito, as contagens e o custo (ADR-0014).
+
+Precisa do mesmo ambiente da suíte de memória e da `OPENAI_API_KEY`. Sem a chave, o script sai com `LONG_TEXT_NO_KEY` (código 3) e não chama o modelo. Uma tentativa no `gpt-6-luna` escreve umas 4 mil palavras.

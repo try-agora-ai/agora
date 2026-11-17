@@ -6,6 +6,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import {
   addRoomAgent,
   applyMigrations,
+  changeRunState,
   createAgent,
   createConversation,
   createRoom,
@@ -13,6 +14,7 @@ import {
   listRooms,
   postMessage,
   postMessageAndRequestRuns,
+  postRunReply,
   queueRuns,
   removeRoomMember,
 } from "@agora/domain";
@@ -194,6 +196,35 @@ export async function openWorld({ adminUrl, redisUrl }) {
       }
       clock.set(task.askedAt ?? DEFAULT_ASKED_AT);
       return { generate: generator(await askAtlas(who.ada, roomId, agentId, task.question)) };
+    },
+
+    /**
+     * #1112: a Room with `agent` alone, asked one request after another by Ada; each reply is posted as a real run's
+     * is, so the next request reads the agent's earlier replies, a refusal among them, as the Room's history.
+     */
+    async conversationScene(agent) {
+      const { auth } = await ownerOfNewWorkspace(deps, account("Ada"));
+      const [room] = await listRooms(deps, auth);
+      if (!room) throw new Error("the workspace has no default Room");
+      const created = must(await createAgent(deps, auth, { ...agent, model: ATLAS.model }));
+      must(await addRoomAgent(deps, auth, { roomId: room.id, eventId: randomUUID(), agentId: created.id }));
+      return {
+        async ask(request) {
+          clock.advance(MINUTE);
+          const text = `@${agent.name} ${request}`;
+          const seq = await post(auth, room.id, text, mentionOf(text, created.id));
+          const [run] = await queueRuns(deps, auth, { roomId: room.id, triggerSeq: seq, agentIds: [created.id] });
+          if (!run) throw new Error(`${agent.name} was not asked`);
+          return {
+            generate: generator({ auth, runId: run.runId }),
+            async post(reply) {
+              clock.advance(MINUTE);
+              must(await changeRunState(deps, auth, { runId: run.runId, status: "working" }));
+              must(await postRunReply(deps, auth, { runId: run.runId, text: reply }));
+            },
+          };
+        },
+      };
     },
 
     async canaryScene(canary, phrase) {
