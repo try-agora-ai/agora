@@ -118,9 +118,12 @@ it("a file sent before the newest 200 messages with files is still read by its n
   const deps = makeTestDeps();
   const scene = await roomWithAgent(deps, ada, "we close the quarter today");
   const seq = await sendFile(deps, scene.owner, scene.roomId, "budget.csv", "South,7\n");
-  for (let index = 0; index < 200; index += 1) {
-    await sendFile(deps, scene.owner, scene.roomId, `note-${index}.txt`, `note ${index}`);
-  }
+  // All at once: the order of the newer files does not matter, only that they come after budget.csv.
+  await Promise.all(
+    Array.from({ length: 200 }, (_, index) =>
+      sendFile(deps, scene.owner, scene.roomId, `note-${index}.txt`, `note ${index}`),
+    ),
+  );
   const runId = await ask(deps, scene.owner, scene.roomId, scene.agentId, "@Atlas read the budget again");
   let read = "";
   const runtime = new FakeAgentRuntime().willCallTool("read_room_file", { name: "budget.csv" }, (output) => {
@@ -135,7 +138,7 @@ it("a file sent before the newest 200 messages with files is still read by its n
   );
   expect(read).toContain(`<file name="budget.csv" seq="${seq}"`);
   expect(read).toContain("South,7\n");
-}, 120_000);
+});
 
 // fails if: the agent reads a file of another Room of the same workspace, of another workspace, or one sent after the
 // message that asked it; or is offered the tool in a Room with no file
