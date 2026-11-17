@@ -43,6 +43,11 @@ export type AgentRuntimeInput = {
    * agent takes them into account. Never rejects; an empty list when there is none.
    */
   takeSteering?: (() => Promise<string[]>) | undefined;
+  /**
+   * #1121: a call that would have ended the reply went on because of a steer, and its text is part of the reply; told
+   * the size of that text, never the text, when the reply ends with nothing to post (a limit, a pause, a failure).
+   */
+  onUnpostedText?: ((characters: number) => void) | undefined;
   /** #37: told of each event of the model's stream, a sign of life: a stream silent for too long has hung. */
   onProgress: () => void;
   /** ADR-0072: provider timing only; no token text or stream payload crosses this observer. */

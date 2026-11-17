@@ -44,22 +44,57 @@ describe("the pi agent runtime", () => {
     expect(body.indexOf("D today and board")).toBeGreaterThan(body.indexOf("[Maya]: sum it up"));
   });
 
-  // fails if: a steer read at the safe point after a call does not reach the next call to the model, or the reply ends
-  // with the text written before it (ADR-0122)
-  it("a steer read after a call goes to the model as a person's message, and the next call's text is the reply", async () => {
+  // fails if: a steer read at the safe point after a call does not reach the next call to the model, or the reply the
+  // call wrote before it is dropped for the next call's text (ADR-0122, #1121)
+  it("a steer read after a call goes to the model as a person's message, and the reply keeps what that call wrote", async () => {
     const runtime = await startRuntime();
     fake.willAnswer(
       { kind: "reply", text: "We ship Friday.", usage: { input: 1, output: 1 } },
-      { kind: "reply", text: "We ship Friday, with the Safari fix.", usage: { input: 1, output: 1 } },
+      { kind: "reply", text: "The Safari bug is fixed too.", usage: { input: 1, output: 1 } },
     );
     const steers = [["[Bea]: also the Safari bug"]];
 
     const reply = await runtime.reply({ ...input(), takeSteering: async () => steers.shift() ?? [] });
 
-    expect(reply).toEqual(expect.objectContaining({ kind: "finished", text: "We ship Friday, with the Safari fix." }));
+    expect(reply).toEqual(
+      expect.objectContaining({ kind: "finished", text: "We ship Friday.\n\nThe Safari bug is fixed too." }),
+    );
     expect(fake.requests).toHaveLength(2);
     expect(JSON.stringify(fake.requests[0]?.body)).not.toContain("[Bea]: also the Safari bug");
-    expect(JSON.stringify(fake.requests[1]?.body)).toContain("[Bea]: also the Safari bug");
+    const second = JSON.stringify(fake.requests[1]?.body);
+    expect(second).toContain("[Bea]: also the Safari bug");
+    expect(second).toContain("Your reply above will be posted as you wrote it");
+  });
+
+  // fails if: what a steered call wrote is lost without a word when the reply ends with nothing to post, or the
+  // runtime tells the run the text instead of its size (#1121)
+  it("a reply that stops at its limit after a steer tells the run the size of the text it will not post", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer(
+      { kind: "reply", text: "We ship Friday.", usage: { input: 1, output: 1 } },
+      { kind: "tool_call", name: "search_library", args: { query: "Safari" }, usage: { input: 1, output: 1 } },
+    );
+    const steers = [["[Bea]: also the Safari bug"]];
+    let calls = 0;
+    const unposted: unknown[][] = [];
+
+    const reply = await runtime.reply({
+      ...input(),
+      afterModelCall: () => ++calls < 2,
+      takeSteering: async () => steers.shift() ?? [],
+      onUnpostedText: (...args: unknown[]) => unposted.push(args),
+      tools: [
+        {
+          name: "search_library",
+          description: "Searches the Room's documents.",
+          parameters: { query: { description: "What to look for." } },
+          execute: async () => ({ content: "Nothing was found.", resultCount: 0 }),
+        },
+      ],
+    });
+
+    expect(reply.kind).toBe("stopped");
+    expect(unposted).toEqual([[15]]);
   });
 
   // fails if: a steer is read, and so marked read, after a call that reached the run's limit, which makes no next call

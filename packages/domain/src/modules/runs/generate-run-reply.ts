@@ -297,6 +297,14 @@ async function generate(
           return [];
         return takeRunSteering(deps, auth, { runId: input.runId });
       },
+      // #1121, ADR-0014: the size of what the agent wrote and the Room will not get, never the text.
+      onUnpostedText: (characters) =>
+        deps.logger.warn("run step text not posted", {
+          runId: toPublicId("run", input.runId),
+          roomId: toPublicId("room", run.roomId),
+          agentId: toPublicId("agent", run.agentId),
+          characters,
+        }),
       // ADR-0036: the time the tools took counts before the next call; the last record is from before they ran.
       mayCallModelAgain: () => {
         record(spent);

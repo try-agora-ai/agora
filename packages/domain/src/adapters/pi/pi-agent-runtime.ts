@@ -72,6 +72,8 @@ function failureOf(
 const textOf = (message: AssistantMessage) =>
   message.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
 
+const asksForTools = (message: AssistantMessage) => message.content.some((block) => block.type === "toolCall");
+
 const usageOf = (message: AssistantMessage): AgentUsage => ({
   inputTokens: message.usage.input,
   outputTokens: message.usage.output,
@@ -84,6 +86,14 @@ const usageOf = (message: AssistantMessage): AgentUsage => ({
 /** #386: what the model reads for a second write in one batch; it may ask for it again once the first is decided. */
 const ONE_ACTION_AT_A_TIME =
   "Only one action at a time: this one was not asked for. Ask for it again once the first one is decided.";
+
+/**
+ * #1121: what the model reads after the steers when they came after a call that wrote the reply: that reply stands, and
+ * what it writes next follows it in the same message, so it answers the steers without writing the reply again.
+ */
+const STEERED_AFTER_REPLY =
+  "Your reply above will be posted as you wrote it, and what you write now will follow it in the same message. " +
+  "Answer the new messages with only what they add or change; do not write your reply again.";
 
 /** #386: a message of pi's, as the runtime wrote it in a paused reply's transcript and it came back through JSON. */
 const isAgentMessage = (value: unknown): value is AgentMessage =>
@@ -285,6 +295,9 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
           return [];
         }
       };
+      // #1121: the text of each call that would have ended the reply but went on because of a steer: it goes before the
+      // last call's text, so the reply asked for is not lost to the one about the steer.
+      const kept: string[] = [];
       const agent: Agent = new Agent({
         initialState: {
           systemPrompt: input.systemPrompt,
@@ -348,7 +361,13 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
           // ADR-0122: the safe point. pi drains its steering queue right after this, also after a call that asked for
           // no tool: with a steer the reply goes on with one more call instead of ending.
           if (mayGoOn && turn.message.stopReason !== "error" && turn.message.stopReason !== "aborted") {
-            for (const steer of await takeSteering()) agent.steer(userMessage(steer));
+            const steers = await takeSteering();
+            for (const steer of steers) agent.steer(userMessage(steer));
+            const text = textOf(turn.message);
+            if (steers.length > 0 && !asksForTools(turn.message) && text.trim() !== "") {
+              kept.push(text);
+              agent.steer(userMessage(STEERED_AFTER_REPLY));
+            }
           }
           if (mayGoOn || turn.toolResults.length === 0) return undefined;
           stopped = true;
@@ -392,10 +411,18 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       }
 
       const last = assistants.at(-1);
+      const withKept = (text: string) => [...kept, text].filter((each) => each.trim() !== "").join("\n\n");
       // After an abort pi may report "error" rather than "aborted"; the signal tells a cancellation (spike #7).
-      if (input.signal.aborted) return { kind: "aborted", text: written };
+      if (input.signal.aborted) return { kind: "aborted", text: withKept(written) };
       if (!last) throw new AgentRuntimeError("The model produced no reply", { retryable: true });
-      if (last.stopReason === "error") throw failureOf(last, responseStatus, quotaExhausted);
+      // #1121: a reply that ends without text to post drops what the steered calls wrote; the run is told its size.
+      const dropKept = () => {
+        if (kept.length > 0) input.onUnpostedText?.(kept.reduce((total, text) => total + text.length, 0));
+      };
+      if (last.stopReason === "error") {
+        dropKept();
+        throw failureOf(last, responseStatus, quotaExhausted);
+      }
 
       const usage = assistants.map(usageOf).reduce((total, call) => ({
         inputTokens: total.inputTokens + call.inputTokens,
@@ -406,6 +433,7 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         costUsd: total.costUsd + call.costUsd,
       }));
       if (pausedCallId !== undefined) {
+        dropKept();
         const messages = agent.state.messages.filter((message) => message.role !== "system");
         return {
           kind: "paused",
@@ -417,7 +445,11 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
           },
         };
       }
-      return stopped ? { kind: "stopped", usage } : { kind: "finished", text: textOf(last), usage };
+      if (stopped) {
+        dropKept();
+        return { kind: "stopped", usage };
+      }
+      return { kind: "finished", text: withKept(textOf(last)), usage };
     },
   };
 }
