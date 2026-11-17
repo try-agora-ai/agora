@@ -6,6 +6,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type Ref,
+  useCallback,
   useEffect,
   useId,
   useImperativeHandle,
@@ -291,6 +292,40 @@ export function Composer({
     filesNow.current = next;
     setFiles(next);
   }, [filesBack]);
+
+  // Founder's request (2026-11-13): Message grows with the draft, like ChatGPT's composer, up to the ceiling its
+  // max-height sets; past it, the field scrolls. Measured from "auto" so a shorter draft shrinks it back, and without
+  // the placeholder, which wraps on a narrow screen and would grow an empty composer. Its scroll is kept (the mention
+  // highlights follow it), and nothing is written when the height did not change.
+  const fitHeight = useCallback(() => {
+    const field = textarea.current;
+    if (!field) return;
+    const { placeholder, scrollTop } = field;
+    const before = field.style.height;
+    field.placeholder = "";
+    field.style.height = "auto";
+    const height = `${field.scrollHeight}px`;
+    field.style.height = height === before ? before : height;
+    field.placeholder = placeholder;
+    field.scrollTop = scrollTop;
+  }, []);
+
+  // The draft's text is what changes the height, not its length: a draft replaced by one as long but with more lines
+  // (a paste over a selection) must grow too. An emptied draft takes the base height back at once.
+  const draftText = draft.text;
+  useLayoutEffect(() => {
+    if (draftText !== "" || textarea.current?.style.height) fitHeight();
+  }, [draftText, fitHeight]);
+
+  // Review of #1067: the same draft wraps differently when the field's width changes (a phone turned, a panel opened).
+  useLayoutEffect(() => {
+    const field = textarea.current;
+    if (!field || typeof ResizeObserver === "undefined") return;
+    // A change of its own height reports here too; fitHeight then measures the same and writes nothing.
+    const observer = new ResizeObserver(() => fitHeight());
+    observer.observe(field);
+    return () => observer.disconnect();
+  }, [fitHeight]);
 
   useLayoutEffect(() => {
     if (moveCaret.current === null || !textarea.current) return;
@@ -597,7 +632,7 @@ export function Composer({
         onDragOver={(event) => onAttach && event.preventDefault()}
         onDrop={onDrop}
         className={cn(
-          "flex h-28 shrink-0 flex-col gap-4 rounded-composer border border-border p-4 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring",
+          "flex min-h-28 shrink-0 flex-col gap-4 rounded-composer border border-border p-4 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring",
           note?.error &&
             "border-destructive ring-1 ring-destructive focus-within:border-destructive focus-within:ring-destructive",
         )}
@@ -631,7 +666,7 @@ export function Composer({
             // Founder's decision (#108): opening a Room puts the cursor in the composer, ready to write. #762: Metis's tab
             // gives its composer the focus itself, once the editor gave its title the focus as it opened.
             autoFocus={autoFocus}
-            className="relative h-full min-h-0 resize-none rounded-none border-0 bg-transparent p-0 text-sm leading-normal shadow-none focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
+            className="relative max-h-60 min-h-0 resize-none overflow-y-auto rounded-none border-0 bg-transparent p-0 text-sm leading-normal shadow-none focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
           />
         </div>
         <div className="flex h-9 items-center justify-between gap-3">
