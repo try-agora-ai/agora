@@ -6,7 +6,12 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import type { SignUpMode, SignUpRefusal } from "../policy/index.ts";
-import { dangerouslyFindMembershipOfUser, insertWorkspace, type WorkspaceView } from "./identity.repo.ts";
+import {
+  dangerouslyFindMembershipOfUser,
+  insertWorkspace,
+  nameUnnamedUserByEmail,
+  type WorkspaceView,
+} from "./identity.repo.ts";
 import { isSecondWorkspaceRefusal } from "./invite.repo.ts";
 import { insertOwner } from "./member.repo.ts";
 import type { Viewer } from "./resolve-viewer.ts";
@@ -60,6 +65,8 @@ export async function createWorkspace<T>(
       if (!taken.ok) return taken;
       await insertWorkspace(tx, auth, { name, slug });
       await insertOwner(tx, auth, uuidv7(now));
+      // Before startRooms, whose Room events carry the Owner's name.
+      await nameUnnamedUserByEmail(tx, auth.userId);
       return ok({ started: await startRooms(tx, auth), signupInviteId: taken.value.signupInviteId });
     });
   } catch (error) {

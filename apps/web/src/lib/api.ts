@@ -1127,9 +1127,12 @@ export const previewInvite = (client: ApiClient, token: string, signal?: AbortSi
     answer([200], InvitePreviewResponse),
   );
 
-/** "Join workspace". */
-export const acceptInvite = (client: ApiClient, token: string) =>
-  act(() => client.invites.accept.$post({ json: { token } }), answer([200], WorkspaceResponse));
+/** "Join workspace", with the person's name when their account has none (#1080). A 422 is `name_required`. */
+export const acceptInvite = (client: ApiClient, token: string, name?: string) =>
+  act(
+    () => client.invites.accept.$post({ json: name === undefined ? { token } : { token, name } }),
+    (res) => (res.status === 422 ? refusedWithCode(res) : answer([200], WorkspaceResponse)(res)),
+  );
 
 /** Emails a sign-in link to `email`. The API answers the same whether or not the address has an account. */
 export async function sendSignInLink(

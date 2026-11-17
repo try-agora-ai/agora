@@ -38,7 +38,9 @@ export function CreateWorkspace({ userName, onCreate }: Props) {
   return (
     <AuthPage>
       <AuthHeader title="Create workspace">
-        Welcome, {userName}. Your workspace brings together your team, its Rooms and its agents.
+        {/* #1080: an account from the email link has no name until it creates or joins a workspace. */}
+        {userName.trim() === "" ? "Welcome." : `Welcome, ${userName}.`} Your workspace brings together your team, its
+        Rooms and its agents.
       </AuthHeader>
       <form className="flex flex-col gap-3" onSubmit={submit} noValidate>
         <div className="flex flex-col gap-1.5">
