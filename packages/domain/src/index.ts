@@ -15,6 +15,7 @@ export { createOpenAiOutputChecker } from "./adapters/openai/openai-output-check
 export { createOpenAiProactivityClassifier } from "./adapters/openai/openai-proactivity-classifier.ts";
 export { createOpenAiSpeechSynthesizer } from "./adapters/openai/openai-speech.ts";
 export { createPiAgentRuntime } from "./adapters/pi/pi-agent-runtime.ts";
+export { checkSubscriptionAuth } from "./adapters/pi/subscription-auth.ts";
 export { configuredSubscriptionModel, createSubscriptionModels } from "./adapters/pi/subscription-models.ts";
 export { createResendMailer } from "./adapters/resend/resend-mailer.ts";
 export { createTemporalAgentAssistant } from "./adapters/temporal/temporal-agent-assistant.ts";

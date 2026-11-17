@@ -1,4 +1,5 @@
 import {
+  checkSubscriptionAuth,
   closeDb,
   createAttendeeMeetingBot,
   createConnectorsLibrarySources,
@@ -50,6 +51,15 @@ function readConfig() {
 const config = readConfig();
 // Each line carries its trace and goes to OTLP too when the telemetry is on (`instrument.ts`), as in the API.
 const logger = createJsonLogger({ level: config.logLevel, context: traceFields, forward: exportLog });
+// #1072: a subscription credential the worker cannot turn into auth fails every Run on it; it refuses to start instead.
+if (config.subscriptions) {
+  const check = await checkSubscriptionAuth(config.subscriptions);
+  if (!check.ok) {
+    logger.error("run worker refused to start", { reason: check.reason });
+    process.exit(1);
+  }
+  logger.info("subscription auth ready", { providers: check.providers });
+}
 const db = createDb({
   url: config.databaseUrl,
   onPoolError: (error) => logger.error("postgres pool error", errorFields(error)),
