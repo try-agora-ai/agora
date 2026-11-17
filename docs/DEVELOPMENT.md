@@ -295,6 +295,7 @@ O `verify` roda os checks independentes e o typecheck em paralelo: metade dos n�
 | `bun run build` | Bundle da API (`apps/api/dist`), do run worker com os workflows pré-empacotados (`apps/run-worker/dist`) e build da web (`apps/web/dist`). |
 | `bun run db:generate` | Gera o SQL de uma migration a partir do esquema Drizzle. |
 | `bun run db:migrate` | Aplica as migrations pendentes no banco da API. |
+| `bun run --filter @agora/api signup-invites invite <email> [--days N]` | Emite um convite de cadastro (ADR-0127): o endereço passa a poder criar um workspace por N dias (14 por padrão); de novo, renova. `revoke <email>` retira o pendente, `list` mostra os convites e o estado de cada um, `waitlist` mostra a lista de espera. Lê a configuração da API (`.env`). Em produção: `railway ssh --service api` e `node dist/signup-invites.mjs …`. Os endereços aparecem só no terminal. |
 | `bun run --filter @agora/api reconcile:room-access` | Suspende, em todo workspace, o membro ativo de uma Room a quem falta acesso a uma Collection do requisito de entrada dela, com `member.suspended` gravado pelo sistema: arruma os dados de antes da suspensão (#304, ADR-0054). Lê a configuração da API (`.env`); termina com a linha `room access reconciliation finished` e quantos suspendeu. Rodar de novo não suspende ninguém. |
 
 A validação de autor, o CI local, a rodada noturna e os workflows suspensos estão nas seções acima, de [Validação do diff](#validação-do-diff) a [GitHub Actions](#github-actions). O [formato do pull request](REVIEW.md#formato-do-pull-request) e o [ADR-0015](adr/0015-padroes-de-codigo-e-verificacoes.md) descrevem os checks e seus limites.
@@ -374,6 +375,7 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `BETTER_AUTH_SECRET` | API | sim | Assina os cookies de sessão e cifra os tokens dos provedores; ao menos 32 caracteres (`openssl rand -base64 32`). |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | API | sim | Cliente OAuth do Google; o endereço de retorno é `<BETTER_AUTH_URL>/callback/google`. |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | API | sim | Cliente OAuth da Microsoft (Entra); o endereço de retorno é `<BETTER_AUTH_URL>/callback/microsoft`. |
+| `SIGN_UP` | API | não (`invite`) | Quem cria um workspace ([ADR-0127](adr/0127-cadastro-por-convite-emitido-pelo-operador.md)): `invite`, só quem tem um convite de cadastro (`bun run --filter @agora/api signup-invites invite <email>`); `open`, qualquer pessoa que entrou. Outros valores impedem a partida. |
 | `NODE_ENV` | API | não (`production`) | `development`, `test` ou `production`. Outros valores impedem a partida. O `.env.example` traz `development`, para a máquina local subir sem a chave do Resend. |
 | `LOG_ERROR_STACK_FULL` | API | não (`false`) | `true` inclui a mensagem na pilha de erro, só com `NODE_ENV=development` explícito. Fora dele, a API recusa a opção. |
 | `DEV_SIGN_IN` | API | não (`false`) | `true` liga a entrada sem OAuth, como uma pessoa de exemplo, só com `NODE_ENV=development` explícito. Fora dele, a API recusa subir (ADR-0027). |

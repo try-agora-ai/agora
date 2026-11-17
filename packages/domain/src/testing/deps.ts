@@ -180,6 +180,8 @@ export function makeTestDeps(
   const base = withAgentLibrary({
     clock: fixedClock("2026-01-01T00:00:00.000Z"),
     webOrigin: "http://web.test",
+    // #1074: open, so the tests that create a workspace need no sign-up invite; the gate's own tests ask for `invite`.
+    signUp: "open" as const,
     ownerOpeningWindowMs: 30 * 60_000,
     // One per makeTestDeps, as one per API process: two of them are two instances.
     roomReaders: createRoomReaders(),

@@ -293,6 +293,7 @@ const WRITE_ROUTES = [
   "POST /library/tools/:toolId/token",
   "POST /library/tools/oauth/start",
   "POST /library/tools/:toolId/reconnect",
+  "POST /me/waitlist",
   "POST /me/tools/:toolId/connect",
   "DELETE /me/tools/:toolId/account",
   "DELETE /library/tools/:toolId",
