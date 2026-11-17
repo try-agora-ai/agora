@@ -1,6 +1,6 @@
 # ADR-0061: Remover uma Connection ou um arquivo é recusado quando uma Room usa o conteúdo; senão a API marca e audita numa transação, e os Connectors param o sync e tiram do Core, que passa a recusar o data source removido
 
-Status: proposta
+Status: proposta; no Core, a remoção do data source apaga os trechos na mesma transação, sem limpeza pendente (ADR-0127)
 Data: 2026-10-24
 Origem: #316; emendado pela #507 (2026-11-01, varredura do índice no Core). Aplica o ADR-0024, o ADR-0026 (ordem de travas), o ADR-0042 (com a limpeza pendente do #324), o ADR-0044, o ADR-0045, o ADR-0046, o ADR-0047 e o #288 (versão de cada escrita). Decisão de produto do orquestrador na issue (2026-10-23): o que alimenta uma Collection vinculada a uma Room é bloqueado, como o `collection_in_use` (#248).
 

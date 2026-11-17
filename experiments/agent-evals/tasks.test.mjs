@@ -16,7 +16,7 @@ test("every entry of the suite has its own id", () => {
   );
 });
 
-// fails if: a category of research B9 (LongMemEval) or the paraphrase of the Qdrant trigger has no task running today
+// fails if: a category of research B9 (LongMemEval) or the paraphrase of the vector index trigger has no task running today
 test("each category has a task that counts today", () => {
   const counted = new Set(tasks.filter(({ awaits }) => !awaits).map(({ category }) => category));
   for (const category of ["extraction", "multi-session", "temporal", "update", "abstention", "paraphrase"]) {

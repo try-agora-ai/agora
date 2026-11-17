@@ -113,22 +113,22 @@ test("a task waiting for its slice is listed and counts nowhere", () => {
   assert.equal(releaseBlocked(summary), false);
 });
 
-// fails if: the Qdrant trigger (ADR-0110) fires at 80%, misses 79%, or fires on a category with nothing counted
-test("the Qdrant trigger fires when paraphrase or multi-session is below 80%", () => {
+// fails if: the vector index trigger (ADR-0110) fires at 80%, misses 79%, or fires on a category with nothing counted
+test("the vector index trigger fires when paraphrase or multi-session is below 80%", () => {
   const passing = (n, of) => Array.from({ length: of }, (_, i) => task(`t${i}`, "x", [trial(i < n)]));
   const withCategory = (category, list) => list.map((one) => ({ ...one, id: `${category}-${one.id}`, category }));
   const at80 = summarize(
     [...withCategory("paraphrase", passing(4, 5)), ...withCategory("multi-session", passing(5, 5))],
     meta,
   );
-  assert.deepEqual(at80.qdrantTrigger, { fired: false, below: [], noData: [] });
+  assert.deepEqual(at80.vectorTrigger, { fired: false, below: [], noData: [] });
   const below = summarize(
     [...withCategory("paraphrase", passing(4, 5)), ...withCategory("multi-session", passing(3, 5))],
     meta,
   );
-  assert.deepEqual(below.qdrantTrigger, { fired: true, below: ["multi-session"], noData: [] });
+  assert.deepEqual(below.vectorTrigger, { fired: true, below: ["multi-session"], noData: [] });
   const empty = summarize(withCategory("paraphrase", passing(5, 5)), meta);
-  assert.deepEqual(empty.qdrantTrigger, { fired: false, below: [], noData: ["multi-session"] });
+  assert.deepEqual(empty.vectorTrigger, { fired: false, below: [], noData: ["multi-session"] });
 });
 
 // fails if: the comparison misses a task that turned red, or reports changes against a run that does not exist

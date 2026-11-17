@@ -1,6 +1,6 @@
 # ADR-0041: As jornadas de ponta a ponta rodam no Playwright contra o stack real que o próprio teste sobe, com o provedor de modelos simulado na rede
 
-Status: proposta
+Status: proposta; sem o contêiner do índice vetorial, que foi para o Postgres do Core (ADR-0127)
 Data: 2026-10-17
 Origem: #23. Emendado pela #261 (2026-10-23): o mesmo stack sobe também o Core, o cofre e os Connectors de verdade, e só os terceiros da Library são falsos (o OAuth, o Notion, o Drive e o embedder), para a jornada dos seis passos do épico 2.
 

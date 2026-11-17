@@ -2,7 +2,7 @@
 
 Índice da documentação oficial de cada biblioteca que usamos. As versões em uso estão nos `package.json`; o que um agente lembra destas APIs pode ser de outra versão. Onde o endereço termina em `llms.txt`, o arquivo lista as páginas.
 
-Leia a página da biblioteca antes de usar uma API que você não viu neste repositório. Onde divergem, valem nesta ordem: ADR aceita, skill do Ágora (`arquitetura`, `testes`), a skill do fornecedor (`temporal-developer`, `shadcn`, `likec4-dsl`, `qdrant-advisor`, as do Better Auth) e, por fim, esta documentação.
+Leia a página da biblioteca antes de usar uma API que você não viu neste repositório. Onde divergem, valem nesta ordem: ADR aceita, skill do Ágora (`arquitetura`, `testes`), a skill do fornecedor (`temporal-developer`, `shadcn`, `likec4-dsl`, as do Better Auth) e, por fim, esta documentação.
 
 ## Backend e Library
 
@@ -17,7 +17,7 @@ Leia a página da biblioteca antes de usar uma API que você não viu neste repo
 - OpenAI https://developers.openai.com/api/llms.txt
 - Better Auth **1.7**, com o plugin organization; só no adaptador (ADR-0020) https://better-auth.com/llms.txt (skills `better-auth-best-practices`, `better-auth-security-best-practices`, `organization-best-practices`)
 - OpenTelemetry https://opentelemetry.io/llms.txt
-- Qdrant https://qdrant.tech/llms.txt
+- pgvector **0.8** https://github.com/pgvector/pgvector (README: HNSW, filtros e varredura iterativa)
 - Notion https://developers.notion.com/llms.txt
 - Google Drive: página de https://developers.google.com/workspace/drive/api + `.md.txt`
 - MCP TypeScript SDK **2.4** (`@modelcontextprotocol/client`, e o `server` só no fake dos testes), spec 2026-07-28, não o `@modelcontextprotocol/sdk` 1.x; só no adaptador (ADR-0063) https://ts.sdk.modelcontextprotocol.io/v2/ e a spec https://modelcontextprotocol.io/specification/2026-07-28
@@ -29,7 +29,6 @@ As versões estão em `rust/crates/*/Cargo.toml` e no `rust/Cargo.lock`, escolhi
 
 - axum **0.8** https://docs.rs/axum/0.8
 - sqlx **0.8**, não a 0.9 (pede Rust 1.94), e sem as macros de consulta conferidas em compilação https://docs.rs/sqlx/0.8
-- qdrant-client **1.19**, por gRPC, com o servidor 1.19 https://docs.rs/qdrant-client/1.19 (skill `qdrant-advisor`)
 - schemars **1**, JSON Schema 2020-12 https://docs.rs/schemars/1
 - tiktoken-rs, tokenizador cl100k https://docs.rs/tiktoken-rs
 - OpenTelemetry **0.33** (`opentelemetry`, `opentelemetry_sdk`, `opentelemetry-otlp`) e tracing-opentelemetry 0.34 https://docs.rs/opentelemetry_sdk/0.33
