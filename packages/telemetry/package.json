@@ -10,7 +10,7 @@
     "./workflow": "./src/workflow.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "bun check",
     "test": "vitest run"
   },
   "dependencies": {
