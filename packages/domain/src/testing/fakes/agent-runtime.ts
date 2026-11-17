@@ -55,7 +55,12 @@ type Step =
    * ADR-0122: as pi with steering: one call, then, once `gate` resolves, the safe point after it, where the runtime
    * asks for steers; with any, one more call writes what `write` makes of them, else the first call's text stands.
    */
-  | { kind: "steerable"; gate: Promise<void>; usage: AgentUsage; write: (steers: string[]) => string };
+  | { kind: "steerable"; gate: Promise<void>; usage: AgentUsage; write: (steers: string[]) => string }
+  /**
+   * #1121: as pi when a steer made a call that wrote the reply go on and the next call is refused by a limit: the reply
+   * stops, and the runtime tells the run the size of the text it will not post.
+   */
+  | { kind: "droppedSteered"; characters: number; usage: AgentUsage };
 
 /**
  * A call to a tool; `before` runs first, as whatever happens in the world while the model thinks, and `after` once the
@@ -213,6 +218,12 @@ export class FakeAgentRuntime implements AgentRuntime {
     return this;
   }
 
+  /** #1121: a steered call writes `characters` of reply, the next one passes a limit, and that text is not posted. */
+  willDropSteeredText(characters: number): this {
+    this.steps.push({ kind: "droppedSteered", characters, usage: usageOf({}) });
+    return this;
+  }
+
   /** A generation that ends with `text`, of one call to the model with `usage`, only when `gate` resolves. */
   willReplyAfter(gate: Promise<void>, text: string, usage: Partial<AgentUsage> = {}): this {
     this.steps.push({ kind: "gated", gate, usage: usageOf(usage), text });
@@ -280,6 +291,7 @@ export class FakeAgentRuntime implements AgentRuntime {
       onProgress,
       onModelTiming: _timing,
       takeSteering,
+      onUnpostedText,
       tools = [],
       resume,
       ...received
@@ -359,6 +371,12 @@ export class FakeAgentRuntime implements AgentRuntime {
       if (steers.length === 0) return { kind: "finished", text: step.write([]), usage: step.usage };
       callModel(1, step.usage);
       return { kind: "finished", text: step.write(steers), usage: times(step.usage, 2) };
+    }
+    if (step.kind === "droppedSteered") {
+      const made = callModel(2, step.usage);
+      if (made === 2) throw new Error("FakeAgentRuntime: a dropped steered text needs a limit after the first call");
+      onUnpostedText?.(step.characters);
+      return { kind: "stopped", usage: times(step.usage, made) };
     }
     if (step.kind === "resume" && resume !== undefined) {
       this.resumedWith.push(resume.result);

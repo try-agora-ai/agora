@@ -3,7 +3,13 @@ import { zstdDecompressSync } from "node:zlib";
 
 /** What the fake answers to one request, in the order they arrive. */
 export type FakeOpenAiAnswer =
-  | { kind: "reply"; text: string; usage: { input: number; output: number; cached?: number } }
+  /** #1121: with `after`, the answer waits for it once the request arrived: the test acts while the call is on. */
+  | {
+      kind: "reply";
+      text: string;
+      usage: { input: number; output: number; cached?: number };
+      after?: Promise<void> | undefined;
+    }
   | { kind: "status"; status: number }
   /** Streams the text a piece at a time and never finishes: the caller has to abort. */
   | { kind: "endless"; piece: string }
@@ -41,10 +47,19 @@ export class FakeOpenAiResponses {
   private readonly answers: FakeOpenAiAnswer[] = [];
   private readonly server = createServer((request, response) => void this.handle(request, response));
   private readonly streams = new Set<ServerResponse>();
+  private readonly waiters: Array<{ count: number; resolve: () => void }> = [];
 
   willAnswer(...answers: FakeOpenAiAnswer[]): this {
     this.answers.push(...answers);
     return this;
+  }
+
+  /** #1121: resolves once `count` requests arrived, before any is answered. */
+  received(count: number): Promise<void> {
+    if (this.requests.length >= count) return Promise.resolve();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    this.waiters.push({ count, resolve });
+    return promise;
   }
 
   /** The base URL to give the adapter (`…/v1`). */
@@ -72,6 +87,10 @@ export class FakeOpenAiResponses {
         (request.headers["content-encoding"] === "zstd" ? zstdDecompressSync(payload) : payload).toString("utf8"),
       ),
     });
+    for (const waiter of this.waiters.filter((each) => this.requests.length >= each.count)) {
+      this.waiters.splice(this.waiters.indexOf(waiter), 1);
+      waiter.resolve();
+    }
     const answer = this.answers.shift();
     if (!answer) {
       response.writeHead(500, { "content-type": "application/json" });
@@ -105,6 +124,7 @@ export class FakeOpenAiResponses {
       );
       return;
     }
+    if (answer.kind === "reply" && answer.after) await answer.after;
     response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
     this.streams.add(response);
     response.on("close", () => {
