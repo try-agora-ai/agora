@@ -1,6 +1,6 @@
 # Alertas de produção
 
-Este documento descreve os alertas mínimos que avisam o fundador quando o Ágora para de funcionar para os clientes (#1078): o que cada regra observa, o limite de cada uma, como aplicá-las no Grafana Cloud e como ensaiá-las no staging. As regras ficam em [`infra/grafana/alert-rules.json`](../infra/grafana/alert-rules.json). O script [`scripts/grafana-alerts.mjs`](../scripts/grafana-alerts.mjs) as converte, para cada ambiente, no formato da API de provisionamento do Grafana. A decisão está no [ADR-0130](adr/0130-alertas-de-producao-como-regras-do-grafana-versionadas.md).
+Este documento descreve os alertas mínimos que avisam o fundador quando o Ágora para de funcionar para os clientes (#1078): o que cada regra observa, o limite de cada uma, como aplicá-las no Grafana Cloud e como ensaiá-las no staging. As regras ficam em [`infra/grafana/alert-rules.json`](../infra/grafana/alert-rules.json). O script [`scripts/grafana-alerts.mjs`](../scripts/grafana-alerts.mjs) as converte, para cada ambiente, no formato da API de provisionamento do Grafana. A decisão está no [ADR-0131](adr/0131-alertas-de-producao-como-regras-do-grafana-versionadas.md).
 
 ## Como funciona
 
