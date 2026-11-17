@@ -47,6 +47,10 @@ export function resources(output) {
       }
     },
     async wait(promise) {
+      // Observe the promise before check() can throw: an interrupted caller abandons it (a readiness probe of a
+      // service already started), and its later rejection, when close() stops that service, must not crash cleanup
+      // before the database is dropped (#859). The caller still gets the rejection through the race below.
+      Promise.resolve(promise).catch(() => {});
       check();
       let abort;
       try {

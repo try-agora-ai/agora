@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -9,9 +9,15 @@ import pg from "pg";
 import { loadTestEnv } from "../../tests/config.ts";
 import { checkCleanup } from "./check-cleanup.mjs";
 
+// Every thread's children, not only the main thread's: /proc/<pid>/task/<tid>/children lists what that thread forked,
+// and Temporal's native runtime starts the dev server from one of its own threads. At the barrier that server is the
+// only child; the API, a child of the main thread, starts later and is a race (#859).
 async function descendants(pid) {
-  const children = await readFile(`/proc/${pid}/task/${pid}/children`, "utf8").catch(() => "");
-  const ids = children.trim().split(/\s+/).filter(Boolean).map(Number);
+  const threads = await readdir(`/proc/${pid}/task`).catch(() => []);
+  const lists = await Promise.all(
+    threads.map((tid) => readFile(`/proc/${pid}/task/${tid}/children`, "utf8").catch(() => "")),
+  );
+  const ids = [...new Set(lists.join(" ").trim().split(/\s+/).filter(Boolean).map(Number))];
   return [...ids, ...(await Promise.all(ids.map(descendants))).flat()];
 }
 const alive = (pid) => {

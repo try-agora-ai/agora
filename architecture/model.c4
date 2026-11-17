@@ -682,7 +682,10 @@ model {
           search_room_history e read_room_messages, só na Room do run e até o pedido,
           pela busca de texto do Postgres; cada mensagem passa pelo G1. Na retomada, a
           tool aprovada só executa depois da revalidação; se não passar, não executa
-          (beforeToolCall do pi). No épico 5, as Tools herdadas de uma Skill passam
+          (beforeToolCall do pi).
+          #1066 (ADR-0129): sempre que a Room tem arquivo antes do pedido, oferece
+          read_room_file, que lê pelo nome, pelos Connectors, o texto do arquivo mais
+          recente enviado na Room do run até o pedido, dizendo qual leu; passa pelo G1. No épico 5, as Tools herdadas de uma Skill passam
           pelo mesmo filtro: a Skill não concede acesso (DEC-063).
         '''
       }
@@ -1102,7 +1105,7 @@ model {
   agora.api.library -> agora.connectors 'envia arquivos com quem enviou e lista o estado de cada um (HTTP interno, com token; ADR-0046, ADR-0058)'
   agora.api.library -> agora.connectors 'pede o endereço temporário do arquivo de uma citação, para quem lê a Room (ADR-0048)'
   agora.api.roomEngine -> agora.connectors 'envia o anexo de uma mensagem, confere os anexos que ela nomeia e pede o endereço temporário para quem lê a Room (HTTP interno, com token; ADR-0081)'
-  agora.runWorker.runExecutor -> agora.connectors 'lê, na hora do run, o texto ou a imagem dos anexos da mensagem que chamou o agent, filtrados por workspace e Room; o Core extrai o texto (HTTP interno, com o token da API; ADR-0081)'
+  agora.runWorker.runExecutor -> agora.connectors 'lê, na hora do run, o texto ou a imagem dos anexos da mensagem que chamou o agent e, sob demanda pela tool read_room_file, o texto de um arquivo de mensagem anterior da Room, filtrados por workspace e Room; o Core extrai o texto (HTTP interno, com o token da API; ADR-0081, ADR-0129)'
   agora.api.library -> agora.connectors 'pede a remoção de uma Connection ou de um arquivo que um Owner removeu, fora da transação que marca e audita (#316, ADR-0061)'
   agora.api.library -> agora.connectors 'cria o connector de uma Connection do Notion, lista as raízes guardadas e pede que sejam lidas de novo, lista os filhos de um nó, grava a seleção, lê o estado do sync e pagina os cortados e ignorados (HTTP interno, com token; ADR-0049, ADR-0058)'
   agora.web -> agora.blob 'abre o arquivo citado pelo endereço assinado por 5 minutos (ADR-0048)'
