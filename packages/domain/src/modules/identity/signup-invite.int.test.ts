@@ -139,3 +139,35 @@ it("a person without a sign-up invite joins the waitlist once", async () => {
   ]);
   expect(deps.logger.lines.filter((line) => line.msg === "waitlist joined")).toHaveLength(1);
 });
+
+// fails if: simultaneous creations with one sign-up invite make more than one workspace, or use it more than once
+// (#1074)
+it("five simultaneous creations with one sign-up invite make one workspace", async () => {
+  const deps = byInvitation();
+  await issueSignupInvite(deps, { email: ada.email, days: 7 });
+  const viewer = await personOf(deps, ada);
+
+  const outcomes = await Promise.all(Array.from({ length: 5 }, (_, i) => createOf(deps, viewer, `Acme ${i}`)));
+
+  expect(outcomes.filter((outcome) => outcome === "created")).toHaveLength(1);
+  expect((await listSignupInvites(deps)).map(({ status }) => status)).toEqual(["used"]);
+  const { rows } = await deps.db.$client.query<{ count: string }>(
+    "select count(*) from workspace_member where user_id = $1",
+    [viewer.user.id],
+  );
+  expect(rows[0]?.count).toBe("1");
+});
+
+// fails if: a used sign-up invite lets another account that signs in with the same address create a workspace
+// (#1074)
+it("a used sign-up invite refuses another account with the same address", async () => {
+  const deps = byInvitation();
+  await issueSignupInvite(deps, { email: ada.email, days: 7 });
+  const first = await personOf(deps, ada);
+  expect(await createOf(deps, first)).toBe("created");
+  // The first account moved to another address; a new account takes the invited one.
+  await deps.db.$client.query(`update "user" set email = 'ada@elsewhere.test' where id = $1`, [first.user.id]);
+  const second = await personOf(deps, { subject: "google-ada-2", email: ada.email, name: "Ada Again" });
+
+  expect(await createOf(deps, second)).toBe("signup_invite_required");
+});
