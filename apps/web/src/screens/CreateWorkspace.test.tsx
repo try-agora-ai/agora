@@ -14,6 +14,15 @@ it("welcomes the person on the brand page and says it starts with General", () =
   expect(screen.getByText("Your workspace starts with General, a Room for everyone you invite.")).toBeVisible();
 });
 
+// fails if: an account from the email link, which has no name yet (#1080), is welcomed with a dangling comma
+it("an account without a name is welcomed without one", () => {
+  render(<CreateWorkspace userName="" onCreate={async () => null} />);
+
+  expect(
+    screen.getByText("Welcome. Your workspace brings together your team, its Rooms and its agents."),
+  ).toBeVisible();
+});
+
 // fails if: Create workspace can be pressed twice while the first request is on its way, or shows no spinner
 it("while the workspace is being created, the button waits and says so", async () => {
   let answer: (message: string | null) => void = () => undefined;

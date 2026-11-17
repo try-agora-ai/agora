@@ -1,4 +1,4 @@
-import { EmailSignInBody, InviteTokenBody } from "@agora/contracts";
+import { AcceptInviteBody, EmailSignInBody, InviteTokenBody } from "@agora/contracts";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { NO_ROOMS, renderApp, USER, WORKSPACE } from "@/testing/render-app.tsx";
@@ -12,7 +12,7 @@ const NO_WORKSPACE = { status: 200, body: { user: USER, workspace: null } };
 const JOINED = { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "member" } } };
 const PREVIEW = "POST /api/invites/preview";
 const ACCEPT = "POST /api/invites/accept";
-const INVITE = { status: 200, body: { workspaceName: "Acme", inviterName: "Ana Souza" } };
+const INVITE = { status: 200, body: { workspaceName: "Acme", inviterName: "Ana Souza", nameRequired: false } };
 const refused = (status: number, code: string) => ({
   status,
   body: { type: "about:blank", title: "Refused", status, code },
@@ -56,6 +56,46 @@ it("signed in, shows who invited to which workspace, and Join workspace joins an
   expect(await screen.findByRole("list", { name: "Rooms" })).toBeInTheDocument();
   expect(window.location.pathname).toBe("/");
   expect(api.bodies.map((body) => InviteTokenBody.parse(body))).toEqual([{ token: "tok_123" }, { token: "tok_123" }]);
+});
+
+// fails if: an account without a name joins without giving one, the name field shows for an account that has one,
+// or the typed name does not reach the API (#1080)
+it("an account without a name gives it before Join workspace, and the name goes with the acceptance", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": [NO_WORKSPACE, JOINED],
+      [PREVIEW]: { status: 200, body: { ...INVITE.body, nameRequired: true } },
+      [ACCEPT]: { status: 200, body: WORKSPACE },
+      "/api/rooms": NO_ROOMS,
+    },
+    LINK,
+  );
+
+  const field = await screen.findByRole("textbox", { name: "Your name" });
+  expect(screen.getByText("How people will see you in Acme.")).toBeVisible();
+  fireEvent.change(field, { target: { value: "   " } });
+  fireEvent.click(screen.getByRole("button", { name: "Join workspace" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Enter your name.");
+  expect(field).toHaveAttribute("aria-invalid", "true");
+  expect(api.bodies).toHaveLength(1);
+
+  fireEvent.change(field, { target: { value: " Grace Hopper " } });
+  fireEvent.click(screen.getByRole("button", { name: "Join workspace" }));
+
+  expect(await screen.findByRole("list", { name: "Rooms" })).toBeInTheDocument();
+  expect(AcceptInviteBody.parse(api.bodies[1])).toEqual({ token: "tok_123", name: "Grace Hopper" });
+});
+
+// fails if: the API asks a name the preview did not, and the screen fails instead of asking it
+it("when the acceptance answers name_required, the screen asks the name instead of failing", async () => {
+  renderApp({ "/api/me": NO_WORKSPACE, [PREVIEW]: INVITE, [ACCEPT]: refused(422, "name_required") }, LINK);
+
+  expect(screen.queryByRole("textbox", { name: "Your name" })).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "Join workspace" }));
+
+  expect(await screen.findByRole("textbox", { name: "Your name" })).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByRole("alert")).toHaveTextContent("Enter your name.");
 });
 
 // fails if: coming back from the login loses the invite
