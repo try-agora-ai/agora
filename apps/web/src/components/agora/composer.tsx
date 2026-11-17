@@ -310,11 +310,12 @@ export function Composer({
     field.scrollTop = scrollTop;
   }, []);
 
-  // The draft's text is what changes the height: an emptied draft takes the base height back at once.
-  const drafted = draft.text !== "";
+  // The draft's text is what changes the height, not its length: a draft replaced by one as long but with more lines
+  // (a paste over a selection) must grow too. An emptied draft takes the base height back at once.
+  const draftText = draft.text;
   useLayoutEffect(() => {
-    if (drafted || textarea.current?.style.height) fitHeight();
-  }, [drafted, draft.text.length, fitHeight]);
+    if (draftText !== "" || textarea.current?.style.height) fitHeight();
+  }, [draftText, fitHeight]);
 
   // Review of #1067: the same draft wraps differently when the field's width changes (a phone turned, a panel opened).
   useLayoutEffect(() => {

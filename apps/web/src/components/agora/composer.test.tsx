@@ -631,6 +631,21 @@ it("Message grows with the draft up to its ceiling and shrinks back when the dra
   expect(message.style.height).toBe("24px");
 });
 
+// fails if: the height follows the draft's length rather than its text, so a draft replaced by one as long but with
+// more lines (a paste over a selection) stays clipped; review of #1067
+it("Message grows when the draft is replaced by one as long with more lines", () => {
+  let content = 0;
+  vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockImplementation(() => content);
+  renderComposer();
+  const message = screen.getByRole("textbox", { name: "Message" });
+  content = 21;
+  write("abcdefghij");
+  expect(message.style.height).toBe("21px");
+  content = 126;
+  write("a\nb\nc\nd\ne\n");
+  expect(message.style.height).toBe("126px");
+});
+
 // fails if: the height Message took for a draft stays when the field's width changes (a phone turned, a panel opened),
 // clipping the draft or leaving empty lines; review of #1067
 it("Message measures its height again when its width changes", () => {
