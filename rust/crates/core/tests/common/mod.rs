@@ -1,4 +1,4 @@
-//! A Core for one test, against the real Postgres with pgvector (ADR-0007, ADR-0127): its own database, dropped when
+//! A Core for one test, against the real Postgres with pgvector (ADR-0007, ADR-0128): its own database, dropped when
 //! the test ends. The address comes from TEST_DATABASE_ADMIN_URL, read from the environment or from the repository's
 //! .env.
 
@@ -256,7 +256,7 @@ impl TestCore {
         keys
     }
 
-    /// Deletes every chunk of the workspace, as the move from the former index left each document (ADR-0127).
+    /// Deletes every chunk of the workspace, as the move from the former index left each document (ADR-0128).
     pub async fn forget_indexed_chunks(&self, workspace: &str) {
         self.execute_as_admin(&format!(
             "DELETE FROM chunk WHERE workspace_id = '{}'",

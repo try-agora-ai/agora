@@ -896,7 +896,7 @@ model {
 
       ingest = modulo 'Ingestion' {
         #rust #v1 #fork-dust #e2 #construindo
-        description 'Extrai texto de PDF (pdf-extract), DOCX e PPTX (zip e quick-xml) e lineariza CSV em "Coluna: valor" (csv), até 50 mil linhas e 2 MB de texto (ADR-0042, #249); divide em trechos por seções com títulos como prefixo (512 tokens), tokeniza e gera embeddings reaproveitando os trechos já vistos (hash do texto). Mudar só a hierarquia ou tags não recalcula embeddings. Exclusões propagam para o Postgres do Core e o Object Storage. Guarda a última versão aplicada a cada documento e recusa como superseded o upsert ou a remoção de versão menor que chega depois (#288, ADR-0042). Grava a linha, os trechos com os vetores (pgvector) e a versão numa transação só do Postgres do Core: uma falha não deixa trecho sem documento nem documento sem trecho; a remoção marca a linha e apaga os trechos na mesma transação (ADR-0127). Remove o data source de uma Connection removida com cada documento, e daí em diante recusa escrita nele e não o lista nem o busca (#316, ADR-0061).'
+        description 'Extrai texto de PDF (pdf-extract), DOCX e PPTX (zip e quick-xml) e lineariza CSV em "Coluna: valor" (csv), até 50 mil linhas e 2 MB de texto (ADR-0042, #249); divide em trechos por seções com títulos como prefixo (512 tokens), tokeniza e gera embeddings reaproveitando os trechos já vistos (hash do texto). Mudar só a hierarquia ou tags não recalcula embeddings. Exclusões propagam para o Postgres do Core e o Object Storage. Guarda a última versão aplicada a cada documento e recusa como superseded o upsert ou a remoção de versão menor que chega depois (#288, ADR-0042). Grava a linha, os trechos com os vetores (pgvector) e a versão numa transação só do Postgres do Core: uma falha não deixa trecho sem documento nem documento sem trecho; a remoção marca a linha e apaga os trechos na mesma transação (ADR-0128). Remove o data source de uma Connection removida com cada documento, e daí em diante recusa escrita nele e não o lista nem o busca (#316, ADR-0061).'
       }
 
       index = modulo 'Library Index' {
@@ -912,7 +912,7 @@ model {
 
       search = modulo 'Search' {
         #rust #v1 #fork-dust #gate #e2 #construindo
-        description 'Só busca densa (fork dos filtros da Dust; sem BM25 nem busca por título, #2), em pgvector no Postgres do Core (HNSW por modelo, ADR-0127), com o filtro das Collections permitidas do run (da Room ou, no Metis, da pessoa) aplicado dentro da consulta que ordena por distância, não depois: o workspace e os recortes (data source + parents) já resolvidos pela tool de busca. Falha fechada: busca sem filtro ou com filtro vazio é recusada, e o tipo do filtro em Rust não tem construtor sem ele (ADR-0042).'
+        description 'Só busca densa (fork dos filtros da Dust; sem BM25 nem busca por título, #2), em pgvector no Postgres do Core (HNSW por modelo, ADR-0128), com o filtro das Collections permitidas do run (da Room ou, no Metis, da pessoa) aplicado dentro da consulta que ordena por distância, não depois: o workspace e os recortes (data source + parents) já resolvidos pela tool de busca. Falha fechada: busca sem filtro ou com filtro vazio é recusada, e o tipo do filtro em Rust não tem construtor sem ele (ADR-0042).'
       }
 
       tables = modulo 'Tables Worker' {
@@ -1171,7 +1171,7 @@ model {
 
   agora.core.ingest -> llm 'embeddings'
   agora.core.ingest -> agora.core.index 'trechos e nós'
-  agora.core.index -[dados]-> agora.postgres 'banco próprio agora_core: nós, hierarquia, metadados e os trechos com os vetores (pgvector, ADR-0127)'
+  agora.core.index -[dados]-> agora.postgres 'banco próprio agora_core: nós, hierarquia, metadados e os trechos com os vetores (pgvector, ADR-0128)'
   agora.core.index -[dados]-> agora.blob 'texto bruto e versões'
   agora.core.search -> llm 'embedding da consulta'
   agora.core.search -[dados]-> agora.postgres 'busca filtrada nos vetores, nós e hierarquia (só leitura)'

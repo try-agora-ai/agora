@@ -4,7 +4,7 @@ mod common;
 use common::{TestCore, document, workspace};
 use serde_json::{Value, json};
 
-// #372, ADR-0127: each chunk keeps the model of its vector. A search reads only the vectors of the Core's model, a
+// #372, ADR-0128: each chunk keeps the model of its vector. A search reads only the vectors of the Core's model, a
 // write under another model replaces the document's chunks, and a removal deletes them whatever their model.
 
 fn page(ws: &str, ds: &str, text: &str, version: i64) -> Value {

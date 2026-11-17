@@ -183,7 +183,7 @@ export function renderReport(summary, comparison) {
       ([name, { counted, passed, rate }]) => `| ${name} | ${counted} | ${passed} | ${(rate * 100).toFixed(0)}% |`,
     ),
     "",
-    `Gatilho do índice vetorial (ADR-0110, pgvector pelo ADR-0127; abaixo de 80% em paráfrase ou multi-sessão): ${summary.vectorTrigger.fired ? `**disparado** (${summary.vectorTrigger.below.join(", ")})` : "não disparado"}${summary.vectorTrigger.noData.length > 0 ? `; sem tarefas contadas em ${summary.vectorTrigger.noData.join(", ")}` : ""}.`,
+    `Gatilho do índice vetorial (ADR-0110, pgvector pelo ADR-0128; abaixo de 80% em paráfrase ou multi-sessão): ${summary.vectorTrigger.fired ? `**disparado** (${summary.vectorTrigger.below.join(", ")})` : "não disparado"}${summary.vectorTrigger.noData.length > 0 ? `; sem tarefas contadas em ${summary.vectorTrigger.noData.join(", ")}` : ""}.`,
     "",
     `Tarefas respondidas sem memória (não provam nada; reescreva): ${listed(summary.answerableWithoutMemory)}.`,
     "",

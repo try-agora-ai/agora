@@ -8,7 +8,7 @@ use common::{TestCore, workspace};
 use serde_json::{Value, json};
 
 // #316: an Owner removed a Connection. Its data source leaves the Core: none of its documents comes back in a search,
-// a write that arrives late is refused, and its chunks go in the transaction that marks it (ADR-0127).
+// a write that arrives late is refused, and its chunks go in the transaction that marks it (ADR-0128).
 
 fn removal(ws: &str, ds: &str) -> Value {
     json!({ "workspace_id": ws, "data_source_id": ds })
@@ -46,7 +46,7 @@ async fn a_removed_data_source_leaves_the_search_the_index_and_the_lists() {
 }
 
 // fails if: the removal deletes only the chunks of the model the Core uses now, and those a document keeps from the
-// model before stay (ADR-0127)
+// model before stay (ADR-0128)
 #[tokio::test]
 async fn a_data_source_with_chunks_of_two_models_leaves_nothing_of_either() {
     let first = TestCore::start().await;
@@ -133,7 +133,7 @@ async fn a_removal_touches_only_its_own_data_source_of_its_own_workspace() {
 }
 
 // fails if: a removal that fails half-way leaves the data source marked without deleting its chunks, or deletes them
-// and leaves it active: ADR-0127 makes it one transaction
+// and leaves it active: ADR-0128 makes it one transaction
 #[tokio::test]
 async fn a_removal_that_fails_half_way_changes_nothing_and_its_repetition_removes_everything() {
     let core = TestCore::start().await;

@@ -158,7 +158,7 @@ test("shared mode uses the Temporal of the main checkout", () => {
   );
 });
 
-// fails if: the Core looks for its database, which also holds its vectors (ADR-0127), on another port than the
+// fails if: the Core looks for its database, which also holds its vectors (ADR-0128), on another port than the
 // worktree publishes (#238)
 test("own mode points the Core's database at the worktree's infrastructure", () => {
   const updates = plan({ ownInfra: true, reserved: [3110, 5183, 5544, 6390] });

@@ -1,4 +1,4 @@
-# Local infrastructure for development and tests: Postgres with pgvector (the Core's vectors, ADR-0127) and Valkey
+# Local infrastructure for development and tests: Postgres with pgvector (the Core's vectors, ADR-0128) and Valkey
 # (ADR-0017).
 # The published ports come from .env (see .env.example) and listen on 127.0.0.1 only: the credentials
 # here are public, so none of this may be reachable from other machines on the network.
@@ -6,7 +6,7 @@ name: agora
 
 services:
   postgres:
-    # ADR-0127: the official Postgres image plus the pgvector extension, which the Core's migrations create.
+    # ADR-0128: the official Postgres image plus the pgvector extension, which the Core's migrations create.
     image: pgvector/pgvector:0.8.6-pg18-trixie@sha256:78bf48b801e792f99e3ac62b5036fd3876e9be48afda16c1e331af1c75ceb2ff
     environment:
       POSTGRES_USER: agora

@@ -14,7 +14,7 @@ O código não sabe que roda no Railway (ADR-0021): nada em `apps/`, `packages/`
 | `core` | `rust/crates/core/Dockerfile`, porta 3100; banco `agora_core` | Não | Sim |
 | `credentials` | `rust/crates/credentials/Dockerfile`, porta 3200; banco `agora_credentials` | Não | Sim |
 | `connectors` | `apps/connectors/Dockerfile`, porta 3300; banco `agora_connectors`; workers no Temporal Cloud | Não | Não: long-poll no Temporal |
-| `Postgres` | PostgreSQL 18 com a extensão pgvector (os vetores do Core, [ADR-0127](adr/0127-busca-vetorial-do-core-em-pgvector.md)): imagem `pgvector/pgvector:0.8.6-pg18-trixie`, volume do template oficial do Railway | Não | Não |
+| `Postgres` | PostgreSQL 18 com a extensão pgvector (os vetores do Core, [ADR-0128](adr/0128-busca-vetorial-do-core-em-pgvector.md)): imagem `pgvector/pgvector:0.8.6-pg18-trixie`, volume do template oficial do Railway | Não | Não |
 | `valkey` | Imagem `valkey/valkey:9.1` com volume em `/data` (ADR-0017) | Não | Não |
 
 O bucket `connectors` é do Railway e usa seu endpoint S3 e as variáveis `CONNECTORS_S3_*`; não participa da rede privada dos containers (ADR-0021). O Temporal Cloud é externo ao Railway: os workers `upsert-queue` e `connectors` executam no serviço `connectors`, e os de runs no `run-worker`. Só a `web` tem domínio público; API, Core, cofre e Connectors se comunicam pela rede privada.
@@ -168,7 +168,7 @@ No incidente de segurança do Railway de **20 a 22/10/2026**, variáveis de clie
 
 ## Busca vetorial no Postgres
 
-Desde a [#1073](https://github.com/try-agora-ai/agora/issues/1073) ([ADR-0127](adr/0127-busca-vetorial-do-core-em-pgvector.md)), os trechos e os vetores ficam na tabela `chunk` do banco `agora_core`, com a extensão `vector` (pgvector 0.8). O template oficial do Railway não traz a extensão: a imagem do serviço `Postgres` é a do pgvector, PostgreSQL 18 como antes, sobre o mesmo volume. As duas imagens são Debian, então o volume não precisa de reindexação.
+Desde a [#1073](https://github.com/try-agora-ai/agora/issues/1073) ([ADR-0128](adr/0128-busca-vetorial-do-core-em-pgvector.md)), os trechos e os vetores ficam na tabela `chunk` do banco `agora_core`, com a extensão `vector` (pgvector 0.8). O template oficial do Railway não traz a extensão: a imagem do serviço `Postgres` é a do pgvector, PostgreSQL 18 como antes, sobre o mesmo volume. As duas imagens são Debian, então o volume não precisa de reindexação.
 
 Conferência de completude, a qualquer momento, no banco `agora_core`: quantos documentos ativos têm menos trechos do modelo atual do que a linha publicou. O esperado é 0.
 
@@ -186,7 +186,7 @@ Um documento incompleto se repara na próxima escrita dele (o mesmo texto refaz 
 
 O plano **Hobby custa US$ 5/mês e inclui US$ 5 de uso**. O uso que exceder esse crédito é cobrado à parte; não se soma US$ 5 novamente ao uso total acima de US$ 5. Os [preços do Railway](https://docs.railway.com/pricing/plans), conferidos em 2026-10-29, são RAM a US$ 10/GB/mês, CPU a US$ 20/vCPU/mês e volume a US$ 0,15/GB/mês. O [bucket custa US$ 0,015/GB/mês](https://railway.com/pricing).
 
-Premissas de orçamento, **não medições nem limites configurados**: uma réplica por serviço, carga leve, mês de 30 dias (720 h), RAM e CPU médias constantes durante o tempo ligado. Não descontamos o sono automático de Core/Credentials, para comparar um mês inteiro ligado com 22 dias úteis de 4 h (88 h, ou 12,22% do mês). Supomos 1 GB no bucket, retido o mês todo mesmo com os serviços parados. Os vetores do Core ficam no Postgres existente ([ADR-0127](adr/0127-busca-vetorial-do-core-em-pgvector.md)), cujo crescimento a tabela não estima.
+Premissas de orçamento, **não medições nem limites configurados**: uma réplica por serviço, carga leve, mês de 30 dias (720 h), RAM e CPU médias constantes durante o tempo ligado. Não descontamos o sono automático de Core/Credentials, para comparar um mês inteiro ligado com 22 dias úteis de 4 h (88 h, ou 12,22% do mês). Supomos 1 GB no bucket, retido o mês todo mesmo com os serviços parados. Os vetores do Core ficam no Postgres existente ([ADR-0128](adr/0128-busca-vetorial-do-core-em-pgvector.md)), cujo crescimento a tabela não estima.
 
 | Peça nova | RAM média (GB) | CPU média (vCPU) | Ligada 720 h | Ligada 88 h |
 | --- | --- | --- | --- | --- |

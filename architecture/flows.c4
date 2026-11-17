@@ -111,7 +111,7 @@ views {
     agora.core.ingest -> agora.core.ingest 'extrai texto, divide em trechos, reaproveita embeddings já vistos'
     agora.core.ingest -> llm 'embeddings só dos trechos novos'
     agora.core.ingest -> agora.core.index 'trechos e nós'
-    agora.core.index -> agora.postgres 'nós, hierarquia, status do documento e trechos com vetores, numa transação (ADR-0127)'
+    agora.core.index -> agora.postgres 'nós, hierarquia, status do documento e trechos com vetores, numa transação (ADR-0128)'
     agora.core.index -> agora.blob 'texto bruto e versão'
     agora.connectors -> agora.api.library 'progresso do sync'
     agora.api.gateway <- agora.api.library 'conexão pronta'

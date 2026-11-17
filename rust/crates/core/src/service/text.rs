@@ -50,7 +50,7 @@ fn char_boundary_at_or_before(text: &str, index: usize) -> usize {
 
 /// What the index holds of a document: the embedding model, the title and the sections, each part length-prefixed so
 /// that moving text from one part to the next changes the hash. The model is part of it because vectors of two models do
-/// not compare: after a change of model, the same text must be embedded again (ADR-0127). #319: the date at the source
+/// not compare: after a change of model, the same text must be embedded again (ADR-0128). #319: the date at the source
 /// too, which the cut by time reads from the row: a new date is a new revision, published with the row.
 pub(super) fn revision(model: &str, title: &str, sections: &[Section], updated_at_ms: i64) -> String {
     let mut hasher = blake3::Hasher::new();

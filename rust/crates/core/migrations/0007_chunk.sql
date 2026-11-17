@@ -1,4 +1,4 @@
--- ADR-0127 (#1073): the chunks and their vectors live here, with pgvector, next to the documents they belong to. A
+-- ADR-0128 (#1073): the chunks and their vectors live here, with pgvector, next to the documents they belong to. A
 -- write replaces a document's chunks in the same transaction that publishes its row, and a removal deletes them in the
 -- transaction that marks it: no chunk is ever without its published row, nor a published row without its chunks.
 -- What only existed to keep a second store in step with this one goes: the record of writes before the index (#507),

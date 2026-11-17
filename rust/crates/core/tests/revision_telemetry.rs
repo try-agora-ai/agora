@@ -63,7 +63,7 @@ fn counted(exporter: &InMemoryMetricExporter, name: &str, key: &str, value: &str
 }
 
 // fails if: a write that indexes again a published revision whose chunks were missing (every document after the move
-// from the former index, ADR-0127) is not counted, or its log line lacks the ids and the version, or carries the text
+// from the former index, ADR-0128) is not counted, or its log line lacks the ids and the version, or carries the text
 // of the document (ADR-0014); or a write whose chunks were there counts as a repair
 #[tokio::test]
 async fn a_repair_of_missing_chunks_is_counted_and_logged_with_ids_and_versions_only() {

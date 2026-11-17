@@ -91,7 +91,7 @@ impl From<SplitError> for CoreError {
     }
 }
 
-/// The document whose published revision lacked its chunks and was indexed again (ADR-0127), with the version of the
+/// The document whose published revision lacked its chunks and was indexed again (ADR-0128), with the version of the
 /// write that did it.
 struct RevisionOf {
     workspace: WorkspaceId,
@@ -118,7 +118,7 @@ pub struct Core {
 }
 
 impl Core {
-    /// Connects to Postgres and applies the migrations, pgvector among them (ADR-0127).
+    /// Connects to Postgres and applies the migrations, pgvector among them (ADR-0128).
     pub async fn start(config: &Config, embedder: Arc<dyn Embedder>) -> Result<Self, Box<dyn std::error::Error>> {
         let pool = PgPoolOptions::new()
             .max_connections(10)
@@ -144,7 +144,7 @@ impl Core {
             .build();
         let revision_repairs = opentelemetry::global::meter("agora-core")
             .u64_counter("core.revision.repairs")
-            .with_description("Writes that indexed again a published revision whose chunks were missing (ADR-0127)")
+            .with_description("Writes that indexed again a published revision whose chunks were missing (ADR-0128)")
             .build();
         Ok(Self {
             pool,
@@ -162,7 +162,7 @@ impl Core {
 
     /// The ids go to the log line, never to the metric's attributes; neither carries a text or a query. `kind` is
     /// `missing_chunks`: the published revision had fewer chunks of this model than the row counts, as every document
-    /// has after the move from the former index until its next write (ADR-0127), and this write indexed it again.
+    /// has after the move from the former index until its next write (ADR-0128), and this write indexed it again.
     fn revision_repair(&self, of: &RevisionOf, kind: &'static str) {
         self.revision_repairs.add(1, &[KeyValue::new("kind", kind)]);
         tracing::info!(

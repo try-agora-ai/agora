@@ -4,7 +4,7 @@ mod common;
 use common::{TestCore, document, workspace};
 use serde_json::{Value, json};
 
-// ADR-0127: the filter runs inside the query that orders the chunks by distance, with pgvector's iterative scan, so the
+// ADR-0128: the filter runs inside the query that orders the chunks by distance, with pgvector's iterative scan, so the
 // chunks outside it, however many and however near, never take the places of the `top_k` nearest inside it (#506).
 
 fn doc(ws: &str, ds: &str, id: &str, parents: &[&str], text: &str) -> Value {

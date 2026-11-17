@@ -47,7 +47,7 @@ impl Core {
             .into_iter()
             .next()
             .ok_or(EmbedError::UnexpectedResponse)?;
-        // ADR-0127: one statement finds the nearest `top_k` inside the filter, among the chunks of each document's
+        // ADR-0128: one statement finds the nearest `top_k` inside the filter, among the chunks of each document's
         // published revision, and reads their documents in the same snapshot: nothing is dropped afterwards, and there
         // is no second round (#506).
         let hits = self.index.search(&self.pool, filter, &vector, query.top_k).await?;

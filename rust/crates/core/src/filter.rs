@@ -3,7 +3,7 @@
 // Copyright (c) 2022 Stanislas Polu. MIT License: see LICENSE-DUST next to Cargo.toml.
 
 //! The filter of every search (#2, "Regras que valem aqui"): one workspace and a non-empty union of slices, applied
-//! inside the query that orders the chunks by distance (ADR-0127). The type has no constructor that skips it, and the
+//! inside the query that orders the chunks by distance (ADR-0128). The type has no constructor that skips it, and the
 //! index has no search that takes anything else.
 
 use serde_json::{Value, json};

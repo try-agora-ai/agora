@@ -242,7 +242,7 @@ pub async fn record_document_version(
     Ok(())
 }
 
-/// Marks the active document as removed and returns its key, or `None` when there was none (ADR-0024). ADR-0127: in
+/// Marks the active document as removed and returns its key, or `None` when there was none (ADR-0024). ADR-0128: in
 /// the transaction that also deletes its chunks (`index::delete_document_chunks`).
 pub async fn mark_document_removed(
     conn: &mut PgConnection,
@@ -262,7 +262,7 @@ pub async fn mark_document_removed(
     .await
 }
 
-/// #316: marks the active data source removed and, in the same transaction, each of its active documents and, ADR-0127,
+/// #316: marks the active data source removed and, in the same transaction, each of its active documents and, ADR-0128,
 /// deletes all their chunks. Returns how many documents it marked, or `None` when the workspace has no such active data
 /// source. The update of the data source row waits for an upsert that holds it to publish (`hold_active_data_source`),
 /// and makes the ones after it refused.

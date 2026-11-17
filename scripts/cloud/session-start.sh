@@ -132,7 +132,7 @@ start_image_redis() {
   wait_for 5 redis_up || as_root timeout "$(limit 15)" runuser -u redis -- redis-server /etc/redis/redis.conf --daemonize yes >>"$LOG" 2>&1 || true
 }
 
-# ADR-0127: the Core's migrations create the pgvector extension, which compose.yaml's image has and the system
+# ADR-0128: the Core's migrations create the pgvector extension, which compose.yaml's image has and the system
 # package of the image's Postgres may not. Only the Core's tests need it, so a failed install warns and goes on.
 ensure_pgvector() {
   local available

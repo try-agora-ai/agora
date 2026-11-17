@@ -16,7 +16,7 @@ deployment {
         credentials = instanceOf agora.oauth
         classifier = instanceOf agora.classifier
         postgres = instanceOf agora.postgres {
-          description 'PostgreSQL 18 com a extensão pgvector (os vetores do Core, ADR-0127): habilitar HA e PITR na implantação. Um banco por serviço no mesmo cluster inicialmente (ADR-0004).'
+          description 'PostgreSQL 18 com a extensão pgvector (os vetores do Core, ADR-0128): habilitar HA e PITR na implantação. Um banco por serviço no mesmo cluster inicialmente (ADR-0004).'
         }
         valkey = instanceOf agora.redis {
           description 'Valkey 9.1, template da comunidade; sem HA gerenciada.'
@@ -92,7 +92,7 @@ deployment {
           description 'Bucket connectors do Railway, acessado pelo endpoint S3 com CONNECTORS_S3_*; fora da rede privada dos containers.'
         }
         postgres = instanceOf agora.postgres {
-          description 'PostgreSQL 18 com a extensão pgvector (os vetores do Core, ADR-0127), sem HA nem PITR. Bancos agora_api, agora_core, agora_credentials e agora_connectors no mesmo servidor (ADR-0004). O template oficial do Railway não traz o pgvector: a imagem do serviço passa a ser uma PG18 com a extensão, mantendo o volume (docs/staging.md).'
+          description 'PostgreSQL 18 com a extensão pgvector (os vetores do Core, ADR-0128), sem HA nem PITR. Bancos agora_api, agora_core, agora_credentials e agora_connectors no mesmo servidor (ADR-0004). O template oficial do Railway não traz o pgvector: a imagem do serviço passa a ser uma PG18 com a extensão, mantendo o volume (docs/staging.md).'
         }
         valkey = instanceOf agora.redis {
           description 'Valkey 9.1, imagem oficial com volume (ADR-0017).'

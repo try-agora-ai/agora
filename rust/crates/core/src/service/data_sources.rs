@@ -27,7 +27,7 @@ impl Core {
         })
     }
 
-    /// #316: the data source, its documents and, ADR-0127, all their chunks go in one transaction.
+    /// #316: the data source, its documents and, ADR-0128, all their chunks go in one transaction.
     pub async fn remove_data_source(
         &self,
         request: RemoveDataSourceRequest,

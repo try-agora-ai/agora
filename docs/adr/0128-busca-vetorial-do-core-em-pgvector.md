@@ -1,4 +1,4 @@
-# ADR-0127: Os vetores do Core ficam no próprio Postgres dele, em pgvector, gravados na mesma transação que o documento
+# ADR-0128: Os vetores do Core ficam no próprio Postgres dele, em pgvector, gravados na mesma transação que o documento
 
 Status: proposta
 Data: 2026-11-17

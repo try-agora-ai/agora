@@ -4,7 +4,7 @@ Workspace Cargo dos serviços em Rust (ADR-0012): o núcleo de dados e o cofre d
 
 | Crate | O que é |
 | --- | --- |
-| `crates/core` (`agora-core`) | O Core: data sources, documentos divididos em trechos e com embeddings em pgvector no próprio banco, e a busca só dentro do filtro (#238, ADR-0042, ADR-0127). |
+| `crates/core` (`agora-core`) | O Core: data sources, documentos divididos em trechos e com embeddings em pgvector no próprio banco, e a busca só dentro do filtro (#238, ADR-0042, ADR-0128). |
 | `crates/credentials` (`agora-credentials`) | Connection Credentials: o cofre dos tokens OAuth de cada Connection, cifrados com a chave do ambiente até a #99 (#243, ADR-0043); monta o endereço de autorização, troca o código e renova o token (#247). |
 
 O que vale para todos:
@@ -39,4 +39,4 @@ O Core e o cofre partem do core da Dust (MIT); o cofre, do serviço `oauth` dele
 - No `Cargo.toml` de cada crate, escreva `[lints]` com `workspace = true`: é o que liga as regras do workspace.
 - `unwrap` e `expect` são negados fora de teste (`[workspace.lints.clippy]` e `clippy.toml`): falha vira erro devolvido, não pânico. Os arquivos de `tests/` começam com `#![cfg(test)]`, que é o que o `clippy` reconhece como teste nos helpers fora de uma função `#[test]`.
 - Formatação por `rustfmt.toml`.
-- Os testes de integração rodam contra Postgres real (ADR-0007), com pgvector no Core (ADR-0127): cada teste cria o próprio banco e o apaga no fim.
+- Os testes de integração rodam contra Postgres real (ADR-0007), com pgvector no Core (ADR-0128): cada teste cria o próprio banco e o apaga no fim.

@@ -1,4 +1,4 @@
-//! The chunk index, in the Core's own Postgres with pgvector (ADR-0127): the chunks of each document's published
+//! The chunk index, in the Core's own Postgres with pgvector (ADR-0128): the chunks of each document's published
 //! revision, with their vectors, in the table `chunk`. Every read takes the workspace; the search takes only a
 //! `SearchFilter`, and runs the filter inside the same query that orders by distance.
 

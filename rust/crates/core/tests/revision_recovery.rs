@@ -4,7 +4,7 @@ mod common;
 use common::{TestCore, document, workspace};
 use serde_json::{Value, json};
 
-// ADR-0127: a write publishes the row, its chunks and the version in one transaction. A write that fails at any step
+// ADR-0128: a write publishes the row, its chunks and the version in one transaction. A write that fails at any step
 // leaves the document as it was, in the search and in the index: never a row without its chunks, nor chunks without
 // their row.
 
@@ -190,7 +190,7 @@ async fn the_failed_older_write_stays_refused_after_a_newer_one_is_confirmed() {
 }
 
 // fails if: a write of the same text takes the row's hash as proof that the index holds its chunks: after the move
-// from the former index, every document's chunks come back this way (ADR-0127)
+// from the former index, every document's chunks come back this way (ADR-0128)
 #[tokio::test]
 async fn a_write_of_the_same_text_puts_back_the_chunks_the_index_lost() {
     let core = TestCore::start().await;

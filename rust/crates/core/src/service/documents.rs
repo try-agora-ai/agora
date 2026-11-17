@@ -82,7 +82,7 @@ impl Core {
         self.write_document(conn, request).await
     }
 
-    /// ADR-0127: the row, its chunks and the version are published in one transaction, so a write that fails at any
+    /// ADR-0128: the row, its chunks and the version are published in one transaction, so a write that fails at any
     /// step leaves the document as the last write that succeeded left it: never a row without its chunks, nor chunks
     /// without their row. The embedder runs before the transaction, which holds no lock while it waits on the network.
     async fn write_document(
@@ -113,7 +113,7 @@ impl Core {
         let mut missing_chunks = false;
         if let Some(doc) = existing.as_ref().filter(|doc| doc.text_hash == text_hash) {
             // The same text and date: nothing to split or embed, as long as the index has the revision's chunks. A
-            // document published before the move from the former index has none until it is written again (ADR-0127).
+            // document published before the move from the former index has none until it is written again (ADR-0128).
             let chunk_count = u32::try_from(doc.chunk_count).unwrap_or(0);
             let indexed = self.index.count_chunks(conn, workspace, doc.id).await?;
             missing_chunks = indexed != i64::from(chunk_count);
@@ -222,7 +222,7 @@ impl Core {
     }
 }
 
-/// ADR-0127: the row is marked, its chunks deleted and the version kept in one transaction.
+/// ADR-0128: the row is marked, its chunks deleted and the version kept in one transaction.
 async fn remove_in_order(
     conn: &mut sqlx::PgConnection,
     request: RemoveDocumentRequest,
@@ -251,7 +251,7 @@ async fn remove_in_order(
     })
 }
 
-/// ADR-0127: the row, its chunks (`None` keeps the ones it has, of the same revision) and the version in one
+/// ADR-0128: the row, its chunks (`None` keeps the ones it has, of the same revision) and the version in one
 /// transaction: a write is published whole or not at all (#323). The version is kept with the write, so a write that
 /// failed does not refuse an older one, nor its own retry (#288).
 async fn publish(
