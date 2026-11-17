@@ -42,6 +42,8 @@ export {
 export { type RemoveMemberError, removeMember } from "./remove-member.ts";
 export { resolveViewer, type Viewer } from "./resolve-viewer.ts";
 export { sendEmail } from "./send-email.ts";
+export { setAgentPermission } from "./set-agent-permission.ts";
+export { setWorkspaceRole } from "./set-workspace-role.ts";
 export {
   issueSignupInvite,
   joinWaitlist,
@@ -52,5 +54,3 @@ export {
   type SignupInviteView,
   signUpStateOf,
 } from "./signup-invite.ts";
-export { setAgentPermission } from "./set-agent-permission.ts";
-export { setWorkspaceRole } from "./set-workspace-role.ts";

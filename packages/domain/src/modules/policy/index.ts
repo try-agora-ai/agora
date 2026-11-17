@@ -12,6 +12,12 @@ export {
 } from "./can-change-room-memory.ts";
 export { canChangeRoomPermissions } from "./can-change-room-permissions.ts";
 export { canConnectOwnToolAccount } from "./can-connect-own-tool-account.ts";
+export {
+  canCreateWorkspace,
+  type SignUpInviteState,
+  type SignUpMode,
+  type SignUpRefusal,
+} from "./can-create-workspace.ts";
 export { canDecideApproval } from "./can-decide-approval.ts";
 export { canDismissRun } from "./can-dismiss-run.ts";
 export { canEditAgentKnowledge } from "./can-edit-agent-knowledge.ts";
@@ -58,12 +64,6 @@ export { canSeeAllRooms } from "./can-see-all-rooms.ts";
 export { canSeeCollection } from "./can-see-collection.ts";
 export { canSeeEntryRequirement } from "./can-see-entry-requirement.ts";
 export { canSeeRuns } from "./can-see-runs.ts";
-export {
-  canCreateWorkspace,
-  type SignUpInviteState,
-  type SignUpMode,
-  type SignUpRefusal,
-} from "./can-create-workspace.ts";
 export { canSetUpWorkspace } from "./can-set-up-workspace.ts";
 export { canEndCall, canStartCall } from "./can-start-call.ts";
 export { canSteerRun } from "./can-steer-run.ts";

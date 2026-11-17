@@ -56,9 +56,32 @@ export const WorkspaceResponse = z.strictObject({
 });
 export type WorkspaceResponse = z.infer<typeof WorkspaceResponse>;
 
+/**
+ * #1074 (ADR-0127): whether a person without a workspace creates one (`allowed`), or why not: sign-up is by invitation
+ * and their address has no sign-up invite, an expired or revoked one, or the provider did not confirm it. `waitlisted`:
+ * they already asked for one.
+ */
+export const SignUpState = z.strictObject({
+  status: z.enum([
+    "allowed",
+    "signup_invite_required",
+    "signup_invite_expired",
+    "signup_invite_revoked",
+    "email_unverified",
+  ]),
+  waitlisted: z.boolean(),
+});
+export type SignUpState = z.infer<typeof SignUpState>;
+
+/** Response of `POST /me/waitlist`. `alreadyWaiting`: the person had asked before, and nothing changed. */
+export const WaitlistResponse = z.strictObject({ alreadyWaiting: z.boolean() });
+export type WaitlistResponse = z.infer<typeof WaitlistResponse>;
+
 /** Response of `GET /me`. `workspace` is `null` on the first access, before the person creates one. */
 export const MeResponse = z.strictObject({
   user: z.strictObject({ id: UserId, name: z.string(), email: z.string() }),
+  /** #1074: only without a workspace; `null` for a person who has one. */
+  signUp: SignUpState.nullable().default(null),
   workspace: WorkspaceResponse.extend({
     role: WorkspaceRole,
     /** #996: whether Governance lets the person create Skills, which shows Library → Skills. */

@@ -3,6 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { canCreateWorkspace, type SignUpMode, type SignUpRefusal } from "../policy/index.ts";
+import type { Viewer } from "./resolve-viewer.ts";
 import { sendEmail } from "./send-email.ts";
 import {
   dangerouslyFindEmailOfUser,
@@ -17,7 +18,6 @@ import {
   type SignupInviteRecord,
   type WaitlistEntryView,
 } from "./signup-invite.repo.ts";
-import type { Viewer } from "./resolve-viewer.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

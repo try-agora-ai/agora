@@ -118,6 +118,8 @@ export {
   SignInParam,
   SignInPeopleResponse,
   SignInQuery,
+  SignUpState,
+  WaitlistResponse,
   WorkspaceParam,
   WorkspaceResponse,
 } from "./identity.ts";

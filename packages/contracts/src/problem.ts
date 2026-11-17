@@ -16,6 +16,11 @@ export const ProblemCode = z.enum([
   // Signed in, but the session has no workspace yet: the web shows "Create workspace".
   "workspace_required",
   "already_in_workspace",
+  // #1074 (ADR-0127): sign-up is by invitation, and the person's address has no sign-up invite, or an expired or
+  // revoked one.
+  "signup_invite_required",
+  "signup_invite_expired",
+  "signup_invite_revoked",
   // Only Owners manage the people of the workspace (#10), and only admins of a Room manage its members (#14).
   "forbidden",
   // The change would leave the workspace without an Owner.
