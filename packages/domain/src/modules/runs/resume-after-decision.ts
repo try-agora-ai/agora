@@ -10,12 +10,17 @@ import { findRun, transitionRun } from "./runs.repo.ts";
 // #386 (E5 of epic #4): what the model reads in place of the result of a write that was not approved.
 const EXPIRED = "Nobody decided on this action in time, which counts as declined: it was not done.";
 const declinedBy = (name: string) => `${name} declined this action: it was not done.`;
+// #1113: without a reason there is nothing to adapt to, so the model is told not to ask again.
+const declinedWithoutReason = (name: string) =>
+  `${declinedBy(name)} They gave no reason: do not ask for this action again in this reply. Say that it was not done.`;
 /**
  * Launch pack: why they declined, which the model reads to adapt. It is what a person of the Room typed, as a message
- * of theirs: labelled as their words, never as an instruction of the system.
+ * of theirs: labelled as their words, never as an instruction of the system (ADR-0119). #1113: only forbidding the
+ * same action left models reporting the decline; they are told that asking again with the change is the way to adapt,
+ * and that it goes to the Room's approval again.
  */
 const declinedWithReason = (name: string, reason: string) =>
-  `${declinedBy(name)} Their reason, in their words: <decline_reason>${reason.replaceAll("<", "‹")}</decline_reason> Adapt to it: do not ask for the same action again unchanged.`;
+  `${declinedBy(name)} Their reason, in their words: <decline_reason>${reason.replaceAll("<", "‹")}</decline_reason> If it tells you how to change the action, ask for it again now with that change, by calling the tool again: the Room is asked to approve the new request, and nothing is done before. If you cannot follow it, do not ask again: say why in your reply. Never ask for the same action again unchanged.`;
 // #626 (ADR-0078): what the model reads when the requester did not connect their own account; it answers without it.
 const ACCOUNT_EXPIRED =
   "The person did not connect their own account to this Tool in time: it was not used. Answer without it.";
@@ -71,7 +76,7 @@ export async function resumeAfterDecision(
       const decidedBy = found.decidedBy ?? "";
       const name = (await findPeopleNames(deps.db, auth, [decidedBy])).get(decidedBy) ?? "A person of the Room";
       if (found.kind === "account") return ok({ decision: "declined", result: accountDeclinedBy(name) });
-      const result = found.declineReason ? declinedWithReason(name, found.declineReason) : declinedBy(name);
+      const result = found.declineReason ? declinedWithReason(name, found.declineReason) : declinedWithoutReason(name);
       return ok({ decision: "declined", result });
     }
     case "expired":

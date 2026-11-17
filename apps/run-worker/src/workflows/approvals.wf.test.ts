@@ -120,13 +120,13 @@ const eventsOf = async (deps: TestDeps, auth: AuthContext, roomId: string): Prom
   return log.value.events;
 };
 
-/** The Room's `approval.requested`, once the run wrote it. */
-async function requested(deps: TestDeps, auth: AuthContext, roomId: string) {
+/** The Room's `approval.requested` number `nth` (from 1), once the run wrote it. */
+async function requested(deps: TestDeps, auth: AuthContext, roomId: string, nth = 1) {
   let found: Extract<RoomEvent, { type: "approval.requested" }> | undefined;
   await expect
     .poll(
       async () => {
-        found = (await eventsOf(deps, auth, roomId)).find((event) => event.type === "approval.requested");
+        found = (await eventsOf(deps, auth, roomId)).filter((event) => event.type === "approval.requested").at(nth - 1);
         return found !== undefined;
       },
       { timeout: 30_000 },
@@ -142,6 +142,7 @@ const decide = (
   asked: { payload: { approvalId: string } },
   roomId: string,
   decision: "approve" | "decline",
+  reason?: string,
 ) =>
   // The real Temporal, for the decision to reach the run.
   decideApproval({ ...deps, runLauncher: launcher }, auth, {
@@ -149,6 +150,7 @@ const decide = (
     approvalId: asked.payload.approvalId,
     eventId: randomUUID(),
     decision,
+    ...(reason !== undefined && { reason }),
   });
 
 const ended = async (request: RunRequest) => {
@@ -201,7 +203,11 @@ it("approving runs the operation once, with the request's arguments, and the age
   expect(approvalTrail(events)).toEqual(["approval.requested", "approval.approved", "action.finished executed"]);
 });
 
-// fails if: a declined write reaches the server, or the agent does not hear who declined it and answers without it (P9)
+const DECLINED_WITHOUT_REASON =
+  "Bea declined this action: it was not done. They gave no reason: do not ask for this action again in this reply. Say that it was not done.";
+
+// fails if: a declined write reaches the server, or the agent does not hear who declined it and answers without it
+// (P9), or a decline without a reason does not tell the agent not to ask again (#1113)
 it("declining tells the agent who declined, nothing reaches the server, and the agent answers without the action", async () => {
   const { deps, linear } = await withLinear();
   const { request, owner, member } = await queuedRun(deps, linear);
@@ -219,10 +225,59 @@ it("declining tells the agent who declined, nothing reaches the server, and the 
 
   expect(end).toEqual({ outcome: "posted" });
   expect(linear.calls).toEqual([]);
-  expect(runtime.resumedWith).toEqual(["Bea declined this action: it was not done."]);
+  expect(runtime.resumedWith).toEqual([DECLINED_WITHOUT_REASON]);
   const events = await eventsOf(deps, owner, request.roomId);
-  expect(agentReplies(events)).toEqual(["Not filed: Bea declined this action: it was not done."]);
+  expect(agentReplies(events)).toEqual([`Not filed: ${DECLINED_WITHOUT_REASON}`]);
   expect(approvalTrail(events)).toEqual(["approval.requested", "approval.declined"]);
+});
+
+// fails if: the agent does not read the reason as the person's words with the instruction to ask again with the
+// change, the corrected request does not reach the Room as a new approval of the same run, or the declined arguments
+// reach the server (#1113)
+it("declining with a reason that corrects an argument leads to a new request with the corrected argument", async () => {
+  const { deps, linear } = await withLinear();
+  const { request, owner, member } = await queuedRun(deps, linear);
+  const corrected = { ...ISSUE, team: "OPS" };
+  const runtime = new FakeAgentRuntime()
+    .willAskApproval("linear__create_issue", ISSUE)
+    // As a model that follows the reason: it reads the team the person asked for.
+    .willResumeAsking("linear__create_issue", (result) =>
+      result.includes("<decline_reason>Use the team OPS instead of ENG</decline_reason>") ? corrected : ISSUE,
+    )
+    .willResume((result) => (result.includes('"ENG-2"') ? "Filed ENG-2 for OPS." : "It was not filed."));
+  const worker = await runWorkerFor(env, runtime, { deps });
+
+  const end = await worker.runUntil(async () => {
+    await launcher.launch(request);
+    const first = await requested(deps, owner, request.roomId);
+    const declined = await decide(deps, member, first, request.roomId, "decline", "Use the team OPS instead of ENG");
+    expect(declined.ok).toBe(true);
+    const second = await requested(deps, owner, request.roomId, 2);
+    expect(second.payload).toMatchObject({ runId: first.payload.runId, operation: "create_issue", args: corrected });
+    expect(second.payload.approvalId).not.toBe(first.payload.approvalId);
+    expect(linear.calls).toEqual([]);
+    expect((await decide(deps, member, second, request.roomId, "approve")).ok).toBe(true);
+    return ended(request);
+  });
+
+  expect(end).toEqual({ outcome: "posted" });
+  expect(runtime.resumedWith[0]).toBe(
+    "Bea declined this action: it was not done. Their reason, in their words: " +
+      "<decline_reason>Use the team OPS instead of ENG</decline_reason> " +
+      "If it tells you how to change the action, ask for it again now with that change, by calling the tool again: " +
+      "the Room is asked to approve the new request, and nothing is done before. " +
+      "If you cannot follow it, do not ask again: say why in your reply. Never ask for the same action again unchanged.",
+  );
+  expect(linear.calls).toEqual([{ operation: "create_issue", args: corrected }]);
+  const events = await eventsOf(deps, owner, request.roomId);
+  expect(agentReplies(events)).toEqual(["Filed ENG-2 for OPS."]);
+  expect(approvalTrail(events)).toEqual([
+    "approval.requested",
+    "approval.declined",
+    "approval.requested",
+    "approval.approved",
+    "action.finished executed",
+  ]);
 });
 
 // fails if: an approval nobody decides keeps the run waiting past its time, does not reach the Room as expired, the
