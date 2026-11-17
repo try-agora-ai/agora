@@ -3,7 +3,8 @@
 
 /** What the email is for. It is what logs and counters group by: never the address or the text. */
 // #1043: "call_invite_refused", the answer to a calendar invite an agent cannot take.
-type EmailKind = "sign_in_link" | "invite" | "access_request" | "call_invite_refused";
+// #1074: "signup_invite", the operator's invite to create a workspace.
+type EmailKind = "sign_in_link" | "invite" | "access_request" | "call_invite_refused" | "signup_invite";
 
 export type Email = {
   kind: EmailKind;

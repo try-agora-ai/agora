@@ -239,6 +239,11 @@ model {
           a produção recusa subir assim (ADR-0027). Em Manage → Security, o Owner
           prova um domínio de email por um registro TXT, e um domínio verificado é
           de um único workspace (#997, ADR-0109; módulo security do domínio).
+          No lançamento, criar workspace pela web exige um convite de cadastro do
+          operador para o email confirmado (canCreateWorkspace), usado uma vez na
+          transação da criação; quem não tem pede pela lista de espera. O operador
+          emite e revoga pelo comando signup-invites da API, e SIGN_UP=open abre o
+          cadastro (#1074, ADR-0127; tabelas globais signup_invite e waitlist_entry).
         '''
         metadata {
           origem 'Better Auth (MIT), adaptador próprio em packages/domain/src/adapters/better-auth'
@@ -1045,9 +1050,9 @@ model {
   agora.web -> microsoft 'a pessoa escolhe a conta (redirecionada pelo login)'
   agora.api.identity -> google 'troca o código do retorno pela identidade da pessoa'
   agora.api.identity -> microsoft 'troca o código do retorno pela identidade da pessoa'
-  agora.api.identity -[dados]-> agora.postgres 'pessoas, sessões, contas, workspaces e workspace_member'
+  agora.api.identity -[dados]-> agora.postgres 'pessoas, sessões, contas, workspaces, workspace_member, convites de cadastro e lista de espera'
   agora.api.identity -[dados]-> agora.redis 'contador do rate limit do login'
-  agora.api.identity -> email 'link de entrada e convite (porta Mailer, HTTPS)'
+  agora.api.identity -> email 'link de entrada, convite e convite de cadastro (porta Mailer, HTTPS)'
   agora.api.authz -> email 'pedido de acesso aos Owners (porta Mailer, HTTPS, #303)'
   agora.api.identity -> dns 'TXT do domínio que o Owner verifica (porta DomainRecords, ADR-0109)'
   agora.api.gateway -> agora.api.identity 'login, logout; lê a sessão: pessoa, workspace e papel'

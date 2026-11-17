@@ -44,3 +44,11 @@ export { resolveViewer, type Viewer } from "./resolve-viewer.ts";
 export { sendEmail } from "./send-email.ts";
 export { setAgentPermission } from "./set-agent-permission.ts";
 export { setWorkspaceRole } from "./set-workspace-role.ts";
+export {
+  issueSignupInvite,
+  joinWaitlist,
+  listSignupInvites,
+  listWaitlist,
+  revokeSignupInvite,
+  signUpStateOf,
+} from "./signup-invite.ts";
