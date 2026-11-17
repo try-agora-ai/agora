@@ -793,7 +793,10 @@ export function RoomView({
           memoryOpen={memoryOpen}
           toggleMemory={toggleMemory}
           meetingsOpen={meetings !== null}
-          toggleMeetings={callsShown ? toggleMeetings : undefined}
+          toggleMeetings={
+            // #1070: a member sees Meetings only once the server answered the call; one without the meeting bot does not.
+            callsShown && (permissions.canStartCall || roomCall.answered) ? toggleMeetings : undefined
+          }
           callAction={
             permissions.canStartCall && activeCall === null && !archived && !personal ? (
               <Button

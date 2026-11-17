@@ -229,3 +229,22 @@ it("whoever started the call may end it", async () => {
   openRoom({ [ACTIVE]: { status: 200, body: { call: CALL } } }, { admin: false, events: [started(1, USER.id)] });
   expect(await screen.findByRole("button", { name: "End call" })).toBeVisible();
 });
+
+// #1070: calls are off for the launch. A server without the meeting bot answers 404 to every route of calls.
+const CALLS_OFF: { status: number; body: unknown } = {
+  status: 404,
+  body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" },
+};
+
+// fails if: a Room that had calls shows Meetings, the band or "Add agent to call" on a server without the meeting bot
+it("a Room that had calls shows nothing of calls on a server without the meeting bot", async () => {
+  const { api } = openRoom(
+    { [ACTIVE]: CALLS_OFF, [`${ROOM_URL}/calls`]: CALLS_OFF },
+    { admin: false, events: [started(1, OTHER_USER), ended(2)] },
+  );
+  await waitFor(() => expect(api.requests).toContain(`GET ${ACTIVE}`));
+  await act(async () => undefined);
+  expect(screen.queryByRole("button", { name: "Meetings" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Call" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Add agent to call" })).toBeNull();
+});
