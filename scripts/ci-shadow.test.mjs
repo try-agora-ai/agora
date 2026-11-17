@@ -30,13 +30,31 @@ test("local-ci that only says pending has no verdict yet", () => {
   assert.equal(localCiOutcome([status("pending", "2026-11-17T10:00:00Z")]), null);
 });
 
-// fails if: a red pr-format hides behind a green CI, or the time is one workflow's instead of the commit's
-test("Actions fails when any of its workflows fails, timed from the first start to the last end", () => {
+// fails if: a red pr-format hides behind a green CI, or the time is not the slowest of the workflows
+test("Actions fails when any of its workflows fails, timed by its slowest workflow", () => {
   const runs = [
     run("CI", "success", "2026-11-17T10:00:10Z", "2026-11-17T10:02:10Z"),
     run("Pull request format", "failure", "2026-11-17T10:00:05Z", "2026-11-17T10:00:35Z"),
   ];
-  assert.deepEqual(actionsOutcome(runs), { state: "failure", seconds: 125 });
+  assert.deepEqual(actionsOutcome(runs), { state: "failure", seconds: 120 });
+});
+
+// fails if: the idle time between two events on the same commit (a description edited the next day) counts as CI time
+test("Actions time leaves out the wait between workflows started by different events", () => {
+  const runs = [
+    run("CI", "success", "2026-11-17T10:00:00Z", "2026-11-17T10:02:00Z"),
+    run("Pull request format", "success", "2026-11-18T10:00:00Z", "2026-11-18T10:00:30Z"),
+  ];
+  assert.deepEqual(actionsOutcome(runs), { state: "success", seconds: 120 });
+});
+
+// fails if: a run with more attempts wins over a newer run of the same workflow (run_attempt counts within one run)
+test("Actions reads the newest run of each workflow, whatever its attempt number", () => {
+  const runs = [
+    run("Pull request format", "failure", "2026-11-17T10:00:00Z", "2026-11-17T10:00:30Z", 1),
+    run("Pull request format", "success", "2026-11-16T10:00:00Z", "2026-11-16T10:00:30Z", 2),
+  ];
+  assert.deepEqual(actionsOutcome(runs), { state: "failure", seconds: 30 });
 });
 
 // fails if: an earlier attempt or a cancelled run decides the verdict
@@ -59,8 +77,9 @@ test("percentile is the nearest rank", () => {
   assert.equal(percentile([], 50), null);
 });
 
-// fails if: a divergence is missed, a commit with one CI enters the percentiles, or `error` reads as a red diff
-test("the report lists divergences and times both CIs only on the commits that have both", () => {
+// fails if: a divergence is missed, `error` reads as a red diff, or a commit enters the percentiles of one CI and not
+// of the other (one CI only, or a time missing on one side)
+test("the report lists divergences and times both CIs only on the commits where both have a time", () => {
   const rows = [
     { sha: "aaaaaaa1", local: { state: "success", seconds: 400 }, actions: { state: "success", seconds: 100 } },
     { sha: "bbbbbbb2", local: { state: "success", seconds: 500 }, actions: { state: "failure", seconds: 60 } },
@@ -68,9 +87,10 @@ test("the report lists divergences and times both CIs only on the commits that h
     { sha: "ddddddd4", local: { state: "error", seconds: 5 }, actions: { state: "success", seconds: 110 } },
     { sha: "eeeeeee5", local: null, actions: { state: "success", seconds: 999 } },
     { sha: "fffffff6", local: { state: "success", seconds: 999 }, actions: null },
+    { sha: "ggggggg7", local: { state: "success", seconds: null }, actions: { state: "success", seconds: 1000 } },
   ];
   assert.deepEqual(shadowReport(rows), {
-    compared: 3,
+    compared: 4,
     divergences: [{ sha: "bbbbbbb2", local: "success", actions: "failure" }],
     unjudged: ["ddddddd4"],
     onlyLocal: ["fffffff6"],

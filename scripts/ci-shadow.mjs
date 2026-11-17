@@ -26,8 +26,11 @@ export function localCiOutcome(statuses) {
 }
 
 /**
- * The verdict of Actions on a commit: the newest attempt of each verifying workflow, red when any of them is red.
- * A cancelled run was replaced by a newer push and is no verdict. Timed from the first start to the last end.
+ * The verdict of Actions on a commit: the newest run of each verifying workflow, red when any of them is red. Newest by
+ * the start of its latest attempt: `run_attempt` counts attempts within one run, while `edited`, `reopened` and a
+ * dispatch make new runs on the same commit. A cancelled run was replaced by a newer push and is no verdict.
+ * The time is the slowest of those runs: the workflows start together on a push, and one started later by another
+ * event (a description edited the next day) must not add the wait in between.
  * @returns {{ state: "success" | "failure" | "pending", seconds: number | null } | null}
  */
 export function actionsOutcome(runs) {
@@ -35,18 +38,14 @@ export function actionsOutcome(runs) {
   for (const each of runs) {
     if (!VERIFYING_WORKFLOWS.has(each.name) || each.conclusion === "cancelled") continue;
     const known = newest.get(each.name);
-    if (!known || each.run_attempt > known.run_attempt) newest.set(each.name, each);
+    if (!known || each.run_started_at > known.run_started_at) newest.set(each.name, each);
   }
   const chosen = [...newest.values()];
   if (chosen.length === 0) return null;
   if (chosen.some(({ status }) => status !== "completed")) return { state: "pending", seconds: null };
-  const start = chosen.map(({ run_started_at }) => run_started_at).sort()[0];
-  const end = chosen
-    .map(({ updated_at }) => updated_at)
-    .sort()
-    .at(-1);
   const red = chosen.some(({ conclusion }) => conclusion !== "success" && conclusion !== "skipped");
-  return { state: red ? "failure" : "success", seconds: seconds(start, end) };
+  const slowest = Math.max(...chosen.map((each) => seconds(each.run_started_at, each.updated_at)));
+  return { state: red ? "failure" : "success", seconds: slowest };
 }
 
 /** Nearest rank: the value below which `p` percent of the measurements fall. */
@@ -65,7 +64,9 @@ const JUDGED = new Set(["success", "failure"]);
 export function shadowReport(rows) {
   const both = rows.filter(({ local, actions }) => local && actions);
   const compared = both.filter(({ local, actions }) => JUDGED.has(local.state) && JUDGED.has(actions.state));
-  const times = (side) => compared.map((row) => row[side].seconds).filter((value) => value !== null);
+  // Only the commits timed on both sides, so the two percentiles describe the same commits.
+  const timed = compared.filter(({ local, actions }) => local.seconds !== null && actions.seconds !== null);
+  const times = (side) => timed.map((row) => row[side].seconds);
   const summary = (side) => ({ p50: percentile(times(side), 50), p95: percentile(times(side), 95) });
   return {
     compared: compared.length,
