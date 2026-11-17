@@ -4,7 +4,7 @@ Workspace Cargo dos serviços em Rust (ADR-0012): o núcleo de dados e o cofre d
 
 | Crate | O que é |
 | --- | --- |
-| `crates/core` (`agora-core`) | O Core: data sources, documentos divididos em trechos e com embeddings, e a busca só dentro do filtro (#238, ADR-0042). |
+| `crates/core` (`agora-core`) | O Core: data sources, documentos divididos em trechos e com embeddings em pgvector no próprio banco, e a busca só dentro do filtro (#238, ADR-0042, ADR-0128). |
 | `crates/credentials` (`agora-credentials`) | Connection Credentials: o cofre dos tokens OAuth de cada Connection, cifrados com a chave do ambiente até a #99 (#243, ADR-0043); monta o endereço de autorização, troca o código e renova o token (#247). |
 
 O que vale para todos:
@@ -16,10 +16,10 @@ O que vale para todos:
 
 ## Comandos
 
-De dentro de `rust/`, com Postgres e Qdrant de pé (`bun run infra:up` na raiz):
+De dentro de `rust/`, com o Postgres (com pgvector) de pé (`bun run infra:up` na raiz):
 
 ```
-cargo test -p agora-core <nome>        # um teste; os de integração leem TEST_DATABASE_ADMIN_URL e TEST_QDRANT_URL do .env
+cargo test -p agora-core <nome>        # um teste; os de integração leem TEST_DATABASE_ADMIN_URL do .env
 cargo test -p agora-credentials <nome> # os do cofre leem só TEST_DATABASE_ADMIN_URL
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -39,5 +39,4 @@ O Core e o cofre partem do core da Dust (MIT); o cofre, do serviço `oauth` dele
 - No `Cargo.toml` de cada crate, escreva `[lints]` com `workspace = true`: é o que liga as regras do workspace.
 - `unwrap` e `expect` são negados fora de teste (`[workspace.lints.clippy]` e `clippy.toml`): falha vira erro devolvido, não pânico. Os arquivos de `tests/` começam com `#![cfg(test)]`, que é o que o `clippy` reconhece como teste nos helpers fora de uma função `#[test]`.
 - Formatação por `rustfmt.toml`.
-- Os testes de integração rodam contra Postgres e Qdrant reais (ADR-0007): cada teste cria o próprio banco (e, no Core, a própria collection do Qdrant) e os apaga no fim.
-- O Qdrant cria uma collection por vez e termina a criação mesmo quando o cliente desiste de esperar, o que o cliente gRPC relata como `Cancelled` depois de 5 s. Com muitos Cores subindo juntos numa máquina carregada, a fila passa disso; por isso a partida espera a collection aparecer, por até 60 s (#273). Sem Qdrant, a partida sai com `qdrant at <endereço> did not answer`, só com esquema, host e porta.
+- Os testes de integração rodam contra Postgres real (ADR-0007), com pgvector no Core (ADR-0128): cada teste cria o próprio banco e o apaga no fim.

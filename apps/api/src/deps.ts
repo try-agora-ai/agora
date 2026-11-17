@@ -81,6 +81,7 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     // The login routes sit on the web's origin (BETTER_AUTH_URL), so the links in emails point there too.
     webOrigin: new URL(config.auth.baseUrl).origin,
     ownerOpeningWindowMs: config.ownerOpeningWindowMs,
+    signUp: config.signUp,
     roomReaders: createRoomReaders(),
     // #1043: agents in Google Meet calls, where the meeting bot is configured.
     ...(config.meetingBot && {

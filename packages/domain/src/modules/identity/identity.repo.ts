@@ -159,3 +159,27 @@ export async function holdWorkspaceRoomMemory(tx: Tx, auth: WorkspaceScope) {
 export async function updateWorkspaceRoomMemory(tx: Tx, auth: AuthContext, enabled: boolean) {
   await tx.update(workspace).set({ roomMemoryEnabled: enabled }).where(inWorkspace(workspace.id, auth));
 }
+
+/**
+ * #1080: names a person whose sign-in gave no name. `unnamed` is the blank name the caller read and judged absent;
+ * the row changes only while it still holds it, so the rule of what is blank lives in one place (`accept-invite.ts`)
+ * and a name given meanwhile is kept. Global, as the `user` row is (ADR-0020).
+ */
+export async function nameUnnamedUser(tx: Tx, userId: string, unnamed: string, name: string): Promise<void> {
+  await tx
+    .update(user)
+    .set({ name, updatedAt: sql`now()` })
+    .where(and(eq(user.id, userId), eq(user.name, unnamed)));
+}
+
+/**
+ * #1080 keeps the first access as it was: a person who creates a workspace with an account without a name is named by
+ * the local part of their address, until a screen asks it there too. Only the invite asks it today.
+ */
+export async function nameUnnamedUserByEmail(tx: Tx, userId: string): Promise<void> {
+  await tx
+    .update(user)
+    .set({ name: sql`split_part(${user.email}, '@', 1)`, updatedAt: sql`now()` })
+    // Blank or whitespace, as `accept-invite.ts` judges a name absent.
+    .where(and(eq(user.id, userId), sql`${user.name} ~ '^[[:space:]]*$'`));
+}

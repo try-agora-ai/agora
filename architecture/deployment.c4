@@ -16,13 +16,10 @@ deployment {
         credentials = instanceOf agora.oauth
         classifier = instanceOf agora.classifier
         postgres = instanceOf agora.postgres {
-          description 'PostgreSQL 18: habilitar HA e PITR na implantação. Um banco por serviço no mesmo cluster inicialmente (ADR-0004).'
+          description 'PostgreSQL 18 com a extensão pgvector (os vetores do Core, ADR-0128): habilitar HA e PITR na implantação. Um banco por serviço no mesmo cluster inicialmente (ADR-0004).'
         }
         valkey = instanceOf agora.redis {
           description 'Valkey 9.1, template da comunidade; sem HA gerenciada.'
-        }
-        qdrant = instanceOf agora.qdrant {
-          description 'Template da comunidade; sem HA gerenciada.'
         }
         objects = instanceOf agora.blob
       }
@@ -91,14 +88,11 @@ deployment {
         connectors = instanceOf agora.connectors {
           description 'HTTP privado na porta 3300, banco agora_connectors; workers connectors, connectors-roots e upsert-queue no Temporal Cloud, numa conexão só. Não dorme por causa do long-poll.'
         }
-        qdrant = instanceOf agora.qdrant {
-          description 'qdrant/qdrant:v1.19.2, volume em /qdrant/storage, API key e gRPC privado na porta 6334; sem domínio público.'
-        }
         objects = instanceOf agora.blob {
           description 'Bucket connectors do Railway, acessado pelo endpoint S3 com CONNECTORS_S3_*; fora da rede privada dos containers.'
         }
         postgres = instanceOf agora.postgres {
-          description 'PostgreSQL 18, template oficial, sem HA nem PITR. Bancos agora_api, agora_core, agora_credentials e agora_connectors no mesmo servidor (ADR-0004).'
+          description 'PostgreSQL 18 com a extensão pgvector (os vetores do Core, ADR-0128), sem HA nem PITR. Bancos agora_api, agora_core, agora_credentials e agora_connectors no mesmo servidor (ADR-0004). O template oficial do Railway não traz o pgvector: a imagem do serviço passa a ser uma PG18 com a extensão, mantendo o volume (docs/staging.md).'
         }
         valkey = instanceOf agora.redis {
           description 'Valkey 9.1, imagem oficial com volume (ADR-0017).'
@@ -136,7 +130,7 @@ views {
 
   deployment view staging {
     title '10 · Staging no Railway'
-    description 'Ambiente de QA (#141, #256): web, API, Run Worker, Core, Credentials, Connectors, Postgres, Valkey, Qdrant e bucket; workers no Temporal Cloud, observabilidade no Grafana Cloud. Desligado por padrão desde 2026-10-29; só a web tem domínio público.'
+    description 'Ambiente de QA (#141, #256): web, API, Run Worker, Core, Credentials, Connectors, Postgres (com pgvector), Valkey e bucket; workers no Temporal Cloud, observabilidade no Grafana Cloud. Desligado por padrão desde 2026-10-29; só a web tem domínio público.'
     include staging.railway.usEast.*, staging.temporalCloud.*, staging.monitoring.*
     style staging.railway {
       color primary

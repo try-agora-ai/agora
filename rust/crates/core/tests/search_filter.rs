@@ -159,7 +159,7 @@ async fn a_document_written_again_with_the_same_text_and_a_newer_date_passes_the
 }
 
 /// Publishes the text at `published_ms`, then writes it again at `failed_ms` with Postgres refusing the row's update,
-/// after the Core wrote to Qdrant. Returns the status of the failed write.
+/// after the Core prepared its chunks. Returns the status of the failed write.
 async fn a_new_date_whose_row_failed(
     core: &TestCore,
     ws: &str,

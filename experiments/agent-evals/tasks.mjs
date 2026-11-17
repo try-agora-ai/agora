@@ -1,5 +1,5 @@
 // The tasks of the memory suite (#985), on LongMemEval's categories (research B9) plus paraphrase in Portuguese
-// (discovery-memory-qdrant, the trigger of ADR-0110). All content is made up for the suite: no Room of a customer.
+// (the trigger of ADR-0110). All content is made up for the suite: no Room of a customer.
 //
 // A task is a conversation in a Room and a question to Atlas there. `fact: true` marks the messages that hold the
 // answer: the run without memory leaves them out, and the task has to fail then (DolphinBench). `{ filler: n }` puts n

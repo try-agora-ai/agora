@@ -1,5 +1,5 @@
 {
-  "x-agora-source-sha256": "81fe78747f703ffb079aee7be8bdad9aaebcbd19c4ee1d4678731333564dc642",
+  "x-agora-source-sha256": "139a911119d35a0581b77b4ea6b0a999f960be47fe8dc3ba9efb69c5d0eb8815",
   "$defs": {
     "ChunkHit": {
       "properties": {
@@ -378,7 +378,7 @@
     },
     "RemoveDataSourceRequest": {
       "additionalProperties": false,
-      "description": "source is as one that does not exist: a write to it is refused, and nothing of it is listed or found. Repeating it\nfinishes a removal whose deletion in the index failed.",
+      "description": "source is as one that does not exist: a write to it is refused, and nothing of it is listed or found. The data\nsource, its documents and their chunks go together, or nothing does.",
       "properties": {
         "data_source_id": {
           "$ref": "#/$defs/DataSourceId"

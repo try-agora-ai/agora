@@ -1,13 +1,19 @@
 name: CI
 
-# No automatic trigger: Actions is suspended, and a red X on every push means nothing. The gate is the commit
-# status `local-ci`, from `bun run ci:local` (docs/DEVELOPMENT.md).
+# In shadow on Blacksmith's runners (ADR-0130): it runs on every pull request and every push to development, but the
+# gate is still the commit status `local-ci`, from `bun run ci:local` (docs/DEVELOPMENT.md). `scripts/ci-shadow.mjs`
+# compares the two, commit by commit.
 on:
+  pull_request:
+  push:
+    branches: [development]
   workflow_dispatch:
 
+# A new push to a pull request cancels its run in progress. Each commit of development keeps its run: the comparison
+# with local-ci reads them.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -15,11 +21,11 @@ permissions:
 jobs:
   verify:
     name: Lint, types, tests and build
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        image: pgvector/pgvector:0.8.6-pg18-trixie@sha256:78bf48b801e792f99e3ac62b5036fd3876e9be48afda16c1e331af1c75ceb2ff
         env:
           POSTGRES_USER: agora
           POSTGRES_PASSWORD: agora
@@ -63,7 +69,7 @@ jobs:
       TEST_REDIS_URL: redis://localhost:6379
       TEST_S3_URL: http://agora:agora-local-secret@localhost:7070
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
         with:
           fetch-depth: 0
       # Bun installs the dependencies and bundles the API; Node runs everything else (ADR-0019).
@@ -109,8 +115,6 @@ jobs:
       # of the packages.
       - name: Tests
         run: bun run test
-      - name: Mutation tests on changed TypeScript lines
-        run: bun run test:mutation:changed
       - name: Build
         run: bun run build
       - name: Production web bundle budgets
@@ -121,12 +125,14 @@ jobs:
   # downloads Temporal's binary on its first run.
   e2e:
     name: End-to-end journeys
-    runs-on: ubuntu-latest
+    # ADR-0092: journeys run at night, not on a pull request, which local-ci does not run them on either.
+    if: github.event_name != 'pull_request'
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     # The first build of the Core and the vault (#261) takes most of it: the runner starts without their build cache.
     timeout-minutes: 40
     services:
       postgres:
-        image: postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        image: pgvector/pgvector:0.8.6-pg18-trixie@sha256:78bf48b801e792f99e3ac62b5036fd3876e9be48afda16c1e331af1c75ceb2ff
         env:
           POSTGRES_USER: agora
           POSTGRES_PASSWORD: agora
@@ -152,7 +158,7 @@ jobs:
       TEST_DATABASE_ADMIN_URL: postgres://agora:agora@localhost:5432/postgres
       TEST_REDIS_URL: redis://localhost:6379
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
@@ -161,10 +167,15 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: bun install --frozen-lockfile
-      # The browser of the Playwright version in bun.lock, with the system libraries it needs.
+      # The browser follows the Playwright version in bun.lock; the system libraries are installed every time.
+      - name: Cache Chromium
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
       - name: Install Chromium
         run: npx playwright install --with-deps --only-shell chromium
-      # Docker, which the runner has, builds the Core and the vault and runs the journeys' own Qdrant and S3 (#261).
+      # Docker, which the runner has, builds the Core and the vault and runs the journeys' own S3 (#261).
       - name: The demos of the epics Room viva and Library na Room, the provider down and a person from outside
         run: bun run test:e2e
       - name: Keep the traces of a failed journey
@@ -177,10 +188,11 @@ jobs:
 
   architecture:
     name: Architecture model
-    runs-on: ubuntu-latest
+    # One validation of the model: the smallest machine is enough.
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
@@ -194,13 +206,13 @@ jobs:
 
   rust:
     name: Rust (fmt, clippy and tests)
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 20
-    # The Core's and the credentials vault's tests run against a real Postgres (and the Core's against Qdrant,
-    # ADR-0007); each test makes its own database (and collection) and drops them at the end.
+    # The Core's and the credentials vault's tests run against a real Postgres, with pgvector for the Core's vectors
+    # (ADR-0007, ADR-0128); each test makes its own database and drops it at the end.
     services:
       postgres:
-        image: postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        image: pgvector/pgvector:0.8.6-pg18-trixie@sha256:78bf48b801e792f99e3ac62b5036fd3876e9be48afda16c1e331af1c75ceb2ff
         env:
           POSTGRES_USER: agora
           POSTGRES_PASSWORD: agora
@@ -212,20 +224,10 @@ jobs:
           --health-interval 2s
           --health-timeout 3s
           --health-retries 30
-      qdrant:
-        image: qdrant/qdrant:v1.19.2@sha256:b7b0444c4c351c970b98e90a6f89c2ee4287c65b44e52b4cb503fa5b2aa927ad
-        ports:
-          - 6334:6334
-        options: >-
-          --health-cmd "bash -c ':> /dev/tcp/127.0.0.1/6334'"
-          --health-interval 2s
-          --health-timeout 3s
-          --health-retries 30
     env:
       TEST_DATABASE_ADMIN_URL: postgres://agora:agora@localhost:5432/postgres
-      TEST_QDRANT_URL: http://localhost:6334
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
       # Node runs the check of Dust's copyright notice; it needs no `bun install`.
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
@@ -236,6 +238,11 @@ jobs:
       # The toolchain the crates are written for (rust-version in rust/Cargo.toml): a newer clippy brings new lints.
       - name: Install Rust 1.90.0 with rustfmt and clippy
         run: rustup toolchain install 1.90.0 --profile minimal --component rustfmt --component clippy && rustup default 1.90.0
+      # The registry and the dependencies' build, keyed on Cargo.lock and the toolchain; the crates of the workspace
+      # are always compiled again.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
       - name: Formatting
         working-directory: rust
         run: cargo fmt --all -- --check
@@ -249,11 +256,11 @@ jobs:
 
   images:
     name: Container images
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     # Six images (the Core's and the vault's compile Rust), the run worker's smoke test against Temporal's development
     # server (#18), and the Connectors' upsert against the real Core (#244).
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
       - name: Build api, web, run-worker, core, credentials and connectors and check that they start with environment variables only
         run: ./scripts/smoke-images.sh

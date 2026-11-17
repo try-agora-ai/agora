@@ -5,6 +5,7 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { audit } from "./audit.ts";
 import type { WorkspaceView } from "./identity.repo.ts";
+import { nameUnnamedUser } from "./identity.repo.ts";
 import {
   dangerouslyFindInviteByTokenHash,
   dangerouslyJoinThroughInvite,
@@ -23,10 +24,14 @@ export type InviteRefusal =
   | { code: "invite_revoked" }
   | { code: "invite_expired" }
   | { code: "email_unverified" }
-  | { code: "already_in_workspace" };
+  | { code: "already_in_workspace" }
+  | { code: "name_required" };
 
-/** What the acceptance screen shows before "Join workspace". */
-export type InviteFacts = { workspaceName: string; inviterName: string };
+/** What the acceptance screen shows before "Join workspace". `nameRequired`: it asks the person's name first. */
+export type InviteFacts = { workspaceName: string; inviterName: string; nameRequired: boolean };
+
+/** #1080: the account has no name when its sign-in gave none (the email link); it is asked, never invented. */
+const isUnnamed = (viewer: Viewer) => viewer.user.name.trim() === "";
 
 /**
  * Why the signed-in person cannot use the invite, or `undefined` when they can. The address is checked before
@@ -54,7 +59,7 @@ export async function viewInvite(
   const found = await dangerouslyFindInviteByTokenHash(deps.db, hashInviteToken(token));
   const refusal = refusalFor(found, viewer, deps.clock.now());
   if (refusal || !found) return err(refusal ?? { code: "invite_not_found" });
-  return ok({ workspaceName: found.workspaceName, inviterName: found.inviterName });
+  return ok({ workspaceName: found.workspaceName, inviterName: found.inviterName, nameRequired: isUnnamed(viewer) });
 }
 
 /**
@@ -62,14 +67,17 @@ export async function viewInvite(
  * the invite becomes accepted, in one transaction that locks the invite, so it is used once. In that transaction
  * `enterRooms` (the rooms module, which depends on this one) puts the person in the default Room (ADR-0029): it
  * receives `join`, which writes the person into the workspace, to call after locking the Room, keeping the order of
- * locks of ADR-0026: the invite, the workspace row `FOR SHARE`, the Room, then the memberships.
+ * locks of ADR-0026: the invite, the workspace row `FOR SHARE`, the Room, then the memberships. #1080: a person whose
+ * account has no name gives `name`, written in the same transaction, before the Room's events carry it.
  */
 export async function acceptInvite<T>(
   deps: Pick<Deps, "db" | "logger" | "clock">,
   viewer: Viewer,
-  token: string,
+  input: { token: string; name?: string | undefined },
   enterRooms: (tx: Tx, auth: AuthContext, join: () => Promise<boolean>) => Promise<T>,
 ): Promise<Result<{ workspace: WorkspaceView; entered: T }, InviteRefusal>> {
+  const { token } = input;
+  const name = input.name?.trim() ?? "";
   const now = deps.clock.now();
   let outcome: Result<{ found: InviteByToken; entered: T }, InviteRefusal>;
   try {
@@ -78,6 +86,10 @@ export async function acceptInvite<T>(
         const found = await dangerouslyFindInviteByTokenHash(tx, hashInviteToken(token), { lock: true });
         const refusal = refusalFor(found, viewer, now);
         if (refusal || !found) return err(refusal ?? { code: "invite_not_found" });
+        if (isUnnamed(viewer)) {
+          if (name === "") return err({ code: "name_required" });
+          await nameUnnamedUser(tx, viewer.user.id, viewer.user.name, name);
+        }
         const auth: AuthContext = { userId: viewer.user.id, workspaceId: found.workspaceId, role: "member" };
         // ADR-0026: putting a person in a Room from their place in the workspace holds the workspace row first.
         await holdWorkspace(tx, auth);

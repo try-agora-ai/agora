@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the `api`, `web`, `run-worker`, `core`, `credentials` and `connectors` images and checks that they start with
-# environment variables only, against a throwaway Postgres, Valkey, Qdrant, S3 server and Temporal development server on
+# environment variables only, against a throwaway Postgres (with pgvector), Valkey, S3 server and Temporal development server on
 # their own network. Runs in CI and on your machine.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -10,7 +10,7 @@ id="agora-smoke-$(date +%s)-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
 env_probe_dir=""
 cleanup() {
   docker rm -f -v "$id-web" "$id-web-down" "$id-web-ok" "$id-web-dies" "$id-web-stops" "$id-web-filter-dies" "$id-web-slow" "$id-web-refused" "$id-fake-api" "$id-api" "$id-holder" "$id-otel-api" "$id-otlp" "$id-postgres" "$id-redis" "$id-worker" \
-    "$id-temporal" "$id-openai" "$id-otlp-worker" "$id-qdrant" "$id-core" "$id-core-refused" "$id-otlp-core" "$id-credentials" \
+    "$id-temporal" "$id-openai" "$id-otlp-worker" "$id-core" "$id-core-refused" "$id-otlp-core" "$id-credentials" \
     "$id-otlp-credentials" "$id-oauth" "$id-s3" "$id-connectors" "$id-otlp-connectors" >/dev/null 2>&1 || true
   docker network rm "$id" >/dev/null 2>&1 || true
   docker image rm "agora-api:$id" "agora-web:$id" "agora-api-env:$id" "agora-run-worker:$id" "agora-core:$id" \
@@ -46,10 +46,9 @@ node scripts/smoke-web-dns.mjs "agora-web:$id" "agora-api:$id"
 
 # Resolve from the tracked Compose file so dependency updates also reach this smoke test.
 infra_images=$(docker compose --file compose.yaml config --images)
-postgres_image=$(echo "$infra_images" | grep '^postgres:')
+postgres_image=$(echo "$infra_images" | grep '^pgvector/pgvector:')
 valkey_image=$(echo "$infra_images" | grep '^valkey/valkey:')
 temporal_image=$(echo "$infra_images" | grep '^temporalio/temporal:')
-qdrant_image=$(echo "$infra_images" | grep '^qdrant/qdrant:')
 s3_image=$(echo "$infra_images" | grep '^versity/versitygw:')
 
 docker network create "$id" >/dev/null
@@ -700,33 +699,28 @@ wait_for "the model's span at the OTLP receiver; check the --import of dist/inst
 docker rm -f -v "$id-otlp-worker" >/dev/null
 
 echo "== core: refuses to start without a required variable"
-if output=$(docker run --rm --network "$id" -e QDRANT_URL=http://qdrant:6334 "agora-core:$id" 2>&1); then
+if output=$(docker run --rm --network "$id" -e CORE_CALLER_TOKENS=api=smoke-token-of-the-api-service-0000000000 "agora-core:$id" 2>&1); then
   echo "the Core started without CORE_DATABASE_URL; make it fail at startup when the variable is missing" >&2; exit 1
 fi
 echo "$output" | grep -q "CORE_DATABASE_URL is missing" ||
   { echo "the startup error must name CORE_DATABASE_URL; got: $output" >&2; exit 1; }
 
-# fails if: the Core image cannot apply its migrations, reach Qdrant, answer with its token or refuse a search without
-# a filter; or, with the telemetry on, does not export the search's span (#238)
+# fails if: the Core image cannot apply its migrations (pgvector among them), answer with its token or refuse a search
+# without a filter; or, with the telemetry on, does not export the search's span (#238)
 echo "== core: up twice on the same database, answers its caller and exports its spans"
-docker run -d --name "$id-qdrant" --network "$id" --network-alias qdrant "$qdrant_image" >/dev/null
 docker exec "$id-postgres" psql -U agora -d agora_api -qc "create database agora_core"
 core_token=smoke-token-of-the-api-service-0000000000
 connectors_core_token=smoke-token-of-the-connectors-at-core-00
-# The collections of the smoke's Qdrant, through its REST port, from the API's image: Qdrant's own has no curl.
-collections() {
-  docker run --rm --network "$id" --entrypoint node "agora-api:$id" -e '
-    fetch("http://qdrant:6333/collections").then((res) => res.json())
-      .then((body) => console.log(body.result.collections.map((c) => c.name).sort().join(",")))
-      .catch((error) => { console.error(String(error)); process.exit(1); });'
+# The Core's table of chunks, empty when the migrations were not applied.
+chunk_table() {
+  docker exec "$id-postgres" psql -U agora -d agora_core -tAc "select coalesce(to_regclass('chunk')::text, '')"
 }
-wait_for "Qdrant's REST port" collections
-# fails if: without the OpenAI key and without the fake chosen, the Core starts with the fake embedder and creates its
-# collection, where every document written afterwards would move (#504)
-echo "== core: refuses to start without the OpenAI key unless the fake embedder is chosen, before any collection"
+# fails if: without the OpenAI key and without the fake chosen, the Core starts with the fake embedder and writes
+# vectors of the wrong model (#504)
+echo "== core: refuses to start without the OpenAI key unless the fake embedder is chosen, before any migration"
 # Detached, so a Core that starts instead of refusing fails this step rather than holding the smoke forever.
 docker run -d --name "$id-core-refused" --network "$id" \
-  -e CORE_DATABASE_URL=postgres://agora:agora@postgres:5432/agora_core -e QDRANT_URL=http://qdrant:6334 \
+  -e CORE_DATABASE_URL=postgres://agora:agora@postgres:5432/agora_core \
   -e CORE_CALLER_TOKENS="api=$core_token" "agora-core:$id" >/dev/null
 wait_for "the Core without CORE_OPENAI_API_KEY and without CORE_EMBEDDER=fake to exit, not to start" \
   sh -c "[ \"\$(docker inspect -f '{{.State.Running}}' '$id-core-refused')\" = false ]"
@@ -736,22 +730,22 @@ output=$(docker logs "$id-core-refused" 2>&1)
 docker rm -f -v "$id-core-refused" >/dev/null
 echo "$output" | grep -q "CORE_OPENAI_API_KEY is missing" ||
   { echo "the startup error must name CORE_OPENAI_API_KEY; got: $output" >&2; exit 1; }
-created=$(collections)
-[ -z "$created" ] || { echo "the refused Core created the collections $created" >&2; exit 1; }
+created=$(chunk_table)
+[ -z "$created" ] || { echo "the refused Core applied its migrations" >&2; exit 1; }
 start_core() { # start_core [extra docker run options...]
   docker run -d --name "$id-core" --network "$id" --network-alias core -p 127.0.0.1::3100 \
-    -e CORE_DATABASE_URL=postgres://agora:agora@postgres:5432/agora_core -e QDRANT_URL=http://qdrant:6334 \
+    -e CORE_DATABASE_URL=postgres://agora:agora@postgres:5432/agora_core \
     -e CORE_CALLER_TOKENS="api=$core_token,connectors=$connectors_core_token" -e CORE_EMBEDDER=fake "$@" \
     "agora-core:$id" >/dev/null
 }
 start_core
 core="http://$(docker port "$id-core" 3100/tcp | head -n1)"
 wait_for "GET /health on the core" curl -fsS "$core/health"
-# #504: the startup log names the embedder and the collection.
+# #504: the startup log names the embedder.
 listening=$(docker logs "$id-core" 2>&1 | grep '"core listening"' || true)
-echo "$listening" | grep -q '"embedder":"fake-v1"' && echo "$listening" | grep -q '"collection":"agora_fake-v1"' ||
-  { echo "the Core's startup log must name the fake embedder and its collection; got: $listening" >&2; exit 1; }
-[ "$(collections)" = "agora_fake-v1" ] || { echo "the Core with the fake did not create agora_fake-v1" >&2; exit 1; }
+echo "$listening" | grep -q '"embedder":"fake-v1"' ||
+  { echo "the Core's startup log must name the fake embedder; got: $listening" >&2; exit 1; }
+[ "$(chunk_table)" = "chunk" ] || { echo "the Core with the fake did not apply its migrations" >&2; exit 1; }
 docker rm -f -v "$id-core" >/dev/null
 # The same database again: the migrations are already there, and the Core starts all the same.
 docker run -d --name "$id-otlp-core" --network "$id" --network-alias otlp-core --entrypoint node "agora-api:$id" -e '
@@ -917,7 +911,7 @@ for query in "kiwi harvest Ostrava warehouse" "canary midnight"; do
 done
 wait_for "the upsert's workflow span at the OTLP receiver; check workflowInterceptorModules in apps/connectors" \
   sh -c "docker logs '$id-otlp-connectors' 2>&1 | grep -q 'workflow span'"
-docker rm -f -v "$id-connectors" "$id-otlp-connectors" "$id-s3" "$id-core" "$id-otlp-core" "$id-qdrant" >/dev/null
+docker rm -f -v "$id-connectors" "$id-otlp-connectors" "$id-s3" "$id-core" "$id-otlp-core" >/dev/null
 
 echo "== credentials: refuses to start without its key"
 credentials_database=postgres://agora:agora@postgres:5432/agora_credentials

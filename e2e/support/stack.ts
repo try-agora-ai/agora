@@ -31,8 +31,8 @@ import { buildWeb } from "./web.ts";
 
 // The whole Ágora for the end-to-end run (#23, #261), each piece real: databases of its own with the real migrations,
 // the test Valkey, Temporal's development server through the SDK's test environment, the API from source, the web
-// built, the Core and the vault from the binaries of their images, the Connectors from source, a Qdrant and an S3
-// server of the run's own, and the sample and demo data written by their own commands. Only third parties are faked,
+// built, the Core and the vault from the binaries of their images, the Connectors from source, an S3 server of the
+// run's own, and the sample and demo data written by their own commands. Only third parties are faked,
 // none of them in a way production can turn on: the identity (the direct sign-in of DEV_SIGN_IN, ADR-0027), the model
 // provider (a fake on the network, started by the spec), Notion's and Google's OAuth and APIs (fakes on the network),
 // Linear's MCP server (a fake on the network, its host allowed over plain HTTP as in development), and the embedder (the Core's own fake, chosen by CORE_EMBEDDER, #504).
@@ -58,13 +58,6 @@ const CYCLE_MS = "1000";
 const S3 = { accessKey: "agora", secretKey: "agora-e2e-secret", bucket: "agora-e2e" };
 
 export const stackInfo = sharedStack;
-
-/** Whether `url` answers with a success. */
-const ready = (url: string) => () =>
-  fetch(url, { signal: AbortSignal.timeout(2_000) }).then(
-    (response) => response.ok,
-    () => false,
-  );
 
 export async function startStack(
   launchApi: (env: Record<string, string>) => Service | Promise<Service> = (env) =>
@@ -125,15 +118,9 @@ export async function startStack(
     });
     cleanups.push(() => temporal.teardown());
 
-    // The Core's Qdrant and the Connectors' S3 server, of this run: nothing of theirs reaches the development ones.
-    // Each is removed by its name, also when it failed to start halfway.
-    const containers = { qdrant: `agora-e2e-${runId}-qdrant`, s3: `agora-e2e-${runId}-s3` };
-    cleanups.push(() => removeContainer(containers.qdrant));
-    const qdrant = await startContainer({
-      name: containers.qdrant,
-      image: await composeImage("qdrant/qdrant:"),
-      ports: [6333, 6334],
-    });
+    // The Connectors' S3 server, of this run: nothing of it reaches the development one. It is removed by its name,
+    // also when it failed to start halfway.
+    const containers = { s3: `agora-e2e-${runId}-s3` };
     cleanups.push(() => removeContainer(containers.s3));
     const s3 = await startContainer({
       name: containers.s3,
@@ -142,7 +129,6 @@ export async function startStack(
       env: { ROOT_ACCESS_KEY_ID: S3.accessKey, ROOT_SECRET_ACCESS_KEY: S3.secretKey },
       entrypoint: ["/bin/sh", "-c", `mkdir -p /data/${S3.bucket} && exec versitygw --port :7070 posix /data`],
     });
-    const qdrantHttp = `http://127.0.0.1:${qdrant[6333]}`;
     const s3Url = `http://127.0.0.1:${s3[7070]}`;
 
     const sources = await startFakeSources();
@@ -207,13 +193,11 @@ export async function startStack(
     const traceEnv = { OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${collectorAddress.port}` };
     const diagnosticPreload = `${repoRoot}e2e/support/root-diagnostic-preload.ts`;
 
-    await waitFor("the run's Qdrant", ready(`${qdrantHttp}/readyz`), 60_000);
     await waitFor("the run's S3 server", answers(s3Url), 60_000);
     await ports.core.release();
     const core = startProgram("core", binaries.core, ".", [], {
       CORE_PORT: String(corePort),
       CORE_DATABASE_URL: databaseUrls.core,
-      QDRANT_URL: `http://127.0.0.1:${qdrant[6334]}`,
       CORE_CALLER_TOKENS: `api=${TOKENS.coreApi},connectors=${TOKENS.coreConnectors},run-worker=${TOKENS.coreRunWorker}`,
       CORE_EMBEDDER: "fake",
       // #332: the Core's spans, to the receiver a spec starts on this port, sent every 200 ms instead of every 5 s.

@@ -76,6 +76,8 @@ async function apiWithTelemetry(env: Record<string, string> = {}) {
         PORT: "0",
         NODE_ENV: "development",
         DEV_SIGN_IN: "true",
+        // #1074: these tests create workspaces without a sign-up invite, as the rest of the suite does.
+        SIGN_UP: "open",
         BETTER_AUTH_SECRET: "a-secret-of-at-least-thirty-two-characters",
         BETTER_AUTH_URL: "http://127.0.0.1/api/auth",
         GOOGLE_CLIENT_ID: "unused",

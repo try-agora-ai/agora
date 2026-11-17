@@ -10,6 +10,7 @@ import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
+import { signUpRefusal } from "./signup.problems.ts";
 
 const toWorkspaceDto = (workspace: WorkspaceView): WorkspaceResponse => ({
   id: toPublicId("workspace", workspace.id),
@@ -47,6 +48,12 @@ export const workspaceRoutes = (deps: Deps) =>
               code: "already_in_workspace",
               title: "You already belong to a workspace",
             });
+          // #1074 (ADR-0127): sign-up by invitation. The web shows the waitlist instead of the form.
+          case "signup_invite_required":
+          case "signup_invite_expired":
+          case "signup_invite_revoked":
+          case "email_unverified":
+            return problem(c, { status: 403, ...signUpRefusal(result.error.code) });
           default:
             return assertNever(result.error);
         }

@@ -107,7 +107,7 @@ test("a model refused on every attempt leaves the run without a release verdict 
   assert.match(report, /provider_down/);
   assert.match(report, /sem nota/i);
   assert.doesNotMatch(report, /\| Tarefa \||\| Categoria \|/);
-  assert.equal(summary.qdrantTrigger.fired, false);
+  assert.equal(summary.vectorTrigger.fired, false);
 });
 
 // fails if: selecting only canaries lets a refused model appear as a successful evaluation

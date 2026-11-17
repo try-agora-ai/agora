@@ -63,7 +63,7 @@ for (const [files, expected] of [
   });
 }
 
-/** A checkout with stand-ins for the two project tools: they log their arguments and fail on demand. */
+/** A checkout with stand-ins for Biome and Bun: they log their arguments and fail on demand. */
 function checkout({ failing, tools = true, file = "apps/one/src/a.ts" } = {}) {
   const root = mkdtempSync(join(tmpdir(), "pre-push-"));
   const sh = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
@@ -71,7 +71,7 @@ function checkout({ failing, tools = true, file = "apps/one/src/a.ts" } = {}) {
   mkdirSync(bin, { recursive: true });
   mkdirSync(join(root, "apps/one/src"), { recursive: true });
   mkdirSync(join(root, "packages"), { recursive: true });
-  for (const tool of tools ? ["biome", "tsc"] : []) {
+  for (const tool of tools ? ["biome", "bun"] : []) {
     const exit = failing === tool ? 1 : 0;
     writeFileSync(join(bin, tool), `#!/bin/sh\necho "${tool} $*" >> "${root}/.tools.log"\nexit ${exit}\n`);
     chmodSync(join(bin, tool), 0o755);
@@ -79,7 +79,7 @@ function checkout({ failing, tools = true, file = "apps/one/src/a.ts" } = {}) {
   writeFileSync(join(root, ".gitignore"), "node_modules\n.tools.log\n");
   writeFileSync(
     join(root, "apps/one/package.json"),
-    JSON.stringify({ name: "@agora/one", scripts: { typecheck: "tsc --noEmit" } }),
+    JSON.stringify({ name: "@agora/one", scripts: { typecheck: "bun check" } }),
   );
   sh("init", "-q", "-b", "development");
   sh("config", "user.email", "t@example.com");
@@ -94,8 +94,14 @@ function checkout({ failing, tools = true, file = "apps/one/src/a.ts" } = {}) {
   return { root, head: sh("rev-parse", "HEAD"), sh };
 }
 
+// The stand-in `bun` comes first in PATH, so the hook never runs the real one.
 const push = (root, line) =>
-  spawnSync(process.execPath, [PRE_PUSH], { cwd: root, input: `${line}\n`, encoding: "utf8" });
+  spawnSync(process.execPath, [PRE_PUSH], {
+    cwd: root,
+    input: `${line}\n`,
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${join(root, "node_modules/.bin")}:${process.env.PATH}` },
+  });
 const branchPush = (head) => `refs/heads/feat/x ${head} refs/heads/feat/x ${ZERO}`;
 
 test("passes a clean push and checks only the files and projects in it", () => {
@@ -105,13 +111,13 @@ test("passes a clean push and checks only the files and projects in it", () => {
   assert.equal(result.status, 0, result.stderr);
   const log = execFileSync("cat", [join(root, ".tools.log")], { encoding: "utf8" });
   assert.match(log, /^biome ci --error-on-warnings .* apps\/one\/src\/a\.ts$/m);
-  assert.match(log, /^tsc --noEmit -p apps\/one$/m);
+  assert.match(log, /^bun check -p apps\/one$/m);
 });
 
 for (const [tool, message] of [
   // fails if: a push with a lint or type error is published
   ["biome", /lint or formatting/],
-  ["tsc", /type errors/],
+  ["bun", /type errors/],
 ]) {
   test(`refuses the push when ${tool} fails`, () => {
     const { root, head } = checkout({ failing: tool });

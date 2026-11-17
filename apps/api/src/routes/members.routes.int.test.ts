@@ -83,7 +83,11 @@ it("an Owner invites; the person sees who invited, joins on Join workspace and a
   const token = tokenSentTo(deps, grace.email);
 
   const preview = await send(app, session, "POST", "/invites/preview", { token });
-  expect(await expectJson(preview, 200, InvitePreviewResponse)).toEqual({ workspaceName: "Acme", inviterName: "Ada" });
+  expect(await expectJson(preview, 200, InvitePreviewResponse)).toEqual({
+    workspaceName: "Acme",
+    inviterName: "Ada",
+    nameRequired: false,
+  });
   // Closing the screen here: not in the workspace, sees nothing of it, the invite stays pending.
   expect((await expectJson(await app.request("/me", { headers: session }), 200, MeResponse)).workspace).toBeNull();
   expect((await expectJson(await app.request("/members", { headers: session }), 403, Problem)).code).toBe(

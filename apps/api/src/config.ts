@@ -92,6 +92,11 @@ const ApiEnv = DatabaseEnv.extend({
    * is refused whole (`agent_queue_full`).
    */
   AGENT_MAX_QUEUED_RUNS: z.coerce.number().int().min(1).max(1_000).default(5),
+  /**
+   * #1074 (ADR-0127): `invite`, the launch's, lets only who holds a sign-up invite create a workspace; `open` lets
+   * anyone signed in, as before. Changing it needs no code.
+   */
+  SIGN_UP: z.enum(["invite", "open"]).default("invite"),
   /** Signing in as a sample person without Google or Microsoft (#133). Never in production: see the refinement. */
   DEV_SIGN_IN: z.enum(["true", "false"]).default("false"),
   /** Sends the invite and sign-in emails through Resend (#134). Without it, outside production, they are only logged. */
@@ -306,6 +311,7 @@ export function loadConfig(env: Env = process.env) {
     },
     fullErrorStack: parsed.LOG_ERROR_STACK_FULL === "true",
     devSignIn: parsed.DEV_SIGN_IN === "true",
+    signUp: parsed.SIGN_UP,
     ownerOpeningWindowMs: parsed.OWNER_OPENING_WINDOW_MS,
     agentRequestCaps: {
       messageMaxAgents: parsed.MESSAGE_MAX_AGENTS,
