@@ -144,7 +144,13 @@ function stepsFor({ tests, readers, build, architecture, rust, images, e2e, muta
   const run = (name, ...args) => ({ name, command: ["bun", "run", ...(args.length ? args : [name])] });
   const steps = [
     { name: "install", command: ["bun", "install", "--frozen-lockfile"] },
-    { name: "audit", command: ["bun", "audit", "--prod", "--audit-level=high"], phase: "checks" },
+    {
+      name: "audit",
+      // #1124: picomatch <= 4.0.7 has no published fix; the founder authorized this single exception on 2026-11-17.
+      // #1125 removes it when picomatch publishes the fix.
+      command: ["bun", "audit", "--prod", "--audit-level=high", "--ignore", "GHSA-fc5q-39xc-vjpf"],
+      phase: "checks",
+    },
     {
       name: "static",
       command: ["bash", "-c", staticChecks.map((name) => `bun run ${name}`).join(" && ")],
