@@ -112,6 +112,31 @@ it("of two files of a name the agent reads the newest and is told the other exis
   expect(description.toLowerCase().split('"sales.csv"').length).toBe(2);
 });
 
+// fails if: a file sent before the 200 newest messages with files cannot be read by its name, though the person can
+// still see it in the Room (review of #1066: the description lists the newest files; a read reaches every one)
+it("a file sent before the newest 200 messages with files is still read by its name", async () => {
+  const deps = makeTestDeps();
+  const scene = await roomWithAgent(deps, ada, "we close the quarter today");
+  const seq = await sendFile(deps, scene.owner, scene.roomId, "budget.csv", "South,7\n");
+  for (let index = 0; index < 200; index += 1) {
+    await sendFile(deps, scene.owner, scene.roomId, `note-${index}.txt`, `note ${index}`);
+  }
+  const runId = await ask(deps, scene.owner, scene.roomId, scene.agentId, "@Atlas read the budget again");
+  let read = "";
+  const runtime = new FakeAgentRuntime().willCallTool("read_room_file", { name: "budget.csv" }, (output) => {
+    read = output;
+    return "7.";
+  });
+
+  await generate(deps, runtime, scene.owner, runId);
+
+  expect(runtime.toolsDescribed[0]?.find((tool) => tool.name === "read_room_file")?.description).not.toContain(
+    "budget.csv",
+  );
+  expect(read).toContain(`<file name="budget.csv" seq="${seq}"`);
+  expect(read).toContain("South,7\n");
+}, 120_000);
+
 // fails if: the agent reads a file of another Room of the same workspace, of another workspace, or one sent after the
 // message that asked it; or is offered the tool in a Room with no file
 it("only the run's Room's files up to its request are read, and a Room with none offers no tool", async () => {

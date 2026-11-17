@@ -5,7 +5,7 @@ import type { AgentTool } from "../../ports/agent-runtime.ts";
 import type { AttachmentContent } from "../../ports/message-attachments.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
-import { listMessagesWithFilesUpTo } from "../rooms/index.ts";
+import { listMessagesWithFileNamedUpTo, listMessagesWithFilesUpTo, type RoomMessage } from "../rooms/index.ts";
 import { roomToolCall } from "./room-tool-call.ts";
 import { checkRunContext } from "./run-context.ts";
 import { READ_ROOM_FILE } from "./run-prompt.ts";
@@ -16,7 +16,7 @@ import type { RunToolsInput } from "./tool-gateway.ts";
 // the run reads one of them on demand. Only the run's Room, only up to its request; the newest file of a name, saying
 // which it read and that others exist; each read checked by G1 (ADR-0059) before the model sees it.
 
-/** The messages with files a run looks at, the newest first: a Room's working set, not its whole archive. */
+/** The messages with files the tool's description looks at, the newest first; a read by name looks at every one. */
 const MOST_MESSAGES = 200;
 /** The files named in the tool's description, so the model knows what it can read. */
 const MOST_LISTED = 30;
@@ -57,23 +57,7 @@ export async function roomFileTool(
     limit: MOST_MESSAGES,
   });
   if (messages.length === 0) return [];
-  const names = new Map<string, string>();
-  const of = (type: "user" | "agent") => [
-    ...new Set(messages.flatMap(({ author }) => (author.type === type ? [author.id] : []))),
-  ];
-  for (const [id, name] of await findPeopleNamesEverInWorkspace(deps.db, auth, of("user"))) names.set(id, name);
-  for (const [id, agent] of await findAgentSummaries(deps.db, auth, of("agent"))) names.set(id, agent.name);
-  // The newest first, as the messages came.
-  const files: RoomFile[] = messages.flatMap((message) =>
-    message.attachments.map((file) => ({
-      id: file.id,
-      name: file.name,
-      roomId: message.roomId,
-      seq: message.seq,
-      at: message.createdAt,
-      author: (message.author.type === "system" ? undefined : names.get(message.author.id)) ?? "Someone",
-    })),
-  );
+  const files = await filesOf(deps, auth, messages);
   // One line a name, the newest, as the tool reads it.
   const newest = new Map<string, RoomFile>();
   for (const file of files) if (!newest.has(keyOf(file.name))) newest.set(keyOf(file.name), file);
@@ -92,7 +76,14 @@ export async function roomFileTool(
     execute: (args: Record<string, string>) =>
       call(READ_ROOM_FILE, async () => {
         const wanted = keyOf(args.name ?? "");
-        const same = files.filter((file) => keyOf(file.name) === wanted);
+        // By name over the whole Room up to the request, not only the files the description lists.
+        const withName = await listMessagesWithFileNamedUpTo(deps.db, auth, {
+          roomId,
+          upTo: run.triggerSeq,
+          name: wanted,
+          limit: MOST_MESSAGES,
+        });
+        const same = (await filesOf(deps, auth, withName)).filter((file) => keyOf(file.name) === wanted);
         const [file] = same;
         if (!file) {
           return {
@@ -145,4 +136,24 @@ export async function roomFileTool(
       }),
   };
   return [read];
+}
+
+/** The files of `messages`, in their order, each with who sent it. */
+async function filesOf(deps: Pick<Deps, "db">, auth: AuthContext, messages: RoomMessage[]): Promise<RoomFile[]> {
+  const names = new Map<string, string>();
+  const of = (type: "user" | "agent") => [
+    ...new Set(messages.flatMap(({ author }) => (author.type === type ? [author.id] : []))),
+  ];
+  for (const [id, name] of await findPeopleNamesEverInWorkspace(deps.db, auth, of("user"))) names.set(id, name);
+  for (const [id, agent] of await findAgentSummaries(deps.db, auth, of("agent"))) names.set(id, agent.name);
+  return messages.flatMap((message) =>
+    message.attachments.map((file) => ({
+      id: file.id,
+      name: file.name,
+      roomId: message.roomId,
+      seq: message.seq,
+      at: message.createdAt,
+      author: (message.author.type === "system" ? undefined : names.get(message.author.id)) ?? "Someone",
+    })),
+  );
 }
