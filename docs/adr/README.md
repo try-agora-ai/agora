@@ -146,3 +146,4 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0125](0125-busca-de-mensagens-por-texto-completo-com-filtros.md) | A busca de mensagens usa a busca de texto do Postgres, com filtros escritos na própria consulta | proposta | 2026-11-13 |
 | [0126](0126-waiting-on-you-lido-dos-dados-que-ja-existem.md) | "Waiting on you" é lido do que o produto já guarda, sem tabela nem Attention Broker | proposta | 2026-11-13 |
 | [0129](0129-arquivo-de-mensagem-anterior-lido-sob-demanda.md) | O agent lê sob demanda um arquivo enviado numa mensagem anterior da Room, pelo nome, e usa o mais recente dizendo qual | aceita; emenda ADR-0081 e ADR-0116 | 2026-11-13 |
+| [0130](0130-alertas-de-producao-como-regras-do-grafana-versionadas.md) | Os alertas de produção são regras do Grafana versionadas no repositório, e cada processo Node exporta um heartbeat | proposta | 2026-11-17 |

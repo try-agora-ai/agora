@@ -1,0 +1,162 @@
+{
+  "folder": { "uid": "agora-alerts", "title": "Agora alerts" },
+  "groups": [
+    {
+      "name": "runs",
+      "rules": [
+        {
+          "uid": "agora-runs-failing",
+          "title": "Runs failing",
+          "datasource": "prom",
+          "rangeSeconds": 600,
+          "expr": "(sum(increase(agora_run_count_total{agora_run_status=\"failed\"}[10m]) __ENV_JOIN__) / sum(increase(agora_run_count_total[10m]) __ENV_JOIN__)) and on () (sum(increase(agora_run_count_total[10m]) __ENV_JOIN__) >= 3)",
+          "threshold": { "type": "gt", "value": 0.5 },
+          "for": "2m",
+          "noData": "OK",
+          "summary": "More than half of the Runs of the last 10 minutes failed (at least 3 Runs)."
+        }
+      ]
+    },
+    {
+      "name": "http",
+      "rules": [
+        {
+          "uid": "agora-api-5xx",
+          "title": "API answering 5xx",
+          "datasource": "logs",
+          "rangeSeconds": 300,
+          "expr": "sum(count_over_time({service_name=\"agora-api\", __ENV_LOG_LABEL__} |= \"request completed\" | status >= 500 [5m]))",
+          "threshold": { "type": "gt", "value": 4 },
+          "for": "0s",
+          "noData": "OK",
+          "summary": "The API answered 5 or more requests with a 5xx in 5 minutes."
+        },
+        {
+          "uid": "agora-web-unreachable",
+          "title": "Web or API unreachable",
+          "datasource": "prom",
+          "rangeSeconds": 180,
+          "expr": "min by (instance) (avg_over_time(probe_success{job=\"agora-web-__ENV__\"}[3m]))",
+          "threshold": { "type": "lt", "value": 0.5 },
+          "for": "2m",
+          "noData": "Alerting",
+          "summary": "The Synthetic Monitoring check of the web page or of /api/health failed from most probes for 3 minutes."
+        },
+        {
+          "uid": "agora-api-down",
+          "title": "API process not reporting",
+          "datasource": "prom",
+          "rangeSeconds": 300,
+          "expr": "count(max_over_time(agora_process_up{job=\"agora-api\"}[5m]) __ENV_JOIN__)",
+          "threshold": { "type": "lt", "value": 1 },
+          "for": "5m",
+          "noData": "Alerting",
+          "summary": "No API process has reported its heartbeat for 5 minutes."
+        }
+      ]
+    },
+    {
+      "name": "temporal",
+      "rules": [
+        {
+          "uid": "agora-run-worker-down",
+          "title": "Run Worker process not reporting",
+          "datasource": "prom",
+          "rangeSeconds": 300,
+          "expr": "count(max_over_time(agora_process_up{job=\"agora-run-worker\"}[5m]) __ENV_JOIN__)",
+          "threshold": { "type": "lt", "value": 1 },
+          "for": "5m",
+          "noData": "Alerting",
+          "summary": "No Run Worker process has reported its heartbeat for 5 minutes: nobody consumes the Runs from Temporal."
+        },
+        {
+          "uid": "agora-run-stuck",
+          "title": "Runs stuck in the queue",
+          "datasource": "logs",
+          "rangeSeconds": 600,
+          "expr": "sum(count_over_time({service_name=\"agora-run-worker\", __ENV_LOG_LABEL__} |= \"run stuck\" [10m]))",
+          "threshold": { "type": "gt", "value": 0 },
+          "for": "0s",
+          "noData": "OK",
+          "summary": "A Run has been queued or working for more than 10 minutes (the run stuck line of the Run Worker)."
+        },
+        {
+          "uid": "agora-connectors-down",
+          "title": "Connectors process not reporting",
+          "datasource": "prom",
+          "rangeSeconds": 300,
+          "expr": "count(max_over_time(agora_process_up{job=\"agora-connectors\"}[5m]) __ENV_JOIN__)",
+          "threshold": { "type": "lt", "value": 1 },
+          "for": "5m",
+          "noData": "Alerting",
+          "summary": "No Connectors process has reported its heartbeat for 5 minutes: nobody consumes the syncs from Temporal."
+        },
+        {
+          "uid": "agora-sync-delayed",
+          "title": "Syncs delayed",
+          "datasource": "logs",
+          "rangeSeconds": 900,
+          "expr": "sum(count_over_time({service_name=\"agora-connectors\", __ENV_LOG_LABEL__} |= \"sync delayed\" [15m]))",
+          "threshold": { "type": "gt", "value": 2 },
+          "for": "0s",
+          "noData": "OK",
+          "summary": "3 or more syncs became delayed in 15 minutes: their batches failed past the retries."
+        }
+      ]
+    },
+    {
+      "name": "memory",
+      "rules": [
+        {
+          "uid": "agora-memory-coverage-late",
+          "title": "Memory maintenance over 24 hours late",
+          "datasource": "prom",
+          "rangeSeconds": 1800,
+          "expr": "sum(increase(agora_memory_alert_count_total{agora_memory_reason=\"coverage_over_24h\"}[30m]) __ENV_JOIN__)",
+          "threshold": { "type": "gt", "value": 0 },
+          "for": "0s",
+          "noData": "OK",
+          "summary": "A memory maintenance batch covered events more than 24 hours old."
+        },
+        {
+          "uid": "agora-memory-stalled",
+          "title": "Memory maintenance stopped",
+          "datasource": "prom",
+          "rangeSeconds": 21600,
+          "expr": "(sum(increase(agora_run_count_total[6h]) __ENV_JOIN__) >= 20) unless on () (sum(increase(agora_memory_batch_count_total{agora_memory_outcome=\"processed\"}[6h]) __ENV_JOIN__) > 0)",
+          "threshold": { "type": "gt", "value": 0 },
+          "for": "30m",
+          "noData": "OK",
+          "summary": "20 or more Runs finished in 6 hours and no memory maintenance batch was processed."
+        }
+      ]
+    },
+    {
+      "name": "core-credentials",
+      "rules": [
+        {
+          "uid": "agora-library-unavailable",
+          "title": "Core or Credentials unavailable",
+          "datasource": "prom",
+          "rangeSeconds": 600,
+          "expr": "sum by (agora_library_service) (increase(agora_library_unavailable_count_total{agora_library_service=~\"core|credentials\"}[10m]) __ENV_JOIN__)",
+          "threshold": { "type": "gt", "value": 2 },
+          "for": "0s",
+          "noData": "OK",
+          "summary": "The API answered 3 or more requests in 10 minutes that the Library is unavailable because the Core or Credentials was down."
+        },
+        {
+          "uid": "agora-core-down",
+          "title": "Core not reporting",
+          "datasource": "prom",
+          "rangeSeconds": 1200,
+          "expr": "count(max_over_time(core_index_write_pending{job=\"agora-core\"}[20m]) __ENV_JOIN__)",
+          "threshold": { "type": "lt", "value": 1 },
+          "for": "5m",
+          "noData": "Alerting",
+          "summary": "The Core has not exported its index sweep gauge for 20 minutes (it sweeps every 10)."
+        }
+      ]
+    }
+  ]
+}

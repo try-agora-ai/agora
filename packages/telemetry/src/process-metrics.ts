@@ -8,6 +8,6 @@ import { METRIC_PROCESS_UP } from "./names.ts";
 export function observeProcessUp(provider: MeterProvider): void {
   provider
     .getMeter("@agora/telemetry")
-    .createObservableGauge(METRIC_PROCESS_UP, { unit: "1", description: "1 while the process is running" })
+    .createObservableGauge(METRIC_PROCESS_UP, { description: "1 while the process is running" })
     .addCallback((result) => result.observe(1));
 }
