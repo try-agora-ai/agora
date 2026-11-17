@@ -129,6 +129,7 @@ export {
   UploadLibraryFileForm,
 } from "./library-files.ts";
 export {
+  AcceptInviteBody,
   AgentPermissionBody,
   ChangeRoleBody,
   InviteBody,

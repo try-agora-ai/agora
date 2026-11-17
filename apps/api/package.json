@@ -16,7 +16,7 @@
     "demo:seed:permissions": "node --env-file-if-exists=../../.env src/seed-permissions-demo.ts",
     "demo:seed:actions": "node --env-file-if-exists=../../.env src/seed-actions-demo.ts",
     "reconcile:room-access": "node --env-file-if-exists=../../.env src/reconcile-room-access.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "bun check",
     "test": "vitest run",
     "build": "bun build src/main.ts src/migrate.ts src/instrument.ts --target=node --format=esm --outdir=dist --entry-naming='[name].mjs' --sourcemap=linked --external=pg --external=pg-native"
   },
