@@ -18,7 +18,25 @@ export {
   RoomAgentEntryResponse,
   RoomAgentKnowledgeResponse,
 } from "./agents.ts";
+export { ApprovalRuleListQuery, ApprovalRuleListResponse, ApprovalRuleParam } from "./approval-rules.ts";
 export { AttachmentKind, StoredAttachmentRefs } from "./attachments.ts";
+export {
+  MessageSearchQuery,
+  MessageSearchResponse,
+  PushSettingsResponse,
+  PushSubscriptionBody,
+  PushUnsubscribeBody,
+  WaitingOnYouResponse,
+} from "./attention.ts";
+export {
+  ActiveCallResponse,
+  CallParam,
+  CallResponse,
+  RoomCallListing,
+  RoomCallResponse,
+  RoomCallsResponse,
+  StartCallBody,
+} from "./calls.ts";
 export {
   ChangeCollectionAudienceBody,
   CollectionAudienceImpactResponse,
@@ -123,6 +141,7 @@ export {
   MembersResponse,
 } from "./members.ts";
 export {
+  ForgetMemoryBody,
   MarkMemoryBody,
   MEMORY_STATEMENT_MAX,
   MEMORY_STATEMENT_MIN,
@@ -160,6 +179,14 @@ export {
   type SkillSuggestion,
   StoredAgentAssist,
 } from "./metis.ts";
+export {
+  ChecklistItemId,
+  CompanyStepBody,
+  CreatedTeamResponse,
+  OnboardingResponse,
+  TeamTemplateListResponse,
+  TeamTemplateParam,
+} from "./onboarding.ts";
 export { Problem, ProblemCode } from "./problem.ts";
 export {
   RealtimeAttention,
@@ -175,6 +202,15 @@ export {
   RealtimeTyping,
   RealtimeTypingBody,
 } from "./realtime.ts";
+export {
+  AgentReplyRatingsResponse,
+  CorrectionReason,
+  RateReplyBody,
+  ReplyRating,
+  ReplyRatingParam,
+  ReplyRatingsResponse,
+  ReplyRatingValue,
+} from "./reply-ratings.ts";
 export {
   AccessLogQuery,
   AccessLogResponse,
@@ -233,10 +269,36 @@ export {
   WorkSearchResponse,
 } from "./rooms.ts";
 export {
+  CreatedRoutineResponse,
+  CreateRoutineBody,
+  ROUTINE_FIRE_WORKFLOW,
+  ROUTINE_MAX_CONSECUTIVE_FAILURES,
+  type RoutineFireRequest,
+  RoutineFiringListResponse,
+  RoutineFiringResponse,
+  RoutineListQuery,
+  RoutineListResponse,
+  RoutineParam,
+  RoutineResponse,
+  RunRoutineBody,
+  routineFireWorkflowId,
+  routineScheduleId,
+  routineWebhookPath,
+  UpdateRoutineBody,
+  WebhookAcceptedResponse,
+  WebhookParam,
+  WebhookTokenResponse,
+} from "./routines.ts";
+export {
   AGENT_ASSIST_WORKFLOW,
   AGENT_QUEUE_WORKFLOW,
   APPROVAL_DECIDED_SIGNAL,
   agentQueueWorkflowId,
+  CALL_ENDED_SIGNAL,
+  CALL_LINE_SIGNAL,
+  CALL_SESSION_WORKFLOW,
+  type CallSessionStart,
+  callSessionWorkflowId,
   DRAFT_REWRITE_WORKFLOW,
   ENQUEUE_RUN_SIGNAL,
   ROOM_SCHEDULE_WORKFLOW,

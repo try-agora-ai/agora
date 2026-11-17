@@ -1,4 +1,5 @@
 // Public API of the package. The apps import from here, never from internal files.
+export { createAttendeeMeetingBot } from "./adapters/attendee/attendee-meeting-bot.ts";
 export { createBetterAuthIdentity } from "./adapters/better-auth/better-auth-identity.ts";
 export { createDevIdentity } from "./adapters/better-auth/dev-identity.ts";
 export { createConnectorsLibrarySources } from "./adapters/connectors/connectors-library-sources.ts";
@@ -8,16 +9,22 @@ export { createVaultToolTokens } from "./adapters/credentials/vault-tool-tokens.
 export { createDnsDomainRecords } from "./adapters/dns/dns-domain-records.ts";
 export { createLogMailer } from "./adapters/log-mailer/log-mailer.ts";
 export { createMcpToolServer } from "./adapters/mcp/mcp-tool-server.ts";
+export { createOpenAiMeetingNotesWriter } from "./adapters/openai/openai-meeting-notes.ts";
 export { createOpenAiModels } from "./adapters/openai/openai-models.ts";
 export { createOpenAiOutputChecker } from "./adapters/openai/openai-output-checker.ts";
+export { createOpenAiProactivityClassifier } from "./adapters/openai/openai-proactivity-classifier.ts";
+export { createOpenAiSpeechSynthesizer } from "./adapters/openai/openai-speech.ts";
 export { createPiAgentRuntime } from "./adapters/pi/pi-agent-runtime.ts";
 export { configuredSubscriptionModel, createSubscriptionModels } from "./adapters/pi/subscription-models.ts";
 export { createResendMailer } from "./adapters/resend/resend-mailer.ts";
 export { createTemporalAgentAssistant } from "./adapters/temporal/temporal-agent-assistant.ts";
+export { createTemporalCallSessions } from "./adapters/temporal/temporal-call-sessions.ts";
 export { createTemporalDraftRewriter } from "./adapters/temporal/temporal-draft-rewriter.ts";
 export { createTemporalRoomCheckpointLauncher } from "./adapters/temporal/temporal-room-checkpoint.ts";
+export { createTemporalRoutineScheduler } from "./adapters/temporal/temporal-routine-scheduler.ts";
 export { createTemporalRunLauncher } from "./adapters/temporal/temporal-run-launcher.ts";
 export { createTemporalToolOperations } from "./adapters/temporal/temporal-tool-operations.ts";
+export { createWebPush, developmentVapidKeys } from "./adapters/web-push/web-push.ts";
 export type { Deps } from "./deps.ts";
 export {
   type AgentView,
@@ -32,6 +39,25 @@ export {
   restoreAgent,
   saveModelSettings,
 } from "./modules/agents/index.ts";
+export {
+  abandonUnjoinedBots,
+  type CallListing,
+  type CallPage,
+  type CallTurn,
+  type CallView,
+  endCall,
+  getActiveCall,
+  getRoomCall,
+  inviteAddressOf,
+  listRoomCalls,
+  receiveCalendarInvite,
+  receiveMeetingBotEvent,
+  reconcileCall,
+  speakCallReply,
+  startCall,
+  takeCallTurn,
+  writeCallNotes,
+} from "./modules/calls/index.ts";
 export { type Greeting, greet } from "./modules/example/index.ts";
 export { checkHealth, type HealthReport } from "./modules/health/index.ts";
 export {
@@ -186,6 +212,25 @@ export {
   writeAgentAssist,
 } from "./modules/metis/index.ts";
 export {
+  markActiveInApp,
+  readPushSettings,
+  subscribeToPush,
+  unsubscribeFromPush,
+} from "./modules/notifications/index.ts";
+export {
+  answerCompanyStep,
+  type CreatedTeam,
+  createTeamFromTemplate,
+  createWorkspaceWithOnboarding,
+  dismissChecklist,
+  finishInviteStep,
+  getOnboarding,
+  listTeamTemplates,
+  type OnboardingView,
+  type TeamTemplate,
+} from "./modules/onboarding/index.ts";
+export { decideParticipation } from "./modules/participation/index.ts";
+export {
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_MAX_NAME_LENGTH,
   acceptInviteIntoDefaultRoom,
@@ -233,6 +278,7 @@ export {
   renewPresence,
   restoreRoom,
   rewriteDraft,
+  searchMessages,
   searchWork,
   signalTyping,
   startAgentStep,
@@ -241,7 +287,24 @@ export {
 } from "./modules/rooms/index.ts";
 export { changeReaction, listReactions } from "./modules/rooms/reactions.ts";
 export {
+  callRoutineWebhook,
+  createRoutine,
+  deleteRoutine,
+  editRoutine,
+  type FiringView,
+  fireRoutine,
+  listRoutineFirings,
+  listRoutines,
+  pauseRoutine,
+  type RoutineView,
+  replaceWebhookToken,
+  resumeRoutine,
+  runRoutineNow,
+  syncRoutineSchedules,
+} from "./modules/routines/index.ts";
+export {
   type ActionResult,
+  type ApprovalRuleView,
   afterWork,
   archiveRoomStoppingRuns,
   beginGeneration,
@@ -260,11 +323,14 @@ export {
   getWorkspaceRun,
   getWorkspaceUsage,
   interruptAction,
+  listApprovalRules,
   listGateDecisions,
   listOutputChecks,
+  listOwnRatings,
   listReplyRuns,
   listRoomsWithApprovals,
   listRunsNeedingAttention,
+  listWaitingOnYou,
   listWorkspaceRuns,
   type PendingAction,
   postMessageAndRequestRuns,
@@ -276,6 +342,8 @@ export {
   type RunNeedingAttention,
   type RunOutcome,
   type RunSpent,
+  rateReply,
+  readAgentReplyRatings,
   readPersonalRunReply,
   readRunStart,
   relaunchQueuedRuns,
@@ -285,10 +353,12 @@ export {
   resendUnheardDecisions,
   resumeAfterDecision,
   retryRun,
+  revokeApprovalRule,
   runSpentSoFar,
   startRunWorking,
   stopRun,
   storePersonalRunReply,
+  takeRunSteering,
   type WorkspaceRun,
   type WorkspaceRunDetail,
 } from "./modules/runs/index.ts";

@@ -1,4 +1,4 @@
-# ADR-0127: O agent lê sob demanda um arquivo enviado numa mensagem anterior da Room, pelo nome, e usa o mais recente dizendo qual
+# ADR-0129: O agent lê sob demanda um arquivo enviado numa mensagem anterior da Room, pelo nome, e usa o mais recente dizendo qual
 
 Status: aceita; decisão do fundador em 2026-11-13
 Data: 2026-11-13

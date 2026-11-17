@@ -7,6 +7,8 @@ export const ProblemCode = z.enum([
   "propagation_would_widen_access",
   "propagation_route_conflict",
   "not_found",
+  // ADR-0124: the server has no VAPID keys, so it sends no browser notification.
+  "push_unavailable",
   "internal_error",
   "unauthorized",
   "payload_too_large",
@@ -49,6 +51,9 @@ export const ProblemCode = z.enum([
   "draft_rewrite_unavailable",
   // #761: Metis could not answer now: no model of the workspace, or it failed or did not answer in time.
   "agent_assist_unavailable",
+  // #1043: a Room has one call at a time; and calls need a meeting bot configured.
+  "call_in_progress",
+  "calls_unavailable",
   // #709 (d): too many rewrites asked by the person in a minute; `retryAfterSeconds` says when to ask again.
   "rate_limited",
   // #383: an agent the message mentions already has the most requests waiting in the Room (5 by default); `mention`
@@ -147,6 +152,12 @@ export const ProblemCode = z.enum([
   "sensitive",
   // #988 (D6): an admin turned the Room's memory off; its items stay, read-only.
   "memory_off",
+  // Launch pack: a thumbs down was saved, but its "Redo" message was refused as a message would be.
+  "ask_again_refused",
+  // ADR-0123: the Routine is paused; its webhook fires nothing until someone resumes it.
+  "routine_paused",
+  // ADR-0123: the agent is not available in the Room (not in it, archived), or the Room takes no Routine (personal, archived).
+  "routine_target_unavailable",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 

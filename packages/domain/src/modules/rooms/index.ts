@@ -104,8 +104,10 @@ export {
 export { createRoomReaders, type RoomReaders } from "./room-readers.ts";
 export { findRoomRoster, type RoomRoster } from "./room-roster.ts";
 export {
+  countCallEvents,
   dangerouslyFindCheckpointRooms,
   findCollectionsAnsweredWith,
+  findDefaultRoomId,
   findEventByEventId,
   findEventBySeq,
   findEventSeqs,
@@ -118,12 +120,19 @@ export {
   findPermissionsVersion,
   findRoomAgentStatus,
   findRoomMemoryFacts,
+  findRoomName,
+  findRoomNames,
   incrementPermissionsVersion,
   isRoomArchived,
   isRoomMemoryEnabled,
   isSharedRoom,
   listActiveMemberIds,
+  listActiveRoomsOfCaller,
+  listAgentRepliesTo,
+  listAttentionEventsOfCaller,
+  listCallUtterances,
   listEvents,
+  listMembers as listActiveRoomMembers,
   listMessageAuthorsUpTo,
   listMessagesBetween,
   listMessagesUpTo,
@@ -144,4 +153,5 @@ export {
   setRoomMemoryEnabled,
 } from "./rooms.repo.ts";
 export { auditEntry, room } from "./rooms.schema.ts";
+export { searchMessages } from "./search-messages.ts";
 export { searchWork } from "./search-work.ts";

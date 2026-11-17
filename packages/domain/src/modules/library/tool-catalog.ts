@@ -106,3 +106,9 @@ export function catalogClientFor(
   const key = serverKey(serverUrl);
   return clients.find((each) => serverKey(each.serverUrl) === key)?.client ?? null;
 }
+
+/** Launch pack: the catalog's id of the server at `serverUrl`, for its mark beside a request; `null` for another. */
+export function catalogIdOf(serverUrl: string): string | null {
+  const key = serverKey(serverUrl);
+  return TOOL_CATALOG.find((entry) => serverKey(entry.serverUrl) === key)?.id ?? null;
+}

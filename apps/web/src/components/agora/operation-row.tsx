@@ -1,14 +1,16 @@
-import { Info } from "lucide-react";
+import { CircleHelp, Info } from "lucide-react";
 import { cn } from "@/lib/utils.ts";
 import { Badge } from "./badge.tsx";
 
-type Access = "read" | "write";
+type Access = "read" | "write" | "off";
 
 type Props = {
   name: string;
   description: string | null;
-  /** pen.dev: Access=Read|Needs approval (`write`). */
+  /** pen.dev: Access=Read|Needs approval (`write`); ADR-0119: Off, never offered to an agent. */
   access: Access;
+  /** Launch pack: its description or the server's hint leaves what it does unclear; listed first, to check. */
+  unclear?: boolean;
   /** The server's word that it only reads: a suggestion beside the choice, never the choice (P7). */
   readOnlyHint: boolean;
   /** Came with the last "Update list". */
@@ -20,19 +22,43 @@ type Props = {
 const CHOICES: Array<{ access: Access; label: string }> = [
   { access: "read", label: "Read" },
   { access: "write", label: "Needs approval" },
+  { access: "off", label: "Off" },
 ];
 
 /**
- * pen.dev: Library / Operation row (Access=Needs approval|Read), design/379-tools. One operation the server offers, with
- * the choice between Read and Needs approval drawn as Controls / Tab: one of two, so radios to assistive technology.
+ * Launch pack: an operation whose effect is unclear, to check first: the server gave no description, or says it only
+ * reads while it still needs approval.
  */
-export function OperationRow({ name, description, access, readOnlyHint, isNew = false, onChange, disabled }: Props) {
+export function isUnclear(operation: { description: string | null; access: Access; readOnlyHint: boolean }): boolean {
+  return (operation.description ?? "").trim() === "" || (operation.readOnlyHint && operation.access === "write");
+}
+
+/**
+ * pen.dev: Library / Operation row (Access=Needs approval|Read), design/379-tools. One operation the server offers, with
+ * the choice between Read, Needs approval and Off (ADR-0119) drawn as Controls / Tab: one of three, so radios to
+ * assistive technology.
+ */
+export function OperationRow({
+  name,
+  description,
+  access,
+  readOnlyHint,
+  isNew = false,
+  unclear = false,
+  onChange,
+  disabled,
+}: Props) {
   return (
-    <li aria-label={name} className="flex items-center gap-4 rounded-md px-3 py-2">
+    <li aria-label={name} data-access={access} className="flex items-center gap-4 rounded-md px-3 py-2">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm leading-normal font-medium">{name}</span>
           {isNew && <Badge variant="accent">New</Badge>}
+          {unclear && (
+            <Badge variant="outline" icon={CircleHelp}>
+              Unclear
+            </Badge>
+          )}
           {readOnlyHint && (
             <Badge variant="outline" icon={Info}>
               Server: read-only

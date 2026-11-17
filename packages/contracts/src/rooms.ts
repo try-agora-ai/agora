@@ -4,6 +4,8 @@ import { CreatedItem, ProposedItem } from "./creation-proposals.ts";
 import {
   AgentId,
   ApprovalId,
+  ApprovalRuleId,
+  CallId,
   CollectionId,
   DataSourceId,
   EventId,
@@ -17,6 +19,7 @@ import {
   WorkspaceId,
 } from "./ids.ts";
 import { MemoryKind, StoredMemoryCitation } from "./memory.ts";
+import { RoutineMark } from "./routines.ts";
 
 const RoomName = z
   .string()
@@ -190,6 +193,8 @@ export const RoomResponse = RoomSummary.extend({
   canRestore: z.boolean().default(false),
   // #988 (ADR-0110): "Mark as decision" on a message, as the `policy` module decides; false before #988.
   canMarkMemory: z.boolean().default(false),
+  // #1043: "Add agent to call", when a meeting bot is configured and the person may bring agents of the Room to a call.
+  canStartCall: z.boolean().default(false),
 });
 export type RoomResponse = z.infer<typeof RoomResponse>;
 
@@ -244,6 +249,14 @@ export const RoomEventType = z.enum([
   "memory.superseded",
   "memory.retracted",
   "memory.erased",
+  // ADR-0122: a working run read messages sent to it while it worked (steers), at its next step.
+  "run.messages_read",
+  // #1043: a Google Meet call of the Room: started by a person with the agents it brings, each line spoken in it as the
+  // meeting's captions gave it (the speaker by name, a person of the workspace by id when the name is theirs), and its
+  // end.
+  "call.started",
+  "call.utterance",
+  "call.ended",
 ]);
 
 /** #905: expression only; never feedback to an agent or a command. */
@@ -446,6 +459,8 @@ const MessagePosted = z.strictObject({
     agentVersion: z.number().int().positive().optional(),
     // #709: only a message sent with files has them.
     attachments: z.array(AttachmentResponse).optional(),
+    // ADR-0123: only a request a Routine sent, in the name of whoever created it, has it.
+    routine: RoutineMark.optional(),
   }),
   createdAt: z.iso.datetime(),
 });
@@ -636,6 +651,23 @@ const RunStateChanged = z.strictObject({
 });
 
 /**
+ * ADR-0122: a working run read, at its next step, the messages that called its agent while it worked (steers): each
+ * one by its `seq`, so the Room shows "Read by Atlas" under it. Ids only; the text is the messages' own.
+ */
+const RunMessagesRead = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: EventId,
+  type: z.literal("run.messages_read"),
+  author: z.strictObject({ type: z.literal("system") }),
+  payload: z.strictObject({
+    runId: RunId,
+    agentId: AgentId,
+    messageSeqs: z.array(z.number().int().positive()).min(1),
+  }),
+  createdAt: z.iso.datetime(),
+});
+
+/**
  * A person dismissed, for everyone in the Room, the line of a run that stopped at a limit or failed (#20): who asked
  * for it or an admin of the Room. The author is who dismissed it.
  */
@@ -678,20 +710,35 @@ const ApprovalRequested = z.strictObject({
      * connecting approves it, and they may decline it. Absent for a write's decision.
      */
     needsAccount: z.literal(true).optional(),
+    /** Launch pack: the catalog's id of the Tool's server (`linear`, `github`), for its mark; absent for another server. */
+    toolServer: z.string().optional(),
+    /**
+     * Launch pack (ADR-0119): a standing "Always allow" approved it as it was requested, without asking now; `createdBy`
+     * is who made the rule. The request is not pending: it is approved from the start.
+     */
+    rule: z.strictObject({ ruleId: ApprovalRuleId, createdBy: UserId }).optional(),
   }),
   createdAt: z.iso.datetime(),
 });
 
-/** #386: an active member of the Room approved or declined the request; the author is who decided. */
-const approvalDecision = <T extends "approval.approved" | "approval.declined">(type: T) =>
+/**
+ * #386: an active member of the Room approved or declined the request; the author is who decided. Launch pack
+ * (ADR-0119): an approval may also make a standing rule (`ruleId`, with where it applies: this Room or every Room);
+ * a decline may say why (`reason`), which the agent reads.
+ */
+const decisionOf = <T extends "approval.approved" | "approval.declined", P extends z.ZodRawShape>(type: T, extra: P) =>
   z.strictObject({
     seq: z.number().int().positive(),
     eventId: EventId,
     type: z.literal(type),
     author: z.strictObject({ type: z.literal("user"), id: UserId }),
-    payload: z.strictObject({ approvalId: ApprovalId, runId: RunId }),
+    payload: z.strictObject({ approvalId: ApprovalId, runId: RunId, ...extra }),
     createdAt: z.iso.datetime(),
   });
+const ApprovalApproved = decisionOf("approval.approved", {
+  rule: z.strictObject({ ruleId: ApprovalRuleId, scope: z.enum(["room", "everywhere"]) }).optional(),
+});
+const ApprovalDeclined = decisionOf("approval.declined", { reason: z.string().optional() });
 
 /** #386: nobody decided the request in its time, which counts as declined; nobody typed it. */
 const ApprovalExpired = z.strictObject({
@@ -810,6 +857,44 @@ const MemoryConfirmed = z.strictObject({
   createdAt: z.iso.datetime(),
 });
 
+/** #1043: a person brought agents to a Google Meet call; the link to the meeting stays out of the log. */
+const CallStarted = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: EventId,
+  type: z.literal("call.started"),
+  author: z.strictObject({ type: z.literal("user"), id: UserId }),
+  payload: z.strictObject({ callId: CallId, agentIds: z.array(AgentId), platform: z.literal("google_meet") }),
+  createdAt: z.iso.datetime(),
+});
+
+/** #1043: one line spoken in the call, written by the system: who spoke is in the payload, by the name the call shows. */
+const CallUtterance = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: EventId,
+  type: z.literal("call.utterance"),
+  author: z.strictObject({ type: z.literal("system") }),
+  payload: z.strictObject({
+    callId: CallId,
+    speaker: z.strictObject({ name: z.string(), userId: UserId.optional() }),
+    text: z.string(),
+    durationMs: z.number().int().min(0),
+  }),
+  createdAt: z.iso.datetime(),
+});
+
+/** #1043: the call ended, by a person or because every bot left. */
+const CallEnded = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: EventId,
+  type: z.literal("call.ended"),
+  author: z.union([
+    z.strictObject({ type: z.literal("user"), id: UserId }),
+    z.strictObject({ type: z.literal("system") }),
+  ]),
+  payload: z.strictObject({ callId: CallId }),
+  createdAt: z.iso.datetime(),
+});
+
 /** One event of the log of the Room. Its schema only grows: old events are never rewritten. */
 export const RoomEvent = z.discriminatedUnion("type", [
   MessagePosted,
@@ -843,9 +928,10 @@ export const RoomEvent = z.discriminatedUnion("type", [
   RoomRestored,
   RunStateChanged,
   RunDismissed,
+  RunMessagesRead,
   ApprovalRequested,
-  approvalDecision("approval.approved"),
-  approvalDecision("approval.declined"),
+  ApprovalApproved,
+  ApprovalDeclined,
   ApprovalExpired,
   ActionFinished,
   ApprovalCancelled,
@@ -859,6 +945,9 @@ export const RoomEvent = z.discriminatedUnion("type", [
   memoryEvent("memory.superseded"),
   memoryEvent("memory.retracted"),
   memoryEvent("memory.erased"),
+  CallStarted,
+  CallUtterance,
+  CallEnded,
 ]);
 export type RoomEvent = z.infer<typeof RoomEvent>;
 
@@ -1041,7 +1130,20 @@ export const ApprovalParam = z.strictObject({ roomId: RoomId, approvalId: Approv
  * Body of `POST /rooms/:roomId/approvals/:approvalId/decision` (#386): an active member of the Room approves or declines
  * an agent's request. `eventId` as in a message: a resend of it decides nothing again.
  */
-export const DecideApprovalBody = z.strictObject({ eventId: EventId, decision: z.enum(["approve", "decline"]) });
+export const DecideApprovalBody = z.discriminatedUnion("decision", [
+  z.strictObject({
+    eventId: EventId,
+    decision: z.literal("approve"),
+    /** Launch pack (ADR-0119): "Always allow" this operation for the agent, in this Room or in every Room. */
+    alwaysAllow: z.enum(["room", "everywhere"]).optional(),
+  }),
+  z.strictObject({
+    eventId: EventId,
+    decision: z.literal("decline"),
+    /** Launch pack: why, for the agent to adapt; optional. */
+    reason: z.string().trim().max(500).optional(),
+  }),
+]);
 export type DecideApprovalBody = z.infer<typeof DecideApprovalBody>;
 
 /**

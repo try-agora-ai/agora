@@ -489,3 +489,24 @@ it("shows continuity and pending coverage in the existing Room memory panel", as
   expect(within(panel).getByText("Covers through message #42.")).toBeTruthy();
   expect(within(panel).getByText("New messages are waiting for the next update.")).toBeTruthy();
 });
+
+// fails if: "No longer valid" forgets without its reason, or the panel does not offer to edit an active item
+it("No longer valid ends the item with its reason, and Edit is offered on an active item", async () => {
+  const api = renderRoom({
+    [MEMORY]: [memoryOf([item()]), memoryOf([])],
+    [`POST ${MEMORY}/${FIRST}/forget`]: {
+      status: 201,
+      body: { ...confirmed, seq: 3, type: "memory.retracted", payload: { memoryId: FIRST, kind: "decision" } },
+    },
+  });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Room memory" }));
+  const panel = await screen.findByRole("complementary", { name: "Room memory" });
+  expect(await within(panel).findByRole("button", { name: "Edit" })).toBeTruthy();
+  expect(within(panel).getByText(/^Confirmed by Ada Lovelace · Valid since /)).toBeTruthy();
+  fireEvent.pointerDown(within(panel).getByRole("button", { name: "More memory actions" }), { button: 0 });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "No longer valid" }));
+
+  expect(await within(panel).findByText(/Nothing here yet/)).toBeTruthy();
+  expect(api.bodies).toContainEqual({ eventId: expect.any(String), reason: "outdated" });
+});

@@ -1,0 +1,1 @@
+ALTER TABLE "push_subscription" ADD COLUMN "revoked_at" timestamp with time zone;

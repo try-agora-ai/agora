@@ -7,6 +7,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { canAppearInRoom, canPostMessage } from "../policy/index.ts";
 import { appendEvent, type EventIdConflict } from "./append-event.ts";
+import { pushMentions } from "./push-mentions.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 import { announceMention, announceRoomEvent } from "./room-channel.ts";
 import type { Mention, MentionSpan, RoomEvent } from "./room-event.ts";
@@ -69,7 +70,7 @@ async function unavailableMention(
  * the run of #18, which reads the stored mentions.
  */
 export async function postMessage(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "messageAttachments">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "messageAttachments"> & { webPush?: Deps["webPush"] },
   auth: AuthContext,
   input: {
     roomId: string;
@@ -80,6 +81,8 @@ export async function postMessage(
     /** #709: files sent to the Room before, by `uploadAttachment`. */
     attachments?: string[] | undefined;
     openedAtSeq?: number | undefined;
+    /** ADR-0123: the Routine that sends this request in its creator's name; the Room shows the mark. */
+    routine?: { id: string; name: string } | undefined;
   },
   /**
    * #383: the Room Orchestrator, under the Room's lock and in the message's transaction, neither run for a resend:
@@ -150,6 +153,7 @@ export async function postMessage(
         text,
         ...(mentions.length > 0 && { mentions, mentionSpans }),
         ...(attachments.length > 0 && { attachments }),
+        ...(input.routine && { routine: input.routine }),
       },
     },
     {
@@ -203,11 +207,15 @@ export async function postMessage(
   const agentMentions = mentions.filter((mention) => mention.type === "agent").length;
   // The source of the metric of messages that mention an agent, by Room.
   if (agentMentions > 0) deps.logger.info("room message mentioned agents", { ...ids, seq: event.seq, agentMentions });
+  const mentioned: string[] = [];
   for (const mention of mentions) {
     // Mentioning oneself leaves no mark.
     if (mention.type === "user" && mention.id !== auth.userId) {
       await announceMention(deps, { userId: mention.id, roomId: input.roomId, seq: event.seq });
+      mentioned.push(mention.id);
     }
   }
+  // ADR-0124: and a browser notification to whoever does not have the app open.
+  await pushMentions(deps, auth, { roomId: input.roomId, userIds: mentioned });
   return outcome;
 }

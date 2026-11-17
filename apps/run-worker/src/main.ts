@@ -2,22 +2,30 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   closeDb,
+  createAttendeeMeetingBot,
   createConnectorsLibrarySources,
   createCoreLibraryIndex,
   createDb,
   createJsonLogger,
   createMcpToolServer,
+  createOpenAiMeetingNotesWriter,
   createOpenAiOutputChecker,
+  createOpenAiProactivityClassifier,
+  createOpenAiSpeechSynthesizer,
   createRedis,
   createTemporalRoomCheckpointLauncher,
+  createTemporalRoutineScheduler,
   createTemporalRunLauncher,
   createVaultToolTokens,
+  createWebPush,
+  developmentVapidKeys,
   discoverRoomCheckpoints,
   errorFields,
   generateDueCollectionDigests,
   relaunchQueuedRuns,
   reportStuckRuns,
   resendUnheardDecisions,
+  syncRoutineSchedules,
   systemClock,
 } from "@agora/domain";
 import { exportLog, shutdownTelemetry, traceFields, traceHeaders } from "@agora/telemetry";
@@ -75,6 +83,28 @@ const deps = {
   }),
   // For the sweep that launches again a run whose launch by the API was lost (ADR-0034).
   runLauncher: createTemporalRunLauncher(config.temporal),
+  // #1043: the agents in Google Meet calls: the meeting bot, their voice and the participation gate's classifier.
+  ...(config.calls && {
+    calls: {
+      meetingBot: createAttendeeMeetingBot({ ...config.calls.meetingBot }),
+      speech: createOpenAiSpeechSynthesizer({ ...config.openai, ...config.calls.speech }),
+      ...(config.calls.classifierModel !== undefined && {
+        classifier: createOpenAiProactivityClassifier({ ...config.openai, model: config.calls.classifierModel }),
+      }),
+      proactivity: config.calls.proactivity,
+      notesWriter: createOpenAiMeetingNotesWriter({ ...config.openai, model: config.calls.notesModel }),
+    },
+  }),
+  // ADR-0123: a Routine's firing asks its run as a person's message does, within the same caps, and a Routine that
+  // fails in a row pauses its own schedule.
+  routineScheduler: createTemporalRoutineScheduler(config.temporal),
+  agentRequestCaps: config.agentRequestCaps,
+  // Only Metis in a personal conversation reads the providers; a Routine never targets one (`canCreateRoutine`).
+  modelProviders: [],
+  // ADR-0124: the browser notification of an approval the run asks for.
+  ...(config.vapid !== undefined && {
+    webPush: createWebPush(config.vapid === "development" ? developmentVapidKeys() : config.vapid),
+  }),
 };
 
 // The image carries the workflows bundled by the build next to this file; from source they are bundled now.
@@ -138,6 +168,11 @@ const stopCheckpoints = every(60_000, "room checkpoint discovery failed", async 
   checkpointAfter = page.after;
 });
 
+// ADR-0123: every Routine's schedule put back as the Postgres has it, for a save the API could not make.
+const stopRoutineSync = every(5 * 60_000, "routine schedule sync failed", async () => {
+  await syncRoutineSchedules(deps);
+});
+
 let digestAfter: string | undefined;
 const stopDigests = every(60_000, "collection memory digest schedule failed", async () => {
   digestAfter = (await generateDueCollectionDigests(deps, digestAfter)).after;
@@ -150,13 +185,14 @@ try {
   logger.info("run worker stopped");
 } finally {
   stopDigests();
+  stopRoutineSync();
   stopCheckpoints();
   await checkpointLauncher.close();
   stopStuckCheck();
   stopRelaunch();
   stopDecisionResend();
   await connection.close();
-  await Promise.allSettled([deps.runLauncher.close(), closeDb(db), redis.close()]);
+  await Promise.allSettled([deps.runLauncher.close(), deps.routineScheduler.close(), closeDb(db), redis.close()]);
   await shutdownTelemetry(TELEMETRY_SHUTDOWN_MS);
 }
 // #22: an export still waiting on a collector that does not answer would hold the process for the exporter's own

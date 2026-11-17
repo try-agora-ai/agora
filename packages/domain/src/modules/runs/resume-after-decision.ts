@@ -10,6 +10,12 @@ import { findRun, transitionRun } from "./runs.repo.ts";
 // #386 (E5 of epic #4): what the model reads in place of the result of a write that was not approved.
 const EXPIRED = "Nobody decided on this action in time, which counts as declined: it was not done.";
 const declinedBy = (name: string) => `${name} declined this action: it was not done.`;
+/**
+ * Launch pack: why they declined, which the model reads to adapt. It is what a person of the Room typed, as a message
+ * of theirs: labelled as their words, never as an instruction of the system.
+ */
+const declinedWithReason = (name: string, reason: string) =>
+  `${declinedBy(name)} Their reason, in their words: <decline_reason>${reason.replaceAll("<", "‹")}</decline_reason> Adapt to it: do not ask for the same action again unchanged.`;
 // #626 (ADR-0078): what the model reads when the requester did not connect their own account; it answers without it.
 const ACCOUNT_EXPIRED =
   "The person did not connect their own account to this Tool in time: it was not used. Answer without it.";
@@ -64,7 +70,9 @@ export async function resumeAfterDecision(
     case "declined": {
       const decidedBy = found.decidedBy ?? "";
       const name = (await findPeopleNames(deps.db, auth, [decidedBy])).get(decidedBy) ?? "A person of the Room";
-      return ok({ decision: "declined", result: (found.kind === "account" ? accountDeclinedBy : declinedBy)(name) });
+      if (found.kind === "account") return ok({ decision: "declined", result: accountDeclinedBy(name) });
+      const result = found.declineReason ? declinedWithReason(name, found.declineReason) : declinedBy(name);
+      return ok({ decision: "declined", result });
     }
     case "expired":
       return ok({ decision: "expired", result: found.kind === "account" ? ACCOUNT_EXPIRED : EXPIRED });

@@ -17,6 +17,7 @@ import type { RedoReason } from "./check-before-post.ts";
 import { recordGateDecision } from "./gate-audit.ts";
 import { queueNextPersonalRun } from "./next-personal-run.ts";
 import { stateEventId } from "./run-event-id.ts";
+import { queueUnreadSteersIn } from "./run-steering.ts";
 import { type DoneOutcome, findRun, type RunRecord, transitionRun } from "./runs.repo.ts";
 
 type ChangeRunStateError = { code: "run_not_found" } | { code: "run_not_in_state" };
@@ -97,8 +98,11 @@ export async function changeRunState(
         return ok(undefined);
       },
       // ADR-0097: every end that comes here answers the waiting messages; a stopped run ends elsewhere, and does not.
+      // ADR-0122: and the steers the run never read get a run of their own.
       after: async (tx) => {
-        if (input.status !== "working") await queueNextPersonalRun(tx, deps, auth, found);
+        if (input.status === "working") return;
+        await queueNextPersonalRun(tx, deps, auth, found);
+        await queueUnreadSteersIn(tx, deps, auth, found);
       },
     },
   );

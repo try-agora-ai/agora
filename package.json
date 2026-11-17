@@ -10,6 +10,8 @@
     "prepare": "git config core.hooksPath .githooks || true",
     "dev": "bun run check:node && node scripts/dev.mjs",
     "dev:library": "bun run check:node && node scripts/dev.mjs --library",
+    "calls:up": "node scripts/calls-up.mjs",
+    "calls:invite": "node scripts/calls-invite.mjs",
     "infra:up": "docker compose up -d --wait postgres redis qdrant s3",
     "infra:down": "docker compose down",
     "worktree:env": "node scripts/worktree-env.mjs",
@@ -57,7 +59,8 @@
     "branches:prune": "node scripts/prune-branches.mjs",
     "measure:web": "bun run check:node && node scripts/measure-web.mjs",
     "lab:latency": "bun run check:node && node experiments/latency-lab/lab.mjs",
-    "evals:memory": "bun run check:node && node experiments/agent-evals/run.mjs"
+    "evals:memory": "bun run check:node && node experiments/agent-evals/run.mjs",
+    "evals:participation": "bun run check:node && node scripts/participation-eval.mjs"
   },
   "devDependencies": {
     "@agora/domain": "workspace:*",
@@ -123,6 +126,7 @@
       "@types/pg": "^8.23.1",
       "@types/react": "^19.3.0",
       "@types/react-dom": "^19.3.0",
+      "@types/web-push": "3.6.4",
       "@vitejs/plugin-react": "^6.1.2",
       "better-auth": "^1.7.10",
       "class-variance-authority": "^0.7.1",
@@ -147,6 +151,7 @@
       "typescript": "^7.0.2",
       "vite": "^8.3.4",
       "vitest": "^5.0.3",
+      "web-push": "3.6.7",
       "zod": "^4.6.7"
     }
   },

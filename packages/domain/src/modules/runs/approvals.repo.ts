@@ -57,6 +57,10 @@ export type ApprovalRecord = {
   decidedAt: Date | null;
   /** #626: a decision on a write, or the account of who asked, which their connecting approves. */
   kind: ApprovalKind;
+  /** Launch pack: why the person declined it, when they said. */
+  declineReason: string | null;
+  /** Launch pack (ADR-0119): the standing rule that approved it; `decidedBy` is who made the rule. */
+  ruleId: string | null;
 };
 
 type ApprovalKind = "write" | "account";
@@ -75,6 +79,8 @@ const columns = {
   decidedBy: approval.decidedBy,
   decidedAt: approval.decidedAt,
   kind: approval.kind,
+  declineReason: approval.declineReason,
+  ruleId: approval.ruleId,
 };
 
 const isStatus = (value: string): value is ApprovalStatus => Object.hasOwn(TRANSITIONS, value);
@@ -86,13 +92,23 @@ function toRecord(row: Omit<ApprovalRecord, "status"> & { status: string }): App
   return { ...row, status };
 }
 
-/** Writes a pending approval; only `requestApproval` calls it, in the transaction of its `approval.requested`. */
+/**
+ * Writes a pending approval; only `requestApproval` calls it, in the transaction of its `approval.requested`. ADR-0119:
+ * one a standing rule approves is written `approved` at once, decided by the rule's creator at the request's time.
+ */
 export async function insertApproval(
   tx: Tx,
   auth: AuthContext,
-  values: Omit<ApprovalRecord, "status" | "decidedBy" | "decidedAt">,
+  values: Omit<ApprovalRecord, "status" | "decidedBy" | "decidedAt" | "declineReason" | "ruleId">,
+  byRule?: { ruleId: string; createdBy: string },
 ): Promise<void> {
-  await tx.insert(approval).values({ ...values, workspaceId: auth.workspaceId, status: "pending" });
+  await tx.insert(approval).values({
+    ...values,
+    workspaceId: auth.workspaceId,
+    ...(byRule
+      ? { status: "approved", decidedBy: byRule.createdBy, decidedAt: values.createdAt, ruleId: byRule.ruleId }
+      : { status: "pending" }),
+  });
 }
 
 export async function findApproval(
@@ -160,8 +176,53 @@ export async function countPendingApprovals(
   return new Map(rows.map((row) => [row.roomId, row.pending]));
 }
 
+/**
+ * ADR-0126: the approvals still pending in `roomIds`, with the run each waits in: who asked for it and its agent. The
+ * soonest to expire first. Read for the person's "Waiting on you"; who may decide each is the policy's.
+ */
+export async function listPendingApprovalsIn(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomIds: string[],
+): Promise<
+  Array<{
+    id: string;
+    roomId: string;
+    runId: string;
+    agentId: string;
+    requestedBy: string;
+    toolId: string;
+    operation: string;
+    kind: "write" | "account";
+    createdAt: Date;
+    expiresAt: Date;
+  }>
+> {
+  if (roomIds.length === 0) return [];
+  const rows = await db
+    .select({
+      id: approval.id,
+      roomId: approval.roomId,
+      runId: approval.runId,
+      agentId: run.agentId,
+      requestedBy: run.requestedBy,
+      toolId: approval.toolId,
+      operation: approval.operation,
+      kind: approval.kind,
+      createdAt: approval.createdAt,
+      expiresAt: approval.expiresAt,
+    })
+    .from(approval)
+    .innerJoin(run, and(eq(run.id, approval.runId), eq(run.workspaceId, approval.workspaceId)))
+    .where(
+      and(inWorkspace(approval.workspaceId, auth), inArray(approval.roomId, roomIds), eq(approval.status, "pending")),
+    )
+    .orderBy(asc(approval.expiresAt), asc(approval.id));
+  return rows.map((row) => ({ ...row, kind: row.kind === "account" ? "account" : "write" }));
+}
+
 type Transition =
-  | { approvalId: string; from: "pending"; to: "approved" | "declined"; at: Date }
+  | { approvalId: string; from: "pending"; to: "approved" | "declined"; at: Date; reason?: string | undefined }
   | {
       approvalId: string;
       from: ApprovalStatus | readonly ApprovalStatus[];
@@ -197,7 +258,17 @@ export async function transitionApproval(tx: Tx, auth: AuthContext, change: Tran
       : change.to;
   const [row] = await tx
     .update(approval)
-    .set(decided ? { status: change.to, decidedBy: auth.userId, decidedAt: change.at } : { status })
+    .set(
+      decided
+        ? {
+            status: change.to,
+            decidedBy: auth.userId,
+            decidedAt: change.at,
+            // Launch pack: only a decline keeps why (approval_decline_reason_check).
+            ...(change.to === "declined" && change.reason ? { declineReason: change.reason } : {}),
+          }
+        : { status },
+    )
     .where(
       and(
         inWorkspace(approval.workspaceId, auth),

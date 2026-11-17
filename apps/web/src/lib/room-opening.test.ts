@@ -74,6 +74,7 @@ it("a conversation opens as a Room of its owner alone, with nothing to change in
       canArchive: false,
       canRestore: false,
       canMarkMemory: false,
+      canStartCall: false,
     },
   });
   await opening.history;
