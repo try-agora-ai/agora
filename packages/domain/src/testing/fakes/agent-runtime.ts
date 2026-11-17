@@ -45,7 +45,12 @@ type Step =
       after?: (() => Promise<void>) | undefined;
     }
   /** #386: a paused reply that goes on: one call writes what `write` makes of the paused call's result. */
-  | { kind: "resume"; usage: AgentUsage; write: (result: string) => string }
+  | {
+      kind: "resume";
+      usage: AgentUsage;
+      write: (result: string) => string;
+      ask?: { tool: string; args: (result: string) => Record<string, unknown> };
+    }
   /**
    * ADR-0122: as pi with steering: one call, then, once `gate` resolves, the safe point after it, where the runtime
    * asks for steers; with any, one more call writes what `write` makes of them, else the first call's text stands.
@@ -183,6 +188,19 @@ export class FakeAgentRuntime implements AgentRuntime {
   /** #386: the paused reply goes on, and `write` makes its text of what the paused call gave back. */
   willResume(write: (result: string) => string, usage: Partial<AgentUsage> = {}): this {
     this.steps.push({ kind: "resume", usage: usageOf(usage), write });
+    return this;
+  }
+
+  /**
+   * #1113: the paused reply goes on and asks for the write `tool` again, with the arguments `args` makes of what the
+   * paused call gave back (a decline's reason), and pauses there; `otherwise` writes the reply when it did not pause.
+   */
+  willResumeAsking(
+    tool: string,
+    args: (result: string) => Record<string, unknown>,
+    otherwise: (result: string) => string = (result) => `No approval asked: ${result}`,
+  ): this {
+    this.steps.push({ kind: "resume", usage: usageOf({}), write: otherwise, ask: { tool, args } });
     return this;
   }
 
@@ -344,6 +362,25 @@ export class FakeAgentRuntime implements AgentRuntime {
     }
     if (step.kind === "resume" && resume !== undefined) {
       this.resumedWith.push(resume.result);
+      if (step.ask !== undefined) {
+        const tool = tools.find((offered) => offered.name === step.ask?.tool);
+        if (!tool || !("inputSchema" in tool))
+          throw new Error(`FakeAgentRuntime: the write ${step.ask.tool} was not offered`);
+        this.modelCalls++;
+        for (const notify of this.modelCalled) notify();
+        if (!afterModelCall(step.usage)) return { kind: "stopped", usage: step.usage };
+        const args = step.ask.args(resume.result);
+        const output = await tool.execute(args, signal);
+        if (output.outcome === "needs_approval") {
+          const transcript = {
+            messages: [{ asked: step.ask.tool, args, answered: output.content }],
+            pausedCallId: `call_${this.calls.length}`,
+          };
+          return { kind: "paused", usage: step.usage, transcript };
+        }
+        callModel(1, step.usage);
+        return { kind: "finished", text: step.write(output.content), usage: times(step.usage, 2) };
+      }
       callModel(1, step.usage);
       return { kind: "finished", text: step.write(resume.result), usage: step.usage };
     }
