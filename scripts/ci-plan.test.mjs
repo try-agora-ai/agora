@@ -80,6 +80,19 @@ test("every diff runs lint, types and script tests", () => {
   assert.match(lint, /bun run lint/);
 });
 
+// fails if: the audit silences an advisory beyond the one the founder authorized while it has no published fix (#1124,
+// removed by #1125), or stops failing on high severity
+test("the audit fails on high severity and ignores only the picomatch advisory without a published fix", () => {
+  assert.deepEqual(plan(["docs/REVIEW.md"]).find(({ name }) => name === "audit")?.command, [
+    "bun",
+    "audit",
+    "--prod",
+    "--audit-level=high",
+    "--ignore",
+    "GHSA-fc5q-39xc-vjpf",
+  ]);
+});
+
 // fails if: a documentation diff pays for package tests, a build, images or e2e
 test("a documents-only diff takes the light path", () => {
   assert.deepEqual(names(["docs/REVIEW.md", "README.md", "apps/web/AGENTS.md", "plans/x.md"]), ALWAYS);
