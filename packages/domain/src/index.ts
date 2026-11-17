@@ -77,7 +77,6 @@ export {
   resolveViewer,
   revokeInvite,
   revokeSignupInvite,
-  type SignUpState,
   setAgentPermission,
   signUpStateOf,
   type Viewer,

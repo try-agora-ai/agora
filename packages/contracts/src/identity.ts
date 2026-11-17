@@ -80,8 +80,8 @@ export type WaitlistResponse = z.infer<typeof WaitlistResponse>;
 /** Response of `GET /me`. `workspace` is `null` on the first access, before the person creates one. */
 export const MeResponse = z.strictObject({
   user: z.strictObject({ id: UserId, name: z.string(), email: z.string() }),
-  /** #1074: only without a workspace; `null` for a person who has one. */
-  signUp: SignUpState.nullable().default(null),
+  /** #1074: only for a person without a workspace. */
+  signUp: SignUpState.optional(),
   workspace: WorkspaceResponse.extend({
     role: WorkspaceRole,
     /** #996: whether Governance lets the person create Skills, which shows Library → Skills. */

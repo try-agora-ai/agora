@@ -41,6 +41,8 @@ it.each(["google", "microsoft"] as const)(
     expect(me).toEqual({
       user: { id: expect.stringMatching(/^user_[0-9a-f-]{36}$/), name: "Ada Lovelace", email: "ada@example.com" },
       workspace: null,
+      // #1074: the test deps open sign-up.
+      signUp: { status: "allowed", waitlisted: false },
     });
     expect(deps.logger.lines).toContainEqual(
       expect.objectContaining({

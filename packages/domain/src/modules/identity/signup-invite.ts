@@ -23,7 +23,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const normalized = (email: string) => email.trim().toLowerCase();
 
-export type SignupInviteView = Omit<SignupInviteRecord, "status"> & {
+type SignupInviteView = Omit<SignupInviteRecord, "status"> & {
   status: "pending" | "expired" | "used" | "revoked";
 };
 
@@ -82,7 +82,7 @@ export async function listSignupInvites(deps: Pick<Deps, "db" | "clock">): Promi
 }
 
 /** What the web shows a signed-in person without a workspace: whether they create one, or why not. */
-export type SignUpState = { status: "allowed" | SignUpRefusal["code"]; waitlisted: boolean };
+type SignUpState = { status: "allowed" | SignUpRefusal["code"]; waitlisted: boolean };
 
 export async function signUpStateOf(
   deps: Pick<Deps, "db" | "clock" | "signUp">,

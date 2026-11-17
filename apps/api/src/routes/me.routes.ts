@@ -6,7 +6,7 @@ import { problem } from "../http/problem.ts";
 
 const toMeDto = (me: Me, canCreateSkills: boolean, signUp: SignUpState | null): MeResponse => ({
   user: { id: toPublicId("user", me.user.id), name: me.user.name, email: me.user.email },
-  signUp,
+  ...(signUp && { signUp }),
   workspace: me.workspace && {
     id: toPublicId("workspace", me.workspace.id),
     name: me.workspace.name,

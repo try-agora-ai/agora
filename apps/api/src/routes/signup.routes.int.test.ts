@@ -59,7 +59,7 @@ it("with a sign-up invite, POST /workspaces creates the workspace", async () => 
 
   const me = await meOf(app, session);
   expect(me.workspace?.id).toBe(created.id);
-  expect(me.signUp).toBeNull();
+  expect(me.signUp).toBeUndefined();
 });
 
 // fails if: an expired or revoked sign-up invite is refused without saying which (#1074)

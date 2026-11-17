@@ -276,7 +276,7 @@ function Screens({
     );
   }
 
-  // #1074 (ADR-0127): sign-up by invitation; `null` from an API before it, as `allowed`.
+  // #1074 (ADR-0127): sign-up by invitation; absent from an API before it, as `allowed`.
   if (!me.workspace && me.signUp && me.signUp.status !== "allowed") {
     return (
       <InviteOnly
