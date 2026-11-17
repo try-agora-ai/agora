@@ -156,6 +156,31 @@ it("a reply that drops what a steered call wrote logs the run and the size of th
   ]);
 });
 
+// fails if: a finished reply the run does not post because its last call passed a limit is dropped without a log
+// line, or the line carries the text instead of its size (#1121, ADR-0014)
+it("a finished reply dropped for a limit its last call passed logs the run and the size of the text", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  const agentRuntime = new FakeAgentRuntime().willReply("A reply nobody may log", { costUsd: 0.01 });
+
+  const reply = await generateRunReply({ ...deps, agentRuntime }, owner, {
+    runId: run?.runId ?? "",
+    contextTokens: 1000,
+    runWait: { pollMs: 2_000, maxMs: 600_000 },
+    searchTopK: { fallback: 8, byModel: {} },
+    signal: new AbortController().signal,
+    ...budget,
+    limits: { ...budget.limits, maxCostMicroUsd: 100 },
+  });
+
+  expect(reply.ok && reply.value.kind).toBe("limit_reached");
+  expect(deps.logger.lines.filter((line) => line.msg === "run step text not posted")).toEqual([
+    expect.objectContaining({ runId: `run_${run?.runId}`, characters: 22 }),
+  ]);
+  expect(JSON.stringify(deps.logger.lines)).not.toContain("nobody may log");
+});
+
 // fails if: the model is paid to answer a person who can no longer read the Room (orchestrator's decision on #19)
 it("a person removed from the Room before the model's turn gets no generation, and the run says why", async () => {
   const deps = makeTestDeps();

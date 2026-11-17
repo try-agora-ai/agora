@@ -297,7 +297,8 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       };
       // #1121: the text of each call that would have ended the reply but went on because of a steer: it goes before the
       // last call's text, so the reply asked for is not lost to the one about the steer.
-      const kept: string[] = [];
+      // A paused reply brings back what it kept before the pause.
+      const kept: string[] = [...(input.resume?.transcript.kept ?? [])];
       const agent: Agent = new Agent({
         initialState: {
           systemPrompt: input.systemPrompt,
@@ -415,7 +416,8 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       // After an abort pi may report "error" rather than "aborted"; the signal tells a cancellation (spike #7).
       if (input.signal.aborted) return { kind: "aborted", text: withKept(written) };
       if (!last) throw new AgentRuntimeError("The model produced no reply", { retryable: true });
-      // #1121: a reply that ends without text to post drops what the steered calls wrote; the run is told its size.
+      // #1121: a reply that ends without text to post (a limit, a failure) drops what the steered calls wrote; the run
+      // is told its size. A pause does not drop it: the transcript keeps it.
       const dropKept = () => {
         if (kept.length > 0) input.onUnpostedText?.(kept.reduce((total, text) => total + text.length, 0));
       };
@@ -433,7 +435,6 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         costUsd: total.costUsd + call.costUsd,
       }));
       if (pausedCallId !== undefined) {
-        dropKept();
         const messages = agent.state.messages.filter((message) => message.role !== "system");
         return {
           kind: "paused",
@@ -442,6 +443,7 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
             messages: withoutFiles(messages),
             pausedCallId,
             ...(contextSuffixIndex !== undefined && { contextSuffixIndex }),
+            ...(kept.length > 0 && { kept }),
           },
         };
       }

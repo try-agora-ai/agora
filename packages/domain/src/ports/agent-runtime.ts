@@ -45,7 +45,8 @@ export type AgentRuntimeInput = {
   takeSteering?: (() => Promise<string[]>) | undefined;
   /**
    * #1121: a call that would have ended the reply went on because of a steer, and its text is part of the reply; told
-   * the size of that text, never the text, when the reply ends with nothing to post (a limit, a pause, a failure).
+   * the size of that text, never the text, when the reply ends with nothing to post (a limit, a failure). A pause
+   * keeps it in the transcript, for the reply that goes on.
    */
   onUnpostedText?: ((characters: number) => void) | undefined;
   /** #37: told of each event of the model's stream, a sign of life: a stream silent for too long has hung. */
@@ -79,6 +80,8 @@ export type AgentTranscript = {
   pausedCallId: string;
   /** #1028: identifies D so a resume replaces it once; absent on transcripts created before prompt bands. */
   contextSuffixIndex?: number | undefined;
+  /** #1121: the text of the calls a steer made go on before the pause, which the reply that goes on posts first. */
+  kept?: string[] | undefined;
 };
 
 /**

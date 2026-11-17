@@ -569,6 +569,37 @@ describe("the pi agent runtime", () => {
     expect(textsOf(fake.requests[1]?.body)).toEqual(textsOf(fake.requests[0]?.body));
   });
 
+  // fails if: a reply steered after it wrote the reply, then paused on a write, goes on without that reply, or the
+  // runtime tells the run it dropped a text it still posts (#1121)
+  it("a steered reply that pauses on a write keeps what it wrote before the steer when it goes on", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer(
+      { kind: "reply", text: "We ship Friday.", usage: { input: 1, output: 1 } },
+      { kind: "tool_call", name: "linear__create_issue", args: { title: "Safari" }, usage: { input: 1, output: 1 } },
+      { kind: "reply", text: "Filed ENG-2 for the Safari bug.", usage: { input: 1, output: 1 } },
+    );
+    const tools = [writeTool("linear__create_issue", [])];
+    const steers = [["[Bea]: also file the Safari bug"]];
+    const unposted: number[] = [];
+
+    const paused = await runtime.reply({
+      ...input(),
+      tools,
+      takeSteering: async () => steers.shift() ?? [],
+      onUnpostedText: (characters) => unposted.push(characters),
+    });
+    if (paused.kind !== "paused") throw new Error(`expected a pause, got ${paused.kind}`);
+    const resumed = await runtime.reply({
+      ...input(),
+      tools,
+      onUnpostedText: (characters) => unposted.push(characters),
+      resume: { transcript: JSON.parse(JSON.stringify(paused.transcript)), result: "ENG-2 was created." },
+    });
+
+    expect(resumed).toMatchObject({ kind: "finished", text: "We ship Friday.\n\nFiled ENG-2 for the Safari bug." });
+    expect(unposted).toEqual([]);
+  });
+
   // fails if: an approval paused before #1028 resumes without the date, board or other per-run context
   it("restores D when resuming a transcript created before prompt bands", async () => {
     const runtime = await startRuntime();

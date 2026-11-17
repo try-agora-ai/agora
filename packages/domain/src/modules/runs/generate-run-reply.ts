@@ -268,6 +268,16 @@ async function generate(
   // #522: what the generation does shows on its agent's line; a generation after the gate refused one writes again.
   // The gate writes nothing else before a generation: its release, or its hold, ends the run.
   const redone = (await listGateEntries(deps.db, auth, input.runId)).length > 0;
+  // #1121, ADR-0014: the size of what the agent wrote and the Room will not get, never the text.
+  const unposted = (characters: number) => {
+    if (characters === 0) return;
+    deps.logger.warn("run step text not posted", {
+      runId: toPublicId("run", input.runId),
+      roomId: toPublicId("room", run.roomId),
+      agentId: toPublicId("agent", run.agentId),
+      characters,
+    });
+  };
   const steps = modelSteps(deps, { roomId: run.roomId, agentId: run.agentId, runId: input.runId }, redone);
   let reply: Awaited<ReturnType<AgentRuntime["reply"]>>;
   try {
@@ -297,14 +307,7 @@ async function generate(
           return [];
         return takeRunSteering(deps, auth, { runId: input.runId });
       },
-      // #1121, ADR-0014: the size of what the agent wrote and the Room will not get, never the text.
-      onUnpostedText: (characters) =>
-        deps.logger.warn("run step text not posted", {
-          runId: toPublicId("run", input.runId),
-          roomId: toPublicId("room", run.roomId),
-          agentId: toPublicId("agent", run.agentId),
-          characters,
-        }),
+      onUnpostedText: unposted,
       // ADR-0036: the time the tools took counts before the next call; the last record is from before they ran.
       mayCallModelAgain: () => {
         record(spent);
@@ -353,7 +356,10 @@ async function generate(
     return ok(stopped(deps, input.runId, limit, spent));
   }
   const passed = passedLimit(spent, input.limits);
-  if (passed) return ok(stopped(deps, input.runId, passed, spent));
+  if (passed) {
+    unposted(reply.text.length);
+    return ok(stopped(deps, input.runId, passed, spent));
+  }
   // ADR-0014: ids, model and usage; never the context nor the reply.
   deps.logger.info("run reply generated", {
     runId: toPublicId("run", input.runId),
