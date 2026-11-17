@@ -82,6 +82,7 @@ export {
   type MessageCitation,
   type NewRoomEvent,
   type RoomEvent,
+  RUN_FAILURES,
   type RunCancellation,
   type RunFailure,
   type RunLimit,

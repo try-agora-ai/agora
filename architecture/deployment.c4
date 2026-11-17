@@ -45,7 +45,7 @@ deployment {
 
     provider monitoring {
       title 'Grafana Cloud'
-      description 'Recebe direto dos serviços, sem coletor no Railway (ADR-0033).'
+      description 'Recebe direto dos serviços, sem coletor no Railway (ADR-0033). Regras de alerta versionadas em infra/grafana avisam o fundador por e-mail (ADR-0131).'
       backend = instanceOf observability
     }
 

@@ -13,6 +13,7 @@ import {
   METRIC_RUN_TOKEN_USAGE,
   OUTCOME_NONE,
 } from "./names.ts";
+import { flushMetrics } from "./telemetry.ts";
 
 // #22: the metrics of the runs. The provider that exports them is registered by `startTelemetry`.
 
@@ -48,6 +49,18 @@ function createRunInstruments() {
       description: "Tokens each run used, by type and model",
     }),
   };
+}
+
+/**
+ * #1078: puts each failed outcome at 0 and exports it, as the worker starts and before it takes any run. A cumulative
+ * counter whose first export is already at 3 shows no increase, so without the 0 already exported the first failures
+ * after a deploy, every Run failing, would never alert. Waits for the export `timeoutMs` at most.
+ */
+export async function primeFailedRunCounts(outcomes: readonly string[], timeoutMs: number): Promise<void> {
+  runInstruments ??= createRunInstruments();
+  for (const outcome of outcomes)
+    runInstruments.count.add(0, { [ATTR_AGORA_RUN_STATUS]: "failed", [ATTR_AGORA_RUN_OUTCOME]: outcome });
+  await flushMetrics(timeoutMs);
 }
 
 /**

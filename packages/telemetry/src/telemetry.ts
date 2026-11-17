@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   type Context,
   context,
@@ -83,13 +84,14 @@ import {
   TOOL_KIND_MCP,
 } from "./names.ts";
 import { recordOutputCheck } from "./output-check-metrics.ts";
+import { observeProcessUp } from "./process-metrics.ts";
 import { recordRunPhase } from "./run-phases.ts";
 import { safeSpanExporters } from "./safe-span-exporter.ts";
 import { recordMemoryRecall, recordToolCall } from "./tool-metrics.ts";
 import { recordToolServerRequest } from "./tool-server-metrics.ts";
 
 type WorkflowSpans = { processor: SpanProcessor; resource: Resource };
-type Started = WorkflowSpans & { shutdown(): Promise<unknown> };
+type Started = WorkflowSpans & { shutdown(): Promise<unknown>; flushMetrics(): Promise<unknown> };
 
 const RUN_ID_KEY = createContextKey(ATTR_AGORA_RUN_ID);
 const RETRY_OF_KEY = createContextKey(ATTR_AGORA_RUN_RETRY_OF);
@@ -145,6 +147,18 @@ declare global {
 }
 
 /**
+ * The resource of every signal: the service's name and a random id per process, as the OpenTelemetry conventions
+ * advise, then what the variables say, which wins. Only the variables: the host, process and OS detectors would record
+ * the machine name and the command line. #1078: the id becomes the series' `instance`, so the alerts' join to
+ * `target_info` finds this process's environment and no other.
+ */
+export function telemetryResource(serviceName: string): Resource {
+  return resourceFromAttributes({ "service.name": serviceName, "service.instance.id": randomUUID() }).merge(
+    detectResources({ detectors: [envDetector] }),
+  );
+}
+
+/**
  * Starts the OpenTelemetry SDK: traces, logs and metrics to OTLP/HTTP (ADR-0033), Postgres through the official pg
  * instrumentation. The exporters read their address and credentials from the standard variables
  * (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`); the resource reads `OTEL_SERVICE_NAME` and
@@ -153,10 +167,7 @@ declare global {
  */
 export function startTelemetry(options: { serviceName: string }): void {
   if (globalThis.agoraTelemetry !== undefined) return;
-  // Only the variables: the host, process and OS detectors would record the machine name and the command line.
-  const resource = resourceFromAttributes({ "service.name": options.serviceName }).merge(
-    detectResources({ detectors: [envDetector] }),
-  );
+  const resource = telemetryResource(options.serviceName);
   const processor = new BatchSpanProcessor(safeSpanExporters([new OTLPTraceExporter()]));
   const tracerProvider = new NodeTracerProvider({ resource, spanProcessors: [new RunIdSpanProcessor(), processor] });
   tracerProvider.register();
@@ -172,6 +183,7 @@ export function startTelemetry(options: { serviceName: string }): void {
     readers: [new PeriodicExportingMetricReader({ exporter: new OTLPMetricExporter() })],
   });
   metrics.setGlobalMeterProvider(meterProvider);
+  observeProcessUp(meterProvider);
   // Only queries made inside a request: background work does not open traces of its own. Never
   // `enhancedDatabaseReporting`, which records the parameters.
   new PgInstrumentation({ requireParentSpan: true });
@@ -179,6 +191,7 @@ export function startTelemetry(options: { serviceName: string }): void {
     processor,
     resource,
     shutdown: () => Promise.all([tracerProvider.shutdown(), loggerProvider.shutdown(), meterProvider.shutdown()]),
+    flushMetrics: () => meterProvider.forceFlush(),
   };
 }
 
@@ -203,6 +216,25 @@ export async function shutdownTelemetry(timeoutMs: number): Promise<void> {
   timer.unref();
   await Promise.race([
     started.shutdown().then(
+      () => undefined,
+      () => undefined,
+    ),
+    deadline.promise,
+  ]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * #1078: exports the metrics now, giving up after `timeoutMs`, so a collector that is down never holds the caller.
+ * Resolves at once when the telemetry never started.
+ */
+export async function flushMetrics(timeoutMs: number): Promise<void> {
+  const started = globalThis.agoraTelemetry;
+  if (started === undefined) return;
+  const deadline = Promise.withResolvers<void>();
+  const timer = setTimeout(deadline.resolve, timeoutMs);
+  timer.unref();
+  await Promise.race([
+    started.flushMetrics().then(
       () => undefined,
       () => undefined,
     ),

@@ -20,13 +20,14 @@ import {
   discoverRoomCheckpoints,
   errorFields,
   generateDueCollectionDigests,
+  RUN_FAILURES,
   relaunchQueuedRuns,
   reportStuckRuns,
   resendUnheardDecisions,
   syncRoutineSchedules,
   systemClock,
 } from "@agora/domain";
-import { exportLog, shutdownTelemetry, traceFields, traceHeaders } from "@agora/telemetry";
+import { exportLog, primeFailedRunCounts, shutdownTelemetry, traceFields, traceHeaders } from "@agora/telemetry";
 import { NativeConnection } from "@temporalio/worker";
 import { createAgentRuntime } from "./agent-runtime.ts";
 import { ConfigError, loadConfig } from "./config.ts";
@@ -104,6 +105,9 @@ const deps = {
     webPush: createWebPush(config.vapid === "development" ? developmentVapidKeys() : config.vapid),
   }),
 };
+
+// #1078: the zeros reach the collector before the worker takes a run; a collector that is down waits 5 s at most.
+await primeFailedRunCounts(RUN_FAILURES, 5_000);
 
 const connection = await NativeConnection.connect({
   address: config.temporal.address,

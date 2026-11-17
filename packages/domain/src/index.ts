@@ -272,6 +272,7 @@ export {
   type RoomFollow,
   type RoomLiveState,
   type RoomView,
+  RUN_FAILURES,
   type RunFailure,
   type RunLimit,
   readRoomLiveState,
