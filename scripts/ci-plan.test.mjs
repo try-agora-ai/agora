@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { globSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { ciPlan, fullPlan, packageChange, phaseLimit, touchesCompose } from "./ci-plan.mjs";
+import { ciPlan, fullPlan, packageChange, phaseLimit, READERS, touchesCompose } from "./ci-plan.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const plan = (files, baseVersion = () => undefined) => ciPlan(files, root, baseVersion);
@@ -98,6 +99,7 @@ test("runtime changes keep their build and package tests without e2e", () => {
     "typecheck",
     "test:scripts",
     "test apps/web",
+    "readers packages/domain",
     "build",
     "check:bundle",
   ]);
@@ -143,6 +145,96 @@ test("a change selects the tests of everything that depends on it, transitively"
   );
   has(["packages/telemetry/src/index.ts"], "test packages/telemetry", "test apps/api", "test apps/run-worker");
   lacks(["apps/web/src/App.tsx"], "test apps/api", "test packages/domain");
+});
+
+// fails if: a change escapes the tests that read it from disk instead of importing it: the guards of packages/domain
+// look for writes and imports across the repository, and no package depends on what they read (#1093)
+test("a change selects the tests that read it from disk, though no package depends on it", () => {
+  // packages/domain depends on none of these, and its guards read them all.
+  for (const file of [
+    "scripts/backfill.mjs",
+    "apps/web/src/App.tsx",
+    "apps/connectors/src/db/x.ts",
+    "rust/crates/core/migrations/0009_x.sql",
+  ]) {
+    has([file], "readers packages/domain");
+    lacks([file], "test packages/domain");
+  }
+  assert.deepEqual(plan(["scripts/backfill.mjs"]).find(({ name }) => name === "readers packages/domain")?.command, [
+    "bun",
+    "run",
+    "--filter",
+    "@agora/domain",
+    "test",
+    "--config",
+    "../../tests/vitest.files.config.ts",
+    "src/adapters/better-auth/only-adapter-imports.unit.test.ts",
+    "src/adapters/pi/only-adapter-imports.unit.test.ts",
+    "src/modules/rooms/only-append-event-writes.unit.test.ts",
+    "src/no-hard-delete.unit.test.ts",
+  ]);
+  // The guards leave out only TypeScript tests, as their own patterns do: a script's test or a SQL file named .test is
+  // still read.
+  const domainReaders = (file) =>
+    plan([file])
+      .find(({ name }) => name === "readers packages/domain")
+      ?.command.filter((arg) => arg.startsWith("src/"));
+  assert.deepEqual(domainReaders("scripts/backfill.test.mjs"), [
+    "src/adapters/better-auth/only-adapter-imports.unit.test.ts",
+    "src/adapters/pi/only-adapter-imports.unit.test.ts",
+    "src/modules/rooms/only-append-event-writes.unit.test.ts",
+    "src/no-hard-delete.unit.test.ts",
+  ]);
+  assert.deepEqual(domainReaders("rust/crates/core/migrations/0009_x.test.sql"), [
+    "src/modules/rooms/only-append-event-writes.unit.test.ts",
+  ]);
+  assert.deepEqual(domainReaders("apps/web/src/x.test.tsx"), [
+    "src/adapters/better-auth/only-adapter-imports.unit.test.ts",
+    "src/adapters/pi/only-adapter-imports.unit.test.ts",
+  ]);
+  // The worker's trace test starts the API as its image runs it; the worker does not depend on the API.
+  has(["apps/api/src/deps.ts"], "readers apps/run-worker", "readers packages/domain");
+  // biome.json holds the rule that the worker's lint probe proves.
+  has(["biome.json"], "readers apps/run-worker");
+  // The guards read only files, so they skip the minute the domain's configuration spends preparing databases; the
+  // trace test needs the worker's own configuration, Postgres and Redis.
+  assert.equal(plan(["scripts/backfill.mjs"]).find(({ name }) => name === "readers packages/domain")?.phase, "checks");
+  assert.deepEqual(plan(["apps/api/src/deps.ts"]).find(({ name }) => name === "readers apps/run-worker")?.command, [
+    "bun",
+    "run",
+    "--filter",
+    "@agora/run-worker",
+    "test",
+    "src/telemetry.int.test.ts",
+  ]);
+  // A package whose whole suite runs does not run its readers a second time.
+  lacks(["packages/domain/src/x.ts"], "readers packages/domain");
+});
+
+// fails if: a test starts reading another folder from disk and nobody declares what it reads, so its changes escape it.
+// It finds the reads written as `new URL("../…", import.meta.url)`, the form every such test uses today; a path built
+// another way (path.resolve, a helper) is not found.
+test("every test that reads outside its workspace is declared, and every declared one reads outside it", () => {
+  const URL_IN_SOURCE = /new URL\(\s*"(\.\.?\/[^"]*)",\s*import\.meta\.url\s*\)/g;
+  const outside = globSync(["{apps,packages}/*/src/**/*.test.{ts,tsx}"], { cwd: root, exclude: ["**/node_modules/**"] })
+    .filter((file) => {
+      const workspace = file.split("/").slice(0, 2).join("/");
+      return [...readFileSync(join(root, file), "utf8").matchAll(URL_IN_SOURCE)].some(([, target]) =>
+        relative(workspace, join(dirname(file), target)).startsWith(".."),
+      );
+    })
+    .sort();
+  assert.deepEqual(outside, [
+    "apps/run-worker/src/telemetry.int.test.ts",
+    "apps/run-worker/src/workflow-imports.unit.test.ts",
+    "apps/run-worker/src/workflows/replay.wf.test.ts",
+    "packages/domain/src/adapters/better-auth/only-adapter-imports.unit.test.ts",
+    "packages/domain/src/adapters/pi/only-adapter-imports.unit.test.ts",
+    "packages/domain/src/modules/rooms/only-append-event-writes.unit.test.ts",
+    "packages/domain/src/modules/runs/only-check-before-post.unit.test.ts",
+    "packages/domain/src/no-hard-delete.unit.test.ts",
+  ]);
+  assert.deepEqual(READERS.map(({ test }) => test).sort(), outside);
 });
 
 // fails if: every Markdown file counts as a document: the worker's usage guide is what the app answers from (#779, #795)
