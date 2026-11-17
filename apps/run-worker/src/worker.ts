@@ -10,7 +10,7 @@ import {
 import type { ActivityExecuteInput, ActivityInboundCallsInterceptor, Next } from "@temporalio/worker";
 import { type NativeConnection, Worker } from "@temporalio/worker";
 import { createAgentAssistActivities } from "./activities/agent-assists.ts";
-import { createCallActivities } from "./activities/calls.ts";
+import { createCallActivitiesIfConfigured } from "./activities/calls.ts";
 import { createDraftActivities } from "./activities/draft-rewrites.ts";
 import { createActivities, createApprovalActivities } from "./activities/index.ts";
 import { createCheckpointActivities } from "./activities/room-checkpoint.ts";
@@ -95,8 +95,8 @@ export function createRunWorker(options: RunWorkerOptions): Promise<Worker> {
       ...createToolActivities(options.deps),
       ...createMemoryActivities(options.deps),
       ...createCheckpointActivities(options.deps),
-      // #1043: the turns of the agents in a Google Meet call, and their voice.
-      ...createCallActivities(options.deps),
+      // #1043: the turns of the agents in a Google Meet call, and their voice; #1070, only with the meeting bot.
+      ...createCallActivitiesIfConfigured(options.deps),
       // ADR-0123: a Routine's firing, started by its Temporal Schedule.
       ...createRoutineActivities(options.deps),
       // #709 (d): a draft rewritten by the workspace's model.
