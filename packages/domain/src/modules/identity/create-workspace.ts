@@ -5,7 +5,12 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { dangerouslyFindMembershipOfUser, insertWorkspace, type WorkspaceView } from "./identity.repo.ts";
+import {
+  dangerouslyFindMembershipOfUser,
+  insertWorkspace,
+  nameUnnamedUserByEmail,
+  type WorkspaceView,
+} from "./identity.repo.ts";
 import { isSecondWorkspaceRefusal } from "./invite.repo.ts";
 import { insertOwner } from "./member.repo.ts";
 import type { Viewer } from "./resolve-viewer.ts";
@@ -53,6 +58,8 @@ export async function createWorkspace<T>(
     started = await deps.db.transaction(async (tx) => {
       await insertWorkspace(tx, auth, { name, slug });
       await insertOwner(tx, auth, uuidv7(now));
+      // Before startRooms, whose Room events carry the Owner's name.
+      await nameUnnamedUserByEmail(tx, auth.userId);
       return startRooms(tx, auth);
     });
   } catch (error) {
