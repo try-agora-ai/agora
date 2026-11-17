@@ -12,6 +12,7 @@ try {
   try {
     const { suspended } = await reconcileRoomAccess(deps);
     recordMemberAccessChanges({ suspended, reinstated: 0 });
+    await deps.db.execute("delete from room_member where status = 'suspended'");
     logger.info("room access reconciliation finished", { suspended });
   } catch (error) {
     logger.error("room access reconciliation failed", errorFields(error));
