@@ -3,19 +3,13 @@
 // Copyright (c) 2022 Stanislas Polu. MIT License: see LICENSE-DUST next to Cargo.toml.
 
 //! The filter of every search (#2, "Regras que valem aqui"): one workspace and a non-empty union of slices, applied
-//! inside Qdrant. The type has no constructor that skips it, and the index has no search that takes anything else.
+//! inside the query that orders the chunks by distance (ADR-0127). The type has no constructor that skips it, and the
+//! index has no search that takes anything else.
 
-use qdrant_client::qdrant::{Condition, Filter, Range};
+use serde_json::{Value, json};
 
 use crate::contract::FilterSlice;
 use crate::ids::{DataSourceId, WorkspaceId};
-
-/// Payload keys of a chunk in Qdrant, indexed for the filter.
-pub const WORKSPACE_KEY: &str = "workspace_id";
-pub const DATA_SOURCE_KEY: &str = "data_source_id";
-pub const PARENTS_KEY: &str = "parents";
-/// #319: when the chunk's document last changed at its source, in milliseconds since the Unix epoch.
-pub const UPDATED_AT_KEY: &str = "updated_at_ms";
 
 #[derive(Clone, Debug)]
 pub struct SearchFilter {
@@ -76,31 +70,26 @@ impl SearchFilter {
         self.updated_after_ms.is_some()
     }
 
-    /// `workspace AND (slice OR slice …)`, where a slice is `data source AND (any of its nodes in parents)`, and, with a
-    /// cut by time, `AND updated_at_ms > cut`. A chunk without the date (written before #319) does not pass a cut.
-    pub(crate) fn to_qdrant(&self) -> Filter {
-        let slices = self.slices.iter().map(|slice| {
-            let mut must = vec![Condition::matches(DATA_SOURCE_KEY, slice.data_source.to_string())];
-            if let Some(nodes) = &slice.descends_from {
-                must.push(Condition::matches(PARENTS_KEY, nodes.clone()));
-            }
-            Condition::from(Filter::must(must))
-        });
-        let mut must = vec![
-            Condition::matches(WORKSPACE_KEY, self.workspace.to_string()),
-            Condition::from(Filter::should(slices)),
-        ];
-        if let Some(after) = self.updated_after_ms {
-            // Qdrant compares numbers as f64: milliseconds of any date until the year 285 616 are exact in one.
-            must.push(Condition::range(
-                UPDATED_AT_KEY,
-                Range {
-                    gt: Some(after as f64),
-                    ..Range::default()
-                },
-            ));
-        }
-        Filter::must(must)
+    /// #319: only documents changed at their source after this instant, in milliseconds since the Unix epoch.
+    pub fn updated_after_ms(&self) -> Option<i64> {
+        self.updated_after_ms
+    }
+
+    /// The slices as the search reads them (`index::ChunkIndex::search_sql`): `[{data_source_id, descends_from}]`, a
+    /// chunk passing when it is of one slice's data source and, if the slice names nodes, its document descends from
+    /// one of them.
+    pub(crate) fn slices_json(&self) -> String {
+        let slices: Vec<Value> = self
+            .slices
+            .iter()
+            .map(|slice| {
+                json!({
+                    "data_source_id": slice.data_source.uuid().to_string(),
+                    "descends_from": slice.descends_from,
+                })
+            })
+            .collect();
+        Value::Array(slices).to_string()
     }
 }
 
@@ -133,21 +122,19 @@ mod tests {
         assert!(SearchFilter::new(workspace(), vec![slice(None), slice(Some(vec!["page-1"]))], None).is_ok());
     }
 
-    // fails if: the Qdrant filter leaves out the workspace, or joins the slices with AND
+    // fails if: the slices reach the search without their data source or their nodes, or a slice of the whole data
+    // source gains nodes that would narrow it
     #[test]
-    fn the_qdrant_filter_requires_the_workspace_and_one_of_the_slices() {
+    fn the_slices_reach_the_search_with_their_data_source_and_nodes() {
         let filter = SearchFilter::new(workspace(), vec![slice(None), slice(Some(vec!["folder-f"]))], None).unwrap();
-        let qdrant = filter.to_qdrant();
-        assert_eq!(qdrant.must.len(), 2);
+        let slices: Value = serde_json::from_str(&filter.slices_json()).unwrap();
+        let data_source = slice(None).data_source_id.uuid().to_string();
         assert_eq!(
-            qdrant.must[0],
-            Condition::matches(WORKSPACE_KEY, workspace().to_string())
+            slices,
+            json!([
+                {"data_source_id": data_source, "descends_from": null},
+                {"data_source_id": data_source, "descends_from": ["folder-f"]},
+            ])
         );
-        let Some(qdrant_client::qdrant::condition::ConditionOneOf::Filter(slices)) = &qdrant.must[1].condition_one_of
-        else {
-            panic!("the slices are not a nested filter: {qdrant:?}");
-        };
-        assert_eq!(slices.should.len(), 2);
-        assert!(slices.must.is_empty());
     }
 }

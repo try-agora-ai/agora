@@ -4,13 +4,11 @@ mod common;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::held_delete::HeldDelete;
 use common::{TestCore, workspace};
 use serde_json::{Value, json};
 
 // #316: an Owner removed a Connection. Its data source leaves the Core: none of its documents comes back in a search,
-// a write that arrives late is refused, and the removal of the chunks from Qdrant is finished by its repetition when
-// it fails half-way (#324).
+// a write that arrives late is refused, and its chunks go in the transaction that marks it (ADR-0127).
 
 fn removal(ws: &str, ds: &str) -> Value {
     json!({ "workspace_id": ws, "data_source_id": ds })
@@ -45,29 +43,25 @@ async fn a_removed_data_source_leaves_the_search_the_index_and_the_lists() {
     assert_eq!(core.indexed_texts(&ws).await, Vec::<String>::new());
     assert_eq!(nodes, 404);
     assert_eq!(listed, json!({ "data_sources": [] }));
-    assert_eq!(core.pending_cleanups().await, 0);
 }
 
-// fails if: the removal cleans each document in the collection of the Core that removes it, and the chunks a document
-// keeps in the collection it was written to, before a change of prefix, stay there (#372)
+// fails if: the removal deletes only the chunks of the model the Core uses now, and those a document keeps from the
+// model before stay (ADR-0127)
 #[tokio::test]
-async fn a_data_source_with_documents_in_two_collections_leaves_nothing_in_either() {
+async fn a_data_source_with_chunks_of_two_models_leaves_nothing_of_either() {
     let first = TestCore::start().await;
     let ws = workspace();
     let ds = first.data_source(&ws, "notion").await;
     first.upsert(&ws, &ds, "page", &["page"], A).await;
-    let prefix = format!("test_{}", uuid::Uuid::now_v7().simple());
-    let second = first.restart_with_prefix(&prefix).await;
+    let second = first.restart_with_model("fake-v2").await;
     second.upsert(&ws, &ds, "child", &["child", "page"], B).await;
-    let indexed_before = (first.indexed_texts(&ws).await, second.indexed_texts(&ws).await);
+    let indexed_before = second.indexed_texts(&ws).await;
 
     let (status, body) = second.post("/v1/data-sources/remove", &removal(&ws, &ds)).await;
 
-    assert_eq!(indexed_before, (vec![chunk("page", A)], vec![chunk("child", B)]));
+    assert_eq!(indexed_before, vec![chunk("child", B), chunk("page", A)]);
     assert_eq!((status, body), (200, json!({ "removed": true, "documents": 2 })));
-    assert_eq!(first.indexed_texts(&ws).await, Vec::<String>::new());
     assert_eq!(second.indexed_texts(&ws).await, Vec::<String>::new());
-    assert_eq!(second.pending_cleanups().await, 0);
 }
 
 // fails if: a write that arrives after the removal (an upsert still on the queue) puts a document back
@@ -138,32 +132,34 @@ async fn a_removal_touches_only_its_own_data_source_of_its_own_workspace() {
     );
 }
 
-// fails if: a removal whose deletion in Qdrant failed leaves the chunks once it is repeated, or shows them meanwhile
+// fails if: a removal that fails half-way leaves the data source marked without deleting its chunks, or deletes them
+// and leaves it active: ADR-0127 makes it one transaction
 #[tokio::test]
-async fn repeating_a_removal_whose_deletion_in_the_index_failed_deletes_the_chunks() {
-    let qdrant = HeldDelete::start(&common::qdrant_url()).await;
-    let core = TestCore::start_through(&qdrant.url).await;
+async fn a_removal_that_fails_half_way_changes_nothing_and_its_repetition_removes_everything() {
+    let core = TestCore::start().await;
     let ws = workspace();
     let ds = core.data_source(&ws, "notion").await;
     core.upsert(&ws, &ds, "page", &["page"], A).await;
-    qdrant.refuse();
+    // The deletion of the chunks, the last step of the removal, fails.
+    core.execute_as_admin(
+        "CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
+         CREATE TRIGGER refuse_delete BEFORE DELETE ON chunk FOR EACH ROW EXECUTE FUNCTION refuse();",
+    )
+    .await;
 
     let (failed, _) = core.post("/v1/data-sources/remove", &removal(&ws, &ds)).await;
     let found_after_failure = core.search("offsite", &ws, json!([{ "data_source_id": ds }])).await;
-    let pending_after_failure = core.pending_cleanups().await;
-    qdrant.accept();
+    core.execute_as_admin("DROP TRIGGER refuse_delete ON chunk").await;
     let (status, body) = core.post("/v1/data-sources/remove", &removal(&ws, &ds)).await;
 
     assert_eq!(failed, 500);
-    assert_eq!(found_after_failure, Vec::<String>::new());
-    assert_eq!(pending_after_failure, 1);
-    assert_eq!((status, body), (200, json!({ "removed": false, "documents": 0 })));
+    assert_eq!(found_after_failure, vec![chunk("page", A)]);
+    assert_eq!((status, body), (200, json!({ "removed": true, "documents": 1 })));
     assert_eq!(core.indexed_texts(&ws).await, Vec::<String>::new());
-    assert_eq!(core.pending_cleanups().await, 0);
 }
 
 // fails if: an upsert that read the data source as active before the removal marked it publishes its document, or
-// leaves its chunks in the index once the removal's cleanup ran before them
+// leaves its chunks in the index
 #[tokio::test]
 async fn an_upsert_under_way_when_the_data_source_is_removed_leaves_nothing() {
     let core = Arc::new(TestCore::start().await);
@@ -213,6 +209,4 @@ async fn an_upsert_under_way_when_the_data_source_is_removed_leaves_nothing() {
     assert_eq!(status, 404, "{body}");
     assert_eq!(removed, 200);
     assert_eq!(core.indexed_texts(&ws).await, Vec::<String>::new());
-    // #507: the upsert took its chunks out itself, and its record with them.
-    assert_eq!(core.index_writes(&ws).await, 0);
 }

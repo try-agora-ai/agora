@@ -1,587 +1,292 @@
-// Derived from the Dust core: the Qdrant upsert, cache, payload and search code of core/src/data_sources/data_source.rs
-// and core/src/data_sources/qdrant.rs, commit 97790b47b2b9f71777e04b97e5bc8e2aa5a32963.
-// Copyright (c) 2022 Stanislas Polu. MIT License: see LICENSE-DUST next to Cargo.toml.
-
-//! The chunk index in Qdrant: one collection per embedding model, with the workspace, the data source and the
-//! parents of each chunk in its payload, indexed so the filter runs inside the search (DEC-053).
+//! The chunk index, in the Core's own Postgres with pgvector (ADR-0127): the chunks of each document's published
+//! revision, with their vectors, in the table `chunk`. Every read takes the workspace; the search takes only a
+//! `SearchFilter`, and runs the filter inside the same query that orders by distance.
 
 use std::collections::HashMap;
-use std::fmt;
-use std::time::{Duration, Instant};
+use std::fmt::Write as _;
 
-use qdrant_client::qdrant::{
-    Condition, CountPointsBuilder, CreateCollectionBuilder, CreateFieldIndexCollectionBuilder, DeletePointsBuilder,
-    Distance, FieldType, Filter, KeywordIndexParamsBuilder, PointId, PointStruct, QueryPointsBuilder, Range,
-    ScrollPointsBuilder, SetPayloadPointsBuilder, UpsertPointsBuilder, VectorParamsBuilder, point_id::PointIdOptions,
-    vector_output::Vector,
-};
-use qdrant_client::{Payload, Qdrant};
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use crate::filter::{DATA_SOURCE_KEY, PARENTS_KEY, SearchFilter, UPDATED_AT_KEY, WORKSPACE_KEY};
+use crate::filter::SearchFilter;
 use crate::ids::{DataSourceId, WorkspaceId};
+use crate::store::StoreError;
 
-const DOCUMENT_KEY: &str = "document_key";
-const REVISION_KEY: &str = "revision";
-/// #323: the generation of the write that last wrote a point (`store::write_generation`).
-const GENERATION_KEY: &str = "generation";
-/// Points per upsert request, as in Dust: big upserts time out.
-const POINTS_PER_UPSERT: usize = 128;
+/// Chunks per insert: each carries its vector as text, about 15 kB for 1536 dimensions.
+const CHUNKS_PER_INSERT: usize = 256;
+/// pgvector's HNSW candidate list while searching (40 by default): wider, for the recall the Qdrant index had.
+const EF_SEARCH: u32 = 100;
 
-#[derive(Debug)]
-pub struct IndexError(String);
-
-impl fmt::Display for IndexError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "qdrant: {}", self.0)
-    }
-}
-
-impl std::error::Error for IndexError {}
-
-impl From<qdrant_client::QdrantError> for IndexError {
-    fn from(error: qdrant_client::QdrantError) -> Self {
-        // The status code only: Qdrant's messages can quote a payload.
-        let text = match &error {
-            qdrant_client::QdrantError::ResponseError { status } => format!("{:?}", status.code()),
-            _ => "request failed".to_string(),
-        };
-        Self(text)
-    }
-}
-
-// gRPC status codes, fixed by the gRPC specification; tonic, which defines them, is not a dependency of ours.
-const CANCELLED: i32 = 1;
-const DEADLINE_EXCEEDED: i32 = 4;
-const INTERNAL: i32 = 13;
-const UNAVAILABLE: i32 = 14;
-
-/// Qdrant did not answer: nothing listens at the address, or a request outlived the client's deadline, which tonic
-/// reports as `Cancelled` (#273).
-fn did_not_answer(error: &qdrant_client::QdrantError) -> bool {
-    let qdrant_client::QdrantError::ResponseError { status } = error else {
-        return false;
-    };
-    match i32::from(status.code()) {
-        CANCELLED | DEADLINE_EXCEEDED | UNAVAILABLE => true,
-        // How qdrant-client reports a connection that could not be opened.
-        INTERNAL => status.message().starts_with("Failed to connect"),
-        _ => false,
-    }
-}
-
-fn outlived_deadline(error: &qdrant_client::QdrantError) -> bool {
-    matches!(error, qdrant_client::QdrantError::ResponseError { status } if i32::from(status.code()) == CANCELLED)
-}
-
-/// Why the collection could not be made ready at startup, with the address of Qdrant and never its credentials.
-#[derive(Debug)]
-pub struct StartError {
-    address: String,
-    cause: StartCause,
-}
-
-#[derive(Debug)]
-enum StartCause {
-    DidNotAnswer,
-    /// What Qdrant did not create in time, the collection or the index of a key, and how long the start waited.
-    NotCreated(String, Duration),
-    Failed(IndexError),
-}
-
-impl fmt::Display for StartError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let address = &self.address;
-        match &self.cause {
-            StartCause::DidNotAnswer => write!(f, "qdrant at {address} did not answer"),
-            StartCause::NotCreated(what, waited) => write!(
-                f,
-                "qdrant at {address} did not create {what} within {}s",
-                waited.as_secs()
-            ),
-            StartCause::Failed(error) => write!(f, "qdrant at {address}: {}", error.0),
-        }
-    }
-}
-
-impl std::error::Error for StartError {}
-
-/// The scheme, host and port of an address: its user, password and query can carry secrets.
-fn public_address(url: &str) -> String {
-    match reqwest::Url::parse(url) {
-        Ok(url) => format!(
-            "{}://{}:{}/",
-            url.scheme(),
-            url.host_str().unwrap_or_default(),
-            url.port_or_known_default().unwrap_or_default()
-        ),
-        Err(_) => "an address that is not a URL".to_string(),
-    }
-}
-
-const CREATION_POLL: Duration = Duration::from_millis(200);
-
-/// A chunk of a document, with the payload the filter needs.
-pub struct ChunkPoint {
+/// A chunk of a document, with its vector.
+pub struct ChunkRow {
     pub offset: u32,
     pub chunk_hash: String,
     pub text: String,
-    pub vector: Vec<f32>,
-}
-
-/// What a point says about the document it came from.
-pub struct DocumentPayload<'a> {
-    pub workspace: WorkspaceId,
-    pub data_source: DataSourceId,
-    pub document_key: Uuid,
-    pub document_id: &'a str,
-    pub parents: &'a [String],
-    pub revision: &'a str,
-    pub generation: i64,
-    /// When the document last changed at its source, in milliseconds since the Unix epoch.
-    pub updated_at_ms: i64,
-}
-
-pub struct PointCount {
-    pub of_revision: u64,
-    pub all: u64,
+    /// The vector as pgvector reads it (`[0.1,0.2,…]`): written as read, never parsed (`vector_literal`).
+    pub vector: String,
 }
 
 pub struct IndexHit {
     pub document_key: Uuid,
-    pub revision: String,
     pub data_source: DataSourceId,
     pub chunk_offset: u32,
     pub text: String,
     pub score: f32,
 }
 
+#[derive(sqlx::FromRow)]
+struct HitRecord {
+    workspace_id: Uuid,
+    document_id: Uuid,
+    data_source_id: Uuid,
+    chunk_offset: i32,
+    text: String,
+    score: f32,
+}
+
+#[derive(Debug)]
+pub enum SearchError {
+    Store(StoreError),
+    /// A chunk of another workspace came back: the filter in the query is broken, and the search fails.
+    OutsideWorkspace,
+}
+
+impl From<StoreError> for SearchError {
+    fn from(error: StoreError) -> Self {
+        Self::Store(error)
+    }
+}
+
+/// The vector in pgvector's text form. Rust writes the shortest decimal that reads back as the same `f32`, so the
+/// vector stored is the one the embedder gave.
+pub fn vector_literal(vector: &[f32]) -> String {
+    let mut text = String::with_capacity(vector.len() * 12 + 2);
+    text.push('[');
+    for (i, value) in vector.iter().enumerate() {
+        if i > 0 {
+            text.push(',');
+        }
+        let _ = write!(text, "{value}");
+    }
+    text.push(']');
+    text
+}
+
 pub struct ChunkIndex {
-    client: Qdrant,
-    address: String,
-    collection: String,
-    dimensions: u64,
-    /// How long the start waits for a creation whose client stopped waiting (`config::DEFAULT_QDRANT_CREATION_WAIT`).
-    creation_wait: Duration,
+    model: String,
+    search_sql: String,
 }
 
 impl ChunkIndex {
-    pub fn connect(
-        url: &str,
-        api_key: Option<&str>,
-        collection: String,
-        dimensions: u64,
-        creation_wait: Duration,
-    ) -> Result<Self, IndexError> {
-        let client = Qdrant::from_url(url)
-            .api_key(api_key.map(str::to_string))
-            .skip_compatibility_check()
-            .build()
-            .map_err(IndexError::from)?;
-        Ok(Self {
-            client,
-            address: public_address(url),
-            collection,
-            dimensions,
-            creation_wait,
-        })
-    }
-
-    pub fn collection(&self) -> &str {
-        &self.collection
-    }
-
-    /// Creates the collection and its payload indexes when they are missing; safe to run at every start.
-    pub async fn ensure_collection(&self) -> Result<(), StartError> {
-        if !self
-            .client
-            .collection_exists(&self.collection)
-            .await
-            .map_err(|e| self.start_error(e))?
-        {
-            let request = CreateCollectionBuilder::new(&self.collection)
-                .vectors_config(VectorParamsBuilder::new(self.dimensions, Distance::Cosine));
-            if let Err(error) = self.client.create_collection(request).await {
-                // Another replica may have created it between the check and the creation, or Qdrant may still be
-                // creating it after the client stopped waiting.
-                self.created_meanwhile(error).await?;
-            }
+    /// The index of the embedder's model: only its vectors are read and compared.
+    pub fn new(model: &str, dimensions: u64) -> Self {
+        Self {
+            model: model.to_string(),
+            search_sql: Self::search_sql(model, dimensions),
         }
-        // Qdrant keeps each workspace's points together and searches only the filter's workspace.
-        let by_workspace = KeywordIndexParamsBuilder::default().is_tenant(true); // glossary-ignore: Qdrant's API name
-        self.ensure_field_index(
-            CreateFieldIndexCollectionBuilder::new(&self.collection, WORKSPACE_KEY, FieldType::Keyword)
-                .field_index_params(by_workspace),
-            WORKSPACE_KEY,
+    }
+
+    /// The search, with the model as a literal and the dimension in the casts: the index of each model is partial on
+    /// its name and built over the cast (migration `0007_chunk`), and Postgres only uses a partial index when the
+    /// query's condition implies it at planning time, which a parameter does not in a generic plan. The model is the
+    /// embedder's own constant; its quotes are doubled all the same.
+    ///
+    /// The filter (`SearchFilter`, ADR-0042): the workspace, then one of the slices (a data source, and, if given, a
+    /// node in the document's `parents`), then the cut by time, on the date the row published (#319). The document
+    /// and its data source must be active (ADR-0024, #316).
+    fn search_sql(model: &str, dimensions: u64) -> String {
+        let model = model.replace('\'', "''");
+        let distance = format!("c.embedding::vector({dimensions}) <=> $1::vector({dimensions})");
+        format!(
+            "SELECT c.workspace_id, c.document_id, c.data_source_id, c.chunk_offset, c.text,
+                    (1 - ({distance}))::real AS score
+             FROM chunk c
+             JOIN document d ON d.id = c.document_id AND d.workspace_id = c.workspace_id AND d.status = 'active'
+             JOIN data_source s ON s.id = c.data_source_id AND s.workspace_id = c.workspace_id AND s.status = 'active'
+             WHERE c.workspace_id = $2 AND c.model = '{model}'
+               AND EXISTS (
+                 SELECT 1 FROM jsonb_to_recordset($3::jsonb) AS f(data_source_id uuid, descends_from text[])
+                 WHERE f.data_source_id = c.data_source_id
+                   AND (f.descends_from IS NULL OR d.parents && f.descends_from))
+               AND ($4::bigint IS NULL OR d.source_updated_at > to_timestamp($4::double precision / 1000))
+             ORDER BY {distance}
+             LIMIT $5"
         )
-        .await?;
-        for key in [DATA_SOURCE_KEY, PARENTS_KEY, DOCUMENT_KEY, REVISION_KEY] {
-            self.ensure_field_index(
-                CreateFieldIndexCollectionBuilder::new(&self.collection, key, FieldType::Keyword),
-                key,
-            )
-            .await?;
-        }
-        self.ensure_field_index(
-            CreateFieldIndexCollectionBuilder::new(&self.collection, GENERATION_KEY, FieldType::Integer),
-            GENERATION_KEY,
-        )
-        .await?;
-        // #319: the cut by time is a range on this key, inside the search.
-        self.ensure_field_index(
-            CreateFieldIndexCollectionBuilder::new(&self.collection, UPDATED_AT_KEY, FieldType::Integer),
-            UPDATED_AT_KEY,
-        )
-        .await
     }
 
-    /// Creates the index of `key`, waiting for it when the client stopped waiting before Qdrant answered (#367): as
-    /// with a collection, a loaded Qdrant finishes the creation after its caller left, and qdrant-client's one retry
-    /// can outlive the deadline too.
-    async fn ensure_field_index(
-        &self,
-        request: CreateFieldIndexCollectionBuilder,
-        key: &str,
-    ) -> Result<(), StartError> {
-        let Err(error) = self.client.create_field_index(request.wait(true)).await else {
-            return Ok(());
-        };
-        if !outlived_deadline(&error) {
-            return Err(self.start_error(error));
-        }
-        let waited = Instant::now();
-        loop {
-            let info = self
-                .client
-                .collection_info(&self.collection)
-                .await
-                .map_err(|e| self.start_error(e))?;
-            if info.result.is_some_and(|c| c.payload_schema.contains_key(key)) {
-                return Ok(());
-            }
-            if waited.elapsed() >= self.creation_wait {
-                return Err(StartError {
-                    address: self.address.clone(),
-                    cause: StartCause::NotCreated(format!("the index of {key}"), self.creation_wait),
-                });
-            }
-            tokio::time::sleep(CREATION_POLL).await;
-        }
-    }
-
-    /// After a creation that failed: whether the collection exists, waiting for it when the client stopped waiting
-    /// before Qdrant answered.
-    async fn created_meanwhile(&self, error: qdrant_client::QdrantError) -> Result<(), StartError> {
-        let outlived_deadline = outlived_deadline(&error);
-        let waited = Instant::now();
-        loop {
-            if self
-                .client
-                .collection_exists(&self.collection)
-                .await
-                .map_err(|e| self.start_error(e))?
-            {
-                return Ok(());
-            }
-            if !outlived_deadline {
-                return Err(self.start_error(error));
-            }
-            if waited.elapsed() >= self.creation_wait {
-                return Err(StartError {
-                    address: self.address.clone(),
-                    cause: StartCause::NotCreated("the collection".to_string(), self.creation_wait),
-                });
-            }
-            tokio::time::sleep(CREATION_POLL).await;
-        }
-    }
-
-    fn start_error(&self, error: qdrant_client::QdrantError) -> StartError {
-        let cause = if did_not_answer(&error) {
-            StartCause::DidNotAnswer
-        } else {
-            StartCause::Failed(error.into())
-        };
-        StartError {
-            address: self.address.clone(),
-            cause,
-        }
-    }
-
-    pub async fn health(&self) -> Result<(), IndexError> {
-        self.client.health_check().await?;
-        Ok(())
-    }
-
-    fn document(workspace: WorkspaceId, document_key: Uuid) -> Vec<Condition> {
-        vec![
-            Condition::matches(WORKSPACE_KEY, workspace.to_string()),
-            Condition::matches(DOCUMENT_KEY, document_key.to_string()),
-        ]
-    }
-
-    /// The vectors already in the index for a document, by the hash of each chunk's text.
+    /// The vectors the document already has, by the hash of each chunk's text (Dust's cache by chunk), of this model.
     pub async fn vectors_by_chunk_hash(
         &self,
+        conn: &mut PgConnection,
         workspace: WorkspaceId,
         document_key: Uuid,
-    ) -> Result<HashMap<String, Vec<f32>>, IndexError> {
-        let mut vectors = HashMap::new();
-        let mut offset: Option<PointId> = None;
-        loop {
-            let mut request = ScrollPointsBuilder::new(&self.collection)
-                .filter(Filter::must(Self::document(workspace, document_key)))
-                .limit(1024)
-                .with_payload(true)
-                .with_vectors(true);
-            if let Some(offset) = offset.take() {
-                request = request.offset(offset);
-            }
-            let page = self.client.scroll(request).await?;
-            for point in page.result {
-                let hash = point.payload.get("chunk_hash").and_then(|v| v.as_str()).cloned();
-                let vector = point.vectors.and_then(|v| v.get_vector());
-                if let (Some(hash), Some(Vector::Dense(dense))) = (hash, vector) {
-                    vectors.insert(hash, dense.data);
-                }
-            }
-            offset = page.next_page_offset;
-            if offset.is_none() {
-                return Ok(vectors);
-            }
-        }
+    ) -> Result<HashMap<String, String>, StoreError> {
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT DISTINCT ON (chunk_hash) chunk_hash, embedding::text FROM chunk
+             WHERE workspace_id = $1 AND document_id = $2 AND model = $3",
+        )
+        .bind(workspace.uuid())
+        .bind(document_key)
+        .bind(&self.model)
+        .fetch_all(conn)
+        .await?;
+        Ok(rows.into_iter().collect())
     }
 
-    /// Writes the chunks of one revision, next to the other revisions of the document. A point's id comes from the
-    /// document, the revision and the offset, so writing the same revision again overwrites it.
-    pub async fn write_revision(
+    /// How many chunks of this model the document has: the published revision's, or none.
+    pub async fn count_chunks(
         &self,
-        document: &DocumentPayload<'_>,
-        chunks: Vec<ChunkPoint>,
-    ) -> Result<(), IndexError> {
-        let points: Vec<PointStruct> = chunks
-            .into_iter()
-            .map(|chunk| {
-                let mut payload = Payload::new();
-                payload.insert(WORKSPACE_KEY, document.workspace.to_string());
-                payload.insert(DATA_SOURCE_KEY, document.data_source.to_string());
-                payload.insert(PARENTS_KEY, document.parents.to_vec());
-                payload.insert(DOCUMENT_KEY, document.document_key.to_string());
-                payload.insert("document_id", document.document_id.to_string());
-                payload.insert(REVISION_KEY, document.revision.to_string());
-                payload.insert(GENERATION_KEY, document.generation);
-                payload.insert(UPDATED_AT_KEY, document.updated_at_ms);
-                payload.insert("chunk_offset", i64::from(chunk.offset));
-                payload.insert("chunk_hash", chunk.chunk_hash);
-                payload.insert("text", chunk.text);
-                PointStruct::new(
-                    point_id(document.document_key, document.revision, chunk.offset),
-                    chunk.vector,
-                    payload,
-                )
-            })
-            .collect();
-        let mut points = points.into_iter().peekable();
-        while points.peek().is_some() {
-            let batch: Vec<PointStruct> = points.by_ref().take(POINTS_PER_UPSERT).collect();
-            self.client
-                .upsert_points(UpsertPointsBuilder::new(&self.collection, batch).wait(true))
-                .await?;
-        }
-        Ok(())
-    }
-
-    /// Removes the points of every revision of the document but `revision` that a write older than `generation` wrote
-    /// last. #323: a write whose lock was lost after it published can get here after a newer write of the document
-    /// published and cleaned; the points that newer write wrote, or wrote again, carry a higher generation and stay.
-    /// A point without one was written before generations existed, by a write older than any that has one.
-    pub async fn delete_other_revisions(
-        &self,
+        conn: &mut PgConnection,
         workspace: WorkspaceId,
         document_key: Uuid,
-        revision: &str,
-        generation: i64,
-    ) -> Result<(), IndexError> {
-        self.delete_other_revisions_in(&self.collection, workspace, document_key, revision, generation)
+    ) -> Result<i64, StoreError> {
+        sqlx::query_scalar("SELECT count(*) FROM chunk WHERE workspace_id = $1 AND document_id = $2 AND model = $3")
+            .bind(workspace.uuid())
+            .bind(document_key)
+            .bind(&self.model)
+            .fetch_one(conn)
             .await
     }
 
-    /// #507: as `delete_other_revisions`, in `collection`, the one a recorded write put its chunks in.
-    pub async fn delete_other_revisions_in(
+    /// Replaces every chunk of the document, of any model, with `chunks`. In the transaction that publishes the row:
+    /// the row and its chunks change together or not at all.
+    pub async fn replace_chunks(
         &self,
-        collection: &str,
-        workspace: WorkspaceId,
-        document_key: Uuid,
-        revision: &str,
-        generation: i64,
-    ) -> Result<(), IndexError> {
-        let mut stale = Filter::must(Self::document(workspace, document_key));
-        stale.must_not = vec![Condition::matches(REVISION_KEY, revision.to_string())];
-        stale.should = older_generations(generation);
-        self.client
-            .delete_points(DeletePointsBuilder::new(collection).points(stale).wait(true))
-            .await?;
-        Ok(())
-    }
-
-    /// How many points the document has in the index: of `revision`, and of every revision.
-    pub async fn count_points(
-        &self,
-        workspace: WorkspaceId,
-        document_key: Uuid,
-        revision: &str,
-    ) -> Result<PointCount, IndexError> {
-        let count = |filter: Filter| async {
-            let response = self
-                .client
-                .count(CountPointsBuilder::new(&self.collection).filter(filter).exact(true))
-                .await?;
-            Ok::<_, IndexError>(response.result.map_or(0, |result| result.count))
-        };
-        let mut of_revision = Self::document(workspace, document_key);
-        of_revision.push(Condition::matches(REVISION_KEY, revision.to_string()));
-        Ok(PointCount {
-            of_revision: count(Filter::must(of_revision)).await?,
-            all: count(Filter::must(Self::document(workspace, document_key))).await?,
-        })
-    }
-
-    /// Changes the parents of every chunk of a document, without touching the vectors.
-    pub async fn set_parents(
-        &self,
-        workspace: WorkspaceId,
-        document_key: Uuid,
-        parents: &[String],
-    ) -> Result<(), IndexError> {
-        let mut payload = Payload::new();
-        payload.insert(PARENTS_KEY, parents.to_vec());
-        self.client
-            .set_payload(
-                SetPayloadPointsBuilder::new(&self.collection, payload)
-                    .points_selector(Filter::must(Self::document(workspace, document_key)))
-                    .wait(true),
-            )
-            .await?;
-        Ok(())
-    }
-
-    /// #324: in `collection`, the one that holds the chunks, which after a change of model is not this index's. #372:
-    /// with `older_than`, only the points that a write older than that generation wrote last, as in
-    /// `delete_other_revisions`: a newer write of the document may have written there again since.
-    pub async fn delete_document(
-        &self,
-        collection: &str,
-        workspace: WorkspaceId,
-        document_key: Uuid,
-        older_than: Option<i64>,
-    ) -> Result<(), IndexError> {
-        let mut points = Filter::must(Self::document(workspace, document_key));
-        if let Some(generation) = older_than {
-            points.should = older_generations(generation);
-        }
-        self.client
-            .delete_points(DeletePointsBuilder::new(collection).points(points).wait(true))
-            .await?;
-        Ok(())
-    }
-
-    /// #316: deletes every chunk of a removed data source of the workspace from `collection`.
-    pub async fn delete_data_source(
-        &self,
-        collection: &str,
+        tx: &mut PgConnection,
         workspace: WorkspaceId,
         data_source: DataSourceId,
-    ) -> Result<(), IndexError> {
-        self.client
-            .delete_points(
-                DeletePointsBuilder::new(collection)
-                    .points(Filter::must([
-                        Condition::matches(WORKSPACE_KEY, workspace.to_string()),
-                        Condition::matches(DATA_SOURCE_KEY, data_source.to_string()),
-                    ]))
-                    .wait(true),
+        document_key: Uuid,
+        chunks: &[ChunkRow],
+    ) -> Result<(), StoreError> {
+        delete_document_chunks(tx, workspace, document_key).await?;
+        for batch in chunks.chunks(CHUNKS_PER_INSERT) {
+            let offsets: Vec<i32> = batch
+                .iter()
+                .map(|c| i32::try_from(c.offset).unwrap_or(i32::MAX))
+                .collect();
+            let hashes: Vec<&str> = batch.iter().map(|c| c.chunk_hash.as_str()).collect();
+            let texts: Vec<&str> = batch.iter().map(|c| c.text.as_str()).collect();
+            let vectors: Vec<&str> = batch.iter().map(|c| c.vector.as_str()).collect();
+            sqlx::query(
+                "INSERT INTO chunk (id, workspace_id, data_source_id, document_id, chunk_offset, chunk_hash, text, model,
+                                    embedding)
+                 SELECT uuidv7(), $1, $2, $3, u.chunk_offset, u.chunk_hash, u.text, $4, u.embedding::vector
+                 FROM unnest($5::int[], $6::text[], $7::text[], $8::text[]) AS u(chunk_offset, chunk_hash, text, embedding)",
             )
+            .bind(workspace.uuid())
+            .bind(data_source.uuid())
+            .bind(document_key)
+            .bind(&self.model)
+            .bind(&offsets)
+            .bind(&hashes)
+            .bind(&texts)
+            .bind(&vectors)
+            .execute(&mut *tx)
             .await?;
+        }
         Ok(())
     }
 
-    /// The nearest chunks inside the filter, by score, `limit` of them after the first `offset`. There is no search
-    /// without a filter.
+    /// The nearest `limit` chunks inside the filter, by score. There is no search without a filter.
     pub async fn search(
         &self,
+        pool: &PgPool,
         filter: &SearchFilter,
-        vector: Vec<f32>,
-        offset: u64,
-        limit: u64,
-    ) -> Result<Vec<IndexHit>, IndexError> {
-        let response = self
-            .client
-            .query(
-                QueryPointsBuilder::new(&self.collection)
-                    .query(vector)
-                    .filter(filter.to_qdrant())
-                    .offset(offset)
-                    .limit(limit)
-                    .with_payload(true),
-            )
+        vector: &[f32],
+        limit: u32,
+    ) -> Result<Vec<IndexHit>, SearchError> {
+        let mut tx = pool.begin().await?;
+        // pgvector 0.8: the HNSW scan goes on past its candidate list while the filter leaves fewer than `limit`, in
+        // the order of distance, so a filter that keeps few chunks still gets the nearest ones it keeps.
+        sqlx::query(
+            "SELECT set_config('hnsw.iterative_scan', 'strict_order', true), set_config('hnsw.ef_search', $1, true)",
+        )
+        .bind(EF_SEARCH.to_string())
+        .execute(&mut *tx)
+        .await?;
+        let records: Vec<HitRecord> = sqlx::query_as(&self.search_sql)
+            .bind(vector_literal(vector))
+            .bind(filter.workspace().uuid())
+            .bind(filter.slices_json())
+            .bind(filter.updated_after_ms())
+            .bind(i64::from(limit))
+            .fetch_all(&mut *tx)
             .await?;
-        let mut hits = Vec::with_capacity(response.result.len());
-        for point in response.result {
-            let payload = &point.payload;
-            let text = |key: &str| payload.get(key).and_then(|value| value.as_str()).cloned();
-            let broken = || IndexError("a chunk without its payload".to_string());
-            // The filter already required the workspace; a chunk of another one here is a bug, and fails the search.
-            if text(WORKSPACE_KEY) != Some(filter.workspace().to_string()) {
-                return Err(IndexError("a chunk outside the filter's workspace".to_string()));
+        tx.commit().await?;
+        let mut hits = Vec::with_capacity(records.len());
+        for record in records {
+            // The query already requires the workspace; a chunk of another one here is a bug, and fails the search.
+            if record.workspace_id != filter.workspace().uuid() {
+                return Err(SearchError::OutsideWorkspace);
             }
-            let document_key = text(DOCUMENT_KEY)
-                .and_then(|key| Uuid::parse_str(&key).ok())
-                .ok_or_else(broken)?;
-            let revision = text(REVISION_KEY).ok_or_else(broken)?;
-            let data_source = text(DATA_SOURCE_KEY)
-                .and_then(|id| DataSourceId::parse(&id))
-                .ok_or_else(broken)?;
-            let chunk_offset = payload
-                .get("chunk_offset")
-                .and_then(|value| value.as_integer())
-                .and_then(|offset| u32::try_from(offset).ok())
-                .ok_or_else(broken)?;
-            let chunk_text = text("text").ok_or_else(broken)?;
             hits.push(IndexHit {
-                document_key,
-                revision,
-                data_source,
-                chunk_offset,
-                text: chunk_text,
-                score: point.score,
+                document_key: record.document_id,
+                data_source: DataSourceId::from_uuid(record.data_source_id),
+                chunk_offset: u32::try_from(record.chunk_offset).unwrap_or(0),
+                text: record.text,
+                score: record.score,
             });
         }
         Ok(hits)
     }
 }
 
-/// The points a write older than `generation` wrote last, or written before generations existed (#323).
-fn older_generations(generation: i64) -> Vec<Condition> {
-    let older = Range {
-        // Exact: Postgres hands out fewer than 2^53 transaction ids in the life of a cluster.
-        lt: Some(generation as f64),
-        ..Range::default()
-    };
-    vec![
-        Condition::range(GENERATION_KEY, older),
-        Condition::is_empty(GENERATION_KEY),
-    ]
+/// Every chunk of the document: when it is removed, in the transaction that marks it (ADR-0024).
+pub async fn delete_document_chunks(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    document_key: Uuid,
+) -> Result<(), StoreError> {
+    sqlx::query("DELETE FROM chunk WHERE workspace_id = $1 AND document_id = $2")
+        .bind(workspace.uuid())
+        .bind(document_key)
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
-fn point_id(document_key: Uuid, revision: &str, offset: u32) -> PointId {
-    let hash = blake3::Hasher::new()
-        .update(document_key.as_bytes())
-        .update(revision.as_bytes())
-        .update(&offset.to_le_bytes())
-        .finalize();
-    let mut bytes = [0u8; 16];
-    bytes.copy_from_slice(&hash.as_bytes()[..16]);
-    PointId {
-        point_id_options: Some(PointIdOptions::Uuid(Uuid::from_bytes(bytes).to_string())),
+/// #316: every chunk of a removed data source, in the transaction that marks it.
+pub async fn delete_data_source_chunks(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    data_source: DataSourceId,
+) -> Result<u64, StoreError> {
+    Ok(
+        sqlx::query("DELETE FROM chunk WHERE workspace_id = $1 AND data_source_id = $2")
+            .bind(workspace.uuid())
+            .bind(data_source.uuid())
+            .execute(conn)
+            .await?
+            .rows_affected(),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // fails if: a vector is written with a precision that changes it, or in a form pgvector does not read
+    #[test]
+    fn a_vector_is_written_as_pgvector_reads_it_without_losing_precision() {
+        let vector = [0.1_f32, -0.000_000_123_4, 1.0, 0.333_333_34];
+        let literal = vector_literal(&vector);
+        assert!(literal.starts_with('[') && literal.ends_with(']'));
+        let read: Vec<f32> = literal[1..literal.len() - 1]
+            .split(',')
+            .map(|v| v.parse().unwrap())
+            .collect();
+        assert_eq!(read, vector);
+    }
+
+    // fails if: the search leaves the workspace or the slices out of the query, or names the model as a parameter, which
+    // keeps Postgres from using the model's partial index
+    #[test]
+    fn the_search_requires_the_workspace_and_the_slices_and_names_the_model() {
+        let sql = ChunkIndex::search_sql("text-embedding-3-small", 1536);
+        assert!(sql.contains("c.workspace_id = $2"));
+        assert!(sql.contains("jsonb_to_recordset($3::jsonb)"));
+        assert!(sql.contains("c.model = 'text-embedding-3-small'"));
+        assert!(sql.contains("ORDER BY c.embedding::vector(1536) <=> $1::vector(1536)"));
+        assert!(ChunkIndex::search_sql("it's", 3).contains("c.model = 'it''s'"));
     }
 }
