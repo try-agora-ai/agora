@@ -22,6 +22,52 @@ const NO_RUNTIME_EFFECT = [
   /^e2e\/(quarantine\.txt|spec-map\.json)$/,
   /^e2e\/support\/[^/]+\.test\.ts$/,
 ];
+/**
+ * Tests that read the repository from disk instead of importing it, and what they read (#1093). No package depends on
+ * what they read, so the dependency graph alone would let a change there pass untested; when one does, only these test
+ * files of the package run, unless its whole suite already does. `onlyFiles`: it uses no database, so it skips the minute
+ * the package's configuration spends preparing them. ci-plan.test.mjs fails on a test that reads outside its workspace
+ * without being here.
+ */
+/** The product files of `folders` with these extensions: the guards leave out tests, and read neither Markdown nor Rust. */
+const sources = (folders, extensions, { tests }) =>
+  new RegExp(`^(${folders.join("|")})/.*${tests ? "" : "(?<!\\.test)"}\\.(${extensions.join("|")})$`);
+const CODE = ["ts", "tsx", "mts", "js", "mjs"];
+
+export const READERS = [
+  // The guards of ADR-0010, ADR-0020, ADR-0024 and of #18 and #19 look for writes and imports in these folders.
+  {
+    test: "packages/domain/src/adapters/better-auth/only-adapter-imports.unit.test.ts",
+    reads: sources(["apps", "packages", "scripts", "tests"], CODE, { tests: true }),
+    onlyFiles: true,
+  },
+  {
+    test: "packages/domain/src/adapters/pi/only-adapter-imports.unit.test.ts",
+    reads: sources(["apps", "packages", "scripts", "tests"], CODE, { tests: true }),
+    onlyFiles: true,
+  },
+  {
+    test: "packages/domain/src/modules/rooms/only-append-event-writes.unit.test.ts",
+    reads: sources(["apps", "packages", "rust", "scripts"], [...CODE, "sql"], { tests: false }),
+    onlyFiles: true,
+  },
+  {
+    test: "packages/domain/src/modules/runs/only-check-before-post.unit.test.ts",
+    reads: sources(["apps", "packages"], CODE, { tests: false }),
+    onlyFiles: true,
+  },
+  {
+    test: "packages/domain/src/no-hard-delete.unit.test.ts",
+    reads: sources(["apps", "packages", "scripts"], [...CODE, "sql"], { tests: false }),
+    onlyFiles: true,
+  },
+  // #173: it starts the API as its image runs it.
+  { test: "apps/run-worker/src/telemetry.int.test.ts", reads: /^apps\/api\// },
+  // It lints probe workflows with the rules of biome.json.
+  { test: "apps/run-worker/src/workflow-imports.unit.test.ts", reads: /^biome\.json$/ },
+  // The pins of the root catalog: a change to them is a production change, which already runs every package's tests.
+  { test: "apps/run-worker/src/workflows/replay.wf.test.ts", reads: /^package\.json$/ },
+];
 const IMAGES_ONLY = /(^|\/)Dockerfile[^/]*$|(^|\/)nginx|^\.dockerignore$|^scripts\/(smoke|copy-package-closure)/;
 const INFRASTRUCTURE = /^compose\.ya?ml$|^docker\//;
 const TEST_FILE = /\.(test|spec)\.tsx?$/;
@@ -91,7 +137,7 @@ export function phaseLimit(phase, cpus = availableParallelism()) {
   return phase ? Math.max(1, Math.floor(cpus / 2)) : 1;
 }
 
-function stepsFor({ tests, build, architecture, rust, images, e2e, mutationSince }, workspaces) {
+function stepsFor({ tests, readers, build, architecture, rust, images, e2e, mutationSince }, workspaces) {
   const run = (name, ...args) => ({ name, command: ["bun", "run", ...(args.length ? args : [name])] });
   const steps = [
     { name: "install", command: ["bun", "install", "--frozen-lockfile"] },
@@ -106,8 +152,19 @@ function stepsFor({ tests, build, architecture, rust, images, e2e, mutationSince
   ];
   if (architecture) steps.push({ ...run("architecture", "arch:validate"), phase: "checks" });
   for (const { dir, name, hasTests } of workspaces) {
-    if (tests.has(dir) && hasTests) {
+    if (!hasTests) continue;
+    if (tests.has(dir)) {
       steps.push({ ...run(`test ${dir}`, "--filter", name, "test"), phase: "tests", transient: TIMEOUTS_UNDER_LOAD });
+    } else if (readers.get(dir)?.size) {
+      const chosen = [...readers.get(dir)];
+      const light = chosen.every(({ onlyFiles }) => onlyFiles);
+      const config = light ? ["--config", "../../tests/vitest.files.config.ts"] : [];
+      const files = chosen.map(({ test }) => test.slice(dir.length + 1)).sort();
+      steps.push({
+        ...run(`readers ${dir}`, "--filter", name, "test", ...config, ...files),
+        phase: light ? "checks" : "tests",
+        transient: TIMEOUTS_UNDER_LOAD,
+      });
     }
   }
   if (rust) {
@@ -140,6 +197,7 @@ export function fullPlan(root, { mutationSince } = {}) {
   return stepsFor(
     {
       tests: new Set(workspaces.map(({ dir }) => dir)),
+      readers: new Map(),
       build: true,
       architecture: true,
       rust: true,
@@ -197,7 +255,15 @@ export function ciPlan(files, root, baseVersion = committedVersion(root)) {
   if (files.length === 0) return fullPlan(root).filter(({ name }) => name !== "e2e");
   const workspaces = readWorkspaces(root);
   const map = JSON.parse(readFileSync(join(root, "e2e/spec-map.json"), "utf8"));
-  const need = { tests: new Set(), build: false, architecture: false, rust: false, images: false, e2e: new Set() };
+  const need = {
+    tests: new Set(),
+    readers: new Map(),
+    build: false,
+    architecture: false,
+    rust: false,
+    images: false,
+    e2e: new Set(),
+  };
   const allTests = () => {
     for (const { dir } of workspaces) need.tests.add(dir);
   };
@@ -218,14 +284,23 @@ export function ciPlan(files, root, baseVersion = committedVersion(root)) {
     addSpecs(map.smoke);
   };
   for (const file of files) {
-    if (NO_RUNTIME_EFFECT.some((rule) => rule.test(file))) continue;
     const packageFile = file.match(PACKAGE_FILE);
+    const change =
+      packageFile && existsSync(join(root, file))
+        ? packageChange(baseVersion(file), readFileSync(join(root, file), "utf8"))
+        : undefined;
+    // Its scripts are not what a reader reads.
+    if (change === "none") continue;
+    for (const reader of READERS) {
+      if (!reader.reads.test(file)) continue;
+      const { dir } = workspaces.find((workspace) => reader.test.startsWith(`${workspace.dir}/`));
+      need.readers.set(dir, (need.readers.get(dir) ?? new Set()).add(reader));
+    }
+    if (NO_RUNTIME_EFFECT.some((rule) => rule.test(file))) continue;
     if (file === "bun.lock") {
       allTests();
       productionDependency();
-    } else if (packageFile && existsSync(join(root, file))) {
-      const change = packageChange(baseVersion(file), readFileSync(join(root, file), "utf8"));
-      if (change === "none") continue;
+    } else if (change) {
       if (packageFile[1]) for (const dir of withDependents(dirname(file), workspaces)) need.tests.add(dir);
       else allTests();
       if (change === "production") productionDependency();
