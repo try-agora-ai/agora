@@ -94,7 +94,7 @@ Um merge com `development` que altere código depois da revisão exige conferir 
 
 ### GitHub Actions
 
-Os workflows ficam no repositório só com disparo manual (`workflow_dispatch`): o Actions está suspenso, e um X vermelho em todo push não diz nada. O portão é o status `local-ci`. A atualização semanal das skills e o relatório de branches paradas também só rodam quando disparados.
+O `ci.yml` roda em todo pull request e em todo push na `development`, e o `pr-format.yml` em todo pull request, nos runners da Blacksmith, **em sombra** ([ADR-0127](adr/0127-ci-no-actions-em-sombra-na-blacksmith.md)): o portão continua o status `local-ci`, e um X vermelho do Actions não barra merge. `node scripts/ci-shadow.mjs [--days 14] [--json]` lista, por commit, onde os dois discordam, com p50 e p95 de cada um nos commits que têm os dois; divergência é defeito de um dos dois, e se investiga. A atualização semanal das skills e o relatório de branches paradas só rodam quando disparados.
 
 ## Número repetido de migration ou de ADR
 
