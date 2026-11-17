@@ -221,6 +221,8 @@ export function RoomConversation({
       else if (stickToBottom.current) element.scrollTop = element.scrollHeight;
     });
     heights.current = observer;
+    // The log itself too: it gets shorter as Message grows with a long draft (2026-11-13), with no child resized.
+    observer.observe(element);
     return () => {
       observer.disconnect();
       heights.current = null;

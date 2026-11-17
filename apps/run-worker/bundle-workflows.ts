@@ -3,9 +3,15 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { bundleWorkflowCode } from "@temporalio/worker";
-import { workflowInterceptorModules, workflowsPath } from "./src/worker.ts";
+import { callWorkflowsPath, workflowBundles, workflowInterceptorModules, workflowsPath } from "./src/worker.ts";
 
-const out = fileURLToPath(new URL("./dist/workflow-bundle.js", import.meta.url));
-mkdirSync(fileURLToPath(new URL("./dist/", import.meta.url)), { recursive: true });
-const { code } = await bundleWorkflowCode({ workflowsPath, workflowInterceptorModules });
-writeFileSync(out, code);
+const dist = new URL("./dist/", import.meta.url);
+mkdirSync(fileURLToPath(dist), { recursive: true });
+// #1070: one bundle without a call's workflow and one with it; the worker loads the second only with the meeting bot.
+for (const [name, path] of [
+  [workflowBundles.plain, workflowsPath],
+  [workflowBundles.calls, callWorkflowsPath],
+] as const) {
+  const { code } = await bundleWorkflowCode({ workflowsPath: path, workflowInterceptorModules });
+  writeFileSync(fileURLToPath(new URL(name, dist)), code);
+}

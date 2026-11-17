@@ -27,6 +27,9 @@ export function useRoomCall({
   onSignedOut: () => void;
 }) {
   const [call, setCall] = useState<CallResponse | null>(null);
+  // #1070: whether the server answered a reading of the call. One without the meeting bot answers 404 to every route
+  // of calls, and the Room then shows nothing of them, not even the Meetings of calls it had.
+  const [answered, setAnswered] = useState(false);
   const [ending, setEnding] = useState(false);
   const [endError, setEndError] = useState<string | null>(null);
   // The start whose last attempt got no definite answer: the same call sent again keeps its eventId.
@@ -45,7 +48,9 @@ export function useRoomCall({
       document.hidden && call !== null
         ? undefined
         : void fetchActiveCall(client, roomId, controller.signal).then((result) => {
-            if (!controller.signal.aborted && result.ok) setCall(result.value.call);
+            if (controller.signal.aborted || !result.ok) return;
+            setAnswered(true);
+            setCall(result.value.call);
           });
     read();
     const poll = active ? setInterval(read, POLL_MS) : undefined;
@@ -89,5 +94,5 @@ export function useRoomCall({
     else setEndError(failureText(result.failure));
   }
 
-  return { call: active ? call : null, start, end, ending, endError };
+  return { call: active ? call : null, answered, start, end, ending, endError };
 }
