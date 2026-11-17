@@ -29,7 +29,6 @@ async function startBundledWorker(codexCredential: string) {
   const child = spawn(process.execPath, ["dist/main.mjs"], {
     cwd: WORKER_DIR,
     env: {
-      PATH: process.env.PATH,
       API_DATABASE_URL: "postgres://127.0.0.1:1/unreachable",
       REDIS_URL: "redis://127.0.0.1:1",
       TEMPORAL_ADDRESS: "127.0.0.1:1",
@@ -47,10 +46,10 @@ async function startBundledWorker(codexCredential: string) {
     output += chunk;
   });
   const [code] = await once(child, "close");
-  const lines = output
+  const lines: Array<Record<string, unknown>> = output
     .split("\n")
     .filter((line) => line.startsWith("{"))
-    .map((line) => JSON.parse(line) as Record<string, unknown>);
+    .map((line) => JSON.parse(line));
   return { code, lines };
 }
 
