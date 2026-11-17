@@ -44,22 +44,57 @@ describe("the pi agent runtime", () => {
     expect(body.indexOf("D today and board")).toBeGreaterThan(body.indexOf("[Maya]: sum it up"));
   });
 
-  // fails if: a steer read at the safe point after a call does not reach the next call to the model, or the reply ends
-  // with the text written before it (ADR-0122)
-  it("a steer read after a call goes to the model as a person's message, and the next call's text is the reply", async () => {
+  // fails if: a steer read at the safe point after a call does not reach the next call to the model, or the reply the
+  // call wrote before it is dropped for the next call's text (ADR-0122, #1121)
+  it("a steer read after a call goes to the model as a person's message, and the reply keeps what that call wrote", async () => {
     const runtime = await startRuntime();
     fake.willAnswer(
       { kind: "reply", text: "We ship Friday.", usage: { input: 1, output: 1 } },
-      { kind: "reply", text: "We ship Friday, with the Safari fix.", usage: { input: 1, output: 1 } },
+      { kind: "reply", text: "The Safari bug is fixed too.", usage: { input: 1, output: 1 } },
     );
     const steers = [["[Bea]: also the Safari bug"]];
 
     const reply = await runtime.reply({ ...input(), takeSteering: async () => steers.shift() ?? [] });
 
-    expect(reply).toEqual(expect.objectContaining({ kind: "finished", text: "We ship Friday, with the Safari fix." }));
+    expect(reply).toEqual(
+      expect.objectContaining({ kind: "finished", text: "We ship Friday.\n\nThe Safari bug is fixed too." }),
+    );
     expect(fake.requests).toHaveLength(2);
     expect(JSON.stringify(fake.requests[0]?.body)).not.toContain("[Bea]: also the Safari bug");
-    expect(JSON.stringify(fake.requests[1]?.body)).toContain("[Bea]: also the Safari bug");
+    const second = JSON.stringify(fake.requests[1]?.body);
+    expect(second).toContain("[Bea]: also the Safari bug");
+    expect(second).toContain("Your reply above will be posted as you wrote it");
+  });
+
+  // fails if: what a steered call wrote is lost without a word when the reply ends with nothing to post, or the
+  // runtime tells the run the text instead of its size (#1121)
+  it("a reply that stops at its limit after a steer tells the run the size of the text it will not post", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer(
+      { kind: "reply", text: "We ship Friday.", usage: { input: 1, output: 1 } },
+      { kind: "tool_call", name: "search_library", args: { query: "Safari" }, usage: { input: 1, output: 1 } },
+    );
+    const steers = [["[Bea]: also the Safari bug"]];
+    let calls = 0;
+    const unposted: unknown[][] = [];
+
+    const reply = await runtime.reply({
+      ...input(),
+      afterModelCall: () => ++calls < 2,
+      takeSteering: async () => steers.shift() ?? [],
+      onUnpostedText: (...args: unknown[]) => unposted.push(args),
+      tools: [
+        {
+          name: "search_library",
+          description: "Searches the Room's documents.",
+          parameters: { query: { description: "What to look for." } },
+          execute: async () => ({ content: "Nothing was found.", resultCount: 0 }),
+        },
+      ],
+    });
+
+    expect(reply.kind).toBe("stopped");
+    expect(unposted).toEqual([[15]]);
   });
 
   // fails if: a steer is read, and so marked read, after a call that reached the run's limit, which makes no next call
@@ -532,6 +567,37 @@ describe("the pi agent runtime", () => {
     expect(second).not.toContain("This action waits for an approval.");
     expect(second).toContain("linear__create_issue");
     expect(textsOf(fake.requests[1]?.body)).toEqual(textsOf(fake.requests[0]?.body));
+  });
+
+  // fails if: a reply steered after it wrote the reply, then paused on a write, goes on without that reply, or the
+  // runtime tells the run it dropped a text it still posts (#1121)
+  it("a steered reply that pauses on a write keeps what it wrote before the steer when it goes on", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer(
+      { kind: "reply", text: "We ship Friday.", usage: { input: 1, output: 1 } },
+      { kind: "tool_call", name: "linear__create_issue", args: { title: "Safari" }, usage: { input: 1, output: 1 } },
+      { kind: "reply", text: "Filed ENG-2 for the Safari bug.", usage: { input: 1, output: 1 } },
+    );
+    const tools = [writeTool("linear__create_issue", [])];
+    const steers = [["[Bea]: also file the Safari bug"]];
+    const unposted: number[] = [];
+
+    const paused = await runtime.reply({
+      ...input(),
+      tools,
+      takeSteering: async () => steers.shift() ?? [],
+      onUnpostedText: (characters) => unposted.push(characters),
+    });
+    if (paused.kind !== "paused") throw new Error(`expected a pause, got ${paused.kind}`);
+    const resumed = await runtime.reply({
+      ...input(),
+      tools,
+      onUnpostedText: (characters) => unposted.push(characters),
+      resume: { transcript: JSON.parse(JSON.stringify(paused.transcript)), result: "ENG-2 was created." },
+    });
+
+    expect(resumed).toMatchObject({ kind: "finished", text: "We ship Friday.\n\nFiled ENG-2 for the Safari bug." });
+    expect(unposted).toEqual([]);
   });
 
   // fails if: an approval paused before #1028 resumes without the date, board or other per-run context
