@@ -12,13 +12,14 @@ import { type RecalledMemory, readRoomCheckpoint, renderMemory } from "../memory
 import { METIS_PLATFORM_SKILLS } from "../metis/index.ts";
 import {
   findEventByEventId,
+  findEventBySeq,
   findRoomRoster,
   listMessagesUpTo,
   type RoomMessage,
   type RoomRoster,
 } from "../rooms/index.ts";
 import { activityBoardSection } from "./activity-board.ts";
-import { colleagueToneSection } from "./colleague-tone.ts";
+import { callSummarySection, colleagueToneSection, spokenReplySection } from "./colleague-tone.ts";
 import { readRunMemory } from "./read-run-memory.ts";
 import { queuedEventId, retryEventId } from "./run-event-id.ts";
 import {
@@ -30,6 +31,7 @@ import {
   systemPromptOf,
   tokensOf,
 } from "./run-prompt.ts";
+import { findReadSteerSeqs } from "./run-steer.repo.ts";
 import { findRun, findTriggerSeqBefore, type RunRecord } from "./runs.repo.ts";
 
 /**
@@ -236,12 +238,20 @@ export async function buildRunContext(
   const board: ContextItem[] =
     boardText === null ? [] : [{ origin: { kind: "room", roomId: run.roomId }, text: boardText }];
   // #875: the platform's own text, nothing of a Room or an agent; G1 only asks that it be labelled with the run's Room.
-  const tone: ContextItem = { origin: section.origin, text: colleagueToneSection() };
+  // #1043: a run a line of a call asked for answers aloud in the call.
+  const trigger = await findEventBySeq(deps.db, auth, run.roomId, run.triggerSeq);
+  const spoken = trigger?.type === "call.utterance";
+  const callEnded = trigger?.type === "call.ended";
+  const extra = spoken ? [spokenReplySection()] : callEnded ? [callSummarySection()] : [];
+  const tone: ContextItem = { origin: section.origin, text: [colleagueToneSection(), ...extra].join("\n\n") };
 
   // A person's name and an agent's (#19: the agents' replies) by id; uuids of both kinds never collide.
   const names = new Map<string, string>();
+  // #1043: a line spoken in a call reads `[Ana · call]`, by the name the call showed.
   const lineOf = (message: RoomMessage) =>
-    `${stampOf(message.createdAt)} [${(message.author.type === "system" ? undefined : names.get(message.author.id)) ?? "Someone"}]: ${message.text}`;
+    message.speaker !== undefined
+      ? `${stampOf(message.createdAt)} [${message.speaker} · call]: ${message.text}`
+      : `${stampOf(message.createdAt)} [${(message.author.type === "system" ? undefined : names.get(message.author.id)) ?? "Someone"}]: ${message.text}`;
   // #709: an older message names its files; only the request's are read, below.
   const named = (message: RoomMessage) =>
     message.attachments.length === 0
@@ -409,6 +419,12 @@ export async function buildRunContext(
     upTo = oldest.seq - 1;
   }
 
+  // ADR-0122: what the run read, and, for a Try again, what the run it repeats had read before it.
+  const readSeqs = [
+    ...(run.retryOf === null ? [] : await findReadSteerSeqs(deps.db, auth, run.retryOf)),
+    ...(await findReadSteerSeqs(deps.db, auth, run.id)),
+  ];
+  const steered = personal ? [] : await steerLines(deps, auth, run, [...new Set(readSeqs)]);
   // #984: a line of the platform's, about the Room's own log, labelled with the run's Room as the tone is.
   const cutLine: ContextItem[] = cut
     ? [{ origin: section.origin, text: cutHistoryLine(stampOf(mustExist(oldestSent).createdAt)) }]
@@ -466,10 +482,49 @@ export async function buildRunContext(
     },
     prompt,
     model: version.model,
-    messages: lines.reverse().map((line) => line.text),
+    // ADR-0122: the steers the run read come after its request, as it read them; a generation that starts again (a
+    // retried attempt, a redo, a Try again) reads them again.
+    messages: [...lines.reverse().map((line) => line.text), ...steered],
     contextSectionTokens: tokensOf(section.text),
     contextCut,
     ...(images.length > 0 && { images }),
+  });
+}
+
+/** ADR-0122: what the model is told of a message that reached it at a step of its work, before the message. */
+const STEER_PREAMBLE =
+  "This message was sent to you in the Room while you were working. Take it into account in your current work.";
+
+/**
+ * ADR-0122: the steers at `seqs` as the model reads them, each a message line of the Room as in the context, after the
+ * preamble; in the Room's order. Only messages of the run's Room.
+ */
+export async function steerLines(
+  deps: Pick<Deps, "db">,
+  auth: AuthContext,
+  run: Pick<RunRecord, "roomId">,
+  seqs: number[],
+): Promise<string[]> {
+  if (seqs.length === 0) return [];
+  const wanted = new Set(seqs);
+  const messages = (
+    await listMessagesUpTo(deps.db, auth, {
+      roomId: run.roomId,
+      upTo: Math.max(...seqs),
+      after: Math.min(...seqs) - 1,
+      limit: RECENT_MESSAGES,
+    })
+  )
+    .filter((message) => wanted.has(message.seq))
+    .reverse();
+  const people = await findPeopleNamesEverInWorkspace(deps.db, auth, [
+    ...new Set(messages.flatMap((message) => (message.author.type === "user" ? [message.author.id] : []))),
+  ]);
+  return messages.map((message) => {
+    const name = message.author.type === "user" ? people.get(message.author.id) : undefined;
+    const files =
+      message.attachments.length === 0 ? "" : ` [Attached: ${message.attachments.map((file) => file.name).join(", ")}]`;
+    return `${STEER_PREAMBLE}\n${stampOf(message.createdAt)} [${name ?? "Someone"}]: ${message.text}${files}`;
   });
 }
 

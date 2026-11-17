@@ -1,5 +1,6 @@
 import {
   AgentResponse,
+  ApprovalRuleListResponse,
   fromPublicId,
   MeResponse,
   Problem,
@@ -399,4 +400,79 @@ it.each([
       ? [["approval.expired", ids]]
       : [["action.finished", { ...ids, status: "interrupted", toolCalled: false }]],
   );
+});
+
+// fails if: the reason of a decline is lost on its way to the Room's log, or a decline takes "Always allow"
+it("a decline's reason reaches the log; a decline with always allow is refused with 400", async () => {
+  const { app, beaSession, roomId, path } = await scenario();
+
+  const mixed = await post(app, beaSession, path, { eventId: nextEventId(), decision: "decline", alwaysAllow: "room" });
+  expect(mixed.status).toBe(400);
+  const declined = await post(app, beaSession, path, {
+    eventId: nextEventId(),
+    decision: "decline",
+    reason: "Wrong team",
+  });
+  expect(declined.status).toBe(204);
+
+  const log = await expectJson(
+    await app.request(`/rooms/${roomId}/events`, { headers: beaSession }),
+    200,
+    RoomEventsResponse,
+  );
+  const decision = log.events.find((event) => event.type === "approval.declined");
+  expect(decision?.payload).toMatchObject({ reason: "Wrong team" });
+});
+
+// fails if: "Always allow" makes no rule, the rule is listed or revoked by someone other than who made it or an Owner,
+// another workspace sees it, or the list needs no session (ADR-0119)
+it("always allow makes a rule that its maker and an Owner list and revoke, and nobody else, nor another workspace", async () => {
+  const { app, deps, beaSession, calSession, olgaSession, roomId, path, agentId } = await scenario();
+
+  const approved = await post(app, beaSession, path, {
+    eventId: nextEventId(),
+    decision: "approve",
+    alwaysAllow: "room",
+  });
+  expect(approved.status).toBe(204);
+  const log = await expectJson(
+    await app.request(`/rooms/${roomId}/events`, { headers: beaSession }),
+    200,
+    RoomEventsResponse,
+  );
+  const decision = log.events.find((event) => event.type === "approval.approved");
+  expect(decision?.payload).toMatchObject({ rule: { scope: "room" } });
+
+  const query = `/approval-rules?agentId=${toPublicId("agent", agentId)}`;
+  const mine = await expectJson(await app.request(query, { headers: beaSession }), 200, ApprovalRuleListResponse);
+  expect(mine.rules).toHaveLength(1);
+  expect(mine.rules[0]).toMatchObject({ operation: "create_issue", tool: { name: "Linear" }, room: { id: roomId } });
+  const owner = await expectJson(
+    await app.request("/approval-rules", { headers: olgaSession }),
+    200,
+    ApprovalRuleListResponse,
+  );
+  expect(owner.rules.map((rule) => rule.id)).toEqual(mine.rules.map((rule) => rule.id));
+  const other = await expectJson(
+    await app.request("/approval-rules", { headers: calSession }),
+    200,
+    ApprovalRuleListResponse,
+  );
+  expect(other.rules).toEqual([]);
+  const bobSession = await signIn(deps, "google", bob);
+  await post(app, bobSession, "/workspaces", { name: "Globex" });
+  const globex = await expectJson(
+    await app.request("/approval-rules", { headers: bobSession }),
+    200,
+    ApprovalRuleListResponse,
+  );
+  expect(globex.rules).toEqual([]);
+  expect((await app.request("/approval-rules")).status).toBe(401);
+
+  const rulePath = `/approval-rules/${mine.rules[0]?.id}`;
+  expect((await app.request(rulePath, { method: "DELETE", headers: calSession })).status).toBe(404);
+  expect((await app.request(rulePath, { method: "DELETE", headers: bobSession })).status).toBe(404);
+  expect((await app.request(rulePath, { method: "DELETE", headers: beaSession })).status).toBe(204);
+  const after = await expectJson(await app.request(query, { headers: beaSession }), 200, ApprovalRuleListResponse);
+  expect(after.rules).toEqual([]);
 });

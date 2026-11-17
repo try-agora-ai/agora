@@ -62,6 +62,21 @@ const ApiEnv = DatabaseEnv.extend({
   /** Temporal Cloud's API key; it turns TLS on. Unset only for the local development server. */
   TEMPORAL_API_KEY: z.string().min(1).optional(),
   /**
+   * #1043: the meeting bot (Attendee) that brings agents to Google Meet calls: its API, its key, the secret its
+   * webhooks are signed with, and where it delivers them (the API's internal route, on the private network). All four
+   * or none; without them, "Add agent to call" is not offered.
+   */
+  MEETING_BOT_URL: z.url().optional(),
+  MEETING_BOT_TOKEN: z.string().min(1).optional(),
+  MEETING_BOT_WEBHOOK_SECRET: z.string().min(1).optional(),
+  MEETING_BOT_WEBHOOK_URL: z.url().optional(),
+  /**
+   * #1043 (F8): calendar invites by email. The domain of the agents' invite addresses, and the secret the email
+   * worker signs each invite with. Both or none; without them the invite route answers 404.
+   */
+  CALENDAR_INVITE_DOMAIN: z.string().min(3).optional(),
+  CALENDAR_INVITE_SECRET: z.string().min(32).optional(),
+  /**
    * How long after an Owner's recorded opening of a Room they are not in another reading of it records nothing (#21):
    * reconnections, reloads and pages of history of the same reading session. 30 minutes by default.
    */
@@ -86,6 +101,23 @@ const ApiEnv = DatabaseEnv.extend({
     .string()
     .regex(/^(?:[^<>]+ <[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+>|[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+)$/, "not an email sender")
     .optional(),
+  /**
+   * ADR-0124: the VAPID key pair (base64url, as `web-push generate-vapid-keys` prints it) and the contact the push
+   * services see, `mailto:` or `https:`. Without them no browser notification is sent; in development, a fixed pair is
+   * derived instead, the same in the API and the Run Worker. The Run Worker needs the same three.
+   */
+  VAPID_PUBLIC_KEY: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{80,100}$/, "not a VAPID public key")
+    .optional(),
+  VAPID_PRIVATE_KEY: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{40,50}$/, "not a VAPID private key")
+    .optional(),
+  VAPID_SUBJECT: z
+    .string()
+    .regex(/^(mailto:\S+@\S+|https:\/\/\S+)$/, "a mailto: or https: contact")
+    .default("mailto:support@agora.localhost"),
   /**
    * The Core's internal address and this service's token for it (#245, ADR-0042): the Library browses its data sources
    * and checks the items of a Collection there. Without them the API starts, and the Library's routes fail.
@@ -185,6 +217,10 @@ const ApiEnv = DatabaseEnv.extend({
   .refine((env) => env.RESEND_API_KEY !== undefined || env.NODE_ENV !== "production", {
     path: ["RESEND_API_KEY"],
     message: "in production the emails are sent through Resend",
+  })
+  .refine((env) => (env.VAPID_PUBLIC_KEY === undefined) === (env.VAPID_PRIVATE_KEY === undefined), {
+    path: ["VAPID_PRIVATE_KEY"],
+    message: "the VAPID keys go in pairs: set both or neither",
   })
   .refine((env) => env.RESEND_FROM !== undefined || env.RESEND_API_KEY === undefined, {
     path: ["RESEND_FROM"],
@@ -293,6 +329,29 @@ export function loadConfig(env: Env = process.env) {
       parsed.RESEND_API_KEY && parsed.RESEND_FROM
         ? { apiKey: parsed.RESEND_API_KEY, from: parsed.RESEND_FROM }
         : undefined,
+    calendarInvites:
+      parsed.CALENDAR_INVITE_DOMAIN && parsed.CALENDAR_INVITE_SECRET
+        ? { domain: parsed.CALENDAR_INVITE_DOMAIN, secret: parsed.CALENDAR_INVITE_SECRET }
+        : undefined,
+    meetingBot:
+      parsed.MEETING_BOT_URL &&
+      parsed.MEETING_BOT_TOKEN &&
+      parsed.MEETING_BOT_WEBHOOK_SECRET &&
+      parsed.MEETING_BOT_WEBHOOK_URL
+        ? {
+            baseUrl: parsed.MEETING_BOT_URL,
+            apiKey: parsed.MEETING_BOT_TOKEN,
+            webhookSecret: parsed.MEETING_BOT_WEBHOOK_SECRET,
+            webhookUrl: parsed.MEETING_BOT_WEBHOOK_URL,
+          }
+        : undefined,
+    // ADR-0124: "development" asks for the derived pair, only there; elsewhere, no keys means no notifications.
+    vapid:
+      parsed.VAPID_PUBLIC_KEY && parsed.VAPID_PRIVATE_KEY
+        ? { publicKey: parsed.VAPID_PUBLIC_KEY, privateKey: parsed.VAPID_PRIVATE_KEY, subject: parsed.VAPID_SUBJECT }
+        : parsed.NODE_ENV === "development"
+          ? ("development" as const)
+          : undefined,
   };
 }
 

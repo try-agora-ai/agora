@@ -13,6 +13,14 @@ import type { ApiClient } from "@/lib/api.ts";
 import { formatDate } from "@/lib/date-format.ts";
 import { fetchMemoryHistory, memoryFailureText } from "@/lib/room-memory.ts";
 import { Badge } from "./badge.tsx";
+import { MemoryEditForm } from "./memory-edit-form.tsx";
+
+const REASON_TEXT: Record<NonNullable<MemoryItem["retractedReason"]>, string> = {
+  undo: "Undone",
+  outdated: "No longer valid",
+  wrong: "Wrong",
+  other: "Forgotten",
+};
 
 const STATUS_TEXT: Record<MemoryItem["status"], string> = {
   active: "Current",
@@ -37,6 +45,9 @@ export function MemoryRow({
   onForget,
   onContest,
   onErase,
+  onInvalidate,
+  onChanged,
+  onSignedOut,
 }: {
   item: MemoryItem;
   client: ApiClient;
@@ -49,10 +60,17 @@ export function MemoryRow({
   onForget: () => void;
   onContest: () => void;
   onErase: (target: MemoryItem) => void;
+  /** Launch pack: "No longer valid" ends the item's validity now, with who and why. */
+  onInvalidate?: (() => void) | undefined;
+  /** After an Edit saved a new version. */
+  onChanged?: (() => void) | undefined;
+  onSignedOut?: (() => void) | undefined;
 }) {
+  const [editing, setEditing] = useState(false);
   const [history, setHistory] = useState<MemoryItem[] | "loading" | string | null>(null);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const source = item.sourceSeqs[0];
+  const evidence = item.admission?.evidence[0];
   const eraseTarget = item.canErase
     ? item
     : Array.isArray(history)
@@ -91,15 +109,36 @@ export function MemoryRow({
       )}
       <p className="text-sm leading-normal break-words">{item.statement}</p>
       {item.admission && <p className="text-xs text-muted-foreground">Recorded automatically</p>}
+      {evidence && (
+        <p className="text-xs text-muted-foreground">
+          {`From a message by ${evidence.author.type === "user" ? nameOf(evidence.author.id) : "an agent"} · ${formatDate(new Date(evidence.assertedAt), now)}`}
+        </p>
+      )}
       <p className="text-xs text-muted-foreground">
         {item.confirmedBy && `Confirmed by ${nameOf(item.confirmedBy)} · `}
-        {formatDate(new Date(item.validFrom), now)}
+        {`Valid since ${formatDate(new Date(item.validFrom), now)}`}
+        {item.validTo && ` until ${formatDate(new Date(item.validTo), now)}`}
         {item.supersedesId && " · Replaces an earlier version"}
       </p>
       {item.retractedBy && item.retractedAt && (
         <p className="text-xs text-muted-foreground">
-          Forgotten by {nameOf(item.retractedBy)} · {formatDate(new Date(item.retractedAt), now)}
+          {item.retractedReason ? REASON_TEXT[item.retractedReason] : "Forgotten"} by {nameOf(item.retractedBy)} ·{" "}
+          {formatDate(new Date(item.retractedAt), now)}
+          {item.retractedNote && ` · “${item.retractedNote}”`}
         </p>
+      )}
+      {editing && (
+        <MemoryEditForm
+          client={client}
+          roomId={roomId}
+          item={item}
+          onSignedOut={() => onSignedOut?.()}
+          onCancel={() => setEditing(false)}
+          onDone={() => {
+            setEditing(false);
+            onChanged?.();
+          }}
+        />
       )}
       {item.kind === "commitment" && (item.assigneeUserId || item.dueAt) && (
         <p className="flex flex-wrap items-center gap-2 text-xs">
@@ -122,6 +161,11 @@ export function MemoryRow({
           <History aria-hidden data-icon="inline-start" />
           History
         </Button>
+        {canForget && item.status === "active" && onChanged && !editing && (
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => setEditing(true)}>
+            Edit
+          </Button>
+        )}
         {canForget && item.status !== "suspended" && (
           <Button variant="ghost" size="sm" disabled={busy} onClick={onContest}>
             This is wrong
@@ -136,6 +180,9 @@ export function MemoryRow({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-44">
               <DropdownMenuGroup>
+                {canForget && onInvalidate && (
+                  <DropdownMenuItem onSelect={onInvalidate}>No longer valid</DropdownMenuItem>
+                )}
                 {canForget && <DropdownMenuItem onSelect={onForget}>Forget</DropdownMenuItem>}
                 {eraseTarget && (
                   <DropdownMenuItem variant="destructive" onSelect={() => onErase(eraseTarget)}>

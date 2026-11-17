@@ -3,7 +3,9 @@ import type { Db } from "../../platform/db/create-db.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { canReadRoom } from "../policy/index.ts";
+import { parseMessageSearch, searchesSomething } from "./message-search-query.ts";
 import { searchMessagesOfCaller, searchRoomsOfCaller } from "./rooms.repo.ts";
+import { findMessages, snippetOf } from "./search-messages.ts";
 
 export type WorkSearch = {
   /** #711: an archived Room is found as any other, and says it is archived. */
@@ -21,33 +23,38 @@ export type WorkSearch = {
 
 const ROOM_LIMIT = 10;
 const MESSAGE_LIMIT = 20;
-// How much of a message shows on each side of what matched; a shorter message shows whole.
-const CONTEXT = 60;
-
-/** The part of the text around the first place it contains the term, with "…" where it was cut. */
-function snippetOf(text: string, term: string): string {
-  if (text.length <= CONTEXT * 2 + term.length) return text;
-  const at = Math.max(0, text.toLocaleLowerCase().indexOf(term.toLocaleLowerCase()));
-  const start = Math.max(0, at - CONTEXT);
-  const end = Math.min(text.length, at + term.length + CONTEXT);
-  return `${start > 0 ? "…" : ""}${text.slice(start, end)}${end < text.length ? "…" : ""}`;
-}
 
 /**
  * #651: the search of Work. The Rooms the person is in, by name, and the messages of the Rooms they read, in their
  * workspace only. An Owner finds what is in the Rooms they are in; the others stay in All rooms, whose opening is
  * recorded (#21). The query never goes to a log: it is what the person typed, often a part of a message.
+ * ADR-0125: the messages are found by the full-text search, with the filters of `searchMessages` (`from:`, `in:`,
+ * dates, `is:agent`); a query without a letter or digit (`40%`) still finds the text as typed.
  */
 export async function searchWork(deps: { db: Db }, auth: AuthContext, input: { query: string }): Promise<WorkSearch> {
   const term = input.query.trim();
   if (term === "") return { rooms: [], messages: [] };
+  const query = parseMessageSearch(term);
+  const filtered = query.text !== term;
+  const worded = /[\p{L}\p{N}]/u.test(query.text);
   const [rooms, messages] = await Promise.all([
-    searchRoomsOfCaller(deps.db, auth, term, ROOM_LIMIT),
-    searchMessagesOfCaller(deps.db, auth, term, MESSAGE_LIMIT),
+    filtered || query.text === "" ? [] : searchRoomsOfCaller(deps.db, auth, query.text, ROOM_LIMIT),
+    worded || (filtered && searchesSomething(query))
+      ? findMessages(deps, auth, query, MESSAGE_LIMIT)
+      : textAsTyped(deps, auth, term),
   ]);
   const read = <T extends { membership: { role: "admin" | "member"; status: "active" | "suspended" } }>(rows: T[]) =>
     rows.filter((row) => canReadRoom(auth, { membership: row.membership, workspaceRole: null }));
-  const readable = read(messages);
+  return {
+    rooms: read(rooms).map((listed) => ({ id: listed.id, name: listed.name, archived: listed.archived })),
+    messages,
+  };
+}
+
+/** #651: the messages that contain the text as typed, for a query the full-text search has no word in. */
+async function textAsTyped(deps: { db: Db }, auth: AuthContext, term: string): Promise<WorkSearch["messages"]> {
+  const found = await searchMessagesOfCaller(deps.db, auth, term, MESSAGE_LIMIT);
+  const readable = found.filter((row) => canReadRoom(auth, { membership: row.membership, workspaceRole: null }));
   const authorIds = (type: "user" | "agent") => [
     ...new Set(readable.flatMap((message) => (message.author.type === type ? [message.author.id] : []))),
   ];
@@ -55,21 +62,18 @@ export async function searchWork(deps: { db: Db }, auth: AuthContext, input: { q
     findPeopleNamesEverInWorkspace(deps.db, auth, authorIds("user")),
     findAgentSummaries(deps.db, auth, authorIds("agent")),
   ]);
-  return {
-    rooms: read(rooms).map((listed) => ({ id: listed.id, name: listed.name, archived: listed.archived })),
-    messages: readable.map((message) => ({
-      roomId: message.roomId,
-      roomName: message.roomName,
-      roomArchived: message.roomArchived,
-      seq: message.seq,
-      author: {
-        ...message.author,
-        name:
-          (message.author.type === "user" ? people.get(message.author.id) : agents.get(message.author.id)?.name) ??
-          "Someone",
-      },
-      createdAt: message.createdAt,
-      snippet: snippetOf(message.text, term),
-    })),
-  };
+  return readable.map((message) => ({
+    roomId: message.roomId,
+    roomName: message.roomName,
+    roomArchived: message.roomArchived,
+    seq: message.seq,
+    author: {
+      ...message.author,
+      name:
+        (message.author.type === "user" ? people.get(message.author.id) : agents.get(message.author.id)?.name) ??
+        "Someone",
+    },
+    createdAt: message.createdAt,
+    snippet: snippetOf(message.text, [term]),
+  }));
 }

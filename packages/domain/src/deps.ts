@@ -4,6 +4,7 @@ import type { Db } from "./platform/db/create-db.ts";
 import type { Logger } from "./platform/logger.ts";
 import type { Redis } from "./platform/redis.ts";
 import type { AgentAssistant } from "./ports/agent-assistant.ts";
+import type { CallSessions } from "./ports/call-sessions.ts";
 import type { CatalogClient, ConnectionCredentials } from "./ports/connection-credentials.ts";
 import type { DomainRecords } from "./ports/domain-records.ts";
 import type { DraftRewriter } from "./ports/draft-rewriter.ts";
@@ -11,11 +12,17 @@ import type { IdentityProvider } from "./ports/identity-provider.ts";
 import type { LibraryIndex } from "./ports/library-index.ts";
 import type { LibraryFileKind, LibrarySources } from "./ports/library-sources.ts";
 import type { Mailer } from "./ports/mailer.ts";
+import type { MeetingBot } from "./ports/meeting-bot.ts";
+import type { MeetingNotesWriter } from "./ports/meeting-notes-writer.ts";
 import type { MessageAttachments } from "./ports/message-attachments.ts";
 import type { ModelProvider } from "./ports/model-provider.ts";
+import type { ProactivityClassifier } from "./ports/proactivity-classifier.ts";
+import type { RoutineScheduler } from "./ports/routine-scheduler.ts";
 import type { RunLauncher } from "./ports/run-launcher.ts";
+import type { SpeechSynthesizer } from "./ports/speech-synthesizer.ts";
 import type { ToolOperations } from "./ports/tool-operations.ts";
 import type { ToolServer } from "./ports/tool-server.ts";
+import type { WebPush } from "./ports/web-push.ts";
 
 /** Dependencies passed explicitly to every use case. Nothing arrives through a singleton. */
 export type Deps = {
@@ -31,6 +38,8 @@ export type Deps = {
   modelProviders: ModelProvider[];
   /** Starts the durable execution of a run (#18): Temporal, behind our port. */
   runLauncher: RunLauncher;
+  /** ADR-0123: the clock of the Routines on a schedule: Temporal's Schedules, behind our port. */
+  routineScheduler: RoutineScheduler;
   /**
    * #383 (P1 of epic #4): how many agents a person's message may call, and how many requests may wait for one agent
    * in a Room; past either, the whole message is refused.
@@ -59,6 +68,11 @@ export type Deps = {
    * server listed here goes with every authorization at it (#628), so the vault never registers a dynamic one instead.
    */
   toolCatalogClients: Array<{ serverUrl: string; client: CatalogClient }>;
+  /**
+   * ADR-0124: browser notifications, when the server has VAPID keys; without them no notification is sent and the web
+   * offers none.
+   */
+  webPush?: WebPush | undefined;
   /** The web's origin (`https://app.example`): the links in emails point to it. */
   webOrigin: string;
   /**
@@ -68,4 +82,29 @@ export type Deps = {
   ownerOpeningWindowMs: number;
   /** The readers of the Rooms followed on this instance (#517): one per process, shared by all its streams. */
   roomReaders: RoomReaders;
+  /**
+   * #1043: agents in Google Meet calls, where a meeting bot is configured; absent, "Add agent to call" is not offered.
+   * The API joins and hears the bots; the Run Worker decides who speaks and speaks.
+   */
+  calls?: CallServices;
+};
+
+/** #1043: what the calls need beyond the rest of the dependencies. */
+type CallServices = {
+  meetingBot: MeetingBot;
+  /** On the API only: where the meeting bot delivers its webhooks (the API's internal route), and the calls' workflows. */
+  webhookUrl?: string;
+  sessions?: CallSessions;
+  /** On the Run Worker only: the agents' voice, and the classifier of the participation gate. */
+  speech?: SpeechSynthesizer;
+  classifier?: ProactivityClassifier;
+  /** On the Run Worker only: the notes of a call that ended (summary, decisions, tasks, open questions). */
+  notesWriter?: MeetingNotesWriter;
+  /**
+   * #1043 (F8), on the API only: calendar invites by email: the domain of the agents' invite addresses, and the secret
+   * the email worker signs each invite with.
+   */
+  calendarInvites?: { domain: string; secret: string };
+  /** How the agents enter a call uncalled (ADR-0117): speak when sure (the default), only raise a hand, or never. */
+  proactivity?: "speak" | "raise_hand" | "off";
 };

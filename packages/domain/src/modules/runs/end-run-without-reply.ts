@@ -14,6 +14,7 @@ import type { RedoReason } from "./check-before-post.ts";
 import { endStoppedRun } from "./end-stopped-run.ts";
 import { launchQueuedPersonalRun } from "./next-personal-run.ts";
 import type { RunSpent } from "./run-budget.ts";
+import { launchSteerFallbackRuns } from "./run-steering.ts";
 import { findRun, type RunOutcome, type RunRecord, recordRunSpent } from "./runs.repo.ts";
 
 type EndDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher">;
@@ -87,5 +88,6 @@ export async function endRun(
   }
   if (finished === undefined || finished.outcome === null) throw new Error("An ended run is not finished");
   await launchQueuedPersonalRun(deps, auth, run);
+  await launchSteerFallbackRuns(deps, auth, run.id);
   return ok({ outcome: finished.outcome, resent: !ended.ok || ended.value.resent || finished.outcome !== outcome });
 }

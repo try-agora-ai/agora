@@ -281,6 +281,151 @@ export async function listRoomsOfCaller(
     .orderBy(desc(room.createdAt), desc(room.id));
 }
 
+/** ADR-0123: the names of the Rooms of `roomIds` in the caller's workspace; one of another workspace is left out. */
+export async function findRoomNames(
+  db: Db | Tx,
+  auth: WorkspaceScope,
+  roomIds: string[],
+): Promise<Map<string, string>> {
+  if (roomIds.length === 0) return new Map();
+  const rows = await db
+    .select({ id: room.id, name: room.name })
+    .from(room)
+    .where(and(inWorkspace(room.workspaceId, auth), inArray(room.id, roomIds)));
+  return new Map(rows.map((row) => [row.id, row.name]));
+}
+
+/**
+ * ADR-0126: the Rooms, and personal conversations, the caller is an active member of now, not archived nor deleted,
+ * with the last seq they saw and the Room's last seq: where something can wait on them.
+ */
+export async function listActiveRoomsOfCaller(
+  db: Db | Tx,
+  auth: AuthContext,
+): Promise<
+  Array<{ id: string; name: string; personal: boolean; lastReadSeq: number; lastSeq: number; role: RoomRole }>
+> {
+  const rows = await db
+    .select({
+      id: room.id,
+      name: room.name,
+      kind: room.kind,
+      lastReadSeq: roomMember.lastReadSeq,
+      lastSeq: room.lastSeq,
+      role: roomMember.role,
+    })
+    .from(roomMember)
+    .innerJoin(room, and(eq(room.id, roomMember.roomId), eq(room.workspaceId, roomMember.workspaceId)))
+    .where(
+      and(
+        inWorkspace(roomMember.workspaceId, auth),
+        eq(roomMember.userId, auth.userId),
+        eq(roomMember.status, "active"),
+        isKept,
+        isNull(room.archivedAt),
+      ),
+    )
+    .orderBy(asc(room.id));
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    personal: row.kind === "personal",
+    lastReadSeq: row.lastReadSeq,
+    lastSeq: row.lastSeq,
+    role: asRole(row.role),
+  }));
+}
+
+/** ADR-0126: what in a Room is for the caller: a message mentioning them, or the end of a run they asked for. */
+export type CallerAttentionEvent = {
+  roomId: string;
+  seq: number;
+  createdAt: Date;
+  /** After the last seq they saw in the Room: what the "@" of the list marks (#17, #388). */
+  unread: boolean;
+} & (
+  | { kind: "mention"; author: { type: "user" | "agent"; id: string }; text: string }
+  | { kind: "run_end"; agentId: string; status: "replied"; text: string | null }
+  | { kind: "run_end"; agentId: string; status: "failed" | "limit_reached"; runId: string; text: null }
+);
+
+/**
+ * ADR-0126: the events of `rooms` that are for the caller, as the "@" of the list counts them (`listRoomsOfCaller`):
+ * a message after the last seq they saw that mentions them, written by someone else, and the reply, the failure or the
+ * limit of a run they asked for; plus, already seen, those since `since`. The most recent first.
+ */
+export async function listAttentionEventsOfCaller(
+  db: Db | Tx,
+  auth: AuthContext,
+  input: { rooms: Array<{ id: string; lastReadSeq: number }>; since: Date; limit: number },
+): Promise<CallerAttentionEvent[]> {
+  if (input.rooms.length === 0) return [];
+  const mention = JSON.stringify([{ type: "user", id: auth.userId }]);
+  const lastRead = sql`case ${roomEvent.roomId} ${sql.join(
+    input.rooms.map((each) => sql`when ${each.id}::uuid then ${each.lastReadSeq}::bigint`),
+    sql` `,
+  )} else 0 end`;
+  const mentions = sql`(${roomEvent.type} = 'message.posted'
+    and ${roomEvent.authorId} is distinct from ${auth.userId}
+    and ${roomEvent.payload} -> 'mentions' @> ${mention}::jsonb)`;
+  const replies = sql`(${roomEvent.type} = 'message.posted'
+    and ${roomEvent.authorType} = 'agent'
+    and ${roomEvent.payload} ->> 'requestedBy' = ${auth.userId})`;
+  const failures = sql`(${roomEvent.type} = 'run.state_changed'
+    and ${roomEvent.payload} ->> 'status' in ('failed', 'limit_reached')
+    and ${roomEvent.payload} ->> 'requestedBy' = ${auth.userId})`;
+  const rows = await db
+    .select({
+      roomId: roomEvent.roomId,
+      seq: roomEvent.seq,
+      type: roomEvent.type,
+      authorType: roomEvent.authorType,
+      authorId: roomEvent.authorId,
+      text: sql<string | null>`${roomEvent.payload} ->> 'text'`,
+      status: sql<string | null>`${roomEvent.payload} ->> 'status'`,
+      runAgentId: sql<string | null>`${roomEvent.payload} ->> 'agentId'`,
+      runId: sql<string | null>`${roomEvent.payload} ->> 'runId'`,
+      createdAt: roomEvent.createdAt,
+      unread: sql<boolean>`${roomEvent.seq} > ${lastRead}`,
+      mentioned: sql<boolean>`${mentions}`,
+    })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, auth),
+        inArray(
+          roomEvent.roomId,
+          input.rooms.map((each) => each.id),
+        ),
+        or(sql`${roomEvent.seq} > ${lastRead}`, gte(roomEvent.createdAt, input.since)),
+        or(mentions, replies, failures),
+      ),
+    )
+    .orderBy(desc(roomEvent.createdAt), desc(roomEvent.seq))
+    .limit(input.limit);
+  return rows.flatMap((row): CallerAttentionEvent[] => {
+    const base = { roomId: row.roomId, seq: row.seq, createdAt: row.createdAt, unread: row.unread };
+    const { text } = row;
+    if (row.type === "message.posted" && row.mentioned && row.authorId !== null) {
+      const type = row.authorType === "agent" ? "agent" : "user";
+      return [{ ...base, kind: "mention", author: { type, id: row.authorId }, text: text ?? "" }];
+    }
+    if (row.type === "message.posted" && row.authorType === "agent" && row.authorId !== null) {
+      return [{ ...base, kind: "run_end", agentId: row.authorId, status: "replied", text }];
+    }
+    const { status, runAgentId: agentId, runId } = row;
+    if (
+      row.type === "run.state_changed" &&
+      typeof agentId === "string" &&
+      typeof runId === "string" &&
+      (status === "failed" || status === "limit_reached")
+    ) {
+      return [{ ...base, kind: "run_end", agentId, status, runId, text: null }];
+    }
+    return [];
+  });
+}
+
 /** The Room's name in the caller's workspace; none when it is not one of its Rooms. */
 export async function findRoomName(db: Db | Tx, auth: AuthContext, roomId: string): Promise<string | undefined> {
   const [row] = await db
@@ -1099,11 +1244,22 @@ export function toRoomEvent(row: EventRow): RoomEvent {
       const mentionSpans = mentionSpansOf(field("mentionSpans"));
       return { ...base, type: "message.posted", payload: { ...payload, mentions: mentionsOf(mentions), mentionSpans } };
     }
-    if (mentions === undefined) return { ...base, type: "message.posted", payload: { text } };
+    // ADR-0123: a Routine's request carries the Routine's id and name; any other message has none.
+    const stored = field("routine");
+    const routine =
+      isRecord(stored) && isText(stored.id) && isText(stored.name)
+        ? { routine: { id: stored.id, name: stored.name } }
+        : undefined;
+    if (mentions === undefined) return { ...base, type: "message.posted", payload: { text, ...routine } };
     return {
       ...base,
       type: "message.posted",
-      payload: { text, mentions: mentionsOf(mentions), mentionSpans: mentionSpansOf(field("mentionSpans")) },
+      payload: {
+        text,
+        mentions: mentionsOf(mentions),
+        mentionSpans: mentionSpansOf(field("mentionSpans")),
+        ...routine,
+      },
     };
   }
   if (isAgentChange(row.type)) {
@@ -1223,12 +1379,27 @@ export function toRoomEvent(row: EventRow): RoomEvent {
     if (typeof runId !== "string" || typeof agentId !== "string") throw new Error("A run.dismissed event has no run");
     return { ...base, type: "run.dismissed", payload: { runId, agentId } };
   }
+  if (row.type === "run.messages_read") {
+    const runId = field("runId");
+    const agentId = field("agentId");
+    const messageSeqs = field("messageSeqs");
+    if (
+      typeof runId !== "string" ||
+      typeof agentId !== "string" ||
+      !Array.isArray(messageSeqs) ||
+      !messageSeqs.every((seq) => typeof seq === "number")
+    )
+      throw new Error("A run.messages_read event has no run or messages");
+    return { ...base, type: "run.messages_read", payload: { runId, agentId, messageSeqs } };
+  }
   if (row.type === "approval.requested") {
     const ids = ["approvalId", "runId", "requestedBy", "toolId", "toolName", "operation", "expiresAt"] as const;
     const [approvalId, runId, requestedBy, toolId, toolName, operation, expiresAt] = ids.map(field);
     const args = field("args");
     const accountOwner = field("accountOwner");
     const needsAccount = field("needsAccount");
+    const toolServer = field("toolServer");
+    const rule = field("rule");
     if (
       typeof approvalId !== "string" ||
       typeof runId !== "string" ||
@@ -1258,6 +1429,8 @@ export function toRoomEvent(row: EventRow): RoomEvent {
         // #693: only in the requests of a write with a person's own account, written since.
         ...(typeof accountOwner === "string" ? { accountOwner } : {}),
         ...(needsAccount === true ? { needsAccount: true as const } : {}),
+        ...(typeof toolServer === "string" ? { toolServer } : {}),
+        ...(isRuleRef(rule) ? { rule: { ruleId: rule.ruleId, createdBy: rule.createdBy } } : {}),
       },
     };
   }
@@ -1266,6 +1439,22 @@ export function toRoomEvent(row: EventRow): RoomEvent {
     const runId = field("runId");
     if (typeof approvalId !== "string" || typeof runId !== "string")
       throw new Error(`A ${row.type} event has no approval`);
+    if (row.type === "approval.approved") {
+      const rule = field("rule");
+      const made =
+        typeof rule === "object" && rule !== null && "ruleId" in rule && "scope" in rule
+          ? { ruleId: String(rule.ruleId), scope: rule.scope === "room" ? ("room" as const) : ("everywhere" as const) }
+          : undefined;
+      return { ...base, type: row.type, payload: { approvalId, runId, ...(made ? { rule: made } : {}) } };
+    }
+    if (row.type === "approval.declined") {
+      const reason = field("reason");
+      return {
+        ...base,
+        type: row.type,
+        payload: { approvalId, runId, ...(typeof reason === "string" ? { reason } : {}) },
+      };
+    }
     return { ...base, type: row.type, payload: { approvalId, runId } };
   }
   if (row.type === "approval.cancelled") {
@@ -1337,6 +1526,31 @@ export function toRoomEvent(row: EventRow): RoomEvent {
       },
     };
   }
+  // #1043: a Google Meet call of the Room.
+  if (row.type === "call.started" || row.type === "call.utterance" || row.type === "call.ended") {
+    const callId = field("callId");
+    if (typeof callId !== "string") throw new Error(`A ${row.type} event has no call`);
+    if (row.type === "call.ended") return { ...base, type: row.type, payload: { callId } };
+    if (row.type === "call.started") {
+      const agentIds = [field("agentIds")].flat().filter((id): id is string => typeof id === "string");
+      return { ...base, type: row.type, payload: { callId, agentIds, platform: "google_meet" } };
+    }
+    const speaker = field("speaker");
+    const text = field("text");
+    const name = speaker !== null && typeof speaker === "object" && "name" in speaker ? speaker.name : undefined;
+    const userId = speaker !== null && typeof speaker === "object" && "userId" in speaker ? speaker.userId : undefined;
+    if (typeof name !== "string" || typeof text !== "string") throw new Error("A call.utterance event is incomplete");
+    return {
+      ...base,
+      type: row.type,
+      payload: {
+        callId,
+        speaker: { name, ...(typeof userId === "string" && { userId }) },
+        text,
+        durationMs: Number(field("durationMs") ?? 0),
+      },
+    };
+  }
   // The other types of the check constraint have no writer yet; each arrives with the issue that writes it.
   throw new Error(`room_event has a type this code does not read yet: ${row.type}`);
 }
@@ -1396,6 +1610,91 @@ export async function findEventsBySeqs(
     .where(and(inWorkspace(roomEvent.workspaceId, auth), eq(roomEvent.roomId, roomId), inArray(roomEvent.seq, seqs)))
     .orderBy(asc(roomEvent.seq));
   return rows.map(toRoomEvent);
+}
+
+/** #1043: how many lines each call of the Room has, and the seq of its `call.ended` (null while it goes on). */
+export async function countCallEvents(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  roomId: string,
+  callIds: string[],
+): Promise<Map<string, { lines: number; endedSeq: number | null }>> {
+  if (callIds.length === 0) return new Map();
+  const callId = sql<string>`${roomEvent.payload} ->> 'callId'`;
+  const rows = await db
+    .select({
+      callId,
+      lines: sql<number>`count(*) filter (where ${roomEvent.type} = 'call.utterance')`.mapWith(Number),
+      endedSeq: sql<number | null>`min(${roomEvent.seq}) filter (where ${roomEvent.type} = 'call.ended')`.mapWith(
+        (value) => (value === null ? null : Number(value)),
+      ),
+    })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, scope),
+        eq(roomEvent.roomId, roomId),
+        inArray(roomEvent.type, ["call.utterance", "call.ended"]),
+        inArray(callId, callIds),
+      ),
+    )
+    .groupBy(callId);
+  return new Map(rows.map((row) => [row.callId, { lines: row.lines, endedSeq: row.endedSeq }]));
+}
+
+/** #1043: the lines spoken in one call of the Room, its `call.utterance` events, by seq. */
+export async function listCallUtterances(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  roomId: string,
+  callId: string,
+): Promise<Array<Extract<RoomEvent, { type: "call.utterance" }>>> {
+  const rows = await db
+    .select(eventColumns)
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, scope),
+        eq(roomEvent.roomId, roomId),
+        eq(roomEvent.type, "call.utterance"),
+        sql`${roomEvent.payload} ->> 'callId' = ${callId}`,
+      ),
+    )
+    .orderBy(asc(roomEvent.seq));
+  return rows.map(toRoomEvent).filter((event) => event.type === "call.utterance");
+}
+
+/**
+ * #1043: the agents' replies to the events of the Room among `seqs` (`message.posted` by an agent whose `replyToSeq`
+ * is one of them), by seq. For a call's `call.ended`, the reply is the summary of the call.
+ */
+export async function listAgentRepliesTo(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  roomId: string,
+  seqs: number[],
+): Promise<Array<{ seq: number; replyToSeq: number; agentId: string; text: string }>> {
+  if (seqs.length === 0) return [];
+  const rows = await db
+    .select(eventColumns)
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, scope),
+        eq(roomEvent.roomId, roomId),
+        eq(roomEvent.type, "message.posted"),
+        eq(roomEvent.authorType, "agent"),
+        inArray(sql`(${roomEvent.payload} ->> 'replyToSeq')::bigint`, seqs),
+      ),
+    )
+    .orderBy(asc(roomEvent.seq));
+  return rows
+    .map(toRoomEvent)
+    .flatMap((event) =>
+      event.type === "message.posted" && event.author.type === "agent" && event.payload.replyToSeq !== undefined
+        ? [{ seq: event.seq, replyToSeq: event.payload.replyToSeq, agentId: event.author.id, text: event.payload.text }]
+        : [],
+    );
 }
 
 /**
@@ -1529,6 +1828,8 @@ export type RoomMessage = {
   roomId: string;
   seq: number;
   author: RoomEventAuthor;
+  /** #1043: a line spoken in a call, by the name the call showed; the author is then the system. */
+  speaker?: string;
   createdAt: Date;
   text: string;
   /** #709: the files the message went with, by id and name; none for most messages. */
@@ -1598,7 +1899,7 @@ export async function listMessagesUpTo(
       and(
         inWorkspace(roomEvent.workspaceId, auth),
         eq(roomEvent.roomId, page.roomId),
-        eq(roomEvent.type, "message.posted"),
+        inArray(roomEvent.type, CONVERSATION_TYPES),
         lte(roomEvent.seq, page.upTo),
         gt(roomEvent.seq, page.after),
       ),
@@ -1643,7 +1944,7 @@ export async function listMessagesBetween(
       and(
         inWorkspace(roomEvent.workspaceId, auth),
         eq(roomEvent.roomId, input.roomId),
-        eq(roomEvent.type, "message.posted"),
+        inArray(roomEvent.type, CONVERSATION_TYPES),
         gte(roomEvent.seq, input.from),
         lte(roomEvent.seq, input.to),
       ),
@@ -1702,8 +2003,24 @@ export async function searchRoomMessages(
 }
 
 /** A message of the log as a run reads it; any other event is left out. */
+/** #1043: what a run and the history tools read as the conversation: messages, and the lines spoken in a call. */
+const CONVERSATION_TYPES = ["message.posted", "call.utterance"];
+
 function toRoomMessages(row: EventRow & { roomId: string }): RoomMessage[] {
   const event = toRoomEvent(row);
+  if (event.type === "call.utterance") {
+    return [
+      {
+        roomId: row.roomId,
+        seq: event.seq,
+        author: event.author,
+        speaker: event.payload.speaker.name,
+        createdAt: event.createdAt,
+        text: event.payload.text,
+        attachments: [],
+      },
+    ];
+  }
   return event.type === "message.posted"
     ? [
         {
@@ -1860,6 +2177,113 @@ export async function searchMessagesOfCaller(
   });
 }
 
+/** What a search of messages found: the message, its Room and the caller's membership in it. */
+export type FoundMessage = {
+  roomId: string;
+  roomName: string;
+  roomArchived: boolean;
+  seq: number;
+  author: { type: "user" | "agent"; id: string };
+  createdAt: Date;
+  text: string;
+  membership: Membership;
+};
+
+/**
+ * ADR-0125: the messages of the Rooms the caller is an active member of that match the full-text search, the most
+ * recent first. `words` go to `websearch_to_tsquery('simple', …)`, which takes any text without error; `prefix`, a
+ * word of letters and digits only, matches the beginning of a word. The expression is the one of
+ * `room_event_message_text_idx`, so the GIN index serves it. Filters narrow it: Rooms, authors, author type, dates.
+ * Without words nor prefix, the filters alone list the most recent messages. Read through the caller's memberships,
+ * so a Room they are not in is never scanned.
+ */
+export async function searchMessagesFullTextOfCaller(
+  db: Db | Tx,
+  auth: AuthContext,
+  input: {
+    words: string;
+    prefix?: string | undefined;
+    /** The prefix is an alternative to the words (`friday or pag`), not one more of them. */
+    either?: boolean | undefined;
+    roomIds?: string[] | undefined;
+    authors?: Array<{ type: "user" | "agent"; id: string }> | undefined;
+    authorType?: "user" | "agent" | undefined;
+    after?: Date | undefined;
+    before?: Date | undefined;
+    limit: number;
+  },
+): Promise<FoundMessage[]> {
+  if (input.roomIds?.length === 0 || input.authors?.length === 0) return [];
+  const text = sql<string>`${roomEvent.payload} ->> 'text'`;
+  const document = sql`to_tsvector('simple', ${text})`;
+  const queries = [
+    ...(input.words === "" ? [] : [sql`websearch_to_tsquery('simple', ${input.words})`]),
+    ...(input.prefix === undefined ? [] : [sql`to_tsquery('simple', ${`${input.prefix}:*`})`]),
+  ];
+  const matches =
+    input.either === true && queries.length === 2
+      ? [sql`${document} @@ (${queries[0]} || ${queries[1]})`]
+      : queries.map((query) => sql`${document} @@ ${query}`);
+  const rows = await db
+    .select({
+      roomId: roomEvent.roomId,
+      roomName: room.name,
+      roomArchivedAt: room.archivedAt,
+      seq: roomEvent.seq,
+      authorType: roomEvent.authorType,
+      authorId: roomEvent.authorId,
+      createdAt: roomEvent.createdAt,
+      text,
+      role: roomMember.role,
+      status: roomMember.status,
+    })
+    .from(roomMember)
+    .innerJoin(room, and(eq(room.id, roomMember.roomId), eq(room.workspaceId, roomMember.workspaceId)))
+    .innerJoin(
+      roomEvent,
+      and(eq(roomEvent.roomId, roomMember.roomId), eq(roomEvent.workspaceId, roomMember.workspaceId)),
+    )
+    .where(
+      and(
+        inWorkspace(roomMember.workspaceId, auth),
+        eq(roomMember.userId, auth.userId),
+        eq(roomMember.status, "active"),
+        isSharedRoom,
+        eq(roomEvent.type, "message.posted"),
+        input.roomIds === undefined ? undefined : inArray(roomMember.roomId, input.roomIds),
+        input.authorType === undefined ? undefined : eq(roomEvent.authorType, input.authorType),
+        input.authors === undefined
+          ? undefined
+          : or(
+              ...input.authors.map((author) =>
+                and(eq(roomEvent.authorType, author.type), eq(roomEvent.authorId, author.id)),
+              ),
+            ),
+        input.after === undefined ? undefined : gte(roomEvent.createdAt, input.after),
+        input.before === undefined ? undefined : lt(roomEvent.createdAt, input.before),
+        ...matches,
+      ),
+    )
+    .orderBy(desc(roomEvent.createdAt), desc(roomEvent.seq))
+    .limit(input.limit);
+  return rows.flatMap((row) => {
+    const type = row.authorType === "user" ? "user" : row.authorType === "agent" ? "agent" : null;
+    if (type === null || row.authorId === null) return [];
+    return [
+      {
+        roomId: row.roomId,
+        roomName: row.roomName,
+        roomArchived: row.roomArchivedAt !== null,
+        seq: row.seq,
+        author: { type, id: row.authorId },
+        createdAt: row.createdAt,
+        text: row.text,
+        membership: { role: asRole(row.role), status: asStatus(row.status) },
+      },
+    ];
+  });
+}
+
 /** ADR-0116: system admission reads only the Room its identity is scoped to. The caller holds its row lock. */
 export async function findRoomMemoryFacts(db: Db | Tx, auth: WorkspaceScope, roomId: string) {
   const [row] = await db
@@ -1891,4 +2315,25 @@ export async function dangerouslyFindCheckpointRooms(db: Db, after: string | und
     )
     .orderBy(asc(room.id))
     .limit(limit);
+}
+
+/** ADR-0119: the rule an `approval.requested` says approved it. */
+function isRuleRef(value: unknown): value is { ruleId: string; createdBy: string } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "ruleId" in value &&
+    typeof value.ruleId === "string" &&
+    "createdBy" in value &&
+    typeof value.createdBy === "string"
+  );
+}
+
+/** Launch pack: the id of the workspace's default Room, without a lock; `undefined` for a workspace without one. */
+export async function findDefaultRoomId(db: Db | Tx, auth: AuthContext): Promise<string | undefined> {
+  const [row] = await db
+    .select({ id: room.id })
+    .from(room)
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.isDefault, true)));
+  return row?.id;
 }

@@ -15,6 +15,8 @@ import {
   type LucideIcon,
   OctagonPause,
   Pencil,
+  Phone,
+  PhoneOff,
   ShieldMinus,
   ShieldPlus,
   UserCheck,
@@ -41,7 +43,11 @@ const KIND_TEXT = {
   open_question: "an open question",
 } as const;
 
-type SystemEvent = Exclude<RoomEvent, { type: "message.posted" | "reaction.changed" | "run.dismissed" | ApprovalLine }>;
+// ADR-0122: a run's receipt is not a line of its own; it shows under the messages it read.
+type SystemEvent = Exclude<
+  RoomEvent,
+  { type: "message.posted" | "reaction.changed" | "run.dismissed" | "run.messages_read" | ApprovalLine }
+>;
 
 /**
  * #386: the request for an approval, its decision and its action; their cards are #391's, and no line shows them yet.
@@ -131,6 +137,19 @@ function lineOf(
         icon: BookmarkX,
         text: `${authorName} deleted ${KIND_TEXT[event.payload.kind]} from Room memory permanently`,
       };
+    // #1043: the start and end of a Google Meet call; its lines have a card of their own.
+    case "call.started": {
+      const count = event.payload.agentIds.length;
+      const who = count === 1 ? nameOfAgent(event.payload.agentIds[0] ?? "") : `${count} agents`;
+      return { icon: Phone, text: `${authorName} brought ${who} to a Google Meet call` };
+    }
+    case "call.ended":
+      return {
+        icon: PhoneOff,
+        text: event.author.type === "system" ? "The call ended" : `${authorName} ended the call`,
+      };
+    case "call.utterance":
+      return null;
   }
   const person = event.payload.name;
   switch (event.type) {

@@ -53,6 +53,7 @@ export function startConversationOpening(
               canArchive: false,
               canRestore: false,
               canMarkMemory: false,
+              canStartCall: false,
             },
           }
         : result,

@@ -729,3 +729,19 @@ it("Copy preserves citation-looking text written by a person", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Copy message" }));
   await waitFor(() => expect(writeText.mock.calls).toEqual([["The syntax is :cite[1]."]]));
 });
+
+// fails if: a Routine's request (ADR-0123) does not say which Routine sent it, beside its author
+it("marks a request a Routine sent with the Routine's name", () => {
+  render(
+    <MessageBubble
+      side="start"
+      actor="person"
+      state="default"
+      authorName="Bea Souza"
+      text="Summarize yesterday."
+      routineName="Daily standup summary"
+    />,
+  );
+
+  expect(screen.getByText("via Routine · Daily standup summary")).toBeVisible();
+});

@@ -35,6 +35,7 @@ export const toRoomDto = (room: RoomDetail): RoomResponse => ({
   canArchive: room.canArchive,
   canRestore: room.canRestore,
   canMarkMemory: room.canMarkMemory,
+  canStartCall: room.canStartCall,
 });
 
 export const toMentionDto = <M extends Mention>(mention: M): M => ({
@@ -189,13 +190,21 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
         },
       };
     }
+    // ADR-0123: a Routine's request says which Routine sent it, in its creator's name.
+    const { routine } = event.payload;
+    const mark = routine && { routine: { id: toPublicId("routine", routine.id), name: routine.name } };
     // A message without mentions answers only its text, as before #17.
-    if (mentions === undefined) return { ...header, type: event.type, author, payload: { text } };
+    if (mentions === undefined) return { ...header, type: event.type, author, payload: { text, ...mark } };
     return {
       ...header,
       type: event.type,
       author,
-      payload: { text, mentions: mentions.map(toMentionDto), mentionSpans: (mentionSpans ?? []).map(toMentionDto) },
+      payload: {
+        text,
+        mentions: mentions.map(toMentionDto),
+        mentionSpans: (mentionSpans ?? []).map(toMentionDto),
+        ...mark,
+      },
     };
   }
   // #304: a suspension or a return, by who changed the access, or by the system for the reconciliation.
@@ -240,6 +249,15 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
         expiresAt: payload.expiresAt,
         ...(payload.accountOwner === undefined ? {} : { accountOwner: toPublicId("user", payload.accountOwner) }),
         ...(payload.needsAccount && { needsAccount: true as const }),
+        ...(payload.toolServer === undefined ? {} : { toolServer: payload.toolServer }),
+        ...(payload.rule === undefined
+          ? {}
+          : {
+              rule: {
+                ruleId: toPublicId("approvalRule", payload.rule.ruleId),
+                createdBy: toPublicId("user", payload.rule.createdBy),
+              },
+            }),
       },
     };
   }
@@ -344,6 +362,47 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
       payload: { memoryId: toPublicId("memory", event.payload.memoryId), kind: event.payload.kind },
     };
   }
+  // #1043: a line spoken in a call, written by the system, and the end of a call, by a person or the system.
+  if (event.type === "call.utterance") {
+    if (event.author.type !== "system") throw new Error("A call.utterance event has no system author");
+    const { speaker } = event.payload;
+    return {
+      ...header,
+      type: event.type,
+      author: { type: "system" },
+      payload: {
+        callId: toPublicId("call", event.payload.callId),
+        speaker: {
+          name: speaker.name,
+          ...(speaker.userId === undefined ? {} : { userId: toPublicId("user", speaker.userId) }),
+        },
+        text: event.payload.text,
+        durationMs: event.payload.durationMs,
+      },
+    };
+  }
+  if (event.type === "call.ended") {
+    if (event.author.type === "agent") throw new Error("An agent cannot end a call");
+    const author =
+      event.author.type === "system"
+        ? { type: "system" as const }
+        : { type: "user" as const, id: toPublicId("user", event.author.id) };
+    return { ...header, type: event.type, author, payload: { callId: toPublicId("call", event.payload.callId) } };
+  }
+  // ADR-0122: the receipt of the messages a run read at a step; the system writes it.
+  if (event.type === "run.messages_read") {
+    if (event.author.type !== "system") throw new Error("A run.messages_read event has no system as its author");
+    return {
+      ...header,
+      type: event.type,
+      author: { type: "system" },
+      payload: {
+        runId: toPublicId("run", event.payload.runId),
+        agentId: toPublicId("agent", event.payload.agentId),
+        messageSeqs: event.payload.messageSeqs,
+      },
+    };
+  }
   // Every other event is written by a person.
   if (event.author.type !== "user") throw new Error(`A ${event.type} event has no person as its author`);
   const base = { ...header, author: { type: event.author.type, id: toPublicId("user", event.author.id) } };
@@ -377,6 +436,16 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
     }
     case "room.renamed":
       return { ...base, type: event.type, payload: { name: event.payload.name } };
+    case "call.started":
+      return {
+        ...base,
+        type: event.type,
+        payload: {
+          callId: toPublicId("call", event.payload.callId),
+          agentIds: event.payload.agentIds.map((agentId) => toPublicId("agent", agentId)),
+          platform: event.payload.platform,
+        },
+      };
     case "room.archived":
       // #440: what the archive cancelled, by count; absent from an archive of #439, and from its JSON.
       return { ...base, type: event.type, payload: { cancelled: event.payload.cancelled } };
@@ -388,7 +457,19 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
         type: event.type,
         payload: { runId: toPublicId("run", event.payload.runId), agentId: toPublicId("agent", event.payload.agentId) },
       };
-    case "approval.approved":
+    case "approval.approved": {
+      const { rule } = event.payload;
+      return {
+        ...base,
+        type: event.type,
+        payload: {
+          approvalId: toPublicId("approval", event.payload.approvalId),
+          runId: toPublicId("run", event.payload.runId),
+          // ADR-0119: the standing rule the approval made, and where it applies.
+          ...(rule ? { rule: { ruleId: toPublicId("approvalRule", rule.ruleId), scope: rule.scope } } : {}),
+        },
+      };
+    }
     case "approval.declined":
       return {
         ...base,
@@ -396,6 +477,7 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
         payload: {
           approvalId: toPublicId("approval", event.payload.approvalId),
           runId: toPublicId("run", event.payload.runId),
+          ...(event.payload.reason === undefined ? {} : { reason: event.payload.reason }),
         },
       };
     case "agent.added":

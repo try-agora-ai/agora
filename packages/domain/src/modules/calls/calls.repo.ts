@@ -1,0 +1,317 @@
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import type { WorkspaceScope } from "../../platform/auth-context.ts";
+import type { Db } from "../../platform/db/create-db.ts";
+import { inWorkspace } from "../../platform/db/in-workspace.ts";
+import type { Tx } from "../../platform/db/tx.ts";
+import type { MeetingBotState } from "../../ports/meeting-bot.ts";
+import type { MeetingNotes } from "../../ports/meeting-notes-writer.ts";
+import type { AgentGateState } from "../participation/index.ts";
+import { call, callAgent, callInvite } from "./calls.schema.ts";
+
+export type CallRecord = {
+  id: string;
+  workspaceId: string;
+  roomId: string;
+  startedBy: string;
+  meetingUrl: string;
+  state: "active" | "ended";
+  createdAt: Date;
+  endedAt: Date | null;
+};
+
+export type CallAgentRecord = {
+  id: string;
+  callId: string;
+  agentId: string;
+  botRef: string | null;
+  state: MeetingBotState;
+  gate: AgentGateState;
+  createdAt: Date;
+};
+
+const callColumns = {
+  id: call.id,
+  workspaceId: call.workspaceId,
+  roomId: call.roomId,
+  startedBy: call.startedBy,
+  meetingUrl: call.meetingUrl,
+  state: call.state,
+  createdAt: call.createdAt,
+  endedAt: call.endedAt,
+};
+
+const agentColumns = {
+  id: callAgent.id,
+  callId: callAgent.callId,
+  agentId: callAgent.agentId,
+  botRef: callAgent.botRef,
+  state: callAgent.state,
+  gate: callAgent.gate,
+  createdAt: callAgent.createdAt,
+};
+
+const AGENT_STATES: readonly MeetingBotState[] = ["joining", "waiting_room", "in_call", "left", "failed"];
+
+// The checks of the tables hold the states to these lists; a value out of them is a bug.
+function asCallState(state: string): CallRecord["state"] {
+  if (state === "active" || state === "ended") return state;
+  throw new Error(`A call has an unknown state: ${state}`);
+}
+function asAgentState(state: string): MeetingBotState {
+  const found = AGENT_STATES.find((one) => one === state);
+  if (found === undefined) throw new Error(`An agent of a call has an unknown state: ${state}`);
+  return found;
+}
+/** The gate state is written only by `setCallAgentGate` and `insertCall`, from an `AgentGateState`. */
+function asGate(value: unknown): AgentGateState {
+  const gate = isGate(value) ? value : null;
+  if (gate === null) throw new Error("An agent of a call has a gate state of another shape");
+  return gate;
+}
+function isGate(value: unknown): value is AgentGateState {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    "entries" in value &&
+    Array.isArray(value.entries) &&
+    "handRaised" in value &&
+    typeof value.handRaised === "boolean"
+  );
+}
+
+type CallRow = { [K in keyof typeof callColumns]: (typeof call.$inferSelect)[K] };
+type AgentRow = { [K in keyof typeof agentColumns]: (typeof callAgent.$inferSelect)[K] };
+const toCall = (row: CallRow): CallRecord => ({ ...row, state: asCallState(row.state) });
+const toAgent = (row: AgentRow): CallAgentRecord => ({
+  ...row,
+  state: asAgentState(row.state),
+  gate: asGate(row.gate),
+});
+
+export async function insertCall(
+  tx: Tx,
+  scope: WorkspaceScope,
+  row: Omit<CallRecord, "workspaceId" | "state" | "endedAt">,
+  agents: Array<{ id: string; agentId: string; gate: AgentGateState }>,
+) {
+  await tx.insert(call).values({ ...row, workspaceId: scope.workspaceId, platform: "google_meet", state: "active" });
+  await tx.insert(callAgent).values(
+    agents.map((one) => ({
+      ...one,
+      workspaceId: scope.workspaceId,
+      callId: row.id,
+      state: "joining",
+      createdAt: row.createdAt,
+    })),
+  );
+}
+
+export async function findActiveCallOfRoom(db: Db | Tx, scope: WorkspaceScope, roomId: string) {
+  const [row] = await db
+    .select(callColumns)
+    .from(call)
+    .where(and(inWorkspace(call.workspaceId, scope), eq(call.roomId, roomId), eq(call.state, "active")))
+    .limit(1);
+  return row && toCall(row);
+}
+
+export async function findCall(db: Db | Tx, scope: WorkspaceScope, callId: string) {
+  const [row] = await db
+    .select(callColumns)
+    .from(call)
+    .where(and(inWorkspace(call.workspaceId, scope), eq(call.id, callId)))
+    .limit(1);
+  return row && toCall(row);
+}
+
+/** #1043: the Room's calls, the newest first, at most `limit`. */
+export async function listCallsOfRoom(db: Db | Tx, scope: WorkspaceScope, roomId: string, limit: number) {
+  const rows = await db
+    .select(callColumns)
+    .from(call)
+    .where(and(inWorkspace(call.workspaceId, scope), eq(call.roomId, roomId)))
+    .orderBy(desc(call.createdAt), desc(call.id))
+    .limit(limit);
+  return rows.map(toCall);
+}
+
+/** #1043: the agents of each call among `callIds`, each call's in the order they were brought. */
+export async function listAgentsOfCalls(db: Db | Tx, scope: WorkspaceScope, callIds: string[]) {
+  if (callIds.length === 0) return [];
+  const rows = await db
+    .select(agentColumns)
+    .from(callAgent)
+    .where(and(inWorkspace(callAgent.workspaceId, scope), inArray(callAgent.callId, callIds)))
+    .orderBy(asc(callAgent.createdAt), asc(callAgent.id));
+  return rows.map(toAgent);
+}
+
+/** #1043 (F8): when the calendar event of each call among `callIds` starts, for the calls an invite scheduled. */
+export async function findInviteStartsOfCalls(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  callIds: string[],
+): Promise<Map<string, Date>> {
+  if (callIds.length === 0) return new Map();
+  const rows = await db
+    .select({ callId: callInvite.callId, startsAt: callInvite.startsAt })
+    .from(callInvite)
+    .where(
+      and(
+        inWorkspace(callInvite.workspaceId, scope),
+        isNotNull(callInvite.callId),
+        inArray(callInvite.callId, callIds),
+      ),
+    );
+  return new Map(rows.flatMap((row) => (row.callId === null ? [] : [[row.callId, row.startsAt] as const])));
+}
+
+/** The agents of the call, in the order they were brought. */
+export async function listCallAgents(db: Db | Tx, scope: WorkspaceScope, callId: string) {
+  const rows = await db
+    .select(agentColumns)
+    .from(callAgent)
+    .where(and(inWorkspace(callAgent.workspaceId, scope), eq(callAgent.callId, callId)))
+    .orderBy(asc(callAgent.createdAt), asc(callAgent.id));
+  return rows.map(toAgent);
+}
+
+/** Ends the call once: the second ending, or of a call already ended, changes nothing and returns false. */
+export async function markCallEnded(tx: Tx, scope: WorkspaceScope, callId: string, at: Date): Promise<boolean> {
+  const rows = await tx
+    .update(call)
+    .set({ state: "ended", endedAt: at })
+    .where(and(inWorkspace(call.workspaceId, scope), eq(call.id, callId), eq(call.state, "active")))
+    .returning({ id: call.id });
+  return rows.length > 0;
+}
+
+export async function setCallAgentBot(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  callAgentId: string,
+  change: { botRef: string | null; state: MeetingBotState },
+) {
+  await db
+    .update(callAgent)
+    .set(change)
+    .where(and(inWorkspace(callAgent.workspaceId, scope), eq(callAgent.id, callAgentId)));
+}
+
+/** How far a bot got: its state only moves forward, whatever order the meeting bot's webhooks arrive in. */
+const RANK: Record<MeetingBotState, number> = { joining: 0, waiting_room: 1, in_call: 2, left: 3, failed: 3 };
+const rankOf = sql`case ${callAgent.state} when 'joining' then 0 when 'waiting_room' then 1 when 'in_call' then 2 else 3 end`;
+
+/**
+ * A state the bot reported, only when it is further than the stored one: a `joining` delivered again after `in_call`
+ * must not make a bot in the call look outside it. A bot that left or failed stays so.
+ */
+export async function setCallAgentState(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  callAgentId: string,
+  state: MeetingBotState,
+) {
+  await db
+    .update(callAgent)
+    .set({ state })
+    .where(
+      and(inWorkspace(callAgent.workspaceId, scope), eq(callAgent.id, callAgentId), sql`${rankOf} < ${RANK[state]}`),
+    );
+}
+
+export async function setCallAgentGate(db: Db | Tx, scope: WorkspaceScope, callAgentId: string, gate: AgentGateState) {
+  await db
+    .update(callAgent)
+    .set({ gate })
+    .where(and(inWorkspace(callAgent.workspaceId, scope), eq(callAgent.id, callAgentId)));
+}
+
+/**
+ * The agent of the call a meeting bot is, by the bot's reference, in whatever workspace: a webhook of the meeting bot
+ * carries no session, and its reference, which only our own join received, is what names the workspace. The signature
+ * of the webhook was checked before.
+ */
+export async function dangerouslyFindCallAgentByBotRef(db: Db, botRef: string) {
+  const [row] = await db
+    .select({ ...agentColumns, workspaceId: callAgent.workspaceId })
+    .from(callAgent)
+    .where(eq(callAgent.botRef, botRef))
+    .limit(1);
+  return row && { ...toAgent(row), workspaceId: row.workspaceId };
+}
+
+export type CallInviteRecord = {
+  id: string;
+  uid: string;
+  sequence: number;
+  roomId: string;
+  callId: string | null;
+  startsAt: Date;
+};
+
+export async function findCallInvite(db: Db | Tx, scope: WorkspaceScope, agentId: string, uid: string) {
+  const [row] = await db
+    .select({
+      id: callInvite.id,
+      uid: callInvite.uid,
+      sequence: callInvite.sequence,
+      roomId: callInvite.roomId,
+      callId: callInvite.callId,
+      startsAt: callInvite.startsAt,
+    })
+    .from(callInvite)
+    .where(and(inWorkspace(callInvite.workspaceId, scope), eq(callInvite.agentId, agentId), eq(callInvite.uid, uid)))
+    .limit(1);
+  return row satisfies CallInviteRecord | undefined;
+}
+
+/** The invite's latest version: inserted the first time, updated after; one row per agent and event. */
+export async function saveCallInvite(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  row: CallInviteRecord & { agentId: string; createdAt: Date },
+) {
+  await db
+    .insert(callInvite)
+    .values({ ...row, workspaceId: scope.workspaceId })
+    .onConflictDoUpdate({
+      target: [callInvite.workspaceId, callInvite.agentId, callInvite.uid],
+      set: { sequence: row.sequence, callId: row.callId, startsAt: row.startsAt, roomId: row.roomId },
+    });
+}
+
+/** #1043: the call's notes, written once: a second writer of the same call changes nothing and returns false. */
+export async function saveCallNotes(db: Db | Tx, scope: WorkspaceScope, callId: string, notes: MeetingNotes) {
+  const rows = await db
+    .update(call)
+    .set({ notes })
+    .where(and(inWorkspace(call.workspaceId, scope), eq(call.id, callId), sql`${call.notes} is null`))
+    .returning({ id: call.id });
+  return rows.length > 0;
+}
+
+export async function findCallNotes(db: Db | Tx, scope: WorkspaceScope, callId: string): Promise<MeetingNotes | null> {
+  const [row] = await db
+    .select({ notes: call.notes })
+    .from(call)
+    .where(and(inWorkspace(call.workspaceId, scope), eq(call.id, callId)))
+    .limit(1);
+  return isNotes(row?.notes) ? row.notes : null;
+}
+
+/** Only `saveCallNotes` writes the column, from a `MeetingNotes`. */
+function isNotes(value: unknown): value is MeetingNotes {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    "summary" in value &&
+    typeof value.summary === "string" &&
+    "tasks" in value &&
+    Array.isArray(value.tasks) &&
+    "decisions" in value &&
+    Array.isArray(value.decisions) &&
+    "openQuestions" in value &&
+    Array.isArray(value.openQuestions)
+  );
+}

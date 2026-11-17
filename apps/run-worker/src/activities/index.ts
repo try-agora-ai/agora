@@ -138,7 +138,7 @@ type RedoWithReason = { redo: RedoReason };
 
 export type ActivityDeps = Pick<
   Deps,
-  "db" | "redis" | "clock" | "logger" | "libraryIndex" | "toolServer" | "messageAttachments" | "runLauncher"
+  "db" | "redis" | "clock" | "logger" | "libraryIndex" | "toolServer" | "messageAttachments" | "runLauncher" | "calls"
 > & {
   agentRuntime: AgentRuntime;
   memoryMaintenanceModel?: string;
@@ -147,6 +147,8 @@ export type ActivityDeps = Pick<
   toolTokens: ToolTokens;
   /** #302: the Output Checker, when OUTPUT_CHECKER_MODEL is set; without it no reply is scored. */
   outputChecker?: OutputChecker;
+  /** ADR-0124: browser notifications, when the VAPID keys are set. */
+  webPush?: Deps["webPush"];
 };
 
 /** The run acts for the person who asked for it, in their workspace (ADR-0009). */

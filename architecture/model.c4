@@ -52,6 +52,11 @@ model {
     description 'A outra forma de entrar: conta Microsoft pessoal ou de trabalho. O login roda no nosso backend (ADR-0020).'
   }
 
+  pushService = externo 'Serviço de push do navegador' {
+    #v1 #construindo
+    description 'Web Push (FCM, Mozilla, Apple): entrega a notificação ao navegador inscrito, cifrada com VAPID (ADR-0124).'
+  }
+
   email = externo 'Provedor de email' {
     technology 'Resend, pela API HTTP (#134)'
     description 'Entrega o link de entrada por email, o convite para o workspace e o pedido de acesso aos Owners (#303), do domínio tryagora.ai. Fica atrás da porta Mailer: em produção a API não sobe sem a chave do Resend; em desenvolvimento e nos testes, sem a chave, a implementação só registra no log que um email não saiu, sem destinatário, texto nem token.'
@@ -60,6 +65,18 @@ model {
   dns = externo 'DNS' {
     technology 'Resolvedor do host, node:dns/promises'
     description 'Responde os registros TXT do domínio de email que um Owner verifica em Manage → Security (#997, ADR-0109). Fica atrás da porta DomainRecords; os testes usam um fake com roteiro.'
+  }
+
+  attendee = externo 'Attendee' {
+    #construindo #desligado
+    technology 'Bot de reunião self-hosted (ELv2), Django e Celery com um Chrome por bot (#1043, ADR-0118)'
+    description 'Entra no Google Meet por um agent, lê as legendas do Meet em português, entrega webhooks assinados (falas, estado, quem fala e quem está) e toca a voz do agent na call. Não grava nada. Fica atrás da porta MeetingBot; o Recall.ai é o plano B. Desligado no lançamento (#1070, decisão de 2026-11-17): sem as variáveis MEETING_BOT_* nada de call roda.'
+  }
+
+  cloudflareEmail = externo 'Cloudflare Email Routing' {
+    #construindo #desligado
+    technology 'Email Routing e um Email Worker (infra/cloudflare/calendar-invites, #1043)'
+    description 'Recebe os convites do Google Calendar enviados aos endereços dos agents em agents.tryagora.ai e posta o .ics, assinado, na API. Desligado no lançamento (#1070, decisão de 2026-11-17): sem as variáveis MEETING_BOT_* nada de call roda. A API responde 404 aos convites.'
   }
 
   llm = externo 'Provedores de LLM' {
@@ -313,6 +330,37 @@ model {
         '''
       }
 
+      calls = modulo 'Calls' {
+        #typescript #v1 #proprio #construindo #desligado
+        description '''
+          A call do Google Meet de uma Room (#1043, ADR-0118): iniciar e encerrar,
+          receber os webhooks do bot de reunião (falas viram call.utterance, escritas
+          pelo sistema), a vez de cada agent pelo portão de participação, a fala da
+          resposta, o resumo ao fim e os convites da agenda por e-mail. Um bot por
+          agent; quem inicia a call é a requester de todos os Runs dela.
+          Desligado no lançamento (#1070, decisão de 2026-11-17): sem as variáveis
+          MEETING_BOT_* as rotas de call respondem 404, a web não mostra nada de
+          call e o run-worker não registra o workflow nem os passos da call.
+        '''
+      }
+
+      participation = modulo 'Participation Gate' {
+        #typescript #v1 #proprio #gate #construindo
+        description '''
+          Decide se um agent fica em silêncio, levanta a mão ou fala quando ninguém
+          o chamou, numa Room de texto ou numa call (#1045, ADR-0117, épicos #526 e
+          #1043). Regras em código primeiro: chamado pelo nome (fala), pedido de
+          silêncio (por um tempo), alguém falando, fala para outra pessoa, intervalo,
+          teto, mão levantada, sem evidência do prontuário ou de Collection, e a
+          regra de tempo da pergunta sem resposta. O que sobra vai à porta
+          ProactivityClassifier, que só propõe motivo e nota: levanta a mão a partir
+          de 0,80 e fala a partir de 0,95, salvo a configuração do agent. Falha fecha
+          em silêncio, sem nova tentativa. Função pura sobre um retrato autorizado
+          pelo chamador; sem texto em log. Ainda não ligada a Rooms nem a calls
+          (#1052, #540).
+        '''
+      }
+
       authz = modulo 'Authz & Grants' {
         #typescript #v1 #fork-dust #gate #e1 #construindo
         description '''
@@ -490,6 +538,29 @@ model {
         '''
       }
 
+      onboarding = modulo 'Onboarding' {
+        #typescript #v1 #proprio #construindo
+        description '''
+          Primeiro uso de um workspace novo (ADR-0121): três passos (o que a
+          empresa faz, um time pronto, convites) e o checklist "Get started",
+          lidos dos dados do workspace e não do navegador; só o Owner os vê.
+          Os modelos de time são dados: um clique cria os agents pelo caso de
+          uso do catálogo (Governance, versão 1 imutável), no modelo padrão do
+          workspace ou no GPT-6 Luna, e os põe na Room padrão, sem chamar modelo.
+        '''
+      }
+
+      routines = modulo 'Routines' {
+        #typescript #v1 #proprio #construindo
+        description '''
+          ADR-0123 (launch pack): pedidos a um agent numa Room num horário (cron com fuso)
+          ou por webhook (POST /hooks/routines/:token, sem sessão, token guardado como hash,
+          Idempotency-Key). Cada disparo é uma mensagem de quem criou, marcada com a Routine,
+          que entra pelo Room Orchestrator como uma menção; três falhas seguidas pausam a
+          Routine. O horário é um Temporal Schedule por Routine, atrás da porta RoutineScheduler.
+        '''
+      }
+
       attention = modulo 'Attention Broker' {
         #typescript #v1 #proprio #e4 #entregue
         description '''
@@ -504,6 +575,11 @@ model {
           conta como menção a quem pediu: marca "@" e room.mentioned. Não envia nada a
           membros suspensos. Prioridade, deduplicação e orçamento por pessoa ficam
           para quando um aviso sair do produto.
+          ADR-0124: o módulo notifications guarda as inscrições de Web Push e manda,
+          depois do commit, uma notificação genérica (quem, tipo e Room, nunca o
+          conteúdo) a quem está fora do app, na aprovação pedida e na menção.
+          ADR-0126: GET /waiting ("Waiting on you") lê aprovações, agents esperando,
+          menções e runs terminados do que já existe, sem tabela própria.
         '''
       }
     }
@@ -986,14 +1062,22 @@ model {
   agora.api.roomEngine -> agora.api.orchestrator 'nova mensagem (com menções, ou sem menção no chat pessoal)'
   agora.api.roomEngine -> agora.api.policy 'acesso à Room (canReadRoom) e decisões dentro da transação (canJoin, canChangeRoomPermissions, suspensão)'
   agora.api.roomEngine -[dados]-> agora.postgres 'Rooms e membros (room, room_member); grava eventos com seq'
+  agora.api.roomEngine -[dados]-> agora.postgres 'reply_rating: avaliação privada da resposta e correção; o Redo posta como mensagem da pessoa (ADR-0120)'
   agora.api.roomEngine -> agora.api.identity 'nomes das pessoas do workspace que são membros da Room'
   agora.api.library -> agora.api.identity 'cria workspace e Owner na transação que inicializa Company e General (ADR-0103)'
+  agora.api.onboarding -> agora.api.library 'cria o workspace com a linha do primeiro uso na mesma transação (ADR-0121)'
+  agora.api.onboarding -> agora.api.catalog 'cria os agents de um modelo de time pelo caso de uso do catálogo'
+  agora.api.onboarding -> agora.api.roomEngine 'põe os agents do time na Room padrão (agent.added)'
+  agora.api.onboarding -[dados]-> agora.postgres 'workspace_onboarding: respostas dos passos e checklist dispensado'
   agora.api.library -> agora.api.roomEngine 'inicializa General com o Owner como admin na transação do cadastro (ADR-0103)'
   agora.api.roomEngine -> agora.api.identity 'aceita o convite com entrada na Room padrão na mesma transação'
   agora.api.roomEngine -[async]-> agora.redis 'publica eventos para fan-out (após o commit)'
   agora.api.gateway -[async]-> agora.redis 'assina eventos, presença e digitação'
   agora.api.orchestrator -> agora.api.policy 'pode este agent ser chamado aqui? quem aprova ou para é membro ativo?'
   agora.api.orchestrator -[async]-> temporal 'inicia ou relança workflow do run'
+  agora.api.routines -> agora.api.orchestrator 'disparo de "Run now" e do webhook: mensagem de quem criou, com a menção ao agent (ADR-0123)'
+  agora.api.routines -[async]-> temporal 'cria, pausa e apaga o Schedule de cada Routine; lê o próximo horário (ADR-0123)'
+  temporal -[async]-> agora.runWorker 'inicia routineFireWorkflow a cada horário de uma Routine; a activity relê a Routine e pede o run como o "Run now" (ADR-0123)'
   agora.api.policy -> agora.api.authz 'grants (FOR SHARE)'
   agora.api.policy -[dados]-> agora.postgres 'permissões declaradas da Room e versão; eventos de auditoria'
   agora.api.policy -[dados]-> agora.redis 'Collections permitidas por versão'
@@ -1003,6 +1087,7 @@ model {
   agora.api.catalog -[dados]-> agora.postgres 'agents, versões, skills, modelos permitidos do workspace'
   agora.api.catalog -> agora.api.identity 'papel e autorização de quem cria e altera agents (canManageAgents)'
   agora.api.attention -> agora.api.gateway 'entrega notificações'
+  agora.api.attention -> pushService 'envia Web Push genérico (ADR-0124)'
   agora.api.library -> agora.core.index 'lista data sources e filhos de um nó; confere que os nós escolhidos existem; remove data source'
   agora.api.library -> agora.core.index 'confere quais documentos citados nas respostas ainda estão no índice, uma vez por data source, na hora da leitura (#285, ADR-0048)'
   agora.api.library -> agora.oauth 'endereço de autorização e troca do código de uma fonte, e retirada da credencial de uma Connection que não chegou a ser criada; nunca lê token (HTTP interno, com token; ADR-0044)'
@@ -1020,6 +1105,12 @@ model {
   agora.api.library -[dados]-> agora.postgres 'conexões (quem conectou, quando, a conta), state OAuth só pelo hash, Collections e Views (versão e auditoria); o estado do sync fica nos Connectors (ADR-0049)'
   agora.api.library -> agora.api.attention 'avisa o Owner'
   agora.api.gateway -> agora.api.memory 'ler prontuário, contestar, retirar, apagar e desligar; pessoal conserva cartão (ADR-0116, ADR-0111)'
+  agora.api.calls -> attendee 'envia e retira bots, toca a voz do agent e escreve no chat da call (HTTP, porta MeetingBot, #1043)'
+  attendee -> agora.api.calls 'webhooks assinados por HMAC: falas, estado do bot, quem fala e quem está (#1043)'
+  cloudflareEmail -> agora.api.calls 'convite da agenda, assinado com carimbo de tempo (#1043, F8)'
+  agora.runWorker -> agora.api.calls 'workflow da call: a vez de cada agent e a fala da resposta (#1043)'
+  agora.api.calls -> llm 'voz do agent (OpenAI TTS, porta SpeechSynthesizer, #1043)'
+  agora.api.participation -> llm 'proposta de entrada sem chamado: motivo de lista fechada e nota, saída estruturada, nada guardado no provedor (porta ProactivityClassifier, #1045)'
   agora.api.memory -> agora.api.policy 'acesso atual às fontes, admissão de sistema e controles de exceção; confirmação pessoal (ADR-0116, ADR-0111)'
   agora.api.memory -> agora.api.roomEngine 'eventos memory.* só com ids, pelo appendEvent (ADR-0116)'
   agora.api.memory -> agora.api.library 'propagação por rota autorizada, proveniência e invalidação de derivados sem ampliar acesso (ADR-0116)'

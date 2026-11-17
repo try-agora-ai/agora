@@ -43,7 +43,7 @@ export type RoomTool = {
     name: string;
     description: string | null;
     inputSchema: Record<string, unknown>;
-    access: ToolAccess;
+    access: Exclude<ToolAccess, "off">;
   }>;
 };
 
@@ -126,9 +126,10 @@ function toRoomTool(
       audienceCollectionId === null
         ? null
         : { collectionId: audienceCollectionId, name: collectionNames.get(audienceCollectionId) ?? "" },
-    operations: operations
-      .filter((operation) => operation.toolId === record.id)
-      .map(({ name, description, inputSchema, access }) => ({ name, description, inputSchema, access })),
+    // ADR-0119: an operation the Owner turned off is never offered to a run, nor callable by one.
+    operations: operations.flatMap(({ toolId, name, description, inputSchema, access }) =>
+      toolId === record.id && access !== "off" ? [{ name, description, inputSchema, access }] : [],
+    ),
   };
 }
 

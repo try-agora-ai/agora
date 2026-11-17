@@ -34,6 +34,7 @@ import { reactionForReply } from "./reaction-for-reply.ts";
 import { readRunMemory } from "./read-run-memory.ts";
 import { runMayAnswer } from "./run-access.ts";
 import { replyEventId, stateEventId } from "./run-event-id.ts";
+import { launchSteerFallbackRuns, queueUnreadSteersIn } from "./run-steering.ts";
 import { findRun, isRunStopped, type RunRecord, transitionRun } from "./runs.repo.ts";
 
 type PostDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher">;
@@ -224,7 +225,11 @@ export async function postRunReply(
           return ok(undefined);
         },
         // ADR-0097: after the reply in the log, so the next run reads it, and in the commit that ends this run.
-        after: (tx) => queueNextPersonalRun(tx, deps, auth, run),
+        // ADR-0122: the steers the run never read get a run of their own, which reads the reply too.
+        after: async (tx) => {
+          await queueNextPersonalRun(tx, deps, auth, run);
+          await queueUnreadSteersIn(tx, deps, auth, run);
+        },
       });
     } finally {
       await endAgentStep(deps, checking);
@@ -292,6 +297,7 @@ export async function postRunReply(
   if (finished === undefined || finished.outcome === null) throw new Error("A posted run is not finished");
   await clearConversationReplyBuffers(deps, auth, run.roomId, run.id);
   await launchQueuedPersonalRun(deps, auth, run);
+  await launchSteerFallbackRuns(deps, auth, run.id);
   if (finished.outcome !== ending.outcome) return ok({ outcome: finished.outcome, resent: true });
   await recordEnd(deps, auth, run, ending.status);
   if (ending.status === "cancelled") return ok({ outcome: ending.outcome, resent });

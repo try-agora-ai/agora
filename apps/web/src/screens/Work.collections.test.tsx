@@ -31,7 +31,7 @@ it("Library lists Agents and Collections, and Collections opens the list at its 
     within(library)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Agents", "Collections", "Product docs"]);
+  ).toEqual(["Agents", "Routines", "Collections", "Product docs"]);
   fireEvent.click(within(library).getByRole("link", { name: "Collections" }));
 
   expect(await screen.findByRole("heading", { level: 1, name: "Collections" })).toBeVisible();

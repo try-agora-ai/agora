@@ -216,3 +216,25 @@ it("serves automatic evidence with public ids and preserves admin-only erasure a
     { author: { type: "system" } },
   ]);
 });
+
+// fails if: Undo does not reach the item with its reason and note, or the history does not show who undid it and why
+it("Undo on the Memory updated card forgets the item with its reason, shown in its History", async () => {
+  const { bea, send, memory, mark } = await scenario();
+  const event = await expectJson(await mark(bea, LAUNCH), 201, RoomEvent);
+  if (event.type !== "memory.confirmed") throw new Error(event.type);
+  const item = `${memory}/${event.payload.memoryId}`;
+
+  const undone = await send(bea, "POST", `${item}/forget`, {
+    eventId: randomUUID(),
+    reason: "undo",
+    note: "Not agreed",
+  });
+
+  const retracted = await expectJson(undone, 201, RoomEvent);
+  expect(JSON.stringify(retracted)).not.toContain("Not agreed");
+  const history = await expectJson(await send(bea, "GET", `${item}/history`), 200, MemoryHistoryResponse);
+  expect(history.items.map((version) => [version.status, version.retractedReason, version.retractedNote])).toEqual([
+    ["retracted", "undo", "Not agreed"],
+  ]);
+  expect(history.items[0]?.validTo).not.toBeNull();
+});

@@ -41,12 +41,14 @@ import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
 import { roomAgentRoutes } from "./room-agents.routes.ts";
 import { roomAttachmentRoutes } from "./room-attachments.routes.ts";
+import { roomCallRoutes } from "./room-calls.routes.ts";
 import { roomCitationRoutes } from "./room-citations.routes.ts";
 import { roomCollectionRoutes } from "./room-collections.routes.ts";
 import { roomDraftRewriteRoutes } from "./room-draft-rewrites.routes.ts";
 import { roomMemberRoutes } from "./room-members.routes.ts";
 import { roomMemoryRoutes } from "./room-memory.routes.ts";
 import { roomReactionRoutes } from "./room-reactions.routes.ts";
+import { roomReplyRatingRoutes } from "./room-reply-ratings.routes.ts";
 import { roomRunRoutes } from "./room-runs.routes.ts";
 import { roomToolRoutes } from "./room-tools.routes.ts";
 import { fromMentionDto, toMentionDto, toRoomDto, toRoomEventDto, toRoomSummaryDto } from "./rooms.dto.ts";
@@ -74,6 +76,7 @@ export const roomRoutes = (deps: Deps) =>
     .use(requireSession(deps), requireWorkspace)
     .route("/:roomId", roomReactionRoutes(deps))
     .route("/:roomId", roomMemoryRoutes(deps))
+    .route("/:roomId", roomReplyRatingRoutes(deps))
     .post("/", validate("json", CreateRoomBody), async (c) => {
       const result = await createRoom({ ...deps, logger: c.get("logger") }, c.get("auth"), c.req.valid("json"));
       if (!result.ok) {
@@ -357,4 +360,5 @@ export const roomRoutes = (deps: Deps) =>
     .route("/", roomCollectionRoutes(deps))
     .route("/", roomMemberRoutes(deps))
     .route("/", roomRunRoutes(deps))
+    .route("/", roomCallRoutes(deps))
     .route("/", roomToolRoutes(deps));

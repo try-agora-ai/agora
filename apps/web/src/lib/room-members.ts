@@ -22,7 +22,8 @@ export function membersAfter(opened: OpenedMember[], events: RoomEvent[]): Membe
       event.type === "room.archived" ||
       event.type === "room.restored" ||
       event.type === "run.state_changed" ||
-      event.type === "run.dismissed"
+      event.type === "run.dismissed" ||
+      event.type === "run.messages_read"
     )
       continue;
     if (
@@ -50,7 +51,11 @@ export function membersAfter(opened: OpenedMember[], events: RoomEvent[]): Membe
       event.type === "memory.conflicted" ||
       event.type === "memory.superseded" ||
       event.type === "memory.retracted" ||
-      event.type === "memory.erased"
+      event.type === "memory.erased" ||
+      // #1043: a call changes no member.
+      event.type === "call.started" ||
+      event.type === "call.utterance" ||
+      event.type === "call.ended"
     )
       continue;
     const { userId, name } = event.payload;

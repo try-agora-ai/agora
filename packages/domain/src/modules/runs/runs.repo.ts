@@ -432,6 +432,16 @@ export async function findUndismissedRuns(db: Db | Tx, auth: AuthContext, roomId
   return rows.map(toRecord);
 }
 
+/** ADR-0126: which of `runIds`, in the caller's workspace, had their Room line dismissed or were tried again. */
+export async function findDismissedRunIds(db: Db | Tx, auth: AuthContext, runIds: string[]): Promise<Set<string>> {
+  if (runIds.length === 0) return new Set();
+  const rows = await db
+    .select({ id: run.id })
+    .from(run)
+    .where(and(inWorkspace(run.workspaceId, auth), inArray(run.id, runIds), isNotNull(run.dismissedAt)));
+  return new Set(rows.map((row) => row.id));
+}
+
 /**
  * Dismisses the Room line of a run of `roomId` that stopped, failed or was cancelled without text (#20, #37); false
  * when it is not one, or someone
@@ -644,4 +654,59 @@ export async function sumRunCost(db: Db, auth: AuthContext, window: { from: Date
     .from(run)
     .where(and(inWorkspace(run.workspaceId, auth), gte(run.createdAt, window.from), lt(run.createdAt, window.to)));
   return rows.reduce((total, row) => total + row.cost, 0);
+}
+
+/** Launch pack: whether the person asked an agent something, in a Room or a conversation, for "Ask an agent". */
+export async function hasRequestedRun(db: Db | Tx, auth: AuthContext): Promise<boolean> {
+  const n = await db.$count(run, and(inWorkspace(run.workspaceId, auth), eq(run.requestedBy, auth.userId)));
+  return n > 0;
+}
+
+/** The status a run of the run machine is in (the check constraint on `run.status` allows only these). */
+const RUN_STATUSES = [
+  "queued",
+  "working",
+  "awaiting_approval",
+  "done",
+  "limit_reached",
+  "failed",
+  "cancelled",
+] as const;
+export type RunStatusValue = (typeof RUN_STATUSES)[number];
+const asRunStatus = (status: string): RunStatusValue => {
+  const known = RUN_STATUSES.find((value) => value === status);
+  if (!known) throw new Error(`run.status has an unknown value: ${status}`);
+  return known;
+};
+
+/**
+ * ADR-0123: the run each `(roomId, triggerSeq)` request asked of `agentId`, by `${roomId}:${triggerSeq}`: what a
+ * Routine's firings show of the run they asked for. A request whose run was refused or not written yet is left out.
+ */
+export async function findRunsOfRequests(
+  db: Db | Tx,
+  auth: Pick<AuthContext, "workspaceId">,
+  requests: Array<{ roomId: string; triggerSeq: number; agentId: string }>,
+): Promise<Map<string, { id: string; status: RunStatusValue }>> {
+  if (requests.length === 0) return new Map();
+  const rows = await db
+    .select({ id: run.id, roomId: run.roomId, triggerSeq: run.triggerSeq, agentId: run.agentId, status: run.status })
+    .from(run)
+    .where(
+      and(
+        inWorkspace(run.workspaceId, auth),
+        or(
+          ...requests.map((request) =>
+            and(
+              eq(run.roomId, request.roomId),
+              eq(run.triggerSeq, request.triggerSeq),
+              eq(run.agentId, request.agentId),
+            ),
+          ),
+        ),
+      ),
+    );
+  return new Map(
+    rows.map((row) => [`${row.roomId}:${row.triggerSeq}`, { id: row.id, status: asRunStatus(row.status) }]),
+  );
 }

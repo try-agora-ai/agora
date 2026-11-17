@@ -10,22 +10,34 @@ import { ConversationHome, type FirstMessage } from "@/components/agora/conversa
 import { ConversationList, NewConversationItem, UNTITLED_CONVERSATION } from "@/components/agora/conversation-list.tsx";
 import { FirstAgentButton } from "@/components/agora/first-agent-button.tsx";
 import { LoadError } from "@/components/agora/load-error.tsx";
+import { MessageSearch } from "@/components/agora/message-search.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
 import { Notice } from "@/components/agora/notice.tsx";
+import { OnboardingDialog } from "@/components/agora/onboarding-dialog.tsx";
+import { NotificationsDialog, PushPrompt } from "@/components/agora/push-prompt.tsx";
 import { CONVERSATION_ID } from "@/components/agora/room-conversation.tsx";
 import { RoomNoAccess } from "@/components/agora/room-no-access.tsx";
 import { RoomShell } from "@/components/agora/room-shell.tsx";
 import { RoomView } from "@/components/agora/room-view.tsx";
+import { SetupChecklist } from "@/components/agora/setup-checklist.tsx";
 import { SkipLink } from "@/components/agora/skip-link.tsx";
+import {
+  type ApprovalChoice,
+  type WaitingApproval,
+  type WaitingFailure,
+  WaitingOnYou,
+} from "@/components/agora/waiting-on-you.tsx";
 import { WorkEmptyState } from "@/components/agora/work-empty-state.tsx";
 import { WorkHeader } from "@/components/agora/work-header.tsx";
 import { focusWorkSearch, WorkSearchField, WorkSearchResults } from "@/components/agora/work-search.tsx";
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
 import { useConversations } from "@/hooks/use-conversations.ts";
+import { useOnboarding } from "@/hooks/use-onboarding.ts";
 import { usePageFocus, usePageTitle } from "@/hooks/use-page-title.ts";
 import { useProviderReturn } from "@/hooks/use-provider-return.ts";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
+import { useWaiting } from "@/hooks/use-waiting.ts";
 import { useWorkSearch } from "@/hooks/use-work-search.ts";
 import { useWorkShortcuts } from "@/hooks/use-work-shortcuts.ts";
 import type { ListedRoom } from "@/lib/api.ts";
@@ -34,12 +46,16 @@ import {
   type ApiFailure,
   addRoomAgent,
   createRoom,
+  decideApproval,
+  fetchAgents,
   fetchCollections,
   fetchConversation,
   type fetchRoomEvents,
   fetchRooms,
   markRoomRead,
+  retryRun,
 } from "@/lib/api.ts";
+import { type AskableAgent, askOffer, askPrefix } from "@/lib/ask-agent.ts";
 import { lazyArea } from "@/lib/lazy-area.tsx";
 import { loadMarkdown } from "@/lib/load-markdown.ts";
 import { followLocation } from "@/lib/location.ts";
@@ -66,16 +82,19 @@ import {
   NEW_CONVERSATION_PATH,
   PEOPLE_PATH,
   pagePathOf,
+  ROUTINES_PATH,
   type Route,
   RUNS_PATH,
   roomPath,
   routeOf,
   runPath,
+  SEARCH_PATH,
   SECURITY_PATH,
   SKILLS_PATH,
   skillPath,
   TOOLS_PATH,
   USAGE_PATH,
+  WAITING_PATH,
 } from "@/lib/route.ts";
 import { managerSees, managesPeople } from "@/lib/workspace-role.ts";
 import { ManageArea } from "./ManageArea.tsx";
@@ -85,6 +104,10 @@ const library = lazyArea("library", () =>
   import("@/components/agora/library-area.tsx").then((module) => module.LibraryArea),
 );
 const { Area: LibraryArea } = library;
+
+// ADR-0126: a decision sent from "Waiting on you" that finds the approval decided, expired or gone: nothing to say.
+const SETTLED_DECISIONS: string[] = ["approval_not_pending", "approval_expired", "not_found"];
+
 /** Library in, as the screen tests render it. */
 export const preloadLibrary = library.preload;
 
@@ -182,15 +205,45 @@ export function Work({
   // #310: the Room whose stream ended with `suspended` while it was open; its No access screen says so (#3, E5).
   const [lostWhileOpen, setLostWhileOpen] = useState<{ roomId: string; name: string } | null>(null);
   // #649: the Room "Try it in a Room" opened for an agent, and whether adding the agent to it failed.
-  const [trying, setTrying] = useState<{ roomId: string; agent: { id: string; name: string }; failed: boolean } | null>(
-    null,
-  );
+  const [trying, setTrying] = useState<{
+    roomId: string;
+    agent: { id: string; name: string };
+    failed: boolean;
+    /** "Ask Atlas: …" from Work's search: the text after the mention. */
+    text?: string;
+  } | null>(null);
   // Here, not in the Room: outside one the band still shows the browser being offline. Another Room opens a new
   // connection, so the count of a drop starts over with it, as when the page opens (#121, Connecting).
   const connection = useConnectionBanner(realtime);
   // #651: the search of Work and its shortcuts; C is New Room.
   const search = useWorkSearch(client, onSignedOut);
   const route = routeOf(path);
+  // ADR-0126: "Waiting on you", for its page and the sidebar's badge.
+  const waiting = useWaiting(client, realtime, onSignedOut);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  // ADR-0125: the query the search page opens with, from Work's search.
+  const [searchSeed, setSearchSeed] = useState("");
+  // "Ask Metis: …" from Work's search: the personal chat's home opens with the question.
+  const [askingMetis, setAskingMetis] = useState<string | undefined>(undefined);
+  // The agents "Ask …" offers, read the first time the person types it.
+  const [askable, setAskable] = useState<AskableAgent[] | null>(null);
+  const asking = /^\s*ask\b/i.test(search.query);
+  useEffect(() => {
+    if (!asking || askable !== null) return;
+    const controller = new AbortController();
+    void fetchAgents(client, controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      const metis: AskableAgent = { id: "metis", name: "Metis", metis: true };
+      const listed = result.ok
+        ? result.value.agents
+            .filter((agent) => !agent.archived && agent.name !== "Metis")
+            .map((agent) => ({ id: agent.id, name: agent.name, metis: false }))
+        : [];
+      setAskable([metis, ...listed]);
+    });
+    return () => controller.abort();
+  }, [asking, askable, client]);
+  const ask = asking && askable !== null ? askOffer(search.query, askable) : ({ kind: "none" } as const);
   // #474: Manage's page, for an Owner; anyone else's address under Manage is Work's home, as it was. ADR-0107: a
   // Manager has People and Usage in it, and People in place of the rest.
   const addressed = managePageOf(path);
@@ -212,6 +265,10 @@ export function Work({
   // Founder's decision of 2026-11-05 (ADR-0086): opening Work leads to the home of the personal chat; a Room opens by a
   // click or its link.
   const chatHome = route.kind === "home" || route.kind === "new-conversation";
+  // Launch pack (ADR-0121): the first run of a new workspace, for its Owner, read again each time the home opens.
+  const setup = useOnboarding(client, workspace.role === "owner", chatHome ? path : null);
+  // Bumped when the first run creates a team, so "Create your first agent" reads the workspace's agents again.
+  const [agentsCreated, setAgentsCreated] = useState(0);
   // #475: the tab's name and, on a move to another page, the focus, from what `main` shows.
   const main = useRef<HTMLElement>(null);
   usePageTitle(main);
@@ -511,7 +568,7 @@ export function Work({
    * The person's Room of that name is used again, so trying again after a failure never makes a second one. Resolves
    * with what to show in the editor when no Room could be opened, or `null`.
    */
-  async function tryAgent(agent: { id: string; name: string }): Promise<string | null> {
+  async function tryAgent(agent: { id: string; name: string }, text?: string): Promise<string | null> {
     const name = `Test ${agent.name}`;
     let roomId = rooms?.find((listed) => listed.name === name && listed.access === "member")?.id;
     if (roomId === undefined) {
@@ -537,7 +594,7 @@ export function Work({
     }
     // Already in the Room from an earlier try: that is the Room ready to use.
     const ready = added.ok || (added.failure === "refused" && added.code === "already_a_member");
-    setTrying({ roomId, agent, failed: !ready });
+    setTrying({ roomId, agent, failed: !ready, ...(text !== undefined && { text }) });
     openRoom(roomId);
     return null;
   }
@@ -641,7 +698,45 @@ export function Work({
   const libraryPage = libraryPageOf(route);
   const library = libraryPage !== null;
   // An area with a page of its own, where Work's empty states do not show.
-  const paged = library || chatHome;
+  const waitingPage = route.kind === "waiting";
+  const searchPage = route.kind === "search";
+  const paged = library || chatHome || waitingPage || searchPage;
+  /** Opens where an item of "Waiting on you" is: a Room, or the person's own conversation. */
+  const openPlace = (place: { roomId: string; roomName: string | null }) =>
+    place.roomName === null ? go(conversationPath(place.roomId)) : openRoom(place.roomId);
+  /** ADR-0126: a decision from "Waiting on you", with the approval card's decision (#391); what to say if it failed. */
+  const decideWaiting = async (item: WaitingApproval, choice: ApprovalChoice): Promise<string | null> => {
+    const result = await decideApproval(client, item.roomId, item.approvalId, {
+      eventId: crypto.randomUUID(),
+      ...choice,
+    });
+    if (!result.ok && result.failure === "unauthenticated") {
+      onSignedOut();
+      return null;
+    }
+    // Decided meanwhile, or expired: the reading below takes it off.
+    const settled = result.ok || (result.failure === "refused" && SETTLED_DECISIONS.includes(result.code));
+    await waiting.reload();
+    if (settled) return null;
+    return result.failure === "refused" && result.code === "forbidden"
+      ? result.message
+      : "Couldn't send the decision. Try again.";
+  };
+  /** ADR-0040: "Retry" from "Waiting on you", the Room line's "Try again". */
+  const retryWaiting = async (item: WaitingFailure): Promise<boolean> => {
+    const done = await retryRun(client, item.roomId, item.runId);
+    await waiting.reload();
+    return done;
+  };
+  /** ADR-0126: "Mark all read" reads each Room with updates up to its last seq (#17's read marker). */
+  const markAllRead = async () => {
+    const current = waiting.waiting;
+    if (current === null || current === "failed") return;
+    await Promise.all(
+      current.updates.filter((each) => each.unread > 0).map((each) => markRoomRead(client, each.roomId, each.lastSeq)),
+    );
+    await waiting.reload();
+  };
   // #471: the reading of the Room the address names has answered; until then, its shell stands in for it.
   const answered =
     room !== null && room.kind !== "loading" && (room.kind === "loaded" ? room.room.id : room.roomId) === roomId;
@@ -697,6 +792,20 @@ export function Work({
                 search.setQuery("");
                 openRoom(id);
               }}
+              ask={ask}
+              onPickAgent={(agent) => search.setQuery(askPrefix(agent))}
+              onAsk={(agent, text) => {
+                search.setQuery("");
+                if (agent.metis) {
+                  setAskingMetis(text);
+                  go(NEW_CONVERSATION_PATH);
+                } else void tryAgent(agent, text);
+              }}
+              onSeeAllMessages={() => {
+                setSearchSeed(search.query);
+                search.setQuery("");
+                go(SEARCH_PATH);
+              }}
             />
           ) : null,
         }}
@@ -705,6 +814,7 @@ export function Work({
             ? {
                 page: libraryPage,
                 onOpenAgents: () => go(AGENTS_PATH),
+                onOpenRoutines: () => go(ROUTINES_PATH),
                 onOpenConnections: () => go(CONNECTIONS_PATH),
                 onOpenCollections: () => go(COLLECTIONS_PATH),
                 onOpenTools: () => go(TOOLS_PATH),
@@ -718,6 +828,12 @@ export function Work({
         }
         onOpenManage={() => go(PEOPLE_PATH)}
         onOpenAccounts={() => go(ACCOUNTS_PATH)}
+        onOpenNotifications={() => setNotificationsOpen(true)}
+        waiting={{
+          count: waiting.waiting !== null && waiting.waiting !== "failed" ? waiting.waiting.needsYou : 0,
+          active: waitingPage,
+          onOpen: () => go(WAITING_PATH),
+        }}
         user={user}
         workspace={workspace}
         rooms={showArchived ? archivedRooms : rooms}
@@ -803,6 +919,7 @@ export function Work({
             initialMention={
               trying?.roomId === room.room.id && !trying.failed ? { type: "agent", ...trying.agent } : undefined
             }
+            initialText={trying?.roomId === room.room.id && !trying.failed ? trying.text : undefined}
             banner={
               trying?.roomId === room.room.id && trying.failed ? (
                 <>
@@ -855,19 +972,66 @@ export function Work({
         {chatHome && (
           <ConversationHome
             key={path}
-            asking={questionFor(route)}
+            asking={askingMetis ?? questionFor(route)}
             client={client}
             user={user}
             banner={banner}
             failureText={failureText}
             onSignedOut={onSignedOut}
-            firstAgent={<FirstAgentButton client={client} onCreate={() => go(NEW_AGENT_PATH)} />}
+            firstAgent={<FirstAgentButton key={agentsCreated} client={client} onCreate={() => go(NEW_AGENT_PATH)} />}
+            checklist={
+              setup.onboarding !== null &&
+              !setup.onboarding.checklist.dismissed && (
+                <SetupChecklist
+                  checklist={setup.onboarding.checklist}
+                  go={go}
+                  onCreateTeam={setup.openTeam}
+                  onDismiss={() => void setup.dismiss()}
+                />
+              )
+            }
             onStarted={(conversation, messages) => {
+              setAskingMetis(undefined);
               firstMessages.current = { roomId: conversation.id, messages };
               history.add(conversation);
               go(conversationPath(conversation.id));
             }}
           />
+        )}
+        {waitingPage && (
+          // The page scrolls inside, under its header, as Library's do: the sidebar stays where it is.
+          <div className="flex h-svh flex-col gap-5 px-7 pt-4">
+            <WorkHeader context="Work" title="Waiting on you" />
+            {banner}
+            <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col overflow-y-auto pb-5">
+              <WaitingOnYou
+                waiting={waiting.waiting}
+                now={new Date()}
+                onOpen={openPlace}
+                onRetry={waiting.reload}
+                onDecide={decideWaiting}
+                onRetryRun={retryWaiting}
+                onMarkAllRead={markAllRead}
+                prompt={<PushPrompt client={client} userId={user.id} />}
+              />
+            </div>
+          </div>
+        )}
+        {searchPage && (
+          // The page scrolls inside, under its header, as Library's do: the sidebar stays where it is.
+          <div className="flex h-svh flex-col gap-5 px-7 pt-4">
+            <WorkHeader context="Work" title="Search messages" />
+            {banner}
+            <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col overflow-y-auto pb-5">
+              <MessageSearch
+                key={searchSeed}
+                client={client}
+                initialQuery={searchSeed}
+                onOpenRoom={openRoom}
+                onSignedOut={onSignedOut}
+              />
+            </div>
+          </div>
         )}
         {!paged && managePage === null && !roomSuspended && (room === null || notFound || room.kind === "failed") && (
           <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
@@ -895,7 +1059,18 @@ export function Work({
           </div>
         )}
       </main>
+      <NotificationsDialog client={client} open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
       <NewRoomDialog open={creatingRoom} onClose={() => setCreatingRoom(false)} onCreate={addRoom} />
+      {setup.step !== null && (
+        <OnboardingDialog
+          key={setup.step}
+          client={client}
+          step={setup.step}
+          onAnswered={setup.answered}
+          onTeamCreated={() => setAgentsCreated((count) => count + 1)}
+          onClose={setup.close}
+        />
+      )}
     </SidebarProvider>
   );
 }

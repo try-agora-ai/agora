@@ -77,6 +77,8 @@ type Props = {
   candidates: MentionTarget[];
   /** #649: the composer starts with this mention and a space, as "Try it in a Room" opens the Room. */
   initialMention?: MentionTarget;
+  /** "Ask Atlas: …" from Work's search: the text after the mention, ready to edit or send. */
+  initialText?: string | undefined;
   /** "View Room members", at the foot of the list. */
   onViewMembers: () => void;
   /** #709: without it, the composer offers no attachment. */
@@ -95,6 +97,13 @@ type Props = {
   autoFocus?: boolean;
   /** #801: nobody else writes here (the home): no room kept above the box for who is typing. */
   compact?: boolean;
+  /**
+   * ADR-0122: the Room's agents at work now, by id. A message that mentions one goes into its run at the next step:
+   * the composer says so, and offers "Stop and send" when `onStopAndSend` is given.
+   */
+  working?: Array<{ id: string; name: string }>;
+  /** ADR-0122: stops the work of `agentIds` (ADR-0071), then sends the message as a fresh request. */
+  onStopAndSend?: (agentIds: string[], text: string, mentions: MessageParts) => void;
   ref?: Ref<ComposerHandle>;
 };
 
@@ -176,6 +185,23 @@ function MentionHighlights({ draft, scrollTop }: { draft: Draft; scrollTop: numb
   );
 }
 
+/** ADR-0122: the agents at work that `draft` mentions, each once, in the order they are mentioned. */
+function steeredBy(draft: Draft, working: Array<{ id: string; name: string }>) {
+  const found: Array<{ id: string; name: string }> = [];
+  for (const mention of draft.mentions) {
+    const agent = working.find((each) => mention.type === "agent" && each.id === mention.id);
+    if (agent && !found.includes(agent)) found.push(agent);
+  }
+  return found;
+}
+
+/** ADR-0122: "Atlas will read this at the next step", "Atlas and Scout will read this at their next step". */
+function steeredText(agents: Array<{ name: string }>): string {
+  const names = agents.map((agent) => agent.name);
+  const who = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return `${who} will read this at ${names.length === 1 ? "the" : "their"} next step`;
+}
+
 /**
  * pen.dev: Room / Composer (design/spike-pen/build-lib.mjs, ADR-0028). The message being written, what to fix in it, and the send button. Typing `@`, or
  * the mention button, opens the list of who can be mentioned; a name written whole by hand becomes a mention too.
@@ -189,6 +215,7 @@ export function Composer({
   candidates,
   onViewMembers,
   initialMention,
+  initialText,
   onAttach,
   filesBack,
   onRewrite,
@@ -197,9 +224,15 @@ export function Composer({
   placeholder,
   autoFocus = mentionable,
   compact = false,
+  working = [],
+  onStopAndSend,
   ref,
 }: Props) {
-  const [draft, setDraft] = useState<Draft>(() => (initialMention ? draftMentioning(initialMention) : emptyDraft));
+  const [draft, setDraft] = useState<Draft>(() => {
+    if (!initialMention) return initialText ? { ...emptyDraft, text: initialText } : emptyDraft;
+    const mentioning = draftMentioning(initialMention);
+    return initialText ? { ...mentioning, text: `${mentioning.text}${initialText}` } : mentioning;
+  });
   const [caret, setCaret] = useState(0);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [refusalAction, setRefusalAction] = useState<RefusalAction | null>(null);
@@ -211,6 +244,8 @@ export function Composer({
   // Where the caret goes after a change the composer made itself (a mention inserted or removed whole).
   const moveCaret = useRef<number | null>(null);
   const note = composerNote(draft.text, refusal);
+  // ADR-0122: the agents at work this draft mentions, a name written whole by hand included.
+  const steered = steeredBy(resolveTyped(draft, candidates, { final: true }), working);
   const noteId = useId();
   const listId = useId();
   const dictation = useDictation();
@@ -417,7 +452,7 @@ export function Composer({
     attach(onAttach, Array.from(event.clipboardData.files));
   }
 
-  function submit(event?: FormEvent) {
+  function submit(event?: FormEvent, stopFirst?: string[]) {
     event?.preventDefault();
     const attachments: AttachmentResponse[] = [];
     for (const file of files) {
@@ -441,7 +476,9 @@ export function Composer({
     change(emptyDraft, 0);
     setRefusal(null);
     updateFiles([]);
-    onSend(text, { mentions, mentionSpans, ...(attachments.length > 0 && { attachments }) });
+    const parts = { mentions, mentionSpans, ...(attachments.length > 0 && { attachments }) };
+    if (stopFirst !== undefined && onStopAndSend) onStopAndSend(stopFirst, text, parts);
+    else onSend(text, parts);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -494,6 +531,28 @@ export function Composer({
         {!compact && (
           <div className="h-7 shrink-0 bg-background">
             <TypingLine names={typingNames} />
+          </div>
+        )}
+        {note === null && steered.length > 0 && (
+          // ADR-0122: what sending does now, and the other way: stop the work and ask again.
+          <div className="flex items-center justify-between gap-3 text-xs leading-normal">
+            <p role="status" className="min-w-0 break-words text-muted-foreground">
+              {steeredText(steered)}
+            </p>
+            {onStopAndSend && (
+              <button
+                type="button"
+                onClick={() =>
+                  submit(
+                    undefined,
+                    steered.map((agent) => agent.id),
+                  )
+                }
+                className="shrink-0 font-medium text-primary hover:underline"
+              >
+                Stop and send
+              </button>
+            )}
           </div>
         )}
         {note !== null && (

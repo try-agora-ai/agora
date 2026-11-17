@@ -25,7 +25,15 @@ export const sidebar = () => screen.getByRole("navigation", { name: "Sidebar" })
  */
 export function renderApp(routes: Parameters<typeof fakeApiFetch>[0], path = "/") {
   // ADR-0086: every Work reads the person's conversations; a test about them scripts its own.
-  const api = fakeApiFetch({ "/api/conversations": { status: 200, body: { conversations: [] } }, ...routes });
+  // Launch pack (ADR-0121): an Owner reads the first run; a workspace from before it has none (404).
+  const api = fakeApiFetch({
+    "/api/conversations": { status: 200, body: { conversations: [] } },
+    "/api/onboarding": {
+      status: 404,
+      body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" },
+    },
+    ...routes,
+  });
   const visited: string[] = [];
   const live = fakeRealtime();
   const url = new URL(path, "http://web.test");

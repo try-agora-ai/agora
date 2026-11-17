@@ -127,6 +127,8 @@ export const AgentResponse = z.strictObject({
    */
   collections: z.array(z.strictObject({ id: CollectionId, name: z.string() })),
   hiddenCollectionCount: z.number().int().min(0),
+  /** #1043 (F8): the address to invite the agent to a Google Calendar event; null where invites are not configured. */
+  inviteEmail: z.string().nullable().optional(),
 });
 export type AgentResponse = z.infer<typeof AgentResponse>;
 
