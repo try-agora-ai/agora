@@ -64,7 +64,11 @@ const startApi = () =>
 const apiIp = () => docker("inspect", "-f", `{{(index .NetworkSettings.Networks "${id}").IPAddress}}`, `${id}-api`);
 
 try {
+  // Newer Docker engines accept `--ip` only on networks with a user-configured subnet: pin the one the daemon picks.
   docker("network", "create", id);
+  const subnet = docker("network", "inspect", "-f", "{{(index .IPAM.Config 0).Subnet}}", id);
+  docker("network", "rm", id);
+  docker("network", "create", "--subnet", subnet, id);
   startApi();
   await ready(`${id}-api`);
   const diagnostic = "\nadd_header X-Smoke-Worker $pid always;\nadd_header X-Smoke-Upstream $upstream_addr always;\n";
