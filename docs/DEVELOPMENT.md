@@ -30,7 +30,7 @@ Isso cria um projeto Compose exclusivo e portas livres. `bun run worktree:remove
 
 O [ADR-0087](adr/0087-portoes-em-git-hook-e-guarda-compartilhada-entre-harnesses.md) define o que vale sem depender de memória. O `bun install` ativa os git hooks de `.githooks/` em todo worktree (`core.hooksPath`).
 
-- **`pre-push`:** recusa push em `development` e `main`; roda Biome nos arquivos alterados e `tsc` nos projetos afetados. Faça o push do commit que está no worktree, sem alteração pendente nos arquivos do diff.
+- **`pre-push`:** recusa push em `development` e `main`; roda Biome nos arquivos alterados e `bun check` nos projetos afetados (ADR-0019). Faça o push do commit que está no worktree, sem alteração pendente nos arquivos do diff.
 - **`pre-commit`:** recusa segredo no que está em stage. Valor falso de teste é montado em tempo de execução, para nunca aparecer inteiro no código.
 - **Guarda de comandos (`scripts/agent-hooks/guard.mjs`):** é chamada pelo Claude Code e pelo Codex antes de cada comando. Recusa merge sem `local-ci` verde no head do PR, merge ou PR para a `main`, deploy em produção, `--no-verify` e edição à mão de arquivo protegido. Toda recusa diz o motivo e o caminho certo. Erro interno dela deixa o comando passar e fica em `~/.local/state/agora/agent-guard-errors.log`.
 
@@ -290,7 +290,7 @@ O `verify` roda os checks independentes e o typecheck em paralelo: metade dos n�
 | `bun run demo:model` | Provedor de modelos simulado da demonstração, que fala a API da OpenAI e responde sempre o mesmo texto depois de `DEMO_MODEL_DELAY_MS`. |
 | `node scripts/figma-comments.mjs list <file-key> <section.json>` | Lista, em JSON, os threads abertos de comentário do Figma na seção descrita pelo recorte, com as respostas. Lê o token de `~/.config/agora/figma-token` (ou do arquivo em `FIGMA_TOKEN_FILE`) e nunca o imprime. Como montar o recorte está em [`docs/DESIGN.md`](DESIGN.md). |
 | `node scripts/figma-comments.mjs reply <file-key> <section.json> <root-comment-id> <message.txt>` | Responde a um thread aberto da mesma seção com o texto do arquivo. Recusa comentário de outra seção, resposta, thread resolvido e texto vazio, e nunca repete um POST que falhou. |
-| `bun run typecheck` | `tsc --noEmit` em todos os pacotes. A web compila contra o tipo das rotas da API. |
+| `bun run typecheck` | `bun check` em todos os pacotes e em `tests` e `e2e` (ADR-0019). A web compila contra o tipo das rotas da API. |
 | `bun run test` | `bun run test:scripts` e depois o Vitest em todos os pacotes, um por vez. |
 | `bun run build` | Bundle da API (`apps/api/dist`), do run worker com os workflows pré-empacotados (`apps/run-worker/dist`) e build da web (`apps/web/dist`). |
 | `bun run db:generate` | Gera o SQL de uma migration a partir do esquema Drizzle. |

@@ -16,9 +16,37 @@ O fundador quer levar o repositório para o ecossistema do Bun em fases. O runti
 - Toda versão fica no catálogo `workspaces.catalog` do `package.json` da raiz; o `package.json` de cada pacote escreve `catalog:` ou `workspace:*`.
 - Nenhuma dependência roda script de instalação: `trustedDependencies` é uma lista vazia. Sem o campo, o Bun roda os scripts dos pacotes da lista de confiança dele (o esbuild entre eles).
 - O bundle da imagem da API é do `bun build --target=node`. As imagens instalam com o Bun e rodam em `node:24-alpine`; a imagem final não tem Bun.
-- O Node 24 continua executando tudo: API, worker, testes, scripts e as ferramentas (Vite, Vitest, `tsc`, Biome, knip). Script do `package.json` roda com `bun run <script>`, e `bun run` respeita o `#!/usr/bin/env node` de cada ferramenta; `bun --bun` não é usado.
+- O Node 24 continua executando tudo: API, worker, testes, scripts e as ferramentas (Vite, Vitest, Biome, knip). A exceção é a checagem de tipos, que é do `bun check` (emenda da #1091). Script do `package.json` roda com `bun run <script>`, e `bun run` respeita o `#!/usr/bin/env node` de cada ferramenta; `bun --bun` não é usado.
 - Os pacotes internos continuam sem passo de compilação (cada um exporta os `.ts` pelo campo `exports`), sem Turborepo ou Nx e sem project references.
 - Onde os ADRs anteriores dizem `pnpm <script>`, leia-se `bun run <script>`; onde dizem `pnpm-workspace.yaml`, leia-se o `package.json` da raiz. As decisões deles não mudam.
+
+## Emenda (#1091): o `bun check` faz a checagem de tipos
+
+Data: 2026-11-17. Spike do CI rápido (#1091).
+
+- **`bun check` no lugar do `tsc`** no `typecheck` de cada pacote, no `typecheck` da raiz (`tests` e `e2e`) e no `pre-push` do ADR-0087. É a única ferramenta que o Bun executa; o resto continua no Node. Onde o ADR-0087 diz `tsc`, leia-se `bun check`.
+- **Diagnósticos idênticos.** Os dois rodaram nos 9 projetos (`tests`, `e2e`, `apps/api`, `apps/web`, `apps/connectors`, `apps/run-worker`, `packages/contracts`, `packages/domain`, `packages/telemetry`), com `tsc --noEmit -p <projeto> --pretty false` e `bun check -p <projeto> --no-pretty --all`, comparando as linhas `error TS…` de cada um. Na árvore limpa, zero erros nos dois. Com 14 erros semeados em 7 arquivos, que somam 40 diagnósticos em 8 projetos (atribuição, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, `noFallthroughCasesInSwitch`, `noUnusedLocals` e `noUnusedParameters`, `any` implícito, `@ts-expect-error` sem uso, módulo inexistente, prop de JSX, erro em arquivo importado de outro pacote), as listas e os códigos de saída foram iguais linha a linha, sem nenhum diagnóstico só de um lado.
+- **Tempos** (máquina de 16 núcleos, TypeScript 7.0.2, Bun 1.4.3, mediana de 5 rodadas alternadas, em ms):
+
+  | Projeto | `tsc` | `bun check` |
+  | --- | --- | --- |
+  | `tests` | 4345 | 1704 |
+  | `e2e` | 4704 | 1680 |
+  | `apps/api` | 7498 | 3311 |
+  | `apps/web` | 8240 | 4059 |
+  | `apps/connectors` | 3196 | 1004 |
+  | `apps/run-worker` | 3645 | 1298 |
+  | `packages/contracts` | 752 | 284 |
+  | `packages/domain` | 4487 | 1500 |
+  | `packages/telemetry` | 260 | 130 |
+
+  Os 9 lado a lado, como no `pre-push`: 10,9 s contra 5,5 s (mediana de 7); presos a 4 núcleos (`taskset -c 0-3`), 31,7 s contra 16,4 s (mediana de 5), o que põe o `pre-push` de uma mudança nos contratos abaixo dos 30 s mesmo numa máquina menor. O `bun run typecheck` inteiro: 13,3 s contra 6,7 s (mediana de 5).
+- **A versão do checker vem do Bun**, não do `typescript` do catálogo, que continua instalado para o editor e as ferramentas. Quem sobe o Bun ou o TypeScript roda a comparação de novo e registra o resultado no pull request.
+
+Alternativas rejeitadas nesta emenda:
+
+- **Manter o `tsc`:** dá o mesmo resultado no dobro do tempo.
+- **`bun check` só no CI e `tsc` no `pre-push`, ou o contrário:** dois checkers são duas chances de discordar, e o ganho vale nos dois lugares.
 
 ## Alternativas rejeitadas
 
@@ -50,6 +78,7 @@ O fundador quer levar o repositório para o ecossistema do Bun em fases. O runti
 - A telemetria do ADR-0014 é provada em Bun: rever o runtime da API.
 - O SDK do Temporal declara o Bun estável: rever o runtime do worker.
 - Uma versão do Bun quebra a instalação ou o bundle e não há correção em uma semana: voltar ao pnpm.
+- O `bun check` aponta um diagnóstico diferente do `tsc` na mesma versão do TypeScript: voltar ao `tsc` até a correção.
 
 ## Em linguagem simples
 
