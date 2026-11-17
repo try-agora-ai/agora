@@ -29,6 +29,15 @@ export {
   WaitingOnYouResponse,
 } from "./attention.ts";
 export {
+  ActiveCallResponse,
+  CallParam,
+  CallResponse,
+  RoomCallListing,
+  RoomCallResponse,
+  RoomCallsResponse,
+  StartCallBody,
+} from "./calls.ts";
+export {
   ChangeCollectionAudienceBody,
   CollectionAudienceImpactResponse,
   CollectionFileParam,
@@ -285,6 +294,11 @@ export {
   AGENT_QUEUE_WORKFLOW,
   APPROVAL_DECIDED_SIGNAL,
   agentQueueWorkflowId,
+  CALL_ENDED_SIGNAL,
+  CALL_LINE_SIGNAL,
+  CALL_SESSION_WORKFLOW,
+  type CallSessionStart,
+  callSessionWorkflowId,
   DRAFT_REWRITE_WORKFLOW,
   ENQUEUE_RUN_SIGNAL,
   ROOM_SCHEDULE_WORKFLOW,

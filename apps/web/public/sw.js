@@ -5,8 +5,9 @@ self.addEventListener("push", (event) => {
   let message = { title: "Agora", body: "Something needs you.", url: "/waiting", tag: "agora" };
   try {
     message = { ...message, ...event.data.json() };
-  } catch {
+  } catch (error) {
     // A push without a readable payload still says something needs the person.
+    console.warn("push without a readable payload", error instanceof Error ? error.name : "unknown");
   }
   event.waitUntil(
     self.registration.showNotification(message.title, {

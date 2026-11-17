@@ -1,0 +1,115 @@
+// #1045: telling, from a line's text, whether it calls an agent by name or asks it to be quiet. Call transcripts come
+// from live captions, so the name may lose its accent, gain a letter or sit between punctuation ("Átlas,", "atlass?").
+// Only the start, the end, or a name followed by a comma count as calling: a name in the middle of a sentence is
+// usually about the agent, not to it ("o Atlas disse ontem…").
+
+const GREETINGS = new Set(["oi", "ola", "ei", "e ai", "ok", "hey", "hi", "hello", "okay", "so", "entao", "bom"]);
+
+const QUIET = [
+  /\bfi(ca|que) (quiet|calad)[oa]\b/,
+  /\b(silencio|para de falar|pare de falar|nao fala mais|deixa a gente conversar)\b/,
+  /\b(be quiet|stop talking|stay quiet|keep quiet|mute yourself|hush)\b/,
+];
+
+/** Lowercase, without accents, with every run of punctuation as one space. */
+function words(text: string): string[] {
+  return text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word.length > 0);
+}
+
+function sameName(word: string, name: string): boolean {
+  if (word === name) return true;
+  // Captions misspell by one letter; short names would then match ordinary words, so only names of 5 letters or more.
+  return name.length >= 5 && Math.abs(word.length - name.length) <= 1 && editDistance(word, name) <= 1;
+}
+
+/** Whether `found`, a run of words of the line, is the agent's name, word by word. */
+function sameWords(found: string[], target: string[]): boolean {
+  return found.length === target.length && target.every((word, i) => sameName(found[i] ?? "", word));
+}
+
+/** Whether the line calls the agent named `name`. */
+export function callsByName(text: string, name: string): boolean {
+  const target = words(name);
+  if (target.length === 0) return false;
+  const all = words(text);
+  let start = 0;
+  while (start < all.length && GREETINGS.has(all[start] ?? "")) start += 1;
+  if (sameWords(all.slice(start, start + target.length), target)) return true;
+  if (all.length >= target.length && sameWords(all.slice(-target.length), target)) return true;
+  return text
+    .split(",")
+    .slice(0, -1)
+    .some((part) => {
+      const before = words(part);
+      return before.length >= target.length && sameWords(before.slice(-target.length), target);
+    });
+}
+
+const QUESTION_STARTS = [
+  "qual",
+  "quais",
+  "quando",
+  "quanto",
+  "quantos",
+  "quantas",
+  "quem",
+  "como",
+  "onde",
+  "por que",
+  "porque",
+  "o que",
+  "sera que",
+  "alguem sabe",
+  "alguem lembra",
+  "alguem tem",
+  "voces sabem",
+  "voces lembram",
+  "sabe se",
+  "anyone know",
+  "anyone remember",
+  "what",
+  "when",
+  "who",
+  "how",
+  "where",
+  "why",
+  "which",
+  "does anyone",
+  "do we",
+  "did we",
+  "is there",
+  "are there",
+];
+
+/** Whether the line is a question: a question mark, or, since captions often drop it, a question word first. */
+export function isQuestion(text: string): boolean {
+  if (text.trim().endsWith("?")) return true;
+  const start = words(text).slice(0, 2).join(" ");
+  return QUESTION_STARTS.some((opening) => start === opening || start.startsWith(`${opening} `));
+}
+
+/** Whether the line asks to be quiet, in Portuguese or English. */
+export function asksToBeQuiet(text: string): boolean {
+  const plain = words(text).join(" ");
+  return QUIET.some((pattern) => pattern.test(plain));
+}
+
+function editDistance(a: string, b: string): number {
+  const previous = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i += 1) {
+    let diagonal = previous[0] ?? 0;
+    previous[0] = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const above = previous[j] ?? 0;
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      previous[j] = Math.min(above + 1, (previous[j - 1] ?? 0) + 1, diagonal + cost);
+      diagonal = above;
+    }
+  }
+  return previous[b.length] ?? 0;
+}

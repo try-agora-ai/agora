@@ -406,6 +406,23 @@ export async function saveModelChoice(
     .onConflictDoUpdate({ target: modelSetting.workspaceId, set: { ...choice, updatedAt: now } });
 }
 
+/**
+ * #1043 (F8): the agent a calendar invite was sent to, by the last 12 hex digits of its id, which its invite address
+ * carries, in whatever workspace: an email names no workspace, and the address is all it has. Archived agents are
+ * left out. The caller checks the name in the address too, and that the organizer is a person of that workspace.
+ */
+export async function dangerouslyFindAgentsByIdSuffix(
+  db: Db,
+  suffix: string,
+): Promise<Array<{ id: string; workspaceId: string; name: string }>> {
+  if (!/^[0-9a-f]{12}$/.test(suffix)) return [];
+  return db
+    .select({ id: agent.id, workspaceId: agent.workspaceId, name: agent.name })
+    .from(agent)
+    .where(and(sql`right(${agent.id}::text, 12) = ${suffix}`, ne(agent.status, "archived")))
+    .limit(5);
+}
+
 /** Launch pack: the active agent of the workspace with this name, which a team template finds already written. */
 export async function findActiveAgentIdByName(
   db: Db | Tx,

@@ -1,4 +1,4 @@
-import { BookMarked, PanelRight, PanelRightClose } from "lucide-react";
+import { BookMarked, PanelRight, PanelRightClose, Video } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -25,9 +25,14 @@ type Props =
       showPeople?: (trigger: HTMLElement) => void;
       /** The Room name, which takes the focus back when the panel opened by the address closes. */
       settingsRef?: Ref<HTMLButtonElement>;
+      /** #1043: "Add agent to call", before the Room's other buttons; absent, the header has none. */
+      callAction?: ReactNode;
       /** #988: whether Room memory is open, and its button; absent, the header has none. */
       memoryOpen?: boolean;
       toggleMemory?: (trigger: HTMLElement) => void;
+      /** #1043: whether Meetings is open, and its button; absent, the header has none. */
+      meetingsOpen?: boolean;
+      toggleMeetings?: (trigger: HTMLElement) => void;
     };
 
 const settingsAction = (open: boolean) => (open ? "Close Room details" : "Open Room details");
@@ -63,6 +68,20 @@ export function WorkHeader(props: Props) {
       ) : (
         <>
           <PeopleGroup who="online" people={props.online} onOpen={props.showPeople} />
+          {props.callAction}
+          {props.toggleMeetings && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Meetings"
+              title={props.meetingsOpen ? "Close Meetings" : "Open Meetings"}
+              aria-expanded={props.meetingsOpen ?? false}
+              onClick={(event) => props.toggleMeetings?.(event.currentTarget)}
+              className="shrink-0 text-foreground hover:text-foreground"
+            >
+              <Video aria-hidden />
+            </Button>
+          )}
           {props.toggleMemory && (
             <Button
               variant="ghost"

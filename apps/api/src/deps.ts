@@ -1,4 +1,5 @@
 import {
+  createAttendeeMeetingBot,
   createBetterAuthIdentity,
   createConnectorsLibrarySources,
   createCoreLibraryIndex,
@@ -13,6 +14,7 @@ import {
   createRoomReaders,
   createSubscriptionModels,
   createTemporalAgentAssistant,
+  createTemporalCallSessions,
   createTemporalDraftRewriter,
   createTemporalRoutineScheduler,
   createTemporalRunLauncher,
@@ -80,6 +82,15 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     webOrigin: new URL(config.auth.baseUrl).origin,
     ownerOpeningWindowMs: config.ownerOpeningWindowMs,
     roomReaders: createRoomReaders(),
+    // #1043: agents in Google Meet calls, where the meeting bot is configured.
+    ...(config.meetingBot && {
+      calls: {
+        meetingBot: createAttendeeMeetingBot(config.meetingBot),
+        webhookUrl: config.meetingBot.webhookUrl,
+        sessions: createTemporalCallSessions(config.temporal),
+        ...(config.calendarInvites && { calendarInvites: config.calendarInvites }),
+      },
+    }),
     agentRequestCaps: config.agentRequestCaps,
     // ADR-0124: browser notifications with the configured keys, or the derived pair in development only.
     ...(config.vapid !== undefined && {

@@ -104,6 +104,7 @@ export {
 export { createRoomReaders, type RoomReaders } from "./room-readers.ts";
 export { findRoomRoster, type RoomRoster } from "./room-roster.ts";
 export {
+  countCallEvents,
   dangerouslyFindCheckpointRooms,
   findCollectionsAnsweredWith,
   findDefaultRoomId,
@@ -127,7 +128,9 @@ export {
   isSharedRoom,
   listActiveMemberIds,
   listActiveRoomsOfCaller,
+  listAgentRepliesTo,
   listAttentionEventsOfCaller,
+  listCallUtterances,
   listEvents,
   listMembers as listActiveRoomMembers,
   listMessageAuthorsUpTo,

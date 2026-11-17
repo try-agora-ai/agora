@@ -1,3 +1,4 @@
+export { callWithLines, fakeCallServices } from "./calls.ts";
 export {
   closeTestResources,
   makeTestDeps,
@@ -8,6 +9,7 @@ export { type FakeLinearMcpServer, startFakeLinearMcpServer } from "./fake-linea
 export { FakeAgentRuntime } from "./fakes/agent-runtime.ts";
 export { FakeOpenAiResponses } from "./fakes/openai-responses.ts";
 export { FakeOutputChecker } from "./fakes/output-checker.ts";
+export { FakeProactivityClassifier } from "./fakes/proactivity-classifier.ts";
 export { FakeRoutineScheduler } from "./fakes/routine-scheduler.ts";
 export { FakeRunLauncher } from "./fakes/run-launcher.ts";
 export { setCreationRule } from "./governance.ts";

@@ -41,6 +41,7 @@ import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
 import { roomAgentRoutes } from "./room-agents.routes.ts";
 import { roomAttachmentRoutes } from "./room-attachments.routes.ts";
+import { roomCallRoutes } from "./room-calls.routes.ts";
 import { roomCitationRoutes } from "./room-citations.routes.ts";
 import { roomCollectionRoutes } from "./room-collections.routes.ts";
 import { roomDraftRewriteRoutes } from "./room-draft-rewrites.routes.ts";
@@ -359,4 +360,5 @@ export const roomRoutes = (deps: Deps) =>
     .route("/", roomCollectionRoutes(deps))
     .route("/", roomMemberRoutes(deps))
     .route("/", roomRunRoutes(deps))
+    .route("/", roomCallRoutes(deps))
     .route("/", roomToolRoutes(deps));

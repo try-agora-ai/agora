@@ -1,4 +1,4 @@
-import { Bell, BellOff } from "lucide-react";
+import { Bell, BellOff, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -53,25 +53,23 @@ export function PushPrompt({ client, userId }: { client: ApiClient; userId: stri
   const { state, busy, change } = usePushState(client, !dismissed);
   if (dismissed || state !== "off") return null;
   const dismiss = () => {
-    try {
-      localStorage.setItem(dismissedKey(userId), "1");
-    } catch {
-      // A blocked browser store only means the offer comes back next time.
-    }
+    // A blocked browser store only means the offer comes back next time.
+    rememberDismissal(dismissedKey(userId));
     setDismissed(true);
   };
+  // ADR-0126: one compact line under the header, dismissed for good with its X.
   return (
     <section
       aria-label="Browser notifications"
-      className="flex flex-wrap items-center gap-3 rounded-md border border-border p-3 text-13 leading-normal"
+      className="flex items-center gap-2 px-3 text-xs leading-normal text-muted-foreground"
     >
-      <Bell aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1">Get a browser notification when something here needs you.</span>
-      <Button size="sm" variant="ghost" onClick={dismiss}>
-        Not now
-      </Button>
-      <Button size="sm" disabled={busy} onClick={() => void change(true)}>
+      <Bell aria-hidden className="size-3.5 shrink-0" />
+      <span className="min-w-0 flex-1 truncate">Get a browser notification when something needs you.</span>
+      <Button size="sm" variant="link" className="h-auto p-0 text-xs" disabled={busy} onClick={() => void change(true)}>
         Turn on
+      </Button>
+      <Button size="icon-xs" variant="ghost" aria-label="Not now" onClick={dismiss}>
+        <X aria-hidden />
       </Button>
     </section>
   );
@@ -133,4 +131,14 @@ export function NotificationsDialog({
       </DialogSurface>
     </Dialog>
   );
+}
+
+/** Whether the dismissal was kept: false where the browser blocks its store, and the offer comes back next time. */
+function rememberDismissal(key: string): boolean {
+  try {
+    localStorage.setItem(key, "1");
+    return true;
+  } catch {
+    return false;
+  }
 }

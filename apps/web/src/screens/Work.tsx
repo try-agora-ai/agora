@@ -21,7 +21,12 @@ import { RoomShell } from "@/components/agora/room-shell.tsx";
 import { RoomView } from "@/components/agora/room-view.tsx";
 import { SetupChecklist } from "@/components/agora/setup-checklist.tsx";
 import { SkipLink } from "@/components/agora/skip-link.tsx";
-import { WaitingOnYou } from "@/components/agora/waiting-on-you.tsx";
+import {
+  type ApprovalChoice,
+  type WaitingApproval,
+  type WaitingFailure,
+  WaitingOnYou,
+} from "@/components/agora/waiting-on-you.tsx";
 import { WorkEmptyState } from "@/components/agora/work-empty-state.tsx";
 import { WorkHeader } from "@/components/agora/work-header.tsx";
 import { focusWorkSearch, WorkSearchField, WorkSearchResults } from "@/components/agora/work-search.tsx";
@@ -41,12 +46,14 @@ import {
   type ApiFailure,
   addRoomAgent,
   createRoom,
+  decideApproval,
   fetchAgents,
   fetchCollections,
   fetchConversation,
   type fetchRoomEvents,
   fetchRooms,
   markRoomRead,
+  retryRun,
 } from "@/lib/api.ts";
 import { type AskableAgent, askOffer, askPrefix } from "@/lib/ask-agent.ts";
 import { lazyArea } from "@/lib/lazy-area.tsx";
@@ -97,6 +104,10 @@ const library = lazyArea("library", () =>
   import("@/components/agora/library-area.tsx").then((module) => module.LibraryArea),
 );
 const { Area: LibraryArea } = library;
+
+// ADR-0126: a decision sent from "Waiting on you" that finds the approval decided, expired or gone: nothing to say.
+const SETTLED_DECISIONS: string[] = ["approval_not_pending", "approval_expired", "not_found"];
+
 /** Library in, as the screen tests render it. */
 export const preloadLibrary = library.preload;
 
@@ -693,6 +704,39 @@ export function Work({
   /** Opens where an item of "Waiting on you" is: a Room, or the person's own conversation. */
   const openPlace = (place: { roomId: string; roomName: string | null }) =>
     place.roomName === null ? go(conversationPath(place.roomId)) : openRoom(place.roomId);
+  /** ADR-0126: a decision from "Waiting on you", with the approval card's decision (#391); what to say if it failed. */
+  const decideWaiting = async (item: WaitingApproval, choice: ApprovalChoice): Promise<string | null> => {
+    const result = await decideApproval(client, item.roomId, item.approvalId, {
+      eventId: crypto.randomUUID(),
+      ...choice,
+    });
+    if (!result.ok && result.failure === "unauthenticated") {
+      onSignedOut();
+      return null;
+    }
+    // Decided meanwhile, or expired: the reading below takes it off.
+    const settled = result.ok || (result.failure === "refused" && SETTLED_DECISIONS.includes(result.code));
+    await waiting.reload();
+    if (settled) return null;
+    return result.failure === "refused" && result.code === "forbidden"
+      ? result.message
+      : "Couldn't send the decision. Try again.";
+  };
+  /** ADR-0040: "Retry" from "Waiting on you", the Room line's "Try again". */
+  const retryWaiting = async (item: WaitingFailure): Promise<boolean> => {
+    const done = await retryRun(client, item.roomId, item.runId);
+    await waiting.reload();
+    return done;
+  };
+  /** ADR-0126: "Mark all read" reads each Room with updates up to its last seq (#17's read marker). */
+  const markAllRead = async () => {
+    const current = waiting.waiting;
+    if (current === null || current === "failed") return;
+    await Promise.all(
+      current.updates.filter((each) => each.unread > 0).map((each) => markRoomRead(client, each.roomId, each.lastSeq)),
+    );
+    await waiting.reload();
+  };
   // #471: the reading of the Room the address names has answered; until then, its shell stands in for it.
   const answered =
     room !== null && room.kind !== "loading" && (room.kind === "loaded" ? room.room.id : room.roomId) === roomId;
@@ -786,11 +830,10 @@ export function Work({
         onOpenAccounts={() => go(ACCOUNTS_PATH)}
         onOpenNotifications={() => setNotificationsOpen(true)}
         waiting={{
-          count: waiting.waiting !== null && waiting.waiting !== "failed" ? waiting.waiting.unread : 0,
+          count: waiting.waiting !== null && waiting.waiting !== "failed" ? waiting.waiting.needsYou : 0,
           active: waitingPage,
           onOpen: () => go(WAITING_PATH),
         }}
-        messageSearch={{ active: searchPage, onOpen: () => go(SEARCH_PATH) }}
         user={user}
         workspace={workspace}
         rooms={showArchived ? archivedRooms : rooms}
@@ -956,25 +999,30 @@ export function Work({
           />
         )}
         {waitingPage && (
-          <div className="flex min-h-svh flex-col gap-5 px-7 pt-4 pb-5">
+          // The page scrolls inside, under its header, as Library's do: the sidebar stays where it is.
+          <div className="flex h-svh flex-col gap-5 px-7 pt-4">
             <WorkHeader context="Work" title="Waiting on you" />
             {banner}
-            <div className="mx-auto flex w-full max-w-3xl flex-col">
+            <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col overflow-y-auto pb-5">
               <WaitingOnYou
                 waiting={waiting.waiting}
                 now={new Date()}
                 onOpen={openPlace}
                 onRetry={waiting.reload}
+                onDecide={decideWaiting}
+                onRetryRun={retryWaiting}
+                onMarkAllRead={markAllRead}
                 prompt={<PushPrompt client={client} userId={user.id} />}
               />
             </div>
           </div>
         )}
         {searchPage && (
-          <div className="flex min-h-svh flex-col gap-5 px-7 pt-4 pb-5">
+          // The page scrolls inside, under its header, as Library's do: the sidebar stays where it is.
+          <div className="flex h-svh flex-col gap-5 px-7 pt-4">
             <WorkHeader context="Work" title="Search messages" />
             {banner}
-            <div className="mx-auto flex w-full max-w-3xl flex-col">
+            <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col overflow-y-auto pb-5">
               <MessageSearch
                 key={searchSeed}
                 client={client}

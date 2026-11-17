@@ -123,6 +123,60 @@ services:
       postgres:
         condition: service_healthy
 
+  # #1043: the meeting bot (Attendee, ELv2) that joins a Google Meet for an agent, only for `bun run calls:up` (profile
+  # `calls`), built from a pinned commit with our patches (docker/attendee). Two services, as in staging
+  # (docker/attendee/start.sh): `attendee` (its API, scheduler and short tasks) and `attendee-bots` (one bot per
+  # process; the replicas are how many agents can be in calls at once). Webhooks go to the API on the host over plain
+  # HTTP; nothing here is reachable from other machines.
+  attendee:
+    profiles: [calls]
+    image: agora-attendee:c02b5bc-agora
+    build:
+      context: .
+      dockerfile: docker/attendee/Dockerfile
+    command: ["/agora/start.sh", "control"]
+    environment: &attendee-env
+      DJANGO_SETTINGS_MODULE: attendee.settings.production
+      DATABASE_URL: postgresql://attendee_development_user:attendee_development_user@postgres:5432/attendee_development
+      POSTGRES_SSL_REQUIRE: "false"
+      DJANGO_SSL_REQUIRE: "false"
+      ALLOWED_HOSTS: "*"
+      REDIS_URL: redis://redis:6379/5
+      DJANGO_SECRET_KEY: ${ATTENDEE_DJANGO_SECRET_KEY:-}
+      CREDENTIALS_ENCRYPTION_KEY: ${ATTENDEE_CREDENTIALS_ENCRYPTION_KEY:-}
+      REQUIRE_HTTPS_WEBHOOKS: "false"
+      MASK_TRANSCRIPT_IN_LOGS: "true"
+      DISABLE_EMAIL: "true"
+      DISABLE_RATE_LIMITING: "true"
+      AWS_RECORDING_STORAGE_BUCKET_NAME: agora-attendee
+      ENABLE_CHROME_SANDBOX: "false"
+      # A bot holds its worker for the whole call: the short tasks (webhooks, captions) run in `attendee`.
+      DELIVER_WEBHOOK_CELERY_QUEUE: short
+      PROCESS_UTTERANCE_CELERY_QUEUE: short
+      LAUNCH_SCHEDULED_BOT_CELERY_QUEUE: short
+    ports:
+      - "127.0.0.1:${ATTENDEE_PORT:-8100}:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  attendee-bots:
+    profiles: [calls]
+    image: agora-attendee:c02b5bc-agora
+    command: ["/agora/start.sh", "bots"]
+    environment: *attendee-env
+    shm_size: 2gb
+    deploy:
+      replicas: ${ATTENDEE_BOTS:-2}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - attendee
+
 volumes:
   postgres-data:
   qdrant-data:

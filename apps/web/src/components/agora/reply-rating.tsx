@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
+import { HOVER_REVEAL } from "@/lib/hover-reveal.ts";
+import { cn } from "@/lib/utils.ts";
 
 const REASONS: Array<[CorrectionReason, string]> = [
   ["wrong_facts", "Wrong facts"],
@@ -70,7 +72,12 @@ export function ReplyRating({ agentName, current, onRate }: Props) {
     <div className="flex flex-col gap-1">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverAnchor asChild>
-          <fieldset className="m-0 flex items-center gap-1 border-0 p-0" aria-label="Rate this reply">
+          {/* Until the person rates, 👍/👎 wait for the hover; a rating given stays in view. */}
+          <fieldset
+            className={cn("m-0 flex items-center gap-1 border-0 p-0", rating === null && !open && HOVER_REVEAL)}
+            data-reveal={rating === null && !open ? "hover" : undefined}
+            aria-label="Rate this reply"
+          >
             <Button
               variant="ghost"
               size="icon-sm"
