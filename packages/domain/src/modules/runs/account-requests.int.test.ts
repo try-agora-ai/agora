@@ -408,7 +408,11 @@ it("once the account is connected, a write asks for its approval as before, and 
   expect([noticed, declined.ok && declined.value.noticed]).toEqual([2, 2]);
   expect(resumed).toEqual({
     ok: true,
-    value: { decision: "declined", result: "Bea declined this action: it was not done." },
+    value: {
+      decision: "declined",
+      result:
+        "Bea declined this action: it was not done. They gave no reason: do not ask for this action again in this reply. Say that it was not done.",
+    },
   });
 });
 
