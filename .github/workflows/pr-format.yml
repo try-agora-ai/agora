@@ -3,7 +3,7 @@ name: Pull request format
 # Separate from CI because it must run again when the description or the base branch is edited (`edited`),
 # without redoing lint, tests and images. It gathers the checks that read the description, the commits or
 # the branches of the pull request. Rules and exceptions: docs/REVIEW.md and ADR-0016.
-# In shadow on Blacksmith's runners, like CI (ADR-0127): the gate is still `local-ci`, whose `pr-format` step runs
+# In shadow on Blacksmith's runners, like CI (ADR-0130): the gate is still `local-ci`, whose `pr-format` step runs
 # `check:pr`. Only on pull requests: the checks read the pull request of the event, and a push has none.
 on:
   pull_request:

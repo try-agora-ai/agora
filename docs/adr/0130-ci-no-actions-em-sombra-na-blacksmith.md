@@ -1,4 +1,4 @@
-# ADR-0127: O CI volta a rodar no GitHub Actions, pago, em runners da Blacksmith, em sombra ao lado do `local-ci`
+# ADR-0130: O CI volta a rodar no GitHub Actions, pago, em runners da Blacksmith, em sombra ao lado do `local-ci`
 
 Status: proposta
 Data: 2026-11-17

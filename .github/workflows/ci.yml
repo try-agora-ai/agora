@@ -1,6 +1,6 @@
 name: CI
 
-# In shadow on Blacksmith's runners (ADR-0127): it runs on every pull request and every push to development, but the
+# In shadow on Blacksmith's runners (ADR-0130): it runs on every pull request and every push to development, but the
 # gate is still the commit status `local-ci`, from `bun run ci:local` (docs/DEVELOPMENT.md). `scripts/ci-shadow.mjs`
 # compares the two, commit by commit.
 on:

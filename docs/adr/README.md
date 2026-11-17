@@ -145,4 +145,4 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0124](0124-notificacoes-do-navegador-genericas-e-so-para-quem-esta-fora.md) | Notificações do navegador (Web Push) genéricas, só para quem está fora do app, atrás de uma porta nossa | proposta | 2026-11-13 |
 | [0125](0125-busca-de-mensagens-por-texto-completo-com-filtros.md) | A busca de mensagens usa a busca de texto do Postgres, com filtros escritos na própria consulta | proposta | 2026-11-13 |
 | [0126](0126-waiting-on-you-lido-dos-dados-que-ja-existem.md) | "Waiting on you" é lido do que o produto já guarda, sem tabela nem Attention Broker | proposta | 2026-11-13 |
-| [0127](0127-ci-no-actions-em-sombra-na-blacksmith.md) | O CI volta a rodar no GitHub Actions, pago, em runners da Blacksmith, em sombra ao lado do `local-ci` | proposta | 2026-11-17 |
+| [0130](0130-ci-no-actions-em-sombra-na-blacksmith.md) | O CI volta a rodar no GitHub Actions, pago, em runners da Blacksmith, em sombra ao lado do `local-ci` | proposta | 2026-11-17 |

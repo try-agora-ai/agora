@@ -7,7 +7,7 @@ name: Skills update
 # A pull request opened with the workflow token does not start other workflows, so CI does not run on it by
 # itself: the checks below are the ones a skill update can break. Closing and reopening the pull request
 # starts the full CI.
-# No automatic trigger: only CI and the pull request format came back, in shadow (ADR-0127). The gate is the commit
+# No automatic trigger: only CI and the pull request format came back, in shadow (ADR-0130). The gate is the commit
 # status `local-ci`, from `bun run ci:local` (docs/DEVELOPMENT.md). The weekly run described above waits for a dispatch.
 on:
   workflow_dispatch:
@@ -25,7 +25,7 @@ permissions:
 jobs:
   update:
     name: Update the installed skills and open a pull request
-    # GitHub's own runners do not run jobs on this account's plan (ADR-0127).
+    # GitHub's own runners do not run jobs on this account's plan (ADR-0130).
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 15
     steps:
