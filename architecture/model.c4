@@ -340,7 +340,7 @@ model {
           agent; quem inicia a call é a requester de todos os Runs dela.
           Desligado no lançamento (#1070, decisão de 2026-11-17): sem as variáveis
           MEETING_BOT_* as rotas de call respondem 404, a web não mostra nada de
-          call e o run-worker não registra os passos da call.
+          call e o run-worker não registra o workflow nem os passos da call.
         '''
       }
 
