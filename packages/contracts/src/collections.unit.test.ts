@@ -206,7 +206,14 @@ it("Collection response metadata stays optional but strict when supplied", () =>
 
 // fails if: scoped candidates lose required member fields, accept grants' roles or permit invites and other extra fields
 it.each(["owner", "member"] as const)("scoped candidates preserve the %s workspace role and fields", (role) => {
-  const person = { userId: user.id, name: user.name, email: "ana@acme.test", role, canCreateAgents: role === "owner" };
+  const person = {
+    userId: user.id,
+    name: user.name,
+    email: "ana@acme.test",
+    role,
+    canCreateAgents: role === "owner",
+    allowedToCreateAgents: role === "owner",
+  };
   expect(CollectionPeopleResponse.parse({ people: [person] })).toEqual({ people: [person] });
   expect(CollectionPeopleResponse.parse({ people: [] })).toEqual({ people: [] });
   expect(CollectionPeopleResponse.safeParse({}).success).toBe(false);

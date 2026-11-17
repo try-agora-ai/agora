@@ -23,6 +23,7 @@ const person = (userId: string, name: string, role: Role) => ({
   email: `${name.split(" ")[0]?.toLowerCase()}@acme.com`,
   role,
   canCreateAgents: false,
+  allowedToCreateAgents: false,
 });
 const PEOPLE = {
   status: 200,

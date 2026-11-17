@@ -9,6 +9,7 @@ const person = {
   email: "bruno@acme.test",
   role: "member" as const,
   canCreateAgents: false,
+  allowedToCreateAgents: false,
 };
 
 // fails if: a chosen role is not sent, the role remains enabled while saving, or its explanatory text is missing

@@ -19,7 +19,13 @@ export {
 export { user, workspace, workspaceMember } from "./identity.schema.ts";
 export { hasTeammates, type InviteView } from "./invite.repo.ts";
 export { invitePerson } from "./invite-person.ts";
-export { listMembers, type MemberView, toMemberView } from "./list-members.ts";
+export {
+  findAgentCreationOfPeople,
+  listMembers,
+  type MemberView,
+  toMemberView,
+  type WithAgentGroupMembers,
+} from "./list-members.ts";
 export { resendInvite, revokeInvite } from "./manage-invite.ts";
 export {
   type CreationFacts,

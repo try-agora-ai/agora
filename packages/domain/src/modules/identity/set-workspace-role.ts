@@ -4,7 +4,12 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { canManageWorkspace } from "../policy/index.ts";
 import { audit } from "./audit.ts";
-import { type MemberView, toMemberView } from "./list-members.ts";
+import {
+  findAgentCreationOfPeople,
+  type MemberView,
+  toMemberView,
+  type WithAgentGroupMembers,
+} from "./list-members.ts";
 import { isLastOwnerRefusal, lockWorkspaceAndReadCaller, type MemberRecord, updateMemberRole } from "./member.repo.ts";
 
 type ChangeWorkspaceRoleError = { code: "forbidden" } | { code: "member_not_found" } | { code: "last_owner" };
@@ -17,7 +22,7 @@ type ChangeWorkspaceRoleError = { code: "forbidden" } | { code: "member_not_foun
  * refused change writes neither.
  */
 export async function setWorkspaceRole<T>(
-  deps: Pick<Deps, "db" | "logger" | "clock">,
+  deps: Pick<Deps, "db" | "logger" | "clock"> & WithAgentGroupMembers,
   auth: AuthContext,
   input: { userId: string; role: WorkspaceRole },
   changeRoomAccess: (tx: Tx) => Promise<T>,
@@ -42,5 +47,6 @@ export async function setWorkspaceRole<T>(
   }
   if (!changed.ok) return changed;
   audit(deps, auth, "member.role_changed", { userId: input.userId }, { role: input.role });
-  return ok({ member: toMemberView(changed.value.record), changed: changed.value.changed });
+  const rule = await findAgentCreationOfPeople(deps, auth);
+  return ok({ member: toMemberView(rule)(changed.value.record), changed: changed.value.changed });
 }
