@@ -45,7 +45,10 @@ it("the invite page shows the brand scene beside who invited to which workspace"
   renderApp(
     {
       "/api/me": { status: 200, body: { user: USER, workspace: null } },
-      "POST /api/invites/preview": { status: 200, body: { workspaceName: "Acme", inviterName: "Ana Souza" } },
+      "POST /api/invites/preview": {
+        status: 200,
+        body: { workspaceName: "Acme", inviterName: "Ana Souza", nameRequired: false },
+      },
     },
     "/invite#token=tok_123",
   );
