@@ -127,6 +127,35 @@ it("the agent runtime gets the run's context, and the reply comes back with its 
   });
 });
 
+// fails if: the text a steered call wrote is lost without a log line when the reply stops at a limit, or the line
+// carries the text instead of its size (#1121, ADR-0014)
+it("a reply that drops what a steered call wrote logs the run and the size of that text, never the text", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  const agentRuntime = new FakeAgentRuntime().willDropSteeredText(15);
+
+  const reply = await generateRunReply({ ...deps, agentRuntime }, owner, {
+    runId: run?.runId ?? "",
+    contextTokens: 1000,
+    runWait: { pollMs: 2_000, maxMs: 600_000 },
+    searchTopK: { fallback: 8, byModel: {} },
+    signal: new AbortController().signal,
+    ...budget,
+    limits: { ...budget.limits, maxSteps: 1 },
+  });
+
+  expect(reply.ok && reply.value.kind).toBe("limit_reached");
+  expect(deps.logger.lines.filter((line) => line.msg === "run step text not posted")).toEqual([
+    expect.objectContaining({
+      runId: `run_${run?.runId}`,
+      roomId: `room_${roomId}`,
+      agentId: `agent_${agentId}`,
+      characters: 15,
+    }),
+  ]);
+});
+
 // fails if: the model is paid to answer a person who can no longer read the Room (orchestrator's decision on #19)
 it("a person removed from the Room before the model's turn gets no generation, and the run says why", async () => {
   const deps = makeTestDeps();
