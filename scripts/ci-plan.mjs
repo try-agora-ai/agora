@@ -293,8 +293,9 @@ export function ciPlan(files, root, baseVersion = committedVersion(root)) {
     if (change === "none") continue;
     for (const reader of READERS) {
       if (!reader.reads.test(file)) continue;
-      const { dir } = workspaces.find((workspace) => reader.test.startsWith(`${workspace.dir}/`));
-      need.readers.set(dir, (need.readers.get(dir) ?? new Set()).add(reader));
+      // A tree without the reader's package has no reader to run.
+      const owner = workspaces.find((workspace) => reader.test.startsWith(`${workspace.dir}/`));
+      if (owner) need.readers.set(owner.dir, (need.readers.get(owner.dir) ?? new Set()).add(reader));
     }
     if (NO_RUNTIME_EFFECT.some((rule) => rule.test(file))) continue;
     if (file === "bun.lock") {
