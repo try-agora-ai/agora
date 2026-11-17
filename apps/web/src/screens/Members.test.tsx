@@ -827,3 +827,41 @@ it("a member at People gets Work and the groups are never asked for", async () =
   expect(screen.queryByRole("tab", { name: "Groups" })).toBeNull();
   expect(api.requests).not.toContain("GET /api/groups");
 });
+
+async function openTab(name: string) {
+  const tab = await screen.findByRole("tab", { name });
+  fireEvent.mouseDown(tab);
+  fireEvent.click(tab);
+}
+
+// fails if: after a change of who is in a group, People keeps showing who could create agents before it (#1115)
+it("taking a person out of a group in Groups and going back to People shows them without Can create agents", async () => {
+  const inSales = { ...groupPerson(DIEGO, "Diego Rocha", "member"), canCreateAgents: true };
+  const people = (diego: typeof inSales) => ({
+    status: 200,
+    body: { members: [{ ...groupPerson(USER.id, USER.name, "owner"), canCreateAgents: true }, diego], invites: [] },
+  });
+  const salesWithDiego = group(SALES, "Sales", [{ id: DIEGO, name: "Diego Rocha" }]);
+  const { api } = renderGroups({
+    "/api/members": [people(inSales), people({ ...inSales, canCreateAgents: false })],
+    "/api/groups": [
+      { status: 200, body: { groups: [salesWithDiego] } },
+      { status: 200, body: { groups: [group(SALES, "Sales", [])] } },
+    ],
+    [`DELETE /api/groups/${SALES}/members/${DIEGO}`]: { status: 204, body: null },
+  });
+  expect(await rowOf("Diego Rocha")).toHaveTextContent("Can create agents");
+
+  await openTab("Groups");
+  const row = within(await screen.findByRole("list", { name: "Groups" })).getByRole("listitem", { name: "Sales" });
+  fireEvent.keyDown(within(row).getByRole("button", { name: "Actions for Sales" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Manage people" }));
+  const dialog = await screen.findByRole("dialog", { name: "People in Sales" });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Diego Rocha/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await openTab("People");
+
+  await waitFor(async () => expect(await rowOf("Diego Rocha")).not.toHaveTextContent("Can create agents"));
+  expect(api.requests.filter((request) => request === "GET /api/members")).toHaveLength(2);
+});
