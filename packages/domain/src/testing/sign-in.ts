@@ -41,3 +41,29 @@ export async function signIn(deps: SignInDeps, provider: SignInProvider, account
   }
   return new Headers({ cookie, origin: deps.webOrigin });
 }
+
+/**
+ * Signs in through the emailed link, as a person without a Google or Microsoft account does: asks the link, opens it
+ * from the fake mailbox. Returns the headers of the browser holding the session, as `signIn` does. The link gives no
+ * name, so a new account starts without one (#1080).
+ */
+export async function signInWithEmailLink(
+  deps: Pick<ReturnType<typeof makeTestDeps>, "identity" | "logger" | "webOrigin" | "mailer">,
+  email: string,
+): Promise<Headers> {
+  const sent = await deps.identity.sendSignInLink(
+    new Request("http://api.test/auth/sign-in/email", { method: "POST", headers: { "x-real-ip": "203.0.113.7" } }),
+    { email, returnTo: "/" },
+    deps.logger,
+  );
+  if (!sent.ok) throw new Error(`signInWithEmailLink: ${sent.reason}`);
+  const link = new URL(deps.mailer.lastLinkTo(email));
+  // The web proxies /api/auth/... to the API's /auth/...
+  const opened = await deps.identity.finishEmailSignIn(
+    new Request(`http://api.test${link.pathname.replace(/^\/api/, "")}${link.search}`),
+    deps.logger,
+  );
+  const cookie = cookiesOf(opened);
+  if (!cookie.includes("session_token")) throw new Error("signInWithEmailLink: the link opened no session");
+  return new Headers({ cookie, origin: deps.webOrigin });
+}

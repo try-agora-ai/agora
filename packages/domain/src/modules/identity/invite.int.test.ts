@@ -103,7 +103,7 @@ it("the invited person sees the workspace and who invited, and joins as a member
   const headers = await signIn(deps, "google", grace);
 
   const seen = await viewInvite(deps, await viewerOf(deps, headers), token);
-  expect(seen).toEqual({ ok: true, value: { workspaceName: "Acme", inviterName: "Ada" } });
+  expect(seen).toEqual({ ok: true, value: { workspaceName: "Acme", inviterName: "Ada", nameRequired: false } });
   expect((await viewerOf(deps, headers)).auth).toBeNull();
   expect(await people(deps, owner.auth)).toEqual({ members: ["Ada:owner:true"], invites: ["grace@acme.test:pending"] });
 
@@ -298,7 +298,7 @@ it("inviting a person of the workspace is refused; inviting a pending email agai
   expect(await viewInvite(later, newcomer, first.token)).toEqual({ ok: false, error: { code: "invite_not_found" } });
   expect(await viewInvite(later, newcomer, tokenSentTo(later, "new@acme.test"))).toEqual({
     ok: true,
-    value: { workspaceName: "Acme", inviterName: "Ada" },
+    value: { workspaceName: "Acme", inviterName: "Ada", nameRequired: false },
   });
 });
 

@@ -30,7 +30,7 @@ Isso cria um projeto Compose exclusivo e portas livres. `bun run worktree:remove
 
 O [ADR-0087](adr/0087-portoes-em-git-hook-e-guarda-compartilhada-entre-harnesses.md) define o que vale sem depender de memória. O `bun install` ativa os git hooks de `.githooks/` em todo worktree (`core.hooksPath`).
 
-- **`pre-push`:** recusa push em `development` e `main`; roda Biome nos arquivos alterados e `tsc` nos projetos afetados. Faça o push do commit que está no worktree, sem alteração pendente nos arquivos do diff.
+- **`pre-push`:** recusa push em `development` e `main`; roda Biome nos arquivos alterados e `bun check` nos projetos afetados (ADR-0019). Faça o push do commit que está no worktree, sem alteração pendente nos arquivos do diff.
 - **`pre-commit`:** recusa segredo no que está em stage. Valor falso de teste é montado em tempo de execução, para nunca aparecer inteiro no código.
 - **Guarda de comandos (`scripts/agent-hooks/guard.mjs`):** é chamada pelo Claude Code e pelo Codex antes de cada comando. Recusa merge sem `local-ci` verde no head do PR, merge ou PR para a `main`, deploy em produção, `--no-verify` e edição à mão de arquivo protegido. Toda recusa diz o motivo e o caminho certo. Erro interno dela deixa o comando passar e fica em `~/.local/state/agora/agent-guard-errors.log`.
 
@@ -148,7 +148,7 @@ bun run dev:library
 
 Ele faz o mesmo que o `bun run dev` e, além disso:
 
-1. sobe o Qdrant e o servidor S3 com `docker compose`;
+1. sobe o servidor S3 com `docker compose`;
 2. constrói o Core e o cofre (Connection Credentials), que são Rust, a partir dos Dockerfiles deles, e os sobe como containers do perfil `library` do `compose.yaml`, em `http://localhost:3100` e `http://localhost:3200`. Não precisa de Rust instalado. A primeira construção leva alguns minutos; as seguintes usam o cache do Docker. Cada um aplica as próprias migrations ao subir;
 3. sobe os Connectors do código-fonte, em `http://localhost:3300`, ao lado da API, da web e do run worker.
 
@@ -282,7 +282,7 @@ O `verify` roda os checks independentes e o typecheck em paralelo: metade dos n�
 | `bun run check:core-schemas` | Falha quando `rust/crates/core/src/contract.rs` ou `ids.rs` mudaram depois da última geração, ou quando o Zod gerado foi editado. Não precisa de Rust. |
 | `bun run check:dust` | Confere o aviso de copyright e o commit de origem nos arquivos derivados da Dust, listados em `rust/dust-derived.txt` (Rust) e em `dust-derived.txt` (TypeScript), e o `LICENSE-DUST` de cada crate ou pacote. |
 | `bun run test:scripts` | Testes dos scripts de `scripts/` e das peças de `e2e/support/` (o provedor de modelos simulado, o OAuth simulado e o controle dos processos), em `node:test`. |
-| `bun run test:e2e` | As jornadas de ponta a ponta no navegador (`e2e/`, Playwright): os sete passos da demonstração, o provedor de modelos fora do ar, a pessoa de fora do workspace e os seis passos da demonstração da Library (#261), com a recusa do vínculo enquanto um membro da Room não acessa a Collection (#301), e os seis passos da demonstração das permissões (#312), que continua do estado deixado pela da Library, com o classificador respondido pelo mesmo provedor simulado. Sobe tudo sozinho, em bancos próprios, com o Temporal de teste, o run worker, o Core, o cofre e os Connectors de verdade, e o OAuth, o Notion e o Drive simulados (ADR-0041), e derruba no fim; precisa de `bun run infra:up`, do Docker (constrói o Core e o cofre e sobe um Qdrant e um S3 do próprio teste) e, uma vez por máquina, do navegador: `npx playwright install --only-shell chromium`. Leva cerca de três minutos (a primeira vez, mais o build do Core e do cofre) e fica fora do `bun run verify`. |
+| `bun run test:e2e` | As jornadas de ponta a ponta no navegador (`e2e/`, Playwright): os sete passos da demonstração, o provedor de modelos fora do ar, a pessoa de fora do workspace e os seis passos da demonstração da Library (#261), com a recusa do vínculo enquanto um membro da Room não acessa a Collection (#301), e os seis passos da demonstração das permissões (#312), que continua do estado deixado pela da Library, com o classificador respondido pelo mesmo provedor simulado. Sobe tudo sozinho, em bancos próprios, com o Temporal de teste, o run worker, o Core, o cofre e os Connectors de verdade, e o OAuth, o Notion e o Drive simulados (ADR-0041), e derruba no fim; precisa de `bun run infra:up`, do Docker (constrói o Core e o cofre e sobe um S3 do próprio teste) e, uma vez por máquina, do navegador: `npx playwright install --only-shell chromium`. Leva cerca de três minutos (a primeira vez, mais o build do Core e do cofre) e fica fora do `bun run verify`. |
 | `bun run demo:seed` | Grava os dados fictícios da demonstração (workspace Northwind, três pessoas, o agent Atlas e uma Room com mensagens). Pede `DEV_SIGN_IN=true` e `NODE_ENV=development`; rodar de novo não muda nada. |
 | `bun run demo:seed:library` | Grava os dados do `demo:seed` e a Room "Handbook questions" da demonstração da Library (#262), de Julia Reis, com Igor Santos e o Atlas. Pede `DEV_SIGN_IN=true` e `NODE_ENV=development`; rodar de novo não muda nada. |
 | `bun run demo:seed:permissions` | Grava os dados do `demo:seed:library`, Bruno Martins e a Room "Sales desk" da demonstração das permissões (#313), de Julia Reis, com Bruno, Helena Prado e o Atlas. Pede `DEV_SIGN_IN=true` e `NODE_ENV=development`; rodar de novo não muda nada. |
@@ -290,11 +290,12 @@ O `verify` roda os checks independentes e o typecheck em paralelo: metade dos n�
 | `bun run demo:model` | Provedor de modelos simulado da demonstração, que fala a API da OpenAI e responde sempre o mesmo texto depois de `DEMO_MODEL_DELAY_MS`. |
 | `node scripts/figma-comments.mjs list <file-key> <section.json>` | Lista, em JSON, os threads abertos de comentário do Figma na seção descrita pelo recorte, com as respostas. Lê o token de `~/.config/agora/figma-token` (ou do arquivo em `FIGMA_TOKEN_FILE`) e nunca o imprime. Como montar o recorte está em [`docs/DESIGN.md`](DESIGN.md). |
 | `node scripts/figma-comments.mjs reply <file-key> <section.json> <root-comment-id> <message.txt>` | Responde a um thread aberto da mesma seção com o texto do arquivo. Recusa comentário de outra seção, resposta, thread resolvido e texto vazio, e nunca repete um POST que falhou. |
-| `bun run typecheck` | `tsc --noEmit` em todos os pacotes. A web compila contra o tipo das rotas da API. |
+| `bun run typecheck` | `bun check` em todos os pacotes e em `tests` e `e2e` (ADR-0019). A web compila contra o tipo das rotas da API. |
 | `bun run test` | `bun run test:scripts` e depois o Vitest em todos os pacotes, um por vez. |
 | `bun run build` | Bundle da API (`apps/api/dist`), do run worker com os workflows pré-empacotados (`apps/run-worker/dist`) e build da web (`apps/web/dist`). |
 | `bun run db:generate` | Gera o SQL de uma migration a partir do esquema Drizzle. |
 | `bun run db:migrate` | Aplica as migrations pendentes no banco da API. |
+| `bun run --filter @agora/api signup-invites invite <email> [--days N]` | Emite um convite de cadastro (ADR-0127): o endereço passa a poder criar um workspace por N dias (14 por padrão); de novo, renova. `revoke <email>` retira o pendente, `list` mostra os convites e o estado de cada um, `waitlist` mostra a lista de espera. Lê a configuração da API (`.env`). Em produção: `railway ssh --service api` e `node dist/signup-invites.mjs …`. Os endereços aparecem só no terminal. |
 | `bun run --filter @agora/api reconcile:room-access` | Suspende, em todo workspace, o membro ativo de uma Room a quem falta acesso a uma Collection do requisito de entrada dela, com `member.suspended` gravado pelo sistema: arruma os dados de antes da suspensão (#304, ADR-0054). Lê a configuração da API (`.env`); termina com a linha `room access reconciliation finished` e quantos suspendeu. Rodar de novo não suspende ninguém. |
 
 A validação de autor, o CI local, a rodada noturna e os workflows suspensos estão nas seções acima, de [Validação do diff](#validação-do-diff) a [GitHub Actions](#github-actions). O [formato do pull request](REVIEW.md#formato-do-pull-request) e o [ADR-0015](adr/0015-padroes-de-codigo-e-verificacoes.md) descrevem os checks e seus limites.
@@ -334,6 +335,7 @@ Cada serviço é dono do seu banco Postgres e o conhece por uma variável de amb
 - Hoje só existe o banco da API, `agora_api`, no endereço da variável `API_DATABASE_URL`.
 - No início todos os bancos ficam no mesmo servidor Postgres. Separar depois é trocar o endereço na variável, sem mudar código.
 - Localmente, o servidor do `compose.yaml` já nasce com o banco da API criado (`docker/postgres/init/01-create-databases.sql`). Um serviço novo ganha ali o seu banco e, no `.env.example`, a sua variável (por exemplo `CONNECTORS_DATABASE_URL`).
+- O Postgres do `compose.yaml` e do CI é a imagem `pgvector/pgvector` (o Postgres oficial com a extensão), porque o Core guarda os vetores no próprio banco ([ADR-0128](adr/0128-busca-vetorial-do-core-em-pgvector.md)). A imagem é Debian, e a anterior era Alpine: um volume local criado antes dela ordena texto de outro jeito. Uma vez, depois de `bun run infra:up`, rode `docker compose exec postgres reindexdb --all -U agora` (num worktree com a infraestrutura compartilhada, quem roda é o checkout principal).
 - O Valkey guarda só estado efêmero (presença, "digitando", distribuição de eventos entre instâncias). A fonte da verdade é o Postgres.
 
 ## Migrations
@@ -374,6 +376,7 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `BETTER_AUTH_SECRET` | API | sim | Assina os cookies de sessão e cifra os tokens dos provedores; ao menos 32 caracteres (`openssl rand -base64 32`). |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | API | sim | Cliente OAuth do Google; o endereço de retorno é `<BETTER_AUTH_URL>/callback/google`. |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | API | sim | Cliente OAuth da Microsoft (Entra); o endereço de retorno é `<BETTER_AUTH_URL>/callback/microsoft`. |
+| `SIGN_UP` | API | não (`invite`) | Quem cria um workspace ([ADR-0127](adr/0127-cadastro-por-convite-emitido-pelo-operador.md)): `invite`, só quem tem um convite de cadastro (`bun run --filter @agora/api signup-invites invite <email>`); `open`, qualquer pessoa que entrou. Outros valores impedem a partida. |
 | `NODE_ENV` | API | não (`production`) | `development`, `test` ou `production`. Outros valores impedem a partida. O `.env.example` traz `development`, para a máquina local subir sem a chave do Resend. |
 | `LOG_ERROR_STACK_FULL` | API | não (`false`) | `true` inclui a mensagem na pilha de erro, só com `NODE_ENV=development` explícito. Fora dele, a API recusa a opção. |
 | `DEV_SIGN_IN` | API | não (`false`) | `true` liga a entrada sem OAuth, como uma pessoa de exemplo, só com `NODE_ENV=development` explícito. Fora dele, a API recusa subir (ADR-0027). |
@@ -428,15 +431,12 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `TOOL_SERVER_ALLOWED_HOSTS` | API e run worker | não (vazio) | Hosts de servidores MCP de Tools (`host:port`, separados por vírgula) que a API pode chamar por HTTP simples num endereço desta máquina, como o Linear falso em desenvolvimento. Vazio, todo servidor de Tool tem de ser `https` num endereço público ([ADR-0063](adr/0063-tools-por-servidor-mcp-no-modulo-library-com-o-token-no-cofre.md)). A API recusa subir com ele em produção, e o run worker só o aceita com `NODE_ENV=development` (#384). |
 | `TOOL_CATALOG_CLIENTS` | API | não (`[]`) | Os clientes OAuth que o catálogo de Tools registrou antes com o servidor de autorização de um servidor MCP (#642), em JSON: `[{"serverUrl","clientId","clientSecret","tokenEndpointAuthMethod","issuer"}]`. O cliente de um servidor listado vai em toda autorização nele; sem ele, o cofre registra um cliente dinâmico ([ADR-0077](adr/0077-oauth-de-servidor-mcp-remoto-no-cofre-com-o-cliente-na-conexao-do-workspace.md)). A API recusa subir com um valor que não seja JSON nesse formato. |
 | `LIBRARY_UPLOAD_MAX_BYTES`, `LIBRARY_UPLOAD_TYPES` | API | não (52428800 e `md,txt,pdf,docx,pptx,csv`) | O maior arquivo que a Library aceita, em bytes, e os tipos aceitos, separados por vírgula. A API confere os dois antes de repassar o arquivo aos Connectors. Ao mudar o tamanho, dê o mesmo valor à web. |
-| `CORE_DATABASE_URL` | Core | sim | Endereço do banco próprio do Core, `agora_core` ([ADR-0042](adr/0042-core-em-rust-com-qdrant-filtro-obrigatorio-e-tipos-gerados.md)). O banco precisa existir; o Core aplica as próprias migrations ao subir. |
-| `QDRANT_URL`, `QDRANT_API_KEY` | Core | o endereço, sim; a chave, só se o Qdrant pedir | Qdrant por gRPC (porta 6334 no `compose.yaml`). |
+| `CORE_DATABASE_URL` | Core | sim | Endereço do banco próprio do Core, `agora_core`, que guarda também os trechos e os vetores ([ADR-0128](adr/0128-busca-vetorial-do-core-em-pgvector.md)). O banco precisa existir, num Postgres com a extensão pgvector; o Core aplica as próprias migrations ao subir, que criam a extensão. |
 | `CORE_CALLER_TOKENS` | Core | sim | Um token por serviço que chama o Core, `api=<token>,connectors=<token>,run-worker=<token>`, cada um com ao menos 32 caracteres. Nunca vai para o log. |
 | `CORE_PORT` | Core | não (3100) | Porta HTTP do Core. |
 | `CORE_MAX_DOCUMENT_TEXT_BYTES` | Core | não (2000000) | Texto guardado por documento; o que passa é cortado e a resposta diz `truncated`. |
 | `CORE_MAX_TABLE_ROWS` | Core | não (50000) | Linhas lidas de uma tabela (CSV) na extração; as que passam ficam fora e a resposta diz `truncated`. |
-| `CORE_INDEX_SWEEP_INTERVAL_SECONDS` | Core | não (600; de 60 a 86400) | Período da varredura do índice, que tira do Qdrant os trechos de escritas e remoções que falharam e ninguém repetiu ([ADR-0042](adr/0042-core-em-rust-com-qdrant-filtro-obrigatorio-e-tipos-gerados.md), #507). |
-| `CORE_INDEX_SWEEP_GRACE_SECONDS` | Core | não (900; de 60 a 2592000) | Idade mínima de uma escrita registrada ou de uma limpeza pendente para a varredura tomá-la; bem acima do que uma escrita leva. |
-| `CORE_EMBEDDER` | Core | não (`openai`) | O embedder: `openai` ou `fake`, o falso determinístico dos testes, para desenvolvimento, as jornadas e o smoke, nunca em produção. Outro valor recusa a partida. O log da partida diz o modelo e a collection ([ADR-0042](adr/0042-core-em-rust-com-qdrant-filtro-obrigatorio-e-tipos-gerados.md), #504). |
+| `CORE_EMBEDDER` | Core | não (`openai`) | O embedder: `openai` ou `fake`, o falso determinístico dos testes, para desenvolvimento, as jornadas e o smoke, nunca em produção. Outro valor recusa a partida. O log da partida diz o modelo ([ADR-0042](adr/0042-core-em-rust-com-qdrant-filtro-obrigatorio-e-tipos-gerados.md), #504). |
 | `CORE_OPENAI_API_KEY` | Core | com `CORE_EMBEDDER=openai`, sim | Chave dos embeddings (`text-embedding-3-small`). Sem ela, o Core recusa a partida, em vez de trocar para o falso e mover os documentos para outra collection. |
 | `CONNECTORS_DATABASE_URL` | Connectors | sim | Endereço do banco próprio dos Connectors, `agora_connectors` ([ADR-0044](adr/0044-connectors-com-banco-proprio-e-fila-de-upsert-no-temporal.md)); o serviço não conhece outro. Aplica as próprias migrations ao subir; com `NODE_ENV=development`, cria o banco se faltar. |
 | `CONNECTORS_API_TOKEN` | Connectors e API | sim nos Connectors; na API, junto com `CONNECTORS_URL` | Token que a API apresenta nas rotas internas (`/v1/*`), com ao menos 32 caracteres. Nunca vai para o log. |
@@ -461,8 +461,7 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `CREDENTIALS_MCP_ALLOWED_HOSTS` | Connection Credentials | não (vazio) | Hosts de servidores MCP (`host:port`, separados por vírgula) que o cofre pode chamar por HTTP simples num endereço desta máquina ao descobrir o servidor de autorização (#621), como o `TOOL_SERVER_ALLOWED_HOSTS` da API. Só aceita `127.0.0.1`, `[::1]` ou `localhost` com porta: com outro host o cofre não sobe ([ADR-0077](adr/0077-oauth-de-servidor-mcp-remoto-no-cofre-com-o-cliente-na-conexao-do-workspace.md)). Vazio, que é o certo em produção, todo servidor e todo endereço dos metadados dele têm de ser `https` num endereço público. |
 | `CREDENTIALS_PORT` | Connection Credentials | não (3200) | Porta HTTP do cofre. |
 | `TEST_DATABASE_ADMIN_URL`, `TEST_REDIS_URL` | testes | sim | Postgres (com permissão de criar bancos) e Valkey dos testes. |
-| `TEST_QDRANT_URL` | testes do Core (`cargo test`) | sim | Qdrant dos testes do Core, por gRPC; cada teste cria a própria collection do Qdrant e a apaga no fim. Os testes leem do ambiente ou do `.env`. |
-| `POSTGRES_PORT`, `REDIS_PORT`, `TEMPORAL_PORT`, `TEMPORAL_UI_PORT`, `QDRANT_PORT`, `QDRANT_GRPC_PORT`, `S3_PORT` | `compose.yaml` | não | Portas publicadas na sua máquina, só em `127.0.0.1`. |
+| `POSTGRES_PORT`, `REDIS_PORT`, `TEMPORAL_PORT`, `TEMPORAL_UI_PORT`, `S3_PORT` | `compose.yaml` | não | Portas publicadas na sua máquina, só em `127.0.0.1`. |
 
 A API valida as variáveis ao subir. Se faltar uma obrigatória, ela não sobe e a mensagem diz o nome: `Invalid environment: API_DATABASE_URL is required`.
 
@@ -482,7 +481,7 @@ docker build -f rust/crates/credentials/Dockerfile -t agora-credentials rust
 docker run -e API_DATABASE_URL=... agora-api node dist/migrate.mjs   # aplica as migrations; o banco precisa existir
 docker run -p 3000:3000 -e API_DATABASE_URL=... -e REDIS_URL=... -e BETTER_AUTH_URL=https://<endereço-da-web>/api/auth -e BETTER_AUTH_SECRET=... -e GOOGLE_CLIENT_ID=... -e GOOGLE_CLIENT_SECRET=... -e MICROSOFT_CLIENT_ID=... -e MICROSOFT_CLIENT_SECRET=... -e RESEND_API_KEY=... -e RESEND_FROM=... agora-api
 docker run -p 8080:8080 -e API_ORIGIN=http://<endereço-da-api>:3000 -e NGINX_RESOLVER=<servidor-dns> agora-web
-docker run -p 3100:3100 -e CORE_DATABASE_URL=... -e QDRANT_URL=... -e CORE_CALLER_TOKENS=api=... -e CORE_OPENAI_API_KEY=... agora-core
+docker run -p 3100:3100 -e CORE_DATABASE_URL=... -e CORE_CALLER_TOKENS=api=... -e CORE_OPENAI_API_KEY=... agora-core
 docker run -p 3200:3200 -e CREDENTIALS_DATABASE_URL=... -e CREDENTIALS_ENCRYPTION_KEY=... -e CREDENTIALS_CALLER_TOKENS=api=...,connectors=... agora-credentials
 ```
 

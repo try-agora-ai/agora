@@ -9,6 +9,8 @@ const PREFIXES = {
   workspace: "workspace",
   room: "room",
   invite: "invite",
+  // #1074 (ADR-0127): the operator's permission for an email to create a workspace.
+  signupInvite: "signupinvite",
   // #15: the typing message already accepts an agent author; the agent entity itself comes with its own issue.
   agent: "agent",
   run: "run",

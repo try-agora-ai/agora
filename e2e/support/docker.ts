@@ -5,8 +5,8 @@ import { promisify } from "node:util";
 import { repoRoot } from "./processes.ts";
 
 // #261: what the end-to-end run asks of Docker, all of it named after the run so it removes only what it made: the
-// Core's and the vault's binaries, built from their own Dockerfiles and taken out of the images, and a Qdrant and an
-// S3 server of the run's own, from the images of compose.yaml.
+// Core's and the vault's binaries, built from their own Dockerfiles and taken out of the images, and an S3 server of
+// the run's own, from the image of compose.yaml.
 
 const run = promisify(execFile);
 
@@ -19,7 +19,7 @@ async function docker(...args: string[]): Promise<string> {
   }
 }
 
-/** The image compose.yaml pins for a service, by the start of its name (`qdrant/qdrant:`). */
+/** The image compose.yaml pins for a service, by the start of its name (`versity/versitygw:`). */
 export async function composeImage(prefix: string): Promise<string> {
   const images = (await docker("compose", "--file", "compose.yaml", "config", "--images")).split("\n");
   const image = images.find((each) => each.startsWith(prefix));

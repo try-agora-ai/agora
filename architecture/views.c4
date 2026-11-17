@@ -56,7 +56,7 @@ views {
     title '3d · Core (Rust) por dentro'
     description 'Núcleo de dados herdado da Dust: ingestão, índice da Library e busca com filtro obrigatório das Collections permitidas do run.'
     include *
-    include agora.connectors, agora.upsertQueue, agora.runWorker.retrievalTools, agora.api.library, agora.qdrant, agora.postgres, agora.blob, llm
+    include agora.connectors, agora.upsertQueue, agora.runWorker.retrievalTools, agora.api.library, agora.postgres, agora.blob, llm
   }
 
   view linguagens of agora {

@@ -40,7 +40,7 @@ impl fmt::Display for EmbedError {
 impl std::error::Error for EmbedError {}
 
 pub trait Embedder: Send + Sync {
-    /// The model's name; one Qdrant collection per model, because vectors of two models do not compare.
+    /// The model's name, kept with each vector: vectors of two models do not compare, and each model has its own index.
     fn model(&self) -> &str;
     fn dimensions(&self) -> u64;
     fn embed<'a>(&'a self, texts: &'a [String]) -> BoxFuture<'a, Result<Embeddings, EmbedError>>;

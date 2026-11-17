@@ -25,15 +25,20 @@ type OnboardingNotFound = { code: "onboarding_not_found" };
 
 /**
  * Launch pack (ADR-0121): the workspace, with General, Company and the row of its first-run setup, in one transaction.
- * Only the web's creation starts it; the sample and demo workspaces have none, and show no steps.
+ * Only the web's creation starts it; the sample and demo workspaces have none, and show no steps. #1074 (ADR-0127): it
+ * is also the creation that sign-up by invitation gates.
  */
 export async function createWorkspaceWithOnboarding(
-  deps: Pick<Deps, "db" | "clock" | "logger">,
+  deps: Pick<Deps, "db" | "clock" | "logger" | "signUp">,
   viewer: { user: Pick<Viewer["user"], "id"> },
   input: { name: string },
 ) {
-  return createWorkspaceWithDefaultRoom(deps, viewer, input, (tx, auth) =>
-    insertOnboarding(tx, auth, deps.clock.now()),
+  return createWorkspaceWithDefaultRoom(
+    deps,
+    viewer,
+    input,
+    (tx, auth) => insertOnboarding(tx, auth, deps.clock.now()),
+    deps.signUp,
   );
 }
 

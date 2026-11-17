@@ -202,7 +202,7 @@ async fn a_move_that_failed_half_way_is_undone_by_sending_the_original_parents_a
 }
 
 // fails if: an unchanged document is taken as already indexed after the embedding model changed, and the new model's
-// collection never gets its chunks
+// search never finds it
 #[tokio::test]
 async fn after_a_change_of_model_the_same_document_is_embedded_again_and_found() {
     let first = TestCore::start().await;
@@ -227,7 +227,7 @@ async fn after_a_change_of_model_the_same_document_is_embedded_again_and_found()
     assert_eq!(found, vec!["Title of page\nHoliday calendar of the Lisbon office.\n"]);
 }
 
-// fails if: removing a document leaves its vectors in Qdrant, where they keep taking the places of a search's top_k
+// fails if: removing a document leaves its vectors in the index, where they keep taking the places of a search's top_k
 #[tokio::test]
 async fn a_removed_document_no_longer_takes_a_place_among_the_nearest_chunks() {
     let core = TestCore::start().await;
@@ -242,7 +242,7 @@ async fn a_removed_document_no_longer_takes_a_place_among_the_nearest_chunks() {
         &json!({ "workspace_id": ws, "data_source_id": ds, "document_id": "gone" }),
     )
     .await;
-    // "gone" is the nearest to the query: while its vectors stay, it is the one chunk Qdrant returns.
+    // "gone" is the nearest to the query: while its vectors stay, it is the one chunk the index returns.
     let found = core
         .search_top("expense report rules", 1, &ws, json!([{ "data_source_id": ds }]))
         .await;

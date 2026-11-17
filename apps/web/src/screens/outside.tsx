@@ -8,6 +8,7 @@ import { LoadError } from "@/components/agora/load-error.tsx";
  */
 export { AcceptInvite } from "./AcceptInvite.tsx";
 export { CreateWorkspace } from "./CreateWorkspace.tsx";
+export { InviteOnly } from "./InviteOnly.tsx";
 export { SignIn } from "./SignIn.tsx";
 
 /** The session could not be read: why, and Try again. */

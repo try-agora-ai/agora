@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contextBudget, systemPromptOf } from "./run-prompt.ts";
+import { CONTEXT_READING_INSTRUCTIONS, contextBudget, systemPromptOf } from "./run-prompt.ts";
 
 // #984 (phase 0 of the harness): the system prompt goes in the order the provider's prompt cache rewards, what is the
 // same from run to run first, and the conversation's budget follows a fixed policy.
@@ -59,4 +59,13 @@ describe("contextBudget", () => {
 it("uses the same conversation budget for 272k and 1.05M model windows", () => {
   expect(contextBudget(272_000, { contextTokens: 16_000, mostContextTokens: 32_000 })).toBe(10_000);
   expect(contextBudget(1_050_000, { contextTokens: 16_000, mostContextTokens: 32_000 })).toBe(10_000);
+});
+
+// fails if: the model is not told to answer only the message that asked it now, and answers an older request that got
+// no reply, as when an agent opened with "Yes, I hear you" to a greeting whose run had failed hours before (QA in
+// staging, 2026-11-13)
+it("the reading instructions keep an older unanswered request as context, not a task", () => {
+  expect(CONTEXT_READING_INSTRUCTIONS).toContain(
+    "Answer the last message of the conversation, the one that asked you now. An earlier message that asked you and got no answer is context: do not answer it again unless the last message asks for it; if it matters, say so in one line.",
+  );
 });

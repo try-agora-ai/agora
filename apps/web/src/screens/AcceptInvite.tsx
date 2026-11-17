@@ -1,4 +1,4 @@
-import type { InvitePreviewResponse, MeResponse } from "@agora/contracts";
+import { AcceptInviteBody, type InvitePreviewResponse, type MeResponse } from "@agora/contracts";
 import { useEffect, useState } from "react";
 import {
   InviteDetails,
@@ -59,6 +59,8 @@ export function AcceptInvite({ client, user, token, onJoined, onLeave, onSignOut
   );
   const [leaving, setLeaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [nameError, setNameError] = useState<string | null>(null);
 
   useEffect(() => {
     if (token === null) return;
@@ -82,9 +84,21 @@ export function AcceptInvite({ client, user, token, onJoined, onLeave, onSignOut
 
   async function join(invite: InvitePreviewResponse) {
     if (token === null) return;
+    // #1080: the same rule the API applies, so a blank name is refused without a round trip.
+    const given = invite.nameRequired ? AcceptInviteBody.shape.name.safeParse(name) : undefined;
+    if (given && (!given.success || given.data === undefined)) {
+      setNameError("Enter your name.");
+      return;
+    }
+    setNameError(null);
     setState({ kind: "ready", invite, joining: true, failed: false });
-    const result = await acceptInvite(client, token);
+    const result = await acceptInvite(client, token, given?.data);
     if (result.ok) return onJoined();
+    // A preview read before the screen knew the account had no name: ask it now instead of failing.
+    if (result.failure === "refused" && "code" in result && result.code === "name_required") {
+      setNameError("Enter your name.");
+      return setState({ kind: "ready", invite: { ...invite, nameRequired: true }, joining: false, failed: false });
+    }
     const refusal = refusalOf(result);
     setState(refusal === null ? { kind: "ready", invite, joining: false, failed: true } : { kind: "refused", refusal });
   }
@@ -136,6 +150,9 @@ export function AcceptInvite({ client, user, token, onJoined, onLeave, onSignOut
           joining={state.joining}
           failed={state.failed}
           message={message}
+          name={name}
+          onNameChange={setName}
+          nameError={nameError}
           onJoin={() => void join(state.invite)}
           {...leave}
         />

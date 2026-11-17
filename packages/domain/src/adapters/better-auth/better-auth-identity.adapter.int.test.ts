@@ -265,8 +265,9 @@ const openLink = (deps: ReturnType<typeof makeTestDeps>, link: string) => {
   );
 };
 
-// fails if: the email link does not open a session for its address, or the address is not taken as confirmed
-it("the emailed link opens a session for the address, confirmed, and lands on returnTo", async () => {
+// fails if: the email link does not open a session for its address, the address is not taken as confirmed, or the
+// account is named after the address (#1080: the name is asked, not invented)
+it("the emailed link opens a session for the address, confirmed and without a name, and lands on returnTo", async () => {
   const deps = makeTestDeps();
 
   expect(await linkRequest(deps, "ada@example.com")).toEqual({ ok: true });
@@ -284,7 +285,7 @@ it("the emailed link opens a session for the address, confirmed, and lands on re
   const session = await deps.identity.readSession(new Headers({ cookie: cookiesOf(response) }));
   expect(session?.user).toEqual({
     id: expect.stringMatching(UUID_V7),
-    name: "ada",
+    name: "",
     email: "ada@example.com",
     emailVerified: true,
   });

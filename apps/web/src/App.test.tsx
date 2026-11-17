@@ -84,6 +84,25 @@ it("on the first access asks for the workspace name, creates it and shows its ho
   expect(api.bodies).toEqual([{ name: "  Acme  " }]);
 });
 
+// fails if: a person without a sign-up invite gets the form to create a workspace, or cannot join the waitlist (#1074)
+it("on the first access without a sign-up invite shows the waitlist instead of the form", async () => {
+  const { api } = renderApp({
+    "/api/me": {
+      status: 200,
+      body: { user: USER, workspace: null, signUp: { status: "signup_invite_required", waitlisted: false } },
+    },
+    "POST /api/me/waitlist": { status: 200, body: { alreadyWaiting: false } },
+  });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Join the waitlist" }));
+
+  expect(
+    await screen.findByText(`You're on the waitlist. We'll email ${USER.email} when your invite is ready.`),
+  ).toBeVisible();
+  expect(screen.queryByRole("textbox", { name: "Workspace name" })).toBeNull();
+  expect(writes(api.requests)).toEqual(["POST /api/me/waitlist"]);
+});
+
 // fails if: a blank name is sent to the API, or the person is not told what to fix
 it("a blank workspace name is refused on the page with a clear message, without calling the API", async () => {
   const { api } = renderApp({ "/api/me": FIRST_ACCESS });

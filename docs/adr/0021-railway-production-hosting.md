@@ -1,6 +1,6 @@
 # ADR-0021: A produção roda no Railway, com imagens portáteis
 
-Status: proposta
+Status: proposta; sem o serviço do índice vetorial, que foi para o Postgres, com pgvector (ADR-0128)
 Data: 2026-10-15
 Origem: decisão do fundador registrada na issue #98.
 
