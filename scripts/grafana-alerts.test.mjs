@@ -36,6 +36,14 @@ test("every query is narrowed to the environment it was built for", () => {
   }
 });
 
+test("staging and production never share a rule group, which a PUT replaces whole", () => {
+  const titles = (env) => buildGroups(definition, { ...options, env }).map((group) => group.title);
+  const production = titles("production");
+  for (const title of titles("staging")) assert.ok(!production.includes(title), title);
+  for (const group of buildGroups(definition, { ...options, env: "staging" }))
+    for (const rule of group.rules) assert.equal(rule.ruleGroup, group.title);
+});
+
 test("no alert carries a template, so none can print what a label or log line holds (ADR-0014)", () => {
   for (const rule of buildGroups(definition, { ...options, env: "production" }).flatMap((group) => group.rules)) {
     const shown = JSON.stringify([rule.title, rule.labels, rule.annotations]);

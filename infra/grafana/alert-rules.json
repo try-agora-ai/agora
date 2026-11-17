@@ -36,7 +36,7 @@
           "title": "Web or API unreachable",
           "datasource": "prom",
           "rangeSeconds": 180,
-          "expr": "min by (instance) (avg_over_time(probe_success{job=\"agora-web-__ENV__\"}[3m]))",
+          "expr": "avg by (instance) (avg_over_time(probe_success{job=\"agora-web-__ENV__\"}[3m]))",
           "threshold": { "type": "lt", "value": 0.5 },
           "for": "2m",
           "noData": "Alerting",

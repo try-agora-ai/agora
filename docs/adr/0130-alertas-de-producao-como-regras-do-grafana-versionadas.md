@@ -14,6 +14,8 @@ O `model_refused` do staging ficou dias sem aviso: só o QA manual o encontrou. 
 - **`scripts/grafana-alerts.mjs` gera os grupos de um ambiente** no formato da API de provisionamento do Grafana. Eles são aplicados com `gcx api`, com `X-Disable-Provenance`. O ambiente vem de `target_info` nas métricas e do rótulo do Loki nos logs. Os mesmos arquivos servem à produção e ao ensaio no staging.
 - **Regras do Grafana (Grafana-managed), e não do ruler do Mimir ou do Loki:** um só lugar para regras de métricas, de logs e do Synthetic Monitoring, com a mesma política de notificação.
 - **Heartbeat.** `startTelemetry` registra o gauge observável `agora.process.up`, com valor 1 e sem atributos, lido a cada exportação. As regras de processo parado leem a ausência dele. No Core, o gauge do sweep do índice faz o mesmo papel, sem mudar o Rust.
+- **O ambiente isolado de ponta a ponta.** Os grupos levam o ambiente no nome, porque o `PUT` substitui o grupo inteiro. Cada processo Node ganha um `service.instance.id` aleatório, que vira o `instance` da série; sem ele, o cruzamento com `target_info` misturaria staging e produção. No Core e na Credentials, o id vem da variável.
+- **Contadores de falha a partir de zero.** O Run Worker põe em 0, na partida, a contagem de cada motivo de falha. Um contador cumulativo exportado pela primeira vez já com 3 não mostra aumento.
 - **O contato fica fora do repositório.** O e-mail do fundador, o contact point e a política são configurados no Grafana, como descreve `docs/alerts.md`.
 - `scripts/grafana-alerts.test.mjs` confere:
   - a filtragem por ambiente;
@@ -36,7 +38,7 @@ O `model_refused` do staging ficou dias sem aviso: só o QA manual o encontrou. 
 
 ## Como é conferido
 
-`packages/telemetry/src/process-metrics.unit.test.ts` (o heartbeat em cada coleta) e `scripts/grafana-alerts.test.mjs`. O disparo real de cada alerta é o ensaio no staging descrito em `docs/alerts.md`.
+`packages/telemetry/src/process-metrics.unit.test.ts` (o heartbeat em cada coleta), `telemetry-resource.unit.test.ts` (o id por processo), `run-metrics-prime.unit.test.ts` (as falhas a partir de zero) e `scripts/grafana-alerts.test.mjs`. O disparo real de cada alerta é o ensaio no staging descrito em `docs/alerts.md`.
 
 ## Quando rever
 

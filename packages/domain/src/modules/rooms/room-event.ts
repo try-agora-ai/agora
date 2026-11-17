@@ -97,7 +97,7 @@ export type RunStatus = "queued" | "working" | "awaiting_approval" | "done" | "f
 const RUN_LIMITS = ["step_limit", "active_time_limit", "cost_limit"] as const;
 // #305: `permissions_changed`, the Room's permissions changed through every redo of the reply. #308: `held_by_gate`, the
 // reply still cited a document outside the Room's slices after every redo.
-const RUN_FAILURES = [
+export const RUN_FAILURES = [
   "model_unavailable",
   "model_refused",
   "timeout",

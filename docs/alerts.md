@@ -5,7 +5,11 @@ Este documento descreve os alertas mínimos que avisam o fundador quando o Ágor
 ## Como funciona
 
 - Todas as regras são do Grafana (Grafana-managed) e leem só o que a telemetria já envia (ADR-0014, ADR-0033): métricas no Mimir (`grafanacloud-prom`), logs no Loki (`grafanacloud-logs`) e os checks HTTP do Synthetic Monitoring.
-- Cada regra é filtrada pelo ambiente. As métricas são cruzadas com `target_info{deployment_environment_name="<ambiente>"}`, e os logs usam o rótulo `deployment_environment_name`.
+- Cada regra é filtrada pelo ambiente. As métricas são cruzadas com `target_info{deployment_environment_name="<ambiente>"}` por `job` e `instance`, e os logs usam o rótulo `deployment_environment_name`. O cruzamento só isola o ambiente se cada processo tiver o seu `instance`, que vem de `service.instance.id`:
+  - os processos Node geram um id aleatório na partida (`telemetryResource`);
+  - no Core e na Credentials, `service.instance.id` precisa estar em `OTEL_RESOURCE_ATTRIBUTES` (passo 2 de "Aplicar").
+- Os grupos levam o ambiente no nome (`runs-production`, `runs-staging`…): o `PUT` substitui o grupo inteiro, e o ensaio não pode apagar as regras de produção.
+- O Run Worker põe em zero, na partida, a contagem de cada motivo de falha (`primeFailedRunCounts`). Sem isso, um contador cumulativo que já chega ao Grafana valendo 3 não mostra aumento, e as primeiras falhas depois de um deploy não alertariam.
 - Título, rótulos e anotações são texto fixo: nenhum template, de modo que nenhum alerta pode levar um valor de rótulo ou de linha de log, muito menos conteúdo de Room. O teste `scripts/grafana-alerts.test.mjs` recusa qualquer `{{`, `$labels` ou `$values`.
 - Cada regra leva os rótulos `agora_env=<ambiente>` e `agora_alert=<uid>`. A política de notificação manda `agora_env=production` ao contact point do fundador.
 - **Heartbeat.** API, Run Worker e Connectors exportam a cada minuto `agora_process_up` (valor 1, sem atributos), criado por `startTelemetry` em `packages/telemetry`. Um contador só aparece depois do primeiro evento; sem o heartbeat, não há como distinguir um processo ocioso de um parado. No Core, o sinal equivalente é o gauge do sweep do índice, `core_index_write_pending`, gravado a cada 10 min. A Credentials não tem sinal periódico (veja "Lacunas").
@@ -24,7 +28,7 @@ API respondendo 5xx. A linha `request completed` da API com `status >= 500`, 5 o
 
 ### agora-web-unreachable
 
-Web ou API fora do ar, vistos de fora. É a média de `probe_success` do check do Synthetic Monitoring `agora-web-<ambiente>` em 3 min, por alvo (`/` e `/api/health`). Limite: < 0.5. Pendência de 2 min. Sem dados, alerta: um check apagado também avisa. A web (nginx) não exporta telemetria, e só este check enxerga 5xx e quedas dela.
+Web ou API fora do ar, vistos de fora. É a fração das probes com sucesso, pela média de `probe_success` do check do Synthetic Monitoring `agora-web-<ambiente>` em 3 min, por alvo (`/` e `/api/health`). Limite: < 0.5. Pendência de 2 min. Sem dados, alerta: um check apagado também avisa. A web (nginx) não exporta telemetria, e só este check enxerga 5xx e quedas dela.
 
 ### agora-api-down
 
@@ -67,11 +71,14 @@ Core sem sinal. Nenhum `core_index_write_pending{job="agora-core"}` em 20 min (o
 Faça uma vez por ambiente: `production` para valer e `staging` só para o ensaio. Use um token de service account com papel de Editor, e nunca o cole no repositório.
 
 1. `gcx login` na stack do Ágora. Confira os datasources com `gcx datasources list`: se os uids não forem `grafanacloud-prom` e `grafanacloud-logs`, passe os certos em `--prom-uid` e `--logs-uid`.
-2. **Confira os nomes no Explore antes de aplicar.** Eles dependem de como o Grafana Cloud traduz o OTLP:
+2. No Railway, acrescente `service.instance.id=<serviço>-<ambiente>` a `OTEL_RESOURCE_ATTRIBUTES` do `core` e da `credentials` em cada ambiente (por exemplo, `service.instance.id=core-production`). O Rust não gera esse id.
+
+   **Confira os nomes no Explore antes de aplicar.** Eles dependem de como o Grafana Cloud traduz o OTLP:
    - `agora_run_count_total` tem o rótulo `agora_run_status`;
    - `target_info` tem `deployment_environment_name`;
    - os logs da API têm os rótulos `service_name` e `deployment_environment_name` e o campo `status`;
-   - o gauge do Core se chama `core_index_write_pending`.
+   - o gauge do Core se chama `core_index_write_pending`;
+   - `count by (job, instance, deployment_environment_name) (target_info)` mostra um `instance` diferente para cada processo e cada ambiente.
 
    Se algum nome for diferente, corrija `infra/grafana/alert-rules.json` num pull request.
 3. Crie a pasta: `gcx api /api/folders -d '{"uid":"agora-alerts","title":"Agora alerts"}'`.
@@ -89,7 +96,7 @@ Faça uma vez por ambiente: `production` para valer e `staging` só para o ensai
 
 ## Ensaio no staging
 
-O staging fica desligado por padrão ([`staging.md`](staging.md)). Ligue os serviços e aplique os grupos com `--env staging`. Para o ensaio, crie uma rota `agora_env = staging` para o mesmo contact point e um check `agora-web-staging` em `https://staging.tryagora.ai/` e `/api/health`. Cada passo abaixo dispara um alerta. Desfaça cada passo e confirme que o alerta resolve, e anote na #1078 a hora do disparo e a da chegada do e-mail.
+O staging fica desligado por padrão ([`staging.md`](staging.md)). Ligue os serviços e aplique os grupos com `--env staging`. Os grupos de staging (`*-staging`) não tocam nos de produção. Para o ensaio, crie uma rota `agora_env = staging` para o mesmo contact point e um check `agora-web-staging` em `https://staging.tryagora.ai/` e `/api/health`. Cada passo abaixo dispara um alerta. Desfaça cada passo e confirme que o alerta resolve, e anote na #1078 a hora do disparo e a da chegada do e-mail.
 
 | Regra | Como provocar no staging | Desfazer |
 | --- | --- | --- |
@@ -104,7 +111,7 @@ O staging fica desligado por padrão ([`staging.md`](staging.md)). Ligue os serv
 | `agora-memory-stalled` | Troque `MEMORY_MAINTENANCE_MODEL` do `run-worker` por um modelo inexistente. No Grafana, edite a regra de staging para `>= 1` Run e janela de 1 h, e converse com um agent. | Volte a variável e reaplique o grupo `memory` de staging. |
 | `agora-memory-coverage-late` | Não dá para criar eventos de 24 h em minutos. No Grafana, edite a regra de staging para limite `> -1` e confira a chegada: isso testa só a entrega, e a regra continua sem ensaio do disparo real. | Reaplique o grupo `memory` de staging. |
 
-No fim, apague os grupos e o check de staging, ou pause-os, para o staging desligado não alertar.
+No fim, apague os grupos `*-staging` e o check de staging, ou pause-os, para o staging desligado não alertar.
 
 ## Lacunas
 

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   type Context,
   context,
@@ -146,6 +147,18 @@ declare global {
 }
 
 /**
+ * The resource of every signal: the service's name and a random id per process, as the OpenTelemetry conventions
+ * advise, then what the variables say, which wins. Only the variables: the host, process and OS detectors would record
+ * the machine name and the command line. #1078: the id becomes the series' `instance`, so the alerts' join to
+ * `target_info` finds this process's environment and no other.
+ */
+export function telemetryResource(serviceName: string): Resource {
+  return resourceFromAttributes({ "service.name": serviceName, "service.instance.id": randomUUID() }).merge(
+    detectResources({ detectors: [envDetector] }),
+  );
+}
+
+/**
  * Starts the OpenTelemetry SDK: traces, logs and metrics to OTLP/HTTP (ADR-0033), Postgres through the official pg
  * instrumentation. The exporters read their address and credentials from the standard variables
  * (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`); the resource reads `OTEL_SERVICE_NAME` and
@@ -154,10 +167,7 @@ declare global {
  */
 export function startTelemetry(options: { serviceName: string }): void {
   if (globalThis.agoraTelemetry !== undefined) return;
-  // Only the variables: the host, process and OS detectors would record the machine name and the command line.
-  const resource = resourceFromAttributes({ "service.name": options.serviceName }).merge(
-    detectResources({ detectors: [envDetector] }),
-  );
+  const resource = telemetryResource(options.serviceName);
   const processor = new BatchSpanProcessor(safeSpanExporters([new OTLPTraceExporter()]));
   const tracerProvider = new NodeTracerProvider({ resource, spanProcessors: [new RunIdSpanProcessor(), processor] });
   tracerProvider.register();

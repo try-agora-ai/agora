@@ -25,15 +25,17 @@ export function queryFor(expr, env) {
  * (ADR-0014).
  */
 export function buildGroups(definition, { env, promUid, logsUid, runbookBase }) {
+  // The environment is in the group's name: a PUT replaces the whole group, so staging and production must never share
+  // one, or the rehearsal would replace the production rules.
   return definition.groups.map((group) => ({
-    title: group.name,
+    title: `${group.name}-${env}`,
     folderUid: definition.folder.uid,
     interval: 60,
     rules: group.rules.map((rule) => ({
       uid: `${rule.uid}-${env}`,
       title: `${rule.title} (${env})`,
       folderUID: definition.folder.uid,
-      ruleGroup: group.name,
+      ruleGroup: `${group.name}-${env}`,
       condition: "C",
       data: [
         {

@@ -51,6 +51,16 @@ function createRunInstruments() {
 }
 
 /**
+ * #1078: puts each failed outcome at 0 as the worker starts. A cumulative counter whose first export is already at 3
+ * shows no increase, so without this the first failures after a deploy, every Run failing, would never alert.
+ */
+export function primeFailedRunCounts(outcomes: readonly string[]): void {
+  runInstruments ??= createRunInstruments();
+  for (const outcome of outcomes)
+    runInstruments.count.add(0, { [ATTR_AGORA_RUN_STATUS]: "failed", [ATTR_AGORA_RUN_OUTCOME]: outcome });
+}
+
+/**
  * Counts a finished run (#22): by final state and outcome, its duration, its cost by workspace and model, and its
  * tokens by model. In memory until the reader exports them: a collector that is down never delays the run.
  */
