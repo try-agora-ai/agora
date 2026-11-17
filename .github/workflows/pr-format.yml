@@ -18,10 +18,10 @@ permissions:
 jobs:
   pr-format:
     name: Branches, description, tests, dependencies and commits
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: useblacksmith/checkout@v1 # v5.1.0
         with:
           # The head commit of the pull request, not the merge commit GitHub prepares: compared with the
           # merge base, the merge commit would blame this pull request for what others took to the base branch.
