@@ -159,3 +159,25 @@ export async function holdWorkspaceRoomMemory(tx: Tx, auth: WorkspaceScope) {
 export async function updateWorkspaceRoomMemory(tx: Tx, auth: AuthContext, enabled: boolean) {
   await tx.update(workspace).set({ roomMemoryEnabled: enabled }).where(inWorkspace(workspace.id, auth));
 }
+
+/**
+ * #1080: names a person whose sign-in gave no name (`""`). A name the account already has is kept, so a second
+ * acceptance or a stale screen changes nothing. Global, as the `user` row is (ADR-0020).
+ */
+export async function nameUnnamedUser(tx: Tx, userId: string, name: string): Promise<void> {
+  await tx
+    .update(user)
+    .set({ name, updatedAt: sql`now()` })
+    .where(and(eq(user.id, userId), eq(user.name, "")));
+}
+
+/**
+ * #1080 keeps the first access as it was: a person who creates a workspace with an account without a name is named by
+ * the local part of their address, until a screen asks it there too. Only the invite asks it today.
+ */
+export async function nameUnnamedUserByEmail(tx: Tx, userId: string): Promise<void> {
+  await tx
+    .update(user)
+    .set({ name: sql`split_part(${user.email}, '@', 1)`, updatedAt: sql`now()` })
+    .where(and(eq(user.id, userId), eq(user.name, "")));
+}

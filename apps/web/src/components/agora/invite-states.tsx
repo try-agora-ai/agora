@@ -14,6 +14,7 @@ import type { ReactNode } from "react";
 import { AuthHeader, AuthPage } from "@/components/agora/auth-page.tsx";
 import { Notice } from "@/components/agora/notice.tsx";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { initialsOf } from "@/lib/initials.ts";
@@ -195,11 +196,30 @@ type DetailsProps = SignOutProps & {
   /** The last Join workspace did not reach the API. */
   failed: boolean;
   message: string | null;
+  /** #1080: the person's name, asked when `invite.nameRequired`. */
+  name: string;
+  onNameChange: (name: string) => void;
+  /** Why the name was not taken, shown under the field. */
+  nameError: string | null;
   onJoin: () => void;
 };
 
-/** Who invited the person to which workspace, and Join workspace. */
-export function InviteDetails({ invite, email, joining, failed, message, onJoin, ...signOut }: DetailsProps) {
+/**
+ * Who invited the person to which workspace, and Join workspace. #1080: an account without a name (the email link
+ * gives none) is asked for it first, instead of joining under the address.
+ */
+export function InviteDetails({
+  invite,
+  email,
+  joining,
+  failed,
+  message,
+  name,
+  onNameChange,
+  nameError,
+  onJoin,
+  ...signOut
+}: DetailsProps) {
   return (
     <AuthPage>
       <div className="flex flex-col gap-3">
@@ -224,15 +244,48 @@ export function InviteDetails({ invite, email, joining, failed, message, onJoin,
       </dl>
       {failed && <Notice>{`Couldn't join ${invite.workspaceName}. Check your connection and try again.`}</Notice>}
       {message !== null && <Notice>{message}</Notice>}
-      <div className="flex flex-col gap-3">
-        <Button className="h-10" onClick={onJoin} disabled={joining}>
+      <form
+        className="flex flex-col gap-3"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          onJoin();
+        }}
+      >
+        {invite.nameRequired && (
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="invite-name" className="text-13 font-medium">
+              Your name
+            </label>
+            <Input
+              id="invite-name"
+              className="h-10"
+              autoComplete="name"
+              value={name}
+              onChange={(event) => onNameChange(event.target.value)}
+              aria-invalid={nameError !== null}
+              aria-describedby={nameError === null ? "invite-name-hint" : "invite-name-error"}
+              autoFocus
+            />
+            {nameError === null ? (
+              <p id="invite-name-hint" className="text-xs text-muted-foreground">
+                How people will see you in {invite.workspaceName}.
+              </p>
+            ) : (
+              <p id="invite-name-error" role="alert" className="text-xs text-destructive">
+                {nameError}
+              </p>
+            )}
+          </div>
+        )}
+        <Button type="submit" className="h-10" disabled={joining}>
           {joining && <Spinner aria-hidden="true" />}
           {joining ? "Joining…" : "Join workspace"}
         </Button>
         <p className="text-center text-xs text-muted-foreground">
           You're not part of {invite.workspaceName} until you join.
         </p>
-      </div>
+      </form>
       <p className="flex items-center gap-2 text-13 text-muted-foreground">
         Not {email}?
         <Button variant="link" className="h-auto p-0 text-13" onClick={signOut.onSignOut} disabled={signOut.leaving}>
