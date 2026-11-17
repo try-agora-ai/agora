@@ -205,7 +205,7 @@ function UpdateRow({ item, onOpen }: { item: Update; onOpen: (place: Place) => v
             <ChevronRight aria-hidden className="size-3.5" />
           </span>
         </span>
-        <span className="line-clamp-1 text-xs leading-normal break-all text-muted-foreground">
+        <span data-line className="line-clamp-1 text-xs leading-normal break-all text-muted-foreground">
           {storyLine(item.story)}
         </span>
       </button>
