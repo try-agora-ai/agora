@@ -68,7 +68,7 @@ O relatório conserva `run.commit_to_signal` (commit antes da publicação até 
 
 ## Limites
 
-- A pilha é a do e2e, reduzida: API, domínio, web (build de produção) e Run Worker reais, Temporal local em memória, Postgres e Valkey do checkout. Sem Collections, não há Core, Qdrant, cofre nem Connectors: busca e RAG não são medidos.
+- A pilha é a do e2e, reduzida: API, domínio, web (build de produção) e Run Worker reais, Temporal local em memória, Postgres e Valkey do checkout. Sem Collections, não há Core, cofre nem Connectors: busca e RAG não são medidos.
 - O modelo é o `FakeModel` do e2e, sem espera. O proxy soma metade do RTT em cada sentido, também em cada chunk do SSE; não modela banda, perda, jitter nem TLS. Não extrapole para rede móvel nem para Temporal Cloud.
 - As abas em segundo plano rodam sem throttling de timers, para 50 caberem no host. Não há CPU de celular.
 - Frame é o `requestAnimationFrame` depois da inclusão no DOM, não a pintura física. COMMIT é o retorno do driver.

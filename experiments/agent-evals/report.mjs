@@ -1,11 +1,11 @@
 // The report of a night of the memory suite (#985): pass^3, cost, tokens and latency per task, the leak canaries that
-// block the release and the Qdrant trigger of ADR-0110. Everything here is ids, codes and numbers: no text of a Room
+// block the release and the vector index trigger of ADR-0110. Everything here is ids, codes and numbers: no text of a Room
 // or of a reply reaches the report (ADR-0014).
 
 /** ADR-0110: below this, in paraphrase or multi-session, the `memory` collection in the Core is proposed. */
 export const EVAL_MEASUREMENT = Object.freeze({ prompt: "1", policy: "adr-0116", configuration: "agent-evals-v1" });
 
-const QDRANT_TRIGGER = 0.8;
+const VECTOR_TRIGGER = 0.8;
 const TRIGGER_CATEGORIES = ["paraphrase", "multi-session"];
 
 const micro = (usd) => Math.round(usd * 1e6) / 1e6;
@@ -70,7 +70,7 @@ export function summarize(results, meta) {
     category.rate = category.passed / category.counted;
   }
   const noData = TRIGGER_CATEGORIES.filter((name) => !categories[name]);
-  const below = TRIGGER_CATEGORIES.filter((name) => categories[name] && categories[name].rate < QDRANT_TRIGGER);
+  const below = TRIGGER_CATEGORIES.filter((name) => categories[name] && categories[name].rate < VECTOR_TRIGGER);
   return {
     meta: { ...meta, measurement: meta.measurement ?? EVAL_MEASUREMENT },
     tasks,
@@ -87,13 +87,13 @@ export function summarize(results, meta) {
     },
     noKey: results.filter(({ status }) => status === "no_key").map(({ id }) => id),
     cut: results.filter(({ status }) => status === "cut").map(({ id }) => id),
-    // M3: failed model calls do not measure memory or feed the Qdrant trigger.
+    // M3: failed model calls do not measure memory or feed the vector index trigger.
     providerDown,
     answerableWithoutMemory: tasks
       .filter(({ provenWithoutMemory }) => provenWithoutMemory === false)
       .map(({ id }) => id),
     awaiting: results.filter(({ status }) => status === "awaiting").map(({ id, awaits }) => ({ id, awaits })),
-    qdrantTrigger: { fired: below.length > 0, below, noData },
+    vectorTrigger: { fired: below.length > 0, below, noData },
     totals: { costUsd: costOf(spent), tokens: tokensOf(spent) },
   };
 }
@@ -183,7 +183,7 @@ export function renderReport(summary, comparison) {
       ([name, { counted, passed, rate }]) => `| ${name} | ${counted} | ${passed} | ${(rate * 100).toFixed(0)}% |`,
     ),
     "",
-    `Gatilho do Qdrant (ADR-0110, abaixo de 80% em paráfrase ou multi-sessão): ${summary.qdrantTrigger.fired ? `**disparado** (${summary.qdrantTrigger.below.join(", ")})` : "não disparado"}${summary.qdrantTrigger.noData.length > 0 ? `; sem tarefas contadas em ${summary.qdrantTrigger.noData.join(", ")}` : ""}.`,
+    `Gatilho do índice vetorial (ADR-0110, pgvector pelo ADR-0128; abaixo de 80% em paráfrase ou multi-sessão): ${summary.vectorTrigger.fired ? `**disparado** (${summary.vectorTrigger.below.join(", ")})` : "não disparado"}${summary.vectorTrigger.noData.length > 0 ? `; sem tarefas contadas em ${summary.vectorTrigger.noData.join(", ")}` : ""}.`,
     "",
     `Tarefas respondidas sem memória (não provam nada; reescreva): ${listed(summary.answerableWithoutMemory)}.`,
     "",

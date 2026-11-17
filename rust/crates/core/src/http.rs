@@ -133,7 +133,7 @@ impl From<CoreError> for ApiError {
                 "File unreadable",
                 None,
             ),
-            CoreError::Store(_) | CoreError::Index(_) | CoreError::Embed(_) => {
+            CoreError::Store(_) | CoreError::OutsideWorkspace | CoreError::Embed(_) => {
                 // The error's text never carries document text, queries or SQL values (see `CoreError`'s Display).
                 tracing::error!(error = %error, "request failed");
                 Self::new(

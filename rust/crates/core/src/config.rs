@@ -2,32 +2,12 @@
 //! is reported at once, by variable name and never with its value.
 
 use std::fmt;
-use std::ops::RangeInclusive;
-use std::time::Duration;
 
 /// The text kept per document when `CORE_MAX_DOCUMENT_TEXT_BYTES` is absent: about 2 MB (#2, "Decisões já tomadas").
 pub const DEFAULT_MAX_DOCUMENT_TEXT_BYTES: usize = 2_000_000;
 /// The rows of a table (a CSV, a sheet) kept when `CORE_MAX_TABLE_ROWS` is absent: 50 thousand (#2, D2), with the
 /// ceiling of text applying as well.
 pub const DEFAULT_MAX_TABLE_ROWS: usize = 50_000;
-/// How long a start waits for a collection or a field index whose creation the client stopped waiting for. Qdrant
-/// applies them one at a time and finishes the ones whose caller left (#273): with many Cores starting at once on a
-/// loaded machine, a creation waited more than the client's 5 s deadline, and finished later. Measured with two test
-/// suites at once and half the cores busy (#367): a collection took up to 7.2 s, a field index up to 3.1 s and a whole
-/// start up to 14.8 s, so 60 s holds a machine four times as loaded and still ends a Qdrant that stopped applying.
-pub const DEFAULT_QDRANT_CREATION_WAIT: Duration = Duration::from_secs(60);
-/// #507: how often the Core sweeps the index for chunks that writes and removals left behind, when
-/// `CORE_INDEX_SWEEP_INTERVAL_SECONDS` is absent.
-pub const DEFAULT_INDEX_SWEEP_INTERVAL: Duration = Duration::from_secs(600);
-/// #507: how old a recorded write or a pending cleanup must be before the sweep takes it, when
-/// `CORE_INDEX_SWEEP_GRACE_SECONDS` is absent: far longer than a write takes, so a sweep never races a live one even
-/// beyond the lock it checks.
-pub const DEFAULT_INDEX_SWEEP_GRACE: Duration = Duration::from_secs(900);
-/// #507: what a period of the sweep can be. Shorter is a full round all the time; longer, a sweep nobody would notice.
-const INDEX_SWEEP_INTERVAL_SECONDS: RangeInclusive<u64> = 60..=86_400;
-/// #507: what a grace of the sweep can be. Shorter comes close to what a write takes; longer, up to where Postgres no
-/// longer computes the date, turns the sweep off without a word.
-const INDEX_SWEEP_GRACE_SECONDS: RangeInclusive<u64> = 60..=2_592_000;
 /// A caller's token is a secret shared between two services; a short one could be guessed.
 const MIN_TOKEN_LENGTH: usize = 32;
 
@@ -45,8 +25,9 @@ impl fmt::Debug for Caller {
     }
 }
 
-/// The embedder the Core starts with. Chosen by `CORE_EMBEDDER`, never by the absence of the key (#504): the model
-/// names the collection, and a forgotten secret would move every document written afterwards to the fake's one.
+/// The embedder the Core starts with. Chosen by `CORE_EMBEDDER`, never by the absence of the key (#504): a forgotten
+/// secret would index every document written afterwards with the fake's vectors, which no search of the real model
+/// reads.
 #[derive(Clone, PartialEq, Eq)]
 pub enum EmbedderChoice {
     OpenAi {
@@ -69,20 +50,10 @@ impl fmt::Debug for EmbedderChoice {
 pub struct Config {
     pub port: u16,
     pub database_url: String,
-    pub qdrant_url: String,
-    pub qdrant_api_key: Option<String>,
-    /// Prefix of the Qdrant collection names; the tests give each run its own.
-    pub collection_prefix: String,
     pub callers: Vec<Caller>,
     pub max_document_text_bytes: usize,
     pub max_table_rows: usize,
-    /// Not read from the environment; the tests shorten it.
-    pub qdrant_creation_wait: Duration,
     pub embedder: EmbedderChoice,
-    /// #507: the period of the sweep of the index.
-    pub index_sweep_interval: Duration,
-    /// #507: the age below which the sweep leaves a recorded write or a pending cleanup alone.
-    pub index_sweep_grace: Duration,
 }
 
 /// Without the addresses and keys, which carry secrets.
@@ -90,13 +61,10 @@ impl fmt::Debug for Config {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Config")
             .field("port", &self.port)
-            .field("collection_prefix", &self.collection_prefix)
             .field("callers", &self.callers)
             .field("max_document_text_bytes", &self.max_document_text_bytes)
             .field("max_table_rows", &self.max_table_rows)
             .field("embedder", &self.embedder)
-            .field("index_sweep_interval", &self.index_sweep_interval)
-            .field("index_sweep_grace", &self.index_sweep_grace)
             .finish_non_exhaustive()
     }
 }
@@ -125,7 +93,6 @@ impl Config {
         };
 
         let database_url = required("CORE_DATABASE_URL", &mut problems);
-        let qdrant_url = required("QDRANT_URL", &mut problems);
         let port = match read("CORE_PORT") {
             None => 3100,
             Some(value) => value.parse().unwrap_or_else(|_| {
@@ -153,30 +120,6 @@ impl Config {
                 }
             },
         };
-        let mut seconds = |name: &str, default: Duration, allowed: RangeInclusive<u64>| match read(name) {
-            None => default,
-            Some(value) => match value.trim().parse::<u64>() {
-                Ok(seconds) if allowed.contains(&seconds) => Duration::from_secs(seconds),
-                _ => {
-                    problems.push(format!(
-                        "{name} must be a number of seconds from {} to {}",
-                        allowed.start(),
-                        allowed.end()
-                    ));
-                    default
-                }
-            },
-        };
-        let index_sweep_interval = seconds(
-            "CORE_INDEX_SWEEP_INTERVAL_SECONDS",
-            DEFAULT_INDEX_SWEEP_INTERVAL,
-            INDEX_SWEEP_INTERVAL_SECONDS,
-        );
-        let index_sweep_grace = seconds(
-            "CORE_INDEX_SWEEP_GRACE_SECONDS",
-            DEFAULT_INDEX_SWEEP_GRACE,
-            INDEX_SWEEP_GRACE_SECONDS,
-        );
         let callers = match read("CORE_CALLER_TOKENS") {
             None => {
                 problems.push("CORE_CALLER_TOKENS is missing".to_string());
@@ -209,16 +152,10 @@ impl Config {
         Ok(Self {
             port,
             database_url,
-            qdrant_url,
-            qdrant_api_key: read("QDRANT_API_KEY"),
-            collection_prefix: "agora".to_string(),
             callers,
             max_document_text_bytes,
             max_table_rows,
-            qdrant_creation_wait: DEFAULT_QDRANT_CREATION_WAIT,
             embedder,
-            index_sweep_interval,
-            index_sweep_grace,
         })
     }
 }
@@ -272,7 +209,7 @@ mod tests {
 
     const TOKEN: &str = "a-token-of-at-least-thirty-two-characters";
 
-    // fails if: the Core starts without its database, its index, a way to authenticate callers or the key of its
+    // fails if: the Core starts without its database, a way to authenticate callers or the key of its
     // embedder
     #[test]
     fn every_missing_variable_is_named_at_once() {
@@ -281,21 +218,19 @@ mod tests {
             error.0,
             vec![
                 "CORE_DATABASE_URL is missing",
-                "QDRANT_URL is missing",
                 "CORE_CALLER_TOKENS is missing",
                 "CORE_OPENAI_API_KEY is missing; CORE_EMBEDDER=fake chooses the fake embedder, never in production"
             ]
         );
     }
 
-    // fails if: a missing key switches the Core to the fake embedder, which moves the documents to its collection
+    // fails if: a missing key switches the Core to the fake embedder, whose vectors no search of the real model reads
     // (#504)
     #[test]
     fn without_the_key_the_openai_embedder_is_refused() {
         let tokens = format!("api={TOKEN}");
         let base = [
             ("CORE_DATABASE_URL", "postgres://x/agora_core"),
-            ("QDRANT_URL", "http://localhost:6334"),
             ("CORE_CALLER_TOKENS", tokens.as_str()),
         ];
         for chosen in [None, Some("openai"), Some(" ")] {
@@ -318,15 +253,13 @@ mod tests {
         let tokens = format!("api={TOKEN}");
         let base = [
             ("CORE_DATABASE_URL", "postgres://x/agora_core"),
-            ("QDRANT_URL", "http://localhost:6334"),
             ("CORE_CALLER_TOKENS", tokens.as_str()),
         ];
-        let chosen = config(&[base[0], base[1], base[2], ("CORE_EMBEDDER", "fake")]).unwrap();
+        let chosen = config(&[base[0], base[1], ("CORE_EMBEDDER", "fake")]).unwrap();
         assert_eq!(chosen.embedder, EmbedderChoice::Fake);
         let with_a_key = config(&[
             base[0],
             base[1],
-            base[2],
             ("CORE_EMBEDDER", "fake"),
             ("CORE_OPENAI_API_KEY", "sk-zqsecretxv"),
         ])
@@ -340,7 +273,6 @@ mod tests {
         let tokens = format!("api={TOKEN}");
         let base = [
             ("CORE_DATABASE_URL", "postgres://x/agora_core"),
-            ("QDRANT_URL", "http://localhost:6334"),
             ("CORE_CALLER_TOKENS", tokens.as_str()),
             ("CORE_OPENAI_API_KEY", "sk-zqsecretxv"),
         ];
@@ -368,7 +300,6 @@ mod tests {
                 .map(|error| error.0),
             Some(vec![
                 "CORE_DATABASE_URL is missing".to_string(),
-                "QDRANT_URL is missing".to_string(),
                 "CORE_CALLER_TOKENS is missing".to_string(),
                 "CORE_EMBEDDER is not openai or fake".to_string(),
             ])
@@ -381,15 +312,14 @@ mod tests {
         let tokens = format!("api={TOKEN}");
         let base = [
             ("CORE_DATABASE_URL", "postgres://x/agora_core"),
-            ("QDRANT_URL", "http://localhost:6334"),
             ("CORE_CALLER_TOKENS", tokens.as_str()),
             ("CORE_EMBEDDER", "fake"),
         ];
         for value in ["0", "-1", "many"] {
-            let error = config(&[base[0], base[1], base[2], base[3], ("CORE_MAX_TABLE_ROWS", value)]).unwrap_err();
+            let error = config(&[base[0], base[1], base[2], ("CORE_MAX_TABLE_ROWS", value)]).unwrap_err();
             assert_eq!(error.0, vec!["CORE_MAX_TABLE_ROWS is not a positive number of rows"]);
         }
-        let set = config(&[base[0], base[1], base[2], base[3], ("CORE_MAX_TABLE_ROWS", "10")]).unwrap();
+        let set = config(&[base[0], base[1], base[2], ("CORE_MAX_TABLE_ROWS", "10")]).unwrap();
         assert_eq!(set.max_table_rows, 10);
     }
 
@@ -398,81 +328,23 @@ mod tests {
     fn caller_tokens_are_long_and_one_per_service() {
         let base = [
             ("CORE_DATABASE_URL", "postgres://x/agora_core"),
-            ("QDRANT_URL", "http://localhost:6334"),
             ("CORE_EMBEDDER", "fake"),
         ];
-        let short = config(&[base[0], base[1], base[2], ("CORE_CALLER_TOKENS", "api=short")]).unwrap_err();
+        let short = config(&[base[0], base[1], ("CORE_CALLER_TOKENS", "api=short")]).unwrap_err();
         assert_eq!(short.0, vec!["CORE_CALLER_TOKENS: the token of api is shorter than 32"]);
 
         let tokens = format!("api={TOKEN},connectors={TOKEN}");
-        let shared = config(&[base[0], base[1], base[2], ("CORE_CALLER_TOKENS", &tokens)]).unwrap_err();
+        let shared = config(&[base[0], base[1], ("CORE_CALLER_TOKENS", &tokens)]).unwrap_err();
         assert_eq!(
             shared.0,
             vec!["CORE_CALLER_TOKENS: connectors repeats a service name or a token"]
         );
 
         let tokens = format!("api={TOKEN}");
-        let ok = config(&[base[0], base[1], base[2], ("CORE_CALLER_TOKENS", &tokens)]).unwrap();
+        let ok = config(&[base[0], base[1], ("CORE_CALLER_TOKENS", &tokens)]).unwrap();
         assert_eq!(ok.callers.len(), 1);
         assert_eq!(ok.max_document_text_bytes, 2_000_000);
         assert_eq!(ok.max_table_rows, 50_000);
         assert!(!format!("{ok:?}").contains(TOKEN));
-    }
-
-    // fails if: the sweep of the index runs without a period or a grace, or with one that is not a number of seconds
-    // within its limits: a huge period kills its task, a huge grace fails every round or turns it off in silence (#507)
-    #[test]
-    fn the_sweep_of_the_index_has_a_period_and_a_grace_within_limits() {
-        let tokens = format!("api={TOKEN}");
-        let base = [
-            ("CORE_DATABASE_URL", "postgres://x/agora_core"),
-            ("QDRANT_URL", "http://localhost:6334"),
-            ("CORE_EMBEDDER", "fake"),
-            ("CORE_CALLER_TOKENS", tokens.as_str()),
-        ];
-        let default = config(&base).unwrap();
-        assert_eq!(
-            (default.index_sweep_interval, default.index_sweep_grace),
-            (Duration::from_secs(600), Duration::from_secs(900))
-        );
-
-        let mut vars = base.to_vec();
-        vars.extend([
-            ("CORE_INDEX_SWEEP_INTERVAL_SECONDS", "60"),
-            ("CORE_INDEX_SWEEP_GRACE_SECONDS", " 120 "),
-        ]);
-        let set = config(&vars).unwrap();
-        assert_eq!(
-            (set.index_sweep_interval, set.index_sweep_grace),
-            (Duration::from_secs(60), Duration::from_secs(120))
-        );
-
-        let mut vars = base.to_vec();
-        vars.extend([
-            ("CORE_INDEX_SWEEP_INTERVAL_SECONDS", "0"),
-            ("CORE_INDEX_SWEEP_GRACE_SECONDS", "soon"),
-        ]);
-        assert_eq!(
-            config(&vars).unwrap_err().0,
-            vec![
-                "CORE_INDEX_SWEEP_INTERVAL_SECONDS must be a number of seconds from 60 to 86400",
-                "CORE_INDEX_SWEEP_GRACE_SECONDS must be a number of seconds from 60 to 2592000"
-            ]
-        );
-
-        let refused = |interval: &'static str, grace: &'static str| {
-            let mut vars = base.to_vec();
-            vars.extend([
-                ("CORE_INDEX_SWEEP_INTERVAL_SECONDS", interval),
-                ("CORE_INDEX_SWEEP_GRACE_SECONDS", grace),
-            ]);
-            config(&vars).map(|_| ()).map_err(|problems| problems.0.len())
-        };
-        assert_eq!(refused("18446744073709551615", "1000000000000"), Err(2));
-        assert_eq!(refused("1", "100000000000"), Err(2));
-        assert_eq!(refused("59", "59"), Err(2));
-        assert_eq!(refused("86401", "2592001"), Err(2));
-        assert_eq!(refused("60", "60"), Ok(()));
-        assert_eq!(refused("86400", "2592000"), Ok(()));
     }
 }

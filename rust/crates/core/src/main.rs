@@ -40,16 +40,9 @@ async fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
     let embedder = create_embedder(&config);
     let model = embedder.model().to_string();
     let core = Arc::new(Core::start(&config, embedder).await?);
-    // #507: the chunks that failed writes and removals left, which no write may ever reach again.
-    Arc::clone(&core).sweep_index_every(config.index_sweep_interval, config.index_sweep_grace);
     let app = agora_core::http::router(core.clone(), config.callers.clone());
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", config.port)).await?;
-    tracing::info!(
-        port = config.port,
-        embedder = model,
-        collection = core.collection(),
-        "core listening"
-    );
+    tracing::info!(port = config.port, embedder = model, "core listening");
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await?;
@@ -95,7 +88,6 @@ mod tests {
         let config = Config::from_env(|name| {
             match name {
                 "CORE_DATABASE_URL" => Some("postgres://localhost/agora_core"),
-                "QDRANT_URL" => Some("http://localhost:6334"),
                 "CORE_CALLER_TOKENS" => Some("api=a-token-of-at-least-thirty-two-characters"),
                 "CORE_EMBEDDER" => Some("openai"),
                 "CORE_OPENAI_API_KEY" => Some("synthetic-key-for-the-factory-test"),

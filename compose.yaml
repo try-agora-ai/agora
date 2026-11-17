@@ -1,11 +1,13 @@
-# Local infrastructure for development and tests: stock Postgres and Valkey (ADR-0017).
+# Local infrastructure for development and tests: Postgres with pgvector (the Core's vectors, ADR-0128) and Valkey
+# (ADR-0017).
 # The published ports come from .env (see .env.example) and listen on 127.0.0.1 only: the credentials
 # here are public, so none of this may be reachable from other machines on the network.
 name: agora
 
 services:
   postgres:
-    image: postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    # ADR-0128: the official Postgres image plus the pgvector extension, which the Core's migrations create.
+    image: pgvector/pgvector:0.8.6-pg18-trixie@sha256:78bf48b801e792f99e3ac62b5036fd3876e9be48afda16c1e331af1c75ceb2ff
     environment:
       POSTGRES_USER: agora
       POSTGRES_PASSWORD: agora
@@ -47,20 +49,6 @@ services:
       timeout: 3s
       retries: 30
 
-  # The Core's vector index (#238). The Core speaks gRPC; the HTTP port serves the dashboard at /dashboard.
-  qdrant:
-    image: qdrant/qdrant:v1.19.2@sha256:b7b0444c4c351c970b98e90a6f89c2ee4287c65b44e52b4cb503fa5b2aa927ad
-    ports:
-      - "127.0.0.1:${QDRANT_PORT:-6333}:6333"
-      - "127.0.0.1:${QDRANT_GRPC_PORT:-6334}:6334"
-    volumes:
-      - qdrant-data:/qdrant/storage
-    healthcheck:
-      # The image has neither curl nor wget: bash opens the port.
-      test: ["CMD", "bash", "-c", ":> /dev/tcp/127.0.0.1/6334"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
 
   # Object storage of the Connectors (#244): the payloads of the upsert queue. S3 in front of a folder, like the Railway
   # bucket in staging. Versity's gateway, not MinIO, which stopped publishing images of its community edition in 2025.
@@ -97,13 +85,10 @@ services:
     environment:
       CORE_PORT: "3100"
       CORE_DATABASE_URL: postgres://agora:agora@postgres:5432/agora_core
-      QDRANT_URL: http://qdrant:6334
     ports:
       - "127.0.0.1:${CORE_PORT:-3100}:3100"
     depends_on:
       postgres:
-        condition: service_healthy
-      qdrant:
         condition: service_healthy
 
   credentials:
@@ -179,5 +164,4 @@ services:
 
 volumes:
   postgres-data:
-  qdrant-data:
   s3-data:

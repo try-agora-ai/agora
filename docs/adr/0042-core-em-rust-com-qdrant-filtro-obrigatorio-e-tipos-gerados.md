@@ -1,6 +1,6 @@
 # ADR-0042: O Core é um serviço axum com banco próprio, busca só densa numa collection do Qdrant por modelo, com o filtro obrigatório dentro dela, e entrega os tipos ao TypeScript por JSON Schema
 
-Status: proposta; emendada (ADR-0061)
+Status: proposta; emendada (ADR-0061); índice em pgvector no banco do Core, escrita numa transação, sem varredura nem limpezas pendentes (ADR-0128)
 Data: 2026-10-17
 Origem: #238, primeiro crate do repositório; emendado pela #249 (extração de texto de arquivos) pela #288 (2026-10-22, ordem das escritas de um documento), pela #319 (2026-10-23, recorte de tempo no filtro) pela #323 (2026-10-23, publicação e recuperação da revisão de um documento) pela #324 (2026-10-24, limpeza do índice depois de uma remoção interrompida) pela #372 (2026-10-24, troca do modelo de embeddings ou do prefixo) pela #504 (2026-10-26, embedder escolhido por configuração) pela #506 (2026-11-01, profundidade de candidatos da busca) e pela #507 (2026-11-01, registro da escrita antes do Qdrant e varredura do índice). Aplica as decisões de engenharia do épico #2 ("Decisões já tomadas") e o ADR-0012.
 

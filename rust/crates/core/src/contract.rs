@@ -61,8 +61,8 @@ pub struct ListDataSourcesResponse {
 }
 
 /// #316: removes the data source of a Connection an Owner removed, with every document of it. From then on the data
-/// source is as one that does not exist: a write to it is refused, and nothing of it is listed or found. Repeating it
-/// finishes a removal whose deletion in the index failed.
+/// source is as one that does not exist: a write to it is refused, and nothing of it is listed or found. The data
+/// source, its documents and their chunks go together, or nothing does.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RemoveDataSourceRequest {

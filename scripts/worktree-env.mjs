@@ -18,9 +18,6 @@ const FIRST_PORT = {
   REDIS_PORT: 6380,
   TEMPORAL_PORT: 7234,
   TEMPORAL_UI_PORT: 8234,
-  // Above Valkey's search range and below Temporal's (#238).
-  QDRANT_PORT: 6634,
-  QDRANT_GRPC_PORT: 6834,
   // The Connectors' S3 server (#244), away from Temporal's search range.
   S3_PORT: 9070,
 };
@@ -32,8 +29,6 @@ const INFRA_KEYS = [
   "TEMPORAL_PORT",
   "TEMPORAL_UI_PORT",
   "TEMPORAL_ADDRESS",
-  "QDRANT_PORT",
-  "QDRANT_GRPC_PORT",
   "S3_PORT",
   "API_DATABASE_URL",
   "CORE_DATABASE_URL",
@@ -41,8 +36,6 @@ const INFRA_KEYS = [
   "CONNECTORS_DATABASE_URL",
   "CONNECTORS_S3_ENDPOINT",
   "TEST_S3_URL",
-  "QDRANT_URL",
-  "TEST_QDRANT_URL",
   "REDIS_URL",
   "TEST_DATABASE_ADMIN_URL",
   "TEST_REDIS_URL",
@@ -55,8 +48,6 @@ const URL_PORT_KEY = {
   TEST_REDIS_URL: "REDIS_PORT",
   CORE_DATABASE_URL: "POSTGRES_PORT",
   CREDENTIALS_DATABASE_URL: "POSTGRES_PORT",
-  QDRANT_URL: "QDRANT_GRPC_PORT",
-  TEST_QDRANT_URL: "QDRANT_GRPC_PORT",
   CONNECTORS_DATABASE_URL: "POSTGRES_PORT",
   CONNECTORS_S3_ENDPOINT: "S3_PORT",
   TEST_S3_URL: "S3_PORT",
@@ -107,8 +98,6 @@ export function planWorktreeEnv({ name, exampleEnv, mainEnv, mainComposeFile, cu
     updates.REDIS_PORT = String(pick("REDIS_PORT"));
     updates.TEMPORAL_PORT = String(pick("TEMPORAL_PORT"));
     updates.TEMPORAL_UI_PORT = String(pick("TEMPORAL_UI_PORT"));
-    updates.QDRANT_PORT = String(pick("QDRANT_PORT"));
-    updates.QDRANT_GRPC_PORT = String(pick("QDRANT_GRPC_PORT"));
     updates.S3_PORT = String(pick("S3_PORT"));
     // Temporal's address is host:port, not a URL.
     updates.TEMPORAL_ADDRESS = `localhost:${updates.TEMPORAL_PORT}`;
@@ -338,7 +327,7 @@ async function main(args) {
   });
 
   const infra = ownInfra
-    ? `own (${updates.COMPOSE_PROJECT_NAME}, Postgres ${updates.POSTGRES_PORT}, Valkey ${updates.REDIS_PORT}, Temporal ${updates.TEMPORAL_PORT}, Qdrant ${updates.QDRANT_GRPC_PORT}); start it with \`bun run infra:up\``
+    ? `own (${updates.COMPOSE_PROJECT_NAME}, Postgres ${updates.POSTGRES_PORT}, Valkey ${updates.REDIS_PORT}, Temporal ${updates.TEMPORAL_PORT}); start it with \`bun run infra:up\``
     : `shared with the main checkout (Postgres ${updates.POSTGRES_PORT}, Valkey ${updates.REDIS_PORT})`;
   console.log(
     `[worktree-env] API on ${updates.API_ORIGIN}, web on http://localhost:${updates.WEB_PORT}; infrastructure: ${infra}.`,
