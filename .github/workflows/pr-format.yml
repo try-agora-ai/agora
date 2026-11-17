@@ -3,13 +3,14 @@ name: Pull request format
 # Separate from CI because it must run again when the description or the base branch is edited (`edited`),
 # without redoing lint, tests and images. It gathers the checks that read the description, the commits or
 # the branches of the pull request. Rules and exceptions: docs/REVIEW.md and ADR-0016.
-# No automatic trigger: Actions is suspended, and a red X on every push means nothing. The gate is the commit
-# status `local-ci`, from `bun run ci:local` (docs/DEVELOPMENT.md).
+# In shadow on Blacksmith's runners, like CI (ADR-0127): the gate is still `local-ci`, whose `pr-format` step runs
+# `check:pr`. Only on pull requests: the checks read the pull request of the event, and a push has none.
 on:
-  workflow_dispatch:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
 
 concurrency:
-  group: pr-format-${{ github.ref }}
+  group: pr-format-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 permissions:
@@ -18,10 +19,11 @@ permissions:
 jobs:
   pr-format:
     name: Branches, description, tests, dependencies and commits
-    runs-on: ubuntu-latest
+    # Scripts without dependencies: the smallest machine is enough.
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
         with:
           # The head commit of the pull request, not the merge commit GitHub prepares: compared with the
           # merge base, the merge commit would blame this pull request for what others took to the base branch.

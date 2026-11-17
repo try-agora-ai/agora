@@ -3,7 +3,7 @@ name: Stale branches report
 # Weekly cleanup routine (ADR-0016). It only reports: it opens or updates one issue, labelled `housekeeping`,
 # with the remote branches that have no open pull request and no commit for more than 14 days. It deletes
 # nothing, and when there is nothing to report it does nothing.
-# No automatic trigger: Actions is suspended, and a red X on every push means nothing. The gate is the commit
+# No automatic trigger: only CI and the pull request format came back, in shadow (ADR-0127). The gate is the commit
 # status `local-ci`, from `bun run ci:local` (docs/DEVELOPMENT.md). The weekly run described above waits for a dispatch.
 on:
   workflow_dispatch:
@@ -21,10 +21,11 @@ permissions:
 jobs:
   report:
     name: Report branches without a pull request and without commits for 14 days
-    runs-on: ubuntu-latest
+    # GitHub's own runners do not run jobs on this account's plan (ADR-0127).
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version-file: .nvmrc

@@ -7,7 +7,7 @@ name: Skills update
 # A pull request opened with the workflow token does not start other workflows, so CI does not run on it by
 # itself: the checks below are the ones a skill update can break. Closing and reopening the pull request
 # starts the full CI.
-# No automatic trigger: Actions is suspended, and a red X on every push means nothing. The gate is the commit
+# No automatic trigger: only CI and the pull request format came back, in shadow (ADR-0127). The gate is the commit
 # status `local-ci`, from `bun run ci:local` (docs/DEVELOPMENT.md). The weekly run described above waits for a dispatch.
 on:
   workflow_dispatch:
@@ -25,10 +25,11 @@ permissions:
 jobs:
   update:
     name: Update the installed skills and open a pull request
-    runs-on: ubuntu-latest
+    # GitHub's own runners do not run jobs on this account's plan (ADR-0127).
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
