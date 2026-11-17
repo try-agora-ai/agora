@@ -12,6 +12,7 @@ import type { RetrievedSource } from "./citations.ts";
 import { operationTools, TOOL_INSTRUCTIONS } from "./operation-tools.ts";
 import { proposeSkillTools } from "./propose-skill-tool.ts";
 import { MEMORY_INSTRUCTIONS, recallMemoryTool } from "./recall-memory-tool.ts";
+import { roomFileTool } from "./room-file-tool.ts";
 import { roomHistoryTools } from "./room-history-tools.ts";
 import { CITATION_INSTRUCTIONS, searchTool } from "./search-tool.ts";
 import { WAIT_INSTRUCTIONS, waitForRunTool } from "./wait-for-run.ts";
@@ -83,7 +84,7 @@ export type PendingAction = {
  * run's context left part of it out (`roomHistoryTools`).
  */
 export async function runTools(
-  deps: Pick<Deps, "db" | "logger" | "libraryIndex" | "redis" | "clock"> & ToolGatewayDeps,
+  deps: Pick<Deps, "db" | "logger" | "libraryIndex" | "redis" | "clock" | "messageAttachments"> & ToolGatewayDeps,
   auth: AuthContext,
   input: RunToolsInput,
 ): Promise<RunTools> {
@@ -122,6 +123,8 @@ export async function runTools(
     : [];
   const wait = await waitForRunTool(deps, auth, input);
   const history = input.historyCut === true ? await roomHistoryTools(deps, auth, input) : [];
+  // Founder's request (2026-11-13): an older message's files, read on demand, even when the whole Room fits.
+  const files = await roomFileTool(deps, auth, input);
   const recalled = await recallMemory(deps, auth, { roomId: input.roomId, includeHistory: true });
   const memory = recalled.ok && recalled.value.length > 0 ? [await recallMemoryTool(deps, auth, input)] : [];
   const instructions = [
@@ -131,7 +134,7 @@ export async function runTools(
     ...(wait.length > 0 ? [WAIT_INSTRUCTIONS] : []),
   ];
   return {
-    tools: [...history, ...memory, ...search, ...operations, ...wait],
+    tools: [...history, ...files, ...memory, ...search, ...operations, ...wait],
     instructions: instructions.length === 0 ? null : instructions.join("\n\n"),
   };
 }

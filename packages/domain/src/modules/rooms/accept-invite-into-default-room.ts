@@ -100,15 +100,16 @@ async function enterDefaultRoom(
 /**
  * "Join workspace" (#10, #115): the invited person joins the workspace and, in the same transaction, its default
  * Room as a member, or suspended when they lack a Collection of it (#303). The Room's event is announced after the
- * commit (ADR-0005).
+ * commit (ADR-0005). `name`: the person's name, when their account has none (#1080).
  */
 export async function acceptInviteIntoDefaultRoom(
   deps: Pick<Deps, "db" | "redis" | "logger" | "clock">,
   viewer: Viewer,
   token: string,
   entry: EntryAccess,
+  name?: string,
 ) {
-  const accepted = await acceptInvite(deps, viewer, token, (tx, auth, join) =>
+  const accepted = await acceptInvite(deps, viewer, { token, name }, (tx, auth, join) =>
     enterDefaultRoom(tx, deps, auth, join, entry),
   );
   if (!accepted.ok) return accepted;

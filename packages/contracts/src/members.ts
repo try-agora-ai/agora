@@ -57,6 +57,23 @@ export type InviteSentResponse = z.infer<typeof InviteSentResponse>;
 /** The token from the invite link, read by the web from the fragment (`/invite#token=…`). */
 export const InviteTokenBody = z.strictObject({ token: z.string().min(1).max(200) });
 
-/** Response of `POST /invites/preview`: what the screen with "Join workspace" shows. */
-export const InvitePreviewResponse = z.strictObject({ workspaceName: z.string(), inviterName: z.string() });
+/**
+ * Body of `POST /invites/accept`. #1080: `name` is how the person appears in the workspace, asked when their sign-in
+ * gave none (`nameRequired` in the preview); a name the account already has is kept.
+ */
+export const AcceptInviteBody = z.strictObject({
+  token: z.string().min(1).max(200),
+  name: z.string().trim().min(1).max(100).optional(),
+});
+export type AcceptInviteBody = z.infer<typeof AcceptInviteBody>;
+
+/**
+ * Response of `POST /invites/preview`: what the screen with "Join workspace" shows. `nameRequired`: the account has
+ * no name (the email link gives none), so the screen asks for one before joining (#1080).
+ */
+export const InvitePreviewResponse = z.strictObject({
+  workspaceName: z.string(),
+  inviterName: z.string(),
+  nameRequired: z.boolean(),
+});
 export type InvitePreviewResponse = z.infer<typeof InvitePreviewResponse>;

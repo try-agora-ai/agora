@@ -75,14 +75,17 @@ const git = (args) => {
   return { status: result.status ?? 1, stdout: result.stdout ?? "" };
 };
 
-/** Runs a project tool, keeping its output whole so projects running side by side do not interleave. */
-function passes(tool, args) {
+/** Runs a tool, keeping its output whole so projects running side by side do not interleave. */
+function passes(command, args) {
   return new Promise((done) => {
-    const child = spawn(join("node_modules", ".bin", tool), args, { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"] });
     const output = [];
     child.stdout.on("data", (chunk) => output.push(chunk));
     child.stderr.on("data", (chunk) => output.push(chunk));
-    child.on("error", () => done(false));
+    child.on("error", (error) => {
+      process.stderr.write(`${command}: ${error.message}\n`);
+      done(false);
+    });
     child.on("close", (code) => {
       if (code !== 0) process.stderr.write(Buffer.concat(output));
       done(code === 0);
@@ -120,17 +123,19 @@ async function check(updates) {
   const projects = projectsToTypecheck(changed, readWorkspaces("."));
   // A push of documents alone needs no tools, so a checkout without them can still publish one.
   if (lint.length + projects.length === 0) return null;
-  if (!existsSync("node_modules/.bin/biome") || !existsSync("node_modules/.bin/tsc")) {
+  const biome = join("node_modules", ".bin", "biome");
+  if (!existsSync(biome)) {
     return "the project tools are not installed in this checkout. Run `bun install` and push again.";
   }
   if (lint.length) {
     const flags = ["ci", "--error-on-warnings", "--no-errors-on-unmatched", "--files-ignore-unknown=true"];
-    if (!(await passes("biome", [...flags, ...lint]))) {
+    if (!(await passes(biome, [...flags, ...lint]))) {
       return "lint or formatting failed. Fix it with `bun run biome check --write <files>`, commit and push again.";
     }
   }
   // Type checks only read files, and side by side they keep a change to the contracts under the 30 s goal.
-  const results = await Promise.all(projects.map((project) => passes("tsc", ["--noEmit", "-p", project])));
+  // ADR-0019 (#1091): `bun check` reports the same diagnostics as `tsc` in half the time.
+  const results = await Promise.all(projects.map((project) => passes("bun", ["check", "-p", project])));
   const failed = projects.filter((_, index) => !results[index]);
   return failed.length ? `type errors in ${failed.join(", ")}. Fix them, commit and push again.` : null;
 }
