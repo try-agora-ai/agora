@@ -21,6 +21,12 @@ O bucket `connectors` é do Railway e usa seu endpoint S3 e as variáveis `CONNE
 
 O sono automático dos bancos fica desligado. Isso é diferente do desligamento explícito de todo o staging, incluindo os bancos, quando ninguém o usa (ver "Operação").
 
+### Calls desligadas no lançamento
+
+As calls no Google Meet (#1043, [ADR-0118](adr/0118-meet-call-is-a-room-meeting-bot-behind-a-port.md)) estão desligadas no lançamento, por decisão do fundador de 2026-11-17 (#1070). O código fica na `development`, desligado por configuração: sem `MEETING_BOT_URL`, `MEETING_BOT_TOKEN`, `MEETING_BOT_WEBHOOK_SECRET` e `MEETING_BOT_WEBHOOK_URL` na `api`, e sem as três primeiras no `run-worker`, a API responde 404 às rotas de call, ao webhook do bot (`/internal/meeting-bot/webhooks`) e aos convites da agenda (`/internal/calendar/invites`), a web não mostra a aba Meetings, a faixa da call nem "Add agent to call", e o `run-worker` não registra o workflow nem os passos da call.
+
+O staging chegou a ter dois serviços do bot de reunião, `attendee` (API, agendador e tarefas curtas) e `attendee-bots` (um Chrome por bot), construídos de `docker/attendee`, e o Email Worker dos convites em `infra/cloudflare/calendar-invites`. Com as calls desligadas, esses dois serviços ficam parados e as variáveis do bot saem da `api` e do `run-worker`; nenhuma peça da tabela acima depende deles. Para ligar de novo, o caminho local é `bun run calls:up` (perfil `calls` do `compose.yaml`).
+
 ## Build e deploy
 
 - **Imagem por serviço.** `web`, `api`, `run-worker` e `connectors` constroem a partir da raiz do repositório, com Root Directory `/` e `RAILWAY_DOCKERFILE_PATH` apontando para `apps/<serviço>/Dockerfile`. Os dois serviços Rust usam contexto `rust/`.

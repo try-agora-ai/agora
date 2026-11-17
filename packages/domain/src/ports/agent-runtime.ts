@@ -195,6 +195,18 @@ export type AgentRuntime = {
 };
 
 /**
+ * Why the model could not be reached before any answer of the provider: a closed set, safe to log (ADR-0014), read from
+ * the fixed phrases of the runtime's own errors, never from what the provider said.
+ */
+export type AgentRuntimeFailureReason =
+  | "credential_read"
+  | "credential_store"
+  | "oauth_refresh"
+  | "oauth_auth"
+  | "api_key_auth"
+  | "not_configured";
+
+/**
  * The model failed. `retryable` is false when trying again cannot help (the provider refused the request: 400,
  * 401, 404…) and true for what may pass on another try (429, 5xx, the network). The message never carries the
  * conversation (ADR-0014).
@@ -204,11 +216,21 @@ export class AgentRuntimeError extends Error {
   readonly retryable: boolean;
   readonly unavailable: boolean;
   readonly status: number | undefined;
+  readonly reason: AgentRuntimeFailureReason | undefined;
 
-  constructor(message: string, options: { retryable: boolean; status?: number | undefined; unavailable?: boolean }) {
+  constructor(
+    message: string,
+    options: {
+      retryable: boolean;
+      status?: number | undefined;
+      unavailable?: boolean;
+      reason?: AgentRuntimeFailureReason | undefined;
+    },
+  ) {
     super(message);
     this.retryable = options.retryable;
     this.unavailable = options.unavailable ?? false;
     this.status = options.status;
+    this.reason = options.reason;
   }
 }

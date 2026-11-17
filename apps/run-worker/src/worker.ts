@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { RUN_TASK_QUEUE, toPublicId } from "@agora/contracts";
@@ -10,7 +11,7 @@ import {
 import type { ActivityExecuteInput, ActivityInboundCallsInterceptor, Next } from "@temporalio/worker";
 import { type NativeConnection, Worker } from "@temporalio/worker";
 import { createAgentAssistActivities } from "./activities/agent-assists.ts";
-import { createCallActivities } from "./activities/calls.ts";
+import { createCallActivitiesIfConfigured } from "./activities/calls.ts";
 import { createDraftActivities } from "./activities/draft-rewrites.ts";
 import { createActivities, createApprovalActivities } from "./activities/index.ts";
 import { createCheckpointActivities } from "./activities/room-checkpoint.ts";
@@ -23,6 +24,21 @@ import { tracedAgentRuntime } from "./traced-agent-runtime.ts";
 
 /** The workflows from source, bundled when the worker starts: in development and in tests. */
 export const workflowsPath = fileURLToPath(new URL("./workflows/index.ts", import.meta.url));
+/** #1070: the same and a call's, for a worker with the meeting bot. */
+export const callWorkflowsPath = fileURLToPath(new URL("./workflows/with-calls.ts", import.meta.url));
+
+/** The names of the bundles the build writes next to the worker (`bundle-workflows.ts`), without and with calls. */
+export const workflowBundles = { plain: "workflow-bundle.js", calls: "workflow-bundle-calls.js" } as const;
+
+/**
+ * #1070: the workflows a worker loads. A worker without the meeting bot does not have a call's, so none can run there.
+ * The image carries both bundles in `bundleDir`; from source they are bundled when the worker starts.
+ */
+export function workflowsFor(calls: boolean, bundleDir: URL): RunWorkerOptions["workflows"] {
+  const bundle = fileURLToPath(new URL(calls ? workflowBundles.calls : workflowBundles.plain, bundleDir));
+  if (existsSync(bundle)) return { workflowBundle: { codePath: bundle } };
+  return { workflowsPath: calls ? callWorkflowsPath : workflowsPath };
+}
 
 /**
  * ADR-0033: the part of Temporal's OpenTelemetry interceptor that runs in the workflows' sandbox, bundled with them.
@@ -95,8 +111,8 @@ export function createRunWorker(options: RunWorkerOptions): Promise<Worker> {
       ...createToolActivities(options.deps),
       ...createMemoryActivities(options.deps),
       ...createCheckpointActivities(options.deps),
-      // #1043: the turns of the agents in a Google Meet call, and their voice.
-      ...createCallActivities(options.deps),
+      // #1043: the turns of the agents in a Google Meet call, and their voice; #1070, only with the meeting bot.
+      ...createCallActivitiesIfConfigured(options.deps),
       // ADR-0123: a Routine's firing, started by its Temporal Schedule.
       ...createRoutineActivities(options.deps),
       // #709 (d): a draft rewritten by the workspace's model.

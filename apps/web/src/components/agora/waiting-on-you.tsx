@@ -205,7 +205,8 @@ function UpdateRow({ item, onOpen }: { item: Update; onOpen: (place: Place) => v
             <ChevronRight aria-hidden className="size-3.5" />
           </span>
         </span>
-        <span className="line-clamp-1 text-xs leading-normal break-all text-muted-foreground">
+        {/* ADR-0126: the one-line cut follows data-line, so the test that reads the marker proves the cut */}
+        <span data-line className="text-xs leading-normal break-all text-muted-foreground data-line:line-clamp-1">
           {storyLine(item.story)}
         </span>
       </button>

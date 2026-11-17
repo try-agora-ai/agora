@@ -264,7 +264,7 @@ views {
 
   view progresso of agora {
     title '8 · Progresso da entrega'
-    description 'Verde: entregue. Âmbar: em construção. Cinza: planejado. Atualizado ao fechar cada issue.'
+    description 'Verde: entregue. Âmbar: em construção. Cinza: planejado. Cinza tracejado: construído e desligado por configuração. Atualizado ao fechar cada issue.'
     include *, agora.api.*, agora.runWorker.*, agora.runWorker.gate.*, agora.core.*
     exclude * -> *
     style * {
@@ -277,6 +277,11 @@ views {
     }
     style element.tag = #entregue {
       color green
+      opacity 100%
+    }
+    style element.tag = #desligado {
+      color gray
+      border dashed
       opacity 100%
     }
   }

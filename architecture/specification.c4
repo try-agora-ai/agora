@@ -144,4 +144,8 @@ specification {
   tag entregue {
     color #2E7D32
   }
+  // Construída, mas desligada por configuração: o código fica e nada dela roda (#1070, calls no lançamento)
+  tag desligado {
+    color #757575
+  }
 }
