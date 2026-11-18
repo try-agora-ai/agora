@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { commitsToCheck, parsePushLines, projectsToTypecheck, refusedRefs } from "./pre-push.mjs";
+import { commitsToCheck, parsePushLines, projectsToTypecheck, refusedRefs, typecheckRuns } from "./pre-push.mjs";
 
 const PRE_PUSH = fileURLToPath(new URL("./pre-push.mjs", import.meta.url));
 const SHA = "a".repeat(40);
@@ -62,6 +62,16 @@ for (const [files, expected] of [
     assert.deepEqual(projectsToTypecheck(files, WORKSPACES), expected);
   });
 }
+
+test("checks many projects one thread each, and a few with every core", () => {
+  // fails if: seven multi-threaded checks side by side outnumber the cores, which made the domain push 1.6 s slower (#1092)
+  assert.deepEqual(typecheckRuns(["tests", "e2e", "apps/web"]), [
+    ["check", "-p", "tests"],
+    ["check", "-p", "e2e"],
+    ["check", "-p", "apps/web"],
+  ]);
+  for (const args of typecheckRuns(["tests", "e2e", "apps/api", "apps/web"])) assert.equal(args.at(-1), "--threads=1");
+});
 
 /** A checkout with stand-ins for Biome and Bun: they log their arguments and fail on demand. */
 function checkout({ failing, tools = true, file = "apps/one/src/a.ts", biome = "" } = {}) {

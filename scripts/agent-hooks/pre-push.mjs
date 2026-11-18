@@ -70,6 +70,14 @@ export function projectsToTypecheck(files, workspaces) {
   return touchesRoots ? [...roots, ...selected] : selected;
 }
 
+/**
+ * The `bun check` runs for these projects. Each one uses every core by default, so from four projects side by side
+ * the threads outnumber the cores and one thread each finishes sooner: 6.1 s instead of 7.7 s for the 7 projects a
+ * change to the domain reaches, while 3 projects alone keep the default, 4.3 s against 5.1 s (#1092).
+ */
+export const typecheckRuns = (projects) =>
+  projects.map((project) => ["check", "-p", project, ...(projects.length >= 4 ? ["--threads=1"] : [])]);
+
 const git = (args) => {
   const result = spawnSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   return { status: result.status ?? 1, stdout: result.stdout ?? "" };
@@ -132,7 +140,7 @@ async function check(updates) {
   const flags = ["ci", "--error-on-warnings", "--no-errors-on-unmatched", "--files-ignore-unknown=true"];
   const lintPasses = lint.length ? passes(biome, [...flags, ...lint]) : Promise.resolve(true);
   // ADR-0019 (#1091): `bun check` reports the same diagnostics as `tsc` in half the time.
-  const typesPass = Promise.all(projects.map((project) => passes("bun", ["check", "-p", project])));
+  const typesPass = Promise.all(typecheckRuns(projects).map((args) => passes("bun", args)));
   const [linted, typed] = await Promise.all([lintPasses, typesPass]);
   const failed = projects.filter((_, index) => !typed[index]);
   const reasons = [
