@@ -65,7 +65,7 @@ it("with only the required variables, a run uses the starting values of #18, #20
     logLevel: "info",
     maxHeartbeatThrottleMs: 2_000,
     shutdownGraceMs: 0,
-    stuck: { afterMs: 600_000, checkEveryMs: 60_000 },
+    stuck: { afterMs: 600_000, checkEveryMs: 60_000, abandonedAfterMs: 604_800_000 },
     relaunch: { afterMs: 5_000, checkEveryMs: 5_000 },
     approvalResend: { afterMs: 10_000, checkEveryMs: 10_000 },
     agentRequestCaps: { messageMaxAgents: 3, agentMaxQueuedRuns: 5 },
@@ -215,6 +215,16 @@ it("refuses a run's total time that is not longer than its active time", () => {
 
   expect(() => loadConfig(env)).toThrow(ConfigError);
   expect(() => loadConfig(env)).toThrow("RUN_MAX_DURATION_MS is invalid");
+});
+
+// fails if: the limit past which a working run is failed as abandoned can be shorter than a run that waited for an
+// approval lives, so a live run is failed under its workflow (#1116)
+it("refuses an abandoned-run limit that is not longer than a run's total time and an approval's wait", () => {
+  const env = { ...required, RUN_ABANDONED_AFTER_MS: "86400000" };
+
+  expect(() => loadConfig(env)).toThrow(ConfigError);
+  expect(() => loadConfig(env)).toThrow("RUN_ABANDONED_AFTER_MS is invalid");
+  expect(loadConfig({ ...env, RUN_ABANDONED_AFTER_MS: "90000001" }).stuck.abandonedAfterMs).toBe(90_000_001);
 });
 
 // fails if: Temporal Cloud's settings are read wrong, so the worker connects without TLS or to another namespace

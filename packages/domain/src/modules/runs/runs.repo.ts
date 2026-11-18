@@ -387,11 +387,17 @@ export type RunCursor = { createdAt: Date; id: string };
 /**
  * Runs in one of `statuses` that were asked for before `before`, of every workspace, in the order of when they were
  * asked for, and only those after `after` in that order: the worker's sweeps read them without anyone acting in a
- * workspace. Only ids and state, no content.
+ * workspace. #1116: `startedBefore`, only those that also began working before it. Only ids and state, no content.
  */
 export async function dangerouslyFindRunsAcrossWorkspaces(
   db: Db,
-  query: { statuses: RunStatus[]; before: Date; after?: RunCursor | undefined; limit: number },
+  query: {
+    statuses: RunStatus[];
+    before: Date;
+    startedBefore?: Date | undefined;
+    after?: RunCursor | undefined;
+    limit: number;
+  },
 ): Promise<RunRecord[]> {
   const { after } = query;
   const rows = await db
@@ -401,6 +407,7 @@ export async function dangerouslyFindRunsAcrossWorkspaces(
       and(
         inArray(run.status, query.statuses),
         lt(run.createdAt, query.before),
+        query.startedBefore && lt(run.startedAt, query.startedBefore),
         after && or(gt(run.createdAt, after.createdAt), and(eq(run.createdAt, after.createdAt), gt(run.id, after.id))),
       ),
     )

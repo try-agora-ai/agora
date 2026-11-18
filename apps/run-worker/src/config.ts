@@ -235,6 +235,11 @@ const WorkerEnv = z.object({
   RUN_STUCK_AFTER_MS: ms(600_000),
   RUN_STUCK_CHECK_INTERVAL_MS: ms(60_000),
   /**
+   * #1116: a run still working this long after it began ends failed, with `timeout`: far past RUN_MAX_DURATION_MS and
+   * the approval's TTL, its workflow is lost and nothing else ends it. Checked before each "run stuck" sweep.
+   */
+  RUN_ABANDONED_AFTER_MS: ms(604_800_000),
+  /**
    * ADR-0034: a run still queued this long after it was asked for, with no workflow, is launched again. Longer than
    * the API's own launch takes, so the sweep does not race it for nothing.
    */
@@ -307,6 +312,12 @@ export function loadConfig(env: Env = process.env) {
       "Invalid environment: RUN_MAX_DURATION_MS is invalid (it must be longer than RUN_MAX_ACTIVE_MS)",
     );
   }
+  // #1116: a run that waited for an approval to its TTL and then used its whole time is still alive at this sum.
+  if (parsed.RUN_ABANDONED_AFTER_MS <= parsed.RUN_MAX_DURATION_MS + parsed.APPROVAL_TTL_MS) {
+    throw new ConfigError(
+      "Invalid environment: RUN_ABANDONED_AFTER_MS is invalid (it must be longer than RUN_MAX_DURATION_MS plus APPROVAL_TTL_MS)",
+    );
+  }
   if (parsed.RUN_MODEL_TIMEOUT_MS <= parsed.RUN_WAIT_MAX_MS) {
     throw new ConfigError(
       "Invalid environment: RUN_MODEL_TIMEOUT_MS is invalid (it must be longer than RUN_WAIT_MAX_MS, as the wait for another run happens in the model's turn)",
@@ -359,7 +370,11 @@ export function loadConfig(env: Env = process.env) {
     logLevel: parsed.LOG_LEVEL,
     maxHeartbeatThrottleMs: parsed.RUN_MAX_HEARTBEAT_THROTTLE_MS,
     shutdownGraceMs: parsed.SHUTDOWN_GRACE_MS,
-    stuck: { afterMs: parsed.RUN_STUCK_AFTER_MS, checkEveryMs: parsed.RUN_STUCK_CHECK_INTERVAL_MS },
+    stuck: {
+      afterMs: parsed.RUN_STUCK_AFTER_MS,
+      checkEveryMs: parsed.RUN_STUCK_CHECK_INTERVAL_MS,
+      abandonedAfterMs: parsed.RUN_ABANDONED_AFTER_MS,
+    },
     relaunch: { afterMs: parsed.RUN_RELAUNCH_AFTER_MS, checkEveryMs: parsed.RUN_RELAUNCH_CHECK_INTERVAL_MS },
     approvalResend: {
       afterMs: parsed.APPROVAL_RESEND_AFTER_MS,
