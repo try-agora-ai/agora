@@ -32,7 +32,11 @@ export function githubJobs(steps) {
     if (step.name === "rust") jobs.rust = true;
     else if (step.name === "architecture") jobs.architecture = true;
     else if (step.name === "images") jobs.images = IMAGE_GROUPS;
-    else if (step.name === "check:bundle") {
+    else if (step.name === "test:latency-startup") {
+      // #1136: after the script tests in their job, alone on its runner, with the database they share.
+      const scripts = jobs.tests.find(({ name }) => name === "test:scripts");
+      scripts.command = `${scripts.command} && ${command}`;
+    } else if (step.name === "check:bundle") {
       // It measures the build's output, so it runs in the build's job.
       const build = jobs.checks.find(({ name }) => name === "build");
       build.command = `${build.command} && ${command}`;

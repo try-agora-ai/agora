@@ -160,6 +160,9 @@ function stepsFor({ tests, readers, build, architecture, rust, images, e2e, muta
     { ...run("test:scripts"), phase: "checks", transient: TIMEOUTS_UNDER_LOAD },
   ];
   if (architecture) steps.push({ ...run("architecture", "arch:validate"), phase: "checks" });
+  // #1136: alone, with no phase. Its start-up imports need CPU, and beside the other script tests they ran past its 60 s
+  // under load (#859). It follows test:scripts, so it runs on every diff, and gets no retry.
+  steps.push(run("test:latency-startup"));
   for (const { dir, name, hasTests } of workspaces) {
     if (!hasTests) continue;
     if (tests.has(dir)) {
