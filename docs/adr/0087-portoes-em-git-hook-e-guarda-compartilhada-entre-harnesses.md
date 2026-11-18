@@ -41,6 +41,8 @@ Data: 2026-11-18. Parte do CI rápido (direcionamento do fundador de 2026-11-17)
   | `packages/domain` | 7 | 10,3 s | 7,8 s |
   | `packages/contracts` | 9 | 10,7 s | 7,9 s |
 
+  O tempo depende do arquivo e da carga. Num arquivo de `packages/domain/src/adapters`, a mediana ficou em 12,0 s antes e 9,0 s depois (load de 7 a 30); a revisão independente mediu 9,6 s depois, com a máquina ocupada. Por isso o p50 de uma mudança no domain fica entre 7,8 e 9,6 s, no limite da meta. O motivo é o Biome: ele gasta cerca de 18 s de CPU mesmo num arquivo só (3,1 s com todos os núcleos, 9,0 s com uma thread) e disputa os núcleos com os 7 `bun check`. Limitar o Biome a 2 threads não mudou o resultado além do ruído. O próximo ganho é descobrir por que o Biome varre o projeto para checar um arquivo.
+
   Presos a 4 núcleos (`taskset -c 0-3`, 2 rodadas), uma mudança nos contratos cai de 22,5 a 25,0 s para 13,6 a 15,1 s; uma no `apps/web` fica igual, entre 13,2 e 14,2 s.
 
 ## Alternativas rejeitadas
