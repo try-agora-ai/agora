@@ -396,20 +396,23 @@ export function CollectionPage({
       {audienceText && <p className="text-13 text-muted-foreground">{audienceText}</p>}
       {maintainersText && <p className="text-13 text-muted-foreground">{maintainersText}</p>}
       <Tabs value={selectedTab} onValueChange={setSelectedTab} className="gap-5">
-        <TabsList className="w-fit">
+        {/* Four tabs outgrow a 320 px screen (#1140): the list wraps instead of scrolling sideways, and each trigger keeps the one-row height. */}
+        <TabsList className="max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto">
           {collection.canManage && (
-            <TabsTrigger className="text-muted-foreground" value="access">
+            <TabsTrigger className="h-6.5 flex-none text-muted-foreground" value="access">
               {access.label}
             </TabsTrigger>
           )}
           <TabsTrigger
-            className="text-muted-foreground"
+            className="h-6.5 flex-none text-muted-foreground"
             value="content"
           >{`Content · ${collection.items.length}`}</TabsTrigger>
-          <TabsTrigger className="text-muted-foreground" value="used-by">
+          <TabsTrigger className="h-6.5 flex-none text-muted-foreground" value="used-by">
             {usedBy === null ? "Used by" : `Used by · ${usedBy}`}
           </TabsTrigger>
-          <TabsTrigger value="changes">What changed</TabsTrigger>
+          <TabsTrigger className="h-6.5 flex-none" value="changes">
+            What changed
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="changes">
           {selectedTab === "changes" && (

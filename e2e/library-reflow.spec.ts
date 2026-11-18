@@ -122,7 +122,7 @@ for (const width of [320, 1440])
 
 for (const theme of ["light", "dark"] as const)
   for (const width of [320, 1440]) {
-    // fails if: Access, the default tab of a Collection, scrolls sideways or moves Remove or a person's text off the screen, or the wide row stops being one 64 px line.
+    // fails if: Access, the default tab of a Collection, scrolls sideways or moves Remove or a person's text off the screen, a tab leaves its list or overlaps the panel, or the wide row stops being one 64 px line.
     test(`${theme} ${width}: Collection Access keeps its people and Remove reachable`, async ({
       browser,
       baseURL,
@@ -146,6 +146,25 @@ for (const theme of ["light", "dark"] as const)
         await readable(person.getByText("Bruno Costa International Research", { exact: true }), 40);
         await readable(person.getByText(/^Given by Ana Lima on /));
         expect.soft(await layout(page)).toEqual({ document: width, window: width, sideways: [] });
+        // #1140: four tabs wrap at 320 px; each stays on screen, inside the list, and above the panel.
+        const tablist = page.getByRole("tablist");
+        const tabs = tablist.getByRole("tab");
+        await expect(tabs).toHaveCount(4);
+        for (const tab of await tabs.all()) await readable(tab);
+        const tabGeometry = await tablist.evaluate((list) => {
+          const box = list.getBoundingClientRect();
+          const selected = list.querySelector('[role="tab"][aria-selected="true"]');
+          const panelId = selected?.getAttribute("aria-controls");
+          const panel = panelId ? document.getElementById(panelId)?.getBoundingClientRect() : undefined;
+          const tabs = [...list.querySelectorAll('[role="tab"]')].map((t) => t.getBoundingClientRect());
+          return {
+            tabsInside: tabs.every((t) => t.top >= box.top - 0.5 && t.bottom <= box.bottom + 0.5),
+            listAbovePanel: panel ? box.bottom <= panel.top + 0.5 : false,
+            rows: new Set(tabs.map((t) => Math.round(t.top))).size,
+          };
+        });
+        expect.soft(tabGeometry).toEqual({ tabsInside: true, listAbovePanel: true, rows: tabGeometry.rows });
+        if (width === 1440) expect.soft(tabGeometry.rows).toBe(1);
         if (width === 1440) {
           expect.soft((await owner.boundingBox())?.height).toBe(64);
           expect.soft((await person.boundingBox())?.height).toBe(64);
