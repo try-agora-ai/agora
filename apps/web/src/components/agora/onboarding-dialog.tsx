@@ -396,7 +396,8 @@ function InviteStep({ client, submitting, error, save }: StepProps) {
                   Invite sent to {address}
                 </li>
               ) : (
-                <InviteLink key={address} email={address} link={link} />
+                // Keyed by the link: sending again makes a new token, and the copy state of the old one must not carry over.
+                <InviteLink key={link} email={address} link={link} />
               ),
             )}
           </ul>

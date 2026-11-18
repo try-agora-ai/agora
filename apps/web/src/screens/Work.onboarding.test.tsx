@@ -136,6 +136,28 @@ it("when the invite email did not go out, the step says so and offers the link t
   expect(within(step).queryByText(/Invite sent to/)).toBeNull();
 });
 
+// fails if: sending the invite again keeps the copy state of the old link, whose token the new invite replaced
+it("after Copy, sending the invite again shows the new link with a fresh Copy", async () => {
+  const newLink = "http://localhost:5173/invite#token=tok_fabio_again";
+  renderApp({
+    ...BASE,
+    "/api/onboarding": onboarding("invite"),
+    "POST /api/invites": [invited(INVITE_LINK), invited(newLink)],
+  });
+
+  const step = await inviteFabio();
+  // jsdom has no clipboard: Copy reports the failure, a state that belongs to this link only.
+  fireEvent.click(await within(step).findByRole("button", { name: "Copy" }));
+  expect(await within(step).findByRole("alert")).toHaveTextContent("Couldn't copy. The link is selected");
+  await inviteFabio();
+
+  await waitFor(() =>
+    expect(within(step).getByRole("textbox", { name: "Invite link for fabio@acme.com" })).toHaveValue(newLink),
+  );
+  expect(within(step).queryByText(/Couldn't copy/)).toBeNull();
+  expect(within(step).getAllByRole("textbox", { name: /Invite link/ })).toHaveLength(1);
+});
+
 // fails if: an invite whose email went out is no longer listed as sent, or offers a link nobody needs
 it("when the invite email went out, the step lists it as sent", async () => {
   renderApp({ ...BASE, "/api/onboarding": onboarding("invite"), "POST /api/invites": invited(null) });
