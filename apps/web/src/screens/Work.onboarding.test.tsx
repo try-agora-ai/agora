@@ -1,6 +1,7 @@
 import type {
   AgentListResponse,
   ChecklistItemId,
+  InviteSentResponse,
   OnboardingResponse,
   TeamTemplateListResponse,
 } from "@agora/contracts";
@@ -95,6 +96,54 @@ it("Skip on the company step sends no description", async () => {
 
   await screen.findByRole("form", { name: "Start with a ready team" });
   expect(api.bodies).toContainEqual({ description: null });
+});
+
+const INVITE_LINK = "http://localhost:5173/invite#token=tok_fabio";
+const invited = (link: string | null) => ({
+  status: 201,
+  body: {
+    invite: {
+      id: "invite_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1",
+      email: "fabio@acme.com",
+      status: "pending",
+      expiresAt: "2026-11-25T12:00:00.000Z",
+      inviterName: "Ada Lovelace",
+    },
+    resent: false,
+    emailSent: link === null,
+    link,
+  } satisfies InviteSentResponse,
+});
+
+async function inviteFabio() {
+  const step = await screen.findByRole("form", { name: "Invite your teammates" });
+  fireEvent.change(within(step).getByLabelText("Email"), { target: { value: "fabio@acme.com" } });
+  fireEvent.click(within(step).getByRole("button", { name: "Send invite" }));
+  return step;
+}
+
+// fails if: the invite step says "Invite sent" for an email that did not go out, or hides the link to share instead
+it("when the invite email did not go out, the step says so and offers the link to copy", async () => {
+  renderApp({ ...BASE, "/api/onboarding": onboarding("invite"), "POST /api/invites": invited(INVITE_LINK) });
+
+  const step = await inviteFabio();
+
+  expect(
+    await within(step).findByText("The email to fabio@acme.com wasn't sent. Send this link another way."),
+  ).toBeVisible();
+  expect(within(step).getByRole("textbox", { name: "Invite link for fabio@acme.com" })).toHaveValue(INVITE_LINK);
+  expect(within(step).getByRole("button", { name: "Copy" })).toBeVisible();
+  expect(within(step).queryByText(/Invite sent to/)).toBeNull();
+});
+
+// fails if: an invite whose email went out is no longer listed as sent, or offers a link nobody needs
+it("when the invite email went out, the step lists it as sent", async () => {
+  renderApp({ ...BASE, "/api/onboarding": onboarding("invite"), "POST /api/invites": invited(null) });
+
+  const step = await inviteFabio();
+
+  expect(await within(step).findByText("Invite sent to fabio@acme.com")).toBeVisible();
+  expect(within(step).queryByRole("textbox", { name: /Invite link/ })).toBeNull();
 });
 
 // fails if: the checklist does not show the server's rows, a row does not lead where it is done, or Dismiss is local

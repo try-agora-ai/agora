@@ -48,7 +48,7 @@ export function InviteLinkDialog({ open, onClose, links }: Props) {
 
 /** One link with its Copy button. Without a clipboard (an address that is not HTTPS, or a refused permission) the
  * link is selected for the person to copy, instead of claiming it was copied. */
-function InviteLink({ email, link }: { email: string; link: string }) {
+export function InviteLink({ email, link }: { email: string; link: string }) {
   const field = useRef<HTMLInputElement>(null);
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
 
