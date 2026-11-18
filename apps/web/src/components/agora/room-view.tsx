@@ -613,6 +613,7 @@ export function RoomView({
   const replyRuns = useReplyRuns({ client, roomId: room.id, events: log.events });
   const notices = attention.runs.map((run) => ({
     runId: run.runId,
+    triggerSeq: run.triggerSeq,
     kind: run.status === "cancelled" ? ("stopped" as const) : ("not_responded" as const),
     agent: agentName(run.agentId),
     limit: run.status === "limit_reached" ? run.reason : undefined,
