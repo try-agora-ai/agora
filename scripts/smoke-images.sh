@@ -2,8 +2,19 @@
 # Builds the `api`, `web`, `run-worker`, `core`, `credentials` and `connectors` images and checks that they start with
 # environment variables only, against a throwaway Postgres (with pgvector), Valkey, S3 server and Temporal development server on
 # their own network. Runs in CI and on your machine.
+#
+# `scripts/smoke-images.sh [group]`: with no group, all of them in sequence. A group builds only the images its checks
+# start, so CI runs the groups as parallel jobs (#1084). The API's image comes in every group: its migrations make the
+# database the others use, and its Node runs the fake receivers.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+group="${1:-all}"
+case "$group" in
+  all | api-web | run-worker | core-connectors | credentials) ;;
+  *) echo "usage: scripts/smoke-images.sh [api-web | run-worker | core-connectors | credentials]" >&2; exit 2 ;;
+esac
+wants() { [ "$group" = all ] || [ "$group" = "$1" ]; }
 
 # #335: random, not the PID, which is 3 in every reviewer's sandbox: two smokes at once would share their containers.
 id="agora-smoke-$(date +%s)-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
@@ -21,6 +32,7 @@ trap cleanup EXIT
 
 # fails if: nested environment files enter a build layer, or example files are excluded
 # Synthetic files live in a unique directory; existing package environment files are never touched.
+if wants api-web; then
 env_probe_dir=$(mktemp -d apps/api/.image-env.XXXXXX)
 printf '%s\n' 'AGORA_BUILD_CONTEXT_CANARY=synthetic' > "$env_probe_dir/.env"
 printf '%s\n' 'AGORA_BUILD_CONTEXT_CANARY=synthetic' > "$env_probe_dir/.env.production"
@@ -31,18 +43,21 @@ if ! docker run --rm --entrypoint /bin/sh "agora-api-env:$id" -c \
   'test ! -e "$1/.env" && test ! -e "$1/.env.production" && test -f "$1/.env.example"' _ "/repo/$env_probe_dir"; then
   echo "the build context must exclude nested .env files and preserve .env.example" >&2; exit 1
 fi
+fi
 
 docker build -f apps/api/Dockerfile -t "agora-api:$id" .
-docker build -f apps/web/Dockerfile -t "agora-web:$id" .
-docker build -f apps/run-worker/Dockerfile -t "agora-run-worker:$id" .
-docker build -f apps/connectors/Dockerfile -t "agora-connectors:$id" .
-# The Core is built from rust/ alone (#238).
-docker build -f rust/crates/core/Dockerfile -t "agora-core:$id" rust
+if wants api-web; then docker build -f apps/web/Dockerfile -t "agora-web:$id" .; fi
+if wants run-worker; then docker build -f apps/run-worker/Dockerfile -t "agora-run-worker:$id" .; fi
+if wants core-connectors; then
+  docker build -f apps/connectors/Dockerfile -t "agora-connectors:$id" .
+  # The Core is built from rust/ alone (#238).
+  docker build -f rust/crates/core/Dockerfile -t "agora-core:$id" rust
+fi
 # The credentials vault too (#243).
-docker build -f rust/crates/credentials/Dockerfile -t "agora-credentials:$id" rust
+if wants credentials; then docker build -f rust/crates/credentials/Dockerfile -t "agora-credentials:$id" rust; fi
 
 # A cold worker can recover before a warm worker's DNS cache expires (#552).
-node scripts/smoke-web-dns.mjs "agora-web:$id" "agora-api:$id"
+if wants api-web; then node scripts/smoke-web-dns.mjs "agora-web:$id" "agora-api:$id"; fi
 
 # Resolve from the tracked Compose file so dependency updates also reach this smoke test.
 infra_images=$(docker compose --file compose.yaml config --images)
@@ -70,6 +85,22 @@ wait_for "postgres" docker exec "$id-postgres" pg_isready -h 127.0.0.1 -U agora 
 
 database_url="postgres://agora:agora@postgres:5432/agora_api"
 
+# The run worker's runs and the Connectors' upserts are workflows. Once per script: in the whole run the Connectors use
+# the server the run worker's section started.
+start_temporal() {
+  if docker container inspect "$id-temporal" >/dev/null 2>&1; then return 0; fi
+  docker run -d --name "$id-temporal" --network "$id" --network-alias temporal "$temporal_image" \
+    server start-dev --ip 0.0.0.0 >/dev/null
+  wait_for "temporal" docker exec "$id-temporal" temporal operator cluster health --address 127.0.0.1:7233
+}
+
+# The group api-web checks the migrations themselves, below; the run worker's group only needs the database they make.
+if [ "$group" = run-worker ]; then
+  docker run --rm --network "$id" -e API_DATABASE_URL="$database_url" "agora-api:$id" node dist/migrate.mjs >/dev/null
+fi
+
+# == The API and the web: group api-web.
+if wants api-web; then
 echo "== api: refuses to start without a required variable"
 if output=$(docker run --rm --network "$id" -e REDIS_URL=redis://redis:6379 "agora-api:$id" 2>&1); then
   echo "the API started without API_DATABASE_URL; make it fail at startup when the variable is missing" >&2; exit 1
@@ -593,7 +624,10 @@ errors=$(docker logs "$id-web-slow" 2>&1 >/dev/null | grep -F 'Permission denied
 [ "$(echo "$errors" | grep -cvE '\[crit\] .*\(13: Permission denied\)$')" = 0 ] ||
   { echo "after the standard error stalled, an error line kept more than nginx's message:" >&2; echo "$errors" >&2; exit 1; }
 docker rm -f -v "$id-web-down" "$id-web-ok" "$id-web-dies" "$id-web-stops" "$id-web-filter-dies" "$id-web-slow" "$id-fake-api" >/dev/null
+fi
 
+# == The run worker: group run-worker.
+if wants run-worker; then
 echo "== run-worker: refuses to start without a required variable"
 if output=$(docker run --rm --network "$id" -e API_DATABASE_URL="$database_url" -e REDIS_URL=redis://redis:6379 \
   "agora-run-worker:$id" 2>&1); then
@@ -622,13 +656,11 @@ echo "$output" | grep -q "TransportError" ||
 # telemetry on, does not export the workflow's span (the interceptor bundled with the workflows, and its sink) and the
 # model's span (#173)
 echo "== run-worker: up, and a run's workflow concluded against Temporal's development server"
-docker run -d --name "$id-temporal" --network "$id" --network-alias temporal "$temporal_image" \
-  server start-dev --ip 0.0.0.0 >/dev/null
+start_temporal
 # The model is faked: the image speaks to it as to OpenAI, through OPENAI_BASE_URL.
 docker run -d --name "$id-openai" --network "$id" --network-alias openai \
   -v "$PWD/scripts/smoke-fake-openai.mjs:/smoke/fake-openai.mjs:ro" --entrypoint node \
   "$(grep -m1 '^FROM node:24-slim' apps/run-worker/Dockerfile | awk '{print $2}')" /smoke/fake-openai.mjs >/dev/null
-wait_for "temporal" docker exec "$id-temporal" temporal operator cluster health --address 127.0.0.1:7233
 # A receiver that prints a line for each trace export holding the run's workflow span or the model's span.
 docker run -d --name "$id-otlp-worker" --network "$id" --network-alias otlp-worker --entrypoint node \
   "agora-run-worker:$id" -e '
@@ -697,7 +729,11 @@ wait_for "the run's workflow span at the OTLP receiver; check workflowIntercepto
 wait_for "the model's span at the OTLP receiver; check the --import of dist/instrument.mjs in the worker's image" \
   sh -c "docker logs '$id-otlp-worker' 2>&1 | grep -q 'model span'"
 docker rm -f -v "$id-otlp-worker" >/dev/null
+fi
 
+# == The Core and the Connectors, which index into it: group core-connectors.
+if wants core-connectors; then
+start_temporal
 echo "== core: refuses to start without a required variable"
 if output=$(docker run --rm --network "$id" -e CORE_CALLER_TOKENS=api=smoke-token-of-the-api-service-0000000000 "agora-core:$id" 2>&1); then
   echo "the Core started without CORE_DATABASE_URL; make it fail at startup when the variable is missing" >&2; exit 1
@@ -912,7 +948,10 @@ done
 wait_for "the upsert's workflow span at the OTLP receiver; check workflowInterceptorModules in apps/connectors" \
   sh -c "docker logs '$id-otlp-connectors' 2>&1 | grep -q 'workflow span'"
 docker rm -f -v "$id-connectors" "$id-otlp-connectors" "$id-s3" "$id-core" "$id-otlp-core" >/dev/null
+fi
 
+# == The credentials vault: group credentials.
+if wants credentials; then
 echo "== credentials: refuses to start without its key"
 credentials_database=postgres://agora:agora@postgres:5432/agora_credentials
 if output=$(docker run --rm --network "$id" -e CREDENTIALS_DATABASE_URL="$credentials_database" \
@@ -1010,12 +1049,20 @@ if docker logs "$id-credentials" 2>&1 | grep -Eq 'smoke-code|smoke-access|smoke-
   echo "the vault's log carries the code, a token, the client secret or the state" >&2; exit 1
 fi
 docker rm -f -v "$id-credentials" "$id-oauth" >/dev/null
+fi
 
+# Last: it stops Valkey, which the API started above needs.
+if wants api-web; then
 echo "== api: 503 with Redis down"
 docker stop "$id-redis" >/dev/null
 response=$(curl -s -w '\n%{http_code}' "$api/health")
 echo "$response"
 [ "$(echo "$response" | tail -n1)" = "503" ] && echo "$response" | grep -q '"redis":"down"' ||
   { echo "expected /health to return 503 naming Redis as down; fix the health check" >&2; exit 1; }
+fi
 
-echo "api, web, run-worker, core, credentials and connectors images start with environment variables only"
+if [ "$group" = all ]; then
+  echo "api, web, run-worker, core, credentials and connectors images start with environment variables only"
+else
+  echo "the images of the group $group start with environment variables only"
+fi

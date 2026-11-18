@@ -19,10 +19,72 @@ permissions:
   contents: read
 
 jobs:
-  verify:
-    name: Lint, types, tests and build
+  # #1084: the plan of `bun run ci:local` (scripts/ci-plan.mjs), turned into jobs. A pull request runs what its diff
+  # reaches; a push to development runs the whole suite. Each step is a job of its own, with its own time budget, so the
+  # run takes as long as its slowest job.
+  plan:
+    name: Plan
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 2
+    outputs:
+      checks: ${{ steps.plan.outputs.checks }}
+      tests: ${{ steps.plan.outputs.tests }}
+      images: ${{ steps.plan.outputs.images }}
+      rust: ${{ steps.plan.outputs.rust }}
+      architecture: ${{ steps.plan.outputs.architecture }}
+    steps:
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+        with:
+          # The diff against development, and development's package.json files, which the plan compares.
+          fetch-depth: 0
+      # The plan reads files and git only: no `bun install`.
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - id: plan
+        run: node scripts/ci-matrix.mjs
+
+  # Lint, the static checks, the audit, types, the build and the tests that only read files: none of them
+  # needs a database.
+  checks:
+    name: ${{ matrix.name }}
+    needs: plan
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    timeout-minutes: 15
+    timeout-minutes: ${{ matrix.budget }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.checks) }}
+    steps:
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      # Bun installs the dependencies and bundles the API; Node runs everything else (ADR-0019).
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .nvmrc
+          # Bun is the package manager here; the action has no cache to prepare for it.
+          package-manager-cache: false
+      - run: bun install --frozen-lockfile
+      # The command comes quoted from scripts/ci-matrix.mjs.
+      - name: ${{ matrix.name }}
+        env:
+          COMMAND: ${{ matrix.command }}
+        run: eval "$COMMAND"
+
+  # The script tests and one job per package the diff reaches, each beside its own Postgres, Valkey and S3.
+  tests:
+    name: ${{ matrix.name }}
+    needs: plan
+    if: needs.plan.outputs.tests != '[]'
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: ${{ matrix.budget }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.tests) }}
     services:
       postgres:
         image: pgvector/pgvector:0.8.6-pg18-trixie@sha256:78bf48b801e792f99e3ac62b5036fd3876e9be48afda16c1e331af1c75ceb2ff
@@ -70,55 +132,18 @@ jobs:
       TEST_S3_URL: http://agora:agora-local-secret@localhost:7070
     steps:
       - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
-        with:
-          fetch-depth: 0
-      # Bun installs the dependencies and bundles the API; Node runs everything else (ADR-0019).
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version-file: .nvmrc
-          # Bun is the package manager here; the action has no cache to prepare for it.
           package-manager-cache: false
       - run: bun install --frozen-lockfile
-      - name: Production dependency audit (high and critical)
-        run: bun audit --prod --audit-level=high
-      # The steps below are the same as `bun run verify`, split so that a failure shows up by name.
-      - name: Node version
-        run: bun run check:node
-      - name: Lint and formatting
-        run: bun run lint
-      - name: Package boundaries, version catalog and install scripts
-        run: bun run check:deps
-      - name: Domain module boundaries
-        run: bun run check:boundaries
-      - name: Dead code (unused files, exports and dependencies)
-        run: bun run check:unused
-      - name: Disabled tests and comment-only catch
-        run: bun run check:patterns
-      - name: Glossary (fails on a forbidden synonym)
-        run: bun run check:glossary
-      - name: Skills (hidden characters, and what our skills run at load time)
-        run: bun run check:skills
-      - name: Size of the root AGENTS.md
-        run: bun run check:agents
-      - name: Pointers and indexes of the documents agents read
-        run: bun run check:docs
-      - name: Zod of the Core's contract, generated from the Rust types
-        run: bun run check:core-schemas
-      - name: Copyright notice of the files derived from Dust
-        run: bun run check:dust
-      - name: Types
-        run: bun run typecheck
-      # `bun run test` runs the tests of `scripts/` and `e2e/support/` first (`bun run test:scripts`) and then those
-      # of the packages.
-      - name: Tests
-        run: bun run test
-      - name: Build
-        run: bun run build
-      - name: Production web bundle budgets
-        run: bun run check:bundle
+      - name: ${{ matrix.name }}
+        env:
+          COMMAND: ${{ matrix.command }}
+        run: eval "$COMMAND"
 
   # #23: the walkthrough of the epic "Room viva" in a browser, on the whole stack (API, web, the real run worker and
   # Temporal's development server through the SDK's test environment). Out of `bun run verify`: it needs a browser and
@@ -188,6 +213,8 @@ jobs:
 
   architecture:
     name: Architecture model
+    needs: plan
+    if: needs.plan.outputs.architecture == 'true'
     # One validation of the model: the smallest machine is enough.
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 10
@@ -206,6 +233,8 @@ jobs:
 
   rust:
     name: Rust (fmt, clippy and tests)
+    needs: plan
+    if: needs.plan.outputs.rust == 'true'
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 20
     # The Core's and the credentials vault's tests run against a real Postgres, with pgvector for the Core's vectors
@@ -228,13 +257,6 @@ jobs:
       TEST_DATABASE_ADMIN_URL: postgres://agora:agora@localhost:5432/postgres
     steps:
       - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
-      # Node runs the check of Dust's copyright notice; it needs no `bun install`.
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
-        with:
-          node-version-file: .nvmrc
-          package-manager-cache: false
-      - name: Copyright notice of the files derived from Dust
-        run: node scripts/check-dust.mjs
       # The toolchain the crates are written for (rust-version in rust/Cargo.toml): a newer clippy brings new lints.
       - name: Install Rust 1.90.0 with rustfmt and clippy
         run: rustup toolchain install 1.90.0 --profile minimal --component rustfmt --component clippy && rustup default 1.90.0
@@ -254,13 +276,20 @@ jobs:
         working-directory: rust
         run: cargo test --workspace --locked
 
+  # One job per group of scripts/smoke-images.sh: each builds only the images its checks start (#1084).
   images:
-    name: Container images
+    name: Images (${{ matrix.group }})
+    needs: plan
+    if: needs.plan.outputs.images != '[]'
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    # Six images (the Core's and the vault's compile Rust), the run worker's smoke test against Temporal's development
-    # server (#18), and the Connectors' upsert against the real Core (#244).
-    timeout-minutes: 35
+    # The Core's and the vault's images compile Rust; the run worker's group starts Temporal's development server (#18),
+    # and the Connectors' upsert reaches the real Core (#244).
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(needs.plan.outputs.images) }}
     steps:
       - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
-      - name: Build api, web, run-worker, core, credentials and connectors and check that they start with environment variables only
-        run: ./scripts/smoke-images.sh
+      - name: Build the group's images and check that they start with environment variables only
+        run: ./scripts/smoke-images.sh ${{ matrix.group }}

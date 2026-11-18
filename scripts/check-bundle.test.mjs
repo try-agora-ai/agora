@@ -4,7 +4,10 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { checkBundle } from "./check-bundle.mjs";
+import { githubJobs } from "./ci-matrix.mjs";
+import { fullPlan } from "./ci-plan.mjs";
 
 function fixture(t, files, manifest) {
   const out = execFileSync("/usr/bin/mktemp", ["-d", "-t", "bundle-test.XXXXXX"], { encoding: "utf8" }).trim();
@@ -148,10 +151,15 @@ test("verify and CI run the budget gate", () => {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   assert.equal(pkg.scripts.verify, "bun run check:node && node scripts/verify.mjs");
   assert.match(readFileSync(new URL("./verify.mjs", import.meta.url), "utf8"), /step\("check:bundle"\)/);
+  // #1084: CI runs the jobs of ci-matrix.mjs, whose build job carries the gate.
   assert.match(
     readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"),
-    /run: bun run check:bundle/,
+    /run: node scripts\/ci-matrix\.mjs/,
   );
+  const build = githubJobs(fullPlan(fileURLToPath(new URL("../", import.meta.url)))).checks.find(
+    ({ name }) => name === "build",
+  );
+  assert.equal(build.command, "bun run build && bun run check:bundle");
 });
 
 // fails if: Vite's advisory limit stops matching the enforced minified ceiling
