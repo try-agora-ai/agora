@@ -131,6 +131,11 @@ test("prints how long it took, whether the push passes or not", () => {
   assert.match(push(root, branchPush(head)).stderr, /^pre-push: ok in \d+\.\ds$/m);
   const refused = checkout({ failing: "bun" });
   assert.match(push(refused.root, branchPush(refused.head)).stderr, /^pre-push: refused in \d+\.\ds$/m);
+  const broken = checkout();
+  writeFileSync(join(broken.root, "apps/one/package.json"), "{");
+  const crashed = push(broken.root, branchPush(broken.head));
+  assert.notEqual(crashed.status, 0);
+  assert.match(crashed.stderr, /^pre-push: refused in \d+\.\ds$/m);
 });
 
 test("lints while the types are checked, not before", () => {

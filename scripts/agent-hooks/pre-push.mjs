@@ -152,14 +152,20 @@ async function check(updates) {
 
 async function main() {
   const started = performance.now();
-  const reason = await check(parsePushLines(readFileSync(0, "utf8")));
-  if (reason) {
-    process.stderr.write(`Push refused: ${reason}\n`);
-    process.exitCode = 1;
+  // #1092: the duration is printed every time, even when the hook itself fails, so a hook drifting past the goal
+  // is seen before people skip it.
+  let passed = false;
+  try {
+    const reason = await check(parsePushLines(readFileSync(0, "utf8")));
+    if (reason) {
+      process.stderr.write(`Push refused: ${reason}\n`);
+      process.exitCode = 1;
+    }
+    passed = !reason;
+  } finally {
+    const seconds = ((performance.now() - started) / 1000).toFixed(1);
+    process.stderr.write(`pre-push: ${passed ? "ok" : "refused"} in ${seconds}s\n`);
   }
-  // #1092: the duration is printed every time, so a hook drifting past the goal is seen before people skip it.
-  const seconds = ((performance.now() - started) / 1000).toFixed(1);
-  process.stderr.write(`pre-push: ${reason ? "refused" : "ok"} in ${seconds}s\n`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
