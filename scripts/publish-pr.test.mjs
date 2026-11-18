@@ -76,6 +76,7 @@ function scene(t, { gh = {}, ci = { ok: true }, format = 0, from = "main" } = {}
       { branch, bodyFile: body },
       {
         run,
+        checkout: from === "worktree" ? worktree : main,
         log: (line) => logs.push(line),
         ci: async (pr) => {
           ranCi.push(pr);
@@ -146,6 +147,38 @@ test("a conflict with development stops, aborts the merge and cleans nothing", a
     s.calls.some(([, ...args]) => args.includes("push")),
     false,
   );
+});
+
+// fails if: a checkout behind development runs the local CI with its old plan (#1124), or the stop leaves a trace.
+// The branch's own worktree is no exception: ci-plan.mjs is imported when publish:pr starts, before its merge.
+test("a caller checkout behind development stops before anything happens and says what to do", async (t) => {
+  for (const from of ["main", "worktree"]) {
+    const s = scene(t, { from });
+    const caller = from === "worktree" ? s.worktree : s.main;
+    s.commit(s.worktree, "mine\n", "fix: do it");
+    writeFileSync(join(s.main, "other.txt"), "theirs\n");
+    s.git(s.main, "add", "other.txt");
+    s.git(s.main, "commit", "-q", "-m", "fix: other");
+    s.git(s.main, "push", "-q", "origin", "HEAD:development");
+    if (from === "main") s.git(s.main, "reset", "-q", "--hard", "HEAD~1");
+    const head = s.git(s.worktree, "rev-parse", "HEAD");
+    assert.equal(await s.go(), 1, from);
+    const said = s.logs.join("\n");
+    assert.match(said, new RegExp(`PUBLISH_STOPPED ${caller} is behind origin/development`), from);
+    assert.match(said, new RegExp(`git -C ${caller} merge origin/development`), from);
+    s.intact();
+    assert.equal(s.git(s.worktree, "rev-parse", "HEAD"), head, from);
+    assert.deepEqual(s.ranCi, [], from);
+    assert.equal(
+      s.calls.some(([, ...args]) => args.includes("push")),
+      false,
+      from,
+    );
+
+    s.git(caller, "merge", "-q", "--no-edit", "origin/development");
+    s.logs.length = 0;
+    assert.equal(await s.go(), 0, `${from}, once brought up to date`);
+  }
 });
 
 // fails if: a refused merge is taken as done, and the worktree of unpublished work is deleted

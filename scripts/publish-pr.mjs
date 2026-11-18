@@ -9,6 +9,8 @@ import { parseEnv } from "node:util";
 import { BASE, NIGHTLY_CONTEXT, NIGHTLY_ISSUE, requireLock, runPr } from "./ci-local.mjs";
 
 const OWN_INFRA_PREFIX = "agora-wt-";
+// The local CI imports its plan from the checkout this file lives in, not from the branch it judges (#1129).
+const OWN_CHECKOUT = resolve(import.meta.dirname, "..");
 
 function realRun(command, args, options = {}) {
   const { status, stdout, stderr } = spawnSync(command, args, {
@@ -101,10 +103,14 @@ function promote({ bodyFile, run, log }) {
 
 /**
  * @param {{ branch: string, bodyFile: string }} target
- * @param {{ run?: typeof realRun, ci?: (pr: string) => Promise<{ ok: boolean, sha: string, lines: string[] }>, log?: (line: string) => void }} [deps]
+ * @param {{ run?: typeof realRun, ci?: (pr: string) => Promise<{ ok: boolean, sha: string, lines: string[] }>, log?: (line: string) => void, checkout?: string }} [deps]
+ *   `checkout` is where the local CI's scripts come from; by default, this file's own.
  * @returns {Promise<number>} the exit code
  */
-export async function publish({ branch, bodyFile }, { run = realRun, ci = runPr, log = console.log } = {}) {
+export async function publish(
+  { branch, bodyFile },
+  { run = realRun, ci = runPr, log = console.log, checkout = OWN_CHECKOUT } = {},
+) {
   if (branch === BASE) return promote({ bodyFile, run, log });
   const stop = (reason) => {
     log(`PUBLISH_STOPPED ${reason}\nNothing was cleaned.`);
@@ -133,6 +139,16 @@ export async function publish({ branch, bodyFile }, { run = realRun, ci = runPr,
   if (git("status", "--porcelain").out) return stop(`${worktree} has uncommitted changes`);
   const fetched = git("fetch", "-q", "origin", BASE);
   if (fetched.code !== 0) return stop(`could not fetch ${BASE}: ${fetched.err}`);
+  // ci-plan.mjs was imported when this process started, so the merge below cannot update the plan in use, not even in
+  // the branch's own worktree: a caller behind the base would judge the pull request with an older plan (#1124).
+  const base = git("rev-parse", `origin/${BASE}`).out;
+  if (run("git", ["-C", checkout, "merge-base", "--is-ancestor", base, "HEAD"]).code !== 0) {
+    return stop(
+      `${checkout} is behind origin/${BASE}, and the local CI would judge ${branch} with its older plan. ` +
+        `Bring ${BASE} into it (git -C ${checkout} merge origin/${BASE}) and publish again. ` +
+        `A pull request that changes scripts/ci-plan.mjs follows docs/DEVELOPMENT.md.`,
+    );
+  }
 
   if (git("merge", "--no-edit", `origin/${BASE}`).code !== 0) {
     git("merge", "--abort");
