@@ -2,7 +2,7 @@
 // local CI on the result, opens the pull request and merges it with `local-ci` green on that exact commit (ADR-0087).
 // Nothing is cleaned until GitHub says merged=true: any stop before it leaves the worktree and the branch as they were.
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, readFileSync, realpathSync } from "node:fs";
+import { cpSync, existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseEnv } from "node:util";
@@ -139,17 +139,15 @@ export async function publish(
   if (git("status", "--porcelain").out) return stop(`${worktree} has uncommitted changes`);
   const fetched = git("fetch", "-q", "origin", BASE);
   if (fetched.code !== 0) return stop(`could not fetch ${BASE}: ${fetched.err}`);
-  // The branch's own worktree is brought up to date by the merge below; any other caller would judge the pull request
-  // with an older ci-plan.mjs, as happened to #1124.
-  if (realpathSync(checkout) !== realpathSync(worktree)) {
-    const base = git("rev-parse", `origin/${BASE}`).out;
-    if (run("git", ["-C", checkout, "merge-base", "--is-ancestor", base, "HEAD"]).code !== 0) {
-      return stop(
-        `${checkout} is behind origin/${BASE}, and the local CI would judge ${branch} with its older plan. ` +
-          `Bring it up to date (git -C ${checkout} merge --ff-only origin/${BASE}) or call publish:pr from ${worktree}. ` +
-          `A pull request that changes scripts/ci-plan.mjs follows docs/DEVELOPMENT.md.`,
-      );
-    }
+  // ci-plan.mjs was imported when this process started, so the merge below cannot update the plan in use, not even in
+  // the branch's own worktree: a caller behind the base would judge the pull request with an older plan (#1124).
+  const base = git("rev-parse", `origin/${BASE}`).out;
+  if (run("git", ["-C", checkout, "merge-base", "--is-ancestor", base, "HEAD"]).code !== 0) {
+    return stop(
+      `${checkout} is behind origin/${BASE}, and the local CI would judge ${branch} with its older plan. ` +
+        `Bring ${BASE} into it (git -C ${checkout} merge origin/${BASE}) and publish again. ` +
+        `A pull request that changes scripts/ci-plan.mjs follows docs/DEVELOPMENT.md.`,
+    );
   }
 
   if (git("merge", "--no-edit", `origin/${BASE}`).code !== 0) {
