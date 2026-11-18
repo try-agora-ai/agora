@@ -1022,6 +1022,8 @@ echo "== credentials: the OAuth flow of Google against a fake provider"
 docker run -d --name "$id-oauth" --network "$id" --network-alias oauth \
   -v "$PWD/scripts/smoke-fake-oauth.mjs:/smoke/fake-oauth.mjs:ro" --entrypoint node \
   "$(grep -m1 '^FROM node:24-slim' apps/run-worker/Dockerfile | awk '{print $2}')" /smoke/fake-oauth.mjs >/dev/null
+# #1138: the vault answers 502 when the provider is not listening yet, as on a fast runner.
+wait_for "the fake OAuth provider" sh -c "docker logs '$id-oauth' 2>&1 | grep -q 'fake OAuth listening'"
 start_credentials -e CREDENTIALS_GOOGLE_CLIENT_ID=smoke-client -e CREDENTIALS_GOOGLE_CLIENT_SECRET=smoke-client-secret \
   -e CREDENTIALS_GOOGLE_TOKEN_URL=http://oauth:8090/google/token \
   -e CREDENTIALS_GOOGLE_ACCOUNT_URL=http://oauth:8090/google/about
