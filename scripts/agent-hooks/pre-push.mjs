@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// ADR-0087: what is cheap enough to run on every push (goal: under 30 s). The local CI runs the rest, on the exact commit.
+// ADR-0087: what is cheap enough to run on every push (goal: under 9 s on a one-package diff, #1092). The local CI runs the rest, on the exact commit.
 
 const NO_COMMIT = /^0+$/;
 const PROTECTED_REFS = new Set(["refs/heads/development", "refs/heads/main"]);
@@ -70,6 +70,14 @@ export function projectsToTypecheck(files, workspaces) {
   return touchesRoots ? [...roots, ...selected] : selected;
 }
 
+/**
+ * The `bun check` runs for these projects. Each one uses every core by default, so from four projects side by side
+ * the threads outnumber the cores and one thread each finishes sooner: 6.1 s instead of 7.7 s for the 7 projects a
+ * change to the domain reaches, while 3 projects alone keep the default, 4.3 s against 5.1 s (#1092).
+ */
+export const typecheckRuns = (projects) =>
+  projects.map((project) => ["check", "-p", project, ...(projects.length >= 4 ? ["--threads=1"] : [])]);
+
 const git = (args) => {
   const result = spawnSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   return { status: result.status ?? 1, stdout: result.stdout ?? "" };
@@ -127,28 +135,37 @@ async function check(updates) {
   if (!existsSync(biome)) {
     return "the project tools are not installed in this checkout. Run `bun install` and push again.";
   }
-  if (lint.length) {
-    const flags = ["ci", "--error-on-warnings", "--no-errors-on-unmatched", "--files-ignore-unknown=true"];
-    if (!(await passes(biome, [...flags, ...lint]))) {
-      return "lint or formatting failed. Fix it with `bun run biome check --write <files>`, commit and push again.";
-    }
-  }
-  // Type checks only read files, and side by side they keep a change to the contracts under the 30 s goal.
+  // Lint and type checks only read files, so they run side by side: Biome takes about 2.4 s even on one file,
+  // and in series that cost every push (#1092).
+  const flags = ["ci", "--error-on-warnings", "--no-errors-on-unmatched", "--files-ignore-unknown=true"];
+  const lintPasses = lint.length ? passes(biome, [...flags, ...lint]) : Promise.resolve(true);
   // ADR-0019 (#1091): `bun check` reports the same diagnostics as `tsc` in half the time.
-  const results = await Promise.all(projects.map((project) => passes("bun", ["check", "-p", project])));
-  const failed = projects.filter((_, index) => !results[index]);
-  return failed.length ? `type errors in ${failed.join(", ")}. Fix them, commit and push again.` : null;
+  const typesPass = Promise.all(typecheckRuns(projects).map((args) => passes("bun", args)));
+  const [linted, typed] = await Promise.all([lintPasses, typesPass]);
+  const failed = projects.filter((_, index) => !typed[index]);
+  const reasons = [
+    linted ? null : "lint or formatting failed. Fix it with `bun run biome check --write <files>`.",
+    failed.length ? `type errors in ${failed.join(", ")}. Fix them.` : null,
+  ].filter(Boolean);
+  return reasons.length ? `${reasons.join(" ")} Commit and push again.` : null;
 }
 
 async function main() {
   const started = performance.now();
-  const reason = await check(parsePushLines(readFileSync(0, "utf8")));
-  if (reason) {
-    process.stderr.write(`Push refused: ${reason}\n`);
-    process.exitCode = 1;
-    return;
+  // #1092: the duration is printed every time, even when the hook itself fails, so a hook drifting past the goal
+  // is seen before people skip it.
+  let passed = false;
+  try {
+    const reason = await check(parsePushLines(readFileSync(0, "utf8")));
+    if (reason) {
+      process.stderr.write(`Push refused: ${reason}\n`);
+      process.exitCode = 1;
+    }
+    passed = !reason;
+  } finally {
+    const seconds = ((performance.now() - started) / 1000).toFixed(1);
+    process.stderr.write(`pre-push: ${passed ? "ok" : "refused"} in ${seconds}s\n`);
   }
-  process.stderr.write(`pre-push: ok in ${((performance.now() - started) / 1000).toFixed(1)}s\n`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
