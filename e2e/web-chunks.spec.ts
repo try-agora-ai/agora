@@ -156,17 +156,29 @@ test("a Room opened before the Markdown parser arrives shows its replies formatt
     [`POST /api/rooms/${ROOM.id}/read`]: { status: 204 },
     // #666: the runs behind the agent's replies, read for the header of each reply.
     [`GET /api/rooms/${ROOM.id}/replies`]: { status: 200, body: { replies: [] } },
+    // The reactions to the messages shown and the ratings of the agent's replies, read once they show; none here.
+    [`GET /api/rooms/${ROOM.id}/reactions`]: { status: 200, body: { lastSeq: 3, reactions: [] } },
+    [`GET /api/rooms/${ROOM.id}/replies/ratings`]: { status: 200, body: { ratings: [] } },
   });
   await page.setViewportSize({ width: 1280, height: 900 });
-  // The page's cumulative layout shift, as the Web Vitals count it: every shift not caused by the person.
+  // The page's cumulative layout shift, as the Web Vitals count it: every shift not caused by the person. Apart, the
+  // shifts of anything in the conversation (#1141): under the page's ceiling, a day moved by its messages still shows.
   await page.addInitScript(() => {
     let total = 0;
+    let inConversation = 0;
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
         const value = Reflect.get(entry, "value");
-        if (Reflect.get(entry, "hadRecentInput") === false && typeof value === "number") total += value;
+        if (Reflect.get(entry, "hadRecentInput") !== false || typeof value !== "number") continue;
+        total += value;
+        const sources: unknown[] = Reflect.get(entry, "sources") ?? [];
+        const moved = sources.map((source) => Reflect.get(Object(source), "node"));
+        const element = (node: unknown) =>
+          node instanceof Element ? node : node instanceof Node ? node.parentElement : null;
+        if (moved.some((node) => element(node)?.closest('[role="log"]'))) inConversation += value;
       }
       Reflect.set(window, "layoutShift", total);
+      Reflect.set(window, "conversationShift", inConversation);
     }).observe({ type: "layout-shift", buffered: true });
   });
   const release = await holdChunk(page, /\/assets\/parse-markdown-[\w-]+\.js$/);
@@ -183,6 +195,7 @@ test("a Room opened before the Markdown parser arrives shows its replies formatt
   // Two frames, so a shift the formatting caused is reported before it is read.
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
+  expect(await page.evaluate(() => Number(Reflect.get(window, "conversationShift") ?? 0))).toBe(0);
   expect(await page.evaluate(() => Number(Reflect.get(window, "layoutShift") ?? 0))).toBeLessThan(0.01);
   expect(unscripted).toEqual([]);
   await context.close();
