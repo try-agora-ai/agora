@@ -20,6 +20,7 @@ import {
   developmentVapidKeys,
   discoverRoomCheckpoints,
   errorFields,
+  failAbandonedRuns,
   generateDueCollectionDigests,
   RUN_FAILURES,
   relaunchQueuedRuns,
@@ -157,9 +158,11 @@ function every(everyMs: number, failure: string, sweep: () => Promise<void>): ()
 }
 
 // The alert of a run stuck in queued or working (#18, observability), as a warning line. Each sweep goes on from
-// where the one before stopped, so each stuck run is reported once.
+// where the one before stopped, so each stuck run is reported once. #1116: a run working past the abandoned limit is
+// ended failed first, so a worker that starts again, with no cursor, does not report it at every start.
 let reportedUpTo: Parameters<typeof reportStuckRuns>[1]["after"];
 const stopStuckCheck = every(config.stuck.checkEveryMs, "stuck run check failed", async () => {
+  await failAbandonedRuns(deps, { workingForMs: config.stuck.abandonedAfterMs });
   reportedUpTo = (await reportStuckRuns(deps, { stuckAfterMs: config.stuck.afterMs, after: reportedUpTo })).after;
 });
 // ADR-0034: the run's row is the outbox of its launch; the API's launch is the fast path, this sweep the safe one.

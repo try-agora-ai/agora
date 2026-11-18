@@ -327,6 +327,7 @@ export {
   endStoppedRun,
   executeAction,
   expireApproval,
+  failAbandonedRuns,
   generateRunReply,
   getWorkspaceRun,
   getWorkspaceUsage,
