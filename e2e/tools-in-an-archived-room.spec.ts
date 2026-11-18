@@ -42,6 +42,25 @@ async function events(person: Person, path: string) {
   return RoomEventsResponse.parse(await response.json()).events;
 }
 
+/** The last state of each run of the Room, in the order the runs were asked for. */
+function latestRunStates(log: Awaited<ReturnType<typeof events>>) {
+  const states = new Map<string, string>();
+  for (const event of log)
+    if (event.type === "run.state_changed") states.set(event.payload.runId, event.payload.status);
+  return [...states.values()];
+}
+
+/** The runs asked for after the message with `text`; the history is read as a window, so it compares by seq. */
+function runsAskedAfter(log: Awaited<ReturnType<typeof events>>, text: string) {
+  const message = log.find((event) => event.type === "message.posted" && event.payload.text.includes(text));
+  if (!message) throw new Error(`The message "${text}" is missing from the Room's history`);
+  return log.flatMap((event) =>
+    event.type === "run.state_changed" && event.payload.status === "queued" && event.seq > message.seq
+      ? [event.payload.runId]
+      : [],
+  );
+}
+
 /** The issues the fake Linear created, whoever asked. */
 async function creations() {
   const response = await fetch(stackInfo().toolServer.callsUrl);
@@ -52,7 +71,7 @@ async function creations() {
 
 const REQUEST = "Create the archive check issue in ENG.";
 const WORKING = "Sum up the open issues in ENG.";
-const QUEUED = "Then list the open issues in ENG.";
+const STEER = "Then list the open issues in ENG.";
 const HELD = "An answer that never reaches the Room.";
 const DRAFT = "Should we wait for the release?";
 
@@ -68,16 +87,20 @@ test("the five steps of archiving and restoring a Room", async ({ signIn }) => {
   await Promise.all([ana.page.goto(path), bruno.page.goto(path)]);
   const created = await creations();
 
-  // fails if: archiving leaves the queued run or the pending approval alive, the approved write reaches Linear, or the
-  // line of the archive does not say who archived and what was canceled.
-  await test.step("1. Ana archives the Room with a run waiting for approval and one queued behind it", async () => {
-    // A run waiting for a decision frees Atlas: the next request works, held, and the one after it queues.
+  // fails if: archiving leaves a working run or the pending approval alive, a message the working run had not read
+  // yet comes back as a run in the archived Room, the approved write reaches Linear, or the line of the archive does
+  // not say who archived and what was canceled.
+  await test.step("1. Ana archives the Room with a run waiting for approval and one at work", async () => {
+    // A run waiting for a decision frees Atlas: the next request works, held. ADR-0122: the one after it steers that
+    // run instead of queueing; archive-room-stopping-runs.int.test.ts covers a queued run leaving the queue.
     model.willAnswer(
       { kind: "tool_call", name: "linear__create_issue", args: { title: "Archive check", team: "ENG" } },
       { kind: "reply", text: HELD, after: runtime.hold().opened },
     );
     await askAtlas(ana.page, REQUEST);
     await expect(cards(ana.page).last()).toHaveAttribute("data-state", "pending");
+    // Only once the run has paused does the next request get a run of its own; before that, it would steer this one.
+    await expect.poll(async () => latestRunStates(await events(ana, path)).at(-1)).toBe("awaiting_approval");
     await askAtlas(ana.page, WORKING);
     // #873: one line for the run waiting for its approval, and this one, at work, out of the message that asked.
     await expect(
@@ -86,8 +109,9 @@ test("the five steps of archiving and restoring a Room", async ({ signIn }) => {
         .locator("[data-run]")
         .filter({ hasNotText: "is awaiting approval" }),
     ).toHaveCount(1);
-    await askAtlas(ana.page, QUEUED);
-    await expect(requestArticle(ana.page, QUEUED).getByText("Queued", { exact: true })).toBeVisible();
+    await askAtlas(ana.page, STEER);
+    await expect(requestArticle(ana.page, STEER).getByText("Queued", { exact: true })).toHaveCount(0);
+    expect(runsAskedAfter(await events(ana, path), STEER)).toEqual([]);
     await composer(bruno.page).fill(DRAFT);
 
     await ana.page.getByTitle("Open Room details", { exact: true }).click();
@@ -105,10 +129,10 @@ test("the five steps of archiving and restoring a Room", async ({ signIn }) => {
 
     for (const person of [ana, bruno]) {
       await expect(
-        conversation(person.page).getByText("Ana Souza archived the Room · 3 runs and 1 approval canceled"),
+        conversation(person.page).getByText("Ana Souza archived the Room · 2 runs and 1 approval canceled"),
       ).toBeVisible();
     }
-    // The runs that worked end once the worker hears the stop; the queued one leaves the queue with the archive.
+    // The runs that worked end once the worker hears the stop, and the unread steer gets no run in the archived Room.
     const ending = async () => {
       const log = await events(ana, path);
       const request = log.findLast((event) => event.type === "approval.requested");
@@ -127,13 +151,14 @@ test("the five steps of archiving and restoring a Room", async ({ signIn }) => {
             request?.type === "approval.requested" &&
             event.payload.approvalId === request.payload.approvalId,
         ),
-        runs: asked.slice(-3).map((runId) => {
+        runs: asked.slice(-2).map((runId) => {
           const run = last.get(runId);
           return run?.status === "cancelled" ? run.reason : run?.status;
         }),
       };
     };
-    await expect.poll(ending).toEqual({ approvalCancelled: true, runs: ["stopped", "stopped", "removed_from_queue"] });
+    await expect.poll(ending).toEqual({ approvalCancelled: true, runs: ["stopped", "stopped"] });
+    expect(runsAskedAfter(await events(ana, path), STEER)).toEqual([]);
     expect(await creations()).toBe(created);
   });
 
@@ -205,7 +230,7 @@ test("the five steps of archiving and restoring a Room", async ({ signIn }) => {
       await expect(composer(person.page)).toBeVisible();
       await expect(conversation(person.page).getByText("Ana Souza restored the Room")).toBeVisible();
       await expect(roomLink(person.page, "Rooms", path)).toBeVisible();
-      for (const text of [REQUEST, WORKING, QUEUED])
+      for (const text of [REQUEST, WORKING, STEER])
         await expect(messages(person.page).filter({ hasText: text })).toHaveCount(1);
       await expect(messages(person.page).filter({ hasText: HELD })).toHaveCount(0);
     }
