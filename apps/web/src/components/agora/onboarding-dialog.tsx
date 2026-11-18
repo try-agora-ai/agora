@@ -34,6 +34,7 @@ import {
 } from "@/lib/api.ts";
 import { cn } from "@/lib/utils.ts";
 import { DialogCloseButton, DialogSurface } from "./dialog-surface.tsx";
+import { InviteLink } from "./invite-link-dialog.tsx";
 
 /** The steps the dialog asks, in order; the server says which one the workspace is at. */
 type OnboardingDialogStep = "company" | "team" | "invite";
@@ -320,7 +321,8 @@ function TeamStep({
 
 function InviteStep({ client, submitting, error, save }: StepProps) {
   const [email, setEmail] = useState("");
-  const [sent, setSent] = useState<string[]>([]);
+  // `link` is set when the email did not go out (no provider, or the provider refused it): the Owner shares it instead.
+  const [sent, setSent] = useState<Array<{ email: string; link: string | null }>>([]);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
 
@@ -332,7 +334,8 @@ function InviteStep({ client, submitting, error, save }: StepProps) {
     const result = await inviteEmail(client, address);
     setInviting(false);
     if (result.ok) {
-      setSent((list) => [...list, address]);
+      const { link } = result.value;
+      setSent((list) => [...list.filter((entry) => entry.email !== address), { email: address, link }]);
       setEmail("");
     } else setInviteError(result.failure === "refused" ? result.message : "Couldn't send the invite. Try again.");
   }
@@ -386,12 +389,17 @@ function InviteStep({ client, submitting, error, save }: StepProps) {
         </FieldDescription>
         {sent.length > 0 && (
           <ul aria-label="Invited" className="flex flex-col gap-1 text-13 leading-5">
-            {sent.map((address) => (
-              <li key={address} className="flex items-center gap-2">
-                <Check aria-hidden className="size-4" />
-                Invite sent to {address}
-              </li>
-            ))}
+            {sent.map(({ email: address, link }) =>
+              link === null ? (
+                <li key={address} className="flex items-center gap-2">
+                  <Check aria-hidden className="size-4" />
+                  Invite sent to {address}
+                </li>
+              ) : (
+                // Keyed by the link: sending again makes a new token, and the copy state of the old one must not carry over.
+                <InviteLink key={link} email={address} link={link} />
+              ),
+            )}
           </ul>
         )}
       </Field>
