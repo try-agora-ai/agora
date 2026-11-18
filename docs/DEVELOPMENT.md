@@ -98,7 +98,7 @@ Um merge com `development` que altere código depois da revisão exige conferir 
 
 ### GitHub Actions
 
-O `ci.yml` roda em todo pull request e em todo push na `development`, e o `pr-format.yml` em todo pull request, nos runners da Blacksmith, **em sombra** ([ADR-0130](adr/0130-ci-no-actions-em-sombra-na-blacksmith.md)): o portão continua o status `local-ci`, e um X vermelho do Actions não barra merge. `node scripts/ci-shadow.mjs [--days 14] [--json]` lista, por commit, onde os dois discordam, com p50 e p95 de cada um nos commits que têm os dois; divergência é defeito de um dos dois, e se investiga. A atualização semanal das skills e o relatório de branches paradas só rodam quando disparados.
+O `ci.yml` roda em todo pull request e em todo push na `development`, e o `pr-format.yml` em todo pull request, nos runners da Blacksmith, **em sombra** ([ADR-0130](adr/0130-ci-no-actions-em-sombra-na-blacksmith.md)): o portão continua o status `local-ci`, e um X vermelho do Actions não barra merge. `node scripts/ci-shadow.mjs [--days 14] [--json]` lista, por commit, onde os dois discordam, com p50 e p95 de cada um nos commits que têm os dois; divergência é defeito de um dos dois, e se investiga. Os jobs saem do mesmo plano do `local-ci` (`scripts/ci-plan.mjs`), por `node scripts/ci-matrix.mjs` (#1084): cada passo vira um job paralelo, com o seu próprio `timeout-minutes` — audit, estático, typecheck e build sem banco; `test:scripts` e um job por pacote, cada um com Postgres, Valkey e S3 próprios; Rust; arquitetura; e as imagens em quatro grupos do `scripts/smoke-images.sh` (`api-web`, `run-worker`, `core-connectors`, `credentials`). O formato do pull request é o job do `pr-format.yml`. Num pull request roda o que o diff alcança; num push na `development`, a suíte inteira. A atualização semanal das skills e o relatório de branches paradas só rodam quando disparados.
 
 ## Número repetido de migration ou de ADR
 
@@ -259,7 +259,7 @@ bun run verify                                    # CI completo no commit final:
 bun run ci:local <PR>                             # CI local de um PR no commit exato: publica o status local-ci
 bun run publish:pr <branch> <descrição>           # caminho único de publicar: merge da development, CI local, PR, merge e limpeza
 bun run ci:nightly                                # a rodada noturna, agora: suíte inteira e e2e na development
-./scripts/smoke-images.sh                      # constrói as imagens e confere que sobem
+./scripts/smoke-images.sh [grupo]              # constrói as imagens e confere que sobem; um grupo só, como no CI
 ```
 
 O `verify` roda os checks independentes e o typecheck em paralelo: metade dos núcleos disponíveis, arredondada para baixo, no mínimo um, ajustável por `VERIFY_CONCURRENCY=2 bun run verify`. Depois dos testes de scripts, os testes dos workspaces rodam em série por padrão para evitar timeouts com a máquina compartilhada sob carga; use `VERIFY_TEST_CONCURRENCY=2 bun run verify` para aumentar somente esse limite. As duas variáveis aceitam inteiros positivos. Os limites contam processos de passos; cada ferramenta mantém seus workers internos. Build e bundle esperam os testes. Cada passo mostra sua saída em um bloco e termina com `ok` ou `FAIL`, nome e duração em segundos; uma fase com falha impede as seguintes, após esperar todos os passos já iniciados da fase.
