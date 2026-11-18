@@ -9,7 +9,7 @@ import { ciPlan, fullPlan, packageChange, phaseLimit, READERS, touchesCompose } 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const plan = (files, baseVersion = () => undefined) => ciPlan(files, root, baseVersion);
 const names = (files, baseVersion) => plan(files, baseVersion).map(({ name }) => name);
-const ALWAYS = ["install", "audit", "static", "typecheck", "test:scripts"];
+const ALWAYS = ["install", "audit", "static", "typecheck", "test:scripts", "test:latency-startup"];
 const has = (files, ...expected) => {
   const selected = names(files);
   for (const name of expected) assert.ok(selected.includes(name), `${files} must select ${name}: ${selected}`);
@@ -80,6 +80,29 @@ test("every diff runs lint, types and script tests", () => {
   assert.match(lint, /bun run lint/);
 });
 
+// fails if: the latency lab's start-up proof goes back to sharing the CPUs with the parallel script tests, where its 60 s
+// limit runs out under load (#859, #1136), runs on only some diffs, or gets a retry instead
+test("the latency lab start-up proof runs alone, after the parallel script tests, on every diff", () => {
+  for (const files of [["docs/REVIEW.md"], ["experiments/latency-lab/run.mjs"], ["apps/web/src/App.tsx"], []]) {
+    const steps = plan(files);
+    const proof = steps.find(({ name }) => name === "test:latency-startup");
+    assert.deepEqual(proof?.command, ["bun", "run", "test:latency-startup"], `${files}`);
+    assert.equal(proof.phase, undefined);
+    assert.equal(proof.transient, undefined);
+    const at = (name) => steps.findIndex((step) => step.name === name);
+    assert.ok(at("test:scripts") < at("test:latency-startup"), `${files}`);
+  }
+  const { scripts } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.equal(scripts["test:latency-startup"], "node --test experiments/latency-lab/startup.test.mjs");
+  const parallel = [...scripts["test:scripts"].matchAll(/"([^"]+)"/g)].flatMap(([, pattern]) =>
+    globSync(pattern, { cwd: root }),
+  );
+  assert.ok(!parallel.includes("experiments/latency-lab/startup.test.mjs"), parallel.join(", "));
+  assert.ok(parallel.includes("experiments/latency-lab/metrics.test.mjs"), parallel.join(", "));
+  assert.ok(parallel.includes("experiments/latency-lab/run-start.test.mjs"), parallel.join(", "));
+  assert.match(scripts.test, /^bun run test:scripts && bun run test:latency-startup && /);
+});
+
 // fails if: the audit silences an advisory beyond the one the founder authorized while it has no published fix (#1124,
 // removed by #1125), or stops failing on high severity
 test("the audit fails on high severity and ignores only the picomatch advisory without a published fix", () => {
@@ -111,6 +134,7 @@ test("runtime changes keep their build and package tests without e2e", () => {
     "static",
     "typecheck",
     "test:scripts",
+    "test:latency-startup",
     "test apps/web",
     "readers packages/domain",
     "build",

@@ -76,14 +76,14 @@ test("documentation-only and empty diffs keep static checks and typechecks witho
 test("special paths select only their matching verification steps", async () => {
   const { verificationSteps } = await import("./verify-changed.mjs");
   for (const [files, expected] of [
-    [["scripts/check-docs.mjs"], ["test:scripts"]],
-    [["e2e/support/stack.ts"], ["test:scripts"]],
-    [["experiments/latency-lab/lab.mjs"], ["test:scripts"]],
+    [["scripts/check-docs.mjs"], ["test:scripts", "test:latency-startup"]],
+    [["e2e/support/stack.ts"], ["test:scripts", "test:latency-startup"]],
+    [["experiments/latency-lab/lab.mjs"], ["test:scripts", "test:latency-startup"]],
     [["rust/core/src/lib.rs"], ["rust"]],
     [["architecture/model.c4"], ["architecture"]],
     [["docker/api.Dockerfile"], ["images"]],
     [["docker/nginx.conf"], ["images"]],
-    [["scripts/smoke-images.sh"], ["test:scripts", "images"]],
+    [["scripts/smoke-images.sh"], ["test:scripts", "test:latency-startup", "images"]],
     [["e2e/room-viva.spec.ts", "e2e/removed.spec.ts"], []],
     [["tests/setup.integration.ts", "e2e/playwright.config.ts"], []],
     [["packages/domain-old/file.ts", "apps/api-other/file.ts"], []],
@@ -100,7 +100,12 @@ test("special paths select only their matching verification steps", async () => 
       files.join(", "),
     );
   }
-  assert.deepEqual(verificationSteps(["scripts/check-docs.mjs"]).at(-1).command, ["bun", "run", "test:scripts"]);
+  assert.deepEqual(verificationSteps(["scripts/check-docs.mjs"]).at(-2).command, ["bun", "run", "test:scripts"]);
+  assert.deepEqual(verificationSteps(["scripts/check-docs.mjs"]).at(-1).command, [
+    "bun",
+    "run",
+    "test:latency-startup",
+  ]);
   assert.deepEqual(verificationSteps(["architecture/model.c4"]).at(-1).command, ["bun", "run", "arch:validate"]);
   assert.deepEqual(verificationSteps(["docker/nginx.conf"]).at(-1).command, ["./scripts/smoke-images.sh"]);
   assert.deepEqual(verificationSteps(["rust/core/src/lib.rs"]).at(-1).command, [

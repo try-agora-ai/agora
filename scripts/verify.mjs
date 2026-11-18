@@ -40,6 +40,8 @@ export async function verify(root, concurrency, testConcurrency = 1, execute) {
     [step(staticChecks[0])],
     [...staticChecks.slice(1), "typecheck"].map((name) => step(name)),
     [step("test:scripts")],
+    // #1136: alone, after the parallel script tests (#859).
+    [step("test:latency-startup")],
     tests,
     mutations,
     [step("build")],

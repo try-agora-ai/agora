@@ -86,8 +86,10 @@ test("verify preserves every gate and orders dependent phases", (t) => {
     "typecheck",
   ]);
   assert.equal(names[14], "test:scripts");
-  assert.deepEqual(names.slice(15, 17).sort(), ["test one", "test two"]);
-  assert.deepEqual(names.slice(17), ["test:mutation:changed", "build", "check:bundle"]);
+  // #1136: the latency lab's start-up proof runs alone, after the parallel script tests.
+  assert.equal(names[15], "test:latency-startup");
+  assert.deepEqual(names.slice(16, 18).sort(), ["test one", "test two"]);
+  assert.deepEqual(names.slice(18), ["test:mutation:changed", "build", "check:bundle"]);
   assert.match(result.stdout, /args:\["run","--filter","one","test"\]/);
   assert.match(result.stdout, /args:\["run","--filter","two","test"\]/);
 });
@@ -95,13 +97,22 @@ test("verify preserves every gate and orders dependent phases", (t) => {
 // fails if: any failed phase still permits dependent phases or returns a zero exit status
 test("verify stops after any failed phase and keeps the diagnostic", (t) => {
   const run = fixture(t);
-  for (const fail of ["check:node", "lint", "test:scripts", "one", "test:mutation:changed", "build", "check:bundle"]) {
+  for (const fail of [
+    "check:node",
+    "lint",
+    "test:scripts",
+    "test:latency-startup",
+    "one",
+    "test:mutation:changed",
+    "build",
+    "check:bundle",
+  ]) {
     const result = run(fail);
     assert.equal(result.status, 1, fail);
     assert.match(result.stdout, /fake failure/);
     if (fail !== "check:bundle") assert.doesNotMatch(result.stdout, /^== check:bundle$/m);
     if (fail === "test:mutation:changed") assert.doesNotMatch(result.stdout, /^== build$/m);
-    if (["check:node", "lint", "test:scripts"].includes(fail)) {
+    if (["check:node", "lint", "test:scripts", "test:latency-startup"].includes(fail)) {
       assert.doesNotMatch(result.stdout, /^== test one$/m);
     }
   }

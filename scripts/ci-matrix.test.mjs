@@ -14,6 +14,9 @@ test("lint, audit, types and the script tests are jobs of their own on every dif
   const { checks, tests } = jobsFor(["docs/README.md"]);
   assert.deepEqual(named(checks), ["audit", "static", "typecheck"]);
   assert.deepEqual(named(tests), ["test:scripts"]);
+  // #1136: the latency lab's start-up proof runs after them, alone on that job's runner.
+  assert.equal(tests[0].command, "bun run test:scripts && bun run test:latency-startup");
+  assert.equal(tests[0].budget, 5);
 });
 
 // fails if: the test matrix stops following what the diff reaches (ci-plan.mjs), or a package's tests share a job

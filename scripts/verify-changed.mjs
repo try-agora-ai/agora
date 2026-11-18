@@ -38,6 +38,8 @@ export function verificationSteps(files) {
   const touches = (pattern) => files.some((file) => pattern.test(file));
   if (touches(/^(scripts\/|e2e\/support\/|experiments\/latency-lab\/)/)) {
     steps.push({ name: "test:scripts", command: ["bun", "run", "test:scripts"] });
+    // #1136: after them, alone (#859).
+    steps.push({ name: "test:latency-startup", command: ["bun", "run", "test:latency-startup"] });
   }
   if (touches(/^rust\//)) {
     steps.push({
