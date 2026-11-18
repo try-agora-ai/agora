@@ -110,6 +110,7 @@ export function Members({ client, user, workspace, failureText, onSignedOut, ban
                 people={members.members}
                 failureText={failureText}
                 onSignedOut={onSignedOut}
+                onChanged={() => void list.reload()}
               />
             </TabsContent>
           </Tabs>

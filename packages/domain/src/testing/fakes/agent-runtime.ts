@@ -45,12 +45,22 @@ type Step =
       after?: (() => Promise<void>) | undefined;
     }
   /** #386: a paused reply that goes on: one call writes what `write` makes of the paused call's result. */
-  | { kind: "resume"; usage: AgentUsage; write: (result: string) => string }
+  | {
+      kind: "resume";
+      usage: AgentUsage;
+      write: (result: string) => string;
+      ask?: { tool: string; args: (result: string) => Record<string, unknown> };
+    }
   /**
    * ADR-0122: as pi with steering: one call, then, once `gate` resolves, the safe point after it, where the runtime
    * asks for steers; with any, one more call writes what `write` makes of them, else the first call's text stands.
    */
-  | { kind: "steerable"; gate: Promise<void>; usage: AgentUsage; write: (steers: string[]) => string };
+  | { kind: "steerable"; gate: Promise<void>; usage: AgentUsage; write: (steers: string[]) => string }
+  /**
+   * #1121: as pi when a steer made a call that wrote the reply go on and the next call is refused by a limit: the reply
+   * stops, and the runtime tells the run the size of the text it will not post.
+   */
+  | { kind: "droppedSteered"; characters: number; usage: AgentUsage };
 
 /**
  * A call to a tool; `before` runs first, as whatever happens in the world while the model thinks, and `after` once the
@@ -187,11 +197,30 @@ export class FakeAgentRuntime implements AgentRuntime {
   }
 
   /**
+   * #1113: the paused reply goes on and asks for the write `tool` again, with the arguments `args` makes of what the
+   * paused call gave back (a decline's reason), and pauses there; `otherwise` writes the reply when it did not pause.
+   */
+  willResumeAsking(
+    tool: string,
+    args: (result: string) => Record<string, unknown>,
+    otherwise: (result: string) => string = (result) => `No approval asked: ${result}`,
+  ): this {
+    this.steps.push({ kind: "resume", usage: usageOf({}), write: otherwise, ask: { tool, args } });
+    return this;
+  }
+
+  /**
    * ADR-0122: a reply whose first call ends, then waits for `gate` before its safe point, where it reads the steers the
    * Room sent meanwhile; `write` makes the text of the call after them, or of the first call when there were none.
    */
   willReadSteersAfter(gate: Promise<void>, write: (steers: string[]) => string): this {
     this.steps.push({ kind: "steerable", gate, usage: usageOf({}), write });
+    return this;
+  }
+
+  /** #1121: a steered call writes `characters` of reply, the next one passes a limit, and that text is not posted. */
+  willDropSteeredText(characters: number): this {
+    this.steps.push({ kind: "droppedSteered", characters, usage: usageOf({}) });
     return this;
   }
 
@@ -262,6 +291,7 @@ export class FakeAgentRuntime implements AgentRuntime {
       onProgress,
       onModelTiming: _timing,
       takeSteering,
+      onUnpostedText,
       tools = [],
       resume,
       ...received
@@ -342,8 +372,33 @@ export class FakeAgentRuntime implements AgentRuntime {
       callModel(1, step.usage);
       return { kind: "finished", text: step.write(steers), usage: times(step.usage, 2) };
     }
+    if (step.kind === "droppedSteered") {
+      const made = callModel(2, step.usage);
+      if (made === 2) throw new Error("FakeAgentRuntime: a dropped steered text needs a limit after the first call");
+      onUnpostedText?.(step.characters);
+      return { kind: "stopped", usage: times(step.usage, made) };
+    }
     if (step.kind === "resume" && resume !== undefined) {
       this.resumedWith.push(resume.result);
+      if (step.ask !== undefined) {
+        const tool = tools.find((offered) => offered.name === step.ask?.tool);
+        if (!tool || !("inputSchema" in tool))
+          throw new Error(`FakeAgentRuntime: the write ${step.ask.tool} was not offered`);
+        this.modelCalls++;
+        for (const notify of this.modelCalled) notify();
+        if (!afterModelCall(step.usage)) return { kind: "stopped", usage: step.usage };
+        const args = step.ask.args(resume.result);
+        const output = await tool.execute(args, signal);
+        if (output.outcome === "needs_approval") {
+          const transcript = {
+            messages: [{ asked: step.ask.tool, args, answered: output.content }],
+            pausedCallId: `call_${this.calls.length}`,
+          };
+          return { kind: "paused", usage: step.usage, transcript };
+        }
+        callModel(1, step.usage);
+        return { kind: "finished", text: step.write(output.content), usage: times(step.usage, 2) };
+      }
       callModel(1, step.usage);
       return { kind: "finished", text: step.write(resume.result), usage: step.usage };
     }

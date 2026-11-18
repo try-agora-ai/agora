@@ -1,4 +1,6 @@
 import {
+  AgentResponse,
+  GroupResponse,
   InvitePreviewResponse,
   InviteSentResponse,
   MemberResponse,
@@ -19,6 +21,7 @@ type Account = { subject: string; email: string; name: string };
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const grace = { subject: "google-grace", email: "grace@acme.test", name: "Grace" };
 const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linus" };
+const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
 
 const send = (app: App, session: Headers, method: string, path: string, body?: unknown) =>
   app.request(path, {
@@ -105,7 +108,7 @@ it("an Owner invites; the person sees who invited, joins on Join workspace and a
     "member",
   );
   expect(await membersSeenBy(app, owner.session)).toEqual({
-    members: ["Ada:owner:true", "Grace:member:false"],
+    members: ["Ada:owner:true", "Grace:member:true"],
     invites: [],
   });
 });
@@ -139,7 +142,7 @@ it("a member gets 403 forbidden on every route that manages people and invites, 
   }
 
   expect(await membersSeenBy(app, owner.session)).toEqual({
-    members: ["Ada:owner:true", "Grace:member:false"],
+    members: ["Ada:owner:true", "Grace:member:true"],
     invites: ["new@acme.test:pending"],
   });
 });
@@ -171,7 +174,7 @@ it("an Owner of another workspace gets 404 for this workspace's people and invit
 
   expect(await membersSeenBy(app, outsider.session)).toEqual({ members: ["Linus:owner:true"], invites: [] });
   expect(await membersSeenBy(app, owner.session)).toEqual({
-    members: ["Ada:owner:true", "Grace:member:false"],
+    members: ["Ada:owner:true", "Grace:member:true"],
     invites: ["new@acme.test:pending"],
   });
 });
@@ -224,6 +227,10 @@ it("an Owner allows a member to create agents and stops allowing it", async () =
   const owner = await ownerOf(app, deps, ada, "Acme");
   const member = await joined(app, deps, owner.session, grace);
   const path = `/members/${member.userId}/agent-permission`;
+  // #1115: the permission counts under Owners only; a new workspace lets everyone create agents.
+  const ownersOnly = { rule: "owners", groupIds: [] };
+  const rule = { agentCreation: ownersOnly, skillCreation: { rule: "everyone", groupIds: [] } };
+  expect((await send(app, owner.session, "PUT", "/governance", rule)).status).toBe(200);
 
   const allowed = await expectJson(await send(app, owner.session, "PUT", path, { allowed: true }), 200, MemberResponse);
   expect(allowed).toEqual({
@@ -232,11 +239,73 @@ it("an Owner allows a member to create agents and stops allowing it", async () =
     email: "grace@acme.test",
     role: "member",
     canCreateAgents: true,
+    allowedToCreateAgents: true,
   });
   expect((await membersSeenBy(app, owner.session)).members).toEqual(["Ada:owner:true", "Grace:member:true"]);
 
   await expectJson(await send(app, owner.session, "PUT", path, { allowed: false }), 200, MemberResponse);
   expect((await membersSeenBy(app, owner.session)).members).toEqual(["Ada:owner:true", "Grace:member:false"]);
+});
+
+// fails if: People's "Can create agents" says something other than what creating an agent decides under the
+// workspace's rule (#1115), or a group of another workspace counts
+it("People shows who can create agents under Everyone, Owners only and groups, as creating one decides", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const inGroup = await joined(app, deps, owner.session, grace);
+  const allowed = await joined(app, deps, owner.session, bea);
+  const other = await ownerOf(app, deps, linus, "Globex");
+  const group = await expectJson(
+    await send(app, owner.session, "POST", "/groups", { name: "Builders" }),
+    201,
+    GroupResponse,
+  );
+  expect((await send(app, owner.session, "PUT", `/groups/${group.id}/members/${inGroup.userId}`)).status).toBe(204);
+  const foreign = await expectJson(
+    await send(app, other.session, "POST", "/groups", { name: "Builders" }),
+    201,
+    GroupResponse,
+  );
+  expect((await send(app, other.session, "PUT", `/groups/${foreign.id}/members/${other.userId}`)).status).toBe(204);
+  const allowPath = `/members/${allowed.userId}/agent-permission`;
+  await expectJson(await send(app, owner.session, "PUT", allowPath, { allowed: true }), 200, MemberResponse);
+  await expectJson(await send(app, owner.session, "PUT", allowPath, { allowed: false }), 200, MemberResponse);
+  const people = async () =>
+    (await expectJson(await app.request("/members", { headers: owner.session }), 200, MembersResponse)).members.map(
+      (person) => `${person.name}:${person.canCreateAgents}:${person.allowedToCreateAgents}`,
+    );
+  const rule = (agentCreation: unknown) =>
+    send(app, owner.session, "PUT", "/governance", {
+      agentCreation,
+      skillCreation: { rule: "everyone", groupIds: [] },
+    });
+  let created = 0;
+  const creates = async (session: Headers) => {
+    created += 1;
+    const body = { name: `Agent ${created}`, description: "", instructions: "Be brief.", model: "test-small" };
+    const res = await send(app, session, "POST", "/agents", body);
+    if (res.status === 201) await expectJson(res, 201, AgentResponse);
+    return res.status === 201;
+  };
+  const decided = async () => [
+    `Ada:${await creates(owner.session)}`,
+    `Grace:${await creates(inGroup.session)}`,
+    `Bea:${await creates(allowed.session)}`,
+  ];
+
+  expect(await people()).toEqual(["Ada:true:false", "Grace:true:false", "Bea:true:false"]);
+  expect(await decided()).toEqual(["Ada:true", "Grace:true", "Bea:true"]);
+
+  expect((await rule({ rule: "owners", groupIds: [] })).status).toBe(200);
+  await expectJson(await send(app, owner.session, "PUT", allowPath, { allowed: true }), 200, MemberResponse);
+  expect(await people()).toEqual(["Ada:true:false", "Grace:false:false", "Bea:true:true"]);
+  expect(await decided()).toEqual(["Ada:true", "Grace:false", "Bea:true"]);
+
+  await expectJson(await send(app, owner.session, "PUT", allowPath, { allowed: false }), 200, MemberResponse);
+  expect((await rule({ rule: "groups", groupIds: [group.id] })).status).toBe(200);
+  expect(await people()).toEqual(["Ada:true:false", "Grace:true:false", "Bea:false:false"]);
+  expect(await decided()).toEqual(["Ada:true", "Grace:true", "Bea:false"]);
 });
 
 // fails if: a person of the workspace can be invited, or inviting again creates a second invite
@@ -300,7 +369,7 @@ it("a revoked link, a used link and another person's link add nobody, each with 
     "404 not_found",
   ]);
   expect(await membersSeenBy(app, owner.session)).toEqual({
-    members: ["Ada:owner:true", "Grace:member:false"],
+    members: ["Ada:owner:true", "Grace:member:true"],
     invites: ["someone@acme.test:pending"],
   });
 });

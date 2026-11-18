@@ -28,7 +28,16 @@ it.each(["reader", "maintainer"] as const)("sets the %s role only in the request
 // fails if: the Collection's people endpoint, parsed people or cancellation signal is dropped
 it("reads scoped candidates with its cancellation signal", async () => {
   const body = {
-    people: [{ userId: USER, name: "Bruno", email: "bruno@acme.test", role: "member", canCreateAgents: false }],
+    people: [
+      {
+        userId: USER,
+        name: "Bruno",
+        email: "bruno@acme.test",
+        role: "member",
+        canCreateAgents: false,
+        allowedToCreateAgents: false,
+      },
+    ],
   };
   const api = fakeApiFetch({ [`/api/collections/${ID}/people`]: { status: 200, body } });
   const client = createApiClient({ fetch: api.fetch });

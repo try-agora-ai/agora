@@ -9,7 +9,16 @@ const me = (role: "owner" | "manager") => ({ status: 200, body: { user: USER, wo
 const PEOPLE = {
   status: 200,
   body: {
-    members: [{ userId: USER.id, name: USER.name, email: USER.email, role: "owner", canCreateAgents: true }],
+    members: [
+      {
+        userId: USER.id,
+        name: USER.name,
+        email: USER.email,
+        role: "owner",
+        canCreateAgents: true,
+        allowedToCreateAgents: true,
+      },
+    ],
     invites: [],
   },
 };

@@ -324,6 +324,7 @@ export const collectionRoutes = (deps: Deps) =>
           email: person.email,
           role: person.role,
           canCreateAgents: person.canCreateAgents,
+          allowedToCreateAgents: person.allowedToCreateAgents,
         })),
       };
       return c.json(body, 200);

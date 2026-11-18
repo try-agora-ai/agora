@@ -162,9 +162,30 @@ it("only the Owner and this Collection's maintainer list its current workspace p
     true,
   );
   const people = [
-    { userId: owner.userId, name: "Ada", email: "ada@acme.test", role: "owner", canCreateAgents: true },
-    { userId: maintainer.userId, name: "Grace", email: "grace@acme.test", role: "member", canCreateAgents: false },
-    { userId: reader.userId, name: "Bob", email: "bob@acme.test", role: "member", canCreateAgents: false },
+    {
+      userId: owner.userId,
+      name: "Ada",
+      email: "ada@acme.test",
+      role: "owner",
+      canCreateAgents: true,
+      allowedToCreateAgents: false,
+    },
+    {
+      userId: maintainer.userId,
+      name: "Grace",
+      email: "grace@acme.test",
+      role: "member",
+      canCreateAgents: true,
+      allowedToCreateAgents: false,
+    },
+    {
+      userId: reader.userId,
+      name: "Bob",
+      email: "bob@acme.test",
+      role: "member",
+      canCreateAgents: true,
+      allowedToCreateAgents: false,
+    },
   ];
   expect(await listCollectionPeople(deps, owner, id)).toEqual({ ok: true, value: people });
   expect(await listCollectionPeople(deps, maintainer, id)).toEqual({ ok: true, value: people });

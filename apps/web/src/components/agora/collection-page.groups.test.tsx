@@ -17,6 +17,7 @@ const ANA = {
   email: "ana@acme.com",
   role: "owner" as const,
   canCreateAgents: true,
+  allowedToCreateAgents: true,
 };
 const SALES = "group_0199e5c2-7f3a-7b4c-8d5e-6f708192a4f1";
 const DESIGN = "group_0199e5c2-7f3a-7b4c-8d5e-6f708192a4f2";

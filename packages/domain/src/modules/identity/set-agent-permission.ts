@@ -3,7 +3,12 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { canManageWorkspace } from "../policy/index.ts";
 import { audit } from "./audit.ts";
-import { type MemberView, toMemberView } from "./list-members.ts";
+import {
+  findAgentCreationOfPeople,
+  type MemberView,
+  toMemberView,
+  type WithAgentGroupMembers,
+} from "./list-members.ts";
 import { lockWorkspaceAndReadCaller, type MemberRecord, updateCanManageAgents } from "./member.repo.ts";
 
 type SetAgentPermissionError = { code: "forbidden" } | { code: "member_not_found" };
@@ -13,7 +18,7 @@ type SetAgentPermissionError = { code: "forbidden" } | { code: "member_not_found
  * the flag is kept but changes nothing: an Owner always can.
  */
 export async function setAgentPermission(
-  deps: Pick<Deps, "db" | "logger" | "clock">,
+  deps: Pick<Deps, "db" | "logger" | "clock"> & WithAgentGroupMembers,
   auth: AuthContext,
   input: { userId: string; allowed: boolean },
 ): Promise<Result<MemberView, SetAgentPermissionError>> {
@@ -28,5 +33,5 @@ export async function setAgentPermission(
   });
   if (!changed.ok) return changed;
   audit(deps, auth, input.allowed ? "member.agents_allowed" : "member.agents_disallowed", { userId: input.userId });
-  return ok(toMemberView(changed.value));
+  return ok(toMemberView(await findAgentCreationOfPeople(deps, auth))(changed.value));
 }

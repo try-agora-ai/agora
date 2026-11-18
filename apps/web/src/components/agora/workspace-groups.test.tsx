@@ -23,6 +23,7 @@ const person = (userId: string, name: string, role: Role) => ({
   email: `${name.split(" ")[0]?.toLowerCase()}@acme.com`,
   role,
   canCreateAgents: false,
+  allowedToCreateAgents: false,
 });
 const PEOPLE = {
   status: 200,
@@ -63,6 +64,7 @@ function renderGroups(routes: Parameters<typeof fakeApiFetch>[0]) {
       people={PEOPLE.body.members}
       failureText={(failure) => (failure === "unreachable" ? "Could not reach Agora." : "Agora is unavailable.")}
       onSignedOut={() => went.push("signed out")}
+      onChanged={() => went.push("changed")}
     />,
   );
   return { api, went };
@@ -413,6 +415,7 @@ it("a page that goes cancels the reading of the groups", async () => {
       people={[]}
       failureText={() => "Failed."}
       onSignedOut={() => undefined}
+      onChanged={() => undefined}
     />,
   );
   expect(await screen.findByRole("status", { name: "Loading groups" })).toBeVisible();
