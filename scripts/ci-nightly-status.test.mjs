@@ -118,5 +118,8 @@ test("the journeys run in shards that do not stop each other", () => {
   const workflow = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
   const e2e = workflow.slice(workflow.indexOf("\n  e2e:\n"), workflow.indexOf("\n  architecture:\n"));
   assert.match(e2e, /\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3, 4\]\n/);
-  assert.match(e2e, /run: bun run test:e2e --shard=\$\{\{ matrix\.shard \}\}\/4\n/);
+  assert.match(
+    e2e,
+    /\n {10}specs=\$\(node scripts\/e2e-shards\.mjs \$\{\{ matrix\.shard \}\} 4\)\n {10}bun run test:e2e \$specs\n/,
+  );
 });

@@ -219,8 +219,9 @@ jobs:
     # The first build of the Core and the vault (#261) takes about 4 min of it: the runner starts without their build
     # cache.
     timeout-minutes: 40
-    # #1086: one stack per shard, which Playwright fills with whole spec files; the 152 journeys took 16 to 20 min in one
-    # job. A failed shard does not stop the others: the status reports every red journey at once.
+    # #1086: one stack per shard, each with whole spec files spread by measured duration (scripts/e2e-shards.mjs); the
+    # 152 journeys took 16 to 20 min in one job. A failed shard does not stop the others: the status reports every red
+    # journey at once.
     strategy:
       fail-fast: false
       matrix:
@@ -298,7 +299,11 @@ jobs:
         run: touch /tmp/temporal-sdk-typescript-${{ steps.versions.outputs.temporal }}
       # Docker, which the runner has, builds the Core and the vault and runs the journeys' own S3 (#261).
       - name: The demos of the epics Room viva and Library na Room, the provider down and a person from outside
-        run: bun run test:e2e --shard=${{ matrix.shard }}/4
+        # A separate assignment, so a failure of the script stops the step (bash -e) instead of leaving no filter, which
+        # would run every journey.
+        run: |
+          specs=$(node scripts/e2e-shards.mjs ${{ matrix.shard }} 4)
+          bun run test:e2e $specs
       - name: Save Temporal's binaries
         if: env.SEED_CACHES == 'true' && steps.temporal.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

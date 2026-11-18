@@ -20,7 +20,7 @@ Data: 2026-11-18. Parte do CI rápido (direcionamento do fundador de 2026-11-17)
 
 O CI dedicado chegou: o `ci.yml` roda nos runners da Blacksmith (ADR-0130), fora da máquina dos autores.
 
-- **Todo push na `development` roda todo o e2e**, no job `End-to-end journeys`, em 4 shards (`bun run test:e2e --shard=i/4`). Cada shard sobe a sua stack e recebe arquivos de spec inteiros; um shard vermelho não para os outros, e cada um guarda os traces da falha num artefato próprio.
+- **Todo push na `development` roda todo o e2e**, no job `End-to-end journeys`, em 4 shards. Cada shard sobe a sua stack e recebe arquivos de spec inteiros, repartidos pela duração medida de cada um (`scripts/e2e-shards.mjs`, com os segundos de uma execução real em `e2e/durations.json`): o `--shard` do Playwright reparte por contagem de testes e deixava um shard vazio enquanto outro levava 375 s. Um spec sem medida conta como o mais lento medido, nunca fica de fora; um shard vermelho não para os outros, e cada um guarda os traces da falha num artefato próprio.
 - **O resultado vira o status `nightly` do commit** (ADR-0087, emenda do #1086), com a suíte inteira. O nome fica: é o status que a promoção confere.
 - **Em pull request, nada muda.** O e2e continua fora do plano por caminho do `local-ci`, do `verify:changed` e do `ci.yml` num pull request; a volta aos pull requests é outra entrega.
 - **Sem nova tentativa no Actions.** Uma jornada que falha deixa o shard vermelho; a quarentena só vale para a noturna local (#1087).
