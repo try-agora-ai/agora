@@ -40,7 +40,7 @@ Run Worker sem heartbeat: ninguém consome os Runs do Temporal. Nenhum `agora_pr
 
 ### agora-run-stuck
 
-Run parado na fila. O Run Worker registra a linha `run stuck` para cada Run em `queued` ou `working` há mais de `RUN_STUCK_AFTER_MS` (10 min por padrão). Basta uma em 10 min. Limite: > 0. Cobre o worker vivo que não consome a fila do Temporal; o worker morto é coberto por `agora-run-worker-down`.
+Run parado na fila. O Run Worker registra a linha `run stuck` para cada Run em `queued` ou `working` há mais de `RUN_STUCK_AFTER_MS` (10 min por padrão). Basta uma em 10 min. Limite: > 0. Cobre o worker vivo que não consome a fila do Temporal; o worker morto é coberto por `agora-run-worker-down`. Um Run em `working` há mais de `RUN_ABANDONED_AFTER_MS` (7 dias por padrão) tem o workflow perdido: o worker o encerra como `failed`, com `timeout` (linha `abandoned run failed`), e ele deixa de aparecer no aviso. Run que se repete no aviso a cada partida do worker sem chegar a esse limite: confira no Temporal o workflow com o id do Run (`run_…`, o `runId` da linha).
 
 ### agora-connectors-down
 
