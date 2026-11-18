@@ -1,6 +1,6 @@
 # ADR-0087: O que precisa valer sempre fica em git hook e numa guarda de comandos compartilhada entre Claude Code e Codex; merge só com `local-ci` verde no commit exato, e só o fundador aprova a `main`
 
-Status: aceita (2026-11-03); e2e restrito à noturna até o servidor dedicado, sem mudar os portões (ADR-0092); o passo de mutação do `local-ci` aceita o recibo verde do autor no mesmo commit, árvore e base (ADR-0108); o Actions volta, pago, em runners da Blacksmith, em sombra e sem virar portão (ADR-0130)
+Status: aceita (2026-11-03); e2e restrito à noturna até o servidor dedicado, sem mudar os portões (ADR-0092); o passo de mutação do `local-ci` aceita o recibo verde do autor no mesmo commit, árvore e base (ADR-0108); o Actions volta, pago, em runners da Blacksmith, em sombra e sem virar portão (ADR-0130); o `publish:pr` recusa checkout atrás da `development`, e o pull request que muda o plano do CI segue o caminho de `docs/DEVELOPMENT.md` (#1129)
 Data: 2026-11-03
 Origem: #817 (épico #816). Decisões do fundador de 2026-11-03: o agente faz merge na `development` só com o CI local verde; só o fundador aprova a promoção para a `main`; no máximo 3 autores simultâneos por projeto; sem pagar GitHub Actions; a regra fica em git hook e em script compartilhado, e não só em linha de instrução. Aplica o ADR-0016 (branches) e o ADR-0003 (migration aplicada não muda).
 
@@ -53,6 +53,7 @@ Em 2026-10-31 PRs foram publicados sem passar pelo CI local, e a `development` p
   - escrita direta na `main` por `gh api …/contents`, ambiente de PR em variável (`--base "$BASE"`, com o merge para a `main` ainda recusado depois) e produção por `wrangler rollback`, `wrangler secret put` ou outro comando fora da lista.
 
   Entre conferir o status e o merge, o head do PR pode mudar. A busca de segredo olha formas com prefixo reconhecível, para não barrar commit à toa; atribuição sem prefixo (`RAILWAY_TOKEN=…`) passa.
+- **O plano do CI vem do checkout de quem publica, não da branch julgada** (#1129). O `publish:pr` recusa checkout atrás de `origin/development`, salvo o worktree da própria branch, que o merge deixa em dia. O pull request que muda `scripts/ci-plan.mjs` é julgado pelo plano da `development`; ser julgado pelo próprio plano, publicando do seu worktree, é decisão do fundador, registrada na descrição (caso da #1124). O caminho está em `docs/DEVELOPMENT.md`.
 - **O Codex só roda hook de projeto com o projeto confiável e o hash aprovado em `/hooks`, por caminho.** Num worktree sem essa aprovação, o Codex fica só com os git hooks. Provado em sessão real em 2026-11-03: sem aprovação, o comando proibido chegou a executar.
 
 ## Como é conferido

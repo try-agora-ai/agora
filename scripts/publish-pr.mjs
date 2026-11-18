@@ -2,13 +2,15 @@
 // local CI on the result, opens the pull request and merges it with `local-ci` green on that exact commit (ADR-0087).
 // Nothing is cleaned until GitHub says merged=true: any stop before it leaves the worktree and the branch as they were.
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseEnv } from "node:util";
 import { BASE, NIGHTLY_CONTEXT, NIGHTLY_ISSUE, requireLock, runPr } from "./ci-local.mjs";
 
 const OWN_INFRA_PREFIX = "agora-wt-";
+// The local CI imports its plan from the checkout this file lives in, not from the branch it judges (#1129).
+const OWN_CHECKOUT = resolve(import.meta.dirname, "..");
 
 function realRun(command, args, options = {}) {
   const { status, stdout, stderr } = spawnSync(command, args, {
@@ -101,10 +103,14 @@ function promote({ bodyFile, run, log }) {
 
 /**
  * @param {{ branch: string, bodyFile: string }} target
- * @param {{ run?: typeof realRun, ci?: (pr: string) => Promise<{ ok: boolean, sha: string, lines: string[] }>, log?: (line: string) => void }} [deps]
+ * @param {{ run?: typeof realRun, ci?: (pr: string) => Promise<{ ok: boolean, sha: string, lines: string[] }>, log?: (line: string) => void, checkout?: string }} [deps]
+ *   `checkout` is where the local CI's scripts come from; by default, this file's own.
  * @returns {Promise<number>} the exit code
  */
-export async function publish({ branch, bodyFile }, { run = realRun, ci = runPr, log = console.log } = {}) {
+export async function publish(
+  { branch, bodyFile },
+  { run = realRun, ci = runPr, log = console.log, checkout = OWN_CHECKOUT } = {},
+) {
   if (branch === BASE) return promote({ bodyFile, run, log });
   const stop = (reason) => {
     log(`PUBLISH_STOPPED ${reason}\nNothing was cleaned.`);
@@ -133,6 +139,18 @@ export async function publish({ branch, bodyFile }, { run = realRun, ci = runPr,
   if (git("status", "--porcelain").out) return stop(`${worktree} has uncommitted changes`);
   const fetched = git("fetch", "-q", "origin", BASE);
   if (fetched.code !== 0) return stop(`could not fetch ${BASE}: ${fetched.err}`);
+  // The branch's own worktree is brought up to date by the merge below; any other caller would judge the pull request
+  // with an older ci-plan.mjs, as happened to #1124.
+  if (realpathSync(checkout) !== realpathSync(worktree)) {
+    const base = git("rev-parse", `origin/${BASE}`).out;
+    if (run("git", ["-C", checkout, "merge-base", "--is-ancestor", base, "HEAD"]).code !== 0) {
+      return stop(
+        `${checkout} is behind origin/${BASE}, and the local CI would judge ${branch} with its older plan. ` +
+          `Bring it up to date (git -C ${checkout} merge --ff-only origin/${BASE}) or call publish:pr from ${worktree}. ` +
+          `A pull request that changes scripts/ci-plan.mjs follows docs/DEVELOPMENT.md.`,
+      );
+    }
+  }
 
   if (git("merge", "--no-edit", `origin/${BASE}`).code !== 0) {
     git("merge", "--abort");

@@ -76,6 +76,7 @@ function scene(t, { gh = {}, ci = { ok: true }, format = 0, from = "main" } = {}
       { branch, bodyFile: body },
       {
         run,
+        checkout: from === "worktree" ? worktree : main,
         log: (line) => logs.push(line),
         ci: async (pr) => {
           ranCi.push(pr);
@@ -146,6 +147,38 @@ test("a conflict with development stops, aborts the merge and cleans nothing", a
     s.calls.some(([, ...args]) => args.includes("push")),
     false,
   );
+});
+
+// fails if: a checkout behind development runs the local CI with its old plan (#1124), or the stop leaves a trace
+test("a caller checkout behind development stops before anything happens and says what to do", async (t) => {
+  const behind = scene(t);
+  behind.commit(behind.worktree, "mine\n", "fix: do it");
+  const head = behind.git(behind.worktree, "rev-parse", "HEAD");
+  writeFileSync(join(behind.main, "other.txt"), "theirs\n");
+  behind.git(behind.main, "add", "other.txt");
+  behind.git(behind.main, "commit", "-q", "-m", "fix: other");
+  behind.git(behind.main, "push", "-q", "origin", "HEAD:development");
+  behind.git(behind.main, "reset", "-q", "--hard", "HEAD~1");
+  assert.equal(await behind.go(), 1);
+  const said = behind.logs.join("\n");
+  assert.match(said, /PUBLISH_STOPPED .* is behind origin\/development/);
+  assert.match(said, /git -C .* merge --ff-only origin\/development/);
+  assert.match(said, new RegExp(`or call publish:pr from ${behind.worktree}`));
+  behind.intact();
+  assert.equal(behind.git(behind.worktree, "rev-parse", "HEAD"), head);
+  assert.deepEqual(behind.ranCi, []);
+  assert.equal(
+    behind.calls.some(([, ...args]) => args.includes("push")),
+    false,
+  );
+
+  const inside = scene(t, { from: "worktree" });
+  inside.commit(inside.worktree, "mine\n", "fix: do it");
+  writeFileSync(join(inside.main, "other.txt"), "theirs\n");
+  inside.git(inside.main, "add", "other.txt");
+  inside.git(inside.main, "commit", "-q", "-m", "fix: other");
+  inside.git(inside.main, "push", "-q", "origin", "HEAD:development");
+  assert.equal(await inside.go(), 0, "the branch's own worktree is brought up to date by the merge");
 });
 
 // fails if: a refused merge is taken as done, and the worktree of unpublished work is deleted
