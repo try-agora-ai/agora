@@ -41,4 +41,5 @@ createServer((req, res) => {
     }
     json(res, 404, { error: "not_found" });
   });
-}).listen(PORT);
+  // scripts/smoke-images.sh waits for this line: the vault answers 502 to a provider that is not listening yet (#1138).
+}).listen(PORT, () => console.log(`fake OAuth listening on ${PORT}`));

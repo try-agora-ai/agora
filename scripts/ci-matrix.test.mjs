@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { githubJobs, IMAGE_GROUPS, outputLines, planFor, shellJoin } from "./ci-matrix.mjs";
@@ -110,4 +111,14 @@ test("the outputs are one line each, JSON for the lists", () => {
     "rust=true",
     "architecture=false",
   ]);
+});
+
+// fails if: the job of the script tests loses the Chromium that e2e/support/*.test.ts launch (#1138)
+test("the script tests' job installs Chromium before it runs them", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+  const tests = workflow.slice(workflow.indexOf("\n  tests:\n"), workflow.indexOf("\n  e2e:\n"));
+  const install = tests.indexOf("npx playwright install --with-deps --only-shell chromium");
+  assert.ok(install > 0, "the tests job has no Chromium install");
+  assert.match(tests.slice(tests.lastIndexOf("- name:", install), install), /if: matrix\.name == 'test:scripts'/);
+  assert.ok(install < tests.indexOf('run: eval "$COMMAND"'), "Chromium is installed after the command runs");
 });

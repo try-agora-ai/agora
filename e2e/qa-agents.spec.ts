@@ -185,20 +185,25 @@ test("three agents work together and a fourth waits visibly until a slot opens",
 
 // fails if: the sixth waiting request bypasses the cap, the accepted requests overlap, or rejection loses the draft.
 test("one agent serves five waiting requests in order and preserves a refused sixth draft", async ({ browser }) => {
-  const { owner, member, agents, room } = await sharedRoom(browser);
+  // ADR-0122: a message to an agent at work steers its run instead of queueing, so the queue forms behind the Room's
+  // cap: three agents hold the Room's places, and the fourth, not yet at work, gets every request as a run of its own.
+  const { owner, member, agents, room } = await sharedRoom(browser, 4);
+  const waiting = agents[3] ?? "Missing fourth agent";
   const held = gate();
-  model.willAnswer({ kind: "reply", text: "Active response.", after: held.opened });
+  for (let index = 1; index <= 3; index++) {
+    model.willAnswer({ kind: "reply", text: `Active response ${index}.`, after: held.opened });
+  }
   for (let index = 1; index <= 5; index++) {
     model.willAnswer({ kind: "reply", text: `Queued response ${index}.` });
   }
-  await send(owner, agents, "Start the active request.");
-  await expect.poll(() => model.received).toBe(1);
-  for (let index = 1; index <= 5; index++) await send(member, agents, `Waiting request ${index}.`);
+  await send(owner, agents.slice(0, 3), "Start the active requests.");
+  await expect.poll(() => model.received).toBe(3);
+  for (let index = 1; index <= 5; index++) await send(member, [waiting], `Waiting request ${index}.`);
   await expect
     .poll(() => currentStates(owner, room.id))
-    .toEqual(["queued", "queued", "queued", "queued", "queued", "working"]);
-  expect(model.received).toBe(1);
-  await compose(member, agents, "Sixth waiting request must stay here.");
+    .toEqual(["queued", "queued", "queued", "queued", "queued", "working", "working", "working"]);
+  expect(model.received).toBe(3);
+  await compose(member, [waiting], "Sixth waiting request must stay here.");
   const rejected = member.waitForResponse(
     (response) => response.request().method() === "POST" && response.url().endsWith(`/rooms/${room.id}/messages`),
   );
@@ -208,28 +213,29 @@ test("one agent serves five waiting requests in order and preserves a refused si
   expect((await response.json()).code).toBe("agent_queue_full");
   await expect.soft(composer(member)).toHaveValue(/Sixth waiting request must stay here\./, { timeout: 2_000 });
   await expect
-    .soft(member.getByText(`${agents[0]} already has 5 requests waiting here. Try again when one finishes.`))
+    .soft(member.getByText(`${waiting} already has 5 requests waiting here. Try again when one finishes.`))
     .toBeVisible({ timeout: 2_000 });
   await expect(
     conversation(owner).getByTestId("message-text").filter({ hasText: "Sixth waiting request" }),
   ).toHaveCount(0);
   held.open();
   for (const page of [owner, member]) {
-    await expect(replies(page)).toHaveCount(6);
+    await expect(replies(page)).toHaveCount(8);
     await expect(working(page)).toHaveCount(0);
-    await expect(replies(page).getByTestId("message-text")).toHaveText([
-      "Active response.",
+    // The three held replies are posted independently, so only the waiting agent's own replies keep an order: each
+    // names its request, which mentions that agent.
+    const active = await replies(page).filter({ hasNotText: waiting }).getByTestId("message-text").allTextContents();
+    expect(active.sort()).toEqual(["Active response 1.", "Active response 2.", "Active response 3."]);
+    const served = replies(page).filter({ hasText: waiting });
+    await expect(served.getByTestId("message-text")).toHaveText([
       "Queued response 1.",
       "Queued response 2.",
       "Queued response 3.",
       "Queued response 4.",
       "Queued response 5.",
     ]);
-    const requests = await replies(page)
-      .getByRole("button", { name: /^Go to the request of / })
-      .allTextContents();
-    expect(requests.map((text) => text.match(/Start the active request\.|Waiting request \d\./)?.[0])).toEqual([
-      "Start the active request.",
+    const requests = await served.getByRole("button", { name: /^Go to the request of / }).allTextContents();
+    expect(requests.map((text) => text.match(/Waiting request \d\./)?.[0])).toEqual([
       "Waiting request 1.",
       "Waiting request 2.",
       "Waiting request 3.",
@@ -237,7 +243,7 @@ test("one agent serves five waiting requests in order and preserves a refused si
       "Waiting request 5.",
     ]);
   }
-  expect(model.received).toBe(6);
+  expect(model.received).toBe(8);
 });
 
 // fails if: a fourth mention is partly accepted or its refusal loses the request instead of keeping it editable.

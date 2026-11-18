@@ -163,11 +163,10 @@ async function approveIssueOnce({ ana, bruno, owner, path, roomId }: Journey) {
     await expect(card).toContainText("as agora-bot@northwind.test");
     await expect
       .poll(() =>
-        card
-          .locator("dt")
-          .evaluateAll((terms) =>
-            Object.fromEntries(terms.map((term) => [term.textContent, term.nextElementSibling?.textContent])),
-          ),
+        card.locator("dt").evaluateAll((terms) =>
+          // f0944212: each argument shows a readable label; its exact name is the term's title.
+          Object.fromEntries(terms.map((term) => [term.getAttribute("title"), term.nextElementSibling?.textContent])),
+        ),
       )
       .toEqual({ title: TITLE, team: "ENG" });
   }

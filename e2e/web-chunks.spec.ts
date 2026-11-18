@@ -92,6 +92,11 @@ async function withFakeApi(browser: Browser, routes: Record<string, Reply | Prom
   return { context, page: await context.newPage(), unscripted };
 }
 
+/** ADR-0126: the sidebar's "Waiting on you" reads it in every area; nothing waits on Ada here. */
+const NOTHING_WAITING: Reply = {
+  status: 200,
+  body: { approvals: [], agentsWaiting: [], failures: [], updates: [], needsYou: 0, updatesSinceYouLeft: 0 },
+};
 const UNAUTHENTICATED: Reply = {
   status: 401,
   body: { type: "about:blank", title: "Sign in to continue", status: 401, code: "unauthorized" },
@@ -144,6 +149,7 @@ test("a Room opened before the Markdown parser arrives shows its replies formatt
     "GET /api/rooms": { status: 200, body: { rooms: [ROOM] } },
     // ADR-0086: Work also reads the person's conversations, for the sidebar.
     "GET /api/conversations": { status: 200, body: { conversations: [] } },
+    "GET /api/waiting": NOTHING_WAITING,
     [`GET /api/rooms/${ROOM.id}`]: { status: 200, body: ROOM_DETAIL },
     [`GET /api/rooms/${ROOM.id}/events`]: { status: 200, body: { events: EVENTS, lastSeq: 3 } },
     [`GET /api/rooms/${ROOM.id}/runs/attention`]: { status: 200, body: { runs: [] } },
@@ -218,6 +224,7 @@ for (const { answer, reply, shows } of HISTORY_REFUSALS) {
       "GET /api/rooms": { status: 200, body: { rooms: [ROOM] } },
       // ADR-0086: Work also reads the person's conversations, for the sidebar.
       "GET /api/conversations": { status: 200, body: { conversations: [] } },
+      "GET /api/waiting": NOTHING_WAITING,
       [`GET /api/rooms/${ROOM.id}`]: { status: 200, body: ROOM_DETAIL },
       [`GET /api/rooms/${ROOM.id}/events`]: reply,
       [`GET /api/rooms/${ROOM.id}/runs/attention`]: { status: 200, body: { runs: [] } },
@@ -250,9 +257,15 @@ test("an Owner going to Manage gets People beside the same sidebar, with no othe
     "GET /api/rooms": { status: 200, body: { rooms: [] } },
     // ADR-0086: Work also reads the person's conversations, for the sidebar.
     "GET /api/conversations": { status: 200, body: { conversations: [] } },
+    "GET /api/waiting": NOTHING_WAITING,
     "GET /api/members": { status: 200, body: { members: [], invites: [] } },
     // #647: Work's home reads the agents, for "Create your first agent".
     "GET /api/agents": { status: 200, body: { agents: [], canCreate: true } },
+    // ADR-0121: an Owner's shell reads the first run's state; this workspace is past it.
+    "GET /api/onboarding": {
+      status: 200,
+      body: { step: "done", companyDescription: null, teamTemplate: null, checklist: { dismissed: true, items: [] } },
+    },
   });
   await page.goto("/");
   const sidebar = page.getByRole("navigation", { name: "Sidebar" });
