@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { githubJobs, IMAGE_GROUPS, outputLines, planFor, shellJoin } from "./ci-matrix.mjs";
+import { ciPlan } from "./ci-plan.mjs";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const jobsFor = (files) => githubJobs(ciPlan(files, root, () => undefined));
+const named = (list) => list.map(({ name }) => name);
+
+// fails if: a check that always runs on a pull request loses its job, two of them share one again, or the script tests
+// lose the Postgres that scripts/test-global-setup.test.mjs connects to
+test("lint, audit, types and the script tests are jobs of their own on every diff", () => {
+  const { checks, tests } = jobsFor(["docs/README.md"]);
+  assert.deepEqual(named(checks), ["audit", "static", "typecheck"]);
+  assert.deepEqual(named(tests), ["test:scripts"]);
+});
+
+// fails if: the test matrix stops following what the diff reaches (ci-plan.mjs), or a package's tests share a job
+test("the test matrix is the plan's selection, one job per package", () => {
+  const { tests } = jobsFor(["apps/web/src/App.tsx"]);
+  assert.deepEqual(named(tests), ["test:scripts", "test apps/web"]);
+  assert.deepEqual(tests[1].command, "bun run --filter @agora/web test");
+  const domain = named(jobsFor(["packages/domain/src/schema.ts"]).tests);
+  assert.deepEqual(domain, [
+    "test:scripts",
+    "test apps/api",
+    "test apps/connectors",
+    "test apps/run-worker",
+    "test apps/web",
+    "test packages/domain",
+  ]);
+});
+
+// fails if: the tests that only read files wait for a database job, or the heavy readers lose their database
+test("readers that use no database run with the checks, the others with the tests", () => {
+  const light = jobsFor(["apps/api/src/new-file.mjs"]);
+  assert.ok(named(light.checks).includes("readers packages/domain"), named(light.checks));
+  const heavy = jobsFor(["biome.json"]);
+  assert.deepEqual(named(heavy.tests), ["test:scripts", "readers apps/run-worker"]);
+});
+
+// fails if: the bundle budget runs without the build it measures, or the build runs on a documents-only diff
+test("the build carries the bundle budget, and only when the plan asks for it", () => {
+  const web = jobsFor(["apps/web/src/App.tsx"]).checks.find(({ name }) => name === "build");
+  assert.equal(web.command, "bun run build && bun run check:bundle");
+  const worker = jobsFor(["apps/run-worker/src/main.ts"]).checks.find(({ name }) => name === "build");
+  assert.equal(worker.command, "bun run build");
+  assert.equal(
+    jobsFor(["docs/README.md"]).checks.find(({ name }) => name === "build"),
+    undefined,
+  );
+});
+
+// fails if: Rust, the images or the architecture model run on a diff that cannot reach them, or skip one that can
+test("Rust, images and the architecture model follow the plan", () => {
+  assert.deepEqual(jobsFor(["docs/README.md"]).images, []);
+  assert.equal(jobsFor(["docs/README.md"]).rust, false);
+  assert.equal(jobsFor(["rust/crates/core/src/lib.rs"]).rust, true);
+  assert.equal(jobsFor(["architecture/model.c4"]).architecture, true);
+  assert.deepEqual(jobsFor(["apps/api/Dockerfile"]).images, IMAGE_GROUPS);
+  assert.deepEqual(IMAGE_GROUPS, ["api-web", "run-worker", "core-connectors", "credentials"]);
+});
+
+// fails if: every job gets the same time budget again, so a slow check hides behind the test suites' limit
+test("each job has its own budget", () => {
+  const { checks, tests } = jobsFor(["packages/domain/src/schema.ts"]);
+  const budget = (list, name) => list.find((job) => job.name === name).budget;
+  assert.equal(budget(checks, "audit"), 2);
+  assert.equal(budget(checks, "static"), 5);
+  assert.equal(budget(checks, "typecheck"), 5);
+  assert.equal(budget(checks, "build"), 10);
+  assert.equal(budget(tests, "test packages/domain"), 15);
+});
+
+// fails if: a push to development runs only what its diff reaches: the whole suite runs before anything reaches main
+test("a push to development plans the whole suite, without journeys or mutation", () => {
+  const push = githubJobs(planFor({ event: "push", files: ["docs/README.md"], root }));
+  assert.equal(push.rust, true);
+  assert.equal(push.architecture, true);
+  assert.deepEqual(push.images, IMAGE_GROUPS);
+  assert.ok(named(push.tests).includes("test packages/domain"));
+  const pr = githubJobs(planFor({ event: "pull_request", files: ["docs/README.md"], root }));
+  assert.deepEqual(named(pr.tests), ["test:scripts"]);
+});
+
+// fails if: an argument with a space or a quote reaches the shell split, as the readers' file lists would
+test("commands are quoted for the shell", () => {
+  assert.equal(shellJoin(["bun", "run", "lint"]), "bun run lint");
+  assert.equal(shellJoin(["bash", "-c", "a && b"]), "bash -c 'a && b'");
+  assert.equal(shellJoin(["echo", "it's"]), "echo 'it'\\''s'");
+});
+
+// fails if: GitHub reads a matrix or a flag it cannot parse
+test("the outputs are one line each, JSON for the lists", () => {
+  const lines = outputLines({
+    checks: [{ name: "static", command: "bun run lint", budget: 5 }],
+    tests: [],
+    images: [],
+    rust: true,
+    architecture: false,
+  });
+  assert.deepEqual(lines, [
+    'checks=[{"name":"static","command":"bun run lint","budget":5}]',
+    "tests=[]",
+    "images=[]",
+    "rust=true",
+    "architecture=false",
+  ]);
+});
