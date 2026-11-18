@@ -460,3 +460,71 @@ it.each([
   }
   expect(opened).toEqual([...(canSeeRun ? [RUN] : []), ...(canEditAgent ? [ATLAS] : [])]);
 });
+
+// #1119: each line of a run that did not respond stays right after the message that asked for that run.
+const SECOND_RUN = "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2";
+const secondRequest = { ...request, seq: 3, eventId: eventId(3), payload: { text: "E os prazos?" } };
+const secondFailed = {
+  ...failed,
+  seq: 4,
+  eventId: eventId(4),
+  payload: { ...failed.payload, runId: SECOND_RUN, triggerSeq: 3 },
+};
+const listedAs = (run: typeof failed.payload) => ({
+  ...run,
+  canDismiss: true,
+  canRetry: true,
+  canSeeRun: false,
+  canEditAgent: false,
+});
+
+/** The messages and the lines of runs, as the conversation shows them from top to bottom. */
+function timeline() {
+  const items = [
+    ...["O Atlas pode resumir os riscos?", "E os prazos?"].flatMap((text) =>
+      screen.queryAllByText(text).map((node) => ({ label: text, node })),
+    ),
+    ...screen.queryAllByRole("status", { name: "Atlas needs attention" }).map((node) => ({ label: "notice", node })),
+  ];
+  return items
+    .sort((a, b) => (a.node.compareDocumentPosition(b.node) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+    .map((item) => item.label);
+}
+
+// fails if: the line of the first run moves under the second message when a second run fails after it, so both
+// lines read as answers to the last message
+it("the line of each run that failed stays right after the message that asked for it as another one fails", async () => {
+  const api = roomOf(BEA, {
+    [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, failed], lastSeq: 2 } },
+    [`/api/rooms/${ROOM_ID}/runs/attention`]: [
+      { status: 200, body: { runs: [listedAs(failed.payload)] } },
+      { status: 200, body: { runs: [listedAs(failed.payload), listedAs(secondFailed.payload)] } },
+    ],
+  });
+  await noticeLine();
+  await waitFor(() => expect(api.live.opened).toHaveLength(1));
+  expect(timeline()).toEqual(["O Atlas pode resumir os riscos?", "notice"]);
+
+  await act(async () => api.live.latest().emit("room.event", { roomId: ROOM_ID, event: secondRequest }));
+  await act(async () => api.live.latest().emit("room.event", { roomId: ROOM_ID, event: secondFailed }));
+
+  await waitFor(() => expect(screen.getAllByRole("status", { name: "Atlas needs attention" })).toHaveLength(2));
+  expect(timeline()).toEqual(["O Atlas pode resumir os riscos?", "notice", "E os prazos?", "notice"]);
+});
+
+// fails if: opening again a Room with two runs that failed shows both lines after the last message
+it("opening a Room with two runs that failed shows each line right after the message that asked for it", async () => {
+  roomOf(BEA, {
+    [`/api/rooms/${ROOM_ID}/events`]: {
+      status: 200,
+      body: { events: [request, failed, secondRequest, secondFailed], lastSeq: 4 },
+    },
+    [`/api/rooms/${ROOM_ID}/runs/attention`]: {
+      status: 200,
+      body: { runs: [listedAs(failed.payload), listedAs(secondFailed.payload)] },
+    },
+  });
+
+  await waitFor(() => expect(screen.getAllByRole("status", { name: "Atlas needs attention" })).toHaveLength(2));
+  expect(timeline()).toEqual(["O Atlas pode resumir os riscos?", "notice", "E os prazos?", "notice"]);
+});

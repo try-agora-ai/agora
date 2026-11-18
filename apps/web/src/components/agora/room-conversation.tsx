@@ -424,6 +424,16 @@ export function RoomConversation({
     return label === undefined ? null : <DaySeparator label={label} />;
   };
 
+  // #1119: the line of a run that stopped or failed stays right after the message that asked for it, so a later run
+  // that fails never takes it along; one whose message is not loaded (an older page) shows at the end, as before.
+  const shownSeqs = new Set(shown.map((event) => event.seq));
+  const noticesAfter = new Map<number, RunNotice[]>();
+  for (const notice of notices) {
+    if (shownSeqs.has(notice.triggerSeq))
+      noticesAfter.set(notice.triggerSeq, [...(noticesAfter.get(notice.triggerSeq) ?? []), notice]);
+  }
+  const unanchored = notices.filter((notice) => !shownSeqs.has(notice.triggerSeq));
+
   // ADR-0116: a "Memory updated" card never splits a person's message group.
   const grouped = shown.filter((event) => event.type !== "memory.admitted");
   const before = new Map(grouped.map((event, index) => [event.seq, grouped[index - 1]]));
@@ -709,11 +719,18 @@ export function RoomConversation({
           <HistoryLoader kind="earlier-failed" onRetry={() => void log.loadOlder()} />
         )}
         {/* A run's state (#18) has no line of its own in the conversation: while it works, the Room shows the
-            working line, and then its reply (#19); stopped or failed, the working line says so until dismissed (#20). */}
+            working line, and then its reply (#19); stopped or failed, a line says so after the message that asked for it
+            until dismissed (#20, #1119). */}
         {shown.map((event) => (
           <Fragment key={`event-${event.seq}`}>
             {dayAbove(`event-${event.seq}`)}
             <ConversationItem deps={depsOf(event)} draw={() => itemOf(event)} />
+            {noticesAfter.has(event.seq) && (
+              // Pulled up against its message, as the working slot is against the last one.
+              <div className="-mt-2 flex shrink-0 flex-col gap-1">
+                <WorkingLine agents={[]} notices={noticesAfter.get(event.seq)} placement="inline" />
+              </div>
+            )}
           </Fragment>
         ))}
         {log.pending.map((message) => (
@@ -739,7 +756,7 @@ export function RoomConversation({
         {/* #873: its place is held, so the first line of an agent starting moves no message up; only a second agent's
             does. Pulled up against the last message, so the end of the conversation keeps little empty. */}
         <div data-working-slot="" className={cn("-mt-2 flex shrink-0 flex-col gap-1", !atStart && "min-h-7")}>
-          {atBottom && <WorkingLine agents={agentsAtWork} notices={notices} placement="inline" />}
+          {atBottom && <WorkingLine agents={agentsAtWork} notices={unanchored} placement="inline" />}
         </div>
       </section>
       {/* #473 (#472, ADR-0079): floating over the end of the conversation, above the pinned working line, so it covers
@@ -757,7 +774,7 @@ export function RoomConversation({
           </Button>
         )}
       </div>
-      {!atBottom && <WorkingLine agents={agentsAtWork} notices={notices} placement="pinned" />}
+      {!atBottom && <WorkingLine agents={agentsAtWork} notices={unanchored} placement="pinned" />}
     </>
   );
 }

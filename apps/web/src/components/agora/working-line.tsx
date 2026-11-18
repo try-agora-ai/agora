@@ -15,6 +15,8 @@ type Destination = { href: string; open: () => void };
  */
 export type RunNotice = {
   runId: string;
+  /** #1119: the seq of the message that asked for the run; the line stays right after it. */
+  triggerSeq: number;
   kind: "not_responded" | "stopped";
   agent: string;
   /** The limit a run that did not respond stopped at; none for one that failed (#233). */
