@@ -68,7 +68,7 @@ export function mutationIssueBody({ since, head, survivors, unproven }) {
 }
 
 /** Survivors go to their own issue, which stays open until a night mutates clean. */
-function reportMutation({ sha, mutation, report, resolve }) {
+export function reportMutation({ sha, mutation, report, resolve }) {
   if (mutation.survivors.length > 0 || mutation.unproven.length > 0) {
     report(MUTATION_ISSUE, mutationIssueBody(mutation));
   } else {
