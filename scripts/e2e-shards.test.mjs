@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { globSync } from "node:fs";
+import { globSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { e2eShards, specsOf } from "./e2e-shards.mjs";
@@ -29,9 +31,36 @@ test("more shards than specs is refused", () => {
 
 // fails if: a spec of e2e/ is in no shard or in two, so a journey is skipped or run twice
 test("the shards of the repository cover every spec exactly once", () => {
-  const specs = globSync("*.spec.ts", { cwd: `${root}e2e` }).sort();
+  const specs = globSync("**/*.spec.ts", { cwd: `${root}e2e` }).sort();
   const shards = specsOf(root, 4);
   assert.equal(shards.length, 4);
   for (const shard of shards) assert.ok(shard.length > 0);
   assert.deepEqual(shards.flat().sort(), specs);
+});
+
+// fails if: a journey lands on a shard without the one whose data it uses, on a stack of its own that never ran it
+test("a spec and its prerequisite share a shard, the pair weighed as one", () => {
+  const durations = { "a.spec.ts": 100, "lib.spec.ts": 60, "perm.spec.ts": 50, "d.spec.ts": 90 };
+  const shards = e2eShards(Object.keys(durations), durations, 2, { "perm.spec.ts": ["lib.spec.ts"] });
+  assert.deepEqual(shards, [
+    ["lib.spec.ts", "perm.spec.ts"],
+    ["a.spec.ts", "d.spec.ts"],
+  ]);
+});
+
+// fails if: the permissions journey runs without the Connections the Library journey creates (#839)
+test("the permissions journey runs on the shard of the Library journey", () => {
+  const shard = specsOf(root, 4).find((each) => each.includes("permissoes-e-gate.spec.ts"));
+  assert.ok(shard.includes("library-na-room.spec.ts"));
+});
+
+// fails if: a spec in a folder under e2e/, which Playwright finds, is left out of every shard
+test("specs in folders under e2e/ are found too", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "e2e-shards-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, "e2e/inner"), { recursive: true });
+  writeFileSync(join(dir, "e2e/durations.json"), "{}");
+  writeFileSync(join(dir, "e2e/top.spec.ts"), "");
+  writeFileSync(join(dir, "e2e/inner/deep.spec.ts"), "");
+  assert.deepEqual(specsOf(dir, 2, {}).flat().sort(), ["inner/deep.spec.ts", "top.spec.ts"]);
 });

@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseEnv } from "node:util";
 import { BASE, NIGHTLY_CONTEXT, NIGHTLY_ISSUE, requireLock, runPr } from "./ci-local.mjs";
+import { MUTATION_ISSUE } from "./ci-nightly.mjs";
 
 const OWN_INFRA_PREFIX = "agora-wt-";
 // The local CI imports its plan from the checkout this file lives in, not from the branch it judges (#1129).
@@ -78,6 +79,23 @@ function promote({ bodyFile, run, log }) {
   ]).out;
   if (nightly !== "success") {
     return stop(`the nightly run on ${sha} reads "${nightly}", not success: run \`bun run ci:nightly\` on it first`);
+  }
+  // ADR-0114, amended in #1086: the daily mutation runs on another commit than the push, so it cannot paint `nightly`;
+  // a survivor still holds the promotion through its open issue.
+  const survivors = run("gh", [
+    "issue",
+    "list",
+    "--state",
+    "open",
+    "--search",
+    `"${MUTATION_ISSUE}" in:title`,
+    "--json",
+    "number,title",
+  ]);
+  if (survivors.code !== 0) return stop(`could not read the issue "${MUTATION_ISSUE}": ${survivors.err}`);
+  const survivor = JSON.parse(survivors.out || "[]").find(({ title }) => title === MUTATION_ISSUE);
+  if (survivor) {
+    return stop(`"${MUTATION_ISSUE}" (#${survivor.number}) is open: kill the surviving mutants first (ADR-0114)`);
   }
   const open = JSON.parse(
     run("gh", ["pr", "list", "--head", BASE, "--base", "main", "--state", "open", "--json", "number"]).out || "[]",

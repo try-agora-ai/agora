@@ -31,21 +31,23 @@ export async function runDailyMutation({
   } catch (error) {
     log(`could not read the mutation report: ${error.message}`);
   }
-  // A report of another commit is an old one.
-  if (mutation?.head !== sha) mutation = undefined;
+  // A report of another commit is an old one, and a clean report with a red exit, or a red one with a crash, contradicts
+  // its process: neither proves anything.
+  const red = mutation && (mutation.survivors.length > 0 || mutation.unproven.length > 0);
+  if (mutation?.head !== sha || code !== (red ? 1 : 0)) mutation = undefined;
   if (mutation) writeBaseline(nextBaseline(baseline ?? seed, mutation));
   try {
     if (mutation) reportMutation({ sha, mutation, report, resolve });
     else {
       report(
         MUTATION_ISSUE,
-        `A mutação diária desde \`${since}\` não terminou em \`${sha}\` (exit ${code}) e não deixou relatório: nada foi provado neste dia (ADR-0114). Execução: ${runUrl}`,
+        `A mutação diária desde \`${since}\` não terminou em \`${sha}\` (exit ${code}) e não deixou um relatório que bata com o resultado do processo: nada foi provado neste dia (ADR-0114). Execução: ${runUrl}`,
       );
     }
   } catch (error) {
     log(`could not update the issue: ${error.message}`);
   }
-  return code === 0 && mutation !== undefined && mutation.survivors.length === 0 && mutation.unproven.length === 0;
+  return code === 0 && mutation !== undefined;
 }
 
 if (import.meta.main) {

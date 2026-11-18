@@ -113,8 +113,12 @@ test("a first day that crashes still seeds the baseline at its commit", async ()
   assert.deepEqual(seen.baselines, [{ sha: "head", proven: {} }]);
 });
 
-// fails if: a mutation process that exits red after writing a clean report passes as a clean day
-test("a red exit is a red day, whatever the report says", async () => {
-  const { run } = scene({ baseline: { sha: "base", proven: {} }, code: 1, report: clean("base") });
+// fails if: a mutation process that exits red after writing a clean report passes as a clean day, moves the baseline or
+// closes the issue
+test("a red exit with a clean report is a red day that proves nothing", async () => {
+  const { seen, run } = scene({ baseline: { sha: "base", proven: {} }, code: 1, report: clean("base") });
   assert.equal(await run(), false);
+  assert.deepEqual(seen.baselines, []);
+  assert.deepEqual(seen.resolved, []);
+  assert.match(seen.reports[0].body, /não terminou em `head` \(exit 1\)/);
 });

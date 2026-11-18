@@ -25,7 +25,7 @@ Data: 2026-11-18. O `nightly` passou a vir de cada push na `development` (ADR-00
 - **Onde e quando.** `.github/workflows/mutation.yml`, uma vez por dia às 3h de Brasília (e por disparo manual), na `development`, com Postgres, Valkey e S3 como os testes do `ci.yml`. `scripts/ci-mutation.mjs` aplica as mesmas regras desta decisão: semente sem linha de base, avanço só com relatório limpo, arquivos provados lembrados, o teto de 90 minutos e a issue `Mutantes sobreviventes na development`.
 - **A linha de base** fica no cache do Actions: cada dia salva uma entrada nova com o prefixo `mutation-baseline-`, e o dia seguinte restaura a mais nova. O cache expira com 7 dias sem leitura; sem ele, o dia volta a semear no próprio commit, como sem arquivo.
 - **Uma rodada sem relatório** (o processo caiu) fica vermelha e comenta a mesma issue, com o exit code e o link; ela não abre a `Rodada noturna vermelha na development`, que agora é da suíte de cada push.
-- **Mutante vivo não pinta mais o `nightly`.** A mutação roda num commit e numa hora diferentes do push, e o status é do commit. A promoção para a `main` passa a depender da suíte inteira no commit; o sobrevivente fica na issue até o conserto. Isso muda o "Risco aceito" abaixo e pede a confirmação do fundador.
+- **Mutante vivo não pinta mais o `nightly`, mas continua barrando a promoção.** A mutação roda num commit e numa hora diferentes do push, e o status é do commit. Por isso o `publish:pr development` recusa a promoção enquanto a issue `Mutantes sobreviventes na development` estiver aberta, ou quando não consegue lê-la. O "Risco aceito" abaixo continua valendo.
 - A noturna local (`bun run ci:nightly`), alternativa à mão, continua mutando com a linha de base da máquina.
 
 ## Risco aceito
