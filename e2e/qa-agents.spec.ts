@@ -222,20 +222,20 @@ test("one agent serves five waiting requests in order and preserves a refused si
   for (const page of [owner, member]) {
     await expect(replies(page)).toHaveCount(8);
     await expect(working(page)).toHaveCount(0);
-    const texts = await replies(page).getByTestId("message-text").allTextContents();
-    // The three held replies end together, in any order; the waiting agent's follow, one request after another.
-    expect(texts.slice(0, 3).sort()).toEqual(["Active response 1.", "Active response 2.", "Active response 3."]);
-    expect(texts.slice(3)).toEqual([
+    // The three held replies are posted independently, so only the waiting agent's own replies keep an order: each
+    // names its request, which mentions that agent.
+    const active = await replies(page).filter({ hasNotText: waiting }).getByTestId("message-text").allTextContents();
+    expect(active.sort()).toEqual(["Active response 1.", "Active response 2.", "Active response 3."]);
+    const served = replies(page).filter({ hasText: waiting });
+    await expect(served.getByTestId("message-text")).toHaveText([
       "Queued response 1.",
       "Queued response 2.",
       "Queued response 3.",
       "Queued response 4.",
       "Queued response 5.",
     ]);
-    const requests = await replies(page)
-      .getByRole("button", { name: /^Go to the request of / })
-      .allTextContents();
-    expect(requests.slice(3).map((text) => text.match(/Waiting request \d\./)?.[0])).toEqual([
+    const requests = await served.getByRole("button", { name: /^Go to the request of / }).allTextContents();
+    expect(requests.map((text) => text.match(/Waiting request \d\./)?.[0])).toEqual([
       "Waiting request 1.",
       "Waiting request 2.",
       "Waiting request 3.",
