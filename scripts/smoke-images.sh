@@ -85,6 +85,15 @@ wait_for "postgres" docker exec "$id-postgres" pg_isready -h 127.0.0.1 -U agora 
 
 database_url="postgres://agora:agora@postgres:5432/agora_api"
 
+# The run worker's runs and the Connectors' upserts are workflows. Once per script: in the whole run the Connectors use
+# the server the run worker's section started.
+start_temporal() {
+  if docker container inspect "$id-temporal" >/dev/null 2>&1; then return 0; fi
+  docker run -d --name "$id-temporal" --network "$id" --network-alias temporal "$temporal_image" \
+    server start-dev --ip 0.0.0.0 >/dev/null
+  wait_for "temporal" docker exec "$id-temporal" temporal operator cluster health --address 127.0.0.1:7233
+}
+
 # The group api-web checks the migrations themselves, below; the run worker's group only needs the database they make.
 if [ "$group" = run-worker ]; then
   docker run --rm --network "$id" -e API_DATABASE_URL="$database_url" "agora-api:$id" node dist/migrate.mjs >/dev/null
@@ -647,13 +656,11 @@ echo "$output" | grep -q "TransportError" ||
 # telemetry on, does not export the workflow's span (the interceptor bundled with the workflows, and its sink) and the
 # model's span (#173)
 echo "== run-worker: up, and a run's workflow concluded against Temporal's development server"
-docker run -d --name "$id-temporal" --network "$id" --network-alias temporal "$temporal_image" \
-  server start-dev --ip 0.0.0.0 >/dev/null
+start_temporal
 # The model is faked: the image speaks to it as to OpenAI, through OPENAI_BASE_URL.
 docker run -d --name "$id-openai" --network "$id" --network-alias openai \
   -v "$PWD/scripts/smoke-fake-openai.mjs:/smoke/fake-openai.mjs:ro" --entrypoint node \
   "$(grep -m1 '^FROM node:24-slim' apps/run-worker/Dockerfile | awk '{print $2}')" /smoke/fake-openai.mjs >/dev/null
-wait_for "temporal" docker exec "$id-temporal" temporal operator cluster health --address 127.0.0.1:7233
 # A receiver that prints a line for each trace export holding the run's workflow span or the model's span.
 docker run -d --name "$id-otlp-worker" --network "$id" --network-alias otlp-worker --entrypoint node \
   "agora-run-worker:$id" -e '
@@ -726,6 +733,7 @@ fi
 
 # == The Core and the Connectors, which index into it: group core-connectors.
 if wants core-connectors; then
+start_temporal
 echo "== core: refuses to start without a required variable"
 if output=$(docker run --rm --network "$id" -e CORE_CALLER_TOKENS=api=smoke-token-of-the-api-service-0000000000 "agora-core:$id" 2>&1); then
   echo "the Core started without CORE_DATABASE_URL; make it fail at startup when the variable is missing" >&2; exit 1
