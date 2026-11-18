@@ -397,7 +397,7 @@ export function CollectionPage({
       {maintainersText && <p className="text-13 text-muted-foreground">{maintainersText}</p>}
       <Tabs value={selectedTab} onValueChange={setSelectedTab} className="gap-5">
         {/* Four tabs outgrow a 320 px screen (#1140): the list wraps instead of scrolling sideways, and each trigger keeps the one-row height. */}
-        <TabsList className="h-auto min-h-8 max-w-full flex-wrap justify-start">
+        <TabsList className="max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto">
           {collection.canManage && (
             <TabsTrigger className="h-6.5 flex-none text-muted-foreground" value="access">
               {access.label}
