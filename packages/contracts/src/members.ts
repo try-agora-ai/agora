@@ -12,8 +12,10 @@ export const MemberResponse = z.strictObject({
   name: z.string(),
   email: z.string(),
   role: WorkspaceRole,
-  /** Owners always; a member when an Owner allowed it ("Allow creating agents"). */
+  /** Whether they create agents now, under Governance's "Who can create agents" (#1115). */
   canCreateAgents: z.boolean(),
+  /** Whether an Owner allowed them ("Allow creating agents", #10), which counts under Owners only and groups. */
+  allowedToCreateAgents: z.boolean(),
 });
 export type MemberResponse = z.infer<typeof MemberResponse>;
 

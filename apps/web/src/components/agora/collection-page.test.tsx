@@ -26,6 +26,7 @@ const person = (id: string, name: string, role: "owner" | "member") => ({
   email: `${name.split(" ")[0]?.toLowerCase()}@acme.com`,
   role,
   canCreateAgents: role === "owner",
+  allowedToCreateAgents: role === "owner",
 });
 const ANA = person("b2", "Ana Lima", "owner");
 const BRUNO = person("b1", "Bruno Costa", "member");

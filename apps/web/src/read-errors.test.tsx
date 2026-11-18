@@ -149,7 +149,16 @@ it("Members retries only its failed reading", async () => {
         {
           status: 200,
           body: {
-            members: [{ userId: USER.id, name: USER.name, email: USER.email, role: "owner", canCreateAgents: true }],
+            members: [
+              {
+                userId: USER.id,
+                name: USER.name,
+                email: USER.email,
+                role: "owner",
+                canCreateAgents: true,
+                allowedToCreateAgents: true,
+              },
+            ],
             invites: [],
           },
         },

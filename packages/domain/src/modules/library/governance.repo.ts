@@ -65,6 +65,24 @@ export async function findGovernanceSubjectsOf(
   return new Set(rows.map((row) => asSubject(row.subject)));
 }
 
+/** #1115: the people in an active group chosen for "Who can create agents", through an active membership. */
+export async function listAgentGroupMembers(db: Db | Tx, auth: AuthContext): Promise<Set<string>> {
+  const rows = await db
+    .selectDistinct({ userId: workspaceGroupMember.userId })
+    .from(governanceGroup)
+    .innerJoin(workspaceGroup, ofChosenGroup)
+    .innerJoin(
+      workspaceGroupMember,
+      and(
+        eq(workspaceGroupMember.workspaceId, governanceGroup.workspaceId),
+        eq(workspaceGroupMember.groupId, governanceGroup.groupId),
+        eq(workspaceGroupMember.status, "active"),
+      ),
+    )
+    .where(and(activeChoice(auth), eq(governanceGroup.subject, "agents")));
+  return new Set(rows.map((row) => row.userId));
+}
+
 /** Which of `groupIds` are active groups of the caller's workspace. */
 export async function findActiveGroupIds(db: Db | Tx, auth: AuthContext, groupIds: string[]): Promise<Set<string>> {
   const rows = await db

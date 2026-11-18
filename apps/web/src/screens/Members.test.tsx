@@ -13,14 +13,29 @@ const DIEGO = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d3";
 const FABIO_INVITE = "invite_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1";
 const GABRIELA_INVITE = "invite_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e2";
 
-type Person = { userId: string; name: string; email: string; role: "owner" | "member"; canCreateAgents: boolean };
-const ada: Person = { userId: USER.id, name: USER.name, email: USER.email, role: "owner", canCreateAgents: true };
+type Person = {
+  userId: string;
+  name: string;
+  email: string;
+  role: "owner" | "member";
+  canCreateAgents: boolean;
+  allowedToCreateAgents: boolean;
+};
+const ada: Person = {
+  userId: USER.id,
+  name: USER.name,
+  email: USER.email,
+  role: "owner",
+  canCreateAgents: true,
+  allowedToCreateAgents: true,
+};
 const bruno: Person = {
   userId: BRUNO,
   name: "Bruno Lima",
   email: "bruno@acme.com",
   role: "owner",
   canCreateAgents: true,
+  allowedToCreateAgents: true,
 };
 const carla: Person = {
   userId: CARLA,
@@ -28,6 +43,7 @@ const carla: Person = {
   email: "carla@acme.com",
   role: "member",
   canCreateAgents: true,
+  allowedToCreateAgents: true,
 };
 const diego: Person = {
   userId: DIEGO,
@@ -35,6 +51,7 @@ const diego: Person = {
   email: "diego@acme.com",
   role: "member",
   canCreateAgents: false,
+  allowedToCreateAgents: false,
 };
 
 /** An invite last sent `sentDaysAgo` days ago (and an hour), so it expires 7 days after that. */
@@ -291,7 +308,10 @@ it("Make owner asks to confirm, promotes the person and the row shows Owner", as
       "/api/me": SIGNED_IN,
       "/api/rooms": NO_ROOMS,
       [MEMBERS]: ACME,
-      [`PUT ${MEMBERS}/${DIEGO}/role`]: { status: 200, body: { ...diego, role: "owner", canCreateAgents: true } },
+      [`PUT ${MEMBERS}/${DIEGO}/role`]: {
+        status: 200,
+        body: { ...diego, role: "owner", canCreateAgents: true, allowedToCreateAgents: false },
+      },
     },
     PATH,
   );
@@ -391,8 +411,14 @@ it("Allow and Stop allowing creating agents act at once and the badge follows", 
       "/api/me": SIGNED_IN,
       "/api/rooms": NO_ROOMS,
       [MEMBERS]: ACME,
-      [`PUT ${MEMBERS}/${DIEGO}/agent-permission`]: { status: 200, body: { ...diego, canCreateAgents: true } },
-      [`PUT ${MEMBERS}/${CARLA}/agent-permission`]: { status: 200, body: { ...carla, canCreateAgents: false } },
+      [`PUT ${MEMBERS}/${DIEGO}/agent-permission`]: {
+        status: 200,
+        body: { ...diego, canCreateAgents: true, allowedToCreateAgents: true },
+      },
+      [`PUT ${MEMBERS}/${CARLA}/agent-permission`]: {
+        status: 200,
+        body: { ...carla, canCreateAgents: false, allowedToCreateAgents: false },
+      },
     },
     PATH,
   );
@@ -406,6 +432,21 @@ it("Allow and Stop allowing creating agents act at once and the badge follows", 
 
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(api.bodies).toEqual([{ allowed: true }, { allowed: false }]);
+});
+
+// fails if: the badge follows the per-person permission instead of the workspace's rule, or the menu follows the
+// badge instead of the permission (#1115)
+it("under Everyone, a member who was not allowed shows Can create agents and the menu still offers to allow it", async () => {
+  const everyone = { ...diego, canCreateAgents: true, allowedToCreateAgents: false };
+  renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, [MEMBERS]: list([ada, everyone]) }, PATH);
+
+  expect(await rowOf("Diego Rocha")).toHaveTextContent("Can create agents");
+  expect(await openActions(await rowOf("Diego Rocha"), "Diego Rocha")).toEqual([
+    "Make owner",
+    "Make manager",
+    "Allow creating agents",
+    "Remove from workspace",
+  ]);
 });
 
 // fails if: removing does not ask first, or the person stays in the list
@@ -717,6 +758,7 @@ const groupPerson = (userId: string, name: string, role: "owner" | "manager" | "
   email: `${name.split(" ")[0]?.toLowerCase()}@acme.com`,
   role,
   canCreateAgents: false,
+  allowedToCreateAgents: false,
 });
 const PEOPLE = {
   status: 200,
@@ -784,4 +826,42 @@ it("a member at People gets Work and the groups are never asked for", async () =
   expect(await screen.findByRole("button", { name: "Work" })).toHaveAttribute("aria-current", "page");
   expect(screen.queryByRole("tab", { name: "Groups" })).toBeNull();
   expect(api.requests).not.toContain("GET /api/groups");
+});
+
+async function openTab(name: string) {
+  const tab = await screen.findByRole("tab", { name });
+  fireEvent.mouseDown(tab);
+  fireEvent.click(tab);
+}
+
+// fails if: after a change of who is in a group, People keeps showing who could create agents before it (#1115)
+it("taking a person out of a group in Groups and going back to People shows them without Can create agents", async () => {
+  const inSales = { ...groupPerson(DIEGO, "Diego Rocha", "member"), canCreateAgents: true };
+  const people = (diego: typeof inSales) => ({
+    status: 200,
+    body: { members: [{ ...groupPerson(USER.id, USER.name, "owner"), canCreateAgents: true }, diego], invites: [] },
+  });
+  const salesWithDiego = group(SALES, "Sales", [{ id: DIEGO, name: "Diego Rocha" }]);
+  const { api } = renderGroups({
+    "/api/members": [people(inSales), people({ ...inSales, canCreateAgents: false })],
+    "/api/groups": [
+      { status: 200, body: { groups: [salesWithDiego] } },
+      { status: 200, body: { groups: [group(SALES, "Sales", [])] } },
+    ],
+    [`DELETE /api/groups/${SALES}/members/${DIEGO}`]: { status: 204, body: null },
+  });
+  expect(await rowOf("Diego Rocha")).toHaveTextContent("Can create agents");
+
+  await openTab("Groups");
+  const row = within(await screen.findByRole("list", { name: "Groups" })).getByRole("listitem", { name: "Sales" });
+  fireEvent.keyDown(within(row).getByRole("button", { name: "Actions for Sales" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Manage people" }));
+  const dialog = await screen.findByRole("dialog", { name: "People in Sales" });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Diego Rocha/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await openTab("People");
+
+  await waitFor(async () => expect(await rowOf("Diego Rocha")).not.toHaveTextContent("Can create agents"));
+  expect(api.requests.filter((request) => request === "GET /api/members")).toHaveLength(2);
 });

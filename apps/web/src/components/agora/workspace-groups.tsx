@@ -37,6 +37,8 @@ type Props = {
   people: MemberResponse[];
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
+  /** #1115: a change of the groups is done; who is in them can change who creates agents, which People shows. */
+  onChanged: () => void;
 };
 
 /** A change as the API answers it: done, refused with the message to show, or failed. */
@@ -73,7 +75,7 @@ const membersLine = (group: GroupResponse) =>
  * #961 (ADR-0105): Manage → People → Groups. Owners and Managers create, rename and remove the groups of the workspace
  * and choose who is in each; access to Collections is given to a group on the Collection's Access tab.
  */
-export function WorkspaceGroups({ client, people, failureText, onSignedOut }: Props) {
+export function WorkspaceGroups({ client, people, failureText, onSignedOut, onChanged }: Props) {
   const [groups, setGroups] = useState<GroupResponse[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Open>(null);
@@ -95,6 +97,7 @@ export function WorkspaceGroups({ client, people, failureText, onSignedOut }: Pr
   /** `null` once the change is done and the groups are read again; otherwise the message to show. */
   async function settle(result: Change): Promise<string | null> {
     if (result.ok) {
+      onChanged();
       await reading.retry();
       return null;
     }

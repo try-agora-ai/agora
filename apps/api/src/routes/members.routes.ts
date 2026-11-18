@@ -16,6 +16,7 @@ import {
   type MemberView,
   removeFromWorkspace,
   setAgentPermission,
+  withAgentLibrary,
 } from "@agora/domain";
 import type { Context } from "hono";
 import { factory } from "../http/factory.ts";
@@ -29,6 +30,7 @@ const toMemberDto = (member: MemberView): MemberResponse => ({
   email: member.email,
   role: member.role,
   canCreateAgents: member.canCreateAgents,
+  allowedToCreateAgents: member.allowedToCreateAgents,
 });
 
 export const toInviteDto = (invite: InviteView): MembersResponse["invites"][number] => ({
@@ -81,7 +83,7 @@ export const memberRoutes = (deps: Deps) =>
     .createApp()
     .use(requireSession(deps), requireWorkspace)
     .get("/", async (c) => {
-      const result = await listMembers(deps, c.get("auth"));
+      const result = await listMembers(withAgentLibrary(deps), c.get("auth"));
       if (!result.ok) return forbidden(c);
       const body: MembersResponse = {
         members: result.value.members.map(toMemberDto),
@@ -102,7 +104,7 @@ export const memberRoutes = (deps: Deps) =>
       validate("param", MemberParam),
       validate("json", AgentPermissionBody),
       async (c) => {
-        const result = await setAgentPermission({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+        const result = await setAgentPermission({ ...withAgentLibrary(deps), logger: c.get("logger") }, c.get("auth"), {
           userId: userIdOf(c.req.valid("param")),
           allowed: c.req.valid("json").allowed,
         });

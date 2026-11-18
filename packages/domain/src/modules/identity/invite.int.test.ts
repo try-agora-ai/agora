@@ -115,7 +115,7 @@ it("the invited person sees the workspace and who invited, and joins as a member
     workspaceId: owner.auth.workspaceId,
     role: "member",
   });
-  expect(await people(deps, owner.auth)).toEqual({ members: ["Ada:owner:true", "Grace:member:false"], invites: [] });
+  expect(await people(deps, owner.auth)).toEqual({ members: ["Ada:owner:true", "Grace:member:true"], invites: [] });
   expect(deps.logger.lines.filter((line) => line.msg === "audit").map((line) => line.action)).toEqual([
     "invite.created",
     "invite.accepted",
@@ -163,7 +163,7 @@ it("an accepted, a revoked and an expired invite add nobody, each with its own r
     error: { code: "invite_expired" },
   });
   expect(await people(later, owner.auth)).toEqual({
-    members: ["Ada:owner:true", "Grace:member:false"],
+    members: ["Ada:owner:true", "Grace:member:true"],
     invites: ["late@acme.test:expired"],
   });
 });
@@ -228,7 +228,7 @@ it("a person removed from the workspace can be invited again and joins back as a
   );
 
   expect(joined.ok).toBe(true);
-  expect(await people(deps, owner.auth)).toEqual({ members: ["Ada:owner:true", "Grace:member:false"], invites: [] });
+  expect(await people(deps, owner.auth)).toEqual({ members: ["Ada:owner:true", "Grace:member:true"], invites: [] });
 });
 
 // fails if: a person who joined the workspace after opening the invite uses it again, joining nothing and leaving
@@ -245,7 +245,7 @@ it("a person who joined the workspace since opening the invite gets already_in_w
 
   expect(result).toEqual({ ok: false, error: { code: "already_in_workspace" } });
   expect(await people(deps, owner.auth)).toEqual({
-    members: ["Ada:owner:true", "Grace:member:false"],
+    members: ["Ada:owner:true", "Grace:member:true"],
     invites: ["grace@acme.test:pending"],
   });
 });
@@ -291,7 +291,7 @@ it("inviting a person of the workspace is refused; inviting a pending email agai
   expect(again.ok && again.value.invite.id).toBe(first.invite.id);
   expect(again.ok && again.value.invite.expiresAt).toEqual(new Date("2026-01-11T00:00:00.000Z"));
   expect(await people(deps, owner.auth)).toEqual({
-    members: ["Ada:owner:true", "Grace:member:false"],
+    members: ["Ada:owner:true", "Grace:member:true"],
     invites: ["new@acme.test:pending"],
   });
   // The new email carries a new token; the old link stops working.
@@ -353,7 +353,7 @@ it("a member gets forbidden; an Owner of another workspace gets invite_not_found
   });
   expect(await people(deps, outsider.auth)).toEqual({ members: ["Linus:owner:true"], invites: [] });
   expect(await people(deps, owner.auth)).toEqual({
-    members: ["Ada:owner:true", "Grace:member:false"],
+    members: ["Ada:owner:true", "Grace:member:true"],
     invites: ["new@acme.test:pending"],
   });
 });
@@ -439,7 +439,7 @@ it("the same invite accepted twice at once joins once; the other gets invite_acc
     "invite_accepted",
     "joined",
   ]);
-  expect(await people(deps, owner.auth)).toEqual({ members: ["Ada:owner:true", "Grace:member:false"], invites: [] });
+  expect(await people(deps, owner.auth)).toEqual({ members: ["Ada:owner:true", "Grace:member:true"], invites: [] });
 });
 
 // fails if: two invites of different workspaces accepted at once by the same person end in a database error (a

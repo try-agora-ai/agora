@@ -287,13 +287,21 @@ export function routesFor(surface: LibraryCase): Record<string, Reply> {
   });
   get("/members", "MembersResponse", {
     members: [
-      { userId: author.id, name: author.name, email: "ana@example.invalid", role: "owner", canCreateAgents: true },
+      {
+        userId: author.id,
+        name: author.name,
+        email: "ana@example.invalid",
+        role: "owner",
+        canCreateAgents: true,
+        allowedToCreateAgents: false,
+      },
       {
         userId: ids.member,
         name: "Bruno Costa International Research",
         email: "bruno@example.invalid",
         role: "member",
         canCreateAgents: false,
+        allowedToCreateAgents: false,
       },
     ],
     invites: [],
