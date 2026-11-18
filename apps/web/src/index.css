@@ -375,14 +375,15 @@ button[aria-pressed="true"],
   contain-intrinsic-size: auto 5rem;
   overflow-clip-margin: calc(var(--spacing) * 2);
 }
-/* #1141: a day separator is contained too, with its own height as the guess (`py-1 text-xs leading-normal`), never a
-   line's. A line that first shows on screen is painted once at the guessed height before its own; a day above it
-   painted in that frame would move once the line takes its height, a layout shift no one caused. Skipped in that
-   frame as its lines are, it is first painted where it stays. */
+/* #1141: a day separator is contained too, with its own height as the guess, never a line's: the guess sizes the
+   content box (`text-xs leading-normal`), and `py-1` adds its padding around it. A line that first shows on screen is
+   painted once at the guessed height before its own; a day above it painted in that frame would move once the line
+   takes its height, a layout shift no one caused. Skipped in that frame as its lines are, it is first painted where it
+   stays. */
 [data-conversation] > [data-day-separator] {
   flex-shrink: 0;
   content-visibility: auto;
-  contain-intrinsic-size: auto calc(var(--spacing) * 2 + var(--text-xs) * var(--leading-normal));
+  contain-intrinsic-size: auto calc(var(--text-xs) * var(--leading-normal));
 }
 
 /* #850: the selector names the area; only the open destination has a filled selection. */
