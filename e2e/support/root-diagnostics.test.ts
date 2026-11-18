@@ -7,6 +7,9 @@ import { observeRootReads, safeRootBody } from "./root-diagnostics.ts";
 
 // fails if: the diagnostic loses the failed response, its trace, or the correlated service logs
 test("a failed roots reading retains its response and correlated API and Connectors logs", async () => {
+  // #1138: before the server listens, so a browser that cannot start fails the test instead of leaving the server
+  // holding the file's process open until the job times out.
+  const browser = await chromium.launch();
   const server = createServer((request, response) => {
     if (!request.url?.endsWith("/roots")) return response.end("<html></html>");
     response.writeHead(503, { "content-type": "application/json", "x-request-id": "failed-read" });
@@ -16,7 +19,6 @@ test("a failed roots reading retains its response and correlated API and Connect
   await once(server, "listening");
   const address = server.address();
   assert.ok(address && typeof address === "object");
-  const browser = await chromium.launch();
   try {
     const context = await browser.newContext();
     const readings = observeRootReads(context);
@@ -141,6 +143,9 @@ test("root response bodies retain diagnostic state without private strings", () 
 
 // fails if: a canceled browser reading hides the 500 still recorded by the API
 test("an aborted roots response retains transport failure and the server trace", async () => {
+  // #1138: before the server listens, so a browser that cannot start fails the test instead of leaving the server
+  // holding the file's process open until the job times out.
+  const browser = await chromium.launch();
   const server = createServer((request, response) => {
     if (request.url?.endsWith("/roots")) {
       request.socket.destroy();
@@ -152,7 +157,6 @@ test("an aborted roots response retains transport failure and the server trace",
   await once(server, "listening");
   const address = server.address();
   assert.ok(address && typeof address === "object");
-  const browser = await chromium.launch();
   try {
     const context = await browser.newContext();
     const readings = observeRootReads(context);

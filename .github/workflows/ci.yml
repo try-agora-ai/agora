@@ -140,6 +140,16 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: bun install --frozen-lockfile
+      # #1138: the script tests of e2e/support/ drive a real Chromium; without it they fail and the job ran out of time.
+      - name: Cache Chromium
+        if: matrix.name == 'test:scripts'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - name: Install Chromium
+        if: matrix.name == 'test:scripts'
+        run: npx playwright install --with-deps --only-shell chromium
       - name: ${{ matrix.name }}
         env:
           COMMAND: ${{ matrix.command }}
