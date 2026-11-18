@@ -56,7 +56,8 @@ test("the compact sidebar widths and named areas apply in every area", async ({ 
       await expect(currentLink).toHaveCSS("box-shadow", "none");
       await expect(sidebar.locator('[data-slot="sidebar-separator"]')).toHaveCount(area === "Library" ? 1 : 0);
       for (const link of await sidebar.locator('[data-slot="sidebar-content"] a').all()) {
-        await expect(link).toHaveCSS("gap", "12px");
+        // The gap spaces an icon from its label; a Collection's link under Library (e15f061c) is its name alone.
+        if ((await link.locator("svg").count()) > 0) await expect(link).toHaveCSS("gap", "12px");
         await expect(link).toHaveCSS(
           "font-weight",
           (await link.getAttribute("aria-current")) === "page" ? "500" : "400",
