@@ -8,6 +8,7 @@ import {
   AgentToolChoiceListResponse,
   AllRoomsResponse,
   CollectionGrantListResponse,
+  CollectionGroupsResponse,
   CollectionListResponse,
   CollectionResponse,
   CollectionRoomsResponse,
@@ -34,6 +35,7 @@ import {
   ToolListResponse,
   ToolResponse,
   ToolUsersResponse,
+  WaitingOnYouResponse,
   WorkspaceRunsQuery,
   WorkspaceRunsResponse,
 } from "../../packages/contracts/src/index.ts";
@@ -51,6 +53,7 @@ export const schemas = {
   AgentSkillChoiceListResponse,
   AgentToolChoiceListResponse,
   CollectionGrantListResponse,
+  CollectionGroupsResponse,
   CollectionListResponse,
   CollectionResponse,
   CollectionRoomsResponse,
@@ -76,6 +79,7 @@ export const schemas = {
   ToolListResponse,
   ToolResponse,
   ToolUsersResponse,
+  WaitingOnYouResponse,
 };
 
 // #844: fictional long names, served only at the network boundary and checked against public contracts.
@@ -270,6 +274,15 @@ export function routesFor(surface: LibraryCase): Record<string, Reply> {
     workspace: { id: ids.workspace, name: "Acme", slug: "acme-fixture", role: "owner" },
   });
   get("/rooms", "RoomListResponse", { rooms: [] });
+  // The sidebar's "Waiting on you" badge (ADR-0126) reads it on every page.
+  get("/waiting", "WaitingOnYouResponse", {
+    approvals: [],
+    agentsWaiting: [],
+    failures: [],
+    updates: [],
+    needsYou: 0,
+    updatesSinceYouLeft: 0,
+  });
   get("/rooms?archived=true", "RoomListResponse", { rooms: [] });
   get("/collections", "CollectionListResponse", {
     collections: [{ ...collection, peopleWithAccess: 1, roomCount: 1 }],
@@ -280,6 +293,7 @@ export function routesFor(surface: LibraryCase): Record<string, Reply> {
     rooms: [{ id: ids.room, name: names.room }],
     otherRooms: 0,
   });
+  get(`/collections/${ids.collection}/groups`, "CollectionGroupsResponse", { grants: [], groups: [] });
   get(`/collections/${ids.collection}/grants`, "CollectionGrantListResponse", {
     grants: [
       { person: { id: ids.member, name: "Bruno Costa International Research" }, grantedBy: author, grantedAt: date },
