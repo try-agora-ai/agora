@@ -117,8 +117,28 @@ test("the outputs are one line each, JSON for the lists", () => {
 test("the script tests' job installs Chromium before it runs them", () => {
   const workflow = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
   const tests = workflow.slice(workflow.indexOf("\n  tests:\n"), workflow.indexOf("\n  e2e:\n"));
-  const install = tests.indexOf("npx playwright install --with-deps --only-shell chromium");
+  const install = tests.indexOf("npx playwright install --only-shell chromium");
   assert.ok(install > 0, "the tests job has no Chromium install");
   assert.match(tests.slice(tests.lastIndexOf("- name:", install), install), /if: matrix\.name == 'test:scripts'/);
   assert.ok(install < tests.indexOf('run: eval "$COMMAND"'), "Chromium is installed after the command runs");
+});
+
+// fails if: a pull request writes a cache, which then shadows development's for that branch and is never read by another
+// pull request, or a cache step loses the condition that only a push to development seeds it (#1085)
+test("only a push to development writes the caches; every other run only reads them", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+  assert.match(
+    workflow,
+    /\nenv:\n(?: {2}#.*\n)* {2}SEED_CACHES: \$\{\{ github\.event_name == 'push' && github\.ref == 'refs\/heads\/development' \}\}\n/,
+  );
+  const steps = workflow.split("\n      - ").slice(1);
+  const caches = steps.filter((step) => /uses: (actions\/cache|Swatinem\/rust-cache)[@/]/.test(step));
+  assert.ok(caches.length > 0, "the workflow has no cache step");
+  for (const step of caches) {
+    const what = step.split("\n")[0];
+    assert.doesNotMatch(step, /uses: actions\/cache@/, `${what}: restore and save are separate steps`);
+    if (/uses: actions\/cache\/save@/.test(step)) assert.match(step, /\n\s+if: env\.SEED_CACHES == 'true'/, what);
+    if (/uses: Swatinem\/rust-cache@/.test(step))
+      assert.match(step, /\n\s+save-if: \$\{\{ env\.SEED_CACHES == 'true' \}\}/, what);
+  }
 });
