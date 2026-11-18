@@ -1,6 +1,6 @@
 # ADR-0087: O que precisa valer sempre fica em git hook e numa guarda de comandos compartilhada entre Claude Code e Codex; merge só com `local-ci` verde no commit exato, e só o fundador aprova a `main`
 
-Status: aceita (2026-11-03); e2e restrito à noturna até o servidor dedicado, sem mudar os portões (ADR-0092); o passo de mutação do `local-ci` aceita o recibo verde do autor no mesmo commit, árvore e base (ADR-0108); o Actions volta, pago, em runners da Blacksmith, em sombra e sem virar portão (ADR-0130); o `publish:pr` recusa checkout atrás da `development`, e o pull request que muda o plano do CI segue o caminho de `docs/DEVELOPMENT.md` (#1129)
+Status: aceita (2026-11-03); e2e restrito à noturna até o servidor dedicado, sem mudar os portões (ADR-0092); o passo de mutação do `local-ci` aceita o recibo verde do autor no mesmo commit, árvore e base (ADR-0108); o Actions volta, pago, em runners da Blacksmith, em sombra e sem virar portão (ADR-0130); o `publish:pr` recusa checkout atrás da `development`, e o pull request que muda o plano do CI segue o caminho de `docs/DEVELOPMENT.md` (#1129); o `pre-push` imprime a própria duração e tem meta de 9 s (#1092)
 Data: 2026-11-03
 Origem: #817 (épico #816). Decisões do fundador de 2026-11-03: o agente faz merge na `development` só com o CI local verde; só o fundador aprova a promoção para a `main`; no máximo 3 autores simultâneos por projeto; sem pagar GitHub Actions; a regra fica em git hook e em script compartilhado, e não só em linha de instrução. Aplica o ADR-0016 (branches) e o ADR-0003 (migration aplicada não muda).
 
@@ -24,6 +24,25 @@ Em 2026-10-31 PRs foram publicados sem passar pelo CI local, e a `development` p
 - **Comando é separado de texto** por um leitor de shell próprio: o que está em `--body`, heredoc ou `hc-project send` é texto; o que está em `$(…)`, `bash -c`, `eval` ou `hc run` é comando.
 - **Falha aberta só em erro interno.** Um defeito da guarda deixa o comando passar e registra o erro em `~/.local/state/agora/agent-guard-errors.log`, sem o texto do comando. `gh` sem resposta é outra coisa: o status não foi confirmado, e o merge é recusado.
 
+## Emenda (#1092): o `pre-push` mede a si mesmo e fica abaixo de 9 s
+
+Data: 2026-11-18. Parte do CI rápido (direcionamento do fundador de 2026-11-17).
+
+- **A meta passa de 30 s para 9 s** num diff típico. O típico vem dos últimos 100 pull requests que entraram na `development`: 52 alcançam o `packages/domain` ou os contratos e checam quase todos os projetos, 27 só o `apps/web`, 20 nenhum projeto ou só as raízes (`tests` e `e2e`). O p50 cai no primeiro grupo.
+- **O hook imprime a duração toda vez**, passando ou recusando: `pre-push: ok in 7.6s` ou `pre-push: refused in 7.6s`.
+- **Lint e tipos rodam lado a lado.** O Biome leva cerca de 2,4 s mesmo num arquivo só, e antes ele terminava para os tipos começarem.
+- **De 4 projetos em diante, cada `bun check` roda com uma thread** (`--threads=1`). Cada um usa todos os núcleos por padrão, e sete lado a lado passam do número de núcleos. Com 3 projetos, o padrão continua mais rápido (4,3 s contra 5,1 s).
+- **Tempos** (máquina de 16 núcleos com outros agentes rodando, load de 14 a 35, Bun 1.4.3; hook antigo e novo alternados no mesmo commit; mediana de 5):
+
+  | Diff de um pacote | Projetos checados | Antes | Depois |
+  | --- | --- | --- | --- |
+  | `apps/web` | 3 | 7,0 s | 6,4 s |
+  | `apps/api` | 4 | 8,7 s | 6,9 s |
+  | `packages/domain` | 7 | 10,3 s | 7,8 s |
+  | `packages/contracts` | 9 | 10,7 s | 7,9 s |
+
+  Presos a 4 núcleos (`taskset -c 0-3`, 2 rodadas), uma mudança nos contratos cai de 22,5 a 25,0 s para 13,6 a 15,1 s; uma no `apps/web` fica igual, entre 13,2 e 14,2 s.
+
 ## Alternativas rejeitadas
 
 - **Só linha no `AGENTS.md`:** foi o que falhou em 2026-10-31.
@@ -31,7 +50,7 @@ Em 2026-10-31 PRs foram publicados sem passar pelo CI local, e a `development` p
 - **Husky ou lint-staged:** dependência nova para o que um `sh` de uma linha resolve.
 - **Regex sobre o comando inteiro:** bloquearia `gh pr create --body "..."` que cita um merge, e quem é barrado sem motivo aprende a contornar.
 - **Uma guarda em cada harness:** as duas divergiriam. A regra mora num lugar só.
-- **Rodar a verificação inteira no pre-push:** é o `ci:local` (#818). O pre-push fica abaixo de 30 s, senão as pessoas e os agentes querem pular.
+- **Rodar a verificação inteira no pre-push:** é o `ci:local` (#818). O pre-push fica abaixo de 9 s num diff típico (emenda da #1092), senão as pessoas e os agentes querem pular.
 
 ## Consequências
 
@@ -62,7 +81,7 @@ Em 2026-10-31 PRs foram publicados sem passar pelo CI local, e a `development` p
 
 ## Quando rever
 
-Se um agente furar a guarda por um caminho que se repita, se o Codex oferecer hook gerenciado sem aprovação por caminho, se o pre-push passar de 30 s, ou se o GitHub passar a oferecer trava no plano atual.
+Se um agente furar a guarda por um caminho que se repita, se o Codex oferecer hook gerenciado sem aprovação por caminho, se o pre-push passar de 9 s num diff típico, ou se o GitHub passar a oferecer trava no plano atual.
 
 ## Em linguagem simples
 
