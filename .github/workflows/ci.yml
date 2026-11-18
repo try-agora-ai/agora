@@ -67,6 +67,9 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+          # #1085: on a miss the action saves Bun's binary from any event, a pull request included; Bun is downloaded
+          # on every run instead.
+          no-cache: true
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version-file: .nvmrc
@@ -140,6 +143,9 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+          # #1085: on a miss the action saves Bun's binary from any event, a pull request included; Bun is downloaded
+          # on every run instead.
+          no-cache: true
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version-file: .nvmrc
@@ -150,8 +156,10 @@ jobs:
       - name: Versions of Playwright and of Temporal's test environment
         id: versions
         run: |
-          echo "playwright=$(node -p 'require("@playwright/test/package.json").version')" >> "$GITHUB_OUTPUT"
-          echo "temporal=$(node -p 'require("@temporalio/testing/package.json").version')" >> "$GITHUB_OUTPUT"
+          playwright=$(node -p 'require("@playwright/test/package.json").version')
+          temporal=$(node -p 'require("@temporalio/testing/package.json").version')
+          echo "playwright=$playwright" >> "$GITHUB_OUTPUT"
+          echo "temporal=$temporal" >> "$GITHUB_OUTPUT"
       # #1138: the script tests of e2e/support/ drive a real Chromium; without it they fail and the job ran out of time.
       - name: Restore Chromium
         id: chromium
@@ -182,6 +190,11 @@ jobs:
             /tmp/temporal-sdk-typescript-${{ steps.versions.outputs.temporal }}
             /tmp/temporal-test-server-sdk-typescript-${{ steps.versions.outputs.temporal }}
           key: temporal-${{ runner.os }}-${{ steps.versions.outputs.temporal }}-${{ matrix.name }}
+      # The SDK deletes and downloads again a binary whose mtime is older than a day, and the cache keeps the mtime of
+      # its first download. The file name already pins the version, so a restored binary is made current.
+      - name: Make the restored binaries current
+        if: steps.temporal.outputs.cache-hit == 'true'
+        run: touch /tmp/temporal-*sdk-typescript-${{ steps.versions.outputs.temporal }}
       - name: ${{ matrix.name }}
         env:
           COMMAND: ${{ matrix.command }}
@@ -237,6 +250,9 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+          # #1085: on a miss the action saves Bun's binary from any event, a pull request included; Bun is downloaded
+          # on every run instead.
+          no-cache: true
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version-file: .nvmrc
@@ -245,8 +261,10 @@ jobs:
       - name: Versions of Playwright and of Temporal's test environment
         id: versions
         run: |
-          echo "playwright=$(node -p 'require("@playwright/test/package.json").version')" >> "$GITHUB_OUTPUT"
-          echo "temporal=$(node -p 'require("@temporalio/testing/package.json").version')" >> "$GITHUB_OUTPUT"
+          playwright=$(node -p 'require("@playwright/test/package.json").version')
+          temporal=$(node -p 'require("@temporalio/testing/package.json").version')
+          echo "playwright=$playwright" >> "$GITHUB_OUTPUT"
+          echo "temporal=$temporal" >> "$GITHUB_OUTPUT"
       # The same browser as the script tests' job; the journeys keep --with-deps, whose fonts the pages render with.
       - name: Restore Chromium
         id: chromium
@@ -268,6 +286,9 @@ jobs:
         with:
           path: /tmp/temporal-sdk-typescript-${{ steps.versions.outputs.temporal }}
           key: temporal-${{ runner.os }}-${{ steps.versions.outputs.temporal }}-e2e
+      - name: Make the restored binary current
+        if: steps.temporal.outputs.cache-hit == 'true'
+        run: touch /tmp/temporal-sdk-typescript-${{ steps.versions.outputs.temporal }}
       # Docker, which the runner has, builds the Core and the vault and runs the journeys' own S3 (#261).
       - name: The demos of the epics Room viva and Library na Room, the provider down and a person from outside
         run: bun run test:e2e
@@ -297,6 +318,9 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+          # #1085: on a miss the action saves Bun's binary from any event, a pull request included; Bun is downloaded
+          # on every run instead.
+          no-cache: true
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version-file: .nvmrc

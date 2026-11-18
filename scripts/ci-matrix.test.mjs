@@ -132,6 +132,9 @@ test("only a push to development writes the caches; every other run only reads t
     /\nenv:\n(?: {2}#.*\n)* {2}SEED_CACHES: \$\{\{ github\.event_name == 'push' && github\.ref == 'refs\/heads\/development' \}\}\n/,
   );
   const steps = workflow.split("\n      - ").slice(1);
+  for (const step of steps.filter((each) => /uses: oven-sh\/setup-bun@/.test(each))) {
+    assert.match(step, /\n\s+no-cache: true$/m, "setup-bun saves its cache on a miss, from any event");
+  }
   const caches = steps.filter((step) => /uses: (actions\/cache|Swatinem\/rust-cache)[@/]/.test(step));
   assert.ok(caches.length > 0, "the workflow has no cache step");
   for (const step of caches) {
@@ -140,5 +143,19 @@ test("only a push to development writes the caches; every other run only reads t
     if (/uses: actions\/cache\/save@/.test(step)) assert.match(step, /\n\s+if: env\.SEED_CACHES == 'true'/, what);
     if (/uses: Swatinem\/rust-cache@/.test(step))
       assert.match(step, /\n\s+save-if: \$\{\{ env\.SEED_CACHES == 'true' \}\}/, what);
+  }
+});
+
+// fails if: a restored Temporal binary keeps the mtime of its first download, which the SDK deletes and downloads again
+// once it is a day old (#1085)
+test("a restored Temporal binary is made current before the tests run", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+  const steps = workflow.split("\n      - ").slice(1);
+  const restores = steps.flatMap((step, index) =>
+    /uses: actions\/cache\/restore@/.test(step) && step.includes("/tmp/temporal-") ? [index] : [],
+  );
+  assert.equal(restores.length, 2, "the tests job and the e2e job restore Temporal's binaries");
+  for (const index of restores) {
+    assert.match(steps[index + 1], /if: steps\.temporal\.outputs\.cache-hit == 'true'\n\s+run: touch \/tmp\/temporal-/);
   }
 });
