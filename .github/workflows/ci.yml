@@ -18,6 +18,11 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # #1085: only a push to development writes the caches; pull requests read development's (a pull request may read the
+  # caches of its base branch) and never write their own, which no other pull request would read.
+  SEED_CACHES: ${{ github.event_name == 'push' && github.ref == 'refs/heads/development' }}
+
 jobs:
   # #1084: the plan of `bun run ci:local` (scripts/ci-plan.mjs), turned into jobs. A pull request runs what its diff
   # reaches; a push to development runs the whole suite. Each step is a job of its own, with its own time budget, so the
@@ -62,6 +67,9 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+          # #1085: on a miss the action saves Bun's binary from any event, a pull request included; Bun is downloaded
+          # on every run instead.
+          no-cache: true
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version-file: .nvmrc
@@ -135,25 +143,70 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+          # #1085: on a miss the action saves Bun's binary from any event, a pull request included; Bun is downloaded
+          # on every run instead.
+          no-cache: true
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: bun install --frozen-lockfile
+      # #1085: each cache is keyed on the version of what it holds, so a pull request that changes another dependency
+      # still hits it.
+      - name: Versions of Playwright and of Temporal's test environment
+        id: versions
+        run: |
+          playwright=$(node -p 'require("@playwright/test/package.json").version')
+          temporal=$(node -p 'require("@temporalio/testing/package.json").version')
+          echo "playwright=$playwright" >> "$GITHUB_OUTPUT"
+          echo "temporal=$temporal" >> "$GITHUB_OUTPUT"
       # #1138: the script tests of e2e/support/ drive a real Chromium; without it they fail and the job ran out of time.
-      - name: Cache Chromium
+      - name: Restore Chromium
+        id: chromium
         if: matrix.name == 'test:scripts'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          key: playwright-${{ runner.os }}-${{ steps.versions.outputs.playwright }}
+      # #1085: no --with-deps. The runner already has every library Playwright lists for the headless shell; the flag
+      # only refreshed apt and added fonts these tests do not measure. A missing library fails chromium.launch at once.
       - name: Install Chromium
         if: matrix.name == 'test:scripts'
-        run: npx playwright install --with-deps --only-shell chromium
+        run: npx playwright install --only-shell chromium
+      - name: Save Chromium
+        if: env.SEED_CACHES == 'true' && matrix.name == 'test:scripts' && steps.chromium.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.versions.outputs.playwright }}
+      # TestWorkflowEnvironment downloads Temporal's CLI (and the run worker's time-skipping server) into /tmp, named by
+      # the SDK's version; the key names the job, since each one downloads a different set.
+      - name: Restore Temporal's binaries
+        id: temporal
+        if: matrix.name == 'test apps/run-worker' || matrix.name == 'test apps/connectors'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /tmp/temporal-sdk-typescript-${{ steps.versions.outputs.temporal }}
+            /tmp/temporal-test-server-sdk-typescript-${{ steps.versions.outputs.temporal }}
+          key: temporal-${{ runner.os }}-${{ steps.versions.outputs.temporal }}-${{ matrix.name }}
+      # The SDK deletes and downloads again a binary whose mtime is older than a day, and the cache keeps the mtime of
+      # its first download. The file name already pins the version, so a restored binary is made current.
+      - name: Make the restored binaries current
+        if: steps.temporal.outputs.cache-hit == 'true'
+        run: touch /tmp/temporal-*sdk-typescript-${{ steps.versions.outputs.temporal }}
       - name: ${{ matrix.name }}
         env:
           COMMAND: ${{ matrix.command }}
         run: eval "$COMMAND"
+      - name: Save Temporal's binaries
+        if: env.SEED_CACHES == 'true' && steps.temporal.outputs.cache-hit != 'true' && steps.temporal.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /tmp/temporal-sdk-typescript-${{ steps.versions.outputs.temporal }}
+            /tmp/temporal-test-server-sdk-typescript-${{ steps.versions.outputs.temporal }}
+          key: temporal-${{ runner.os }}-${{ steps.versions.outputs.temporal }}-${{ matrix.name }}
 
   # #23: the walkthrough of the epic "Room viva" in a browser, on the whole stack (API, web, the real run worker and
   # Temporal's development server through the SDK's test environment). Out of `bun run verify`: it needs a browser and
@@ -197,22 +250,54 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+          # #1085: on a miss the action saves Bun's binary from any event, a pull request included; Bun is downloaded
+          # on every run instead.
+          no-cache: true
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: bun install --frozen-lockfile
-      # The browser follows the Playwright version in bun.lock; the system libraries are installed every time.
-      - name: Cache Chromium
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Versions of Playwright and of Temporal's test environment
+        id: versions
+        run: |
+          playwright=$(node -p 'require("@playwright/test/package.json").version')
+          temporal=$(node -p 'require("@temporalio/testing/package.json").version')
+          echo "playwright=$playwright" >> "$GITHUB_OUTPUT"
+          echo "temporal=$temporal" >> "$GITHUB_OUTPUT"
+      # The same browser as the script tests' job; the journeys keep --with-deps, whose fonts the pages render with.
+      - name: Restore Chromium
+        id: chromium
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          key: playwright-${{ runner.os }}-${{ steps.versions.outputs.playwright }}
       - name: Install Chromium
         run: npx playwright install --with-deps --only-shell chromium
+      - name: Save Chromium
+        if: env.SEED_CACHES == 'true' && steps.chromium.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.versions.outputs.playwright }}
+      - name: Restore Temporal's binaries
+        id: temporal
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/temporal-sdk-typescript-${{ steps.versions.outputs.temporal }}
+          key: temporal-${{ runner.os }}-${{ steps.versions.outputs.temporal }}-e2e
+      - name: Make the restored binary current
+        if: steps.temporal.outputs.cache-hit == 'true'
+        run: touch /tmp/temporal-sdk-typescript-${{ steps.versions.outputs.temporal }}
       # Docker, which the runner has, builds the Core and the vault and runs the journeys' own S3 (#261).
       - name: The demos of the epics Room viva and Library na Room, the provider down and a person from outside
         run: bun run test:e2e
+      - name: Save Temporal's binaries
+        if: env.SEED_CACHES == 'true' && steps.temporal.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/temporal-sdk-typescript-${{ steps.versions.outputs.temporal }}
+          key: temporal-${{ runner.os }}-${{ steps.versions.outputs.temporal }}-e2e
       - name: Keep the traces of a failed journey
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -233,6 +318,9 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+          # #1085: on a miss the action saves Bun's binary from any event, a pull request included; Bun is downloaded
+          # on every run instead.
+          no-cache: true
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version-file: .nvmrc
@@ -265,16 +353,20 @@ jobs:
           --health-retries 30
     env:
       TEST_DATABASE_ADMIN_URL: postgres://agora:agora@localhost:5432/postgres
+      # #1085: no debuginfo. The crates compile and link faster and the cache shrinks; a failing test still names its
+      # file and line, which the panic carries without debuginfo.
+      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
       # The toolchain the crates are written for (rust-version in rust/Cargo.toml): a newer clippy brings new lints.
       - name: Install Rust 1.90.0 with rustfmt and clippy
         run: rustup toolchain install 1.90.0 --profile minimal --component rustfmt --component clippy && rustup default 1.90.0
-      # The registry and the dependencies' build, keyed on Cargo.lock and the toolchain; the crates of the workspace
-      # are always compiled again.
+      # The registry and the dependencies' build, keyed on Cargo.lock, the toolchain and the CARGO_ variables; the crates
+      # of the workspace are always compiled again.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: rust
+          save-if: ${{ env.SEED_CACHES == 'true' }}
       - name: Formatting
         working-directory: rust
         run: cargo fmt --all -- --check
