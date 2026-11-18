@@ -64,7 +64,7 @@ for (const [files, expected] of [
 }
 
 /** A checkout with stand-ins for Biome and Bun: they log their arguments and fail on demand. */
-function checkout({ failing, tools = true, file = "apps/one/src/a.ts" } = {}) {
+function checkout({ failing, tools = true, file = "apps/one/src/a.ts", biome = "" } = {}) {
   const root = mkdtempSync(join(tmpdir(), "pre-push-"));
   const sh = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
   const bin = join(root, "node_modules/.bin");
@@ -72,8 +72,9 @@ function checkout({ failing, tools = true, file = "apps/one/src/a.ts" } = {}) {
   mkdirSync(join(root, "apps/one/src"), { recursive: true });
   mkdirSync(join(root, "packages"), { recursive: true });
   for (const tool of tools ? ["biome", "bun"] : []) {
-    const exit = failing === tool ? 1 : 0;
-    writeFileSync(join(bin, tool), `#!/bin/sh\necho "${tool} $*" >> "${root}/.tools.log"\nexit ${exit}\n`);
+    const exit = failing === tool || failing === "both" ? 1 : 0;
+    const before = tool === "biome" ? biome.replaceAll("$LOG", `${root}/.tools.log`) : "";
+    writeFileSync(join(bin, tool), `#!/bin/sh\n${before}echo "${tool} $*" >> "${root}/.tools.log"\nexit ${exit}\n`);
     chmodSync(join(bin, tool), 0o755);
   }
   writeFileSync(join(root, ".gitignore"), "node_modules\n.tools.log\n");
@@ -112,6 +113,31 @@ test("passes a clean push and checks only the files and projects in it", () => {
   const log = execFileSync("cat", [join(root, ".tools.log")], { encoding: "utf8" });
   assert.match(log, /^biome ci --error-on-warnings .* apps\/one\/src\/a\.ts$/m);
   assert.match(log, /^bun check -p apps\/one$/m);
+});
+
+test("prints how long it took, whether the push passes or not", () => {
+  // fails if: nobody can tell what the hook costs, which is how it drifts past its goal (#1092)
+  const { root, head } = checkout();
+  assert.match(push(root, branchPush(head)).stderr, /^pre-push: ok in \d+\.\ds$/m);
+  const refused = checkout({ failing: "bun" });
+  assert.match(push(refused.root, branchPush(refused.head)).stderr, /^pre-push: refused in \d+\.\ds$/m);
+});
+
+test("lints while the types are checked, not before", () => {
+  // fails if: lint and types run one after the other, which costs every push the whole lint time (#1092)
+  const waitForBun = `i=0; until grep -q '^bun' "$LOG" 2>/dev/null; do i=$((i+1)); [ $i -gt 100 ] && exit 1; sleep 0.05; done\n`;
+  const { root, head } = checkout({ biome: waitForBun });
+  const result = push(root, branchPush(head));
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("reports a lint failure and a type failure together", () => {
+  // fails if: running side by side hides one of the two failures from the author
+  const { root, head } = checkout({ failing: "both" });
+  const result = push(root, branchPush(head));
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /lint or formatting/);
+  assert.match(result.stderr, /type errors/);
 });
 
 for (const [tool, message] of [

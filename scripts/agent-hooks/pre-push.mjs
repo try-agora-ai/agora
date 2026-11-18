@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// ADR-0087: what is cheap enough to run on every push (goal: under 30 s). The local CI runs the rest, on the exact commit.
+// ADR-0087: what is cheap enough to run on every push (goal: under 9 s on a one-package diff, #1092). The local CI runs the rest, on the exact commit.
 
 const NO_COMMIT = /^0+$/;
 const PROTECTED_REFS = new Set(["refs/heads/development", "refs/heads/main"]);
@@ -127,17 +127,19 @@ async function check(updates) {
   if (!existsSync(biome)) {
     return "the project tools are not installed in this checkout. Run `bun install` and push again.";
   }
-  if (lint.length) {
-    const flags = ["ci", "--error-on-warnings", "--no-errors-on-unmatched", "--files-ignore-unknown=true"];
-    if (!(await passes(biome, [...flags, ...lint]))) {
-      return "lint or formatting failed. Fix it with `bun run biome check --write <files>`, commit and push again.";
-    }
-  }
-  // Type checks only read files, and side by side they keep a change to the contracts under the 30 s goal.
+  // Lint and type checks only read files, so they run side by side: Biome takes about 2.4 s even on one file,
+  // and in series that cost every push (#1092).
+  const flags = ["ci", "--error-on-warnings", "--no-errors-on-unmatched", "--files-ignore-unknown=true"];
+  const lintPasses = lint.length ? passes(biome, [...flags, ...lint]) : Promise.resolve(true);
   // ADR-0019 (#1091): `bun check` reports the same diagnostics as `tsc` in half the time.
-  const results = await Promise.all(projects.map((project) => passes("bun", ["check", "-p", project])));
-  const failed = projects.filter((_, index) => !results[index]);
-  return failed.length ? `type errors in ${failed.join(", ")}. Fix them, commit and push again.` : null;
+  const typesPass = Promise.all(projects.map((project) => passes("bun", ["check", "-p", project])));
+  const [linted, typed] = await Promise.all([lintPasses, typesPass]);
+  const failed = projects.filter((_, index) => !typed[index]);
+  const reasons = [
+    linted ? null : "lint or formatting failed. Fix it with `bun run biome check --write <files>`.",
+    failed.length ? `type errors in ${failed.join(", ")}. Fix them.` : null,
+  ].filter(Boolean);
+  return reasons.length ? `${reasons.join(" ")} Commit and push again.` : null;
 }
 
 async function main() {
@@ -146,9 +148,10 @@ async function main() {
   if (reason) {
     process.stderr.write(`Push refused: ${reason}\n`);
     process.exitCode = 1;
-    return;
   }
-  process.stderr.write(`pre-push: ok in ${((performance.now() - started) / 1000).toFixed(1)}s\n`);
+  // #1092: the duration is printed every time, so a hook drifting past the goal is seen before people skip it.
+  const seconds = ((performance.now() - started) / 1000).toFixed(1);
+  process.stderr.write(`pre-push: ${reason ? "refused" : "ok"} in ${seconds}s\n`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
