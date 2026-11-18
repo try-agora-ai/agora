@@ -1,6 +1,6 @@
 # ADR-0130: O CI volta a rodar no GitHub Actions, pago, em runners da Blacksmith, em sombra ao lado do `local-ci`
 
-Status: proposta
+Status: proposta; fora de pull request, o `ci.yml` publica o status `nightly` (#1086)
 Data: 2026-11-17
 Origem: #1083 (direcionamento do fundador de 2026-11-17: o CI mais rápido possível sem deixá-lo mentir). Emenda o ADR-0087 na parte "sem pagar GitHub Actions"; os portões do ADR-0087 não mudam.
 
