@@ -83,8 +83,13 @@ it("a decline's reason is on the decision and is what the run reads in place of 
   expect(resumed.ok && resumed.value.decision === "declined" && resumed.value.result).toContain(
     "Use the Mobile team, not ENG",
   );
-  // #1113 (ADR-0136): the reply that goes on must adapt to it.
-  expect(resumed.ok && resumed.value).toMatchObject({ decision: "declined", adapt: true });
+  // #1113 (ADR-0136): the reply that goes on must adapt to it, and the runtime gets the reason to tell a why-not
+  // that only restates it.
+  expect(resumed.ok && resumed.value).toMatchObject({
+    decision: "declined",
+    adapt: true,
+    reason: "Use the Mobile team, not ENG",
+  });
   expect(linear.calls).toEqual([]);
 });
 
