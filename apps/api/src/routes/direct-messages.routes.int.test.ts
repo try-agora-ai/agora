@@ -96,6 +96,15 @@ it("a third person, the Owner, a Manager and another workspace get 404 on every 
   const accessLog = await get(app, owner, "/rooms/access-log");
   expect(accessLog.status).toBe(200);
   expect(await accessLog.text()).not.toContain(id);
+  for (const [person, path] of [
+    [owner, "/runs"],
+    [owner, "/rooms/search?q=just"],
+    [manager, "/rooms/search?q=just"],
+  ] as const) {
+    const answer = await get(app, person, path);
+    expect(answer.status).toBe(200);
+    expect(await answer.text()).not.toContain(id);
+  }
 
   const events = await expectJson(await get(app, cid, `/rooms/${id}/events`), 200, RoomEventsResponse);
   expect(events.events.map((event) => [event.seq, event.type])).toEqual([[1, "message.posted"]]);
