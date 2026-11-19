@@ -58,9 +58,28 @@ export function runReport(jobs) {
 
 /** Each job of a run has a runner of its own, so the runner's name tells this job from its matrix siblings. */
 export function ownJob(jobs, runnerName) {
-  const job = jobs.find((candidate) => candidate.runner_name === runnerName);
-  if (!job) throw new Error(`no job of this run runs on ${runnerName}`);
-  return job;
+  return jobs.find((candidate) => candidate.runner_name === runnerName);
+}
+
+/**
+ * The API may not list a job that has just started yet (#1193: the Plan job failed in 9 s with no test run, and its
+ * rerun passed), so the step reads the jobs again for a short while before giving up. The wait counts toward the job's
+ * own time, so it stays well inside the smallest budget, a static job's minute.
+ * @param {() => Promise<Array<{ runner_name?: string | null }>>} readJobs
+ * @param {string} runnerName
+ * @param {{ reads?: number, pauseMs?: number, sleep?: (ms: number) => Promise<void> }} [options]
+ */
+export async function waitForOwnJob(readJobs, runnerName, options = {}) {
+  const { reads = 10, pauseMs = 2_000, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = options;
+  for (let read = 1; read <= reads; read++) {
+    const job = ownJob(await readJobs(), runnerName);
+    if (job) return job;
+    if (read < reads) await sleep(pauseMs);
+  }
+  throw new Error(
+    `the Actions API did not list this job (runner ${runnerName}) after ${reads} reads over ${((reads - 1) * pauseMs) / 1000} s, ` +
+      "so its time was not measured; this is the API, not the budget",
+  );
 }
 
 async function runJobs() {
@@ -92,7 +111,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === "-
     console.error(`usage: node scripts/ci-budget.mjs <minutes>, got ${process.argv[2]}`);
     process.exit(2);
   }
-  const report = budgetReport(ownJob(await runJobs(), process.env.RUNNER_NAME), minutes, new Date());
+  const own = await waitForOwnJob(runJobs, process.env.RUNNER_NAME).catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
+  const report = budgetReport(own, minutes, new Date());
   console.log(report.lines.join("\n"));
   if (!report.ok) process.exit(1);
 }
