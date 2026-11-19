@@ -73,7 +73,11 @@ it("says when there is no direct message yet", async () => {
 // open after it
 it("opens a direct message with the person picked in New direct message", async () => {
   const { onOpen } = renderList({
-    "/api/direct-messages": { status: 200, body: { directMessages: [] } },
+    // The list read again after the opening has the new one, where its activity puts it.
+    "/api/direct-messages": [
+      { status: 200, body: { directMessages: [] } },
+      { status: 200, body: { directMessages: [summary(WITH_CID, CID, "Cid", 0)] } },
+    ],
     "/api/direct-messages/people": {
       status: 200,
       body: {
@@ -114,4 +118,30 @@ it("says so when the person picked is no longer in the workspace", async () => {
 
   expect(await screen.findByRole("alert")).toHaveTextContent("This person isn't in the workspace anymore.");
   expect(onOpen).not.toHaveBeenCalled();
+});
+
+// fails if: opening an older direct message again moves it to the top, though nothing new was written in it
+it("opening an older direct message again keeps the list in the order of its activity", async () => {
+  const LIST = {
+    status: 200,
+    body: {
+      directMessages: [
+        { ...summary(WITH_BEA, BEA, "Bea", 0), lastActivityAt: "2026-11-19T11:00:00.000Z" },
+        summary(WITH_CID, CID, "Cid", 0),
+      ],
+    },
+  };
+  const { onOpen } = renderList({
+    "/api/direct-messages": LIST,
+    "/api/direct-messages/people": { status: 200, body: { people: [{ id: CID, name: "Cid" }] } },
+    "POST /api/direct-messages": { status: 200, body: summary(WITH_CID, CID, "Cid", 0) },
+  });
+  await screen.findByRole("list", { name: "Direct messages" });
+
+  fireEvent.click(screen.getByRole("button", { name: "New direct message" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Cid/ }));
+
+  await waitFor(() => expect(onOpen).toHaveBeenCalledWith(WITH_CID));
+  const links = within(screen.getByRole("list", { name: "Direct messages" })).getAllByRole("link");
+  expect(links.map((link) => link.getAttribute("href"))).toEqual([`/rooms/${WITH_BEA}`, `/rooms/${WITH_CID}`]);
 });

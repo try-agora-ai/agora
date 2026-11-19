@@ -50,10 +50,10 @@ it("the database refuses anyone but the pair in a direct message", async () => {
     );
 
   await expect(enter()).rejects.toThrow("a direct message has only its two people");
-  await sql(
-    "update room_member set status = 'removed', removed_at = now() where room_id = $1 and user_id = $2",
-    [roomId, other.auth.userId],
-  );
+  await sql("update room_member set status = 'removed', removed_at = now() where room_id = $1 and user_id = $2", [
+    roomId,
+    other.auth.userId,
+  ]);
   await expect(enter()).rejects.toThrow("a direct message has only its two people");
   const moving = sql("update room_member set user_id = $1 where room_id = $2 and user_id = $3", [
     third.auth.userId,

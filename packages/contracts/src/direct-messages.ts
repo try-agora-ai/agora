@@ -8,6 +8,9 @@ import { RoomId, UserId } from "./ids.ts";
 export const OpenDirectMessageBody = z.strictObject({ userId: UserId });
 export type OpenDirectMessageBody = z.infer<typeof OpenDirectMessageBody>;
 
+/** Param of `GET /direct-messages/:roomId`: a direct message is a Room, so its id is a Room's. */
+export const DirectMessageParam = z.strictObject({ roomId: RoomId });
+
 /**
  * A direct message as one of its two people sees it: `with` is the other one. `lastActivityAt` is its last message,
  * or its creation before any; `unread` counts the other's messages after where the person read up to.

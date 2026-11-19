@@ -2186,6 +2186,17 @@ export const fetchRoutineFirings = (client: ApiClient, routineId: string, signal
 export const fetchDirectMessages = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client["direct-messages"].$get(undefined, { init: { signal } }), 200, DirectMessageListResponse);
 
+/**
+ * ADR-0135: one direct message of the person, by its Room id, also one their list leaves out. `unexpected` for one that
+ * is not theirs or is a Room; the API does not say which.
+ */
+export const fetchDirectMessage = (client: ApiClient, roomId: string, signal?: AbortSignal) =>
+  read(
+    () => client["direct-messages"][":roomId"].$get({ param: { roomId } }, { init: { signal } }),
+    200,
+    DirectMessageSummary,
+  );
+
 /** ADR-0135: whom the person may open a direct message with: the other active people of the workspace. */
 export const fetchPeopleToMessage = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client["direct-messages"].people.$get(undefined, { init: { signal } }), 200, DirectMessagePeopleResponse);

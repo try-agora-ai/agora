@@ -156,3 +156,18 @@ export async function listPeopleToMessage(
     .filter((person) => canStartDirectMessage(auth, { userId: person.id, workspaceId: auth.workspaceId }) === "allowed")
     .map((person) => ({ id: person.id, name: person.name }));
 }
+
+/**
+ * ADR-0135: one direct message of the caller, by its id, also one their list leaves out (the other's, still empty):
+ * what Work reads to know the Room it opened is a direct message. Anyone else, an Owner included, and a Room that is not
+ * a direct message, read as one that does not exist.
+ */
+export async function getDirectMessage(
+  deps: Pick<Deps, "db">,
+  auth: AuthContext,
+  roomId: string,
+): Promise<Result<DirectMessageView, { code: "direct_message_not_found" }>> {
+  const [row] = await listDirectMessagesOfCaller(deps.db, auth, roomId);
+  const [view] = row ? await withNames(deps, auth, [row]) : [];
+  return view ? ok(view) : err({ code: "direct_message_not_found" });
+}

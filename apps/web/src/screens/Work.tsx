@@ -275,8 +275,7 @@ export function Work({
     failureText,
   });
   // ADR-0135: a direct message opens at a Room's address, read and drawn as a Room, under the other person's name.
-  const directOpen =
-    route.kind === "room" ? direct.directMessages?.find((listed) => listed.id === route.roomId) : undefined;
+  const directOpen = route.kind === "room" ? direct.find(route.roomId) : undefined;
   // Founder's decision of 2026-11-05 (ADR-0086): opening Work leads to the home of the personal chat; a Room opens by a
   // click or its link.
   const chatHome = route.kind === "home" || route.kind === "new-conversation";
@@ -760,6 +759,19 @@ export function Work({
   // #471: the reading of the Room the address names has answered; until then, its shell stands in for it.
   const answered =
     room !== null && room.kind !== "loading" && (room.kind === "loaded" ? room.room.id : room.roomId) === roomId;
+  // ADR-0135: a direct message opened by its address, which the list may leave out (the other's, still empty), is read
+  // by its id; a Room always has a name, and only a direct message comes without one.
+  const unnamedRoom =
+    route.kind === "room" && room?.kind === "loaded" && room.room.id === route.roomId && room.room.name === ""
+      ? route.roomId
+      : null;
+  const { lookup } = direct;
+  useEffect(() => {
+    if (unnamedRoom === null || directOpen !== undefined) return;
+    const reading = new AbortController();
+    void lookup(unnamedRoom, reading.signal);
+    return () => reading.abort();
+  }, [unnamedRoom, directOpen, lookup]);
   const readingId = !roomSuspended && !answered ? roomId : null;
 
   return (
@@ -950,7 +962,9 @@ export function Work({
                 ? undefined
                 : async (userId: string) => {
                     const opened = await direct.open(userId);
-                    if (opened.ok) openRoom(opened.value.id);
+                    if (!opened.ok) return opened.message;
+                    openRoom(opened.value.id);
+                    return null;
                   }
             }
             initialMention={

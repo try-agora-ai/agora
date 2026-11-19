@@ -64,7 +64,7 @@ function renderRoom(
   routes: Parameters<typeof fakeApiFetch>[0],
   user: typeof ADA = ADA,
   room: Room = ROOM,
-  onMessage?: (userId: string) => void,
+  onMessage?: (userId: string) => Promise<string | null>,
 ) {
   const api = fakeApiFetch({
     [COLLECTIONS]: { status: 200, body: { collections: [] } },
@@ -610,7 +610,10 @@ it("beside a suspended admin, the only active admin cannot remove their role", a
 // direct message with the person chosen (ADR-0135)
 it("Message on another person of the Room opens the direct message with them", async () => {
   const messaged: string[] = [];
-  renderRoom({ [EVENTS]: EMPTY }, BEA, ROOM, (userId) => messaged.push(userId));
+  renderRoom({ [EVENTS]: EMPTY }, BEA, ROOM, async (userId) => {
+    messaged.push(userId);
+    return null;
+  });
 
   const panel = await openMembers();
 
@@ -618,4 +621,15 @@ it("Message on another person of the Room opens the direct message with them", a
   expect(openActions(panel, "Ada Lovelace")).toEqual(["Message"]);
   choose("Message");
   expect(messaged).toEqual([ADA.id]);
+});
+
+// fails if: a "Message" that did not open the direct message leaves the click without an answer (ADR-0135)
+it("Message says why the direct message did not open", async () => {
+  renderRoom({ [EVENTS]: EMPTY }, BEA, ROOM, async () => "This person isn't in the workspace anymore.");
+
+  const panel = await openMembers();
+  openActions(panel, "Ada Lovelace");
+  choose("Message");
+
+  expect(await within(panel).findByText("This person isn't in the workspace anymore.")).toBeInTheDocument();
 });

@@ -99,6 +99,7 @@ export {
 export { CredentialsContract } from "./credentials.generated.ts";
 export {
   DirectMessageListResponse,
+  DirectMessageParam,
   DirectMessagePeopleResponse,
   DirectMessageSummary,
   OpenDirectMessageBody,

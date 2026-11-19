@@ -168,7 +168,7 @@ type Props = {
   onOpenRun?: (runId: string) => void;
   onEditAgent?: (agentId: string) => void;
   /** ADR-0135: opens the direct message with a person of the Room, from "Message" in People. */
-  onMessage?: ((userId: string) => void) | undefined;
+  onMessage?: ((userId: string) => Promise<string | null>) | undefined;
   /**
    * ADR-0086, #801: a conversation of the personal chat, drawn by this same view: its title in the header, Metis
    * answering, and nothing of a Room (no details, people, mentions, Join). `takeFirstMessages` hands over, once, what
@@ -241,8 +241,15 @@ export function RoomView({
   // #420: Room settings beside the conversation, at the section the address names; closing it gives the focus back to
   // what opened it (the name or the faces).
   const [settings, setSettings] = useState<SettingsSection | null>(() =>
-    personal ? null : settingsSectionOf(window.location.search),
+    personal || direct ? null : settingsSectionOf(window.location.search),
   );
+  // ADR-0135: a direct message has no Room details nor People: known only after the view opened, it closes them.
+  const isDirect = direct !== undefined;
+  // ADR-0135: why "Message" did not open the direct message, shown in People where it was chosen.
+  const [messageError, setMessageError] = useState<string | null>(null);
+  useEffect(() => {
+    if (isDirect) setSettings(null);
+  }, [isDirect]);
   const settingsOpener = useRef<HTMLElement | null>(null);
   const settingsName = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<{ target: HTMLElement; scroll?: boolean } | null>(null);
@@ -275,6 +282,7 @@ export function RoomView({
   // #687: an opening by "N sources" takes the focus to the sources in Room context, once.
   const [sourcesOpened, setSourcesOpened] = useState(0);
   const showSettings = (section: SettingsSection, opener: Element | null = document.activeElement) => {
+    if (isDirect) return;
     // A click does not focus a button in every browser: the trigger comes with it when it can.
     if (settings === null && !contextOpen && opener instanceof HTMLElement) settingsOpener.current = opener;
     setContextOpen(false);
@@ -928,6 +936,7 @@ export function RoomView({
             initialMention={initialMention}
             initialText={initialText}
             {...(personal && { mentionable: false, autoFocus: true, placeholder: "Ask Metis…" })}
+            {...(isDirect && { mentionable: false })}
             onDraftChange={(text) => {
               draft.current = text;
               typingSignal.changed(text);
@@ -1050,10 +1059,11 @@ export function RoomView({
           userId={user.id}
           members={people.members}
           busy={people.busy}
-          error={people.memberError}
+          error={messageError ?? people.memberError}
           canMessage={onMessage !== undefined}
           onAction={(action, member) => {
-            if (action === "message") onMessage?.(member.userId);
+            setMessageError(null);
+            if (action === "message") void onMessage?.(member.userId).then(setMessageError);
             else void people.act(action, member);
           }}
           agents={people.agents}
