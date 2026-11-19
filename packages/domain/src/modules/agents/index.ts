@@ -23,5 +23,12 @@ export { getAgent } from "./get-agent.ts";
 export { listAgents } from "./list-agents.ts";
 export { ensureMetis } from "./metis.ts";
 export { getModelSettings, saveModelSettings } from "./model-settings.ts";
+export {
+  connectModelSubscription,
+  disconnectModelSubscription,
+  getModelSubscription,
+  type ModelSubscriptionView,
+  pollModelSubscription,
+} from "./model-subscription.ts";
 export { findAssistantModel, findTemplateModel, listAllowedModels, listSupportedModels } from "./models.ts";
 export { restoreAgent } from "./restore-agent.ts";
