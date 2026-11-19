@@ -1,5 +1,5 @@
 {
-  "id": "ea73ed88-06fc-4128-b4ee-9fa36c5d35ee",
+  "id": "cce83b40-bfb5-411f-a7ed-5400048b8cb8",
   "prevId": "2ec01188-5059-47e7-bb5d-f8c1334e711f",
   "version": "7",
   "dialect": "postgresql",
@@ -1628,6 +1628,13 @@
           "notNull": true,
           "default": "now()"
         },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'enabled'"
+        },
         "disabled_at": {
           "name": "disabled_at",
           "type": "timestamp with time zone",
@@ -1636,8 +1643,8 @@
         }
       },
       "indexes": {
-        "workspace_feature_workspace_id_feature_on_key": {
-          "name": "workspace_feature_workspace_id_feature_on_key",
+        "workspace_feature_workspace_id_feature_enabled_key": {
+          "name": "workspace_feature_workspace_id_feature_enabled_key",
           "columns": [
             {
               "expression": "workspace_id",
@@ -1653,7 +1660,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"workspace_feature\".\"disabled_at\" is null",
+          "where": "\"workspace_feature\".\"status\" = 'enabled'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1678,6 +1685,14 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "workspace_feature_status_check": {
+          "name": "workspace_feature_status_check",
+          "value": "\"workspace_feature\".\"status\" in ('enabled', 'disabled')"
+        },
+        "workspace_feature_disabled_at_check": {
+          "name": "workspace_feature_disabled_at_check",
+          "value": "(\"workspace_feature\".\"status\" = 'disabled') = (\"workspace_feature\".\"disabled_at\" is not null)"
+        },
         "workspace_feature_feature_check": {
           "name": "workspace_feature_feature_check",
           "value": "feature in ('subscription_models')"

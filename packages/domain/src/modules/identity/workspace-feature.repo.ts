@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -29,7 +29,7 @@ export async function insertWorkspaceFeature(
     .values({ id: uuidv7(now), workspaceId: scope.workspaceId, feature, createdAt: now })
     .onConflictDoNothing({
       target: [workspaceFeature.workspaceId, workspaceFeature.feature],
-      where: sql`${workspaceFeature.disabledAt} is null`,
+      where: sql`${workspaceFeature.status} = 'enabled'`,
     })
     .returning({ id: workspaceFeature.id });
   return rows.length > 0;
@@ -44,12 +44,12 @@ export async function markWorkspaceFeatureOff(
 ): Promise<boolean> {
   const rows = await db
     .update(workspaceFeature)
-    .set({ disabledAt: now })
+    .set({ status: "disabled", disabledAt: now })
     .where(
       and(
         inWorkspace(workspaceFeature.workspaceId, scope),
         eq(workspaceFeature.feature, feature),
-        isNull(workspaceFeature.disabledAt),
+        eq(workspaceFeature.status, "enabled"),
       ),
     )
     .returning({ id: workspaceFeature.id });
@@ -61,7 +61,7 @@ export async function listWorkspaceFeatures(db: Db | Tx, scope: WorkspaceScope):
   const rows = await db
     .select({ feature: workspaceFeature.feature })
     .from(workspaceFeature)
-    .where(and(inWorkspace(workspaceFeature.workspaceId, scope), isNull(workspaceFeature.disabledAt)))
+    .where(and(inWorkspace(workspaceFeature.workspaceId, scope), eq(workspaceFeature.status, "enabled")))
     .orderBy(workspaceFeature.feature);
   return rows.map((row) => row.feature);
 }

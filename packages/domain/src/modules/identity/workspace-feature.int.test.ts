@@ -53,6 +53,30 @@ it("turning on and off again changes nothing the second time", async () => {
     value: { changed: true },
   });
   expect(await findWorkspaceFeatures(deps, acme.auth)).toEqual({ enabledFeatures: ["subscription_models"] });
+  // The history: the first period closed with its date, a second row on, never the first one switched back.
+  const { rows } = await deps.db.$client.query<{ id: string; status: string; disabled: boolean }>(
+    "select id, status, disabled_at is not null as disabled from workspace_feature where workspace_id = $1 order by created_at, id",
+    [acme.auth.workspaceId],
+  );
+  expect(rows.map(({ status, disabled }) => ({ status, disabled }))).toEqual([
+    { status: "disabled", disabled: true },
+    { status: "enabled", disabled: false },
+  ]);
+  expect(new Set(rows.map((row) => row.id)).size).toBe(2);
+});
+
+// fails if: the database takes a feature marked off without its date, or a date on a feature still on (ADR-0024)
+it("the status and the date of turning off go together", async () => {
+  const deps = makeTestDeps();
+  const acme = await ownerOfNewWorkspace(deps, ada, "Acme");
+  const insert = (status: string, disabledAt: string | null) =>
+    deps.db.$client.query(
+      "insert into workspace_feature (id, workspace_id, feature, status, disabled_at) values (gen_random_uuid(), $1, 'subscription_models', $2, $3)",
+      [acme.auth.workspaceId, status, disabledAt],
+    );
+
+  await expect(insert("disabled", null)).rejects.toThrow(/workspace_feature_disabled_at_check/);
+  await expect(insert("enabled", "2026-01-01T00:00:00Z")).rejects.toThrow(/workspace_feature_disabled_at_check/);
 });
 
 // fails if: a workspace that does not exist has its features turned on, off or read as if it existed (ADR-0132)
