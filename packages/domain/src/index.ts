@@ -30,13 +30,18 @@ export type { Deps } from "./deps.ts";
 export {
   type AgentView,
   archiveAgent,
+  connectModelSubscription,
   createAgent,
+  disconnectModelSubscription,
   editAgent,
   getAgent,
   getModelSettings,
+  getModelSubscription,
   listAgents,
   listAllowedModels,
   listSupportedModels,
+  type ModelSubscriptionView,
+  pollModelSubscription,
   restoreAgent,
   saveModelSettings,
 } from "./modules/agents/index.ts";

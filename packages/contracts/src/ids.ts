@@ -24,6 +24,8 @@ const PREFIXES = {
   upsert: "upsert",
   // ADR-0043, #247: a Connection's credential in the vault, which alone holds its tokens.
   credential: "credential",
+  // #1166 (ADR-0133): a device code the vault started to connect a workspace's subscription.
+  deviceAuthorization: "deviceauth",
   // #251: one sync of a Connection's connector in the Connectors, the id of its workflow.
   sync: "sync",
   // #318: one read of a Notion connector's roots in the Connectors, the id of its workflow.

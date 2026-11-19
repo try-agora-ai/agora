@@ -152,6 +152,44 @@ export type ConnectionCredentials = {
     redirectUri: string;
   }): Promise<Result<string, { code: "not_connected" | "provider_unavailable" }>>;
   /**
+   * #1166 (ADR-0133): starts a device code for the workspace's ChatGPT subscription, kept as the credential of the
+   * Connection `connectionId` once the person approves it at the provider. What the screen shows; the provider's device
+   * id stays in the vault. `provider_not_configured` when the vault has no client for it, `provider_unavailable` when
+   * it or the vault did not answer.
+   */
+  startDeviceAuthorization(input: {
+    workspaceId: string;
+    connectionId: string;
+  }): Promise<
+    Result<
+      { authorizationId: string; verificationUri: string; userCode: string; intervalSeconds: number; expiresAt: Date },
+      { code: "provider_not_configured" | "provider_unavailable" }
+    >
+  >;
+  /**
+   * #1166: asks the vault once about the device code, which asks the provider no faster than its interval.
+   * `connected` names the credential and the account; `denied` and `expired` end it. `authorization_not_found` when the
+   * workspace has no such device code; `provider_unavailable` when the provider or the vault did not answer.
+   */
+  pollDeviceAuthorization(input: {
+    workspaceId: string;
+    authorizationId: string;
+  }): Promise<
+    Result<
+      | { status: "pending" | "slow_down" | "denied" | "expired" }
+      | { status: "connected"; credentialId: string; account: ConnectedAccount },
+      { code: "authorization_not_found" | "provider_unavailable" }
+    >
+  >;
+  /**
+   * #1166: whether the provider still takes the credential's tokens: `invalid` once a renewal was refused
+   * (`invalid_grant`). `credential_not_found` when it is gone; `vault_unavailable` when the vault could not be asked.
+   */
+  credentialStatus(input: {
+    workspaceId: string;
+    credentialId: string;
+  }): Promise<Result<"active" | "invalid", { code: "credential_not_found" | "vault_unavailable" }>>;
+  /**
    * Retires the credential (ADR-0024): its tokens are no longer read. One already gone counts as retired;
    * `vault_unavailable` when the vault could not be asked.
    */

@@ -60,6 +60,9 @@ import {
   ModelListResponse,
   type ModelSettingsBody,
   ModelSettingsResponse,
+  ModelSubscriptionDeviceCode,
+  ModelSubscriptionPoll,
+  ModelSubscriptionResponse,
   NodeListResponse,
   OnboardingResponse,
   OwnToolAccountListResponse,
@@ -1194,6 +1197,64 @@ export async function saveModelSettings(
   }
   if ([400, 403].includes(res.status)) return refusedWithCode(res);
   return read(async () => res, 200, ModelSettingsResponse);
+}
+
+/**
+ * #1166: the workspace's ChatGPT subscription, or `null` when Manage → Models has no such section for the person (a 404:
+ * the feature is off, or they are not an Owner).
+ */
+export async function fetchModelSubscription(
+  client: ApiClient,
+  signal?: AbortSignal,
+): Promise<ApiResult<ModelSubscriptionResponse | null>> {
+  let res: Response;
+  try {
+    res = await client.models.subscriptions["openai-codex"].$get(undefined, { init: { signal } });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if (res.status === 404) return { ok: true, value: null };
+  return read(async () => res, 200, ModelSubscriptionResponse);
+}
+
+/** #1166: starts a device code; a 409 (connected already) or a 503 (the sign-in is down) is a refusal with its text. */
+export async function connectModelSubscription(
+  client: ApiClient,
+): Promise<ApiResult<ModelSubscriptionDeviceCode> | Refused> {
+  let res: Response;
+  try {
+    res = await client.models.subscriptions["openai-codex"].connect.$post();
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if ([404, 409, 503].includes(res.status)) return refusedWithCode(res);
+  return read(async () => res, 201, ModelSubscriptionDeviceCode);
+}
+
+/** #1166: asks once whether the person finished signing in at the provider. */
+export async function pollModelSubscription(client: ApiClient): Promise<ApiResult<ModelSubscriptionPoll> | Refused> {
+  let res: Response;
+  try {
+    res = await client.models.subscriptions["openai-codex"].poll.$post();
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if ([404, 409].includes(res.status)) return refusedWithCode(res);
+  return read(async () => res, 200, ModelSubscriptionPoll);
+}
+
+/** #1166: disconnects the subscription; the vault forgets its tokens. */
+export async function disconnectModelSubscription(client: ApiClient): Promise<ApiResult<null> | Refused> {
+  let res: Response;
+  try {
+    res = await client.models.subscriptions["openai-codex"].$delete();
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if (res.status === 204) return { ok: true, value: null };
+  if (res.status === 401) return { ok: false, failure: "unauthenticated" };
+  if ([404, 503].includes(res.status)) return refusedWithCode(res);
+  return { ok: false, failure: res.status >= 500 ? "unavailable" : "unexpected" };
 }
 
 /** The models an agent can use, from every provider the workspace left on, and the default of a new agent (#950). */
