@@ -108,6 +108,7 @@ impl FakeProvider {
         Providers {
             notion: Some(client("/notion/token", None)),
             google: Some(client("/google/token", Some(format!("{}/google/about", self.url)))),
+            openai_codex: None,
         }
     }
 
