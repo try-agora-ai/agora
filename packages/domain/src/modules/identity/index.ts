@@ -58,3 +58,9 @@ export {
   revokeSignupInvite,
   signUpStateOf,
 } from "./signup-invite.ts";
+export {
+  disableWorkspaceFeature,
+  enableWorkspaceFeature,
+  findWorkspaceFeatures,
+  isWorkspaceFeature,
+} from "./workspace-feature.ts";

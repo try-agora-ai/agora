@@ -244,6 +244,9 @@ model {
           transação da criação; quem não tem pede pela lista de espera. O operador
           emite e revoga pelo comando signup-invites da API, e SIGN_UP=open abre o
           cadastro (#1074, ADR-0127; tabelas globais signup_invite e waitlist_entry).
+          O operador também liga e desliga, por workspace, uma feature de uma lista
+          fechada (workspace_feature, comando workspace-features; canUseFeature
+          decide, desligada por padrão) sem deploy (#1159, ADR-0132).
         '''
         metadata {
           origem 'Better Auth (MIT), adaptador próprio em packages/domain/src/adapters/better-auth'
