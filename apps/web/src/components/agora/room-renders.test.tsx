@@ -35,6 +35,7 @@ const HISTORY = Array.from({ length: 50 }, (_, index) => message(index + 1));
 async function openRoom() {
   const api = fakeApiFetch({
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: HISTORY, lastSeq: 50 } },
+    [`/api/rooms/${ROOM_ID}/knowledge`]: { status: 200, body: { brought: [], required: [] } },
     [`/api/rooms/${ROOM_ID}/collections`]: { status: 200, body: { collections: [] } },
   });
   const live = fakeRealtime();

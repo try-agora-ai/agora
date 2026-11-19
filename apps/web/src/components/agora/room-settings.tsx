@@ -1,6 +1,7 @@
 import {
   RenameRoomBody,
   type RoomAgentKnowledgeResponse,
+  type RoomKnowledgeResponse,
   type RoomResponse,
   type RoomToolListResponse,
 } from "@agora/contracts";
@@ -68,8 +69,10 @@ type Props = {
   toolsError: string | null;
   /** "Manage in Library → Tools", for who the API lets manage the Tools. */
   onOpenTools?: () => void;
-  /** The Room's Collections, each with the agents that brought it, `null` while read the first time, and why not. */
+  /** The Room's Collections, `null` while read the first time, and why they could not be read. */
   collections: Linked[] | null;
+  /** #758: which agents brought each Collection and what the Room requires, read with them. */
+  roomKnowledge?: RoomKnowledgeResponse | null;
   collectionsError: string | null;
   /** Resolves with the message to show when the Room was not renamed, or `null` when it was. */
   onRename: (name: string) => Promise<string | null>;
@@ -140,6 +143,8 @@ export function RoomSettings(props: Props) {
   const activeAgents = agents.filter(
     (agent) => !suspendedAgents.some((suspended) => suspended.agentId === agent.agentId),
   );
+  const broughtBy = (collectionId: string) =>
+    props.roomKnowledge?.brought.find((each) => each.collectionId === collectionId)?.agentIds ?? [];
   const panel = useRef<HTMLElement>(null);
   const [title, setTitle] = useState<HTMLHeadingElement | null>(null);
   const sections = useRef<Partial<Record<SettingsSection, HTMLElement | null>>>({});
@@ -425,34 +430,41 @@ export function RoomSettings(props: Props) {
                     access to all of them can be in the Room.
                   </p>
                   {props.collectionsError !== null && <Notice>{props.collectionsError}</Notice>}
-                  {agents.length === 0 && (
+                  {/* Which agents are suspended is read with the current access: until then, nothing is said of them. */}
+                  {props.knowledgeError && <Notice>{props.knowledgeError}</Notice>}
+                  {props.knowledgePending || (!props.knowledge && !props.knowledgeError) ? (
+                    <p role="status" className="text-muted-foreground">
+                      Reading current access…
+                    </p>
+                  ) : !props.knowledge ? null : agents.length === 0 ? (
                     <p className="text-muted-foreground">
                       No agents yet. Collections come with the agents in the Room.
                     </p>
-                  )}
-                  {activeAgents.map((agent) => {
-                    const brought = (collections ?? []).filter((collection) =>
-                      collection.agentIds.includes(agent.agentId),
-                    );
-                    return (
-                      <section key={agent.agentId} aria-label={agent.name} className="flex flex-col gap-1">
-                        <h4 className="text-sm leading-normal font-medium">{agent.name}</h4>
-                        {collections !== null && brought.length === 0 ? (
-                          <p className="text-muted-foreground">Knows no Collections.</p>
-                        ) : (
-                          <ul className="flex flex-col gap-1">
-                            {brought.map((collection) => (
-                              <LinkedCollection
-                                key={collection.id}
-                                name={collection.name}
-                                origin={connectionKindsText(collection.connectionKinds)}
-                              />
-                            ))}
-                          </ul>
-                        )}
-                      </section>
-                    );
-                  })}
+                  ) : null}
+                  {!props.knowledgePending &&
+                    activeAgents.map((agent) => {
+                      const brought = (collections ?? []).filter((collection) =>
+                        broughtBy(collection.id).includes(agent.agentId),
+                      );
+                      return (
+                        <section key={agent.agentId} aria-label={agent.name} className="flex flex-col gap-1">
+                          <h4 className="text-sm leading-normal font-medium">{agent.name}</h4>
+                          {collections !== null && props.roomKnowledge && brought.length === 0 ? (
+                            <p className="text-muted-foreground">Knows no Collections.</p>
+                          ) : (
+                            <ul className="flex flex-col gap-1">
+                              {brought.map((collection) => (
+                                <LinkedCollection
+                                  key={collection.id}
+                                  name={collection.name}
+                                  origin={connectionKindsText(collection.connectionKinds)}
+                                />
+                              ))}
+                            </ul>
+                          )}
+                        </section>
+                      );
+                    })}
                   {suspendedAgents.length > 0 && (
                     <section aria-label="Suspended agents" className="flex flex-col gap-2">
                       <h4 className="text-sm leading-normal font-medium">Suspended</h4>
@@ -465,6 +477,19 @@ export function RoomSettings(props: Props) {
                               userId={userId}
                               onRequest={props.onRequestKnowledgeAccess}
                             />
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                  {/* ADR-0053, P9: the requirement as it is, a Collection that left after an agent answered with it included. */}
+                  {(props.roomKnowledge?.required.length ?? 0) > 0 && (
+                    <section aria-label="Required to join" className="flex flex-col gap-1">
+                      <h4 className="text-sm leading-normal font-medium">Required to join</h4>
+                      <ul className="flex flex-col gap-1">
+                        {props.roomKnowledge?.required.map((collection) => (
+                          <li key={collection.collectionId} className="text-muted-foreground">
+                            {collection.name}
                           </li>
                         ))}
                       </ul>

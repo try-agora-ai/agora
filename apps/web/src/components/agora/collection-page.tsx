@@ -1,4 +1,5 @@
 import type {
+  CollectionAgentsResponse,
   CollectionAudienceImpactResponse,
   CollectionGrantListResponse,
   CollectionResponse,
@@ -16,6 +17,7 @@ import {
   changeCollectionAudience,
   fetchAudienceImpact,
   fetchCollection,
+  fetchCollectionAgents,
   fetchCollectionPeople,
   fetchCollectionRooms,
   fetchDataSources,
@@ -123,7 +125,7 @@ export function CollectionPage({
   const [removing, setRemoving] = useState(false);
   // #955: the file of the Collection's folder whose removal is asked to confirm.
   const [removingFile, setRemovingFile] = useState<{ id: string; name: string } | null>(null);
-  const [rooms, setRooms] = useState<CollectionRoomsResponse | null>(null);
+  const [rooms, setRooms] = useState<(CollectionRoomsResponse & CollectionAgentsResponse) | null>(null);
   // ADR-0104: the change of audience on its way, restricting with its impact or opening.
   const [changingAudience, setChangingAudience] = useState<"restrict" | "open" | null>(null);
   const [impact, setImpact] = useState<ImpactState>(NO_IMPACT);
@@ -158,8 +160,20 @@ export function CollectionPage({
   const loadGrants = grantsReading.load;
 
   // #429: Used by, read for whoever sees the Collection; a failure stays in its tab.
+  // #758 (ADR-0082): with the agents that know it, a reading of their own read together.
   const roomsReading = useReadRetry(
-    useCallback((signal: AbortSignal) => fetchCollectionRooms(client, collectionId, signal), [client, collectionId]),
+    useCallback(
+      async (signal: AbortSignal) => {
+        const [rooms, agents] = await Promise.all([
+          fetchCollectionRooms(client, collectionId, signal),
+          fetchCollectionAgents(client, collectionId, signal),
+        ]);
+        if (!rooms.ok) return rooms;
+        if (!agents.ok) return agents;
+        return { ok: true as const, value: { ...rooms.value, ...agents.value } };
+      },
+      [client, collectionId],
+    ),
     (result) => {
       if (result.ok) {
         setRooms(result.value);

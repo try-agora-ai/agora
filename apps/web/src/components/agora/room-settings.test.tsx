@@ -40,6 +40,7 @@ const added = (seq: number) => ({
 function renderRoom(user: typeof ADA, flags: Pick<RoomResponse, keyof typeof NO_FLAGS>) {
   const api = fakeApiFetch({
     [EVENTS]: { status: 200, body: { events: [], lastSeq: 0 } },
+    [COLLECTIONS.replace(/collections$/, "knowledge")]: { status: 200, body: { brought: [], required: [] } },
     [COLLECTIONS]: { status: 200, body: { collections: [] } },
   });
   const live = fakeRealtime();
@@ -279,18 +280,17 @@ function renderFull(user: typeof ADA, flags: Pick<RoomResponse, keyof typeof NO_
       status: 200,
       body: { agents: [{ agentId: ATLAS, name: "Atlas", archived: false, status: "active", missingAccess: [] }] },
     },
+    [COLLECTIONS.replace(/collections$/, "knowledge")]: {
+      status: 200,
+      body: {
+        brought: [{ collectionId: SALES, agentIds: [ATLAS] }],
+        required: [{ collectionId: SALES, name: "Sales playbook" }],
+      },
+    },
     [COLLECTIONS]: {
       status: 200,
       body: {
-        collections: [
-          {
-            id: SALES,
-            name: "Sales playbook",
-            linkedBy: ADA.id,
-            linkedAt: "2026-10-02T10:00:00.000Z",
-            agentIds: [ATLAS],
-          },
-        ],
+        collections: [{ id: SALES, name: "Sales playbook", linkedBy: ADA.id, linkedAt: "2026-10-02T10:00:00.000Z" }],
       },
     },
   });
@@ -352,7 +352,7 @@ it.each([
       .filter((name) => name !== null && /^(About|Remove)/.test(name));
   fireEvent.click(within(settings).getByRole("button", { name: "Knowledge" }));
   const collections = within(settings).getByRole("region", { name: "Knowledge" });
-  await within(collections).findByText("Sales playbook");
+  await within(await within(collections).findByRole("region", { name: "Atlas" })).findByText("Sales playbook");
   expect(actions(collections)).toEqual([]);
 });
 
@@ -376,6 +376,7 @@ function renderTools(
 ) {
   const api = fakeApiFetch({
     [EVENTS]: { status: 200, body: { events: [], lastSeq: 0 } },
+    [COLLECTIONS.replace(/collections$/, "knowledge")]: { status: 200, body: { brought: [], required: [] } },
     [COLLECTIONS]: { status: 200, body: { collections: [] } },
     [`/api/rooms/${ROOM_ID}/tools`]: { status: 200, body },
   });

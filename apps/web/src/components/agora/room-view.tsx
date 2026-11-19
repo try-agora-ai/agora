@@ -1053,6 +1053,7 @@ export function RoomView({
           toolsError={roomTools.loadError}
           onOpenTools={onOpenTools}
           collections={collections.collections}
+          roomKnowledge={collections.knowledge}
           collectionsError={collections.loadError}
           onRename={rename}
           // #441: an archived Room takes no one in until it is restored (#439).

@@ -112,3 +112,25 @@ it("the retirement of an admin's old link shows no line, and the lines around it
     "Ada Lovelace removed the Collection Sales playbook",
   ]);
 });
+
+// fails if: the retirement, alone on a day, leaves the conversation a day's separator with nothing under it
+it("the retirement alone on a day leaves no day separator", async () => {
+  const yesterday = { ...change(1, "collection.added"), createdAt: "2026-10-01T10:00:00.000Z" };
+  const retired = {
+    ...event(2, "collection.removed", {
+      collectionId: COLLECTION_ID,
+      name: "Sales playbook",
+      permissionsVersion: 2,
+      reason: "knowledge_moved_to_agents",
+    }),
+    author: { type: "system" },
+    createdAt: "2026-10-02T10:00:00.000Z",
+  };
+  renderRoom([yesterday, retired]);
+
+  expect((await screen.findAllByRole("note")).map((note) => note.textContent)).toEqual([
+    "Ada Lovelace added the Collection Sales playbook",
+  ]);
+  // One day, the one of the addition: the retirement's day has nothing to show.
+  expect(screen.getAllByRole("separator")).toHaveLength(1);
+});

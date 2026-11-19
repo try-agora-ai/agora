@@ -57,6 +57,7 @@ function renderPage(routes: Parameters<typeof fakeApiFetch>[0], collection = DOC
     [`/api/collections/${collection.id}`]: { status: 200, body: collection },
     "/api/library/data-sources": DATA_SOURCES,
     "/api/members": MEMBERS,
+    [`/api/collections/${collection.id}/agents`]: { status: 200, body: { agents: [], otherAgents: 0 } },
     [`/api/collections/${collection.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
     [`/api/collections/${collection.id}/groups`]: NO_GROUPS,
     ...routes,
@@ -358,6 +359,7 @@ it("Used by of a Collection in no Room says it is not in a Room yet", async () =
 // fails if: a failed reading of Used by takes the page down, or Try again does not read it again and clear the error
 it("a failure to read Used by stays in its tab, and Try again reads it again", async () => {
   const { api } = renderPage({
+    [ROOMS_URL.replace(/rooms$/, "agents")]: { status: 200, body: { agents: [], otherAgents: 0 } },
     [ROOMS_URL]: [
       { status: 503, body: {} },
       { status: 200, body: { rooms: [LAUNCH], otherRooms: 0 } },
@@ -383,7 +385,9 @@ it("another Collection reads its own Used by", async () => {
     [`/api/collections/${next.id}`]: { status: 200, body: next },
     [GRANTS_URL]: { status: 200, body: { grants: [] } },
     [`/api/collections/${next.id}/grants`]: { status: 200, body: { grants: [] } },
+    [ROOMS_URL.replace(/rooms$/, "agents")]: { status: 200, body: { agents: [], otherAgents: 0 } },
     [ROOMS_URL]: { status: 200, body: { rooms: [LAUNCH], otherRooms: 0 } },
+    [`/api/collections/${next.id}/agents`]: { status: 200, body: { agents: [], otherAgents: 0 } },
     [`/api/collections/${next.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
     [`/api/collections/${next.id}/groups`]: NO_GROUPS,
     "/api/library/data-sources": DATA_SOURCES,
@@ -743,8 +747,10 @@ it.each(["loaded", "failed"] as const)(
       [`/api/collections/${DOCS.id}/people`]:
         initial === "failed" ? { status: 500, body: {} } : { status: 200, body: { people: [ANA, BRUNO] } },
       [`/api/collections/${next.id}/people`]: pending.promise,
+      [`/api/collections/${DOCS.id}/agents`]: { status: 200, body: { agents: [], otherAgents: 0 } },
       [`/api/collections/${DOCS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
       [`/api/collections/${DOCS.id}/groups`]: NO_GROUPS,
+      [`/api/collections/${next.id}/agents`]: { status: 200, body: { agents: [], otherAgents: 0 } },
       [`/api/collections/${next.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
       [`/api/collections/${next.id}/groups`]: NO_GROUPS,
     });
@@ -808,6 +814,7 @@ it("resets source names before reading from a changed client", async () => {
     [`/api/collections/${DOCS.id}`]: { status: 200, body: DOCS },
     [GRANTS_URL]: { status: 200, body: { grants: [] } },
     "/api/members": MEMBERS,
+    [`/api/collections/${DOCS.id}/agents`]: { status: 200, body: { agents: [], otherAgents: 0 } },
     [`/api/collections/${DOCS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
     [`/api/collections/${DOCS.id}/groups`]: NO_GROUPS,
   };
@@ -1196,8 +1203,10 @@ it("another Collection reads its own impact", async () => {
     [`/api/collections/${next.id}`]: { status: 200, body: next },
     [GRANTS_URL]: { status: 200, body: { grants: [] } },
     [`/api/collections/${next.id}/grants`]: { status: 200, body: { grants: [] } },
+    [`/api/collections/${DOCS.id}/agents`]: { status: 200, body: { agents: [], otherAgents: 0 } },
     [`/api/collections/${DOCS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
     [`/api/collections/${DOCS.id}/groups`]: NO_GROUPS,
+    [`/api/collections/${next.id}/agents`]: { status: 200, body: { agents: [], otherAgents: 0 } },
     [`/api/collections/${next.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
     [`/api/collections/${next.id}/groups`]: NO_GROUPS,
     [`/api/collections/${next.id}/audience-impact`]: IMPACT,

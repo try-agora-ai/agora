@@ -74,6 +74,7 @@ afterEach(() => {
 async function openRoom() {
   const api = fakeApiFetch({
     [EVENTS]: HISTORY,
+    [`/api/rooms/${ROOM_ID}/knowledge`]: { status: 200, body: { brought: [], required: [] } },
     [`/api/rooms/${ROOM_ID}/collections`]: { status: 200, body: { collections: [] } },
   });
   const live = fakeRealtime();

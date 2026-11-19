@@ -43,6 +43,7 @@ const PATH = `/api/collections/${PEOPLE.id}`;
 function renderPage(routes: Parameters<typeof fakeApiFetch>[0], collection = PEOPLE) {
   const api = fakeApiFetch({
     [PATH]: { status: 200, body: collection },
+    [`${PATH}/agents`]: { status: 200, body: { agents: [], otherAgents: 0 } },
     [`${PATH}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
     [`${PATH}/people`]: { status: 200, body: { people: [] } },
     [`${PATH}/grants`]: { status: 200, body: { grants: [] } },

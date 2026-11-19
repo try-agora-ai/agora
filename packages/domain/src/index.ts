@@ -147,6 +147,7 @@ export {
   previewGroupRemoval,
   previewRoomAgentEntry,
   readableCollections,
+  readRoomKnowledge,
   reconcileRoomAccess,
   refreshConnectionRoots,
   removeCollection,

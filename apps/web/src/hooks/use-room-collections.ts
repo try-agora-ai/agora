@@ -1,6 +1,6 @@
-import type { RoomCollectionListResponse, RoomEvent } from "@agora/contracts";
+import type { RoomCollectionListResponse, RoomEvent, RoomKnowledgeResponse } from "@agora/contracts";
 import { useEffect, useRef, useState } from "react";
-import { type ApiClient, type ApiFailure, fetchRoomCollections } from "@/lib/api.ts";
+import { type ApiClient, type ApiFailure, fetchRoomCollections, fetchRoomKnowledge } from "@/lib/api.ts";
 
 export type LinkedCollection = RoomCollectionListResponse["collections"][number];
 
@@ -21,6 +21,8 @@ type Options = {
  */
 export function useRoomCollections({ client, roomId, open, log, failureText, onSignedOut }: Options) {
   const [collections, setCollections] = useState<LinkedCollection[] | null>(null);
+  // #758: which agents brought each Collection, and what the Room requires (P9 included), read with the list.
+  const [knowledge, setKnowledge] = useState<RoomKnowledgeResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   // Read through refs, so a new callback from the parent does not read the list again.
   const signedOutRef = useRef(onSignedOut);
@@ -37,13 +39,20 @@ export function useRoomCollections({ client, roomId, open, log, failureText, onS
     // `changes` is read so each change of the Room's Collections in the log reads the list again.
     if (!open || changes < 0) return;
     let current = true;
-    void fetchRoomCollections(client, roomId, controller.signal).then((result) => {
+    void Promise.all([
+      fetchRoomCollections(client, roomId, controller.signal),
+      fetchRoomKnowledge(client, roomId, controller.signal),
+    ]).then(([listed, known]) => {
       if (!current) return;
-      if (result.ok) {
-        setCollections(result.value.collections);
+      if (listed.ok && known.ok) {
+        setCollections(listed.value.collections);
+        setKnowledge(known.value);
         setLoadError(null);
-      } else if (result.failure === "unauthenticated") signedOutRef.current();
-      else setLoadError(failureRef.current(result.failure));
+        return;
+      }
+      const failure = listed.ok ? (known.ok ? null : known.failure) : listed.failure;
+      if (failure === "unauthenticated") signedOutRef.current();
+      else if (failure !== null) setLoadError(failureRef.current(failure));
     });
     return () => {
       controller.abort();
@@ -51,5 +60,5 @@ export function useRoomCollections({ client, roomId, open, log, failureText, onS
     };
   }, [client, roomId, open, changes]);
 
-  return { collections, loadError };
+  return { collections, knowledge, loadError };
 }

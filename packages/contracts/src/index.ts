@@ -39,6 +39,7 @@ export {
 } from "./calls.ts";
 export {
   ChangeCollectionAudienceBody,
+  CollectionAgentsResponse,
   CollectionAudienceImpactResponse,
   CollectionFileParam,
   CollectionGrantBody,
@@ -57,6 +58,7 @@ export {
   NodeListResponse,
   RenameCollectionBody,
   RoomCollectionListResponse,
+  RoomKnowledgeResponse,
 } from "./collections.ts";
 export {
   ConnectionCallbackQuery,

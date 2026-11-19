@@ -66,6 +66,7 @@ it("a Room of a Collection's Used by opens the Room", async () => {
       "/api/rooms": NO_ROOMS,
       "/api/collections": { status: 200, body: { collections: [DOCS], canCreate: false } },
       [`/api/collections/${DOCS.id}`]: { status: 200, body: DOCS },
+      [`/api/collections/${DOCS.id}/agents`]: { status: 200, body: { agents: [], otherAgents: 0 } },
       [`/api/collections/${DOCS.id}/rooms`]: { status: 200, body: { rooms: [room], otherRooms: 0 } },
     },
     `/library/collections/${DOCS.id}`,

@@ -41,13 +41,11 @@ const ROOM: RoomResponse = {
   canMarkMemory: false,
   canStartCall: false,
 };
+/** A Collection of the Room, which `agentIds` brought: the list keeps its form, the Knowledge reading says who. */
 const collection = (id: string, name: string, agentIds: string[], connectionKinds: string[] = []) => ({
-  id,
-  name,
-  linkedBy: ADA.id,
-  linkedAt: "2026-10-02T10:00:00.000Z",
-  connectionKinds,
-  agentIds,
+  listed: { id, name, linkedBy: ADA.id, linkedAt: "2026-10-02T10:00:00.000Z", connectionKinds },
+  brought: { collectionId: id, agentIds },
+  required: { collectionId: id, name },
 });
 const KNOWLEDGE: RoomAgentKnowledgeResponse = {
   agents: [
@@ -79,11 +77,32 @@ const RETIRED = {
   createdAt: "2026-10-02T10:00:00.000Z",
 };
 
-function renderRoom(user = ADA, collections = [collection(SALES, "Sales playbook", [ATLAS, SCOUT], ["notion"])]) {
+type Options = {
+  alsoRequired?: Array<{ collectionId: string; name: string }>;
+  /** The Room's agents as its basic reading has them: the active ones. */
+  agents?: RoomResponse["agents"];
+  agentKnowledge?: { status: number; body: unknown };
+};
+
+function renderRoom(
+  user = ADA,
+  collections = [collection(SALES, "Sales playbook", [ATLAS, SCOUT], ["notion"])],
+  { alsoRequired = [], agentKnowledge = { status: 200, body: KNOWLEDGE }, agents = ROOM.agents }: Options = {},
+) {
   const api = fakeApiFetch({
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [RETIRED], lastSeq: 1 } },
-    [`/api/rooms/${ROOM_ID}/collections`]: { status: 200, body: { collections } },
-    [`/api/rooms/${ROOM_ID}/agent-knowledge`]: { status: 200, body: KNOWLEDGE },
+    [`/api/rooms/${ROOM_ID}/knowledge`]: {
+      status: 200,
+      body: {
+        brought: collections.map((each) => each.brought),
+        required: [...collections.map((each) => each.required), ...alsoRequired],
+      },
+    },
+    [`/api/rooms/${ROOM_ID}/collections`]: {
+      status: 200,
+      body: { collections: collections.map((each) => each.listed) },
+    },
+    [`/api/rooms/${ROOM_ID}/agent-knowledge`]: agentKnowledge,
     [`/api/rooms/${ROOM_ID}/tools`]: { status: 200, body: { tools: [], canManageTools: false } },
   });
   render(
@@ -91,7 +110,11 @@ function renderRoom(user = ADA, collections = [collection(SALES, "Sales playbook
       navigate={() => undefined}
       client={createApiClient({ fetch: api.fetch })}
       realtime={fakeRealtime().realtime}
-      room={user.id === ADA.id ? ROOM : { ...ROOM, canRename: false, canManageMembers: false, canManageAgents: false }}
+      room={
+        user.id === ADA.id
+          ? { ...ROOM, agents }
+          : { ...ROOM, agents, canRename: false, canManageMembers: false, canManageAgents: false }
+      }
       workspaceName="Acme"
       user={user}
       failureText={() => "Could not reach Agora."}
@@ -151,6 +174,30 @@ it("the panel says what the Room requires, and an agent that knows nothing says 
   const knowledge = await openKnowledge();
 
   expect(within(knowledge).getByText(/Only people with access to all of them can be in the Room\./)).toBeTruthy();
-  const scout = within(knowledge).getByRole("region", { name: "Scout" });
+  const scout = await within(knowledge).findByRole("region", { name: "Scout" });
   expect(await within(scout).findByText("Knows no Collections.")).toBeTruthy();
+});
+
+// fails if: the Knowledge leaves out of what the Room requires a Collection that left after an agent answered with it
+// (P9), though entering still asks for it
+it("what the Room requires includes a Collection that left after an agent answered with it", async () => {
+  renderRoom(BEA, undefined, { alsoRequired: [{ collectionId: PRICING, name: "Answered pricing" }] });
+
+  const knowledge = await openKnowledge();
+
+  const required = await within(knowledge).findByRole("region", { name: "Required to join" });
+  expect(within(required).getByText("Sales playbook")).toBeTruthy();
+  expect(within(required).getByText("Answered pricing")).toBeTruthy();
+});
+
+// fails if: a failed reading of the current access reads as a Room without agents, though its only agent may be
+// suspended there
+it("when the current access cannot be read, the Knowledge says so and does not claim the Room has no agents", async () => {
+  // Iris, suspended, is the Room's only agent: its basic reading lists none.
+  renderRoom(ADA, undefined, { agentKnowledge: { status: 503, body: {} }, agents: [] });
+
+  const knowledge = await openKnowledge();
+
+  expect(await within(knowledge).findByText("Could not reach Agora.")).toBeTruthy();
+  expect(within(knowledge).queryByText(/No agents yet/)).toBeNull();
 });

@@ -394,7 +394,10 @@ export function RoomConversation({
       event.type !== "memory.superseded" &&
       !(event.type === "memory.conflicted" && event.author.type === "system") &&
       // Founder's decision of 2026-11-04: leaving the workspace and coming back stay in the log, not in the conversation.
-      !(personal && event.type.startsWith("member.")),
+      !(personal && event.type.startsWith("member.")) &&
+      // #758: the retirement of an admin's old link is not told (the founder's decision of 2026-10-31); out here, so it
+      // leaves neither a line nor a day of its own.
+      !(event.type === "collection.removed" && event.payload.reason === "knowledge_moved_to_agents"),
   );
   // #1043: a call reads as one card where it started; its lines are read in Meetings.
   const cards = callCards(listed);

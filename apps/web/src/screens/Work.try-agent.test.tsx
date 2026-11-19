@@ -56,6 +56,7 @@ function renderEditor(path: string, routes: Parameters<typeof renderApp>[0]) {
       [`/api/rooms/${TEST_ROOM.id}`]: roomDetail(TEST_ROOM),
       [`/api/rooms/${TEST_ROOM.id}/events`]: NO_EVENTS,
       [`/api/rooms/${TEST_ROOM.id}/runs/attention`]: { status: 200, body: { runs: [] } },
+      [`/api/rooms/${TEST_ROOM.id}/knowledge`]: { status: 200, body: { brought: [], required: [] } },
       [`/api/rooms/${TEST_ROOM.id}/collections`]: { status: 200, body: { collections: [] } },
       ...routes,
     },

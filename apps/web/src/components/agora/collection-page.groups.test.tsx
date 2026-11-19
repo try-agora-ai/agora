@@ -53,6 +53,7 @@ function renderPage(routes: Parameters<typeof fakeApiFetch>[0], collection = DOC
     "/api/library/data-sources": { status: 200, body: { dataSources: [] } },
     "/api/members": { status: 200, body: { members: [ANA], invites: [] } },
     [`/api/collections/${collection.id}/grants`]: { status: 200, body: { grants: [] } },
+    [`/api/collections/${collection.id}/agents`]: { status: 200, body: { agents: [], otherAgents: 0 } },
     [`/api/collections/${collection.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
     ...routes,
   });

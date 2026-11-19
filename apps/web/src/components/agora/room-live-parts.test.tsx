@@ -28,6 +28,7 @@ const ROOM = {
 async function openRoom() {
   const api = fakeApiFetch({
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
+    [`/api/rooms/${ROOM_ID}/knowledge`]: { status: 200, body: { brought: [], required: [] } },
     [`/api/rooms/${ROOM_ID}/collections`]: { status: 200, body: { collections: [] } },
     [`/api/rooms/${ROOM_ID}/tools`]: { status: 200, body: { tools: [] } },
   });

@@ -71,6 +71,7 @@ beforeEach(() => {
 
 async function openRoom(routes: Parameters<typeof fakeApiFetch>[0]) {
   const api = fakeApiFetch({
+    [`/api/rooms/${ROOM_ID}/knowledge`]: { status: 200, body: { brought: [], required: [] } },
     [`/api/rooms/${ROOM_ID}/collections`]: { status: 200, body: { collections: [] } },
     [`/api/rooms/${ROOM_ID}/runs/attention`]: { status: 200, body: { runs: [] } },
     ...routes,

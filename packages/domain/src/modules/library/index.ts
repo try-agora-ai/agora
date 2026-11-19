@@ -80,6 +80,7 @@ export {
   readPropagationAudience,
   visiblePropagationCollection,
 } from "./propagation-access.ts";
+export { readRoomKnowledge } from "./read-room-knowledge.ts";
 export { readableCollections } from "./readable-collections.ts";
 export { reconcileRoomAccess } from "./reconcile-room-access.ts";
 export { removeCollection } from "./remove-collection.ts";

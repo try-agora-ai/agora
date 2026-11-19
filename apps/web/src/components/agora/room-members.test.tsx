@@ -62,6 +62,7 @@ const refused = (status: number, code: string, detail: string) => ({
 
 function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA = ADA, room: Room = ROOM) {
   const api = fakeApiFetch({
+    [COLLECTIONS.replace(/collections$/, "knowledge")]: { status: 200, body: { brought: [], required: [] } },
     [COLLECTIONS]: { status: 200, body: { collections: [] } },
     // #422: the panel also reads the Tools of the Room's agents.
     [`/api/rooms/${ROOM_ID}/tools`]: { status: 200, body: { tools: [], canManageTools: false } },

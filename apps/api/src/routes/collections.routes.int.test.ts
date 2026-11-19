@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   AgentResponse,
+  CollectionAgentsResponse,
   CollectionAudienceImpactResponse,
   CollectionGrantListResponse,
   CollectionListResponse,
@@ -314,12 +315,12 @@ it("Used by of a Collection names the Rooms the person is in and the agents that
 
   const forOwner = await expectJson(await app.request(path, { headers: owner.session }), 200, CollectionRoomsResponse);
   const keeper = { id: expect.stringMatching(/^agent_/), name: expect.stringMatching(/^Keeper /) };
-  expect(forOwner).toEqual({
-    rooms: [{ id: room.id, name: "Launch" }],
-    otherRooms: 0,
-    agents: [keeper],
-    otherAgents: 0,
-  });
+  // #758: the agents in a reading of their own, so `/rooms` keeps its form for a web from before it.
+  const agentsPath = `/collections/${collection.id}/agents`;
+  expect(forOwner).toEqual({ rooms: [{ id: room.id, name: "Launch" }], otherRooms: 0 });
+  expect(
+    await expectJson(await app.request(agentsPath, { headers: owner.session }), 200, CollectionAgentsResponse),
+  ).toEqual({ agents: [keeper], otherAgents: 0 });
   expect((await expectJson(await app.request(path, { headers: member.session }), 404, Problem)).code).toBe("not_found");
 
   expect((await send(app, owner.session, "PUT", `/collections/${collection.id}/grants/${member.userId}`)).status).toBe(
@@ -330,12 +331,17 @@ it("Used by of a Collection names the Rooms the person is in and the agents that
     200,
     CollectionRoomsResponse,
   );
-  expect(forMember).toEqual({ rooms: [], otherRooms: 1, agents: [keeper], otherAgents: 0 });
+  expect(forMember).toEqual({ rooms: [], otherRooms: 1 });
+  expect(
+    await expectJson(await app.request(agentsPath, { headers: member.session }), 200, CollectionAgentsResponse),
+  ).toEqual({ agents: [keeper], otherAgents: 0 });
 
   const outsider = await ownerOf(app, deps, linus, "Globex");
-  expect((await expectJson(await app.request(path, { headers: outsider.session }), 404, Problem)).code).toBe(
-    "not_found",
-  );
+  for (const each of [path, agentsPath]) {
+    expect((await expectJson(await app.request(each, { headers: outsider.session }), 404, Problem)).code).toBe(
+      "not_found",
+    );
+  }
 });
 
 // #754 (ADR-0082): a Collection agents know is not removed either.

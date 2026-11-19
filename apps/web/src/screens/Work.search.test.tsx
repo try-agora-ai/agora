@@ -107,6 +107,7 @@ it("neither shortcut fires inside a text field", async () => {
     [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
     [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
     [`/api/rooms/${ROOM_A.id}/runs/attention`]: { status: 200, body: { runs: [] } },
+    [`/api/rooms/${ROOM_A.id}/knowledge`]: { status: 200, body: { brought: [], required: [] } },
     [`/api/rooms/${ROOM_A.id}/collections`]: { status: 200, body: { collections: [] } },
   });
   await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });

@@ -126,16 +126,34 @@ export type CollectionListResponse = z.infer<typeof CollectionListResponse>;
 
 /**
  * #429: response of `GET /collections/:collectionId/rooms`, the Collection's "Used by": the Rooms it is in that the
- * person is a member of, by name, and how many others there are, only as a number (#17). #758 (ADR-0082): and the
- * agents whose current version knows it, by name those the person sees, the others counted. The defaults read an
- * answer of an API from before #758, while the web and the API are deployed apart.
+ * person is a member of, by name, and how many others there are, only as a number (#17).
  */
 export const CollectionRoomsResponse = z.strictObject({
   rooms: z.array(z.strictObject({ id: RoomId, name: z.string() })),
   otherRooms: z.number().int().min(0),
-  agents: z.array(z.strictObject({ id: AgentId, name: z.string() })).default([]),
-  otherAgents: z.number().int().min(0).default(0),
 });
+
+/**
+ * #758 (ADR-0082): response of `GET /collections/:collectionId/agents`, the rest of "Used by": the active agents whose
+ * current version knows the Collection, by name those the person sees (#945), and how many others. A reading of its
+ * own, so a web from before it keeps reading `/rooms` as it was while the web and the API are deployed apart.
+ */
+export const CollectionAgentsResponse = z.strictObject({
+  agents: z.array(z.strictObject({ id: AgentId, name: z.string() })),
+  otherAgents: z.number().int().min(0),
+});
+export type CollectionAgentsResponse = z.infer<typeof CollectionAgentsResponse>;
+
+/**
+ * #758 (ADR-0082): response of `GET /rooms/:roomId/knowledge`, for whoever reads the Room: which of its agents brought
+ * each of its Collections, and its entry requirement as it stands, P9 included (ADR-0053). A reading of its own, so a
+ * web from before it keeps reading `/collections` as it was.
+ */
+export const RoomKnowledgeResponse = z.strictObject({
+  brought: z.array(z.strictObject({ collectionId: CollectionId, agentIds: z.array(AgentId) })),
+  required: z.array(z.strictObject({ collectionId: CollectionId, name: z.string() })),
+});
+export type RoomKnowledgeResponse = z.infer<typeof RoomKnowledgeResponse>;
 export type CollectionRoomsResponse = z.infer<typeof CollectionRoomsResponse>;
 
 /** A person as the list names them; `name` is `null` once they left the workspace. */
@@ -200,9 +218,6 @@ export const RoomCollectionListResponse = z.strictObject({
       linkedBy: UserId,
       linkedAt: z.iso.datetime(),
       connectionKinds: ConnectionKinds,
-      // #758 (ADR-0082): the agents of the Room that brought it, which the Knowledge panel groups by. The default reads
-      // an answer of an API from before #758.
-      agentIds: z.array(AgentId).default([]),
     }),
   ),
 });

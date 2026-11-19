@@ -144,6 +144,7 @@ it("the list includes every candidate and the full missing-access explanation", 
 it("Request access emails the Owners: the row reads Requested and the step says what happens next", async () => {
   const api = renderRoom({
     [CANDIDATES]: CANDIDATE_LIST,
+    [COLLECTIONS.replace(/collections$/, "knowledge")]: { status: 200, body: { brought: [], required: [] } },
     [COLLECTIONS]: ROOM_COLLECTIONS,
     [ACCESS_REQUESTS]: { status: 201, body: { collections: [SALES] } },
   });
@@ -172,6 +173,7 @@ it("Request access emails the Owners: the row reads Requested and the step says 
 it("trying Request access again after a lost answer resends the same eventId", async () => {
   const api = renderRoom({
     [CANDIDATES]: CANDIDATE_LIST,
+    [COLLECTIONS.replace(/collections$/, "knowledge")]: { status: 200, body: { brought: [], required: [] } },
     [COLLECTIONS]: ROOM_COLLECTIONS,
     [ACCESS_REQUESTS]: [new Error("connection lost"), { status: 200, body: { collections: [SALES] } }],
   });
@@ -190,6 +192,7 @@ it("trying Request access again after a lost answer resends the same eventId", a
 it("a refused request says why, and the row keeps Request access", async () => {
   renderRoom({
     [CANDIDATES]: CANDIDATE_LIST,
+    [COLLECTIONS.replace(/collections$/, "knowledge")]: { status: 200, body: { brought: [], required: [] } },
     [COLLECTIONS]: ROOM_COLLECTIONS,
     [ACCESS_REQUESTS]: {
       status: 409,
@@ -214,6 +217,7 @@ it("a refused request says why, and the row keeps Request access", async () => {
 it("a request past the hourly limit says to wait", async () => {
   renderRoom({
     [CANDIDATES]: CANDIDATE_LIST,
+    [COLLECTIONS.replace(/collections$/, "knowledge")]: { status: 200, body: { brought: [], required: [] } },
     [COLLECTIONS]: ROOM_COLLECTIONS,
     [ACCESS_REQUESTS]: {
       status: 429,
@@ -239,6 +243,7 @@ it("a request past the hourly limit says to wait", async () => {
 it("someone who lost access after being chosen is named with the Collection, turned off, and left out of the selection", async () => {
   const api = renderRoom({
     [CANDIDATES]: CANDIDATE_LIST,
+    [COLLECTIONS.replace(/collections$/, "knowledge")]: { status: 200, body: { brought: [], required: [] } },
     [COLLECTIONS]: ROOM_COLLECTIONS,
     [MEMBERS]: [
       added(1, { id: DIEGO, name: "Diego Rocha" }),
@@ -282,6 +287,7 @@ it("someone who lost access after being chosen is named with the Collection, tur
 it("a Room without Collections states no requirement, and everyone can be chosen", async () => {
   renderRoom({
     [CANDIDATES]: { status: 200, body: { people: [person(DIEGO, "Diego Rocha")] } },
+    [COLLECTIONS.replace(/collections$/, "knowledge")]: { status: 200, body: { brought: [], required: [] } },
     [COLLECTIONS]: { status: 200, body: { collections: [] } },
   });
 

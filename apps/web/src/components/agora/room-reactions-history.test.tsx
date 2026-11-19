@@ -42,6 +42,7 @@ function reactionHistory(count: number) {
 
 function openRoom(routes: Parameters<typeof fakeApiFetch>[0], lastSeq: number) {
   const api = fakeApiFetch({
+    [`/api/rooms/${ROOM_A.id}/knowledge`]: { status: 200, body: { brought: [], required: [] } },
     [`/api/rooms/${ROOM_A.id}/collections`]: { status: 200, body: { collections: [] } },
     [`/api/rooms/${ROOM_A.id}/runs/attention`]: { status: 200, body: { runs: [] } },
     [`/api/rooms/${ROOM_A.id}/reactions?seqs=1`]: {

@@ -25,6 +25,7 @@ it("a mention in another Room renders none of the open Room's messages", async (
         status: 200,
         body: { events: Array.from({ length: 50 }, (_, index) => message(index + 1)), lastSeq: 50 },
       },
+      [`/api/rooms/${ROOM_A.id}/knowledge`]: { status: 200, body: { brought: [], required: [] } },
       [`/api/rooms/${ROOM_A.id}/collections`]: { status: 200, body: { collections: [] } },
     },
     `/rooms/${ROOM_A.id}`,
