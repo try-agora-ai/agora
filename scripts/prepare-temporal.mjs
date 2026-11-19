@@ -4,9 +4,7 @@
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { temporalExecutable } from "../tests/config.ts";
-
-const EXE = process.platform === "win32" ? ".exe" : "";
+import { temporalBinary, temporalDownload } from "../tests/config.ts";
 
 /**
  * The servers the tests start, each with the binary the SDK downloads for it (`@temporalio/core-bridge`,
@@ -22,20 +20,20 @@ export function temporalServers(version, environment) {
     await env.teardown();
   };
   return [
-    { binary: `temporal-sdk-typescript-${version}`, start: startAndStop("createLocal") },
-    { binary: `temporal-test-server-sdk-typescript-${version}`, start: startAndStop("createTimeSkipping") },
+    { binary: temporalBinary("local", version), start: startAndStop("createLocal") },
+    { binary: temporalBinary("time-skipping", version), start: startAndStop("createTimeSkipping") },
   ];
 }
 
 /**
  * @param {{ executable: { downloadDir: string }, servers: { binary: string, start: Function }[] }} options
- *   `executable` is tests/config.ts's.
+ *   `executable` is tests/config.ts's `temporalDownload()`.
  * @returns {Promise<{ binary: string, outcome: "present" | "downloaded" }[]>}
  */
 export async function prepareTemporal({ executable, servers }) {
   const outcomes = [];
   for (const { binary, start } of servers) {
-    const path = join(executable.downloadDir, `${binary}${EXE}`);
+    const path = join(executable.downloadDir, binary);
     if (existsSync(path)) {
       outcomes.push({ binary, outcome: "present" });
       continue;
@@ -52,7 +50,7 @@ if (import.meta.main) {
   const require = createRequire(import.meta.url);
   const { version } = require("@temporalio/testing/package.json");
   const { TestWorkflowEnvironment } = await import("@temporalio/testing");
-  const executable = temporalExecutable();
+  const executable = temporalDownload();
   for (const server of temporalServers(version, TestWorkflowEnvironment)) {
     const started = Date.now();
     const [{ outcome }] = await prepareTemporal({ executable, servers: [server] });

@@ -9,7 +9,9 @@ import type { createMemoryActivities } from "../activities/room-memory.ts";
 
 // fails if: a failing activity retries forever or exhausted retries resume without a six-hour cooling period
 it("caps failed maintenance attempts and exposes a content-free failure while waiting six hours", async () => {
-  const env = await TestWorkflowEnvironment.createTimeSkipping({ server: { executable: temporalExecutable() } });
+  const env = await TestWorkflowEnvironment.createTimeSkipping({
+    server: { executable: temporalExecutable("time-skipping") },
+  });
   let attempts = 0;
   let published = false;
   const activities: ReturnType<typeof createCheckpointActivities> & ReturnType<typeof createMemoryActivities> = {
@@ -73,7 +75,9 @@ it("caps failed maintenance attempts and exposes a content-free failure while wa
 
 // fails if: the workflow publishes before admission, skips continuity, or exceeds the maintainer's 500-event range
 it("waits for its checkpoint and maintains bounded ranges before publication", async () => {
-  const env = await TestWorkflowEnvironment.createTimeSkipping({ server: { executable: temporalExecutable() } });
+  const env = await TestWorkflowEnvironment.createTimeSkipping({
+    server: { executable: temporalExecutable("time-skipping") },
+  });
   const order: string[] = [];
   let inspections = 0;
   const activities: ReturnType<typeof createCheckpointActivities> & ReturnType<typeof createMemoryActivities> = {

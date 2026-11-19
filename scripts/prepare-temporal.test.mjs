@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { temporalDir, temporalExecutable } from "../tests/config.ts";
+import { temporalDir, temporalDownload, temporalExecutable } from "../tests/config.ts";
 import { prepareTemporal, temporalServers } from "./prepare-temporal.mjs";
 
 const scratch = (t) => {
@@ -107,22 +107,44 @@ test("the cache directory is the user's cache, not /tmp", () => {
   assert.equal(temporalDir({ XDG_CACHE_HOME: "/var/cache/me" }, "/home/someone"), "/var/cache/me/agora/temporal");
 });
 
-// fails if: the SDK's one-day lifetime stays, and a binary restored or kept a day is downloaded again inside a test
-test("the tests' executable reads the cache directory and keeps its binary", (t) => {
-  const home = scratch(t);
-  const executable = temporalExecutable({}, home);
-  assert.equal(executable.type, "cached-download");
-  assert.equal(executable.downloadDir, join(home, ".cache", "agora", "temporal"));
-  assert.equal(executable.ttl, "3650d");
+// fails if: a test that finds no prepared binary downloads it inside its own time instead of saying how to prepare it
+// (#1139, the review's first round)
+test("a test gets the prepared binary's path, and without it the command that prepares it", (t) => {
+  const cache = scratch(t);
+  const options = { env: { XDG_CACHE_HOME: cache }, home: "/home/someone", version: "1.24.0" };
+  assert.throws(() => temporalExecutable("local", options), /bun run temporal:prepare/);
+  assert.throws(() => temporalExecutable("time-skipping", options), /temporal-test-server-sdk-typescript-1\.24\.0/);
+  mkdirSync(join(cache, "agora", "temporal"), { recursive: true });
+  writeFileSync(join(cache, "agora", "temporal", LOCAL), "binary");
+  writeFileSync(join(cache, "agora", "temporal", TIME_SKIPPING), "binary");
+  assert.deepEqual(temporalExecutable("local", options), {
+    type: "existing-path",
+    path: join(cache, "agora", "temporal", LOCAL),
+  });
+  assert.deepEqual(temporalExecutable("time-skipping", options), {
+    type: "existing-path",
+    path: join(cache, "agora", "temporal", TIME_SKIPPING),
+  });
 });
 
-// fails if: the SDK, which does not create its download directory, fails every test of a machine where the preparation
-// never ran instead of downloading there (#1139, found by bun run verify:changed)
-test("the tests' executable exists as a directory before the SDK downloads into it", (t) => {
+// fails if: the SDK, which does not create its download directory, fails the preparation of an empty cache (#1139)
+test("the preparation's download directory exists before the SDK downloads into it", (t) => {
   const cache = scratch(t);
-  const { downloadDir } = temporalExecutable({ XDG_CACHE_HOME: cache }, "/home/someone");
-  assert.equal(downloadDir, join(cache, "agora", "temporal"));
-  assert.ok(existsSync(downloadDir));
+  const download = temporalDownload({ XDG_CACHE_HOME: cache }, "/home/someone");
+  assert.deepEqual(download, { type: "cached-download", downloadDir: join(cache, "agora", "temporal") });
+  assert.ok(existsSync(download.downloadDir));
+});
+
+// fails if: a command that starts Temporal's server in the tests runs without preparing the binaries first, so
+// `bun run verify`, `verify:changed` and a single test file would fail on a machine that never prepared them (#1139)
+test("every command that starts Temporal's server in the tests prepares its binaries first", () => {
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const scripts = (file) => JSON.parse(readFileSync(join(root, file), "utf8")).scripts;
+  const prepared = /^bun run (--cwd \.\.\/\.\. )?temporal:prepare && /;
+  assert.match(scripts("apps/run-worker/package.json").test, prepared);
+  assert.match(scripts("apps/connectors/package.json").test, prepared);
+  assert.match(scripts("package.json")["test:latency-startup"], prepared);
+  assert.match(scripts("package.json")["test:e2e"], /&& bun run temporal:prepare && playwright /);
 });
 
 /** The text of the call that starts at `from`, up to its closing parenthesis. */
