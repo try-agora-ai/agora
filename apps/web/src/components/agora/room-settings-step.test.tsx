@@ -9,7 +9,12 @@ import { RoomView } from "./room-view.tsx";
 // #421: adding people, agents and Collections is a step inside Room settings, never a dialog over it
 // (agora-design-system, RoomSettingsStep, #419).
 
-const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
+const ADA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ada Lovelace",
+  email: "ada@example.com",
+  photoVersion: null,
+};
 const DIEGO = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b7";
 const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const ATLAS = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";

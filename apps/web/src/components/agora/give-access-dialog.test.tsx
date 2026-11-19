@@ -7,6 +7,7 @@ const person = {
   userId: "user_bruno",
   name: "Bruno",
   email: "bruno@acme.test",
+  photoVersion: null,
   role: "member" as const,
   canCreateAgents: false,
   allowedToCreateAgents: false,

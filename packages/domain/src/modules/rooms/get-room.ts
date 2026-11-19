@@ -2,7 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
-import { findActiveRole, findPeopleNames } from "../identity/index.ts";
+import { findActiveRole, findPeopleNames, findPhotoVersions } from "../identity/index.ts";
 import {
   canArchiveRoom,
   canConfirmMemory,
@@ -18,7 +18,14 @@ import { isRoomMemoryEnabled, listLiveMembers, listRoomAgentIds, type RoomRole, 
 
 export type RoomDetail = RoomView & {
   /** Who is in the Room, active or suspended (#304, #310), the oldest first. */
-  members: Array<{ userId: string; name: string; role: RoomRole; status: "active" | "suspended" }>;
+  members: Array<{
+    userId: string;
+    name: string;
+    /** ADR-0137: the version of the person's provider photo, `null` without one. */
+    photoVersion: string | null;
+    role: RoomRole;
+    status: "active" | "suspended";
+  }>;
   /** The agents in the Room, with their current name; an archived one stays (#17). */
   agents: Array<{ agentId: string; name: string; archived: boolean }>;
   /** #365: the Room's last seq, read with the person's membership; what they write in this opening is sent with it. */
@@ -45,11 +52,9 @@ export async function getRoom(
   const access = await openRoomForReading(deps, auth, roomId);
   if (!access.ok) return access;
   const members = await listLiveMembers(deps.db, auth, roomId);
-  const names = await findPeopleNames(
-    deps.db,
-    auth,
-    members.map((member) => member.userId),
-  );
+  const memberIds = members.map((member) => member.userId);
+  const names = await findPeopleNames(deps.db, auth, memberIds);
+  const photos = await findPhotoVersions(deps.db, auth, memberIds);
   const agentIds = await listRoomAgentIds(deps.db, auth, roomId);
   const agents = await findAgentSummaries(deps.db, auth, agentIds);
   const { archived } = access.value;
@@ -81,7 +86,7 @@ export async function getRoom(
       const name = names.get(member.userId);
       // room_member points to workspace_member with a foreign key: every member is a person of the workspace.
       if (name === undefined) throw new Error("A Room member is not a person of the Room's workspace");
-      return { ...member, name };
+      return { ...member, name, photoVersion: photos.get(member.userId) ?? null };
     }),
   });
 }

@@ -48,7 +48,12 @@ it("cancels both reads when the startup signal aborts", async () => {
 // or its reads outlive the signal
 it("a conversation opens as a Room of its owner alone, with nothing to change in it", async () => {
   const { startConversationOpening } = await import("./room-opening.ts");
-  const owner = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada", email: "ada@example.com" };
+  const owner = {
+    id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+    name: "Ada",
+    email: "ada@example.com",
+    photoVersion: null,
+  };
   const id = ROOM_A.id;
   const summary = { id, title: null, createdAt: ROOM_A.createdAt, lastSeq: 4 };
   const api = fakeApiFetch({
@@ -64,7 +69,7 @@ it("a conversation opens as a Room of its owner alone, with nothing to change in
       name: "",
       createdAt: ROOM_A.createdAt,
       lastSeq: 4,
-      members: [{ userId: owner.id, name: "Ada", role: "member", status: "active" }],
+      members: [{ userId: owner.id, name: "Ada", photoVersion: null, role: "member", status: "active" }],
       agents: [],
       canRename: false,
       canManageMembers: false,
@@ -92,7 +97,7 @@ it("a conversation not found opens as not found", async () => {
   const opening = startConversationOpening(
     createApiClient({ fetch: api.fetch }),
     id,
-    { id: "user_1", name: "Ada", email: "a@example.com" },
+    { id: "user_1", name: "Ada", email: "a@example.com", photoVersion: null },
     new AbortController().signal,
   );
   expect(await opening.room).toEqual({ ok: false, failure: "not_found" });

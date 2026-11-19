@@ -8,7 +8,12 @@ import { RoomView } from "./room-view.tsx";
 // #467: who is present and who is typing reach the parts that show them, read by each: the header's faces, Room
 // settings' People and the typing line of the composer.
 
-const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b1", name: "Ada Lovelace", email: "ada@example.com" };
+const ADA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b1",
+  name: "Ada Lovelace",
+  email: "ada@example.com",
+  photoVersion: null,
+};
 const BEA = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b2";
 const CID = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b3";
 const STRANGER = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9";

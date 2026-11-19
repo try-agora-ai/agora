@@ -1056,6 +1056,8 @@ model {
   agora.web -> microsoft 'a pessoa escolhe a conta (redirecionada pelo login)'
   agora.api.identity -> google 'troca o código do retorno pela identidade da pessoa'
   agora.api.identity -> microsoft 'troca o código do retorno pela identidade da pessoa'
+  agora.api.identity -> google 'baixa a foto do perfil ao fim do login, para a cópia servida pelo Ágora (ADR-0137)'
+  agora.api.identity -> microsoft 'baixa a foto do perfil pelo Microsoft Graph ao fim do login (ADR-0137)'
   agora.api.identity -[dados]-> agora.postgres 'pessoas, sessões, contas, workspaces, workspace_member, convites de cadastro e lista de espera'
   agora.api.identity -[dados]-> agora.redis 'contador do rate limit do login'
   agora.api.identity -> email 'link de entrada, convite e convite de cadastro (porta Mailer, HTTPS)'

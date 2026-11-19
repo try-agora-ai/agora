@@ -43,7 +43,15 @@ export function startConversationOpening(
               name: result.value.title ?? "",
               createdAt: result.value.createdAt,
               lastSeq: result.value.lastSeq,
-              members: [{ userId: owner.id, name: owner.name, role: "member", status: "active" }],
+              members: [
+                {
+                  userId: owner.id,
+                  name: owner.name,
+                  photoVersion: owner.photoVersion,
+                  role: "member",
+                  status: "active",
+                },
+              ],
               agents: [],
               canRename: false,
               canManageMembers: false,

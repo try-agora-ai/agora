@@ -10,8 +10,18 @@ import { RoomView } from "./room-view.tsx";
 // and what the Room requires. Nobody adds or removes a Collection in the Room, and the retirement of the admins' old
 // links is not told.
 
-const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
-const BEA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Bea Souza", email: "bea@example.com" };
+const ADA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ada Lovelace",
+  email: "ada@example.com",
+  photoVersion: null,
+};
+const BEA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6",
+  name: "Bea Souza",
+  email: "bea@example.com",
+  photoVersion: null,
+};
 const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const ATLAS = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1";
 const SCOUT = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e2";
@@ -24,8 +34,8 @@ const ROOM: RoomResponse = {
   createdAt: "2026-10-02T10:00:00.000Z",
   lastSeq: 0,
   members: [
-    { userId: ADA.id, name: ADA.name, role: "admin", status: "active" },
-    { userId: BEA.id, name: BEA.name, role: "member", status: "active" },
+    { userId: ADA.id, name: ADA.name, photoVersion: null, role: "admin", status: "active" },
+    { userId: BEA.id, name: BEA.name, photoVersion: null, role: "member", status: "active" },
   ],
   agents: [
     { agentId: ATLAS, name: "Atlas", archived: false },

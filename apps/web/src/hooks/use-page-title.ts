@@ -1,5 +1,13 @@
 import { type RefObject, useEffect, useRef } from "react";
 
+/** The heading's text without what is hidden from assistive technology: a face's initials beside a name (ADR-0137). */
+function spokenText(heading: Element) {
+  const copy = heading.cloneNode(true);
+  if (!(copy instanceof Element)) return heading.textContent;
+  for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+  return copy.textContent;
+}
+
 /**
  * #475 (WCAG 2.4.2): the tab is named after the page, "<title> · Agora", where the title is the first `h1` of `main`:
  * what the person sees, so it follows a Room renamed and never names one they cannot see. While a page has no title
@@ -11,7 +19,7 @@ export function usePageTitle(main: RefObject<HTMLElement | null>) {
     if (element === null) return;
     const name = () => {
       const heading = element.querySelector("h1");
-      if (heading) document.title = `${heading.textContent} · Agora`;
+      if (heading) document.title = `${spokenText(heading)} · Agora`;
     };
     name();
     const observer = new MutationObserver(name);

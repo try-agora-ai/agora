@@ -66,6 +66,8 @@ type Props = {
   roomName: string;
   /** The people's names, also of who left, by user id. */
   names: ReadonlyMap<string, string>;
+  /** ADR-0137: the version of each member's provider photo, by user id; who has none, or left, is not in it. */
+  photos?: ReadonlyMap<string, string>;
   /** An agent's name now, or the one its last change of the Room recorded (#19). */
   agentName: (agentId: string) => string;
   /** The runs that stopped or failed whose line the Room shows until dismissed (#20). */
@@ -152,6 +154,7 @@ export function RoomConversation({
   user,
   roomName,
   names,
+  photos,
   agentName,
   notices,
   stopRetries,
@@ -502,6 +505,7 @@ export function RoomConversation({
               ...going,
               // Stryker disable next-line EqualityOperator: this boolean is only a memo key; negating it preserves exactly when it changes.
               lastWaiting === event.seq,
+              photos?.get(event.author.id),
               ...names.values(),
             ];
       }
@@ -624,6 +628,7 @@ export function RoomConversation({
             ? { side: "end", actor: "self", state: "default" }
             : { side: "start", actor: "person", state: mentionsYou ? "mentionsYou" : "default" })}
           authorName={names.get(event.author.id) ?? "Unknown person"}
+          authorPhoto={{ userId: event.author.id, version: photos?.get(event.author.id) ?? null }}
           text={event.payload.text}
           mentionSpans={event.payload.mentionSpans}
           attachments={attachmentLinks(roomId, event.payload.attachments)}

@@ -92,7 +92,11 @@ function NewDirectMessageDialog({ client, open, onOpenChange, onPick }: DialogPr
                   onClick={() => void pick(person)}
                   className="flex h-11 w-full items-center gap-3 rounded-md px-2 text-left text-sm hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
                 >
-                  <Avatar kind="person" name={person.name} />
+                  <Avatar
+                    kind="person"
+                    name={person.name}
+                    photo={{ userId: person.id, version: person.photoVersion }}
+                  />
                   <span className="truncate font-medium">{person.name}</span>
                 </button>
               </li>
@@ -168,6 +172,15 @@ export function DirectMessageList({ client, list, selectedId, onOpen }: Props) {
               key={each.id}
               state={each.id === selectedId ? "active" : undefined}
               icon={MessageCircle}
+              // ADR-0137: the other person's face in the icon's place: their photo, or their initials without one.
+              face={
+                <Avatar
+                  kind="person"
+                  name={each.with.name}
+                  photo={{ userId: each.with.id, version: each.with.photoVersion }}
+                  className="size-5"
+                />
+              }
               label={each.with.name}
               href={roomPath(each.id)}
               onOpen={() => onOpen(each.id)}

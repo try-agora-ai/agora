@@ -36,7 +36,7 @@ async function renderRoom() {
       realtime={live.realtime}
       room={roomAs(ROOM, ADA.id)}
       workspaceName="Acme"
-      user={{ ...ADA, email: "ada@example.com" }}
+      user={{ ...ADA, email: "ada@example.com", photoVersion: null }}
       failureText={() => "Could not reach Agora."}
       onSignedOut={() => undefined}
       onRemoved={() => undefined}

@@ -69,6 +69,7 @@ export { checkHealth, type HealthReport } from "./modules/health/index.ts";
 export {
   disableWorkspaceFeature,
   enableWorkspaceFeature,
+  findPersonPhoto,
   findWorkspaceFeatures,
   getMe,
   getWorkspace,

@@ -357,6 +357,7 @@ export function RoomSettings(props: Props) {
                         role={member.role}
                         state={member.status === "suspended" ? "suspended" : "default"}
                         presence={props.present.has(member.userId) ? "online" : "none"}
+                        photo={{ userId: member.userId, version: member.photoVersion }}
                         items={itemsFor(
                           member,
                           userId,

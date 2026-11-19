@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
+import { portraitImages } from "@/testing/portrait-images.ts";
 import { PeopleGroup } from "./people-group.tsx";
 
 const person = (n: number, name: string) => ({ userId: `user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b${n}`, name });
@@ -109,4 +110,22 @@ it("Who=Online shows nothing while nobody else is there", () => {
   const { container } = render(<PeopleGroup who="online" people={[]} />);
 
   expect(container).toBeEmptyDOMElement();
+});
+
+// fails if: who is online, or a face of the Room's group, keeps the initials though the person has a photo (ADR-0137)
+it.each(["online", "room"] as const)("Who=%s shows a person's photo, and the initials without one", async (who) => {
+  portraitImages();
+  const bea = { ...person(2, "Bea Souza"), photoVersion: "7" };
+  const ada = { ...person(1, "Ada Lovelace"), photoVersion: null };
+  render(
+    who === "online" ? (
+      <PeopleGroup who="online" people={[bea, ada]} onOpen={() => undefined} />
+    ) : (
+      <PeopleGroup who="room" people={[bea, ada]} agents={[]} onOpen={() => undefined} />
+    ),
+  );
+
+  const photos = await screen.findAllByRole("presentation");
+  expect(photos.map((photo) => photo.getAttribute("src"))).toEqual([`/api/people/${bea.userId}/photo?v=7`]);
+  expect(screen.getByText("AL")).toBeInTheDocument();
 });

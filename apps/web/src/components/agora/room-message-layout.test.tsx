@@ -9,7 +9,12 @@ import { RoomView } from "./room-view.tsx";
 beforeEach(() => vi.stubEnv("TZ", "America/Sao_Paulo"));
 afterEach(() => vi.useRealTimers());
 
-const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
+const ADA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ada Lovelace",
+  email: "ada@example.com",
+  photoVersion: null,
+};
 const BEA = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6";
 const ATLAS = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
 const ROOM = {

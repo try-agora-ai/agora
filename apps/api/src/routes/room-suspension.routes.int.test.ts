@@ -160,14 +160,14 @@ it("the Room read by its admin lists the suspended member as suspended, and as a
 
   expect((await send(app, adaSession, "DELETE", grant)).status).toBe(204);
   expect(await membersNow()).toEqual([
-    { userId: admin.userId, name: "Bea", role: "admin", status: "active" },
-    { userId: member.userId, name: "Cal", role: "member", status: "suspended" },
+    { userId: admin.userId, name: "Bea", photoVersion: null, role: "admin", status: "active" },
+    { userId: member.userId, name: "Cal", photoVersion: null, role: "member", status: "suspended" },
   ]);
 
   expect((await send(app, adaSession, "PUT", grant)).status).toBe(204);
   expect(await membersNow()).toEqual([
-    { userId: admin.userId, name: "Bea", role: "admin", status: "active" },
-    { userId: member.userId, name: "Cal", role: "member", status: "active" },
+    { userId: admin.userId, name: "Bea", photoVersion: null, role: "admin", status: "active" },
+    { userId: member.userId, name: "Cal", photoVersion: null, role: "member", status: "active" },
   ]);
 });
 

@@ -333,6 +333,7 @@ export const collectionRoutes = (deps: Deps) =>
           userId: toPublicId("user", person.userId),
           name: person.name,
           email: person.email,
+          photoVersion: person.photoVersion,
           role: person.role,
           canCreateAgents: person.canCreateAgents,
           allowedToCreateAgents: person.allowedToCreateAgents,

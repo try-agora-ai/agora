@@ -6,7 +6,12 @@ import { ConversationHome } from "./conversation-home.tsx";
 
 // ADR-0086, #801: what acts on the conversation before the first message: a file and "Write with AI".
 
-const USER = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
+const USER = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ada Lovelace",
+  email: "ada@example.com",
+  photoVersion: null,
+};
 const ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
 const CREATED = { id: ID, title: null, createdAt: "2026-10-05T10:00:00.000Z" };
 const FILE = { id: "file_0199e5c2-7f3a-7b4c-8d5e-6f708192a3a1", name: "Plan.md", kind: "md", sizeBytes: 6 };

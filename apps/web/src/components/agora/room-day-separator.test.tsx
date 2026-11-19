@@ -7,7 +7,12 @@ import { RoomView } from "./room-view.tsx";
 
 // pen.dev: Conversation / Day separator (design/92-day-separator/). The day is the reader's: these tests read the Room
 // in São Paulo (UTC-3), so a day taken in UTC puts the separators elsewhere.
-const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
+const ADA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ada Lovelace",
+  email: "ada@example.com",
+  photoVersion: null,
+};
 const BEA_ID = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6";
 const ROOM = {
   id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1",

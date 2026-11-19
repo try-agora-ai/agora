@@ -13,6 +13,8 @@ type Props = (
        * purpose: #138 kept presence without a token of its own.
        */
       presence?: "none" | "online";
+      /** ADR-0137 (#1203): whose provider photo to show, at its version; without one, or `version: null`, the initials. */
+      photo?: PersonPhoto | undefined;
     }
   | { kind: "agent"; name: string }
   | { kind: "invite" }
@@ -22,13 +24,25 @@ type Props = (
   className?: string;
 };
 
+/** ADR-0137: a person's photo is asked for by their id and the version their answer of the API carried. */
+export type PersonPhoto = { userId: string; version: string | null };
+
 /**
- * pen.dev: People / Avatar (Kind=Person|Invite|Agent, Presence=None|Online), 32 px with the initials while people have
- * no photo. It sits beside a name, so the face is decorative and only the presence has an accessible name.
+ * The Ágora's copy of the photo, on the web's own origin (the API answers under /api): no screen loads a photo from
+ * Google or Microsoft. The version makes a new photo a new address, so the browser's cache never shows a stale one.
+ */
+const photoAddress = ({ userId, version }: PersonPhoto) =>
+  version === null ? undefined : `/api/people/${encodeURIComponent(userId)}/photo?v=${encodeURIComponent(version)}`;
+
+/**
+ * pen.dev: People / Avatar (Kind=Person|Invite|Agent, Presence=None|Online), 32 px: a person's provider photo (#1203),
+ * or the initials without one or when it fails to load. It sits beside a name, so the face is decorative and only the
+ * presence has an accessible name.
  */
 export function Avatar(props: Props) {
   const [failedPortrait, setFailedPortrait] = useState<string>();
   const portrait = props.kind === "agent" && props.agentId ? portraitOf(props.agentId) : undefined;
+  const photo = props.kind === "person" && props.photo ? photoAddress(props.photo) : undefined;
   return (
     <AvatarRoot
       data-kind={props.kind}
@@ -42,6 +56,7 @@ export function Avatar(props: Props) {
           onError={() => setFailedPortrait(portrait)}
         />
       )}
+      {photo && failedPortrait !== photo && <AvatarImage src={photo} alt="" onError={() => setFailedPortrait(photo)} />}
       {props.kind === "invite" ? (
         <AvatarFallback aria-hidden className="border border-border bg-muted">
           <Mail className="size-4 text-muted-foreground" />

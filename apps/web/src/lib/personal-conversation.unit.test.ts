@@ -20,18 +20,35 @@ it.each<[string, Partial<RoomResponse>]>([
     "two members",
     {
       members: [
-        { userId: USER.id, name: USER.name, role: "member", status: "active" },
-        { userId: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9", name: "Bea", role: "member", status: "active" },
+        { userId: USER.id, name: USER.name, photoVersion: null, role: "member", status: "active" },
+        {
+          userId: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9",
+          name: "Bea",
+          photoVersion: null,
+          role: "member",
+          status: "active",
+        },
       ],
     },
   ],
   [
     "a different person alone",
     {
-      members: [{ userId: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9", name: "Bea", role: "member", status: "active" }],
+      members: [
+        {
+          userId: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9",
+          name: "Bea",
+          photoVersion: null,
+          role: "member",
+          status: "active",
+        },
+      ],
     },
   ],
-  ["an admin", { members: [{ userId: USER.id, name: USER.name, role: "admin", status: "active" }] }],
+  [
+    "an admin",
+    { members: [{ userId: USER.id, name: USER.name, photoVersion: null, role: "admin", status: "active" }] },
+  ],
   ["an agent", { agents: [{ agentId: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1", name: "Atlas", archived: false }] }],
   ["a right to rename", { canRename: true }],
   ["a right to manage members", { canManageMembers: true }],

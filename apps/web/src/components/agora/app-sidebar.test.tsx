@@ -3,7 +3,12 @@ import { expect, it, vi } from "vitest";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "./app-sidebar.tsx";
 
-const user = { id: "user_01a149ef-6968-776e-8689-a7e5b4999c0d", name: "Ana Lima", email: "ana@acme.test" };
+const user = {
+  id: "user_01a149ef-6968-776e-8689-a7e5b4999c0d",
+  name: "Ana Lima",
+  email: "ana@acme.test",
+  photoVersion: null,
+};
 const workspace = {
   id: "workspace_01a149ef-6984-7b5e-a3e4-118754189273",
   name: "Acme",

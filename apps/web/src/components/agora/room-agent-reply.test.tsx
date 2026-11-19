@@ -8,7 +8,12 @@ import { RoomView } from "./room-view.tsx";
 // #19: the Room while an agent works (one line, nothing in the log) and its reply, entered whole at the end with the
 // quote of the request.
 
-const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
+const ADA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ada Lovelace",
+  email: "ada@example.com",
+  photoVersion: null,
+};
 const BEA_ID = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6";
 const ATLAS = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
 const IRIS = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2";
@@ -437,7 +442,12 @@ it("the composer stays enabled while an agent works, and a message sent meanwhil
 
 // fails if: an Owner who reads the Room without being a member does not see that the agent works
 it("an Owner who reads the Room without being a member sees the line too", async () => {
-  const owner = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9", name: "Olga Owner", email: "olga@example.com" };
+  const owner = {
+    id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9",
+    name: "Olga Owner",
+    email: "olga@example.com",
+    photoVersion: null,
+  };
   const { live } = renderRoom({ [EVENTS]: page([message(1, ADA.id, "@Atlas sum it up")], 1) }, owner);
   const source = await connected(live);
   await screen.findByRole("button", { name: "Join Room" });

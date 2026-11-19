@@ -10,7 +10,12 @@ import { RoomView } from "./room-view.tsx";
 // #756 (ADR-0082): an agent brings the Collections it knows into the Room. Add agent says what each one brings, and an
 // agent members cannot read is refused with who lacks what; the admin only learns the names of those they read.
 
-const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
+const ADA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ada Lovelace",
+  email: "ada@example.com",
+  photoVersion: null,
+};
 const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const ATLAS = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
 const SCOUT = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d3";

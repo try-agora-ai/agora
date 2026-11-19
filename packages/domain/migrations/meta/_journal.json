@@ -631,6 +631,13 @@
       "when": 1795077560333,
       "tag": "0089_direct_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1795089661705,
+      "tag": "0090_user_photo",
+      "breakpoints": true
     }
   ]
 }

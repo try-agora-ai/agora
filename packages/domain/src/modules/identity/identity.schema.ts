@@ -1,5 +1,16 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  customType,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import type { AgentCreation, CreationRule, WorkspaceFeature } from "../policy/index.ts";
 
 // ADR-0020: Better Auth reads and writes these tables through its Drizzle adapter. Their columns follow the
@@ -160,6 +171,44 @@ export const waitlistEntry = pgTable("waitlist_entry", {
     .references(() => user.id, { onDelete: "cascade" }),
   createdAt: createdAt(),
 });
+
+/** The bytes of a file kept in the row; drizzle-orm 0.45 has no column of its own for it. */
+const bytea = customType<{ data: Uint8Array; driverData: Buffer }>({
+  dataType: () => "bytea",
+  fromDriver: (value) => new Uint8Array(value.buffer, value.byteOffset, value.byteLength),
+  toDriver: (value) => Buffer.from(value.buffer, value.byteOffset, value.byteLength),
+});
+
+/**
+ * ADR-0137 (#1203): the copy of the photo a person's Google or Microsoft profile had when they last signed in. Global,
+ * as `user`: one per person, whatever the workspace; who may read it is decided by the workspace the reader shares
+ * with the person. Signing in again replaces it, and `updated_at` is the version the web puts in its address.
+ */
+export const userPhoto = pgTable(
+  "user_photo",
+  {
+    id: uuid().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .unique()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** Read from the bytes, never from the provider's header: only these are served, so no SVG carries a script. */
+    mediaType: text("media_type").$type<PhotoMediaType>().notNull(),
+    content: bytea("content").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    check(
+      "user_photo_media_type_check",
+      sql`${table.mediaType} in ('image/jpeg', 'image/png', 'image/webp', 'image/gif')`,
+    ),
+    // ADR-0137: the size the fetch accepts, kept by the database too.
+    check("user_photo_content_size_check", sql`octet_length(${table.content}) between 1 and 524288`),
+  ],
+);
+
+export type PhotoMediaType = "image/jpeg" | "image/png" | "image/webp" | "image/gif";
 
 /**
  * ADR-0132: a feature of the closed list that the operator turned on for the workspace, without a deploy. A row

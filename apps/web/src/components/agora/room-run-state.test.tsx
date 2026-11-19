@@ -8,7 +8,12 @@ import { RoomView } from "./room-view.tsx";
 // #18: a run's change of state enters the Room's log; the Room shows a run by its working line and its reply (#19),
 // never by these states.
 
-const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
+const ADA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ada Lovelace",
+  email: "ada@example.com",
+  photoVersion: null,
+};
 const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const ROOM = {
   id: ROOM_ID,

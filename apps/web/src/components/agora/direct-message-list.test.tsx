@@ -7,6 +7,7 @@ import { createApiClient } from "@/lib/api.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
+import { portraitImages } from "@/testing/portrait-images.ts";
 import { DirectMessageList } from "./direct-message-list.tsx";
 
 // ADR-0135: the person's direct messages in Work's sidebar, and "New direct message".
@@ -192,4 +193,51 @@ it("opening an older direct message again keeps the list in the order of its act
   await waitFor(() => expect(onOpen).toHaveBeenCalledWith(WITH_CID));
   const links = within(screen.getByRole("list", { name: "Direct messages" })).getAllByRole("link");
   expect(links.map((link) => link.getAttribute("href"))).toEqual([`/rooms/${WITH_BEA}`, `/rooms/${WITH_CID}`]);
+});
+
+// fails if: a direct message with someone who has a photo keeps the icon, the photo is not the Ágora's copy, or one
+// without a photo shows no initials (ADR-0137)
+it("a direct message shows the other person's photo in place of the icon, and the initials without one", async () => {
+  portraitImages();
+  renderList({
+    "/api/direct-messages": {
+      status: 200,
+      body: {
+        directMessages: [
+          { ...summary(WITH_BEA, BEA, "Bea", 0), with: { id: BEA, name: "Bea", photoVersion: "7" } },
+          summary(WITH_CID, CID, "Cid", 0),
+        ],
+      },
+    },
+  });
+
+  const bea = await screen.findByRole("link", { name: /Bea/ });
+  expect(bea.querySelector("img")).toHaveAttribute("src", `/api/people/${BEA}/photo?v=7`);
+  const cid = screen.getByRole("link", { name: /Cid/ });
+  expect(cid.querySelector("img")).toBeNull();
+  expect(cid).toHaveTextContent("CI");
+});
+
+// fails if: "New direct message" lists the people without their photos
+it("New direct message shows each person's photo, and the initials without one", async () => {
+  portraitImages();
+  renderList({
+    "/api/direct-messages": { status: 200, body: { directMessages: [] } },
+    "/api/direct-messages/people": {
+      status: 200,
+      body: {
+        people: [
+          { id: BEA, name: "Bea Souza", photoVersion: "7" },
+          { id: CID, name: "Cid Lima", photoVersion: null },
+        ],
+      },
+    },
+  });
+
+  fireEvent.click(await screen.findByRole("button", { name: "New direct message" }));
+  const dialog = await screen.findByRole("dialog", { name: "New direct message" });
+
+  const bea = await within(dialog).findByRole("button", { name: /Bea/ });
+  await waitFor(() => expect(bea.querySelector("img")).toHaveAttribute("src", `/api/people/${BEA}/photo?v=7`));
+  expect(within(dialog).getByRole("button", { name: /Cid/ })).toHaveTextContent("CL");
 });

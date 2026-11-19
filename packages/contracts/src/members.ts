@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { EmailAddress, WorkspaceRole } from "./identity.ts";
+import { EmailAddress, PhotoVersion, WorkspaceRole } from "./identity.ts";
 import { InviteId, UserId } from "./ids.ts";
 
 // Members (#10): the people of the workspace and the invites, managed by Owners and Managers (ADR-0107).
@@ -11,6 +11,7 @@ export const MemberResponse = z.strictObject({
   userId: UserId,
   name: z.string(),
   email: z.string(),
+  photoVersion: PhotoVersion,
   role: WorkspaceRole,
   /** Whether they create agents now, under Governance's "Who can create agents" (#1115). */
   canCreateAgents: z.boolean(),

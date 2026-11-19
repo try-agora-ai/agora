@@ -578,6 +578,7 @@ export function AppSidebar(props: Props) {
           collapsed={collapsed}
           name={user.name}
           email={user.email}
+          photo={{ userId: user.id, version: user.photoVersion }}
           onSignOut={onSignOut}
           signingOut={signingOut}
           {...(onOpenAccounts === undefined ? {} : { onOpenAccounts })}

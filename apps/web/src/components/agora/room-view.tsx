@@ -52,6 +52,7 @@ import type { Outgoing } from "@/lib/send-queue.ts";
 import { createTypingSignal } from "@/lib/typing-signal.ts";
 import { AddAgentToCallDialog } from "./add-agent-to-call-dialog.tsx";
 import { ArchivedBar, keptWith } from "./archived-bar.tsx";
+import { Avatar, type PersonPhoto } from "./avatar.tsx";
 import { CallStrip } from "./call-strip.tsx";
 import { Composer, type ComposerHandle } from "./composer.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
@@ -73,16 +74,19 @@ function LiveWorkHeader({
   members,
   userId,
   personalTitle,
+  personalFace,
   ...props
 }: Omit<Extract<ComponentProps<typeof WorkHeader>, { context: "Room" }>, "online"> & {
   live: LiveRoom;
-  members: Array<{ userId: string; name: string }>;
+  members: Array<{ userId: string; name: string; photoVersion?: string | null }>;
   userId: string;
   /** ADR-0086, #903: a conversation has its title alone, with nothing of a Room's details nor who is present. */
   personalTitle?: string | undefined;
+  /** ADR-0137: a direct message's other person, whose face goes before their name. */
+  personalFace?: ReactNode;
 }) {
   const present = new Set(useLivePresent(live));
-  if (personalTitle !== undefined) return <WorkHeader context="Work" title={personalTitle} />;
+  if (personalTitle !== undefined) return <WorkHeader context="Work" title={personalTitle} face={personalFace} />;
   return (
     <WorkHeader
       {...props}
@@ -186,7 +190,7 @@ type Props = {
    * ADR-0135: a direct message, drawn by this same view: the other person's name alone in the header, with no Room
    * details, people panel nor memory; who is in it never changes.
    */
-  direct?: { name: string } | undefined;
+  direct?: { name: string; photo?: PersonPhoto | undefined } | undefined;
 };
 
 // How long a read the API did not take waits before it is sent again (#17).
@@ -605,6 +609,10 @@ export function RoomView({
   const removingAgentName = people.removingAgent?.name ?? "";
   const stickToBottom = useRef(true);
   const names = new Map(people.members.map((member) => [member.userId, member.name]));
+  // ADR-0137: who has a provider photo, at its version; a member added since the Room opened shows initials until then.
+  const photos = new Map(
+    people.members.flatMap((member) => (member.photoVersion === null ? [] : [[member.userId, member.photoVersion]])),
+  );
   // #310: a suspended member stays in the panel, marked, but is neither mentioned (#3, E5) nor counted among who is here.
   const active = people.members.filter((member) => member.status === "active");
   // Who left keeps a name in the lines that mention them: the name recorded by each change of members.
@@ -809,6 +817,7 @@ export function RoomView({
           context="Room"
           title={roomName}
           personalTitle={personal?.title ?? direct?.name}
+          personalFace={direct && <Avatar kind="person" name={direct.name} photo={direct.photo} className="size-6" />}
           settingsOpen={settings !== null}
           settingsRef={settingsName}
           toggleSettings={(trigger) => {
@@ -884,6 +893,7 @@ export function RoomView({
           user={user}
           roomName={roomName}
           names={names}
+          photos={photos}
           agentName={agentName}
           notices={notices}
           stopRetries={stopRetries}

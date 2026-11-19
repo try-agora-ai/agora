@@ -6,8 +6,18 @@ import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
 import { RoomView } from "./room-view.tsx";
 
-const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada", email: "ada@acme.test" };
-const BRUNO = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Bruno", email: "bruno@acme.test" };
+const ADA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ada",
+  email: "ada@acme.test",
+  photoVersion: null,
+};
+const BRUNO = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6",
+  name: "Bruno",
+  email: "bruno@acme.test",
+  photoVersion: null,
+};
 const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const AGENT_ID = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
 const SALES = "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a6a1";
@@ -19,8 +29,8 @@ const ROOM: RoomResponse = {
   createdAt: "2026-11-05T10:00:00.000Z",
   lastSeq: 3,
   members: [
-    { userId: ADA.id, name: ADA.name, role: "admin", status: "active" },
-    { userId: BRUNO.id, name: BRUNO.name, role: "member", status: "active" },
+    { userId: ADA.id, name: ADA.name, photoVersion: null, role: "admin", status: "active" },
+    { userId: BRUNO.id, name: BRUNO.name, photoVersion: null, role: "member", status: "active" },
   ],
   agents: [],
   canRename: true,

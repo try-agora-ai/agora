@@ -153,6 +153,7 @@ export function PeopleList({
           key={person.userId}
           name={person.userId === userId ? `${person.name} (you)` : person.name}
           email={person.email}
+          photo={{ userId: person.userId, version: person.photoVersion }}
           role={person.role}
           canCreateAgents={person.canCreateAgents}
           busy={busy === person.userId}

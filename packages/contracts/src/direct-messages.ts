@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PhotoVersion } from "./identity.ts";
 import { RoomId, UserId } from "./ids.ts";
 
 // ADR-0135: a direct message is kept as a Room of kind `direct` between two people of the workspace, so its id is a
@@ -14,7 +15,7 @@ export type OpenDirectMessageBody = z.infer<typeof OpenDirectMessageBody>;
  */
 export const DirectMessageSummary = z.strictObject({
   id: RoomId,
-  with: z.strictObject({ id: UserId, name: z.string() }),
+  with: z.strictObject({ id: UserId, name: z.string(), photoVersion: PhotoVersion }),
   lastActivityAt: z.iso.datetime(),
   unread: z.number().int().min(0),
 });
@@ -29,6 +30,6 @@ export type DirectMessageListResponse = z.infer<typeof DirectMessageListResponse
  * open a direct message with. Only the id and the name; never the email.
  */
 export const DirectMessagePeopleResponse = z.strictObject({
-  people: z.array(z.strictObject({ id: UserId, name: z.string() })),
+  people: z.array(z.strictObject({ id: UserId, name: z.string(), photoVersion: PhotoVersion })),
 });
 export type DirectMessagePeopleResponse = z.infer<typeof DirectMessagePeopleResponse>;

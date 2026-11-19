@@ -80,6 +80,7 @@ export async function finishLogin(
   response: Response,
   method: LoginMethod,
   log: Logger,
+  afterSignIn?: (signedIn: IdentitySession) => Promise<void>,
 ): Promise<Response> {
   if (response.status === 429) {
     loginFailed(log, method, "rate_limited");
@@ -96,5 +97,6 @@ export async function finishLogin(
     userId: toPublicId("user", signedIn.user.id),
     workspaceId: signedIn.activeWorkspaceId && toPublicId("workspace", signedIn.activeWorkspaceId),
   });
+  await afterSignIn?.(signedIn);
   return response;
 }

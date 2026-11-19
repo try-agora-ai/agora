@@ -9,7 +9,12 @@ import { RoomView } from "./room-view.tsx";
 // ADR-0122: a message to an agent at work goes into its run at the next step. The composer says so and offers "Stop and
 // send"; the message the run read says "Read by Atlas".
 
-const USER = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ana Souza", email: "ana@example.com" };
+const USER = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ana Souza",
+  email: "ana@example.com",
+  photoVersion: null,
+};
 const AGENT = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
 const ROOM = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const RUN = "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1";

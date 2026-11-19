@@ -10,7 +10,12 @@ import { RoomView } from "./room-view.tsx";
 // a request fetched for a quote, a request marked from its quote, the sources opened, a run's label, a decided
 // approval, and a name learned from an older page. Each one reaches its item, and only it.
 
-const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
+const ADA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ada Lovelace",
+  email: "ada@example.com",
+  photoVersion: null,
+};
 const XAVIER = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b7";
 const ATLAS = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
 const IRIS = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2";

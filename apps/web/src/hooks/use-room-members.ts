@@ -6,7 +6,7 @@ import type {
   RoomEvent,
   RoomResponse,
 } from "@agora/contracts";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MemberAction } from "@/components/agora/member-row.tsx";
 import { useReadSignal } from "@/hooks/use-read-signal.ts";
 import type { RoomPermissions } from "@/hooks/use-room-permissions.ts";
@@ -17,6 +17,7 @@ import {
   addRoomMember,
   changeMemberRole,
   fetchAgents,
+  fetchRoom,
   fetchRoomAgentEntry,
   fetchRoomCandidates,
   fetchRoomCollections,
@@ -89,7 +90,40 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
   const signedOutRef = useRef(onSignedOut);
   signedOutRef.current = onSignedOut;
 
-  const members = useMemo(() => membersAfter(room.members, log.events), [room.members, log.events]);
+  const projected = useMemo(() => membersAfter(room.members, log.events), [room.members, log.events]);
+  // ADR-0137: who joined after the Room opened comes from the log without a photo version, so the Room is read again
+  // once for them; until it answers, or if it fails, they show their initials.
+  const [joinedPhotos, setJoinedPhotos] = useState<ReadonlyMap<string, string | null>>(new Map());
+  const joined = useMemo(() => {
+    const opened = new Set(room.members.map((member) => member.userId));
+    return projected
+      .filter((member) => !opened.has(member.userId) && !joinedPhotos.has(member.userId))
+      .map((member) => member.userId)
+      .join(",");
+  }, [projected, room.members, joinedPhotos]);
+  useEffect(() => {
+    if (joined === "") return;
+    const controller = new AbortController();
+    void fetchRoom(client, room.id, controller.signal).then((result) => {
+      if (!result.ok) return;
+      setJoinedPhotos((known) => {
+        const next = new Map(known);
+        for (const userId of joined.split(",")) {
+          next.set(userId, result.value.members.find((member) => member.userId === userId)?.photoVersion ?? null);
+        }
+        return next;
+      });
+    });
+    return () => controller.abort();
+  }, [client, room.id, joined]);
+  const members = useMemo(
+    () =>
+      projected.map((member) => {
+        const photoVersion = joinedPhotos.get(member.userId);
+        return photoVersion === undefined || member.photoVersion !== null ? member : { ...member, photoVersion };
+      }),
+    [projected, joinedPhotos],
+  );
   const openedAgents = room.agents;
   const agents = useMemo(() => agentsAfter(openedAgents ?? [], log.events), [openedAgents, log.events]);
 

@@ -18,6 +18,7 @@ export const toRoomDto = (room: RoomDetail): RoomResponse => ({
   members: room.members.map((member) => ({
     userId: toPublicId("user", member.userId),
     name: member.name,
+    photoVersion: member.photoVersion,
     role: member.role,
     status: member.status,
   })),

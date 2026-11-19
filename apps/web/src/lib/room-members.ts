@@ -1,8 +1,14 @@
 import type { RoomEvent, RoomResponse } from "@agora/contracts";
 
 type Member = RoomResponse["members"][number];
-/** A member as the Room opened with them; one read before #310 has no status, and is active. */
-export type OpenedMember = Omit<Member, "status"> & { status?: Member["status"] };
+/**
+ * A member as the Room opened with them; one read before #310 has no status, and is active. #1203: one read before it
+ * has no photo version, and shows the initials.
+ */
+export type OpenedMember = Omit<Member, "status" | "photoVersion"> & {
+  status?: Member["status"];
+  photoVersion?: Member["photoVersion"];
+};
 type Agent = RoomResponse["agents"][number];
 
 /**
@@ -13,7 +19,13 @@ type Agent = RoomResponse["agents"][number];
  * member and a return unmarks them; neither changes the role, which a suspended admin gets back on return (#3, P8).
  */
 export function membersAfter(opened: OpenedMember[], events: RoomEvent[]): Member[] {
-  let members: Member[] = opened.map((member) => ({ ...member, status: member.status ?? "active" }));
+  // ADR-0137: who the Room opened with keeps that photo version if they leave and come back; the log carries none.
+  const openedPhotos = new Map(opened.map((member) => [member.userId, member.photoVersion ?? null]));
+  let members: Member[] = opened.map((member) => ({
+    ...member,
+    status: member.status ?? "active",
+    photoVersion: member.photoVersion ?? null,
+  }));
   for (const event of events) {
     if (
       event.type === "message.posted" ||
@@ -71,7 +83,8 @@ export function membersAfter(opened: OpenedMember[], events: RoomEvent[]): Membe
     const role = event.type === "member.promoted" ? "admin" : "member";
     members = members.some((member) => member.userId === userId)
       ? members.map((member) => (member.userId === userId ? { ...member, role } : member))
-      : [...members, { userId, name, role, status: "active" }];
+      : // The event names the person but not their photo: the one the Room opened with, or none until it is read again.
+        [...members, { userId, name, photoVersion: openedPhotos.get(userId) ?? null, role, status: "active" }];
   }
   return members;
 }

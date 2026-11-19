@@ -22,7 +22,12 @@ it("selected navigation, filters, tabs and actions use the neutral palette of th
       <SidebarProvider>
         <AppSidebar
           area="library"
-          user={{ id: "user_01a149ef-6968-776e-8689-a7e5b4999c0d", name: "Ana Lima", email: "ana@acme.test" }}
+          user={{
+            id: "user_01a149ef-6968-776e-8689-a7e5b4999c0d",
+            name: "Ana Lima",
+            email: "ana@acme.test",
+            photoVersion: null,
+          }}
           workspace={{
             id: "workspace_01a149ef-6984-7b5e-a3e4-118754189273",
             name: "Acme",
