@@ -6,7 +6,7 @@ const STREAM = "0199e5c2-7f3a-7b4c-8d5e-00000000000a";
 const ROOM = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const NOT_FOUND = { status: 404, body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" } };
 const ME = {
-  user: { id: "user_0199e5c2-7f3a-7b4c-8d5e-00000000000b", name: "Ada", email: "ada@example.com" },
+  user: { id: "user_0199e5c2-7f3a-7b4c-8d5e-00000000000b", name: "Ada", email: "ada@example.com", photoVersion: null },
   workspace: null,
 };
 
