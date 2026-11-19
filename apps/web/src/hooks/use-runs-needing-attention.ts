@@ -104,7 +104,7 @@ export function useRunsNeedingAttention({ client, roomId, userId, events }: Opti
     ),
   );
   const logLoaded = events.length > 0;
-  // The newest end the list was read after, or as the log loaded; null before the log loads.
+  // The newest end the list was read after, or the newest seq as the log loaded; null before the log loads.
   const endKnown = useRef<number | null>(null);
 
   const lastSeq = useRef(0);
@@ -128,7 +128,8 @@ export function useRunsNeedingAttention({ client, roomId, userId, events }: Opti
   useEffect(() => {
     if (!logLoaded) return;
     if (endKnown.current === null) {
-      endKnown.current = newestEnd;
+      // The newest seq of the log as it loaded, end or not: every end on an older page is older than it.
+      endKnown.current = Math.max(newestEnd, lastSeq.current);
       return;
     }
     if (newestEnd <= endKnown.current || answeredAt === null) return;
