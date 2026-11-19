@@ -136,7 +136,7 @@ it("Manage Models shows commercial Luna externally and subscription Luna only in
           models: [{ id: "gpt-6-luna", name: "GPT-6 Luna", enabled: true }],
         },
       ],
-      defaultModelId: null,
+      defaultModelId: "gpt-6-luna",
     },
   });
   const settings = await getModelSettings(scoped, internal.auth);

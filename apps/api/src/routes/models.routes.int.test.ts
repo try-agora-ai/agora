@@ -8,6 +8,7 @@ import {
   Problem,
   WorkspaceResponse,
 } from "@agora/contracts";
+import { createOpenAiModels } from "@agora/domain";
 import { makeTestDeps, signIn } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -74,7 +75,7 @@ it("the Owner switches a model off and picks the default; the form offers only t
         ],
       },
     ],
-    defaultModelId: null,
+    defaultModelId: "test-small",
   });
   expect(saved.providers[0]?.models).toEqual([
     { id: "test-small", name: "Test small", enabled: false },
@@ -200,7 +201,7 @@ it("a workspace's choice of models stays in it", async () => {
   const globex = await ownerOf(app, deps, linus, "Globex");
 
   await expectJson(
-    await send(app, acme, "PUT", "/models", { ...none, disabledModels: ["test-large"], defaultModelId: "test-small" }),
+    await send(app, acme, "PUT", "/models", { ...none, disabledModels: ["test-small"], defaultModelId: "test-large" }),
     200,
     ModelSettingsResponse,
   );
@@ -211,8 +212,27 @@ it("a workspace's choice of models stays in it", async () => {
       { id: "test-small", name: "Test small", provider: "test" },
       { id: "test-large", name: "Test large", provider: "test" },
     ],
-    defaultModelId: null,
+    defaultModelId: "test-small",
   });
+});
+
+// fails if: a new workspace has no default, or defaults to GPT-5, the first of OpenAI's list, over GPT-6 Luna (#1155)
+it("a new workspace's default is GPT-6 Luna, and an agent created with the default the form offers uses it", async () => {
+  const deps = makeTestDeps();
+  const app = createApp({ ...deps, modelProviders: [createOpenAiModels(["gpt-5", "gpt-6-luna"])] });
+  const owner = await ownerOf(app, deps, ada, "Acme");
+
+  const settings = await expectJson(await app.request("/models", { headers: owner }), 200, ModelSettingsResponse);
+  const offered = await expectJson(await app.request("/agents/models", { headers: owner }), 200, ModelListResponse);
+  const agent = await expectJson(
+    await send(app, owner, "POST", "/agents", { ...atlas, model: offered.defaultModelId }),
+    201,
+    AgentResponse,
+  );
+
+  expect(settings.defaultModelId).toBe("gpt-6-luna");
+  expect(offered.defaultModelId).toBe("gpt-6-luna");
+  expect(agent.model).toEqual({ id: "gpt-6-luna", name: "GPT-6 Luna" });
 });
 
 // fails if: someone signed out reaches the models of a workspace

@@ -24,9 +24,27 @@ export async function listSupportedModels(
 const isAllowed = (model: SupportedModel, choice: ModelChoice) =>
   !choice.disabledProviders.includes(model.provider) && !choice.disabledModels.includes(model.id);
 
-/** The default model of the choice, while the catalog still offers it on; none otherwise. */
-export const defaultOf = (catalog: SupportedModel[], choice: ModelChoice) =>
+/** The default model the Owner chose, while the catalog still offers it on; none otherwise. */
+export const chosenDefaultOf = (catalog: SupportedModel[], choice: ModelChoice) =>
   catalog.some((model) => model.id === choice.defaultModel && isAllowed(model, choice)) ? choice.defaultModel : null;
+
+/** #1155: the founder's rule for agents in Agora (2026-11-13): GPT-6 Luna, never GPT-5. */
+const PREFERRED_DEFAULT_MODEL = "gpt-6-luna";
+
+/**
+ * #1155: the workspace's default for a new agent. Every workspace has one while any model is on: the one the Owner
+ * chose, else GPT-6 Luna when on, else the first model on, in the catalog's order. Computed, not stored, so a workspace
+ * without a choice follows its catalog as it changes, and no agent already written changes model.
+ */
+export function defaultOf(catalog: SupportedModel[], choice: ModelChoice): string | null {
+  const allowed = catalog.filter((model) => isAllowed(model, choice));
+  return (
+    chosenDefaultOf(catalog, choice) ??
+    allowed.find((model) => model.id === PREFERRED_DEFAULT_MODEL)?.id ??
+    allowed[0]?.id ??
+    null
+  );
+}
 
 /** Applies a choice read under the caller's lock without discovering providers inside a transaction. */
 export function allowedModelsOf(catalog: SupportedModel[], choice: ModelChoice) {
@@ -43,4 +61,17 @@ export async function listAllowedModels(
 ): Promise<{ models: SupportedModel[]; defaultModelId: string | null }> {
   const [catalog, choice] = await Promise.all([listSupportedModels(deps, auth), findModelChoice(deps.db, auth)]);
   return allowedModelsOf(catalog, choice);
+}
+
+/**
+ * ADR-0121: the model of the agents Agora writes from a template: the Owner's default, else GPT-6 Luna while on; none
+ * otherwise, so Agora never picks GPT-5 by itself. Unlike `defaultOf`, never the first model on.
+ */
+export async function findTemplateModel(
+  deps: Pick<Deps, "db" | "modelProviders">,
+  auth: AuthContext,
+): Promise<string | null> {
+  const [catalog, choice] = await Promise.all([listSupportedModels(deps, auth), findModelChoice(deps.db, auth)]);
+  const preferred = catalog.find((model) => model.id === PREFERRED_DEFAULT_MODEL && isAllowed(model, choice));
+  return chosenDefaultOf(catalog, choice) ?? preferred?.id ?? null;
 }

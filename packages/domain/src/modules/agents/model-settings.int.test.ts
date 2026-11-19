@@ -80,8 +80,8 @@ it.each(["create", "edit"] as const)(
   },
 );
 
-// fails if: a workspace that never saved a choice reads a model off, or a default it never chose
-it("without a choice, every provider and model of the catalog is on and there is no default", async () => {
+// fails if: a workspace that never saved a choice reads a model off, or has no default (#1155)
+it("without a choice, every provider and model of the catalog is on and the first model is the default", async () => {
   const deps = twoProviders();
   const owner = await ownerOfNewWorkspace(deps, ada);
 
@@ -100,7 +100,7 @@ it("without a choice, every provider and model of the catalog is on and there is
       },
       { id: "openai", name: "OpenAI", enabled: true, models: [{ id: "other-1", name: "Other one", enabled: true }] },
     ],
-    defaultModelId: null,
+    defaultModelId: "test-small",
   });
   expect(await listAllowedModels(deps, owner.auth)).toEqual({
     models: [
@@ -108,8 +108,73 @@ it("without a choice, every provider and model of the catalog is on and there is
       { id: "test-large", name: "Test large", provider: "test" },
       { id: "other-1", name: "Other one", provider: "openai" },
     ],
-    defaultModelId: null,
+    defaultModelId: "test-small",
   });
+});
+
+// A catalog where GPT-6 Luna is on but not first, as an OpenAI key lists it.
+const withLuna = () =>
+  makeTestDeps({
+    modelProviders: [
+      new FakeModelProvider([
+        { id: "gpt-5", name: "GPT-5", provider: "openai" },
+        { id: "gpt-6-sol", name: "GPT-6 Sol", provider: "openai" },
+        { id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" },
+      ]),
+    ],
+  });
+
+// fails if: a new workspace defaults to the first model of the catalog, or to none, while GPT-6 Luna is on (#1155)
+it("a new workspace's default is GPT-6 Luna while the catalog has it on", async () => {
+  const deps = withLuna();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+
+  const settings = await getModelSettings(deps, owner.auth);
+
+  expect(settings.ok && settings.value.defaultModelId).toBe("gpt-6-luna");
+  expect((await listAllowedModels(deps, owner.auth)).defaultModelId).toBe("gpt-6-luna");
+});
+
+// fails if: GPT-6 Luna stays the default once switched off, or overrides the default an Owner chose (#1155)
+it("with GPT-6 Luna off the default is the first model on, and an Owner's choice comes before GPT-6 Luna", async () => {
+  const deps = withLuna();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+
+  const off = await saveModelSettings(deps, owner.auth, { ...none, disabledModels: ["gpt-5", "gpt-6-luna"] });
+  expect(off.ok && off.value.defaultModelId).toBe("gpt-6-sol");
+
+  const chosen = await saveModelSettings(deps, owner.auth, { ...none, defaultModelId: "gpt-5" });
+  expect(chosen.ok && chosen.value.defaultModelId).toBe("gpt-5");
+  expect((await listAllowedModels(deps, owner.auth)).defaultModelId).toBe("gpt-5");
+
+  const cleared = await saveModelSettings(deps, owner.auth, none);
+  expect(cleared.ok && cleared.value.defaultModelId).toBe("gpt-6-luna");
+});
+
+// fails if: giving a workspace its default moves an agent it already had to that model (#1155)
+it("the default a workspace now has leaves the model of its existing agents as it was", async () => {
+  const deps = withLuna();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const created = await createAgent(deps, owner.auth, { ...atlas, model: "gpt-5" });
+  if (!created.ok) throw new Error(created.error.code);
+
+  expect((await listAllowedModels(deps, owner.auth)).defaultModelId).toBe("gpt-6-luna");
+  await saveModelSettings(deps, owner.auth, { ...none, defaultModelId: "gpt-6-sol" });
+
+  const kept = await getAgent(deps, owner.auth, created.value.id);
+  expect(kept.ok && [kept.value.model.id, kept.value.version]).toEqual(["gpt-5", 1]);
+});
+
+// fails if: one workspace switching GPT-6 Luna off changes the default of another (#1155)
+it("each workspace's default falls back on its own choice only", async () => {
+  const deps = withLuna();
+  const acme = await ownerOfNewWorkspace(deps, ada);
+  const other = await ownerOfNewWorkspace(deps, caio, "Other");
+
+  await saveModelSettings(deps, acme.auth, { ...none, disabledModels: ["gpt-6-luna"] });
+
+  expect((await listAllowedModels(deps, acme.auth)).defaultModelId).toBe("gpt-5");
+  expect((await listAllowedModels(deps, other.auth)).defaultModelId).toBe("gpt-6-luna");
 });
 
 // fails if: a model switched off is still offered, or creating an agent with it is accepted
@@ -167,7 +232,7 @@ it("an agent keeps a model switched off until edited, and saving it with that mo
 });
 
 // fails if: the default is not kept, or a default switched off later still counts as one
-it("the default model is kept, and stops being one when it is switched off", async () => {
+it("the default model is kept, and gives way to the first model on when it is switched off", async () => {
   const deps = twoProviders();
   const owner = await ownerOfNewWorkspace(deps, ada);
 
@@ -180,9 +245,9 @@ it("the default model is kept, and stops being one when it is switched off", asy
   await deps.db.$client.query("update model_setting set disabled_providers = '{openai}' where workspace_id = $1", [
     owner.auth.workspaceId,
   ]);
-  expect((await listAllowedModels(deps, owner.auth)).defaultModelId).toBeNull();
+  expect((await listAllowedModels(deps, owner.auth)).defaultModelId).toBe("test-small");
   const after = await getModelSettings(deps, owner.auth);
-  expect(after.ok && after.value.defaultModelId).toBeNull();
+  expect(after.ok && after.value.defaultModelId).toBe("test-small");
 });
 
 // fails if: a default switched off, or an id outside the catalog, is saved

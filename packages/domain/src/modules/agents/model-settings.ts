@@ -6,7 +6,7 @@ import type { SupportedModel } from "../../ports/model-provider.ts";
 import { lockWorkspaceAndReadCaller } from "../identity/index.ts";
 import { canManageModels } from "../policy/index.ts";
 import { findModelChoice, type ModelChoice, saveModelChoice } from "./agents.repo.ts";
-import { defaultOf, listSupportedModels } from "./models.ts";
+import { chosenDefaultOf, defaultOf, listSupportedModels } from "./models.ts";
 
 /** Manage → Models (#950): each provider of the catalog with its models, which are on, and the default. */
 export type ModelSettingsView = {
@@ -84,7 +84,7 @@ export async function saveModelSettings(
     disabledModels: [...new Set(input.disabledModels)],
     defaultModel: input.defaultModelId,
   };
-  if (input.defaultModelId !== null && defaultOf(catalog, choice) === null) {
+  if (input.defaultModelId !== null && chosenDefaultOf(catalog, choice) === null) {
     return err({ code: "default_model_not_allowed" });
   }
   const now = deps.clock.now();
