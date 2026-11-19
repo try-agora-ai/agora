@@ -1,5 +1,5 @@
 {
-  "id": "cce83b40-bfb5-411f-a7ed-5400048b8cb8",
+  "id": "87ca1c6e-7363-41ef-bbb4-8605dd97583e",
   "prevId": "2ec01188-5059-47e7-bb5d-f8c1334e711f",
   "version": "7",
   "dialect": "postgresql",
@@ -1695,7 +1695,7 @@
         },
         "workspace_feature_feature_check": {
           "name": "workspace_feature_feature_check",
-          "value": "feature in ('subscription_models')"
+          "value": "\"workspace_feature\".\"feature\" in ('subscription_models')"
         }
       },
       "isRLSEnabled": false

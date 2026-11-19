@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { type AgentCreation, type CreationRule, WORKSPACE_FEATURES, type WorkspaceFeature } from "../policy/index.ts";
+import type { AgentCreation, CreationRule, WorkspaceFeature } from "../policy/index.ts";
 
 // ADR-0020: Better Auth reads and writes these tables through its Drizzle adapter. Their columns follow the
 // models it expects (`user`, `session`, `account`, `verification` and the organization plugin, renamed to
@@ -189,10 +189,9 @@ export const workspaceFeature = pgTable(
       "workspace_feature_disabled_at_check",
       sql`(${table.status} = 'disabled') = (${table.disabledAt} is not null)`,
     ),
-    check(
-      "workspace_feature_feature_check",
-      sql.raw(`feature in (${WORKSPACE_FEATURES.map((name) => `'${name}'`).join(", ")})`),
-    ),
+    // The closed list of the `policy` module (ADR-0132): a new feature is added here and to `WORKSPACE_FEATURES`
+    // together; `workspace-feature.unit.test.ts` compares them.
+    check("workspace_feature_feature_check", sql`${table.feature} in ('subscription_models')`),
   ],
 );
 
