@@ -4,7 +4,13 @@ import { findAgentSummaries } from "../agents/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { findActiveToolNames, findToolAccountMode } from "../library/index.ts";
 import { canDecideApproval } from "../policy/index.ts";
-import { listActiveRoomsOfCaller, listAttentionEventsOfCaller, listPendingMentionsOfCaller } from "../rooms/index.ts";
+import {
+  listActiveRoomsOfCaller,
+  listAttentionEventsOfCaller,
+  listPendingMentionsOfCaller,
+  listUnreadDirectMessagesOfCaller,
+  otherOfDirectKey,
+} from "../rooms/index.ts";
 import { listPendingApprovalsIn } from "./approvals.repo.ts";
 import { findDismissedRunIds } from "./runs.repo.ts";
 
@@ -56,8 +62,13 @@ type MentionsWaiting = Place & {
   lastAt: Date;
 };
 
-/** ADR-0126: replies to the person and mentions of them in one Room, told as a one-line story. */
+/**
+ * ADR-0126: replies to the person and mentions of them in one Room, told as a one-line story. #1161: or what the other
+ * person wrote in a direct message, not read yet.
+ */
 type RoomUpdates = Place & {
+  /** #1161: the other person, when the line is a direct message's; `null` for a Room or a personal conversation. */
+  directWith: Named | null;
   /** The Room's last seq: how far "Mark all read" reads it. */
   lastSeq: number;
   /** Where the person stopped reading, or `null` when they read it all. */
@@ -115,7 +126,7 @@ export async function listWaitingOnYou(
     return { roomId, roomName: found && !found.personal ? found.name : null };
   };
   const since = new Date(deps.clock.now().getTime() - SEEN_FOR_MS);
-  const [pending, events, pendingMentions] = await Promise.all([
+  const [pending, events, pendingMentions, directs] = await Promise.all([
     listPendingApprovalsIn(
       deps.db,
       auth,
@@ -128,6 +139,8 @@ export async function listWaitingOnYou(
     }),
     // #1156: apart from the rest, so that newer things elsewhere do not push a pending mention out of the limit.
     listPendingMentionsOfCaller(deps.db, auth, rooms),
+    // #1161: every message of the other person in a direct message is for the person, until they read it.
+    listUnreadDirectMessagesOfCaller(deps.db, auth, STORY_STEPS),
   ]);
   const toolIds = [...new Set(pending.map((each) => each.toolId))];
   const agentIds = [
@@ -143,6 +156,7 @@ export async function listWaitingOnYou(
     ...pending.map((each) => each.requestedBy),
     ...events.flatMap((event) => (event.kind === "mention" && event.author.type === "user" ? [event.author.id] : [])),
     ...pendingMentions.flatMap((each) => each.authors.flatMap((author) => (author.type === "user" ? [author.id] : []))),
+    ...directs.map((each) => otherOfDirectKey(each.directKey, auth.userId)),
   ];
   const [agents, people, toolNames, modes] = await Promise.all([
     findAgentSummaries(deps.db, auth, [...new Set(agentIds)]),
@@ -253,6 +267,7 @@ export async function listWaitingOnYou(
     });
     updates.push({
       ...placeOf(roomId),
+      directWith: null,
       lastSeq: byId.get(roomId)?.lastSeq ?? 0,
       firstUnreadSeq: unread.at(-1)?.seq ?? null,
       unread: unread.length,
@@ -263,6 +278,25 @@ export async function listWaitingOnYou(
       lastAt: newestFirst[0]?.createdAt ?? deps.clock.now(),
     });
   }
+
+  // #1161: one line per direct message with something unread, by the other person's name. Read to its end, it leaves:
+  // what was said there is no update anymore, unlike a Room's, which stays under "Earlier".
+  for (const each of directs) {
+    const other = personOf(otherOfDirectKey(each.directKey, auth.userId));
+    updates.push({
+      roomId: each.roomId,
+      roomName: null,
+      directWith: other,
+      lastSeq: each.lastSeq,
+      firstUnreadSeq: each.firstSeq,
+      unread: each.count,
+      count: each.count,
+      people: [other.name],
+      story: each.messages.toReversed().map((message) => ({ name: other.name, text: snippetOf(message.text) })),
+      lastAt: each.lastAt,
+    });
+  }
+  updates.sort((a, b) => b.lastAt.getTime() - a.lastAt.getTime());
 
   const failed = [...failures.values()];
   return {

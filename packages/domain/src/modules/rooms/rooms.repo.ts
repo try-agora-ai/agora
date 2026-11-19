@@ -322,7 +322,7 @@ export async function findRoomNames(
 /**
  * ADR-0126: the Rooms, and personal conversations, the caller is an active member of now, not archived nor deleted,
  * with the last seq they saw and the Room's last seq: where something can wait on them. ADR-0135: not the direct
- * messages yet, whose own notice comes in a later slice (#1160, out of scope); their unread count is in their list.
+ * messages, where no agent runs and no mention is apart: #1161 reads them by `listUnreadDirectMessagesOfCaller`.
  */
 export async function listActiveRoomsOfCaller(
   db: Db | Tx,

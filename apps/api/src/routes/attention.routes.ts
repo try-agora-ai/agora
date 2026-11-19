@@ -102,6 +102,10 @@ export const waitingRoutes = (deps: Deps) =>
           })),
           updates: waiting.updates.map((each) => ({
             ...placeDto(each),
+            directWith:
+              each.directWith === null
+                ? null
+                : { id: toPublicId("user", each.directWith.id), name: each.directWith.name },
             lastSeq: each.lastSeq,
             firstUnreadSeq: each.firstUnreadSeq,
             unread: each.unread,

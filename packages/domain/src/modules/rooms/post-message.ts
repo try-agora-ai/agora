@@ -7,6 +7,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { canAppearInRoom, canPostMessage } from "../policy/index.ts";
 import { appendEvent, type EventIdConflict } from "./append-event.ts";
+import { noticeDirectMessage } from "./direct-message-notice.ts";
 import { pushMentions } from "./push-mentions.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 import { announceMention, announceRoomEvent } from "./room-channel.ts";
@@ -207,6 +208,11 @@ export async function postMessage(
   const agentMentions = mentions.filter((mention) => mention.type === "agent").length;
   // The source of the metric of messages that mention an agent, by Room.
   if (agentMentions > 0) deps.logger.info("room message mentioned agents", { ...ids, seq: event.seq, agentMentions });
+  // #1161: in a direct message every message is for the other person, mention or not: one notice, not two.
+  if (allowed.value.kind === "direct") {
+    await noticeDirectMessage(deps, auth, input.roomId);
+    return outcome;
+  }
   const mentioned: string[] = [];
   for (const mention of mentions) {
     // Mentioning oneself leaves no mark.

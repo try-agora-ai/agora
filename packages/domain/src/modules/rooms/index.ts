@@ -45,6 +45,7 @@ export {
 } from "./conversations.ts";
 export { createRoom } from "./create-room.ts";
 export { startDefaultRoom } from "./create-workspace-with-default-room.ts";
+export { listUnreadDirectMessagesOfCaller, otherOfDirectKey } from "./direct-messages.repo.ts";
 export {
   type DirectMessageView,
   listDirectMessages,

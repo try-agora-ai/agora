@@ -11,6 +11,7 @@ const DARA = { id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", name: "Dara" };
 const update = {
   roomId: ROOM,
   roomName: "weekly-sync",
+  directWith: null,
   lastSeq: 14,
   firstUnreadSeq: 9,
   unread: 2,
@@ -116,4 +117,97 @@ it("reading the Room of a direct mention takes it off the badge at once", async 
   await waitFor(() => expect(api.requests).toContain(`POST /api/rooms/${ROOM_B.id}/read`));
 
   expect(await within(sidebar()).findByRole("link", { name: /^Waiting on you$/ })).toBeTruthy();
+});
+
+// fails if: "Mark all read" leaves a direct message out (#1161), or leaves its badge in the sidebar until the next poll
+it("marks a direct message read from Waiting on you, and its badge in the sidebar with it", async () => {
+  const DIRECT = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c9";
+  const BEA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9", name: "Bea" };
+  const direct = {
+    roomId: DIRECT,
+    roomName: null,
+    directWith: BEA,
+    lastSeq: 3,
+    firstUnreadSeq: 2,
+    unread: 2,
+    count: 2,
+    people: ["Bea"],
+    story: [{ name: "Bea", text: "Lunch?" }],
+    lastAt: new Date().toISOString(),
+  };
+  const unread = {
+    status: 200,
+    body: { ...WAITING.body, failures: [], updates: [direct], needsYou: 0, updatesSinceYouLeft: 2 },
+  };
+  const read = { status: 200, body: { ...unread.body, updates: [], updatesSinceYouLeft: 0 } };
+  const list = (count: number) => ({
+    status: 200,
+    body: { directMessages: [{ id: DIRECT, with: BEA, lastActivityAt: new Date().toISOString(), unread: count }] },
+  });
+  const { api } = renderApp({
+    "/api/me": SIGNED_IN,
+    "/api/rooms": NO_ROOMS,
+    "/api/waiting": [unread, unread, unread, read, read, read],
+    "/api/direct-messages": [list(2), list(0), list(0), list(0)],
+    "/api/push": { status: 200, body: { available: false } },
+    [`POST /api/rooms/${DIRECT}/read`]: { status: 204, body: null },
+  });
+  expect(await screen.findByRole("list", { name: "Direct messages" })).toBeInTheDocument();
+  expect(await within(sidebar()).findByText("unread direct messages", { exact: false })).toBeTruthy();
+  fireEvent.click(await within(sidebar()).findByRole("link", { name: /^Waiting on you/ }));
+  expect(await screen.findByRole("button", { name: /^Bea/ })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Mark all read" }));
+
+  await waitFor(() => expect(api.requests).toContain(`POST /api/rooms/${DIRECT}/read`));
+  expect(api.bodies).toContainEqual({ seq: 3 });
+  await waitFor(() => expect(within(sidebar()).queryByText("unread direct messages", { exact: false })).toBeNull());
+});
+
+// fails if: "Mark all read" clears a direct message's badge although the server refused the read (#1161)
+it("keeps a direct message's badge when its read was refused", async () => {
+  const DIRECT = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c9";
+  const BEA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9", name: "Bea" };
+  const unread = {
+    status: 200,
+    body: {
+      ...WAITING.body,
+      failures: [],
+      updates: [
+        {
+          roomId: DIRECT,
+          roomName: null,
+          directWith: BEA,
+          lastSeq: 3,
+          firstUnreadSeq: 2,
+          unread: 2,
+          count: 2,
+          people: ["Bea"],
+          story: [{ name: "Bea", text: "Lunch?" }],
+          lastAt: new Date().toISOString(),
+        },
+      ],
+      needsYou: 0,
+      updatesSinceYouLeft: 2,
+    },
+  };
+  const list = {
+    status: 200,
+    body: { directMessages: [{ id: DIRECT, with: BEA, lastActivityAt: new Date().toISOString(), unread: 2 }] },
+  };
+  const { api } = renderApp({
+    "/api/me": SIGNED_IN,
+    "/api/rooms": NO_ROOMS,
+    "/api/waiting": [unread, unread, unread, unread, unread],
+    "/api/direct-messages": [list, list, list, list],
+    "/api/push": { status: 200, body: { available: false } },
+    [`POST /api/rooms/${DIRECT}/read`]: { status: 500, body: { type: "about:blank", title: "Error", status: 500 } },
+  });
+  expect(await screen.findByRole("list", { name: "Direct messages" })).toBeInTheDocument();
+  fireEvent.click(await within(sidebar()).findByRole("link", { name: /^Waiting on you/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Mark all read" }));
+
+  await waitFor(() => expect(api.requests).toContain(`POST /api/rooms/${DIRECT}/read`));
+  await waitFor(() => expect(api.requests.filter((each) => each.endsWith("/api/waiting")).length).toBeGreaterThan(1));
+  expect(within(sidebar()).getByText("unread direct messages", { exact: false }).parentElement).toHaveTextContent("2");
 });

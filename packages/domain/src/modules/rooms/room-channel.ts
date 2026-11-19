@@ -40,9 +40,13 @@ export async function announceRoomEvent(deps: Pick<Deps, "redis" | "logger">, no
 }
 
 /**
- * What changed in a Room on its members' channel: pending approvals (#388) or working runs (#417). No `seq` and no content: whoever hears it reads the list again.
+ * What changed in a Room on its members' channel: pending approvals (#388), working runs (#417), or a message of the
+ * other person in a direct message (#1161). No `seq` and no content: whoever hears it reads the list again.
  */
-type AttentionNotice = { roomId: string; attention: "approvals" | "working" };
+export type AttentionKind = "approvals" | "working" | "direct_message";
+type AttentionNotice = { roomId: string; attention: AttentionKind };
+const isAttentionKind = (value: unknown): value is AttentionKind =>
+  value === "approvals" || value === "working" || value === "direct_message";
 
 export function parseAttentionNotice(message: string): AttentionNotice | undefined {
   let notice: unknown;
@@ -55,9 +59,7 @@ export function parseAttentionNotice(message: string): AttentionNotice | undefin
     return undefined;
   }
   const { roomId, attention } = notice;
-  return typeof roomId === "string" && (attention === "approvals" || attention === "working")
-    ? { roomId, attention }
-    : undefined;
+  return typeof roomId === "string" && isAttentionKind(attention) ? { roomId, attention } : undefined;
 }
 
 /**
@@ -84,12 +86,36 @@ export async function announceAttention(
   deps: Pick<Deps, "db" | "redis" | "logger">,
   auth: AuthContext,
   roomId: string,
-  kind: AttentionNotice["attention"] = "approvals",
+  kind: Exclude<AttentionKind, "direct_message"> = "approvals",
 ): Promise<number> {
   const members = await listMembers(deps.db, auth, roomId);
-  const notice: AttentionNotice = { roomId, attention: kind };
+  return tellAttention(
+    deps,
+    members.map(({ userId }) => userId),
+    { roomId, attention: kind },
+  );
+}
+
+/**
+ * #1161: tells these people, on their channel, that a direct message of theirs has a new message from the other one.
+ * After the commit; the delivery checks again that they still read it (`followAttention`).
+ */
+export async function announceDirectMessage(
+  deps: Pick<Deps, "redis" | "logger">,
+  roomId: string,
+  userIds: string[],
+): Promise<number> {
+  return tellAttention(deps, userIds, { roomId, attention: "direct_message" });
+}
+
+async function tellAttention(
+  deps: Pick<Deps, "redis" | "logger">,
+  userIds: string[],
+  notice: AttentionNotice,
+): Promise<number> {
+  const { roomId } = notice;
   const told = await Promise.all(
-    members.map(async ({ userId }) => {
+    userIds.map(async (userId) => {
       try {
         await deps.redis.publish(personChannel(userId), JSON.stringify(notice));
         return 1;
