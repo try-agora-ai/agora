@@ -17,7 +17,7 @@ test("lint, audit, types and the script tests are jobs of their own on every dif
   assert.deepEqual(named(tests), ["test:scripts"]);
   // #1136: the latency lab's start-up proof runs after them, alone on that job's runner.
   assert.equal(tests[0].command, "bun run test:scripts && bun run test:latency-startup");
-  assert.equal(tests[0].budget, 5);
+  assert.equal(tests[0].budget, 2);
 });
 
 // fails if: the test matrix stops following what the diff reaches (ci-plan.mjs), or a package's tests share a job
@@ -66,15 +66,24 @@ test("Rust, images and the architecture model follow the plan", () => {
   assert.deepEqual(IMAGE_GROUPS, ["api-web", "run-worker", "core-connectors", "credentials"]);
 });
 
-// fails if: every job gets the same time budget again, so a slow check hides behind the test suites' limit
+// fails if: every job gets the same time budget again, so a slow check hides behind the test suites' limit, a budget
+// drifts from #1090's, or the timeout stops the job before its budget step can name the slow steps
 test("each job has its own budget", () => {
   const { checks, tests } = jobsFor(["packages/domain/src/schema.ts"]);
-  const budget = (list, name) => list.find((job) => job.name === name).budget;
-  assert.equal(budget(checks, "audit"), 2);
-  assert.equal(budget(checks, "static"), 5);
-  assert.equal(budget(checks, "typecheck"), 5);
-  assert.equal(budget(checks, "build"), 10);
-  assert.equal(budget(tests, "test packages/domain"), 15);
+  const limits = (list, name) => {
+    const { budget, timeout } = list.find((job) => job.name === name);
+    return { budget, timeout };
+  };
+  assert.deepEqual(limits(checks, "audit"), { budget: 1, timeout: 3 });
+  assert.deepEqual(limits(checks, "static"), { budget: 1, timeout: 3 });
+  assert.deepEqual(limits(checks, "typecheck"), { budget: 1, timeout: 3 });
+  assert.deepEqual(limits(checks, "build"), { budget: 2, timeout: 4 });
+  assert.deepEqual(limits(jobsFor(["apps/api/src/new-file.mjs"]).checks, "readers packages/domain"), {
+    budget: 2,
+    timeout: 4,
+  });
+  assert.deepEqual(limits(tests, "test:scripts"), { budget: 2, timeout: 4 });
+  assert.deepEqual(limits(tests, "test packages/domain"), { budget: 2, timeout: 4 });
 });
 
 // fails if: a push to development runs only what its diff reaches: the whole suite runs before anything reaches main
@@ -98,14 +107,14 @@ test("commands are quoted for the shell", () => {
 // fails if: GitHub reads a matrix or a flag it cannot parse
 test("the outputs are one line each, JSON for the lists", () => {
   const lines = outputLines({
-    checks: [{ name: "static", command: "bun run lint", budget: 5 }],
+    checks: [{ name: "static", command: "bun run lint", budget: 1, timeout: 3 }],
     tests: [],
     images: [],
     rust: true,
     architecture: false,
   });
   assert.deepEqual(lines, [
-    'checks=[{"name":"static","command":"bun run lint","budget":5}]',
+    'checks=[{"name":"static","command":"bun run lint","budget":1,"timeout":3}]',
     "tests=[]",
     "images=[]",
     "rust=true",

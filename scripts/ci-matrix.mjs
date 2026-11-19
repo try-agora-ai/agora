@@ -10,8 +10,13 @@ import { ciPlan, fullPlan } from "./ci-plan.mjs";
 /** The groups of `scripts/smoke-images.sh`: each builds only the images its checks start. */
 export const IMAGE_GROUPS = ["api-web", "run-worker", "core-connectors", "credentials"];
 
-/** Minutes. A job past its budget fails instead of holding the pull request until the job's default limit. */
-const BUDGETS = { audit: 2, static: 5, typecheck: 5, "test:scripts": 5, build: 10, readers: 5, test: 15 };
+/**
+ * Minutes (ADR-0015, #1090). The job's last step fails it past its budget (scripts/ci-budget.mjs); `timeout-minutes`,
+ * two minutes later, only stops a job that hangs, and leaves the budget step the time to name the slow steps.
+ * Audit and build are not in #1090's list: the audit is a static check, and the build is held to a test shard's budget.
+ */
+const BUDGETS = { audit: 1, static: 1, typecheck: 1, "test:scripts": 2, build: 2, readers: 2, test: 2 };
+const job = (name, command, kind) => ({ name, command, budget: BUDGETS[kind], timeout: BUDGETS[kind] + 2 });
 
 const SAFE = /^[\w@%+=:,./-]+$/;
 export const shellJoin = (args) =>
@@ -40,9 +45,8 @@ export function githubJobs(steps) {
       // It measures the build's output, so it runs in the build's job.
       const build = jobs.checks.find(({ name }) => name === "build");
       build.command = `${build.command} && ${command}`;
-    } else if (step.phase === "tests" || step.name === "test:scripts")
-      jobs.tests.push({ name: step.name, command, budget: BUDGETS[kind] });
-    else jobs.checks.push({ name: step.name, command, budget: BUDGETS[kind] });
+    } else if (step.phase === "tests" || step.name === "test:scripts") jobs.tests.push(job(step.name, command, kind));
+    else jobs.checks.push(job(step.name, command, kind));
   }
   return jobs;
 }
