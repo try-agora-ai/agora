@@ -1,6 +1,6 @@
 # ADR-0130: O CI volta a rodar no GitHub Actions, pago, em runners da Blacksmith, em sombra ao lado do `local-ci`
 
-Status: proposta; o Actions sai da sombra e vira o portão de merge na `development`, com o `local-ci` como reserva (#1148)
+Status: proposta; o Actions sai da sombra e vira o portão de merge na `development`, com o `local-ci` como reserva (#1148); o pull request roda só os jobs que cabem no orçamento, e os pesados ficam para a suíte completa da `development` (#1090)
 Data: 2026-11-17
 Origem: #1083 (direcionamento do fundador de 2026-11-17: o CI mais rápido possível sem deixá-lo mentir). Emenda o ADR-0087 na parte "sem pagar GitHub Actions"; os portões do ADR-0087 não mudam.
 
@@ -20,6 +20,10 @@ O ADR-0087 descartou pagar o Actions, e desde 2026-10-16 o GitHub não executa j
 
 Data: 2026-11-18. O fundador antecipou a troca, sem esperar as duas semanas de comparação: o Actions ficou verde na `development` em 2026-11-18 (runs 44380410582, 44410167020 e 44421166678), e o `local-ci` vinha derrubando publicações pela carga da máquina. O Actions passa a ser o portão de merge na `development` (emenda do ADR-0087): a execução do `ci.yml` e a do `pr-format.yml` daquele pull request e commit precisam concluir `success`. O `local-ci` fica como reserva, por decisão do fundador, quando o Actions estiver fora do ar. O item "Em sombra" abaixo e a primeira alternativa rejeitada descrevem o estado até esta emenda. Riscos aceitos: pouco histórico de execuções verdes e custo recorrente da Blacksmith. O `ci-shadow.mjs` continua comparando enquanto o `local-ci` existir (#1094).
 
+## Emenda (#1090): pull request leve
+
+Data: 2026-11-18. Decisão do fundador: "se tiver muito pesado algum desses testes, tira, corta fora. Não precisa rodar tudo agora, toda hora. A gente tá rodando muito CI, muito teste. Vamos deixar lá pro final, para mais tempo." Cada job tem um orçamento de tempo (ADR-0015). Num pull request só roda, entre os jobs que o diff alcança, quem cabe no orçamento medido no Actions: plano, formato do pull request, audit, estático, typecheck, build, `readers packages/domain`, modelo de arquitetura e os testes de `packages/contracts` e `packages/telemetry`. Os testes de `apps/api`, `apps/web`, `apps/connectors`, `apps/run-worker` e `packages/domain`, `test:scripts`, os leitores com banco, o Rust e as imagens rodam só na suíte completa do push na `development`, com o limite medido mais folga, e o e2e continua fora do pull request (ADR-0092). A lista é `PULL_REQUEST_JOBS`, em `scripts/ci-matrix.mjs`: um job que ficar rápido (#1088) volta ao pull request por uma linha, com o orçamento do pull request (o Rust como `rust`, cada grupo de imagens como `images <grupo>`). Nenhum teste é apagado. Isso substitui, para o Actions, o item "Mesmo escopo do `local-ci` em pull request". Risco aceito: um pull request pode entrar sem que os testes pesados do pacote que ele tocou tenham rodado no Actions; a `development` acusa depois do merge. Enquanto o #1086 não entra, esse aviso é fraco: o vermelho de um push na `development` aparece só na execução dele no Actions, e o aviso `BASE_RED` que os pull requests seguintes recebem vem da rodada noturna local (`bun run ci:nightly`), uma vez por noite. Com o #1086, o próprio push publica o status noturno. Antes do merge, a prova continua sendo o `bun run verify:changed` do autor, que roda os testes dos pacotes alcançados pelo diff.
+
 ## Alternativas rejeitadas
 
 - **Trocar o portão já para o Actions:** sem duas semanas de comparação não se sabe se ele concorda com o `local-ci`; um CI rápido que mente é pior que um lento.
@@ -29,7 +33,7 @@ Data: 2026-11-18. O fundador antecipou a troca, sem esperar as duas semanas de c
 ## Consequências
 
 - Mais fácil: cada pull request ganha um segundo resultado, numa máquina que não é a dos autores, e os números de velocidade passam a vir de execuções reais.
-- Mais difícil: cada pull request custa minutos da Blacksmith, um job por passo do plano; o Rust e as imagens rodam quando o diff os toca, como no `local-ci`, e sempre num push na `development` (#1084).
+- Mais difícil: cada pull request custa minutos da Blacksmith, um job por passo do plano; o Rust e as imagens rodam quando o diff os toca, como no `local-ci`, e sempre num push na `development` (#1084); desde o #1090, só no push na `development`.
 - Um X vermelho do Actions não barra merge; quem decide é o `local-ci`. Divergência é investigada como defeito de um dos dois.
 
 ## Quando rever
