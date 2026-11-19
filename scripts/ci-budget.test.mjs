@@ -62,13 +62,15 @@ test("every job of ci.yml ends with its time budget", () => {
       const name = body.slice(0, body.indexOf(":"));
       const last = body.trimEnd().split("\n      - ").at(-1);
       assert.match(last, /^name: Time budget\n/, `job ${name} does not end with the Time budget step`);
-      return [name, last.match(/node scripts\/ci-budget\.mjs (.+)$/m)[1]];
+      const minutes = last.match(/node scripts\/ci-budget\.mjs (.+)$/m)[1];
+      // The matrix jobs take each entry's budget, from scripts/ci-matrix.mjs.
+      return [name, /^\$\{\{ matrix\.budget \}\}$/.test(minutes) ? "matrix" : minutes];
     }),
   );
   assert.deepEqual(budgets, {
     plan: "1",
-    checks: "${{ matrix.budget }}",
-    tests: "${{ matrix.budget }}",
+    checks: "matrix",
+    tests: "matrix",
     e2e: "5",
     architecture: "1",
     rust: "3",
