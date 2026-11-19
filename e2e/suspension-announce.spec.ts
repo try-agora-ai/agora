@@ -1,5 +1,5 @@
 import { type Browser, type BrowserContext, expect, type Page, test } from "@playwright/test";
-import { CollectionResponse, MeResponse } from "../packages/contracts/src/index.ts";
+import { AgentResponse, CollectionResponse, MeResponse } from "../packages/contracts/src/index.ts";
 import { composer } from "./support/collaboration.ts";
 import { expectRoomMark } from "./support/room-marks.ts";
 import { stackInfo } from "./support/stack.ts";
@@ -109,7 +109,7 @@ test("suspension announces the loss of access to assistive technology", async ({
   });
   expect(keeper.status()).toBe(201);
   const linked = await request(admin, "POST", `${path}/agents`, {
-    agentId: ((await keeper.json()) as { id: string }).id,
+    agentId: AgentResponse.parse(await keeper.json()).id,
     eventId: crypto.randomUUID(),
   });
   expect(linked.status()).toBe(201);
