@@ -204,7 +204,8 @@ it("Collection response metadata stays optional but strict when supplied", () =>
     expect(CollectionResponse.safeParse({ ...collection, ...metadata }).success).toBe(false);
 });
 
-// fails if: scoped candidates lose required member fields, accept grants' roles or permit invites and other extra fields
+// fails if: scoped candidates lose required member fields, accept grants' roles or permit invites and other extra fields;
+// or lose the photo version every person carries (ADR-0137), which an API from before it leaves out
 it.each(["owner", "member"] as const)("scoped candidates preserve the %s workspace role and fields", (role) => {
   const person = {
     userId: user.id,
@@ -214,7 +215,11 @@ it.each(["owner", "member"] as const)("scoped candidates preserve the %s workspa
     canCreateAgents: role === "owner",
     allowedToCreateAgents: role === "owner",
   };
-  expect(CollectionPeopleResponse.parse({ people: [person] })).toEqual({ people: [person] });
+  expect(CollectionPeopleResponse.parse({ people: [person] })).toEqual({ people: [{ ...person, photoVersion: null }] });
+  expect(CollectionPeopleResponse.parse({ people: [{ ...person, photoVersion: "7" }] })).toEqual({
+    people: [{ ...person, photoVersion: "7" }],
+  });
+  expect(CollectionPeopleResponse.safeParse({ people: [{ ...person, photoVersion: 7 }] }).success).toBe(false);
   expect(CollectionPeopleResponse.parse({ people: [] })).toEqual({ people: [] });
   expect(CollectionPeopleResponse.safeParse({}).success).toBe(false);
   expect(CollectionPeopleResponse.safeParse({ people: null }).success).toBe(false);

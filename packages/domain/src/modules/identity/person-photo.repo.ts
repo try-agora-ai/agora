@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -31,10 +31,19 @@ export async function dangerouslyStorePersonPhoto(db: Db, userId: string, photo:
     });
 }
 
-/** ADR-0137: the provider has no photo of the person now, so the copy of an earlier one is not shown any more. */
-export async function dangerouslyForgetPersonPhoto(db: Db, userId: string) {
-  await db.delete(userPhoto).where(eq(userPhoto.userId, userId));
+/**
+ * ADR-0137: the provider has no photo of the person now, so the copy of an earlier one is not shown any more. The row is
+ * marked without a photo, never deleted (ADR-0024).
+ */
+export async function dangerouslyForgetPersonPhoto(db: Db, userId: string, at: Date) {
+  await db
+    .update(userPhoto)
+    .set({ mediaType: null, content: null, updatedAt: at })
+    .where(and(eq(userPhoto.userId, userId), isNotNull(userPhoto.content)));
 }
+
+/** A row with a photo: one marked without it (`content` null) reads as no photo. */
+export const hasPhoto = isNotNull(userPhoto.content);
 
 /** The person's photo with the workspace they are active in, if it is the caller's; undefined otherwise or with none. */
 export async function findPhotoInWorkspace(db: Db | Tx, auth: WorkspaceScope, userId: string) {
@@ -47,7 +56,7 @@ export async function findPhotoInWorkspace(db: Db | Tx, auth: WorkspaceScope, us
     })
     .from(userPhoto)
     .innerJoin(workspaceMember, eq(workspaceMember.userId, userPhoto.userId))
-    .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(userPhoto.userId, userId), isActive))
+    .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(userPhoto.userId, userId), isActive, hasPhoto))
     .limit(1);
   return row;
 }
@@ -63,6 +72,6 @@ export async function findPhotoVersions(
     .select({ userId: userPhoto.userId, updatedAt: userPhoto.updatedAt })
     .from(userPhoto)
     .innerJoin(workspaceMember, eq(workspaceMember.userId, userPhoto.userId))
-    .where(and(inWorkspace(workspaceMember.workspaceId, auth), inArray(userPhoto.userId, userIds), isActive));
+    .where(and(inWorkspace(workspaceMember.workspaceId, auth), inArray(userPhoto.userId, userIds), isActive, hasPhoto));
   return new Map(rows.map((row) => [row.userId, photoVersionOf(row.updatedAt)]));
 }

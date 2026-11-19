@@ -257,6 +257,7 @@ function GroupPeopleDialog({
             key={person.userId}
             name={person.name}
             email={person.email}
+            photo={{ userId: person.userId, version: person.photoVersion }}
             // Stryker disable next-line StringLiteral: PersonOption reads any state but checked and has-access as unchecked.
             state={chosen.includes(person.userId) ? "checked" : "unchecked"}
             onToggle={() => toggle(person.userId)}

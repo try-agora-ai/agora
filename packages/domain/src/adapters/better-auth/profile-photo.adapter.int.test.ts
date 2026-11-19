@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { findPersonPhoto } from "../../modules/identity/index.ts";
+import { findPersonPhoto, findPhotoVersions } from "../../modules/identity/index.ts";
 import { userPhoto } from "../../schema.ts";
 import { makeTestDeps, testIdentity } from "../../testing/deps.ts";
 import type { FakeAccount } from "../../testing/fakes/oauth-providers.ts";
@@ -58,7 +58,11 @@ it("a Microsoft account whose photo was removed has none after signing in again"
   const deps = makeTestDeps();
   await signIn(deps, "microsoft", ada({ bytes: jpeg, contentType: "image/jpeg" }));
 
-  expect(await photoAfterSignIn(deps, "microsoft", ada())).toBeUndefined();
+  await signIn(deps, "microsoft", ada());
+  const { auth } = await ownerOfNewWorkspace(deps, ada());
+
+  expect(await findPersonPhoto(deps, auth, auth.userId)).toBeUndefined();
+  expect(await findPhotoVersions(deps.db, auth, [auth.userId])).toEqual(new Map());
 });
 
 // fails if: a Google account without a photo makes a request, or an account without one gets one

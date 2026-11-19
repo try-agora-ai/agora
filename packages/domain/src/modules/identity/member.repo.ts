@@ -5,7 +5,7 @@ import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import type { AgentCreation, AgentManagerFacts, CreationRule, SkillCreatorFacts } from "../policy/index.ts";
 import { session, user, userPhoto, workspace, workspaceMember } from "./identity.schema.ts";
-import { photoVersionOf } from "./person-photo.repo.ts";
+import { hasPhoto, photoVersionOf } from "./person-photo.repo.ts";
 
 export type MemberRecord = {
   userId: string;
@@ -58,7 +58,7 @@ export async function listMemberRecords(db: Db | Tx, auth: WorkspaceScope): Prom
     .select(memberColumns)
     .from(workspaceMember)
     .innerJoin(user, eq(user.id, workspaceMember.userId))
-    .leftJoin(userPhoto, eq(userPhoto.userId, workspaceMember.userId))
+    .leftJoin(userPhoto, and(eq(userPhoto.userId, workspaceMember.userId), hasPhoto))
     .where(and(inWorkspace(workspaceMember.workspaceId, auth), isActive))
     .orderBy(asc(workspaceMember.createdAt), asc(workspaceMember.id));
   return rows.map(toRecord);
@@ -69,7 +69,7 @@ async function findMemberRecord(db: Db | Tx, auth: AuthContext, userId: string):
     .select(memberColumns)
     .from(workspaceMember)
     .innerJoin(user, eq(user.id, workspaceMember.userId))
-    .leftJoin(userPhoto, eq(userPhoto.userId, workspaceMember.userId))
+    .leftJoin(userPhoto, and(eq(userPhoto.userId, workspaceMember.userId), hasPhoto))
     .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, userId), isActive))
     .limit(1);
   return row && toRecord(row);

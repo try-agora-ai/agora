@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { expect, it } from "vitest";
+import { portraitImages } from "@/testing/portrait-images.ts";
 import { GiveAccessDialog } from "./give-access-dialog.tsx";
 
 const person = {
@@ -99,4 +100,26 @@ it("offers members and Managers, not Owners", () => {
   expect(screen.getAllByRole("checkbox")).toHaveLength(2);
   expect(screen.getByRole("checkbox", { name: /Mia/ })).toBeVisible();
   expect(screen.queryByRole("checkbox", { name: /Ada/ })).toBeNull();
+});
+
+// fails if: Give access lists a person with a photo by their initials, or one without by an image (ADR-0137)
+it("lists each person with their photo, and the initials without one", async () => {
+  portraitImages();
+  render(
+    <GiveAccessDialog
+      open
+      onClose={() => undefined}
+      collectionName="Docs"
+      people={[person, { ...person, userId: "user_mia", name: "Mia Reis", photoVersion: "7" }]}
+      withAccess={[]}
+      onGive={async () => null}
+    />,
+  );
+
+  const mia = screen.getByRole("checkbox", { name: /Mia/ }).closest("label");
+  if (!mia) throw new Error("Mia's option has no label");
+  expect(await within(mia).findByRole("presentation")).toHaveAttribute("src", "/api/people/user_mia/photo?v=7");
+  const bruno = screen.getByRole("checkbox", { name: /Bruno/ }).closest("label");
+  expect(bruno).toHaveTextContent("BR");
+  expect(bruno?.querySelector("img")).toBeNull();
 });

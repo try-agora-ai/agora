@@ -182,7 +182,9 @@ const bytea = customType<{ data: Uint8Array; driverData: Buffer }>({
 /**
  * ADR-0137 (#1203): the copy of the photo a person's Google or Microsoft profile had when they last signed in. Global,
  * as `user`: one per person, whatever the workspace; who may read it is decided by the workspace the reader shares
- * with the person. Signing in again replaces it, and `updated_at` is the version the web puts in its address.
+ * with the person. Signing in again replaces it, and `updated_at` is the version the web puts in its address. When the
+ * provider has no photo any more, the row is marked without one (`content` and `media_type` null, ADR-0024), never
+ * deleted.
  */
 export const userPhoto = pgTable(
   "user_photo",
@@ -193,8 +195,8 @@ export const userPhoto = pgTable(
       .unique()
       .references(() => user.id, { onDelete: "cascade" }),
     /** Read from the bytes, never from the provider's header: only these are served, so no SVG carries a script. */
-    mediaType: text("media_type").$type<PhotoMediaType>().notNull(),
-    content: bytea("content").notNull(),
+    mediaType: text("media_type").$type<PhotoMediaType>(),
+    content: bytea("content"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -205,6 +207,8 @@ export const userPhoto = pgTable(
     ),
     // ADR-0137: the size the fetch accepts, kept by the database too.
     check("user_photo_content_size_check", sql`octet_length(${table.content}) between 1 and 524288`),
+    // A photo has both its bytes and its type; a person marked without a photo has neither.
+    check("user_photo_content_check", sql`(${table.content} is null) = (${table.mediaType} is null)`),
   ],
 );
 
