@@ -117,7 +117,7 @@ it("who asked sees Try again on the stop's line, which asks the API once for the
   fireEvent.click(button);
   fireEvent.click(button);
 
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull());
+  await waitFor(async () => expect(within(await stopLine()).queryByRole("button", { name: "Try again" })).toBeNull());
   expect(screen.getByText("Ada Lovelace stopped Atlas.")).toBeVisible();
   expect(api.requests.filter((call) => call.endsWith("/retry"))).toEqual([
     `POST /api/rooms/${ROOM_ID}/runs/${RUN}/retry`,
