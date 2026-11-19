@@ -1,4 +1,7 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // The only test-support file that reads environment variables.
@@ -43,4 +46,53 @@ export function snapshotEnv(skip: (name: string) => boolean): () => void {
       if (!skip(name) && process.env[name] !== value) process.env[name] = value;
     }
   };
+}
+
+// #1139: where the tests keep Temporal's server binaries. The SDK's default is /tmp, which a restart of the machine
+// empties, and the next test that started a server spent the download (126 MB) inside its own time. Only
+// `bun run temporal:prepare` downloads; a test runs the binary it prepared, or fails saying how to prepare it.
+
+/** The user's cache (XDG), outside /tmp. The Actions cache restores the same path (`.github/workflows/ci.yml`). */
+export function temporalDir(env: NodeJS.ProcessEnv = process.env, home: string = homedir()): string {
+  return join(env.XDG_CACHE_HOME || join(home, ".cache"), "agora", "temporal");
+}
+
+/** The server a test starts: `createLocal`'s development server, or `createTimeSkipping`'s. */
+export type TemporalServer = "local" | "time-skipping";
+
+/** The name the SDK gives each server's binary (`@temporalio/core-bridge`, cached-download), by the SDK's version. */
+export function temporalBinary(server: TemporalServer, version: string): string {
+  const name = server === "local" ? "temporal-sdk-typescript" : "temporal-test-server-sdk-typescript";
+  return `${name}-${version}${process.platform === "win32" ? ".exe" : ""}`;
+}
+
+const sdkVersion = (): string => createRequire(import.meta.url)("@temporalio/testing/package.json").version;
+
+/** The preparation's executable: the SDK downloads into the cache. It does not create the directory, so this does. */
+export function temporalDownload(
+  env: NodeJS.ProcessEnv = process.env,
+  home: string = homedir(),
+): { type: "cached-download"; downloadDir: string } {
+  const downloadDir = temporalDir(env, home);
+  mkdirSync(downloadDir, { recursive: true });
+  return { type: "cached-download", downloadDir };
+}
+
+/**
+ * The executable for `TestWorkflowEnvironment.createLocal` (or `createTimeSkipping`, with "time-skipping"):
+ * the prepared binary, never a download inside the test.
+ */
+export function temporalExecutable(
+  server: TemporalServer = "local",
+  {
+    env = process.env,
+    home = homedir(),
+    version = sdkVersion(),
+  }: { env?: NodeJS.ProcessEnv; home?: string; version?: string } = {},
+): { type: "existing-path"; path: string } {
+  const path = join(temporalDir(env, home), temporalBinary(server, version));
+  if (!existsSync(path)) {
+    throw new Error(`Temporal's test server binary is missing at ${path}. Run \`bun run temporal:prepare\` once.`);
+  }
+  return { type: "existing-path", path };
 }

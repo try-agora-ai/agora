@@ -5,7 +5,7 @@ import { urlForDatabase } from "@agora/domain/testing";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
 import pg from "pg";
 import { answers, freePort, startService, stopService, waitUntil } from "../../e2e/support/processes.ts";
-import { loadTestEnv } from "../../tests/config.ts";
+import { loadTestEnv, temporalExecutable } from "../../tests/config.ts";
 import { record } from "./common.mjs";
 
 // A reduced e2e/support/stack.ts: same migrations, processes, Temporal and Vite preview;
@@ -44,7 +44,7 @@ export async function startLabStack(endpoint, output, scope, { streamLifetimeMs 
   const temporalAddress = `127.0.0.1:${port}`;
   record(`${output}/resources.jsonl`, { temporalAddress });
   const temporal = await scope.acquire(
-    () => TestWorkflowEnvironment.createLocal({ server: { ip: "127.0.0.1", port } }),
+    () => TestWorkflowEnvironment.createLocal({ server: { ip: "127.0.0.1", port, executable: temporalExecutable() } }),
     (environment) => environment.teardown(),
   );
   const apiPort = await freePort();

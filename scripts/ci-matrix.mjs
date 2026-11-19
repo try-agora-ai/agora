@@ -81,7 +81,8 @@ export function githubJobs(steps, pullRequestJobs = PULL_REQUEST_JOBS) {
   for (const step of steps) {
     const command = shellJoin(step.command);
     const kind = step.name.split(" ")[0];
-    if (step.name === "install" || step.name === "e2e" || step.name === "mutation") continue;
+    // Each job installs, and the jobs that start Temporal's server prepare its binary (ci.yml).
+    if (["install", "temporal", "e2e", "mutation"].includes(step.name)) continue;
     if (step.name === "rust") jobs.rust = [{ name: "rust", ...limits("rust", "rust", pullRequestJobs) }];
     else if (step.name === "architecture") jobs.architecture = true;
     else if (step.name === "images")
