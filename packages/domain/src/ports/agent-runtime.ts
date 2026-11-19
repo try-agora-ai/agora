@@ -86,6 +86,8 @@ export type AgentTranscript = {
   contextSuffixIndex?: number | undefined;
   /** #1121: the text of the calls a steer made go on before the pause, which the reply that goes on posts first. */
   kept?: string[] | undefined;
+  /** #1113: the arguments the paused write was given, as checked against its schema; absent on older transcripts. */
+  pausedArguments?: unknown;
 };
 
 /**

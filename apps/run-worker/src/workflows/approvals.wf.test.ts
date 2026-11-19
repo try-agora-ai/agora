@@ -250,8 +250,9 @@ const toolChoices = (openai: FakeOpenAiResponses) =>
     typeof body === "object" && body !== null && "tool_choice" in body ? body.tool_choice : undefined,
   );
 
-// fails if: after a decline with a reason, the run lets a model that only reports end the reply instead of requiring
-// it to call a tool, so no corrected request reaches the Room; or the declined arguments reach the server (#1113)
+// fails if: after a decline with a reason, the model does not read the reason, or the run lets a model that only
+// reports end the reply instead of requiring it to call a tool, so no corrected request reaches the Room; or the
+// declined arguments reach the server (#1113)
 it("declining with a reason forces the next step: a model that only reports asks again with the corrected argument", async () => {
   const { deps, linear } = await withLinear({ pi: true });
   const { request, owner, member } = await queuedRun(deps, linear, { model: PI_MODEL });
@@ -288,6 +289,10 @@ it("declining with a reason forces the next step: a model that only reports asks
 
     expect(end).toEqual({ outcome: "posted" });
     expect(toolChoices(openai)).toEqual([undefined, "required", undefined]);
+    // The model reads the reason as the person's words (ADR-0119).
+    expect(JSON.stringify(openai.requests[1]?.body)).toContain(
+      "Their reason, in their words: <decline_reason>Use the team OPS instead of ENG</decline_reason>",
+    );
     expect(linear.calls).toEqual([{ operation: "create_issue", args: corrected }]);
     const events = await eventsOf(deps, owner, request.roomId);
     expect(agentReplies(events)).toEqual(["Filed ENG-2 for OPS."]);
