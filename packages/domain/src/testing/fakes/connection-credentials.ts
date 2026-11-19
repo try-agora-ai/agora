@@ -360,16 +360,10 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
 
   /** #1166: the next poll of a device code says it arrived, and answers only once the test releases it. */
   holdNextDevicePoll(): { arrived: Promise<void>; release: () => void } {
-    let arrived = () => undefined as void;
-    let release = () => undefined as void;
-    const arrival = new Promise<void>((resolve) => {
-      arrived = resolve;
-    });
-    const released = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    this.heldDevicePoll = { arrived, released };
-    return { arrived: arrival, release };
+    const arrival = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    this.heldDevicePoll = { arrived: () => arrival.resolve(), released: release.promise };
+    return { arrived: arrival.promise, release: () => release.resolve() };
   }
 
   /** #1166: the next reading of a credential's status finds the vault down. */
