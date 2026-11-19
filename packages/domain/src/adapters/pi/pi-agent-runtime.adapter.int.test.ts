@@ -658,9 +658,12 @@ describe("the pi agent runtime", () => {
 
   // fails if: saying why it cannot is accepted while the call names the declined Tool (a provider that ignores
   // `tool_choice`), so the model skips the attempt to adapt (#1113, ADR-0136)
-  it("after a decline with a reason, why-not before the attempt with the declined Tool is refused", async () => {
+  it("after a decline with a reason, why-not before the attempt with the declined Tool is refused, twice in a row too", async () => {
     const runtime = await startRuntime();
-    fake.willAnswer(SAFARI, cannotFollow(WHY_NOT), { ...SAFARI, args: { title: "Safari on iOS" } });
+    fake.willAnswer(SAFARI, cannotFollow(WHY_NOT), cannotFollow(WHY_NOT), {
+      ...SAFARI,
+      args: { title: "Safari on iOS" },
+    });
     const received: Array<Record<string, unknown>> = [];
     const paused = await pausedOnSafari(runtime, received);
 
@@ -668,19 +671,25 @@ describe("the pi agent runtime", () => {
 
     expect(resumed.kind).toBe("paused");
     expect(received).toEqual([{ title: "Safari" }, { title: "Safari on iOS" }]);
-    expect(JSON.stringify(fake.requests[2]?.body)).toContain(
-      "Not available yet: first call linear__create_issue again",
-    );
+    // Until the model calls the declined Tool, each forced call names it again.
+    expect(toolChoices()).toEqual([undefined, NAMED, NAMED, NAMED]);
+    for (const request of [fake.requests[2], fake.requests[3]])
+      expect(JSON.stringify(request?.body)).toContain("Not available yet: first call linear__create_issue again");
   });
 
   // fails if: a why-not that only restates the decline (it cites the decline, or says nothing but the reason's words)
   // is posted as the reply, as GPT-6 Luna did in the staging (#1113, ADR-0136)
-  it("after a decline with a reason, a why-not that only restates the decline is refused", async () => {
+  it.each([
+    "You declined it and said to use the team OPS.",
+    "You rejected it.",
+    "The person refused the action.",
+    "Você recusou a ação.",
+  ])("after a decline with a reason, a why-not that only restates the decline is refused: %s", async (blocker) => {
     const runtime = await startRuntime();
     fake.willAnswer(
       SAFARI,
       SAFARI,
-      cannotFollow({ blocker: "You declined it and said to use the team OPS.", reply: "OK, I won't ask again." }),
+      cannotFollow({ blocker, reply: "OK, I won't ask again." }),
       cannotFollow({ blocker: "The person said: use the team OPS instead of ENG.", reply: "OK, I won't ask again." }),
       { kind: "reply", text: "I could not adapt it.", usage: { input: 1, output: 1 } },
     );

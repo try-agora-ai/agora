@@ -131,7 +131,7 @@ function withToolChoice<T extends object>(options: T, choice: unknown): T {
 /** #1113: the words of a text, lowercased, in any script. */
 const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 /** #1113: the decline itself given as what stops the model (staging: "because you declined"), in English or Portuguese. */
-const CITES_DECLINE = /\bdeclin|\brecus|\bnegou\b|\bvetou\b/i;
+const CITES_DECLINE = /\bdeclin|\breject|\brefus|\brecus|\brejeit|\bnegou\b|\bvetou\b/i;
 /** #1113: words that say nothing of what stops the model, in English or Portuguese. */
 const FILLER = new Set(
   (
@@ -159,6 +159,10 @@ const canonical = (value: unknown): string =>
       ? Object.fromEntries(Object.entries(each).sort(([a], [b]) => a.localeCompare(b)))
       : each,
   );
+
+/** #1113: whether a call to the model asked for the tool `name`. */
+const asksFor = (message: AssistantMessage, name: string): boolean =>
+  message.content.some((block) => block.type === "toolCall" && block.name === name);
 
 /** #1113: the name of the tool a paused reply paused on. */
 function pausedToolOf(transcript: AgentTranscript): string | undefined {
@@ -427,9 +431,10 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       let forcedLeft = adapting ? FORCED_CALLS : 0;
       let adapted = false;
       let callForced = false;
-      // The first forced call names the declined tool, so the provider lets the model call only it. Saying why it
-      // cannot opens once that attempt came back without adapting, or when it is impossible: the tool is not offered
-      // now, or the API cannot name it.
+      // Forced calls name the declined tool, so the provider lets the model call only it. Saying why it cannot opens
+      // once the model did call it without adapting (the same arguments, or ones its tool refused), not merely once a
+      // call named it (a provider may ignore that); or when the attempt is impossible: the tool is not offered now, or
+      // the API cannot name it.
       let callNamed = false;
       const named = declined !== undefined && (input.tools ?? []).some((tool) => tool.name === declined.name);
       let cannotOpen = !named;
@@ -464,8 +469,6 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
           responseStatus = undefined;
           const [model, context, settings] = args;
           const forcing = TOOL_CHOICE[model.api];
-          // A call after the named attempt means it did not adapt (the same arguments, or ones its tool refused).
-          if (callNamed) cannotOpen = true;
           callForced = !adapted && forcedLeft > 0 && forcing !== undefined;
           if (forcing === undefined) cannotOpen = true;
           callNamed = callForced && !cannotOpen;
@@ -510,7 +513,7 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
           if (isDeclined && canonical(args) === declined.arguments) return { block: true, reason: UNCHANGED };
           const isCannot = toolCall.name === CANNOT_FOLLOW;
           if (isCannot) {
-            if (!cannotOpen || callNamed) return { block: true, reason: notYet(declined?.name ?? "the tool") };
+            if (!cannotOpen) return { block: true, reason: notYet(declined?.name ?? "the tool") };
             if (replyOf(args) === "") return { block: true, reason: EMPTY_REPLY };
             if (restatesDecline(fieldOf(args, "blocker"), adapt?.reason)) return { block: true, reason: RESTATES };
           }
@@ -529,6 +532,8 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         // the agent still has tool results to answer, ends the loop without that call.
         finishTurn: async (turn) => {
           const counted = heard.has(turn.message);
+          // #1113: the model tried the declined tool and did not adapt, or this would have paused.
+          if (declined !== undefined && asksFor(turn.message, declined.name)) cannotOpen = true;
           // #386: the batch ran its reads; the write waits for the Room, and nothing more is asked of the model.
           // #1113: so does a reply that says why the decline's reason cannot be followed.
           if (pausedCallId !== undefined || cannotReply !== undefined) {
