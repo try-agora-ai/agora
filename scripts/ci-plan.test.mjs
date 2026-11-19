@@ -9,7 +9,7 @@ import { ciPlan, fullPlan, packageChange, phaseLimit, READERS, touchesCompose } 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const plan = (files, baseVersion = () => undefined) => ciPlan(files, root, baseVersion);
 const names = (files, baseVersion) => plan(files, baseVersion).map(({ name }) => name);
-const ALWAYS = ["install", "audit", "static", "typecheck", "test:scripts", "test:latency-startup"];
+const ALWAYS = ["install", "temporal", "audit", "static", "typecheck", "test:scripts", "test:latency-startup"];
 const has = (files, ...expected) => {
   const selected = names(files);
   for (const name of expected) assert.ok(selected.includes(name), `${files} must select ${name}: ${selected}`);
@@ -130,6 +130,7 @@ test("runtime changes keep their build and package tests without e2e", () => {
   has(["rust/crates/core/src/index.rs"], "rust");
   assert.deepEqual(names(["apps/web/src/App.tsx"]), [
     "install",
+    "temporal",
     "audit",
     "static",
     "typecheck",
@@ -394,6 +395,16 @@ test("package.json is judged by what changed in it", () => {
   };
   const dev = names(["apps/web/package.json"], devChanged);
   assert.ok(dev.includes("test apps/web") && !dev.includes("images") && !dev.includes("e2e"));
+});
+
+// fails if: a test starts Temporal's server before the binary is in the cache, and spends its download inside its own
+// time: 55.8 s of the start-up proof's 60 on the first run after a restart (#1139)
+test("Temporal's binary is prepared right after the install, alone, on every plan", () => {
+  for (const steps of [ciPlan(["docs/README.md"], root, () => undefined), fullPlan(root)]) {
+    const temporal = steps[1];
+    assert.equal(steps[0].name, "install");
+    assert.deepEqual(temporal, { name: "temporal", command: ["bun", "run", "temporal:prepare"] });
+  }
 });
 
 // fails if: the mutation run overlaps anything (it rewrites the sources), or the suites crowd the shared machine

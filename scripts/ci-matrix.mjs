@@ -28,7 +28,8 @@ export function githubJobs(steps) {
   for (const step of steps) {
     const command = shellJoin(step.command);
     const kind = step.name.split(" ")[0];
-    if (step.name === "install" || step.name === "e2e" || step.name === "mutation") continue;
+    // Each job installs, and the jobs that start Temporal's server prepare its binary (ci.yml).
+    if (["install", "temporal", "e2e", "mutation"].includes(step.name)) continue;
     if (step.name === "rust") jobs.rust = true;
     else if (step.name === "architecture") jobs.architecture = true;
     else if (step.name === "images") jobs.images = IMAGE_GROUPS;

@@ -14,6 +14,7 @@ import { historyToJSON } from "@temporalio/common/lib/proto-utils.js";
 import { makeWorkflowExporter } from "@temporalio/interceptors-opentelemetry-v2/lib/worker/index.js";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
 import { Worker } from "@temporalio/worker";
+import { temporalExecutable } from "../../../../tests/config.ts";
 import type { DriveSyncActivities } from "../activities/drive-sync.ts";
 import type { SyncActivities } from "../activities/sync.ts";
 import { CONNECTORS_TASK_QUEUE, syncWorkflowId } from "../queues.ts";
@@ -112,7 +113,7 @@ const PROVIDERS = [
   { name: "drive", workflow: "driveSyncWorkflow", cycleEnd: "endDriveCycle" },
 ] as const;
 
-const env = await TestWorkflowEnvironment.createLocal();
+const env = await TestWorkflowEnvironment.createLocal({ server: { executable: temporalExecutable() } });
 try {
   const runs = PROVIDERS.flatMap((provider, p) =>
     SCENARIOS.map((scenario, s) => ({ provider, scenario, input: inputOf(p + 1, s + 1) })),

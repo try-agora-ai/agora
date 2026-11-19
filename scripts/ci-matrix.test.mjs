@@ -146,16 +146,32 @@ test("only a push to development writes the caches; every other run only reads t
   }
 });
 
-// fails if: a restored Temporal binary keeps the mtime of its first download, which the SDK deletes and downloads again
-// once it is a day old (#1085)
-test("a restored Temporal binary is made current before the tests run", () => {
+// fails if: a job that starts Temporal's server leaves the binary's download to its first test, or keeps the binary in
+// /tmp, which a new runner or a restart starts without (#1139)
+test("the jobs that start Temporal's server prepare its binary in the cache directory before their command", () => {
   const workflow = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
-  const steps = workflow.split("\n      - ").slice(1);
-  const restores = steps.flatMap((step, index) =>
-    /uses: actions\/cache\/restore@/.test(step) && step.includes("/tmp/temporal-") ? [index] : [],
-  );
-  assert.equal(restores.length, 2, "the tests job and the e2e job restore Temporal's binaries");
-  for (const index of restores) {
-    assert.match(steps[index + 1], /if: steps\.temporal\.outputs\.cache-hit == 'true'\n\s+run: touch \/tmp\/temporal-/);
+  assert.doesNotMatch(workflow, /\/tmp\/temporal-/);
+  const jobs = workflow.split(/\n {2}(?=[\w-]+:\n)/);
+  const job = (name) => jobs.find((each) => each.startsWith(`${name}:`));
+  const stepsOf = (name) => job(name).split("\n      - ").slice(1);
+  for (const [name, command, when] of [
+    [
+      "tests",
+      'run: eval "$COMMAND"',
+      "matrix.name == 'test:scripts' || matrix.name == 'test apps/run-worker' || matrix.name == 'test apps/connectors'",
+    ],
+    ["e2e", "run: bun run test:e2e", undefined],
+  ]) {
+    const steps = stepsOf(name);
+    const at = (pattern) => steps.findIndex((step) => pattern.test(step));
+    const restore = at(/uses: actions\/cache\/restore@[\s\S]*path: ~\/\.cache\/agora\/temporal\n/);
+    const prepare = at(/\n\s+run: bun run temporal:prepare$/m);
+    const save = at(/uses: actions\/cache\/save@[\s\S]*path: ~\/\.cache\/agora\/temporal\n/);
+    const run = steps.findIndex((step) => step.includes(command));
+    assert.ok(restore >= 0 && restore < prepare && prepare < run, `${name}: restore, prepare, then the command`);
+    assert.ok(save > prepare, `${name}: the cache is saved after the preparation`);
+    for (const step of [steps[restore], steps[prepare]]) {
+      if (when) assert.ok(step.includes(`if: ${when}`), `${name}: ${step.split("\n")[0]}`);
+    }
   }
 });

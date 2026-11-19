@@ -9,7 +9,7 @@ import { applyMigrations } from "@agora/domain";
 import { startFakeLinearMcpServer, urlForDatabase } from "@agora/domain/testing";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
 import pg from "pg";
-import { loadTestEnv } from "../../tests/config.ts";
+import { loadTestEnv, temporalExecutable } from "../../tests/config.ts";
 import { type StackInfo, sharedStack, shareStack } from "./config.ts";
 import { composeImage, removeContainer, rustBinaries, startContainer } from "./docker.ts";
 import { startFakeSources } from "./fake-sources.ts";
@@ -114,7 +114,7 @@ export async function startStack(
     const temporalPort = await holdPort();
     await temporalPort.release();
     const temporal = await TestWorkflowEnvironment.createLocal({
-      server: { ip: "127.0.0.1", port: temporalPort.port },
+      server: { ip: "127.0.0.1", port: temporalPort.port, executable: temporalExecutable() },
     });
     cleanups.push(() => temporal.teardown());
 

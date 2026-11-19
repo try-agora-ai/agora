@@ -1,4 +1,6 @@
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // The only test-support file that reads environment variables.
@@ -43,4 +45,25 @@ export function snapshotEnv(skip: (name: string) => boolean): () => void {
       if (!skip(name) && process.env[name] !== value) process.env[name] = value;
     }
   };
+}
+
+// #1139: where the tests keep Temporal's server binary. The SDK's default is /tmp, which a restart of the machine empties,
+// and the next test that started a server spent the download (126 MB, close to a minute) inside its own time.
+// `bun run temporal:prepare` fills this directory before the tests; every TestWorkflowEnvironment.createLocal reads it.
+
+/** The user's cache (XDG), outside /tmp. The Actions cache restores the same path (`.github/workflows/ci.yml`). */
+export function temporalDir(env: NodeJS.ProcessEnv = process.env, home: string = homedir()): string {
+  return join(env.XDG_CACHE_HOME || join(home, ".cache"), "agora", "temporal");
+}
+
+/**
+ * The executable for `TestWorkflowEnvironment.createLocal({ server: { executable } })`. The binary's name pins the SDK's
+ * version, so a new SDK downloads its own; the lifetime only replaces the SDK's one day, after which it deleted a kept or
+ * restored binary and downloaded it again inside a test.
+ */
+export function temporalExecutable(
+  env: NodeJS.ProcessEnv = process.env,
+  home: string = homedir(),
+): { type: "cached-download"; downloadDir: string; ttl: "3650d" } {
+  return { type: "cached-download", downloadDir: temporalDir(env, home), ttl: "3650d" };
 }
