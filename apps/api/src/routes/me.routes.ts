@@ -5,7 +5,12 @@ import { requireSession } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
 
 const toMeDto = (me: Me, canCreateSkills: boolean, signUp: SignUpState | null): MeResponse => ({
-  user: { id: toPublicId("user", me.user.id), name: me.user.name, email: me.user.email },
+  user: {
+    id: toPublicId("user", me.user.id),
+    name: me.user.name,
+    email: me.user.email,
+    photoVersion: me.user.photoVersion,
+  },
   ...(signUp && { signUp }),
   workspace: me.workspace && {
     id: toPublicId("workspace", me.workspace.id),

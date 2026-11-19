@@ -237,6 +237,7 @@ it("an Owner allows a member to create agents and stops allowing it", async () =
     userId: member.userId,
     name: "Grace",
     email: "grace@acme.test",
+    photoVersion: null,
     role: "member",
     canCreateAgents: true,
     allowedToCreateAgents: true,

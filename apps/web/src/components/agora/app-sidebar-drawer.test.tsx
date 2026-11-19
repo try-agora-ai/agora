@@ -5,7 +5,12 @@ import { AppSidebar } from "./app-sidebar.tsx";
 
 // #478 (WCAG 1.4.10): below the breakpoint the sidebar is a drawer, opened by a button the page keeps in its corner.
 
-const user = { id: "user_01a149ef-6968-776e-8689-a7e5b4999c0d", name: "Ana Lima", email: "ana@acme.test" };
+const user = {
+  id: "user_01a149ef-6968-776e-8689-a7e5b4999c0d",
+  name: "Ana Lima",
+  email: "ana@acme.test",
+  photoVersion: null,
+};
 const workspace = {
   id: "workspace_01a149ef-6984-7b5e-a3e4-118754189273",
   name: "Acme",

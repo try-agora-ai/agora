@@ -234,8 +234,8 @@ it("the people to message are the other active people of the workspace, by name"
 
   const seen = await expectJson(await get(app, bea, "/direct-messages/people"), 200, DirectMessagePeopleResponse);
   expect(seen.people).toEqual([
-    { id: userIdOf(owner), name: "Ada" },
-    { id: expect.stringMatching(/^user_/), name: "Mia" },
+    { id: userIdOf(owner), name: "Ada", photoVersion: null },
+    { id: expect.stringMatching(/^user_/), name: "Mia", photoVersion: null },
   ]);
   const theirs = await expectJson(
     await get(app, outsider, "/direct-messages/people"),

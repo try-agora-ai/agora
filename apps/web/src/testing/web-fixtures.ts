@@ -1,4 +1,9 @@
-export const USER = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
+export const USER = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ada Lovelace",
+  email: "ada@example.com",
+  photoVersion: null,
+};
 export const WORKSPACE = {
   id: "workspace_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5",
   name: "Acme",

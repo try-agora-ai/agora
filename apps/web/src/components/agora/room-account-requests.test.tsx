@@ -11,8 +11,18 @@ import { RoomView } from "./room-view.tsx";
 beforeEach(() => vi.stubEnv("TZ", "UTC"));
 afterEach(() => vi.unstubAllEnvs());
 
-const ANA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ana Souza", email: "ana@example.com" };
-const BRUNO = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5", name: "Bruno Lima", email: "bruno@example.com" };
+const ANA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ana Souza",
+  email: "ana@example.com",
+  photoVersion: null,
+};
+const BRUNO = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5",
+  name: "Bruno Lima",
+  email: "bruno@example.com",
+  photoVersion: null,
+};
 const STRANGER = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9";
 const ROOM = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const AGENT = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1";

@@ -39,7 +39,12 @@ it.each(["google", "microsoft"] as const)(
       MeResponse,
     );
     expect(me).toEqual({
-      user: { id: expect.stringMatching(/^user_[0-9a-f-]{36}$/), name: "Ada Lovelace", email: "ada@example.com" },
+      user: {
+        id: expect.stringMatching(/^user_[0-9a-f-]{36}$/),
+        name: "Ada Lovelace",
+        email: "ada@example.com",
+        photoVersion: null,
+      },
       workspace: null,
       // #1074: the test deps open sign-up.
       signUp: { status: "allowed", waitlisted: false },

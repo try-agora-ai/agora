@@ -10,7 +10,12 @@ import { RoomView } from "./room-view.tsx";
 // #709 (d2), ADR-0084: "Write with AI" in the Room's composer. The draft goes to the API, the suggestion comes back,
 // and only the person's choice puts it in the composer; nothing is sent by it.
 
-const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
+const ADA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ada Lovelace",
+  email: "ada@example.com",
+  photoVersion: null,
+};
 const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const MAYA = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6";
 const REWRITES = `POST /api/rooms/${ROOM_ID}/draft-rewrites`;

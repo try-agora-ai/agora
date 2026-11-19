@@ -111,3 +111,36 @@ it("a failed displayed 2x image falls back to initials", async () => {
   expect(screen.getByText("AT")).toBeInTheDocument();
   expect(screen.queryByRole("presentation")).toBeNull();
 });
+
+const BEA = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6";
+
+// fails if: a person with a photo keeps their initials, or the photo is not the Ágora's copy at its version (ADR-0137)
+it("a person with a photo shows the Ágora's copy of it, decorative, instead of the initials", async () => {
+  portraitImages();
+  render(<Avatar kind="person" name="Bea Souza" photo={{ userId: BEA, version: "1767225600000" }} />);
+
+  const photo = await screen.findByRole("presentation");
+  expect(photo).toHaveAttribute("src", `/api/people/${BEA}/photo?v=1767225600000`);
+  expect(photo).toHaveAttribute("alt", "");
+  expect(screen.queryByText("BS")).toBeNull();
+});
+
+// fails if: a person without a photo asks for one, or loses their initials
+it("a person without a photo keeps the initials and asks for no image", () => {
+  const images = portraitImages();
+  render(<Avatar kind="person" name="Bea Souza" photo={{ userId: BEA, version: null }} />);
+
+  expect(screen.getByText("BS")).toBeInTheDocument();
+  expect(images).toHaveLength(0);
+});
+
+// fails if: a photo that fails to load leaves a blank face instead of the initials
+it("a photo that fails to load falls back to the initials", async () => {
+  portraitImages();
+  render(<Avatar kind="person" name="Bea Souza" photo={{ userId: BEA, version: "1767225600000" }} />);
+
+  fireEvent.error(await screen.findByRole("presentation"));
+
+  expect(screen.getByText("BS")).toBeInTheDocument();
+  expect(screen.queryByRole("presentation")).toBeNull();
+});

@@ -22,7 +22,11 @@ import { assertNever, NOT_FOUND } from "./rooms.problems.ts";
 
 const toSummaryDto = (directMessage: DirectMessageView): DirectMessageSummary => ({
   id: toPublicId("room", directMessage.id),
-  with: { id: toPublicId("user", directMessage.with.id), name: directMessage.with.name },
+  with: {
+    id: toPublicId("user", directMessage.with.id),
+    name: directMessage.with.name,
+    photoVersion: directMessage.with.photoVersion,
+  },
   lastActivityAt: directMessage.lastActivityAt.toISOString(),
   unread: directMessage.unread,
 });
@@ -45,7 +49,11 @@ export const directMessageRoutes = (deps: Deps) =>
     .get("/people", async (c) => {
       const people = await listPeopleToMessage(deps, c.get("auth"));
       const body: DirectMessagePeopleResponse = {
-        people: people.map((person) => ({ id: toPublicId("user", person.id), name: person.name })),
+        people: people.map((person) => ({
+          id: toPublicId("user", person.id),
+          name: person.name,
+          photoVersion: person.photoVersion,
+        })),
       };
       return c.json(body, 200);
     })

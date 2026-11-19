@@ -7,7 +7,12 @@ import { RoomView } from "./room-view.tsx";
 
 afterEach(() => vi.useRealTimers());
 
-const ANA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ana Souza", email: "ana@example.com" };
+const ANA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ana Souza",
+  email: "ana@example.com",
+  photoVersion: null,
+};
 const ROOM = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const AGENT = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1";
 const APPROVAL = "approval_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1";

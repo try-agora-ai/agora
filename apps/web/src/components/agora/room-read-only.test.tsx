@@ -7,7 +7,12 @@ import { fakeRealtime } from "@/testing/fake-event-source.ts";
 import { roomAs } from "@/testing/web-fixtures.ts";
 import { RoomView } from "./room-view.tsx";
 
-const OLGA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9", name: "Olga Prado", email: "olga@example.com" };
+const OLGA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9",
+  name: "Olga Prado",
+  email: "olga@example.com",
+  photoVersion: null,
+};
 const ADA_ID = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4";
 const BEA_ID = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6";
 const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
@@ -100,7 +105,7 @@ it("the Members panel of a reading Owner lists only the members, without actions
 
 // fails if: a member of the Room does not see that Owners can read it, or the notice says who opened it
 it("a member of the Room sees the notice that workspace Owners can read the conversation", async () => {
-  const bea = { id: BEA_ID, name: "Bea Souza", email: "bea@example.com" };
+  const bea = { id: BEA_ID, name: "Bea Souza", email: "bea@example.com", photoVersion: null };
   renderRoom({ [EVENTS]: HISTORY }, bea);
 
   const panel = await openMembers();

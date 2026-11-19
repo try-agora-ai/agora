@@ -8,7 +8,12 @@ import { RoomView } from "./room-view.tsx";
 // #303: a person who entered the Room without reading one of its Collections is in it suspended, and the Room reads a
 // line saying so, whoever wrote the event, a person or the system (#304). The panel and the screens are #310's.
 
-const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
+const ADA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ada Lovelace",
+  email: "ada@example.com",
+  photoVersion: null,
+};
 const CAL = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b7";
 const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const ROOM = {

@@ -1,5 +1,13 @@
-import { Problem } from "@agora/contracts";
-import { makeTestDeps, ownerOfNewWorkspace, personIn, signIn } from "@agora/domain/testing";
+import {
+  DirectMessageListResponse,
+  DirectMessagePeopleResponse,
+  MembersResponse,
+  MeResponse,
+  Problem,
+  RoomListResponse,
+  RoomResponse,
+} from "@agora/contracts";
+import { joinRoom, makeTestDeps, ownerOfNewWorkspace, personIn, signIn } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
@@ -70,4 +78,51 @@ it("without a session the photo is not served", async () => {
 
   expect(response.status).toBe(401);
   expect(response.headers.get("content-type")).not.toBe("image/jpeg");
+});
+
+// fails if: a surface that shows a person leaves out the version of their photo, or gives one to a person without a photo
+it("the people of me, People, direct messages and the Room carry the version of their photo", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, member } = await acme(deps);
+  const bea = `user_${member.auth.userId}`;
+  const version = "1767225600000";
+  const { rooms } = await expectJson(await app.request("/rooms", { headers: owner.headers }), 200, RoomListResponse);
+  const roomId = rooms[0]?.id ?? "";
+  await joinRoom(deps, member.headers, roomId.replace(/^room_/, ""));
+  await app.request("/direct-messages", {
+    method: "POST",
+    headers: { ...Object.fromEntries(owner.headers), "content-type": "application/json" },
+    body: JSON.stringify({ userId: bea }),
+  });
+
+  const me = await expectJson(await app.request("/me", { headers: member.headers }), 200, MeResponse);
+  const ownMe = await expectJson(await app.request("/me", { headers: owner.headers }), 200, MeResponse);
+  const people = await expectJson(await app.request("/members", { headers: owner.headers }), 200, MembersResponse);
+  const toMessage = await expectJson(
+    await app.request("/direct-messages/people", { headers: owner.headers }),
+    200,
+    DirectMessagePeopleResponse,
+  );
+  const directs = await expectJson(
+    await app.request("/direct-messages", { headers: owner.headers }),
+    200,
+    DirectMessageListResponse,
+  );
+  const room = await expectJson(await app.request(`/rooms/${roomId}`, { headers: owner.headers }), 200, RoomResponse);
+
+  expect(me.user.photoVersion).toBe(version);
+  expect(ownMe.user.photoVersion).toBeNull();
+  expect(people.members.map((person) => [person.name, person.photoVersion])).toEqual([
+    ["Ada", null],
+    ["Bea", version],
+  ]);
+  expect(toMessage.people).toEqual([{ id: bea, name: "Bea", photoVersion: version }]);
+  expect(directs.directMessages.map((direct) => direct.with)).toEqual([
+    { id: bea, name: "Bea", photoVersion: version },
+  ]);
+  expect(room.members.map((person) => [person.name, person.photoVersion])).toEqual([
+    ["Ada", null],
+    ["Bea", version],
+  ]);
 });

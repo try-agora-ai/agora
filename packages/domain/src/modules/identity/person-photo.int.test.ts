@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
-import { dangerouslyStorePersonPhoto } from "./person-photo.repo.ts";
-import { findPersonPhoto, findPhotoVersions } from "./person-photo.ts";
+import { dangerouslyStorePersonPhoto, findPhotoVersions } from "./person-photo.repo.ts";
+import { findPersonPhoto } from "./person-photo.ts";
 
 const ana = { subject: "sub-ana", email: "ana@example.com", name: "Ana" };
 const bea = { subject: "sub-bea", email: "bea@example.com", name: "Bea" };

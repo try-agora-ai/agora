@@ -90,7 +90,7 @@ it("creating the workspace answers 201, and GET /me then says the person is its 
     slug: expect.stringMatching(/^acme-ltda-[0-9a-f]{6}$/),
   });
   expect(me).toEqual({
-    user: { id: expect.stringMatching(/^user_/), name: "Alice", email: "alice@acme.test" },
+    user: { id: expect.stringMatching(/^user_/), name: "Alice", email: "alice@acme.test", photoVersion: null },
     workspace: { ...created, role: "owner", canCreateSkills: true },
   });
   expect(deps.logger.lines).toContainEqual(

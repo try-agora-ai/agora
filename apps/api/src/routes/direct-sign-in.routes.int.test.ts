@@ -39,7 +39,7 @@ it("signing in as a person lands on the page asked for, signed in their workspac
   expect(response.headers.get("location")).toBe("/");
   const me = await expectJson(await app.request("/me", { headers: { cookie: cookiesOf(response) } }), 200, MeResponse);
   expect(me).toEqual({
-    user: { id: ana, name: "Ana Lima", email: "ana@acme.test" },
+    user: { id: ana, name: "Ana Lima", email: "ana@acme.test", photoVersion: null },
     // The slug of a created workspace ends in a random suffix (#9).
     workspace: {
       id: acme,

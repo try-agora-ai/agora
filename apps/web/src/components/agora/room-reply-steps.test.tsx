@@ -8,7 +8,12 @@ import { RoomView } from "./room-view.tsx";
 // #666: the header of an agent's reply, as Dust has it (journeys/dust/05): its time and "Completed in N s", which opens
 // the steps of its run: the actions it asked for, the sources it cites, how many steps, and, for an Owner, the run.
 
-const ANA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ana Souza", email: "ana@example.com" };
+const ANA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ana Souza",
+  email: "ana@example.com",
+  photoVersion: null,
+};
 const ROOM = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const AGENT = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1";
 const APPROVAL = "approval_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1";

@@ -9,7 +9,12 @@ import { RoomView } from "./room-view.tsx";
 
 // #709 (c): a file attached in the Room goes to the API before the message, and the message names it.
 
-const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
+const ADA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ada Lovelace",
+  email: "ada@example.com",
+  photoVersion: null,
+};
 const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const MAYA = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6";
 const PLAN = { id: "file_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1", name: "Plan.md", kind: "md", sizeBytes: 6 };

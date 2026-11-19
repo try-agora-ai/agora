@@ -10,8 +10,18 @@ import { RoomView } from "./room-view.tsx";
 // Archiving a Room (#441): an admin archives it in Room settings, everyone with it open sees it read-only, with the
 // "Archived" band in place of the composer, and an admin restores it there. Nothing being written is lost.
 
-const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
-const BEA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Bea Souza", email: "bea@example.com" };
+const ADA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ada Lovelace",
+  email: "ada@example.com",
+  photoVersion: null,
+};
+const BEA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6",
+  name: "Bea Souza",
+  email: "bea@example.com",
+  photoVersion: null,
+};
 const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const ROOM = {
   id: ROOM_ID,
@@ -330,7 +340,12 @@ it("trying the restore again clears the reason of the failed attempt while it is
   expect(within(band()).queryByRole("alert")).toBeNull();
 });
 
-const OLGA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9", name: "Olga Prado", email: "olga@example.com" };
+const OLGA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9",
+  name: "Olga Prado",
+  email: "olga@example.com",
+  photoVersion: null,
+};
 
 // fails if: an Owner reading an archived Room they are not in is offered Join Room, which the Room refuses (#439), or
 // one reading a Room that is not archived is not

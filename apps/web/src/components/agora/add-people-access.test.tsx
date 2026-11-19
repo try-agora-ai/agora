@@ -12,7 +12,12 @@ import { RoomView } from "./room-view.tsx";
 // Collection the Room uses is listed dimmed, with what they lack and Request access, and the race where someone loses
 // access after being chosen reads as the design says.
 
-const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
+const ADA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ada Lovelace",
+  email: "ada@example.com",
+  photoVersion: null,
+};
 const DIEGO = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b7";
 const ELISA = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b8";
 const BRUNO = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9";

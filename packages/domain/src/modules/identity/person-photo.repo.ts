@@ -6,6 +6,13 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { type PhotoMediaType, userPhoto, workspaceMember } from "./identity.schema.ts";
 
+/**
+ * ADR-0137: the moment the photo was stored, as the web puts it in the photo's address, so a new photo is a new
+ * address; `null` for a person without one.
+ */
+export const photoVersionOf = <T extends Date | null>(at: T) =>
+  (at === null ? null : String(at.getTime())) as T extends Date ? string : null;
+
 export type PersonPhoto = { mediaType: PhotoMediaType; content: Uint8Array };
 
 // Soft delete (ADR-0024): a removed person's photo is not read from the workspace they left.
@@ -46,13 +53,17 @@ export async function findPhotoInWorkspace(db: Db | Tx, auth: WorkspaceScope, us
   return row;
 }
 
-/** When each person of the caller's workspace among `userIds` stored their photo; one without a photo is left out. */
-export async function findPhotoTimes(db: Db | Tx, auth: WorkspaceScope, userIds: string[]): Promise<Map<string, Date>> {
+/** The photo version of each person of the caller's workspace among `userIds`; one without a photo is left out. */
+export async function findPhotoVersions(
+  db: Db | Tx,
+  auth: WorkspaceScope,
+  userIds: string[],
+): Promise<Map<string, string>> {
   if (userIds.length === 0) return new Map();
   const rows = await db
     .select({ userId: userPhoto.userId, updatedAt: userPhoto.updatedAt })
     .from(userPhoto)
     .innerJoin(workspaceMember, eq(workspaceMember.userId, userPhoto.userId))
     .where(and(inWorkspace(workspaceMember.workspaceId, auth), inArray(userPhoto.userId, userIds), isActive));
-  return new Map(rows.map((row) => [row.userId, row.updatedAt]));
+  return new Map(rows.map((row) => [row.userId, photoVersionOf(row.updatedAt)]));
 }

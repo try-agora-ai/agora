@@ -4,7 +4,8 @@ import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import type { AgentCreation, AgentManagerFacts, CreationRule, SkillCreatorFacts } from "../policy/index.ts";
-import { session, user, workspace, workspaceMember } from "./identity.schema.ts";
+import { session, user, userPhoto, workspace, workspaceMember } from "./identity.schema.ts";
+import { photoVersionOf } from "./person-photo.repo.ts";
 
 export type MemberRecord = {
   userId: string;
@@ -12,6 +13,8 @@ export type MemberRecord = {
   email: string;
   role: WorkspaceRole;
   canManageAgents: boolean;
+  /** ADR-0137: the version of the person's provider photo, `null` without one. */
+  photoVersion: string | null;
 };
 
 const asRole = (role: string): WorkspaceRole => {
@@ -27,15 +30,23 @@ const memberColumns = {
   email: user.email,
   role: workspaceMember.role,
   canManageAgents: workspaceMember.canManageAgents,
+  photoAt: userPhoto.updatedAt,
 };
 
 // Soft delete (ADR-0024): a removed person keeps the row, and no read or change reaches it.
 const isActive = eq(workspaceMember.status, "active");
 
-const toRecord = (row: { userId: string; name: string; email: string; role: string; canManageAgents: boolean }) => ({
-  ...row,
-  role: asRole(row.role),
-});
+const toRecord = ({
+  photoAt,
+  ...row
+}: {
+  userId: string;
+  name: string;
+  email: string;
+  role: string;
+  canManageAgents: boolean;
+  photoAt: Date | null;
+}): MemberRecord => ({ ...row, role: asRole(row.role), photoVersion: photoVersionOf(photoAt) });
 
 /** The people of the caller's workspace, in the order they joined. */
 export async function listMemberRecords(db: Db | Tx, auth: WorkspaceScope): Promise<MemberRecord[]> {
@@ -43,6 +54,7 @@ export async function listMemberRecords(db: Db | Tx, auth: WorkspaceScope): Prom
     .select(memberColumns)
     .from(workspaceMember)
     .innerJoin(user, eq(user.id, workspaceMember.userId))
+    .leftJoin(userPhoto, eq(userPhoto.userId, workspaceMember.userId))
     .where(and(inWorkspace(workspaceMember.workspaceId, auth), isActive))
     .orderBy(asc(workspaceMember.createdAt), asc(workspaceMember.id));
   return rows.map(toRecord);
@@ -53,6 +65,7 @@ async function findMemberRecord(db: Db | Tx, auth: AuthContext, userId: string):
     .select(memberColumns)
     .from(workspaceMember)
     .innerJoin(user, eq(user.id, workspaceMember.userId))
+    .leftJoin(userPhoto, eq(userPhoto.userId, workspaceMember.userId))
     .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, userId), isActive))
     .limit(1);
   return row && toRecord(row);

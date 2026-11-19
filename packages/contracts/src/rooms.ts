@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AttachmentKind } from "./attachments.ts";
 import { CreatedItem, ProposedItem } from "./creation-proposals.ts";
+import { PhotoVersion } from "./identity.ts";
 import {
   AgentId,
   ApprovalId,
@@ -171,6 +172,7 @@ export const RoomResponse = RoomSummary.extend({
     z.strictObject({
       userId: UserId,
       name: z.string(),
+      photoVersion: PhotoVersion,
       role: RoomRole,
       // The default reads an answer of an API from before #310, while the web and the API are deployed apart.
       status: z.enum(["active", "suspended"]).default("active"),

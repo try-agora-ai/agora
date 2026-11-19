@@ -4,7 +4,13 @@ import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts"
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { findActiveRole, findPeopleNamesEverInWorkspace, holdActiveRole, listPeople } from "../identity/index.ts";
+import {
+  findActiveRole,
+  findPeopleNamesEverInWorkspace,
+  findPhotoVersions,
+  holdActiveRole,
+  listPeople,
+} from "../identity/index.ts";
 import { canJoin, canStartDirectMessage } from "../policy/index.ts";
 import {
   type DirectMessageRow,
@@ -22,7 +28,8 @@ import { insertMember } from "./rooms.repo.ts";
  */
 export type DirectMessageView = {
   id: string;
-  with: { id: string; name: string };
+  /** ADR-0137: `photoVersion`, of the other's provider photo; `null` without one or once they left the workspace. */
+  with: { id: string; name: string; photoVersion: string | null };
   lastActivityAt: Date;
   unread: number;
 };
@@ -128,11 +135,12 @@ async function withNames(
   const others = rows.map((row) => otherOfDirectKey(row.directKey, auth.userId));
   // Someone who left the workspace keeps their name in what they wrote (ADR-0024).
   const names = await findPeopleNamesEverInWorkspace(deps.db, auth, [...new Set(others)]);
+  const photos = await findPhotoVersions(deps.db, auth, [...new Set(others)]);
   return rows.map((row, i) => {
     const otherId = others[i] ?? "";
     return {
       id: row.id,
-      with: { id: otherId, name: names.get(otherId) ?? "" },
+      with: { id: otherId, name: names.get(otherId) ?? "", photoVersion: photos.get(otherId) ?? null },
       lastActivityAt: row.lastActivityAt,
       unread: row.unread,
     };
@@ -151,8 +159,14 @@ export async function listDirectMessages(deps: Pick<Deps, "db">, auth: AuthConte
 export async function listPeopleToMessage(
   deps: Pick<Deps, "db">,
   auth: AuthContext,
-): Promise<Array<{ id: string; name: string }>> {
-  return (await listPeople(deps.db, auth))
-    .filter((person) => canStartDirectMessage(auth, { userId: person.id, workspaceId: auth.workspaceId }) === "allowed")
-    .map((person) => ({ id: person.id, name: person.name }));
+): Promise<Array<{ id: string; name: string; photoVersion: string | null }>> {
+  const people = (await listPeople(deps.db, auth)).filter(
+    (person) => canStartDirectMessage(auth, { userId: person.id, workspaceId: auth.workspaceId }) === "allowed",
+  );
+  const photos = await findPhotoVersions(
+    deps.db,
+    auth,
+    people.map((person) => person.id),
+  );
+  return people.map((person) => ({ id: person.id, name: person.name, photoVersion: photos.get(person.id) ?? null }));
 }

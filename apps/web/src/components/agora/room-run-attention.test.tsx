@@ -10,8 +10,18 @@ import { RoomView } from "./room-view.tsx";
 // decision of 2026-10-17): the line reads "Atlas couldn't respond", without the technical reason, and offers Try
 // again to the same people who may dismiss it.
 
-const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
-const BEA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5", name: "Bea Ortiz", email: "bea@example.com" };
+const ADA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ada Lovelace",
+  email: "ada@example.com",
+  photoVersion: null,
+};
+const BEA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5",
+  name: "Bea Ortiz",
+  email: "bea@example.com",
+  photoVersion: null,
+};
 const ATLAS = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1";
 const RUN = "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
 const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";

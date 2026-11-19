@@ -21,6 +21,7 @@ const person = (userId: string, name: string, role: Role) => ({
   userId,
   name,
   email: `${name.split(" ")[0]?.toLowerCase()}@acme.com`,
+  photoVersion: null,
   role,
   canCreateAgents: false,
   allowedToCreateAgents: false,

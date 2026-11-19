@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { UserId, WorkspaceId } from "./ids.ts";
 
+/**
+ * ADR-0137 (#1203): the version of a person's Google or Microsoft photo, which the web puts in the address of
+ * `GET /people/:userId/photo` (`?v=`), so a new photo is a new address; `null` without a photo, and the initials show.
+ * The default reads an answer of an API from before #1203, while the web and the API are deployed apart.
+ */
+export const PhotoVersion = z.string().max(40).nullable().default(null);
+
 export const SignInParam = z.strictObject({ provider: z.enum(["google", "microsoft"]) });
 
 /**
@@ -79,7 +86,7 @@ export type WaitlistResponse = z.infer<typeof WaitlistResponse>;
 
 /** Response of `GET /me`. `workspace` is `null` on the first access, before the person creates one. */
 export const MeResponse = z.strictObject({
-  user: z.strictObject({ id: UserId, name: z.string(), email: z.string() }),
+  user: z.strictObject({ id: UserId, name: z.string(), email: z.string(), photoVersion: PhotoVersion }),
   /** #1074: only for a person without a workspace. */
   signUp: SignUpState.optional(),
   workspace: WorkspaceResponse.extend({

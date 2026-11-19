@@ -7,7 +7,12 @@ import { fakeRealtime } from "@/testing/fake-event-source.ts";
 import { roomAs } from "@/testing/web-fixtures.ts";
 import { RoomView } from "./room-view.tsx";
 
-const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
+const ADA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ada Lovelace",
+  email: "ada@example.com",
+  photoVersion: null,
+};
 const MAYA = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6";
 const OTHER_MAYA = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b7";
 const OLGA = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9";

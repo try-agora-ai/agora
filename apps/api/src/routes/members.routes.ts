@@ -28,6 +28,7 @@ const toMemberDto = (member: MemberView): MemberResponse => ({
   userId: toPublicId("user", member.userId),
   name: member.name,
   email: member.email,
+  photoVersion: member.photoVersion,
   role: member.role,
   canCreateAgents: member.canCreateAgents,
   allowedToCreateAgents: member.allowedToCreateAgents,

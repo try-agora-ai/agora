@@ -7,7 +7,12 @@ import { fakeRealtime } from "@/testing/fake-event-source.ts";
 import { applyAppStyles } from "@/testing/styles.ts";
 import { RoomView } from "./room-view.tsx";
 
-const USER = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ana Souza", email: "ana@example.com" };
+const USER = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ana Souza",
+  email: "ana@example.com",
+  photoVersion: null,
+};
 const AGENT = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
 const ROOM = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const RUN = "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1";

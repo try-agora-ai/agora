@@ -9,8 +9,18 @@ import { RoomView } from "./room-view.tsx";
 
 // Renaming a Room (#115, item 4): an admin renames it in place in Room settings (#420); every member follows the log.
 
-const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
-const BEA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Bea Souza", email: "bea@example.com" };
+const ADA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4",
+  name: "Ada Lovelace",
+  email: "ada@example.com",
+  photoVersion: null,
+};
+const BEA = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6",
+  name: "Bea Souza",
+  email: "bea@example.com",
+  photoVersion: null,
+};
 const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const ROOM = {
   id: ROOM_ID,

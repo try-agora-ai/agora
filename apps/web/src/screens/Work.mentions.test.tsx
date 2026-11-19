@@ -315,7 +315,12 @@ it("a mention read in another tab of the same person leaves this tab's list with
   expect(listReads(first.api.requests)).toHaveLength(2);
 });
 
-const GRACE = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Grace Hopper", email: "grace@example.com" };
+const GRACE = {
+  id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6",
+  name: "Grace Hopper",
+  email: "grace@example.com",
+  photoVersion: null,
+};
 const GLOBEX = { id: "workspace_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b7", name: "Globex", slug: "globex-4d5e6f" };
 
 // #496: fails if: a read by another person signed in on the browser, or by the same person in another workspace, clears
