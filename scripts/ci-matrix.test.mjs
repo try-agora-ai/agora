@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { githubJobs, IMAGE_GROUPS, outputLines, planFor, shellJoin } from "./ci-matrix.mjs";
+import { forEvent, githubJobs, IMAGE_GROUPS, outputLines, planFor, shellJoin } from "./ci-matrix.mjs";
 import { ciPlan } from "./ci-plan.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -59,30 +59,86 @@ test("the build carries the bundle budget, and only when the plan asks for it", 
 // fails if: Rust, the images or the architecture model run on a diff that cannot reach them, or skip one that can
 test("Rust, images and the architecture model follow the plan", () => {
   assert.deepEqual(jobsFor(["docs/README.md"]).images, []);
-  assert.equal(jobsFor(["docs/README.md"]).rust, false);
-  assert.equal(jobsFor(["rust/crates/core/src/lib.rs"]).rust, true);
+  assert.deepEqual(jobsFor(["docs/README.md"]).rust, []);
+  assert.deepEqual(named(jobsFor(["rust/crates/core/src/lib.rs"]).rust), ["rust"]);
   assert.equal(jobsFor(["architecture/model.c4"]).architecture, true);
-  assert.deepEqual(jobsFor(["apps/api/Dockerfile"]).images, IMAGE_GROUPS);
+  assert.deepEqual(
+    jobsFor(["apps/api/Dockerfile"]).images.map(({ group }) => group),
+    IMAGE_GROUPS,
+  );
   assert.deepEqual(IMAGE_GROUPS, ["api-web", "run-worker", "core-connectors", "credentials"]);
 });
 
-// fails if: every job gets the same time budget again, so a slow check hides behind the test suites' limit
+// fails if: every job gets the same time budget again, so a slow check hides behind the test suites' limit, a budget
+// drifts from #1090's, or the timeout stops the job before its budget step can name the slow steps
 test("each job has its own budget", () => {
   const { checks, tests } = jobsFor(["packages/domain/src/schema.ts"]);
-  const budget = (list, name) => list.find((job) => job.name === name).budget;
-  assert.equal(budget(checks, "audit"), 2);
-  assert.equal(budget(checks, "static"), 5);
-  assert.equal(budget(checks, "typecheck"), 5);
-  assert.equal(budget(checks, "build"), 10);
-  assert.equal(budget(tests, "test packages/domain"), 15);
+  const limits = (list, name) => {
+    const { budget, timeout } = list.find((job) => job.name === name);
+    return { budget, timeout };
+  };
+  assert.deepEqual(limits(checks, "audit"), { budget: 1, timeout: 3 });
+  assert.deepEqual(limits(checks, "static"), { budget: 1, timeout: 3 });
+  assert.deepEqual(limits(checks, "typecheck"), { budget: 1, timeout: 3 });
+  assert.deepEqual(limits(checks, "build"), { budget: 2, timeout: 4 });
+  assert.deepEqual(limits(jobsFor(["apps/api/src/new-file.mjs"]).checks, "readers packages/domain"), {
+    budget: 2,
+    timeout: 4,
+  });
+  const full = githubJobs(planFor({ event: "push", files: [], root }));
+  assert.deepEqual(limits(full.tests, "test packages/contracts"), { budget: 2, timeout: 4 });
+  // #1090: the jobs that do not fit a test shard's budget run in the full suite only, with the measured limit.
+  assert.deepEqual(limits(tests, "test:scripts"), { budget: 5, timeout: 7 });
+  assert.deepEqual(limits(tests, "test packages/domain"), { budget: 5, timeout: 7 });
+  assert.deepEqual(limits(full.rust, "rust"), { budget: 5, timeout: 7 });
+  assert.deepEqual(limits(full.images, "images core-connectors"), { budget: 4, timeout: 6 });
+});
+
+// fails if: a job that joins the pull request's list keeps its full-suite budget, or the images can only come back all
+// together: one line of the list must bring one job back at the pull request's budget
+test("a job that joins the pull request's list comes back alone, at the pull request's budget", () => {
+  const list = new Set(["static", "rust", "images run-worker", "test apps/web"]);
+  const everything = githubJobs(planFor({ event: "push", files: [], root }), list);
+  const pr = forEvent(everything, "pull_request", list);
+  assert.deepEqual(
+    pr.rust.map(({ budget }) => budget),
+    [3],
+  );
+  assert.deepEqual(
+    pr.images.map(({ group, budget }) => [group, budget]),
+    [["run-worker", 4]],
+  );
+  assert.deepEqual(
+    pr.tests.map(({ name, budget }) => [name, budget]),
+    [["test apps/web", 2]],
+  );
+});
+
+// fails if: a pull request runs a job that does not fit its budget (the founder's decision in #1090: heavy jobs run in
+// the full suite of development), drops a job that fits, or a push to development stops running the whole suite
+test("a pull request runs only the jobs that fit their budget; a push runs them all", () => {
+  const everything = githubJobs(planFor({ event: "push", files: [], root }));
+  const pr = forEvent(everything, "pull_request");
+  assert.deepEqual(named(pr.checks), ["audit", "static", "typecheck", "build"]);
+  assert.deepEqual(named(pr.tests), ["test packages/contracts", "test packages/telemetry"]);
+  assert.deepEqual(pr.rust, []);
+  assert.deepEqual(pr.images, []);
+  assert.equal(pr.architecture, true);
+  const readers = forEvent(jobsFor(["apps/api/src/new-file.mjs"]), "pull_request");
+  assert.ok(named(readers.checks).includes("readers packages/domain"), named(readers.checks));
+  assert.deepEqual(named(forEvent(jobsFor(["biome.json"]), "pull_request").tests), []);
+  assert.equal(forEvent(everything, "push"), everything);
 });
 
 // fails if: a push to development runs only what its diff reaches: the whole suite runs before anything reaches main
 test("a push to development plans the whole suite, without journeys or mutation", () => {
   const push = githubJobs(planFor({ event: "push", files: ["docs/README.md"], root }));
-  assert.equal(push.rust, true);
+  assert.deepEqual(named(push.rust), ["rust"]);
   assert.equal(push.architecture, true);
-  assert.deepEqual(push.images, IMAGE_GROUPS);
+  assert.deepEqual(
+    push.images.map(({ group }) => group),
+    IMAGE_GROUPS,
+  );
   assert.ok(named(push.tests).includes("test packages/domain"));
   const pr = githubJobs(planFor({ event: "pull_request", files: ["docs/README.md"], root }));
   assert.deepEqual(named(pr.tests), ["test:scripts"]);
@@ -98,17 +154,17 @@ test("commands are quoted for the shell", () => {
 // fails if: GitHub reads a matrix or a flag it cannot parse
 test("the outputs are one line each, JSON for the lists", () => {
   const lines = outputLines({
-    checks: [{ name: "static", command: "bun run lint", budget: 5 }],
+    checks: [{ name: "static", command: "bun run lint", budget: 1, timeout: 3 }],
     tests: [],
     images: [],
-    rust: true,
+    rust: [{ name: "rust", budget: 5, timeout: 7 }],
     architecture: false,
   });
   assert.deepEqual(lines, [
-    'checks=[{"name":"static","command":"bun run lint","budget":5}]',
+    'checks=[{"name":"static","command":"bun run lint","budget":1,"timeout":3}]',
     "tests=[]",
     "images=[]",
-    "rust=true",
+    'rust=[{"name":"rust","budget":5,"timeout":7}]',
     "architecture=false",
   ]);
 });
