@@ -7,6 +7,7 @@ import { type RunRequest, roomScheduleWorkflowId, runWorkflowId } from "@agora/c
 import {
   type AuthContext,
   createCollection,
+  createPiAgentRuntime,
   createTemporalRunLauncher,
   decideApproval,
   getWorkspaceRun,
@@ -20,6 +21,7 @@ import {
   collectionInRoom,
   FakeAgentRuntime,
   type FakeLinearMcpServer,
+  FakeOpenAiResponses,
   giveAtlasTools,
   linearTool,
   makeTestDeps,
@@ -65,17 +67,31 @@ afterAll(async () => {
   await env?.teardown();
 });
 
-async function withLinear(): Promise<{ deps: TestDeps; linear: FakeLinearMcpServer }> {
+/** #1113: the model the runs with pi's runtime use, offered by the fake OpenAI. */
+const PI_MODEL = "gpt-4.1";
+
+async function withLinear({ pi = false } = {}): Promise<{ deps: TestDeps; linear: FakeLinearMcpServer }> {
   linear = await startFakeLinearMcpServer(TOKEN);
-  return { deps: makeTestDeps({ toolServer: toolServerFor(linear) }), linear };
+  const deps = makeTestDeps({
+    toolServer: toolServerFor(linear),
+    ...(pi && {
+      modelProviders: [{ listModels: async () => [{ id: PI_MODEL, name: "GPT-4.1", provider: "openai" }] }],
+    }),
+  });
+  return { deps, linear };
 }
 
 /**
  * Ada's Room with Atlas given the Linear Tool, `create_issue` left "Needs approval", its audience the Collection
  * "Engineering" of the Room, Bea an active member of the Room, and a run for Ada's request.
  */
-async function queuedRun(deps: TestDeps, server: FakeLinearMcpServer) {
-  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada, "@Atlas file the Safari bug");
+async function queuedRun(deps: TestDeps, server: FakeLinearMcpServer, { model }: { model?: string } = {}) {
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(
+    deps,
+    ada,
+    "@Atlas file the Safari bug",
+    model === undefined ? {} : { model },
+  );
   // Linked before Bea is in the Room, so her lack of access to it is not the question here.
   const { collectionId } = await collectionInRoom(deps, owner, roomId, {
     name: "Engineering",
@@ -228,53 +244,104 @@ it("declining tells the agent who declined, nothing reaches the server, and the 
   expect(approvalTrail(events)).toEqual(["approval.requested", "approval.declined"]);
 });
 
-// fails if: the agent does not read the reason as the person's words with the instruction to ask again with the
-// change, the corrected request does not reach the Room as a new approval of the same run, or the declined arguments
-// reach the server (#1113)
-it("declining with a reason that corrects an argument leads to a new request with the corrected argument", async () => {
-  const { deps, linear } = await withLinear();
-  const { request, owner, member } = await queuedRun(deps, linear);
+/** #1113: the `tool_choice` of each request the fake model got, in order. */
+const toolChoices = (openai: FakeOpenAiResponses) =>
+  openai.requests.map(({ body }) =>
+    typeof body === "object" && body !== null && "tool_choice" in body ? body.tool_choice : undefined,
+  );
+
+// fails if: after a decline with a reason, the model does not read the reason, or the run lets a model that only
+// reports end the reply instead of requiring it to call a tool, so no corrected request reaches the Room; or the
+// declined arguments reach the server (#1113)
+it("declining with a reason forces the next step: a model that only reports asks again with the corrected argument", async () => {
+  const { deps, linear } = await withLinear({ pi: true });
+  const { request, owner, member } = await queuedRun(deps, linear, { model: PI_MODEL });
+  // The people signed in; from here the worker's calls go to the fake OpenAI, which the fake sign-in fetch refuses.
+  deps.oauth.restore();
   const corrected = { ...ISSUE, team: "OPS" };
-  const runtime = new FakeAgentRuntime()
-    .willAskApproval("linear__create_issue", ISSUE)
-    // As a model that follows the reason: it reads the team the person asked for.
-    .willResumeAsking("linear__create_issue", (result) =>
-      result.includes("<decline_reason>Use the team OPS instead of ENG</decline_reason>") ? corrected : ISSUE,
-    )
-    .willResume((result) => (result.includes('"ENG-2"') ? "Filed ENG-2 for OPS." : "It was not filed."));
+  const openai = new FakeOpenAiResponses().willAnswer(
+    { kind: "tool_call", name: "linear__create_issue", args: ISSUE, usage: { input: 1, output: 1 } },
+    // A model that, left free, only reports the decline.
+    {
+      kind: "reports_unless_forced",
+      text: "Bea declined, so I did not file it.",
+      forced: { name: "linear__create_issue", args: corrected },
+      usage: { input: 1, output: 1 },
+    },
+    { kind: "reply", text: "Filed ENG-2 for OPS.", usage: { input: 1, output: 1 } },
+  );
+  const runtime = createPiAgentRuntime({ apiKey: "test-key", baseUrl: await openai.start() });
   const worker = await runWorkerFor(env, runtime, { deps });
 
-  const end = await worker.runUntil(async () => {
-    await launcher.launch(request);
-    const first = await requested(deps, owner, request.roomId);
-    const declined = await decide(deps, member, first, request.roomId, "decline", "Use the team OPS instead of ENG");
-    expect(declined.ok).toBe(true);
-    const second = await requested(deps, owner, request.roomId, 2);
-    expect(second.payload).toMatchObject({ runId: first.payload.runId, operation: "create_issue", args: corrected });
-    expect(second.payload.approvalId).not.toBe(first.payload.approvalId);
-    expect(linear.calls).toEqual([]);
-    expect((await decide(deps, member, second, request.roomId, "approve")).ok).toBe(true);
-    return ended(request);
-  });
+  try {
+    const end = await worker.runUntil(async () => {
+      await launcher.launch(request);
+      const first = await requested(deps, owner, request.roomId);
+      const declined = await decide(deps, member, first, request.roomId, "decline", "Use the team OPS instead of ENG");
+      expect(declined.ok).toBe(true);
+      const second = await requested(deps, owner, request.roomId, 2);
+      expect(second.payload).toMatchObject({ runId: first.payload.runId, operation: "create_issue", args: corrected });
+      expect(second.payload.approvalId).not.toBe(first.payload.approvalId);
+      expect(linear.calls).toEqual([]);
+      expect((await decide(deps, member, second, request.roomId, "approve")).ok).toBe(true);
+      return ended(request);
+    });
 
-  expect(end).toEqual({ outcome: "posted" });
-  expect(runtime.resumedWith[0]).toBe(
-    "Bea declined this action: it was not done. Their reason, in their words: " +
-      "<decline_reason>Use the team OPS instead of ENG</decline_reason> " +
-      "If it tells you how to change the action, ask for it again now with that change, by calling the tool again: " +
-      "the Room is asked to approve the new request, and nothing is done before. " +
-      "If you cannot follow it, do not ask again: say why in your reply. Never ask for the same action again unchanged.",
+    expect(end).toEqual({ outcome: "posted" });
+    expect(toolChoices(openai)).toEqual([undefined, "required", undefined]);
+    // The model reads the reason as the person's words (ADR-0119).
+    expect(JSON.stringify(openai.requests[1]?.body)).toContain(
+      "Their reason, in their words: <decline_reason>Use the team OPS instead of ENG</decline_reason>",
+    );
+    expect(linear.calls).toEqual([{ operation: "create_issue", args: corrected }]);
+    const events = await eventsOf(deps, owner, request.roomId);
+    expect(agentReplies(events)).toEqual(["Filed ENG-2 for OPS."]);
+    expect(approvalTrail(events)).toEqual([
+      "approval.requested",
+      "approval.declined",
+      "approval.requested",
+      "approval.approved",
+      "action.finished executed",
+    ]);
+  } finally {
+    await openai.stop();
+  }
+});
+
+// fails if: a decline without a reason requires the model to call a tool, or a new request reaches the Room (#1113)
+it("declining without a reason forces nothing: the model's report is the reply and no new request is made", async () => {
+  const { deps, linear } = await withLinear({ pi: true });
+  const { request, owner, member } = await queuedRun(deps, linear, { model: PI_MODEL });
+  deps.oauth.restore();
+  const openai = new FakeOpenAiResponses().willAnswer(
+    { kind: "tool_call", name: "linear__create_issue", args: ISSUE, usage: { input: 1, output: 1 } },
+    {
+      kind: "reports_unless_forced",
+      text: "Bea declined, so I did not file it.",
+      forced: { name: "linear__create_issue", args: { ...ISSUE, team: "OPS" } },
+      usage: { input: 1, output: 1 },
+    },
   );
-  expect(linear.calls).toEqual([{ operation: "create_issue", args: corrected }]);
-  const events = await eventsOf(deps, owner, request.roomId);
-  expect(agentReplies(events)).toEqual(["Filed ENG-2 for OPS."]);
-  expect(approvalTrail(events)).toEqual([
-    "approval.requested",
-    "approval.declined",
-    "approval.requested",
-    "approval.approved",
-    "action.finished executed",
-  ]);
+  const runtime = createPiAgentRuntime({ apiKey: "test-key", baseUrl: await openai.start() });
+  const worker = await runWorkerFor(env, runtime, { deps });
+
+  try {
+    const end = await worker.runUntil(async () => {
+      await launcher.launch(request);
+      const asked = await requested(deps, owner, request.roomId);
+      expect((await decide(deps, member, asked, request.roomId, "decline")).ok).toBe(true);
+      return ended(request);
+    });
+
+    expect(end).toEqual({ outcome: "posted" });
+    expect(toolChoices(openai)).toEqual([undefined, undefined]);
+    expect(linear.calls).toEqual([]);
+    const events = await eventsOf(deps, owner, request.roomId);
+    expect(agentReplies(events)).toEqual(["Bea declined, so I did not file it."]);
+    expect(approvalTrail(events)).toEqual(["approval.requested", "approval.declined"]);
+  } finally {
+    await openai.stop();
+  }
 });
 
 // fails if: an approval nobody decides keeps the run waiting past its time, does not reach the Room as expired, the

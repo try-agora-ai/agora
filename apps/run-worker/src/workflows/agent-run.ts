@@ -399,7 +399,20 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
               decision.decision === "approved"
                 ? (await act(request, settings, approvalId, permissionsVersion)).result
                 : decision.result;
-            resume = { transcript: generated.transcript, result, sources: generated.sources, permissionsVersion };
+            // #1113 (ADR-0136): a decline with a reason makes the reply adapt to it. A history from before has no `adapt`
+            // in the decision it recorded, and goes on as it did.
+            // `arguments`, the declined request's, as its Tool got them, whatever the paused transcript kept.
+            const adapt =
+              decision.decision !== "approved" && decision.adapt === true
+                ? { arguments: generated.action.args }
+                : undefined;
+            resume = {
+              transcript: generated.transcript,
+              result,
+              sources: generated.sources,
+              permissionsVersion,
+              ...(adapt !== undefined && { adapt }),
+            };
             // Not a redo: the reply goes on, within the same limits. #387: a stop that came while the action ran
             // cancelled the safety net, so the next generation ends the run stopped before it begins.
             redoCount--;

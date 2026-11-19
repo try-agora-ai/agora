@@ -28,7 +28,10 @@ const accountDeclinedBy = (name: string) =>
   `${name} chose not to connect their own account to this Tool: it was not used. Answer without it.`;
 
 /** How the approval the run waited for was decided: approved, or what the model reads instead of the action's result. */
-export type Decision = { decision: "approved" } | { decision: "declined" | "expired"; result: string };
+export type Decision =
+  | { decision: "approved" }
+  /** #1113 (ADR-0136): `adapt`, declined with a reason, which the reply that goes on must adapt to. */
+  | { decision: "declined" | "expired"; result: string; adapt?: true };
 
 /**
  * #386: the run goes on once its approval is decided or expired: `awaiting_approval → working`, with its
@@ -76,8 +79,8 @@ export async function resumeAfterDecision(
       const decidedBy = found.decidedBy ?? "";
       const name = (await findPeopleNames(deps.db, auth, [decidedBy])).get(decidedBy) ?? "A person of the Room";
       if (found.kind === "account") return ok({ decision: "declined", result: accountDeclinedBy(name) });
-      const result = found.declineReason ? declinedWithReason(name, found.declineReason) : declinedWithoutReason(name);
-      return ok({ decision: "declined", result });
+      if (!found.declineReason) return ok({ decision: "declined", result: declinedWithoutReason(name) });
+      return ok({ decision: "declined", result: declinedWithReason(name, found.declineReason), adapt: true });
     }
     case "expired":
       return ok({ decision: "expired", result: found.kind === "account" ? ACCOUNT_EXPIRED : EXPIRED });
