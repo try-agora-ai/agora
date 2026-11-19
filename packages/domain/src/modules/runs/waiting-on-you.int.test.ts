@@ -62,6 +62,17 @@ async function scenario() {
   return { deps, owner, member, elsewhere, outsider, roomId, roomName: room?.name ?? "", agentId, requestSeq, ask };
 }
 
+/** A clock one second further at each reading: the events of a test then have an order of their own. */
+function tickingClock() {
+  let at = Date.parse("2026-01-01T00:00:00.000Z");
+  return {
+    now: () => {
+      at += 1000;
+      return new Date(at);
+    },
+  };
+}
+
 /** A run of `agentId` that `requester` asked for with the message at `seq`, moved to working. */
 async function workingRun(deps: TestDeps, requester: AuthContext, roomId: string, agentId: string, seq: number) {
   const [queued] = await queueRuns(deps, requester, { roomId, triggerSeq: seq, agentIds: [agentId] });
@@ -347,7 +358,9 @@ it("lists a direct mention in Needs you of whom it names, until they read past i
 // fails if: newer mentions of another Room, read or answered already, push a pending mention out of "Needs you" past
 // the reading's limit, or the pending mentions of a Room are not one item with their count
 it("keeps a pending mention however many newer things there are in other Rooms", async () => {
-  const deps = makeTestDeps();
+  // A clock that moves: with the fixed one every mention has the same time, and which Room is "most recent" falls to
+  // the tie-break on the Room id, random within the same millisecond (#1177).
+  const deps = makeTestDeps({ clock: tickingClock() });
   const { owner, roomId } = await roomWithAgents(deps, ada, ["Dara"]);
   const second = await createRoom(deps, owner, { name: "Hiring" });
   if (!second.ok) throw new Error(second.error.code);
