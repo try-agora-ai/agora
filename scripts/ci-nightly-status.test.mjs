@@ -4,22 +4,32 @@ import { test } from "node:test";
 import { reportNightly, verdict } from "./ci-nightly-status.mjs";
 
 const RUN = "https://github.com/try-agora-ai/agora/actions/runs/1";
-const green = {
-  plan: { result: "success" },
-  checks: { result: "success" },
-  tests: { result: "success" },
-  e2e: { result: "success" },
-  rust: { result: "success" },
-};
+const green = [
+  { name: "Plan the jobs", conclusion: "success" },
+  { name: "static", conclusion: "success" },
+  { name: "test packages/api", conclusion: "success" },
+  { name: "End-to-end journeys (1/4)", conclusion: "success" },
+  { name: "End-to-end journeys (2/4)", conclusion: "success" },
+  { name: "rust", conclusion: "success" },
+  { name: "Time budgets", conclusion: "success" },
+];
+const failing = (conclusions) =>
+  green.map((job) => (job.name in conclusions ? { ...job, conclusion: conclusions[job.name] } : job));
 
-// fails if: a job that did not pass (red, skipped or cancelled) still turns the commit green
+// fails if: a job that did not pass (red, skipped, cancelled or over its budget) still turns the commit green
 test("only a run where every job passed is a success; skipped and cancelled jobs are a failure", () => {
   assert.deepEqual(verdict(green), { state: "success", description: "whole suite passed", failed: [] });
   assert.deepEqual(
-    verdict({ ...green, e2e: { result: "failure" }, rust: { result: "cancelled" }, tests: { result: "skipped" } }),
-    { state: "failure", description: "failed: tests, e2e, rust", failed: ["tests", "e2e", "rust"] },
+    verdict(failing({ "test packages/api": "skipped", "End-to-end journeys (2/4)": "failure", rust: "cancelled" })),
+    {
+      state: "failure",
+      description: "failed: test packages/api, End-to-end journeys (2/4), rust",
+      failed: ["test packages/api", "End-to-end journeys (2/4)", "rust"],
+    },
   );
-  assert.equal(verdict({}).state, "failure");
+  // #1090: a job over its budget only after its own Time budget step fails the Time budgets job, and so the status.
+  assert.equal(verdict(failing({ "Time budgets": "failure" })).state, "failure");
+  assert.equal(verdict([]).state, "failure");
 });
 
 const scene = ({ head = true, github = () => undefined } = {}) => {
@@ -60,11 +70,11 @@ test("the verdict is the nightly status of the commit, before any issue", () => 
 // fails if: a red run does not file the base as red, or a green one leaves the issue open
 test("a red run files the base as red with the failed jobs and the run; a green one closes the issue", () => {
   const red = scene();
-  red.run({ ...green, e2e: { result: "failure" } });
+  red.run(failing({ "End-to-end journeys (1/4)": "failure" }));
   assert.equal(red.seen.reports.length, 1);
   assert.equal(red.seen.reports[0].title, "Rodada noturna vermelha na development");
   assert.match(red.seen.reports[0].body, /`abc`/);
-  assert.match(red.seen.reports[0].body, /\*\*e2e\*\*/);
+  assert.match(red.seen.reports[0].body, /\*\*End-to-end journeys \(1\/4\)\*\*/);
   assert.match(red.seen.reports[0].body, /actions\/runs\/1/);
 
   const fixed = scene();
@@ -79,7 +89,7 @@ test("a red run files the base as red with the failed jobs and the run; a green 
 // fails if: an older commit, finishing after a newer one, reopens or closes the issue with a verdict of the past
 test("a commit that is no longer development's head gets its status and leaves the issue alone", () => {
   const { seen, run } = scene({ head: false });
-  run({ ...green, e2e: { result: "failure" } });
+  run(failing({ "End-to-end journeys (1/4)": "failure" }));
   assert.deepEqual(seen.order, ["status"]);
 });
 
@@ -98,19 +108,16 @@ test("an issue that cannot be updated is logged and the status stays", () => {
   assert.deepEqual(seen.logs, ["could not update the issue: gh: 502"]);
 });
 
-// fails if: a job added to ci.yml is left out of the status, which then turns green without it, or the status job is
-// skipped by a red job, or runs on a pull request, whose plan is not the whole suite
-test("the nightly job waits for every other job of ci.yml, red ones too, and never runs on a pull request", () => {
-  const workflow = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
-  const jobs = [...workflow.slice(workflow.indexOf("\njobs:\n")).matchAll(/^ {2}([\w-]+):$/gm)].map(([, id]) => id);
-  const nightly = workflow.slice(workflow.indexOf("\n  nightly:\n"));
-  const needs = /\n {4}needs: \[([^\]]*)\]\n/
-    .exec(nightly)[1]
-    .split(",")
-    .map((id) => id.trim());
-  // #1090: `budgets` included, so a job over its budget after its own Time budget step turns the status red too.
-  assert.deepEqual([...needs].sort(), jobs.filter((id) => id !== "nightly").sort());
-  assert.match(nightly, /\n {4}if: always\(\) && github\.event_name != 'pull_request'\n/);
+// fails if: the status is published from inside the run it judges, before that run's cleanup and time budgets are
+// settled, or from a pull request's run, whose plan is not the whole suite
+test("the nightly status is published once the CI run has completed, never for a pull request", () => {
+  const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+  assert.match(ci, /^name: CI$/m);
+  assert.doesNotMatch(ci, /ci-nightly-status/);
+  const nightly = readFileSync(new URL("../.github/workflows/nightly-status.yml", import.meta.url), "utf8");
+  assert.match(nightly, /\non:\n {2}workflow_run:\n {4}workflows: \[CI\]\n {4}types: \[completed\]\n/);
+  assert.match(nightly, /\n {4}if: github\.event\.workflow_run\.event != 'pull_request'\n/);
+  assert.match(nightly, /\n {10}HEAD_SHA: \$\{\{ github\.event\.workflow_run\.head_sha \}\}\n/);
   assert.match(nightly, /run: node scripts\/ci-nightly-status\.mjs\n/);
 });
 

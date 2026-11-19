@@ -479,38 +479,3 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci-budget.mjs --run
-
-  # #1086: outside a pull request the whole suite ran on the commit, so its verdict is the status `nightly` that a
-  # promotion to main checks (ADR-0087), and on development's head it opens or closes the issue of a red base. It comes
-  # after `budgets`: a job that overran its budget only after its own Time budget step turns the status red too (#1090).
-  nightly:
-    name: Nightly status
-    needs: [plan, checks, tests, e2e, architecture, rust, images, budgets]
-    # always(): a red or skipped job is exactly what the status has to say.
-    if: always() && github.event_name != 'pull_request'
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    timeout-minutes: 3
-    permissions:
-      contents: read
-      # #1090: the Time budget step reads the job's steps.
-      actions: read
-      statuses: write
-      issues: write
-    steps:
-      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
-      # Node's standard library and gh only: no `bun install`.
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
-        with:
-          node-version-file: .nvmrc
-          package-manager-cache: false
-      - name: Publish the nightly status
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: node scripts/ci-nightly-status.mjs
-      # #1090, ADR-0015: a static job's minute. No later job measures this one: its timeout holds the rest.
-      - name: Time budget (1 min)
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/ci-budget.mjs 1

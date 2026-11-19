@@ -120,7 +120,6 @@ test("every job of the merge gate ends with its time budget, and the run checks 
     rust: "matrix",
     images: "matrix",
     budgets: "run",
-    nightly: "1",
   });
   assert.deepEqual(workflowBudgets("pr-format.yml"), { "pr-format": "1", budgets: "run" });
 });
