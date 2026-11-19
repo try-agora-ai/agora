@@ -3,9 +3,16 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { findCreator } from "../library/index.ts";
-import { canDismissRun, canManageAgents, canRetryRun, canSeeRuns } from "../policy/index.ts";
-import { isRunLimit, type RoomNotFound, type RunLimit, requireRoomAccess } from "../rooms/index.ts";
-import { findUndismissedRuns, hasRunInProgress } from "./runs.repo.ts";
+import { canAgentAnswer, canDismissRun, canManageAgents, canRetryRun, canSeeRuns } from "../policy/index.ts";
+import {
+  type FailureCause,
+  isRunLimit,
+  listRoomAgentIds,
+  type RoomNotFound,
+  type RunLimit,
+  requireRoomAccess,
+} from "../rooms/index.ts";
+import { findUndismissedRuns, hasRunInProgress, STOPPED_BY_PERSON } from "./runs.repo.ts";
 
 /**
  * A run whose line the Room shows: it stopped at a limit or failed (#20), or was cancelled before writing anything
@@ -28,8 +35,11 @@ export type RunNeedingAttention = {
   canEditAgent: boolean;
 } & (
   | { status: "limit_reached"; reason: RunLimit }
-  | { status: "failed" }
+  // #1157: `cause`, only when Agora could not authenticate with the model's provider; why else it failed is not said.
+  | { status: "failed"; cause?: FailureCause }
   | { status: "cancelled"; reason: "nothing_posted" }
+  // #1158: a run a person stopped, which only Try again concerns; its line is the stop's own ("Ana stopped Atlas.").
+  | { status: "cancelled"; reason: "stopped" | "removed_from_queue" }
 );
 
 /**
@@ -47,10 +57,21 @@ export async function listRunsNeedingAttention(
   const runs = await findUndismissedRuns(deps.db, auth, input.roomId);
   // ADR-0097: nothing is tried again beside the run at work in a personal conversation.
   const busy = access.value.personal && (await hasRunInProgress(deps.db, auth, input.roomId));
-  const [manager, agents] = await Promise.all([
+  const [manager, agents, inRoom] = await Promise.all([
     findCreator(deps.db, auth),
     findAgentSummaries(deps.db, auth, [...new Set(runs.map((run) => run.agentId))]),
+    listRoomAgentIds(deps.db, auth, input.roomId),
   ]);
+  // #1158 (review): what `retryRun` checks of the agent, so the line never offers a Try again that answers 409: an
+  // agent archived, or out of the Room, answers no one there (#16, #19, ADR-0086).
+  const mayAnswer = (agentId: string) => {
+    const agent = agents.get(agentId);
+    return (
+      agent !== undefined &&
+      !agent.archived &&
+      canAgentAnswer(auth, { personal: access.value.personal, origin: agent.origin, inRoom: inRoom.includes(agentId) })
+    );
+  };
   const mayEdit = (agentId: string) => {
     const agent = agents.get(agentId);
     // An archived agent is not edited (#17); it is restored first.
@@ -59,25 +80,37 @@ export async function listRunsNeedingAttention(
   return ok(
     runs.map((run) => {
       const facts = { ...access.value, requestedBy: run.requestedBy };
-      const stopped = run.status === "cancelled";
+      const cancelled = run.status === "cancelled";
+      // #1158 (ADR-0071, amended): a run a person stopped is tried again as one that failed, and has no line to dismiss.
+      const byPerson = cancelled && STOPPED_BY_PERSON.some((outcome) => outcome === run.outcome);
       const base = {
         runId: run.id,
         agentId: run.agentId,
         triggerSeq: run.triggerSeq,
         requestedBy: run.requestedBy,
-        canDismiss: canDismissRun(auth, facts),
-        // ADR-0040: a cancelled run was stopped by someone, and keeps only Dismiss; #648, no failure to see either.
+        canDismiss: !byPerson && canDismissRun(auth, facts),
+        // ADR-0040: a run the Temporal cancelled keeps only Dismiss; #648, no failure to see in a cancelled one either.
         // #441: nor does an archived Room launch it again until it is restored (#439).
-        canRetry: !stopped && !busy && !access.value.archived && canRetryRun(auth, facts),
-        canSeeRun: !stopped && canSeeRuns(auth, access.value),
-        canEditAgent: !stopped && mayEdit(run.agentId),
+        canRetry:
+          (!cancelled || byPerson) &&
+          !busy &&
+          !access.value.archived &&
+          mayAnswer(run.agentId) &&
+          canRetryRun(auth, facts),
+        canSeeRun: !cancelled && canSeeRuns(auth, access.value),
+        canEditAgent: !cancelled && mayEdit(run.agentId),
       };
       // The check constraints give a run stopped at a limit one of the limits.
       if (run.status === "limit_reached" && isRunLimit(run.outcome)) {
         return { ...base, status: run.status, reason: run.outcome };
       }
-      if (run.status === "failed") return { ...base, status: run.status };
+      if (run.status === "failed") {
+        return { ...base, status: run.status, ...(run.providerAuthFailed && { cause: "provider_auth" as const }) };
+      }
       if (run.status === "cancelled" && run.outcome === "nothing_posted") {
+        return { ...base, status: run.status, reason: run.outcome };
+      }
+      if (run.status === "cancelled" && (run.outcome === "stopped" || run.outcome === "removed_from_queue")) {
         return { ...base, status: run.status, reason: run.outcome };
       }
       throw new Error(`A run that needs attention is ${run.status} with ${run.outcome}`);

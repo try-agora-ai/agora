@@ -29,6 +29,19 @@ const RunOutcome = z.enum([
 ]);
 
 /**
+ * #1157: why the model could not be reached, before any answer of the provider: Agora could not read, store, renew or
+ * derive its credential, or the provider is not configured. A closed list of the runtime's codes, never its words.
+ */
+const ModelFailureReason = z.enum([
+  "credential_read",
+  "credential_store",
+  "oauth_refresh",
+  "oauth_auth",
+  "api_key_auth",
+  "not_configured",
+]);
+
+/**
  * Where a page of runs starts: right after the run asked for at that time with that id, newest first. The `next` of
  * the page before, as it came.
  */
@@ -85,6 +98,8 @@ const WorkspaceRunDto = z.strictObject({
   requesterName: z.string(),
   status: RunStatus,
   outcome: RunOutcome.nullable(),
+  /** #1157: why its model could not be reached; `null` for any other end, and for the runs failed before #1157. */
+  modelFailureReason: ModelFailureReason.nullable(),
   createdAt: z.iso.datetime(),
   /** #311: when it left the agent's queue and began to work; `null` while it waits there. */
   startedAt: z.iso.datetime().nullable(),

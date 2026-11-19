@@ -38,6 +38,7 @@ const toWorkspaceRunDto = (run: WorkspaceRun): WorkspaceRunsResponse["runs"][num
   requesterName: run.requesterName,
   status: run.status,
   outcome: run.outcome,
+  modelFailureReason: run.modelFailureReason,
   createdAt: run.createdAt.toISOString(),
   startedAt: run.startedAt?.toISOString() ?? null,
   finishedAt: run.finishedAt?.toISOString() ?? null,

@@ -86,7 +86,10 @@ export const ModelSettingsResponse = z.strictObject({
   providers: z.array(
     z.strictObject({ id: z.string(), name: z.string(), enabled: z.boolean(), models: z.array(ModelSettingsModel) }),
   ),
+  /** The default of a new agent (#1155: every workspace with a model on has one); `null` only when no model is on. */
   defaultModelId: z.string().nullable(),
+  /** #1155: whether the Owner chose that default; when not, it follows the catalog (GPT-6 Luna, else the first on). */
+  defaultModelChosen: z.boolean(),
 });
 export type ModelSettingsResponse = z.infer<typeof ModelSettingsResponse>;
 
@@ -97,6 +100,45 @@ export const ModelSettingsBody = z.strictObject({
   defaultModelId: z.string().min(1).nullable(),
 });
 export type ModelSettingsBody = z.infer<typeof ModelSettingsBody>;
+
+/**
+ * #1166 (ADR-0133): a ChatGPT subscription of the workspace in Manage → Models, with the `subscription_models` feature
+ * on (ADR-0132). `connecting`: a device code is waiting for the person at the provider. `connected`: the vault holds the
+ * credential; `valid` is `false` once the provider stopped taking it, and the Owner connects again. No token reaches
+ * the API nor the web.
+ */
+export const ModelSubscriptionResponse = z.discriminatedUnion("state", [
+  z.strictObject({ provider: z.literal("openai-codex"), state: z.literal("not_connected") }),
+  z.strictObject({ provider: z.literal("openai-codex"), state: z.literal("connecting") }),
+  z.strictObject({
+    provider: z.literal("openai-codex"),
+    state: z.literal("connected"),
+    account: z.strictObject({ id: z.string(), email: z.string().nullable() }),
+    connectedAt: z.iso.datetime(),
+    valid: z.boolean(),
+  }),
+]);
+export type ModelSubscriptionResponse = z.infer<typeof ModelSubscriptionResponse>;
+
+/** Response of `POST /models/subscriptions/openai-codex/connect`: what the screen shows while the person signs in. */
+export const ModelSubscriptionDeviceCode = z.strictObject({
+  verificationUri: z.url(),
+  userCode: z.string().min(1),
+  /** The screen asks again no sooner than this. */
+  intervalSeconds: z.number().int().nonnegative(),
+  expiresAt: z.iso.datetime(),
+});
+export type ModelSubscriptionDeviceCode = z.infer<typeof ModelSubscriptionDeviceCode>;
+
+/**
+ * Response of `POST /models/subscriptions/openai-codex/poll`: `pending` and `slow_down` ask again later; `connected`
+ * carries the subscription; `denied` and `expired` end the attempt, and connecting again starts another.
+ */
+export const ModelSubscriptionPoll = z.discriminatedUnion("status", [
+  z.strictObject({ status: z.enum(["pending", "slow_down", "denied", "expired"]) }),
+  z.strictObject({ status: z.literal("connected"), subscription: ModelSubscriptionResponse }),
+]);
+export type ModelSubscriptionPoll = z.infer<typeof ModelSubscriptionPoll>;
 
 /** A person as the agent card names them; `name` is `null` once they left the workspace. */
 const Author = z.strictObject({ id: UserId, name: z.string().nullable() });

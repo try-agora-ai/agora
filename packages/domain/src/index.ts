@@ -30,13 +30,18 @@ export type { Deps } from "./deps.ts";
 export {
   type AgentView,
   archiveAgent,
+  connectModelSubscription,
   createAgent,
+  disconnectModelSubscription,
   editAgent,
   getAgent,
   getModelSettings,
+  getModelSubscription,
   listAgents,
   listAllowedModels,
   listSupportedModels,
+  type ModelSubscriptionView,
+  pollModelSubscription,
   restoreAgent,
   saveModelSettings,
 } from "./modules/agents/index.ts";
@@ -62,12 +67,16 @@ export {
 export { type Greeting, greet } from "./modules/example/index.ts";
 export { checkHealth, type HealthReport } from "./modules/health/index.ts";
 export {
+  disableWorkspaceFeature,
+  enableWorkspaceFeature,
+  findWorkspaceFeatures,
   getMe,
   getWorkspace,
   type InviteRefusal,
   type InviteView,
   invitePerson,
   issueSignupInvite,
+  isWorkspaceFeature,
   joinWaitlist,
   listMembers,
   listSignupInvites,
@@ -382,6 +391,7 @@ export {
   AgentRuntimeError,
   type AgentTool,
   type AgentTranscript,
+  isAgentRuntimeFailureReason,
 } from "./ports/agent-runtime.ts";
 export type { SourceRootList, SourceSync } from "./ports/library-sources.ts";
 export { type OutputChecker, OutputCheckerError } from "./ports/output-checker.ts";

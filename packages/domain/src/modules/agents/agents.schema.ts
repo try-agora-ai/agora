@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   foreignKey,
   integer,
@@ -105,8 +106,8 @@ export const agentVersion = pgTable(
 
 /**
  * #950: which models of the catalog the workspace's agents may use, as Manage → Models sets them. One row per
- * workspace, written the first time an Owner saves; without it every model of the catalog is allowed and there is no
- * default. Agents keep the model they have when it is switched off: only creating or editing them checks it.
+ * workspace, written the first time an Owner saves; without it every model of the catalog is allowed and the default is
+ * computed (#1155: `defaultOf`). Agents keep the model they have when it is switched off: only creating or editing them checks it.
  */
 export const modelSetting = pgTable(
   "model_setting",
@@ -125,4 +126,53 @@ export const modelSetting = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
   },
   (table): PgTableExtraConfigValue[] => [uniqueIndex("model_setting_workspace_id_key").on(table.workspaceId)],
+);
+
+/**
+ * #1166 (ADR-0133): the workspace's ChatGPT subscription in Manage → Models. `connecting` while a device code waits at
+ * the provider (`authorization_id`, the vault's), `connected` once the vault keeps the credential (`credential_id`,
+ * with the account), `ended` when the attempt was refused or expired, or the Owner disconnected (ADR-0024: marked, never
+ * deleted). At most one row is not ended per workspace and provider. `connection_id` is the Connection the vault seals
+ * the credential with. No token is here.
+ */
+export const modelSubscription = pgTable(
+  "model_subscription",
+  {
+    id: uuid().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    provider: text().$type<"openai-codex">().notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    status: text().$type<"connecting" | "connected" | "ended">().notNull(),
+    authorizationId: uuid("authorization_id"),
+    credentialId: uuid("credential_id"),
+    accountId: text("account_id"),
+    accountEmail: text("account_email"),
+    connectedAt: timestamp("connected_at", { withTimezone: true }),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    /**
+     * A credential the vault still holds for this attempt after it ended (disconnected, or ended while the vault
+     * finished the sign-in), until the vault retires it; the next disconnection tries again.
+     */
+    retireCredentialId: uuid("retire_credential_id"),
+    /**
+     * An attempt ended while still connecting, whose answer from the vault may have been lost: the vault is asked
+     * once more about its device code, and a credential it kept for it is retired.
+     */
+    settleAuthorization: boolean("settle_authorization").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    uniqueIndex("model_subscription_workspace_id_provider_live_key")
+      .on(table.workspaceId, table.provider)
+      .where(sql`${table.status} <> 'ended'`),
+    check("model_subscription_provider_check", sql`${table.provider} in ('openai-codex')`),
+    check("model_subscription_status_check", sql`${table.status} in ('connecting', 'connected', 'ended')`),
+    check("model_subscription_ended_at_check", sql`(${table.status} = 'ended') = (${table.endedAt} is not null)`),
+    check(
+      "model_subscription_connected_check",
+      sql`(${table.credentialId} is not null) = (${table.connectedAt} is not null and ${table.accountId} is not null)`,
+    ),
+  ],
 );

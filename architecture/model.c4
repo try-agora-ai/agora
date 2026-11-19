@@ -244,6 +244,9 @@ model {
           transação da criação; quem não tem pede pela lista de espera. O operador
           emite e revoga pelo comando signup-invites da API, e SIGN_UP=open abre o
           cadastro (#1074, ADR-0127; tabelas globais signup_invite e waitlist_entry).
+          O operador também liga e desliga, por workspace, uma feature de uma lista
+          fechada (workspace_feature, comando workspace-features; canUseFeature
+          decide, desligada por padrão) sem deploy (#1159, ADR-0132).
         '''
         metadata {
           origem 'Better Auth (MIT), adaptador próprio em packages/domain/src/adapters/better-auth'
@@ -954,7 +957,11 @@ model {
         autorização com a guarda contra SSRF, registra o cliente (ou guarda o do catálogo)
         por emissor e monta o endereço com PKCE, guardando o verifier cifrado (#621, #619);
         troca o código e renova com o cliente e o resource da autorização, e retirar
-        apaga os tokens, mantendo a linha (#628, ADR-0077).
+        apaga os tokens, mantendo a linha (#628, ADR-0077). A assinatura do ChatGPT de
+        um workspace (provedor openai_codex) entra por device code: a API inicia e
+        consulta o fluxo, o cofre pergunta ao provedor no ritmo do intervalo, troca o
+        código e guarda a credencial; renova como as outras, e só o Run Worker lê o
+        access token (#1165, ADR-0133).
       '''
       metadata {
         origem 'Fork do serviço oauth da Dust (MIT), ~5 mil linhas'
@@ -1032,6 +1039,7 @@ model {
   agora.connectors -> observability 'OTLP/HTTP'
   agora.core -> observability 'traces por OTLP/HTTP, no trace de quem chama e com agora.run.id quando a chamada vem de um run, sem consulta nem trecho (#332)'
   agora.oauth -> observability 'OTLP/HTTP'
+  agora.oauth -> llm 'sign-in da assinatura do ChatGPT de um workspace: device code, troca do código e renovação, com o cliente público do Codex (#1165, ADR-0133)'
   agora.classifier -> observability 'OTLP/HTTP'
 
   membro -> agora.web 'conversa em Rooms, chats e com o Metis'
@@ -1093,6 +1101,7 @@ model {
   agora.api.library -> agora.oauth 'endereço de autorização e troca do código de uma fonte, e retirada da credencial de uma Connection que não chegou a ser criada; nunca lê token (HTTP interno, com token; ADR-0044)'
   agora.api.library -> agora.oauth 'reconexão: troca o código na credencial da Connection, com a mesma conta no Notion, e marca inválida pela versão a de um Owner rebaixado (#255, ADR-0051)'
   agora.api.library -> agora.oauth 'retira a credencial de uma Connection que um Owner removeu, depois dos Connectors (#316, ADR-0061)'
+  agora.api.catalog -> agora.oauth 'inicia e consulta o device code da assinatura do ChatGPT do workspace, lê o estado da credencial e a retira ao desconectar; nunca lê token (#1166, ADR-0133)'
   agora.api.library -> agora.connectors 'avisa que um Owner reconectou a Connection e lê se ela precisa de reconexão (#255, ADR-0051)'
   agora.api.library -> agora.connectors 'envia arquivos com quem enviou e lista o estado de cada um (HTTP interno, com token; ADR-0046, ADR-0058)'
   agora.api.library -> agora.connectors 'pede o endereço temporário do arquivo de uma citação, para quem lê a Room (ADR-0048)'

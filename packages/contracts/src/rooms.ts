@@ -602,8 +602,16 @@ const LimitReachedRun = z.strictObject({
   requestedBy: UserId,
 });
 
-/** #20: a run that failed, and who asked for it. It posted nothing. ADR-0040: why is not said to the Room. */
-const FailedRun = z.strictObject({ ...runOf, status: z.literal("failed"), requestedBy: UserId });
+/**
+ * #20: a run that failed, and who asked for it. It posted nothing. ADR-0040: why is not said to the Room, except, #1157,
+ * that Agora could not authenticate with the model's provider (`cause`), so the line does not blame the model.
+ */
+const FailedRun = z.strictObject({
+  ...runOf,
+  status: z.literal("failed"),
+  requestedBy: UserId,
+  cause: z.literal("provider_auth").optional(),
+});
 
 /**
  * #37: a run whose workflow was cancelled while it worked, what it left in the Room, and who asked for it: the text it
@@ -1175,15 +1183,17 @@ const lineActions = {
 
 /**
  * Response of `GET /rooms/:roomId/runs/attention` (#20): the runs of the Room that stopped or failed and whose line
- * nobody dismissed, in the order they were asked for. The web shows a line for each until it is dismissed.
+ * nobody dismissed, in the order they were asked for. The web shows a line for each until it is dismissed. #1158: and
+ * the runs a person stopped that no run repeats yet, whose stop line offers Try again.
  */
 export const RunsNeedingAttentionResponse = z.strictObject({
   runs: z.array(
     z.discriminatedUnion("status", [
       LimitReachedRun.extend(lineActions),
       FailedRun.extend(lineActions),
-      // #37: only a cancelled run that posted nothing has a line.
-      CancelledRun.extend({ reason: z.literal("nothing_posted"), ...lineActions }),
+      // #37: only a cancelled run that posted nothing has a line. #1158: a run a person stopped or removed from the
+      // queue is listed for Try again only; its line is the stop's own, and it is never dismissed.
+      CancelledRun.extend({ reason: z.enum(["nothing_posted", "stopped", "removed_from_queue"]), ...lineActions }),
     ]),
   ),
 });

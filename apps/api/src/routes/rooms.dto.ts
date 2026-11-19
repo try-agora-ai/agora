@@ -128,7 +128,13 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
       case "failed":
         return {
           ...system,
-          payload: { ...run, status: payload.status, requestedBy: toPublicId("user", payload.requestedBy) },
+          payload: {
+            ...run,
+            status: payload.status,
+            requestedBy: toPublicId("user", payload.requestedBy),
+            // #1157: only that Agora could not authenticate with the model's provider (ADR-0040, amended).
+            ...(payload.cause !== undefined && { cause: payload.cause }),
+          },
         };
       case "cancelled": {
         const cancelled = { ...run, status: payload.status, requestedBy: toPublicId("user", payload.requestedBy) };

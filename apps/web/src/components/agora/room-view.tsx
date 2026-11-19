@@ -612,23 +612,34 @@ export function RoomView({
   const attention = useRunsNeedingAttention({ client, roomId: room.id, userId: user.id, events: log.events });
   const citationStates = useCitationStates({ client, roomId: room.id, events: log.events });
   const replyRuns = useReplyRuns({ client, roomId: room.id, events: log.events });
-  const notices = attention.runs.map((run) => ({
-    runId: run.runId,
-    triggerSeq: run.triggerSeq,
-    kind: run.status === "cancelled" ? ("stopped" as const) : ("not_responded" as const),
-    agent: agentName(run.agentId),
-    limit: run.status === "limit_reached" ? run.reason : undefined,
-    onDismiss: run.canDismiss ? () => void attention.dismiss(run.runId) : undefined,
-    // #441: an archived Room launches nothing again until it is restored (#439).
-    onRetry: run.canRetry && !archived ? () => void attention.retry(run.runId) : undefined,
-    failed: run.failed,
-    // #648: why it failed stays in Runs (ADR-0040); the line only leads there, and to the agent, for who may go.
-    seeRun: run.canSeeRun && onOpenRun ? { href: runPath(run.runId), open: () => onOpenRun(run.runId) } : undefined,
-    editAgent:
-      run.canEditAgent && onEditAgent
-        ? { href: editAgentPath(run.agentId), open: () => onEditAgent(run.agentId) }
-        : undefined,
-  }));
+  // #1158: a run a person stopped has no line of its own; its stop's line offers Try again, for who may.
+  const stoppedByPerson = (run: (typeof attention.runs)[number]) =>
+    run.status === "cancelled" && (run.reason === "stopped" || run.reason === "removed_from_queue");
+  const stopRetries = new Map(
+    attention.runs
+      .filter((run) => stoppedByPerson(run) && run.canRetry && !archived)
+      .map((run) => [run.runId, { onRetry: () => void attention.retry(run.runId), failed: run.failed === "retry" }]),
+  );
+  const notices = attention.runs
+    .filter((run) => !stoppedByPerson(run))
+    .map((run) => ({
+      runId: run.runId,
+      triggerSeq: run.triggerSeq,
+      kind: run.status === "cancelled" ? ("stopped" as const) : ("not_responded" as const),
+      agent: agentName(run.agentId),
+      limit: run.status === "limit_reached" ? run.reason : undefined,
+      cause: run.status === "failed" ? run.cause : undefined,
+      onDismiss: run.canDismiss ? () => void attention.dismiss(run.runId) : undefined,
+      // #441: an archived Room launches nothing again until it is restored (#439).
+      onRetry: run.canRetry && !archived ? () => void attention.retry(run.runId) : undefined,
+      failed: run.failed,
+      // #648: why it failed stays in Runs (ADR-0040); the line only leads there, and to the agent, for who may go.
+      seeRun: run.canSeeRun && onOpenRun ? { href: runPath(run.runId), open: () => onOpenRun(run.runId) } : undefined,
+      editAgent:
+        run.canEditAgent && onEditAgent
+          ? { href: editAgentPath(run.agentId), open: () => onEditAgent(run.agentId) }
+          : undefined,
+    }));
   const nameOf = (mention: { type: "agent" | "user"; id: string }) =>
     mention.type === "agent" ? agentNames.get(mention.id) : names.get(mention.id);
   mentionName.current = nameOf;
@@ -858,6 +869,7 @@ export function RoomView({
           names={names}
           agentName={agentName}
           notices={notices}
+          stopRetries={stopRetries}
           nameOf={nameOf}
           stickToBottom={stickToBottom}
           onOpenCall={meetingsShown ? (callId, trigger) => openMeetings(trigger, callId) : undefined}

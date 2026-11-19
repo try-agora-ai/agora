@@ -200,6 +200,12 @@ function lineOf(
 }
 
 /**
+ * #1158 (ADR-0071, amended): Try again on the line of a run a person stopped or removed from the queue, as on the line
+ * of one that failed (#233), for who the API says may; `failed` when the last try did not go through (#485).
+ */
+export type StopRetry = { onRetry: () => void; failed: boolean };
+
+/**
  * pen.dev: Conversation / System line (Event=Added|Removed|Left|Promoted|Demoted, #138). A discreet centered line in
  * the conversation for an event of the Room that is not a message.
  */
@@ -208,12 +214,15 @@ export function SystemLine({
   authorName,
   agentName = "Agent",
   nameOfAgent,
+  retry,
 }: {
   event: SystemEvent;
   authorName: string;
   agentName?: string;
   /** #756: the name of the agent that brought a Collection in, or took it out. */
   nameOfAgent: (agentId: string) => string;
+  /** #1158: only on the line of a stopped run that may still be tried again. */
+  retry?: StopRetry | undefined;
 }) {
   const line = lineOf(event, authorName, agentName, nameOfAgent);
   if (!line) return null;
@@ -223,10 +232,16 @@ export function SystemLine({
       <p className="flex items-center justify-center gap-1.5 text-xs leading-normal text-muted-foreground">
         <Icon aria-hidden className="size-3.5 shrink-0" />
         {text}
+        {retry && (
+          <button type="button" onClick={retry.onRetry} className="font-medium text-primary hover:underline">
+            Try again
+          </button>
+        )}
       </p>
       {done?.map((action, index) => (
         <p key={`${index}-${action}`}>{action}</p>
       ))}
+      {retry?.failed && <p className="text-destructive">Couldn't try this again. Try again in a moment.</p>}
     </div>
   );
 }

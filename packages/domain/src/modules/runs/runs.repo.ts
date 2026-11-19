@@ -1,8 +1,25 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, notInArray, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  notExists,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
+import type { AgentRuntimeFailureReason } from "../../ports/agent-runtime.ts";
 import { agentVersion } from "../agents/index.ts";
 import {
   isRunCancellation,
@@ -249,6 +266,8 @@ export async function transitionRun(
         outcome: RunOutcome;
         /** #307: written by the post, with the reply. */
         originCollectionIds?: string[] | null;
+        /** #1157: why the model could not be reached, for a failed run. */
+        modelFailureReason?: AgentRuntimeFailureReason | undefined;
       },
 ): Promise<boolean> {
   const stamp =
@@ -259,6 +278,8 @@ export async function transitionRun(
           ...("originCollectionIds" in change &&
             change.originCollectionIds !== undefined && { originCollectionIds: change.originCollectionIds }),
           ...("stoppedBy" in change && { stoppedBy: change.stoppedBy }),
+          ...("modelFailureReason" in change &&
+            change.modelFailureReason !== undefined && { modelFailureReason: change.modelFailureReason }),
         }
       : "at" in change && change.to === "working"
         ? { startedAt: change.at }
@@ -416,8 +437,13 @@ export async function dangerouslyFindRunsAcrossWorkspaces(
   return rows.map(toRecord);
 }
 
-/** A run that stopped or failed and whose Room line nobody dismissed yet (#20). */
-export type UndismissedRun = Pick<RunRecord, "id" | "agentId" | "triggerSeq" | "requestedBy" | "status" | "outcome">;
+/**
+ * A run that stopped or failed and whose Room line nobody dismissed yet (#20). #1157: whether its model could not be
+ * reached for a reason the runtime named, Agora's own auth with the provider.
+ */
+export type UndismissedRun = Pick<RunRecord, "id" | "agentId" | "triggerSeq" | "requestedBy" | "status" | "outcome"> & {
+  providerAuthFailed: boolean;
+};
 
 /**
  * The runs that have a line in the Room: stopped at a limit or failed (#20), or cancelled before writing anything
@@ -429,14 +455,43 @@ const hasRoomLine = () =>
     and(eq(run.status, "cancelled"), eq(run.outcome, "nothing_posted")),
   );
 
-/** The runs of the Room with a line that nobody dismissed, in the order they were asked for. */
+/**
+ * #1158 (ADR-0071, amended): a run a person stopped or removed from the queue. It has no line of its own and is never
+ * dismissed (`run_dismissed_status_check`); the Room's "Ana stopped Atlas." offers Try again until a run repeats it.
+ */
+export const STOPPED_BY_PERSON = ["stopped", "removed_from_queue"] as const;
+
+const retry = alias(run, "retry");
+
+/**
+ * The runs of the Room with a line that nobody dismissed, and #1158 those a person stopped that no run repeats yet, in
+ * the order they were asked for.
+ */
 export async function findUndismissedRuns(db: Db | Tx, auth: AuthContext, roomId: string): Promise<UndismissedRun[]> {
+  const notRepeated = notExists(
+    db
+      .select({ id: retry.id })
+      .from(retry)
+      .where(and(eq(retry.workspaceId, run.workspaceId), eq(retry.retryOf, run.id))),
+  );
   const rows = await db
-    .select(runColumns)
+    .select({ ...runColumns, modelFailureReason: run.modelFailureReason })
     .from(run)
-    .where(and(inWorkspace(run.workspaceId, auth), eq(run.roomId, roomId), hasRoomLine(), isNull(run.dismissedAt)))
+    .where(
+      and(
+        inWorkspace(run.workspaceId, auth),
+        eq(run.roomId, roomId),
+        or(
+          and(hasRoomLine(), isNull(run.dismissedAt)),
+          and(eq(run.status, "cancelled"), inArray(run.outcome, [...STOPPED_BY_PERSON]), notRepeated),
+        ),
+      ),
+    )
     .orderBy(asc(run.createdAt), asc(run.id));
-  return rows.map(toRecord);
+  return rows.map(({ modelFailureReason, ...row }) => ({
+    ...toRecord(row),
+    providerAuthFailed: modelFailureReason !== null,
+  }));
 }
 
 /** ADR-0126: which of `runIds`, in the caller's workspace, had their Room line dismissed or were tried again. */

@@ -9,7 +9,7 @@ it("an Owner opens Models from Manage", async () => {
       "/api/me": SIGNED_IN,
       "/api/rooms": NO_ROOMS,
       "/api/rooms/all": { status: 200, body: { rooms: [] } },
-      "/api/models": { status: 200, body: { providers: [], defaultModelId: null } },
+      "/api/models": { status: 200, body: { providers: [], defaultModelId: null, defaultModelChosen: false } },
     },
     "/manage/rooms",
   );

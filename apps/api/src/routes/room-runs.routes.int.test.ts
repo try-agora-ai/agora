@@ -18,6 +18,7 @@ import {
   changeRunState,
   endAgentStep,
   endRunWithoutReply,
+  endStoppedRun,
   generateRunReply,
   postRunReply,
   startAgentStep,
@@ -560,7 +561,12 @@ it.each([
 );
 
 /** Ada asked Atlas in her Room, and the run ended with `outcome`; Bea is a member of the Room who did not ask. */
-async function adaRunEnded(app: App, deps: TestDeps, outcome: "model_refused" | "agent_not_in_room" | "cost_limit") {
+async function adaRunEnded(
+  app: App,
+  deps: TestDeps,
+  outcome: "model_refused" | "agent_not_in_room" | "cost_limit",
+  modelFailureReason?: "oauth_auth",
+) {
   const room = await scenario(app, deps);
   const asked = await expectJson(
     await post(app, room.ada.session, `/rooms/${room.roomId}/messages`, mentioningAtlas(room.atlasId)),
@@ -577,7 +583,7 @@ async function adaRunEnded(app: App, deps: TestDeps, outcome: "model_refused" | 
   if (!launched) throw new Error("no run was launched");
   const auth = { userId: launched.requestedBy, workspaceId: launched.workspaceId, role: launched.role };
   await changeRunState(deps, auth, { runId: launched.runId, status: "working" });
-  await endRunWithoutReply(deps, auth, { runId: launched.runId, outcome });
+  await endRunWithoutReply(deps, auth, { runId: launched.runId, outcome, modelFailureReason });
   return { ...room, runId: `run_${launched.runId}`, triggerSeq: asked.seq };
 }
 
@@ -616,6 +622,44 @@ it("whoever opens the Room gets the run that stopped at its limit of cost, with 
       canEditAgent: false,
     },
   ]);
+});
+
+// fails if: a run that failed because Agora could not authenticate with the model's provider reaches the Room, live or
+// when it opens, without saying so, and its line blames the model (#1157); or with the runtime's code
+it("whoever opens the Room gets the run Agora could not authenticate for with provider_auth, in the list and the log", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const room = await adaRunEnded(app, deps, "model_refused", "oauth_auth");
+
+  const listed = await attentionOf(app, room.beaSession, room.roomId);
+  const { events } = await expectJson(
+    await app.request(`/rooms/${room.roomId}/events`, { headers: room.beaSession }),
+    200,
+    RoomEventsResponse,
+  );
+
+  expect(listed).toEqual([
+    {
+      runId: room.runId,
+      agentId: room.atlasId,
+      triggerSeq: room.triggerSeq,
+      status: "failed",
+      cause: "provider_auth",
+      requestedBy: room.ada.userId,
+      canDismiss: false,
+      canRetry: false,
+      canSeeRun: false,
+      canEditAgent: false,
+    },
+  ]);
+  expect(events.at(-1)?.payload).toEqual({
+    runId: room.runId,
+    agentId: room.atlasId,
+    triggerSeq: room.triggerSeq,
+    status: "failed",
+    cause: "provider_auth",
+    requestedBy: room.ada.userId,
+  });
 });
 
 // fails if: whoever opens the Room does not get the run that failed with who asked, by public ids (and not why,
@@ -840,4 +884,57 @@ it("a run that ended done answers 409 run_not_retryable", async () => {
   const res = await retry(app, owner.session, roomId, runId);
 
   expect((await expectJson(res, 409, Problem)).code).toBe("run_not_retryable");
+});
+
+// fails if: a run Bea stopped offers no Try again to who asked, or Try again is refused, or who stopped it without
+// having asked launches it again; or it is not the same rule as a failed run's (#1158, ADR-0071 amended)
+it("a run a member stopped is listed for Try again to who asked, who gets 201; the member who stopped it 403", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const room = await scenario(app, deps);
+  const { ada: owner, beaSession, roomId, atlasId } = room;
+  const asked = await expectJson(
+    await post(app, owner.session, `/rooms/${roomId}/messages`, mentioningAtlas(atlasId)),
+    201,
+    RoomEvent,
+  );
+  const bea = await expectJson(await app.request("/me", { headers: beaSession }), 200, MeResponse);
+  expect(
+    (await post(app, owner.session, `/rooms/${roomId}/members`, { eventId: nextEventId(), userId: bea.user.id }))
+      .status,
+  ).toBe(201);
+  const [launched] = deps.runLauncher.launched;
+  if (!launched) throw new Error("no run was launched");
+  const auth = { userId: launched.requestedBy, workspaceId: launched.workspaceId, role: launched.role };
+  await changeRunState(deps, auth, { runId: launched.runId, status: "working" });
+  const runId = `run_${launched.runId}`;
+  expect((await post(app, beaSession, `/rooms/${roomId}/runs/${runId}/stop`, { eventId: nextEventId() })).status).toBe(
+    202,
+  );
+  await endStoppedRun(deps, auth, { runId: launched.runId });
+  deps.runLauncher.launched.length = 0;
+
+  const listed = await attentionOf(app, owner.session, roomId);
+  const byBea = await retry(app, beaSession, roomId, runId);
+  const byAda = await expectJson(await retry(app, owner.session, roomId, runId), 201, RetryRunResponse);
+
+  expect(listed).toEqual([
+    {
+      runId,
+      agentId: atlasId,
+      triggerSeq: asked.seq,
+      status: "cancelled",
+      reason: "stopped",
+      requestedBy: owner.userId,
+      canDismiss: false,
+      canRetry: true,
+      canSeeRun: false,
+      canEditAgent: false,
+    },
+  ]);
+  expect((await expectJson(byBea, 403, Problem)).code).toBe("forbidden");
+  expect(deps.runLauncher.launched).toEqual([
+    expect.objectContaining({ runId: fromPublicId("run", byAda.runId), retryOf: launched.runId }),
+  ]);
+  expect(await attentionOf(app, owner.session, roomId)).toEqual([]);
 });

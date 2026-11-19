@@ -1,6 +1,6 @@
 # ADR-0040: O run que falhou ou parou num limite mostra "couldn't respond", com uma frase por limite e Try again, que lança um run novo uma vez só, e o motivo técnico sai da Room
 
-Status: proposta; emendada (ADR-0056, ADR-0071)
+Status: proposta; emendada (ADR-0056, ADR-0071, #1157, #1158)
 Data: 2026-10-17
 Origem: #233 (decisões do fundador em 2026-10-17: a Room mostra "Atlas couldn't respond" com "Try again", sem expor o motivo técnico; e, depois da pesquisa sobre a Dust, o card de limite com uma frase curta por tipo de limite). Emenda o ADR-0036 e o ADR-0037.
 
@@ -31,6 +31,19 @@ Pela #20 e pelos ADR-0036 e ADR-0037, um run que falha ou que esbarra num limite
 - **Repetir uma repetição.** Um run repetido que falha tem a própria linha e o próprio Try again; cada run é repetido no máximo uma vez, e a corrente fica no registro.
 - **Registro e telemetria.** `GET /runs` leva `retryOf` e `retriedBy`; a tela Runs mostra "retry" na repetição e "tried again" no run repetido, com o id do outro ao passar o mouse, ao lado do motivo; o run do meio de uma corrente mostra os dois. O `RunRequest` leva `retryOf` opcional, e o interceptador de activity do Run Worker o põe no contexto do run: todo span aberto nas activities do run novo, os do Postgres e o do modelo inclusive, sai com `agora.run.retry_of`. As linhas de log "run created" (na API) e "run state changed" do run novo também levam `retryOf`. A barreira de saída só deixa sair um id de run nesse atributo, e só códigos em `agora.run.status` e `agora.run.outcome`.
 - **O workflow não muda.** Ele só passa o pedido às activities; o campo novo do pedido é opcional, e os históricos gravados continuam repetindo (`replay.wf.test.ts`). Por isso não há `patched()`.
+
+## Emenda (#1157): a falha de autenticação do Ágora com o provider ganha uma frase na Room
+
+Decisão do orquestrador, por delegação do fundador em 2026-11-18, revisável na revisão conjunta do staging. Um run que falha antes de chegar ao provider, porque o Ágora não conseguiu ler, gravar, renovar ou derivar a credencial, ou porque o provider não está configurado, terminava `model_refused` e a tela culpava o modelo por uma falha nossa.
+
+- **No registro.** O run guarda o motivo fechado em `run.model_failure_reason` (anulável, migration aditiva): um dos códigos de `AgentRuntimeFailureReason` (`credential_read`, `credential_store`, `oauth_refresh`, `oauth_auth`, `api_key_auth`, `not_configured`), lidos das frases fixas do runtime, nunca do que o provider disse (ADR-0014). O desfecho continua `model_refused`, e a telemetria por desfecho não muda; o motivo segue na linha de log "run state changed" (`modelFailureReason`). Runs anteriores ficam com o motivo vazio e se leem como antes.
+- **Em Manage → Runs.** `GET /runs` leva `modelFailureReason`; a linha e o detalhe mostram "Agora could not authenticate with the model provider" no lugar de "model refused". Sem motivo, nada muda.
+- **Na Room.** O `run.state_changed` de `failed` e `GET /rooms/:roomId/runs/attention` levam `cause: "provider_auth"` só nesse caso, nunca o código do runtime. Embaixo de "<agent> couldn't respond", a linha diz "Agora could not authenticate with the model provider.", como as frases de limite: texto da web, escolhido pelo código. As demais falhas continuam sem frase e sem motivo na Room.
+- **Workflow.** A activity do turno do modelo põe o motivo nos `details` da falha; o workflow o lê e o passa ao `endRun`, que o confere contra a lista. Só muda o argumento de uma activity, e os históricos gravados continuam repetindo, sem `patched()`.
+
+## Emenda (#1158): o run que uma pessoa parou também se repete
+
+Pela emenda da #1158 ao ADR-0071, o run parado ou retirado da fila por uma pessoa oferece Try again na linha da parada, com o mesmo `retryRun`, o mesmo `canRetryRun` e a mesma rota; não ganha linha de atenção nem Dismiss, e não é marcado dispensado. O cancelado sem pessoa (`nothing_posted`) continua só com Dismiss. A alternativa rejeitada "Try again no cancelado sem texto" continua valendo para ele.
 
 ## Alternativas rejeitadas
 
