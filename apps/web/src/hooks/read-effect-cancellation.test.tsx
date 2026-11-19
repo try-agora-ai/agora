@@ -90,9 +90,9 @@ it("unmount cancels the invite preview", async () => {
   await act(async () => undefined);
 });
 
-// fails if: closing the Room's Collections panel leaves its reading alive
-it("closing the Room Collections panel cancels its list", async () => {
-  const { api, client } = held(["/api/rooms/room_a/collections"]);
+// fails if: closing the Room's Collections panel leaves either of its readings alive (#758: the list and the knowledge)
+it("closing the Room Collections panel cancels its list and its knowledge", async () => {
+  const { api, client } = held(["/api/rooms/room_a/collections", "/api/rooms/room_a/knowledge"]);
   const { rerender, unmount } = renderHook(
     ({ open }) =>
       useRoomCollections({
@@ -105,9 +105,10 @@ it("closing the Room Collections panel cancels its list", async () => {
       }),
     { initialProps: { open: true } },
   );
-  expect(api.signals).toHaveLength(1);
+  expect([...api.requests].sort()).toEqual(["GET /api/rooms/room_a/collections", "GET /api/rooms/room_a/knowledge"]);
+  expect(api.signals).toHaveLength(2);
   rerender({ open: false });
-  expect(api.signals[0]?.aborted).toBe(true);
+  expect(api.signals.map((signal) => signal.aborted)).toEqual([true, true]);
   unmount();
   await act(async () => undefined);
 });

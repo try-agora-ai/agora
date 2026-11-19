@@ -46,7 +46,12 @@ afterEach(() => {
 
 type OpenedRoom = typeof ROOM & { agents?: Array<{ agentId: string; name: string; archived: boolean }> };
 
-function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA = ADA, opened: OpenedRoom = ROOM) {
+function renderRoom(
+  routes: Parameters<typeof fakeApiFetch>[0],
+  user: typeof ADA = ADA,
+  opened: OpenedRoom = ROOM,
+  direct?: { name: string },
+) {
   const api = fakeApiFetch(routes);
   const live = fakeRealtime();
   const client = createApiClient({ fetch: api.fetch });
@@ -64,6 +69,7 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA
       failureText={() => "Could not reach Agora."}
       onSignedOut={() => signedOut.push(room.id)}
       onRemoved={() => undefined}
+      direct={direct}
     />
   );
   const { rerender } = render(view(opened));
@@ -544,6 +550,24 @@ it("a Room without messages shows its start, with the composer focused, and the 
   expect(composer()).toBeEnabled();
   expect(screen.getByRole("button", { name: "Add people" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Add agent" })).toBeVisible();
+});
+
+// fails if: a direct message without messages reads as a Room, with its "#", its text or its Add people and Add agent,
+// or does not say that only the two people read it (ADR-0135, #1189)
+it("a direct message without messages says only the two people read it, with nothing of a Room's start", async () => {
+  renderRoom({ [EVENTS]: EMPTY }, ADA, ROOM, { name: "Bea Souza" });
+
+  expect(
+    await screen.findByRole("heading", { level: 2, name: "This is the start of your direct message with Bea Souza" }),
+  ).toBeVisible();
+  expect(screen.getByText("Only you and Bea Souza can read these messages.")).toBeVisible();
+  // The "#" of a Room's start is its hidden Hash icon, drawn only with this title and text: gone with them.
+  expect(screen.queryByText(/This is the start of Product launch/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Everyone in the Room/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Add people" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Add agent" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /in this Room/ })).not.toBeInTheDocument();
+  expect(composer()).toBeEnabled();
 });
 
 // fails if: the start of the Room leaves out who is in it, counts an archived agent, drops Add people or Add agent,

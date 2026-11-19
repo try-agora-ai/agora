@@ -1,10 +1,13 @@
 import { expect } from "@playwright/test";
+import { addKnowledge } from "./agent-knowledge.ts";
 import { api, bodyOf, type Person } from "./collaboration.ts";
 import { stackInfo } from "./stack.ts";
 
 /**
  * #393: the Owner connects the stack's fake Linear for the Collection Delivery, with create_issue needing approval, and
- * gives its Tool to Atlas. #442: shared with the archive journey, which needs a pending approval too.
+ * gives its Tool to Atlas. #442: shared with the archive journey, which needs a pending approval too. #755, #758
+ * (ADR-0082): a Tool for a Collection applies only to an agent that knows it, and a Room no longer links one, so Atlas
+ * learns Delivery in the same edit.
  */
 export async function connectLinear(owner: Person) {
   const page = owner.page;
@@ -55,6 +58,9 @@ export async function connectLinear(owner: Person) {
   await catalog.getByRole("button", { name: "Add capabilities (1)", exact: true }).click();
   await expect(catalog).toHaveCount(0);
   await expect(edit.getByRole("listitem", { name: "Linear", exact: true })).toBeVisible();
+  if ((await edit.getByRole("listitem", { name: "Delivery", exact: true }).count()) === 0) {
+    await addKnowledge(page, edit, ["Delivery"]);
+  }
   await edit.getByRole("button", { name: "Review changes", exact: true }).click();
   const review = page.getByRole("dialog", { name: "Review changes", exact: true });
   await review.getByRole("button", { name: "Save", exact: true }).click();

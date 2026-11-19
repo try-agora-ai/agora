@@ -1,5 +1,5 @@
 import type { AttachmentResponse, MeResponse, ProblemCode, RoomResponse } from "@agora/contracts";
-import { MessageSquare, Phone } from "lucide-react";
+import { MessageCircle, MessageSquare, Phone } from "lucide-react";
 import {
   type ComponentProps,
   type ReactNode,
@@ -899,6 +899,16 @@ export function RoomView({
             settings === null && contextOpen && contextSeq !== null
               ? { seq: contextSeq, controls: ROOM_CONTEXT_SOURCES_ID }
               : null
+          }
+          // ADR-0135, #1189: a direct message is not a Room: its start names the other person and who reads it.
+          start={
+            direct && (
+              <WorkEmptyState
+                icon={MessageCircle}
+                title={`This is the start of your direct message with ${direct.name}`}
+                description={`Only you and ${direct.name} can read these messages.`}
+              />
+            )
           }
           emptyPeople={
             <PeopleGroup
