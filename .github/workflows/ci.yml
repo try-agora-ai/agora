@@ -1,8 +1,8 @@
 name: CI
 
-# In shadow on Blacksmith's runners (ADR-0130): it runs on every pull request and every push to development, but the
-# gate is still the commit status `local-ci`, from `bun run ci:local` (docs/DEVELOPMENT.md). `scripts/ci-shadow.mjs`
-# compares the two, commit by commit.
+# On Blacksmith's runners (ADR-0130), on every pull request and every push to development. Since #1148 it is the merge
+# gate for development (ADR-0087): `bun run publish:pr` and the agent guard read its `CI passed` job on the exact commit.
+# The local CI (`local-ci`) is the fallback the founder decides on; `scripts/ci-shadow.mjs` compares the two.
 on:
   pull_request:
   push:
@@ -213,7 +213,7 @@ jobs:
   # downloads Temporal's binary on its first run.
   e2e:
     name: End-to-end journeys
-    # ADR-0092: journeys run at night, not on a pull request, which local-ci does not run them on either.
+    # ADR-0092: journeys run at night, not on a pull request.
     if: github.event_name != 'pull_request'
     runs-on: blacksmith-4vcpu-ubuntu-2404
     # The first build of the Core and the vault (#261) takes most of it: the runner starts without their build cache.
@@ -395,3 +395,21 @@ jobs:
       - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
       - name: Build the group's images and check that they start with environment variables only
         run: ./scripts/smoke-images.sh ${{ matrix.group }}
+
+  # #1148: the one check the merge gate reads (ADR-0087), green only when the plan ran and every job it started passed.
+  # A job left out by its `if` reads `skipped`, which is fine; the plan failing skips everything, which is not.
+  passed:
+    name: CI passed
+    needs: [plan, checks, tests, e2e, architecture, rust, images]
+    if: always()
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 2
+    steps:
+      - name: The plan and every job it started passed
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+          PLAN: ${{ needs.plan.result }}
+        run: |
+          echo "$RESULTS"
+          test "$PLAN" = success
+          if echo "$RESULTS" | grep -Eq '"(failure|cancelled)"'; then exit 1; fi
