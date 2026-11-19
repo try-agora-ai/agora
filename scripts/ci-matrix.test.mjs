@@ -130,6 +130,31 @@ test("a pull request runs only the jobs that fit their budget; a push runs them 
   assert.equal(forEvent(everything, "push"), everything);
 });
 
+// fails if: a pull request that changes the contracts merges without the web and API suites that compare their exact
+// shapes (#1207), runs them at a budget other than the push's, or a pull request that does not change them runs them
+test("a pull request that changes the contracts also runs the web and API suites, at the push's budget", () => {
+  const limits = (list) => list.map(({ name, budget, timeout }) => [name, budget, timeout]);
+  const push = githubJobs(planFor({ event: "push", files: [], root })).tests;
+  const pushed = (name) => limits(push.filter((job) => job.name === name))[0];
+  const contracts = ["packages/contracts/src/tools.ts"];
+  const pr = forEvent(jobsFor(contracts), "pull_request", undefined, contracts);
+  assert.deepEqual(limits(pr.tests), [
+    pushed("test apps/api"),
+    pushed("test apps/web"),
+    ["test packages/contracts", 2, 4],
+  ]);
+  assert.deepEqual(pushed("test apps/web"), ["test apps/web", 5, 7]);
+  const domain = ["packages/domain/src/schema.ts"];
+  assert.deepEqual(named(forEvent(jobsFor(domain), "pull_request", undefined, domain).tests), []);
+  const web = ["apps/web/src/App.tsx"];
+  assert.deepEqual(named(forEvent(jobsFor(web), "pull_request", undefined, web).tests), []);
+  // Only what the plan reaches: a contracts test or README changes nothing the web or the API run.
+  const contractTest = ["packages/contracts/src/agents.unit.test.ts", "packages/contracts/README.md"];
+  assert.deepEqual(named(forEvent(jobsFor(contractTest), "pull_request", undefined, contractTest).tests), [
+    "test packages/contracts",
+  ]);
+});
+
 // fails if: a push to development runs only what its diff reaches: the whole suite runs before anything reaches main
 test("a push to development plans the whole suite, without journeys or mutation", () => {
   const push = githubJobs(planFor({ event: "push", files: ["docs/README.md"], root }));

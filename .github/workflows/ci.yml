@@ -28,7 +28,8 @@ env:
 
 jobs:
   # #1084: the plan of `bun run ci:local` (scripts/ci-plan.mjs), turned into jobs. A pull request runs what its diff
-  # reaches among the jobs that fit their budget (#1090, scripts/ci-matrix.mjs); a push to development runs the whole
+  # reaches among the jobs that fit their budget (#1090, scripts/ci-matrix.mjs), plus the web and API suites when it
+  # changes the contracts (#1211); a push to development runs the whole
   # suite. Each step is a job of its own, with its own time budget, so the
   # run takes as long as its slowest job.
   plan:
