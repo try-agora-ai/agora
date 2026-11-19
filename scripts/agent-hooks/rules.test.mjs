@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { evaluateCommand } from "./rules.mjs";
 
-const GREEN = "local-ci-green";
+const GREEN = "sha";
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 
 test("only the founder can seed the mutation baseline, while normal nightly runs remain free", () => {
@@ -41,6 +41,33 @@ test("inline code cannot forge the mutation baseline or call its writer", () => 
   }
 });
 
+const CI = ".github/workflows/ci.yml";
+const FORMAT = ".github/workflows/pr-format.yml";
+const numberOf = (selector) => (selector === "current" ? 1 : Number(selector));
+const headOf = (selector) => `${GREEN}-${selector}`;
+const run = (path, id, conclusion, sha, pr, more = {}) => ({
+  id,
+  path,
+  head_sha: sha,
+  event: "pull_request",
+  status: conclusion ? "completed" : "in_progress",
+  conclusion: conclusion ?? null,
+  html_url: `https://github.com/try-agora-ai/agora/actions/runs/${id}`,
+  pull_requests: [pr],
+  ...more,
+});
+/**
+ * The Actions runs of a PR's head commit. Decoys, always present: a green run of another workflow file, of another pull
+ * request on the same commit and of a push; only the runs of ci.yml and pr-format.yml of this PR and commit may count.
+ */
+const runsFor = (status, sha, pr) => [
+  run(".github/workflows/other.yml", 1, "success", sha, pr),
+  run(CI, 2, "success", sha, pr + 1000),
+  run(CI, 3, "success", sha, pr, { event: "push" }),
+  ...(status ? [run(CI, 10, { SUCCESS: "success", FAILURE: "failure", PENDING: undefined }[status], sha, pr)] : []),
+  run(FORMAT, 11, "success", sha, pr),
+];
+
 /** GitHub is a third party, so `gh` is the one thing faked here. Each PR number maps to its state on GitHub. */
 function context(overrides = {}) {
   const prs = {
@@ -59,20 +86,24 @@ function context(overrides = {}) {
     env: overrides.env,
     gh(args) {
       ghCalls.push(args);
+      if (args[0] === "api") {
+        const sha = /head_sha=([^&]+)/.exec(args[1])?.[1];
+        const entry = Object.entries(prs).find(([selector]) => headOf(selector) === sha);
+        if (!entry) return { status: 1, stdout: "" };
+        const [selector, pr] = entry;
+        return { status: 0, stdout: JSON.stringify(pr.runs ?? runsFor(pr.status, sha, numberOf(selector))) };
+      }
       const selector = args[2]?.startsWith("-") ? "current" : args[2];
-      const pr = prs[selector?.replace(/.*\/pull\//, "")];
+      const key = selector?.replace(/.*\/pull\//, "");
+      const pr = prs[key];
       if (!pr) return { status: 1, stdout: "" };
       return {
         status: 0,
         stdout: JSON.stringify({
-          url: `https://github.com/${pr.repo ?? "try-agora-ai/agora"}/pull/${selector}`,
+          url: `https://github.com/${pr.repo ?? "try-agora-ai/agora"}/pull/${numberOf(key)}`,
+          number: numberOf(key),
           baseRefName: pr.base,
-          headRefOid: GREEN,
-          statusCheckRollup: [
-            { __typename: "CheckRun", name: "local-ci", conclusion: "SUCCESS" },
-            ...(pr.status ? [{ __typename: "StatusContext", context: "local-ci", state: pr.status }] : []),
-            { __typename: "StatusContext", context: "other", state: "SUCCESS" },
-          ],
+          headRefOid: headOf(key),
         }),
       };
     },
@@ -83,28 +114,28 @@ function context(overrides = {}) {
 }
 
 const blocked = [
-  // merge without local-ci success on the exact commit
-  ["gh pr merge 6", /local-ci/],
-  ["gh pr merge 7 --merge", /local-ci/],
-  ["gh pr merge 8 --squash --delete-branch", /local-ci/],
+  // merge without the Actions CI green on the exact commit
+  ["gh pr merge 6", /Actions CI is not green/],
+  ["gh pr merge 7 --merge", /Actions CI is not green/],
+  ["gh pr merge 8 --squash --delete-branch", /Actions CI is not green/],
   ["gh pr merge 404", /could not confirm/],
-  ["gh pr merge https://github.com/try-agora-ai/agora/pull/6", /local-ci/],
-  ["gh -R try-agora-ai/agora pr merge 6", /local-ci/],
-  ["cd x && gh pr merge 6", /local-ci/],
-  ["timeout 30 gh pr merge 6", /local-ci/],
-  ["env GH_TOKEN=x gh pr merge 6", /local-ci/],
-  ["/usr/bin/gh pr merge 6", /local-ci/],
-  ["bash -c 'gh pr merge 6'", /local-ci/],
-  ['eval "gh pr merge 6"', /local-ci/],
-  ['echo ok; g"h" pr merge 6', /local-ci/],
-  ["x=$(gh pr merge 6)", /local-ci/],
+  ["gh pr merge https://github.com/try-agora-ai/agora/pull/6", /Actions CI is not green/],
+  ["gh -R try-agora-ai/agora pr merge 6", /Actions CI is not green/],
+  ["cd x && gh pr merge 6", /Actions CI is not green/],
+  ["timeout 30 gh pr merge 6", /Actions CI is not green/],
+  ["env GH_TOKEN=x gh pr merge 6", /Actions CI is not green/],
+  ["/usr/bin/gh pr merge 6", /Actions CI is not green/],
+  ["bash -c 'gh pr merge 6'", /Actions CI is not green/],
+  ['eval "gh pr merge 6"', /Actions CI is not green/],
+  ['echo ok; g"h" pr merge 6', /Actions CI is not green/],
+  ["x=$(gh pr merge 6)", /Actions CI is not green/],
   ["gh pr merge $PR", /literal/],
   ["gh pr merge $(cat n)", /literal/],
   ["$GH pr merge 5", /literal/],
   ["echo 5 | xargs gh pr merge", /literal/],
-  ["gh api -X PUT repos/try-agora-ai/agora/pulls/6/merge", /local-ci/],
-  ["gh api repos/try-agora-ai/agora/pulls/6/merge --method=PUT", /local-ci/],
-  ["gh api repos/{owner}/{repo}/pulls/6/merge -f merge_method=merge", /local-ci/],
+  ["gh api -X PUT repos/try-agora-ai/agora/pulls/6/merge", /Actions CI is not green/],
+  ["gh api repos/try-agora-ai/agora/pulls/6/merge --method=PUT", /Actions CI is not green/],
+  ["gh api repos/{owner}/{repo}/pulls/6/merge -f merge_method=merge", /Actions CI is not green/],
   ["gh api repos/try-agora-ai/agora/merges -f base=development -f head=x", /merge/],
   ["gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'", /merge/],
   ["gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {}) { clientMutationId } }'", /merge/],
@@ -113,12 +144,12 @@ const blocked = [
   ["python3 -c 'import os; os.system(\"gh pr merge 5\")'", /inline/],
   ["gh alias set m 'pr merge'", /alias/],
   // gh api: a query, a full URL or a variable must not hide the merge (review of #817)
-  ["gh api -X PUT 'repos/try-agora-ai/agora/pulls/6/merge?merge_method=squash'", /local-ci/],
-  ["gh api -X PUT https://api.github.com/repos/try-agora-ai/agora/pulls/6/merge", /local-ci/],
-  ["gh api -X PUT /repos/try-agora-ai/agora/pulls/6/merge/", /local-ci/],
+  ["gh api -X PUT 'repos/try-agora-ai/agora/pulls/6/merge?merge_method=squash'", /Actions CI is not green/],
+  ["gh api -X PUT https://api.github.com/repos/try-agora-ai/agora/pulls/6/merge", /Actions CI is not green/],
+  ["gh api -X PUT /repos/try-agora-ai/agora/pulls/6/merge/", /Actions CI is not green/],
   ["gh api -X PUT repos/$REPO/pulls/5/merge", /literal/],
   ["gh api -X PUT repos/try-agora-ai/agora/pulls/$N/merge", /literal/],
-  ["gh api -X GET -X PUT repos/try-agora-ai/agora/pulls/6/merge", /local-ci/],
+  ["gh api -X GET -X PUT repos/try-agora-ai/agora/pulls/6/merge", /Actions CI is not green/],
   ["gh api -X POST https://api.github.com/repos/o/r/merges -f base=development", /merge/],
   ["gh api -X PATCH https://api.github.com/repos/o/r/pulls/5 -f base=main", /main/],
   ["gh api -X PATCH https://api.github.com/repos/o/r/git/refs/heads/main?x=1 -f sha=abc", /main/],
@@ -235,9 +266,9 @@ const blocked = [
   ["git commit -anm x", /no-verify/],
   ["git commit -m --dry-run --no-verify", /no-verify/],
   // a flag value is not the flag: these do merge, deploy or open the PR
-  ["gh pr merge 6 --body --help", /local-ci/],
-  ["gh pr merge 6 -- --help", /local-ci/],
-  ["gh pr merge 6 --dry-run", /local-ci/],
+  ["gh pr merge 6 --body --help", /Actions CI is not green/],
+  ["gh pr merge 6 -- --help", /Actions CI is not green/],
+  ["gh pr merge 6 --dry-run", /Actions CI is not green/],
   ["gh pr create --base main --title --dry-run", /main/],
   ["gh pr edit 5 --base main --dry-run", /main/],
   ["railway up -e --help", /production/],
@@ -377,26 +408,116 @@ for (const command of allowed) {
 test("checks the PR the command names, once for each merge in the line", () => {
   // fails if: only the first merge of a compound command is checked
   const block = evaluateCommand("gh pr merge 5 && gh pr merge 6", context());
-  assert.match(block.reason, /#?6|local-ci/);
+  assert.match(block.reason, /#6 .*ci\.yml run 10 on sha-6 ended failure/);
 });
 
-test("a green status on another context does not count", () => {
-  // fails if: the check passes on any green status, instead of on the commit status named local-ci
+test("a run of another workflow, pull request or event does not count", () => {
+  // fails if: the gate passes on a green run of another workflow file, of another pull request on the same commit, or of
+  // a push, which the decoys of every fake PR are; PR 8 has nothing else
   const block = evaluateCommand("gh pr merge 8", context());
-  assert.match(block.reason, /local-ci/);
+  assert.match(block.reason, /ci\.yml has no run of #8 on sha-8/);
 });
 
-test("asks GitHub for the head commit and its statuses in the repository the command names", () => {
-  // fails if: `-R` is dropped, and the status of a PR with the same number in the current repository is read
+test("the newest run of each gate workflow, on the PR's own head commit, is the one that counts", () => {
+  // fails if: an older green run covers a newer red or running one, an older cancelled run blocks a newer green one, the
+  // pull request format is not required, or a green run of another commit counts (#1148 review)
+  const sha = (n) => `sha-${n}`;
+  const prs = {
+    20: {
+      base: "development",
+      runs: [
+        run(CI, 10, "success", sha(20), 20),
+        run(FORMAT, 11, "cancelled", sha(20), 20),
+        run(FORMAT, 12, "success", sha(20), 20),
+      ],
+    },
+    21: {
+      base: "development",
+      runs: [
+        run(CI, 10, "success", sha(21), 21),
+        run(CI, 13, "failure", sha(21), 21),
+        run(FORMAT, 11, "success", sha(21), 21),
+      ],
+    },
+    22: { base: "development", runs: [run(CI, 10, "success", sha(22), 22)] },
+    23: {
+      base: "development",
+      // A new run waiting on its jobs: the green of the older one does not stand in for it.
+      runs: [
+        run(CI, 10, "success", sha(23), 23),
+        run(CI, 13, undefined, sha(23), 23),
+        run(FORMAT, 11, "success", sha(23), 23),
+      ],
+    },
+    24: {
+      base: "development",
+      runs: [run(CI, 10, "success", "older-commit", 24), run(FORMAT, 11, "success", "older-commit", 24)],
+    },
+  };
+  assert.equal(evaluateCommand("gh pr merge 20", context({ prs })), null);
+  assert.match(evaluateCommand("gh pr merge 21", context({ prs })).reason, /ci\.yml run 13 on sha-21 ended failure/);
+  assert.match(evaluateCommand("gh pr merge 22", context({ prs })).reason, /pr-format\.yml has no run of #22/);
+  assert.match(evaluateCommand("gh pr merge 23", context({ prs })).reason, /ci\.yml run 13 on sha-23 is in_progress/);
+  assert.match(evaluateCommand("gh pr merge 24", context({ prs })).reason, /has no run of #24 on sha-24/);
+});
+
+test("runs that cannot be read refuse the merge", () => {
+  // fails if: an unreadable answer from GitHub is taken as green
+  const prs = { 25: { base: "development", runs: "not a list" } };
+  assert.match(evaluateCommand("gh pr merge 25", context({ prs })).reason, /could not read the runs of the Actions CI/);
+});
+
+test("the local CI in place of Actions is the founder's, not an agent's", () => {
+  // fails if: an agent takes the fallback on its own, or hides the flag in a variable (#1148)
+  for (const command of [
+    "bun run publish:pr fix/1-x /tmp/pr.md --local-ci",
+    "bun run publish:pr -- --local-ci fix/1-x /tmp/pr.md",
+    "scripts/ci-lock.sh node scripts/publish-pr.mjs fix/1-x /tmp/pr.md --local-ci",
+    "bun run publish:pr fix/1-x /tmp/pr.md $FLAG",
+    "bun run publish:pr fix/1-x --local-ci /tmp/pr.md",
+  ]) {
+    assert.match(evaluateCommand(command, context())?.reason ?? "", /founder's decision/, command);
+  }
+  assert.match(
+    evaluateCommand('bun run publish:pr fix/1-x "$BODY"', context())?.reason ?? "",
+    /founder's decision/,
+    "an unquoted variable could split into the description and the flag",
+  );
+  assert.equal(evaluateCommand("bun run publish:pr fix/1-x ~/.local/state/pr.md", context()), null);
+});
+
+test("a check run is not written by hand", () => {
+  // fails if: an agent posts the check the merge gate reads
+  for (const command of [
+    "gh api repos/try-agora-ai/agora/check-runs -f name='CI passed' -f head_sha=abc -f conclusion=success",
+    "curl -d x https://api.github.com/repos/o/r/check-runs",
+  ]) {
+    assert.match(evaluateCommand(command, context())?.reason ?? "", /check run/, command);
+  }
+  assert.equal(evaluateCommand("gh api repos/try-agora-ai/agora/commits/abc/check-runs", context()), null);
+});
+
+test("asks GitHub for the head commit and its runs in the repository the command names", () => {
+  // fails if: `-R` is dropped, and the runs of a PR with the same number in the current repository are read
   const ctx = context();
   evaluateCommand("gh -R try-agora-ai/agora pr merge 5", ctx);
-  assert.deepEqual(ctx.ghCalls, [
-    ["pr", "view", "5", "--json", "url,baseRefName,headRefOid,statusCheckRollup", "--repo", "try-agora-ai/agora"],
+  assert.deepEqual(ctx.ghCalls[0], [
+    "pr",
+    "view",
+    "5",
+    "--json",
+    "url,number,baseRefName,headRefOid",
+    "--repo",
+    "try-agora-ai/agora",
   ]);
+  assert.equal(
+    ctx.ghCalls[1][1],
+    "repos/try-agora-ai/agora/actions/runs?head_sha=sha-5&event=pull_request&per_page=100",
+  );
 });
 
 test("a merge in another repository is not this project's gate", () => {
-  // fails if: the guard refuses merges in repositories that have no local-ci at all
+  // fails if: the guard refuses merges in repositories that have no such check at all
   const prs = { 70: { base: "main", repo: "someone/else" } };
   assert.equal(evaluateCommand("gh pr merge 70 -R someone/else", context({ prs })), null);
 });
@@ -461,7 +582,8 @@ test("runs gh in the directory the command moved to", () => {
     return gh(args);
   };
   evaluateCommand("cd other && gh pr merge 5", ctx);
-  assert.deepEqual(calls, ["/repo/other"]);
+  // Two calls since #1148: the PR, then the Actions runs of its head commit.
+  assert.deepEqual(calls, ["/repo/other", "/repo/other"]);
 });
 
 test("refuses a push when the versioned hooks are not active in that checkout", () => {

@@ -17,7 +17,7 @@ O Ágora é um workspace em que pessoas e agents de IA trabalham juntos em Rooms
 | Checagem de tipos de um pacote | `bun run --filter <pacote> typecheck` |
 | Gerar e aplicar migrations | `bun run db:generate` e `bun run db:migrate` |
 | Teste de um crate Rust | `cargo test -p <crate> <nome>` |
-| Autor; publicar | `bun run verify:changed`; `bun run publish:pr <branch> <descrição>`, que roda o CI local (`bun run ci:local <PR>`) |
+| Autor; publicar | `bun run verify:changed`; `bun run publish:pr <branch> <descrição>`, que espera o CI do Actions no commit exato |
 | Um check só, quando o `verify` acusar | `bun run <nome da falha>` (`check:<nome>`, `test:scripts`, `arch:validate`) |
 
 Use Node.js 24. `<pacote>` é o nome no `package.json` (`@agora/api`, `@agora/domain`, `@agora/web`, `@agora/contracts`, `@agora/telemetry`). Os testes precisam de `bun run infra:up`. Rode sempre a variante por arquivo ou por pacote; a suíte inteira fica para o CI.
@@ -76,7 +76,7 @@ Carregue a skill antes de começar; não adivinhe o padrão. Quando usar cada um
 
 ## Pronto significa
 
-- Autor: `bun run verify:changed` passa; CI: o status `local-ci` está verde no commit final (`docs/DEVELOPMENT.md`).
+- Autor: `bun run verify:changed` passa; CI: o CI do Actions está verde no commit final (`docs/DEVELOPMENT.md`).
 - Cada critério de aceite da issue foi conferido, um a um.
 - O teste novo falha sem a mudança e passa com ela.
 
@@ -85,4 +85,4 @@ Carregue a skill antes de começar; não adivinhe o padrão. Quando usar cada um
 - Todo trabalho sai de `development` numa branch curta (`feat/<issue>-<slug>`, `fix/…`, `chore/…`, `docs/…`, `spike/…`) e volta por pull request, uma issue por pull request (ADR-0016).
 - Antes de abrir, rode `bun run check:pr <arquivo> --before-review`, que confere descrição, branches, testes, dependências, commits, plano e revisão, e diz o que falta.
 - O pull request atende aos critérios técnicos de `docs/REVIEW.md` e aos gates de `docs/DEVELOPMENT.md`.
-- Só se faz merge com o status `local-ci` verde no commit exato, e só o fundador aprova a `main` (ADR-0087). Os git hooks e a guarda de `scripts/agent-hooks/` recusam o resto; quando recusarem, siga o caminho que a mensagem indica, sem contornar.
+- Só se faz merge com o CI do Actions verde no commit exato, pelo `bun run publish:pr`, e só o fundador aprova a `main` (ADR-0087). O CI local (`--local-ci`) é reserva para o Actions fora do ar, e só o fundador decide usá-la. Os git hooks e a guarda de `scripts/agent-hooks/` recusam o resto; quando recusarem, siga o caminho que a mensagem indica, sem contornar.

@@ -1,8 +1,9 @@
 name: CI
 
-# In shadow on Blacksmith's runners (ADR-0130): it runs on every pull request and every push to development, but the
-# gate is still the commit status `local-ci`, from `bun run ci:local` (docs/DEVELOPMENT.md). `scripts/ci-shadow.mjs`
-# compares the two, commit by commit.
+# On Blacksmith's runners (ADR-0130), on every pull request and every push to development. Since #1148 it is the merge
+# gate for development (ADR-0087): `bun run publish:pr` and the agent guard need its newest run of the pull request on
+# the exact commit to conclude success, which it does only when every job passed or was skipped by its own `if`.
+# The local CI (`local-ci`) is the fallback the founder decides on; `scripts/ci-shadow.mjs` compares the two.
 on:
   pull_request:
   push:
@@ -213,7 +214,7 @@ jobs:
   # downloads Temporal's binary on its first run.
   e2e:
     name: End-to-end journeys
-    # ADR-0092: journeys run at night, not on a pull request, which local-ci does not run them on either.
+    # ADR-0092: journeys run at night, not on a pull request.
     if: github.event_name != 'pull_request'
     runs-on: blacksmith-4vcpu-ubuntu-2404
     # The first build of the Core and the vault (#261) takes most of it: the runner starts without their build cache.
@@ -395,3 +396,4 @@ jobs:
       - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
       - name: Build the group's images and check that they start with environment variables only
         run: ./scripts/smoke-images.sh ${{ matrix.group }}
+
