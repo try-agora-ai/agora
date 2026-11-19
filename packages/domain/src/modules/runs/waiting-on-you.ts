@@ -4,7 +4,7 @@ import { findAgentSummaries } from "../agents/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { findActiveToolNames, findToolAccountMode } from "../library/index.ts";
 import { canDecideApproval } from "../policy/index.ts";
-import { listActiveRoomsOfCaller, listAttentionEventsOfCaller } from "../rooms/index.ts";
+import { listActiveRoomsOfCaller, listAttentionEventsOfCaller, listPendingMentionsOfCaller } from "../rooms/index.ts";
 import { listPendingApprovalsIn } from "./approvals.repo.ts";
 import { findDismissedRunIds } from "./runs.repo.ts";
 
@@ -45,6 +45,17 @@ type FailedRuns = Place & {
   lastAt: Date;
 };
 
+/**
+ * #1156: the messages that name the person directly in one Room, by someone else, not read yet nor answered: how many,
+ * who named them, the most recent first, and the first one's seq, never what was written. One item per Room.
+ */
+type MentionsWaiting = Place & {
+  firstSeq: number;
+  count: number;
+  mentionedBy: Array<Named & { type: "user" | "agent" }>;
+  lastAt: Date;
+};
+
 /** ADR-0126: replies to the person and mentions of them in one Room, told as a one-line story. */
 type RoomUpdates = Place & {
   /** The Room's last seq: how far "Mark all read" reads it. */
@@ -66,8 +77,9 @@ export type WaitingOnYou = {
   approvals: ApprovalWaiting[];
   agentsWaiting: AgentWaiting[];
   failures: FailedRuns[];
+  mentions: MentionsWaiting[];
   updates: RoomUpdates[];
-  /** What the badge counts: approvals, agents waiting and failures. Updates are not counted. */
+  /** What the badge counts: approvals, agents waiting, failures and direct mentions. Updates are not counted. */
   needsYou: number;
   /** Replies and mentions the person has not read yet. */
   updatesSinceYouLeft: number;
@@ -90,14 +102,20 @@ const snippetOf = (text: string) => (text.length <= SNIPPET ? text : `${text.sli
  * again, dismissed or followed by a reply of the agent leaves, and updates count as read once the person reads the Room
  * past them (`markRoomRead`).
  */
-export async function listWaitingOnYou(deps: Pick<Deps, "db" | "clock">, auth: AuthContext): Promise<WaitingOnYou> {
+export async function listWaitingOnYou(
+  deps: Pick<Deps, "db" | "clock">,
+  auth: AuthContext,
+  // How many replies, mentions and failures are read at most; a test lowers it to reach it.
+  { eventLimit = EVENT_LIMIT }: { eventLimit?: number } = {},
+): Promise<WaitingOnYou> {
   const rooms = await listActiveRoomsOfCaller(deps.db, auth);
   const byId = new Map(rooms.map((each) => [each.id, each]));
   const placeOf = (roomId: string): Place => {
     const found = byId.get(roomId);
     return { roomId, roomName: found && !found.personal ? found.name : null };
   };
-  const [pending, events] = await Promise.all([
+  const since = new Date(deps.clock.now().getTime() - SEEN_FOR_MS);
+  const [pending, events, pendingMentions] = await Promise.all([
     listPendingApprovalsIn(
       deps.db,
       auth,
@@ -105,9 +123,11 @@ export async function listWaitingOnYou(deps: Pick<Deps, "db" | "clock">, auth: A
     ),
     listAttentionEventsOfCaller(deps.db, auth, {
       rooms,
-      since: new Date(deps.clock.now().getTime() - SEEN_FOR_MS),
-      limit: EVENT_LIMIT,
+      since,
+      limit: eventLimit,
     }),
+    // #1156: apart from the rest, so that newer things elsewhere do not push a pending mention out of the limit.
+    listPendingMentionsOfCaller(deps.db, auth, rooms),
   ]);
   const toolIds = [...new Set(pending.map((each) => each.toolId))];
   const agentIds = [
@@ -115,10 +135,14 @@ export async function listWaitingOnYou(deps: Pick<Deps, "db" | "clock">, auth: A
     ...events.flatMap((event) =>
       event.kind === "run_end" ? [event.agentId] : event.author.type === "agent" ? [event.author.id] : [],
     ),
+    ...pendingMentions.flatMap((each) =>
+      each.authors.flatMap((author) => (author.type === "agent" ? [author.id] : [])),
+    ),
   ];
   const personIds = [
     ...pending.map((each) => each.requestedBy),
     ...events.flatMap((event) => (event.kind === "mention" && event.author.type === "user" ? [event.author.id] : [])),
+    ...pendingMentions.flatMap((each) => each.authors.flatMap((author) => (author.type === "user" ? [author.id] : []))),
   ];
   const [agents, people, toolNames, modes] = await Promise.all([
     findAgentSummaries(deps.db, auth, [...new Set(agentIds)]),
@@ -196,10 +220,24 @@ export async function listWaitingOnYou(deps: Pick<Deps, "db" | "clock">, auth: A
     }
   }
 
-  // Updates, per Room: the replies and mentions not read yet, or, in a Room read already, the recent ones.
+  // #1156: a direct mention not read yet needs the person, until they read past it or write in the Room after it.
+  // Only people are mentioned one by one: every mention is direct. It goes here instead of Updates.
+  const mentions: MentionsWaiting[] = pendingMentions.map((each) => ({
+    ...placeOf(each.roomId),
+    firstSeq: each.firstSeq,
+    count: each.count,
+    mentionedBy: each.authors.map((author) => ({
+      type: author.type,
+      ...(author.type === "agent" ? agentOf(author.id) : personOf(author.id)),
+    })),
+    lastAt: each.lastAt,
+  }));
+
+  // Updates, per Room: the replies not read yet, or, in a Room read already, the recent replies and mentions.
   const byRoom = new Map<string, typeof events>();
   for (const event of events) {
     if (event.kind === "run_end" && event.status !== "replied") continue;
+    if (event.kind === "mention" && event.unread) continue;
     byRoom.set(event.roomId, [...(byRoom.get(event.roomId) ?? []), event]);
   }
   const updates: RoomUpdates[] = [];
@@ -231,8 +269,9 @@ export async function listWaitingOnYou(deps: Pick<Deps, "db" | "clock">, auth: A
     approvals,
     agentsWaiting,
     failures: failed,
+    mentions,
     updates,
-    needsYou: approvals.length + agentsWaiting.length + failed.length,
+    needsYou: approvals.length + agentsWaiting.length + failed.length + mentions.length,
     updatesSinceYouLeft: updates.reduce((sum, each) => sum + each.unread, 0),
   };
 }
