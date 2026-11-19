@@ -160,7 +160,9 @@ it("approves, declines with a reason, retries and opens from the line", async ()
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   await waitFor(() => expect(props.onRetryRun).toHaveBeenCalledWith(failure));
 
-  fireEvent.click(screen.getAllByRole("button", { name: "Open" })[0] as HTMLElement);
+  const [openWaiting] = screen.getAllByRole("button", { name: "Open" });
+  if (!openWaiting) throw new Error("no Open on the waiting agent's line");
+  fireEvent.click(openWaiting);
   expect(props.onOpen).toHaveBeenCalledWith(expect.objectContaining({ roomId: CHAT, roomName: null }));
 });
 
