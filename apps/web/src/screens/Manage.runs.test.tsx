@@ -30,6 +30,7 @@ const run = (n: number, overrides: Record<string, unknown> = {}) => ({
   requesterName: "Bea Souza",
   status: "done",
   outcome: "posted",
+  modelFailureReason: null,
   createdAt: "2026-10-16T10:00:00.000Z",
   startedAt: "2026-10-16T10:00:00.000Z",
   finishedAt: "2026-10-16T10:01:12.000Z",
@@ -545,6 +546,33 @@ it("See why in Runs, on a Room's line of a failed run, opens the run beside the 
   expect(await screen.findByRole("dialog", { name: "Atlas" })).toBeVisible();
   expect(window.location.pathname).toBe(`/manage/runs/${FAILED.id}`);
   expect(api.requests.filter((request) => request === "GET /api/rooms")).toHaveLength(1);
+});
+
+// fails if: a run that failed because Agora could not authenticate with the model's provider reads "model refused" in
+// Runs, in its row or its detail, blaming the model for Agora's failure (#1157); or a run refused with no reason, as
+// every run before #1157, stops reading "model refused"
+it("a run Agora could not authenticate for reads so in its row and detail, and one with no reason as model refused", async () => {
+  const unauthenticated = { ...FAILED, id: run(3).id, modelFailureReason: "oauth_auth" };
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      ...FILTERS,
+      [runsUrl()]: page([unauthenticated, FAILED], null),
+      [`/api/runs/${unauthenticated.id}`]: { status: 200, body: { run: unauthenticated, gate: [], checker: null } },
+    },
+    "/manage/runs",
+  );
+
+  await waitFor(() =>
+    expect(rows()).toEqual([
+      "Atlasv3 · gpt-4.1Design teamBea Souza6s12.1k / 0$0.0042FailedAgora could not authenticate with the model provider——",
+      "Atlasv3 · gpt-4.1Design teamBea Souza6s12.1k / 0$0.0042Failedmodel refused——",
+    ]),
+  );
+  fireEvent.click(screen.getAllByRole("button", { name: /Agora could not authenticate/ })[0] as HTMLElement);
+  const sheet = await screen.findByRole("dialog", { name: "Atlas" });
+  expect(within(sheet).getByText("Agora could not authenticate with the model provider")).toBeVisible();
+  expect(within(sheet).queryByText("model refused")).toBeNull();
 });
 
 // fails if: the address of a run, where the line of a failure in a Room leads an Owner (#648), does not open that run's
