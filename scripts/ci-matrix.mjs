@@ -31,10 +31,26 @@ const PULL_REQUEST_JOBS = new Set([
 /**
  * #1211: the web and API suites compare the exact shapes of the contracts, and a change to them reached development
  * untested and turned it red (#1207). A pull request whose diff touches the contracts runs those two suites too, at the
- * budget of the push's full suite (ADR-0130, #1211 amendment); only when its plan reaches them, as for any other job.
+ * budget of the push's full suite (ADR-0130, #1211 amendment). Only when the contract files alone reach them: a test or
+ * a README of the package does not, even beside a change elsewhere that brings the web's suite into the plan.
  */
 const CONTRACTS = /^packages\/contracts\//;
 const CONTRACT_CONSUMERS = ["test apps/web", "test apps/api"];
+
+/**
+ * The consumers' jobs the diff's contract files reach by themselves, in the plan of ci-plan.mjs.
+ *
+ * @param {string[]} files what the diff changed
+ * @param {string} root the tree of the commit being checked
+ * @param {(path: string) => string | undefined} [baseVersion] a file's content on the base branch
+ */
+export function contractConsumers(files, root, baseVersion) {
+  const contracts = files.filter((file) => CONTRACTS.test(file));
+  // ciPlan reads an empty list as a wrong one and plans everything.
+  if (contracts.length === 0) return [];
+  const reached = new Set(ciPlan(contracts, root, baseVersion).map(({ name }) => name));
+  return CONTRACT_CONSUMERS.filter((name) => reached.has(name));
+}
 
 /**
  * Minutes (ADR-0015, #1090). The job's last step fails it past its budget (scripts/ci-budget.mjs); `timeout-minutes`,
@@ -60,13 +76,12 @@ const limits = (name, kind, pullRequestJobs) => {
 };
 
 /**
- * On a pull request, only the jobs of the pull request's list, plus the contracts' consumers when `files` touch the
- * contracts (#1211); on a push, every job of the plan. The consumers keep the budget githubJobs gave them: they are not
+ * On a pull request, only the jobs of the pull request's list, plus the `consumers` the contracts reach
+ * (contractConsumers, #1211); on a push, every job of the plan. The consumers keep the budget githubJobs gave them: they are not
  * on the list, so it is the full suite's.
  */
-export function forEvent(jobs, event, pullRequestJobs = PULL_REQUEST_JOBS, files = []) {
+export function forEvent(jobs, event, pullRequestJobs = PULL_REQUEST_JOBS, consumers = []) {
   if (event !== "pull_request") return jobs;
-  const consumers = files.some((file) => CONTRACTS.test(file)) ? CONTRACT_CONSUMERS : [];
   const listed = ({ name }) => pullRequestJobs.has(name) || consumers.includes(name);
   return {
     checks: jobs.checks.filter(listed),
@@ -148,7 +163,14 @@ if (import.meta.main) {
           .split("\n")
           .filter(Boolean)
       : [];
-  const lines = outputLines(forEvent(githubJobs(planFor({ event, files, root })), event, PULL_REQUEST_JOBS, files));
+  const lines = outputLines(
+    forEvent(
+      githubJobs(planFor({ event, files, root })),
+      event,
+      PULL_REQUEST_JOBS,
+      event === "pull_request" ? contractConsumers(files, root) : [],
+    ),
+  );
   console.log(lines.join("\n"));
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
 }

@@ -2,7 +2,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { forEvent, githubJobs, IMAGE_GROUPS, outputLines, planFor, shellJoin } from "./ci-matrix.mjs";
+import {
+  contractConsumers,
+  forEvent,
+  githubJobs,
+  IMAGE_GROUPS,
+  outputLines,
+  planFor,
+  shellJoin,
+} from "./ci-matrix.mjs";
 import { ciPlan } from "./ci-plan.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -131,28 +139,32 @@ test("a pull request runs only the jobs that fit their budget; a push runs them 
 });
 
 // fails if: a pull request that changes the contracts merges without the web and API suites that compare their exact
-// shapes (#1207), runs them at a budget other than the push's, or a pull request that does not change them runs them
+// shapes (#1207), runs them at a budget other than the push's, or a pull request that changes no production contract
+// runs them, even when another file of its diff brings them into the plan
 test("a pull request that changes the contracts also runs the web and API suites, at the push's budget", () => {
   const limits = (list) => list.map(({ name, budget, timeout }) => [name, budget, timeout]);
+  const prFor = (files) =>
+    forEvent(
+      jobsFor(files),
+      "pull_request",
+      undefined,
+      contractConsumers(files, root, () => undefined),
+    ).tests;
   const push = githubJobs(planFor({ event: "push", files: [], root })).tests;
   const pushed = (name) => limits(push.filter((job) => job.name === name))[0];
-  const contracts = ["packages/contracts/src/tools.ts"];
-  const pr = forEvent(jobsFor(contracts), "pull_request", undefined, contracts);
-  assert.deepEqual(limits(pr.tests), [
+  assert.deepEqual(limits(prFor(["packages/contracts/src/tools.ts"])), [
     pushed("test apps/api"),
     pushed("test apps/web"),
     ["test packages/contracts", 2, 4],
   ]);
   assert.deepEqual(pushed("test apps/web"), ["test apps/web", 5, 7]);
-  const domain = ["packages/domain/src/schema.ts"];
-  assert.deepEqual(named(forEvent(jobsFor(domain), "pull_request", undefined, domain).tests), []);
-  const web = ["apps/web/src/App.tsx"];
-  assert.deepEqual(named(forEvent(jobsFor(web), "pull_request", undefined, web).tests), []);
-  // Only what the plan reaches: a contracts test or README changes nothing the web or the API run.
+  assert.deepEqual(named(prFor(["packages/domain/src/schema.ts"])), []);
+  assert.deepEqual(named(prFor(["apps/web/src/App.tsx"])), []);
+  // A contracts test or README changes nothing the web or the API run, alone or beside a change to the web.
   const contractTest = ["packages/contracts/src/agents.unit.test.ts", "packages/contracts/README.md"];
-  assert.deepEqual(named(forEvent(jobsFor(contractTest), "pull_request", undefined, contractTest).tests), [
-    "test packages/contracts",
-  ]);
+  assert.deepEqual(named(prFor(contractTest)), ["test packages/contracts"]);
+  assert.deepEqual(named(prFor([...contractTest, "apps/web/src/App.tsx"])), ["test packages/contracts"]);
+  assert.deepEqual(contractConsumers([], root), []);
 });
 
 // fails if: a push to development runs only what its diff reaches: the whole suite runs before anything reaches main
