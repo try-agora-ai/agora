@@ -88,7 +88,7 @@ async function elsewhere(person: Person) {
 test("the six steps of the actions and several agents demo", async ({ signIn }) => {
   const owner = await signIn("Helena Prado", (context) => context.addInitScript(recordNotices));
 
-  // fails if: the Owner cannot connect Linear for the Room's Collection and give its Tool to the agent.
+  // fails if: the Owner cannot connect Linear for Delivery and give its Tool, and Delivery, to the agent.
   await test.step("1. the Owner connects Linear for Delivery and assigns it to Atlas", () => connectLinear(owner));
 
   const ana = await signIn("Ana Souza", (context) => context.addInitScript(recordNotices));
