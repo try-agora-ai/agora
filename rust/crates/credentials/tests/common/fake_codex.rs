@@ -51,6 +51,8 @@ struct Inner {
     expires_in: i64,
     polls: usize,
     refreshes: usize,
+    /// Exchanges of an authorization code asked, answered or not.
+    exchanges: usize,
     token_prefix: String,
     /// The next poll answers `slow_down`.
     slow_down_next: bool,
@@ -215,6 +217,10 @@ impl FakeCodex {
         self.lock().refreshes
     }
 
+    pub fn exchanges(&self) -> usize {
+        self.lock().exchanges
+    }
+
     pub fn hold_next_refresh(&self) -> HeldRefresh {
         let (arrived_tx, arrived_rx) = oneshot::channel();
         let (release_tx, release_rx) = oneshot::channel();
@@ -326,6 +332,9 @@ async fn oauth_token(State(inner): State<Arc<Mutex<Inner>>>, Form(form): Form<Ha
     let invalid_grant = || (StatusCode::BAD_REQUEST, Json(json!({ "error": "invalid_grant" }))).into_response();
     if form.get("client_id").map(String::as_str) != Some(CLIENT_ID) {
         return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "invalid_client" }))).into_response();
+    }
+    if form.get("grant_type").map(String::as_str) == Some("authorization_code") {
+        inner.lock().expect("state").exchanges += 1;
     }
     if std::mem::take(&mut inner.lock().expect("state").token_down_next) {
         return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": "unavailable" }))).into_response();

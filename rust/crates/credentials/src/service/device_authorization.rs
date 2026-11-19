@@ -162,19 +162,17 @@ impl Vault {
                             seal(&verifier, Field::CodeVerifier)?,
                         );
                         // Committed before the exchange is asked: a vault that stops while it waits keeps the approval,
-                        // which the provider will not give again. The next poll, or the exchange below under a fresh
-                        // lock, takes it from the row.
+                        // which the provider will not give again. The exchange then goes through the same gates as any
+                        // poll, on the row as it is now (ended, expired, not due yet because another poll exchanged it
+                        // first), so polls at once exchange it at most once per interval.
                         device_store::keep_approval(&mut *tx, workspace, id, &sealed_code, &sealed_verifier).await?;
                         tx.commit().await?;
-                        tx = self.pool.begin().await?;
-                        let current = device_store::lock(&mut *tx, workspace, id)
-                            .await?
-                            .ok_or(VaultError::AuthorizationNotFound)?;
-                        if current.status != DeviceAuthorizationStatus::Pending || current.sealed_approval.is_none() {
-                            // Another poll took the approval in between; the next poll reads what it left.
-                            return Ok(answer(DeviceAuthorizationStatus::Pending));
-                        }
-                        (code, verifier)
+                        drop((code, verifier));
+                        return Box::pin(self.poll_device_authorization(DeviceAuthorizationPollRequest {
+                            workspace_id: workspace,
+                            authorization_id: id,
+                        }))
+                        .await;
                     }
                     Ok(DevicePoll::Pending) => {
                         device_store::wait(&mut *tx, workspace, id, row.interval_seconds).await?;

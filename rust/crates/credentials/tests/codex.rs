@@ -658,3 +658,45 @@ async fn the_approval_is_kept_before_the_exchange_is_asked() {
     assert!(kept, "the approval was not committed before the exchange");
     assert_eq!(polling.await.expect("poll"), 200);
 }
+
+// fails if: two polls at once both exchange the approval within one interval, after the provider rate limited the
+// first exchange
+#[tokio::test]
+async fn polls_at_once_exchange_the_approval_once_per_interval() {
+    let (codex, vault) = setup().await;
+    codex.set_interval("10");
+    let (ws, conn) = (workspace(), connection());
+    let authorization = start(&vault, &ws, &conn).await;
+    codex.approve(authorization["user_code"].as_str().unwrap(), ada());
+    codex.answer_next_token(429, json!({ "error": "rate_limit_exceeded" }));
+
+    let polls: Vec<_> = (0..4)
+        .map(|_| {
+            let (url, body) = (
+                vault.url.clone(),
+                json!({ "workspace_id": ws, "authorization_id": authorization["authorization_id"] }),
+            );
+            tokio::spawn(async move {
+                reqwest::Client::new()
+                    .post(format!("{url}/v1/subscriptions/device-authorization/poll"))
+                    .bearer_auth(API)
+                    .json(&body)
+                    .send()
+                    .await
+                    .expect("poll")
+                    .status()
+                    .as_u16()
+            })
+        })
+        .collect();
+    for poll in polls {
+        poll.await.expect("poll");
+    }
+
+    assert_eq!(
+        codex.exchanges(),
+        1,
+        "the approval was exchanged more than once within the interval"
+    );
+    assert_eq!(codex.polls(), 1);
+}
