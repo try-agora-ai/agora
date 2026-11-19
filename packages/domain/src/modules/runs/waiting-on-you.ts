@@ -4,7 +4,7 @@ import { findAgentSummaries } from "../agents/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { findActiveToolNames, findToolAccountMode } from "../library/index.ts";
 import { canDecideApproval } from "../policy/index.ts";
-import { findLastOwnMessageSeqs, listActiveRoomsOfCaller, listAttentionEventsOfCaller } from "../rooms/index.ts";
+import { listActiveRoomsOfCaller, listAttentionEventsOfCaller, listPendingMentionsOfCaller } from "../rooms/index.ts";
 import { listPendingApprovalsIn } from "./approvals.repo.ts";
 import { findDismissedRunIds } from "./runs.repo.ts";
 
@@ -105,8 +105,8 @@ const snippetOf = (text: string) => (text.length <= SNIPPET ? text : `${text.sli
 export async function listWaitingOnYou(
   deps: Pick<Deps, "db" | "clock">,
   auth: AuthContext,
-  // How many replies, mentions and failures are read at most; a test lowers it to reach it.
-  { eventLimit = EVENT_LIMIT }: { eventLimit?: number } = {},
+  // How many replies, mentions and failures, and how many pending mentions, are read at most; a test lowers them.
+  { eventLimit = EVENT_LIMIT, mentionLimit = MENTION_LIMIT }: { eventLimit?: number; mentionLimit?: number } = {},
 ): Promise<WaitingOnYou> {
   const rooms = await listActiveRoomsOfCaller(deps.db, auth);
   const byId = new Map(rooms.map((each) => [each.id, each]));
@@ -115,7 +115,7 @@ export async function listWaitingOnYou(
     return { roomId, roomName: found && !found.personal ? found.name : null };
   };
   const since = new Date(deps.clock.now().getTime() - SEEN_FOR_MS);
-  const [pending, events, unreadMentions, ownLastSeqs] = await Promise.all([
+  const [pending, events, pendingMentions] = await Promise.all([
     listPendingApprovalsIn(
       deps.db,
       auth,
@@ -126,25 +126,21 @@ export async function listWaitingOnYou(
       since,
       limit: eventLimit,
     }),
-    listAttentionEventsOfCaller(deps.db, auth, { rooms, since, limit: MENTION_LIMIT, unreadMentionsOnly: true }),
-    findLastOwnMessageSeqs(
-      deps.db,
-      auth,
-      rooms.map((each) => each.id),
-    ),
+    // #1156: apart from the rest, so that newer things elsewhere do not push a pending mention out of the limit.
+    listPendingMentionsOfCaller(deps.db, auth, { rooms, limit: mentionLimit }),
   ]);
   const toolIds = [...new Set(pending.map((each) => each.toolId))];
   const agentIds = [
     ...pending.map((each) => each.agentId),
-    ...[...events, ...unreadMentions].flatMap((event) =>
+    ...events.flatMap((event) =>
       event.kind === "run_end" ? [event.agentId] : event.author.type === "agent" ? [event.author.id] : [],
     ),
+    ...pendingMentions.mentions.flatMap((each) => (each.author.type === "agent" ? [each.author.id] : [])),
   ];
   const personIds = [
     ...pending.map((each) => each.requestedBy),
-    ...[...events, ...unreadMentions].flatMap((event) =>
-      event.kind === "mention" && event.author.type === "user" ? [event.author.id] : [],
-    ),
+    ...events.flatMap((event) => (event.kind === "mention" && event.author.type === "user" ? [event.author.id] : [])),
+    ...pendingMentions.mentions.flatMap((each) => (each.author.type === "user" ? [each.author.id] : [])),
   ];
   const [agents, people, toolNames, modes] = await Promise.all([
     findAgentSummaries(deps.db, auth, [...new Set(agentIds)]),
@@ -224,18 +220,15 @@ export async function listWaitingOnYou(
 
   // #1156: a direct mention not read yet needs the person, until they read past it or write in the Room after it.
   // Only people are mentioned one by one: every mention is direct. It goes here instead of Updates.
-  const mentions: MentionWaiting[] = [];
-  for (const event of unreadMentions) {
-    if (event.kind !== "mention") continue;
-    if (event.seq < (ownLastSeqs.get(event.roomId) ?? 0)) continue;
-    const by = event.author.type === "agent" ? agentOf(event.author.id) : personOf(event.author.id);
-    mentions.push({
-      ...placeOf(event.roomId),
-      seq: event.seq,
-      mentionedBy: { type: event.author.type, ...by },
-      createdAt: event.createdAt,
-    });
-  }
+  const mentions: MentionWaiting[] = pendingMentions.mentions.map((each) => ({
+    ...placeOf(each.roomId),
+    seq: each.seq,
+    mentionedBy: {
+      type: each.author.type,
+      ...(each.author.type === "agent" ? agentOf(each.author.id) : personOf(each.author.id)),
+    },
+    createdAt: each.createdAt,
+  }));
 
   // Updates, per Room: the replies not read yet, or, in a Room read already, the recent replies and mentions.
   const byRoom = new Map<string, typeof events>();
@@ -275,7 +268,8 @@ export async function listWaitingOnYou(
     failures: failed,
     mentions,
     updates,
-    needsYou: approvals.length + agentsWaiting.length + failed.length + mentions.length,
+    // The list of mentions stops at its limit; the badge counts them all.
+    needsYou: approvals.length + agentsWaiting.length + failed.length + pendingMentions.total,
     updatesSinceYouLeft: updates.reduce((sum, each) => sum + each.unread, 0),
   };
 }

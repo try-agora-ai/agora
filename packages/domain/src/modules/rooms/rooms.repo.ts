@@ -7,7 +7,25 @@ import {
   StoredAttachmentRefs,
   StoredMemoryCitation,
 } from "@agora/contracts";
-import { and, asc, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  ne,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -357,13 +375,7 @@ export type CallerAttentionEvent = {
 export async function listAttentionEventsOfCaller(
   db: Db | Tx,
   auth: AuthContext,
-  input: {
-    rooms: Array<{ id: string; lastReadSeq: number }>;
-    since: Date;
-    limit: number;
-    // #1156: only the mentions not read yet, which a limit shared with the rest would leave out.
-    unreadMentionsOnly?: boolean;
-  },
+  input: { rooms: Array<{ id: string; lastReadSeq: number }>; since: Date; limit: number },
 ): Promise<CallerAttentionEvent[]> {
   if (input.rooms.length === 0) return [];
   const mention = JSON.stringify([{ type: "user", id: auth.userId }]);
@@ -403,12 +415,8 @@ export async function listAttentionEventsOfCaller(
           roomEvent.roomId,
           input.rooms.map((each) => each.id),
         ),
-        input.unreadMentionsOnly
-          ? and(sql`${roomEvent.seq} > ${lastRead}`, mentions)
-          : and(
-              or(sql`${roomEvent.seq} > ${lastRead}`, gte(roomEvent.createdAt, input.since)),
-              or(mentions, replies, failures),
-            ),
+        or(sql`${roomEvent.seq} > ${lastRead}`, gte(roomEvent.createdAt, input.since)),
+        or(mentions, replies, failures),
       ),
     )
     .orderBy(desc(roomEvent.createdAt), desc(roomEvent.seq))
@@ -436,27 +444,81 @@ export async function listAttentionEventsOfCaller(
   });
 }
 
-/** #1156: the seq of the caller's last message in each of `roomIds`; a Room where they never wrote is left out. */
-export async function findLastOwnMessageSeqs(
+/**
+ * #1156: the messages of `rooms` that mention the caller, by someone else, after the last seq they read there and with
+ * no message of theirs after it: the most recent first, at most `limit`, and how many there are in all.
+ */
+export async function listPendingMentionsOfCaller(
   db: Db | Tx,
   auth: AuthContext,
-  roomIds: string[],
-): Promise<Map<string, number>> {
-  if (roomIds.length === 0) return new Map();
+  input: { rooms: Array<{ id: string; lastReadSeq: number }>; limit: number },
+): Promise<{
+  mentions: Array<{ roomId: string; seq: number; createdAt: Date; author: { type: "user" | "agent"; id: string } }>;
+  total: number;
+}> {
+  if (input.rooms.length === 0) return { mentions: [], total: 0 };
+  const mention = JSON.stringify([{ type: "user", id: auth.userId }]);
+  const lastRead = sql`case ${roomEvent.roomId} ${sql.join(
+    input.rooms.map((each) => sql`when ${each.id}::uuid then ${each.lastReadSeq}::bigint`),
+    sql` `,
+  )} else 0 end`;
+  const own = alias(roomEvent, "own");
   const rows = await db
-    .select({ roomId: roomEvent.roomId, seq: sql<number>`max(${roomEvent.seq})`.mapWith(Number) })
+    .select({
+      roomId: roomEvent.roomId,
+      seq: roomEvent.seq,
+      createdAt: roomEvent.createdAt,
+      authorType: roomEvent.authorType,
+      authorId: roomEvent.authorId,
+      total: sql<number>`count(*) over ()`.mapWith(Number),
+    })
     .from(roomEvent)
     .where(
       and(
         inWorkspace(roomEvent.workspaceId, auth),
-        inArray(roomEvent.roomId, roomIds),
+        inArray(
+          roomEvent.roomId,
+          input.rooms.map((each) => each.id),
+        ),
         eq(roomEvent.type, "message.posted"),
-        eq(roomEvent.authorType, "user"),
-        eq(roomEvent.authorId, auth.userId),
+        sql`${roomEvent.authorId} is distinct from ${auth.userId}`,
+        sql`${roomEvent.payload} -> 'mentions' @> ${mention}::jsonb`,
+        sql`${roomEvent.seq} > ${lastRead}`,
+        // Answered: the person wrote in the Room after it.
+        notExists(
+          db
+            .select({ seq: own.seq })
+            .from(own)
+            .where(
+              and(
+                eq(own.workspaceId, roomEvent.workspaceId),
+                eq(own.roomId, roomEvent.roomId),
+                eq(own.type, "message.posted"),
+                eq(own.authorType, "user"),
+                eq(own.authorId, auth.userId),
+                gt(own.seq, roomEvent.seq),
+              ),
+            ),
+        ),
       ),
     )
-    .groupBy(roomEvent.roomId);
-  return new Map(rows.map((row) => [row.roomId, row.seq]));
+    .orderBy(desc(roomEvent.createdAt), desc(roomEvent.seq))
+    .limit(input.limit);
+  return {
+    mentions: rows.flatMap((row) =>
+      row.authorId === null
+        ? []
+        : [
+            {
+              roomId: row.roomId,
+              seq: row.seq,
+              createdAt: row.createdAt,
+              author: { type: row.authorType === "agent" ? ("agent" as const) : ("user" as const), id: row.authorId },
+            },
+          ],
+    ),
+    total: rows[0]?.total ?? 0,
+  };
 }
 
 /** The Room's name in the caller's workspace; none when it is not one of its Rooms. */

@@ -334,8 +334,8 @@ it("lists a direct mention in Needs you of whom it names, until they read past i
   expect(await summary(deps, member)).toEqual(NOTHING);
 });
 
-// fails if: newer events of another Room, read already, push a pending mention out of "Needs you" past the reading's
-// limit
+// fails if: newer mentions of another Room, read or answered already, push a pending mention out of "Needs you" past
+// the reading's limit, or the badge counts only the mentions listed
 it("keeps a pending mention however many newer things there are in other Rooms", async () => {
   const deps = makeTestDeps();
   const { owner, roomId } = await roomWithAgents(deps, ada, ["Dara"]);
@@ -363,7 +363,21 @@ it("keeps a pending mention however many newer things there are in other Rooms",
   for (let each = 0; each < 6; each += 1) last = await mention(busy);
   await markRoomRead(deps, owner, { roomId: busy, seq: last });
 
-  const waiting = await listWaitingOnYou(deps, owner, { eventLimit: 2 });
+  const waiting = await listWaitingOnYou(deps, owner, { eventLimit: 2, mentionLimit: 2 });
   expect(waiting.mentions.map((each) => each.roomId)).toEqual([roomId]);
   expect(waiting.needsYou).toBe(1);
+
+  // Answered in the busy Room without reading it: those leave, and do not take the room of the one still pending.
+  for (let each = 0; each < 3; each += 1) await mention(busy);
+  const answered = await postMessage(deps, owner, { roomId: busy, eventId: randomUUID(), text: "Seen." });
+  if (!answered.ok) throw new Error(answered.error.code);
+  const after = await listWaitingOnYou(deps, owner, { eventLimit: 2, mentionLimit: 2 });
+  expect(after.mentions.map((each) => each.roomId)).toEqual([roomId]);
+  expect(after.needsYou).toBe(1);
+
+  // More pending than are listed: the list stops at the limit, the badge counts them all.
+  for (let each = 0; each < 3; each += 1) await mention(busy);
+  const many = await listWaitingOnYou(deps, owner, { eventLimit: 2, mentionLimit: 2 });
+  expect(many.mentions.map((each) => each.roomId)).toEqual([busy, busy]);
+  expect(many.needsYou).toBe(4);
 });
