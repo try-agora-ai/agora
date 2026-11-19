@@ -18,6 +18,8 @@ concurrency:
 
 permissions:
   contents: read
+  # #1090: the last step of each job reads the job's steps to hold it to its time budget (scripts/ci-budget.mjs).
+  actions: read
 
 env:
   # #1085: only a push to development writes the caches; pull requests read development's (a pull request may read the
@@ -26,12 +28,13 @@ env:
 
 jobs:
   # #1084: the plan of `bun run ci:local` (scripts/ci-plan.mjs), turned into jobs. A pull request runs what its diff
-  # reaches; a push to development runs the whole suite. Each step is a job of its own, with its own time budget, so the
+  # reaches among the jobs that fit their budget (#1090, scripts/ci-matrix.mjs); a push to development runs the whole
+  # suite. Each step is a job of its own, with its own time budget, so the
   # run takes as long as its slowest job.
   plan:
     name: Plan
     runs-on: blacksmith-2vcpu-ubuntu-2404
-    timeout-minutes: 2
+    timeout-minutes: 3
     outputs:
       checks: ${{ steps.plan.outputs.checks }}
       tests: ${{ steps.plan.outputs.tests }}
@@ -50,6 +53,12 @@ jobs:
           package-manager-cache: false
       - id: plan
         run: node scripts/ci-matrix.mjs
+      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps. The
+      # name carries the budget, which the last job reads to hold the whole job to it.
+      - name: Time budget (1 min)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-budget.mjs 1
 
   # Lint, the static checks, the audit, types, the build and the tests that only read files: none of them
   # needs a database.
@@ -57,7 +66,8 @@ jobs:
     name: ${{ matrix.name }}
     needs: plan
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    timeout-minutes: ${{ matrix.budget }}
+    # Two minutes past the budget: the budget step fails the job and names the slow steps (scripts/ci-matrix.mjs).
+    timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
@@ -82,6 +92,12 @@ jobs:
         env:
           COMMAND: ${{ matrix.command }}
         run: eval "$COMMAND"
+      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps. The
+      # name carries the budget, which the last job reads to hold the whole job to it.
+      - name: Time budget (${{ matrix.budget }} min)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-budget.mjs ${{ matrix.budget }}
 
   # The script tests and one job per package the diff reaches, each beside its own Postgres, Valkey and S3.
   tests:
@@ -89,7 +105,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.tests != '[]'
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    timeout-minutes: ${{ matrix.budget }}
+    timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
@@ -208,6 +224,12 @@ jobs:
             /tmp/temporal-sdk-typescript-${{ steps.versions.outputs.temporal }}
             /tmp/temporal-test-server-sdk-typescript-${{ steps.versions.outputs.temporal }}
           key: temporal-${{ runner.os }}-${{ steps.versions.outputs.temporal }}-${{ matrix.name }}
+      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps. The
+      # name carries the budget, which the last job reads to hold the whole job to it.
+      - name: Time budget (${{ matrix.budget }} min)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-budget.mjs ${{ matrix.budget }}
 
   # #23: the walkthrough of the epic "Room viva" in a browser, on the whole stack (API, web, the real run worker and
   # Temporal's development server through the SDK's test environment). Out of `bun run verify`: it needs a browser and
@@ -217,9 +239,11 @@ jobs:
     # ADR-0092: every journey runs on each push to development, not on a pull request.
     if: github.event_name != 'pull_request'
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    # The first build of the Core and the vault (#261) takes about 4 min of it: the runner starts without their build
-    # cache.
-    timeout-minutes: 40
+    # #1090: never on a pull request, so the measured limit plus margin; the timeout two minutes later. #1086: each shard
+    # pays the stack's setup (the first build of the Core and the vault, #261: about 4.5 min of the single job's 1084 to
+    # 1287 s) and at most 250 s of journeys (e2e/durations.json), about 9 min; the budget stays an estimate until a
+    # push to development measures the shards.
+    timeout-minutes: 14
     # #1086: one stack per shard, each with whole spec files spread by measured duration (scripts/e2e-shards.mjs); the
     # 152 journeys took 16 to 20 min in one job. A failed shard does not stop the others: the status reports every red
     # journey at once.
@@ -318,6 +342,12 @@ jobs:
           name: e2e-results-${{ matrix.shard }}
           path: node_modules/.cache/e2e-results
           retention-days: 7
+      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps. The
+      # name carries the budget, which the last job reads to hold the whole job to it.
+      - name: Time budget (12 min)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-budget.mjs 12
 
   architecture:
     name: Architecture model
@@ -325,7 +355,7 @@ jobs:
     if: needs.plan.outputs.architecture == 'true'
     # One validation of the model: the smallest machine is enough.
     runs-on: blacksmith-2vcpu-ubuntu-2404
-    timeout-minutes: 10
+    timeout-minutes: 3
     steps:
       - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -341,13 +371,24 @@ jobs:
       # No `bun install` needed: the script downloads the pinned LikeC4 version with npx.
       - name: Validate the LikeC4 model (syntax and references)
         run: bun run arch:validate
+      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps. The
+      # name carries the budget, which the last job reads to hold the whole job to it.
+      - name: Time budget (1 min)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-budget.mjs 1
 
   rust:
     name: Rust (fmt, clippy and tests)
     needs: plan
-    if: needs.plan.outputs.rust == 'true'
+    if: needs.plan.outputs.rust != '[]'
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    timeout-minutes: 20
+    # #1090: a matrix of one entry, so the budget comes from scripts/ci-matrix.mjs: 3 min on a pull request, 5 min (up to
+    # 208 s measured with a cold cache) while Rust runs only in the full suite. The timeout two minutes later.
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.rust) }}
     # The Core's and the credentials vault's tests run against a real Postgres, with pgvector for the Core's vectors
     # (ADR-0007, ADR-0128); each test makes its own database and drops it at the end.
     services:
@@ -390,6 +431,12 @@ jobs:
       - name: Tests
         working-directory: rust
         run: cargo test --workspace --locked
+      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps. The
+      # name carries the budget, which the last job reads to hold the whole job to it.
+      - name: Time budget (${{ matrix.budget }} min)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-budget.mjs ${{ matrix.budget }}
 
   # One job per group of scripts/smoke-images.sh: each builds only the images its checks start (#1084).
   images:
@@ -398,28 +445,38 @@ jobs:
     if: needs.plan.outputs.images != '[]'
     runs-on: blacksmith-4vcpu-ubuntu-2404
     # The Core's and the vault's images compile Rust; the run worker's group starts Temporal's development server (#18),
-    # and the Connectors' upsert reaches the real Core (#244).
-    timeout-minutes: 20
+    # and the Connectors' upsert reaches the real Core (#244). Each group's budget and its pull request's place come from
+    # scripts/ci-matrix.mjs (#1090).
+    timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
-        group: ${{ fromJSON(needs.plan.outputs.images) }}
+        include: ${{ fromJSON(needs.plan.outputs.images) }}
     steps:
       - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
       - name: Build the group's images and check that they start with environment variables only
         run: ./scripts/smoke-images.sh ${{ matrix.group }}
+      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps. The
+      # name carries the budget, which the last job reads to hold the whole job to it.
+      - name: Time budget (${{ matrix.budget }} min)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-budget.mjs ${{ matrix.budget }}
 
   # #1086: outside a pull request the whole suite ran on the commit, so its verdict is the status `nightly` that a
-  # promotion to main checks (ADR-0087), and on development's head it opens or closes the issue of a red base.
+  # promotion to main checks (ADR-0087), and on development's head it opens or closes the issue of a red base. A job
+  # that overran its budget only after its own Time budget step is seen by the `budgets` job, not by this status.
   nightly:
     name: Nightly status
     needs: [plan, checks, tests, e2e, architecture, rust, images]
     # always(): a red or skipped job is exactly what the status has to say.
     if: always() && github.event_name != 'pull_request'
     runs-on: blacksmith-2vcpu-ubuntu-2404
-    timeout-minutes: 2
+    timeout-minutes: 3
     permissions:
       contents: read
+      # #1090: the Time budget step reads the job's steps.
+      actions: read
       statuses: write
       issues: write
     steps:
@@ -435,3 +492,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: node scripts/ci-nightly-status.mjs
+      # #1090, ADR-0015: a static job's minute; the `budgets` job, after this one, measures its whole duration.
+      - name: Time budget (1 min)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-budget.mjs 1
+
+  # #1090: what a job runs after its Time budget step (the actions' cleanup, cache saves, the service containers'
+  # teardown) is out of that step's reach. This job reads every finished job's whole duration from the Actions API and
+  # fails the run when one took longer than the budget its step names.
+  budgets:
+    name: Time budgets
+    needs: [plan, checks, tests, e2e, architecture, rust, images, nightly]
+    if: ${{ !cancelled() }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    # A static job's budget, held by the timeout: no later job measures this one.
+    timeout-minutes: 1
+    steps:
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - name: Every job within its budget, counting what ran after its Time budget step
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-budget.mjs --run

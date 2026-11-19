@@ -108,7 +108,8 @@ test("the nightly job waits for every other job of ci.yml, red ones too, and nev
     .exec(nightly)[1]
     .split(",")
     .map((id) => id.trim());
-  assert.deepEqual([...needs].sort(), jobs.filter((id) => id !== "nightly").sort());
+  // #1090: the `budgets` job comes after this one, to measure its whole duration too.
+  assert.deepEqual([...needs].sort(), jobs.filter((id) => id !== "nightly" && id !== "budgets").sort());
   assert.match(nightly, /\n {4}if: always\(\) && github\.event_name != 'pull_request'\n/);
   assert.match(nightly, /run: node scripts\/ci-nightly-status\.mjs\n/);
 });
