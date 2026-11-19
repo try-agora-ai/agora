@@ -356,6 +356,28 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
   }> = [];
   private deviceUnavailable = false;
 
+  private heldDevicePoll: { arrived: () => void; released: Promise<void> } | undefined;
+
+  /** #1166: the next poll of a device code says it arrived, and answers only once the test releases it. */
+  holdNextDevicePoll(): { arrived: Promise<void>; release: () => void } {
+    let arrived = () => undefined as void;
+    let release = () => undefined as void;
+    const arrival = new Promise<void>((resolve) => {
+      arrived = resolve;
+    });
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.heldDevicePoll = { arrived, released };
+    return { arrived: arrival, release };
+  }
+
+  /** #1166: the next reading of a credential's status finds the vault down. */
+  failNextStatus(): void {
+    this.statusUnavailable = true;
+  }
+  private statusUnavailable = false;
+
   /** #1166: the next start or poll of a device code finds the provider down. */
   failNextDeviceCall(): void {
     this.deviceUnavailable = true;
@@ -421,6 +443,12 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
       this.deviceUnavailable = false;
       return err({ code: "provider_unavailable" as const });
     }
+    const held = this.heldDevicePoll;
+    this.heldDevicePoll = undefined;
+    if (held) {
+      held.arrived();
+      await held.released;
+    }
     if (device.status === "pending" && device.approvedAs) {
       const credentialId = uuidv7(new Date());
       this.credentials.push({
@@ -446,6 +474,10 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
     const credential = this.credentials.find(
       (each) => each.id === input.credentialId && each.workspaceId === input.workspaceId,
     );
+    if (this.statusUnavailable) {
+      this.statusUnavailable = false;
+      return err({ code: "vault_unavailable" as const });
+    }
     if (!credential) return err({ code: "credential_not_found" as const });
     return ok(credential.status);
   }

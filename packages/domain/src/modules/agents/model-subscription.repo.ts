@@ -67,13 +67,14 @@ export async function insertConnectingSubscription(
   });
 }
 
+/** Connects the attempt `id` while it is still the one waiting; `false` when it was ended or replaced since. */
 export async function markSubscriptionConnected(
   db: Db | Tx,
   scope: WorkspaceScope,
   id: string,
   values: { credentialId: string; accountId: string; accountEmail: string | null; now: Date },
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const rows = await db
     .update(modelSubscription)
     .set({
       status: "connected",
@@ -82,7 +83,15 @@ export async function markSubscriptionConnected(
       accountEmail: values.accountEmail,
       connectedAt: values.now,
     })
-    .where(and(inWorkspace(modelSubscription.workspaceId, scope), eq(modelSubscription.id, id)));
+    .where(
+      and(
+        inWorkspace(modelSubscription.workspaceId, scope),
+        eq(modelSubscription.id, id),
+        eq(modelSubscription.status, "connecting"),
+      ),
+    )
+    .returning({ id: modelSubscription.id });
+  return rows.length > 0;
 }
 
 /** Ends the subscription (ADR-0024): refused or expired, replaced by a new attempt, or disconnected. */

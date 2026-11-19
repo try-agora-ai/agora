@@ -165,3 +165,36 @@ it("the steps are logged with the workspace and the provider, never the code", a
   ]);
   expect(JSON.stringify(deps.logger.lines)).not.toContain("CODE-1");
 });
+
+// fails if: a disconnection while the vault finishes the sign-in leaves a credential active in the vault
+it("disconnecting while the sign-in completes leaves no credential behind", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerWithFeature(deps);
+  await connectModelSubscription(deps, owner.auth);
+  deps.connectionCredentials.approveDevice("CODE-1", chatgpt);
+  const held = deps.connectionCredentials.holdNextDevicePoll();
+
+  const polling = pollModelSubscription(deps, owner.auth);
+  await held.arrived;
+  expect(await disconnectModelSubscription(deps, owner.auth)).toEqual({ ok: true, value: null });
+  held.release();
+
+  expect(await polling).toEqual({ ok: false, error: { code: "subscription_not_connecting" } });
+  expect(deps.connectionCredentials.credentials).toEqual([]);
+  expect(await getModelSubscription(deps, owner.auth)).toEqual({
+    ok: true,
+    value: { provider: "openai-codex", state: "not_connected" },
+  });
+});
+
+// fails if: the vault down makes a subscription read as valid
+it("the vault down when reading a connected subscription is said, not read as valid", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerWithFeature(deps);
+  await connectModelSubscription(deps, owner.auth);
+  deps.connectionCredentials.approveDevice("CODE-1", chatgpt);
+  await pollModelSubscription(deps, owner.auth);
+  deps.connectionCredentials.failNextStatus();
+
+  expect(await getModelSubscription(deps, owner.auth)).toEqual({ ok: false, error: { code: "provider_unavailable" } });
+});

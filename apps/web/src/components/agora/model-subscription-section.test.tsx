@@ -140,3 +140,90 @@ it("the sign-in down is said when connecting", async () => {
 
   expect(await screen.findByRole("alert")).toHaveTextContent("could not be reached");
 });
+
+const deviceCode = {
+  status: 201,
+  body: {
+    verificationUri: "https://auth.openai.test/codex/device",
+    userCode: "ABCD-1234",
+    intervalSeconds: 5,
+    expiresAt: "2026-01-01T00:15:00.000Z",
+  },
+};
+const problemOf = (status: number, code: string) => ({
+  status,
+  body: { type: "about:blank", title: "Problem", status, code, detail: `The ${code}.` },
+});
+
+// fails if: losing access while waiting (the feature turned off) leaves the section with Connect
+it("a 404 while waiting removes the section", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  renderSection({
+    [PATH]: { status: 200, body: notConnected },
+    [`POST ${PATH}/connect`]: deviceCode,
+    [`POST ${PATH}/poll`]: problemOf(404, "not_found"),
+  });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Connect" }));
+  await screen.findByText("ABCD-1234");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+
+  await waitFor(() => expect(screen.queryByRole("region", { name: "ChatGPT subscription" })).toBeNull());
+});
+
+// fails if: another tab finishing the sign-in leaves this one on Connect instead of reading the subscription again
+it("a 409 while waiting reads the subscription again and shows it connected", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  renderSection({
+    [PATH]: [
+      { status: 200, body: notConnected },
+      { status: 200, body: connected() },
+    ],
+    [`POST ${PATH}/connect`]: deviceCode,
+    [`POST ${PATH}/poll`]: problemOf(409, "subscription_not_connecting"),
+  });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Connect" }));
+  await screen.findByText("ABCD-1234");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+
+  expect(await screen.findByText(/Connected as ada@acme\.test/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Disconnect" })).toBeEnabled();
+});
+
+// fails if: a 404 to Connect leaves the section on the page
+it("a 404 to Connect removes the section", async () => {
+  renderSection({
+    [PATH]: { status: 200, body: notConnected },
+    [`POST ${PATH}/connect`]: problemOf(404, "not_found"),
+  });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Connect" }));
+
+  await waitFor(() => expect(screen.queryByRole("region", { name: "ChatGPT subscription" })).toBeNull());
+});
+
+// fails if: a failed first reading hides the section and its error, with no way to read again
+it("a failed reading says so and reads again on Try again", async () => {
+  renderSection({
+    [PATH]: [problemOf(503, "provider_unavailable"), { status: 200, body: notConnected }],
+  });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Failed: unavailable");
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+  expect(await screen.findByRole("button", { name: "Connect" })).toBeEnabled();
+});
+
+// fails if: the code's end shows without its time, when it lasts 15 minutes
+it("the code's end shows its time", async () => {
+  renderSection({ [PATH]: { status: 200, body: notConnected }, [`POST ${PATH}/connect`]: deviceCode });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Connect" }));
+
+  expect(await screen.findByRole("status")).toHaveTextContent(/The code works until .*\d{1,2}:\d{2}/);
+});

@@ -1101,7 +1101,7 @@ model {
   agora.api.library -> agora.oauth 'endereço de autorização e troca do código de uma fonte, e retirada da credencial de uma Connection que não chegou a ser criada; nunca lê token (HTTP interno, com token; ADR-0044)'
   agora.api.library -> agora.oauth 'reconexão: troca o código na credencial da Connection, com a mesma conta no Notion, e marca inválida pela versão a de um Owner rebaixado (#255, ADR-0051)'
   agora.api.library -> agora.oauth 'retira a credencial de uma Connection que um Owner removeu, depois dos Connectors (#316, ADR-0061)'
-  agora.api.library -> agora.oauth 'inicia e consulta o device code da assinatura do ChatGPT do workspace, lê o estado da credencial e a retira ao desconectar; nunca lê token (#1166, ADR-0133)'
+  agora.api.catalog -> agora.oauth 'inicia e consulta o device code da assinatura do ChatGPT do workspace, lê o estado da credencial e a retira ao desconectar; nunca lê token (#1166, ADR-0133)'
   agora.api.library -> agora.connectors 'avisa que um Owner reconectou a Connection e lê se ela precisa de reconexão (#255, ADR-0051)'
   agora.api.library -> agora.connectors 'envia arquivos com quem enviou e lista o estado de cada um (HTTP interno, com token; ADR-0046, ADR-0058)'
   agora.api.library -> agora.connectors 'pede o endereço temporário do arquivo de uma citação, para quem lê a Room (ADR-0048)'

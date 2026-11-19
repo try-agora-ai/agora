@@ -17,6 +17,7 @@ type App = ReturnType<typeof createApp>;
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const grace = { subject: "google-grace", email: "grace@acme.test", name: "Grace" };
 const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linus" };
+const alan = { subject: "google-alan", email: "alan@acme.test", name: "Alan" };
 const PATH = "/models/subscriptions/openai-codex";
 
 const send = (app: App, session: Headers, method: string, path: string) =>
@@ -78,8 +79,9 @@ it("without the feature, to a Manager or a member, and without a session, every 
   const owner = await ownerOfNewWorkspace(deps, ada);
   await enableWorkspaceFeature(deps, owner.auth, "subscription_models");
   const manager = await personIn(deps, owner.auth.workspaceId, grace, "manager");
+  const member = await personIn(deps, owner.auth.workspaceId, alan, "member");
 
-  for (const session of [withoutFeature.headers, manager.headers]) {
+  for (const session of [withoutFeature.headers, manager.headers, member.headers]) {
     for (const [method, path] of [
       ["GET", PATH],
       ["POST", `${PATH}/connect`],
@@ -94,7 +96,7 @@ it("without the feature, to a Manager or a member, and without a session, every 
   expect(deps.connectionCredentials.deviceAuthorizations).toEqual([]);
 });
 
-// fails if: polling with nothing waiting, or a vault that cannot be reached, answers 500
+// fails if: polling with nothing waiting, or a vault that cannot be reached, answers 500 or a guess
 it("polling with nothing waiting is a 409, and the vault down a 503", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
@@ -106,6 +108,14 @@ it("polling with nothing waiting is a 409, and the vault down a 503", async () =
   );
   deps.connectionCredentials.failNextDeviceCall();
   expect((await expectJson(await send(app, owner.headers, "POST", `${PATH}/connect`), 503, Problem)).code).toBe(
+    "provider_unavailable",
+  );
+
+  await send(app, owner.headers, "POST", `${PATH}/connect`);
+  deps.connectionCredentials.approveDevice("CODE-1", { id: "chatgpt-ada", name: null, email: "ada@acme.test" });
+  await send(app, owner.headers, "POST", `${PATH}/poll`);
+  deps.connectionCredentials.failNextStatus();
+  expect((await expectJson(await send(app, owner.headers, "GET", PATH), 503, Problem)).code).toBe(
     "provider_unavailable",
   );
 });

@@ -10,7 +10,7 @@ import {
   fetchModelSubscription,
   pollModelSubscription,
 } from "@/lib/api.ts";
-import { formatDate } from "@/lib/date-format.ts";
+import { formatDate, formatDateTime } from "@/lib/date-format.ts";
 
 type Props = {
   client: ApiClient;
@@ -29,17 +29,23 @@ export function ModelSubscriptionSection({ client, failureText, onSignedOut }: P
   /** The device code of the attempt this page started, while it waits. */
   const [code, setCode] = useState<ModelSubscriptionDeviceCode | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  /** Why the reading failed; `null` while it has not. */
+  const [readError, setReadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useReadRetry(
+  const reading = useReadRetry(
     // Stryker disable next-line ArrayDeclaration: the page is given one client for its whole life.
     useCallback((signal: AbortSignal) => fetchModelSubscription(client, signal), [client]),
     (result) => {
-      if (result.ok) setSubscription(result.value);
-      else if (result.failure === "unauthenticated") onSignedOut();
-      else setSubscription(null);
+      if (result.ok) {
+        setReadError(null);
+        return setSubscription(result.value);
+      }
+      if (result.failure === "unauthenticated") return onSignedOut();
+      setReadError(failureText(result.failure));
     },
   );
+  const { retry } = reading;
 
   const waiting = subscription?.state === "connecting";
   const interval = code?.intervalSeconds ?? 5;
@@ -52,8 +58,10 @@ export function ModelSubscriptionSection({ client, failureText, onSignedOut }: P
         if (result.failure === "unauthenticated") return onSignedOut();
         if (result.failure === "refused") {
           setCode(null);
-          setSubscription({ provider: "openai-codex", state: "not_connected" });
-          return setNotice(result.message);
+          // 404: the section is gone for this person (the feature off); 409: nothing waits any more, perhaps another
+          // page finished it, so the subscription is read again.
+          if (result.code === "not_found") return setSubscription(null);
+          return retry();
         }
         // A moment's trouble: ask again at the next interval.
         return setSubscription({ provider: "openai-codex", state: "connecting" });
@@ -77,7 +85,7 @@ export function ModelSubscriptionSection({ client, failureText, onSignedOut }: P
       setSubscription({ provider: "openai-codex", state: "connecting" });
     }, interval * 1000);
     return () => clearTimeout(timer);
-  }, [client, waiting, interval, subscription, onSignedOut]);
+  }, [client, waiting, interval, subscription, onSignedOut, retry]);
 
   async function connect() {
     setBusy(true);
@@ -89,6 +97,7 @@ export function ModelSubscriptionSection({ client, failureText, onSignedOut }: P
       return setSubscription({ provider: "openai-codex", state: "connecting" });
     }
     if (result.failure === "unauthenticated") return onSignedOut();
+    if (result.failure === "refused" && result.code === "not_found") return setSubscription(null);
     setNotice(result.failure === "refused" ? result.message : failureText(result.failure));
   }
 
@@ -99,9 +108,30 @@ export function ModelSubscriptionSection({ client, failureText, onSignedOut }: P
     setBusy(false);
     if (result.ok) return setSubscription({ provider: "openai-codex", state: "not_connected" });
     if (result.failure === "unauthenticated") return onSignedOut();
+    if (result.failure === "refused" && result.code === "not_found") return setSubscription(null);
     setNotice(result.failure === "refused" ? result.message : failureText(result.failure));
   }
 
+  if (subscription === undefined && readError !== null) {
+    return (
+      <section
+        aria-labelledby="subscriptions-heading"
+        className="flex flex-col gap-2 rounded-xl border border-border px-4 py-3"
+      >
+        <h2 id="subscriptions-heading" className="text-sm font-semibold">
+          ChatGPT subscription
+        </h2>
+        <p role="alert" className="text-sm text-destructive">
+          {readError}
+        </p>
+        <div>
+          <Button variant="outline" onClick={retry} disabled={reading.pending}>
+            Try again
+          </Button>
+        </div>
+      </section>
+    );
+  }
   if (!subscription) return null;
   return (
     <section aria-labelledby="subscriptions-heading" className="flex flex-col rounded-xl border border-border">
@@ -110,7 +140,7 @@ export function ModelSubscriptionSection({ client, failureText, onSignedOut }: P
           ChatGPT subscription
         </h2>
         <p className="text-13 text-muted-foreground">
-          Agents of the workspace can run on a ChatGPT plan instead of API billing.
+          Connect the workspace's ChatGPT account. Agents start using it in a later release.
         </p>
       </div>
       <div className="flex flex-col gap-3 px-4 py-3">
@@ -138,7 +168,7 @@ export function ModelSubscriptionSection({ client, failureText, onSignedOut }: P
               </p>
               <code className="font-mono text-lg font-semibold tracking-widest">{code.userCode}</code>
               <p role="status" className="text-13 text-muted-foreground">
-                Waiting for you to approve. The code works until {formatDate(new Date(code.expiresAt))}.
+                Waiting for you to approve. The code works until {formatDateTime(new Date(code.expiresAt))}.
               </p>
             </div>
           ) : (

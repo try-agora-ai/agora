@@ -94,7 +94,7 @@ export const modelRoutes = (deps: Deps) =>
     })
     .get(SUBSCRIPTION, async (c) => {
       const result = await getModelSubscription(deps, c.get("auth"));
-      if (!result.ok) return subscriptionNotFound(c);
+      if (!result.ok) return result.error.code === "not_found" ? subscriptionNotFound(c) : vaultUnavailable(c);
       return c.json(toSubscriptionDto(result.value), 200);
     })
     .post(`${SUBSCRIPTION}/connect`, async (c) => {

@@ -74,7 +74,7 @@ const logFields = (auth: AuthContext) => ({
 export async function getModelSubscription(
   deps: SubscriptionDeps,
   auth: AuthContext,
-): Promise<Result<ModelSubscriptionView, NotFound>> {
+): Promise<Result<ModelSubscriptionView, NotFound | Unavailable>> {
   if (!(await mayManage(deps, auth))) return err({ code: "not_found" });
   const live = await findLiveSubscription(deps.db, auth);
   if (!live) return ok({ provider: PROVIDER, state: "not_connected" });
@@ -84,9 +84,10 @@ export async function getModelSubscription(
     workspaceId: auth.workspaceId,
     credentialId: live.credentialId,
   });
-  // The vault down says nothing about the credential: it shows as it was; one the vault no longer has is not valid.
-  const valid = status.ok ? status.value === "active" : status.error.code === "vault_unavailable";
-  return ok(connectedView(live, valid));
+  // The vault down tells nothing of the credential, so the screen says so instead of guessing; one the vault no longer
+  // has is not valid.
+  if (!status.ok && status.error.code === "vault_unavailable") return err({ code: "provider_unavailable" });
+  return ok(connectedView(live, status.ok && status.value === "active"));
 }
 
 /** Starts a device code. An attempt still waiting is replaced; a connected subscription is disconnected first. */
@@ -146,7 +147,14 @@ export async function pollModelSubscription(
       return ok({ status: answer.status });
     case "denied":
     case "expired": {
-      await markSubscriptionEnded(deps.db, auth, live.id, now);
+      const ended = await deps.db.transaction(async (tx) => {
+        await lockSubscriptions(tx, auth);
+        const current = await findLiveSubscription(tx, auth, { lock: true });
+        if (current?.id !== live.id || current.status !== "connecting") return false;
+        await markSubscriptionEnded(tx, auth, live.id, now);
+        return true;
+      });
+      if (!ended) return err({ code: "subscription_not_connecting" });
       deps.logger.info("model subscription ended", { ...logFields(auth), outcome: answer.status });
       return ok({ status: answer.status });
     }
@@ -157,11 +165,32 @@ export async function pollModelSubscription(
         accountEmail: answer.account.email,
         now,
       };
-      await markSubscriptionConnected(deps.db, auth, live.id, values);
+      // Under the lock disconnecting and connecting again take: an attempt ended or replaced while the vault finished
+      // the sign-in gets no credential, and the one the vault kept for it is retired.
+      const kept = await deps.db.transaction(async (tx) => {
+        await lockSubscriptions(tx, auth);
+        await findLiveSubscription(tx, auth, { lock: true });
+        return markSubscriptionConnected(tx, auth, live.id, values);
+      });
+      if (!kept) {
+        await retireCredential(deps, auth, answer.credentialId);
+        return err({ code: "subscription_not_connecting" });
+      }
       deps.logger.info("model subscription connected", logFields(auth));
       const record = { ...live, ...values, status: "connected" as const, connectedAt: now };
       return ok({ status: "connected", subscription: connectedView(record, true) });
     }
+  }
+}
+
+/** A credential the vault kept for an attempt that ended meanwhile; a failure leaves it for the operator, logged. */
+async function retireCredential(deps: SubscriptionDeps, auth: AuthContext, credentialId: string): Promise<void> {
+  const retired = await deps.connectionCredentials.retire({ workspaceId: auth.workspaceId, credentialId });
+  if (!retired.ok) {
+    deps.logger.warn("model subscription credential not retired", {
+      ...logFields(auth),
+      credentialId: toPublicId("credential", credentialId),
+    });
   }
 }
 
@@ -180,7 +209,16 @@ export async function disconnectModelSubscription(
     });
     if (!retired.ok) return err({ code: "provider_unavailable" });
   }
-  await markSubscriptionEnded(deps.db, auth, live.id, deps.clock.now());
+  const now = deps.clock.now();
+  // Under the lock the completion of a sign-in takes: an attempt that connected since is ended with its credential.
+  const connectedSince = await deps.db.transaction(async (tx) => {
+    await lockSubscriptions(tx, auth);
+    const current = await findLiveSubscription(tx, auth, { lock: true });
+    if (current?.id !== live.id) return null;
+    await markSubscriptionEnded(tx, auth, live.id, now);
+    return live.credentialId === null ? current.credentialId : null;
+  });
+  if (connectedSince !== null) await retireCredential(deps, auth, connectedSince);
   deps.logger.info("model subscription disconnected", logFields(auth));
   return ok(null);
 }
