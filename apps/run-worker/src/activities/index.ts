@@ -18,6 +18,7 @@ import {
   expireApproval,
   generateRunReply,
   interruptAction,
+  isAgentRuntimeFailureReason,
   type OutputChecker,
   type PendingAction,
   postRunReply,
@@ -417,14 +418,23 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
      *
      * #37: `lastHeartbeat` is the one Temporal kept of a model's turn whose worker stopped answering on its last
      * attempt: what that attempt spent, and the call it left open, are recorded here, as no attempt after it will.
+     *
+     * #1157: `modelFailureReason`, the closed reason of a model's turn that failed before any answer of the provider,
+     * as the workflow read it from the failure; a value outside the runtime's list is dropped.
      */
     async endRun(
       request: RunRequest,
       outcome: EndedBeforeReply | RunLimit | RunFailure,
       lastHeartbeat?: unknown,
+      modelFailureReason?: string,
     ): Promise<RunEnd> {
       const spent = lastHeartbeat === undefined ? undefined : leftBy(heartbeatOf(lastHeartbeat));
-      const ended = await endRunWithoutReply(deps, authOf(request), { runId: request.runId, outcome, spent });
+      const ended = await endRunWithoutReply(deps, authOf(request), {
+        runId: request.runId,
+        outcome,
+        spent,
+        modelFailureReason: isAgentRuntimeFailureReason(modelFailureReason) ? modelFailureReason : undefined,
+      });
       if (!ended.ok) throw ApplicationFailure.nonRetryable("The run could not end", ended.error.code);
       // #308: the run ran out of redos, and the gate held its reply for the last refusal's reason.
       const heldBy = heldByOf(ended.value.outcome);
@@ -741,9 +751,16 @@ async function modelTurn(
     });
     // A refusal of the provider (400, 401, 404…) is not retried; a failure for now (429, 5xx, network) is, up to
     // the maximum of attempts.
+    // #1157: the closed reason of a failure before any answer of the provider travels in the failure's details, for
+    // the workflow to hand to `endRun`; never the provider's words (ADR-0014).
+    const details = error.reason === undefined ? [] : [error.reason];
     throw error.retryable
-      ? ApplicationFailure.retryable(error.message, MODEL_UNAVAILABLE)
-      : ApplicationFailure.nonRetryable(error.message, error.unavailable ? MODEL_UNAVAILABLE : MODEL_REFUSED);
+      ? ApplicationFailure.retryable(error.message, MODEL_UNAVAILABLE, ...details)
+      : ApplicationFailure.nonRetryable(
+          error.message,
+          error.unavailable ? MODEL_UNAVAILABLE : MODEL_REFUSED,
+          ...details,
+        );
   } finally {
     clearInterval(beat);
     clearTimeout(idle);

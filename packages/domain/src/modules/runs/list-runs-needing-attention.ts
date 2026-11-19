@@ -4,7 +4,7 @@ import { ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { findCreator } from "../library/index.ts";
 import { canDismissRun, canManageAgents, canRetryRun, canSeeRuns } from "../policy/index.ts";
-import { isRunLimit, type RoomNotFound, type RunLimit, requireRoomAccess } from "../rooms/index.ts";
+import { type FailureCause, isRunLimit, type RoomNotFound, type RunLimit, requireRoomAccess } from "../rooms/index.ts";
 import { findUndismissedRuns, hasRunInProgress } from "./runs.repo.ts";
 
 /**
@@ -28,7 +28,8 @@ export type RunNeedingAttention = {
   canEditAgent: boolean;
 } & (
   | { status: "limit_reached"; reason: RunLimit }
-  | { status: "failed" }
+  // #1157: `cause`, only when Agora could not authenticate with the model's provider; why else it failed is not said.
+  | { status: "failed"; cause?: FailureCause }
   | { status: "cancelled"; reason: "nothing_posted" }
 );
 
@@ -76,7 +77,9 @@ export async function listRunsNeedingAttention(
       if (run.status === "limit_reached" && isRunLimit(run.outcome)) {
         return { ...base, status: run.status, reason: run.outcome };
       }
-      if (run.status === "failed") return { ...base, status: run.status };
+      if (run.status === "failed") {
+        return { ...base, status: run.status, ...(run.providerAuthFailed && { cause: "provider_auth" as const }) };
+      }
       if (run.status === "cancelled" && run.outcome === "nothing_posted") {
         return { ...base, status: run.status, reason: run.outcome };
       }

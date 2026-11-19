@@ -1,0 +1,2 @@
+ALTER TABLE "run" ADD COLUMN "model_failure_reason" text;--> statement-breakpoint
+ALTER TABLE "run" ADD CONSTRAINT "run_model_failure_reason_check" CHECK ("run"."model_failure_reason" is null or ("run"."status" = 'failed' and "run"."model_failure_reason" in ('credential_read', 'credential_store', 'oauth_refresh', 'oauth_auth', 'api_key_auth', 'not_configured')));

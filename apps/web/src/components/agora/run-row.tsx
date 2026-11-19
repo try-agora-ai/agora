@@ -1,5 +1,6 @@
 import type { WorkspaceRunsResponse } from "@agora/contracts";
 import { Hash } from "lucide-react";
+import { PROVIDER_AUTH_FAILURE } from "@/lib/model-failure.ts";
 import { cn } from "@/lib/utils.ts";
 import { Badge } from "./badge.tsx";
 
@@ -84,9 +85,16 @@ export const formatTotalCost = (costMicroUsd: number) =>
     ? `$${(costMicroUsd / 1_000_000).toFixed(2)}`
     : formatRunCost(costMicroUsd);
 
-/** Why a run stopped, failed or did not post, in the words of its code: "step limit", "model refused"; none if it posted. */
-export const outcomeText = (run: Run) =>
-  run.outcome === null || run.outcome === "posted" ? null : run.outcome.replaceAll("_", " ");
+/**
+ * Why a run stopped, failed or did not post, in the words of its code: "step limit", "model refused"; none if it posted.
+ * #1157: a model that could not be reached for a reason the runtime named failed on Agora's own auth with its provider,
+ * and says so, not "model refused"; a run without a reason, as every run before #1157, reads as it did.
+ */
+export const outcomeText = (run: Run) => {
+  if (run.outcome === null || run.outcome === "posted") return null;
+  if (run.modelFailureReason !== null) return PROVIDER_AUTH_FAILURE;
+  return run.outcome.replaceAll("_", " ");
+};
 
 /**
  * Why a run stopped, failed or did not post, in the words of its code (`outcomeText`). #233: and its

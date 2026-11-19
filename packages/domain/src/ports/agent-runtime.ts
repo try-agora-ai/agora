@@ -206,13 +206,18 @@ export type AgentRuntime = {
  * Why the model could not be reached before any answer of the provider: a closed set, safe to log (ADR-0014), read from
  * the fixed phrases of the runtime's own errors, never from what the provider said.
  */
-export type AgentRuntimeFailureReason =
-  | "credential_read"
-  | "credential_store"
-  | "oauth_refresh"
-  | "oauth_auth"
-  | "api_key_auth"
-  | "not_configured";
+const AGENT_RUNTIME_FAILURE_REASONS = [
+  "credential_read",
+  "credential_store",
+  "oauth_refresh",
+  "oauth_auth",
+  "api_key_auth",
+  "not_configured",
+] as const;
+export type AgentRuntimeFailureReason = (typeof AGENT_RUNTIME_FAILURE_REASONS)[number];
+
+export const isAgentRuntimeFailureReason = (reason: unknown): reason is AgentRuntimeFailureReason =>
+  AGENT_RUNTIME_FAILURE_REASONS.some((known) => known === reason);
 
 /**
  * The model failed. `retryable` is false when trying again cannot help (the provider refused the request: 400,
