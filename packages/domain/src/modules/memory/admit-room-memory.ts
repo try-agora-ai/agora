@@ -133,7 +133,7 @@ async function admit(
       {
         authorize: async (tx) => {
           const facts = await findRoomMemoryFacts(tx, actor, input.roomId);
-          if (!facts || actor.roomId !== input.roomId || facts.personal) return err({ code: "room_not_found" });
+          if (!facts || actor.roomId !== input.roomId || facts.kind !== "room") return err({ code: "room_not_found" });
           const workspaceEnabled = await holdWorkspaceRoomMemory(tx, actor);
           if (
             !canAdmitRoomMemory(actor, {

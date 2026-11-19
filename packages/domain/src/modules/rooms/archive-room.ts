@@ -4,7 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findActiveRole } from "../identity/index.ts";
-import { canArchiveRoom, canRestoreRoom } from "../policy/index.ts";
+import { canArchiveRoom, canChangeRoom, canRestoreRoom } from "../policy/index.ts";
 import { appendEventIn, type EventIdConflict } from "./append-event.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 import { announceRoomEvent } from "./room-channel.ts";
@@ -27,6 +27,8 @@ type ArchiveDeps = Pick<Deps, "db" | "redis" | "clock" | "logger">;
 async function archiveFacts(tx: Tx, deps: ArchiveDeps, auth: AuthContext, roomId: string) {
   const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, roomId);
   if (!access.ok) return access;
+  // ADR-0135: a direct message is never archived, and answers as no Room would.
+  if (!canChangeRoom(auth, access.value)) return err({ code: "room_not_found" } as const);
   const workspaceRole = access.value.workspaceRole ?? (await findActiveRole(tx, auth, auth.userId));
   return ok({ ...access.value, workspaceRole });
 }

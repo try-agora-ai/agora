@@ -15,6 +15,7 @@ it("the personal chat reuses a shared Room's cold opening", async () => {
       "/api/me": SIGNED_IN,
       "/api/rooms": ROOMS,
       "/api/conversations": { status: 200, body: { conversations: [] } },
+      "/api/direct-messages": { status: 200, body: { directMessages: [] } },
       [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
       [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
     },

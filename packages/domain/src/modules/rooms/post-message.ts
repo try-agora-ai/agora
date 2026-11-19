@@ -134,7 +134,7 @@ export async function postMessage(
     found.filter((one) => one.id === id).map(({ name, kind, sizeBytes }) => ({ id, name, kind, sizeBytes })),
   );
   // ADR-0086: count before opening a database transaction. A resend of a stored event spends no quota.
-  if (allowed.value.personal && !(await findEventByEventId(deps.db, auth, input.roomId, input.eventId))) {
+  if (allowed.value.kind === "personal" && !(await findEventByEventId(deps.db, auth, input.roomId, input.eventId))) {
     const hits = await deps.redis.countInWindow(`personal-message-limit:${auth.workspaceId}:${auth.userId}`, 60);
     if (hits.count > 100) return err({ code: "rate_limited", retryAfterSeconds: hits.secondsLeft });
   }

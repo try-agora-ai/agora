@@ -92,7 +92,7 @@ export async function postMessageAndRequestRuns(
   const access = await requireRoomAccess(deps, auth, roomId);
   if (!access.ok) return access;
   const identity =
-    access.value.personal && (input.mentions ?? []).length === 0 ? await ensureMetis(deps, auth) : undefined;
+    access.value.kind === "personal" && (input.mentions ?? []).length === 0 ? await ensureMetis(deps, auth) : undefined;
   if (identity && !identity.ok) return identity;
   const metis = identity?.ok ? identity.value : undefined;
   let created: QueuedRun[] = [];

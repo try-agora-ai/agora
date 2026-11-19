@@ -3,6 +3,7 @@ export { recordActionEnd, recordApprovalDecision } from "./approval-metrics.ts";
 export { recordAttachmentUpload } from "./attachment-metrics.ts";
 export { recordAttentionSent } from "./attention-metrics.ts";
 export { recordContextCut } from "./context-metrics.ts";
+export { recordDirectMessageOpened } from "./direct-message-metrics.ts";
 export { recordDraftRewrite } from "./draft-rewrite-metrics.ts";
 export { recordDriveCall, recordDriveCycleLag } from "./drive-metrics.ts";
 export { markGateDecision } from "./gate-metrics.ts";

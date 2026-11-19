@@ -265,6 +265,10 @@ model {
           para conciliar eventos ao vivo. FKs de cascade incluem as reações no
           purge futuro das conversas pessoais apagadas (#808).
           Log de eventos por Room e por chat pessoal, com seq único e escritor único.
+          A mensagem direta é uma Room de tipo direct, de um par fixo de pessoas,
+          única por par no workspace (room.direct_key), achada ou criada por
+          POST /direct-messages; só as duas pessoas a veem, nem o Owner (#1160,
+          ADR-0135).
           Membros, agents, Collections vinculadas e políticas são eventos de estado
           no próprio log, incluindo member.suspended, member.reinstated e
           member.removed. Threads e edições são relações. Idempotência por eventId.
@@ -410,6 +414,8 @@ model {
           membro, capability de cada run (sujeito = Room, ator = agent@versão),
           checagens canJoin, canChangeRoomPermissions, canPost, canInvokeAgent,
           canReact (pessoa com participação ativa, conversa não arquivada, #905),
+          canSeeRoom por tipo (room, personal, direct: os dois últimos só para os
+          membros ativos), canStartDirectMessage e canChangeRoom (ADR-0135),
           canDecideApproval (#386) e canStopRun (qualquer membro ativo da Room; um agent nunca aprova) e canCreateAgent, e eventos de auditoria.
           canPost (resposta de agent ou rascunho do Metis) compara as origens com o
           conjunto declarado e sua versão, nunca com a lista de membros; checa a

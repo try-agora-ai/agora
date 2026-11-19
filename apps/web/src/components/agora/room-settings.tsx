@@ -54,6 +54,8 @@ type Props = {
   busy: string | null;
   error: string | null;
   onAction: (action: MemberAction, member: Member) => void;
+  /** ADR-0135: "Message" opens the direct message with another person of the Room. */
+  canMessage?: boolean;
   agents: Agent[];
   knowledge?: RoomAgentKnowledgeResponse | null;
   knowledgeError?: string | null;
@@ -100,12 +102,22 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
  * their role turned off, with the reason (#138); the API decides again. #310: on a suspended member,
  * only the removal.
  */
-function itemsFor(member: Member, userId: string, manage: boolean, onlyAdmin: boolean, roomName: string) {
+function itemsFor(
+  member: Member,
+  userId: string,
+  manage: boolean,
+  onlyAdmin: boolean,
+  roomName: string,
+  message: boolean,
+): MemberRowItem[] {
   const own = member.userId === userId;
   if (member.status === "suspended") return manage && !own ? [{ action: "remove" as const }] : [];
-  if (!manage) return [];
+  // ADR-0135: anyone of the Room messages another active person of it directly.
+  const messaging: MemberRowItem[] = message && !own ? [{ action: "message" }] : [];
+  if (!manage) return messaging;
   const lastAdmin = onlyAdmin && member.role === "admin";
   const items: MemberRowItem[] = [
+    ...messaging,
     member.role === "member"
       ? { action: "make-admin" }
       : lastAdmin
@@ -345,7 +357,14 @@ export function RoomSettings(props: Props) {
                         role={member.role}
                         state={member.status === "suspended" ? "suspended" : "default"}
                         presence={props.present.has(member.userId) ? "online" : "none"}
-                        items={itemsFor(member, userId, permissions.canManageMembers, onlyAdmin, roomName)}
+                        items={itemsFor(
+                          member,
+                          userId,
+                          permissions.canManageMembers,
+                          onlyAdmin,
+                          roomName,
+                          props.canMessage === true,
+                        )}
                         busy={props.busy === member.userId}
                         onAction={(action) => props.onAction(action, member)}
                       />

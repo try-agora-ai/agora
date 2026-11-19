@@ -29,14 +29,14 @@ describe("canEditRoutine", () => {
 
 describe("canCreateRoutine", () => {
   const active = { membership: { role: "member" as const, status: "active" as const } };
-  const open = { archived: false, personal: false, agentAvailable: true };
+  const open = { archived: false, kind: "room" as const, agentAvailable: true };
   // fails if: a Routine can be created by someone who could not mention the agent in the Room themselves
   it.each([
     ["an active member, agent available", { ...active, ...open }, true],
     ["an Owner who only reads the Room", { membership: null, ...open }, false],
     ["a suspended member", { membership: { role: "member" as const, status: "suspended" as const }, ...open }, false],
     ["an archived Room", { ...active, ...open, archived: true }, false],
-    ["a personal conversation", { ...active, ...open, personal: true }, false],
+    ["a personal conversation", { ...active, ...open, kind: "personal" as const }, false],
     ["the agent not available", { ...active, ...open, agentAvailable: false }, false],
   ])("%s → %s", (_, facts, expected) => {
     expect(canCreateRoutine(as("ada", "member"), facts)).toBe(expected);

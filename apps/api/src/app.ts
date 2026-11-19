@@ -14,6 +14,7 @@ import { authRoutes } from "./routes/auth.routes.ts";
 import { calendarInviteRoutes } from "./routes/calendar-invites.routes.ts";
 import { collectionRoutes } from "./routes/collections.routes.ts";
 import { conversationRoutes } from "./routes/conversations.routes.ts";
+import { directMessageRoutes } from "./routes/direct-messages.routes.ts";
 import { exampleRoutes } from "./routes/example.routes.ts";
 import { governanceRoutes } from "./routes/governance.routes.ts";
 import { groupRoutes } from "./routes/groups.routes.ts";
@@ -91,6 +92,7 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       .route("/workspaces", workspaceRoutes(deps))
       .route("/rooms", roomRoutes(deps))
       .route("/conversations", conversationRoutes(deps))
+      .route("/direct-messages", directMessageRoutes(deps))
       .route("/realtime", realtimeRoutes(deps, { ...defaultRealtimeOptions, ...options.realtime }))
       .route("/members", memberRoutes(deps))
       .route("/governance", governanceRoutes(deps))

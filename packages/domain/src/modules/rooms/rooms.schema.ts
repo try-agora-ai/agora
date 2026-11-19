@@ -52,9 +52,15 @@ export const room = pgTable(
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     /**
      * ADR-0086: `room` for a Room; `personal` for a conversation of the personal chat, kept in the same log but not a
-     * Room for the product: one member, its owner, who alone reads it. Every read of Rooms filters `room`.
+     * Room for the product: one member, its owner, who alone reads it. ADR-0135: `direct` for a direct message, two
+     * people who alone read it. Every read of Rooms filters `room`.
      */
     kind: text().notNull().default("room"),
+    /**
+     * ADR-0135: the pair of a direct message, its two people's ids in a fixed order, written at its creation; `null`
+     * for any other kind. Unique in the workspace, so the same pair always finds the same one, two openings at once too.
+     */
+    directKey: text("direct_key"),
     /**
      * ADR-0086 (D3): when the owner deleted the personal conversation, `null` while it is kept. Deleted, no read sees
      * it; a separate purge later removes its events. Only a personal conversation is ever deleted.
@@ -73,7 +79,13 @@ export const room = pgTable(
     uniqueIndex("room_workspace_id_default_key").on(table.workspaceId).where(sql`${table.isDefault}`),
     // #439 (decision 4 of epic #437): the default Room is never archived.
     check("room_default_not_archived_check", sql`not (${table.isDefault} and ${table.archivedAt} is not null)`),
-    check("room_kind_check", sql`${table.kind} in ('room', 'personal')`),
+    check("room_kind_check", sql`${table.kind} in ('room', 'personal', 'direct')`),
+    // ADR-0135: one direct message per pair in a workspace; only a direct message has a pair, and it always has one.
+    uniqueIndex("room_workspace_id_direct_key_key").on(table.workspaceId, table.directKey),
+    check("room_direct_key_check", sql`(${table.kind} = 'direct') = (${table.directKey} is not null)`),
+    // ADR-0135: a direct message is never the default Room nor archived.
+    check("room_direct_not_default_check", sql`not (${table.kind} = 'direct' and ${table.isDefault})`),
+    check("room_direct_not_archived_check", sql`not (${table.kind} = 'direct' and ${table.archivedAt} is not null)`),
     // ADR-0086: a personal conversation is never the default Room nor archived; only it is ever deleted.
     check("room_personal_not_default_check", sql`not (${table.kind} = 'personal' and ${table.isDefault})`),
     check(

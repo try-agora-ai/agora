@@ -17,7 +17,7 @@ export { joinRoom, leaveRoom } from "./join-room.ts";
 export { joinWorkspace } from "./join-workspace.ts";
 export { collectionInRoom, connectedCollectionInRoom, roomAgentsForget, roomAgentsKnow } from "./library.ts";
 export { holdingPerson, holdingWorkspace, startAndWait } from "./locks.ts";
-export { ownerOfNewWorkspace, personIn } from "./people.ts";
+export { ownerOfNewWorkspace, type Person, personIn } from "./people.ts";
 export { workingPersonalRun } from "./personal-run.ts";
 export { memberOfRoom, mentionOf, roomWithAgent, roomWithAgents } from "./runs.ts";
 export { cookiesOf, signIn } from "./sign-in.ts";

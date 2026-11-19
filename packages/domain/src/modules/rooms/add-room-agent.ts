@@ -4,7 +4,7 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok } from "../../platform/result.ts";
 import { findAgentSummaries, holdAgentRow } from "../agents/index.ts";
 import { holdActiveRole } from "../identity/index.ts";
-import { canAddAgentToRoom, canSeeAgent, missingCollections } from "../policy/index.ts";
+import { canAddAgentToRoom, canChangeRoomMembers, canSeeAgent, missingCollections } from "../policy/index.ts";
 import { appendCollectionEvents } from "./agent-collection-events.ts";
 import type { AgentKnowledge, WithAgentKnowledge } from "./agent-knowledge.ts";
 import { appendEvent } from "./append-event.ts";
@@ -77,6 +77,8 @@ export async function addRoomAgent(
       authorize: async (tx) => {
         const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
         if (!access.ok) return access;
+        // ADR-0135: no agent enters a direct message between two people, which answers as no Room would.
+        if (!canChangeRoomMembers(auth, access.value)) return err({ code: "room_not_found" });
         entering = await deps.agentKnowledge.holdEntering(tx, auth, input);
         const decision = canAddAgentToRoom(auth, access.value, entering, entering);
         if (!decision.allowed && decision.reason === "not_room_admin") return err({ code: "not_room_admin" });

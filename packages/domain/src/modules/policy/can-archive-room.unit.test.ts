@@ -9,7 +9,7 @@ const facts = (overrides: Partial<RoomArchiveFacts>): RoomArchiveFacts => ({
   membership: null,
   workspaceRole: null,
   isDefault: false,
-  personal: false,
+  kind: "room" as const,
   ...overrides,
 });
 
@@ -40,7 +40,7 @@ it.each<{ name: string; facts: RoomArchiveFacts; expected: boolean }>([
   // ADR-0086: the owner of a personal conversation, an Owner of the workspace too, deletes it and never archives it.
   {
     name: "the owner of a personal conversation, an Owner of the workspace",
-    facts: facts({ membership: member, workspaceRole: "owner", personal: true }),
+    facts: facts({ membership: member, workspaceRole: "owner", kind: "personal" as const }),
     expected: false,
   },
 ])("archive, $name: $expected", ({ facts: given, expected }) => {

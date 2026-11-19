@@ -201,6 +201,8 @@ const WRITE_ROUTES = [
   "POST /conversations/:conversationId/proposals/:proposalId/decline",
   "PATCH /conversations/:conversationId",
   "DELETE /conversations/:conversationId",
+  // ADR-0135: opening a direct message may create one.
+  "POST /direct-messages",
   "PATCH /rooms/:roomId",
   "POST /rooms/:roomId/archive",
   "POST /rooms/:roomId/restore",

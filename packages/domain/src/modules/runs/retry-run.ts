@@ -5,7 +5,7 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { ensureMetis, findAgentRecord } from "../agents/index.ts";
-import { canAgentAnswer, canRetryRun } from "../policy/index.ts";
+import { canAgentAnswer, canRetryRun, type RoomKind } from "../policy/index.ts";
 import { appendEvent, listRoomAgentIds, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
 import { retryEventId } from "./run-event-id.ts";
 import { findRun, hasRunInProgress, insertRetryRun, markRunDismissed, STOPPED_BY_PERSON } from "./runs.repo.ts";
@@ -42,13 +42,13 @@ export async function retryRun(
   }
   const access = await requireRoomAccess(deps, auth, input.roomId);
   if (!access.ok) return access;
-  if (access.value.personal) {
+  if (access.value.kind === "personal") {
     const identity = await ensureMetis(deps, auth);
     if (!identity.ok) return identity;
   }
   const now = deps.clock.now();
   const runId = uuidv7(now);
-  let personal: boolean;
+  let kind: RoomKind;
   const outcome = await appendEvent<RetryRunError>(
     deps,
     auth,
@@ -73,7 +73,7 @@ export async function retryRun(
         if (!canRetryRun(auth, { ...access.value, requestedBy: original.requestedBy })) {
           return err({ code: "cannot_retry_run" });
         }
-        personal = access.value.personal;
+        kind = access.value.kind;
         // #439: an archived Room launches nothing again until it is restored.
         return access.value.archived ? err({ code: "room_archived" }) : ok(undefined);
       },
@@ -91,11 +91,12 @@ export async function retryRun(
         if (
           // Stryker disable next-line OptionalChaining: the run's agent is a foreign key in the same workspace, and agents are never deleted (ADR-0024), so the record is always there.
           agent?.status !== "active" ||
-          !canAgentAnswer(auth, { personal, origin: agent.origin, inRoom: inRoom.includes(original.agentId) })
+          !canAgentAnswer(auth, { kind, origin: agent.origin, inRoom: inRoom.includes(original.agentId) })
         )
           return err({ code: "run_not_retryable" });
         // ADR-0097: one run at work in a personal conversation; its line offers this again when that run ends.
-        if (personal && (await hasRunInProgress(tx, auth, input.roomId))) return err({ code: "run_not_retryable" });
+        if (kind === "personal" && (await hasRunInProgress(tx, auth, input.roomId)))
+          return err({ code: "run_not_retryable" });
         // False when someone dismissed the line already: nothing is left to try again. A stopped run has no line, and
         // is never dismissed (`run_dismissed_status_check`): a second try finds this event's id, before `change`.
         if (!stopped && !(await markRunDismissed(tx, auth, { roomId: input.roomId, runId: original.id, at: now }))) {

@@ -30,6 +30,7 @@ import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
+import type { RoomKind } from "../policy/index.ts";
 import {
   type AgentChangeType,
   type CollectionChangeType,
@@ -93,6 +94,11 @@ export async function insertMember(
 
 const isLive = inArray(roomMember.status, ["active", "suspended"]);
 
+const asKind = (kind: string): RoomKind => {
+  if (kind === "room" || kind === "personal" || kind === "direct") return kind;
+  throw new Error(`room.kind has an unknown value: ${kind}`);
+};
+
 /**
  * ADR-0086: a Room of the product, not a personal conversation. Every list and search of Rooms takes only these; a
  * personal conversation is read only by its owner, through `findRoomWithMembership` and the conversations' reads.
@@ -121,7 +127,7 @@ export async function findRoomWithMembership(
       lastSeq: number;
       archived: boolean;
       isDefault: boolean;
-      personal: boolean;
+      kind: RoomKind;
     }
   | undefined
 > {
@@ -158,8 +164,8 @@ export async function findRoomWithMembership(
     // #439: read with the membership, under the same lock when the caller holds it.
     archived: row.archivedAt !== null,
     isDefault: row.isDefault,
-    // ADR-0086: `decideRoomAccess` lets only the active member read a personal conversation.
-    personal: row.kind === "personal",
+    // ADR-0086, ADR-0135: `decideRoomAccess` lets only the active members read a kind other than a Room.
+    kind: asKind(row.kind),
   };
 }
 
@@ -180,7 +186,7 @@ export async function findRoomWithMemberships(
       lastSeq: number;
       archived: boolean;
       isDefault: boolean;
-      personal: boolean;
+      kind: RoomKind;
     }
   | undefined
 > {
@@ -221,7 +227,7 @@ export async function findRoomWithMemberships(
     lastSeq: first.lastSeq,
     archived: first.archivedAt !== null,
     isDefault: first.isDefault,
-    personal: first.kind === "personal",
+    kind: asKind(first.kind),
   };
 }
 
@@ -315,7 +321,8 @@ export async function findRoomNames(
 
 /**
  * ADR-0126: the Rooms, and personal conversations, the caller is an active member of now, not archived nor deleted,
- * with the last seq they saw and the Room's last seq: where something can wait on them.
+ * with the last seq they saw and the Room's last seq: where something can wait on them. ADR-0135: not the direct
+ * messages yet, whose own notice comes in a later slice (#1160, out of scope); their unread count is in their list.
  */
 export async function listActiveRoomsOfCaller(
   db: Db | Tx,
@@ -339,6 +346,7 @@ export async function listActiveRoomsOfCaller(
         inWorkspace(roomMember.workspaceId, auth),
         eq(roomMember.userId, auth.userId),
         eq(roomMember.status, "active"),
+        ne(room.kind, "direct"),
         isKept,
         isNull(room.archivedAt),
       ),
@@ -2444,12 +2452,12 @@ export async function searchMessagesFullTextOfCaller(
 /** ADR-0116: system admission reads only the Room its identity is scoped to. The caller holds its row lock. */
 export async function findRoomMemoryFacts(db: Db | Tx, auth: WorkspaceScope, roomId: string) {
   const [row] = await db
-    .select({ personal: room.kind, archivedAt: room.archivedAt, enabled: room.memoryEnabled, lastSeq: room.lastSeq })
+    .select({ kind: room.kind, archivedAt: room.archivedAt, enabled: room.memoryEnabled, lastSeq: room.lastSeq })
     .from(room)
     .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId), isKept));
   return (
     row && {
-      personal: row.personal === "personal",
+      kind: asKind(row.kind),
       archived: row.archivedAt !== null,
       memoryEnabled: row.enabled,
       lastSeq: row.lastSeq,

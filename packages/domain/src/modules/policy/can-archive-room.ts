@@ -1,8 +1,9 @@
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { RoomKind } from "./can-read-conversation.ts";
 import type { RoomReadFacts } from "./can-read-room.ts";
 
 /** #439: the facts of archiving and restoring: the reading ones, with the role always read, and the default Room. */
-export type RoomArchiveFacts = RoomReadFacts & { isDefault: boolean; personal: boolean };
+export type RoomArchiveFacts = RoomReadFacts & { isDefault: boolean; kind: RoomKind };
 
 const activeAdmin = (facts: RoomArchiveFacts) =>
   facts.membership?.status === "active" && facts.membership.role === "admin";
@@ -13,8 +14,8 @@ const activeAdmin = (facts: RoomArchiveFacts) =>
  * session's.
  */
 export function canArchiveRoom(_actor: AuthContext, facts: RoomArchiveFacts): boolean {
-  // ADR-0086: a personal conversation is deleted by its owner, never archived.
-  if (facts.isDefault || facts.personal) return false;
+  // ADR-0086: a personal conversation is deleted by its owner, never archived. ADR-0135: a direct message neither.
+  if (facts.isDefault || facts.kind !== "room") return false;
   return activeAdmin(facts) || facts.workspaceRole === "owner";
 }
 

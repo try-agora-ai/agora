@@ -44,7 +44,7 @@ export async function maintainRoomMemory(
   const { roomId } = actor;
   if (!Number.isSafeInteger(input.throughSeq) || input.throughSeq < 1) return err({ code: "invalid_range" } as const);
   const facts = await findRoomMemoryFacts(deps.db, actor, roomId);
-  if (!facts || facts.personal) return err({ code: "room_not_found" } as const);
+  if (facts?.kind !== "room") return err({ code: "room_not_found" } as const);
   const workspaceEnabled = await readWorkspaceRoomMemory(deps.db, actor);
   if (
     !canAdmitRoomMemory(actor, {
@@ -215,7 +215,7 @@ export async function maintainRoomMemory(
     const workspaceEnabled = await holdWorkspaceRoomMemory(tx, actor);
     if (!(await lockRoom(tx, actor, roomId))) return err({ code: "room_not_found" } as const);
     const current = await findRoomMemoryFacts(tx, actor, roomId);
-    if (!current || current.personal) return err({ code: "room_not_found" } as const);
+    if (current?.kind !== "room") return err({ code: "room_not_found" } as const);
     if (
       !canAdmitRoomMemory(actor, {
         ...current,
