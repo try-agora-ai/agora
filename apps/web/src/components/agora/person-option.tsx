@@ -1,6 +1,6 @@
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils.ts";
-import { Avatar } from "./avatar.tsx";
+import { Avatar, type PersonPhoto } from "./avatar.tsx";
 
 type Props = {
   name: string;
@@ -10,13 +10,15 @@ type Props = {
   state: "unchecked" | "checked" | "has-access";
   onToggle: () => void;
   disabled: boolean;
+  /** ADR-0137 (#1203): the person's provider photo; the initials without one. */
+  photo?: PersonPhoto | undefined;
 };
 
 /**
  * pen.dev: Collections / Person option (State=Unchecked|Checked|Has access), design/241-library-collections. A person
  * of the workspace in Give access; the whole row is the checkbox's label.
  */
-export function PersonOption({ name, email, state, onToggle, disabled }: Props) {
+export function PersonOption({ name, email, state, onToggle, disabled, photo }: Props) {
   const hasAccess = state === "has-access";
   const checked = state === "checked" || hasAccess;
   return (
@@ -44,7 +46,7 @@ export function PersonOption({ name, email, state, onToggle, disabled }: Props) 
         {checked && <Check className="size-3" />}
       </span>
       <span className={cn("flex min-w-0 flex-1 items-center gap-3", hasAccess && "opacity-50")}>
-        <Avatar kind="person" name={name} />
+        <Avatar kind="person" name={name} photo={photo} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-sm leading-normal font-medium">{name}</span>
           <span className="truncate text-13 leading-normal text-muted-foreground">{email}</span>

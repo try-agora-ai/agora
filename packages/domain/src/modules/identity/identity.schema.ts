@@ -182,7 +182,9 @@ const bytea = customType<{ data: Uint8Array; driverData: Buffer }>({
 /**
  * ADR-0137 (#1203): the copy of the photo a person's Google or Microsoft profile had when they last signed in. Global,
  * as `user`: one per person, whatever the workspace; who may read it is decided by the workspace the reader shares
- * with the person. Signing in again replaces it, and `updated_at` is the version the web puts in its address.
+ * with the person. Signing in again replaces the active one, and `updated_at` is the version the web puts in its
+ * address. When the provider has no photo any more, the row is marked `removed` with the date (ADR-0024), never deleted;
+ * a photo that comes back is a new row.
  */
 export const userPhoto = pgTable(
   "user_photo",
@@ -190,15 +192,20 @@ export const userPhoto = pgTable(
     id: uuid().primaryKey(),
     userId: uuid("user_id")
       .notNull()
-      .unique()
       .references(() => user.id, { onDelete: "cascade" }),
     /** Read from the bytes, never from the provider's header: only these are served, so no SVG carries a script. */
     mediaType: text("media_type").$type<PhotoMediaType>().notNull(),
     content: bytea("content").notNull(),
+    status: text().$type<"active" | "removed">().notNull().default("active"),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (table) => [
+    // One photo shown per person; a removed one stays, and the next is a new row (ADR-0024).
+    uniqueIndex("user_photo_user_id_active_key").on(table.userId).where(sql`${table.status} = 'active'`),
+    check("user_photo_status_check", sql`${table.status} in ('active', 'removed')`),
+    check("user_photo_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
     check(
       "user_photo_media_type_check",
       sql`${table.mediaType} in ('image/jpeg', 'image/png', 'image/webp', 'image/gif')`,

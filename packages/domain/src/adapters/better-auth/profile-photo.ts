@@ -153,7 +153,7 @@ export async function keepProfilePhoto(
         options.clock.now(),
       );
     } else {
-      await dangerouslyForgetPersonPhoto(options.db, userId);
+      await dangerouslyForgetPersonPhoto(options.db, userId, options.clock.now());
     }
   } catch {
     // The session is already open: a photo that could not be stored leaves the one before, or the initials.

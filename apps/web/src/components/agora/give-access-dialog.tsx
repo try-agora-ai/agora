@@ -100,6 +100,7 @@ export function GiveAccessDialog({ open, onClose, collectionName, people, withAc
                 key={person.userId}
                 name={person.name}
                 email={person.email}
+                photo={{ userId: person.userId, version: person.photoVersion }}
                 state={
                   withAccess.includes(person.userId)
                     ? "has-access"

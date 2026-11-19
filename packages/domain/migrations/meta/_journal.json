@@ -638,6 +638,13 @@
       "when": 1795089661705,
       "tag": "0090_user_photo",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1795095722756,
+      "tag": "0091_user_photo_removed",
+      "breakpoints": true
     }
   ]
 }
