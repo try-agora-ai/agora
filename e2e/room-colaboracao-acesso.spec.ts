@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Locator, type Page } from "@playwright/test";
-import { createAgentKnowing } from "./support/agent-knowledge.ts";
+import { changeAgentKnowledge, createAgentKnowing } from "./support/agent-knowledge.ts";
 import {
   api,
   bodyOf,
@@ -24,6 +24,20 @@ import { stackInfo } from "./support/stack.ts";
 // in a Room created by the test. The journeys that QA found broken belong to the issues that fix them (#451, #485,
 // #497) and are not here. The file's name sorts after library-na-room.spec.ts, which connects Notion itself:
 // Playwright runs the files in name order, on one stack.
+
+/**
+ * #758 (ADR-0082): the shared Atlas comes from the demo data knowing nothing, but the Library and permissions journeys,
+ * which sort before this file on the same stack, leave it knowing their Collections. This journey needs it as seeded:
+ * an agent that brings nothing, chosen by what it does, that keeps nobody out.
+ */
+async function atlasKnowingNothing(owner: Person) {
+  const { agents } = await bodyOf<{ agents: Array<{ name: string; collections: Array<{ name: string }> }> }>(
+    await api(owner, "GET", "/agents"),
+    200,
+  );
+  const known = agents.find((agent) => agent.name === "Atlas")?.collections.map((each) => each.name) ?? [];
+  if (known.length > 0) await changeAgentKnowledge(owner.page, "Atlas", { remove: known });
+}
 
 /** Room settings of the open Room, opened when it is closed. */
 async function members(page: Page, section = "People") {
@@ -344,6 +358,7 @@ test("missing Collection access blocks entry and suspension cuts an open Room un
     // #758 (ADR-0082): the Room requires the Collection once an agent that knows it is in it.
     const keeper = { name: `Keeper ${name.slice(-8)}`, description: `Knows ${name}.` };
     await createAgentKnowing(owner.page, keeper.name, keeper.description, [name]);
+    await atlasKnowingNothing(owner);
     // The Owner goes back to the Collection's page, where the journey later takes Julia's access.
     await owner.page.goto("/library/collections");
     await owner.page.getByRole("button", { name, exact: true }).click();
