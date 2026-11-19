@@ -33,15 +33,28 @@ export async function disableWorkspaceFeature(
   deps: Pick<Deps, "db" | "logger">,
   scope: WorkspaceScope,
   feature: WorkspaceFeature,
-): Promise<{ changed: boolean }> {
-  const changed = await deleteWorkspaceFeature(deps.db, scope, feature);
+): Promise<Result<{ changed: boolean }, { code: "workspace_not_found" }>> {
+  const changed = await deps.db.transaction(async (tx) => {
+    if (!(await holdWorkspaceRow(tx, scope))) return undefined;
+    return deleteWorkspaceFeature(tx, scope, feature);
+  });
+  if (changed === undefined) return err({ code: "workspace_not_found" });
   if (changed) deps.logger.info("workspace feature disabled", logFields(scope, feature));
-  return { changed };
+  return ok({ changed });
 }
 
-/** The facts `canUseFeature` decides on: the features turned on for the workspace. */
-export async function findWorkspaceFeatures(deps: Pick<Deps, "db">, scope: WorkspaceScope): Promise<FeatureFacts> {
-  return { enabledFeatures: await listWorkspaceFeatures(deps.db, scope) };
+/**
+ * The facts `canUseFeature` decides on: the features turned on for the workspace; `undefined` when the workspace does
+ * not exist, so that a mistyped id never reads as "every feature off".
+ */
+export async function findWorkspaceFeatures(
+  deps: Pick<Deps, "db">,
+  scope: WorkspaceScope,
+): Promise<FeatureFacts | undefined> {
+  return deps.db.transaction(async (tx) => {
+    if (!(await holdWorkspaceRow(tx, scope))) return undefined;
+    return { enabledFeatures: await listWorkspaceFeatures(tx, scope) };
+  });
 }
 
 /** Whether `name` is a feature of the closed list (ADR-0132); the operator types it. */

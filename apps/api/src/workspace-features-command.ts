@@ -39,13 +39,16 @@ export async function runWorkspaceFeaturesCommand(
     }
     case "off": {
       if (!isWorkspaceFeature(feature)) return { ok: false, output: USAGE };
-      const { changed } = await disableWorkspaceFeature(deps, scope, feature);
-      return { ok: true, output: `${feature} ${changed ? "off for" : "was already off for"} ${publicId}` };
+      const disabled = await disableWorkspaceFeature(deps, scope, feature);
+      if (!disabled.ok) return { ok: false, output: `no workspace ${publicId}` };
+      const verb = disabled.value.changed ? "off for" : "was already off for";
+      return { ok: true, output: `${feature} ${verb} ${publicId}` };
     }
     case "list": {
       if (feature !== "") return { ok: false, output: USAGE };
-      const { enabledFeatures } = await findWorkspaceFeatures(deps, scope);
-      return { ok: true, output: enabledFeatures.join("\n") };
+      const facts = await findWorkspaceFeatures(deps, scope);
+      if (!facts) return { ok: false, output: `no workspace ${publicId}` };
+      return { ok: true, output: facts.enabledFeatures.join("\n") };
     }
     default:
       return { ok: false, output: USAGE };

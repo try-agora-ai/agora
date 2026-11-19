@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { mustExist } from "../../platform/must-exist.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { canUseFeature } from "../policy/index.ts";
@@ -20,8 +21,8 @@ it("a feature turned on for one workspace stays off for another", async () => {
 
   expect(await findWorkspaceFeatures(deps, acme.auth)).toEqual({ enabledFeatures: ["subscription_models"] });
   expect(await findWorkspaceFeatures(deps, globex.auth)).toEqual({ enabledFeatures: [] });
-  expect(canUseFeature(await findWorkspaceFeatures(deps, acme.auth), "subscription_models")).toBe(true);
-  expect(canUseFeature(await findWorkspaceFeatures(deps, globex.auth), "subscription_models")).toBe(false);
+  expect(canUseFeature(mustExist(await findWorkspaceFeatures(deps, acme.auth)), "subscription_models")).toBe(true);
+  expect(canUseFeature(mustExist(await findWorkspaceFeatures(deps, globex.auth)), "subscription_models")).toBe(false);
 });
 
 // fails if: turning on twice duplicates or fails, or turning off something off fails (ADR-0132)
@@ -36,18 +37,28 @@ it("turning on and off again changes nothing the second time", async () => {
   });
   expect(await findWorkspaceFeatures(deps, acme.auth)).toEqual({ enabledFeatures: ["subscription_models"] });
 
-  expect(await disableWorkspaceFeature(deps, acme.auth, "subscription_models")).toEqual({ changed: true });
-  expect(await disableWorkspaceFeature(deps, acme.auth, "subscription_models")).toEqual({ changed: false });
+  expect(await disableWorkspaceFeature(deps, acme.auth, "subscription_models")).toEqual({
+    ok: true,
+    value: { changed: true },
+  });
+  expect(await disableWorkspaceFeature(deps, acme.auth, "subscription_models")).toEqual({
+    ok: true,
+    value: { changed: false },
+  });
   expect(await findWorkspaceFeatures(deps, acme.auth)).toEqual({ enabledFeatures: [] });
 });
 
-// fails if: a feature is turned on for a workspace that does not exist (ADR-0132)
+// fails if: a workspace that does not exist has its features turned on, off or read as if it existed (ADR-0132)
 it("a workspace that does not exist is refused", async () => {
   const deps = makeTestDeps();
 
   expect(
     await enableWorkspaceFeature(deps, { workspaceId: "0199a000-0000-7000-8000-000000000000" }, "subscription_models"),
   ).toEqual({ ok: false, error: { code: "workspace_not_found" } });
+  expect(
+    await disableWorkspaceFeature(deps, { workspaceId: "0199a000-0000-7000-8000-000000000000" }, "subscription_models"),
+  ).toEqual({ ok: false, error: { code: "workspace_not_found" } });
+  expect(await findWorkspaceFeatures(deps, { workspaceId: "0199a000-0000-7000-8000-000000000000" })).toBeUndefined();
 });
 
 // fails if: the change is not logged, or the log line names a person (ADR-0132)

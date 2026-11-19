@@ -38,15 +38,18 @@ it("the operator turns a feature on, lists it and turns it off for one workspace
   expect(await runWorkspaceFeaturesCommand(deps, ["list", workspace])).toEqual({ ok: true, output: "" });
 });
 
-// fails if: a workspace that does not exist gets a feature, or the command says it worked (ADR-0132)
+// fails if: the command says it turned on, off or listed the features of a workspace that does not exist (ADR-0132)
 it("a workspace that does not exist is refused", async () => {
   const deps = makeTestDeps();
   const missing = "workspace_0199a000-0000-7000-8000-000000000000";
 
-  expect(await runWorkspaceFeaturesCommand(deps, ["on", missing, "subscription_models"])).toEqual({
-    ok: false,
-    output: `no workspace ${missing}`,
-  });
+  for (const args of [
+    ["on", missing, "subscription_models"],
+    ["off", missing, "subscription_models"],
+    ["list", missing],
+  ]) {
+    expect(await runWorkspaceFeaturesCommand(deps, args)).toEqual({ ok: false, output: `no workspace ${missing}` });
+  }
 });
 
 // fails if: a mistyped command or a feature outside the closed list changes something (ADR-0132)

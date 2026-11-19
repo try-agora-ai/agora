@@ -34,7 +34,7 @@ export async function insertWorkspaceFeature(
 
 /** Turns `feature` off; `false` when it was already off. */
 export async function deleteWorkspaceFeature(
-  db: Db,
+  db: Db | Tx,
   scope: WorkspaceScope,
   feature: WorkspaceFeature,
 ): Promise<boolean> {
