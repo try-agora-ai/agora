@@ -140,3 +140,23 @@ it("a reaction changes neither the people nor the agents, before and after a per
   ]);
   expect(agentsAfter(agents, [reaction])).toEqual([{ agentId: ATLAS, name: "Atlas", archived: false }]);
 });
+
+// fails if: a person the Room opened with, who leaves and comes back, loses the photo version the opening gave them
+// (ADR-0137): the log's member.added carries no photo
+it("a member who leaves and comes back keeps the photo version the Room opened with", () => {
+  const bea = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e2";
+  const opened = [
+    { userId: ADA, name: "Ada", photoVersion: null, role: "admin" as const, status: "active" as const },
+    { userId: bea, name: "Bea", photoVersion: "7", role: "member" as const, status: "active" as const },
+  ];
+  const change = (seq: number, type: "member.removed" | "member.added"): RoomEvent => ({
+    seq,
+    eventId: `0199e5c2-7f3a-7b4c-8d5e-${String(seq).padStart(12, "0")}`,
+    type,
+    author: { type: "user", id: ADA },
+    payload: { userId: bea, name: "Bea" },
+    createdAt: "2026-11-01T00:00:00.000Z",
+  });
+
+  expect(membersAfter(opened, [change(20, "member.removed"), change(21, "member.added")])).toEqual(opened);
+});

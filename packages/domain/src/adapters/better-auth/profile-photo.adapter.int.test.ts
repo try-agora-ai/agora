@@ -124,3 +124,14 @@ it("a photo that cannot be stored leaves the login open, without a photo", async
     }),
   );
 });
+
+// fails if: a body without a size is read to its end before the ceiling is checked, instead of being cancelled past it
+it("a photo whose body never ends is cancelled past 512 KB, and the login goes on", async () => {
+  const deps = makeTestDeps();
+
+  expect(await photoAfterSignIn(deps, "google", ada("endless"))).toBeUndefined();
+  expect(deps.oauth.endlessCancelled).toBe(true);
+  expect(deps.logger.lines).toContainEqual(
+    expect.objectContaining({ level: "warn", msg: "profile photo not kept", provider: "google", reason: "too_large" }),
+  );
+});

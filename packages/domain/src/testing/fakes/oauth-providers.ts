@@ -2,9 +2,10 @@ import type { SignInProvider } from "../../ports/identity-provider.ts";
 
 /**
  * The profile photo a provider serves for an account (#1203): its bytes and the content type it answers with, or
- * `unavailable` when the provider fails to serve it, or `redirect` when it answers with a redirect to another host.
+ * `unavailable` when the provider fails to serve it, `redirect` when it answers with a redirect to another host, or
+ * `endless` when its body never ends.
  */
-type FakePhoto = { bytes: Uint8Array; contentType: string } | "unavailable" | "redirect";
+type FakePhoto = { bytes: Uint8Array; contentType: string } | "unavailable" | "redirect" | "endless";
 
 /**
  * A person's account at the provider, as its ID token describes them. `photo` is their profile photo: Google names its
@@ -68,6 +69,8 @@ export class FakeOAuthProviders {
   readonly tokenRequests: Array<{ provider: SignInProvider; code: string }> = [];
   /** #1203: each request for a profile photo, by address. */
   readonly photoRequests: string[] = [];
+  /** #1203: whether the reader cancelled an `endless` body, instead of reading on. */
+  endlessCancelled = false;
   /** The account each access token was issued for, as the provider knows who calls Graph. */
   private readonly issued = new Map<string, FakeAccount>();
   private readonly approved = new Map<string, { provider: SignInProvider; account: FakeAccount }>();
@@ -128,7 +131,21 @@ export class FakeOAuthProviders {
     if (!account.photo) return json(404, { error: { code: "ImageNotFound" } });
     if (account.photo === "unavailable") return json(503, { error: { code: "serviceNotAvailable" } });
     if (account.photo === "redirect") {
+      // As fetch does: a redirect it may follow comes back as the other host's answer, an image as good as any.
+      if (request.redirect !== "manual") {
+        return new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), { headers: { "content-type": "image/jpeg" } });
+      }
       return new Response(null, { status: 302, headers: { location: "https://attacker.example/inside" } });
+    }
+    if (account.photo === "endless") {
+      const chunk = new Uint8Array(64 * 1024).fill(0xff);
+      const body = new ReadableStream<Uint8Array>({
+        pull: (controller) => controller.enqueue(chunk),
+        cancel: () => {
+          this.endlessCancelled = true;
+        },
+      });
+      return new Response(body, { status: 200, headers: { "content-type": "image/jpeg" } });
     }
     return new Response(account.photo.bytes.slice().buffer, {
       status: 200,

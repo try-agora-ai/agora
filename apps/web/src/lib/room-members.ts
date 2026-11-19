@@ -19,6 +19,8 @@ type Agent = RoomResponse["agents"][number];
  * member and a return unmarks them; neither changes the role, which a suspended admin gets back on return (#3, P8).
  */
 export function membersAfter(opened: OpenedMember[], events: RoomEvent[]): Member[] {
+  // ADR-0137: who the Room opened with keeps that photo version if they leave and come back; the log carries none.
+  const openedPhotos = new Map(opened.map((member) => [member.userId, member.photoVersion ?? null]));
   let members: Member[] = opened.map((member) => ({
     ...member,
     status: member.status ?? "active",
@@ -81,8 +83,8 @@ export function membersAfter(opened: OpenedMember[], events: RoomEvent[]): Membe
     const role = event.type === "member.promoted" ? "admin" : "member";
     members = members.some((member) => member.userId === userId)
       ? members.map((member) => (member.userId === userId ? { ...member, role } : member))
-      : // The event names the person but not their photo: the initials until the Room is read again.
-        [...members, { userId, name, photoVersion: null, role, status: "active" }];
+      : // The event names the person but not their photo: the one the Room opened with, or none until it is read again.
+        [...members, { userId, name, photoVersion: openedPhotos.get(userId) ?? null, role, status: "active" }];
   }
   return members;
 }
