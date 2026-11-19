@@ -450,7 +450,8 @@ jobs:
     needs: [plan, checks, tests, e2e, architecture, rust, images]
     if: ${{ !cancelled() }}
     runs-on: blacksmith-2vcpu-ubuntu-2404
-    timeout-minutes: 2
+    # A static job's budget, held by the timeout: no later job measures this one.
+    timeout-minutes: 1
     steps:
       - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
       - name: Every job within its budget, counting what ran after its Time budget step

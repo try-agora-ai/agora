@@ -95,6 +95,8 @@ function workflowBudgets(file) {
         const needs = body.match(/^ {4}needs: \[(.+)\]$/m)?.[1].split(", ");
         assert.deepEqual(needs, names.slice(0, index), `job ${name} does not wait for every other job`);
         assert.match(body, /^ {4}if: \$\{\{ !cancelled\(\) \}\}$/m, `job ${name} does not run after a failed job`);
+        // Nothing measures this job after it ends, so its timeout is its budget: a static job's minute.
+        assert.match(body, /^ {4}timeout-minutes: 1$/m, `job ${name} is not held to a static job's budget`);
         return [name, "run"];
       }
       const [, title, minutes] =
