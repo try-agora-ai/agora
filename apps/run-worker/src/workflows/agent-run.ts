@@ -401,10 +401,14 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
                 : decision.result;
             // #1113 (ADR-0136): a decline with a reason makes the reply adapt to it. A history from before has no `adapt`
             // in the decision it recorded, and goes on as it did.
-            // `arguments`, the declined request's, as its Tool got them, whatever the paused transcript kept.
+            // `arguments`, the declined request's, as its Tool got them, whatever the paused transcript kept; `reason`,
+            // which a history from before the reason was recorded lacks.
             const adapt =
               decision.decision !== "approved" && decision.adapt === true
-                ? { arguments: generated.action.args }
+                ? {
+                    arguments: generated.action.args,
+                    ...(decision.reason !== undefined && { reason: decision.reason }),
+                  }
                 : undefined;
             resume = {
               transcript: generated.transcript,
