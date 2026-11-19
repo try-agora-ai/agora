@@ -347,3 +347,188 @@ async fn a_vault_without_the_codex_client_refuses_the_flow() {
         "{body}"
     );
 }
+
+// fails if: the API stores or replaces a subscription's tokens itself, past the device code and the vault's renewal
+#[tokio::test]
+async fn a_subscription_s_tokens_come_only_from_the_device_code() {
+    let (codex, vault) = setup().await;
+    let (ws, credential) = connected(&codex, &vault).await;
+    let mut stored = common::store_body(&workspace(), &connection(), "given-access", "given-refresh");
+    stored["provider"] = json!("openai_codex");
+
+    let (stored_status, _) = vault.post_as("/v1/credentials", &stored, Some(API)).await;
+    let (replaced_status, _) = vault
+        .post_as(
+            "/v1/credentials/replace",
+            &json!({
+                "workspace_id": ws, "credential_id": credential, "grant": 1,
+                "tokens": { "access_token": "given-access", "refresh_token": "given-refresh", "access_token_expires_at_ms": null },
+                "account": { "id": "someone-else", "name": null, "email": null },
+            }),
+            Some(API),
+        )
+        .await;
+
+    assert_eq!((stored_status, replaced_status), (400, 400));
+    assert_eq!(credential_rows(&vault).await, 1);
+}
+
+// fails if: a token answer without `expires_in` leaves the access token without an end, so it is never renewed
+#[tokio::test]
+async fn without_expires_in_the_end_is_read_from_the_access_token() {
+    let (codex, vault) = setup().await;
+    codex.omit_expires_in();
+    codex.set_expires_in(60);
+    let (ws, credential) = connected(&codex, &vault).await;
+
+    let (status, token) = read_token_as(&vault, &ws, &credential, RUN_WORKER).await;
+
+    assert_eq!(status, 200, "{token}");
+    assert_eq!(
+        codex.refreshes(),
+        1,
+        "a token one minute from its end is renewed before it is handed out"
+    );
+    assert!(token["access_token_expires_at_ms"].is_i64(), "{token}");
+}
+
+// fails if: a grant without a refresh token connects a subscription that cannot be renewed
+#[tokio::test]
+async fn a_grant_without_a_refresh_token_does_not_connect() {
+    let (codex, vault) = setup().await;
+    codex.omit_refresh_token();
+    let (ws, conn) = (workspace(), connection());
+    let authorization = start(&vault, &ws, &conn).await;
+    codex.approve(authorization["user_code"].as_str().unwrap(), ada());
+
+    let (status, body) = poll(&vault, &ws, &authorization).await;
+
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (502, Some("provider_unavailable")),
+        "{body}"
+    );
+    assert_eq!(credential_rows(&vault).await, 0);
+}
+
+// fails if: the provider's 401 `refresh_token_invalidated` leaves the subscription active, renewed again on each read
+#[tokio::test]
+async fn a_refresh_token_the_provider_invalidated_makes_the_subscription_invalid() {
+    let (codex, vault) = setup().await;
+    let (ws, credential) = connected(&codex, &vault).await;
+    near_its_end(&vault, &credential).await;
+    codex.revoke_with_401();
+    codex.revoke_all();
+
+    let (status, body) = read_token_as(&vault, &ws, &credential, RUN_WORKER).await;
+
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (409, Some("credential_invalid")),
+        "{body}"
+    );
+}
+
+// fails if: a 429 of the provider ends the flow as denied, or an `expired_token` is read as a refusal
+#[tokio::test]
+async fn a_rate_limit_keeps_the_flow_and_an_expired_token_expires_it() {
+    let (codex, vault) = setup().await;
+    let (ws, conn) = (workspace(), connection());
+    let authorization = start(&vault, &ws, &conn).await;
+    codex.answer_next_poll(429, json!({ "error": { "code": "rate_limit_exceeded" } }));
+
+    assert_eq!(
+        poll(&vault, &ws, &authorization).await,
+        (200, json!({ "status": "slow_down" }))
+    );
+    let mut db = vault.admin().await;
+    sqlx::query("UPDATE device_authorization SET next_poll_at = now()")
+        .execute(&mut db)
+        .await
+        .expect("time passes");
+    codex.approve(authorization["user_code"].as_str().unwrap(), ada());
+    assert_eq!(poll(&vault, &ws, &authorization).await.1["status"], "connected");
+
+    let other = start(&vault, &ws, &connection()).await;
+    codex.answer_next_poll(400, json!({ "error": "expired_token" }));
+    assert_eq!(poll(&vault, &ws, &other).await, (200, json!({ "status": "expired" })));
+}
+
+// fails if: while the provider is down, each poll of the API reaches it, faster than its interval
+#[tokio::test]
+async fn a_provider_down_is_asked_no_faster_than_the_interval() {
+    let (codex, vault) = setup().await;
+    codex.set_interval("5");
+    let (ws, conn) = (workspace(), connection());
+    let authorization = start(&vault, &ws, &conn).await;
+    codex.answer_next_poll(503, json!({}));
+
+    assert_eq!(poll(&vault, &ws, &authorization).await.0, 502);
+    assert_eq!(
+        poll(&vault, &ws, &authorization).await,
+        (200, json!({ "status": "pending" }))
+    );
+    assert_eq!(codex.polls(), 1);
+}
+
+// fails if: an approval is lost when the exchange of its code meets the provider down
+#[tokio::test]
+async fn an_approval_survives_an_exchange_that_failed_for_a_moment() {
+    let (codex, vault) = setup().await;
+    let (ws, conn) = (workspace(), connection());
+    let authorization = start(&vault, &ws, &conn).await;
+    codex.approve(authorization["user_code"].as_str().unwrap(), ada());
+    codex.token_down_next();
+
+    assert_eq!(poll(&vault, &ws, &authorization).await.0, 502);
+    let mut db = vault.admin().await;
+    sqlx::query("UPDATE device_authorization SET next_poll_at = now()")
+        .execute(&mut db)
+        .await
+        .expect("time passes");
+    let (status, body) = poll(&vault, &ws, &authorization).await;
+
+    assert_eq!((status, body["status"].as_str()), (200, Some("connected")), "{body}");
+}
+
+// fails if: the code that links the account in the browser is stored in plain text while it still works
+#[tokio::test]
+async fn the_user_code_is_not_stored_in_plain_text() {
+    let (_codex, vault) = setup().await;
+    let (ws, conn) = (workspace(), connection());
+    let authorization = start(&vault, &ws, &conn).await;
+    let user_code = authorization["user_code"].as_str().unwrap();
+
+    let mut db = vault.admin().await;
+    let stored: String = sqlx::query_scalar("SELECT row_to_json(d)::text FROM device_authorization d")
+        .fetch_one(&mut db)
+        .await
+        .expect("row");
+
+    assert!(!stored.contains(user_code), "{stored}");
+}
+
+// fails if: the database lets a device code of one workspace point at another workspace's credential
+#[tokio::test]
+async fn a_device_code_cannot_point_at_another_workspace_s_credential() {
+    let (codex, vault) = setup().await;
+    let (_, credential) = connected(&codex, &vault).await;
+    let other = workspace();
+    let pending = start(&vault, &other, &connection()).await;
+
+    let mut db = vault.admin().await;
+    let linked = sqlx::query(
+        "UPDATE device_authorization SET status = 'connected', credential_id = $1::uuid WHERE id = $2::uuid",
+    )
+    .bind(credential.trim_start_matches("credential_"))
+    .bind(
+        pending["authorization_id"]
+            .as_str()
+            .unwrap()
+            .trim_start_matches("deviceauth_"),
+    )
+    .execute(&mut db)
+    .await;
+
+    assert!(linked.is_err(), "the cross-workspace link was accepted");
+}

@@ -8,13 +8,13 @@ use crate::contract::DeviceAuthorizationStatus;
 use crate::ids::{ConnectionId, CredentialId, DeviceAuthorizationId, WorkspaceId};
 use crate::store::StoreError;
 
-pub struct NewDeviceAuthorization<'a> {
+pub struct NewDeviceAuthorization {
     pub id: DeviceAuthorizationId,
     pub workspace: WorkspaceId,
     pub connection: ConnectionId,
     pub sealed_device_code: Vec<u8>,
+    pub sealed_user_code: Vec<u8>,
     pub key_version: i16,
-    pub user_code: &'a str,
     pub interval_seconds: i32,
     pub expires_at_ms: i64,
 }
@@ -23,8 +23,10 @@ pub struct NewDeviceAuthorization<'a> {
 struct Record {
     connection_id: Uuid,
     encrypted_device_code: Vec<u8>,
+    encrypted_user_code: Vec<u8>,
+    encrypted_authorization_code: Option<Vec<u8>>,
+    encrypted_code_verifier: Option<Vec<u8>>,
     key_version: i16,
-    user_code: String,
     interval_seconds: i32,
     next_poll_at_ms: i64,
     expires_at_ms: i64,
@@ -35,8 +37,10 @@ struct Record {
 pub struct DeviceAuthorizationRow {
     pub connection: ConnectionId,
     pub sealed_device_code: Vec<u8>,
+    pub sealed_user_code: Vec<u8>,
+    /// The authorization code and its verifier, sealed, once the person approved and until the exchange succeeds.
+    pub sealed_approval: Option<(Vec<u8>, Vec<u8>)>,
     pub key_version: i16,
-    pub user_code: String,
     pub interval_seconds: i32,
     pub next_poll_at_ms: i64,
     pub expires_at_ms: i64,
@@ -65,18 +69,18 @@ fn status_from_column(column: &str) -> Result<DeviceAuthorizationStatus, StoreEr
 }
 
 /// Kept pending, to be asked of the provider at once.
-pub async fn insert(executor: impl PgExecutor<'_>, new: NewDeviceAuthorization<'_>) -> Result<(), StoreError> {
+pub async fn insert(executor: impl PgExecutor<'_>, new: NewDeviceAuthorization) -> Result<(), StoreError> {
     sqlx::query(
         "INSERT INTO device_authorization (id, workspace_id, connection_id, provider, encrypted_device_code,
-           key_version, user_code, interval_seconds, next_poll_at, expires_at)
+           encrypted_user_code, key_version, interval_seconds, next_poll_at, expires_at)
          VALUES ($1, $2, $3, 'openai_codex', $4, $5, $6, $7, now(), to_timestamp($8::bigint / 1000.0))",
     )
     .bind(new.id.uuid())
     .bind(new.workspace.uuid())
     .bind(new.connection.uuid())
     .bind(&new.sealed_device_code)
+    .bind(&new.sealed_user_code)
     .bind(new.key_version)
-    .bind(new.user_code)
     .bind(new.interval_seconds)
     .bind(new.expires_at_ms)
     .execute(executor)
@@ -92,7 +96,8 @@ pub async fn lock(
     id: DeviceAuthorizationId,
 ) -> Result<Option<DeviceAuthorizationRow>, StoreError> {
     let record: Option<Record> = sqlx::query_as(
-        "SELECT connection_id, encrypted_device_code, key_version, user_code, interval_seconds,
+        "SELECT connection_id, encrypted_device_code, encrypted_user_code, encrypted_authorization_code,
+           encrypted_code_verifier, key_version, interval_seconds,
            (extract(epoch FROM next_poll_at) * 1000)::bigint AS next_poll_at_ms,
            (extract(epoch FROM expires_at) * 1000)::bigint AS expires_at_ms,
            status, credential_id
@@ -107,8 +112,9 @@ pub async fn lock(
             Ok(DeviceAuthorizationRow {
                 connection: ConnectionId::from_uuid(record.connection_id),
                 sealed_device_code: record.encrypted_device_code,
+                sealed_user_code: record.encrypted_user_code,
+                sealed_approval: record.encrypted_authorization_code.zip(record.encrypted_code_verifier),
                 key_version: record.key_version,
-                user_code: record.user_code,
                 interval_seconds: record.interval_seconds,
                 next_poll_at_ms: record.next_poll_at_ms,
                 expires_at_ms: record.expires_at_ms,
@@ -139,8 +145,31 @@ pub async fn wait(
     Ok(())
 }
 
-/// Ends the flow: `connected` with its credential, `denied` or `expired`. The device id is kept sealed until the row is
-/// cleaned up; it no longer works at the provider.
+/// The person approved: the sealed authorization code and verifier are kept, so an exchange that fails for a moment is
+/// tried again at the next poll without asking the provider for the device code, which it no longer knows.
+pub async fn keep_approval(
+    executor: impl PgExecutor<'_>,
+    workspace: WorkspaceId,
+    id: DeviceAuthorizationId,
+    sealed_code: &[u8],
+    sealed_verifier: &[u8],
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "UPDATE device_authorization
+         SET encrypted_authorization_code = $3, encrypted_code_verifier = $4, updated_at = now()
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace.uuid())
+    .bind(id.uuid())
+    .bind(sealed_code)
+    .bind(sealed_verifier)
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+/// Ends the flow: `connected` with its credential, `denied` or `expired`. The approval is dropped; the device id and the
+/// user code stay sealed until the row is cleaned up, and no longer work at the provider.
 pub async fn finish(
     executor: impl PgExecutor<'_>,
     workspace: WorkspaceId,
@@ -149,7 +178,8 @@ pub async fn finish(
     credential: Option<CredentialId>,
 ) -> Result<(), StoreError> {
     sqlx::query(
-        "UPDATE device_authorization SET status = $3, credential_id = $4, updated_at = now()
+        "UPDATE device_authorization SET status = $3, credential_id = $4, encrypted_authorization_code = NULL,
+           encrypted_code_verifier = NULL, updated_at = now()
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(workspace.uuid())

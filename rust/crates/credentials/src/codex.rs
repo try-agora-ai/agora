@@ -24,8 +24,10 @@ pub struct DeviceCode {
 pub enum DevicePoll {
     Pending,
     SlowDown,
-    /// The person refused, or the provider no longer knows the code.
+    /// The person refused.
     Denied,
+    /// The provider says the device code ran out.
+    Expired,
     Approved {
         code: Secret,
         verifier: Secret,
@@ -35,10 +37,16 @@ pub enum DevicePoll {
 #[derive(Deserialize)]
 struct UserCodeAnswer {
     device_auth_id: Secret,
+    /// The CLI takes both names.
+    #[serde(alias = "usercode")]
     user_code: String,
-    /// A number, or a number as text: the CLI takes both.
-    interval: serde_json::Value,
+    /// A number, or a number as text: the CLI takes both, and its default when there is none.
+    #[serde(default)]
+    interval: Option<serde_json::Value>,
 }
+
+/// The CLI's interval when the provider gives none.
+const DEFAULT_INTERVAL_SECONDS: i32 = 5;
 
 #[derive(Deserialize)]
 struct DeviceTokenAnswer {
@@ -75,9 +83,10 @@ impl OAuth {
             .map_err(|_| OAuthError::Unavailable("the device code endpoint did not answer"))?;
         let started: UserCodeAnswer = answer(response).await?;
         let interval_seconds = match &started.interval {
-            serde_json::Value::Number(number) => number.as_i64(),
-            serde_json::Value::String(text) => text.trim().parse().ok(),
-            _ => None,
+            None | Some(serde_json::Value::Null) => Some(i64::from(DEFAULT_INTERVAL_SECONDS)),
+            Some(serde_json::Value::Number(number)) => number.as_i64(),
+            Some(serde_json::Value::String(text)) => text.trim().parse().ok(),
+            Some(_) => None,
         }
         .and_then(|seconds| i32::try_from(seconds).ok())
         .filter(|seconds| *seconds >= 0)
@@ -90,7 +99,9 @@ impl OAuth {
     }
 
     /// Asks once whether the person approved. The CLI's reading of the answer: 403 and 404 are pending, as the error
-    /// `deviceauth_authorization_pending`; `slow_down` asks for a longer interval; any other refusal ends the flow.
+    /// `deviceauth_authorization_pending`; `slow_down` and a 429 ask for a longer interval. Only the provider's own
+    /// words end the flow (`access_denied`, `expired_token`); any other refusal is a moment's trouble, tried again at
+    /// the next interval.
     pub async fn codex_poll(&self, device_id: &Secret, user_code: &str) -> Result<DevicePoll, OAuthError> {
         let client = self.codex()?;
         let response = self
@@ -116,16 +127,21 @@ impl OAuth {
         if status.as_u16() == 403 || status.as_u16() == 404 {
             return Ok(DevicePoll::Pending);
         }
+        if status.as_u16() == 429 {
+            return Ok(DevicePoll::SlowDown);
+        }
         let body: serde_json::Value = response.json().await.unwrap_or_default();
         let code = match &body["error"] {
             serde_json::Value::String(code) => Some(code.as_str()),
             error => error["code"].as_str(),
         };
-        Ok(match code {
-            Some("deviceauth_authorization_pending" | "authorization_pending") => DevicePoll::Pending,
-            Some("slow_down") => DevicePoll::SlowDown,
-            _ => DevicePoll::Denied,
-        })
+        match code {
+            Some("deviceauth_authorization_pending" | "authorization_pending") => Ok(DevicePoll::Pending),
+            Some("slow_down") => Ok(DevicePoll::SlowDown),
+            Some("access_denied" | "authorization_declined") => Ok(DevicePoll::Denied),
+            Some("expired_token" | "deviceauth_expired") => Ok(DevicePoll::Expired),
+            _ => Err(OAuthError::Unavailable("the provider refused the poll")),
+        }
     }
 
     /// Exchanges the approved code for the tokens, and reads the account from them: the ChatGPT account from the access
@@ -151,10 +167,14 @@ impl OAuth {
             .as_ref()
             .and_then(claims)
             .and_then(|claims| claims["email"].as_str().map(str::to_string));
+        // A subscription the vault cannot renew would stop working within the hour; it is not kept.
+        let refresh_token = answer
+            .refresh_token
+            .ok_or(OAuthError::Unavailable("the grant has no refresh token"))?;
         Ok(Granted {
-            access_token_expires_at_ms: expires_at(answer.expires_in, now_ms),
+            access_token_expires_at_ms: Some(end_of(&answer.access_token, answer.expires_in, now_ms)?),
             access_token: answer.access_token,
-            refresh_token: answer.refresh_token,
+            refresh_token: Some(refresh_token),
             account: ConnectedAccount {
                 id: account_id,
                 name: None,
@@ -173,12 +193,15 @@ impl OAuth {
             ])
             .await?;
         Ok(Refreshed {
-            access_token_expires_at_ms: expires_at(answer.expires_in, now_ms),
+            access_token_expires_at_ms: Some(end_of(&answer.access_token, answer.expires_in, now_ms)?),
             access_token: answer.access_token,
             refresh_token: answer.refresh_token,
         })
     }
 
+    /// The token endpoint. Its permanent refusals of a refresh token, as the CLI reads them (a 401, or the codes
+    /// `refresh_token_expired`, `refresh_token_reused`, `refresh_token_invalidated` and `invalid_grant`), are the
+    /// refusal that marks the credential invalid, so it is not renewed again on every read.
     async fn codex_token(&self, form: &[(&str, &str)]) -> Result<TokenAnswer, OAuthError> {
         let client = self.codex()?;
         let response = self
@@ -188,8 +211,36 @@ impl OAuth {
             .send()
             .await
             .map_err(|_| OAuthError::Unavailable("the token endpoint did not answer"))?;
-        answer(response).await
+        let status = response.status();
+        if !status.is_client_error() {
+            return answer(response).await;
+        }
+        let body: serde_json::Value = response.json().await.unwrap_or_default();
+        let code = match &body["error"] {
+            serde_json::Value::String(code) => Some(code.as_str()),
+            error => error["code"].as_str(),
+        };
+        let permanent = status.as_u16() == 401
+            || matches!(
+                code,
+                Some("invalid_grant" | "refresh_token_expired" | "refresh_token_reused" | "refresh_token_invalidated")
+            );
+        Err(OAuthError::Refused {
+            invalid_grant: permanent,
+        })
     }
+}
+
+/// When the access token ends: `expires_in` when the provider says it, else the JWT's `exp` (the CLI's own fixture
+/// leaves `expires_in` out). A token whose end cannot be told is refused: without an end it would never be renewed.
+fn end_of(access_token: &Secret, expires_in: Option<i64>, now_ms: i64) -> Result<i64, OAuthError> {
+    expires_at(expires_in, now_ms)
+        .or_else(|| {
+            claims(access_token)
+                .and_then(|claims| claims["exp"].as_i64())
+                .map(|seconds| seconds.saturating_mul(1000))
+        })
+        .ok_or(OAuthError::Unavailable("the access token's end cannot be told"))
 }
 
 /// The claims of a JWT, unverified: it came from the provider over TLS, and only names the account.

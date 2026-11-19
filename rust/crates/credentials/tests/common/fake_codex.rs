@@ -54,6 +54,16 @@ struct Inner {
     token_prefix: String,
     /// The next poll answers `slow_down`.
     slow_down_next: bool,
+    /// The next poll answers this status and body instead (429, an `expired_token`, a 503).
+    next_poll_answer: Option<(u16, Value)>,
+    /// The next call to `/oauth/token` answers 503 without looking at it.
+    token_down_next: bool,
+    /// The token answers leave out `expires_in`, as the CLI's own test fixture does; the JWT's `exp` says it.
+    omit_expires_in: bool,
+    /// The exchange answers without a refresh token.
+    omit_refresh_token: bool,
+    /// A renewal of a revoked refresh token answers 401 `refresh_token_invalidated`, as the real one does.
+    revoked_with_401: bool,
     held_refresh: Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>,
 }
 
@@ -152,6 +162,26 @@ impl FakeCodex {
         self.lock().slow_down_next = true;
     }
 
+    pub fn answer_next_poll(&self, status: u16, body: Value) {
+        self.lock().next_poll_answer = Some((status, body));
+    }
+
+    pub fn token_down_next(&self) {
+        self.lock().token_down_next = true;
+    }
+
+    pub fn omit_expires_in(&self) {
+        self.lock().omit_expires_in = true;
+    }
+
+    pub fn omit_refresh_token(&self) {
+        self.lock().omit_refresh_token = true;
+    }
+
+    pub fn revoke_with_401(&self) {
+        self.lock().revoked_with_401 = true;
+    }
+
     /// The person revokes every refresh token handed out.
     pub fn revoke_all(&self) {
         for entry in self.lock().refresh_tokens.values_mut() {
@@ -205,6 +235,9 @@ async fn usercode(State(inner): State<Arc<Mutex<Inner>>>, Json(body): Json<Value
 async fn device_token(State(inner): State<Arc<Mutex<Inner>>>, Json(body): Json<Value>) -> Response {
     let mut inner = inner.lock().expect("state");
     inner.polls += 1;
+    if let Some((status, body)) = inner.next_poll_answer.take() {
+        return (StatusCode::from_u16(status).expect("status"), Json(body)).into_response();
+    }
     if std::mem::take(&mut inner.slow_down_next) {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": "slow_down" }))).into_response();
     }
@@ -246,26 +279,38 @@ async fn device_token(State(inner): State<Arc<Mutex<Inner>>>, Json(body): Json<V
 }
 
 fn tokens_for(inner: &mut Inner, account: &Account) -> Value {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("time")
+        .as_secs();
     let access = jwt(&json!({
         "https://api.openai.com/auth": { "chatgpt_account_id": account.id },
         "prefix": format!("{}-access-{}", inner.token_prefix, Uuid::new_v4().simple()),
+        "exp": now + u64::try_from(inner.expires_in).expect("expires_in"),
     }));
     let id_token = jwt(&json!({ "email": account.email }));
     let refresh = format!("{}-refresh-{}", inner.token_prefix, Uuid::new_v4().simple());
     inner.refresh_tokens.insert(refresh.clone(), (account.clone(), false));
-    json!({
+    let mut answer = json!({
         "access_token": access,
         "refresh_token": refresh,
         "id_token": id_token,
         "expires_in": inner.expires_in,
         "token_type": "Bearer",
-    })
+    });
+    if inner.omit_expires_in {
+        answer.as_object_mut().expect("object").remove("expires_in");
+    }
+    answer
 }
 
 async fn oauth_token(State(inner): State<Arc<Mutex<Inner>>>, Form(form): Form<HashMap<String, String>>) -> Response {
     let invalid_grant = || (StatusCode::BAD_REQUEST, Json(json!({ "error": "invalid_grant" }))).into_response();
     if form.get("client_id").map(String::as_str) != Some(CLIENT_ID) {
         return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "invalid_client" }))).into_response();
+    }
+    if std::mem::take(&mut inner.lock().expect("state").token_down_next) {
+        return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": "unavailable" }))).into_response();
     }
     match form.get("grant_type").map(String::as_str) {
         Some("authorization_code") => {
@@ -281,7 +326,11 @@ async fn oauth_token(State(inner): State<Arc<Mutex<Inner>>>, Form(form): Form<Ha
             if form.get("redirect_uri") != Some(&format!("{}/deviceauth/callback", inner.base_url)) {
                 return invalid_grant();
             }
-            Json(tokens_for(&mut inner, &account)).into_response()
+            let mut tokens = tokens_for(&mut inner, &account);
+            if inner.omit_refresh_token {
+                tokens.as_object_mut().expect("object").remove("refresh_token");
+            }
+            Json(tokens).into_response()
         }
         Some("refresh_token") => {
             let held = {
@@ -299,6 +348,13 @@ async fn oauth_token(State(inner): State<Arc<Mutex<Inner>>>, Form(form): Form<Ha
                 return invalid_grant();
             };
             if revoked {
+                if inner.revoked_with_401 {
+                    return (
+                        StatusCode::UNAUTHORIZED,
+                        Json(json!({ "error": { "code": "refresh_token_invalidated", "message": "revoked" } })),
+                    )
+                        .into_response();
+                }
                 return invalid_grant();
             }
             // The provider rotates the refresh token: the used one stops working.
