@@ -14,7 +14,7 @@ O código não sabe que roda no Railway (ADR-0021): nada em `apps/`, `packages/`
 | `core` | `rust/crates/core/Dockerfile`, porta 3100; banco `agora_core` | Não | Sim |
 | `credentials` | `rust/crates/credentials/Dockerfile`, porta 3200; banco `agora_credentials` | Não | Sim |
 | `connectors` | `apps/connectors/Dockerfile`, porta 3300; banco `agora_connectors`; workers no Temporal Cloud | Não | Não: long-poll no Temporal |
-| `Postgres` | PostgreSQL 18 com a extensão pgvector (os vetores do Core, [ADR-0128](adr/0128-busca-vetorial-do-core-em-pgvector.md)): imagem `pgvector/pgvector:0.8.6-pg18-trixie`, volume do template oficial do Railway | Não | Não |
+| `Postgres` | PostgreSQL 18 com a extensão pgvector (os vetores do Core, [ADR-0128](adr/0128-busca-vetorial-do-core-em-pgvector.md)): imagem do template oficial do Railway (`ghcr.io/railwayapp-templates/postgres-ssl:18`, com `vector` 0.8.7 em 2026-11-17), com o volume dele | Não | Não |
 | `valkey` | Imagem `valkey/valkey:9.1` com volume em `/data` (ADR-0017) | Não | Não |
 
 O bucket `connectors` é do Railway e usa seu endpoint S3 e as variáveis `CONNECTORS_S3_*`; não participa da rede privada dos containers (ADR-0021). O Temporal Cloud é externo ao Railway: os workers `upsert-queue` e `connectors` executam no serviço `connectors`, e os de runs no `run-worker`. Só a `web` tem domínio público; API, Core, cofre e Connectors se comunicam pela rede privada.
@@ -31,15 +31,15 @@ O staging chegou a ter dois serviços do bot de reunião, `attendee` (API, agend
 
 - **Imagem por serviço.** `web`, `api`, `run-worker` e `connectors` constroem a partir da raiz do repositório, com Root Directory `/` e `RAILWAY_DOCKERFILE_PATH` apontando para `apps/<serviço>/Dockerfile`. Os dois serviços Rust usam contexto `rust/`.
 - **Origem:** `web`, `api`, `run-worker` e `connectors` continuam com deploy automático da branch `development` no GitHub. O "Wait for CI" está desligado nos serviços ligados ao GitHub, conforme o registro de 2026-10-20 na #256. O GitHub Actions está suspenso por cobrança desde 2026-10-16; a verificação completa antes do merge fica com o CI local ([DEVELOPMENT.md](DEVELOPMENT.md#antes-do-merge)).
-- **Core e Credentials (#600, [ADR-0099](adr/0099-rust-services-reach-staging-through-the-github-trigger.md)).** Veja a seção ["Core e Credentials"](#core-e-credentials): o caminho automático depende de um passo no painel, ainda não feito.
+- **Core e Credentials (#600, [ADR-0099](adr/0099-rust-services-reach-staging-through-the-github-trigger.md)).** Deploy automático da `development` desde 2026-11-18; veja a seção ["Core e Credentials"](#core-e-credentials).
 - **Watch paths** (opcional, para não reconstruir à toa): `web` observa `apps/web/**`, `packages/contracts/**`, `apps/api/**` (a web compila contra o tipo da API), `package.json` e `bun.lock`; `api` observa `apps/api/**`, `packages/**`, `package.json` e `bun.lock`; `core` e `credentials` observam `rust/**`.
 - **Migrations antes de cada deploy da API.** O Pre-deploy Command do serviço `api` é `node dist/migrate.mjs`, o comando de migrations embutido na imagem (`MIGRATIONS_DIR` já vem dela). Ele roda num contêiner à parte, com as variáveis e a rede privada do serviço, entre o build e a troca de versão. Se falhar, a versão nova não sobe e a anterior continua no ar. Rodar duas vezes não faz nada (ADR-0003). O comando não cria o banco (#28): se `agora_api` não existir, ele sai com código 1 e o log mostra `migrations refused to run` com o nome do banco; crie-o como no passo 2 de "Montar do zero" e faça "Redeploy". Não acrescente `--create-database` ao Pre-deploy Command: com ele, um nome errado em `API_DATABASE_URL` criaria um banco vazio e a API subiria sem dado nenhum. O comando também sai com código 1, com `migrations refused to run` e o arquivo no log, sem aplicar nada (#29), quando a pasta da imagem e a tabela `agora_migrations` não combinam: uma migration pendente com nome anterior à última aplicada, uma aplicada que não está mais na imagem, um arquivo aplicado que foi editado, ou nenhum `.sql` em `MIGRATIONS_DIR`. Nenhum desses casos se resolve com "Redeploy": corrija o arquivo no repositório (README, seção "Migrations") e publique de novo.
 
 ### Core e Credentials
 
-**Estado em 2026-11-05: o gatilho ainda não está ligado.** Os dois serviços têm Root Directory `rust` e `watchPatterns: ['rust/**']`, seguem sem origem no GitHub e rodam o `rust/` publicado por `staging:rust deploy`. Até o passo abaixo, um merge em `rust/` não chega ao staging. O `drift` abaixo mostra quando isso acontecer.
+**Estado em 2026-11-18: o gatilho está ligado** ([registro na #600](https://github.com/try-agora-ai/agora/issues/600)). No painel, só no ambiente `staging`, os dois serviços receberam Source no repositório `try-agora-ai/agora`, branch `development`, com "Auto deploys when pushed to GitHub" ligado; o Root Directory `rust`, o `dockerfilePath` (`crates/<serviço>/Dockerfile`) e o `watchPatterns: ['rust/**']` continuam os mesmos. O painel listou só os 4 itens de repositório e branch, nada da produção, e o `drift` respondeu que os dois rodam o `rust/` da `development`. Falta a #600 registrar o próximo merge em `rust/crates/core` chegando ao Core sem passo manual.
 
-**Passo único, depois do merge da #600, só no ambiente `staging`.** No painel, em cada um dos dois serviços, Settings: Source no repositório `try-agora-ai/agora`, branch `development`. O Root Directory `rust`, o `dockerfilePath` (`crates/<serviço>/Dockerfile`) e o `watchPatterns` já estão certos. Faça pelo painel: `railway environment edit --service-config` respondeu "No changes to apply" no Root Directory e na origem (o Root Directory foi gravado pela API, com o id do ambiente `staging`), e `railway service source connect` avisa que cria gatilhos nos ambientes correspondentes, o que não pode alcançar a produção. Depois, confira com `bun run staging:rust drift`, e registre na #600 o próximo merge em `rust/crates/core` chegando ao Core: esse é o critério de aceite. O contexto de build `rust/` é o mesmo do `docker build` do [DEVELOPMENT.md](DEVELOPMENT.md); os Dockerfiles não têm cache mount, para não precisar do id do serviço.
+O passo foi feito pelo painel porque `railway environment edit --service-config` respondeu "No changes to apply" no Root Directory e na origem, e `railway service source connect` avisa que cria gatilhos nos ambientes correspondentes, o que não pode alcançar a produção. O contexto de build `rust/` é o mesmo do `docker build` do [DEVELOPMENT.md](DEVELOPMENT.md); os Dockerfiles não têm cache mount, para não precisar do id do serviço.
 
 **Por que o upload antigo não publicava.** Com `--path-as-root` a partir de `rust/`, o pacote não tem caminho `rust/…`, então `rust/**` não casa e o deploy termina `SKIPPED` ("No changes to watched files"). O `--detach` escondia isso. Foi assim em 11-01 e em 11-05, e o cofre ficou 7 dias atrás da API. `~/.config/agora/rw256/deploy-rust.sh` está obsoleto.
 
@@ -174,7 +174,14 @@ No incidente de segurança do Railway de **20 a 22/10/2026**, variáveis de clie
 
 ## Busca vetorial no Postgres
 
-Desde a [#1073](https://github.com/try-agora-ai/agora/issues/1073) ([ADR-0128](adr/0128-busca-vetorial-do-core-em-pgvector.md)), os trechos e os vetores ficam na tabela `chunk` do banco `agora_core`, com a extensão `vector` (pgvector 0.8). O template oficial do Railway não traz a extensão: a imagem do serviço `Postgres` é a do pgvector, PostgreSQL 18 como antes, sobre o mesmo volume. As duas imagens são Debian, então o volume não precisa de reindexação.
+Desde a [#1073](https://github.com/try-agora-ai/agora/issues/1073) ([ADR-0128](adr/0128-busca-vetorial-do-core-em-pgvector.md)), os trechos e os vetores ficam na tabela `chunk` do banco `agora_core`, com a extensão `vector` (pgvector 0.8). O serviço `Postgres` continua na imagem do template oficial do Railway, `ghcr.io/railwayapp-templates/postgres-ssl:18`, que já oferece a extensão: em 2026-11-17, `vector` 0.8.7 com PostgreSQL 18.6 (Debian `pgdg13+2`). A imagem não é trocada pela do pgvector; vale o mesmo para a produção (decisão de 2026-11-18 na [#1128](https://github.com/try-agora-ai/agora/issues/1128), [ADR-0128](adr/0128-busca-vetorial-do-core-em-pgvector.md)). Em vez de fixar a imagem, o Core confere na partida, antes das migrations, a versão do `vector` e recusa subir abaixo de 0.8.6 ou sem a extensão, com o motivo no log (`the vector extension of the database is …, below the minimum 0.8.6`).
+
+Quando o Railway atualizar a imagem do template, a extensão já criada no `agora_core` fica na versão antiga até alguém rodar `ALTER EXTENSION vector UPDATE` nesse banco. Para conferir as duas versões:
+
+```sql
+SELECT (SELECT extversion FROM pg_extension WHERE extname = 'vector') AS instalada,
+       (SELECT default_version FROM pg_available_extensions WHERE name = 'vector') AS oferecida;
+```
 
 Conferência de completude, a qualquer momento, no banco `agora_core`: quantos documentos ativos têm menos trechos do modelo atual do que a linha publicou. O esperado é 0.
 
@@ -186,7 +193,20 @@ WHERE d.status = 'active' AND s.status = 'active'
                         WHERE c.document_id = d.id AND c.model = 'text-embedding-3-small');
 ```
 
-Um documento incompleto se repara na próxima escrita dele (o mesmo texto refaz os trechos e chama o embedder); a métrica `core.revision.repairs` (`kind=missing_chunks`) conta esses reparos. O roteiro da passagem do staging para esta forma, com a cópia dos vetores que já existiam, está na [#1073](https://github.com/try-agora-ai/agora/issues/1073).
+Um documento incompleto se repara na próxima escrita dele (o mesmo texto refaz os trechos e chama o embedder); a métrica `core.revision.repairs` (`kind=missing_chunks`) conta esses reparos. O roteiro da passagem do staging para esta forma, com a cópia dos vetores que já existiam, está na [#1073](https://github.com/try-agora-ai/agora/issues/1073); o passo 1 dele (trocar a imagem) não foi feito e não se aplica.
+
+### Migração da produção
+
+Ainda não executada (fora da #1128). Só no ambiente de produção, com o aval do fundador para cada passo que muda o ambiente:
+
+1. **Imagem.** O serviço `Postgres` fica na imagem do template, `ghcr.io/railwayapp-templates/postgres-ssl:18`, sem trocar a imagem. Confira que ela oferece a extensão na versão mínima: o SQL acima, no `agora_core`, devolve em `oferecida` 0.8.6 ou mais. Se devolver menos, ou nada, pare: o Core não sobe sobre esse Postgres.
+2. **Backup.** `pg_dump -Fc` de cada banco e os globals, guardados fora do repositório, e restaurados num Postgres descartável com a contagem de linhas conferida, como no staging (#1073).
+3. **Core.** Publique o Core com a migration `0007_chunk`. Na partida ele confere a versão, cria a extensão e a tabela `chunk` e apaga `index_write`, `pending_index_cleanup` e `document.collection`. O log tem `core listening`; uma recusa da versão aparece antes, e nada é aplicado.
+4. **Vetores.** Se a produção tinha o Qdrant com documentos, copie os vetores com o `copy-vectors.ts` da [#1073](https://github.com/try-agora-ai/agora/issues/1073#issuecomment-6940089738), com o Qdrant ainda de pé, e rode de novo até `copied 0`. Sem Qdrant, ou sem documentos, pule.
+5. **Conferência.** A consulta de completude acima devolve 0, e uma busca pela tela devolve um documento conhecido.
+6. **Qdrant.** Apague `QDRANT_URL` e `QDRANT_API_KEY` do `core` e pare o serviço `qdrant`; remover o serviço e o volume pede a confirmação do fundador.
+
+Rollback: a `0007` apaga `document.collection`; voltar ao Core anterior pede restaurar o dump do `agora_core`, publicar a versão anterior, recolocar `QDRANT_*` e religar o `qdrant`.
 
 ## Custo estimado das peças novas
 
@@ -209,7 +229,7 @@ Compute = `(RAM × 10 + vCPU × 20) × horas/720`; volume e bucket não são red
 A ordem que o ambiente foi montado, para refazer ou criar outro igual:
 
 1. Projeto `agora`, ambiente `staging`, região US East.
-2. `Postgres` pelo template oficial, com a imagem do serviço trocada por `pgvector/pgvector:0.8.6-pg18-trixie` (a mesma do `compose.yaml`), que traz a extensão do Core. Uma vez, crie os bancos `agora_api`, `agora_core`, `agora_credentials` e `agora_connectors` (ADR-0004: um banco por serviço), pelo Data do serviço no painel ou com `psql` na URL do Postgres. O Pre-deploy Command da `api` não cria o banco e falha até ele existir.
+2. `Postgres` pelo template oficial, com a imagem dele (`ghcr.io/railwayapp-templates/postgres-ssl:18`), que traz a extensão do Core; o Core recusa subir se a versão do `vector` ficar abaixo do mínimo (veja "Busca vetorial no Postgres"). Uma vez, crie os bancos `agora_api`, `agora_core`, `agora_credentials` e `agora_connectors` (ADR-0004: um banco por serviço), pelo Data do serviço no painel ou com `psql` na URL do Postgres. O Pre-deploy Command da `api` não cria o banco e falha até ele existir.
 3. `valkey` com a imagem, o volume e o Start Command acima.
 4. Bucket `connectors` com as credenciais S3 só nas variáveis.
 5. `core` e `credentials` a partir da `development`, com Root Directory `rust`, Dockerfile `crates/<serviço>/Dockerfile`, watch path `rust/**` e as variáveis acima.
