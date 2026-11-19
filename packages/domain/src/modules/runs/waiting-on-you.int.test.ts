@@ -98,7 +98,12 @@ const summary = async (deps: TestDeps, auth: AuthContext) => {
     approvals: waiting.approvals.map((each) => `${each.agent.name} for ${each.requestedBy.name}: ${each.operation}`),
     agentsWaiting: waiting.agentsWaiting.map((each) => `${each.agent.name}: ${each.kind}`),
     failures: waiting.failures.map((each) => `${each.agent.name} ${each.status} ×${each.count}`),
-    mentions: waiting.mentions.map((each) => `${each.mentionedBy.name} in ${each.roomName ?? "your conversation"}`),
+    mentions: waiting.mentions.map(
+      (each) =>
+        `${each.mentionedBy.map((who) => who.name).join(", ")}${each.count > 1 ? ` ×${each.count}` : ""} in ${
+          each.roomName ?? "your conversation"
+        }`,
+    ),
     updates: waiting.updates.map(
       (each) =>
         `${each.roomName ?? "your conversation"} · ${each.people.join(", ")} · ${each.unread} new of ${each.count}: ${each.story
@@ -311,7 +316,12 @@ it("lists a direct mention in Needs you of whom it names, until they read past i
   const seq = await say(member, `@Ada ${CANARY}`, owner);
   expect(await summary(deps, owner)).toEqual({ ...NOTHING, mentions: [`Bea in ${room?.name}`], needsYou: 1 });
   const [item] = (await listWaitingOnYou(deps, owner)).mentions;
-  expect(item).toMatchObject({ roomId, seq, mentionedBy: { type: "user", id: member.userId, name: "Bea" } });
+  expect(item).toMatchObject({
+    roomId,
+    firstSeq: seq,
+    count: 1,
+    mentionedBy: [{ type: "user", id: member.userId, name: "Bea" }],
+  });
   expect(JSON.stringify(item)).not.toContain(CANARY);
   expect(await summary(deps, member)).toEqual(NOTHING);
   expect(await summary(deps, elsewhere)).toEqual(NOTHING);
@@ -335,7 +345,7 @@ it("lists a direct mention in Needs you of whom it names, until they read past i
 });
 
 // fails if: newer mentions of another Room, read or answered already, push a pending mention out of "Needs you" past
-// the reading's limit, or the badge counts only the mentions listed
+// the reading's limit, or the pending mentions of a Room are not one item with their count
 it("keeps a pending mention however many newer things there are in other Rooms", async () => {
   const deps = makeTestDeps();
   const { owner, roomId } = await roomWithAgents(deps, ada, ["Dara"]);
@@ -363,21 +373,24 @@ it("keeps a pending mention however many newer things there are in other Rooms",
   for (let each = 0; each < 6; each += 1) last = await mention(busy);
   await markRoomRead(deps, owner, { roomId: busy, seq: last });
 
-  const waiting = await listWaitingOnYou(deps, owner, { eventLimit: 2, mentionLimit: 2 });
-  expect(waiting.mentions.map((each) => each.roomId)).toEqual([roomId]);
+  const waiting = await listWaitingOnYou(deps, owner, { eventLimit: 2 });
+  expect(waiting.mentions.map((each) => [each.roomId, each.count])).toEqual([[roomId, 1]]);
   expect(waiting.needsYou).toBe(1);
 
   // Answered in the busy Room without reading it: those leave, and do not take the room of the one still pending.
   for (let each = 0; each < 3; each += 1) await mention(busy);
   const answered = await postMessage(deps, owner, { roomId: busy, eventId: randomUUID(), text: "Seen." });
   if (!answered.ok) throw new Error(answered.error.code);
-  const after = await listWaitingOnYou(deps, owner, { eventLimit: 2, mentionLimit: 2 });
-  expect(after.mentions.map((each) => each.roomId)).toEqual([roomId]);
+  const after = await listWaitingOnYou(deps, owner, { eventLimit: 2 });
+  expect(after.mentions.map((each) => [each.roomId, each.count])).toEqual([[roomId, 1]]);
   expect(after.needsYou).toBe(1);
 
-  // More pending than are listed: the list stops at the limit, the badge counts them all.
+  // Many pending in one Room: one item for that Room, with how many, and every Room with one is listed.
   for (let each = 0; each < 3; each += 1) await mention(busy);
-  const many = await listWaitingOnYou(deps, owner, { eventLimit: 2, mentionLimit: 2 });
-  expect(many.mentions.map((each) => each.roomId)).toEqual([busy, busy]);
-  expect(many.needsYou).toBe(4);
+  const many = await listWaitingOnYou(deps, owner, { eventLimit: 2 });
+  expect(many.mentions.map((each) => [each.roomId, each.count])).toEqual([
+    [busy, 3],
+    [roomId, 1],
+  ]);
+  expect(many.needsYou).toBe(2);
 });

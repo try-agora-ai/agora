@@ -95,9 +95,10 @@ export const waitingRoutes = (deps: Deps) =>
           })),
           mentions: waiting.mentions.map((each) => ({
             ...placeDto(each),
-            seq: each.seq,
-            mentionedBy: authorDto(each.mentionedBy),
-            createdAt: each.createdAt.toISOString(),
+            firstSeq: each.firstSeq,
+            count: each.count,
+            mentionedBy: each.mentionedBy.map(authorDto),
+            lastAt: each.lastAt.toISOString(),
           })),
           updates: waiting.updates.map((each) => ({
             ...placeDto(each),

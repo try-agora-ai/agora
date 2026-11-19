@@ -445,32 +445,39 @@ export async function listAttentionEventsOfCaller(
 }
 
 /**
- * #1156: the messages of `rooms` that mention the caller, by someone else, after the last seq they read there and with
- * no message of theirs after it: the most recent first, at most `limit`, and how many there are in all.
+ * #1156: per Room of `rooms`, the messages that mention the caller, by someone else, after the last seq they read
+ * there and with no message of theirs after it: how many, the first one's seq, the last one's time, and who wrote
+ * them, the most recent first. One row per Room, so none is left out by a limit.
  */
 export async function listPendingMentionsOfCaller(
   db: Db | Tx,
   auth: AuthContext,
-  input: { rooms: Array<{ id: string; lastReadSeq: number }>; limit: number },
-): Promise<{
-  mentions: Array<{ roomId: string; seq: number; createdAt: Date; author: { type: "user" | "agent"; id: string } }>;
-  total: number;
-}> {
-  if (input.rooms.length === 0) return { mentions: [], total: 0 };
+  rooms: Array<{ id: string; lastReadSeq: number }>,
+): Promise<
+  Array<{
+    roomId: string;
+    count: number;
+    firstSeq: number;
+    lastAt: Date;
+    authors: Array<{ type: "user" | "agent"; id: string }>;
+  }>
+> {
+  if (rooms.length === 0) return [];
   const mention = JSON.stringify([{ type: "user", id: auth.userId }]);
   const lastRead = sql`case ${roomEvent.roomId} ${sql.join(
-    input.rooms.map((each) => sql`when ${each.id}::uuid then ${each.lastReadSeq}::bigint`),
+    rooms.map((each) => sql`when ${each.id}::uuid then ${each.lastReadSeq}::bigint`),
     sql` `,
   )} else 0 end`;
   const own = alias(roomEvent, "own");
   const rows = await db
     .select({
       roomId: roomEvent.roomId,
-      seq: roomEvent.seq,
-      createdAt: roomEvent.createdAt,
-      authorType: roomEvent.authorType,
-      authorId: roomEvent.authorId,
-      total: sql<number>`count(*) over ()`.mapWith(Number),
+      count: sql<number>`count(*)`.mapWith(Number),
+      firstSeq: sql<number>`min(${roomEvent.seq})`.mapWith(Number),
+      lastAt: sql<Date>`max(${roomEvent.createdAt})`.mapWith(roomEvent.createdAt),
+      authors: sql<
+        string[]
+      >`array_agg(${roomEvent.authorType} || ':' || ${roomEvent.authorId} order by ${roomEvent.seq} desc)`,
     })
     .from(roomEvent)
     .where(
@@ -478,9 +485,10 @@ export async function listPendingMentionsOfCaller(
         inWorkspace(roomEvent.workspaceId, auth),
         inArray(
           roomEvent.roomId,
-          input.rooms.map((each) => each.id),
+          rooms.map((each) => each.id),
         ),
         eq(roomEvent.type, "message.posted"),
+        isNotNull(roomEvent.authorId),
         sql`${roomEvent.authorId} is distinct from ${auth.userId}`,
         sql`${roomEvent.payload} -> 'mentions' @> ${mention}::jsonb`,
         sql`${roomEvent.seq} > ${lastRead}`,
@@ -502,23 +510,18 @@ export async function listPendingMentionsOfCaller(
         ),
       ),
     )
-    .orderBy(desc(roomEvent.createdAt), desc(roomEvent.seq))
-    .limit(input.limit);
-  return {
-    mentions: rows.flatMap((row) =>
-      row.authorId === null
-        ? []
-        : [
-            {
-              roomId: row.roomId,
-              seq: row.seq,
-              createdAt: row.createdAt,
-              author: { type: row.authorType === "agent" ? ("agent" as const) : ("user" as const), id: row.authorId },
-            },
-          ],
-    ),
-    total: rows[0]?.total ?? 0,
-  };
+    .groupBy(roomEvent.roomId)
+    .orderBy(desc(sql`max(${roomEvent.createdAt})`), asc(roomEvent.roomId));
+  return rows.map((row) => ({
+    roomId: row.roomId,
+    count: row.count,
+    firstSeq: row.firstSeq,
+    lastAt: row.lastAt,
+    authors: [...new Set(row.authors)].map((each) => {
+      const [type = "", id = ""] = each.split(":");
+      return { type: type === "agent" ? ("agent" as const) : ("user" as const), id };
+    }),
+  }));
 }
 
 /** The Room's name in the caller's workspace; none when it is not one of its Rooms. */

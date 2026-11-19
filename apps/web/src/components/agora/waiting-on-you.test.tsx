@@ -39,7 +39,14 @@ const failure = {
 };
 
 const ADA = { type: "user" as const, id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Ada" };
-const mention = { roomId: OLD, roomName: "Launch", seq: 8, mentionedBy: ADA, createdAt: at(13, 9, 45) };
+const mention = { roomId: OLD, roomName: "Launch", firstSeq: 8, count: 1, mentionedBy: [ADA], lastAt: at(13, 9, 45) };
+const mentions = {
+  ...mention,
+  roomId: QA,
+  roomName: "QA",
+  count: 3,
+  mentionedBy: [{ ...ADA, name: "Bea" }, ADA],
+};
 
 const waiting = WaitingOnYouResponse.parse({
   approvals: [approval],
@@ -57,7 +64,7 @@ const waiting = WaitingOnYouResponse.parse({
     },
   ],
   failures: [failure],
-  mentions: [mention],
+  mentions: [mention, mentions],
   updates: [
     {
       roomId: QA,
@@ -96,7 +103,7 @@ const waiting = WaitingOnYouResponse.parse({
       lastAt: at(12, 8, 0),
     },
   ],
-  needsYou: 4,
+  needsYou: 5,
   updatesSinceYouLeft: 9,
 });
 
@@ -124,21 +131,30 @@ const lines = (name: string) =>
 it("says how many things need the person and lists them, one line each", () => {
   renderWaiting();
 
-  expect(screen.getByText("4 need you · 9 updates since you left")).toBeTruthy();
+  expect(screen.getByText("5 need you · 9 updates since you left")).toBeTruthy();
   expect(lines("Needs you")).toEqual([
     "Pedro wants to create issue in Linear · asked by Bea in #QA · expires in 3 h",
     "Dara needs your Gmail account in your conversation · expires in 2 h",
     `Dara couldn't respond 4× in #QA · last ${formatTime(new Date(failure.lastAt))}`,
-    `Ada mentioned you in #Launch · ${formatTime(new Date(mention.createdAt))}`,
+    `Ada mentioned you in #Launch · ${formatTime(new Date(mention.lastAt))}`,
+    `Bea, Ada mentioned you 3× in #QA · last ${formatTime(new Date(mention.lastAt))}`,
   ]);
 });
 
 // fails if: a direct mention (#1156) is not in "Needs you", or its "Open" does not reach its Room
 it("lists a direct mention in Needs you and opens its Room", () => {
-  const only = { ...waiting, approvals: [], agentsWaiting: [], failures: [], updates: [], needsYou: 1 };
+  const only = {
+    ...waiting,
+    approvals: [],
+    agentsWaiting: [],
+    failures: [],
+    mentions: [mention],
+    updates: [],
+    needsYou: 1,
+  };
   const { props } = renderWaiting({ waiting: only });
 
-  expect(lines("Needs you")).toEqual([`Ada mentioned you in #Launch · ${formatTime(new Date(mention.createdAt))}`]);
+  expect(lines("Needs you")).toEqual([`Ada mentioned you in #Launch · ${formatTime(new Date(mention.lastAt))}`]);
   fireEvent.click(screen.getByRole("button", { name: "Open" }));
   expect(props.onOpen).toHaveBeenCalledWith(expect.objectContaining({ roomId: OLD, roomName: "Launch" }));
 });

@@ -225,7 +225,7 @@ function SectionTitle({ id, children }: { id: string; children: ReactNode }) {
 /**
  * ADR-0126: "Waiting on you". First what needs the person, each with its action in line: approvals they may decide,
  * agents waiting on them, the runs they asked for that failed, one line per Room and agent, and the direct mentions of
- * them not read nor answered (#1156), one line each with the Room and who named them. Then the updates
+ * them not read nor answered (#1156), one line per Room with who named them and how often. Then the updates
  * since they left, one line per Room with its story, by day; the Rooms already read fold under "Earlier".
  */
 export function WaitingOnYou({
@@ -326,9 +326,11 @@ export function WaitingOnYou({
             ))}
             {waiting.mentions.map((each) => (
               <NeedRow
-                key={`${each.roomId}:${each.seq}`}
+                key={each.roomId}
                 icon={<AtSign aria-hidden className={ICON} />}
-                line={`${each.mentionedBy.name} mentioned you in ${placeOf(each)} · ${whenOf(new Date(each.createdAt), now)}`}
+                line={`${each.mentionedBy.map((who) => who.name).join(", ")} mentioned you${
+                  each.count > 1 ? ` ${each.count}×` : ""
+                } in ${placeOf(each)} · ${each.count > 1 ? "last " : ""}${whenOf(new Date(each.lastAt), now)}`}
               >
                 <Button size="sm" variant="outline" onClick={() => onOpen(each)}>
                   Open

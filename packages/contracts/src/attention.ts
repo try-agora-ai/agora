@@ -42,7 +42,7 @@ const Agent = z.strictObject({ id: AgentId, name: z.string() });
 /**
  * Response of `GET /waiting` (ADR-0126): "Waiting on you". What needs the person: approvals they may decide, the
  * soonest to expire first; the runs they asked for that wait on them; the runs they asked for that failed, one item per
- * Room and agent; the direct mentions of them not read nor answered (#1156). Then the updates: replies to them, and
+ * Room and agent; the direct mentions of them not read nor answered, one item per Room (#1156). Then the updates: replies to them, and
  * mentions of them already read, one item per Room, the most recent first, each with a one-line story; one with
  * `unread` 0 was read already. `needsYou` is the badge's count.
  */
@@ -83,15 +83,16 @@ export const WaitingOnYouResponse = z.strictObject({
     }),
   ),
   /**
-   * #1156: the messages that name the person directly, not read nor answered yet: the Room, the seq to open it at and
-   * who named them, never what was written.
+   * #1156: the messages that name the person directly, not read nor answered yet, one item per Room: how many, who
+   * named them (the most recent first), the first one's seq and the last one's time, never what was written.
    */
   mentions: z.array(
     z.strictObject({
       ...Place,
-      seq: z.number().int().positive(),
-      mentionedBy: Author,
-      createdAt: z.iso.datetime(),
+      firstSeq: z.number().int().positive(),
+      count: z.number().int().positive(),
+      mentionedBy: z.array(Author).min(1),
+      lastAt: z.iso.datetime(),
     }),
   ),
   updates: z.array(

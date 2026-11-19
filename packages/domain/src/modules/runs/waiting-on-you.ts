@@ -46,13 +46,14 @@ type FailedRuns = Place & {
 };
 
 /**
- * #1156: a message that names the person directly, by someone else, not read yet nor answered: the Room and who named
- * them, never what was written.
+ * #1156: the messages that name the person directly in one Room, by someone else, not read yet nor answered: how many,
+ * who named them, the most recent first, and the first one's seq, never what was written. One item per Room.
  */
-type MentionWaiting = Place & {
-  seq: number;
-  mentionedBy: Named & { type: "user" | "agent" };
-  createdAt: Date;
+type MentionsWaiting = Place & {
+  firstSeq: number;
+  count: number;
+  mentionedBy: Array<Named & { type: "user" | "agent" }>;
+  lastAt: Date;
 };
 
 /** ADR-0126: replies to the person and mentions of them in one Room, told as a one-line story. */
@@ -76,7 +77,7 @@ export type WaitingOnYou = {
   approvals: ApprovalWaiting[];
   agentsWaiting: AgentWaiting[];
   failures: FailedRuns[];
-  mentions: MentionWaiting[];
+  mentions: MentionsWaiting[];
   updates: RoomUpdates[];
   /** What the badge counts: approvals, agents waiting, failures and direct mentions. Updates are not counted. */
   needsYou: number;
@@ -87,7 +88,6 @@ export type WaitingOnYou = {
 // What was already seen still shows for this long, below what was not.
 const SEEN_FOR_MS = 7 * 24 * 60 * 60 * 1000;
 const EVENT_LIMIT = 200;
-const MENTION_LIMIT = 100;
 const STORY_STEPS = 3;
 const SNIPPET = 160;
 
@@ -105,8 +105,8 @@ const snippetOf = (text: string) => (text.length <= SNIPPET ? text : `${text.sli
 export async function listWaitingOnYou(
   deps: Pick<Deps, "db" | "clock">,
   auth: AuthContext,
-  // How many replies, mentions and failures, and how many pending mentions, are read at most; a test lowers them.
-  { eventLimit = EVENT_LIMIT, mentionLimit = MENTION_LIMIT }: { eventLimit?: number; mentionLimit?: number } = {},
+  // How many replies, mentions and failures are read at most; a test lowers it to reach it.
+  { eventLimit = EVENT_LIMIT }: { eventLimit?: number } = {},
 ): Promise<WaitingOnYou> {
   const rooms = await listActiveRoomsOfCaller(deps.db, auth);
   const byId = new Map(rooms.map((each) => [each.id, each]));
@@ -127,7 +127,7 @@ export async function listWaitingOnYou(
       limit: eventLimit,
     }),
     // #1156: apart from the rest, so that newer things elsewhere do not push a pending mention out of the limit.
-    listPendingMentionsOfCaller(deps.db, auth, { rooms, limit: mentionLimit }),
+    listPendingMentionsOfCaller(deps.db, auth, rooms),
   ]);
   const toolIds = [...new Set(pending.map((each) => each.toolId))];
   const agentIds = [
@@ -135,12 +135,14 @@ export async function listWaitingOnYou(
     ...events.flatMap((event) =>
       event.kind === "run_end" ? [event.agentId] : event.author.type === "agent" ? [event.author.id] : [],
     ),
-    ...pendingMentions.mentions.flatMap((each) => (each.author.type === "agent" ? [each.author.id] : [])),
+    ...pendingMentions.flatMap((each) =>
+      each.authors.flatMap((author) => (author.type === "agent" ? [author.id] : [])),
+    ),
   ];
   const personIds = [
     ...pending.map((each) => each.requestedBy),
     ...events.flatMap((event) => (event.kind === "mention" && event.author.type === "user" ? [event.author.id] : [])),
-    ...pendingMentions.mentions.flatMap((each) => (each.author.type === "user" ? [each.author.id] : [])),
+    ...pendingMentions.flatMap((each) => each.authors.flatMap((author) => (author.type === "user" ? [author.id] : []))),
   ];
   const [agents, people, toolNames, modes] = await Promise.all([
     findAgentSummaries(deps.db, auth, [...new Set(agentIds)]),
@@ -220,14 +222,15 @@ export async function listWaitingOnYou(
 
   // #1156: a direct mention not read yet needs the person, until they read past it or write in the Room after it.
   // Only people are mentioned one by one: every mention is direct. It goes here instead of Updates.
-  const mentions: MentionWaiting[] = pendingMentions.mentions.map((each) => ({
+  const mentions: MentionsWaiting[] = pendingMentions.map((each) => ({
     ...placeOf(each.roomId),
-    seq: each.seq,
-    mentionedBy: {
-      type: each.author.type,
-      ...(each.author.type === "agent" ? agentOf(each.author.id) : personOf(each.author.id)),
-    },
-    createdAt: each.createdAt,
+    firstSeq: each.firstSeq,
+    count: each.count,
+    mentionedBy: each.authors.map((author) => ({
+      type: author.type,
+      ...(author.type === "agent" ? agentOf(author.id) : personOf(author.id)),
+    })),
+    lastAt: each.lastAt,
   }));
 
   // Updates, per Room: the replies not read yet, or, in a Room read already, the recent replies and mentions.
@@ -268,8 +271,7 @@ export async function listWaitingOnYou(
     failures: failed,
     mentions,
     updates,
-    // The list of mentions stops at its limit; the badge counts them all.
-    needsYou: approvals.length + agentsWaiting.length + failed.length + pendingMentions.total,
+    needsYou: approvals.length + agentsWaiting.length + failed.length + mentions.length,
     updatesSinceYouLeft: updates.reduce((sum, each) => sum + each.unread, 0),
   };
 }

@@ -70,12 +70,8 @@ it("counts only what needs the person in the sidebar, and marks all read and ret
   await waitFor(() => expect(api.requests).toContain(`POST /api/rooms/${ROOM}/runs/${RUN}/retry`));
 });
 
-// fails if: reading a Room with a direct mention (#1156) leaves it in "Needs you" and its badge until the next poll,
-// also when the list of mentions stops at its limit before that Room's
-it.each([
-  ["listed", ROOM_B.id, 1],
-  ["past the list's limit", "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c9", 2],
-])("reading the Room of a direct mention %s takes it off the badge at once", async (_, listedRoom, counted) => {
+// fails if: reading a Room with direct mentions (#1156) leaves them in "Needs you" and its badge until the next poll
+it("reading the Room of a direct mention takes it off the badge at once", async () => {
   const mentioned = {
     status: 200,
     body: {
@@ -84,14 +80,15 @@ it.each([
       updates: [],
       mentions: [
         {
-          roomId: listedRoom,
+          roomId: ROOM_B.id,
           roomName: ROOM_B.name,
-          seq: 2,
-          mentionedBy: { type: "user", id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9", name: "Bea" },
-          createdAt: new Date().toISOString(),
+          firstSeq: 2,
+          count: 1,
+          mentionedBy: [{ type: "user", id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9", name: "Bea" }],
+          lastAt: new Date().toISOString(),
         },
       ],
-      needsYou: counted,
+      needsYou: 1,
     },
   };
   const clear = { status: 200, body: { ...mentioned.body, mentions: [], needsYou: 0 } };
@@ -113,7 +110,7 @@ it.each([
     [`POST /api/rooms/${ROOM_B.id}/read`]: { status: 204, body: null },
   });
   expect(await screen.findByRole("list", { name: "Rooms" })).toBeInTheDocument();
-  await within(sidebar()).findByRole("link", { name: new RegExp(`^Waiting on you\\s*${counted}\\s*waiting$`) });
+  await within(sidebar()).findByRole("link", { name: /^Waiting on you\s*1\s*waiting$/ });
 
   fireEvent.click(await screen.findByRole("link", { name: /^Design team/ }));
   await waitFor(() => expect(api.requests).toContain(`POST /api/rooms/${ROOM_B.id}/read`));

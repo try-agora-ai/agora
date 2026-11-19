@@ -126,9 +126,10 @@ it("lists a direct mention in Needs you of the person until they read it, and no
     {
       roomId: launch,
       roomName: "Product launch",
-      seq: expect.any(Number),
-      mentionedBy: { type: "user", id: adaId, name: "Ada" },
-      createdAt: expect.any(String),
+      firstSeq: expect.any(Number),
+      count: 1,
+      mentionedBy: [{ type: "user", id: adaId, name: "Ada" }],
+      lastAt: expect.any(String),
     },
   ]);
   expect(JSON.stringify(forBea)).not.toContain("review the deck");
@@ -147,7 +148,7 @@ it("lists a direct mention in Needs you of the person until they read it, and no
   const read = await app.request(`/rooms/${launch}/read`, {
     method: "POST",
     headers: json(beaSession),
-    body: JSON.stringify({ seq: forBea.mentions[0]?.seq }),
+    body: JSON.stringify({ seq: forBea.mentions[0]?.firstSeq }),
   });
   expect(read.status).toBe(204);
   expect(await waiting(beaSession)).toMatchObject({
