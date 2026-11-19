@@ -39,8 +39,9 @@ function readList(client: ApiClient, roomId: string, answer: (runs: RunNeedingAt
  *
  * #632: whether the person may dismiss a line or try it again, and #648 open its run in Runs or edit its agent, comes
  * only from the API's list, never from roles here.
- * After the first answer, the list is read again when the log brings a line it did not have, or a change of the
- * person's role in the Room newer than the log at that answer; until then such a line offers neither. Opening the
+ * After the first answer, the list is read again when the log brings a line it did not have, a change of the
+ * person's role in the Room newer than the log at that answer, or, while a line offers no Try again, the end of the
+ * last run at work in the log (ADR-0097); until then such a line offers neither. Opening the
  * Room reads it once (#470).
  */
 export function useRunsNeedingAttention({ client, roomId, userId, events }: Options) {
@@ -89,6 +90,15 @@ export function useRunsNeedingAttention({ client, roomId, userId, events }: Opti
     .map((run) => run.runId)
     .join(" ");
   const ownChange = lastPermissionChange(events, userId);
+  // ADR-0097: a personal conversation offers Try again only once no run is at work there, which the API decides: when
+  // the last run at work in the log ends, a line it withheld may be offered, so the list is read again (#1158 review).
+  const withheld = listed.some((run) => !run.canRetry);
+  const latest = new Map<string, string>();
+  for (const event of events) {
+    if (event.type === "run.state_changed") latest.set(event.payload.runId, event.payload.status);
+  }
+  const atWork = [...latest.values()].some((status) => ["queued", "working", "awaiting_approval"].includes(status));
+  const sawWork = useRef(false);
 
   const lastSeq = useRef(0);
   lastSeq.current = events.at(-1)?.seq ?? 0;
@@ -108,6 +118,15 @@ export function useRunsNeedingAttention({ client, roomId, userId, events }: Opti
     if (unlisted === "" && (ownChange === undefined || ownChange <= answeredAt)) return;
     return readList(client, roomId, (runs) => runs && setListed(runs));
   }, [client, roomId, answeredAt, unlisted, ownChange]);
+  useEffect(() => {
+    if (atWork) {
+      sawWork.current = true;
+      return;
+    }
+    if (!sawWork.current || !withheld || answeredAt === null) return;
+    sawWork.current = false;
+    return readList(client, roomId, (runs) => runs && setListed(runs));
+  }, [client, roomId, atWork, withheld, answeredAt]);
 
   async function takeAway(runId: string, action: "dismiss" | "retry", ask: () => Promise<boolean>) {
     setLeaving((now) => new Set(now).add(runId));

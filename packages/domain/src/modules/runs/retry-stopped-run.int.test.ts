@@ -4,7 +4,8 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { memberOfRoom, mentionOf, roomWithAgent } from "../../testing/runs.ts";
-import { listRoomEvents, postMessage } from "../rooms/index.ts";
+import { archiveAgent } from "../agents/index.ts";
+import { listRoomEvents, postMessage, removeRoomAgent } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { dismissRun } from "./dismiss-run.ts";
 import { endStoppedRun } from "./end-stopped-run.ts";
@@ -163,4 +164,24 @@ it("a person of another workspace finds neither the Room nor the stopped run", a
   expect(refused).toEqual({ ok: false, error: { code: "room_not_found" } });
   expect(await runsOf(deps, owner)).toHaveLength(1);
   expect(deps.runLauncher.launched).toEqual([]);
+});
+
+// fails if: the Room offers Try again on a stopped run whose agent left the Room or was archived since, which the
+// retry then refuses with run_not_retryable (#1158 review: the list and the retry decide alike)
+it.each([
+  { name: "left the Room", archived: false },
+  { name: "was archived", archived: true },
+])("a stopped run whose agent $name offers no Try again, and is refused", async ({ archived }) => {
+  const deps = makeTestDeps();
+  const { owner, bea: beaAuth, roomId, agentId, runId } = await beaRunStopped(deps);
+  const changed = archived
+    ? await archiveAgent(deps, owner, agentId)
+    : await removeRoomAgent(deps, owner, { roomId, eventId: randomUUID(), agentId });
+  if (!changed.ok) throw new Error(changed.error.code);
+
+  const listedNow = await offered(deps, beaAuth, roomId);
+  const refused = await retryRun(deps, beaAuth, { roomId, runId });
+
+  expect(listedNow).toEqual([{ runId, status: "cancelled", reason: "stopped", canRetry: false, canDismiss: false }]);
+  expect(refused).toEqual({ ok: false, error: { code: "run_not_retryable" } });
 });

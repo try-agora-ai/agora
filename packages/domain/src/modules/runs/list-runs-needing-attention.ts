@@ -3,8 +3,15 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { findCreator } from "../library/index.ts";
-import { canDismissRun, canManageAgents, canRetryRun, canSeeRuns } from "../policy/index.ts";
-import { type FailureCause, isRunLimit, type RoomNotFound, type RunLimit, requireRoomAccess } from "../rooms/index.ts";
+import { canAgentAnswer, canDismissRun, canManageAgents, canRetryRun, canSeeRuns } from "../policy/index.ts";
+import {
+  type FailureCause,
+  isRunLimit,
+  listRoomAgentIds,
+  type RoomNotFound,
+  type RunLimit,
+  requireRoomAccess,
+} from "../rooms/index.ts";
 import { findUndismissedRuns, hasRunInProgress, STOPPED_BY_PERSON } from "./runs.repo.ts";
 
 /**
@@ -50,10 +57,21 @@ export async function listRunsNeedingAttention(
   const runs = await findUndismissedRuns(deps.db, auth, input.roomId);
   // ADR-0097: nothing is tried again beside the run at work in a personal conversation.
   const busy = access.value.personal && (await hasRunInProgress(deps.db, auth, input.roomId));
-  const [manager, agents] = await Promise.all([
+  const [manager, agents, inRoom] = await Promise.all([
     findCreator(deps.db, auth),
     findAgentSummaries(deps.db, auth, [...new Set(runs.map((run) => run.agentId))]),
+    listRoomAgentIds(deps.db, auth, input.roomId),
   ]);
+  // #1158 (review): what `retryRun` checks of the agent, so the line never offers a Try again that answers 409: an
+  // agent archived, or out of the Room, answers no one there (#16, #19, ADR-0086).
+  const mayAnswer = (agentId: string) => {
+    const agent = agents.get(agentId);
+    return (
+      agent !== undefined &&
+      !agent.archived &&
+      canAgentAnswer(auth, { personal: access.value.personal, origin: agent.origin, inRoom: inRoom.includes(agentId) })
+    );
+  };
   const mayEdit = (agentId: string) => {
     const agent = agents.get(agentId);
     // An archived agent is not edited (#17); it is restored first.
@@ -73,7 +91,12 @@ export async function listRunsNeedingAttention(
         canDismiss: !byPerson && canDismissRun(auth, facts),
         // ADR-0040: a run the Temporal cancelled keeps only Dismiss; #648, no failure to see in a cancelled one either.
         // #441: nor does an archived Room launch it again until it is restored (#439).
-        canRetry: (!cancelled || byPerson) && !busy && !access.value.archived && canRetryRun(auth, facts),
+        canRetry:
+          (!cancelled || byPerson) &&
+          !busy &&
+          !access.value.archived &&
+          mayAnswer(run.agentId) &&
+          canRetryRun(auth, facts),
         canSeeRun: !cancelled && canSeeRuns(auth, access.value),
         canEditAgent: !cancelled && mayEdit(run.agentId),
       };

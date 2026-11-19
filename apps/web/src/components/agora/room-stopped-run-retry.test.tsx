@@ -85,11 +85,11 @@ function roomOf(viewer: typeof ADA, routes: Parameters<typeof fakeApiFetch>[0]) 
       onRenamed={() => undefined}
     />,
   );
-  return api;
+  return { ...api, live: realtime };
 }
 
 /** Once the API's list was read and its answer drawn: what it offers is on screen by then. */
-async function listRead(api: ReturnType<typeof fakeApiFetch>) {
+async function listRead(api: ReturnType<typeof roomOf>) {
   await waitFor(() => expect(api.requests).toContain(`GET /api/rooms/${ROOM_ID}/runs/attention`));
   await act(async () => undefined);
 }
@@ -180,4 +180,36 @@ it("a run launched again in the log takes Try again away from the stop it repeat
   await listRead(api);
 
   expect(within(line).queryByRole("button", { name: "Try again" })).toBeNull();
+});
+
+// fails if: a line whose Try again the API withheld while another run was at work (ADR-0097, a personal conversation)
+// stays without it once that run ends, until the Room is opened again (#1158 review)
+it("a run that ends while the Room is open asks the API again for a withheld Try again", async () => {
+  const other = (seq: number, status: "working" | "done") => ({
+    seq,
+    eventId: eventId(seq),
+    type: "run.state_changed",
+    author: { type: "system" },
+    payload: { runId: "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d7", agentId: ATLAS, triggerSeq: 1, status },
+    createdAt: at,
+  });
+  const api = roomOf(BEA, {
+    [`/api/rooms/${ROOM_ID}/events`]: {
+      status: 200,
+      body: { events: [request, stopped, other(3, "working")], lastSeq: 3 },
+    },
+    [`/api/rooms/${ROOM_ID}/runs/attention`]: [
+      { status: 200, body: listed(false) },
+      { status: 200, body: listed(true) },
+    ],
+  });
+  await stopLine();
+  await listRead(api);
+  expect(within(await stopLine()).queryByRole("button", { name: "Try again" })).toBeNull();
+  await waitFor(() => expect(api.live.opened).toHaveLength(1));
+
+  await act(async () => api.live.latest().emit("room.event", { roomId: ROOM_ID, event: other(4, "done") }));
+
+  expect(await within(await stopLine()).findByRole("button", { name: "Try again" })).toBeVisible();
+  expect(api.requests.filter((call) => call.endsWith("/runs/attention"))).toHaveLength(2);
 });
