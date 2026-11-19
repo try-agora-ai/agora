@@ -46,6 +46,9 @@ function scene(t, { gh = {}, ci = { ok: true }, format = 0, from = "main" } = {}
     status: "success",
     merge: { code: 0, out: "" },
     merged: "true",
+    body: BODY_NOTE,
+    base: "development",
+    runs: "[]",
     ...gh,
   };
   const run = (command, args, options = {}) => {
@@ -57,6 +60,11 @@ function scene(t, { gh = {}, ci = { ok: true }, format = 0, from = "main" } = {}
       if (args[0] === "issue" && args[1] === "list") return asValue(answers.nightly);
       if (args[0] === "pr" && args[1] === "create") return asValue(answers.create);
       if (args[0] === "pr" && args[1] === "edit") return asValue("");
+      if (args[0] === "pr" && args[1] === "view" && args.includes("body")) return asValue(answers.body);
+      if (args[0] === "pr" && args[1] === "view" && args.includes("baseRefName")) {
+        return asValue(typeof answers.base === "function" ? answers.base() : answers.base);
+      }
+      if (args[0] === "api" && args[1].includes("/actions/runs")) return asValue(answers.runs);
       if (args[0] === "pr" && args[1] === "merge") {
         return asValue(typeof answers.merge === "function" ? answers.merge() : answers.merge);
       }
@@ -75,6 +83,7 @@ function scene(t, { gh = {}, ci = { ok: true }, format = 0, from = "main" } = {}
   };
   const ranCi = [];
   const ranLocal = [];
+  const formatAfters = [];
   const judge = async () => ({
     sha: git(worktree, "rev-parse", "HEAD"),
     lines: [],
@@ -93,8 +102,9 @@ function scene(t, { gh = {}, ci = { ok: true }, format = 0, from = "main" } = {}
           ranLocal.push(pr);
           return judge();
         },
-        actions: async ({ pr, sha }) => {
+        actions: async ({ pr, sha, formatAfter }) => {
           ranCi.push(pr);
+          formatAfters.push(formatAfter);
           assert.equal(sha, git(worktree, "rev-parse", "HEAD"), "Actions is asked about the pushed commit");
           return judge();
         },
@@ -112,7 +122,7 @@ function scene(t, { gh = {}, ci = { ok: true }, format = 0, from = "main" } = {}
     assert.ok(existsSync(worktree), "the worktree stays");
     assert.equal(git(main, "rev-parse", "--verify", BRANCH).length > 0, true, "the local branch stays");
   };
-  return { main, worktree, git, commit, calls, logs, ranCi, ranLocal, go, intact, cleaned, origin };
+  return { main, worktree, git, commit, calls, logs, ranCi, ranLocal, formatAfters, go, intact, cleaned, origin };
 }
 const mergeCalled = ({ calls }) => calls.some(([command, ...args]) => command === "gh" && args[1] === "merge");
 
@@ -420,7 +430,12 @@ test("a dirty worktree or a bad description stops before anything leaves the mac
 
 // fails if: publishing again opens a second pull request
 test("an open pull request is updated, not opened again", async (t) => {
-  const again = scene(t, { gh: { list: '[{"number":7}]' } });
+  const runs = JSON.stringify([
+    { id: 30, path: ".github/workflows/pr-format.yml", pull_requests: [7] },
+    { id: 31, path: ".github/workflows/pr-format.yml", pull_requests: [8] },
+    { id: 32, path: ".github/workflows/ci.yml", pull_requests: [7] },
+  ]);
+  const again = scene(t, { gh: { list: '[{"number":7}]', body: "the old description", runs } });
   again.commit(again.worktree, "mine\n", "fix: do it");
   assert.equal(await again.go(), 0);
   assert.deepEqual(again.ranCi, ["7"]);
@@ -431,16 +446,66 @@ test("an open pull request is updated, not opened again", async (t) => {
   const edit = again.calls.findIndex(([command, ...args]) => command === "gh" && args[1] === "edit");
   const push = again.calls.findIndex(([command, ...args]) => command === "git" && args.includes("push"));
   assert.ok(edit !== -1 && edit < push, "the description changes before the push, so its edit cancels no run of it");
+  assert.deepEqual(again.formatAfters, [30], "the new description waits for a format run newer than this PR's last");
+  const list = again.calls.find(([command, ...args]) => command === "gh" && args[1] === "list" && args[0] === "pr");
+  assert.ok(list.join(" ").includes("--base development"), "a pull request into main is never picked up");
+
+  const same = scene(t, { gh: { list: '[{"number":7}]' } });
+  same.commit(same.worktree, "mine\n", "fix: do it");
+  assert.equal(await same.go(), 0);
+  assert.equal(
+    same.calls.some(([command, ...args]) => command === "gh" && args[1] === "edit"),
+    false,
+    "an unchanged description is not edited, so no format run is awaited for it",
+  );
+  assert.deepEqual(same.formatAfters, [0]);
+});
+
+// fails if: a pull request retargeted to main during the run is merged there (#1148 review)
+test("a pull request that no longer targets development is not merged", async (t) => {
+  const moved = scene(t, { gh: { base: "main" } });
+  moved.commit(moved.worktree, "mine\n", "fix: do it");
+  assert.equal(await moved.go(), 1);
+  assert.match(moved.logs.join("\n"), /now targets "main"/);
+  assert.equal(mergeCalled(moved), false);
+  moved.intact();
+});
+
+// fails if: the CLI takes the fallback flag anywhere but third, or ignores a word it does not know
+test("the command line takes the fallback flag only as the third argument", () => {
+  const script = join(import.meta.dirname, "publish-pr.mjs");
+  for (const args of [
+    ["fix/1-x", "--local-ci", "pr.md"],
+    ["--local-ci", "fix/1-x", "pr.md"],
+    ["fix/1-x", "pr.md", "--other"],
+    ["fix/1-x", "pr.md", "--local-ci", "more"],
+    ["fix/1-x"],
+  ]) {
+    const result = spawnSync(process.execPath, [script, ...args], {
+      encoding: "utf8",
+      env: { ...process.env, AGORA_CI_LOCKED: "" },
+    });
+    assert.equal(result.status, 2, args.join(" "));
+    assert.match(result.stderr, /Usage: bun run publish:pr <branch> <description-file> \[--local-ci\]/);
+  }
 });
 
 const SHA = "a".repeat(40);
 const OTHER = "b".repeat(40);
 const CI = ".github/workflows/ci.yml";
 const FORMAT = ".github/workflows/pr-format.yml";
-const runOf = (path, id, conclusion, { sha = SHA, status = conclusion ? "completed" : "in_progress" } = {}) => ({
+const PR = 42;
+const runOf = (
+  path,
+  id,
+  conclusion,
+  { sha = SHA, status = conclusion ? "completed" : "in_progress", pr = PR, event = "pull_request" } = {},
+) => ({
   id,
   path,
   head_sha: sha,
+  event,
+  pull_requests: [pr],
   status,
   conclusion: conclusion ?? null,
   html_url: `https://github.com/o/r/actions/runs/${id}`,
@@ -453,6 +518,7 @@ async function waitWith(polls, limits = {}) {
   const logs = [];
   const asked = [];
   const result = await waitForActions({
+    pr: String(PR),
     sha: SHA,
     gh: (...args) => {
       asked.push(args);
@@ -494,6 +560,10 @@ test("Actions red, cancelled, absent, of another commit or out of time refuses",
     "only one workflow": [[runOf(CI, 10, "success")]],
     "another commit": [[runOf(CI, 10, "success", { sha: OTHER }), runOf(FORMAT, 11, "success", { sha: OTHER })]],
     "out of time": [[runOf(CI, 10), runOf(FORMAT, 11, "success")]],
+    "another pull request on the same commit": [
+      [runOf(CI, 10, "success", { pr: 7 }), runOf(FORMAT, 11, "success", { pr: 7 })],
+    ],
+    "another event": [[runOf(CI, 10, "success", { event: "push" }), runOf(FORMAT, 11, "success")]],
     "a green older run, a red newer one": [
       [runOf(CI, 10, "success"), runOf(CI, 12, "failure"), runOf(FORMAT, 11, "success")],
     ],
@@ -504,11 +574,24 @@ test("Actions red, cancelled, absent, of another commit or out of time refuses",
     assert.match(reason, new RegExp(SHA), name);
   }
   assert.match((await waitWith(cases.cancelled)).reason, /ended cancelled/);
-  assert.match((await waitWith(cases.absent)).reason, /no run of .*ci\.yml/);
-  assert.match((await waitWith(cases["out of time"])).reason, /did not end in 10 min/);
+  assert.match((await waitWith(cases.absent)).reason, /ci\.yml has no run of #42 on a+;.* after 3 min/);
+  assert.match(
+    (await waitWith(cases["out of time"])).reason,
+    /did not end in 10 min: .*ci\.yml run 10 on a+ is in_progress/,
+  );
 });
 
 // fails if: the cancelled run of an earlier edit stands in for the newer run of the same commit
+// fails if: the green format run of the old description passes a description that changed on the same commit (#1148 review)
+test("after an edit, only a format run newer than the edit counts", async () => {
+  const before = [runOf(CI, 10, "success"), runOf(FORMAT, 11, "success")];
+  const after = await waitWith([before, before, [...before, runOf(FORMAT, 13, "success")]], { formatAfter: 11 });
+  assert.equal(after.ok, true);
+  assert.equal(after.polls, 3, "the old green run did not end the wait");
+  assert.match(after.logs, /ACTIONS_GREEN a+ 10 .* 13 /);
+  assert.equal((await waitWith([before], { formatAfter: 11 })).ok, false, "with no newer run it stops as absent");
+});
+
 test("the newest run of a workflow on the commit is the one that counts", async () => {
   const { ok } = await waitWith([
     [runOf(CI, 10, "success"), runOf(FORMAT, 11, "cancelled"), runOf(FORMAT, 13, "success")],

@@ -7,11 +7,10 @@ import { cpSync, existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseEnv } from "node:util";
+import { FORMAT_WORKFLOW, judgeRuns, RUNS_JQ, runsEndpoint } from "./agent-hooks/actions-gate.mjs";
 import { BASE, NIGHTLY_CONTEXT, NIGHTLY_ISSUE, requireLock, runPr } from "./ci-local.mjs";
 
 const OWN_INFRA_PREFIX = "agora-wt-";
-// #1148: the workflows whose newest run on the exact commit must be green. `CI passed` in ci.yml stands for every job.
-export const GATE_WORKFLOWS = [".github/workflows/ci.yml", ".github/workflows/pr-format.yml"];
 const POLL_MS = 30_000;
 // GitHub creates the runs a few seconds after the push; minutes without one means none is coming.
 const APPEAR_MS = 5 * 60_000;
@@ -37,15 +36,32 @@ export function worktreeOf(branch, porcelain) {
   return undefined;
 }
 
+/** The runs of `sha` on GitHub, or an empty list when they cannot be read (the wait goes on until its limit). */
+function readRuns(gh, sha, log) {
+  const answer = gh("api", runsEndpoint("{owner}/{repo}", sha), "--jq", RUNS_JQ);
+  if (answer.code !== 0) {
+    log(`ACTIONS_UNREADABLE ${answer.err}`);
+    return [];
+  }
+  try {
+    return JSON.parse(answer.out || "[]");
+  } catch {
+    return [];
+  }
+}
+
 /**
- * Waits for the newest run of each gate workflow on `sha` and says whether all are green. A run of another commit does
- * not count, whatever the API returns; red, cancelled, none at all or out of time is a no.
- * @param {{ sha: string, gh: (...args: string[]) => { code: number, out: string, err: string }, log: (line: string) => void,
- *   sleep?: (ms: number) => Promise<void>, now?: () => number, pollMs?: number, appearMs?: number, limitMs?: number }} options
+ * Waits for the newest run of each gate workflow of pull request `pr` on `sha` (actions-gate.mjs) and says whether all
+ * are green. Red or cancelled, none at all after `appearMs`, or still running after `limitMs` is a no.
+ * @param {{ pr: string, sha: string, formatAfter?: number, gh: (...args: string[]) => { code: number, out: string, err: string },
+ *   log: (line: string) => void, sleep?: (ms: number) => Promise<void>, now?: () => number, pollMs?: number,
+ *   appearMs?: number, limitMs?: number }} options
  * @returns {Promise<{ ok: boolean, reason: string }>}
  */
 export async function waitForActions({
+  pr,
   sha,
+  formatAfter = 0,
   gh,
   log,
   sleep = (ms) => new Promise((done) => setTimeout(done, ms)),
@@ -57,46 +73,27 @@ export async function waitForActions({
   const start = now();
   const seen = new Set();
   for (;;) {
-    const answer = gh(
-      "api",
-      `repos/{owner}/{repo}/actions/runs?head_sha=${sha}&event=pull_request&per_page=100`,
-      "--jq",
-      "[.workflow_runs[]|{id,path,head_sha,status,conclusion,html_url}]",
-    );
-    let runs = [];
-    try {
-      runs = answer.code === 0 ? JSON.parse(answer.out || "[]") : [];
-    } catch {
-      runs = [];
-    }
-    if (answer.code !== 0) log(`ACTIONS_UNREADABLE ${answer.err}`);
-    const newest = GATE_WORKFLOWS.map(
-      (path) => runs.filter((run) => run.path === path && run.head_sha === sha).sort((a, b) => b.id - a.id)[0],
-    );
-    for (const run of newest) {
+    const verdict = judgeRuns(readRuns(gh, sha, log), { sha, pr, formatAfter });
+    for (const run of verdict.runs) {
       if (run && !seen.has(run.id)) {
         seen.add(run.id);
         log(`ACTIONS_RUN ${run.path} ${run.id} ${run.html_url}`);
       }
     }
-    const done = newest.filter((run) => run?.status === "completed");
-    const bad = done.find((run) => run.conclusion !== "success");
-    if (bad)
-      return { ok: false, reason: `${bad.path} run ${bad.id} on ${sha} ended ${bad.conclusion}: ${bad.html_url}` };
-    if (done.length === GATE_WORKFLOWS.length) {
-      log(`ACTIONS_GREEN ${sha} ${newest.map((run) => `${run.id} ${run.html_url}`).join(" ")}`);
+    if (verdict.state === "red") return { ok: false, reason: verdict.reason };
+    if (verdict.state === "green") {
+      log(`ACTIONS_GREEN ${sha} ${verdict.runs.map((run) => `${run.id} ${run.html_url}`).join(" ")}`);
       return { ok: true, reason: "" };
     }
     const elapsed = now() - start;
-    const missing = GATE_WORKFLOWS.filter((_, at) => !newest[at]);
-    if (missing.length && elapsed >= appearMs) {
-      return {
-        ok: false,
-        reason: `no run of ${missing.join(", ")} on ${sha} after ${Math.round(elapsed / 60_000)} min`,
-      };
+    if (verdict.runs.some((run) => !run) && elapsed >= appearMs) {
+      return { ok: false, reason: `${verdict.reason} after ${Math.round(elapsed / 60_000)} min` };
     }
     if (elapsed >= limitMs) {
-      return { ok: false, reason: `the Actions runs on ${sha} did not end in ${Math.round(limitMs / 60_000)} min` };
+      return {
+        ok: false,
+        reason: `the Actions runs did not end in ${Math.round(limitMs / 60_000)} min: ${verdict.reason}`,
+      };
     }
     await sleep(pollMs);
   }
@@ -232,13 +229,28 @@ export async function publish(
   }
   const format = run("node", ["scripts/check-pr.mjs", bodyFile], { cwd: worktree });
   if (format.code !== 0) return stop(`the description or the branch fails check:pr:\n${format.out}\n${format.err}`);
-  // An open pull request gets its description before the push: an edit after it would start a new pull request format
-  // run on the pushed commit and cancel the one the push started.
-  const open = JSON.parse(gh("pr", "list", "--head", branch, "--state", "open", "--json", "number").out || "[]");
+  // Only a pull request into development is this path's: a hotfix into main is the founder's (ADR-0087).
+  const open = JSON.parse(
+    gh("pr", "list", "--head", branch, "--base", BASE, "--state", "open", "--json", "number").out || "[]",
+  );
   let pr = open[0]?.number;
+  // A new description is checked by a pull request format run newer than every run the commit had before it.
+  let formatAfter = 0;
   if (pr) {
-    const edited = gh("pr", "edit", String(pr), "--body-file", bodyFile);
-    if (edited.code !== 0) return stop(`could not update #${pr}: ${edited.err}`);
+    const current = gh("pr", "view", String(pr), "--json", "body", "--jq", ".body");
+    if (current.code !== 0 || current.out !== readFileSync(bodyFile, "utf8").trim()) {
+      const sha = git("rev-parse", "HEAD").out;
+      formatAfter = Math.max(
+        0,
+        ...readRuns(gh, sha, log)
+          .filter((run) => run.path === FORMAT_WORKFLOW && (run.pull_requests ?? []).map(Number).includes(Number(pr)))
+          .map((run) => run.id),
+      );
+      // Before the push: an edit after it would start a new pull request format run on the pushed commit and cancel the
+      // one the push started.
+      const edited = gh("pr", "edit", String(pr), "--body-file", bodyFile);
+      if (edited.code !== 0) return stop(`could not update #${pr}: ${edited.err}`);
+    }
   }
   const pushed = git("push", "-u", "origin", branch);
   if (pushed.code !== 0) return stop(`the push was refused: ${pushed.err}`);
@@ -260,7 +272,7 @@ export async function publish(
     sha = judged.sha;
   } else {
     sha = head();
-    const judged = await actions({ pr: String(pr), sha, gh, log });
+    const judged = await actions({ pr: String(pr), sha, formatAfter, gh, log });
     if (!judged.ok) {
       return stop(
         `the Actions CI did not pass #${pr}, which stays open: ${judged.reason}. Fix it and publish again, or re-run ` +
@@ -288,6 +300,9 @@ export async function publish(
     if (statuses.out !== "success") return stop(`local-ci on ${sha} reads "${statuses.out}", not success`);
   }
 
+  // The base can be changed by hand during the run, and the merge below checks only the head.
+  const target = gh("pr", "view", String(pr), "--json", "baseRefName", "--jq", ".baseRefName").out;
+  if (target !== BASE) return stop(`#${pr} now targets "${target}", not ${BASE}: only ${BASE} is published here`);
   const merged = gh("pr", "merge", String(pr), "--merge", "--match-head-commit", sha);
   const confirmed = gh("api", `repos/{owner}/{repo}/pulls/${pr}`, "--jq", ".merged").out === "true";
   if (!confirmed) return stop(`#${pr} did not merge: ${merged.err}`);
@@ -301,10 +316,17 @@ export async function publish(
 }
 
 if (import.meta.main) {
-  const args = process.argv.slice(2);
-  const localCi = args.includes(FALLBACK_FLAG);
-  const [branch, bodyFile, ...extra] = args.filter((arg) => arg !== FALLBACK_FLAG);
-  if (!branch || !bodyFile || extra.length) {
+  // Strict, like the guard that reads the same words: the flag only as the third argument.
+  const [branch, bodyFile, flag, ...extra] = process.argv.slice(2);
+  const localCi = flag === FALLBACK_FLAG;
+  if (
+    !branch ||
+    !bodyFile ||
+    branch.startsWith("-") ||
+    bodyFile.startsWith("-") ||
+    (flag && !localCi) ||
+    extra.length
+  ) {
     console.error(`Usage: bun run publish:pr <branch> <description-file> [${FALLBACK_FLAG}]`);
     process.exit(2);
   }

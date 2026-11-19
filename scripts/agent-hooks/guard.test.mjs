@@ -18,36 +18,39 @@ function guard(input, { env = {}, raw } = {}) {
   return { ...result, state };
 }
 
-/** A `gh` on PATH that answers one fixed JSON: GitHub is the third party the end-to-end cases fake. */
-function fakeGh(answer) {
+/** A `gh` on PATH that answers the PR to `pr view` and its runs to `api`: GitHub is the third party faked here. */
+function fakeGh({ pr: view, runs }) {
   const bin = mkdtempSync(join(tmpdir(), "fake-gh-"));
-  writeFileSync(join(bin, "gh"), `#!/bin/sh\ncat <<'JSON'\n${JSON.stringify(answer)}\nJSON\n`);
+  writeFileSync(
+    join(bin, "gh"),
+    `#!/bin/sh\nif [ "$1" = api ]; then\ncat <<'JSON'\n${JSON.stringify(runs)}\nJSON\nelse\ncat <<'JSON'\n${JSON.stringify(view)}\nJSON\nfi\n`,
+  );
   chmodSync(join(bin, "gh"), 0o755);
   return { PATH: `${bin}${delimiter}${process.env.PATH}` };
 }
-const pr = (state) => ({
-  url: "https://github.com/try-agora-ai/agora/pull/5",
-  baseRefName: "development",
-  headRefOid: "abc",
-  statusCheckRollup: [
-    { __typename: "CheckRun", workflowName: "CI", name: "CI passed", conclusion: state },
-    {
-      __typename: "CheckRun",
-      workflowName: "Pull request format",
-      name: "Branches, description, tests, dependencies and commits",
-      conclusion: "SUCCESS",
-    },
-  ],
+const run = (id, path, conclusion) => ({
+  id,
+  path,
+  head_sha: "abc",
+  event: "pull_request",
+  status: "completed",
+  conclusion,
+  html_url: `https://github.com/try-agora-ai/agora/actions/runs/${id}`,
+  pull_requests: [5],
+});
+const pr = (conclusion) => ({
+  pr: { url: "https://github.com/try-agora-ai/agora/pull/5", number: 5, baseRefName: "development", headRefOid: "abc" },
+  runs: [run(1, ".github/workflows/ci.yml", conclusion), run(2, ".github/workflows/pr-format.yml", "success")],
 });
 
 test("exits 2 with the reason and the right way on stderr", () => {
   // fails if: the harnesses stop treating this as a refusal, since both read exit 2 plus stderr
   const result = guard(
     { tool_name: "Bash", tool_input: { command: "gh pr merge 5" }, cwd: tmpdir() },
-    { env: fakeGh(pr("FAILURE")) },
+    { env: fakeGh(pr("failure")) },
   );
   assert.equal(result.status, 2);
-  assert.match(result.stderr, /^Blocked by the agent guard: .*CI passed/);
+  assert.match(result.stderr, /^Blocked by the agent guard: the Actions CI is not green/);
   assert.match(result.stderr, /\nRight way: /);
 });
 
@@ -55,7 +58,7 @@ test("lets a verified merge through in silence", () => {
   // fails if: a green PR cannot be merged, or the guard adds noise to the transcript
   const result = guard(
     { tool_name: "Bash", tool_input: { command: "gh pr merge 5" }, cwd: tmpdir() },
-    { env: fakeGh(pr("SUCCESS")) },
+    { env: fakeGh(pr("success")) },
   );
   assert.deepEqual([result.status, result.stderr, result.stdout], [0, "", ""]);
 });
