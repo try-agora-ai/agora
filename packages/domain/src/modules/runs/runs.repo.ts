@@ -421,8 +421,13 @@ export async function dangerouslyFindRunsAcrossWorkspaces(
   return rows.map(toRecord);
 }
 
-/** A run that stopped or failed and whose Room line nobody dismissed yet (#20). */
-export type UndismissedRun = Pick<RunRecord, "id" | "agentId" | "triggerSeq" | "requestedBy" | "status" | "outcome">;
+/**
+ * A run that stopped or failed and whose Room line nobody dismissed yet (#20). #1157: whether its model could not be
+ * reached for a reason the runtime named, Agora's own auth with the provider.
+ */
+export type UndismissedRun = Pick<RunRecord, "id" | "agentId" | "triggerSeq" | "requestedBy" | "status" | "outcome"> & {
+  providerAuthFailed: boolean;
+};
 
 /**
  * The runs that have a line in the Room: stopped at a limit or failed (#20), or cancelled before writing anything
@@ -437,11 +442,14 @@ const hasRoomLine = () =>
 /** The runs of the Room with a line that nobody dismissed, in the order they were asked for. */
 export async function findUndismissedRuns(db: Db | Tx, auth: AuthContext, roomId: string): Promise<UndismissedRun[]> {
   const rows = await db
-    .select(runColumns)
+    .select({ ...runColumns, modelFailureReason: run.modelFailureReason })
     .from(run)
     .where(and(inWorkspace(run.workspaceId, auth), eq(run.roomId, roomId), hasRoomLine(), isNull(run.dismissedAt)))
     .orderBy(asc(run.createdAt), asc(run.id));
-  return rows.map(toRecord);
+  return rows.map(({ modelFailureReason, ...row }) => ({
+    ...toRecord(row),
+    providerAuthFailed: modelFailureReason !== null,
+  }));
 }
 
 /** ADR-0126: which of `runIds`, in the caller's workspace, had their Room line dismissed or were tried again. */

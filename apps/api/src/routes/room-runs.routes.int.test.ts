@@ -560,7 +560,12 @@ it.each([
 );
 
 /** Ada asked Atlas in her Room, and the run ended with `outcome`; Bea is a member of the Room who did not ask. */
-async function adaRunEnded(app: App, deps: TestDeps, outcome: "model_refused" | "agent_not_in_room" | "cost_limit") {
+async function adaRunEnded(
+  app: App,
+  deps: TestDeps,
+  outcome: "model_refused" | "agent_not_in_room" | "cost_limit",
+  modelFailureReason?: "oauth_auth",
+) {
   const room = await scenario(app, deps);
   const asked = await expectJson(
     await post(app, room.ada.session, `/rooms/${room.roomId}/messages`, mentioningAtlas(room.atlasId)),
@@ -577,7 +582,7 @@ async function adaRunEnded(app: App, deps: TestDeps, outcome: "model_refused" | 
   if (!launched) throw new Error("no run was launched");
   const auth = { userId: launched.requestedBy, workspaceId: launched.workspaceId, role: launched.role };
   await changeRunState(deps, auth, { runId: launched.runId, status: "working" });
-  await endRunWithoutReply(deps, auth, { runId: launched.runId, outcome });
+  await endRunWithoutReply(deps, auth, { runId: launched.runId, outcome, modelFailureReason });
   return { ...room, runId: `run_${launched.runId}`, triggerSeq: asked.seq };
 }
 
@@ -616,6 +621,44 @@ it("whoever opens the Room gets the run that stopped at its limit of cost, with 
       canEditAgent: false,
     },
   ]);
+});
+
+// fails if: a run that failed because Agora could not authenticate with the model's provider reaches the Room, live or
+// when it opens, without saying so, and its line blames the model (#1157); or with the runtime's code
+it("whoever opens the Room gets the run Agora could not authenticate for with provider_auth, in the list and the log", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const room = await adaRunEnded(app, deps, "model_refused", "oauth_auth");
+
+  const listed = await attentionOf(app, room.beaSession, room.roomId);
+  const { events } = await expectJson(
+    await app.request(`/rooms/${room.roomId}/events`, { headers: room.beaSession }),
+    200,
+    RoomEventsResponse,
+  );
+
+  expect(listed).toEqual([
+    {
+      runId: room.runId,
+      agentId: room.atlasId,
+      triggerSeq: room.triggerSeq,
+      status: "failed",
+      cause: "provider_auth",
+      requestedBy: room.ada.userId,
+      canDismiss: false,
+      canRetry: false,
+      canSeeRun: false,
+      canEditAgent: false,
+    },
+  ]);
+  expect(events.at(-1)?.payload).toEqual({
+    runId: room.runId,
+    agentId: room.atlasId,
+    triggerSeq: room.triggerSeq,
+    status: "failed",
+    cause: "provider_auth",
+    requestedBy: room.ada.userId,
+  });
 });
 
 // fails if: whoever opens the Room does not get the run that failed with who asked, by public ids (and not why,

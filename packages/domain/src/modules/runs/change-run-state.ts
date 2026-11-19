@@ -34,7 +34,8 @@ type RunChange =
 
 /**
  * The event of the run's new state. A run that stopped or failed says who asked for it (#20); one that stopped says
- * at which limit, and a failed one not why, which is the run's record's, its logs' and its spans' (ADR-0040).
+ * at which limit, and a failed one not why, which is the run's record's, its logs' and its spans' (ADR-0040), except
+ * that Agora could not authenticate with the model's provider (#1157).
  */
 function payloadOf(run: RunRecord, change: RunChange): Extract<RoomEvent, { type: "run.state_changed" }>["payload"] {
   const base = { runId: run.id, agentId: run.agentId, triggerSeq: run.triggerSeq };
@@ -45,7 +46,13 @@ function payloadOf(run: RunRecord, change: RunChange): Extract<RoomEvent, { type
     case "limit_reached":
       return { ...base, status: change.status, reason: change.outcome, requestedBy: run.requestedBy };
     case "failed":
-      return { ...base, status: change.status, requestedBy: run.requestedBy };
+      // #1157: every reason the runtime names is a failure before any answer of the provider, Agora's own auth.
+      return {
+        ...base,
+        status: change.status,
+        requestedBy: run.requestedBy,
+        ...(change.modelFailureReason !== undefined && { cause: "provider_auth" as const }),
+      };
     case "cancelled":
       return { ...base, status: change.status, reason: change.outcome, requestedBy: run.requestedBy };
     default:
