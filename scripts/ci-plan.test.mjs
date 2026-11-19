@@ -93,7 +93,11 @@ test("the latency lab start-up proof runs alone, after the parallel script tests
     assert.ok(at("test:scripts") < at("test:latency-startup"), `${files}`);
   }
   const { scripts } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  assert.equal(scripts["test:latency-startup"], "node --test experiments/latency-lab/startup.test.mjs");
+  // #1139: it prepares Temporal's binaries first, so the proof never spends their download.
+  assert.equal(
+    scripts["test:latency-startup"],
+    "bun run temporal:prepare && node --test experiments/latency-lab/startup.test.mjs",
+  );
   const parallel = [...scripts["test:scripts"].matchAll(/"([^"]+)"/g)].flatMap(([, pattern]) =>
     globSync(pattern, { cwd: root }),
   );
