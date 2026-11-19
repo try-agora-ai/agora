@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { runDailyMutation } from "./ci-mutation.mjs";
+import { prepareAndMutate, runDailyMutation } from "./ci-mutation.mjs";
 
 const MUTATION_ISSUE = "Mutantes sobreviventes na development";
 const RUN = "https://github.com/try-agora-ai/agora/actions/runs/7";
@@ -121,4 +121,25 @@ test("a red exit with a clean report is a red day that proves nothing", async ()
   assert.deepEqual(seen.baselines, []);
   assert.deepEqual(seen.resolved, []);
   assert.match(seen.reports[0].body, /não terminou em `head` \(exit 1\)/);
+});
+
+// fails if: the mutation runs the Temporal tests without their prepared binaries, or a failed preparation stops the
+// workflow before the day can report itself red to the survivors issue (#1139)
+test("Temporal's binaries are prepared before the mutation, and a failed preparation is the day's red exit", async () => {
+  const calls = [];
+  const runner = (codes) => (command, args) => {
+    calls.push([command, ...args].join(" "));
+    return codes.shift();
+  };
+  assert.equal(prepareAndMutate("base", runner([0, 1])), 1);
+  assert.deepEqual(calls, ["bun run temporal:prepare", "node scripts/mutation-nightly.mjs base"]);
+  calls.length = 0;
+  assert.equal(prepareAndMutate("base", runner([3])), 3);
+  assert.deepEqual(calls, ["bun run temporal:prepare"]);
+  assert.equal(prepareAndMutate("base", runner([null])), 2);
+
+  const { seen, run } = scene({ baseline: { sha: "base", proven: {} }, code: 3 });
+  assert.equal(await run(), false);
+  assert.deepEqual(seen.baselines, []);
+  assert.match(seen.reports[0].body, /\(exit 3\)/);
 });

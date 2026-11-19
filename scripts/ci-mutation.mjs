@@ -50,6 +50,19 @@ export async function runDailyMutation({
   return code === 0 && mutation !== undefined;
 }
 
+/**
+ * #1139: the run worker's and the Connectors' tests run only the prepared Temporal binaries, and Stryker runs their
+ * tests without the packages' `test` scripts that prepare them. A preparation that fails is the day's exit: a red day
+ * with no report, which the survivors issue hears about and which leaves the baseline where it was.
+ * @param {string} since
+ * @param {(command: string, args: string[]) => number | null} run a process's exit code, null when it was killed
+ */
+export function prepareAndMutate(since, run) {
+  const prepared = run("bun", ["run", "temporal:prepare"]);
+  if (prepared !== 0) return prepared ?? 2;
+  return run("node", ["scripts/mutation-nightly.mjs", since]) ?? 2;
+}
+
 if (import.meta.main) {
   const { GITHUB_SHA: sha, GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID } = process.env;
   const green = await runDailyMutation({
@@ -57,7 +70,7 @@ if (import.meta.main) {
     runUrl: `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}`,
     baseline: readBaseline(),
     mutate: async (since) =>
-      spawnSync("node", ["scripts/mutation-nightly.mjs", since], { cwd: repoRoot, stdio: "inherit" }).status ?? 2,
+      prepareAndMutate(since, (command, args) => spawnSync(command, args, { cwd: repoRoot, stdio: "inherit" }).status),
     readReport: () => (existsSync(reportPath()) ? JSON.parse(readFileSync(reportPath(), "utf8")) : undefined),
     writeBaseline: (each) => writeBaseline(each),
     report: openOrUpdateIssue,

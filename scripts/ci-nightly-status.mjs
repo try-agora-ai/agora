@@ -21,6 +21,33 @@ export function verdict(jobs) {
   return { state: "failure", description: `failed: ${failed.join(", ")}`, failed };
 }
 
+/** The last job of `ci.yml`: a run whose jobs do not include it did not reach its end. */
+export const LAST_JOB = "Time budgets";
+
+/**
+ * The verdict of the attempt that completed, or why there is none to publish. A rerun started after the event makes
+ * that attempt stale: the newer one completes and publishes for itself. The event's own conclusion counts too: a jobs
+ * list read while the Actions API still builds it must not turn a red run green.
+ *
+ * @param {{ attempt: number, conclusion: string }} event the `workflow_run` that completed
+ * @param {Array<{ run_attempt: number, status: string }>} reads the run as read before and after its jobs
+ * @param {Array<{ name: string, conclusion: string | null }>} jobs
+ */
+export function judgeRun(event, reads, jobs) {
+  const stale = reads.find((run) => run.run_attempt !== event.attempt || run.status !== "completed");
+  if (stale) {
+    return {
+      skip: `attempt ${event.attempt} is no longer the run's last completed one (attempt ${stale.run_attempt} is ${stale.status}): it publishes for itself`,
+    };
+  }
+  const judged = verdict(jobs);
+  const missing = jobs.some((job) => job.name === LAST_JOB) ? [] : [`${LAST_JOB} (did not run)`];
+  const run = event.conclusion === "success" ? [] : [`the run (${event.conclusion})`];
+  const failed = [...judged.failed, ...missing, ...run];
+  if (failed.length === 0) return judged;
+  return { state: "failure", description: `failed: ${failed.join(", ")}`, failed };
+}
+
 /** The status first: GitHub's issues being away must not change the commit's result. */
 export function reportNightly({ sha, verdict, runUrl, isDevelopmentHead, status, report, resolve, log }) {
   status(sha, verdict.state, verdict.description, runUrl);
@@ -41,9 +68,15 @@ export function reportNightly({ sha, verdict, runUrl, isDevelopmentHead, status,
 }
 
 if (import.meta.main) {
-  const { RUN_ID, RUN_URL, HEAD_SHA: sha, HEAD_BRANCH, GITHUB_REPOSITORY } = process.env;
+  const { RUN_ID, RUN_ATTEMPT, RUN_CONCLUSION, RUN_URL, HEAD_SHA: sha, HEAD_BRANCH, GITHUB_REPOSITORY } = process.env;
   const gh = (args) => execFileSync("gh", args, { encoding: "utf8" }).trim();
-  // filter=latest: after a re-run, each job's newest attempt, the ones carried over from earlier attempts included.
+  const readRun = () =>
+    JSON.parse(
+      gh(["api", `repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}`, "--jq", "{run_attempt, status} | @json"]),
+    );
+  const before = readRun();
+  // filter=latest: each job's newest attempt, the ones a partial rerun carried over included; the reads around it
+  // prove that newest attempt is the completed one of the event.
   const jobs = gh([
     "api",
     "--paginate",
@@ -55,9 +88,14 @@ if (import.meta.main) {
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line));
+  const judged = judgeRun({ attempt: Number(RUN_ATTEMPT), conclusion: RUN_CONCLUSION }, [before, readRun()], jobs);
+  if (judged.skip) {
+    console.log(judged.skip);
+    process.exit(0);
+  }
   reportNightly({
     sha,
-    verdict: verdict(jobs),
+    verdict: judged,
     runUrl: RUN_URL,
     isDevelopmentHead: () =>
       HEAD_BRANCH === "development" &&

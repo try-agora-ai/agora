@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { reportNightly, verdict } from "./ci-nightly-status.mjs";
+import { judgeRun, reportNightly, verdict } from "./ci-nightly-status.mjs";
 
 const RUN = "https://github.com/try-agora-ai/agora/actions/runs/1";
 const green = [
@@ -30,6 +30,30 @@ test("only a run where every job passed is a success; skipped and cancelled jobs
   // #1090: a job over its budget only after its own Time budget step fails the Time budgets job, and so the status.
   assert.equal(verdict(failing({ "Time budgets": "failure" })).state, "failure");
   assert.equal(verdict([]).state, "failure");
+});
+
+const done = { run_attempt: 1, status: "completed" };
+
+// fails if: a rerun's attempt is judged by an older event, a jobs list read before the run's end turns it green, or a
+// run that concluded red publishes success on jobs that all look green
+test("only the completed attempt of the event is judged, and only a successful run reaching its last job is green", () => {
+  const event = { attempt: 1, conclusion: "success" };
+  assert.deepEqual(judgeRun(event, [done, done], green), {
+    state: "success",
+    description: "whole suite passed",
+    failed: [],
+  });
+  assert.match(judgeRun(event, [done, { run_attempt: 2, status: "queued" }], green).skip, /attempt 1/);
+  assert.match(judgeRun(event, [{ run_attempt: 1, status: "in_progress" }, done], green).skip, /in_progress/);
+  assert.deepEqual(judgeRun(event, [done, done], [{ name: "Plan the jobs", conclusion: "success" }]).failed, [
+    "Time budgets (did not run)",
+  ]);
+  assert.deepEqual(judgeRun({ attempt: 1, conclusion: "failure" }, [done, done], green), {
+    state: "failure",
+    description: "failed: the run (failure)",
+    failed: ["the run (failure)"],
+  });
+  assert.equal(judgeRun(event, [done, done], []).state, "failure");
 });
 
 const scene = ({ head = true, github = () => undefined } = {}) => {
@@ -117,6 +141,8 @@ test("the nightly status is published once the CI run has completed, never for a
   const nightly = readFileSync(new URL("../.github/workflows/nightly-status.yml", import.meta.url), "utf8");
   assert.match(nightly, /\non:\n {2}workflow_run:\n {4}workflows: \[CI\]\n {4}types: \[completed\]\n/);
   assert.match(nightly, /\n {4}if: github\.event\.workflow_run\.event != 'pull_request'\n/);
+  assert.match(nightly, /\n {10}RUN_ATTEMPT: \$\{\{ github\.event\.workflow_run\.run_attempt \}\}\n/);
+  assert.match(nightly, /\n {10}RUN_CONCLUSION: \$\{\{ github\.event\.workflow_run\.conclusion \}\}\n/);
   assert.match(nightly, /\n {10}HEAD_SHA: \$\{\{ github\.event\.workflow_run\.head_sha \}\}\n/);
   assert.match(nightly, /run: node scripts\/ci-nightly-status\.mjs\n/);
 });

@@ -84,10 +84,6 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: bun install --frozen-lockfile
-      # #1139: the run worker's and the Connectors' tests run only the prepared Temporal binaries, and the mutation runs
-      # their tests without the packages' `test` scripts that prepare them. Downloaded, not cached: once a day.
-      - name: Prepare Temporal's binaries
-        run: bun run temporal:prepare
       # The newest baseline: each day saves a new entry under the prefix, and the restore takes the latest. With none
       # (the cache expires after 7 days unread), the day seeds it at its own commit and mutates nothing (ADR-0114).
       - name: Restore the mutation baseline
