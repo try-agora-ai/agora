@@ -1,21 +1,32 @@
 import { isTextOnly, programIndex, readArgs } from "./rules-shared.mjs";
 import { baseName } from "./shell.mjs";
 
-// ADR-0087: a merge needs local-ci green on the exact head commit, and nothing reaches main without the founder.
+// ADR-0087, #1148: a merge needs the Actions CI green on the exact head commit, and nothing reaches main without the
+// founder.
 
 const PROJECT_PR = /github\.com\/try-agora-ai\/agora\/pull\//;
 const THIS_REPOSITORY = /(^|[/:])agora(\.git)?$/i;
-const STATUS_CONTEXT = "local-ci";
+// The newest check run of each, on the head commit. A check run is written only by a GitHub App, never by a user's
+// token, so a commit status with the same name stands for nothing. `CI passed` is the job of ci.yml that needs all others.
+const REQUIRED_CHECKS = [
+  { workflow: "CI", name: "CI passed" },
+  { workflow: "Pull request format", name: "Branches, description, tests, dependencies and commits" },
+];
+const STATUS_CONTEXT = "the Actions CI";
 const PRODUCTION = /^(prod|production)$/i;
 
 const MAIN_FIX =
   "Only the founder approves and merges into main (ADR-0016, ADR-0087). Prepare the promotion and ask the founder.";
-const STATUS_FIX = `Run the local CI on this PR, which posts ${STATUS_CONTEXT} on its head commit, and merge after it is green (docs/DEVELOPMENT.md).`;
+const STATUS_FIX =
+  "Publish with `bun run publish:pr <branch> <description>`, which waits for the Actions CI on the exact commit and merges only when it is green (docs/DEVELOPMENT.md).";
 const LITERAL_FIX = `Name the PR with a literal number in a plain \`gh pr merge <number>\`, so its ${STATUS_CONTEXT} status can be checked.`;
 const FORGE_BLOCK = {
-  reason: `writing a commit status by hand (${STATUS_CONTEXT}, nightly) would forge the result the gates trust.`,
-  fix: "Run the local CI or the nightly run, which are what post them (docs/DEVELOPMENT.md). To read one, use `gh api` with no write.",
+  reason:
+    "writing a commit status or a check run by hand (local-ci, nightly, CI passed) would forge the result the gates trust.",
+  fix: "Let the Actions CI, the local CI or the nightly run post them (docs/DEVELOPMENT.md). To read one, use `gh api` with no write.",
 };
+const FALLBACK_FIX =
+  "The local CI stands in for Actions only by the founder's decision, while Actions is down: ask the founder, who runs it (docs/DEVELOPMENT.md).";
 const PR_FIELDS = "url,baseRefName,headRefOid,statusCheckRollup";
 
 const FAN_OUT = new Set(["xargs", "parallel"]);
@@ -26,6 +37,7 @@ const INLINE_DANGER = [
   /pulls\/[^\s'"]+\/merge/,
   /mergePullRequest/,
   /\/statuses\//,
+  /\/check-runs/,
   /postStatus/,
   // #973: the receipt ci:local takes in place of a mutation run; only that run, under the CI lock, writes it.
   /mutation-receipts|writeReceipt/,
@@ -87,12 +99,15 @@ function checkPrMerge(selector, repo, cwd, ctx) {
   }
   if (!PROJECT_PR.test(pr.url ?? "")) return null;
   if (pr.baseRefName === "main") return { reason: "an agent cannot merge a PR into main.", fix: MAIN_FIX };
-  const status = (pr.statusCheckRollup ?? []).find(
-    (check) => check.__typename === "StatusContext" && check.context === STATUS_CONTEXT,
-  );
-  if (status?.state === "SUCCESS") return null;
+  const states = REQUIRED_CHECKS.map(({ workflow, name }) => {
+    const newest = (pr.statusCheckRollup ?? [])
+      .filter((check) => check.__typename === "CheckRun" && check.workflowName === workflow && check.name === name)
+      .sort((a, b) => String(b.startedAt ?? "").localeCompare(String(a.startedAt ?? "")))[0];
+    return { name, state: newest ? newest.conclusion || newest.status || "PENDING" : "no check" };
+  });
+  if (states.every(({ state }) => state === "SUCCESS")) return null;
   return {
-    reason: `the head commit ${pr.headRefOid} has ${STATUS_CONTEXT} = ${status?.state ?? "no status"}, and a merge needs success on that exact commit.`,
+    reason: `the head commit ${pr.headRefOid} has ${states.map(({ name, state }) => `"${name}" = ${state}`).join(", ")} from ${STATUS_CONTEXT}, and a merge needs every one green on that exact commit.`,
     fix: STATUS_FIX,
   };
 }
@@ -151,7 +166,7 @@ function checkGhApi(args, cwd, ctx) {
     };
   }
   // Any write, whatever its fields say: a context in a variable or a file reads the same to this check.
-  if (/\/statuses\//.test(endpoint)) return FORGE_BLOCK;
+  if (/\/statuses\/|\/check-runs(\/|$)/.test(endpoint)) return FORGE_BLOCK;
   return null;
 }
 
@@ -244,6 +259,11 @@ export function checkPublish({ words }) {
   // bun and npm drop the `--` and hand the next word over as the first argument.
   const branch = words.slice(at + 1).find((word) => word.value !== "--");
   if (!branch) return null;
+  // A word past the branch and the description that is not literal could be the flag.
+  const args = words.slice(at + 1).filter((word) => word.value !== "--");
+  if (args.some((word, index) => word.value === "--local-ci" || (index > 1 && word.dynamic))) {
+    return { reason: "publishing with the local CI in place of Actions is the founder's decision.", fix: FALLBACK_FIX };
+  }
   if (branch.dynamic || branch.value.includes("{}")) {
     return {
       reason: "the branch of this publication is not literal, and a promotion is the founder's.",
@@ -261,7 +281,7 @@ export function checkHttpClient({ words }) {
   const text = words.map((word) => word.value).join(" ");
   // By what the text cites, not by method or flag, which curl spells too many ways (`-sd`, `-sXPOST`, `-d'…'`). An agent
   // has no reason to reach these by hand: a status is read with `gh api`, and a PR with `gh pr view`.
-  if (/\/statuses\//.test(text)) return FORGE_BLOCK;
+  if (/\/statuses\/|\/check-runs\b/.test(text)) return FORGE_BLOCK;
   if (/\/pulls\/[^/\s]+\/merge\b|\/merges\b|mergePullRequest|enablePullRequestAutoMerge/.test(text)) {
     return { reason: "a merge through a raw HTTP call skips the status check.", fix: STATUS_FIX };
   }

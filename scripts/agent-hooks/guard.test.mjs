@@ -29,7 +29,15 @@ const pr = (state) => ({
   url: "https://github.com/try-agora-ai/agora/pull/5",
   baseRefName: "development",
   headRefOid: "abc",
-  statusCheckRollup: [{ __typename: "StatusContext", context: "local-ci", state }],
+  statusCheckRollup: [
+    { __typename: "CheckRun", workflowName: "CI", name: "CI passed", conclusion: state },
+    {
+      __typename: "CheckRun",
+      workflowName: "Pull request format",
+      name: "Branches, description, tests, dependencies and commits",
+      conclusion: "SUCCESS",
+    },
+  ],
 });
 
 test("exits 2 with the reason and the right way on stderr", () => {
@@ -39,7 +47,7 @@ test("exits 2 with the reason and the right way on stderr", () => {
     { env: fakeGh(pr("FAILURE")) },
   );
   assert.equal(result.status, 2);
-  assert.match(result.stderr, /^Blocked by the agent guard: .*local-ci/);
+  assert.match(result.stderr, /^Blocked by the agent guard: .*CI passed/);
   assert.match(result.stderr, /\nRight way: /);
 });
 

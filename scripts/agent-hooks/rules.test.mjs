@@ -5,7 +5,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { evaluateCommand } from "./rules.mjs";
 
-const GREEN = "local-ci-green";
+const GREEN = "actions-green";
+const FORMAT = "Branches, description, tests, dependencies and commits";
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 
 test("only the founder can seed the mutation baseline, while normal nightly runs remain free", () => {
@@ -68,10 +69,29 @@ function context(overrides = {}) {
           url: `https://github.com/${pr.repo ?? "try-agora-ai/agora"}/pull/${selector}`,
           baseRefName: pr.base,
           headRefOid: GREEN,
-          statusCheckRollup: [
-            { __typename: "CheckRun", name: "local-ci", conclusion: "SUCCESS" },
-            ...(pr.status ? [{ __typename: "StatusContext", context: "local-ci", state: pr.status }] : []),
-            { __typename: "StatusContext", context: "other", state: "SUCCESS" },
+          statusCheckRollup: pr.rollup ?? [
+            // Decoys: a forgeable status and a check of another workflow under the same names.
+            { __typename: "StatusContext", context: "CI passed", state: "SUCCESS" },
+            { __typename: "CheckRun", workflowName: "Other", name: "CI passed", conclusion: "SUCCESS" },
+            { __typename: "StatusContext", context: "local-ci", state: "SUCCESS" },
+            ...(pr.status
+              ? [
+                  {
+                    __typename: "CheckRun",
+                    workflowName: "CI",
+                    name: "CI passed",
+                    conclusion: pr.status,
+                    startedAt: "2026-11-18T10:00:00Z",
+                  },
+                ]
+              : []),
+            {
+              __typename: "CheckRun",
+              workflowName: "Pull request format",
+              name: FORMAT,
+              conclusion: "SUCCESS",
+              startedAt: "2026-11-18T10:00:00Z",
+            },
           ],
         }),
       };
@@ -83,28 +103,28 @@ function context(overrides = {}) {
 }
 
 const blocked = [
-  // merge without local-ci success on the exact commit
-  ["gh pr merge 6", /local-ci/],
-  ["gh pr merge 7 --merge", /local-ci/],
-  ["gh pr merge 8 --squash --delete-branch", /local-ci/],
+  // merge without the Actions CI green on the exact commit
+  ["gh pr merge 6", /CI passed/],
+  ["gh pr merge 7 --merge", /CI passed/],
+  ["gh pr merge 8 --squash --delete-branch", /CI passed/],
   ["gh pr merge 404", /could not confirm/],
-  ["gh pr merge https://github.com/try-agora-ai/agora/pull/6", /local-ci/],
-  ["gh -R try-agora-ai/agora pr merge 6", /local-ci/],
-  ["cd x && gh pr merge 6", /local-ci/],
-  ["timeout 30 gh pr merge 6", /local-ci/],
-  ["env GH_TOKEN=x gh pr merge 6", /local-ci/],
-  ["/usr/bin/gh pr merge 6", /local-ci/],
-  ["bash -c 'gh pr merge 6'", /local-ci/],
-  ['eval "gh pr merge 6"', /local-ci/],
-  ['echo ok; g"h" pr merge 6', /local-ci/],
-  ["x=$(gh pr merge 6)", /local-ci/],
+  ["gh pr merge https://github.com/try-agora-ai/agora/pull/6", /CI passed/],
+  ["gh -R try-agora-ai/agora pr merge 6", /CI passed/],
+  ["cd x && gh pr merge 6", /CI passed/],
+  ["timeout 30 gh pr merge 6", /CI passed/],
+  ["env GH_TOKEN=x gh pr merge 6", /CI passed/],
+  ["/usr/bin/gh pr merge 6", /CI passed/],
+  ["bash -c 'gh pr merge 6'", /CI passed/],
+  ['eval "gh pr merge 6"', /CI passed/],
+  ['echo ok; g"h" pr merge 6', /CI passed/],
+  ["x=$(gh pr merge 6)", /CI passed/],
   ["gh pr merge $PR", /literal/],
   ["gh pr merge $(cat n)", /literal/],
   ["$GH pr merge 5", /literal/],
   ["echo 5 | xargs gh pr merge", /literal/],
-  ["gh api -X PUT repos/try-agora-ai/agora/pulls/6/merge", /local-ci/],
-  ["gh api repos/try-agora-ai/agora/pulls/6/merge --method=PUT", /local-ci/],
-  ["gh api repos/{owner}/{repo}/pulls/6/merge -f merge_method=merge", /local-ci/],
+  ["gh api -X PUT repos/try-agora-ai/agora/pulls/6/merge", /CI passed/],
+  ["gh api repos/try-agora-ai/agora/pulls/6/merge --method=PUT", /CI passed/],
+  ["gh api repos/{owner}/{repo}/pulls/6/merge -f merge_method=merge", /CI passed/],
   ["gh api repos/try-agora-ai/agora/merges -f base=development -f head=x", /merge/],
   ["gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'", /merge/],
   ["gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {}) { clientMutationId } }'", /merge/],
@@ -113,12 +133,12 @@ const blocked = [
   ["python3 -c 'import os; os.system(\"gh pr merge 5\")'", /inline/],
   ["gh alias set m 'pr merge'", /alias/],
   // gh api: a query, a full URL or a variable must not hide the merge (review of #817)
-  ["gh api -X PUT 'repos/try-agora-ai/agora/pulls/6/merge?merge_method=squash'", /local-ci/],
-  ["gh api -X PUT https://api.github.com/repos/try-agora-ai/agora/pulls/6/merge", /local-ci/],
-  ["gh api -X PUT /repos/try-agora-ai/agora/pulls/6/merge/", /local-ci/],
+  ["gh api -X PUT 'repos/try-agora-ai/agora/pulls/6/merge?merge_method=squash'", /CI passed/],
+  ["gh api -X PUT https://api.github.com/repos/try-agora-ai/agora/pulls/6/merge", /CI passed/],
+  ["gh api -X PUT /repos/try-agora-ai/agora/pulls/6/merge/", /CI passed/],
   ["gh api -X PUT repos/$REPO/pulls/5/merge", /literal/],
   ["gh api -X PUT repos/try-agora-ai/agora/pulls/$N/merge", /literal/],
-  ["gh api -X GET -X PUT repos/try-agora-ai/agora/pulls/6/merge", /local-ci/],
+  ["gh api -X GET -X PUT repos/try-agora-ai/agora/pulls/6/merge", /CI passed/],
   ["gh api -X POST https://api.github.com/repos/o/r/merges -f base=development", /merge/],
   ["gh api -X PATCH https://api.github.com/repos/o/r/pulls/5 -f base=main", /main/],
   ["gh api -X PATCH https://api.github.com/repos/o/r/git/refs/heads/main?x=1 -f sha=abc", /main/],
@@ -235,9 +255,9 @@ const blocked = [
   ["git commit -anm x", /no-verify/],
   ["git commit -m --dry-run --no-verify", /no-verify/],
   // a flag value is not the flag: these do merge, deploy or open the PR
-  ["gh pr merge 6 --body --help", /local-ci/],
-  ["gh pr merge 6 -- --help", /local-ci/],
-  ["gh pr merge 6 --dry-run", /local-ci/],
+  ["gh pr merge 6 --body --help", /CI passed/],
+  ["gh pr merge 6 -- --help", /CI passed/],
+  ["gh pr merge 6 --dry-run", /CI passed/],
   ["gh pr create --base main --title --dry-run", /main/],
   ["gh pr edit 5 --base main --dry-run", /main/],
   ["railway up -e --help", /production/],
@@ -377,13 +397,79 @@ for (const command of allowed) {
 test("checks the PR the command names, once for each merge in the line", () => {
   // fails if: only the first merge of a compound command is checked
   const block = evaluateCommand("gh pr merge 5 && gh pr merge 6", context());
-  assert.match(block.reason, /#?6|local-ci/);
+  assert.match(block.reason, /CI passed/);
 });
 
-test("a green status on another context does not count", () => {
-  // fails if: the check passes on any green status, instead of on the commit status named local-ci
+test("a green status or a check of another workflow does not count", () => {
+  // fails if: the check passes on a commit status anyone can write, or on a check run of another workflow, or on local-ci
   const block = evaluateCommand("gh pr merge 8", context());
-  assert.match(block.reason, /local-ci/);
+  assert.match(block.reason, /"CI passed" = no check/);
+});
+
+test("the newest run of each required check is the one that counts", () => {
+  // fails if: an older green run covers a newer red one, an older cancelled run blocks a newer green one, or the pull
+  // request format check is not required
+  const run = (workflowName, name, conclusion, startedAt) => ({
+    __typename: "CheckRun",
+    workflowName,
+    name,
+    conclusion,
+    startedAt,
+  });
+  const prs = {
+    20: {
+      base: "development",
+      rollup: [
+        run("CI", "CI passed", "SUCCESS", "2026-11-18T10:00:00Z"),
+        run("Pull request format", FORMAT, "CANCELLED", "2026-11-18T09:00:00Z"),
+        run("Pull request format", FORMAT, "SUCCESS", "2026-11-18T09:01:00Z"),
+      ],
+    },
+    21: {
+      base: "development",
+      rollup: [
+        run("CI", "CI passed", "SUCCESS", "2026-11-18T09:00:00Z"),
+        run("CI", "CI passed", "FAILURE", "2026-11-18T10:00:00Z"),
+        run("Pull request format", FORMAT, "SUCCESS", "2026-11-18T09:01:00Z"),
+      ],
+    },
+    22: { base: "development", rollup: [run("CI", "CI passed", "SUCCESS", "2026-11-18T10:00:00Z")] },
+    23: {
+      base: "development",
+      rollup: [
+        { __typename: "CheckRun", workflowName: "CI", name: "CI passed", conclusion: "", status: "IN_PROGRESS" },
+        run("Pull request format", FORMAT, "SUCCESS", "2026-11-18T09:01:00Z"),
+      ],
+    },
+  };
+  assert.equal(evaluateCommand("gh pr merge 20", context({ prs })), null);
+  assert.match(evaluateCommand("gh pr merge 21", context({ prs })).reason, /"CI passed" = FAILURE/);
+  assert.match(evaluateCommand("gh pr merge 22", context({ prs })).reason, /"Branches, .*" = no check/);
+  assert.match(evaluateCommand("gh pr merge 23", context({ prs })).reason, /"CI passed" = IN_PROGRESS/);
+});
+
+test("the local CI in place of Actions is the founder's, not an agent's", () => {
+  // fails if: an agent takes the fallback on its own, or hides the flag in a variable (#1148)
+  for (const command of [
+    "bun run publish:pr fix/1-x /tmp/pr.md --local-ci",
+    "bun run publish:pr -- --local-ci fix/1-x /tmp/pr.md",
+    "scripts/ci-lock.sh node scripts/publish-pr.mjs fix/1-x /tmp/pr.md --local-ci",
+    "bun run publish:pr fix/1-x /tmp/pr.md $FLAG",
+  ]) {
+    assert.match(evaluateCommand(command, context())?.reason ?? "", /founder's decision/, command);
+  }
+  assert.equal(evaluateCommand('bun run publish:pr fix/1-x "$HOME/pr.md"', context()), null);
+});
+
+test("a check run is not written by hand", () => {
+  // fails if: an agent posts the check the merge gate reads
+  for (const command of [
+    "gh api repos/try-agora-ai/agora/check-runs -f name='CI passed' -f head_sha=abc -f conclusion=success",
+    "curl -d x https://api.github.com/repos/o/r/check-runs",
+  ]) {
+    assert.match(evaluateCommand(command, context())?.reason ?? "", /check run/, command);
+  }
+  assert.equal(evaluateCommand("gh api repos/try-agora-ai/agora/commits/abc/check-runs", context()), null);
 });
 
 test("asks GitHub for the head commit and its statuses in the repository the command names", () => {
@@ -396,7 +482,7 @@ test("asks GitHub for the head commit and its statuses in the repository the com
 });
 
 test("a merge in another repository is not this project's gate", () => {
-  // fails if: the guard refuses merges in repositories that have no local-ci at all
+  // fails if: the guard refuses merges in repositories that have no such check at all
   const prs = { 70: { base: "main", repo: "someone/else" } };
   assert.equal(evaluateCommand("gh pr merge 70 -R someone/else", context({ prs })), null);
 });
