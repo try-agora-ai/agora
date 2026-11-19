@@ -55,12 +55,12 @@ Open **Room settings** from the Room's header. It has these sections:
   **Remove from Room**. Anyone can **Leave Room**. A suspended member shows **Suspended**.
 - **Agents**: the agents in the Room. Admins **Add agent** and remove them. Being in the catalog puts no agent in a
   Room: an admin adds it.
-- **Collections**: the Collections the Room's agents brought, and those an admin added, which every agent searches.
-  Admins **Add Collection** and remove the ones they added. A Collection can be added only if every active member has
-  access to it. See [Knowledge](knowledge.md).
+- **Knowledge**: read only. The Collections each active agent brought, grouped by agent, the suspended agents and what
+  keeps them out, and that only people with access to all of them can be in the Room. Nobody adds or removes a
+  Collection here: it comes with the agents. See [Knowledge](knowledge.md).
 - **Tools**: the Tools the Room's agents bring. A Tool for a Collection works only for an agent that knows the
   Collection. They are managed in Library → Tools.
-- **Access**: who can join ("Only people with access to every Collection above can join."), who is suspended, and that
+- **Access**: who can join ("Only people with access to every Collection in this Room can join."), who is suspended, and that
   workspace Owners can read the conversation, with each opening recorded.
 - **Leave and archive**: **Leave Room** and **Archive Room**. A Room needs at least one admin: its only admin makes
   someone else an admin before leaving.

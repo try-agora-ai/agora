@@ -423,8 +423,8 @@ model {
           lock); leituras dentro dele vão ao Postgres; linhas de grant lidas com
           FOR SHARE. Toda decisão gera AuditEvent; as do gate vão ao audit_entry como
           gate.released, gate.redone e gate.held, com o run_id (#308, ADR-0060).
-          A versão das permissões é uma coluna da Room, incrementada a cada vínculo
-          e desvínculo de Collection; não há cache no Redis do conjunto permitido:
+          A versão das permissões é uma coluna da Room, incrementada a cada Collection
+          que entra ou sai da Room com os agents (ADR-0082); não há cache no Redis do conjunto permitido:
           quem precisa dele lê do Postgres pela chave da Room (ADR-0053). Ampliar as
           permissões exige que todo membro ativo leia a Collection; o suspenso não
           conta, e a recusa members_without_access lista quem falta (#301).

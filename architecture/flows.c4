@@ -304,7 +304,7 @@ views {
     agora.api.roomEngine -> agora.api.policy 'canAddAgentToRoom e canChangeRoomPermissions sob o mesmo lock'
     agora.api.policy -> agora.api.authz 'todos os membros ativos acessam "Financeiro"? (grants FOR SHARE, ou Owner pelo papel)'
     agora.api.authz -> agora.postgres 'consulta grants'
-    agora.api.roomEngine -> agora.postgres 'grava o vínculo e collection.added com seq e permissionsVersion 5 (nova versão vigente)' {
+    agora.api.roomEngine -> agora.postgres 'grava a linha do agent em room_collection e collection.added com seq e permissionsVersion 5 (nova versão vigente)' {
       notes 'Runs em andamento com v4 têm o append recusado no G5 e são reavaliados com v5; numa ampliação postam sem regenerar.'
     }
     agora.api.roomEngine -> agora.redis 'após o commit: aviso { roomId, seq } do collection.added'

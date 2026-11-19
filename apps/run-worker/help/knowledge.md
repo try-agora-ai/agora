@@ -35,11 +35,12 @@ access to, and all Collections open to everyone in their workspace.
 
 - **Create Collection** (Owners): give it a name and description, explicitly choose **Open to everyone** or **Restricted**, and pick its content, a whole Connection ("Everything in this Connection") or
   pages, folders and files. Agora searches what you pick and everything under it, also what is added there later.
-- A Collection's page has **Access** (who can use it), **Content** (what it picks) and **Used by** (the Rooms it is in;
-  you see by name only the Rooms you are a member of).
+- A Collection's page has **Access** (who can use it), **Content** (what it picks) and **Used by** (the Rooms it is in,
+  by name only the Rooms you are a member of, and the agents that know it now, by name only those you can see; the
+  others are counted).
 - **Access role** is **Reader** or **Maintainer**. Maintainers edit the name and description and manage access only to this Collection. Only Owners choose content or remove it. The audience cannot change after creation yet.
 - **Open to everyone** includes people who join the workspace later, without individual grants; leaving the workspace removes access.
-- **Give access** lets people of the workspace use the Collection and link it to the Rooms they admin. Owners always
+- **Give access** lets people of the workspace use the Collection and give it to the agents they edit. Owners always
   have access. Removing someone's access can suspend them in Rooms that use the Collection (see
   [Access and suspension](access.md)).
 - **Remove** deletes the Collection: nobody can use it anymore and its access list is cleared. A Collection in a Room, or
@@ -58,11 +59,12 @@ them is in the Room.
 Each agent searches, cites and uses Tools only through the Collections it knows: an agent never answers with what
 another agent of the Room brought. It still reads the other agents' replies in the conversation.
 
-An admin can also add Collections in Room settings → Collections (**Add Collection**), which every agent of the Room
-searches, until the knowledge belongs to the agents alone. A Collection can be added only if every active member of the
-Room has access to it. An admin cannot remove a Collection an agent keeps in the Room: take the agent out first.
-Removing a Collection from a Room makes its agents stop searching it; answers already in the conversation keep their
-citations.
+Nobody adds or removes a Collection in the Room itself: it comes and goes with the agents and their knowledge. Room
+settings → **Knowledge** is read only: the Collections each active agent brought, the agents that are suspended and
+what keeps them out, and what the Room requires to join. To change what a Room knows, edit an agent's knowledge, or
+add or take an agent out. When a Collection leaves a Room, its agents stop searching it; answers already in the
+conversation keep their citations, and the Collection still counts for joining if an agent answered while it was there
+(see [Access and suspension](access.md)).
 
 Because of these rules, an agent never shows anyone in the Room something they cannot read.
 
@@ -77,5 +79,5 @@ To change an agent you must be able to read every Collection it has. If it has o
 **Needs access you don't have** and does not save; ask an Owner for access to it. You never see the name of a Collection
 you can't read.
 
-The knowledge of the agents is replacing the Collections an admin adds to a Room. Until it does, an agent searches the
-Collections it knows and those an admin added to the Room.
+Rooms no longer choose Collections: the knowledge is the agents' alone. Collections an admin had added to a Room before
+were taken out of it, without a notice, and agents never search them.

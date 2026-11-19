@@ -4,17 +4,17 @@ import { RUN_TASK_QUEUE, type RunRequest, runWorkflowId } from "@agora/contracts
 import {
   type AuthContext,
   createTemporalRunLauncher,
-  linkCollection,
   listRoomEvents,
   listRunsNeedingAttention,
   queueRuns,
-  unlinkCollection,
 } from "@agora/domain";
 import {
   collectionInRoom,
   FakeAgentRuntime,
   FakeOutputChecker,
   makeTestDeps,
+  roomAgentsForget,
+  roomAgentsKnow,
   roomWithAgent,
 } from "@agora/domain/testing";
 import { CancelledFailure } from "@temporalio/common";
@@ -121,12 +121,7 @@ it("unlinking a Collection between the generation and the post does not post the
 
   const end = await runToEnd(deps, runtime, request, async () => {
     await runtime.callStarted(1);
-    const unlinked = await unlinkCollection(deps, owner, {
-      roomId: request.roomId,
-      eventId: randomUUID(),
-      collectionId,
-    });
-    if (!unlinked.ok) throw new Error(unlinked.error.code);
+    await roomAgentsForget(deps, owner, request.roomId, collectionId);
     generated.resolve();
   });
 
@@ -144,16 +139,17 @@ it("three changes in a row use up the two redos: the run fails with permissions_
   const runtime = new FakeAgentRuntime();
   for (const gate of gates) runtime.willReplyAfter(gate.promise, "We ship on Friday.");
   const changes = [
-    () => unlinkCollection(deps, owner, { roomId: request.roomId, eventId: randomUUID(), collectionId }),
-    () => linkCollection(deps, owner, { roomId: request.roomId, eventId: randomUUID(), collectionId }),
-    () => unlinkCollection(deps, owner, { roomId: request.roomId, eventId: randomUUID(), collectionId }),
+    () => roomAgentsForget(deps, owner, request.roomId, collectionId),
+    () => roomAgentsKnow(deps, owner, request.roomId, collectionId),
+    () => roomAgentsForget(deps, owner, request.roomId, collectionId),
   ];
 
   const end = await runToEnd(deps, runtime, request, async (ended) => {
     for (const [index, gate] of gates.entries()) {
       if (!(await generationStarted(runtime, index + 1, ended))) return;
-      const changed = await changes[index]?.();
-      if (!changed?.ok) throw new Error("the Room's permissions did not change");
+      const change = changes[index];
+      if (!change) throw new Error("the Room's permissions did not change");
+      await change();
       gate.resolve();
     }
   });
@@ -183,12 +179,7 @@ it("the steps of a generation that was redone keep counting for the run's limits
     request,
     async () => {
       await runtime.callStarted(1);
-      const unlinked = await unlinkCollection(deps, owner, {
-        roomId: request.roomId,
-        eventId: randomUUID(),
-        collectionId,
-      });
-      if (!unlinked.ok) throw new Error(unlinked.error.code);
+      await roomAgentsForget(deps, owner, request.roomId, collectionId);
       generated.resolve();
     },
     { limits: { ...defaultSettings().limits, maxSteps: 2 } },
@@ -210,12 +201,7 @@ it("a change before a call to a tool redoes the generation, and the redone reply
           tool: "search_library",
           args: { query: "when do we ship" },
           before: async () => {
-            const unlinked = await unlinkCollection(deps, owner, {
-              roomId: request.roomId,
-              eventId: randomUUID(),
-              collectionId,
-            });
-            if (!unlinked.ok) throw new Error(unlinked.error.code);
+            await roomAgentsForget(deps, owner, request.roomId, collectionId);
           },
         },
       ],
@@ -239,13 +225,8 @@ it("a reply redone at the post is scored by the Output Checker once, as it enter
   const deps = makeTestDeps();
   const { request, owner, collectionId } = await queuedRun(deps);
   const relinked = async () => {
-    const unlinked = await unlinkCollection(deps, owner, {
-      roomId: request.roomId,
-      eventId: randomUUID(),
-      collectionId,
-    });
-    const linked = await linkCollection(deps, owner, { roomId: request.roomId, eventId: randomUUID(), collectionId });
-    if (!unlinked.ok || !linked.ok) throw new Error("the Room's permissions did not change");
+    await roomAgentsForget(deps, owner, request.roomId, collectionId);
+    await roomAgentsKnow(deps, owner, request.roomId, collectionId);
   };
   const runtime = new FakeAgentRuntime()
     .willCallTools(
@@ -307,12 +288,7 @@ it("an old attempt of the post, held past its timeout while the reply was redone
     await untilStarted(env, request.runId);
     const ended = env.client.workflow.getHandle(runWorkflowId(request.runId)).result();
     await held.promise;
-    const unlinked = await unlinkCollection(deps, owner, {
-      roomId: request.roomId,
-      eventId: randomUUID(),
-      collectionId,
-    });
-    if (!unlinked.ok) throw new Error(unlinked.error.code);
+    await roomAgentsForget(deps, owner, request.roomId, collectionId);
     // The second attempt was refused and the reply is generated again: its G0 recorded the Room's new version.
     await runtime.callStarted(2);
     release.resolve();
@@ -340,12 +316,7 @@ it("two generations of US$ 0.30 under a limit of US$ 0.50 end the run at its cos
     request,
     async () => {
       await runtime.callStarted(1);
-      const unlinked = await unlinkCollection(deps, owner, {
-        roomId: request.roomId,
-        eventId: randomUUID(),
-        collectionId,
-      });
-      if (!unlinked.ok) throw new Error(unlinked.error.code);
+      await roomAgentsForget(deps, owner, request.roomId, collectionId);
       generated.resolve();
     },
     { limits: { ...defaultSettings().limits, maxCostMicroUsd: 500_000 } },
@@ -396,12 +367,7 @@ it("a cancelled run's partial text, generated before a Collection left the Room,
     await held.promise;
     // The retry of G0 recorded the Room's version, and the generation writes with it.
     await runtime.partialWritten();
-    const unlinked = await unlinkCollection(deps, owner, {
-      roomId: request.roomId,
-      eventId: randomUUID(),
-      collectionId,
-    });
-    if (!unlinked.ok) throw new Error(unlinked.error.code);
+    await roomAgentsForget(deps, owner, request.roomId, collectionId);
     // The old attempt records the Room's new version on the run, though no generation began with it.
     release.resolve();
     await oldAttempt.promise;
