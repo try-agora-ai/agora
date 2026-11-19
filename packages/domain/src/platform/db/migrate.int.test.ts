@@ -122,7 +122,8 @@ it("the real migrations build the database from scratch and record each one in t
     "0084_meet_calls.sql",
     "0085_signup_invites.sql",
     "0086_tricky_agent_brand.sql",
-    "0087_direct_messages.sql",
+    "0087_workspace_features.sql",
+    "0088_direct_messages.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);

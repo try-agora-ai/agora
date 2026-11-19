@@ -1,5 +1,5 @@
 {
-  "id": "76dd6d0f-cf48-4598-931e-f8bd82324e36",
+  "id": "605fdc3e-d186-481f-a05a-dc40ca260551",
   "prevId": "d002e588-b9d1-4268-a314-558cf0fcc181",
   "version": "7",
   "dialect": "postgresql",
@@ -1595,6 +1595,107 @@
         "workspace_skill_creation_check": {
           "name": "workspace_skill_creation_check",
           "value": "\"workspace\".\"skill_creation\" in ('everyone', 'owners', 'groups')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.workspace_feature": {
+      "name": "workspace_feature",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "feature": {
+          "name": "feature",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'enabled'"
+        },
+        "disabled_at": {
+          "name": "disabled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "workspace_feature_workspace_id_feature_enabled_key": {
+          "name": "workspace_feature_workspace_id_feature_enabled_key",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "feature",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"workspace_feature\".\"status\" = 'enabled'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "workspace_feature_workspace_id_workspace_id_fk": {
+          "name": "workspace_feature_workspace_id_workspace_id_fk",
+          "tableFrom": "workspace_feature",
+          "tableTo": "workspace",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "workspace_feature_status_check": {
+          "name": "workspace_feature_status_check",
+          "value": "\"workspace_feature\".\"status\" in ('enabled', 'disabled')"
+        },
+        "workspace_feature_disabled_at_check": {
+          "name": "workspace_feature_disabled_at_check",
+          "value": "(\"workspace_feature\".\"status\" = 'disabled') = (\"workspace_feature\".\"disabled_at\" is not null)"
+        },
+        "workspace_feature_feature_check": {
+          "name": "workspace_feature_feature_check",
+          "value": "\"workspace_feature\".\"feature\" in ('subscription_models')"
         }
       },
       "isRLSEnabled": false
@@ -6979,12 +7080,6 @@
           "notNull": true,
           "default": "'room'"
         },
-        "direct_key": {
-          "name": "direct_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "deleted_at": {
           "name": "deleted_at",
           "type": "timestamp with time zone",
@@ -7012,27 +7107,6 @@
           ],
           "isUnique": true,
           "where": "\"room\".\"is_default\"",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "room_workspace_id_direct_key_key": {
-          "name": "room_workspace_id_direct_key_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "direct_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -7085,19 +7159,7 @@
         },
         "room_kind_check": {
           "name": "room_kind_check",
-          "value": "\"room\".\"kind\" in ('room', 'personal', 'direct')"
-        },
-        "room_direct_key_check": {
-          "name": "room_direct_key_check",
-          "value": "(\"room\".\"kind\" = 'direct') = (\"room\".\"direct_key\" is not null)"
-        },
-        "room_direct_not_default_check": {
-          "name": "room_direct_not_default_check",
-          "value": "not (\"room\".\"kind\" = 'direct' and \"room\".\"is_default\")"
-        },
-        "room_direct_not_archived_check": {
-          "name": "room_direct_not_archived_check",
-          "value": "not (\"room\".\"kind\" = 'direct' and \"room\".\"archived_at\" is not null)"
+          "value": "\"room\".\"kind\" in ('room', 'personal')"
         },
         "room_personal_not_default_check": {
           "name": "room_personal_not_default_check",

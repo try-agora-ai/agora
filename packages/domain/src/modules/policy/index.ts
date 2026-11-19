@@ -71,5 +71,6 @@ export { canEndCall, canStartCall } from "./can-start-call.ts";
 export { canStartDirectMessage } from "./can-start-direct-message.ts";
 export { canSteerRun } from "./can-steer-run.ts";
 export { canStopRun } from "./can-stop-run.ts";
+export { canUseFeature, type FeatureFacts, WORKSPACE_FEATURES, type WorkspaceFeature } from "./can-use-feature.ts";
 export { canUseToolInRoom, toolRefusalInRoom } from "./can-use-tool-in-room.ts";
 export { type CollectionAccessFacts, missingCollections } from "./missing-collections.ts";
