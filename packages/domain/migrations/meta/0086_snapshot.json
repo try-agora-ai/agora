@@ -1,5 +1,5 @@
 {
-  "id": "87ca1c6e-7363-41ef-bbb4-8605dd97583e",
+  "id": "d002e588-b9d1-4268-a314-558cf0fcc181",
   "prevId": "2ec01188-5059-47e7-bb5d-f8c1334e711f",
   "version": "7",
   "dialect": "postgresql",
@@ -1595,107 +1595,6 @@
         "workspace_skill_creation_check": {
           "name": "workspace_skill_creation_check",
           "value": "\"workspace\".\"skill_creation\" in ('everyone', 'owners', 'groups')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.workspace_feature": {
-      "name": "workspace_feature",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "feature": {
-          "name": "feature",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'enabled'"
-        },
-        "disabled_at": {
-          "name": "disabled_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "workspace_feature_workspace_id_feature_enabled_key": {
-          "name": "workspace_feature_workspace_id_feature_enabled_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "feature",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"workspace_feature\".\"status\" = 'enabled'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "workspace_feature_workspace_id_workspace_id_fk": {
-          "name": "workspace_feature_workspace_id_workspace_id_fk",
-          "tableFrom": "workspace_feature",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "workspace_feature_status_check": {
-          "name": "workspace_feature_status_check",
-          "value": "\"workspace_feature\".\"status\" in ('enabled', 'disabled')"
-        },
-        "workspace_feature_disabled_at_check": {
-          "name": "workspace_feature_disabled_at_check",
-          "value": "(\"workspace_feature\".\"status\" = 'disabled') = (\"workspace_feature\".\"disabled_at\" is not null)"
-        },
-        "workspace_feature_feature_check": {
-          "name": "workspace_feature_feature_check",
-          "value": "\"workspace_feature\".\"feature\" in ('subscription_models')"
         }
       },
       "isRLSEnabled": false
@@ -8890,6 +8789,12 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "model_failure_reason": {
+          "name": "model_failure_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -9151,6 +9056,10 @@
         "run_stopped_by_check": {
           "name": "run_stopped_by_check",
           "value": "\"run\".\"outcome\" is null or \"run\".\"outcome\" not in ('stopped', 'removed_from_queue') or \"run\".\"stopped_by\" is not null"
+        },
+        "run_model_failure_reason_check": {
+          "name": "run_model_failure_reason_check",
+          "value": "\"run\".\"model_failure_reason\" is null or (\"run\".\"status\" = 'failed' and \"run\".\"model_failure_reason\" in ('credential_read', 'credential_store', 'oauth_refresh', 'oauth_auth', 'api_key_auth', 'not_configured'))"
         },
         "run_dismissed_check": {
           "name": "run_dismissed_check",

@@ -171,6 +171,32 @@ it.each([
   },
 );
 
+// fails if: a run that failed because Agora could not authenticate with the model's provider does not say so to the
+// Room, so its line blames the model (#1157), or the Room gets the runtime's code instead of the one fixed cause
+it.each(["oauth_auth", "credential_read", "not_configured"] as const)(
+  "a run whose model could not be reached for %s says to the Room only that Agora could not authenticate",
+  async (modelFailureReason) => {
+    const deps = makeTestDeps();
+    const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
+    const [queued] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+    const runId = queued?.runId ?? "";
+    await changeRunState(deps, owner, { runId, status: "working" });
+
+    await endRunWithoutReply(deps, owner, { runId, outcome: "model_refused", modelFailureReason });
+
+    expect((await runStates(deps, owner, roomId)).at(-1)).toEqual({
+      seq: 5,
+      author: "system",
+      runId,
+      agentId,
+      status: "failed",
+      triggerSeq: 2,
+      requestedBy: owner.userId,
+      cause: "provider_auth",
+    });
+  },
+);
+
 // fails if: the reason a run failed or stopped, which the events written before #233 still hold, reaches whoever
 // reads the Room's log (founder's decision of 2026-10-17: it stays in the run's record, logs and spans)
 it("a failed state written before #233, with its reason, is read without it", async () => {

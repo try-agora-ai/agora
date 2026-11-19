@@ -32,6 +32,7 @@ const run = (n: number, overrides: Record<string, unknown> = {}) => ({
   requesterName: "Bruno Lima",
   status: "done",
   outcome: "posted",
+  modelFailureReason: null,
   createdAt: at(14, 1, 58),
   startedAt: at(14, 1, 58),
   finishedAt: at(14, 3, 10),

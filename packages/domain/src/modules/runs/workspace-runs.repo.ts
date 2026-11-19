@@ -3,6 +3,7 @@ import { alias } from "drizzle-orm/pg-core";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
+import { type AgentRuntimeFailureReason, isAgentRuntimeFailureReason } from "../../ports/agent-runtime.ts";
 import { agent, agentVersion } from "../agents/index.ts";
 import { auditEntry, isSharedRoom, type RunStatus, room } from "../rooms/index.ts";
 import { asOutcome, asStatus, type RunCursor, type RunOutcome } from "./runs.repo.ts";
@@ -47,6 +48,8 @@ export type WorkspaceRunRow = {
   requestedBy: string;
   status: RunStatus;
   outcome: RunOutcome | null;
+  /** #1157: why the model could not be reached, before any answer of the provider; empty for any other end. */
+  modelFailureReason: AgentRuntimeFailureReason | null;
   createdAt: Date;
   startedAt: Date | null;
   finishedAt: Date | null;
@@ -99,6 +102,7 @@ const workspaceRunColumns = {
   requestedBy: run.requestedBy,
   status: run.status,
   outcome: run.outcome,
+  modelFailureReason: run.modelFailureReason,
   createdAt: run.createdAt,
   startedAt: run.startedAt,
   finishedAt: run.finishedAt,
@@ -116,9 +120,10 @@ const workspaceRunColumns = {
   waitingForAccount,
 };
 
-type SelectedRun = Omit<WorkspaceRunRow, "status" | "outcome" | "gate" | "checker"> & {
+type SelectedRun = Omit<WorkspaceRunRow, "status" | "outcome" | "modelFailureReason" | "gate" | "checker"> & {
   status: string;
   outcome: string | null;
+  modelFailureReason: string | null;
   gateEnd: string | null;
   redoCount: number;
   checkerType: string | null;
@@ -129,9 +134,16 @@ function toWorkspaceRunRow({ gateEnd, redoCount, checkerType, ...row }: Selected
     ...row,
     status: asStatus(row.status),
     outcome: asOutcome(row.outcome),
+    modelFailureReason: asModelFailureReason(row.modelFailureReason),
     gate: gateOf(gateEnd, redoCount),
     checker: checkerOf(checkerType),
   };
+}
+
+/** #1157: the check constraint on run.model_failure_reason allows only the runtime's closed reasons. */
+function asModelFailureReason(reason: string | null): AgentRuntimeFailureReason | null {
+  if (reason === null || isAgentRuntimeFailureReason(reason)) return reason;
+  throw new Error(`run.model_failure_reason has an unknown value: ${reason}`);
 }
 
 function gateOf(end: string | null, redoCount: number): RunGateSummary {

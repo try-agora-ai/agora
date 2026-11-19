@@ -617,6 +617,7 @@ export function RoomView({
     kind: run.status === "cancelled" ? ("stopped" as const) : ("not_responded" as const),
     agent: agentName(run.agentId),
     limit: run.status === "limit_reached" ? run.reason : undefined,
+    cause: run.status === "failed" ? run.cause : undefined,
     onDismiss: run.canDismiss ? () => void attention.dismiss(run.runId) : undefined,
     // #441: an archived Room launches nothing again until it is restored (#439).
     onRetry: run.canRetry && !archived ? () => void attention.retry(run.runId) : undefined,

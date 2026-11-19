@@ -71,6 +71,10 @@ export const run = pgTable(
     // #387: the active member of the Room who stopped the run, or removed it from the queue, written under the Room's
     // lock when they asked, before the run ends: the post and the request for an approval read it under the same lock.
     stoppedBy: uuid("stopped_by"),
+    // #1157: why the model could not be reached, before any answer of the provider: a closed code of the runtime's
+    // (`AgentRuntimeFailureReason`), never the provider's words (ADR-0014). Empty for every other end, and for the runs
+    // failed before #1157.
+    modelFailureReason: text("model_failure_reason"),
   },
   (table) => [
     foreignKey({
@@ -157,6 +161,11 @@ export const run = pgTable(
     check(
       "run_stopped_by_check",
       sql`${table.outcome} is null or ${table.outcome} not in ('stopped', 'removed_from_queue') or ${table.stoppedBy} is not null`,
+    ),
+    // #1157: only a failed run says why the model could not be reached.
+    check(
+      "run_model_failure_reason_check",
+      sql`${table.modelFailureReason} is null or (${table.status} = 'failed' and ${table.modelFailureReason} in ('credential_read', 'credential_store', 'oauth_refresh', 'oauth_auth', 'api_key_auth', 'not_configured'))`,
     ),
     check("run_dismissed_check", sql`(${table.dismissedAt} is null) = (${table.dismissedBy} is null)`),
     check(

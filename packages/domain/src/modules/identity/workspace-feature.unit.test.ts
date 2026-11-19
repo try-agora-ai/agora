@@ -7,7 +7,8 @@ import { workspaceFeature } from "./identity.schema.ts";
 it("the database's check names the features of the closed list", () => {
   const check = getTableConfig(workspaceFeature).checks.find((each) => each.name === "workspace_feature_feature_check");
   const text = check ? new PgDialect().sqlToQuery(check.value).sql : "";
-  const named = [...text.matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
+  // Every SQL string literal of the check, whatever it holds (`billing_v2`, a typo with a capital).
+  const named = [...text.matchAll(/'((?:[^']|'')*)'/g)].map((match) => match[1]);
 
   expect(named).toEqual([...WORKSPACE_FEATURES]);
 });

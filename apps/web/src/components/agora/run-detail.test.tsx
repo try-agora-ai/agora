@@ -17,6 +17,7 @@ const run = (n: number, overrides: Partial<Run> = {}): Run => ({
   requesterName: "Bruno Lima",
   status: "done",
   outcome: "posted",
+  modelFailureReason: null,
   createdAt: "2026-10-16T14:01:58.000Z",
   startedAt: "2026-10-16T14:01:58.000Z",
   finishedAt: "2026-10-16T14:03:10.000Z",
