@@ -293,7 +293,26 @@ jobs:
           temporal=$(node -p 'require("@temporalio/testing/package.json").version')
           echo "playwright=$playwright" >> "$GITHUB_OUTPUT"
           echo "temporal=$temporal" >> "$GITHUB_OUTPUT"
-      # The same browser as the script tests' job; the journeys keep --with-deps, whose fonts the pages render with.
+      # #1180: the system packages Playwright lists (the fonts the pages render with) come from .deb files a push to
+      # development cached for this runner image; apt reaches the mirror only on a miss (scripts/ci-playwright-deps.sh).
+      - name: Key of Playwright's system packages
+        id: deps
+        run: echo "key=$(scripts/ci-playwright-deps.sh key ${{ steps.versions.outputs.playwright }})" >> "$GITHUB_OUTPUT"
+      - name: Restore Playwright's system packages
+        id: deps-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/agora/playwright-deps
+          key: ${{ steps.deps.outputs.key }}
+      - name: Install Playwright's system packages
+        run: scripts/ci-playwright-deps.sh install
+      - name: Save Playwright's system packages
+        if: env.SEED_CACHES == 'true' && steps.deps-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/agora/playwright-deps
+          key: ${{ steps.deps.outputs.key }}
+      # The same browser as the script tests' job; the steps above installed the system packages it needs.
       - name: Restore Chromium
         id: chromium
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -301,7 +320,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.versions.outputs.playwright }}
       - name: Install Chromium
-        run: npx playwright install --with-deps --only-shell chromium
+        run: npx playwright install --only-shell chromium
       - name: Save Chromium
         if: env.SEED_CACHES == 'true' && steps.chromium.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
