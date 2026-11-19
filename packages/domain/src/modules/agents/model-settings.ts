@@ -18,6 +18,8 @@ export type ModelSettingsView = {
     models: Array<{ id: string; name: string; enabled: boolean }>;
   }>;
   defaultModelId: string | null;
+  /** #1155: whether the Owner chose the default, or it follows the catalog. */
+  defaultModelChosen: boolean;
 };
 
 export type ModelSettingsInput = {
@@ -46,7 +48,11 @@ function viewOf(catalog: SupportedModel[], choice: ModelChoice): ModelSettingsVi
       .filter((model) => model.provider === id)
       .map((model) => ({ id: model.id, name: model.name, enabled: !choice.disabledModels.includes(model.id) })),
   }));
-  return { providers, defaultModelId: defaultOf(catalog, choice) };
+  return {
+    providers,
+    defaultModelId: defaultOf(catalog, choice),
+    defaultModelChosen: chosenDefaultOf(catalog, choice) !== null,
+  };
 }
 
 /** The workspace's models as Manage shows them; only an Owner reads them. */

@@ -28,7 +28,7 @@ const isAllowed = (model: SupportedModel, choice: ModelChoice) =>
 export const chosenDefaultOf = (catalog: SupportedModel[], choice: ModelChoice) =>
   catalog.some((model) => model.id === choice.defaultModel && isAllowed(model, choice)) ? choice.defaultModel : null;
 
-/** #1155: the founder's rule for agents in Agora (2026-11-13): GPT-6 Luna, never GPT-5. */
+/** #1155: the model new agents start with when the Owner chose none and the workspace leaves it on. */
 const PREFERRED_DEFAULT_MODEL = "gpt-6-luna";
 
 /**
@@ -61,6 +61,23 @@ export async function listAllowedModels(
 ): Promise<{ models: SupportedModel[]; defaultModelId: string | null }> {
   const [catalog, choice] = await Promise.all([listSupportedModels(deps, auth), findModelChoice(deps.db, auth)]);
   return allowedModelsOf(catalog, choice);
+}
+
+/**
+ * The model of Agora's own assistance (Metis, its Skill editor, Write with AI): the Owner's default, else the first
+ * model on. #1155 left it out of scope, so it does not follow `defaultOf` to GPT-6 Luna.
+ */
+export function assistantModelOf(catalog: SupportedModel[], choice: ModelChoice): string | undefined {
+  return chosenDefaultOf(catalog, choice) ?? catalog.find((model) => isAllowed(model, choice))?.id;
+}
+
+/** `assistantModelOf` for the workspace, reading its choice; `undefined` when no model is on. */
+export async function findAssistantModel(
+  deps: Pick<Deps, "db" | "modelProviders">,
+  auth: AuthContext,
+): Promise<string | undefined> {
+  const [catalog, choice] = await Promise.all([listSupportedModels(deps, auth), findModelChoice(deps.db, auth)]);
+  return assistantModelOf(catalog, choice);
 }
 
 /**

@@ -7,7 +7,13 @@ import { WorkspaceModels } from "./workspace-models.tsx";
 // #950: Manage → Models, where an Owner switches providers and models off and picks the default of a new agent.
 
 const settings = (
-  overrides: { openai?: boolean; mini?: boolean; anthropic?: boolean; defaultModelId?: string | null } = {},
+  overrides: {
+    openai?: boolean;
+    mini?: boolean;
+    anthropic?: boolean;
+    defaultModelId?: string | null;
+    defaultModelChosen?: boolean;
+  } = {},
 ) => ({
   providers: [
     {
@@ -27,6 +33,8 @@ const settings = (
     },
   ],
   defaultModelId: overrides.defaultModelId ?? null,
+  // A default given is the Owner's unless said otherwise (#1155).
+  defaultModelChosen: overrides.defaultModelChosen ?? overrides.defaultModelId !== undefined,
 });
 
 function renderModels(routes: Parameters<typeof fakeApiFetch>[0]) {
@@ -67,12 +75,12 @@ it("lists each provider with its models and their switches", async () => {
   expect(screen.getByRole("switch", { name: "GPT-5 mini" })).toHaveAttribute("aria-checked", "false");
   expect(screen.getByRole("switch", { name: "GPT-5 mini" }).tagName).toBe("BUTTON");
   expect(screen.getByRole("combobox", { name: "Default model for new agents" })).toHaveValue("gpt-5");
-  // Only the models on can be the default, and a workspace with a model on always has one (#1155).
+  // Only the models on can be the default; Automatic gives the choice back to the catalog (#1155).
   expect(
     within(screen.getByRole("combobox", { name: "Default model for new agents" }))
       .getAllByRole("option")
       .map((option) => option.textContent),
-  ).toEqual(["GPT-5", "Claude"]);
+  ).toEqual(["Automatic", "GPT-5", "Claude"]);
 });
 
 // fails if: switching a model off does not save the whole choice, or the page does not show what the API kept
@@ -94,7 +102,10 @@ it("switching the default's provider off leaves the default to the API and greys
   const api = renderModels({
     "/api/models": { status: 200, body: settings({ defaultModelId: "claude" }) },
     // #1155: the API gives the workspace its next default, the first model on.
-    "PUT /api/models": { status: 200, body: settings({ anthropic: false, defaultModelId: "gpt-5" }) },
+    "PUT /api/models": {
+      status: 200,
+      body: settings({ anthropic: false, defaultModelId: "gpt-5", defaultModelChosen: false }),
+    },
   });
 
   fireEvent.click(await screen.findByRole("switch", { name: "Anthropic" }));
@@ -105,8 +116,8 @@ it("switching the default's provider off leaves the default to the API and greys
   expect(within(provider("Anthropic")).getByRole("switch", { name: "Claude" })).toBeDisabled();
   expect(within(provider("Anthropic")).getByText("Off: agents can't choose its models")).toBeVisible();
   const choices = within(screen.getByRole("combobox", { name: "Default model for new agents" })).getAllByRole("option");
-  expect(choices.map((option) => option.textContent)).toEqual(["GPT-5", "GPT-5 mini"]);
-  expect(screen.getByRole("combobox", { name: "Default model for new agents" })).toHaveValue("gpt-5");
+  expect(choices.map((option) => option.textContent)).toEqual(["Automatic (GPT-5)", "GPT-5", "GPT-5 mini"]);
+  expect(screen.getByRole("combobox", { name: "Default model for new agents" })).toHaveValue("");
   // Saved: the switches can be used again.
   expect(screen.getByRole("switch", { name: "OpenAI" })).toBeEnabled();
 });
@@ -189,6 +200,53 @@ it("the controls wait for the answer to a save", async () => {
   expect(screen.getByRole("combobox", { name: "Default model for new agents" })).toBeDisabled();
   answer.resolve({ status: 200, body: settings({ defaultModelId: "claude" }) });
   await waitFor(() => expect(screen.getByRole("switch", { name: "GPT-5" })).toBeEnabled());
+});
+
+// fails if: a default the Owner did not choose is shown as theirs, or a switch sends it and pins it (#1155)
+it("without the Owner's choice the default shows as Automatic, and a switch sends none", async () => {
+  const api = renderModels({
+    "/api/models": { status: 200, body: settings({ defaultModelId: "gpt-5", defaultModelChosen: false }) },
+    "PUT /api/models": {
+      status: 200,
+      body: settings({ mini: false, defaultModelId: "gpt-5", defaultModelChosen: false }),
+    },
+  });
+
+  const select = await screen.findByRole("combobox", { name: "Default model for new agents" });
+  expect(select).toHaveValue("");
+  expect(
+    within(select)
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["Automatic (GPT-5)", "GPT-5", "GPT-5 mini", "Claude"]);
+  fireEvent.click(screen.getByRole("switch", { name: "GPT-5 mini" }));
+
+  await waitFor(() =>
+    expect(api.bodies).toEqual([{ disabledProviders: [], disabledModels: ["gpt-5-mini"], defaultModelId: null }]),
+  );
+});
+
+// fails if: the model Automatic names cannot be chosen as the Owner's, or Automatic does not give the choice back
+it("choosing the model Automatic names records it, and choosing Automatic clears the choice", async () => {
+  const api = renderModels({
+    "/api/models": { status: 200, body: settings({ defaultModelId: "gpt-5", defaultModelChosen: false }) },
+    "PUT /api/models": [
+      { status: 200, body: settings({ defaultModelId: "gpt-5" }) },
+      { status: 200, body: settings({ defaultModelId: "gpt-5", defaultModelChosen: false }) },
+    ],
+  });
+  const select = await screen.findByRole("combobox", { name: "Default model for new agents" });
+
+  fireEvent.change(select, { target: { value: "gpt-5" } });
+  await waitFor(() => expect(select).toHaveValue("gpt-5"));
+  fireEvent.change(select, { target: { value: "" } });
+
+  await waitFor(() => expect(api.bodies).toHaveLength(2));
+  expect(api.bodies).toEqual([
+    { disabledProviders: [], disabledModels: [], defaultModelId: "gpt-5" },
+    { disabledProviders: [], disabledModels: [], defaultModelId: null },
+  ]);
+  await waitFor(() => expect(select).toHaveValue(""));
 });
 
 // fails if: No default is offered while a model is on, or missing when none is (#1155)

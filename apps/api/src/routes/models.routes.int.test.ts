@@ -76,12 +76,14 @@ it("the Owner switches a model off and picks the default; the form offers only t
       },
     ],
     defaultModelId: "test-small",
+    defaultModelChosen: false,
   });
   expect(saved.providers[0]?.models).toEqual([
     { id: "test-small", name: "Test small", enabled: false },
     { id: "test-large", name: "Test large", enabled: true },
   ]);
   expect(saved.defaultModelId).toBe("test-large");
+  expect(saved.defaultModelChosen).toBe(true);
   expect(offered).toEqual({
     models: [{ id: "test-large", name: "Test large", provider: "test" }],
     defaultModelId: "test-large",

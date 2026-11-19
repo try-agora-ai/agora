@@ -101,6 +101,7 @@ it("without a choice, every provider and model of the catalog is on and the firs
       { id: "openai", name: "OpenAI", enabled: true, models: [{ id: "other-1", name: "Other one", enabled: true }] },
     ],
     defaultModelId: "test-small",
+    defaultModelChosen: false,
   });
   expect(await listAllowedModels(deps, owner.auth)).toEqual({
     models: [
@@ -149,6 +150,24 @@ it("with GPT-6 Luna off the default is the first model on, and an Owner's choice
 
   const cleared = await saveModelSettings(deps, owner.auth, none);
   expect(cleared.ok && cleared.value.defaultModelId).toBe("gpt-6-luna");
+});
+
+// fails if: Manage cannot tell a computed default from the Owner's, so a switch saved pins GPT-6 Luna's fallback, or
+// choosing the model that is already the computed default does not record it (#1155)
+it("the default says whether the Owner chose it, and choosing the computed one records it", async () => {
+  const deps = withLuna();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+
+  const fresh = await getModelSettings(deps, owner.auth);
+  expect(fresh.ok && [fresh.value.defaultModelId, fresh.value.defaultModelChosen]).toEqual(["gpt-6-luna", false]);
+  // A switch saved without a choice sends none: GPT-6 Luna off, then on again, is the default again.
+  const off = await saveModelSettings(deps, owner.auth, { ...none, disabledModels: ["gpt-6-luna"] });
+  expect(off.ok && [off.value.defaultModelId, off.value.defaultModelChosen]).toEqual(["gpt-5", false]);
+  const on = await saveModelSettings(deps, owner.auth, none);
+  expect(on.ok && [on.value.defaultModelId, on.value.defaultModelChosen]).toEqual(["gpt-6-luna", false]);
+
+  const chosen = await saveModelSettings(deps, owner.auth, { ...none, defaultModelId: "gpt-6-luna" });
+  expect(chosen.ok && [chosen.value.defaultModelId, chosen.value.defaultModelChosen]).toEqual(["gpt-6-luna", true]);
 });
 
 // fails if: giving a workspace its default moves an agent it already had to that model (#1155)
