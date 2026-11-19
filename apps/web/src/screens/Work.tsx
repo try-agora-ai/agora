@@ -759,19 +759,15 @@ export function Work({
   // #471: the reading of the Room the address names has answered; until then, its shell stands in for it.
   const answered =
     room !== null && room.kind !== "loading" && (room.kind === "loaded" ? room.room.id : room.roomId) === roomId;
-  // ADR-0135: a direct message opened by its address, which the list may leave out (the other's, still empty), is read
-  // by its id; a Room always has a name, and only a direct message comes without one.
-  const unnamedRoom =
-    route.kind === "room" && room?.kind === "loaded" && room.room.id === route.roomId && room.room.name === ""
-      ? route.roomId
-      : null;
-  const { lookup } = direct;
-  useEffect(() => {
-    if (unnamedRoom === null || directOpen !== undefined) return;
-    const reading = new AbortController();
-    void lookup(unnamedRoom, reading.signal);
-    return () => reading.abort();
-  }, [unnamedRoom, directOpen, lookup]);
+  // ADR-0135: the direct message open, under the other person's name. A Room always has a name and only a direct message
+  // comes without one, so its own answer already says it is one, from its first drawing: also one the list leaves out
+  // (the other's, still empty), opened by its address, needs no second reading to keep a Room's details off the screen.
+  const directShown: { name: string } | undefined =
+    directOpen !== undefined
+      ? { name: directOpen.with.name }
+      : route.kind === "room" && room?.kind === "loaded" && room.room.id === route.roomId && room.room.name === ""
+        ? { name: room.room.members.find((member) => member.userId !== user.id)?.name ?? "" }
+        : undefined;
   const readingId = !roomSuspended && !answered ? roomId : null;
 
   return (
@@ -918,8 +914,8 @@ export function Work({
             client={client}
             navigate={navigate}
             realtime={realtime}
-            room={directOpen ? { ...room.room, name: directOpen.with.name } : room.room}
-            direct={directOpen && { name: directOpen.with.name }}
+            room={directShown ? { ...room.room, name: directShown.name } : room.room}
+            direct={directShown}
             initialHistory={room.history}
             openedAt={openedAt}
             workspaceName={workspace.name}
@@ -958,7 +954,7 @@ export function Work({
             onOpenRun={(runId) => go(runPath(runId))}
             onEditAgent={(agentId) => go(editAgentPath(agentId))}
             onMessage={
-              conversationOpen || directOpen
+              conversationOpen || directShown
                 ? undefined
                 : async (userId: string) => {
                     const opened = await direct.open(userId);

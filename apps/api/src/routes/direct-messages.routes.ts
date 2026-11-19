@@ -1,6 +1,5 @@
 import {
   type DirectMessageListResponse,
-  DirectMessageParam,
   type DirectMessagePeopleResponse,
   type DirectMessageSummary,
   fromPublicId,
@@ -10,7 +9,6 @@ import {
 import {
   type Deps,
   type DirectMessageView,
-  getDirectMessage,
   listDirectMessages,
   listPeopleToMessage,
   openDirectMessage,
@@ -50,16 +48,6 @@ export const directMessageRoutes = (deps: Deps) =>
         people: people.map((person) => ({ id: toPublicId("user", person.id), name: person.name })),
       };
       return c.json(body, 200);
-    })
-    // After "/people": a literal path comes before the parameter.
-    .get("/:roomId", validate("param", DirectMessageParam), async (c) => {
-      const result = await getDirectMessage(
-        deps,
-        c.get("auth"),
-        fromPublicId("room", c.req.valid("param").roomId) ?? "",
-      );
-      if (!result.ok) return problem(c, NOT_FOUND);
-      return c.json(toSummaryDto(result.value), 200);
     })
     .post("", validate("json", OpenDirectMessageBody), async (c) => {
       const result = await openDirectMessage({ ...deps, logger: c.get("logger") }, c.get("auth"), {

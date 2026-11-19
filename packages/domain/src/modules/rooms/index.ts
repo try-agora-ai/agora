@@ -47,7 +47,6 @@ export { createRoom } from "./create-room.ts";
 export { startDefaultRoom } from "./create-workspace-with-default-room.ts";
 export {
   type DirectMessageView,
-  getDirectMessage,
   listDirectMessages,
   listPeopleToMessage,
   openDirectMessage,

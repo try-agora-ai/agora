@@ -259,7 +259,6 @@ export {
   followMentions,
   followRoom,
   getConversation,
-  getDirectMessage,
   getRoom,
   joinRoom,
   listAccessLog,

@@ -1,13 +1,7 @@
 import type { DirectMessageSummary } from "@agora/contracts";
 import { useCallback, useEffect, useState } from "react";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
-import {
-  type ApiClient,
-  type ApiFailure,
-  fetchDirectMessage,
-  fetchDirectMessages,
-  openDirectMessage,
-} from "@/lib/api.ts";
+import { type ApiClient, type ApiFailure, fetchDirectMessages, openDirectMessage } from "@/lib/api.ts";
 
 type Options = {
   client: ApiClient;
@@ -29,8 +23,8 @@ export function useDirectMessages({ client, enabled, onSignedOut, failureText, r
   const [directMessages, setDirectMessages] = useState<DirectMessageSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   /**
-   * The direct messages this tab opened or read by id, which the list may leave out (the other's, still empty): Work
-   * still knows each of them as a direct message, whatever the list says.
+   * The direct messages this tab opened, which the list may leave out (the other's, still empty): the sidebar still marks
+   * the one open.
    */
   const [known, setKnown] = useState<ReadonlyMap<string, DirectMessageSummary>>(new Map());
   const remember = useCallback((one: DirectMessageSummary) => setKnown((map) => new Map(map).set(one.id, one)), []);
@@ -59,16 +53,8 @@ export function useDirectMessages({ client, enabled, onSignedOut, failureText, r
 
   return {
     directMessages,
-    /** The direct message of this Room id, from the list or from what this tab opened or read. */
+    /** The direct message of this Room id, from the list or from what this tab opened. */
     find,
-    /** Reads whether the Room is a direct message of the person's, for one opened by its address. */
-    lookup: useCallback(
-      async (roomId: string, signal?: AbortSignal) => {
-        const result = await fetchDirectMessage(client, roomId, signal);
-        if (result.ok) remember(result.value);
-      },
-      [client, remember],
-    ),
     error,
     pending: reading.pending,
     retry,

@@ -244,21 +244,3 @@ it("the people to message are the other active people of the workspace, by name"
   );
   expect(theirs.people).toEqual([]);
 });
-
-// fails if: one of its two people cannot read a direct message the list leaves out (the other's, still empty), or
-// anyone else, an Owner included, learns it exists, or a Room answers as a direct message
-it("each of its two people reads a direct message by its id, and everyone else gets 404", async () => {
-  const deps = makeTestDeps();
-  const app = createApp(deps);
-  const { owner, bea, cid, outsider } = await scenario(deps);
-  const { id } = await open(app, bea, cid, 201);
-
-  expect(await list(app, cid)).toEqual([]);
-  const read = await expectJson(await get(app, cid, `/direct-messages/${id}`), 200, DirectMessageSummary);
-  expect(read).toMatchObject({ id, with: { id: userIdOf(bea), name: "Bea" }, unread: 0 });
-  for (const other of [owner, outsider])
-    expect((await expectJson(await get(app, other, `/direct-messages/${id}`), 404, Problem)).code).toBe("not_found");
-  const general = await expectJson(await get(app, owner, "/rooms"), 200, RoomListResponse);
-  const room = general.rooms[0]?.id ?? "";
-  expect((await expectJson(await get(app, owner, `/direct-messages/${room}`), 404, Problem)).code).toBe("not_found");
-});

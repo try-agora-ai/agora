@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { beforeEach, expect, it } from "vitest";
 import { NO_EVENTS, ROOMS, renderApp, SIGNED_IN, USER } from "@/testing/render-app.tsx";
 
@@ -19,27 +19,25 @@ const DETAIL = {
     ],
   },
 };
-const SUMMARY = { id: DIRECT, with: BEA, lastActivityAt: "2026-11-19T10:00:00.000Z", unread: 0 };
 
 beforeEach(() => window.history.replaceState(null, "", "/"));
 
 // fails if: a direct message the list leaves out, opened by its address, shows a Room without a name or its details,
 // or the People panel the address asks for
 it("a direct message opened by its address, outside the list, shows the other's name and no People", async () => {
-  const { api } = renderApp(
+  renderApp(
     {
       "/api/me": SIGNED_IN,
       "/api/rooms": ROOMS,
       [`/api/rooms/${DIRECT}`]: DETAIL,
       [`/api/rooms/${DIRECT}/events`]: NO_EVENTS,
-      [`/api/direct-messages/${DIRECT}`]: { status: 200, body: SUMMARY },
     },
     `/rooms/${DIRECT}?panel=settings&section=people`,
   );
   window.history.replaceState(null, "", `/rooms/${DIRECT}?panel=settings&section=people`);
 
+  // The first drawing of the Room already has it as a direct message: People never shows, not even for a moment.
   expect(await screen.findByRole("heading", { name: BEA.name, level: 1 })).toBeInTheDocument();
-  expect(api.requests).toContain(`GET /api/direct-messages/${DIRECT}`);
+  expect(screen.queryByRole("complementary", { name: "Room details" })).toBeNull();
   expect(screen.queryByRole("button", { description: "Open Room details" })).toBeNull();
-  await waitFor(() => expect(screen.queryByRole("complementary", { name: "Room details" })).toBeNull());
 });
