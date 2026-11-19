@@ -55,13 +55,11 @@ export {
 // #386: an approval points at the Tool whose write it asks for.
 export { collection, tool } from "./library.schema.ts";
 export { logSkillChange } from "./library-log.ts";
-export { linkCollection } from "./link-collection.ts";
 export { listCollections } from "./list-collections.ts";
 export { listConnections, type SourceConnectionView } from "./list-connections.ts";
 export { listCredentialOperations } from "./list-credential-operations.ts";
 export { listGrants } from "./list-grants.ts";
 export { type LibraryFileView, listLibraryFiles } from "./list-library-files.ts";
-export { listLinkableCollections } from "./list-linkable-collections.ts";
 export { listRoomAgentKnowledge } from "./list-room-agent-knowledge.ts";
 export { listRoomCollections } from "./list-room-collections.ts";
 export { listSkills } from "./list-skills.ts";
@@ -93,6 +91,7 @@ export { replaceToolToken } from "./replace-tool-token.ts";
 export { requestAccess } from "./request-access.ts";
 export { requestAgentAccess } from "./request-agent-access.ts";
 export { restoreSkill } from "./restore-skill.ts";
+export { retireRoomCollections } from "./retire-room-collections.ts";
 export { retireTool } from "./retire-tool.ts";
 export { revokeAccess } from "./revoke-access.ts";
 export { hasRoomCollections } from "./room-collections.repo.ts";
@@ -117,6 +116,5 @@ export { findToolCatalogId } from "./tool-mark.ts";
 export { listToolUsers } from "./tool-users.ts";
 export type { ToolView } from "./tool-view.ts";
 export { findActiveToolNames, findToolAccountMode, hasActiveTool } from "./tools.repo.ts";
-export { unlinkCollection } from "./unlink-collection.ts";
 export { uploadCollectionFile } from "./upload-collection-file.ts";
 export { uploadLibraryFile } from "./upload-library-file.ts";

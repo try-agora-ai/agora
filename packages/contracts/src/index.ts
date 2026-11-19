@@ -53,14 +53,10 @@ export {
   CreateCollectionBody,
   DataSourceListResponse,
   DataSourceParam,
-  LinkableCollectionListResponse,
-  LinkCollectionBody,
   NodeListQuery,
   NodeListResponse,
   RenameCollectionBody,
   RoomCollectionListResponse,
-  RoomCollectionParam,
-  UnlinkCollectionBody,
 } from "./collections.ts";
 export {
   ConnectionCallbackQuery,

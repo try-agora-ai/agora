@@ -3,10 +3,15 @@ import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
-import { collectionInRoom, connectedCollectionInRoom } from "../../testing/library.ts";
+import {
+  collectionInRoom,
+  connectedCollectionInRoom,
+  roomAgentsForget,
+  roomAgentsKnow,
+} from "../../testing/library.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { memberOfRoom, mentionOf, roomWithAgent } from "../../testing/runs.ts";
-import { createCollection, grantAccess, linkCollection, revokeAccess, unlinkCollection } from "../library/index.ts";
+import { createCollection, grantAccess, revokeAccess } from "../library/index.ts";
 import { listRoomEvents, postMessage, readRoomLiveState } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
@@ -160,8 +165,7 @@ it("a Collection unlinked during the run is gone from the next call of the tool"
         tool: "search_library",
         args: { query: "when do we ship" },
         before: async () => {
-          const unlinked = await unlinkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId });
-          if (!unlinked.ok) throw new Error(unlinked.error.code);
+          await roomAgentsForget(deps, owner, roomId, collectionId);
         },
       },
     ],
@@ -441,9 +445,7 @@ it("a Room run keeps its search after its requester is suspended", async () => {
   const collection = await createCollection(deps, owner, { name: "Knowledge", items: [] });
   if (!collection.ok) throw new Error(collection.error.code);
   expect((await grantAccess(deps, owner, { collectionId: collection.value.id, userId: member.userId })).ok).toBe(true);
-  expect(
-    (await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: collection.value.id })).ok,
-  ).toBe(true);
+  await roomAgentsKnow(deps, owner, roomId, collection.value.id);
   const posted = await postMessage(deps, member, {
     roomId,
     eventId: randomUUID(),

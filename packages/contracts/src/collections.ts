@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentId, CollectionId, DataSourceId, EventId, FileId, RoomId, UserId } from "./ids.ts";
+import { AgentId, CollectionId, DataSourceId, FileId, RoomId, UserId } from "./ids.ts";
 import { MemberResponse } from "./members.ts";
 import { DerivedMemory } from "./memory-propagation.ts";
 
@@ -174,15 +174,8 @@ export const NodeListResponse = z.strictObject({
 });
 export type NodeListResponse = z.infer<typeof NodeListResponse>;
 
-// The Collections a Room uses (#248): its admins link and unlink them; whoever reads the Room lists them.
-
-/** Body of `POST /rooms/:roomId/collections`: an admin of the Room links a Collection they see. `eventId` as in a message. */
-export const LinkCollectionBody = z.strictObject({ eventId: EventId, collectionId: CollectionId });
-
-export const RoomCollectionParam = z.strictObject({ roomId: RoomId, collectionId: CollectionId });
-
-/** Body of `DELETE /rooms/:roomId/collections/:collectionId`: an admin of the Room unlinks the Collection. */
-export const UnlinkCollectionBody = z.strictObject({ eventId: EventId });
+// The Collections a Room uses (#248): whoever reads the Room lists them. #758 (ADR-0082): they come from its agents,
+// and nobody links or unlinks them in the Room anymore.
 
 /**
  * #285: the kinds of Connection the active items of a Collection come from, in the order a screen names them ("Notion,
@@ -207,22 +200,6 @@ export const RoomCollectionListResponse = z.strictObject({
   ),
 });
 export type RoomCollectionListResponse = z.infer<typeof RoomCollectionListResponse>;
-
-/**
- * Response of `GET /rooms/:roomId/collections/linkable`, for an admin of the Room: what "Add a Collection" offers, each
- * with where its items come from and how many it has (#285; `null` from an API before it).
- */
-export const LinkableCollectionListResponse = z.strictObject({
-  collections: z.array(
-    z.strictObject({
-      id: CollectionId,
-      name: z.string(),
-      connectionKinds: ConnectionKinds,
-      itemCount: z.number().int().min(0).nullable().default(null),
-    }),
-  ),
-});
-export type LinkableCollectionListResponse = z.infer<typeof LinkableCollectionListResponse>;
 
 /** Active workspace people offered only to a manager of this Collection. No invites. */
 export const CollectionPeopleResponse = z.strictObject({ people: z.array(MemberResponse) });

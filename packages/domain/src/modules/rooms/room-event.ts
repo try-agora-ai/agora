@@ -70,10 +70,20 @@ type AgentChange = { type: AgentChangeType; payload: { agentId: string; name: st
  * version of the Room's permissions it made (#301); the events written before #301 have no version.
  */
 export type CollectionChangeType = "collection.added" | "collection.removed";
+export type CollectionRemovalReason = "knowledge_moved_to_agents";
 type CollectionChange = {
   type: CollectionChangeType;
-  /** #754 (ADR-0082): `agentId` when an agent brought the Collection in or took it out; never for an admin's link. */
-  payload: { collectionId: string; name: string; permissionsVersion?: number; agentId?: string };
+  /**
+   * #754 (ADR-0082): `agentId` when an agent brought the Collection in or took it out; never for an admin's link.
+   * #758: `reason` only on the removal, by the system, of a link an admin made before the knowledge moved to the agents.
+   */
+  payload: {
+    collectionId: string;
+    name: string;
+    permissionsVersion?: number;
+    agentId?: string;
+    reason?: CollectionRemovalReason;
+  };
 };
 
 /** An admin renamed the Room (#115): its name from this event on. */

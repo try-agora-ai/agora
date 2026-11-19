@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Clock } from "../../platform/clock.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { linkedByAdminBefore } from "../../testing/library.ts";
 import { holdingCollection, holdingWorkspace, lockWaiters, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS, memberOfRoom } from "../../testing/runs.ts";
@@ -25,13 +26,11 @@ import { changeRunState, postRunReply, queueRuns } from "../runs/index.ts";
 import { createCollection } from "./create-collection.ts";
 import { entryAccess, findRequiredCollectionIds } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
-import { linkCollection } from "./link-collection.ts";
 import { listCollections } from "./list-collections.ts";
 import { previewRoomAgentEntry } from "./preview-room-agent-entry.ts";
 import { removeCollection } from "./remove-collection.ts";
 import { revokeAccess } from "./revoke-access.ts";
 import { listRoomCollectionRecords } from "./room-collections.repo.ts";
-import { unlinkCollection } from "./unlink-collection.ts";
 
 // #754 (ADR-0082): an agent brings the Collections it knows into a Room as it enters, and takes them out as it leaves.
 
@@ -321,8 +320,8 @@ it("the Collection events read back carry only the version and the agent they re
   const deps = newDeps();
   const { owner, roomId, sales, pricing } = await acme(deps);
   const scout = await agentOf(deps, owner, "Scout", [sales]);
-  const linked = await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: sales });
-  expect(linked.ok).toBe(true);
+  // #758: an admin's link from before the knowledge moved to the agents, as the Rooms kept it.
+  await linkedByAdminBefore(deps, owner, roomId, sales, "Sales playbook");
   const seq = await lastSeq(deps, owner, roomId);
   const atlas = await agentOf(deps, owner, "Atlas", [pricing]);
   expect((await add(deps, owner, roomId, scout)).ok).toBe(true);
@@ -347,7 +346,7 @@ it("a Collection an agent and an admin both brought is listed once, as the first
   const atlas = await agentOf(deps, owner, "Atlas", [sales]);
   expect((await add(deps, owner, roomId, atlas)).ok).toBe(true);
   const [first] = await listRoomCollectionRecords(deps.db, owner, roomId);
-  expect((await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: sales })).ok).toBe(true);
+  await linkedByAdminBefore(deps, owner, roomId, sales, "Sales playbook");
 
   const records = await listRoomCollectionRecords(deps.db, owner, roomId);
 
@@ -491,21 +490,14 @@ it("an entry waits for a grant in progress to the Collection the agent brings, a
   expect((await entering.pending).ok).toBe(true);
 });
 
-// fails if: an admin's unlink says a Collection left the Room while an agent keeps it there, or Library counts one
-// Room twice for two agents that brought the same Collection to it
-it("an admin's unlink of a Collection an agent keeps is refused, and Library counts its Room once", async () => {
+// fails if: Library counts one Room twice for two agents that brought the same Collection to it
+it("Library counts once a Room two agents brought the same Collection to", async () => {
   const deps = newDeps();
   const { owner, roomId, sales } = await acme(deps);
   for (const name of ["Atlas", "Scout"]) {
     expect((await add(deps, owner, roomId, await agentOf(deps, owner, name, [sales]))).ok).toBe(true);
   }
-  expect((await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: sales })).ok).toBe(true);
-  const seq = await lastSeq(deps, owner, roomId);
 
-  const unlinked = await unlinkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: sales });
-
-  expect(unlinked).toEqual({ ok: false, error: { code: "collection_kept_by_agent" } });
-  expect(await eventsAfter(deps, owner, roomId, seq)).toEqual([]);
   const { collections } = await listCollections(deps, owner);
   expect(collections.find((collection) => collection.id === sales)?.roomCount).toBe(1);
 });

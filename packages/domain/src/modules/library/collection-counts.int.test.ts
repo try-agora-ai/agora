@@ -2,15 +2,14 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { agentBringingIn } from "../../testing/library.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
-import { createRoom } from "../rooms/index.ts";
+import { createRoom, removeRoomAgent } from "../rooms/index.ts";
 import { changeWorkspaceRole } from "./change-workspace-role.ts";
 import { createCollection } from "./create-collection.ts";
 import { grantAccess } from "./grant-access.ts";
-import { linkCollection } from "./link-collection.ts";
 import { listCollections } from "./list-collections.ts";
 import { revokeAccess } from "./revoke-access.ts";
-import { unlinkCollection } from "./unlink-collection.ts";
 
 // #285, item 3 (founder's decision, 2026-10-20): the list of Collections says, for each one, how many people have
 // access and how many Rooms it is in, from the list alone.
@@ -36,9 +35,11 @@ async function room(deps: TestDeps, admin: AuthContext, name: string) {
   return created.value.id;
 }
 
+/** ADR-0082: the Room uses `collectionId` once an agent that knows it enters. The agent's id. */
 async function link(deps: TestDeps, admin: AuthContext, roomId: string, collectionId: string) {
-  const linked = await linkCollection(deps, admin, { roomId, eventId: randomUUID(), collectionId });
-  if (!linked.ok) throw new Error(linked.error.code);
+  const { agentId, added } = await agentBringingIn(deps, admin, roomId, [collectionId]);
+  if (!added.ok) throw new Error(added.error.code);
+  return agentId;
 }
 
 const countsOf = (list: Awaited<ReturnType<typeof listCollections>>) =>
@@ -63,8 +64,10 @@ it("an Owner reads, per Collection, the people given access and the Rooms it is 
   const launch = await room(deps, owner.auth, "Launch");
   const pricing = await room(deps, owner.auth, "Pricing");
   const support = await room(deps, owner.auth, "Support");
-  for (const roomId of [launch, pricing, support]) await link(deps, owner.auth, roomId, sales);
-  await unlinkCollection(deps, owner.auth, { roomId: support, eventId: randomUUID(), collectionId: sales });
+  for (const roomId of [launch, pricing]) await link(deps, owner.auth, roomId, sales);
+  // The Collection left Support with the agent that brought it.
+  const supportAgent = await link(deps, owner.auth, support, sales);
+  await removeRoomAgent(deps, owner.auth, { roomId: support, eventId: randomUUID(), agentId: supportAgent });
 
   // Another workspace, with grants and Rooms of its own, changes nothing here.
   const other = await ownerOfNewWorkspace(deps, linus, "Globex");

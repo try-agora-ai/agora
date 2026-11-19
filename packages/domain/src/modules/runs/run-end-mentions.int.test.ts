@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { roomAgentsKnow } from "../../testing/library.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { memberOfRoom, mentionOf, roomWithAgent } from "../../testing/runs.ts";
-import { createCollection, grantAccess, linkCollection, revokeAccess } from "../library/index.ts";
+import { createCollection, grantAccess, revokeAccess } from "../library/index.ts";
 import { followMentions, listRooms, markRoomRead, postMessage } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { endRunWithoutReply } from "./end-run-without-reply.ts";
@@ -130,8 +131,7 @@ it("who asked and was suspended since, and another workspace, hear nothing of th
     const granted = await grantAccess(deps, owner, { collectionId, userId: person.userId });
     if (!granted.ok) throw new Error(granted.error.code);
   }
-  const linked = await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId });
-  if (!linked.ok) throw new Error(linked.error.code);
+  await roomAgentsKnow(deps, owner, roomId, collectionId);
   const text = "@Atlas check the numbers";
   const asked = await postMessage(deps, member, { roomId, eventId: randomUUID(), text, ...mentionOf(text, agentId) });
   if (!asked.ok) throw new Error(asked.error.code);

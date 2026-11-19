@@ -3,27 +3,31 @@ import { toPublicId } from "@agora/contracts";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
-import { connectedCollectionInRoom, connectedSources } from "../../testing/library.ts";
+import {
+  connectedCollectionInRoom,
+  connectedSources,
+  roomAgentsForget,
+  roomAgentsKnow,
+} from "../../testing/library.ts";
 import { holdingPerson, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
-import { roomWithAgent } from "../../testing/runs.ts";
+import { ATLAS, roomWithAgent } from "../../testing/runs.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { createRoom, listRoomEvents } from "../rooms/index.ts";
+import { createAgent } from "../agents/index.ts";
+import { addRoomAgent, createRoom, listRoomEvents } from "../rooms/index.ts";
 import { changeRunState, postRunReply, queueRuns } from "../runs/index.ts";
 import { createCollection } from "./create-collection.ts";
 import { getCollection } from "./get-collection.ts";
-import { linkCollection } from "./link-collection.ts";
 import { listCitationStates } from "./list-citation-states.ts";
 import { listConnections } from "./list-connections.ts";
 import { listLibraryFiles } from "./list-library-files.ts";
 import { removeConnection } from "./remove-connection.ts";
 import { removeLibraryFile } from "./remove-library-file.ts";
 import { readRoomSearchScope, searchRoomLibrary } from "./search-room-library.ts";
-import { unlinkCollection } from "./unlink-collection.ts";
 import { uploadLibraryFile } from "./upload-library-file.ts";
 
 // #316: an Owner removes a Connection, or a file sent, and its content leaves the search. Something that feeds a
-// Collection linked to a Room is not removed: the refusal says how many Rooms and Collections would lose content.
+// Collection a Room uses (ADR-0082: one its agents know) is not removed: the refusal says how many Rooms and Collections would lose content.
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
@@ -56,11 +60,18 @@ async function collectionOf(deps: TestDeps, owner: AuthContext, name: string, it
   return created.value.id;
 }
 
-async function linkedToNewRoom(deps: TestDeps, owner: AuthContext, collectionId: string, name = "Launch") {
+/** A new Room `name` whose agent, of the same name, knows `collectionIds` (ADR-0082). */
+async function usedByNewRoom(deps: TestDeps, owner: AuthContext, collectionIds: string[], name = "Launch") {
   const room = await createRoom(deps, owner, { name });
   if (!room.ok) throw new Error(room.error.code);
-  const linked = await linkCollection(deps, owner, { roomId: room.value.id, eventId: randomUUID(), collectionId });
-  if (!linked.ok) throw new Error(linked.error.code);
+  const agent = await createAgent(deps, owner, { ...ATLAS, name, collectionIds });
+  if (!agent.ok) throw new Error(agent.error.code);
+  const added = await addRoomAgent(deps, owner, {
+    roomId: room.value.id,
+    eventId: randomUUID(),
+    agentId: agent.value.id,
+  });
+  if (!added.ok) throw new Error(added.error.code);
   return room.value.id;
 }
 
@@ -140,9 +151,9 @@ it("a member is refused and an Owner of another workspace does not find the Conn
   expect(await removalEntries(owner.auth.workspaceId)).toEqual([]);
 });
 
-// fails if: a Connection that feeds a Collection linked to a Room is removed, or the refusal does not count the Rooms
+// fails if: a Connection that feeds a Collection a Room uses is removed, or the refusal does not count the Rooms
 // and the Collections
-it("a Connection that feeds Collections linked to Rooms is refused with how many, and nothing changes", async () => {
+it("a Connection that feeds Collections Rooms use is refused with how many, and nothing changes", async () => {
   const deps = makeTestDeps();
   const owner = await ownerOfNewWorkspace(deps, ada);
   const sources = await connectedSources(deps, owner.auth);
@@ -153,10 +164,9 @@ it("a Connection that feeds Collections linked to Rooms is refused with how many
     { dataSourceId: sources.drive },
   ]);
   await collectionOf(deps, owner.auth, "Unlinked wiki", [{ dataSourceId: sources.notion }]);
-  await linkedToNewRoom(deps, owner.auth, wiki, "Launch");
-  await linkedToNewRoom(deps, owner.auth, both, "Sales");
-  const roomId = await linkedToNewRoom(deps, owner.auth, wiki, "Support");
-  await linkCollection(deps, owner.auth, { roomId, eventId: randomUUID(), collectionId: both });
+  await usedByNewRoom(deps, owner.auth, [wiki], "Launch");
+  await usedByNewRoom(deps, owner.auth, [both], "Sales");
+  await usedByNewRoom(deps, owner.auth, [wiki, both], "Support");
 
   const removed = await removeConnection(deps, owner.auth, connectionId);
 
@@ -166,9 +176,9 @@ it("a Connection that feeds Collections linked to Rooms is refused with how many
   expect(await removalEntries(owner.auth.workspaceId)).toEqual([]);
 });
 
-// fails if: a link that holds the Collection while the removal counts its Rooms is not seen, so the Room loses the
-// content without the Owner being told
-it("a link under way when the Owner removes the Connection is waited for, and the removal is refused", async () => {
+// fails if: an agent entering a Room with the Collection, holding it while the removal counts its Rooms, is not seen,
+// so the Room loses the content without the Owner being told
+it("an agent entering with the Collection when the Owner removes the Connection is waited for, and the removal is refused", async () => {
   const deps = makeTestDeps();
   const owner = await ownerOfNewWorkspace(deps, ada);
   const sources = await connectedSources(deps, owner.auth);
@@ -176,12 +186,14 @@ it("a link under way when the Owner removes the Connection is waited for, and th
   const wiki = await collectionOf(deps, owner.auth, "Wiki", [{ dataSourceId: sources.notion }]);
   const room = await createRoom(deps, owner.auth, { name: "Launch" });
   if (!room.ok) throw new Error(room.error.code);
+  const agent = await createAgent(deps, owner.auth, { ...ATLAS, collectionIds: [wiki] });
+  if (!agent.ok) throw new Error(agent.error.code);
 
-  // The link stops at its first write, which points at the Owner's row, holding the Collection; the removal then waits
-  // for the Collection.
+  // The entry stops at its first write, which points at the Owner's row, holding the Collection; the removal then
+  // waits for the Collection.
   const [linked, removed] = await holdingPerson(owner.auth, async () => {
     const link = await startAndWait(1, () =>
-      linkCollection(deps, owner.auth, { roomId: room.value.id, eventId: randomUUID(), collectionId: wiki }),
+      addRoomAgent(deps, owner.auth, { roomId: room.value.id, eventId: randomUUID(), agentId: agent.value.id }),
     );
     const removal = await startAndWait(2, () => removeConnection(deps, owner.auth, connectionId));
     return [link.pending, removal.pending] as const;
@@ -249,10 +261,10 @@ it("a file that feeds a Collection linked to a Room, alone or with all the files
     { dataSourceId: sources.files, nodeId: toPublicId("file", plan) },
   ]);
   const allFiles = await collectionOf(deps, owner.auth, "All files", [{ dataSourceId: sources.files }]);
-  await linkedToNewRoom(deps, owner.auth, planOnly, "Launch");
+  await usedByNewRoom(deps, owner.auth, [planOnly], "Launch");
 
   const byItself = await removeLibraryFile(deps, owner.auth, plan);
-  await linkedToNewRoom(deps, owner.auth, allFiles, "Sales");
+  await usedByNewRoom(deps, owner.auth, [allFiles], "Sales");
   const withAll = await removeLibraryFile(deps, owner.auth, notes);
 
   expect(byItself).toEqual({ ok: false, error: { code: "source_in_use", roomCount: 1, collectionCount: 1 } });
@@ -291,7 +303,7 @@ it("a file removed, then all the files linked to a Room, is removed again with t
 
   const first = await removeLibraryFile(deps, owner.auth, plan);
   const allFiles = await collectionOf(deps, owner.auth, "All files", [{ dataSourceId: sources.files }]);
-  await linkedToNewRoom(deps, owner.auth, allFiles, "Launch");
+  await usedByNewRoom(deps, owner.auth, [allFiles], "Launch");
   const again = await removeLibraryFile(deps, owner.auth, plan);
 
   expect(first).toEqual({ ok: true, value: undefined });
@@ -309,7 +321,7 @@ it("a file of another workspace is not found, even when that Owner's files feed 
   const theirs = await connectedSources(deps, outsider.auth);
   const plan = await sentFile(deps, owner.auth, sources.files, "Plan.md");
   const allFiles = await collectionOf(deps, outsider.auth, "All files", [{ dataSourceId: theirs.files }]);
-  await linkedToNewRoom(deps, outsider.auth, allFiles, "Launch");
+  await usedByNewRoom(deps, outsider.auth, [allFiles], "Launch");
 
   const byOutsider = await removeLibraryFile(deps, outsider.auth, plan);
 
@@ -321,7 +333,7 @@ it("a file of another workspace is not found, even when that Owner's files feed 
 
 /**
  * Atlas's reply in Ada's Room cites a file sent and a Notion page, both in the Collection Product docs, which the Room
- * uses; then the Owner takes Product docs out of the Room, so neither is in use. Returns what the tests remove.
+ * uses through Atlas; then Atlas forgets Product docs, so neither is in use. Returns what the tests remove.
  */
 async function citedThenUnlinked(deps: TestDeps) {
   const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
@@ -350,14 +362,12 @@ async function citedThenUnlinked(deps: TestDeps) {
   const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
   const replySeq = log.ok ? log.value.events.find((event) => event.author.type === "agent")?.seq : undefined;
   if (replySeq === undefined) throw new Error("no reply was posted");
-  const unlinked = await unlinkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId });
-  if (!unlinked.ok) throw new Error(unlinked.error.code);
-  return { owner, roomId, replySeq, collectionId, fileId };
+  await roomAgentsForget(deps, owner, roomId, collectionId);
+  return { owner, roomId, agentId, replySeq, collectionId, fileId };
 }
 
-const foundIn = async (deps: TestDeps, owner: AuthContext, roomId: string) => {
-  // An admin's link: any agent of the Room searches it, until the Rooms stop choosing Collections (K6).
-  const scope = await readRoomSearchScope(deps, owner, { roomId, agentId: randomUUID(), agentToolIds: [] });
+const foundIn = async (deps: TestDeps, owner: AuthContext, roomId: string, agentId: string) => {
+  const scope = await readRoomSearchScope(deps, owner, { roomId, agentId, agentToolIds: [] });
   if (scope === undefined) throw new Error("the Room has no scope");
   const searched = await searchRoomLibrary(deps, owner, { query: "support plan", topK: 8, scope });
   return searched.kind === "found" ? searched.hits.map((hit) => hit.documentId).sort() : [];
@@ -372,13 +382,13 @@ const deletedCitations = async (deps: TestDeps, owner: AuthContext, roomId: stri
 // Collection is back, or its old citation does not read as deleted
 it("a removed file is no longer found by the agent's search, and its old citation reads as deleted", async () => {
   const deps = makeTestDeps();
-  const { owner, roomId, replySeq, collectionId, fileId } = await citedThenUnlinked(deps);
+  const { owner, roomId, agentId, replySeq, collectionId, fileId } = await citedThenUnlinked(deps);
 
   const removed = await removeLibraryFile(deps, owner, fileId);
-  await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId });
+  await roomAgentsKnow(deps, owner, roomId, collectionId);
 
   expect(removed).toEqual({ ok: true, value: undefined });
-  expect(await foundIn(deps, owner, roomId)).toEqual(["page-pricing"]);
+  expect(await foundIn(deps, owner, roomId, agentId)).toEqual(["page-pricing"]);
   expect(await deletedCitations(deps, owner, roomId, replySeq)).toEqual([true, false]);
 });
 
@@ -386,12 +396,12 @@ it("a removed file is no longer found by the agent's search, and its old citatio
 // as deleted
 it("a removed Connection's documents are no longer found, and its old citations read as deleted", async () => {
   const deps = makeTestDeps();
-  const { owner, roomId, replySeq, collectionId } = await citedThenUnlinked(deps);
+  const { owner, roomId, agentId, replySeq, collectionId } = await citedThenUnlinked(deps);
 
   const removed = await removeConnection(deps, owner, await notionConnection(deps, owner));
-  await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId });
+  await roomAgentsKnow(deps, owner, roomId, collectionId);
 
   expect(removed).toEqual({ ok: true, value: undefined });
-  expect(await foundIn(deps, owner, roomId)).toEqual([expect.stringMatching(/^file_/)]);
+  expect(await foundIn(deps, owner, roomId, agentId)).toEqual([expect.stringMatching(/^file_/)]);
   expect(await deletedCitations(deps, owner, roomId, replySeq)).toEqual([false, true]);
 });

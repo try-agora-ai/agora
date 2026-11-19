@@ -1281,6 +1281,8 @@ export function toRoomEvent(row: EventRow): RoomEvent {
     const permissionsVersion = field("permissionsVersion");
     // #754: an agent brought it in or took it out; an admin's link has no agent.
     const agentId = field("agentId");
+    // #758: the system's removal of an admin's link when the knowledge moved to the agents.
+    const reason = field("reason");
     return {
       ...base,
       type: row.type,
@@ -1289,6 +1291,7 @@ export function toRoomEvent(row: EventRow): RoomEvent {
         name,
         ...(typeof permissionsVersion === "number" && { permissionsVersion }),
         ...(typeof agentId === "string" && { agentId }),
+        ...(reason === "knowledge_moved_to_agents" && { reason }),
       },
     };
   }

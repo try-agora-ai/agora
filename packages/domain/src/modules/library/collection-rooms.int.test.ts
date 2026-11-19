@@ -2,14 +2,13 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { agentBringingIn } from "../../testing/library.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
-import { addRoomMember, createRoom } from "../rooms/index.ts";
+import { addRoomMember, createRoom, removeRoomAgent } from "../rooms/index.ts";
 import { listCollectionRooms } from "./collection-rooms.ts";
 import { createCollection } from "./create-collection.ts";
 import { entryAccess } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
-import { linkCollection } from "./link-collection.ts";
-import { unlinkCollection } from "./unlink-collection.ts";
 
 // #429: a Collection's "Used by", the Rooms it is in, named only where the person is a member, the others counted.
 
@@ -31,9 +30,11 @@ async function room(deps: TestDeps, admin: AuthContext, name: string) {
   return created.value.id;
 }
 
+/** ADR-0082: the Room uses `collectionId` once an agent that knows it enters. The agent's id. */
 async function link(deps: TestDeps, admin: AuthContext, roomId: string, collectionId: string) {
-  const linked = await linkCollection(deps, admin, { roomId, eventId: randomUUID(), collectionId });
-  if (!linked.ok) throw new Error(linked.error.code);
+  const { agentId, added } = await agentBringingIn(deps, admin, roomId, [collectionId]);
+  if (!added.ok) throw new Error(added.error.code);
+  return agentId;
 }
 
 const usedBy = (result: Awaited<ReturnType<typeof listCollectionRooms>>) =>
@@ -61,8 +62,10 @@ it("names the Rooms the Collection is in where the person is a member, by name, 
     entryAccess,
   );
   if (!added.ok) throw new Error(added.error.code);
-  for (const roomId of [pricing, launch, support]) await link(deps, owner, roomId, sales);
-  await unlinkCollection(deps, owner, { roomId: support, eventId: randomUUID(), collectionId: sales });
+  for (const roomId of [pricing, launch]) await link(deps, owner, roomId, sales);
+  // The Collection left Support with the agent that brought it.
+  const supportAgent = await link(deps, owner, support, sales);
+  await removeRoomAgent(deps, owner, { roomId: support, eventId: randomUUID(), agentId: supportAgent });
   await link(deps, owner, finance, board);
 
   expect(usedBy(await listCollectionRooms(deps, owner, sales))).toEqual({

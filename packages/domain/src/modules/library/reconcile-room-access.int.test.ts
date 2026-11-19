@@ -2,13 +2,13 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { bringIn } from "../../testing/library.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { addRoomMember, createRoom, listRoomEvents, listRooms } from "../rooms/index.ts";
 import { createCollection } from "./create-collection.ts";
 import { entryAccess } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
-import { linkCollection } from "./link-collection.ts";
 import { reconcileRoomAccess } from "./reconcile-room-access.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
@@ -48,11 +48,7 @@ async function d14(deps: TestDeps, owner: { subject: string; email: string; name
     entryAccess,
   );
   if (!added.ok) throw new Error(added.error.code);
-  const linked = await linkCollection(deps, ada.auth, {
-    roomId: room.value.id,
-    eventId: randomUUID(),
-    collectionId: created.value.id,
-  });
+  const linked = await bringIn(deps, ada.auth, room.value.id, created.value.id);
   if (!linked.ok) throw new Error(linked.error.code);
   await revokedBefore304(created.value.id, cal.auth, ada.auth);
   return { ada: ada.auth, cal: cal.auth, roomId: room.value.id, collectionId: created.value.id };

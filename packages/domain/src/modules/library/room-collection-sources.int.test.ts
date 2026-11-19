@@ -2,17 +2,17 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
-import { connectedSources } from "../../testing/library.ts";
+import { agentKnows, connectedSources } from "../../testing/library.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
-import { createRoom } from "../rooms/index.ts";
+import { ATLAS } from "../../testing/runs.ts";
+import { createAgent } from "../agents/index.ts";
+import { addRoomAgent, createRoom } from "../rooms/index.ts";
 import { createCollection } from "./create-collection.ts";
-import { linkCollection } from "./link-collection.ts";
-import { listLinkableCollections } from "./list-linkable-collections.ts";
 import { listRoomCollections } from "./list-room-collections.ts";
 import { setCollectionItems } from "./set-collection-items.ts";
 import { uploadCollectionFile } from "./upload-collection-file.ts";
 
-// #285: the panel and the dialog of the Room's Collections say where the items of each Collection come from.
+// #285: the Room's Knowledge says where the items of each Collection come from.
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
@@ -27,7 +27,7 @@ async function collection(deps: TestDeps, owner: AuthContext, name: string, item
   return created.value.id;
 }
 
-/** Ada's Room Launch, with Product docs linked, and Sales playbook and Board materials left to add. */
+/** Ada's Room Launch, whose agent knows Product docs (ADR-0082), and Sales playbook and Board materials it does not. */
 async function scenario(deps: TestDeps, account = ada, workspace = "Acme") {
   const owner = (await ownerOfNewWorkspace(deps, account, workspace)).auth;
   const { notion, drive, files } = await connectedSources(deps, owner);
@@ -40,12 +40,14 @@ async function scenario(deps: TestDeps, account = ada, workspace = "Acme") {
     { dataSourceId: drive, nodeId: "folder-specs" },
     { dataSourceId: notion },
   ]);
-  const linked = await linkCollection(deps, owner, {
+  const agent = await createAgent(deps, owner, { ...ATLAS, collectionIds: [docs] });
+  if (!agent.ok) throw new Error(agent.error.code);
+  const added = await addRoomAgent(deps, owner, {
     roomId: room.value.id,
     eventId: randomUUID(),
-    collectionId: docs,
+    agentId: agent.value.id,
   });
-  if (!linked.ok) throw new Error(linked.error.code);
+  if (!added.ok) throw new Error(added.error.code);
   await collection(deps, owner, "Sales playbook", [
     { dataSourceId: drive, nodeId: "folder-specs" },
     { dataSourceId: files },
@@ -54,7 +56,7 @@ async function scenario(deps: TestDeps, account = ada, workspace = "Acme") {
   const board = await collection(deps, owner, "Board materials", [{ dataSourceId: notion, nodeId: "page-roadmap" }]);
   const changed = await setCollectionItems(deps, owner, board, [{ dataSourceId: drive }]);
   if (!changed.ok) throw new Error(changed.error.code);
-  return { owner, roomId: room.value.id };
+  return { owner, roomId: room.value.id, agentId: agent.value.id };
 }
 
 // fails if: the panel leaves out where the items of a Collection come from, or says it in an order that changes
@@ -71,27 +73,10 @@ it("the Room's Collections say the kinds of Connection their items come from, No
   ]);
 });
 
-// fails if: the dialog leaves out where the items of a Collection come from or how many it has, or counts an item taken
-// out of it
-it("Add a Collection offers each one with the kinds of Connection of its items and how many it has", async () => {
-  const deps = makeTestDeps();
-  const { owner, roomId } = await scenario(deps);
-
-  const offered = await listLinkableCollections(deps, owner, roomId);
-
-  expect(
-    offered.ok && offered.value.map(({ name, connectionKinds, itemCount }) => ({ name, connectionKinds, itemCount })),
-  ).toEqual([
-    { name: "Board materials", connectionKinds: ["google_drive"], itemCount: 1 },
-    { name: "Company", connectionKinds: [], itemCount: 0 },
-    { name: "Sales playbook", connectionKinds: ["google_drive", "files"], itemCount: 2 },
-  ]);
-});
-
-// fails if: a Collection with only files of its own folder says nothing of where they come from, or calls it Files
+// fails if: a Collection with only files of its own folder says nothing of where they come from
 it("a Collection whose items are files of its own folder comes from Collection files", async () => {
   const deps = makeTestDeps();
-  const { owner, roomId } = await scenario(deps);
+  const { owner, roomId, agentId } = await scenario(deps);
   const board = await collection(deps, owner, "People", []);
   const sent = await uploadCollectionFile(deps, owner, board, {
     name: "Notes.md",
@@ -99,10 +84,11 @@ it("a Collection whose items are files of its own folder comes from Collection f
   });
   if (!sent.ok) throw new Error(sent.error.code);
 
-  const offered = await listLinkableCollections(deps, owner, roomId);
+  await agentKnows(deps, owner, agentId, [board]);
 
-  expect(offered.ok && offered.value.find((one) => one.name === "People")).toMatchObject({
+  const listed = await listRoomCollections(deps, owner, roomId);
+
+  expect(listed.ok && listed.value.find((one) => one.name === "People")).toMatchObject({
     connectionKinds: ["collection_folder"],
-    itemCount: 1,
   });
 });

@@ -6,11 +6,12 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
+import { agentKnows } from "../../testing/library.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
 import { askApproval, giveAtlasTools, linearTool, toolServerFor } from "../../testing/tools.ts";
 import { createAgent } from "../agents/index.ts";
-import { createCollection, createTool, linkCollection, setCollectionItems } from "../library/index.ts";
+import { createCollection, createTool, setCollectionItems } from "../library/index.ts";
 import { addRoomAgent, findPermissionsVersion, listRooms, postMessage } from "../rooms/index.ts";
 import { beginGeneration } from "./begin-generation.ts";
 import { changeRunState } from "./change-run-state.ts";
@@ -139,7 +140,7 @@ it("each agent's search finds what it knows, never what the other agent of the R
 it("a reply citing a document only another agent's Collection covers is not posted, and the run is redone (G4)", async () => {
   const deps = makeTestDeps();
   const { owner, roomId, dataSourceId, atlas } = await twoAgents(deps);
-  // An admin's link, which every agent searches until the knowledge is the agents' alone (K6): both pages.
+  // Atlas knows Product too: both pages.
   const product = await createCollection(deps, owner, {
     name: "Product",
     items: [
@@ -148,15 +149,14 @@ it("a reply citing a document only another agent's Collection covers is not post
     ],
   });
   if (!product.ok) throw new Error(product.error.code);
-  const linked = await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: product.value.id });
-  if (!linked.ok) throw new Error(linked.error.code);
+  await agentKnows(deps, owner, atlas, [product.value.id]);
   const runId = await runOf(deps, owner, roomId, atlas);
   const runtime = new FakeAgentRuntime().willCallTool("search_library", { query: "when do we ship" }, (output) => {
     const ref = /ref="([^"]+)" title="Roadmap"/.exec(output)?.[1];
     return `In March :cite[${ref}].`;
   });
   const reply = await generate(deps, runtime, owner, runId);
-  // The admin's link no longer covers the roadmap: only Scout's Collection does, which Atlas does not know.
+  // Product no longer covers the roadmap: only Scout's Collection does, which Atlas does not know.
   const narrowed = await setCollectionItems(deps, owner, product.value.id, [
     { dataSourceId, nodeId: "page-launch-plan" },
   ]);

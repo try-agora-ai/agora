@@ -1,12 +1,12 @@
-import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
+import { roomAgentsForget, roomAgentsKnow } from "../../testing/library.ts";
 import { holdingCollection, startAndWait } from "../../testing/locks.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { createCollection, linkCollection, setCollectionItems, unlinkCollection } from "../library/index.ts";
+import { createCollection, setCollectionItems } from "../library/index.ts";
 import { listRoomEvents } from "../rooms/index.ts";
 import { beginGeneration } from "./begin-generation.ts";
 import { changeRunState } from "./change-run-state.ts";
@@ -47,8 +47,7 @@ async function adaAsked(deps: TestDeps) {
   });
   if (!created.ok) throw new Error(created.error.code);
   const collectionId = created.value.id;
-  const linked = await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId });
-  if (!linked.ok) throw new Error(linked.error.code);
+  await roomAgentsKnow(deps, owner, roomId, collectionId);
   const [queued] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
   if (!queued) throw new Error("no run was queued");
   const working = await changeRunState(deps, owner, { runId: queued.runId, status: "working" });
@@ -258,8 +257,7 @@ it("each redo records gate.redone with its reason, and running out of redos ends
   const redo = { count: 1, reason: "citation_outside_room" } as const;
   await beginGeneration(deps, owner, { runId, redo });
   const second = await generationCiting(deps, owner, runId, "Roadmap", redo);
-  const unlinked = await unlinkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId });
-  if (!unlinked.ok) throw new Error(unlinked.error.code);
+  await roomAgentsForget(deps, owner, roomId, collectionId);
   const refusedAgain = await postRunReply(deps, owner, { runId, ...second });
   await beginGeneration(deps, owner, { runId, redo: { count: 2, reason: "permissions_changed" } });
 

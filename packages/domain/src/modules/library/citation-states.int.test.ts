@@ -2,14 +2,13 @@ import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
-import { connectedCollectionInRoom } from "../../testing/library.ts";
+import { connectedCollectionInRoom, roomAgentsKnow } from "../../testing/library.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
 import { listRoomEvents } from "../rooms/index.ts";
 import { changeRunState, postRunReply, queueRuns } from "../runs/index.ts";
 import { createCollection } from "./create-collection.ts";
 import { grantAccess } from "./grant-access.ts";
-import { linkCollection } from "./link-collection.ts";
 import { listCitationStates } from "./list-citation-states.ts";
 import { uploadCollectionFile } from "./upload-collection-file.ts";
 import { uploadLibraryFile } from "./upload-library-file.ts";
@@ -253,7 +252,7 @@ it("a citation of a file of a Collection's folder says so, with who sent it", as
   if (!sent.ok || !library.ok) throw new Error("Upload refused");
   const folder = deps.librarySources.received.find((file) => file.name === "Plan.md")?.dataSourceId ?? "";
   // The reply cites only what the Room's Collections hold, as the Core indexed it.
-  await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: people.value.id });
+  await roomAgentsKnow(deps, owner, roomId, people.value.id);
   deps.libraryIndex.addDocument(folder, { documentId: `file_${sent.value.id}`, title: "Plan.md", text: "Plan" });
   deps.libraryIndex.addDocument(files, { documentId: `file_${library.value.id}`, title: "Handbook.md", text: "Hb" });
   const cite = (ref: string, fileId: string, dataSourceId: string) => ({
@@ -305,7 +304,7 @@ it("who sent the cited files is read 256 at a time, only for files of the Connec
   const loose = deps.libraryIndex.addDataSource(owner.workspaceId, { name: "Uploads", kind: "upload" });
   const other = await createCollection(deps, owner, { name: "Uploads", items: [{ dataSourceId: loose }] });
   if (!other.ok) throw new Error(other.error.code);
-  await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: other.value.id });
+  await roomAgentsKnow(deps, owner, roomId, other.value.id);
   const fileIds = Array.from({ length: 512 }, () => randomUUID());
   const sources = [
     ...fileIds.map((fileId) => ({ ref: fileId, fileId, dataSourceId: files, sourceKind: "file" as const })),

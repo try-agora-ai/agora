@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { agentBringingIn } from "../../testing/library.ts";
 import { holdingPerson, holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS, mentionOf } from "../../testing/runs.ts";
@@ -26,7 +27,6 @@ import { changeRunState, postRunReply, queueRuns } from "../runs/index.ts";
 import { createCollection } from "./create-collection.ts";
 import { entryAccess, findEntryRequirement } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
-import { linkCollection } from "./link-collection.ts";
 import { listCitationStates } from "./list-citation-states.ts";
 import { openCitedFile } from "./open-cited-file.ts";
 import { revokeAccess } from "./revoke-access.ts";
@@ -76,9 +76,10 @@ async function newRoom(deps: TestDeps, admin: AuthContext, name: string, members
   return room.value.id;
 }
 
+/** ADR-0082: the Room requires `collectionId` once an agent that knows it enters. */
 async function link(deps: TestDeps, admin: AuthContext, roomId: string, collectionId: string) {
-  const linked = await linkCollection(deps, admin, { roomId, eventId: randomUUID(), collectionId });
-  if (!linked.ok) throw new Error(linked.error.code);
+  const { added } = await agentBringingIn(deps, admin, roomId, [collectionId]);
+  if (!added.ok) throw new Error(added.error.code);
 }
 
 /**
@@ -410,19 +411,17 @@ async function holdingGrant<T>(collectionId: string, userId: string, race: () =>
   }
 }
 
-// fails if: a revoke that read the Rooms requiring the Collection before a link to another Room committed does not
-// start again, and leaves that Room with an active member who holds no grant
-it("a revoke racing a link of the Collection to another Room: the member ends suspended there", async () => {
+// fails if: a revoke that read the Rooms requiring the Collection before an agent brought it into another Room does
+// not start again, and leaves that Room with an active member who holds no grant
+it("a revoke racing an agent bringing the Collection into another Room: the member ends suspended there", async () => {
   const deps = makeTestDeps();
   const { ada, bea, cal, roomId, collectionId } = await scenario(deps);
   const second = await newRoom(deps, bea, "Pricing", [cal]);
 
-  // The link holds the Collection and waits on Cal's grant; the revoke, which read the Rooms before the link
+  // The agent's entry holds the Collection and waits on Cal's grant; the revoke, which read the Rooms before the entry
   // committed, waits on the Collection.
   const { linked, revoked } = await holdingGrant(collectionId, cal.userId, async () => {
-    const linking = await startAndWait(1, () =>
-      linkCollection(deps, bea, { roomId: second, eventId: randomUUID(), collectionId }),
-    );
+    const linking = await startAndWait(1, async () => (await agentBringingIn(deps, bea, second, [collectionId])).added);
     const revoking = await startAndWait(2, () => revokeAccess(deps, ada, { collectionId, userId: cal.userId }));
     return { linked: linking.pending, revoked: revoking.pending };
   });

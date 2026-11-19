@@ -5,13 +5,13 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { err } from "../../platform/result.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
-import { collectionInRoom } from "../../testing/library.ts";
+import { collectionInRoom, roomAgentsForget, roomAgentsKnow } from "../../testing/library.ts";
 import { holdingRoom, lockWaiters, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
 import { giveAtlasTools, linearTool, toolServerFor } from "../../testing/tools.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { createCollection, grantAccess, linkCollection, unlinkCollection } from "../library/index.ts";
+import { createCollection, grantAccess } from "../library/index.ts";
 import { listApprovalEntries, listRoomEvents } from "../rooms/index.ts";
 import { findApproval, transitionApproval } from "./approvals.repo.ts";
 import { beginGeneration } from "./begin-generation.ts";
@@ -123,12 +123,7 @@ const codeOf = (result: { ok: boolean; error?: { code: string } }) => (result.ok
 it("a request generated with another version of the Room's permissions writes nothing, and the run keeps working", async () => {
   const { deps, linear } = await withLinear();
   const run = await workingRun(deps, linear);
-  const unlinked = await unlinkCollection(deps, run.owner, {
-    roomId: run.roomId,
-    eventId: randomUUID(),
-    collectionId: run.collectionId,
-  });
-  expect(unlinked.ok).toBe(true);
+  await roomAgentsForget(deps, run.owner, run.roomId, run.collectionId);
 
   const requested = await requestApproval(deps, run.owner, {
     runId: run.runId,
@@ -266,12 +261,7 @@ it("unlinking the Tool's audience after the approval leaves the action not allow
   const run = await pendingApproval(deps, linear);
   expect(codeOf(await decide(deps, run.member, run))).toBe("ok");
   await resumeAfterDecision(deps, run.owner, { runId: run.runId, approvalId: run.approvalId });
-  const unlinked = await unlinkCollection(deps, run.owner, {
-    roomId: run.roomId,
-    eventId: randomUUID(),
-    collectionId: run.collectionId,
-  });
-  expect(unlinked.ok).toBe(true);
+  await roomAgentsForget(deps, run.owner, run.roomId, run.collectionId);
 
   const executed = await executeAction(deps, run.owner, {
     runId: run.runId,
@@ -321,12 +311,7 @@ it("a change of the Room's permissions after the approval leaves the action not 
   expect(codeOf(await grantAccess(deps, run.owner, { collectionId: design.value.id, userId: run.member.userId }))).toBe(
     "ok",
   );
-  const linked = await linkCollection(deps, run.owner, {
-    roomId: run.roomId,
-    eventId: randomUUID(),
-    collectionId: design.value.id,
-  });
-  expect(codeOf(linked)).toBe("ok");
+  await roomAgentsKnow(deps, run.owner, run.roomId, design.value.id);
 
   const executed = await executeAction(deps, run.owner, {
     runId: run.runId,
@@ -493,12 +478,7 @@ it("an interruption that comes while a refused execution waits to record it stan
   const run = await pendingApproval(deps, linear);
   expect(codeOf(await decide(deps, run.member, run))).toBe("ok");
   await resumeAfterDecision(deps, run.owner, { runId: run.runId, approvalId: run.approvalId });
-  const unlinked = await unlinkCollection(deps, run.owner, {
-    roomId: run.roomId,
-    eventId: randomUUID(),
-    collectionId: run.collectionId,
-  });
-  expect(unlinked.ok).toBe(true);
+  await roomAgentsForget(deps, run.owner, run.roomId, run.collectionId);
 
   // The approval's row held: the execution finds the Tool's audience gone and waits at its move to not_allowed, while
   // the holder marks the approval interrupted, as an interruption does.

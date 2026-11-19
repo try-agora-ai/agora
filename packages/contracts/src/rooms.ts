@@ -185,7 +185,9 @@ export const RoomResponse = RoomSummary.extend({
   canRename: z.boolean().default(false),
   canManageMembers: z.boolean().default(false),
   canManageAgents: z.boolean().default(false),
-  canManageCollections: z.boolean().default(false),
+  // #758 (ADR-0082): nobody links Collections to a Room anymore. Still read from an API from before it, while the web
+  // and the API are deployed apart; nothing uses it.
+  canManageCollections: z.boolean().optional(),
   // #439: the Room is archived, read-only; whether the person archives it and whether they restore it. False in an
   // answer of an API from before #439.
   archived: z.boolean().default(false),

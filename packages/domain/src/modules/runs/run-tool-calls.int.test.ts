@@ -1,14 +1,12 @@
-import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterEach, expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
-import { collectionInRoom } from "../../testing/library.ts";
+import { collectionInRoom, roomAgentsForget } from "../../testing/library.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
 import { giveAtlasTools, linearTool, toolServerFor } from "../../testing/tools.ts";
-import { unlinkCollection } from "../library/index.ts";
 import { listRoomEvents } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
@@ -112,8 +110,7 @@ it("a Tool call leaves the steps once the Collection of its audience leaves the 
   const { owner, roomId, collectionId, replySeq } = await answeredWithTools(deps, linear, "launch");
 
   const before = await callsOf(deps, owner, roomId, replySeq);
-  const unlinked = await unlinkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId });
-  if (!unlinked.ok) throw new Error(unlinked.error.code);
+  await roomAgentsForget(deps, owner, roomId, collectionId);
   const after = await callsOf(deps, owner, roomId, replySeq);
 
   expect([before, after]).toEqual([

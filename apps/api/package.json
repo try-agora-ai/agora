@@ -16,6 +16,7 @@
     "demo:seed:permissions": "node --env-file-if-exists=../../.env src/seed-permissions-demo.ts",
     "demo:seed:actions": "node --env-file-if-exists=../../.env src/seed-actions-demo.ts",
     "reconcile:room-access": "node --env-file-if-exists=../../.env src/reconcile-room-access.ts",
+    "library:retire-room-collections": "node --env-file-if-exists=../../.env src/retire-room-collections.ts",
     "signup-invites": "node --env-file-if-exists=../../.env src/signup-invites.ts",
     "typecheck": "bun check",
     "test": "vitest run",

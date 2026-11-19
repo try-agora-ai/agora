@@ -5,10 +5,9 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
-import { collectionInRoom } from "../../testing/library.ts";
+import { collectionInRoom, roomAgentsForget } from "../../testing/library.ts";
 import { roomWithAgents } from "../../testing/runs.ts";
 import { giveAtlasTools, linearTool, toolServerFor } from "../../testing/tools.ts";
-import { unlinkCollection } from "../library/index.ts";
 import { addRoomAgent, createRoom, postMessage, readRoomLiveState } from "../rooms/index.ts";
 import { beginGeneration } from "./begin-generation.ts";
 import { changeRunState } from "./change-run-state.ts";
@@ -133,10 +132,7 @@ it("a Room whose permissions changed during the generation refuses the wait, as 
   });
   const begun = await beginGeneration(deps, owner, { runId: redator });
   if (!begun.ok) throw new Error(begun.error.code);
-  const unlink = async () => {
-    const unlinked = await unlinkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId });
-    if (!unlinked.ok) throw new Error(unlinked.error.code);
-  };
+  const unlink = () => roomAgentsForget(deps, owner, roomId, collectionId);
   const runtime = new FakeAgentRuntime().willCallTools(
     [{ tool: "wait_for_run", args: { run: toPublicId("run", analista) }, before: unlink }],
     ([output]) => output ?? "",
