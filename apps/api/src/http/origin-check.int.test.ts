@@ -224,8 +224,6 @@ const WRITE_ROUTES = [
   "DELETE /rooms/:roomId/calls/:callId",
   "POST /internal/meeting-bot/webhooks",
   "POST /internal/calendar/invites",
-  "POST /rooms/:roomId/collections",
-  "DELETE /rooms/:roomId/collections/:collectionId",
   "POST /rooms/:roomId/join",
   "POST /rooms/:roomId/members",
   "POST /rooms/:roomId/access-requests",
