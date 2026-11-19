@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
+import { changeAgentKnowledge } from "./support/agent-knowledge.ts";
 import {
   api,
   bodyOf,
@@ -242,7 +243,8 @@ test("both people see a provider failure and the requester retries once while th
 
 const PARTNER_TERMS_URL = "https://docs.google.com/document/d/1PartnerTerms000000000000doc/edit?usp=drivesdk";
 
-// fails if: the sources differ between the two people, or a Collection removed while an answer is held leaks into it
+// fails if: the sources differ between the two people, or a Collection the agent forgets while an answer is held leaks
+// into it
 test("both people can inspect citations and a removed Collection causes the held response to be redone", async ({
   signIn,
 }) => {
@@ -263,16 +265,12 @@ test("both people can inspect citations and a removed Collection causes the held
   await tick(access.getByRole("checkbox", { name: /Julia Reis/ }));
   await access.getByRole("button", { name: "Give access" }).click();
   await expect(access).toHaveCount(0);
+  // #758 (ADR-0082): the Room reads the Collection once its agent knows it.
+  const helper = agents[0] ?? "";
+  await changeAgentKnowledge(owner.page, helper, { add: [collection] });
+  await expect(conversation(member.page).getByText(`${helper} brought ${collection}`)).toBeVisible();
   await owner.page.goto(`/rooms/${roomId}`);
-  await owner.page.getByTitle("Open Room details", { exact: true }).click();
-  const panel = owner.page.getByRole("complementary", { name: "Room details" });
-  await panel.getByRole("button", { name: "Collections", exact: true }).click();
-  await panel.getByRole("button", { name: "Add Collection" }).click();
-  const add = panel.getByRole("region", { name: `Add Collections to ${name}` });
-  await tick(add.getByRole("checkbox", { name: new RegExp(collection) }));
-  await add.getByRole("button", { name: "Add 1 Collection" }).click();
-  await expect(add).toHaveCount(0);
-  await expect(conversation(member.page).getByText(`Helena Prado added the Collection ${collection}`)).toBeVisible();
+  await expect(owner.page.getByRole("heading", { level: 1, name })).toBeVisible();
 
   model.willCheck(() => "supported");
   const searched: boolean[] = [];
@@ -339,15 +337,10 @@ test("both people can inspect citations and a removed Collection causes the held
   );
   await mention(member.page, agents, "Check the discount again while access changes.");
   await expect.poll(() => firstRead).toEqual([true]);
-  // #435: the sources opened Room context in the panel, in place of Room settings, and closing it closed the panel.
-  await owner.page.getByTitle("Open Room details", { exact: true }).click();
-  await panel.getByRole("button", { name: "Collections", exact: true }).click();
-  await panel.getByRole("button", { name: `Remove ${collection} from Room` }).click();
-  await owner.page
-    .getByRole("alertdialog", { name: `Remove ${collection}?` })
-    .getByRole("button", { name: "Remove", exact: true })
-    .click();
-  await expect(conversation(member.page).getByText(`Helena Prado removed the Collection ${collection}`)).toBeVisible();
+  await changeAgentKnowledge(owner.page, helper, { remove: [collection] });
+  await expect(conversation(member.page).getByText(`${helper} took ${collection} out`)).toBeVisible();
+  await owner.page.goto(`/rooms/${roomId}`);
+  await expect(owner.page.getByRole("heading", { level: 1, name })).toBeVisible();
   first.open();
   // The answer read with the removed Collection is dropped, and the same run generates again.
   await expect.poll(() => redoStarted).toBe(true);

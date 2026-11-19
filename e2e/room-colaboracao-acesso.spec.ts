@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Locator, type Page } from "@playwright/test";
+import { createAgentKnowing } from "./support/agent-knowledge.ts";
 import {
   api,
   bodyOf,
@@ -340,13 +341,14 @@ test("missing Collection access blocks entry and suspension cuts an open Room un
     await giveAccess(owner.page, name, "Julia Reis");
     const path = await createRoom(admin.page, "Suspension");
     await addPerson(admin.page, "julia@northwind.test");
-    await (await members(admin.page, "Collections"))
-      .getByRole("button", { name: "Add Collection", exact: true })
-      .click();
-    const collections = admin.page.getByRole("region", { name: "Add Collections to Suspension", exact: true });
-    await tick(collections.getByRole("checkbox", { name: new RegExp(name) }));
-    await collections.getByRole("button", { name: "Add 1 Collection", exact: true }).click();
-    await expect(collections).toHaveCount(0);
+    // #758 (ADR-0082): the Room requires the Collection once an agent that knows it is in it.
+    const keeper = { name: `Keeper ${name.slice(-8)}`, description: `Knows ${name}.` };
+    await createAgentKnowing(owner.page, keeper.name, keeper.description, [name]);
+    await (await members(admin.page, "Agents")).getByRole("button", { name: "Add agent", exact: true }).click();
+    const keepers = admin.page.getByRole("region", { name: "Add agents to Suspension", exact: true });
+    await keepers.getByText(keeper.description, { exact: true }).click();
+    await keepers.getByRole("button", { name: "Add 1 agent", exact: true }).click();
+    await expect(keepers).toHaveCount(0);
 
     await (await members(admin.page)).getByRole("button", { name: "Add people", exact: true }).click();
     const people = admin.page.getByRole("region", { name: /^Add people to / });

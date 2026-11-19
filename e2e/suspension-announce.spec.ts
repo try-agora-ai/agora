@@ -99,8 +99,17 @@ test("suspension announces the loss of access to assistive technology", async ({
   }
   const path = await createRoom(admin.page, "QA access announced suspension");
   await addPerson(admin.page, "julia@northwind.test");
-  const linked = await request(admin, "POST", `${path}/collections`, {
-    collectionId: collection.id,
+  // #758 (ADR-0082): the Room requires the Collection once an agent that knows it is in it.
+  const keeper = await request(owner, "POST", "/agents", {
+    name: `QA keeper ${crypto.randomUUID().slice(0, 8)}`,
+    description: "",
+    instructions: "Answer in one sentence.",
+    model: "gpt-5-mini",
+    collectionIds: [collection.id],
+  });
+  expect(keeper.status()).toBe(201);
+  const linked = await request(admin, "POST", `${path}/agents`, {
+    agentId: ((await keeper.json()) as { id: string }).id,
     eventId: crypto.randomUUID(),
   });
   expect(linked.status()).toBe(201);

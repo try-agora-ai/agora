@@ -186,7 +186,7 @@ it("removing a person's access, after the confirmation, takes them off the list"
   );
   const dialog = await screen.findByRole("alertdialog", { name: "Remove Bruno Costa's access?" });
   expect(dialog).toHaveTextContent(
-    "Bruno Costa can't use Product docs or link it to Rooms anymore. You can give access again later.",
+    "Bruno Costa can't use Product docs or give it to agents anymore. You can give access again later.",
   );
   expect(api.requests).not.toContain(`DELETE ${GRANTS_URL}/${BRUNO.userId}`);
   fireEvent.click(within(dialog).getByRole("button", { name: "Remove access" }));
@@ -443,7 +443,7 @@ it.each(["reader", "maintainer"] as const)(
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveAccessibleName("Remove Bruno Costa's role?");
     expect(dialog).toHaveTextContent(
-      "Bruno Costa's individual role in Product docs will be removed. They can still read it and link it to Rooms because it is open to everyone in this workspace.",
+      "Bruno Costa's individual role in Product docs will be removed. They can still read it and give it to agents because it is open to everyone in this workspace.",
     );
     expect(within(dialog).getByRole("button", { name: "Remove role" })).toBeInTheDocument();
     expect(api.requests).not.toContain(`DELETE ${GRANTS_URL}/${BRUNO.userId}`);
@@ -1037,7 +1037,7 @@ it("opening a restricted Collection asks first and then opens it to everyone", a
   fireEvent.click(await screen.findByRole("button", { name: "Open to everyone" }));
   const dialog = await screen.findByRole("alertdialog", { name: "Open Product docs to everyone?" });
   expect(dialog).toHaveTextContent(
-    "Everyone in this workspace, including people who join later, can read it and link it to their Rooms. People and agents suspended only for lacking it come back.",
+    "Everyone in this workspace, including people who join later, can read it and give it to their agents. People and agents suspended only for lacking it come back.",
   );
   expect(writes(api.requests)).toEqual([]);
   fireEvent.click(within(dialog).getByRole("button", { name: "Open to everyone" }));

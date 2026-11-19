@@ -58,12 +58,12 @@ it("open access explains universal reading without an individual access count or
 it.each(["restricted", undefined] as const)("%s access counts Owners and grants", (audience) => {
   expect(collectionAccess({ name: "Docs", audience }, 2, 3)).toEqual({
     label: "Access · 5",
-    description: "People with access can use Docs and link it to the Rooms they admin. Owners always have access.",
+    description: "People with access can use Docs and give it to the agents they edit. Owners always have access.",
     empty: null,
   });
   expect(collectionAccess({ name: "Docs", audience }, 2, 0)).toEqual({
     label: "Access · 2",
-    description: "People with access can use Docs and link it to the Rooms they admin. Owners always have access.",
+    description: "People with access can use Docs and give it to the agents they edit. Owners always have access.",
     empty: "Only Owners have access to Docs. Give access to people of the workspace so they can use it in their Rooms.",
   });
 });
@@ -104,7 +104,7 @@ it("removing an open role preserves reading in the confirmation", () => {
   expect(revokePresentation({ name: "Docs", audience: "open" }, { name: "Bruno" })).toEqual({
     title: "Remove Bruno's role?",
     description:
-      "Bruno's individual role in Docs will be removed. They can still read it and link it to Rooms because it is open to everyone in this workspace.",
+      "Bruno's individual role in Docs will be removed. They can still read it and give it to agents because it is open to everyone in this workspace.",
     confirmLabel: "Remove role",
     submittingText: "Removing role…",
   });
@@ -114,7 +114,7 @@ it("removing an open role preserves reading in the confirmation", () => {
 it.each(["restricted", undefined] as const)("removing %s access warns about reading", (audience) => {
   expect(revokePresentation({ name: "Docs", audience }, { name: null })).toEqual({
     title: "Remove Former member's access?",
-    description: "Former member can't use Docs or link it to Rooms anymore. You can give access again later.",
+    description: "Former member can't use Docs or give it to agents anymore. You can give access again later.",
     confirmLabel: "Remove access",
     submittingText: "Removing access…",
   });
@@ -166,7 +166,7 @@ it("opening asks about the Collection by name and says who comes back", () => {
   expect(openPresentation("Payroll")).toEqual({
     title: "Open Payroll to everyone?",
     description:
-      "Everyone in this workspace, including people who join later, can read it and link it to their Rooms. People and agents suspended only for lacking it come back.",
+      "Everyone in this workspace, including people who join later, can read it and give it to their agents. People and agents suspended only for lacking it come back.",
     confirmLabel: "Open to everyone",
     submittingText: "Opening to everyone…",
   });

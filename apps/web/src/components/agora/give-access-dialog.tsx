@@ -64,7 +64,7 @@ export function GiveAccessDialog({ open, onClose, collectionName, people, withAc
       open={open}
       onClose={close}
       title={`Give access to ${collectionName}`}
-      description={`Pick people of the workspace. They can use ${collectionName} and link it to the Rooms they admin.`}
+      description={`Pick people of the workspace. They can use ${collectionName} and give it to the agents they edit.`}
       submitLabel="Give access"
       submittingText="Giving access…"
       onSubmit={submit}

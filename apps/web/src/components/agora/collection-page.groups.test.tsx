@@ -147,7 +147,7 @@ it("Give a group access gives the first group as a reader, and a refusal keeps t
 
   fireEvent.click(screen.getByRole("button", { name: "Give a group access" }));
   const dialog = await screen.findByRole("dialog", { name: "Give a group access to Product docs" });
-  expect(dialog).toHaveTextContent("Whoever is in the group can use Product docs and link it to the Rooms they admin.");
+  expect(dialog).toHaveTextContent("Whoever is in the group can use Product docs and give it to the agents they edit.");
   fireEvent.click(within(dialog).getByRole("button", { name: "Give access" }));
 
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("Only maintainers can give access");
