@@ -66,7 +66,7 @@ export async function recallMemory(
         return err({ code: "invalid_memory_time" } as const);
       if (new Date(time.data.asOf) < access.value.room.createdAt) return ok<RecalledMemory[]>([]);
     }
-    if (!access.value.memoryEnabled || access.value.personal) return ok<RecalledMemory[]>([]);
+    if (!access.value.memoryEnabled || access.value.kind !== "room") return ok<RecalledMemory[]>([]);
     return ok(await readMemoryItems(tx, auth, deps.clock.now(), input));
   };
   return transaction

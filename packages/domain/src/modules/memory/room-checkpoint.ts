@@ -44,7 +44,7 @@ async function memoryState(db: Deps["db"] | Tx, actor: MemorySystemActor, now: D
 export async function publishRoomCheckpoint(deps: CheckpointDeps, actor: MemorySystemActor, throughSeq: number) {
   const startedAt = deps.clock.now().getTime();
   const facts = await findRoomMemoryFacts(deps.db, actor, actor.roomId);
-  if (!facts || facts.personal) return err({ code: "room_not_found" } as const);
+  if (!facts || facts.kind !== "room") return err({ code: "room_not_found" } as const);
   if (facts.archived) return err({ code: "room_archived" } as const);
   if (!Number.isSafeInteger(throughSeq) || throughSeq < 1 || throughSeq > facts.lastSeq)
     return err({ code: "invalid_range" } as const);

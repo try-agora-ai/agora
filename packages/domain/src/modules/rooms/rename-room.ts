@@ -2,7 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { canRenameRoom } from "../policy/index.ts";
+import { canChangeRoom, canRenameRoom } from "../policy/index.ts";
 import { appendEventIn, type EventIdConflict } from "./append-event.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 import { announceRoomEvent } from "./room-channel.ts";
@@ -54,6 +54,8 @@ export async function renameRoom(
           // A person outside the Room learns nothing about it, not even that it exists.
           const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
           if (!access.ok) return access;
+          // ADR-0135: a direct message has no name of its own, and answers as no Room would.
+          if (!canChangeRoom(auth, access.value)) return err({ code: "room_not_found" });
           if (!canRenameRoom(auth, access.value)) return err({ code: "not_room_admin" });
           // #439: an archived Room is read-only until an admin restores it.
           return access.value.archived ? err({ code: "room_archived" }) : ok(undefined);

@@ -5,7 +5,7 @@ import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findActiveRole } from "../identity/index.ts";
-import { canReadRoom, canSeeRoom } from "../policy/index.ts";
+import { canReadRoom, canSeeRoom, type RoomKind } from "../policy/index.ts";
 import { findRoomWithMembership, type Membership, type RoomView } from "./rooms.repo.ts";
 
 export type RoomNotFound = { code: "room_not_found" };
@@ -25,8 +25,11 @@ export type RoomAccess = {
   archived: boolean;
   /** The workspace's default Room, the General (#115), which is never archived. */
   isDefault: boolean;
-  /** ADR-0086: a personal conversation, which exists only for its owner, its one member. */
-  personal: boolean;
+  /**
+   * ADR-0086, ADR-0135: a Room, a personal conversation, which exists only for its owner, or a direct message, which
+   * exists only for its two people.
+   */
+  kind: RoomKind;
 };
 
 /**
@@ -58,8 +61,8 @@ export function decideRoomAccess(
   facts: RoomAccess,
   can: (actor: AuthContext, facts: RoomAccess) => boolean = canReadRoom,
 ): Result<RoomAccess, RoomNotFound> {
-  // ADR-0086: a personal conversation is not there for anyone but its owner, whatever `can` says: an Owner of the
-  // workspace, who reads every Room, does not read it.
+  // ADR-0086, ADR-0135: a personal conversation or a direct message is not there for anyone but its own people,
+  // whatever `can` says: an Owner of the workspace, who reads every Room, does not read it.
   if (!canSeeRoom(auth, facts) || !can(auth, facts)) {
     // The source of the "access denied for not being a member" counter (ADR-0014: ids only, no Room content).
     logger.info("room access denied", {

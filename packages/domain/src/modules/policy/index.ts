@@ -49,9 +49,11 @@ export { canRateReply, canSeeReplyRatings } from "./can-rate-reply.ts";
 export { canReact } from "./can-react.ts";
 export {
   canChangeConversation,
+  canChangeRoom,
   canChangeRoomMembers,
   canReadConversation,
   canSeeRoom,
+  type RoomKind,
 } from "./can-read-conversation.ts";
 export { canReadRoom, type RoomAccessFacts } from "./can-read-room.ts";
 export { canRenameRoom } from "./can-rename-room.ts";
@@ -66,6 +68,7 @@ export { canSeeEntryRequirement } from "./can-see-entry-requirement.ts";
 export { canSeeRuns } from "./can-see-runs.ts";
 export { canSetUpWorkspace } from "./can-set-up-workspace.ts";
 export { canEndCall, canStartCall } from "./can-start-call.ts";
+export { canStartDirectMessage } from "./can-start-direct-message.ts";
 export { canSteerRun } from "./can-steer-run.ts";
 export { canStopRun } from "./can-stop-run.ts";
 export { canUseToolInRoom, toolRefusalInRoom } from "./can-use-tool-in-room.ts";

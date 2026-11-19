@@ -46,7 +46,7 @@ export async function listRunsNeedingAttention(
   if (!access.ok) return access;
   const runs = await findUndismissedRuns(deps.db, auth, input.roomId);
   // ADR-0097: nothing is tried again beside the run at work in a personal conversation.
-  const busy = access.value.personal && (await hasRunInProgress(deps.db, auth, input.roomId));
+  const busy = access.value.kind === "personal" && (await hasRunInProgress(deps.db, auth, input.roomId));
   const [manager, agents] = await Promise.all([
     findCreator(deps.db, auth),
     findAgentSummaries(deps.db, auth, [...new Set(runs.map((run) => run.agentId))]),

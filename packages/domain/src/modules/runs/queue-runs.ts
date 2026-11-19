@@ -6,7 +6,7 @@ import { uuidv7 } from "../../platform/ids.ts";
 import type { Logger } from "../../platform/logger.ts";
 import { err, ok } from "../../platform/result.ts";
 import { findAgentRecord } from "../agents/index.ts";
-import { canAgentAnswer, canPostMessage } from "../policy/index.ts";
+import { canAgentAnswer, canPostMessage, type RoomKind } from "../policy/index.ts";
 import {
   appendEvent,
   appendEventIn,
@@ -33,7 +33,7 @@ function queuedRun(deps: Pick<Deps, "clock" | "logger">, auth: AuthContext, inpu
     author: { type: "system" },
     payload: { runId, agentId, status: "queued", triggerSeq: input.triggerSeq },
   };
-  let personal: boolean;
+  let kind: RoomKind;
   const steps = {
     // Asked by a message of the person, who may still write in the Room when the run is written (ADR-0030).
     // #440: nor while the Room is archived: an archive between the message and this queues nothing, so every run of an
@@ -43,14 +43,14 @@ function queuedRun(deps: Pick<Deps, "clock" | "logger">, auth: AuthContext, inpu
       if (!access.ok) return access;
       // Stryker disable next-line ObjectLiteral: queueRuns and queueRunsIn only compare the code to event_id_conflict and answer [] for any other refusal, so err({}) writes and returns the same.
       if (!canPostMessage(auth, access.value)) return err({ code: "not_room_admin" as const });
-      personal = access.value.personal;
+      kind = access.value.kind;
       // Stryker disable next-line ObjectLiteral: queueRuns and queueRunsIn only compare the code to event_id_conflict and answer [] for any other refusal, so err({}) writes and returns the same.
       return access.value.archived ? err({ code: "room_archived" as const }) : ok(undefined);
     },
     change: async (tx: Tx) => {
       const agent = await findAgentRecord(tx, auth, agentId);
       // appendEvent runs change only after authorize succeeds, under the same Room lock.
-      if (!agent || !canAgentAnswer(auth, { personal, origin: agent.origin, inRoom: true }))
+      if (!agent || !canAgentAnswer(auth, { kind, origin: agent.origin, inRoom: true }))
         // Stryker disable next-line ObjectLiteral: queueRuns and queueRunsIn only compare the code to event_id_conflict and answer [] for any other refusal, so err({}) writes and returns the same.
         return err({ code: "agent_not_found" as const });
       const inserted = await insertQueuedRun(tx, auth, {

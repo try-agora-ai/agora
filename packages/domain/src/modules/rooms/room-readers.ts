@@ -2,6 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { findActiveRole } from "../identity/index.ts";
+import type { RoomKind } from "../policy/index.ts";
 import { decideRoomAccess } from "./require-room-access.ts";
 import type { RoomEvent } from "./room-event.ts";
 import { type ReadableCollections, roomEventViews, type ToolAccountLabels } from "./room-event-view.ts";
@@ -68,7 +69,7 @@ type RoomFacts =
       lastSeq: number;
       archived: boolean;
       isDefault: boolean;
-      personal: boolean;
+      kind: RoomKind;
     }
   | undefined;
 

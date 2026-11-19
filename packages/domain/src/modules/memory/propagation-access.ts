@@ -20,7 +20,7 @@ export async function distributionAllowed(
   const roomReaders: string[] = [];
   for (const person of recipients) {
     const access = await requireRoomAccess({ db, logger: deps.logger }, person, input.roomId);
-    if (access.ok && !access.value.personal && person.workspaceId === scope.workspaceId)
+    if (access.ok && access.value.kind === "room" && person.workspaceId === scope.workspaceId)
       roomReaders.push(person.userId);
   }
   return canDistributeMemory({
