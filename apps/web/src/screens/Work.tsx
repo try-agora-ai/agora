@@ -1,4 +1,4 @@
-import type { MeResponse, RoomResponse } from "@agora/contracts";
+import type { MeResponse, RoomResponse, WaitingOnYouResponse } from "@agora/contracts";
 import { LockKeyhole } from "lucide-react";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -178,6 +178,12 @@ function questionFor(route: Route): string | undefined {
 }
 
 /** Work: the sidebar with the person's Rooms and, in the center, the Room the address points to. */
+
+/** #1156: the badge counts more than "Needs you" lists: the list of mentions stopped at its limit. */
+const cutShort = (waiting: WaitingOnYouResponse) =>
+  waiting.needsYou >
+  waiting.approvals.length + waiting.agentsWaiting.length + waiting.failures.length + waiting.mentions.length;
+
 export function Work({
   client,
   realtime,
@@ -338,9 +344,15 @@ export function Work({
       markMentioned(id, false);
       const told = await markRoomRead(client, id, seq, keepalive);
       if (told) readChannel.current?.tell(id);
-      // #1156: a read takes a direct mention off "Needs you" and its badge, which no notice of the channel tells.
+      // #1156: a read takes a direct mention off "Needs you" and its badge, which no notice of the channel tells. The
+      // list of mentions stops at its limit: past it, any Room may hold one.
       const listed = waitingNow.current.waiting;
-      if (told && listed !== null && listed !== "failed" && listed.mentions.some((each) => each.roomId === id)) {
+      if (
+        told &&
+        listed !== null &&
+        listed !== "failed" &&
+        (cutShort(listed) || listed.mentions.some((each) => each.roomId === id))
+      ) {
         void waitingNow.current.reload();
       }
       // A mention heard meanwhile replaced this read: it stays the newest.
