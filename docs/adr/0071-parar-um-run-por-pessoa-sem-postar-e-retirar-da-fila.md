@@ -1,6 +1,6 @@
 # ADR-0071: Um membro ativo para um run por rota própria: quem parou fica no run sob a trava da Room, o workflow ouve o sinal e termina sem postar nada, depois da ação em curso; o run da fila é retirado sob a mesma trava e nunca trabalha
 
-Status: proposta
+Status: proposta; emendada (#1158)
 Data: 2026-10-26
 Origem: #387. Aplica o épico #4 ("Decisões já tomadas (2026-10-25)": P10, P13, E8, E12 e E13). Emenda os ADRs 0037, 0040 e 0069.
 
@@ -23,6 +23,17 @@ Até a #387, um run só parava pelo cancelamento do Temporal (ADR-0037), que pos
 - **Registro (E12).** `run.stopped` no log de auditoria, com a Room, o run, quem parou e o `eventId`, nunca conteúdo.
 - **Telemetria (E13).** `agora.run.stop.count` com `agora.run.stopped_from` (`queued`, `working`, `awaiting_approval`), contado pela rota quando o pedido parou o run; o log "run stopped" com ids, quem parou e o estado; "approval cancelled" e "run state changed" com ids e contagens. Nenhum texto do modelo, argumento ou resultado.
 
+## Emenda (#1158): o run parado oferece Try again
+
+Decisão do orquestrador, por delegação do fundador em 2026-11-18, revisável na revisão conjunta do staging. Na revisão das jornadas de 2026-11-17, quem parou por engano tinha de mencionar o agent de novo, enquanto o run que falha oferece Try again.
+
+- **Onde.** Na própria linha da parada ("Ana stopped Atlas.", "Ana removed the request to Atlas from the queue."), um "Try again" para quem pode, até um run repetir o parado. O run parado continua sem linha de atenção e sem Dismiss: uma segunda linha diria de novo o que a da parada já diz.
+- **O efeito e quem pode.** Os do ADR-0040: `retryRun` grava, sob a trava da Room, um run `queued` para a mesma mensagem e o mesmo agent, com `retry_of` e o queued com `retryOf`; `canRetryRun` decide (quem pediu o run e os admins da Room, membros ativos), com as mesmas recusas (Room arquivada, agent fora da Room ou arquivado, conversa pessoal com run trabalhando). Quem parou sem ter pedido não repete.
+- **Nada é reescrito.** O run parado fica `cancelled` com `stopped` ou `removed_from_queue`, e o evento da parada fica como foi gravado. Ele não ganha `dismissed_at`, que o `run_dismissed_status_check` só admite em run com linha: o que diz que já foi repetido é o run com `retry_of` apontando para ele, e o que garante uma repetição só são o `event_id` derivado do run repetido e o índice único em `retry_of`, como no ADR-0040. Sem migration.
+- **Contrato.** `GET /rooms/:roomId/runs/attention` passa a listar também o run parado que nenhum run repete, como `cancelled` com `reason` `stopped` ou `removed_from_queue`, com `canDismiss` falso e `canRetry` pela regra acima; a web o usa só para o botão da linha da parada. A web é o único cliente e sai no mesmo deploy.
+- **Fora.** Retomar o run do ponto em que parou. O cancelamento do Temporal sem pessoa (`nothing_posted`, ADR-0037) continua só com Dismiss.
+- **Conferido em** `packages/domain/src/modules/runs/retry-stopped-run.int.test.ts` (parado e retirado da fila, cliques simultâneos, quem pode, Dismiss recusado, outro workspace, log intacto), `apps/api/src/routes/room-runs.routes.int.test.ts` e `apps/web/src/components/agora/room-stopped-run-retry.test.tsx`.
+
 ## Alternativas rejeitadas
 
 - **O cancelamento do Temporal com o autor no motivo:** o ADR-0037 posta o parcial, e mudar esse caminho quebraria o cancelamento sem pessoa (operação, limpeza), que continua como está.
@@ -36,9 +47,9 @@ Até a #387, um run só parava pelo cancelamento do Temporal (ADR-0037), que pos
 
 - `run` ganha `stopped_by` e os outcomes `stopped` e `removed_from_queue` (em `cancelled`); o run retirado termina sem `started_at`; `audit_entry` ganha `run.stopped`, com `run_id` e `event_id`; o log da Room ganha `approval.cancelled` e o `run.state_changed` com `stoppedBy` e `actions` (migration `0036_stop_run.sql`).
 - A porta `RunLauncher` ganha `tellStop`; o Run Worker, a activity `endStoppedRun`.
-- Um run parado não tem linha de atenção, nem Try again, nem Dismiss: a Room mostra "Ana stopped Atlas." pelo evento (tela da #392). `wait_for_run` lê o run parado como terminado sem resposta ("it was stopped").
+- Um run parado não tem linha de atenção, nem Try again, nem Dismiss: a Room mostra "Ana stopped Atlas." pelo evento (tela da #392). Emendado pela #1158: a linha da parada oferece Try again. `wait_for_run` lê o run parado como terminado sem resposta ("it was stopped").
 - **Emenda do ADR-0037:** a tabela de desfechos ganha "Parado por uma pessoa" (`cancelled`, `stopped`: nada postado, nem o parcial) e "Retirado da fila" (`cancelled`, `removed_from_queue`: nunca trabalhou). O cancelamento do Temporal continua postando o parcial.
-- **Emenda do ADR-0040:** o run parado ou retirado não tem Try again nem linha de falha; como o cancelado, não se repete.
+- **Emenda do ADR-0040:** o run parado ou retirado não tem Try again nem linha de falha; como o cancelado, não se repete. Revista pela #1158: ele se repete pela linha da parada, sem linha de falha.
 - **Emenda do ADR-0069:** a aprovação `pending` de um run parado termina `cancelled`, e a `approved` sem execução começada termina `interrupted`.
 - O que não está coberto: o sinal perdido de um run que aguarda aprovação só é reenviado quando alguém repete a parada (a cerca do banco cobre o post e o pedido, não a espera, que termina no prazo da aprovação); as telas são da #392.
 
