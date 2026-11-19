@@ -41,6 +41,19 @@ export type FakeOpenAiAnswer =
       text: string;
       forced: { name: string; args: Record<string, unknown> };
       usage: { input: number; output: number };
+    }
+  /**
+   * #1113: a model that says it cannot follow a decline's reason whenever it may: a request that names a function in
+   * `tool_choice` gets a call of it (`forced` when it is that one); one that requires any tool and offers
+   * `cannot_follow_reason` gets a call of it with `why`; one that requires any tool otherwise gets `forced`; a free
+   * one gets `text`.
+   */
+  | {
+      kind: "prefers_cannot_follow";
+      text: string;
+      forced: { name: string; args: Record<string, unknown> };
+      why: Record<string, unknown>;
+      usage: { input: number; output: number };
     };
 
 type ReceivedRequest = { path: string; authorization: string | undefined; body: unknown };
@@ -88,12 +101,28 @@ export class FakeOpenAiResponses {
 
   /** #1113: what a model of `reports_unless_forced` answers to the request that just arrived. */
   private resolved(answer: FakeOpenAiAnswer | undefined): FakeOpenAiAnswer | undefined {
-    if (answer?.kind !== "reports_unless_forced") return answer;
+    if (answer?.kind !== "reports_unless_forced" && answer?.kind !== "prefers_cannot_follow") return answer;
     const body = this.requests.at(-1)?.body;
     const choice = typeof body === "object" && body !== null && "tool_choice" in body ? body.tool_choice : undefined;
-    return choice === undefined || choice === "auto" || choice === "none"
-      ? { kind: "reply", text: answer.text, usage: answer.usage }
-      : { kind: "tool_call", name: answer.forced.name, args: answer.forced.args, usage: answer.usage };
+    if (choice === undefined || choice === "auto" || choice === "none")
+      return { kind: "reply", text: answer.text, usage: answer.usage };
+    const named =
+      typeof choice === "object" && choice !== null && "name" in choice && typeof choice.name === "string"
+        ? choice.name
+        : undefined;
+    const call = (name: string, args: Record<string, unknown>): FakeOpenAiAnswer => ({
+      kind: "tool_call",
+      name,
+      args,
+      usage: answer.usage,
+    });
+    if (named !== undefined) return call(named, named === answer.forced.name ? answer.forced.args : {});
+    const offered = JSON.stringify(
+      typeof body === "object" && body !== null && "tools" in body ? body.tools : [],
+    ).includes('"cannot_follow_reason"');
+    return answer.kind === "prefers_cannot_follow" && offered
+      ? call("cannot_follow_reason", answer.why)
+      : call(answer.forced.name, answer.forced.args);
   }
 
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {

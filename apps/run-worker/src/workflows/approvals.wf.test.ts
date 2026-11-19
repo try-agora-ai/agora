@@ -288,11 +288,64 @@ it("declining with a reason forces the next step: a model that only reports asks
     });
 
     expect(end).toEqual({ outcome: "posted" });
-    expect(toolChoices(openai)).toEqual([undefined, "required", undefined]);
+    // The first call that goes on names the declined Tool: the provider lets the model call only it (ADR-0136).
+    expect(toolChoices(openai)).toEqual([undefined, { type: "function", name: "linear__create_issue" }, undefined]);
     // The model reads the reason as the person's words (ADR-0119).
     expect(JSON.stringify(openai.requests[1]?.body)).toContain(
       "Their reason, in their words: <decline_reason>Use the team OPS instead of ENG</decline_reason>",
     );
+    expect(linear.calls).toEqual([{ operation: "create_issue", args: corrected }]);
+    const events = await eventsOf(deps, owner, request.roomId);
+    expect(agentReplies(events)).toEqual(["Filed ENG-2 for OPS."]);
+    expect(approvalTrail(events)).toEqual([
+      "approval.requested",
+      "approval.declined",
+      "approval.requested",
+      "approval.approved",
+      "action.finished executed",
+    ]);
+  } finally {
+    await openai.stop();
+  }
+});
+
+// fails if: a model that says it cannot follow the reason whenever it may is offered that way out before it tried the
+// declined Tool with the change, so an actionable reason ends in a reply instead of a corrected request (#1113)
+it("declining with a reason forces the same Tool first: a model that prefers saying why it cannot still asks again corrected", async () => {
+  const { deps, linear } = await withLinear({ pi: true });
+  const { request, owner, member } = await queuedRun(deps, linear, { model: PI_MODEL });
+  deps.oauth.restore();
+  const corrected = { ...ISSUE, team: "OPS" };
+  const openai = new FakeOpenAiResponses().willAnswer(
+    { kind: "tool_call", name: "linear__create_issue", args: ISSUE, usage: { input: 1, output: 1 } },
+    // What GPT-6 Luna did in the staging: given the choice, it only restates the decline.
+    {
+      kind: "prefers_cannot_follow",
+      text: "Bea declined, so I did not file it.",
+      forced: { name: "linear__create_issue", args: corrected },
+      why: { blocker: "You declined it.", reply: "You declined, so I will not ask again." },
+      usage: { input: 1, output: 1 },
+    },
+    { kind: "reply", text: "Filed ENG-2 for OPS.", usage: { input: 1, output: 1 } },
+  );
+  const runtime = createPiAgentRuntime({ apiKey: "test-key", baseUrl: await openai.start() });
+  const worker = await runWorkerFor(env, runtime, { deps });
+
+  try {
+    const end = await worker.runUntil(async () => {
+      await launcher.launch(request);
+      const first = await requested(deps, owner, request.roomId);
+      const declined = await decide(deps, member, first, request.roomId, "decline", "Use the team OPS instead of ENG");
+      expect(declined.ok).toBe(true);
+      const second = await requested(deps, owner, request.roomId, 2);
+      expect(second.payload).toMatchObject({ runId: first.payload.runId, operation: "create_issue", args: corrected });
+      expect(linear.calls).toEqual([]);
+      expect((await decide(deps, member, second, request.roomId, "approve")).ok).toBe(true);
+      return ended(request);
+    });
+
+    expect(end).toEqual({ outcome: "posted" });
+    expect(toolChoices(openai)).toEqual([undefined, { type: "function", name: "linear__create_issue" }, undefined]);
     expect(linear.calls).toEqual([{ operation: "create_issue", args: corrected }]);
     const events = await eventsOf(deps, owner, request.roomId);
     expect(agentReplies(events)).toEqual(["Filed ENG-2 for OPS."]);

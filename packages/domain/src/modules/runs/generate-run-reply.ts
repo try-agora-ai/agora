@@ -62,7 +62,7 @@ export type ResumedReply = {
    * #1113 (ADR-0136): the write was declined with a reason, so the reply must adapt to it (`AgentRuntimeInput`);
    * `arguments`, those of the declined request.
    */
-  adapt?: { arguments: Record<string, unknown> } | undefined;
+  adapt?: { arguments: Record<string, unknown>; reason?: string | undefined } | undefined;
 };
 
 /**
