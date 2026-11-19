@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -25,25 +25,27 @@ export async function dangerouslyStorePersonPhoto(db: Db, userId: string, photo:
   await db
     .insert(userPhoto)
     .values({ id: uuidv7(at), userId, ...photo, createdAt: at, updatedAt: at })
+    // The active photo is replaced in place; one removed before stays, and this one is a new row (ADR-0024).
     .onConflictDoUpdate({
       target: userPhoto.userId,
+      targetWhere: sql`${userPhoto.status} = 'active'`,
       set: { mediaType: photo.mediaType, content: photo.content, updatedAt: at },
     });
 }
 
 /**
  * ADR-0137: the provider has no photo of the person now, so the copy of an earlier one is not shown any more. The row is
- * marked without a photo, never deleted (ADR-0024).
+ * marked `removed` with the date, never deleted (ADR-0024).
  */
 export async function dangerouslyForgetPersonPhoto(db: Db, userId: string, at: Date) {
   await db
     .update(userPhoto)
-    .set({ mediaType: null, content: null, updatedAt: at })
-    .where(and(eq(userPhoto.userId, userId), isNotNull(userPhoto.content)));
+    .set({ status: "removed", removedAt: at })
+    .where(and(eq(userPhoto.userId, userId), hasPhoto));
 }
 
-/** A row with a photo: one marked without it (`content` null) reads as no photo. */
-export const hasPhoto = isNotNull(userPhoto.content);
+/** The photo shown: a removed one is never read (ADR-0024). */
+export const hasPhoto = eq(userPhoto.status, "active");
 
 /** The person's photo with the workspace they are active in, if it is the caller's; undefined otherwise or with none. */
 export async function findPhotoInWorkspace(db: Db | Tx, auth: WorkspaceScope, userId: string) {

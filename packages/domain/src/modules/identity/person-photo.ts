@@ -12,8 +12,6 @@ export async function findPersonPhoto(
   userId: string,
 ): Promise<(PersonPhoto & { version: string }) | undefined> {
   const row = await findPhotoInWorkspace(deps.db, auth, userId);
-  // The query reads only rows with a photo; the check narrows the nullable columns.
-  if (!row || row.mediaType === null || row.content === null) return undefined;
-  if (!canSeePersonPhoto(auth, { workspaceId: row.workspaceId })) return undefined;
+  if (!row || !canSeePersonPhoto(auth, { workspaceId: row.workspaceId })) return undefined;
   return { mediaType: row.mediaType, content: row.content, version: photoVersionOf(row.updatedAt) };
 }

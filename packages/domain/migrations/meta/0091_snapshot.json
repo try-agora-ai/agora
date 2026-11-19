@@ -1,5 +1,5 @@
 {
-  "id": "1c48fc90-42ee-4915-b5e0-265fb985340b",
+  "id": "0951c23a-cad5-4d14-905c-f9f2e1e4068c",
   "prevId": "9bc8d732-18af-47ee-b547-e4af13996fb6",
   "version": "7",
   "dialect": "postgresql",
@@ -1563,11 +1563,24 @@
           "name": "media_type",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "content": {
           "name": "content",
           "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -1586,7 +1599,24 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "user_photo_user_id_active_key": {
+          "name": "user_photo_user_id_active_key",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"user_photo\".\"status\" = 'active'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "user_photo_user_id_user_id_fk": {
           "name": "user_photo_user_id_user_id_fk",
@@ -1603,17 +1633,17 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "user_photo_user_id_unique": {
-          "name": "user_photo_user_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "user_id"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "user_photo_status_check": {
+          "name": "user_photo_status_check",
+          "value": "\"user_photo\".\"status\" in ('active', 'removed')"
+        },
+        "user_photo_removed_at_check": {
+          "name": "user_photo_removed_at_check",
+          "value": "(\"user_photo\".\"status\" = 'removed') = (\"user_photo\".\"removed_at\" is not null)"
+        },
         "user_photo_media_type_check": {
           "name": "user_photo_media_type_check",
           "value": "\"user_photo\".\"media_type\" in ('image/jpeg', 'image/png', 'image/webp', 'image/gif')"
@@ -1621,10 +1651,6 @@
         "user_photo_content_size_check": {
           "name": "user_photo_content_size_check",
           "value": "octet_length(\"user_photo\".\"content\") between 1 and 524288"
-        },
-        "user_photo_content_check": {
-          "name": "user_photo_content_check",
-          "value": "(\"user_photo\".\"content\" is null) = (\"user_photo\".\"media_type\" is null)"
         }
       },
       "isRLSEnabled": false

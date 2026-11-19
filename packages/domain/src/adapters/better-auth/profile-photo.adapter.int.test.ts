@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { findPersonPhoto, findPhotoVersions } from "../../modules/identity/index.ts";
+import { findPersonPhoto, findPhotoVersions, listMemberRecords } from "../../modules/identity/index.ts";
 import { userPhoto } from "../../schema.ts";
 import { makeTestDeps, testIdentity } from "../../testing/deps.ts";
 import type { FakeAccount } from "../../testing/fakes/oauth-providers.ts";
@@ -63,6 +63,24 @@ it("a Microsoft account whose photo was removed has none after signing in again"
 
   expect(await findPersonPhoto(deps, auth, auth.userId)).toBeUndefined();
   expect(await findPhotoVersions(deps.db, auth, [auth.userId])).toEqual(new Map());
+  expect((await listMemberRecords(deps.db, auth)).map((member) => [member.name, member.photoVersion])).toEqual([
+    ["Ada Lovelace", null],
+  ]);
+});
+
+// fails if: a photo that comes back after being removed stays hidden, or takes the place of the removed row (ADR-0024)
+it("a Microsoft photo that comes back after being removed shows again", async () => {
+  const deps = makeTestDeps();
+  await signIn(deps, "microsoft", ada({ bytes: jpeg, contentType: "image/jpeg" }));
+  await signIn(deps, "microsoft", ada());
+
+  const photo = await photoAfterSignIn(deps, "microsoft", ada({ bytes: png, contentType: "image/png" }));
+
+  expect(photo).toMatchObject({ mediaType: "image/png", content: png });
+  const rows = await deps.db.$client.query<{ status: string }>(
+    "select status from user_photo order by created_at, status",
+  );
+  expect(rows.rows.map((row) => row.status).sort()).toEqual(["active", "removed"]);
 });
 
 // fails if: a Google account without a photo makes a request, or an account without one gets one
