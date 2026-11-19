@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { githubJobs, IMAGE_GROUPS, outputLines, planFor, shellJoin } from "./ci-matrix.mjs";
+import { forEvent, githubJobs, IMAGE_GROUPS, outputLines, planFor, shellJoin } from "./ci-matrix.mjs";
 import { ciPlan } from "./ci-plan.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -17,7 +17,7 @@ test("lint, audit, types and the script tests are jobs of their own on every dif
   assert.deepEqual(named(tests), ["test:scripts"]);
   // #1136: the latency lab's start-up proof runs after them, alone on that job's runner.
   assert.equal(tests[0].command, "bun run test:scripts && bun run test:latency-startup");
-  assert.equal(tests[0].budget, 2);
+  assert.equal(tests[0].budget, 5);
 });
 
 // fails if: the test matrix stops following what the diff reaches (ci-plan.mjs), or a package's tests share a job
@@ -82,8 +82,27 @@ test("each job has its own budget", () => {
     budget: 2,
     timeout: 4,
   });
-  assert.deepEqual(limits(tests, "test:scripts"), { budget: 2, timeout: 4 });
-  assert.deepEqual(limits(tests, "test packages/domain"), { budget: 2, timeout: 4 });
+  const full = githubJobs(planFor({ event: "push", files: [], root }));
+  assert.deepEqual(limits(full.tests, "test packages/contracts"), { budget: 2, timeout: 4 });
+  // #1090: the jobs that do not fit a test shard's budget run in the full suite only, with the measured limit.
+  assert.deepEqual(limits(tests, "test:scripts"), { budget: 5, timeout: 7 });
+  assert.deepEqual(limits(tests, "test packages/domain"), { budget: 5, timeout: 7 });
+});
+
+// fails if: a pull request runs a job that does not fit its budget (the founder's decision in #1090: heavy jobs run in
+// the full suite of development), drops a job that fits, or a push to development stops running the whole suite
+test("a pull request runs only the jobs that fit their budget; a push runs them all", () => {
+  const everything = githubJobs(planFor({ event: "push", files: [], root }));
+  const pr = forEvent(everything, "pull_request");
+  assert.deepEqual(named(pr.checks), ["audit", "static", "typecheck", "build"]);
+  assert.deepEqual(named(pr.tests), ["test packages/contracts", "test packages/telemetry"]);
+  assert.equal(pr.rust, false);
+  assert.deepEqual(pr.images, []);
+  assert.equal(pr.architecture, true);
+  const readers = forEvent(jobsFor(["apps/api/src/new-file.mjs"]), "pull_request");
+  assert.ok(named(readers.checks).includes("readers packages/domain"), named(readers.checks));
+  assert.deepEqual(named(forEvent(jobsFor(["biome.json"]), "pull_request").tests), []);
+  assert.equal(forEvent(everything, "push"), everything);
 });
 
 // fails if: a push to development runs only what its diff reaches: the whole suite runs before anything reaches main

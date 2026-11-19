@@ -11,12 +11,45 @@ import { ciPlan, fullPlan } from "./ci-plan.mjs";
 export const IMAGE_GROUPS = ["api-web", "run-worker", "core-connectors", "credentials"];
 
 /**
+ * #1090, the founder's decision of 2026-11-18: a pull request runs only the jobs that fit their budget, measured on
+ * Actions. Every other job runs in the full suite of a push to development, which the nightly status watches (#1086).
+ * A job that gets faster (#1088) comes back to the pull request by joining this list.
+ */
+const PULL_REQUEST_JOBS = new Set([
+  "audit",
+  "static",
+  "typecheck",
+  "build",
+  "readers packages/domain",
+  "test packages/contracts",
+  "test packages/telemetry",
+  "architecture",
+]);
+
+/**
  * Minutes (ADR-0015, #1090). The job's last step fails it past its budget (scripts/ci-budget.mjs); `timeout-minutes`,
  * two minutes later, only stops a job that hangs, and leaves the budget step the time to name the slow steps.
  * Audit and build are not in #1090's list: the audit is a static check, and the build is held to a test shard's budget.
+ * A job that runs only in the full suite gets the measured limit plus margin instead (FULL_SUITE_BUDGETS).
  */
 const BUDGETS = { audit: 1, static: 1, typecheck: 1, "test:scripts": 2, build: 2, readers: 2, test: 2 };
-const job = (name, command, kind) => ({ name, command, budget: BUDGETS[kind], timeout: BUDGETS[kind] + 2 });
+const FULL_SUITE_BUDGETS = { "test:scripts": 5, readers: 5, test: 5 };
+const job = (name, command, kind) => {
+  const budget = PULL_REQUEST_JOBS.has(name) ? BUDGETS[kind] : (FULL_SUITE_BUDGETS[kind] ?? BUDGETS[kind]);
+  return { name, command, budget, timeout: budget + 2 };
+};
+
+/** On a pull request, only the jobs of PULL_REQUEST_JOBS; on a push, every job of the plan. */
+export function forEvent(jobs, event) {
+  if (event !== "pull_request") return jobs;
+  return {
+    checks: jobs.checks.filter(({ name }) => PULL_REQUEST_JOBS.has(name)),
+    tests: jobs.tests.filter(({ name }) => PULL_REQUEST_JOBS.has(name)),
+    images: PULL_REQUEST_JOBS.has("images") ? jobs.images : [],
+    rust: jobs.rust && PULL_REQUEST_JOBS.has("rust"),
+    architecture: jobs.architecture && PULL_REQUEST_JOBS.has("architecture"),
+  };
+}
 
 const SAFE = /^[\w@%+=:,./-]+$/;
 export const shellJoin = (args) =>
@@ -80,7 +113,7 @@ if (import.meta.main) {
           .split("\n")
           .filter(Boolean)
       : [];
-  const lines = outputLines(githubJobs(planFor({ event, files, root })));
+  const lines = outputLines(forEvent(githubJobs(planFor({ event, files, root })), event));
   console.log(lines.join("\n"));
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
 }

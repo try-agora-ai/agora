@@ -28,7 +28,8 @@ env:
 
 jobs:
   # #1084: the plan of `bun run ci:local` (scripts/ci-plan.mjs), turned into jobs. A pull request runs what its diff
-  # reaches; a push to development runs the whole suite. Each step is a job of its own, with its own time budget, so the
+  # reaches among the jobs that fit their budget (#1090, scripts/ci-matrix.mjs); a push to development runs the whole
+  # suite. Each step is a job of its own, with its own time budget, so the
   # run takes as long as its slowest job.
   plan:
     name: Plan
@@ -238,8 +239,9 @@ jobs:
     # ADR-0092: journeys run at night, not on a pull request.
     if: github.event_name != 'pull_request'
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    # #1090: a budget of 5 minutes, with the timeout two minutes later.
-    timeout-minutes: 7
+    # #1090: never on a pull request, so the measured limit plus margin (1084 to 1287 s on development); the timeout two
+    # minutes later. The first build of the Core and the vault (#261) takes most of it.
+    timeout-minutes: 27
     services:
       postgres:
         image: pgvector/pgvector:0.8.6-pg18-trixie@sha256:78bf48b801e792f99e3ac62b5036fd3876e9be48afda16c1e331af1c75ceb2ff
@@ -329,10 +331,10 @@ jobs:
           retention-days: 7
       # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps. The
       # name carries the budget, which the last job reads to hold the whole job to it.
-      - name: Time budget (5 min)
+      - name: Time budget (25 min)
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/ci-budget.mjs 5
+        run: node scripts/ci-budget.mjs 25
 
   architecture:
     name: Architecture model
@@ -368,7 +370,9 @@ jobs:
     needs: plan
     if: needs.plan.outputs.rust == 'true'
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    timeout-minutes: 5
+    # #1090: not on a pull request (scripts/ci-matrix.mjs), so the measured limit plus margin: up to 208 s with a cold
+    # cache. The timeout two minutes later.
+    timeout-minutes: 7
     # The Core's and the credentials vault's tests run against a real Postgres, with pgvector for the Core's vectors
     # (ADR-0007, ADR-0128); each test makes its own database and drops it at the end.
     services:
@@ -413,10 +417,10 @@ jobs:
         run: cargo test --workspace --locked
       # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps. The
       # name carries the budget, which the last job reads to hold the whole job to it.
-      - name: Time budget (3 min)
+      - name: Time budget (5 min)
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/ci-budget.mjs 3
+        run: node scripts/ci-budget.mjs 5
 
   # One job per group of scripts/smoke-images.sh: each builds only the images its checks start (#1084).
   images:
@@ -425,7 +429,7 @@ jobs:
     if: needs.plan.outputs.images != '[]'
     runs-on: blacksmith-4vcpu-ubuntu-2404
     # The Core's and the vault's images compile Rust; the run worker's group starts Temporal's development server (#18),
-    # and the Connectors' upsert reaches the real Core (#244).
+    # and the Connectors' upsert reaches the real Core (#244). Not on a pull request (#1090, scripts/ci-matrix.mjs).
     timeout-minutes: 6
     strategy:
       fail-fast: false

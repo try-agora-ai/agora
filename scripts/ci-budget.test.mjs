@@ -115,9 +115,9 @@ test("every job of the merge gate ends with its time budget, and the run checks 
     plan: "1",
     checks: "matrix",
     tests: "matrix",
-    e2e: "5",
+    e2e: "25",
     architecture: "1",
-    rust: "3",
+    rust: "5",
     images: "4",
     budgets: "run",
   });
