@@ -479,6 +479,12 @@ test("runs that cannot be read before an edit stop the publication, except in th
   const garbled = scene(t, { gh: { ...gh, runs: "not json" } });
   garbled.commit(garbled.worktree, "mine\n", "fix: do it");
   assert.equal(await garbled.go(), 1, "an unreadable answer is not an empty list either");
+  const silent = scene(t, { gh: { ...gh, runs: "" } });
+  silent.commit(silent.worktree, "mine\n", "fix: do it");
+  assert.equal(await silent.go(), 1, "an empty answer is not an empty list");
+  const none = scene(t, { gh: { ...gh, runs: "[]" } });
+  none.commit(none.worktree, "mine\n", "fix: do it");
+  assert.equal(await none.go(), 0, "a list with no run is read as one");
 
   const fallback = scene(t, { gh });
   fallback.commit(fallback.worktree, "mine\n", "fix: do it");

@@ -44,7 +44,8 @@ function readRuns(gh, sha, log) {
     return undefined;
   }
   try {
-    const runs = JSON.parse(answer.out || "[]");
+    // An empty answer is no answer: the jq filter always prints a list, `[]` when there is no run.
+    const runs = JSON.parse(answer.out);
     return Array.isArray(runs) ? runs : undefined;
   } catch {
     return undefined;
