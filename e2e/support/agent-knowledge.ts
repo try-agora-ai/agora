@@ -20,13 +20,17 @@ export async function createAgentKnowing(page: Page, name: string, description: 
   await form.getByLabel("Name").fill(name);
   await form.getByLabel("Description").fill(description);
   await form.getByLabel("Instructions").fill("Answer in one sentence, from what you know.");
+  // The model the other journeys give their agents; the stack's fake provider answers for it.
+  await form.getByRole("combobox", { name: "Model", exact: true }).selectOption({ label: "GPT-5 mini" });
   await addKnowledge(page, form, collections);
   await form.getByRole("button", { name: "Review configuration", exact: true }).click();
   await page
     .getByRole("dialog", { name: "Review agent", exact: true })
     .getByRole("button", { name: "Create agent", exact: true })
     .click();
-  await expect(page).toHaveURL(/\/library\/agents$/);
+  // Once created, the agent opens in its own editor; the journeys go on from the catalog.
+  await expect(page).toHaveURL(/\/library\/agents\/agent_[^/]+\/edit$/);
+  await page.goto("/library/agents");
 }
 
 /**

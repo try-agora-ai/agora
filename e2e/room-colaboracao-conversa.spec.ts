@@ -386,7 +386,8 @@ test("an agent mention delivers one formatted cited answer to all three people",
     await createAgentKnowing(helena.page, ARCHIVIST.name, ARCHIVIST.description, [collection]);
     await conversation(igor.page).getByRole("button", { name: "Add agent" }).click();
     const agents = igor.page.getByRole("region", { name: /^Add agents to / });
-    await agents.getByText(ARCHIVIST.description).click();
+    // An agent that brings Collections shows what it brings.
+    await agents.getByText(`Brings ${collection}`, { exact: true }).click();
     await agents.getByRole("button", { name: "Add 1 agent" }).click();
     await expect(agents).toHaveCount(0);
     const settings = igor.page.getByRole("complementary", { name: "Room details" });

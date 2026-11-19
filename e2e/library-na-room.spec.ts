@@ -203,8 +203,8 @@ test("the six steps of the Library demo", async ({ browser }) => {
     // Julia runs the Room, but has no grant yet: the Collection is not hers to give an agent.
     await openSidebarPage(julia.page, "Library", "Collections");
     await expect(julia.page.getByRole("heading", { level: 1, name: "Collections" })).toBeVisible();
-    await expect(julia.page.getByText("Company", { exact: true })).toBeVisible();
-    await expect(julia.page.getByText(COLLECTION, { exact: true })).toHaveCount(0);
+    await expect(julia.page.getByRole("button", { name: "Company", exact: true })).toBeVisible();
+    await expect(julia.page.getByRole("button", { name: COLLECTION, exact: true })).toHaveCount(0);
     await openSidebarPage(julia.page, "Work", ROOM);
 
     await helena.page.getByRole("button", { name: "Give access" }).click();
@@ -222,7 +222,8 @@ test("the six steps of the Library demo", async ({ browser }) => {
   await test.step("an agent that knows the Collection is kept out while a member of the Room has no access", async () => {
     await createAgentKnowing(helena.page, SCRIBE.name, SCRIBE.description, [COLLECTION]);
     const step = await openAddAgents(julia.page);
-    await step.getByText(SCRIBE.description, { exact: true }).click();
+    // An agent that brings Collections shows what it brings: it is chosen by its name.
+    await step.getByText(`Brings ${COLLECTION}`, { exact: true }).click();
     const refused = step.getByRole("status", { name: `${SCRIBE.name} can't join` });
     await expect(refused).toBeVisible();
     await expect(refused).toContainText("Igor Santos");
@@ -233,6 +234,9 @@ test("the six steps of the Library demo", async ({ browser }) => {
     await expect(conversation(julia.page).getByText(`Julia Reis added ${SCRIBE.name}`)).toHaveCount(0);
 
     // Igor is in the Room: the Owner gives him access too, so everyone in it reads the Collection.
+    await helena.page.goto("/library/collections");
+    await helena.page.getByRole("button", { name: COLLECTION, exact: true }).click();
+    await expect(helena.page.getByRole("heading", { level: 1, name: COLLECTION })).toBeVisible();
     await helena.page.getByRole("button", { name: "Give access" }).click();
     const access = helena.page.getByRole("dialog", { name: `Give access to ${COLLECTION}` });
     await tick(access.getByRole("checkbox", { name: /Igor Santos/ }));

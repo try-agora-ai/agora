@@ -310,7 +310,8 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
   await test.step("2. the admin cannot add an agent that knows a Collection Bruno lacks, and sees his name", async () => {
     await createAgentKnowing(helena.page, SCRIBE.name, SCRIBE.description, [PEOPLE]);
     const step = await openAddAgents(julia.page);
-    await step.getByText(SCRIBE.description, { exact: true }).click();
+    // An agent that brings Collections shows what it brings: it is chosen by its name.
+    await step.getByText(`Brings ${PEOPLE}`, { exact: true }).click();
     const refused = step.getByRole("status", { name: `${SCRIBE.name} can't join` });
     await expect(refused).toBeVisible();
     await expect(refused).toContainText("Bruno Martins");

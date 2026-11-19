@@ -346,7 +346,8 @@ test("missing Collection access blocks entry and suspension cuts an open Room un
     await createAgentKnowing(owner.page, keeper.name, keeper.description, [name]);
     await (await members(admin.page, "Agents")).getByRole("button", { name: "Add agent", exact: true }).click();
     const keepers = admin.page.getByRole("region", { name: "Add agents to Suspension", exact: true });
-    await keepers.getByText(keeper.description, { exact: true }).click();
+    // An agent that brings Collections shows what it brings.
+    await keepers.getByText(`Brings ${name}`, { exact: true }).click();
     await keepers.getByRole("button", { name: "Add 1 agent", exact: true }).click();
     await expect(keepers).toHaveCount(0);
 
