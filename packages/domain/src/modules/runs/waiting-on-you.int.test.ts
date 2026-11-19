@@ -97,6 +97,7 @@ const summary = async (deps: TestDeps, auth: AuthContext) => {
     approvals: waiting.approvals.map((each) => `${each.agent.name} for ${each.requestedBy.name}: ${each.operation}`),
     agentsWaiting: waiting.agentsWaiting.map((each) => `${each.agent.name}: ${each.kind}`),
     failures: waiting.failures.map((each) => `${each.agent.name} ${each.status} ×${each.count}`),
+    mentions: waiting.mentions.map((each) => `${each.mentionedBy.name} in ${each.roomName ?? "your conversation"}`),
     updates: waiting.updates.map(
       (each) =>
         `${each.roomName ?? "your conversation"} · ${each.people.join(", ")} · ${each.unread} new of ${each.count}: ${each.story
@@ -108,7 +109,15 @@ const summary = async (deps: TestDeps, auth: AuthContext) => {
   };
 };
 
-const NOTHING = { approvals: [], agentsWaiting: [], failures: [], updates: [], needsYou: 0, updatesSinceYouLeft: 0 };
+const NOTHING = {
+  approvals: [],
+  agentsWaiting: [],
+  failures: [],
+  mentions: [],
+  updates: [],
+  needsYou: 0,
+  updatesSinceYouLeft: 0,
+};
 
 // fails if: an approval is listed to who cannot decide it, to another Room's member or another workspace, or stays
 // listed after it was decided
@@ -134,9 +143,10 @@ it("lists the approval to who may decide it and the waiting agent to who asked, 
   expect((await summary(deps, owner)).agentsWaiting).toEqual([]);
 });
 
-// fails if: replies and mentions are listed one per message instead of one per Room, the story is not in the order
-// things happened, the badge counts them, someone else sees them, or reading the Room does not move them to Earlier
-it("groups replies and mentions per Room with a one-line story, until the person reads the Room", async () => {
+// fails if: replies are listed one per message instead of one per Room, the story is not in the order things happened,
+// the badge counts them, an unread mention is told there too (#1156: it needs the person), someone else sees them, or
+// reading the Room does not move them, the mention with them, to Earlier
+it("groups replies per Room with a one-line story, until the person reads the Room", async () => {
   const deps = makeTestDeps();
   const { owner, roomId, agentIds, requestSeq } = await roomWithAgents(deps, ada, ["Dara", "Ceci"]);
   const [dara = "", ceci = ""] = agentIds;
@@ -158,10 +168,12 @@ it("groups replies and mentions per Room with a one-line story, until the person
   const before = await listWaitingOnYou(deps, owner);
   expect(await summary(deps, owner)).toEqual({
     ...NOTHING,
+    mentions: [`Bea in ${room?.name}`],
     updates: [
-      `${room?.name} · Dara, Ceci, Bea · 3 new of 3: Dara: Checked the CSV: **three** rows are missing → Ceci: Flagged two risks in the forecast → Bea: ${text}`,
+      `${room?.name} · Dara, Ceci · 2 new of 2: Dara: Checked the CSV: **three** rows are missing → Ceci: Flagged two risks in the forecast`,
     ],
-    updatesSinceYouLeft: 3,
+    needsYou: 1,
+    updatesSinceYouLeft: 2,
   });
   const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
   if (!log.ok) throw new Error(log.error.code);
@@ -174,6 +186,8 @@ it("groups replies and mentions per Room with a one-line story, until the person
   await markRoomRead(deps, owner, { roomId, seq: before.updates[0]?.lastSeq ?? 0 });
   const after = await listWaitingOnYou(deps, owner);
   expect(after.updates.map((each) => [each.unread, each.count, each.firstUnreadSeq])).toEqual([[0, 3, null]]);
+  expect(after.updates[0]?.people).toEqual(["Dara", "Ceci", "Bea"]);
+  expect(after.mentions).toEqual([]);
   expect(after.updatesSinceYouLeft).toBe(0);
 });
 
@@ -266,4 +280,47 @@ it("pushes who mentioned and where, and forgets a subscription the service dropp
   await markActiveInApp(deps, owner);
   await mention("@Ada once more");
   expect(deps.webPush.sent).toEqual([]);
+});
+
+// fails if: a direct mention stays out of "Needs you", reaches someone it does not name, a person outside the Room or
+// another workspace, is counted twice in Updates, or stays after the person read the Room past it or replied in it
+it("lists a direct mention in Needs you of whom it names, until they read past it or reply", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId } = await roomWithAgents(deps, ada, ["Dara"]);
+  const member = await memberOfRoom(deps, owner, roomId, bea);
+  const elsewhere = (await personIn(deps, owner.workspaceId, dan, "member")).auth;
+  const outsider = (await ownerOfNewWorkspace(deps, bob, "Globex")).auth;
+  const [room] = await listRooms(deps, owner);
+  const say = async (author: AuthContext, text: string, mentioned?: AuthContext) => {
+    const posted = await postMessage(deps, author, {
+      roomId,
+      eventId: randomUUID(),
+      text,
+      ...(mentioned
+        ? {
+            mentions: [{ type: "user" as const, id: mentioned.userId }],
+            mentionSpans: [{ type: "user" as const, id: mentioned.userId, start: 0, end: 4 }],
+          }
+        : {}),
+    });
+    if (!posted.ok) throw new Error(posted.error.code);
+    return posted.value.event.seq;
+  };
+
+  const seq = await say(member, `@Ada ${CANARY}`, owner);
+  expect(await summary(deps, owner)).toEqual({ ...NOTHING, mentions: [`Bea in ${room?.name}`], needsYou: 1 });
+  const [item] = (await listWaitingOnYou(deps, owner)).mentions;
+  expect(item).toMatchObject({ roomId, seq, mentionedBy: { type: "user", id: member.userId, name: "Bea" } });
+  expect(JSON.stringify(item)).not.toContain(CANARY);
+  expect(await summary(deps, member)).toEqual(NOTHING);
+  expect(await summary(deps, elsewhere)).toEqual(NOTHING);
+  expect(await summary(deps, outsider)).toEqual(NOTHING);
+
+  await markRoomRead(deps, owner, { roomId, seq });
+  expect(await summary(deps, owner)).toMatchObject({ mentions: [], needsYou: 0 });
+
+  await say(member, "@Ada and this one?", owner);
+  expect((await summary(deps, owner)).mentions).toEqual([`Bea in ${room?.name}`]);
+  await say(owner, "On it.");
+  expect(await summary(deps, owner)).toMatchObject({ mentions: [], needsYou: 0 });
 });

@@ -115,6 +115,7 @@ export {
   findEventsBySeqs,
   findLastAgentMessageText,
   findLastAgentSuspension,
+  findLastOwnMessageSeqs,
   findLastPersonMessageSeqAfter,
   findLastSeq,
   findMembership,

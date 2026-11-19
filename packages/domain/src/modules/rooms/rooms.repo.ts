@@ -426,6 +426,29 @@ export async function listAttentionEventsOfCaller(
   });
 }
 
+/** #1156: the seq of the caller's last message in each of `roomIds`; a Room where they never wrote is left out. */
+export async function findLastOwnMessageSeqs(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomIds: string[],
+): Promise<Map<string, number>> {
+  if (roomIds.length === 0) return new Map();
+  const rows = await db
+    .select({ roomId: roomEvent.roomId, seq: sql<number>`max(${roomEvent.seq})`.mapWith(Number) })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, auth),
+        inArray(roomEvent.roomId, roomIds),
+        eq(roomEvent.type, "message.posted"),
+        eq(roomEvent.authorType, "user"),
+        eq(roomEvent.authorId, auth.userId),
+      ),
+    )
+    .groupBy(roomEvent.roomId);
+  return new Map(rows.map((row) => [row.roomId, row.seq]));
+}
+
 /** The Room's name in the caller's workspace; none when it is not one of its Rooms. */
 export async function findRoomName(db: Db | Tx, auth: AuthContext, roomId: string): Promise<string | undefined> {
   const [row] = await db

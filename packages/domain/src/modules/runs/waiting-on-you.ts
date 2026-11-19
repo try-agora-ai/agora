@@ -4,7 +4,7 @@ import { findAgentSummaries } from "../agents/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { findActiveToolNames, findToolAccountMode } from "../library/index.ts";
 import { canDecideApproval } from "../policy/index.ts";
-import { listActiveRoomsOfCaller, listAttentionEventsOfCaller } from "../rooms/index.ts";
+import { findLastOwnMessageSeqs, listActiveRoomsOfCaller, listAttentionEventsOfCaller } from "../rooms/index.ts";
 import { listPendingApprovalsIn } from "./approvals.repo.ts";
 import { findDismissedRunIds } from "./runs.repo.ts";
 
@@ -45,6 +45,16 @@ type FailedRuns = Place & {
   lastAt: Date;
 };
 
+/**
+ * #1156: a message that names the person directly, by someone else, not read yet nor answered: the Room and who named
+ * them, never what was written.
+ */
+type MentionWaiting = Place & {
+  seq: number;
+  mentionedBy: Named & { type: "user" | "agent" };
+  createdAt: Date;
+};
+
 /** ADR-0126: replies to the person and mentions of them in one Room, told as a one-line story. */
 type RoomUpdates = Place & {
   /** The Room's last seq: how far "Mark all read" reads it. */
@@ -66,8 +76,9 @@ export type WaitingOnYou = {
   approvals: ApprovalWaiting[];
   agentsWaiting: AgentWaiting[];
   failures: FailedRuns[];
+  mentions: MentionWaiting[];
   updates: RoomUpdates[];
-  /** What the badge counts: approvals, agents waiting and failures. Updates are not counted. */
+  /** What the badge counts: approvals, agents waiting, failures and direct mentions. Updates are not counted. */
   needsYou: number;
   /** Replies and mentions the person has not read yet. */
   updatesSinceYouLeft: number;
@@ -97,7 +108,7 @@ export async function listWaitingOnYou(deps: Pick<Deps, "db" | "clock">, auth: A
     const found = byId.get(roomId);
     return { roomId, roomName: found && !found.personal ? found.name : null };
   };
-  const [pending, events] = await Promise.all([
+  const [pending, events, ownLastSeqs] = await Promise.all([
     listPendingApprovalsIn(
       deps.db,
       auth,
@@ -108,6 +119,11 @@ export async function listWaitingOnYou(deps: Pick<Deps, "db" | "clock">, auth: A
       since: new Date(deps.clock.now().getTime() - SEEN_FOR_MS),
       limit: EVENT_LIMIT,
     }),
+    findLastOwnMessageSeqs(
+      deps.db,
+      auth,
+      rooms.map((each) => each.id),
+    ),
   ]);
   const toolIds = [...new Set(pending.map((each) => each.toolId))];
   const agentIds = [
@@ -196,10 +212,26 @@ export async function listWaitingOnYou(deps: Pick<Deps, "db" | "clock">, auth: A
     }
   }
 
-  // Updates, per Room: the replies and mentions not read yet, or, in a Room read already, the recent ones.
+  // #1156: a direct mention not read yet needs the person, until they read past it or write in the Room after it.
+  // Only people are mentioned one by one: every mention is direct. It goes here instead of Updates.
+  const mentions: MentionWaiting[] = [];
+  for (const event of events) {
+    if (event.kind !== "mention" || !event.unread) continue;
+    if (event.seq < (ownLastSeqs.get(event.roomId) ?? 0)) continue;
+    const by = event.author.type === "agent" ? agentOf(event.author.id) : personOf(event.author.id);
+    mentions.push({
+      ...placeOf(event.roomId),
+      seq: event.seq,
+      mentionedBy: { type: event.author.type, ...by },
+      createdAt: event.createdAt,
+    });
+  }
+
+  // Updates, per Room: the replies not read yet, or, in a Room read already, the recent replies and mentions.
   const byRoom = new Map<string, typeof events>();
   for (const event of events) {
     if (event.kind === "run_end" && event.status !== "replied") continue;
+    if (event.kind === "mention" && event.unread) continue;
     byRoom.set(event.roomId, [...(byRoom.get(event.roomId) ?? []), event]);
   }
   const updates: RoomUpdates[] = [];
@@ -231,8 +263,9 @@ export async function listWaitingOnYou(deps: Pick<Deps, "db" | "clock">, auth: A
     approvals,
     agentsWaiting,
     failures: failed,
+    mentions,
     updates,
-    needsYou: approvals.length + agentsWaiting.length + failed.length,
+    needsYou: approvals.length + agentsWaiting.length + failed.length + mentions.length,
     updatesSinceYouLeft: updates.reduce((sum, each) => sum + each.unread, 0),
   };
 }
