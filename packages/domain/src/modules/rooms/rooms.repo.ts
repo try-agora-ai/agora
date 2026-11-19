@@ -7,7 +7,25 @@ import {
   StoredAttachmentRefs,
   StoredMemoryCitation,
 } from "@agora/contracts";
-import { and, asc, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  ne,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -432,6 +450,86 @@ export async function listAttentionEventsOfCaller(
     }
     return [];
   });
+}
+
+/**
+ * #1156: per Room of `rooms`, the messages that mention the caller, by someone else, after the last seq they read
+ * there and with no message of theirs after it: how many, the first one's seq, the last one's time, and who wrote
+ * them, the most recent first. One row per Room, so none is left out by a limit.
+ */
+export async function listPendingMentionsOfCaller(
+  db: Db | Tx,
+  auth: AuthContext,
+  rooms: Array<{ id: string; lastReadSeq: number }>,
+): Promise<
+  Array<{
+    roomId: string;
+    count: number;
+    firstSeq: number;
+    lastAt: Date;
+    authors: Array<{ type: "user" | "agent"; id: string }>;
+  }>
+> {
+  if (rooms.length === 0) return [];
+  const mention = JSON.stringify([{ type: "user", id: auth.userId }]);
+  const lastRead = sql`case ${roomEvent.roomId} ${sql.join(
+    rooms.map((each) => sql`when ${each.id}::uuid then ${each.lastReadSeq}::bigint`),
+    sql` `,
+  )} else 0 end`;
+  const own = alias(roomEvent, "own");
+  const rows = await db
+    .select({
+      roomId: roomEvent.roomId,
+      count: sql<number>`count(*)`.mapWith(Number),
+      firstSeq: sql<number>`min(${roomEvent.seq})`.mapWith(Number),
+      lastAt: sql<Date>`max(${roomEvent.createdAt})`.mapWith(roomEvent.createdAt),
+      authors: sql<
+        string[]
+      >`array_agg(${roomEvent.authorType} || ':' || ${roomEvent.authorId} order by ${roomEvent.seq} desc)`,
+    })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, auth),
+        inArray(
+          roomEvent.roomId,
+          rooms.map((each) => each.id),
+        ),
+        eq(roomEvent.type, "message.posted"),
+        isNotNull(roomEvent.authorId),
+        sql`${roomEvent.authorId} is distinct from ${auth.userId}`,
+        sql`${roomEvent.payload} -> 'mentions' @> ${mention}::jsonb`,
+        sql`${roomEvent.seq} > ${lastRead}`,
+        // Answered: the person wrote in the Room after it.
+        notExists(
+          db
+            .select({ seq: own.seq })
+            .from(own)
+            .where(
+              and(
+                eq(own.workspaceId, roomEvent.workspaceId),
+                eq(own.roomId, roomEvent.roomId),
+                eq(own.type, "message.posted"),
+                eq(own.authorType, "user"),
+                eq(own.authorId, auth.userId),
+                gt(own.seq, roomEvent.seq),
+              ),
+            ),
+        ),
+      ),
+    )
+    .groupBy(roomEvent.roomId)
+    .orderBy(desc(sql`max(${roomEvent.createdAt})`), asc(roomEvent.roomId));
+  return rows.map((row) => ({
+    roomId: row.roomId,
+    count: row.count,
+    firstSeq: row.firstSeq,
+    lastAt: row.lastAt,
+    authors: [...new Set(row.authors)].map((each) => {
+      const [type = "", id = ""] = each.split(":");
+      return { type: type === "agent" ? ("agent" as const) : ("user" as const), id };
+    }),
+  }));
 }
 
 /** The Room's name in the caller's workspace; none when it is not one of its Rooms. */
@@ -1357,8 +1455,12 @@ export function toRoomEvent(row: EventRow): RoomEvent {
     // #20, #37: a run that stopped, failed or was cancelled says who asked for it.
     const requestedBy = field("requestedBy");
     if (typeof requestedBy !== "string") throw new Error(`A ${status} run.state_changed event has no requester`);
-    // ADR-0040: why a run failed is not read, also from the events written before, which still hold it.
-    if (status === "failed") return { ...base, type: "run.state_changed", payload: { ...run, status, requestedBy } };
+    // ADR-0040: why a run failed is not read, also from the events written before, which still hold it. #1157: only
+    // that Agora could not authenticate with the model's provider.
+    if (status === "failed") {
+      const cause = field("cause") === "provider_auth" ? { cause: "provider_auth" as const } : {};
+      return { ...base, type: "run.state_changed", payload: { ...run, status, requestedBy, ...cause } };
+    }
     const reason = field("reason");
     if (status === "limit_reached" && isRunLimit(reason)) {
       return { ...base, type: "run.state_changed", payload: { ...run, status, reason, requestedBy } };

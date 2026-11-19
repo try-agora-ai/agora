@@ -107,6 +107,9 @@ export const RUN_FAILURES = [
 ] as const;
 const RUN_CANCELLATIONS = ["partial_posted", "nothing_posted"] as const;
 
+/** #1157: the one cause of a failure the Room is told: Agora could not authenticate with the model's provider. */
+export type FailureCause = "provider_auth";
+
 /** The limit a run stopped at (#20). */
 export type RunLimit = (typeof RUN_LIMITS)[number];
 
@@ -152,7 +155,9 @@ type RunStateChanged = {
     // #386: a run paused on a write until it is decided, and working again once it goes on.
     | (RunPayload & { status: "working" | "done" | "awaiting_approval" })
     | (RunPayload & { status: "limit_reached"; reason: RunLimit; requestedBy: string })
-    | (RunPayload & { status: "failed"; requestedBy: string })
+    // #1157: `cause`, only when Agora could not authenticate with the model's provider: the Room's line says so, as
+    // the one cause of a failure it names (ADR-0040, amended); never the runtime's code.
+    | (RunPayload & { status: "failed"; requestedBy: string; cause?: FailureCause })
     | (RunPayload & { status: "cancelled"; reason: RunCancellation; requestedBy: string })
     // #387: who stopped it, and what it had done in other tools by then.
     | (RunPayload & {

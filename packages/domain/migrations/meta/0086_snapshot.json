@@ -1,5 +1,5 @@
 {
-  "id": "5dd4c0fc-9672-49d8-93c9-e58973109023",
+  "id": "d002e588-b9d1-4268-a314-558cf0fcc181",
   "prevId": "2ec01188-5059-47e7-bb5d-f8c1334e711f",
   "version": "7",
   "dialect": "postgresql",
@@ -6979,12 +6979,6 @@
           "notNull": true,
           "default": "'room'"
         },
-        "direct_key": {
-          "name": "direct_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "deleted_at": {
           "name": "deleted_at",
           "type": "timestamp with time zone",
@@ -7012,27 +7006,6 @@
           ],
           "isUnique": true,
           "where": "\"room\".\"is_default\"",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "room_workspace_id_direct_key_key": {
-          "name": "room_workspace_id_direct_key_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "direct_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -7085,19 +7058,7 @@
         },
         "room_kind_check": {
           "name": "room_kind_check",
-          "value": "\"room\".\"kind\" in ('room', 'personal', 'direct')"
-        },
-        "room_direct_key_check": {
-          "name": "room_direct_key_check",
-          "value": "(\"room\".\"kind\" = 'direct') = (\"room\".\"direct_key\" is not null)"
-        },
-        "room_direct_not_default_check": {
-          "name": "room_direct_not_default_check",
-          "value": "not (\"room\".\"kind\" = 'direct' and \"room\".\"is_default\")"
-        },
-        "room_direct_not_archived_check": {
-          "name": "room_direct_not_archived_check",
-          "value": "not (\"room\".\"kind\" = 'direct' and \"room\".\"archived_at\" is not null)"
+          "value": "\"room\".\"kind\" in ('room', 'personal')"
         },
         "room_personal_not_default_check": {
           "name": "room_personal_not_default_check",
@@ -8828,6 +8789,12 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "model_failure_reason": {
+          "name": "model_failure_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -9089,6 +9056,10 @@
         "run_stopped_by_check": {
           "name": "run_stopped_by_check",
           "value": "\"run\".\"outcome\" is null or \"run\".\"outcome\" not in ('stopped', 'removed_from_queue') or \"run\".\"stopped_by\" is not null"
+        },
+        "run_model_failure_reason_check": {
+          "name": "run_model_failure_reason_check",
+          "value": "\"run\".\"model_failure_reason\" is null or (\"run\".\"status\" = 'failed' and \"run\".\"model_failure_reason\" in ('credential_read', 'credential_store', 'oauth_refresh', 'oauth_auth', 'api_key_auth', 'not_configured'))"
         },
         "run_dismissed_check": {
           "name": "run_dismissed_check",

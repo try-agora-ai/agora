@@ -6,7 +6,7 @@ import type { SupportedModel } from "../../ports/model-provider.ts";
 import { lockWorkspaceAndReadCaller } from "../identity/index.ts";
 import { canManageModels } from "../policy/index.ts";
 import { findModelChoice, type ModelChoice, saveModelChoice } from "./agents.repo.ts";
-import { defaultOf, listSupportedModels } from "./models.ts";
+import { chosenDefaultOf, defaultOf, listSupportedModels } from "./models.ts";
 
 /** Manage → Models (#950): each provider of the catalog with its models, which are on, and the default. */
 export type ModelSettingsView = {
@@ -18,6 +18,8 @@ export type ModelSettingsView = {
     models: Array<{ id: string; name: string; enabled: boolean }>;
   }>;
   defaultModelId: string | null;
+  /** #1155: whether the Owner chose the default, or it follows the catalog. */
+  defaultModelChosen: boolean;
 };
 
 export type ModelSettingsInput = {
@@ -46,7 +48,11 @@ function viewOf(catalog: SupportedModel[], choice: ModelChoice): ModelSettingsVi
       .filter((model) => model.provider === id)
       .map((model) => ({ id: model.id, name: model.name, enabled: !choice.disabledModels.includes(model.id) })),
   }));
-  return { providers, defaultModelId: defaultOf(catalog, choice) };
+  return {
+    providers,
+    defaultModelId: defaultOf(catalog, choice),
+    defaultModelChosen: chosenDefaultOf(catalog, choice) !== null,
+  };
 }
 
 /** The workspace's models as Manage shows them; only an Owner reads them. */
@@ -84,7 +90,7 @@ export async function saveModelSettings(
     disabledModels: [...new Set(input.disabledModels)],
     defaultModel: input.defaultModelId,
   };
-  if (input.defaultModelId !== null && defaultOf(catalog, choice) === null) {
+  if (input.defaultModelId !== null && chosenDefaultOf(catalog, choice) === null) {
     return err({ code: "default_model_not_allowed" });
   }
   const now = deps.clock.now();

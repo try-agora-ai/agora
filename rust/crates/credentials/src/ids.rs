@@ -80,6 +80,8 @@ public_id!(ConnectionId, "connection");
 // #673: the member a personal credential of a Tool belongs to.
 public_id!(UserId, "user");
 public_id!(CredentialId, "credential");
+// #1165: a device code a workspace started to connect a subscription (ADR-0133).
+public_id!(DeviceAuthorizationId, "deviceauth");
 
 #[cfg(test)]
 mod tests {

@@ -1,5 +1,6 @@
 import { CircleAlert, OctagonPause } from "lucide-react";
 import { useEffect, useState } from "react";
+import { PROVIDER_AUTH_FAILURE } from "@/lib/model-failure.ts";
 import { cn } from "@/lib/utils.ts";
 import { Avatar } from "./avatar.tsx";
 import { WorkingDots } from "./working-dots.tsx";
@@ -21,6 +22,8 @@ export type RunNotice = {
   agent: string;
   /** The limit a run that did not respond stopped at; none for one that failed (#233). */
   limit?: Limit | undefined;
+  /** #1157: a run that failed because Agora could not authenticate with the model's provider. */
+  cause?: "provider_auth" | undefined;
   /** Only for who asked for the run and the Room's admins (founder's decision on #103). */
   onDismiss?: (() => void) | undefined;
   /** #233: the same people, on a run that did not respond; never on one someone asked to stop. */
@@ -80,7 +83,8 @@ const TEXT: Record<RunNotice["kind"], string> = {
 
 /**
  * ADR-0040 (founder's decision of 2026-10-17, after the research on Dust): under "couldn't respond", a short sentence
- * for each limit, in words for who reads the Room; a failure of the provider or an unexpected error says none.
+ * for each limit, in words for who reads the Room; a failure of the provider or an unexpected error says none. #1157
+ * (ADR-0040, amended): a failure of Agora's own auth with the model's provider says so, not to blame the model.
  */
 const LIMIT_SENTENCE: Record<Limit, string> = {
   cost_limit: "This message used too many resources.",
@@ -176,6 +180,7 @@ function NoticeLine({ notice, placement }: { notice: RunNotice; placement: Props
           <span className="text-muted-foreground">{TEXT[notice.kind]}</span>
         </p>
         {notice.limit && <p className="text-muted-foreground">{LIMIT_SENTENCE[notice.limit]}</p>}
+        {notice.cause === "provider_auth" && <p className="text-muted-foreground">{`${PROVIDER_AUTH_FAILURE}.`}</p>}
         {notice.failed && <p className="text-destructive">{FAILED_TEXT[notice.failed]}</p>}
       </div>
       {notice.seeRun && <LineLink to={notice.seeRun}>See why in Runs</LineLink>}

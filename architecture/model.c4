@@ -960,7 +960,11 @@ model {
         autorização com a guarda contra SSRF, registra o cliente (ou guarda o do catálogo)
         por emissor e monta o endereço com PKCE, guardando o verifier cifrado (#621, #619);
         troca o código e renova com o cliente e o resource da autorização, e retirar
-        apaga os tokens, mantendo a linha (#628, ADR-0077).
+        apaga os tokens, mantendo a linha (#628, ADR-0077). A assinatura do ChatGPT de
+        um workspace (provedor openai_codex) entra por device code: a API inicia e
+        consulta o fluxo, o cofre pergunta ao provedor no ritmo do intervalo, troca o
+        código e guarda a credencial; renova como as outras, e só o Run Worker lê o
+        access token (#1165, ADR-0133).
       '''
       metadata {
         origem 'Fork do serviço oauth da Dust (MIT), ~5 mil linhas'
@@ -1038,6 +1042,7 @@ model {
   agora.connectors -> observability 'OTLP/HTTP'
   agora.core -> observability 'traces por OTLP/HTTP, no trace de quem chama e com agora.run.id quando a chamada vem de um run, sem consulta nem trecho (#332)'
   agora.oauth -> observability 'OTLP/HTTP'
+  agora.oauth -> llm 'sign-in da assinatura do ChatGPT de um workspace: device code, troca do código e renovação, com o cliente público do Codex (#1165, ADR-0133)'
   agora.classifier -> observability 'OTLP/HTTP'
 
   membro -> agora.web 'conversa em Rooms, chats e com o Metis'

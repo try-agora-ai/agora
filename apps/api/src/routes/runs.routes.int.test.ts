@@ -137,6 +137,43 @@ it("a cancelled run is listed as cancelled with nothing posted, and filtered by 
   expect(cancelled.total.count).toBe(1);
 });
 
+// fails if: the Owner's Runs do not say why the model could not be reached, so a failure of Agora's own auth with the
+// provider reads as the model refusing (#1157); or a run failed without a reason, as every run before #1157, breaks
+it("a failed run is listed with why its model could not be reached, and one without a reason with null", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const acme = await workspaceWithRun(app, deps, ada, "Acme");
+  const [launched] = deps.runLauncher.launched;
+  if (!launched) throw new Error("no run was launched");
+  const auth = { userId: launched.requestedBy, workspaceId: launched.workspaceId, role: launched.role };
+  await changeRunState(deps, auth, { runId: launched.runId, status: "working" });
+  await endRunWithoutReply(deps, auth, {
+    runId: launched.runId,
+    outcome: "model_refused",
+    modelFailureReason: "oauth_auth",
+  });
+  const original = `run_${launched.runId}`;
+  const { runId: retry } = await expectJson(
+    await app.request(`/rooms/${acme.roomId}/runs/${original}/retry`, { method: "POST", headers: acme.session }),
+    201,
+    RetryRunResponse,
+  );
+  const retryId = fromPublicId("run", retry) ?? "";
+  await changeRunState(deps, auth, { runId: retryId, status: "working" });
+  await endRunWithoutReply(deps, auth, { runId: retryId, outcome: "model_refused" });
+
+  const body = await expectJson(await app.request("/runs", { headers: acme.session }), 200, WorkspaceRunsResponse);
+
+  const reasons = body.runs.map(({ id, outcome, modelFailureReason }) => ({ id, outcome, modelFailureReason }));
+  expect(reasons).toHaveLength(2);
+  expect(reasons).toEqual(
+    expect.arrayContaining([
+      { id: original, outcome: "model_refused", modelFailureReason: "oauth_auth" },
+      { id: retry, outcome: "model_refused", modelFailureReason: null },
+    ]),
+  );
+});
+
 // fails if: a cursor of the right shape with an impossible date or a malformed id reaches the database and answers 500
 it.each([
   ["an impossible date", `2026-99-99T99:99:99.999Z_run_${"a".repeat(36)}`],

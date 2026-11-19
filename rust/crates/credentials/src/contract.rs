@@ -9,7 +9,7 @@ use std::fmt;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::ids::{ConnectionId, CredentialId, UserId, WorkspaceId};
+use crate::ids::{ConnectionId, CredentialId, DeviceAuthorizationId, UserId, WorkspaceId};
 
 /// A token, a code or a state. It can be read from a request and written to the one response that hands it out, and nothing else
 /// prints it.
@@ -63,6 +63,9 @@ pub enum Provider {
     // #382: the token of a Tool's Connection to a remote MCP server, kept alone: no refresh token, no end, no OAuth of
     // the vault's. A plain comment, so the schema stays a plain enum.
     Mcp,
+    // #1165 (ADR-0133): a workspace's ChatGPT subscription, connected by device code; only the Run Worker reads its
+    // access token.
+    OpenaiCodex,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -393,6 +396,10 @@ pub fn json_schema() -> serde_json::Value {
     generator.subschema_for::<ReconnectResponse>();
     generator.subschema_for::<InvalidateCredentialRequest>();
     generator.subschema_for::<InvalidateCredentialResponse>();
+    generator.subschema_for::<DeviceAuthorizationRequest>();
+    generator.subschema_for::<DeviceAuthorizationResponse>();
+    generator.subschema_for::<DeviceAuthorizationPollRequest>();
+    generator.subschema_for::<DeviceAuthorizationPollResponse>();
     generator.subschema_for::<HealthResponse>();
     generator.subschema_for::<Problem>();
     let definitions = generator.take_definitions(true);
@@ -400,4 +407,53 @@ pub fn json_schema() -> serde_json::Value {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$defs": definitions,
     })
+}
+
+/// #1165 (ADR-0133): the start of a device code for a subscription of the workspace, kept as the Connection's
+/// credential when the person approves it at the provider.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceAuthorizationRequest {
+    pub workspace_id: WorkspaceId,
+    pub connection_id: ConnectionId,
+    pub provider: Provider,
+}
+
+/// What the screen shows: where to go, the code to enter there, and until when. The provider's own device id stays in
+/// the vault.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct DeviceAuthorizationResponse {
+    pub authorization_id: DeviceAuthorizationId,
+    pub verification_uri: String,
+    pub user_code: String,
+    /// The least time between two polls, as the provider asked.
+    pub interval_seconds: i32,
+    pub expires_at_ms: i64,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceAuthorizationPollRequest {
+    pub workspace_id: WorkspaceId,
+    pub authorization_id: DeviceAuthorizationId,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceAuthorizationStatus {
+    Pending,
+    SlowDown,
+    Connected,
+    Denied,
+    Expired,
+}
+
+/// `connected` carries the credential and the account; the other statuses carry nothing else.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct DeviceAuthorizationPollResponse {
+    pub status: DeviceAuthorizationStatus,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub credential_id: Option<CredentialId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account: Option<ConnectedAccount>,
 }

@@ -130,6 +130,38 @@ it.each([
   },
 );
 
+// fails if: a run that failed because Agora could not authenticate with the model's provider reads only "couldn't
+// respond", as if the model failed (#1157), whether the Room learns it from its log or, for an older run, its list
+it.each([
+  { source: "the log", events: [request, { ...failed, payload: { ...failed.payload, cause: "provider_auth" } }] },
+  { source: "the list", events: [request] },
+])("a run Agora could not authenticate for, from $source, says so under couldn't respond", async ({ events }) => {
+  roomOf(BEA, {
+    [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events, lastSeq: events.length } },
+    [`/api/rooms/${ROOM_ID}/runs/attention`]: {
+      status: 200,
+      body: {
+        runs: [
+          {
+            ...failed.payload,
+            cause: "provider_auth",
+            canDismiss: true,
+            canRetry: true,
+            canSeeRun: false,
+            canEditAgent: false,
+          },
+        ],
+      },
+    },
+  });
+
+  const line = await noticeLine();
+
+  expect(line).toHaveTextContent(
+    /^Atlas couldn't respondAgora could not authenticate with the model provider\.Try againDismiss$/,
+  );
+});
+
 // fails if: a run that stopped before the page of the log the Room opened with is not shown, does not say the
 // sentence of its limit, or a member who neither asked nor is an admin is offered to dismiss it or try it again
 it("a run listed as stopped reads that Atlas couldn't respond, without Try again nor Dismiss for who may not", async () => {

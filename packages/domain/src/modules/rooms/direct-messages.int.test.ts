@@ -31,22 +31,36 @@ it("twenty openings at once, from both sides, make one direct message", async ()
   expect((await listDirectMessages(deps, owner.auth)).map((each) => each.id)).toEqual([...ids]);
 });
 
-// fails if: the database lets a third person into a direct message, so a later code path could make it a group
-it("the database refuses a third person in a direct message", async () => {
+// fails if: the database lets anyone but the pair into a direct message, also once one of the two left it or by moving
+// a participation to another person, so a later code path could let a third person read it
+it("the database refuses anyone but the pair in a direct message", async () => {
   const deps = makeTestDeps();
   const owner = await ownerOfNewWorkspace(deps, ana);
   const other = await personIn(deps, owner.auth.workspaceId, bia, "member");
   const third = await personIn(deps, owner.auth.workspaceId, caio, "member");
   const opened = await openDirectMessage(deps, owner.auth, { userId: other.auth.userId });
   if (!opened.ok) throw new Error(opened.error.code);
+  const roomId = opened.value.directMessage.id;
+  const sql = (text: string, values: unknown[]) => deps.db.$client.query(text, values);
+  const enter = () =>
+    sql(
+      `insert into room_member (id, workspace_id, room_id, user_id, role, status, created_at)
+       values (gen_random_uuid(), $1, $2, $3, 'member', 'active', now())`,
+      [owner.auth.workspaceId, roomId, third.auth.userId],
+    );
 
-  const entering = deps.db.$client.query(
-    `insert into room_member (id, workspace_id, room_id, user_id, role, status, created_at)
-     values (gen_random_uuid(), $1, $2, $3, 'member', 'active', now())`,
-    [owner.auth.workspaceId, opened.value.directMessage.id, third.auth.userId],
+  await expect(enter()).rejects.toThrow("a direct message has only its two people");
+  await sql(
+    "update room_member set status = 'removed', removed_at = now() where room_id = $1 and user_id = $2",
+    [roomId, other.auth.userId],
   );
-
-  await expect(entering).rejects.toThrow("a direct message has two people");
+  await expect(enter()).rejects.toThrow("a direct message has only its two people");
+  const moving = sql("update room_member set user_id = $1 where room_id = $2 and user_id = $3", [
+    third.auth.userId,
+    roomId,
+    owner.auth.userId,
+  ]);
+  await expect(moving).rejects.toThrow("a direct message has only its two people");
 });
 
 // fails if: a direct message can be written without its pair, or a Room with one, so the pair would not decide

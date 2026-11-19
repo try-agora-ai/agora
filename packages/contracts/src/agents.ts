@@ -86,7 +86,10 @@ export const ModelSettingsResponse = z.strictObject({
   providers: z.array(
     z.strictObject({ id: z.string(), name: z.string(), enabled: z.boolean(), models: z.array(ModelSettingsModel) }),
   ),
+  /** The default of a new agent (#1155: every workspace with a model on has one); `null` only when no model is on. */
   defaultModelId: z.string().nullable(),
+  /** #1155: whether the Owner chose that default; when not, it follows the catalog (GPT-6 Luna, else the first on). */
+  defaultModelChosen: z.boolean(),
 });
 export type ModelSettingsResponse = z.infer<typeof ModelSettingsResponse>;
 

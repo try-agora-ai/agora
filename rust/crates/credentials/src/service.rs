@@ -22,6 +22,7 @@ use crate::mcp_oauth::McpOAuth;
 use crate::oauth::{OAuth, OAuthError};
 use crate::store::{self, CredentialRow, NewCredential, SealedTokens, StoreError};
 
+mod device_authorization;
 mod mcp_authorization;
 mod mcp_connection;
 mod oauth_flow;
@@ -350,7 +351,14 @@ impl Vault {
 }
 
 /// #382: a Tool's token is kept alone, as the Owner gave it: nothing renews it and it has no end the vault knows.
+/// #1165 (ADR-0133): a subscription's tokens come only from its device code and the vault's renewal, never from a
+/// caller.
 fn check_tokens_of(provider: Provider, tokens: &Tokens) -> Result<(), VaultError> {
+    if provider == Provider::OpenaiCodex {
+        return Err(VaultError::InvalidRequest(
+            "a subscription's tokens come only from its device code".to_string(),
+        ));
+    }
     if provider == Provider::Mcp && (tokens.refresh_token.is_some() || tokens.access_token_expires_at_ms.is_some()) {
         return Err(VaultError::InvalidRequest(
             "an mcp credential holds only its token: no refresh token, no expiry".to_string(),

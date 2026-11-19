@@ -339,7 +339,7 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
           if (stopped() && !workflowCancelled()) return await endStopped();
           const failure = failureOf(error);
           if (failure === undefined) throw error;
-          return await settled(() => endRun(request, failure, lastHeartbeatOf(error)));
+          return await settled(() => endRun(request, failure, lastHeartbeatOf(error), modelFailureReasonOf(error)));
         }
         // #387: whatever the turn returned, a reply whole or not, a pause or a limit, nothing of it reaches the Room.
         if (stopped()) return await endStopped();
@@ -481,7 +481,7 @@ async function runBefore305(request: RunRequest): Promise<RunEnd> {
     } catch (error) {
       const failure = failureOf(error);
       if (failure === undefined) throw error;
-      return await settled(() => endRun(request, failure, lastHeartbeatOf(error)));
+      return await settled(() => endRun(request, failure, lastHeartbeatOf(error), modelFailureReasonOf(error)));
     }
     if (generated.kind === "cancelled") {
       // The safety net's timer stopped the turn while the workflow was not cancelled: the run ran out of time, and
@@ -632,6 +632,16 @@ function failureOf(error: unknown): RunFailure | undefined {
   if (cause.type === MODEL_STALLED) return "timeout";
   if (cause.type === "run_not_found") return undefined;
   return "unexpected_error";
+}
+
+/**
+ * #1157: the closed reason a model's turn that failed before any answer of the provider carries in its failure's details
+ * (a credential, its auth); undefined for any other failure. The activity that ends the run checks it against the list.
+ */
+function modelFailureReasonOf(error: unknown): string | undefined {
+  if (!(error instanceof ActivityFailure) || !(error.cause instanceof ApplicationFailure)) return undefined;
+  const [reason] = error.cause.details ?? [];
+  return typeof reason === "string" ? reason : undefined;
 }
 
 /**
