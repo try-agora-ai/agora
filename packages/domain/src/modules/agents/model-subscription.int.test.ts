@@ -198,3 +198,43 @@ it("the vault down when reading a connected subscription is said, not read as va
 
   expect(await getModelSubscription(deps, owner.auth)).toEqual({ ok: false, error: { code: "provider_unavailable" } });
 });
+
+// fails if: a second page's poll of the same sign-in, answered after the first connected it, retires the credential
+it("two pages polling the same sign-in keep the subscription connected", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerWithFeature(deps);
+  await connectModelSubscription(deps, owner.auth);
+  deps.connectionCredentials.approveDevice("CODE-1", chatgpt);
+  const held = deps.connectionCredentials.holdNextDevicePoll();
+
+  const first = pollModelSubscription(deps, owner.auth);
+  await held.arrived;
+  const second = await pollModelSubscription(deps, owner.auth);
+  held.release();
+
+  expect(second.ok && second.value.status).toBe("connected");
+  expect((await first).ok && (await first).ok && second.ok).toBe(true);
+  expect(deps.connectionCredentials.credentials.map((each) => each.status)).toEqual(["active"]);
+  const read = await getModelSubscription(deps, owner.auth);
+  expect(read.ok && read.value.state === "connected" && read.value.valid).toBe(true);
+});
+
+// fails if: a retirement the vault failed is forgotten, so disconnecting again leaves the credential active
+it("a retirement the vault failed is tried again by the next disconnection", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerWithFeature(deps);
+  await connectModelSubscription(deps, owner.auth);
+  deps.connectionCredentials.approveDevice("CODE-1", chatgpt);
+  const held = deps.connectionCredentials.holdNextDevicePoll();
+  const polling = pollModelSubscription(deps, owner.auth);
+  await held.arrived;
+  await disconnectModelSubscription(deps, owner.auth);
+  deps.connectionCredentials.failNextRetire();
+  held.release();
+  await polling;
+  expect(deps.connectionCredentials.credentials.map((each) => each.status)).toEqual(["active"]);
+
+  expect(await disconnectModelSubscription(deps, owner.auth)).toEqual({ ok: true, value: null });
+
+  expect(deps.connectionCredentials.credentials).toEqual([]);
+});

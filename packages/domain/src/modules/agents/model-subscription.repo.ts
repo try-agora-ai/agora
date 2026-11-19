@@ -1,4 +1,4 @@
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, isNotNull, ne } from "drizzle-orm";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -94,10 +94,52 @@ export async function markSubscriptionConnected(
   return rows.length > 0;
 }
 
-/** Ends the subscription (ADR-0024): refused or expired, replaced by a new attempt, or disconnected. */
-export async function markSubscriptionEnded(db: Db | Tx, scope: WorkspaceScope, id: string, now: Date): Promise<void> {
+/**
+ * Ends the subscription (ADR-0024): refused or expired, replaced by a new attempt, or disconnected. `retire` names a
+ * credential the vault keeps for it, which stays to retire until the vault does.
+ */
+export async function markSubscriptionEnded(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  id: string,
+  now: Date,
+  retire: string | null = null,
+): Promise<void> {
   await db
     .update(modelSubscription)
-    .set({ status: "ended", endedAt: now })
+    .set({ status: "ended", endedAt: now, ...(retire !== null && { retireCredentialId: retire }) })
+    .where(and(inWorkspace(modelSubscription.workspaceId, scope), eq(modelSubscription.id, id)));
+}
+
+/** A credential the vault kept for the attempt `id`, which ended meanwhile: to retire. */
+export async function markCredentialToRetire(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  id: string,
+  credentialId: string,
+): Promise<void> {
+  await db
+    .update(modelSubscription)
+    .set({ retireCredentialId: credentialId })
+    .where(and(inWorkspace(modelSubscription.workspaceId, scope), eq(modelSubscription.id, id)));
+}
+
+/** The credentials of the workspace's ended attempts that the vault has not retired yet. */
+export async function listCredentialsToRetire(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+): Promise<Array<{ id: string; credentialId: string }>> {
+  const rows = await db
+    .select({ id: modelSubscription.id, credentialId: modelSubscription.retireCredentialId })
+    .from(modelSubscription)
+    .where(and(inWorkspace(modelSubscription.workspaceId, scope), isNotNull(modelSubscription.retireCredentialId)));
+  return rows.flatMap((row) => (row.credentialId === null ? [] : [{ id: row.id, credentialId: row.credentialId }]));
+}
+
+/** The vault retired the credential of the attempt `id`. */
+export async function clearCredentialToRetire(db: Db | Tx, scope: WorkspaceScope, id: string): Promise<void> {
+  await db
+    .update(modelSubscription)
+    .set({ retireCredentialId: null })
     .where(and(inWorkspace(modelSubscription.workspaceId, scope), eq(modelSubscription.id, id)));
 }

@@ -366,6 +366,12 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
     return { arrived: arrival.promise, release: () => release.resolve() };
   }
 
+  /** #1166: the next retirement finds the vault down. */
+  failNextRetire(): void {
+    this.retireUnavailable = true;
+  }
+  private retireUnavailable = false;
+
   /** #1166: the next reading of a credential's status finds the vault down. */
   failNextStatus(): void {
     this.statusUnavailable = true;
@@ -477,6 +483,10 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
   }
 
   async retire(input: { workspaceId: string; credentialId: string; userId?: string }) {
+    if (this.retireUnavailable) {
+      this.retireUnavailable = false;
+      return err({ code: "vault_unavailable" as const });
+    }
     const target = this.credentials.find(
       (each) =>
         each.id === input.credentialId &&

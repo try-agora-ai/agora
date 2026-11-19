@@ -61,6 +61,8 @@ export function ModelSubscriptionSection({ client, failureText, onSignedOut }: P
           // 404: the section is gone for this person (the feature off); 409: nothing waits any more, perhaps another
           // page finished it, so the subscription is read again.
           if (result.code === "not_found") return setSubscription(null);
+          // Back to reading: its failure shows with Try again, instead of the attempt that ended.
+          setSubscription(undefined);
           return retry();
         }
         // A moment's trouble: ask again at the next interval.

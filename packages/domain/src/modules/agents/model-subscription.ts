@@ -8,8 +8,11 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { findWorkspaceFeatures } from "../identity/index.ts";
 import { canManageModelSubscription } from "../policy/index.ts";
 import {
+  clearCredentialToRetire,
   findLiveSubscription,
   insertConnectingSubscription,
+  listCredentialsToRetire,
+  markCredentialToRetire,
   markSubscriptionConnected,
   markSubscriptionEnded,
   type SubscriptionRecord,
@@ -166,59 +169,74 @@ export async function pollModelSubscription(
         now,
       };
       // Under the lock disconnecting and connecting again take: an attempt ended or replaced while the vault finished
-      // the sign-in gets no credential, and the one the vault kept for it is retired.
-      const kept = await deps.db.transaction(async (tx) => {
+      // the sign-in gets no credential, and the one the vault kept for it is retired. Another page's poll of the same
+      // attempt that connected it first, with the same credential, is the same connection.
+      const outcome = await deps.db.transaction(async (tx) => {
         await lockSubscriptions(tx, auth);
-        await findLiveSubscription(tx, auth, { lock: true });
-        return markSubscriptionConnected(tx, auth, live.id, values);
+        const current = await findLiveSubscription(tx, auth, { lock: true });
+        if (current?.id === live.id && current.status === "connected" && current.credentialId === answer.credentialId) {
+          return { kept: true as const, record: current, first: false };
+        }
+        if (await markSubscriptionConnected(tx, auth, live.id, values)) {
+          const record = { ...live, ...values, status: "connected" as const, connectedAt: now };
+          return { kept: true as const, record, first: true };
+        }
+        await markCredentialToRetire(tx, auth, live.id, answer.credentialId);
+        return { kept: false as const };
       });
-      if (!kept) {
-        await retireCredential(deps, auth, answer.credentialId);
+      if (!outcome.kept) {
+        await retireCredentials(deps, auth);
         return err({ code: "subscription_not_connecting" });
       }
-      deps.logger.info("model subscription connected", logFields(auth));
-      const record = { ...live, ...values, status: "connected" as const, connectedAt: now };
-      return ok({ status: "connected", subscription: connectedView(record, true) });
+      if (outcome.first) deps.logger.info("model subscription connected", logFields(auth));
+      return ok({ status: "connected", subscription: connectedView(outcome.record, true) });
     }
   }
 }
 
-/** A credential the vault kept for an attempt that ended meanwhile; a failure leaves it for the operator, logged. */
-async function retireCredential(deps: SubscriptionDeps, auth: AuthContext, credentialId: string): Promise<void> {
-  const retired = await deps.connectionCredentials.retire({ workspaceId: auth.workspaceId, credentialId });
-  if (!retired.ok) {
-    deps.logger.warn("model subscription credential not retired", {
-      ...logFields(auth),
-      credentialId: toPublicId("credential", credentialId),
+/**
+ * Retires in the vault every credential the workspace's ended attempts still hold; `false` when the vault did not
+ * answer for one, which stays to retire at the next disconnection.
+ */
+async function retireCredentials(deps: SubscriptionDeps, auth: AuthContext): Promise<boolean> {
+  let all = true;
+  for (const pending of await listCredentialsToRetire(deps.db, auth)) {
+    const retired = await deps.connectionCredentials.retire({
+      workspaceId: auth.workspaceId,
+      credentialId: pending.credentialId,
     });
+    if (retired.ok) {
+      await clearCredentialToRetire(deps.db, auth, pending.id);
+    } else {
+      all = false;
+      deps.logger.warn("model subscription credential not retired", {
+        ...logFields(auth),
+        credentialId: toPublicId("credential", pending.credentialId),
+      });
+    }
   }
+  return all;
 }
 
-/** Retires the credential in the vault and ends the subscription; with none, nothing changes. */
+/**
+ * Ends the subscription and retires its credential in the vault, with any an earlier attempt left; with none, nothing
+ * changes. `provider_unavailable` when the vault did not retire one: the subscription is ended, and disconnecting again
+ * retires what is left.
+ */
 export async function disconnectModelSubscription(
   deps: SubscriptionDeps,
   auth: AuthContext,
 ): Promise<Result<null, NotFound | Unavailable>> {
   if (!(await mayManage(deps, auth))) return err({ code: "not_found" });
-  const live = await findLiveSubscription(deps.db, auth);
-  if (!live) return ok(null);
-  if (live.credentialId !== null) {
-    const retired = await deps.connectionCredentials.retire({
-      workspaceId: auth.workspaceId,
-      credentialId: live.credentialId,
-    });
-    if (!retired.ok) return err({ code: "provider_unavailable" });
-  }
-  const now = deps.clock.now();
-  // Under the lock the completion of a sign-in takes: an attempt that connected since is ended with its credential.
-  const connectedSince = await deps.db.transaction(async (tx) => {
+  const ended = await deps.db.transaction(async (tx) => {
+    // The lock the completion of a sign-in takes: an attempt that connected meanwhile is ended with its credential.
     await lockSubscriptions(tx, auth);
     const current = await findLiveSubscription(tx, auth, { lock: true });
-    if (current?.id !== live.id) return null;
-    await markSubscriptionEnded(tx, auth, live.id, now);
-    return live.credentialId === null ? current.credentialId : null;
+    if (!current) return false;
+    await markSubscriptionEnded(tx, auth, current.id, deps.clock.now(), current.credentialId);
+    return true;
   });
-  if (connectedSince !== null) await retireCredential(deps, auth, connectedSince);
-  deps.logger.info("model subscription disconnected", logFields(auth));
+  if (ended) deps.logger.info("model subscription disconnected", logFields(auth));
+  if (!(await retireCredentials(deps, auth))) return err({ code: "provider_unavailable" });
   return ok(null);
 }

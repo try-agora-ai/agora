@@ -150,6 +150,11 @@ export const modelSubscription = pgTable(
     accountEmail: text("account_email"),
     connectedAt: timestamp("connected_at", { withTimezone: true }),
     endedAt: timestamp("ended_at", { withTimezone: true }),
+    /**
+     * A credential the vault still holds for this attempt after it ended (disconnected, or ended while the vault
+     * finished the sign-in), until the vault retires it; the next disconnection tries again.
+     */
+    retireCredentialId: uuid("retire_credential_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table): PgTableExtraConfigValue[] => [

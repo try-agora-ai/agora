@@ -10,6 +10,7 @@ CREATE TABLE "model_subscription" (
 	"account_email" text,
 	"connected_at" timestamp with time zone,
 	"ended_at" timestamp with time zone,
+	"retire_credential_id" uuid,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "model_subscription_provider_check" CHECK ("model_subscription"."provider" in ('openai-codex')),
 	CONSTRAINT "model_subscription_status_check" CHECK ("model_subscription"."status" in ('connecting', 'connected', 'ended')),

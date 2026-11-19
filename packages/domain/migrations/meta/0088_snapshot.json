@@ -1,5 +1,5 @@
 {
-  "id": "c68cda79-606d-4d6d-b08f-561a4bba67a1",
+  "id": "73d8334a-3cf3-4a7a-82ff-9dd4cb616e8f",
   "prevId": "605fdc3e-d186-481f-a05a-dc40ca260551",
   "version": "7",
   "dialect": "postgresql",
@@ -471,6 +471,12 @@
         "ended_at": {
           "name": "ended_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "retire_credential_id": {
+          "name": "retire_credential_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },

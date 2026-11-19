@@ -227,3 +227,27 @@ it("the code's end shows its time", async () => {
 
   expect(await screen.findByRole("status")).toHaveTextContent(/The code works until .*\d{1,2}:\d{2}/);
 });
+
+// fails if: the reading again after a 409 fails silently and leaves the page on an attempt that ended
+it("a failed reading again after a 409 says so and offers Try again", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  renderSection({
+    [PATH]: [
+      { status: 200, body: notConnected },
+      problemOf(503, "provider_unavailable"),
+      { status: 200, body: connected() },
+    ],
+    [`POST ${PATH}/connect`]: deviceCode,
+    [`POST ${PATH}/poll`]: problemOf(409, "subscription_not_connecting"),
+  });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Connect" }));
+  await screen.findByText("ABCD-1234");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Failed: unavailable");
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText(/Connected as ada@acme\.test/)).toBeVisible();
+});
