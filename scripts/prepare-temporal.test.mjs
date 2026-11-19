@@ -22,7 +22,11 @@ const downloading = (calls) => async (executable) => {
 test("an empty cache gets the binary, downloaded into the cache directory", async (t) => {
   const dir = scratch(t);
   const calls = [];
-  const outcome = await prepareTemporal({ dir, version: "1.24.0", start: downloading(calls) });
+  const outcome = await prepareTemporal({
+    executable: { downloadDir: dir },
+    version: "1.24.0",
+    start: downloading(calls),
+  });
   assert.equal(outcome, "downloaded");
   assert.equal(calls.length, 1);
   assert.equal(calls[0].downloadDir, dir);
@@ -34,7 +38,10 @@ test("a cache with the binary of this SDK version starts nothing", async (t) => 
   const dir = scratch(t);
   writeFileSync(join(dir, "temporal-sdk-typescript-1.24.0"), "binary");
   const calls = [];
-  assert.equal(await prepareTemporal({ dir, version: "1.24.0", start: downloading(calls) }), "present");
+  assert.equal(
+    await prepareTemporal({ executable: { downloadDir: dir }, version: "1.24.0", start: downloading(calls) }),
+    "present",
+  );
   assert.deepEqual(calls, []);
 });
 
@@ -43,7 +50,10 @@ test("the binary of another SDK version is not this one's", async (t) => {
   const dir = scratch(t);
   writeFileSync(join(dir, "temporal-sdk-typescript-1.23.0"), "binary");
   const calls = [];
-  assert.equal(await prepareTemporal({ dir, version: "1.24.0", start: downloading(calls) }), "downloaded");
+  assert.equal(
+    await prepareTemporal({ executable: { downloadDir: dir }, version: "1.24.0", start: downloading(calls) }),
+    "downloaded",
+  );
   assert.equal(calls.length, 1);
 });
 
@@ -51,7 +61,7 @@ test("the binary of another SDK version is not this one's", async (t) => {
 test("a start that leaves no binary where the tests look for it fails", async (t) => {
   const dir = scratch(t);
   await assert.rejects(
-    prepareTemporal({ dir, version: "1.24.0", start: async () => undefined }),
+    prepareTemporal({ executable: { downloadDir: dir }, version: "1.24.0", start: async () => undefined }),
     /temporal-sdk-typescript-1\.24\.0/,
   );
 });
@@ -63,9 +73,19 @@ test("the cache directory is the user's cache, not /tmp", () => {
 });
 
 // fails if: the SDK's one-day lifetime stays, and a binary restored or kept a day is downloaded again inside a test
-test("the tests' executable reads the cache directory and keeps its binary", () => {
-  const executable = temporalExecutable({}, "/home/someone");
+test("the tests' executable reads the cache directory and keeps its binary", (t) => {
+  const home = scratch(t);
+  const executable = temporalExecutable({}, home);
   assert.equal(executable.type, "cached-download");
-  assert.equal(executable.downloadDir, "/home/someone/.cache/agora/temporal");
+  assert.equal(executable.downloadDir, join(home, ".cache", "agora", "temporal"));
   assert.equal(executable.ttl, "3650d");
+});
+
+// fails if: the SDK, which does not create its download directory, fails every test of a machine where the preparation
+// never ran instead of downloading there (#1139, found by bun run verify:changed)
+test("the tests' executable exists as a directory before the SDK downloads into it", (t) => {
+  const cache = scratch(t);
+  const { downloadDir } = temporalExecutable({ XDG_CACHE_HOME: cache }, "/home/someone");
+  assert.equal(downloadDir, join(cache, "agora", "temporal"));
+  assert.ok(existsSync(downloadDir));
 });

@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -65,5 +65,8 @@ export function temporalExecutable(
   env: NodeJS.ProcessEnv = process.env,
   home: string = homedir(),
 ): { type: "cached-download"; downloadDir: string; ttl: "3650d" } {
-  return { type: "cached-download", downloadDir: temporalDir(env, home), ttl: "3650d" };
+  const downloadDir = temporalDir(env, home);
+  // The SDK does not create it: without `bun run temporal:prepare`, a test would fail instead of downloading.
+  mkdirSync(downloadDir, { recursive: true });
+  return { type: "cached-download", downloadDir, ttl: "3650d" };
 }
