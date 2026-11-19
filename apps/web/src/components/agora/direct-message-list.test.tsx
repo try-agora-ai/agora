@@ -4,7 +4,9 @@ import { expect, it, vi } from "vitest";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { useDirectMessages } from "@/hooks/use-direct-messages.ts";
 import { createApiClient } from "@/lib/api.ts";
+import type { Realtime } from "@/lib/realtime.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
+import { fakeRealtime } from "@/testing/fake-event-source.ts";
 import { DirectMessageList } from "./direct-message-list.tsx";
 
 // ADR-0135: the person's direct messages in Work's sidebar, and "New direct message".
@@ -21,10 +23,19 @@ const summary = (id: string, userId: string, name: string, unread: number) => ({
   unread,
 });
 
-function List({ fetch, onOpen }: { fetch: typeof globalThis.fetch; onOpen: (id: string) => void }) {
+function List({
+  fetch,
+  realtime,
+  onOpen,
+}: {
+  fetch: typeof globalThis.fetch;
+  realtime: Realtime;
+  onOpen: (id: string) => void;
+}) {
   const [client] = useState(() => createApiClient({ fetch }));
   const list = useDirectMessages({
     client,
+    realtime,
     enabled: true,
     onSignedOut: () => undefined,
     failureText: () => "Couldn't load.",
@@ -36,11 +47,15 @@ function List({ fetch, onOpen }: { fetch: typeof globalThis.fetch; onOpen: (id: 
   );
 }
 
+/** The section's badge, by what a screen reader hears of it. */
+const badge = () => screen.queryByText("unread direct messages", { exact: false })?.parentElement ?? null;
+
 function renderList(routes: Parameters<typeof fakeApiFetch>[0]) {
   const api = fakeApiFetch(routes);
+  const live = fakeRealtime();
   const onOpen = vi.fn();
-  render(<List fetch={api.fetch} onOpen={onOpen} />);
-  return { onOpen };
+  render(<List fetch={api.fetch} realtime={live.realtime} onOpen={onOpen} />);
+  return { onOpen, live };
 }
 
 // fails if: a direct message is not listed by the other person's name, its unread count is lost, or its link is not
@@ -60,6 +75,39 @@ it("lists each direct message by the other person's name with what is unread", a
   expect(links[0]).toHaveTextContent("2");
   expect(links[1]).toHaveTextContent("Cid");
   expect(links[1]).not.toHaveTextContent("0");
+});
+
+// fails if: the section does not add up what the other people wrote unread, or shows a badge with nothing unread
+it("badges the Direct messages section with everything unread", async () => {
+  renderList({
+    "/api/direct-messages": {
+      status: 200,
+      body: { directMessages: [summary(WITH_BEA, BEA, "Bea", 2), summary(WITH_CID, CID, "Cid", 3)] },
+    },
+  });
+
+  await screen.findByRole("list", { name: "Direct messages" });
+  expect(badge()).toHaveTextContent("5 unread direct messages");
+});
+
+// fails if: a direct message the other person wrote in waits for the next poll although the person's channel said so
+it("reads the list again when the person's channel says the other person wrote", async () => {
+  const { live } = renderList({
+    "/api/direct-messages": [
+      { status: 200, body: { directMessages: [summary(WITH_BEA, BEA, "Bea", 0)] } },
+      { status: 200, body: { directMessages: [summary(WITH_BEA, BEA, "Bea", 1)] } },
+    ],
+  });
+  const list = await screen.findByRole("list", { name: "Direct messages" });
+  expect(badge()).toBeNull();
+  // The person's channel is open while a Room is followed.
+  live.realtime.follow(WITH_BEA, { position: () => undefined, event: () => undefined, ended: () => undefined });
+  await waitFor(() => expect(live.opened).toHaveLength(1));
+
+  live.latest().emit("room.attention", { roomId: WITH_BEA, kind: "direct_message" });
+
+  await waitFor(() => expect(within(list).getByRole("link")).toHaveTextContent("1"));
+  expect(badge()).toHaveTextContent("1 unread direct messages");
 });
 
 // fails if: an empty list shows nothing to say so

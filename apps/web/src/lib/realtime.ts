@@ -80,7 +80,7 @@ export function createRealtime({
 } = {}) {
   const followers = new Map<string, RoomFollower>();
   const listeners = new Set<(status: RealtimeStatus) => void>();
-  const attentionListeners = new Set<(roomId: string) => void>();
+  const attentionListeners = new Set<(roomId: string, kind: RealtimeAttention["kind"]) => void>();
   const mentionListeners = new Set<(roomId: string) => void>();
   let source: EventSourceLike | undefined;
   let retiring: EventSourceLike | undefined;
@@ -204,7 +204,7 @@ export function createRealtime({
     });
     listen("room.attention", (message) => {
       const data = parse(RealtimeAttention, message.data);
-      if (data) for (const listener of attentionListeners) listener(data.roomId);
+      if (data) for (const listener of attentionListeners) listener(data.roomId, data.kind);
     });
     listen("room.ended", (message) => {
       const data = parse(RealtimeRoomEnded, message.data);
@@ -276,8 +276,11 @@ export function createRealtime({
       connect();
       return true;
     },
-    /** Pending approvals changed in one of the active member's Rooms; no request content travels here. */
-    onAttention(listener: (roomId: string) => void): () => void {
+    /**
+     * Pending approvals or working runs changed in one of the active member's Rooms, or the other person wrote in their
+     * direct message (#1161); no content travels here.
+     */
+    onAttention(listener: (roomId: string, kind: RealtimeAttention["kind"]) => void): () => void {
       attentionListeners.add(listener);
       return () => attentionListeners.delete(listener);
     },

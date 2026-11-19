@@ -2,16 +2,19 @@ import type { DirectMessageSummary } from "@agora/contracts";
 import { useCallback, useEffect, useState } from "react";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchDirectMessages, openDirectMessage } from "@/lib/api.ts";
+import type { Realtime } from "@/lib/realtime.ts";
 
 type Options = {
   client: ApiClient;
+  /** #1161: the person's channel says when the other person wrote in one of their direct messages. */
+  realtime: Realtime;
   /** The list shows in Work: entering it reads it again. */
   enabled: boolean;
   onSignedOut: () => void;
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   /**
-   * How often the list is read again while it shows, for what the other person writes: the live notice of a direct
-   * message comes in a later slice (#1160, out of scope).
+   * How often the list is read again while it shows, for what the other person writes while no Room is followed: the
+   * person's channel is open only with one (#1161).
    */
   refreshMs?: number;
 };
@@ -19,7 +22,14 @@ type Options = {
 const REFRESH_MS = 30_000;
 
 /** ADR-0135: the person's direct messages for Work's sidebar, the most recent activity first, with what is unread. */
-export function useDirectMessages({ client, enabled, onSignedOut, failureText, refreshMs = REFRESH_MS }: Options) {
+export function useDirectMessages({
+  client,
+  realtime,
+  enabled,
+  onSignedOut,
+  failureText,
+  refreshMs = REFRESH_MS,
+}: Options) {
   const [directMessages, setDirectMessages] = useState<DirectMessageSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   /**
@@ -48,6 +58,13 @@ export function useDirectMessages({ client, enabled, onSignedOut, failureText, r
     const timer = setInterval(() => void retry(), refreshMs);
     return () => clearInterval(timer);
   }, [enabled, refreshMs, retry]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    return realtime.onAttention((_, kind) => {
+      if (kind === "direct_message") void retry();
+    });
+  }, [enabled, realtime, retry]);
 
   const find = (id: string) => directMessages?.find((listed) => listed.id === id) ?? known.get(id);
 

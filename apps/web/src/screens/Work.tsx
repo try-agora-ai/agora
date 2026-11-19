@@ -27,6 +27,7 @@ import {
   type WaitingApproval,
   type WaitingFailure,
   WaitingOnYou,
+  type WaitingPlace,
 } from "@/components/agora/waiting-on-you.tsx";
 import { WorkEmptyState } from "@/components/agora/work-empty-state.tsx";
 import { WorkHeader } from "@/components/agora/work-header.tsx";
@@ -270,6 +271,7 @@ export function Work({
   const roomId = route.kind === "room" ? route.roomId : route.kind === "conversation" ? route.conversationId : null;
   const direct = useDirectMessages({
     client,
+    realtime,
     enabled: managePage === null && libraryPageOf(route) === null,
     onSignedOut,
     failureText,
@@ -350,8 +352,15 @@ export function Work({
       const told = await markRoomRead(client, id, seq, keepalive);
       if (told) readChannel.current?.tell(id);
       // #1156: a read takes a direct mention off "Needs you" and its badge, which no notice of the channel tells.
+      // #1161: and a direct message read leaves Updates.
       const listed = waitingNow.current.waiting;
-      if (told && listed !== null && listed !== "failed" && listed.mentions.some((each) => each.roomId === id)) {
+      if (
+        told &&
+        listed !== null &&
+        listed !== "failed" &&
+        (listed.mentions.some((each) => each.roomId === id) ||
+          listed.updates.some((each) => each.roomId === id && each.directWith !== null))
+      ) {
         void waitingNow.current.reload();
       }
       // A mention heard meanwhile replaced this read: it stays the newest.
@@ -454,7 +463,11 @@ export function Work({
     [],
   );
 
-  useEffect(() => realtime.onAttention(() => void loadRooms()), [realtime, loadRooms]);
+  // #1161: a direct message is not in the list of Rooms; its own list hears it.
+  useEffect(
+    () => realtime.onAttention((_, kind) => kind !== "direct_message" && void loadRooms()),
+    [realtime, loadRooms],
+  );
   // ADR-0070: notices before the subscription are lost, including between the initial list and the first ready.
   useEffect(
     () =>
@@ -720,9 +733,12 @@ export function Work({
   const waitingPage = route.kind === "waiting";
   const searchPage = route.kind === "search";
   const paged = library || chatHome || waitingPage || searchPage;
-  /** Opens where an item of "Waiting on you" is: a Room, or the person's own conversation. */
-  const openPlace = (place: { roomId: string; roomName: string | null }) =>
-    place.roomName === null ? go(conversationPath(place.roomId)) : openRoom(place.roomId);
+  /**
+   * Opens where an item of "Waiting on you" is: a Room, the person's own conversation, or a direct message, which opens
+   * at a Room's address (ADR-0135).
+   */
+  const openPlace = (place: WaitingPlace) =>
+    place.roomName === null && !place.directWith ? go(conversationPath(place.roomId)) : openRoom(place.roomId);
   /** ADR-0126: a decision from "Waiting on you", with the approval card's decision (#391); what to say if it failed. */
   const decideWaiting = async (item: WaitingApproval, choice: ApprovalChoice): Promise<string | null> => {
     const result = await decideApproval(client, item.roomId, item.approvalId, {
@@ -754,6 +770,8 @@ export function Work({
     await Promise.all(
       current.updates.filter((each) => each.unread > 0).map((each) => markRoomRead(client, each.roomId, each.lastSeq)),
     );
+    // #1161: the direct messages read here are read in their list too.
+    for (const each of current.updates) if (each.directWith !== null && each.unread > 0) direct.read(each.roomId);
     await waiting.reload();
   };
   // #471: the reading of the Room the address names has answered; until then, its shell stands in for it.

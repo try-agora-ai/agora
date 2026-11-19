@@ -10,7 +10,12 @@ import { cn } from "@/lib/utils.ts";
 import { LoadError } from "./load-error.tsx";
 
 type Waiting = WaitingOnYouResponse;
-type Place = { roomId: string; roomName: string | null };
+/** #1161: `directWith`, on an update, says the place is a direct message, which opens at a Room's address. */
+export type WaitingPlace = {
+  roomId: string;
+  roomName: string | null;
+  directWith?: { id: string; name: string } | null;
+};
 export type WaitingApproval = Waiting["approvals"][number];
 export type WaitingFailure = Waiting["failures"][number];
 type Update = Waiting["updates"][number];
@@ -18,7 +23,7 @@ export type ApprovalChoice = { decision: "approve" } | { decision: "decline"; re
 
 const STORY_WORDS = 6;
 
-const placeOf = (place: Place) => (place.roomName === null ? "your conversation" : `#${place.roomName}`);
+const placeOf = (place: WaitingPlace) => (place.roomName === null ? "your conversation" : `#${place.roomName}`);
 
 /** How long until an approval expires, in words: "expires in 4 min", "expired". */
 export function expiryOf(expiresAt: string, now: Date): string {
@@ -185,8 +190,14 @@ function FailureRow({
   );
 }
 
-function UpdateRow({ item, onOpen }: { item: Update; onOpen: (place: Place) => void }) {
-  const title = item.roomName === null ? `Your conversation with ${item.people.join(", ")}` : `#${item.roomName}`;
+function UpdateRow({ item, onOpen }: { item: Update; onOpen: (place: WaitingPlace) => void }) {
+  // #1161: a direct message's line is by the other person's name.
+  const title =
+    item.directWith !== null
+      ? item.directWith.name
+      : item.roomName === null
+        ? `Your conversation with ${item.people.join(", ")}`
+        : `#${item.roomName}`;
   const count = item.unread > 0 ? item.unread : item.count;
   return (
     <li>
@@ -240,7 +251,7 @@ export function WaitingOnYou({
 }: {
   waiting: Waiting | "failed" | null;
   now: Date;
-  onOpen: (place: Place) => void;
+  onOpen: (place: WaitingPlace) => void;
   /** Reads the page again after a failed reading. */
   onRetry: () => Promise<void>;
   /** Sends a decision; resolves with what to say when it failed, or `null`. */

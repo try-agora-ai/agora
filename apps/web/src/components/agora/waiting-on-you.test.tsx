@@ -69,6 +69,7 @@ const waiting = WaitingOnYouResponse.parse({
     {
       roomId: QA,
       roomName: "QA",
+      directWith: null,
       lastSeq: 40,
       firstUnreadSeq: 31,
       unread: 6,
@@ -83,6 +84,7 @@ const waiting = WaitingOnYouResponse.parse({
     {
       roomId: CHAT,
       roomName: null,
+      directWith: null,
       lastSeq: 12,
       firstUnreadSeq: 10,
       unread: 3,
@@ -94,6 +96,7 @@ const waiting = WaitingOnYouResponse.parse({
     {
       roomId: OLD,
       roomName: "Launch",
+      directWith: null,
       lastSeq: 7,
       firstUnreadSeq: null,
       unread: 0,
@@ -219,6 +222,41 @@ it("lists the updates of each Room by day as one-line stories, and folds the Roo
 
   fireEvent.click(row);
   expect(props.onOpen).toHaveBeenCalledWith(expect.objectContaining({ roomId: QA, roomName: "QA" }));
+});
+
+// fails if: a direct message's line is not by the other person's name, or does not open the direct message itself
+it("lists a direct message in Updates by the other person's name and opens it", () => {
+  const DIRECT = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c9";
+  const { props } = renderWaiting({
+    waiting: {
+      ...waiting,
+      updates: [
+        {
+          roomId: DIRECT,
+          roomName: null,
+          directWith: { id: BEA.id, name: "Bea" },
+          lastSeq: 5,
+          firstUnreadSeq: 4,
+          unread: 2,
+          count: 2,
+          people: ["Bea"],
+          story: [
+            { name: "Bea", text: "Lunch?" },
+            { name: "Bea", text: "At noon" },
+          ],
+          lastAt: at(13, 9, 50),
+        },
+      ],
+      updatesSinceYouLeft: 2,
+    },
+  });
+
+  const row = within(screen.getByRole("list", { name: "Today" })).getByRole("button");
+  expect(row.textContent).toBe("Bea2Bea: Lunch? → Bea: At noon");
+  fireEvent.click(row);
+  expect(props.onOpen).toHaveBeenCalledWith(
+    expect.objectContaining({ roomId: DIRECT, directWith: { id: BEA.id, name: "Bea" } }),
+  );
 });
 
 // fails if: "Mark all read" does not reach the action, or shows when nothing is unread

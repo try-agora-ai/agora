@@ -118,6 +118,8 @@ type Props = {
 export function DirectMessageList({ client, list, selectedId, onOpen }: Props) {
   const { directMessages, error } = list;
   const [picking, setPicking] = useState(false);
+  // #1161: the section's badge: what the other people wrote and the person has not read, in all their direct messages.
+  const unread = directMessages?.reduce((sum, each) => sum + each.unread, 0) ?? 0;
 
   return (
     <SidebarGroup className="gap-1 p-0 pt-4">
@@ -128,6 +130,13 @@ export function DirectMessageList({ client, list, selectedId, onOpen }: Props) {
         >
           Direct messages
         </SidebarGroupLabel>
+        {/* Beside the label, not in it: the label names the list, which keeps its name. */}
+        {unread > 0 && (
+          <span className="mr-auto min-w-5 rounded-full bg-(--sidebar-approval) px-1.5 text-center text-11 leading-4.25 font-medium text-sidebar">
+            {unread > 99 ? "99+" : unread}
+            <span className="sr-only"> unread direct messages</span>
+          </span>
+        )}
         <Button
           variant="ghost"
           size="icon"
