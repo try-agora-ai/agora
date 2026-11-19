@@ -4,7 +4,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 // agent's editor, as a person does: Add knowledge, the X of a Collection's card, and Review changes.
 
 /** Marks `collections` in Add knowledge of the editor `form`, and adds them. */
-async function addKnowledge(page: Page, form: Locator, collections: string[]) {
+export async function addKnowledge(page: Page, form: Locator, collections: string[]) {
   await form.getByRole("button", { name: "Add knowledge", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Add knowledge", exact: true });
   for (const name of collections) await picker.getByRole("button", { name, exact: true }).click();
