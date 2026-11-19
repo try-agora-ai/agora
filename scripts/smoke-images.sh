@@ -301,9 +301,10 @@ done
 check_security_headers "$api/health"
 # fails if: the image takes a wildcard into img-src, or the one origin it is given does not reach the header
 echo "== web: img-src takes the one origin of the attachments' storage"
-docker run --rm --entrypoint /docker-entrypoint.sh -e API_ORIGIN=http://api:3000 -e NGINX_RESOLVER=127.0.0.11 \
-  -e ATTACHMENT_IMAGE_ORIGIN=https://storage.example.com "agora-web:$id" nginx -T 2>&1 |
-  grep -qF 'set $attachment_image_src " https://storage.example.com";' ||
+# Read whole before grep: with pipefail, grep -q leaving at the first match makes nginx -T fail on a closed pipe (#1177).
+configuration=$(docker run --rm --entrypoint /docker-entrypoint.sh -e API_ORIGIN=http://api:3000 \
+  -e NGINX_RESOLVER=127.0.0.11 -e ATTACHMENT_IMAGE_ORIGIN=https://storage.example.com "agora-web:$id" nginx -T 2>&1)
+grep -qF 'set $attachment_image_src " https://storage.example.com";' <<<"$configuration" ||
   { echo "the web did not take ATTACHMENT_IMAGE_ORIGIN into its configuration" >&2; exit 1; }
 if docker run --rm --entrypoint /docker-entrypoint.sh -e API_ORIGIN=http://api:3000 -e NGINX_RESOLVER=127.0.0.11 \
   -e ATTACHMENT_IMAGE_ORIGIN='https://*.example.com' "agora-web:$id" nginx -t >/dev/null 2>&1; then
