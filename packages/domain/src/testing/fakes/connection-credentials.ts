@@ -24,7 +24,7 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
     id: string;
     workspaceId: string;
     connectionId: string;
-    provider: OAuthProvider | "mcp";
+    provider: OAuthProvider | "mcp" | "openai_codex";
     account: ConnectedAccount;
     status: "active" | "invalid";
     /** The authorization the tokens came from: 1 at the connection, the next one at each reconnection, as the vault's. */
@@ -342,6 +342,112 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
       await held.released;
     }
     return ok({ grant: credential.grant });
+  }
+
+  /** #1166: each device code the vault started, and where the person is with it at the provider. */
+  readonly deviceAuthorizations: Array<{
+    id: string;
+    workspaceId: string;
+    connectionId: string;
+    userCode: string;
+    status: "pending" | "connected" | "denied" | "expired";
+    approvedAs: ConnectedAccount | null;
+    credentialId: string | null;
+  }> = [];
+  private deviceUnavailable = false;
+
+  /** #1166: the next start or poll of a device code finds the provider down. */
+  failNextDeviceCall(): void {
+    this.deviceUnavailable = true;
+  }
+
+  /** #1166: the person enters `userCode` at the provider and approves as `account`. */
+  approveDevice(userCode: string, account: ConnectedAccount): void {
+    this.deviceByCode(userCode).approvedAs = account;
+  }
+
+  denyDevice(userCode: string): void {
+    this.deviceByCode(userCode).status = "denied";
+  }
+
+  expireDevice(userCode: string): void {
+    this.deviceByCode(userCode).status = "expired";
+  }
+
+  /** #1166: the provider stopped taking the subscription's tokens, as a refused renewal leaves it. */
+  invalidateCredential(credentialId: string): void {
+    const credential = this.credentials.find((each) => each.id === credentialId);
+    if (!credential) throw new Error("FakeConnectionCredentials: no such credential");
+    credential.status = "invalid";
+  }
+
+  private deviceByCode(userCode: string) {
+    const device = this.deviceAuthorizations.find((each) => each.userCode === userCode);
+    if (!device) throw new Error(`FakeConnectionCredentials: no device code ${userCode}`);
+    return device;
+  }
+
+  async startDeviceAuthorization(input: { workspaceId: string; connectionId: string }) {
+    if (this.deviceUnavailable) {
+      this.deviceUnavailable = false;
+      return err({ code: "provider_unavailable" as const });
+    }
+    const id = uuidv7(new Date());
+    const userCode = `CODE-${this.deviceAuthorizations.length + 1}`;
+    this.deviceAuthorizations.push({
+      id,
+      workspaceId: input.workspaceId,
+      connectionId: input.connectionId,
+      userCode,
+      status: "pending",
+      approvedAs: null,
+      credentialId: null,
+    });
+    return ok({
+      authorizationId: id,
+      verificationUri: "https://auth.openai.test/codex/device",
+      userCode,
+      intervalSeconds: 5,
+      expiresAt: new Date("2026-01-01T00:15:00.000Z"),
+    });
+  }
+
+  async pollDeviceAuthorization(input: { workspaceId: string; authorizationId: string }) {
+    const device = this.deviceAuthorizations.find(
+      (each) => each.id === input.authorizationId && each.workspaceId === input.workspaceId,
+    );
+    if (!device) return err({ code: "authorization_not_found" as const });
+    if (this.deviceUnavailable) {
+      this.deviceUnavailable = false;
+      return err({ code: "provider_unavailable" as const });
+    }
+    if (device.status === "pending" && device.approvedAs) {
+      const credentialId = uuidv7(new Date());
+      this.credentials.push({
+        id: credentialId,
+        workspaceId: device.workspaceId,
+        connectionId: device.connectionId,
+        provider: "openai_codex",
+        account: device.approvedAs,
+        status: "active",
+        grant: 1,
+        userId: null,
+      });
+      device.status = "connected";
+      device.credentialId = credentialId;
+    }
+    if (device.status === "connected" && device.credentialId && device.approvedAs) {
+      return ok({ status: "connected" as const, credentialId: device.credentialId, account: device.approvedAs });
+    }
+    return ok({ status: device.status === "connected" ? ("pending" as const) : device.status });
+  }
+
+  async credentialStatus(input: { workspaceId: string; credentialId: string }) {
+    const credential = this.credentials.find(
+      (each) => each.id === input.credentialId && each.workspaceId === input.workspaceId,
+    );
+    if (!credential) return err({ code: "credential_not_found" as const });
+    return ok(credential.status);
   }
 
   async retire(input: { workspaceId: string; credentialId: string; userId?: string }) {
