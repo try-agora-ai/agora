@@ -1,0 +1,186 @@
+import { toPublicId } from "@agora/contracts";
+import { sql } from "drizzle-orm";
+import type { Deps } from "../../deps.ts";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Tx } from "../../platform/db/tx.ts";
+import { uuidv7 } from "../../platform/ids.ts";
+import { err, ok, type Result } from "../../platform/result.ts";
+import { findWorkspaceFeatures } from "../identity/index.ts";
+import { canManageModelSubscription } from "../policy/index.ts";
+import {
+  findLiveSubscription,
+  insertConnectingSubscription,
+  markSubscriptionConnected,
+  markSubscriptionEnded,
+  type SubscriptionRecord,
+} from "./model-subscription.repo.ts";
+
+// #1166 (ADR-0133): the workspace's ChatGPT subscription in Manage → Models. The vault runs the device code and keeps
+// the credential; here is only which attempt is live and the account. Whoever may not manage it gets `not_found`: the
+// section does not exist for them (404, as anything they may not see).
+
+const PROVIDER = "openai-codex" as const;
+
+export type ModelSubscriptionView =
+  | { provider: typeof PROVIDER; state: "not_connected" | "connecting" }
+  | {
+      provider: typeof PROVIDER;
+      state: "connected";
+      account: { id: string; email: string | null };
+      connectedAt: Date;
+      valid: boolean;
+    };
+
+export type ModelSubscriptionDeviceCode = {
+  verificationUri: string;
+  userCode: string;
+  intervalSeconds: number;
+  expiresAt: Date;
+};
+
+export type ModelSubscriptionPoll =
+  | { status: "pending" | "slow_down" | "denied" | "expired" }
+  | { status: "connected"; subscription: ModelSubscriptionView };
+
+type SubscriptionDeps = Pick<Deps, "db" | "clock" | "logger" | "connectionCredentials">;
+type NotFound = { code: "not_found" };
+type Unavailable = { code: "provider_unavailable" };
+
+async function mayManage(deps: SubscriptionDeps, auth: AuthContext): Promise<boolean> {
+  const facts = await findWorkspaceFeatures(deps, auth);
+  return facts !== undefined && canManageModelSubscription(auth, facts);
+}
+
+/** Two attempts of the same workspace at once take turns, so at most one is live (the unique index guarantees it). */
+async function lockSubscriptions(tx: Tx, auth: AuthContext): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`model_subscription:${auth.workspaceId}`}, 0))`);
+}
+
+function connectedView(record: SubscriptionRecord, valid: boolean): ModelSubscriptionView {
+  return {
+    provider: PROVIDER,
+    state: "connected",
+    account: { id: record.accountId ?? "", email: record.accountEmail },
+    connectedAt: record.connectedAt ?? new Date(0),
+    valid,
+  };
+}
+
+const logFields = (auth: AuthContext) => ({
+  workspaceId: toPublicId("workspace", auth.workspaceId),
+  provider: PROVIDER,
+});
+
+export async function getModelSubscription(
+  deps: SubscriptionDeps,
+  auth: AuthContext,
+): Promise<Result<ModelSubscriptionView, NotFound>> {
+  if (!(await mayManage(deps, auth))) return err({ code: "not_found" });
+  const live = await findLiveSubscription(deps.db, auth);
+  if (!live) return ok({ provider: PROVIDER, state: "not_connected" });
+  if (live.status === "connecting" || live.credentialId === null)
+    return ok({ provider: PROVIDER, state: "connecting" });
+  const status = await deps.connectionCredentials.credentialStatus({
+    workspaceId: auth.workspaceId,
+    credentialId: live.credentialId,
+  });
+  // The vault down says nothing about the credential: it shows as it was; one the vault no longer has is not valid.
+  const valid = status.ok ? status.value === "active" : status.error.code === "vault_unavailable";
+  return ok(connectedView(live, valid));
+}
+
+/** Starts a device code. An attempt still waiting is replaced; a connected subscription is disconnected first. */
+export async function connectModelSubscription(
+  deps: SubscriptionDeps,
+  auth: AuthContext,
+): Promise<Result<ModelSubscriptionDeviceCode, NotFound | Unavailable | { code: "subscription_already_connected" }>> {
+  if (!(await mayManage(deps, auth))) return err({ code: "not_found" });
+  const live = await findLiveSubscription(deps.db, auth);
+  if (live?.status === "connected") return err({ code: "subscription_already_connected" });
+  const now = deps.clock.now();
+  const connectionId = uuidv7(now);
+  const started = await deps.connectionCredentials.startDeviceAuthorization({
+    workspaceId: auth.workspaceId,
+    connectionId,
+  });
+  if (!started.ok) return err({ code: "provider_unavailable" });
+  const replaced = await deps.db.transaction(async (tx) => {
+    await lockSubscriptions(tx, auth);
+    const current = await findLiveSubscription(tx, auth, { lock: true });
+    if (current?.status === "connected") return false;
+    if (current) await markSubscriptionEnded(tx, auth, current.id, now);
+    await insertConnectingSubscription(tx, auth, {
+      id: uuidv7(now),
+      connectionId,
+      authorizationId: started.value.authorizationId,
+      now,
+    });
+    return true;
+  });
+  if (!replaced) return err({ code: "subscription_already_connected" });
+  deps.logger.info("model subscription connecting", logFields(auth));
+  const { verificationUri, userCode, intervalSeconds, expiresAt } = started.value;
+  return ok({ verificationUri, userCode, intervalSeconds, expiresAt });
+}
+
+/** Asks the vault once about the waiting device code; the screen calls it at the interval. */
+export async function pollModelSubscription(
+  deps: SubscriptionDeps,
+  auth: AuthContext,
+): Promise<Result<ModelSubscriptionPoll, NotFound | Unavailable | { code: "subscription_not_connecting" }>> {
+  if (!(await mayManage(deps, auth))) return err({ code: "not_found" });
+  const live = await findLiveSubscription(deps.db, auth);
+  if (live?.status !== "connecting" || live.authorizationId === null) {
+    return err({ code: "subscription_not_connecting" });
+  }
+  const polled = await deps.connectionCredentials.pollDeviceAuthorization({
+    workspaceId: auth.workspaceId,
+    authorizationId: live.authorizationId,
+  });
+  if (!polled.ok && polled.error.code === "provider_unavailable") return err({ code: "provider_unavailable" });
+  const answer = polled.ok ? polled.value : ({ status: "expired" } as const);
+  const now = deps.clock.now();
+  switch (answer.status) {
+    case "pending":
+    case "slow_down":
+      return ok({ status: answer.status });
+    case "denied":
+    case "expired": {
+      await markSubscriptionEnded(deps.db, auth, live.id, now);
+      deps.logger.info("model subscription ended", { ...logFields(auth), outcome: answer.status });
+      return ok({ status: answer.status });
+    }
+    case "connected": {
+      const values = {
+        credentialId: answer.credentialId,
+        accountId: answer.account.id,
+        accountEmail: answer.account.email,
+        now,
+      };
+      await markSubscriptionConnected(deps.db, auth, live.id, values);
+      deps.logger.info("model subscription connected", logFields(auth));
+      const record = { ...live, ...values, status: "connected" as const, connectedAt: now };
+      return ok({ status: "connected", subscription: connectedView(record, true) });
+    }
+  }
+}
+
+/** Retires the credential in the vault and ends the subscription; with none, nothing changes. */
+export async function disconnectModelSubscription(
+  deps: SubscriptionDeps,
+  auth: AuthContext,
+): Promise<Result<null, NotFound | Unavailable>> {
+  if (!(await mayManage(deps, auth))) return err({ code: "not_found" });
+  const live = await findLiveSubscription(deps.db, auth);
+  if (!live) return ok(null);
+  if (live.credentialId !== null) {
+    const retired = await deps.connectionCredentials.retire({
+      workspaceId: auth.workspaceId,
+      credentialId: live.credentialId,
+    });
+    if (!retired.ok) return err({ code: "provider_unavailable" });
+  }
+  await markSubscriptionEnded(deps.db, auth, live.id, deps.clock.now());
+  deps.logger.info("model subscription disconnected", logFields(auth));
+  return ok(null);
+}

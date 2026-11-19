@@ -315,8 +315,8 @@ export function createVaultConnectionCredentials(
       }
       const { status, credential_id, account } = answer.value;
       if (status !== "connected") return ok({ status });
-      const credentialId = credential_id === undefined ? undefined : fromPublicId("credential", credential_id);
-      if (credentialId === undefined || account === undefined) {
+      const credentialId = credential_id == null ? undefined : fromPublicId("credential", credential_id);
+      if (credentialId === undefined || account == null) {
         throw new VaultError("The vault answered connected without a credential");
       }
       return ok({

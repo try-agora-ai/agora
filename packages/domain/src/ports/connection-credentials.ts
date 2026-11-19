@@ -157,7 +157,10 @@ export type ConnectionCredentials = {
    * id stays in the vault. `provider_not_configured` when the vault has no client for it, `provider_unavailable` when
    * it or the vault did not answer.
    */
-  startDeviceAuthorization(input: { workspaceId: string; connectionId: string }): Promise<
+  startDeviceAuthorization(input: {
+    workspaceId: string;
+    connectionId: string;
+  }): Promise<
     Result<
       { authorizationId: string; verificationUri: string; userCode: string; intervalSeconds: number; expiresAt: Date },
       { code: "provider_not_configured" | "provider_unavailable" }
@@ -168,7 +171,10 @@ export type ConnectionCredentials = {
    * `connected` names the credential and the account; `denied` and `expired` end it. `authorization_not_found` when the
    * workspace has no such device code; `provider_unavailable` when the provider or the vault did not answer.
    */
-  pollDeviceAuthorization(input: { workspaceId: string; authorizationId: string }): Promise<
+  pollDeviceAuthorization(input: {
+    workspaceId: string;
+    authorizationId: string;
+  }): Promise<
     Result<
       | { status: "pending" | "slow_down" | "denied" | "expired" }
       | { status: "connected"; credentialId: string; account: ConnectedAccount },

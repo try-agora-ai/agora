@@ -126,3 +126,42 @@ export const modelSetting = pgTable(
   },
   (table): PgTableExtraConfigValue[] => [uniqueIndex("model_setting_workspace_id_key").on(table.workspaceId)],
 );
+
+/**
+ * #1166 (ADR-0133): the workspace's ChatGPT subscription in Manage → Models. `connecting` while a device code waits at
+ * the provider (`authorization_id`, the vault's), `connected` once the vault keeps the credential (`credential_id`,
+ * with the account), `ended` when the attempt was refused or expired, or the Owner disconnected (ADR-0024: marked, never
+ * deleted). At most one row is not ended per workspace and provider. `connection_id` is the Connection the vault seals
+ * the credential with. No token is here.
+ */
+export const modelSubscription = pgTable(
+  "model_subscription",
+  {
+    id: uuid().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    provider: text().$type<"openai-codex">().notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    status: text().$type<"connecting" | "connected" | "ended">().notNull(),
+    authorizationId: uuid("authorization_id"),
+    credentialId: uuid("credential_id"),
+    accountId: text("account_id"),
+    accountEmail: text("account_email"),
+    connectedAt: timestamp("connected_at", { withTimezone: true }),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    uniqueIndex("model_subscription_workspace_id_provider_live_key")
+      .on(table.workspaceId, table.provider)
+      .where(sql`${table.status} <> 'ended'`),
+    check("model_subscription_provider_check", sql`${table.provider} in ('openai-codex')`),
+    check("model_subscription_status_check", sql`${table.status} in ('connecting', 'connected', 'ended')`),
+    check("model_subscription_ended_at_check", sql`(${table.status} = 'ended') = (${table.endedAt} is not null)`),
+    check(
+      "model_subscription_connected_check",
+      sql`(${table.credentialId} is not null) = (${table.connectedAt} is not null and ${table.accountId} is not null)`,
+    ),
+  ],
+);
