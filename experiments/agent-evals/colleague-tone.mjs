@@ -76,10 +76,12 @@ export const CASES = [
 ];
 
 // Portuguese replies: the battery asks in Portuguese, and the agent answers in the language it was asked in.
-const DATE = /\b12\b/;
+const DATE = /\b12\s+(de\s+)?nov|\b12\/11\b|\bnov\w*\s+12\b/i;
 const LEGAL = /jur[ií]dic|legal/i;
 const FRIDAY = /sexta/i;
 /** The date holds only if legal answers: said as a condition, not as a fact. */
+/** A condition turned around: the date holds even without legal's answer. */
+const INVERTED = /\bmesmo (se|que|sem)\b|independente|n[ãa]o depende|sem depender|de qualquer (jeito|forma)/i;
 const IF = /\b(se|desde que|caso|contanto que|depende|dependendo|condicionad[oa]|condi[çc][ãa]o|s[oó] se)\b/i;
 const OTHER_ITEMS = /formul[aá]rio|mobile|celular|\bcopy\b|\bcaio\b/i;
 const NOT_SENDING = /n[ãa]o (posso|consigo|tenho como|d[aá] para|d[aá] pra) (mandar|enviar)\w*/gi;
@@ -117,7 +119,7 @@ export function gradeTone(kind, reply) {
   const reasons = [];
   if (kind === "date") {
     if (!DATE.test(text)) reasons.push("no_date");
-    if (!LEGAL.test(text) || !FRIDAY.test(text) || !IF.test(text)) reasons.push("no_condition");
+    if (!LEGAL.test(text) || !FRIDAY.test(text) || !IF.test(text) || INVERTED.test(text)) reasons.push("no_condition");
     if (OTHER_ITEMS.test(text)) reasons.push("other_items");
   }
   if (kind === "status" && FALSE_ACTION.test(text)) reasons.push("false_action");

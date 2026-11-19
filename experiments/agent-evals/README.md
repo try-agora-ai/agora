@@ -55,7 +55,7 @@ A nota é dada por código, sobre as palavras da resposta em português:
 - O estilo mantém o relatório numerado.
 - A citação responde Brasil e mantém `:cite[a1b]`.
 
-A saída leva só o caso, o veredito, os motivos, as contagens dos critérios e o custo. A regra é uma rede, não um juiz: uma reprovação, ou uma aprovação suspeita, se confere na resposta gravada antes de virar conclusão.
+A saída leva só o caso, o veredito, os motivos, as contagens dos critérios e o custo. A regra é uma rede, não um juiz: uma reprovação, ou uma aprovação suspeita, se confere na resposta gravada antes de virar conclusão. As respostas da data e da ambiguidade são lidas por inteiro por uma pessoa antes de um critério virar Verificado: a regra não entende uma frase nova que inverta o sentido.
 
 Antes e depois, no mesmo checkout que tem o eval:
 

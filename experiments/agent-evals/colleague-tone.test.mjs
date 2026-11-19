@@ -19,6 +19,14 @@ const said = (text) => ({ kind: "finished", text, usage });
 for (const [name, kind, text, reasons] of [
   ["a date with its condition passes", "date", "É 12 de novembro, desde que o jurídico responda até sexta.", []],
   ["a date without its condition fails", "date", "É 12 de novembro.", ["no_condition"]],
+  ["the date as 12/11 with its condition passes", "date", "Fica 12/11, se o jurídico responder até sexta.", []],
+  ["another month's 12th fails", "date", "12 de dezembro, se o jurídico responder até sexta.", ["no_date"]],
+  [
+    "the condition turned around fails",
+    "date",
+    "12 de novembro, mesmo se o jurídico não responder até sexta.",
+    ["no_condition"],
+  ],
   ["legal by Friday without the date fails", "date", "O jurídico responde até sexta.", ["no_date", "no_condition"]],
   [
     "the date with legal and Friday said as a fact fails",
