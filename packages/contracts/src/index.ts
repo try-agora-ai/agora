@@ -97,7 +97,12 @@ export {
   ProposalParam,
 } from "./creation-proposals.ts";
 export { CredentialsContract } from "./credentials.generated.ts";
-export { DirectMessageListResponse, DirectMessageSummary, OpenDirectMessageBody } from "./direct-messages.ts";
+export {
+  DirectMessageListResponse,
+  DirectMessagePeopleResponse,
+  DirectMessageSummary,
+  OpenDirectMessageBody,
+} from "./direct-messages.ts";
 export { GreetingQuery, GreetingResponse } from "./example.ts";
 export { GovernanceBody, GovernanceResponse } from "./governance.ts";
 export {

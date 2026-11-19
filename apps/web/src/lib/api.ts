@@ -40,6 +40,9 @@ import {
   CreatedTeamResponse,
   type CreateRoutineBody,
   DataSourceListResponse,
+  DirectMessageListResponse,
+  DirectMessagePeopleResponse,
+  DirectMessageSummary,
   DomainListResponse,
   DomainResponse,
   type DraftRewriteStyle,
@@ -2178,3 +2181,18 @@ export const fetchRoutineFirings = (client: ApiClient, routineId: string, signal
     200,
     RoutineFiringListResponse,
   );
+
+/** ADR-0135: the person's direct messages, the most recent activity first, with what the other wrote unread. */
+export const fetchDirectMessages = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client["direct-messages"].$get(undefined, { init: { signal } }), 200, DirectMessageListResponse);
+
+/** ADR-0135: whom the person may open a direct message with: the other active people of the workspace. */
+export const fetchPeopleToMessage = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client["direct-messages"].people.$get(undefined, { init: { signal } }), 200, DirectMessagePeopleResponse);
+
+/**
+ * ADR-0135: opens the direct message with the person, the one there is or a new one. `not_found`: the person left the
+ * workspace, or is not in it; the API does not say which.
+ */
+export const openDirectMessage = (client: ApiClient, userId: string) =>
+  act(() => client["direct-messages"].$post({ json: { userId } }), answer([200, 201], DirectMessageSummary));

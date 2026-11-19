@@ -180,6 +180,11 @@ type Props = {
         onOpenItem: (item: { kind: "skill"; id: string }) => void;
       }
     | undefined;
+  /**
+   * ADR-0135: a direct message, drawn by this same view: the other person's name alone in the header, with no Room
+   * details, people panel nor memory; who is in it never changes.
+   */
+  direct?: { name: string } | undefined;
 };
 
 // How long a read the API did not take waits before it is sent again (#17).
@@ -228,6 +233,7 @@ export function RoomView({
   onOpenRun,
   onEditAgent,
   personal,
+  direct,
 }: Props) {
   // #420: Room settings beside the conversation, at the section the address names; closing it gives the focus back to
   // what opened it (the name or the faces).
@@ -779,7 +785,7 @@ export function RoomView({
           userId={user.id}
           context="Room"
           title={roomName}
-          personalTitle={personal?.title}
+          personalTitle={personal?.title ?? direct?.name}
           settingsOpen={settings !== null}
           settingsRef={settingsName}
           toggleSettings={(trigger) => {

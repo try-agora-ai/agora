@@ -1,11 +1,18 @@
 import {
   type DirectMessageListResponse,
+  type DirectMessagePeopleResponse,
   type DirectMessageSummary,
   fromPublicId,
   OpenDirectMessageBody,
   toPublicId,
 } from "@agora/contracts";
-import { type Deps, type DirectMessageView, listDirectMessages, openDirectMessage } from "@agora/domain";
+import {
+  type Deps,
+  type DirectMessageView,
+  listDirectMessages,
+  listPeopleToMessage,
+  openDirectMessage,
+} from "@agora/domain";
 import { recordDirectMessageOpened } from "@agora/telemetry";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
@@ -32,6 +39,13 @@ export const directMessageRoutes = (deps: Deps) =>
     .get("", async (c) => {
       const body: DirectMessageListResponse = {
         directMessages: (await listDirectMessages(deps, c.get("auth"))).map(toSummaryDto),
+      };
+      return c.json(body, 200);
+    })
+    .get("/people", async (c) => {
+      const people = await listPeopleToMessage(deps, c.get("auth"));
+      const body: DirectMessagePeopleResponse = {
+        people: people.map((person) => ({ id: toPublicId("user", person.id), name: person.name })),
       };
       return c.json(body, 200);
     })

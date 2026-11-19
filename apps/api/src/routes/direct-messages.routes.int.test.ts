@@ -1,5 +1,6 @@
 import {
   DirectMessageListResponse,
+  DirectMessagePeopleResponse,
   DirectMessageSummary,
   Problem,
   RoomEvent,
@@ -221,4 +222,25 @@ it("the list shows the other's direct message from its first message, with what 
     (await send(app, cid, "POST", `/rooms/${id}/messages`, { eventId: nextEventId(), text: "three" })).status,
   ).toBe(201);
   expect(await list(app, bea)).toEqual([expect.objectContaining({ id, unread: 1 })]);
+});
+
+// fails if: the people to message include the caller, a person of another workspace or a removed one, or show more than
+// the id and the name
+it("the people to message are the other active people of the workspace, by name", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, bea, cid, outsider } = await scenario(deps);
+  expect((await send(app, owner, "DELETE", `/members/${userIdOf(cid)}`)).status).toBe(204);
+
+  const seen = await expectJson(await get(app, bea, "/direct-messages/people"), 200, DirectMessagePeopleResponse);
+  expect(seen.people).toEqual([
+    { id: userIdOf(owner), name: "Ada" },
+    { id: expect.stringMatching(/^user_/), name: "Mia" },
+  ]);
+  const theirs = await expectJson(
+    await get(app, outsider, "/direct-messages/people"),
+    200,
+    DirectMessagePeopleResponse,
+  );
+  expect(theirs.people).toEqual([]);
 });

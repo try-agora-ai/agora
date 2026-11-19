@@ -8,6 +8,7 @@ import type { NavigationCollection } from "@/components/agora/collection-navigat
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
 import { ConversationHome, type FirstMessage } from "@/components/agora/conversation-home.tsx";
 import { ConversationList, NewConversationItem, UNTITLED_CONVERSATION } from "@/components/agora/conversation-list.tsx";
+import { DirectMessageList } from "@/components/agora/direct-message-list.tsx";
 import { FirstAgentButton } from "@/components/agora/first-agent-button.tsx";
 import { LoadError } from "@/components/agora/load-error.tsx";
 import { MessageSearch } from "@/components/agora/message-search.tsx";
@@ -33,6 +34,7 @@ import { focusWorkSearch, WorkSearchField, WorkSearchResults } from "@/component
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
 import { useConversations } from "@/hooks/use-conversations.ts";
+import { useDirectMessages } from "@/hooks/use-direct-messages.ts";
 import { useOnboarding } from "@/hooks/use-onboarding.ts";
 import { usePageFocus, usePageTitle } from "@/hooks/use-page-title.ts";
 import { useProviderReturn } from "@/hooks/use-provider-return.ts";
@@ -262,6 +264,15 @@ export function Work({
   // ADR-0086: a conversation of the personal chat opens and is read as a Room is, by the same reading and the same view.
   const conversationOpen = route.kind === "conversation";
   const roomId = route.kind === "room" ? route.roomId : route.kind === "conversation" ? route.conversationId : null;
+  const direct = useDirectMessages({
+    client,
+    enabled: managePage === null && libraryPageOf(route) === null,
+    onSignedOut,
+    failureText,
+  });
+  // ADR-0135: a direct message opens at a Room's address, read and drawn as a Room, under the other person's name.
+  const directOpen =
+    route.kind === "room" ? direct.directMessages?.find((listed) => listed.id === route.roomId) : undefined;
   // Founder's decision of 2026-11-05 (ADR-0086): opening Work leads to the home of the personal chat; a Room opens by a
   // click or its link.
   const chatHome = route.kind === "home" || route.kind === "new-conversation";
@@ -769,6 +780,9 @@ export function Work({
             />
           ),
         }}
+        directMessages={
+          <DirectMessageList client={client} list={direct} selectedId={directOpen?.id ?? null} onOpen={openRoom} />
+        }
         {...(managePage === null
           ? { area: library ? ("library" as const) : ("work" as const) }
           : {
@@ -861,9 +875,11 @@ export function Work({
         {readingId !== null && (
           <RoomShell
             key={readingId}
-            roomName={conversationOpen ? (conversationShown?.title ?? "") : (listedRoom?.name ?? "")}
+            roomName={
+              conversationOpen ? (conversationShown?.title ?? "") : (directOpen?.with.name ?? listedRoom?.name ?? "")
+            }
             since={openedAt}
-            member={conversationOpen || listedRoom?.access === "member"}
+            member={conversationOpen || directOpen !== undefined || listedRoom?.access === "member"}
             banner={banner}
             personal={conversationOpen}
           />
@@ -881,7 +897,8 @@ export function Work({
             client={client}
             navigate={navigate}
             realtime={realtime}
-            room={room.room}
+            room={directOpen ? { ...room.room, name: directOpen.with.name } : room.room}
+            direct={directOpen && { name: directOpen.with.name }}
             initialHistory={room.history}
             openedAt={openedAt}
             workspaceName={workspace.name}
@@ -909,7 +926,10 @@ export function Work({
               onRenamed: (name: string) => renamedRoom(room.room.id, name),
               onArchived: (archived: boolean, name: string) => archivedRoom(room.room.id, name, archived),
               // #17: the Room seen up to `seq` clears its "@", here and, through the API, on the next reading.
-              onSeen: (seq: number, keepalive?: boolean) => seen(room.room.id, seq, keepalive),
+              onSeen: (seq: number, keepalive?: boolean) => {
+                if (directOpen) direct.read(directOpen.id);
+                return seen(room.room.id, seq, keepalive);
+              },
             })}
             onCreateAgent={() => go(NEW_AGENT_PATH)}
             onOpenAgents={() => go(AGENTS_PATH)}

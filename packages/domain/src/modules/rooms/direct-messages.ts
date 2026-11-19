@@ -4,7 +4,7 @@ import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts"
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { findActiveRole, findPeopleNamesEverInWorkspace, holdActiveRole } from "../identity/index.ts";
+import { findActiveRole, findPeopleNamesEverInWorkspace, holdActiveRole, listPeople } from "../identity/index.ts";
 import { canJoin, canStartDirectMessage } from "../policy/index.ts";
 import {
   type DirectMessageRow,
@@ -142,4 +142,17 @@ async function withNames(
 /** ADR-0135: the caller's direct messages, the most recent activity first, each with what the other wrote unread. */
 export async function listDirectMessages(deps: Pick<Deps, "db">, auth: AuthContext): Promise<DirectMessageView[]> {
   return withNames(deps, auth, await listDirectMessagesOfCaller(deps.db, auth));
+}
+
+/**
+ * ADR-0135: whom the caller may open a direct message with: every other active person of their workspace, by name.
+ * Only the id and the name, which any member already sees in a Room; never the email, which only People shows.
+ */
+export async function listPeopleToMessage(
+  deps: Pick<Deps, "db">,
+  auth: AuthContext,
+): Promise<Array<{ id: string; name: string }>> {
+  return (await listPeople(deps.db, auth))
+    .filter((person) => canStartDirectMessage(auth, { userId: person.id, workspaceId: auth.workspaceId }) === "allowed")
+    .map((person) => ({ id: person.id, name: person.name }));
 }

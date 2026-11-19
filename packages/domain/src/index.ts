@@ -262,6 +262,7 @@ export {
   listAllRooms,
   listConversations,
   listDirectMessages,
+  listPeopleToMessage,
   listRoomCandidates,
   listRoomEvents,
   listRooms,

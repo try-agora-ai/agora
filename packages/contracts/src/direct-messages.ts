@@ -23,3 +23,12 @@ export type DirectMessageSummary = z.infer<typeof DirectMessageSummary>;
 /** Response of `GET /direct-messages`: the person's direct messages, the most recent activity first. */
 export const DirectMessageListResponse = z.strictObject({ directMessages: z.array(DirectMessageSummary) });
 export type DirectMessageListResponse = z.infer<typeof DirectMessageListResponse>;
+
+/**
+ * Response of `GET /direct-messages/people`: every other active person of the workspace, by name, whom the person may
+ * open a direct message with. Only the id and the name; never the email.
+ */
+export const DirectMessagePeopleResponse = z.strictObject({
+  people: z.array(z.strictObject({ id: UserId, name: z.string() })),
+});
+export type DirectMessagePeopleResponse = z.infer<typeof DirectMessagePeopleResponse>;
