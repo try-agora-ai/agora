@@ -196,34 +196,30 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.versions.outputs.playwright }}
-      # TestWorkflowEnvironment downloads Temporal's CLI (and the run worker's time-skipping server) into /tmp, named by
-      # the SDK's version; the key names the job, since each one downloads a different set.
+      # #1139: TestWorkflowEnvironment reads Temporal's server binaries (the development server's and the time-skipping
+      # one's) from ~/.cache/agora/temporal (tests/config.ts), named by the SDK's version. The jobs that start a server
+      # (the latency lab's start-up proof follows the script tests) restore them and download what is missing before
+      # the command, so no test spends a download in its own time.
       - name: Restore Temporal's binaries
         id: temporal
-        if: matrix.name == 'test apps/run-worker' || matrix.name == 'test apps/connectors'
+        if: matrix.name == 'test:scripts' || matrix.name == 'test apps/run-worker' || matrix.name == 'test apps/connectors'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            /tmp/temporal-sdk-typescript-${{ steps.versions.outputs.temporal }}
-            /tmp/temporal-test-server-sdk-typescript-${{ steps.versions.outputs.temporal }}
-          key: temporal-${{ runner.os }}-${{ steps.versions.outputs.temporal }}-${{ matrix.name }}
-      # The SDK deletes and downloads again a binary whose mtime is older than a day, and the cache keeps the mtime of
-      # its first download. The file name already pins the version, so a restored binary is made current.
-      - name: Make the restored binaries current
-        if: steps.temporal.outputs.cache-hit == 'true'
-        run: touch /tmp/temporal-*sdk-typescript-${{ steps.versions.outputs.temporal }}
+          path: ~/.cache/agora/temporal
+          key: temporal-${{ runner.os }}-${{ steps.versions.outputs.temporal }}
+      - name: Prepare Temporal's binaries
+        if: matrix.name == 'test:scripts' || matrix.name == 'test apps/run-worker' || matrix.name == 'test apps/connectors'
+        run: bun run temporal:prepare
+      - name: Save Temporal's binaries
+        if: env.SEED_CACHES == 'true' && steps.temporal.outcome == 'success' && steps.temporal.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/agora/temporal
+          key: temporal-${{ runner.os }}-${{ steps.versions.outputs.temporal }}
       - name: ${{ matrix.name }}
         env:
           COMMAND: ${{ matrix.command }}
         run: eval "$COMMAND"
-      - name: Save Temporal's binaries
-        if: env.SEED_CACHES == 'true' && steps.temporal.outputs.cache-hit != 'true' && steps.temporal.outcome == 'success'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            /tmp/temporal-sdk-typescript-${{ steps.versions.outputs.temporal }}
-            /tmp/temporal-test-server-sdk-typescript-${{ steps.versions.outputs.temporal }}
-          key: temporal-${{ runner.os }}-${{ steps.versions.outputs.temporal }}-${{ matrix.name }}
       # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps. The
       # name carries the budget, which the last job reads to hold the whole job to it.
       - name: Time budget (${{ matrix.budget }} min)
@@ -232,8 +228,7 @@ jobs:
         run: node scripts/ci-budget.mjs ${{ matrix.budget }}
 
   # #23: the walkthrough of the epic "Room viva" in a browser, on the whole stack (API, web, the real run worker and
-  # Temporal's development server through the SDK's test environment). Out of `bun run verify`: it needs a browser and
-  # downloads Temporal's binary on its first run.
+  # Temporal's development server through the SDK's test environment). Out of `bun run verify`: it needs a browser.
   e2e:
     name: End-to-end journeys (${{ matrix.shard }}/4)
     # ADR-0092: every journey runs on each push to development, not on a pull request.
@@ -313,15 +308,21 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.versions.outputs.playwright }}
+      # #1139: the same binaries as the tests job, before the journeys start their server.
       - name: Restore Temporal's binaries
         id: temporal
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: /tmp/temporal-sdk-typescript-${{ steps.versions.outputs.temporal }}
-          key: temporal-${{ runner.os }}-${{ steps.versions.outputs.temporal }}-e2e
-      - name: Make the restored binary current
-        if: steps.temporal.outputs.cache-hit == 'true'
-        run: touch /tmp/temporal-sdk-typescript-${{ steps.versions.outputs.temporal }}
+          path: ~/.cache/agora/temporal
+          key: temporal-${{ runner.os }}-${{ steps.versions.outputs.temporal }}
+      - name: Prepare Temporal's binaries
+        run: bun run temporal:prepare
+      - name: Save Temporal's binaries
+        if: env.SEED_CACHES == 'true' && steps.temporal.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/agora/temporal
+          key: temporal-${{ runner.os }}-${{ steps.versions.outputs.temporal }}
       # Docker, which the runner has, builds the Core and the vault and runs the journeys' own S3 (#261).
       - name: The demos of the epics Room viva and Library na Room, the provider down and a person from outside
         # A separate assignment, so a failure of the script stops the step (bash -e) instead of leaving no filter, which
@@ -329,12 +330,6 @@ jobs:
         run: |
           specs=$(node scripts/e2e-shards.mjs ${{ matrix.shard }} 4)
           bun run test:e2e $specs
-      - name: Save Temporal's binaries
-        if: env.SEED_CACHES == 'true' && steps.temporal.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: /tmp/temporal-sdk-typescript-${{ steps.versions.outputs.temporal }}
-          key: temporal-${{ runner.os }}-${{ steps.versions.outputs.temporal }}-e2e
       - name: Keep the traces of a failed journey
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

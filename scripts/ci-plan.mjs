@@ -150,6 +150,8 @@ function stepsFor({ tests, readers, build, architecture, rust, images, e2e, muta
   const run = (name, ...args) => ({ name, command: ["bun", "run", ...(args.length ? args : [name])] });
   const steps = [
     { name: "install", command: ["bun", "install", "--frozen-lockfile"] },
+    // #1139: alone, before any step starts Temporal's server, so no test spends the binary's download in its own time.
+    run("temporal", "temporal:prepare"),
     {
       name: "audit",
       // #1124: picomatch <= 4.0.7 has no published fix; the founder authorized this single exception on 2026-11-17.

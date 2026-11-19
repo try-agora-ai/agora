@@ -1,6 +1,7 @@
 import type { WorkflowHandle } from "@temporalio/client";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
 import { bundleWorkflowCode, type Worker } from "@temporalio/worker";
+import { temporalExecutable } from "../../../../tests/config.ts";
 import type { Deps } from "../deps.ts";
 import {
   createSyncWorker,
@@ -23,7 +24,8 @@ const testWorkflows = async () => {
  * `temporal server start-dev` (skill `testes`, "Workflow").
  */
 export function startTemporal(): Promise<TestWorkflowEnvironment> {
-  return TestWorkflowEnvironment.createLocal();
+  // #1139: the binary `bun run temporal:prepare` keeps, so no test spends its download.
+  return TestWorkflowEnvironment.createLocal({ server: { executable: temporalExecutable() } });
 }
 
 /** The upsert queue's worker on the test server, with the given deps. */
