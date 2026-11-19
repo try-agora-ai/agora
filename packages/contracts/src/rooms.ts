@@ -586,8 +586,16 @@ const LimitReachedRun = z.strictObject({
   requestedBy: UserId,
 });
 
-/** #20: a run that failed, and who asked for it. It posted nothing. ADR-0040: why is not said to the Room. */
-const FailedRun = z.strictObject({ ...runOf, status: z.literal("failed"), requestedBy: UserId });
+/**
+ * #20: a run that failed, and who asked for it. It posted nothing. ADR-0040: why is not said to the Room, except, #1157,
+ * that Agora could not authenticate with the model's provider (`cause`), so the line does not blame the model.
+ */
+const FailedRun = z.strictObject({
+  ...runOf,
+  status: z.literal("failed"),
+  requestedBy: UserId,
+  cause: z.literal("provider_auth").optional(),
+});
 
 /**
  * #37: a run whose workflow was cancelled while it worked, what it left in the Room, and who asked for it: the text it

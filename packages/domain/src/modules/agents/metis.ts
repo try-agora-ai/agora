@@ -4,7 +4,7 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok } from "../../platform/result.ts";
 import { holdWorkspace } from "../identity/index.ts";
 import { ensureMetisRecord, findModelChoice } from "./agents.repo.ts";
-import { allowedModelsOf, listSupportedModels } from "./models.ts";
+import { assistantModelOf, listSupportedModels } from "./models.ts";
 
 /** ADR-0083/0086: the personal assistant configuration is maintained in code. */
 const INSTRUCTIONS = `You are Metis, Agora's personal assistant. Help the person with their day-to-day work in this private conversation.
@@ -19,8 +19,7 @@ export async function ensureMetis(deps: Pick<Deps, "db" | "clock" | "modelProvid
   return deps.db.transaction(async (tx) => {
     // ADR-0026: read the model choice under the workspace hold, before locking the agent.
     await holdWorkspace(tx, auth);
-    const { models, defaultModelId } = allowedModelsOf(catalog, await findModelChoice(tx, auth));
-    const model = defaultModelId ?? models[0]?.id;
+    const model = assistantModelOf(catalog, await findModelChoice(tx, auth));
     if (model === undefined) return err({ code: "agent_assist_unavailable" as const });
     const identity = await ensureMetisRecord(tx, auth, {
       agentId: uuidv7(now),

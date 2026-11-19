@@ -51,7 +51,7 @@ const toRunNeedingAttentionDto = (run: RunNeedingAttention): RunsNeedingAttentio
     case "limit_reached":
       return { ...line, status: run.status, reason: run.reason };
     case "failed":
-      return { ...line, status: run.status };
+      return { ...line, status: run.status, ...(run.cause !== undefined && { cause: run.cause }) };
     case "cancelled":
       return { ...line, status: run.status, reason: run.reason };
     default:
