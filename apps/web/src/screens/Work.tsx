@@ -770,8 +770,9 @@ export function Work({
     await Promise.all(
       current.updates.filter((each) => each.unread > 0).map((each) => markRoomRead(client, each.roomId, each.lastSeq)),
     );
-    // #1161: the direct messages read here are read in their list too.
-    for (const each of current.updates) if (each.directWith !== null && each.unread > 0) direct.read(each.roomId);
+    // #1161: the list of direct messages reads what the server kept: a read refused, or a message come after the
+    // seq sent, stays unread.
+    if (current.updates.some((each) => each.directWith !== null && each.unread > 0)) void direct.retry();
     await waiting.reload();
   };
   // #471: the reading of the Room the address names has answered; until then, its shell stands in for it.

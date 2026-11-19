@@ -1,5 +1,7 @@
+import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import { errorFields } from "../../platform/logger.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { pushNotice } from "../notifications/index.ts";
 import { announceDirectMessage } from "./room-channel.ts";
@@ -12,6 +14,20 @@ import { listMembers } from "./rooms.repo.ts";
  * the Owner nor the Manager reads a direct message (ADR-0135).
  */
 export async function noticeDirectMessage(
+  deps: Pick<Deps, "db" | "redis" | "logger" | "clock"> & { webPush?: Deps["webPush"] },
+  auth: AuthContext,
+  roomId: string,
+): Promise<void> {
+  try {
+    await tellTheOther(deps, auth, roomId);
+  } catch (error) {
+    // The message is stored already: a notice lost here never fails its author, and the next reading recovers it.
+    // ADR-0014: ids only.
+    deps.logger.warn("direct message notice failed", { roomId: toPublicId("room", roomId), ...errorFields(error) });
+  }
+}
+
+async function tellTheOther(
   deps: Pick<Deps, "db" | "redis" | "logger" | "clock"> & { webPush?: Deps["webPush"] },
   auth: AuthContext,
   roomId: string,
