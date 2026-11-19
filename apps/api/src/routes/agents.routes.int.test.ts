@@ -149,7 +149,7 @@ it("lists the models of the providers", async () => {
       { id: "test-small", name: "Test small", provider: "test" },
       { id: "test-large", name: "Test large", provider: "test" },
     ],
-    defaultModelId: null,
+    defaultModelId: "test-small",
   });
 });
 
@@ -167,7 +167,7 @@ it("lists only the OpenAI models the environment enables", async () => {
 
   expect(models).toEqual({
     models: [{ id: "gpt-5-mini", name: "GPT-5 mini", provider: "openai" }],
-    defaultModelId: null,
+    defaultModelId: "gpt-5-mini",
   });
 });
 

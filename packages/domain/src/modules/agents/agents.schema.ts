@@ -105,8 +105,8 @@ export const agentVersion = pgTable(
 
 /**
  * #950: which models of the catalog the workspace's agents may use, as Manage → Models sets them. One row per
- * workspace, written the first time an Owner saves; without it every model of the catalog is allowed and there is no
- * default. Agents keep the model they have when it is switched off: only creating or editing them checks it.
+ * workspace, written the first time an Owner saves; without it every model of the catalog is allowed and the default is
+ * computed (#1155: `defaultOf`). Agents keep the model they have when it is switched off: only creating or editing them checks it.
  */
 export const modelSetting = pgTable(
   "model_setting",

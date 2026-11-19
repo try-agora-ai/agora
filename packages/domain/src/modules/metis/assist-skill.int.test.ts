@@ -66,6 +66,25 @@ it.each([
   },
 );
 
+// fails if: the Skill editor follows the default of new agents (#1155: GPT-6 Luna) rather than the Owner's choice or the
+// first model on; changing Metis's model is out of #1155's scope
+it("without the Owner's default, the Skill editor asks the first model on, not GPT-6 Luna", async () => {
+  const deps = makeTestDeps({
+    modelProviders: [
+      new FakeModelProvider([
+        { id: "gpt-5", name: "GPT-5", provider: "openai" },
+        { id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" },
+      ]),
+    ],
+  });
+  const { auth } = await ownerOfNewWorkspace(deps, ada);
+  deps.metisModel.willReply('{"text":"Ready."}');
+
+  expect((await assistSkill(deps, auth, asking)).ok).toBe(true);
+
+  expect(deps.metisModel.calls[0]?.model).toBe("gpt-5");
+});
+
 function withServer(overrides: Parameters<typeof makeTestDeps>[0] = {}) {
   const toolServer = new FakeToolServer();
   toolServer.serve(SERVER, TOKEN, [
