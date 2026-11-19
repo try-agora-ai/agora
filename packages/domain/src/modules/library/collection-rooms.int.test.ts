@@ -4,6 +4,8 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { agentBringingIn } from "../../testing/library.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { ATLAS } from "../../testing/runs.ts";
+import { archiveAgent, createAgent, editAgent } from "../agents/index.ts";
 import { addRoomMember, createRoom, removeRoomAgent } from "../rooms/index.ts";
 import { listCollectionRooms } from "./collection-rooms.ts";
 import { createCollection } from "./create-collection.ts";
@@ -11,6 +13,7 @@ import { entryAccess } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
 
 // #429: a Collection's "Used by", the Rooms it is in, named only where the person is a member, the others counted.
+// #758 (ADR-0082): and the agents that know it now, named only when the person sees them.
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
@@ -91,4 +94,39 @@ it("a member without access and another workspace get the Collection as not foun
 
   expect(usedBy(await listCollectionRooms(deps, member, sales))).toBe("collection_not_found");
   expect(usedBy(await listCollectionRooms(deps, outsider, sales))).toBe("collection_not_found");
+});
+
+const agentsOf = (result: Awaited<ReturnType<typeof listCollectionRooms>>) =>
+  result.ok
+    ? { agents: result.value.agents.map((each) => each.name), otherAgents: result.value.otherAgents }
+    : result.error.code;
+
+async function agentKnowing(deps: TestDeps, owner: AuthContext, name: string, collectionIds: string[]) {
+  const created = await createAgent(deps, owner, { ...ATLAS, name, collectionIds });
+  if (!created.ok) throw new Error(created.error.code);
+  return created.value.id;
+}
+
+// fails if: Used by leaves out an agent whose current version knows the Collection, takes one that knew it only in an
+// older version or is archived, names an agent the person does not see (#945) instead of counting it, or another
+// workspace's agent
+it("names the agents whose current version knows the Collection that the person sees, and counts the others", async () => {
+  const deps = makeTestDeps();
+  const owner = (await ownerOfNewWorkspace(deps, ada)).auth;
+  const member = (await personIn(deps, owner.workspaceId, bea, "member")).auth;
+  const sales = await collection(deps, owner, "Sales playbook");
+  const payroll = await collection(deps, owner, "Payroll");
+  await grantAccess(deps, owner, { collectionId: sales, userId: member.userId });
+  await agentKnowing(deps, owner, "Scout", [sales]);
+  // Bea does not read Payroll, so she does not see Pax, which knows it too.
+  await agentKnowing(deps, owner, "Pax", [sales, payroll]);
+  const forgot = await agentKnowing(deps, owner, "Forgot", [sales]);
+  expect((await editAgent(deps, owner, forgot, { ...ATLAS, name: "Forgot", collectionIds: [] })).ok).toBe(true);
+  const archived = await agentKnowing(deps, owner, "Gone", [sales]);
+  expect((await archiveAgent(deps, owner, archived)).ok).toBe(true);
+  const outsider = (await ownerOfNewWorkspace(deps, zed, "Globex")).auth;
+  await agentKnowing(deps, outsider, "Elsewhere", [await collection(deps, outsider, "Sales playbook")]);
+
+  expect(agentsOf(await listCollectionRooms(deps, owner, sales))).toEqual({ agents: ["Pax", "Scout"], otherAgents: 0 });
+  expect(agentsOf(await listCollectionRooms(deps, member, sales))).toEqual({ agents: ["Scout"], otherAgents: 1 });
 });

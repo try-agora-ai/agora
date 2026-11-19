@@ -30,7 +30,6 @@ export const toRoomDto = (room: RoomDetail): RoomResponse => ({
   canRename: room.canRename,
   canManageMembers: room.canManageMembers,
   canManageAgents: room.canManageAgents,
-  canManageCollections: room.canManageCollections,
   archived: room.archived,
   canArchive: room.canArchive,
   canRestore: room.canRestore,
@@ -400,6 +399,23 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
         runId: toPublicId("run", event.payload.runId),
         agentId: toPublicId("agent", event.payload.agentId),
         messageSeqs: event.payload.messageSeqs,
+      },
+    };
+  }
+  // #758 (ADR-0082): the system removed a link an admin made before the knowledge moved to the agents.
+  if (event.type === "collection.removed" && event.author.type === "system") {
+    if (event.payload.reason === undefined || event.payload.permissionsVersion === undefined) {
+      throw new Error("A collection.removed of the system has no reason or version");
+    }
+    return {
+      ...header,
+      type: event.type,
+      author: { type: "system" },
+      payload: {
+        collectionId: toPublicId("collection", event.payload.collectionId),
+        name: event.payload.name,
+        permissionsVersion: event.payload.permissionsVersion,
+        reason: event.payload.reason,
       },
     };
   }

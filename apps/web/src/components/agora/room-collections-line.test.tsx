@@ -5,7 +5,8 @@ import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
 import { RoomView } from "./room-view.tsx";
 
-// The Collections of a Room (#248): linking and unlinking one reads as a line in the conversation, for every member.
+// The Collections of a Room (#248): a change of them reads as a line in the conversation, for every member, except the
+// retirement of the admins' old links when the knowledge moved to the agents (#758), which reads as nothing.
 
 const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
 const BEA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Bea Souza", email: "bea@example.com" };
@@ -81,5 +82,33 @@ it("an agent added to the Room reads as bringing its Collections, and taken out 
     "Atlas brought Sales playbook",
     "Ada Lovelace removed Atlas",
     "Atlas took Sales playbook out",
+  ]);
+});
+
+// fails if: the retirement of an admin's old link shows in the conversation (the founder's decision of 2026-10-31: no
+// notice), or hiding it hides an ordinary removal or an addition next to it
+it("the retirement of an admin's old link shows no line, and the lines around it stay", async () => {
+  const retired = {
+    ...event(2, "collection.removed", {
+      collectionId: COLLECTION_ID,
+      name: "Sales playbook",
+      permissionsVersion: 2,
+      reason: "knowledge_moved_to_agents",
+    }),
+    author: { type: "system" },
+  };
+  renderRoom([
+    change(1, "collection.added"),
+    retired,
+    event(3, "agent.added", { agentId: ATLAS, name: "Atlas" }),
+    change(4, "collection.added", ATLAS),
+    change(5, "collection.removed"),
+  ]);
+
+  expect((await screen.findAllByRole("note")).map((note) => note.textContent)).toEqual([
+    "Ada Lovelace added the Collection Sales playbook",
+    "Ada Lovelace added Atlas",
+    "Atlas brought Sales playbook",
+    "Ada Lovelace removed the Collection Sales playbook",
   ]);
 });

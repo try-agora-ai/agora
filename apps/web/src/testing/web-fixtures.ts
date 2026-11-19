@@ -28,7 +28,6 @@ export const ADMIN_FLAGS = {
   canRename: true,
   canManageMembers: true,
   canManageAgents: true,
-  canManageCollections: true,
 };
 export const roomDetail = (room: typeof ROOM_A) => ({
   status: 200,

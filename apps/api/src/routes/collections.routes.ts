@@ -311,6 +311,8 @@ export const collectionRoutes = (deps: Deps) =>
       const body: CollectionRoomsResponse = {
         rooms: result.value.rooms.map((room) => ({ id: toPublicId("room", room.id), name: room.name })),
         otherRooms: result.value.otherRooms,
+        agents: result.value.agents.map((agent) => ({ id: toPublicId("agent", agent.id), name: agent.name })),
+        otherAgents: result.value.otherAgents,
       };
       return c.json(body, 200);
     })

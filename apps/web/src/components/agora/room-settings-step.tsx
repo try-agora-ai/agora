@@ -3,12 +3,10 @@ import { ArrowLeft, Check } from "lucide-react";
 import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { LinkableCollection, LinkFailure } from "@/hooks/use-room-collections.ts";
 import type { AddFailure, AgentAddFailure, Candidates } from "@/hooks/use-room-members.ts";
-import { connectionKindsText, itemCountText, listOf, namedAndHidden } from "@/lib/collections.ts";
+import { listOf, namedAndHidden } from "@/lib/collections.ts";
 import type { SettingsStep } from "@/lib/room-settings.ts";
 import { CandidateRow } from "./candidate-row.tsx";
-import { CollectionOption } from "./collection-option.tsx";
 import { KnowledgeMissingAccess } from "./knowledge-missing-access.tsx";
 import { MentionOption } from "./mention-option.tsx";
 import { Notice } from "./notice.tsx";
@@ -39,12 +37,6 @@ type Props = {
   onPreviewAgent: (agentId: string) => Promise<RoomAgentEntryResponse["missingAccess"] | string>;
   /** Adds one agent; resolves with why it was not added, or `null`. */
   onAddAgent: (agentId: string) => Promise<AgentAddFailure | null>;
-  /** Collections: what the admin may link, or the message to show. */
-  loadCollections: (signal: AbortSignal) => Promise<LinkableCollection[] | string>;
-  /** The Room's Collections now, as the log has them. */
-  collectionsInRoom: string[];
-  /** Links one Collection with the `eventId` of its attempt; resolves with why it was not linked, or `null`. */
-  onAddCollection: (collectionId: string, eventId: string) => Promise<LinkFailure | null>;
   /** The name the Room knows a member by, for a refusal that names them by id. */
   memberName: (userId: string) => string;
 };
@@ -61,13 +53,6 @@ const labelOf = (count: number, one: string, many: string) => {
 function requirementText(roomName: string, requirement: string[]) {
   const whom = requirement.length === 1 ? "it" : requirement.length === 2 ? "both" : "all of them";
   return `${roomName} uses ${listOf(requirement)}. Only people with access to ${whom} can join.`;
-}
-
-/** pen.dev: Room / Collection option, Meta: "From Notion, Google Drive and Files · 5 items" (#285). */
-function metaOf(option: Pick<LinkableCollection, "connectionKinds" | "itemCount">): string {
-  const origin = option.connectionKinds.length > 0 ? `From ${connectionKindsText(option.connectionKinds)}` : "";
-  const count = option.itemCount === null ? "" : itemCountText(option.itemCount);
-  return [origin, count].filter(Boolean).join(" · ");
 }
 
 const matches = (needle: string, ...texts: string[]) => texts.some((text) => text.toLowerCase().includes(needle));
@@ -205,14 +190,13 @@ function StepFrame(props: FrameProps) {
 }
 
 /**
- * agora-design-system, RoomSettingsStep (#419): adding people, agents or Collections inside Room settings, in place of
+ * agora-design-system, RoomSettingsStep (#419): adding people or agents inside Room settings, in place of
  * its sections, never a dialog over it (docs/DESIGN.md, "a dialog does not open another; use a step"). What is chosen
  * is added one at a time, and the step goes back to its section once all of it is in.
  */
 export function RoomSettingsStep(props: Props) {
   if (props.step === "people") return <PeopleStep {...props} />;
-  if (props.step === "agents") return <AgentsStep {...props} />;
-  return <CollectionsStep {...props} />;
+  return <AgentsStep {...props} />;
 }
 
 /**
@@ -523,101 +507,6 @@ function AgentsStep(props: Props) {
             asked={asked}
             asking={asking === agent.id}
             onAsk={(missing) => void ask(agent.id, missing)}
-          />
-        </li>
-      ))}
-    </StepFrame>
-  );
-}
-
-/**
- * design/242-room-collections: the Collections the admin may link and the Room does not use yet. #301: linking one that
- * active members cannot read is refused; the step names the first five, counts the rest and says what to do.
- */
-function CollectionsStep(props: Props) {
-  const { roomName, query } = props;
-  const state = useStep(props.loadCollections, props.onBack, props.collectionsInRoom);
-  const { loaded, chosen } = state;
-  // ADR-0030: each chosen Collection keeps the `eventId` of its attempt while it is tried again; unchecked or linked,
-  // it leaves with it, so choosing it again is a new attempt.
-  const eventIds = useRef(new Map<string, string>());
-  const [refusal, setRefusal] = useState<{ name: string; userIds: string[] } | null>(null);
-  const inRoom = new Set(props.collectionsInRoom);
-  for (const id of eventIds.current.keys()) if (!chosen.includes(id)) eventIds.current.delete(id);
-
-  const needle = query.trim().toLowerCase();
-  const offered = (loaded ?? []).filter((collection) => !inRoom.has(collection.id));
-  const shown = offered
-    .filter((collection) => matches(needle, collection.name))
-    .sort((a, b) => a.name.localeCompare(b.name));
-
-  async function add(id: string) {
-    let eventId = eventIds.current.get(id);
-    if (eventId === undefined) {
-      eventId = crypto.randomUUID();
-      eventIds.current.set(id, eventId);
-    }
-    const failure = await props.onAddCollection(id, eventId);
-    if (failure === null) return true;
-    if (typeof failure === "string") state.setError(failure);
-    else {
-      // Nothing to try again until they get access or leave the Room (design decision 4).
-      const name = offered.find((collection) => collection.id === id)?.name ?? "the Collection";
-      setRefusal({ name, userIds: failure.withoutAccess });
-      state.setChosen((current) => current.filter((each) => each !== id));
-    }
-    return false;
-  }
-
-  const rest = (refusal?.userIds.length ?? 0) - SHOWN;
-  return (
-    <StepFrame
-      title={`Add Collections to ${roomName}`}
-      hint="Every active member must have access. Suspended members do not count when adding a Collection."
-      search="Search Collections"
-      query={query}
-      onQuery={props.onQuery}
-      onBack={props.onBack}
-      submitting={state.submitting}
-      error={state.error}
-      notice={
-        refusal && (
-          <div role="alert" className="flex flex-col gap-1 rounded-lg border border-border p-4">
-            <p className="font-semibold">{`Can't add ${refusal.name}`}</p>
-            <p>These people need access:</p>
-            <ul>
-              {refusal.userIds.slice(0, SHOWN).map((userId) => (
-                <li key={userId}>{props.memberName(userId)}</li>
-              ))}
-            </ul>
-            {rest > 0 && <p>{`+${rest} more`}</p>}
-            <p>{`Ask an Owner to give them access in Library → Collections, then add ${refusal.name} again.`}</p>
-          </div>
-        )
-      }
-      listLabel={`Collections in ${props.workspaceName} workspace`}
-      empty={
-        loaded === null || shown.length > 0
-          ? null
-          : offered.length === 0
-            ? "No Collections available to add. An Owner gives access in Library → Collections."
-            : "No matching Collections."
-      }
-      action={labelOf(chosen.length, "Collection", "Collections")}
-      onAction={() => {
-        setRefusal(null);
-        void state.addAll(add);
-      }}
-      actionDisabled={chosen.length === 0}
-    >
-      {shown.map((collection) => (
-        <li key={collection.id}>
-          <CollectionOption
-            name={collection.name}
-            meta={metaOf(collection)}
-            state={chosen.includes(collection.id) ? "checked" : "unchecked"}
-            onToggle={() => state.toggle(collection.id)}
-            disabled={state.submitting}
           />
         </li>
       ))}

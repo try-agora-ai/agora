@@ -7,8 +7,6 @@ import type {
   decideApproval,
   dismissRun,
   joinRoom,
-  linkCollection,
-  listLinkableCollections,
   removeRoomAgent,
   removeRoomMember,
   renameRoom,
@@ -16,7 +14,6 @@ import type {
   restoreRoom,
   retryRun,
   stopRun,
-  unlinkCollection,
 } from "@agora/domain";
 import type { ProblemInput } from "../http/problem.ts";
 
@@ -211,57 +208,6 @@ export function roomAgentProblem(error: RoomAgentError): ProblemInput<404 | 403 
         }),
         extensions: error.hiddenCollectionCount > 0 ? { hiddenCollectionCount: error.hiddenCollectionCount } : {},
       };
-    default:
-      return assertNever(error);
-  }
-}
-
-type RoomCollectionError = Exclude<
-  Awaited<
-    ReturnType<typeof linkCollection> | ReturnType<typeof unlinkCollection> | ReturnType<typeof listLinkableCollections>
-  >,
-  { ok: true }
->["error"];
-
-export function roomCollectionProblem(error: RoomCollectionError): ProblemInput<404 | 403 | 409> {
-  switch (error.code) {
-    case "room_not_found":
-      return NOT_FOUND;
-    // #248: a Collection the admin does not see reads as one that does not exist (ADR-0045).
-    case "collection_not_found":
-      return { status: 404, code: "not_found", title: "Not found", detail: "This Collection is not available to you." };
-    case "collection_not_in_room":
-      return { status: 404, code: "not_found", title: "Not found", detail: "This Collection is not in the Room." };
-    case "not_room_admin":
-      return { status: 403, code: "forbidden", title: "Forbidden", detail: "Only admins of the Room can do this." };
-    case "collection_already_in_room":
-      return {
-        status: 409,
-        code: "already_a_member",
-        title: "Already in the Room",
-        detail: "The Room already uses this Collection.",
-      };
-    // #301: the admin sees who needs access first; the web names them from `userIds`.
-    // #754: the Collection stays while an agent of the Room keeps it.
-    case "collection_kept_by_agent":
-      return {
-        status: 409,
-        code: "collection_in_use",
-        title: "An agent keeps this Collection",
-        detail: "An agent of the Room brought this Collection. Take the agent out of the Room first.",
-      };
-    case "members_without_access":
-      return {
-        status: 409,
-        code: "members_without_access",
-        title: "Members without access",
-        detail: `${error.userIds.length === 1 ? "A member" : `${error.userIds.length} members`} of the Room cannot read this Collection.`,
-        userIds: error.userIds.map((userId) => toPublicId("user", userId)),
-      };
-    case "event_id_conflict":
-      return EVENT_ID_CONFLICT;
-    case "room_archived":
-      return ROOM_ARCHIVED;
     default:
       return assertNever(error);
   }

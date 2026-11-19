@@ -4,7 +4,7 @@ import {
   type RoomResponse,
   type RoomToolListResponse,
 } from "@agora/contracts";
-import { Archive, Bot, ChevronRight, Pencil, Plus, UserPlus } from "lucide-react";
+import { Archive, Bot, ChevronRight, Pencil, UserPlus } from "lucide-react";
 import {
   type ComponentProps,
   type FormEvent,
@@ -68,11 +68,9 @@ type Props = {
   toolsError: string | null;
   /** "Manage in Library → Tools", for who the API lets manage the Tools. */
   onOpenTools?: () => void;
-  /** The Room's Collections, `null` while read the first time, and why they could not be read. */
+  /** The Room's Collections, each with the agents that brought it, `null` while read the first time, and why not. */
   collections: Linked[] | null;
   collectionsError: string | null;
-  nameOf: (userId: string) => string;
-  onRemoveCollection: (collection: Linked) => void;
   /** Resolves with the message to show when the Room was not renamed, or `null` when it was. */
   onRename: (name: string) => Promise<string | null>;
   /** An Owner who only reads the Room (#21): "Join Room" in the summary. */
@@ -86,7 +84,7 @@ type Props = {
 const TITLES: Record<SettingsSection, string> = {
   people: "People",
   agents: "Agents",
-  collections: "Collections",
+  collections: "Knowledge",
   tools: "Tools",
   settings: "Settings",
 };
@@ -136,6 +134,12 @@ function SectionHeading({ title, action }: { title: string; action?: ReactNode }
 export function RoomSettings(props: Props) {
   const { roomName, section, permissions, userId, members, collections } = props;
   const agents = props.knowledge?.agents ?? props.agents;
+  // #758: the Knowledge panel groups the Room's Collections by the active agents that brought them; a suspended agent
+  // brings none until it comes back (#757).
+  const suspendedAgents = props.knowledge?.agents.filter((agent) => agent.status === "suspended") ?? [];
+  const activeAgents = agents.filter(
+    (agent) => !suspendedAgents.some((suspended) => suspended.agentId === agent.agentId),
+  );
   const panel = useRef<HTMLElement>(null);
   const [title, setTitle] = useState<HTMLHeadingElement | null>(null);
   const sections = useRef<Partial<Record<SettingsSection, HTMLElement | null>>>({});
@@ -143,7 +147,7 @@ export function RoomSettings(props: Props) {
   const [renameError, setRenameError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // #421: what each step searched, kept while the panel is open so Back and opening the step again do not lose it.
-  const [queries, setQueries] = useState<Record<SettingsStep, string>>({ people: "", agents: "", collections: "" });
+  const [queries, setQueries] = useState<Record<SettingsStep, string>>({ people: "", agents: "" });
   const adds = useRef<Partial<Record<SettingsStep, HTMLButtonElement | null>>>({});
   const backFrom = useRef<SettingsStep | null>(null);
   // A step stays open only while the person may still add there: losing the role while in it shows the sections.
@@ -152,9 +156,7 @@ export function RoomSettings(props: Props) {
       ? "people"
       : props.step === "agents" && permissions.canManageAgents
         ? "agents"
-        : props.step === "collections" && permissions.canManageCollections
-          ? "collections"
-          : null;
+        : null;
   useEffect(() => {
     if (step !== null || title === null) return;
     title.focus();
@@ -416,44 +418,57 @@ export function RoomSettings(props: Props) {
               )}
               {known === "collections" && (
                 <>
-                  <SectionHeading
-                    title="Collections"
-                    action={
-                      permissions.canManageCollections && (
-                        <Button
-                          ref={(element) => {
-                            adds.current.collections = element;
-                          }}
-                          variant="outline"
-                          size="sm"
-                          onClick={() => openStep("collections")}
-                        >
-                          <Plus aria-hidden />
-                          Add Collection
-                        </Button>
-                      )
-                    }
-                  />
+                  {/* #758 (ADR-0082): read only; the agents bring the Room's Collections, and nobody adds or removes one here. */}
+                  <SectionHeading title="Knowledge" />
                   <p className="text-muted-foreground">
-                    Agents in this Room search these Collections when they answer. Only people with access to all of
-                    them can be in the Room.
+                    Each agent in this Room brings the Collections it knows and searches only those. Only people with
+                    access to all of them can be in the Room.
                   </p>
                   {props.collectionsError !== null && <Notice>{props.collectionsError}</Notice>}
-                  {collections?.length === 0 && <p className="text-muted-foreground">No Collections yet.</p>}
-                  <ul className="flex flex-col gap-1">
-                    {(collections ?? []).map((collection) => (
-                      <LinkedCollection
-                        key={collection.id}
-                        name={collection.name}
-                        origin={connectionKindsText(collection.connectionKinds)}
-                        addedBy={props.nameOf(collection.linkedBy)}
-                        view={permissions.canManageCollections ? "admin" : "member"}
-                        onRemove={() => props.onRemoveCollection(collection)}
-                      />
-                    ))}
-                  </ul>
-                  {!permissions.canManageCollections && (
-                    <p className="text-muted-foreground">Only Room admins add and remove Collections.</p>
+                  {agents.length === 0 && (
+                    <p className="text-muted-foreground">
+                      No agents yet. Collections come with the agents in the Room.
+                    </p>
+                  )}
+                  {activeAgents.map((agent) => {
+                    const brought = (collections ?? []).filter((collection) =>
+                      collection.agentIds.includes(agent.agentId),
+                    );
+                    return (
+                      <section key={agent.agentId} aria-label={agent.name} className="flex flex-col gap-1">
+                        <h4 className="text-sm leading-normal font-medium">{agent.name}</h4>
+                        {collections !== null && brought.length === 0 ? (
+                          <p className="text-muted-foreground">Knows no Collections.</p>
+                        ) : (
+                          <ul className="flex flex-col gap-1">
+                            {brought.map((collection) => (
+                              <LinkedCollection
+                                key={collection.id}
+                                name={collection.name}
+                                origin={connectionKindsText(collection.connectionKinds)}
+                              />
+                            ))}
+                          </ul>
+                        )}
+                      </section>
+                    );
+                  })}
+                  {suspendedAgents.length > 0 && (
+                    <section aria-label="Suspended agents" className="flex flex-col gap-2">
+                      <h4 className="text-sm leading-normal font-medium">Suspended</h4>
+                      <ul className="flex flex-col gap-2">
+                        {suspendedAgents.map((agent) => (
+                          <li key={agent.agentId} className="flex flex-col gap-1">
+                            <span className="font-medium">{agent.name}</span>
+                            <RoomAgentSuspension
+                              agent={agent}
+                              userId={userId}
+                              onRequest={props.onRequestKnowledgeAccess}
+                            />
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
                   )}
                 </>
               )}

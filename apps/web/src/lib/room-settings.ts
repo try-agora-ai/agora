@@ -1,8 +1,11 @@
 /** The sections of Room settings (#420), in their order; Tools since #422. */
 export const SETTINGS_SECTIONS = ["people", "agents", "collections", "tools", "settings"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
-/** The sections whose Add opens a step in their place (#421). */
-export type SettingsStep = Extract<SettingsSection, "people" | "agents" | "collections">;
+/**
+ * The sections whose Add opens a step in their place (#421). #758 (ADR-0082): Knowledge has none, the agents bring
+ * the Room's Collections.
+ */
+export type SettingsStep = Extract<SettingsSection, "people" | "agents">;
 
 /** The section `?panel=settings&section=<section>` opens, People when it names none; `null` without the panel. */
 export function settingsSectionOf(search: string): SettingsSection | null {

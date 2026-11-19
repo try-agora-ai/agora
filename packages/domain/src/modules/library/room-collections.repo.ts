@@ -1,4 +1,4 @@
-import { and, asc, countDistinct, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, countDistinct, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -336,4 +336,29 @@ export async function markAdminLinkRetired(tx: Tx, auth: AuthContext, linkId: st
     )
     .returning({ id: roomCollection.id });
   return rows.length > 0;
+}
+
+/** #758 (ADR-0082): the agents that brought each active Collection of the Room, what the Knowledge panel groups by. */
+export async function listRoomCollectionAgents(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+): Promise<Map<string, string[]>> {
+  const rows = await db
+    .select({ collectionId: roomCollection.collectionId, agentId: roomCollection.agentId })
+    .from(roomCollection)
+    .where(
+      and(
+        inWorkspace(roomCollection.workspaceId, auth),
+        isActive,
+        eq(roomCollection.roomId, roomId),
+        isNotNull(roomCollection.agentId),
+      ),
+    )
+    .orderBy(asc(roomCollection.createdAt), asc(roomCollection.id));
+  const agents = new Map<string, string[]>();
+  for (const { collectionId, agentId } of rows) {
+    if (agentId !== null) agents.set(collectionId, [...(agents.get(collectionId) ?? []), agentId]);
+  }
+  return agents;
 }

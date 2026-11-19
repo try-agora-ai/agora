@@ -1,8 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
-import { agentKnows, linkedByAdminBefore } from "../../testing/library.ts";
+import { agentBringingIn, agentKnows, linkedByAdminBefore } from "../../testing/library.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
+import { removeRoomAgent } from "../rooms/index.ts";
 import { createCollection } from "./create-collection.ts";
 import { listRoomCollections } from "./list-room-collections.ts";
 import { retireRoomCollections } from "./retire-room-collections.ts";
@@ -49,4 +51,26 @@ it("whoever does not read the Room gets room_not_found", async () => {
 
   expect(codeOf(await listRoomCollections(deps, outsider.auth, roomId))).toBe("room_not_found");
   expect(codeOf(await listRoomCollections(deps, other.auth, roomId))).toBe("room_not_found");
+});
+
+// fails if: a Collection of the Room does not say which of its agents brought it, names one that left, or merges two
+it("each Collection of the Room says which of its agents brought it, for the Knowledge panel", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, collectionId } = await scenario(deps);
+  const pricing = await createCollection(deps, owner, { name: "Pricing", items: [] });
+  if (!pricing.ok) throw new Error(pricing.error.code);
+  const scout = await agentBringingIn(deps, owner, roomId, [collectionId, pricing.value.id]);
+  if (!scout.added.ok) throw new Error(scout.added.error.code);
+  const gone = await agentBringingIn(deps, owner, roomId, [pricing.value.id]);
+  const left = await removeRoomAgent(deps, owner, { roomId, eventId: randomUUID(), agentId: gone.agentId });
+  if (!left.ok) throw new Error(left.error.code);
+
+  const listed = await listRoomCollections(deps, owner, roomId);
+
+  expect(
+    listed.ok && listed.value.map((collection) => [collection.name, [...collection.agentIds].sort()]),
+  ).toEqual([
+    ["Pricing", [scout.agentId]],
+    ["Sales playbook", [agentId, scout.agentId].sort()],
+  ]);
 });

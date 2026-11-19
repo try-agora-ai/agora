@@ -126,11 +126,15 @@ export type CollectionListResponse = z.infer<typeof CollectionListResponse>;
 
 /**
  * #429: response of `GET /collections/:collectionId/rooms`, the Collection's "Used by": the Rooms it is in that the
- * person is a member of, by name, and how many others there are, only as a number (#17).
+ * person is a member of, by name, and how many others there are, only as a number (#17). #758 (ADR-0082): and the
+ * agents whose current version knows it, by name those the person sees, the others counted. The defaults read an
+ * answer of an API from before #758, while the web and the API are deployed apart.
  */
 export const CollectionRoomsResponse = z.strictObject({
   rooms: z.array(z.strictObject({ id: RoomId, name: z.string() })),
   otherRooms: z.number().int().min(0),
+  agents: z.array(z.strictObject({ id: AgentId, name: z.string() })).default([]),
+  otherAgents: z.number().int().min(0).default(0),
 });
 export type CollectionRoomsResponse = z.infer<typeof CollectionRoomsResponse>;
 
@@ -196,6 +200,9 @@ export const RoomCollectionListResponse = z.strictObject({
       linkedBy: UserId,
       linkedAt: z.iso.datetime(),
       connectionKinds: ConnectionKinds,
+      // #758 (ADR-0082): the agents of the Room that brought it, which the Knowledge panel groups by. The default reads
+      // an answer of an API from before #758.
+      agentIds: z.array(AgentId).default([]),
     }),
   ),
 });

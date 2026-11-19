@@ -515,6 +515,20 @@ const collectionChange = <T extends "collection.added" | "collection.removed">(t
     createdAt: z.iso.datetime(),
   });
 
+/**
+ * #758 (ADR-0082): a removal is also the system's, of a link an admin made before the knowledge moved to the agents,
+ * with `reason: "knowledge_moved_to_agents"`; the timeline shows no line of it (the founder's decision of 2026-10-31).
+ */
+const CollectionRemoved = collectionChange("collection.removed").extend({
+  author: z.union([
+    z.strictObject({ type: z.literal("user"), id: UserId }),
+    z.strictObject({ type: z.literal("system") }),
+  ]),
+  payload: collectionChange("collection.removed").shape.payload.extend({
+    reason: z.literal("knowledge_moved_to_agents").optional(),
+  }),
+});
+
 /** A Collection by id and its name when the event happened. */
 const NamedCollection = z.strictObject({ collectionId: CollectionId, name: z.string() });
 
@@ -908,7 +922,7 @@ export const RoomEvent = z.discriminatedUnion("type", [
   agentChange("agent.added"),
   agentChange("agent.removed"),
   collectionChange("collection.added"),
-  collectionChange("collection.removed"),
+  CollectionRemoved,
   memberAccessChange("member.suspended"),
   memberAccessChange("member.reinstated"),
   // #757 (ADR-0082): an agent suspended in the Room after its knowledge changed, because these active members do not

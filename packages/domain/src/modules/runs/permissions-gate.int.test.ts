@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
-import { collectionInRoom, roomAgentsForget, roomAgentsKnow } from "../../testing/library.ts";
+import { agentBringingIn, collectionInRoom, roomAgentsForget, roomAgentsKnow } from "../../testing/library.ts";
 import { holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { personIn } from "../../testing/people.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
@@ -182,6 +182,8 @@ it("a run reads the version of its own Room, never another one's, nor another wo
   const { owner, runId } = await adaAsked(deps);
   const other = await createRoom(deps, owner, { name: "Pricing" });
   if (!other.ok) throw new Error(other.error.code);
+  // ADR-0082: the other Room's Collections come from its own agent.
+  expect((await agentBringingIn(deps, owner, other.value.id, [])).added.ok).toBe(true);
   await collectionInRoom(deps, owner, other.value.id, { ...launch, name: "Pricing" });
   await collectionInRoom(deps, owner, other.value.id, { ...launch, name: "Roadmap" });
   const globex = await adaAsked(deps, linus);

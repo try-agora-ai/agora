@@ -12,7 +12,6 @@ const readings: Reading[] = [
   { name: "Room candidates", read: (c, s) => api.fetchRoomCandidates(c, "room_a", s) },
   { name: "citation states", read: (c, s) => api.fetchCitationStates(c, "room_a", [1], s) },
   { name: "Room Collections", read: (c, s) => api.fetchRoomCollections(c, "room_a", s) },
-  { name: "linkable Collections", read: (c, s) => api.fetchLinkableCollections(c, "room_a", s) },
   { name: "all Rooms", read: api.fetchAllRooms },
   { name: "access log", read: (c, s) => api.fetchAccessLog(c, {}, s) },
   { name: "Runs", read: (c, s) => api.fetchWorkspaceRuns(c, { from: "2026-10-01T00:00:00.000Z" }, s) },

@@ -52,7 +52,6 @@ import {
   InviteSentResponse,
   LibraryFileListResponse,
   LibraryFileResponse,
-  LinkableCollectionListResponse,
   MemberResponse,
   MembersResponse,
   MeResponse,
@@ -741,40 +740,6 @@ export const fetchRoomTools = (client: ApiClient, roomId: string, signal?: Abort
     () => client.rooms[":roomId"].tools.$get({ param: { roomId } }, { init: { signal } }),
     200,
     RoomToolListResponse,
-  );
-
-/** "Add collection": what the admin of the Room may link and the Room does not use yet. */
-export async function fetchLinkableCollections(
-  client: ApiClient,
-  roomId: string,
-  signal?: AbortSignal,
-): Promise<ApiResult<LinkableCollectionListResponse> | { ok: false; failure: "refused"; message: string }> {
-  let res: Response;
-  try {
-    res = await client.rooms[":roomId"].collections.linkable.$get({ param: { roomId } }, { init: { signal } });
-  } catch {
-    return { ok: false, failure: "unreachable" };
-  }
-  if (res.status === 403 || res.status === 404) return refusal(res);
-  return read(async () => res, 200, LinkableCollectionListResponse);
-}
-
-/** An admin links a Collection to the Room (#248). */
-export const linkRoomCollection = (
-  client: ApiClient,
-  roomId: string,
-  body: { eventId: string; collectionId: string },
-) => roomChange(() => client.rooms[":roomId"].collections.$post({ param: { roomId }, json: body }));
-
-/** An admin unlinks the Collection from the Room; the Collection stays in the Library. */
-export const unlinkRoomCollection = (
-  client: ApiClient,
-  roomId: string,
-  collectionId: string,
-  body: { eventId: string },
-) =>
-  roomChange(() =>
-    client.rooms[":roomId"].collections[":collectionId"].$delete({ param: { roomId, collectionId }, json: body }),
   );
 
 /** #651: the search of Work, in the Rooms the person reads. */

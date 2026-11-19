@@ -14,6 +14,7 @@ import { holdingPerson, joinWorkspace, makeTestDeps, signIn, startAndWait } from
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
+import { bringInOverHttp } from "../testing/room-knowledge.ts";
 
 // #303: the entry refused to whoever lacks a Collection of the Room, and the request of access to the Owners.
 
@@ -68,10 +69,7 @@ async function scenario(app: App, deps: TestDeps) {
     201,
     RoomCreatedResponse,
   );
-  const linked = await send(app, admin.session, "POST", `/rooms/${room.id}/collections`, {
-    eventId: nextEventId(),
-    collectionId: collection.id,
-  });
+  const linked = await bringInOverHttp(app, admin.session, room.id, [collection.id]);
   expect(linked.status).toBe(201);
   const outsider = await signIn(deps, "google", zed);
   expect((await send(app, outsider, "POST", "/workspaces", { name: "Globex" })).status).toBe(201);
@@ -228,10 +226,7 @@ it.each([
       201,
       RoomCreatedResponse,
     );
-    const linked = await send(app, admin.session, "POST", `/rooms/${renewals.id}/collections`, {
-      eventId: nextEventId(),
-      collectionId: otherCollectionId,
-    });
+    const linked = await bringInOverHttp(app, admin.session, renewals.id, [otherCollectionId]);
     expect(linked.status).toBe(201);
     const eventId = "abcdefab-1234-4123-8123-abcdefabcdef";
     const ask = async (room: string, spelling: string) =>

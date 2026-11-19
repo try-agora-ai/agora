@@ -18,6 +18,7 @@ import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
 import { openSse } from "../testing/read-sse.ts";
+import { bringInOverHttp } from "../testing/room-knowledge.ts";
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
@@ -77,10 +78,7 @@ async function scenario(app: App, deps: TestDeps) {
     const granted = await send(app, adaSession, "PUT", `/collections/${collection.id}/grants/${person.userId}`);
     expect(granted.status).toBe(204);
   }
-  const linked = await send(app, admin.session, "POST", `/rooms/${room.id}/collections`, {
-    eventId: nextEventId(),
-    collectionId: collection.id,
-  });
+  const linked = await bringInOverHttp(app, admin.session, room.id, [collection.id]);
   expect(linked.status).toBe(201);
   return { adaSession, admin, member, roomId: room.id, collectionId: collection.id };
 }

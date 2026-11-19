@@ -27,6 +27,7 @@ import { afterEach, expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
 import { openSse } from "../testing/read-sse.ts";
+import { bringInOverHttp } from "../testing/room-knowledge.ts";
 
 // #388 (P12, E10 of epic #4): the notices of a pending approval through the routes the web uses: `pendingApprovals`
 // in the list of Rooms, and `room.attention` on the person's stream, to every active member and to no one else.
@@ -123,14 +124,7 @@ async function scenario() {
   for (const person of [beaOf, calOf]) {
     expect((await send(app, session, "PUT", `/collections/${collection.id}/grants/${person.userId}`)).status).toBe(204);
   }
-  expect(
-    (
-      await send(app, session, "POST", `/rooms/${room.id}/collections`, {
-        eventId: nextEventId(),
-        collectionId: collection.id,
-      })
-    ).status,
-  ).toBe(201);
+  expect((await bringInOverHttp(app, session, room.id, [collection.id])).status).toBe(201);
   const bobSession = await signIn(deps, "google", bob);
   await expectJson(await send(app, bobSession, "POST", "/workspaces", { name: "Globex" }), 201, WorkspaceResponse);
   const message = await expectJson(

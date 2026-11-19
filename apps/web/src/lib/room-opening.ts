@@ -48,7 +48,6 @@ export function startConversationOpening(
               canRename: false,
               canManageMembers: false,
               canManageAgents: false,
-              canManageCollections: false,
               archived: false,
               canArchive: false,
               canRestore: false,
