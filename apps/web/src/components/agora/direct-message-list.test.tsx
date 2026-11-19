@@ -196,8 +196,8 @@ it("opening an older direct message again keeps the list in the order of its act
 });
 
 // fails if: a direct message with someone who has a photo keeps the icon, the photo is not the Ágora's copy, or one
-// without a photo loses its icon (ADR-0137)
-it("a direct message shows the other person's photo in place of the icon, and the icon without one", async () => {
+// without a photo shows no initials (ADR-0137)
+it("a direct message shows the other person's photo in place of the icon, and the initials without one", async () => {
   portraitImages();
   renderList({
     "/api/direct-messages": {
@@ -215,7 +215,7 @@ it("a direct message shows the other person's photo in place of the icon, and th
   expect(bea.querySelector("img")).toHaveAttribute("src", `/api/people/${BEA}/photo?v=7`);
   const cid = screen.getByRole("link", { name: /Cid/ });
   expect(cid.querySelector("img")).toBeNull();
-  expect(cid.querySelector("svg")).not.toBeNull();
+  expect(cid).toHaveTextContent("CI");
 });
 
 // fails if: "New direct message" lists the people without their photos

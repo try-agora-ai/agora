@@ -84,3 +84,71 @@ it("a direct message's header shows the other person's photo before their name",
   const heading = await screen.findByRole("heading", { name: "Bea Souza" });
   expect(await within(heading).findByRole("presentation")).toHaveAttribute("src", PHOTO);
 });
+
+// fails if: a direct message's header with someone without a photo shows no face, instead of their initials
+it("a direct message's header shows the other person's initials without a photo", async () => {
+  renderRoom({ direct: { name: "Bea Souza", photo: { userId: BEA, version: null } } });
+
+  const heading = await screen.findByRole("heading", { name: "Bea Souza" });
+  expect(within(heading).getByText("BS")).toBeInTheDocument();
+  expect(within(heading).queryByRole("presentation")).toBeNull();
+});
+
+// fails if: a person who joins with the Room open shows their initials beside their message until the Room is reopened
+it("a person who joins with the Room open shows their photo, read once from the Room", async () => {
+  portraitImages();
+  const at = (seq: number) => ({
+    seq,
+    eventId: `0199e5c2-7f3a-7b4c-8d5e-${String(seq).padStart(12, "0")}`,
+    createdAt: "2026-10-02T10:00:00.000Z",
+  });
+  const api = fakeApiFetch({
+    [`/api/rooms/${ROOM_A.id}/events`]: {
+      status: 200,
+      body: {
+        events: [
+          {
+            ...at(1),
+            type: "member.added",
+            author: { type: "user", id: USER.id },
+            payload: { userId: BEA, name: "Bea Souza" },
+          },
+          {
+            ...at(2),
+            type: "message.posted",
+            author: { type: "user", id: BEA },
+            payload: { text: "Glad to be here." },
+          },
+        ],
+        lastSeq: 2,
+      },
+    },
+    [`/api/rooms/${ROOM_A.id}`]: {
+      status: 200,
+      body: {
+        ...ROOM_A,
+        members: [
+          { userId: USER.id, name: USER.name, photoVersion: null, role: "admin", status: "active" },
+          { userId: BEA, name: "Bea Souza", photoVersion: "7", role: "member", status: "active" },
+        ],
+      },
+    },
+  });
+  render(
+    <RoomView
+      client={createApiClient({ fetch: api.fetch })}
+      realtime={fakeRealtime().realtime}
+      room={{ ...ROOM_A, members: [{ userId: USER.id, name: USER.name, photoVersion: null, role: "admin" }] }}
+      workspaceName="Acme"
+      user={USER}
+      navigate={() => undefined}
+      onSignedOut={() => undefined}
+      onRemoved={() => undefined}
+      failureText={() => "Unavailable"}
+    />,
+  );
+
+  const message = (await screen.findByText("Glad to be here.")).closest("article");
+  if (!message) throw new Error("The message has no article");
+  expect(await within(message).findByRole("presentation")).toHaveAttribute("src", PHOTO);
+});

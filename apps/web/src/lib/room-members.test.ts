@@ -62,7 +62,7 @@ it("a suspended agent leaves the list of agents and comes back with its return; 
     { agentId: ATLAS, name: "Atlas", archived: false },
     { agentId: NOVA, name: "Nova", archived: false },
   ];
-  const people = [{ userId: ADA, name: "Ada", role: "admin" as const, status: "active" as const }];
+  const people = [{ userId: ADA, name: "Ada", photoVersion: null, role: "admin" as const, status: "active" as const }];
 
   expect(agentsAfter(opened, [suspended(6, ATLAS, "Atlas")])).toEqual([
     { agentId: NOVA, name: "Nova", archived: false },
@@ -81,7 +81,7 @@ it("an add or a return of an agent already listed keeps the list as it was, and 
     { agentId: ATLAS, name: "Atlas", archived: false },
     { agentId: NOVA, name: "Nova", archived: false },
   ];
-  const people = [{ userId: ADA, name: "Ada", role: "admin" as const, status: "active" as const }];
+  const people = [{ userId: ADA, name: "Ada", photoVersion: null, role: "admin" as const, status: "active" as const }];
   const log = [agentEvent(8, "agent.added", ATLAS, "Atlas"), reinstated(9, ATLAS, "Atlas")];
 
   expect(agentsAfter(opened, log)).toEqual(opened);
@@ -97,13 +97,15 @@ it("an add or a return of an agent already listed keeps the list as it was, and 
   // Beside the agents' events, a person's still counts.
   expect(membersAfter(people, [...log, agentEvent(10, "agent.removed", NOVA, "Nova"), joined])).toEqual([
     ...people,
-    { userId: bea, name: "Bea", role: "member", status: "active" },
+    { userId: bea, name: "Bea", photoVersion: null, role: "member", status: "active" },
   ]);
 });
 
 // fails if: reacting changes a member's role/status, adds a nameless member, or changes the agents list
 it("a reaction changes neither the people nor the agents, before and after a person joins", () => {
-  const people = [{ userId: ADA, name: "Ada", role: "admin" as const, status: "suspended" as const }];
+  const people = [
+    { userId: ADA, name: "Ada", photoVersion: null, role: "admin" as const, status: "suspended" as const },
+  ];
   const agents = [{ agentId: ATLAS, name: "Atlas", archived: false }];
   const reaction: RoomEvent = {
     seq: 12,
@@ -121,12 +123,20 @@ it("a reaction changes neither the people nor the agents, before and after a per
     payload: { userId: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e2", name: "Bea" },
     createdAt: "2026-11-01T00:00:00.000Z",
   };
-  expect(membersAfter(people, [reaction])).toEqual([{ userId: ADA, name: "Ada", role: "admin", status: "suspended" }]);
+  expect(membersAfter(people, [reaction])).toEqual([
+    { userId: ADA, name: "Ada", photoVersion: null, role: "admin", status: "suspended" },
+  ]);
   expect(
     membersAfter(people, [reaction, joined, { ...reaction, seq: 14, payload: { messageSeq: 1, emoji: null } }]),
   ).toEqual([
-    { userId: ADA, name: "Ada", role: "admin", status: "suspended" },
-    { userId: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e2", name: "Bea", role: "member", status: "active" },
+    { userId: ADA, name: "Ada", photoVersion: null, role: "admin", status: "suspended" },
+    {
+      userId: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e2",
+      name: "Bea",
+      photoVersion: null,
+      role: "member",
+      status: "active",
+    },
   ]);
   expect(agentsAfter(agents, [reaction])).toEqual([{ agentId: ATLAS, name: "Atlas", archived: false }]);
 });

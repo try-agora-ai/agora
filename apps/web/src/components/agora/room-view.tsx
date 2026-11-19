@@ -817,11 +817,7 @@ export function RoomView({
           context="Room"
           title={roomName}
           personalTitle={personal?.title ?? direct?.name}
-          personalFace={
-            direct?.photo?.version != null && (
-              <Avatar kind="person" name={direct.name} photo={direct.photo} className="size-6" />
-            )
-          }
+          personalFace={direct && <Avatar kind="person" name={direct.name} photo={direct.photo} className="size-6" />}
           settingsOpen={settings !== null}
           settingsRef={settingsName}
           toggleSettings={(trigger) => {

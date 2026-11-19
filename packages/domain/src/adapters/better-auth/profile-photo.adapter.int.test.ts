@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { findPersonPhoto } from "../../modules/identity/index.ts";
-import { makeTestDeps } from "../../testing/deps.ts";
+import { userPhoto } from "../../schema.ts";
+import { makeTestDeps, testIdentity } from "../../testing/deps.ts";
 import type { FakeAccount } from "../../testing/fakes/oauth-providers.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { signIn } from "../../testing/sign-in.ts";
@@ -80,6 +81,7 @@ it.each([
     photo: { bytes: new TextEncoder().encode("<svg onload=alert(1)/>"), contentType: "image/jpeg" },
     reason: "unsupported_type",
   },
+  { name: "a redirect to another host", photo: "redirect" as const, reason: "redirected" },
   {
     name: "a photo over 512 KB",
     photo: { bytes: new Uint8Array(524_289).fill(0xff), contentType: "image/jpeg" },
@@ -93,4 +95,32 @@ it.each([
     expect.objectContaining({ level: "warn", msg: "profile photo not kept", provider: "google", reason }),
   );
   expect(JSON.stringify(deps.logger.lines)).not.toContain("googleusercontent");
+});
+
+// fails if: a photo fetched but not stored (the database refusing it) fails the login instead of leaving the initials
+it("a photo that cannot be stored leaves the login open, without a photo", async () => {
+  const deps = makeTestDeps();
+  const insert = Reflect.get(deps.db, "insert");
+  const refusingPhotos = new Proxy(deps.db, {
+    get: (target, key) =>
+      key === "insert"
+        ? (table: Parameters<typeof insert>[0]) => {
+            if (table === userPhoto) throw new Error("user_photo refused the row");
+            return insert.call(target, table);
+          }
+        : Reflect.get(target, key),
+  });
+  const identity = testIdentity({ ...deps, db: refusingPhotos }, deps.logger);
+
+  const headers = await signIn({ ...deps, identity }, "google", ada({ bytes: jpeg, contentType: "image/jpeg" }));
+
+  expect((await identity.readSession(headers))?.user.email).toBe("ada@example.com");
+  expect(deps.logger.lines).toContainEqual(
+    expect.objectContaining({
+      level: "warn",
+      msg: "profile photo not kept",
+      provider: "google",
+      reason: "store_failed",
+    }),
+  );
 });

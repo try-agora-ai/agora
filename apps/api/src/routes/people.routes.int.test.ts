@@ -48,9 +48,32 @@ it("a person of the same workspace gets the photo", async () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("image/jpeg");
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(response.headers.get("cache-control")).toBe("private, max-age=86400");
+    expect(response.headers.get("cache-control")).toBe("private, no-cache");
+    expect(response.headers.get("etag")).toBe('"1767225600000"');
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(jpeg);
   }
+});
+
+// fails if: the browser reuses a cached photo without asking, so someone who lost access keeps seeing it, or a
+// colleague's unchanged photo is sent again in full
+it("a cached photo is checked again each time: unchanged for a colleague, 404 once the person was removed", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, member, path } = await acme(deps);
+  const cached = { "if-none-match": '"1767225600000"' };
+
+  const unchanged = await app.request(path, { headers: { ...Object.fromEntries(owner.headers), ...cached } });
+  expect(unchanged.status).toBe(304);
+  expect(new Uint8Array(await unchanged.arrayBuffer())).toEqual(new Uint8Array());
+
+  await deps.db.$client.query("update workspace_member set status = 'removed', removed_at = now() where user_id = $1", [
+    member.auth.userId,
+  ]);
+  await expectJson(
+    await app.request(path, { headers: { ...Object.fromEntries(owner.headers), ...cached } }),
+    404,
+    Problem,
+  );
 });
 
 // fails if: a person of another workspace gets the photo, or learns it exists

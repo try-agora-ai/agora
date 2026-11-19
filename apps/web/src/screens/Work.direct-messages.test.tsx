@@ -73,10 +73,11 @@ it.each([
   );
 
   const heading = await screen.findByRole("heading", { level: 1 });
-  expect(heading).toHaveTextContent(new RegExp(`^${other.name}$`));
+  // ADR-0137: the face before the name is decorative (aria-hidden), so the name is what the heading says.
+  expect(heading).toHaveAccessibleName(other.name);
   await waitFor(() => expect(document.title).toBe(`${other.name} · Agora`));
   const directMessages = within(sidebar()).getByRole("list", { name: "Direct messages" });
-  expect(within(directMessages).getByRole("link").textContent).toBe(other.name);
+  expect(within(directMessages).getByRole("link")).toHaveAccessibleName(other.name);
   expect(await screen.findByRole("textbox", { name: "Message" })).toHaveAttribute(
     "placeholder",
     `Message ${other.name}…`,

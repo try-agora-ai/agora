@@ -172,16 +172,14 @@ export function DirectMessageList({ client, list, selectedId, onOpen }: Props) {
               key={each.id}
               state={each.id === selectedId ? "active" : undefined}
               icon={MessageCircle}
-              // ADR-0137: the other person's photo in the icon's place; without one, the icon stays.
+              // ADR-0137: the other person's face in the icon's place: their photo, or their initials without one.
               face={
-                each.with.photoVersion === null ? undefined : (
-                  <Avatar
-                    kind="person"
-                    name={each.with.name}
-                    photo={{ userId: each.with.id, version: each.with.photoVersion }}
-                    className="size-5"
-                  />
-                )
+                <Avatar
+                  kind="person"
+                  name={each.with.name}
+                  photo={{ userId: each.with.id, version: each.with.photoVersion }}
+                  className="size-5"
+                />
               }
               label={each.with.name}
               href={roomPath(each.id)}

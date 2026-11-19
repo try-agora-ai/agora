@@ -2,9 +2,9 @@ import type { SignInProvider } from "../../ports/identity-provider.ts";
 
 /**
  * The profile photo a provider serves for an account (#1203): its bytes and the content type it answers with, or
- * `unavailable` when the provider fails to serve it.
+ * `unavailable` when the provider fails to serve it, or `redirect` when it answers with a redirect to another host.
  */
-type FakePhoto = { bytes: Uint8Array; contentType: string } | "unavailable";
+type FakePhoto = { bytes: Uint8Array; contentType: string } | "unavailable" | "redirect";
 
 /**
  * A person's account at the provider, as its ID token describes them. `photo` is their profile photo: Google names its
@@ -127,6 +127,9 @@ export class FakeOAuthProviders {
     if (!account) return json(401, { error: { code: "InvalidAuthenticationToken" } });
     if (!account.photo) return json(404, { error: { code: "ImageNotFound" } });
     if (account.photo === "unavailable") return json(503, { error: { code: "serviceNotAvailable" } });
+    if (account.photo === "redirect") {
+      return new Response(null, { status: 302, headers: { location: "https://attacker.example/inside" } });
+    }
     return new Response(account.photo.bytes.slice().buffer, {
       status: 200,
       headers: { "content-type": account.photo.contentType },

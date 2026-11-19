@@ -20,7 +20,10 @@ export type ProfilePhotoResult = "stored" | "none" | "failed";
 type Fetched =
   | { kind: "photo"; mediaType: PhotoMediaType; content: Uint8Array }
   | { kind: "none" }
-  | { kind: "failed"; reason: "no_token" | "provider_error" | "unsupported_type" | "too_large" | "unreachable" };
+  | {
+      kind: "failed";
+      reason: "no_token" | "provider_error" | "redirected" | "unsupported_type" | "too_large" | "unreachable";
+    };
 
 /** The size the `user_photo` check allows; a provider's 96 px photo is a few kilobytes. */
 const MAX_BYTES = 512 * 1024;
@@ -58,12 +61,43 @@ function googlePictureOf(idToken: string | undefined): URL | undefined {
   return url.protocol === "https:" && url.hostname.endsWith(".googleusercontent.com") ? url : undefined;
 }
 
+/** The body up to `MAX_BYTES`, read as it streams: past the ceiling the rest is cancelled, never held in memory. */
+async function readAtMost(response: Response): Promise<Uint8Array | undefined> {
+  if (Number(response.headers.get("content-length")) > MAX_BYTES) {
+    await response.body?.cancel();
+    return undefined;
+  }
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = response.body?.getReader();
+  for (let chunk = await reader?.read(); chunk && !chunk.done; chunk = await reader?.read()) {
+    size += chunk.value.byteLength;
+    if (size > MAX_BYTES) {
+      await reader?.cancel();
+      return undefined;
+    }
+    chunks.push(chunk.value);
+  }
+  const content = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    content.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return content;
+}
+
 async function download(url: URL | string, init: RequestInit): Promise<Fetched> {
-  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  // A redirect is not followed: only the hosts checked here are reached (ADR-0137).
+  const response = await fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+    await response.body?.cancel();
+    return { kind: "failed", reason: "redirected" };
+  }
   if (response.status === 404) return { kind: "none" };
   if (!response.ok) return { kind: "failed", reason: "provider_error" };
-  const content = new Uint8Array(await response.arrayBuffer());
-  if (content.byteLength > MAX_BYTES) return { kind: "failed", reason: "too_large" };
+  const content = await readAtMost(response);
+  if (!content) return { kind: "failed", reason: "too_large" };
   const mediaType = mediaTypeOf(content);
   return mediaType ? { kind: "photo", mediaType, content } : { kind: "failed", reason: "unsupported_type" };
 }
@@ -105,17 +139,27 @@ export async function keepProfilePhoto(
   const fetched = await fetchPhoto(options.auth, options.db, provider, userId).catch(
     (): Fetched => ({ kind: "failed", reason: "unreachable" }),
   );
-  if (fetched.kind === "photo") {
-    await dangerouslyStorePersonPhoto(
-      options.db,
-      userId,
-      { mediaType: fetched.mediaType, content: fetched.content },
-      options.clock.now(),
-    );
-  } else if (fetched.kind === "none") {
-    await dangerouslyForgetPersonPhoto(options.db, userId);
-  } else {
+  if (fetched.kind === "failed") {
     log.warn("profile photo not kept", { provider, reason: fetched.reason });
+    options.count?.(provider, "failed");
+    return;
   }
-  options.count?.(provider, fetched.kind === "photo" ? "stored" : fetched.kind);
+  try {
+    if (fetched.kind === "photo") {
+      await dangerouslyStorePersonPhoto(
+        options.db,
+        userId,
+        { mediaType: fetched.mediaType, content: fetched.content },
+        options.clock.now(),
+      );
+    } else {
+      await dangerouslyForgetPersonPhoto(options.db, userId);
+    }
+  } catch {
+    // The session is already open: a photo that could not be stored leaves the one before, or the initials.
+    log.warn("profile photo not kept", { provider, reason: "store_failed" });
+    options.count?.(provider, "failed");
+    return;
+  }
+  options.count?.(provider, fetched.kind === "photo" ? "stored" : "none");
 }
