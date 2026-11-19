@@ -92,9 +92,6 @@ const CONNECTION_NAMES: Record<ConnectionKind, string> = {
 /** #285: "Notion, Google Drive and Files", the kinds of Connection the items of a Collection come from. */
 export const connectionKindsText = (kinds: ConnectionKind[]) => listOf(kinds.map((kind) => CONNECTION_NAMES[kind]));
 
-/** "5 items", "1 item". */
-export const itemCountText = (count: number) => (count === 1 ? "1 item" : `${count} items`);
-
 export const dayOf = (iso: string) => formatDate(new Date(iso));
 
 type Root = ConnectionRootListResponse["roots"][number];

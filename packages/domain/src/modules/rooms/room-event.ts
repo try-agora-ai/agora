@@ -70,7 +70,7 @@ type AgentChange = { type: AgentChangeType; payload: { agentId: string; name: st
  * version of the Room's permissions it made (#301); the events written before #301 have no version.
  */
 export type CollectionChangeType = "collection.added" | "collection.removed";
-export type CollectionRemovalReason = "knowledge_moved_to_agents";
+type CollectionRemovalReason = "knowledge_moved_to_agents";
 type CollectionChange = {
   type: CollectionChangeType;
   /**
