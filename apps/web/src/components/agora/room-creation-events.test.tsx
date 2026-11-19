@@ -82,13 +82,17 @@ it.each(creations)("$type is represented by its proposal card rather than a syst
 });
 
 it.each(creations)("$type changes no Room member", (event) => {
-  const opened = [{ userId: USER.id, name: USER.name, role: "admin" as const, status: "active" as const }];
+  const opened = [
+    { userId: USER.id, name: USER.name, photoVersion: null, role: "admin" as const, status: "active" as const },
+  ];
   expect(membersAfter(opened, [event])).toEqual(opened);
 });
 
 // fails if: recognizing creation decisions makes an existing cancellation look like a new member
 it("an approval cancellation still changes no Room member", () => {
-  const opened = [{ userId: USER.id, name: USER.name, role: "admin" as const, status: "active" as const }];
+  const opened = [
+    { userId: USER.id, name: USER.name, photoVersion: null, role: "admin" as const, status: "active" as const },
+  ];
   expect(
     membersAfter(opened, [
       {

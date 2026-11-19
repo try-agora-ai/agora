@@ -33,6 +33,7 @@ it("reads scoped candidates with its cancellation signal", async () => {
         userId: USER,
         name: "Bruno",
         email: "bruno@acme.test",
+        photoVersion: null,
         role: "member",
         canCreateAgents: false,
         allowedToCreateAgents: false,
