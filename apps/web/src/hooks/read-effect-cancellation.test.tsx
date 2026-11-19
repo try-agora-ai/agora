@@ -149,9 +149,9 @@ it.each([false, true])(
     const dialog = new AbortController();
     const signal = withDialogSignal ? dialog.signal : undefined;
     const done = [result.current.people.loadCandidates(signal), result.current.people.loadAgentCandidates(signal)];
-    expect(api.signals).toHaveLength(2);
+    expect(api.signals).toHaveLength(3);
     unmount();
-    expect(api.signals.map((signal) => signal.aborted)).toEqual([true, true]);
+    expect(api.signals.map((signal) => signal.aborted)).toEqual([true, true, true]);
     expect(dialog.signal.aborted).toBe(false);
     await act(async () => {
       await Promise.all(done);

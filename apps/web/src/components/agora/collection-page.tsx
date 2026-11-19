@@ -4,7 +4,7 @@ import type {
   CollectionResponse,
   CollectionRoomsResponse,
 } from "@agora/contracts";
-import { ChevronLeft, Layers, Pencil, Trash2, UserPlus } from "lucide-react";
+import { Bot, ChevronLeft, Layers, Pencil, Trash2, UserPlus } from "lucide-react";
 import { type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -335,7 +335,9 @@ export function CollectionPage({
   // A member made Owner keeps the grant they had; as an Owner they already have access, so the grant is not shown.
   const given = (grants ?? []).filter((grant) => !owners.some((owner) => owner.userId === grant.person.id));
   const emailOf = (userId: string) => members?.find((person) => person.userId === userId)?.email ?? "";
-  const usedBy = roomCount(rooms);
+  // #758 (ADR-0082): the agents that know it count in Used by with the Rooms.
+  const agentCount = rooms === null ? 0 : rooms.agents.length + rooms.otherAgents;
+  const usedBy = rooms === null ? null : (roomCount(rooms) ?? 0) + agentCount;
   const accessError = grantsError ?? peopleError;
   const audienceText = collectionAudience(collection.audience);
   const maintainersText = collectionMaintainers(collection.maintainers);
@@ -519,9 +521,31 @@ export function CollectionPage({
             pending={roomsReading.pending}
             onRetry={roomsReading.retry}
             label="Rooms with this Collection"
-            empty={{ title: "Not in a Room yet", description: "A Room uses it once it is linked there." }}
+            empty={
+              agentCount > 0
+                ? null
+                : {
+                    title: "Not in a Room yet",
+                    description: "A Room uses it once an agent that knows it is added there.",
+                  }
+            }
             onOpenRoom={onOpenRoom}
           />
+          {rooms !== null && rooms.agents.length > 0 && (
+            <ul aria-label="Agents that know this Collection" className="flex flex-col border-t border-border">
+              {rooms.agents.map((agent) => (
+                <li key={agent.id} className="flex min-h-14 items-center gap-3 border-b border-border px-4 text-sm">
+                  <Bot aria-hidden className="size-4 text-muted-foreground" />
+                  <span className="font-medium">{agent.name}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {rooms !== null && rooms.otherAgents > 0 && (
+            <p className="text-sm text-muted-foreground">
+              {`${rooms.otherAgents} other ${rooms.otherAgents === 1 ? "agent" : "agents"} you can't see`}
+            </p>
+          )}
         </TabsContent>
       </Tabs>
       {members !== null && grants !== null && (

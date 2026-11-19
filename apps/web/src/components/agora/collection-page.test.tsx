@@ -350,7 +350,7 @@ it("Used by of a Collection in no Room says it is not in a Room yet", async () =
 
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "Used by · 0" }), { button: 0 });
   expect(await screen.findByRole("heading", { name: "Not in a Room yet" })).toBeVisible();
-  expect(screen.getByText("A Room uses it once it is linked there.")).toBeVisible();
+  expect(screen.getByText("A Room uses it once an agent that knows it is added there.")).toBeVisible();
   expect(screen.queryByRole("list", { name: "Rooms with this Collection" })).toBeNull();
   expect(screen.queryByText(/other Room/)).toBeNull();
 });

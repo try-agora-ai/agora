@@ -483,7 +483,8 @@ export function RoomView({
   const knowledge = useRoomAgentKnowledge({
     client,
     roomId: room.id,
-    open: settings === "agents",
+    // #758: Knowledge shows the suspended agents and groups the Collections by the active ones, as Agents does.
+    open: settings === "agents" || settings === "collections",
     events: log.events,
     failureText,
     onSignedOut,

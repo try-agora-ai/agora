@@ -7,7 +7,7 @@ import { fakeRealtime } from "@/testing/fake-event-source.ts";
 import { applyAppStyles } from "@/testing/styles.ts";
 import { RoomView } from "./room-view.tsx";
 
-// #420: one "Room settings" panel with the Room's name, People, Agents, Collections, Access and Leave; the controls
+// #420: one "Room settings" panel with the Room's name, People, Agents, Knowledge, Access and Leave; the controls
 // follow the flags the API decides, never a role worked out here.
 
 const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
@@ -16,8 +16,8 @@ const OLGA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b7", name: "Olga Prad
 const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const EVENTS = `/api/rooms/${ROOM_ID}/events`;
 const COLLECTIONS = `/api/rooms/${ROOM_ID}/collections`;
-const NO_FLAGS = { canRename: false, canManageMembers: false, canManageAgents: false, canManageCollections: false };
-const ALL_FLAGS = { canRename: true, canManageMembers: true, canManageAgents: true, canManageCollections: true };
+const NO_FLAGS = { canRename: false, canManageMembers: false, canManageAgents: false };
+const ALL_FLAGS = { canRename: true, canManageMembers: true, canManageAgents: true };
 const ROOM = {
   id: ROOM_ID,
   name: "Launch plan",
@@ -78,7 +78,8 @@ const controls = (within_: HTMLElement) =>
   );
 
 // fails if: the Room's name does not open the panel, or an admin is not offered what the flags allow
-it("the Room's name opens Room settings, where an admin renames, adds people, agents and Collections", async () => {
+// #758 (ADR-0082): Knowledge has no Add, the agents bring the Room's Collections.
+it("the Room's name opens Room settings, where an admin renames and adds people and agents", async () => {
   renderRoom(ADA, ALL_FLAGS);
 
   fireEvent.click(await screen.findByRole("button", { name: "Launch plan" }));
@@ -89,7 +90,7 @@ it("the Room's name opens Room settings, where an admin renames, adds people, ag
   expect(controls(settings)).toEqual(["Add people"]);
   for (const [section, expected] of [
     ["Agents", ["Add agent"]],
-    ["Collections", ["Add Collection"]],
+    ["Knowledge", []],
     ["Settings", ["Rename Room"]],
   ] as const) {
     fireEvent.click(within(settings).getByRole("button", { name: section }));
@@ -105,8 +106,6 @@ it("a member sees the panel without Rename Room or any Add", async () => {
 
   const settings = await panel();
   expect(controls(settings)).toEqual([]);
-  fireEvent.click(within(settings).getByRole("button", { name: "Collections" }));
-  expect(within(settings).getByText("Only Room admins add and remove Collections.")).toBeTruthy();
   fireEvent.click(within(settings).getByRole("button", { name: "Settings" }));
   expect(within(settings).getByRole("button", { name: "Leave Room" })).toBeTruthy();
 });
@@ -126,7 +125,7 @@ it("the address with panel=settings and a section opens the panel there", async 
   renderRoom(BEA, NO_FLAGS);
 
   const settings = await panel();
-  expect(within(settings).getByRole("button", { name: "Collections" })).toHaveAttribute("aria-current", "location");
+  expect(within(settings).getByRole("button", { name: "Knowledge" })).toHaveAttribute("aria-current", "location");
 });
 
 // fails if: an Owner who only reads is not offered to join, or is offered to leave
@@ -283,7 +282,15 @@ function renderFull(user: typeof ADA, flags: Pick<RoomResponse, keyof typeof NO_
     [COLLECTIONS]: {
       status: 200,
       body: {
-        collections: [{ id: SALES, name: "Sales playbook", linkedBy: ADA.id, linkedAt: "2026-10-02T10:00:00.000Z" }],
+        collections: [
+          {
+            id: SALES,
+            name: "Sales playbook",
+            linkedBy: ADA.id,
+            linkedAt: "2026-10-02T10:00:00.000Z",
+            agentIds: [ATLAS],
+          },
+        ],
       },
     },
   });
@@ -323,34 +330,31 @@ it("the online faces in the header open Room settings at People, also from anoth
   expect(within(nav).getByRole("button", { name: "People" })).toHaveAttribute("aria-current", "location");
 });
 
-// fails if: an agent or a Collection row lacks its information, or offers Remove from Room without the flag
+// fails if: an agent row lacks its information or offers Remove from Room without the flag, or a Collection row of the
+// Knowledge offers to remove it from the Room (#758)
 it.each([
-  ["an admin with the flags", ADA, ALL_FLAGS, ["About Atlas", "Remove from Room"], ["Remove Sales playbook from Room"]],
-  ["a member without them", BEA, NO_FLAGS, ["About Atlas"], []],
-])(
-  "%s sees each agent's About and, only with the flag, Remove from Room",
-  async (_who, user, flags, inMenu, inCollections) => {
-    renderFull(user, flags);
-    fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
-    const settings = await panel();
-    fireEvent.click(within(settings).getByRole("button", { name: "Agents" }));
-    const agents = within(settings).getByRole("region", { name: "Agents" });
-    fireEvent.keyDown(await within(agents).findByRole("button", { name: "Actions for Atlas" }), { key: "Enter" });
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(inMenu);
-    fireEvent.keyDown(screen.getByRole("menuitem", { name: "About Atlas" }), { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-    const actions = (section: HTMLElement) =>
-      within(section)
-        .queryAllByRole("button")
-        .map((button) => button.getAttribute("aria-label"))
-        .filter((name) => name !== null && /^(About|Remove)/.test(name));
-    fireEvent.click(within(settings).getByRole("button", { name: "Collections" }));
-    const collections = within(settings).getByRole("region", { name: "Collections" });
-    await within(collections).findByText("Sales playbook");
-    expect(within(collections).getByText("Added by Ada Lovelace")).toBeVisible();
-    expect(actions(collections)).toEqual(inCollections);
-  },
-);
+  ["an admin with the flags", ADA, ALL_FLAGS, ["About Atlas", "Remove from Room"]],
+  ["a member without them", BEA, NO_FLAGS, ["About Atlas"]],
+])("%s sees each agent's About and, only with the flag, Remove from Room", async (_who, user, flags, inMenu) => {
+  renderFull(user, flags);
+  fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
+  const settings = await panel();
+  fireEvent.click(within(settings).getByRole("button", { name: "Agents" }));
+  const agents = within(settings).getByRole("region", { name: "Agents" });
+  fireEvent.keyDown(await within(agents).findByRole("button", { name: "Actions for Atlas" }), { key: "Enter" });
+  expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(inMenu);
+  fireEvent.keyDown(screen.getByRole("menuitem", { name: "About Atlas" }), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  const actions = (section: HTMLElement) =>
+    within(section)
+      .queryAllByRole("button")
+      .map((button) => button.getAttribute("aria-label"))
+      .filter((name) => name !== null && /^(About|Remove)/.test(name));
+  fireEvent.click(within(settings).getByRole("button", { name: "Knowledge" }));
+  const collections = within(settings).getByRole("region", { name: "Knowledge" });
+  await within(collections).findByText("Sales playbook");
+  expect(actions(collections)).toEqual([]);
+});
 
 // #422: Tools and Access, read only, from the Room's own reading of its Tools.
 const LINEAR = "tool_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1";
@@ -462,7 +466,7 @@ it("Room details shows one destination at a time and keeps lifecycle actions in 
     within(nav)
       .getAllByRole("button")
       .map((button) => button.textContent),
-  ).toEqual(["People", "Agents", "Collections", "Tools", "Settings"]);
+  ).toEqual(["People", "Agents", "Knowledge", "Tools", "Settings"]);
   expect(
     within(details)
       .getAllByRole("region")
