@@ -21,6 +21,8 @@ import { stackInfo } from "./support/stack.ts";
 const ROOM = "Sales desk";
 /** The Collection of Drive's "Partners", which Bruno loses in step 3. */
 const SALES = "Sales playbook";
+/** The Collection the Library's journey gave Atlas, before this one. */
+const LIBRARY_HANDBOOK = "Company handbook";
 /** The Collection of Notion's "Handbook", which Bruno never gets. */
 const PEOPLE = "People handbook";
 /** A message the admin writes after Bruno's suspension: nothing that reaches Bruno may carry it. */
@@ -201,7 +203,7 @@ async function showPanel(page: Page) {
 }
 
 /** An agent of the walkthrough that knows only the People handbook, to show the refused entry. */
-const SCRIBE = { name: "Scribe", description: "Answers from the people handbook." };
+const CLERK = { name: "Clerk", description: "Answers from the people handbook." };
 
 /** Opens the Room's Agents and the step that adds one (#758: a Room has the Collections its agents know). */
 async function openAddAgents(page: Page) {
@@ -256,7 +258,9 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
     await giveAccess(helena.page, PEOPLE, "Julia Reis");
 
     await openRoom(julia.page);
-    await changeAgentKnowledge(helena.page, "Atlas", { add: [SALES] });
+    // The Library's journey, which this one goes on from, gave Atlas its handbook, which Bruno does not read: Atlas is
+    // suspended here (ADR-0082). One edit trades it for the Collection everyone here reads, and Atlas comes back.
+    await changeAgentKnowledge(helena.page, "Atlas", { add: [SALES], remove: [LIBRARY_HANDBOOK] });
     await expect(conversation(julia.page).getByText(`Atlas brought ${SALES}`)).toBeVisible();
   });
 
@@ -308,17 +312,17 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
 
   // fails if: an agent that knows a Collection a member lacks enters the Room, or the step does not name who lacks it
   await test.step("2. the admin cannot add an agent that knows a Collection Bruno lacks, and sees his name", async () => {
-    await createAgentKnowing(helena.page, SCRIBE.name, SCRIBE.description, [PEOPLE]);
+    await createAgentKnowing(helena.page, CLERK.name, CLERK.description, [PEOPLE]);
     const step = await openAddAgents(julia.page);
     // An agent that brings Collections shows what it brings: it is chosen by its name.
     await step.getByText(`Brings ${PEOPLE}`, { exact: true }).click();
-    const refused = step.getByRole("status", { name: `${SCRIBE.name} can't join` });
+    const refused = step.getByRole("status", { name: `${CLERK.name} can't join` });
     await expect(refused).toBeVisible();
     await expect(refused).toContainText("Bruno Martins");
     await expect(step.getByRole("button", { name: "Add 1 agent" })).toHaveCount(0);
     await step.getByRole("button", { name: "Back" }).click();
     await expect(step).toHaveCount(0);
-    await expect(conversation(julia.page).getByText(`Julia Reis added ${SCRIBE.name}`)).toHaveCount(0);
+    await expect(conversation(julia.page).getByText(`Julia Reis added ${CLERK.name}`)).toHaveCount(0);
     await openRoom(helena.page);
   });
 

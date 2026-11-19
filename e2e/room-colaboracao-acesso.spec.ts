@@ -344,6 +344,10 @@ test("missing Collection access blocks entry and suspension cuts an open Room un
     // #758 (ADR-0082): the Room requires the Collection once an agent that knows it is in it.
     const keeper = { name: `Keeper ${name.slice(-8)}`, description: `Knows ${name}.` };
     await createAgentKnowing(owner.page, keeper.name, keeper.description, [name]);
+    // The Owner goes back to the Collection's page, where the journey later takes Julia's access.
+    await owner.page.goto("/library/collections");
+    await owner.page.getByRole("button", { name, exact: true }).click();
+    await expect(owner.page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
     await (await members(admin.page, "Agents")).getByRole("button", { name: "Add agent", exact: true }).click();
     const keepers = admin.page.getByRole("region", { name: "Add agents to Suspension", exact: true });
     // An agent that brings Collections shows what it brings.
