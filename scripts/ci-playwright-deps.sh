@@ -22,10 +22,14 @@ case "${1:-}" in
     printf 'playwright-deps-%s-%s\n' "$version" "$image"
     ;;
   install)
-    # --no-download: a .deb that needs another package from the mirror fails here instead of fetching it. apt finds the
-    # files in its archive directory; given only their paths, it stops with "Pathname to install is not absolute".
-    if compgen -G "$dir/*.deb" >/dev/null &&
-      sudo apt-get install -y --no-install-recommends --no-download -o "Dir::Cache::Archives=$dir/" "$dir"/*.deb; then
+    # .seeded marks a cache whose mirror install succeeded: an image that already has every package seeds no .deb, and
+    # its cache must still keep the next runs off the mirror. --no-download: a .deb that needs another package from the
+    # mirror fails here instead of fetching it. apt finds the files in its archive directory; given only their paths,
+    # it stops with "Pathname to install is not absolute".
+    if [[ -f "$dir/.seeded" ]] && {
+      ! compgen -G "$dir/*.deb" >/dev/null ||
+        sudo apt-get install -y --no-install-recommends --no-download -o "Dir::Cache::Archives=$dir/" "$dir"/*.deb
+    }; then
       echo "Installed Playwright's system packages from the cache, without the network."
       exit 0
     fi
@@ -40,6 +44,7 @@ case "${1:-}" in
     sudo rm -rf "$dir/partial" "$dir/lock"
     # Root downloaded the files; the cache step reads them as the runner's user.
     sudo chown -R "$(id -u):$(id -g)" "$dir"
+    if [[ "$status" == 0 ]]; then touch "$dir/.seeded"; fi
     exit "$status"
     ;;
   *)

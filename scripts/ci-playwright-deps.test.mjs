@@ -68,6 +68,7 @@ function run(args, env = {}) {
 // fails if: a journey's run reaches the apt mirror although the cache of its runner image holds the packages (#1180)
 test("with the cached packages, the install never reaches the mirror", () => {
   mkdirSync(deps);
+  writeFileSync(join(deps, ".seeded"), "");
   writeFileSync(join(deps, "fonts.deb"), "");
   const { status, calls: made } = run(["install"]);
   assert.equal(status, 0);
@@ -80,12 +81,32 @@ test("with the cached packages, the install never reaches the mirror", () => {
 // fails if: a cache that does not fit the runner leaves the journeys without fonts instead of installing them (#1180)
 test("when the cached packages do not install, they come from the mirror and replace the cache", () => {
   mkdirSync(deps);
+  writeFileSync(join(deps, ".seeded"), "");
   writeFileSync(join(deps, "stale.deb"), "");
   const { status, stdout, calls: made } = run(["install"], { APT_STATUS: "100" });
   assert.equal(status, 0);
   assert.match(stdout, /::warning::/);
   assert.ok(made.includes("npx playwright install-deps chromium-headless-shell"), made.join("\n"));
-  assert.deepEqual(readdirSync(deps), ["fonts.deb"]);
+  assert.deepEqual(readdirSync(deps).sort(), [".seeded", "fonts.deb"]);
+});
+
+// fails if: an image that already has every package seeds an empty cache, and every later run of it reaches the
+// mirror again (#1180)
+test("a seeded cache without any .deb installs nothing and never reaches the mirror", () => {
+  mkdirSync(deps);
+  writeFileSync(join(deps, ".seeded"), "");
+  const { status, calls: made } = run(["install"]);
+  assert.equal(status, 0);
+  assert.deepEqual(made, []);
+});
+
+// fails if: a cache whose seeding never finished passes as seeded, so the packages it lacks are never installed (#1180)
+test("a cache without the seeded mark comes from the mirror", () => {
+  mkdirSync(deps);
+  writeFileSync(join(deps, "partial.deb"), "");
+  const { status, calls: made } = run(["install"]);
+  assert.equal(status, 0);
+  assert.ok(made.includes("npx playwright install-deps chromium-headless-shell"), made.join("\n"));
 });
 
 // fails if: the first run of a runner image does not keep what apt downloads, so the cache is never seeded, or leaves
@@ -96,7 +117,7 @@ test("without a cache, apt keeps the downloads in the cache directory, and the c
   assert.ok(made.includes(`Dir::Cache::Archives "${deps}/";`), made.join("\n"));
   assert.ok(made.includes('APT::Keep-Downloaded-Packages "true";'), made.join("\n"));
   assert.ok(!made.some((call) => call.startsWith("sudo apt-get install")), "an empty cache has nothing to install");
-  assert.deepEqual(readdirSync(deps), ["fonts.deb"]);
+  assert.deepEqual(readdirSync(deps).sort(), [".seeded", "fonts.deb"]);
   assert.equal(existsSync(conf), false);
 });
 
