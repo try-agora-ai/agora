@@ -213,3 +213,33 @@ it("a run that ends while the Room is open asks the API again for a withheld Try
   expect(await within(await stopLine()).findByRole("button", { name: "Try again" })).toBeVisible();
   expect(api.requests.filter((call) => call.endsWith("/runs/attention"))).toHaveLength(2);
 });
+
+// fails if: a withheld Try again is asked again only when the run at work was seen working, which may be on an older
+// page of the log than the one loaded: its end alone must ask the API again (#1158, second review)
+it("a run that ends while the Room is open asks again even when its start is on a page not loaded", async () => {
+  // Its working state, older, is not among the events the Room loaded.
+  const done = {
+    seq: 3,
+    eventId: eventId(3),
+    type: "run.state_changed",
+    author: { type: "system" },
+    payload: { runId: "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d7", agentId: ATLAS, triggerSeq: 1, status: "done" },
+    createdAt: at,
+  };
+  const api = roomOf(BEA, {
+    [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, stopped], lastSeq: 2 } },
+    [`/api/rooms/${ROOM_ID}/runs/attention`]: [
+      { status: 200, body: listed(false) },
+      { status: 200, body: listed(true) },
+    ],
+  });
+  await stopLine();
+  await listRead(api);
+  expect(api.requests.filter((call) => call.endsWith("/runs/attention"))).toHaveLength(1);
+  await waitFor(() => expect(api.live.opened).toHaveLength(1));
+
+  await act(async () => api.live.latest().emit("room.event", { roomId: ROOM_ID, event: done }));
+
+  expect(await within(await stopLine()).findByRole("button", { name: "Try again" })).toBeVisible();
+  expect(api.requests.filter((call) => call.endsWith("/runs/attention"))).toHaveLength(2);
+});
