@@ -174,7 +174,7 @@ No incidente de segurança do Railway de **20 a 22/10/2026**, variáveis de clie
 
 ## Busca vetorial no Postgres
 
-Desde a [#1073](https://github.com/try-agora-ai/agora/issues/1073) ([ADR-0128](adr/0128-busca-vetorial-do-core-em-pgvector.md)), os trechos e os vetores ficam na tabela `chunk` do banco `agora_core`, com a extensão `vector` (pgvector 0.8). O serviço `Postgres` continua na imagem do template oficial do Railway, `ghcr.io/railwayapp-templates/postgres-ssl:18`, que já oferece a extensão: em 2026-11-17, `vector` 0.8.7 com PostgreSQL 18.6 (Debian `pgdg13+2`). A imagem não é trocada pela do pgvector; vale o mesmo para a produção (decisão de 2026-11-18 na [#1128](https://github.com/try-agora-ai/agora/issues/1128), [ADR-0128](adr/0128-busca-vetorial-do-core-em-pgvector.md)). Em vez de fixar a imagem, o Core confere na partida, antes das migrations, a versão do `vector` e recusa subir abaixo de 0.8.6 ou sem a extensão, com o motivo no log (`the vector extension of the database is …, below the minimum 0.8.6`).
+Desde a [#1073](https://github.com/try-agora-ai/agora/issues/1073) ([ADR-0128](adr/0128-busca-vetorial-do-core-em-pgvector.md)), os trechos e os vetores ficam na tabela `chunk` do banco `agora_core`, com a extensão `vector` (pgvector 0.8). O serviço `Postgres` continua na imagem do template oficial do Railway, `ghcr.io/railwayapp-templates/postgres-ssl:18`, que já oferece a extensão: em 2026-11-17, `vector` 0.8.7 com PostgreSQL 18.6 (Debian `pgdg13+2`). A imagem não é trocada pela do pgvector; vale o mesmo para a produção (decisão de 2026-11-18 na [#1128](https://github.com/try-agora-ai/agora/issues/1128), [ADR-0128](adr/0128-busca-vetorial-do-core-em-pgvector.md)). Em vez de fixar a imagem, o Core confere na partida, antes das migrations, a versão do `vector` e recusa subir, com o motivo no log, quando o Postgres não oferece a extensão em 0.8.6 ou mais, ou quando a instalada no `agora_core` está abaixo disso (`the vector extension of the database is …, below the minimum 0.8.6`).
 
 Quando o Railway atualizar a imagem do template, a extensão já criada no `agora_core` fica na versão antiga até alguém rodar `ALTER EXTENSION vector UPDATE` nesse banco. Para conferir as duas versões:
 
@@ -199,14 +199,14 @@ Um documento incompleto se repara na próxima escrita dele (o mesmo texto refaz 
 
 Ainda não executada (fora da #1128). Só no ambiente de produção, com o aval do fundador para cada passo que muda o ambiente:
 
-1. **Imagem.** O serviço `Postgres` fica na imagem do template, `ghcr.io/railwayapp-templates/postgres-ssl:18`, sem trocar a imagem. Confira que ela oferece a extensão na versão mínima: o SQL acima, no `agora_core`, devolve em `oferecida` 0.8.6 ou mais. Se devolver menos, ou nada, pare: o Core não sobe sobre esse Postgres.
-2. **Backup.** `pg_dump -Fc` de cada banco e os globals, guardados fora do repositório, e restaurados num Postgres descartável com a contagem de linhas conferida, como no staging (#1073).
+1. **Imagem.** O serviço `Postgres` fica na imagem do template, `ghcr.io/railwayapp-templates/postgres-ssl:18`, sem trocar a imagem. Rode o SQL das duas versões acima no `agora_core`. `oferecida` precisa ser 0.8.6 ou mais; se for menos, ou nada, pare: o Core não sobe sobre esse Postgres. `instalada` vazia é o normal antes da `0007`. Se `instalada` vier abaixo de 0.8.6, rode `ALTER EXTENSION vector UPDATE` no `agora_core` e repita o SQL até as duas passarem.
+2. **Janela de manutenção e backup.** Pare os serviços que escrevem no Core, `connectors` (documentos e remoções; a fila de upsert espera no Temporal) e `api` e `run-worker` (criação de fontes): a produção fica fora do ar até o passo 5. Só então faça o `pg_dump -Fc` de cada banco e os globals, guardados fora do repositório, e restaure num Postgres descartável com a contagem de linhas conferida, como no staging (#1073). Sem escritas depois do dump, o rollback por restauração não perde nada.
 3. **Core.** Publique o Core com a migration `0007_chunk`. Na partida ele confere a versão, cria a extensão e a tabela `chunk` e apaga `index_write`, `pending_index_cleanup` e `document.collection`. O log tem `core listening`; uma recusa da versão aparece antes, e nada é aplicado.
 4. **Vetores.** Se a produção tinha o Qdrant com documentos, copie os vetores com o `copy-vectors.ts` da [#1073](https://github.com/try-agora-ai/agora/issues/1073#issuecomment-6940089738), com o Qdrant ainda de pé, e rode de novo até `copied 0`. Sem Qdrant, ou sem documentos, pule.
-5. **Conferência.** A consulta de completude acima devolve 0, e uma busca pela tela devolve um documento conhecido.
+5. **Conferência e reabertura.** A consulta de completude acima devolve 0. Religue `api`, `run-worker` e `connectors`, e uma busca pela tela devolve um documento conhecido.
 6. **Qdrant.** Apague `QDRANT_URL` e `QDRANT_API_KEY` do `core` e pare o serviço `qdrant`; remover o serviço e o volume pede a confirmação do fundador.
 
-Rollback: a `0007` apaga `document.collection`; voltar ao Core anterior pede restaurar o dump do `agora_core`, publicar a versão anterior, recolocar `QDRANT_*` e religar o `qdrant`.
+Rollback: a `0007` apaga `document.collection`; voltar ao Core anterior pede restaurar o dump do `agora_core`, publicar a versão anterior, recolocar `QDRANT_*` e religar o `qdrant`, tudo antes de reabrir no passo 5. Depois da reabertura, o Core novo já recebeu escritas que o dump não tem e que o Qdrant não recebeu: a saída deixa de ser a restauração e passa a ser a correção publicada adiante.
 
 ## Custo estimado das peças novas
 

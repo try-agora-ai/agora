@@ -26,8 +26,8 @@ pub const SESSION_SETTINGS: &str = "SET hnsw.iterative_scan = strict_order; SET 
 /// iterative scan of `SESSION_SETTINGS` came in 0.8.0; 0.8.6 is the version the tests run against (`compose.yaml`).
 pub const MIN_VECTOR_VERSION: [u32; 3] = [0, 8, 6];
 
-/// Refuses a database whose `vector` extension, or the one its Postgres offers before the first migration creates it,
-/// is older than `MIN_VECTOR_VERSION`. Runs before the migrations, which would create the extension at that version.
+/// Refuses a Postgres that does not offer `vector` at `MIN_VECTOR_VERSION` or newer, and a database whose installed
+/// `vector` is older than it. Runs before the migrations, which would create the extension at that version.
 pub async fn check_vector_version(pool: &PgPool) -> Result<(), String> {
     let (installed, available): (Option<String>, Option<String>) = sqlx::query_as(
         "SELECT (SELECT extversion FROM pg_extension WHERE extname = 'vector'), \
@@ -39,23 +39,25 @@ pub async fn check_vector_version(pool: &PgPool) -> Result<(), String> {
     vector_version_problem(installed.as_deref(), available.as_deref()).map_or(Ok(()), Err)
 }
 
-/// Why the `vector` extension, installed in the database or offered by the Postgres, does not do; `None` when it does.
+/// Why the `vector` extension does not do; `None` when it does. The Postgres must offer one at least the minimum even
+/// when the database already records it: a volume keeps its `pg_extension` row after an image without the library
+/// replaces the one that had it. And the version installed in the database, when there is one, must be at least the
+/// minimum too: a newer image does not update it.
 fn vector_version_problem(installed: Option<&str>, available: Option<&str>) -> Option<String> {
     let minimum = MIN_VECTOR_VERSION.map(|part| part.to_string()).join(".");
     match (installed, available) {
-        (Some(version), _) if !at_least_minimum(version) => Some(format!(
-            "the vector extension of the database is {version}, below the minimum {minimum}: run ALTER EXTENSION \
-             vector UPDATE on a Postgres that offers {minimum} or newer"
+        (_, None) => Some(format!(
+            "the Postgres does not offer the vector extension: use an image with pgvector {minimum} or newer"
         )),
-        (Some(_), _) => None,
-        (None, Some(version)) if !at_least_minimum(version) => Some(format!(
+        (_, Some(version)) if !at_least_minimum(version) => Some(format!(
             "the Postgres offers the vector extension {version}, below the minimum {minimum}: use an image with \
              pgvector {minimum} or newer"
         )),
-        (None, Some(_)) => None,
-        (None, None) => Some(format!(
-            "the Postgres does not offer the vector extension: use an image with pgvector {minimum} or newer"
+        (Some(version), Some(_)) if !at_least_minimum(version) => Some(format!(
+            "the vector extension of the database is {version}, below the minimum {minimum}: run ALTER EXTENSION \
+             vector UPDATE"
         )),
+        _ => None,
     }
 }
 
@@ -345,15 +347,18 @@ pub async fn delete_data_source_chunks(
 mod tests {
     use super::*;
 
-    // fails if: the start-up accepts a `vector` older than the minimum, or refuses one at or above it, compared as text
-    // (`0.10.0` before `0.8.6`) or by its first parts only (#1128)
+    // fails if: the start-up accepts a `vector` older than the minimum, installed or offered, or one the image no
+    // longer offers while the database still records it; or refuses one at or above it, compared as text (`0.10.0`
+    // before `0.8.6`) or by its first parts only (#1128)
     #[test]
     fn the_vector_version_is_refused_only_below_the_minimum() {
-        let cases: [(Option<&str>, Option<&str>, bool); 11] = [
+        let cases: [(Option<&str>, Option<&str>, bool); 13] = [
             (Some("0.8.6"), Some("0.8.6"), true),
             (Some("0.8.7"), Some("0.8.7"), true),
             (Some("0.10.0"), Some("0.10.0"), true),
-            (Some("1.0"), None, true),
+            (Some("0.8.6"), Some("1.0"), true),
+            (Some("1.0"), None, false),
+            (Some("0.8.7"), Some("0.8.5"), false),
             (Some("0.8.5"), Some("0.8.7"), false),
             (Some("0.8"), Some("0.8.7"), false),
             (Some("0.7.4"), Some("0.8.6"), false),
