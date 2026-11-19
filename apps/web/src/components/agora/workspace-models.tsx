@@ -6,6 +6,7 @@ import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchModelSettings, saveModelSettings } from "@/lib/api.ts";
 import { LibraryHeading } from "./library-heading.tsx";
 import { LibraryListContent } from "./library-list-content.tsx";
+import { ModelSubscriptionSection } from "./model-subscription-section.tsx";
 
 type Props = {
   client: ApiClient;
@@ -148,6 +149,7 @@ export function WorkspaceModels({ client, workspaceName, failureText, onSignedOu
               New agents start with this model; people can choose another.
             </p>
           </section>
+          <ModelSubscriptionSection client={client} failureText={failureText} onSignedOut={onSignedOut} />
           {settings.providers.map((provider) => (
             <section
               key={provider.id}

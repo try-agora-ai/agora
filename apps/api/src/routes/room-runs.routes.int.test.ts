@@ -18,6 +18,7 @@ import {
   changeRunState,
   endAgentStep,
   endRunWithoutReply,
+  endStoppedRun,
   generateRunReply,
   postRunReply,
   startAgentStep,
@@ -883,4 +884,57 @@ it("a run that ended done answers 409 run_not_retryable", async () => {
   const res = await retry(app, owner.session, roomId, runId);
 
   expect((await expectJson(res, 409, Problem)).code).toBe("run_not_retryable");
+});
+
+// fails if: a run Bea stopped offers no Try again to who asked, or Try again is refused, or who stopped it without
+// having asked launches it again; or it is not the same rule as a failed run's (#1158, ADR-0071 amended)
+it("a run a member stopped is listed for Try again to who asked, who gets 201; the member who stopped it 403", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const room = await scenario(app, deps);
+  const { ada: owner, beaSession, roomId, atlasId } = room;
+  const asked = await expectJson(
+    await post(app, owner.session, `/rooms/${roomId}/messages`, mentioningAtlas(atlasId)),
+    201,
+    RoomEvent,
+  );
+  const bea = await expectJson(await app.request("/me", { headers: beaSession }), 200, MeResponse);
+  expect(
+    (await post(app, owner.session, `/rooms/${roomId}/members`, { eventId: nextEventId(), userId: bea.user.id }))
+      .status,
+  ).toBe(201);
+  const [launched] = deps.runLauncher.launched;
+  if (!launched) throw new Error("no run was launched");
+  const auth = { userId: launched.requestedBy, workspaceId: launched.workspaceId, role: launched.role };
+  await changeRunState(deps, auth, { runId: launched.runId, status: "working" });
+  const runId = `run_${launched.runId}`;
+  expect((await post(app, beaSession, `/rooms/${roomId}/runs/${runId}/stop`, { eventId: nextEventId() })).status).toBe(
+    202,
+  );
+  await endStoppedRun(deps, auth, { runId: launched.runId });
+  deps.runLauncher.launched.length = 0;
+
+  const listed = await attentionOf(app, owner.session, roomId);
+  const byBea = await retry(app, beaSession, roomId, runId);
+  const byAda = await expectJson(await retry(app, owner.session, roomId, runId), 201, RetryRunResponse);
+
+  expect(listed).toEqual([
+    {
+      runId,
+      agentId: atlasId,
+      triggerSeq: asked.seq,
+      status: "cancelled",
+      reason: "stopped",
+      requestedBy: owner.userId,
+      canDismiss: false,
+      canRetry: true,
+      canSeeRun: false,
+      canEditAgent: false,
+    },
+  ]);
+  expect((await expectJson(byBea, 403, Problem)).code).toBe("forbidden");
+  expect(deps.runLauncher.launched).toEqual([
+    expect.objectContaining({ runId: fromPublicId("run", byAda.runId), retryOf: launched.runId }),
+  ]);
+  expect(await attentionOf(app, owner.session, roomId)).toEqual([]);
 });

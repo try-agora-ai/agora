@@ -92,6 +92,10 @@ export const ProblemCode = z.enum([
   "library_unavailable",
   // #255: the vault, which holds the providers' clients, could not be asked to start an OAuth flow; trying again may work.
   "provider_unavailable",
+  // #1166: the workspace's subscription is connected already; disconnect it before connecting another account.
+  "subscription_already_connected",
+  // #1166: no device code of the subscription is waiting to be polled; connect to start one.
+  "subscription_not_connecting",
   // #248: the Collection is linked to at least one Room and cannot be removed; `roomCount` says to how many.
   "collection_in_use",
   // #316: the Connection or the file feeds a Collection linked to a Room and is not removed; `roomCount` and

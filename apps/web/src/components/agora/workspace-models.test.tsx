@@ -37,8 +37,16 @@ const settings = (
   defaultModelChosen: overrides.defaultModelChosen ?? overrides.defaultModelId !== undefined,
 });
 
+// #1166: the subscription section is its own test's; here the workspace has none (the feature off).
+const noSubscription = {
+  "/api/models/subscriptions/openai-codex": {
+    status: 404,
+    body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" },
+  },
+};
+
 function renderModels(routes: Parameters<typeof fakeApiFetch>[0]) {
-  const api = fakeApiFetch(routes);
+  const api = fakeApiFetch({ ...noSubscription, ...routes });
   let signedOut = 0;
   render(
     <WorkspaceModels

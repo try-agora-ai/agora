@@ -8,7 +8,7 @@ import { ensureMetis, findAgentRecord } from "../agents/index.ts";
 import { canAgentAnswer, canRetryRun, type RoomKind } from "../policy/index.ts";
 import { appendEvent, listRoomAgentIds, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
 import { retryEventId } from "./run-event-id.ts";
-import { findRun, hasRunInProgress, insertRetryRun, markRunDismissed } from "./runs.repo.ts";
+import { findRun, hasRunInProgress, insertRetryRun, markRunDismissed, STOPPED_BY_PERSON } from "./runs.repo.ts";
 
 type RetryRunError =
   | RoomNotFound
@@ -26,6 +26,8 @@ type RetryRunError =
  * the run and the Room's admins may (`canRetryRun`). Every click, by anyone, finds the run the first one launched
  * (`retried: false`): the event id comes from the repeated run, and the unique index on `retry_of` refuses a second.
  * A run cancelled, done, or whose line was dismissed, or whose agent is no longer in the Room, is not launched again.
+ * #1158 (ADR-0071, amended): a run a person stopped or removed from the queue is tried again the same way, by the same
+ * people; it has no line to dismiss, so it stays as it was, and the run that repeats it is what says it was tried.
  */
 export async function retryRun(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher" | "modelProviders">,
@@ -77,8 +79,10 @@ export async function retryRun(
       },
       change: async (tx) => {
         const current = await findRun(tx, auth, original.id);
-        // ADR-0040: a cancelled run was stopped by someone, and keeps only Dismiss.
-        if (current?.status !== "failed" && current?.status !== "limit_reached")
+        // #1158: a person's stop is tried again; a run the Temporal cancelled (#37) keeps only Dismiss (ADR-0040).
+        const stopped =
+          current?.status === "cancelled" && STOPPED_BY_PERSON.some((outcome) => outcome === current.outcome);
+        if (current?.status !== "failed" && current?.status !== "limit_reached" && !stopped)
           return err({ code: "run_not_retryable" });
         // An agent taken out of the Room, or archived in the catalog, answers no one there (#16, #19).
         const agent = await findAgentRecord(tx, auth, original.agentId);
@@ -93,8 +97,9 @@ export async function retryRun(
         // ADR-0097: one run at work in a personal conversation; its line offers this again when that run ends.
         if (kind === "personal" && (await hasRunInProgress(tx, auth, input.roomId)))
           return err({ code: "run_not_retryable" });
-        // False when someone dismissed the line already: nothing is left to try again.
-        if (!(await markRunDismissed(tx, auth, { roomId: input.roomId, runId: original.id, at: now }))) {
+        // False when someone dismissed the line already: nothing is left to try again. A stopped run has no line, and
+        // is never dismissed (`run_dismissed_status_check`): a second try finds this event's id, before `change`.
+        if (!stopped && !(await markRunDismissed(tx, auth, { roomId: input.roomId, runId: original.id, at: now }))) {
           return err({ code: "run_not_retryable" });
         }
         await insertRetryRun(tx, auth, {

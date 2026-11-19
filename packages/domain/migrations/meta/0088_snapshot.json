@@ -1,5 +1,5 @@
 {
-  "id": "661ab058-7473-4832-b8e3-5407125a95fd",
+  "id": "1a37342b-cd16-4dbb-8925-d71b9d6ef5f0",
   "prevId": "605fdc3e-d186-481f-a05a-dc40ca260551",
   "version": "7",
   "dialect": "postgresql",
@@ -402,6 +402,159 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.model_subscription": {
+      "name": "model_subscription",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "connection_id": {
+          "name": "connection_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "authorization_id": {
+          "name": "authorization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "credential_id": {
+          "name": "credential_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "account_email": {
+          "name": "account_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "connected_at": {
+          "name": "connected_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "retire_credential_id": {
+          "name": "retire_credential_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "settle_authorization": {
+          "name": "settle_authorization",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "model_subscription_workspace_id_provider_live_key": {
+          "name": "model_subscription_workspace_id_provider_live_key",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "provider",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"model_subscription\".\"status\" <> 'ended'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "model_subscription_workspace_id_workspace_id_fk": {
+          "name": "model_subscription_workspace_id_workspace_id_fk",
+          "tableFrom": "model_subscription",
+          "tableTo": "workspace",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "model_subscription_provider_check": {
+          "name": "model_subscription_provider_check",
+          "value": "\"model_subscription\".\"provider\" in ('openai-codex')"
+        },
+        "model_subscription_status_check": {
+          "name": "model_subscription_status_check",
+          "value": "\"model_subscription\".\"status\" in ('connecting', 'connected', 'ended')"
+        },
+        "model_subscription_ended_at_check": {
+          "name": "model_subscription_ended_at_check",
+          "value": "(\"model_subscription\".\"status\" = 'ended') = (\"model_subscription\".\"ended_at\" is not null)"
+        },
+        "model_subscription_connected_check": {
+          "name": "model_subscription_connected_check",
+          "value": "(\"model_subscription\".\"credential_id\" is not null) = (\"model_subscription\".\"connected_at\" is not null and \"model_subscription\".\"account_id\" is not null)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.call": {
@@ -7080,12 +7233,6 @@
           "notNull": true,
           "default": "'room'"
         },
-        "direct_key": {
-          "name": "direct_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "deleted_at": {
           "name": "deleted_at",
           "type": "timestamp with time zone",
@@ -7113,27 +7260,6 @@
           ],
           "isUnique": true,
           "where": "\"room\".\"is_default\"",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "room_workspace_id_direct_key_key": {
-          "name": "room_workspace_id_direct_key_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "direct_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -7186,19 +7312,7 @@
         },
         "room_kind_check": {
           "name": "room_kind_check",
-          "value": "\"room\".\"kind\" in ('room', 'personal', 'direct')"
-        },
-        "room_direct_key_check": {
-          "name": "room_direct_key_check",
-          "value": "(\"room\".\"kind\" = 'direct') = (\"room\".\"direct_key\" is not null)"
-        },
-        "room_direct_not_default_check": {
-          "name": "room_direct_not_default_check",
-          "value": "not (\"room\".\"kind\" = 'direct' and \"room\".\"is_default\")"
-        },
-        "room_direct_not_archived_check": {
-          "name": "room_direct_not_archived_check",
-          "value": "not (\"room\".\"kind\" = 'direct' and \"room\".\"archived_at\" is not null)"
+          "value": "\"room\".\"kind\" in ('room', 'personal')"
         },
         "room_personal_not_default_check": {
           "name": "room_personal_not_default_check",

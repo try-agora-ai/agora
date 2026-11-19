@@ -34,6 +34,7 @@ export {
 } from "./can-manage-agents.ts";
 export { canManageLibrary } from "./can-manage-library.ts";
 export { canManageMembers, canRemoveMember } from "./can-manage-members.ts";
+export { canManageModelSubscription } from "./can-manage-model-subscription.ts";
 export { canManageModels } from "./can-manage-models.ts";
 export { canManageGroups, canManagePeople, canRemoveFromWorkspace, canSeeUsage } from "./can-manage-people.ts";
 export { canManageRoomAgents } from "./can-manage-room-agents.ts";

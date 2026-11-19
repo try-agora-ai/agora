@@ -5,7 +5,8 @@ import { type ApiClient, dismissRun, fetchRunsNeedingAttention, retryRun } from 
 
 /**
  * A run that stopped at a limit or failed (#20), or was cancelled before writing anything (#37), and whose line the
- * Room shows until it is dismissed, with what the person may do with it as the API decides (#632).
+ * Room shows until it is dismissed, with what the person may do with it as the API decides (#632). #1158: or a run a
+ * person stopped, which the stop's line offers to try again until a run repeats it.
  */
 export type RunNeedingAttention = RunsNeedingAttentionResponse["runs"][number];
 
@@ -38,8 +39,9 @@ function readList(client: ApiClient, roomId: string, answer: (runs: RunNeedingAt
  *
  * #632: whether the person may dismiss a line or try it again, and #648 open its run in Runs or edit its agent, comes
  * only from the API's list, never from roles here.
- * After the first answer, the list is read again when the log brings a line it did not have, or a change of the
- * person's role in the Room newer than the log at that answer; until then such a line offers neither. Opening the
+ * After the first answer, the list is read again when the log brings a line it did not have, a change of the
+ * person's role in the Room newer than the log at that answer, or, while a line offers no Try again, a run that ends
+ * after the log loaded (ADR-0097); until then such a line offers neither. Opening the
  * Room reads it once (#470).
  */
 export function useRunsNeedingAttention({ client, roomId, userId, events }: Options) {
@@ -67,6 +69,10 @@ export function useRunsNeedingAttention({ client, roomId, userId, events }: Opti
     if (payload.status === "cancelled" && payload.reason === "nothing_posted") {
       byRun.set(payload.runId, { ...payload, reason: payload.reason });
     }
+    // #1158: a run a person stopped is tried again from the stop's line, until a run repeats it.
+    if (payload.status === "cancelled" && (payload.reason === "stopped" || payload.reason === "removed_from_queue")) {
+      byRun.set(payload.runId, { ...payload, reason: payload.reason });
+    }
   }
   const allowed = new Map(listed.map((run) => [run.runId, run]));
   const runs = [...byRun.values()]
@@ -84,6 +90,22 @@ export function useRunsNeedingAttention({ client, roomId, userId, events }: Opti
     .map((run) => run.runId)
     .join(" ");
   const ownChange = lastPermissionChange(events, userId);
+  // ADR-0097: a personal conversation offers Try again only once no run is at work there, which the API decides: a run
+  // that ends after the log was loaded may free a line the list withheld, so the list is read again (#1158 review).
+  // By the newest end in the log, not by having seen the run at work, which may be on a page not loaded; an older
+  // page brings only older seqs, and never reads it again.
+  const withheld = listed.some((run) => !run.canRetry);
+  const newestEnd = Math.max(
+    0,
+    ...events.flatMap((event) =>
+      event.type === "run.state_changed" && !["queued", "working", "awaiting_approval"].includes(event.payload.status)
+        ? [event.seq]
+        : [],
+    ),
+  );
+  const logLoaded = events.length > 0;
+  // The newest end the list was read after, or the newest seq as the log loaded; null before the log loads.
+  const endKnown = useRef<number | null>(null);
 
   const lastSeq = useRef(0);
   lastSeq.current = events.at(-1)?.seq ?? 0;
@@ -103,6 +125,18 @@ export function useRunsNeedingAttention({ client, roomId, userId, events }: Opti
     if (unlisted === "" && (ownChange === undefined || ownChange <= answeredAt)) return;
     return readList(client, roomId, (runs) => runs && setListed(runs));
   }, [client, roomId, answeredAt, unlisted, ownChange]);
+  useEffect(() => {
+    if (!logLoaded) return;
+    if (endKnown.current === null) {
+      // The newest seq of the log as it loaded, end or not: every end on an older page is older than it.
+      endKnown.current = Math.max(newestEnd, lastSeq.current);
+      return;
+    }
+    if (newestEnd <= endKnown.current || answeredAt === null) return;
+    endKnown.current = newestEnd;
+    if (!withheld) return;
+    return readList(client, roomId, (runs) => runs && setListed(runs));
+  }, [client, roomId, logLoaded, newestEnd, withheld, answeredAt]);
 
   async function takeAway(runId: string, action: "dismiss" | "retry", ask: () => Promise<boolean>) {
     setLeaving((now) => new Set(now).add(runId));

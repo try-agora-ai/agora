@@ -382,3 +382,99 @@ it("returns the vault's refusal of the catalog client's issuer as issuer_refused
   expect(withClient).toEqual({ ok: false, error: { code: "issuer_refused" } });
   expect(withoutClient).toBe("VaultError: The vault answered 400 invalid_request");
 });
+
+const AUTHORIZATION = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3b7";
+
+// fails if: the device code is not asked as the vault's contract says, or its answer is not translated with bare ids
+// and a date (#1166)
+it("starts a subscription's device code and reads its answer", async () => {
+  const vault = await fakeVault({
+    "/v1/subscriptions/device-authorization": {
+      status: 201,
+      body: {
+        authorization_id: `deviceauth_${AUTHORIZATION}`,
+        verification_uri: "https://auth.openai.com/codex/device",
+        user_code: "ABCD-1234",
+        interval_seconds: 5,
+        expires_at_ms: 1767226500000,
+      },
+    },
+  });
+  const credentials = createVaultConnectionCredentials({ url: vault.url, token: TOKEN });
+
+  const started = await credentials.startDeviceAuthorization({ workspaceId: WORKSPACE, connectionId: CONNECTION });
+
+  expect(started).toEqual({
+    ok: true,
+    value: {
+      authorizationId: AUTHORIZATION,
+      verificationUri: "https://auth.openai.com/codex/device",
+      userCode: "ABCD-1234",
+      intervalSeconds: 5,
+      expiresAt: new Date(1767226500000),
+    },
+  });
+  expect(vault.received[0]?.body).toEqual({
+    workspace_id: `workspace_${WORKSPACE}`,
+    connection_id: `connection_${CONNECTION}`,
+    provider: "openai_codex",
+  });
+  expect(vault.received[0]?.headers.authorization).toBe(`Bearer ${TOKEN}`);
+});
+
+// fails if: a connected poll loses the credential or the account, or a pending one carries more than its status (#1166)
+it("polls a device code: pending, then connected with the credential and the account", async () => {
+  const poll = "/v1/subscriptions/device-authorization/poll";
+  const pending = await fakeVault({ [poll]: { status: 200, body: { status: "pending" } } });
+  const connected = await fakeVault({
+    [poll]: {
+      status: 200,
+      body: {
+        status: "connected",
+        credential_id: `credential_${CREDENTIAL}`,
+        account: { id: "chatgpt-ada", name: null, email: "ada@acme.test" },
+      },
+    },
+  });
+  const input = { workspaceId: WORKSPACE, authorizationId: AUTHORIZATION };
+
+  expect(
+    await createVaultConnectionCredentials({ url: pending.url, token: TOKEN }).pollDeviceAuthorization(input),
+  ).toEqual({ ok: true, value: { status: "pending" } });
+  expect(
+    await createVaultConnectionCredentials({ url: connected.url, token: TOKEN }).pollDeviceAuthorization(input),
+  ).toEqual({
+    ok: true,
+    value: {
+      status: "connected",
+      credentialId: CREDENTIAL,
+      account: { id: "chatgpt-ada", name: null, email: "ada@acme.test" },
+    },
+  });
+  expect(connected.received[0]?.body).toEqual({
+    workspace_id: `workspace_${WORKSPACE}`,
+    authorization_id: `deviceauth_${AUTHORIZATION}`,
+  });
+});
+
+// fails if: the vault's refusals are not the port's codes: no client, provider down, unknown flow, gone credential
+it("translates the vault's refusals of the device code and of the credential's status", async () => {
+  const vault = await fakeVault({
+    "/v1/subscriptions/device-authorization": problem(501, "provider_not_configured"),
+    "/v1/subscriptions/device-authorization/poll": problem(404, "authorization_not_found"),
+    "/v1/credentials/metadata": problem(404, "credential_not_found"),
+  });
+  const credentials = createVaultConnectionCredentials({ url: vault.url, token: TOKEN });
+
+  expect(await credentials.startDeviceAuthorization({ workspaceId: WORKSPACE, connectionId: CONNECTION })).toEqual({
+    ok: false,
+    error: { code: "provider_not_configured" },
+  });
+  expect(await credentials.pollDeviceAuthorization({ workspaceId: WORKSPACE, authorizationId: AUTHORIZATION })).toEqual(
+    { ok: false, error: { code: "authorization_not_found" } },
+  );
+  expect(await credentials.credentialStatus({ workspaceId: WORKSPACE, credentialId: CREDENTIAL })).toEqual({
+    ok: false,
+    error: { code: "credential_not_found" },
+  });
+});

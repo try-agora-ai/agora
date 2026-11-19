@@ -267,6 +267,79 @@ export function createVaultConnectionCredentials(
       throw new VaultError(`The vault answered ${answer.status} ${answer.code}`);
     },
 
+    async startDeviceAuthorization(input) {
+      const body = {
+        workspace_id: toPublicId("workspace", input.workspaceId),
+        connection_id: toPublicId("connection", input.connectionId),
+        provider: "openai_codex",
+      };
+      const answer = await post(
+        "/v1/subscriptions/device-authorization",
+        body,
+        CredentialsContract.DeviceAuthorizationResponse,
+      );
+      if (!answer.ok) {
+        if (answer.code === "provider_not_configured") return err({ code: "provider_not_configured" as const });
+        if (answer.code === "provider_unavailable" || answer.code === "unreachable") {
+          return err({ code: "provider_unavailable" as const });
+        }
+        throw new VaultError(`The vault answered ${answer.status} ${answer.code}`);
+      }
+      const authorizationId = fromPublicId("deviceAuthorization", answer.value.authorization_id);
+      if (authorizationId === undefined) throw new VaultError("The vault answered an id that is not a device code");
+      return ok({
+        authorizationId,
+        verificationUri: answer.value.verification_uri,
+        userCode: answer.value.user_code,
+        intervalSeconds: answer.value.interval_seconds,
+        expiresAt: new Date(answer.value.expires_at_ms),
+      });
+    },
+
+    async pollDeviceAuthorization(input) {
+      const body = {
+        workspace_id: toPublicId("workspace", input.workspaceId),
+        authorization_id: toPublicId("deviceAuthorization", input.authorizationId),
+      };
+      const answer = await post(
+        "/v1/subscriptions/device-authorization/poll",
+        body,
+        CredentialsContract.DeviceAuthorizationPollResponse,
+      );
+      if (!answer.ok) {
+        if (answer.code === "authorization_not_found") return err({ code: "authorization_not_found" as const });
+        if (answer.code === "provider_unavailable" || answer.code === "unreachable") {
+          return err({ code: "provider_unavailable" as const });
+        }
+        throw new VaultError(`The vault answered ${answer.status} ${answer.code}`);
+      }
+      const { status, credential_id, account } = answer.value;
+      if (status !== "connected") return ok({ status });
+      const credentialId = credential_id == null ? undefined : fromPublicId("credential", credential_id);
+      if (credentialId === undefined || account == null) {
+        throw new VaultError("The vault answered connected without a credential");
+      }
+      return ok({
+        status,
+        credentialId,
+        account: { id: account.id, name: account.name ?? null, email: account.email ?? null },
+      });
+    },
+
+    async credentialStatus(input) {
+      const body = {
+        workspace_id: toPublicId("workspace", input.workspaceId),
+        credential_id: toPublicId("credential", input.credentialId),
+      };
+      const answer = await post("/v1/credentials/metadata", body, CredentialsContract.CredentialMetadata);
+      if (!answer.ok) {
+        if (answer.code === "credential_not_found") return err({ code: "credential_not_found" as const });
+        if (answer.code === "unreachable") return err({ code: "vault_unavailable" as const });
+        throw new VaultError(`The vault answered ${answer.status} ${answer.code}`);
+      }
+      return ok(answer.value.status);
+    },
+
     async retire(input) {
       const body = {
         workspace_id: toPublicId("workspace", input.workspaceId),
