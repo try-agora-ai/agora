@@ -7,12 +7,13 @@ import type { Db } from "../../platform/db/create-db.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import type { Logger } from "../../platform/logger.ts";
 import type { Redis } from "../../platform/redis.ts";
-import type { IdentityProvider, IdentitySession } from "../../ports/identity-provider.ts";
+import type { IdentityProvider, IdentitySession, SignInProvider } from "../../ports/identity-provider.ts";
 import type { Mailer } from "../../ports/mailer.ts";
 import { account, invite, session, user, verification, workspace, workspaceMember } from "../../schema.ts";
 import { finishLogin, forward, type LoginFlow, loginFailed, redirect, SIGN_IN_PAGE, signInPage } from "./login.ts";
 import { finishEmailSignIn, sendSignInLink } from "./magic-link.ts";
 import { magicLinkPlugin, workspacePlugin } from "./plugins.ts";
+import { keepProfilePhoto, type ProfilePhotoResult } from "./profile-photo.ts";
 
 // ADR-0020: this folder is the only place that knows Better Auth. The rest of the code sees the IdentityProvider
 // port. The plugins are in `plugins.ts`, the end of a login in `login.ts` and the emailed link in `magic-link.ts`.
@@ -36,6 +37,8 @@ export type BetterAuthIdentityOptions = {
   microsoft: OAuthClient;
   /** Sends the sign-in link by email. */
   mailer: Mailer;
+  /** ADR-0137: counts what became of the profile photo at each login, by provider; nothing of the person. */
+  countProfilePhoto?: (provider: SignInProvider, result: ProfilePhotoResult) => void;
 };
 
 // Per client IP. The library's default for /sign-in is 3 in 10 seconds; a minute fits a person retrying.
@@ -68,7 +71,7 @@ export function createAuth(
     }),
     socialProviders: {
       google: { ...options.google, prompt: "select_account" },
-      // The photo would be fetched from Microsoft Graph and stored inline in user.image; the product shows none.
+      // ADR-0137: the library would store the photo inline in user.image; `keepProfilePhoto` copies it to `user_photo`.
       microsoft: {
         ...options.microsoft,
         tenantId: "common", // glossary-ignore: Better Auth option, the Microsoft directory, not our workspace
@@ -183,7 +186,14 @@ export function identityOver(auth: Auth, options: BetterAuthIdentityOptions): Id
       const response = await auth.handler(
         forward(request, options.baseUrl, `/callback/${provider}`, { method: "GET" }),
       );
-      return finishLogin(flow, response, provider, log);
+      return finishLogin(flow, response, provider, log, (signedIn) =>
+        keepProfilePhoto(
+          { auth, db: options.db, clock: options.clock, count: options.countProfilePhoto },
+          provider,
+          signedIn.user.id,
+          log,
+        ),
+      );
     },
 
     async signOut(request, log) {

@@ -16,7 +16,7 @@ export {
   updateWorkspaceRoomMemory,
   type WorkspaceView,
 } from "./identity.repo.ts";
-export { user, workspace, workspaceMember } from "./identity.schema.ts";
+export { type PhotoMediaType, user, workspace, workspaceMember } from "./identity.schema.ts";
 export { hasTeammates, type InviteView } from "./invite.repo.ts";
 export { invitePerson } from "./invite-person.ts";
 export {
@@ -45,7 +45,7 @@ export {
   lockWorkspaceAndReadCaller,
   updateCreationRules,
 } from "./member.repo.ts";
-export { dangerouslyStorePersonPhoto } from "./person-photo.repo.ts";
+export { dangerouslyForgetPersonPhoto, dangerouslyStorePersonPhoto } from "./person-photo.repo.ts";
 export { findPersonPhoto, findPhotoVersions } from "./person-photo.ts";
 export { type RemoveMemberError, removeMember } from "./remove-member.ts";
 export { resolveViewer, type Viewer } from "./resolve-viewer.ts";

@@ -25,6 +25,11 @@ export async function dangerouslyStorePersonPhoto(db: Db, userId: string, photo:
     });
 }
 
+/** ADR-0137: the provider has no photo of the person now, so the copy of an earlier one is not shown any more. */
+export async function dangerouslyForgetPersonPhoto(db: Db, userId: string) {
+  await db.delete(userPhoto).where(eq(userPhoto.userId, userId));
+}
+
 /** The person's photo with the workspace they are active in, if it is the caller's; undefined otherwise or with none. */
 export async function findPhotoInWorkspace(db: Db | Tx, auth: WorkspaceScope, userId: string) {
   const [row] = await db
