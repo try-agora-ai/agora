@@ -609,7 +609,11 @@ describe("the pi agent runtime", () => {
     const resumed = await runtime.reply({
       ...input(),
       tools,
-      resume: { transcript, result: "Bea declined this action: it was not done.", adapt: true },
+      resume: {
+        transcript,
+        result: "Bea declined this action: it was not done.",
+        adapt: { arguments: received[0] ?? {} },
+      },
     });
 
     expect(resumed).toMatchObject({ kind: "finished", text: "I won't file it again: there is no team OPS in Linear." });
@@ -622,8 +626,14 @@ describe("the pi agent runtime", () => {
   it("after a decline with a reason, the same action unchanged is refused, and the next call must adapt again", async () => {
     const runtime = await startRuntime();
     fake.willAnswer(
-      { kind: "tool_call", name: "linear__create_issue", args: { title: "Safari" }, usage: { input: 1, output: 1 } },
-      // The same action: the Tool would get the same arguments once pi drops the empty field.
+      // The model's arguments as the paused transcript keeps them; the Tool, and the Room's request, get the title only.
+      {
+        kind: "tool_call",
+        name: "linear__create_issue",
+        args: { title: "Safari", description: null },
+        usage: { input: 1, output: 1 },
+      },
+      // The same action, asked for again literally.
       {
         kind: "tool_call",
         name: "linear__create_issue",
@@ -643,7 +653,11 @@ describe("the pi agent runtime", () => {
     const resumed = await runtime.reply({
       ...input(),
       tools,
-      resume: { transcript, result: "Bea declined this action: it was not done.", adapt: true },
+      resume: {
+        transcript,
+        result: "Bea declined this action: it was not done.",
+        adapt: { arguments: received[0] ?? {} },
+      },
     });
 
     expect(resumed.kind).toBe("paused");
@@ -673,7 +687,11 @@ describe("the pi agent runtime", () => {
     const resumed = await runtime.reply({
       ...input(),
       tools,
-      resume: { transcript, result: "Bea declined this action: it was not done.", adapt: true },
+      resume: {
+        transcript,
+        result: "Bea declined this action: it was not done.",
+        adapt: { arguments: received[0] ?? {} },
+      },
     });
 
     expect(resumed).toMatchObject({ kind: "finished", text: "OPS is unavailable." });
@@ -700,7 +718,11 @@ describe("the pi agent runtime", () => {
     const resumed = await runtime.reply({
       ...input(),
       tools,
-      resume: { transcript, result: "Bea declined this action: it was not done.", adapt: true },
+      resume: {
+        transcript,
+        result: "Bea declined this action: it was not done.",
+        adapt: { arguments: received[0] ?? {} },
+      },
     });
 
     expect(resumed).toMatchObject({ kind: "finished", text: "OPS is unavailable." });

@@ -68,11 +68,18 @@ export type AgentRuntimeInput = {
    * #386: the reply goes on from where it paused (`paused`), with `result` as what the call it paused on gave back:
    * the runtime starts from `transcript`, not from `messages`, and makes the next call to the model.
    *
-   * #1113 (ADR-0136): with `adapt`, the call it paused on was declined with a reason. The model may not end the reply
-   * with only text: it either asks for the same Tool again with other arguments, or says why it cannot follow the
-   * reason, which is then the reply. Asking for the declined action again unchanged is refused.
+   * #1113 (ADR-0136): with `adapt`, the call it paused on was declined with a reason; `arguments`, those its Tool got
+   * (the Room's request). The model may not end the reply with only text: it either asks for the same Tool again with
+   * other arguments, or says why it cannot follow the reason, which is then the reply. Asking for the declined action
+   * again unchanged is refused.
    */
-  resume?: { transcript: AgentTranscript; result: string; adapt?: boolean | undefined } | undefined;
+  resume?:
+    | {
+        transcript: AgentTranscript;
+        result: string;
+        adapt?: { arguments: Record<string, unknown> } | undefined;
+      }
+    | undefined;
 };
 
 /**
@@ -86,8 +93,6 @@ export type AgentTranscript = {
   contextSuffixIndex?: number | undefined;
   /** #1121: the text of the calls a steer made go on before the pause, which the reply that goes on posts first. */
   kept?: string[] | undefined;
-  /** #1113: the arguments the paused write was given, as checked against its schema; absent on older transcripts. */
-  pausedArguments?: unknown;
 };
 
 /**
