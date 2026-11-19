@@ -103,23 +103,53 @@ const CANNOT_FOLLOW = "cannot_follow_reason";
 /** #1113: the calls to the model that must adapt before the reply goes on as usual, within the run's limits. */
 const FORCED_CALLS = 3;
 /**
- * #1113: the provider's way of requiring a tool call. pi 1.1.0 types `toolChoice` as "auto" | "none", but its OpenAI,
- * Codex and Anthropic transports send the value to the provider as it is (`tool_choice`); another API is not forced.
+ * #1113: the provider's ways of requiring a tool call: any tool, or the one named. pi 1.1.0 types `toolChoice` as
+ * "auto" | "none", but its OpenAI, Codex and Anthropic transports send the value to the provider as it is
+ * (`tool_choice`); another API is not forced.
  */
-const REQUIRED_TOOL_CHOICE: Partial<Record<string, string>> = {
-  "openai-responses": "required",
-  "openai-codex-responses": "required",
-  "anthropic-messages": "any",
+const TOOL_CHOICE: Partial<Record<string, { required: string; named: (name: string) => unknown }>> = {
+  "openai-responses": { required: "required", named: (name) => ({ type: "function", name }) },
+  "openai-codex-responses": { required: "required", named: (name) => ({ type: "function", name }) },
+  "anthropic-messages": { required: "any", named: (name) => ({ type: "tool", name }) },
 };
 const mustAdapt = (tool: string) =>
   `Not done: the person declined your last action with a reason. Call ${tool} again with the change their reason ` +
   `asks for, or call ${CANNOT_FOLLOW} to tell them why you cannot.`;
 const UNCHANGED =
   "Not asked for: this is the declined action, unchanged. Change it as their reason says, or say why you cannot.";
+const notYet = (tool: string) =>
+  `Not available yet: first call ${tool} again with the change the person's reason asks for.`;
+const RESTATES =
+  "Not done: `blocker` has to say what, other than the decline itself, stops you from making the change their reason " +
+  "asks for. If nothing does, call the tool again with that change.";
 
-/** #1113: the options of a call to the model, requiring a tool call when `choice` is given (`REQUIRED_TOOL_CHOICE`). */
-function withToolChoice<T extends object>(options: T, choice: string | undefined): T {
+/** #1113: the options of a call to the model, with the provider's `tool_choice` when `choice` is given. */
+function withToolChoice<T extends object>(options: T, choice: unknown): T {
   return choice === undefined ? options : Object.assign({}, options, { toolChoice: choice });
+}
+
+/** #1113: the words of a text, lowercased, in any script. */
+const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+/** #1113: the decline itself given as what stops the model (staging: "because you declined"), in English or Portuguese. */
+const CITES_DECLINE = /\bdeclin|\brecus|\bnegou\b|\bvetou\b/i;
+/** #1113: words that say nothing of what stops the model, in English or Portuguese. */
+const FILLER = new Set(
+  (
+    "a an the to of in on at for and or but so as is are was were be been it its this that these those i you he she we " +
+    "they me my your their them our us said says asked asks told tells wants want use used using instead person people " +
+    "o os um uma uns umas de do da dos das em no na nos nas para por pelo pela e ou mas que eu você voce ele ela nós " +
+    "nos eles elas meu minha seu sua disse pediu quer usar use usou vez lugar pessoa"
+  ).split(" "),
+);
+
+/**
+ * #1113 (ADR-0136): whether what the model gives as stopping it only restates the decline: it cites the decline, or
+ * says nothing but the reason's words and filler. A heuristic of words, not of meaning.
+ */
+function restatesDecline(blocker: string, reason: string | undefined): boolean {
+  if (CITES_DECLINE.test(blocker)) return true;
+  const said = new Set(wordsOf(reason ?? ""));
+  return wordsOf(blocker).every((word) => said.has(word) || FILLER.has(word));
 }
 
 /** #1113: a JSON value written with its keys in order, so two calls with the same arguments compare equal. */
@@ -141,11 +171,13 @@ function pausedToolOf(transcript: AgentTranscript): string | undefined {
   return undefined;
 }
 
-/** #1113: what a call of `cannot_follow_reason` says, trimmed; empty when it says nothing. */
-const replyOf = (args: unknown): string =>
-  typeof args === "object" && args !== null && "reply" in args && typeof args.reply === "string"
-    ? args.reply.trim()
-    : "";
+/** #1113: a field of a call of `cannot_follow_reason`, trimmed; empty when it says nothing. */
+const fieldOf = (args: unknown, field: "reply" | "blocker"): string => {
+  if (typeof args !== "object" || args === null || !(field in args)) return "";
+  const value: unknown = Reflect.get(args, field);
+  return typeof value === "string" ? value.trim() : "";
+};
+const replyOf = (args: unknown): string => fieldOf(args, "reply");
 
 const EMPTY_REPLY = "Not done: your reply is empty. Write why you cannot follow their reason.";
 const ALREADY_CHOSEN = "Not done: you already answered their reason with another call of this batch.";
@@ -156,9 +188,15 @@ function cannotFollowTool(onReply: (text: string) => void): PiTool {
     name: CANNOT_FOLLOW,
     label: CANNOT_FOLLOW,
     description:
-      "Use only when a person declined your action with a reason you cannot follow. Your reply to the Room is posted " +
-      "as you write it, and the action is not asked for again.",
+      "Use only when a person declined your action with a reason you cannot follow, after calling the tool again with " +
+      "their change was not possible. Your reply to the Room is posted as you write it, and the action is not asked " +
+      "for again.",
     parameters: Type.Object({
+      blocker: Type.String({
+        description:
+          "What, other than the decline itself, stops you from making the change their reason asks for: for example, " +
+          "the tool has no such option, or the value they gave does not exist.",
+      }),
       reply: Type.String({
         description: "Your reply to the Room: that you will not ask for the action again, and why.",
       }),
@@ -389,6 +427,12 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       let forcedLeft = adapting ? FORCED_CALLS : 0;
       let adapted = false;
       let callForced = false;
+      // The first forced call names the declined tool, so the provider lets the model call only it. Saying why it
+      // cannot opens once that attempt came back without adapting, or when it is impossible: the tool is not offered
+      // now, or the API cannot name it.
+      let callNamed = false;
+      const named = declined !== undefined && (input.tools ?? []).some((tool) => tool.name === declined.name);
+      let cannotOpen = !named;
       let cannotReply: string | undefined;
       // #1113: the call to the model whose batch already answered the reason; its other calls do not run.
       let answeredIn: AssistantMessage | undefined;
@@ -419,9 +463,20 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
           input.onModelTiming?.("request");
           responseStatus = undefined;
           const [model, context, settings] = args;
-          callForced = !adapted && forcedLeft > 0 && REQUIRED_TOOL_CHOICE[model.api] !== undefined;
+          const forcing = TOOL_CHOICE[model.api];
+          // A call after the named attempt means it did not adapt (the same arguments, or ones its tool refused).
+          if (callNamed) cannotOpen = true;
+          callForced = !adapted && forcedLeft > 0 && forcing !== undefined;
+          if (forcing === undefined) cannotOpen = true;
+          callNamed = callForced && !cannotOpen;
           if (callForced) forcedLeft--;
-          const options = withToolChoice({ ...settings }, callForced ? REQUIRED_TOOL_CHOICE[model.api] : undefined);
+          const choice =
+            callNamed && declined !== undefined
+              ? forcing?.named(declined.name)
+              : callForced
+                ? forcing?.required
+                : undefined;
+          const options = withToolChoice({ ...settings }, choice);
           return models.streamSimple(model, context, {
             ...options,
             // #761: a ceiling, never above the model's own limit.
@@ -454,7 +509,11 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
           const isDeclined = declined !== undefined && toolCall.name === declined.name;
           if (isDeclined && canonical(args) === declined.arguments) return { block: true, reason: UNCHANGED };
           const isCannot = toolCall.name === CANNOT_FOLLOW;
-          if (isCannot && replyOf(args) === "") return { block: true, reason: EMPTY_REPLY };
+          if (isCannot) {
+            if (!cannotOpen || callNamed) return { block: true, reason: notYet(declined?.name ?? "the tool") };
+            if (replyOf(args) === "") return { block: true, reason: EMPTY_REPLY };
+            if (restatesDecline(fieldOf(args, "blocker"), adapt?.reason)) return { block: true, reason: RESTATES };
+          }
           if (callForced && !adapted) {
             if (!isCannot && !isDeclined) return { block: true, reason: mustAdapt(declined?.name ?? "the tool") };
             adapted = true;
