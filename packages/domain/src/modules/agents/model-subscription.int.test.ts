@@ -272,3 +272,26 @@ it("reading the subscription finishes a retirement the vault failed", async () =
   });
   expect(deps.connectionCredentials.credentials).toEqual([]);
 });
+
+// fails if: settling an attempt the vault still has pending forgets it, and its later completion stays active
+it("an ended attempt still pending at the vault is settled again until it ends", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerWithFeature(deps);
+  await connectModelSubscription(deps, owner.auth);
+  const held = deps.connectionCredentials.holdNextDevicePoll();
+  const polling = pollModelSubscription(deps, owner.auth);
+  await held.arrived;
+  expect(await disconnectModelSubscription(deps, owner.auth)).toEqual({ ok: true, value: null });
+  deps.connectionCredentials.approveDevice("CODE-1", chatgpt);
+  deps.connectionCredentials.loseNextDevicePollAnswer();
+  held.release();
+  await polling;
+  expect(deps.connectionCredentials.credentials.map((each) => each.status)).toEqual(["active"]);
+
+  expect(await getModelSubscription(deps, owner.auth)).toEqual({
+    ok: true,
+    value: { provider: "openai-codex", state: "not_connected" },
+  });
+
+  expect(deps.connectionCredentials.credentials).toEqual([]);
+});

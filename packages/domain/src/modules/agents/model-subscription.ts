@@ -216,6 +216,9 @@ async function settleEnded(deps: SubscriptionDeps, auth: AuthContext): Promise<b
       all = false;
       continue;
     }
+    // Still pending at the vault: the person may yet approve it there, so it is asked again next time (the vault asks
+    // the provider no faster than its interval, and the device code ends within minutes).
+    if (polled.ok && (polled.value.status === "pending" || polled.value.status === "slow_down")) continue;
     const kept = polled.ok && polled.value.status === "connected" ? polled.value.credentialId : null;
     await markAttemptSettled(deps.db, auth, attempt.id, kept);
   }
