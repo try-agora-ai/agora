@@ -45,6 +45,8 @@ export {
   lockWorkspaceAndReadCaller,
   updateCreationRules,
 } from "./member.repo.ts";
+export { dangerouslyStorePersonPhoto } from "./person-photo.repo.ts";
+export { findPersonPhoto, findPhotoVersions } from "./person-photo.ts";
 export { type RemoveMemberError, removeMember } from "./remove-member.ts";
 export { resolveViewer, type Viewer } from "./resolve-viewer.ts";
 export { sendEmail } from "./send-email.ts";

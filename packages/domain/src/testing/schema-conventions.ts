@@ -17,6 +17,8 @@ const GLOBAL_TABLES: ReadonlySet<string> = new Set([
   // ADR-0127: the operator's sign-up invites and the waitlist exist before the workspace they would create.
   "signup_invite",
   "waitlist_entry",
+  // ADR-0137: the copy of a person's provider photo, one per person as `user`, whatever the workspace.
+  "user_photo",
 ]);
 
 /** The table whose `id` is the workspace: every other table points to it through `workspace_id`. */
