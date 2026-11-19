@@ -449,6 +449,14 @@ export const ATTR_AGORA_ROOM_DRAFT_REWRITE_OUTCOME = "agora.room.draft_rewrite.o
 export const METRIC_DIRECT_MESSAGE_OPENED = "agora.direct_message.opened";
 export const ATTR_AGORA_DIRECT_MESSAGE_RESULT = "agora.direct_message.result";
 
+/**
+ * ADR-0137: the profile photos fetched at a login, by provider and result (`stored`, `none` or `failed`); never the
+ * person, the photo nor its address.
+ */
+export const METRIC_PROFILE_PHOTO_FETCHED = "agora.profile_photo.fetched";
+export const ATTR_AGORA_PROFILE_PHOTO_PROVIDER = "agora.profile_photo.provider";
+export const ATTR_AGORA_PROFILE_PHOTO_RESULT = "agora.profile_photo.result";
+
 /** ADR-0112: closed memory recall scope; never a Room or person identifier. */
 export const ATTR_AGORA_MEMORY_SCOPE = "agora.memory.scope";
 

@@ -17,6 +17,7 @@ export {
 export { recordMemberAccessChanges } from "./member-access-metrics.ts";
 export { recordNotionCall, recordNotionCycleLag } from "./notion-metrics.ts";
 export { recordOriginRefusal } from "./origin-metrics.ts";
+export { recordProfilePhoto } from "./profile-photo-metrics.ts";
 export { primeFailedRunCounts, recordFinishedRun } from "./run-metrics.ts";
 export { recordRunPhase } from "./run-phases.ts";
 export { recordRunStarted } from "./schedule-metrics.ts";

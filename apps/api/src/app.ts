@@ -28,6 +28,7 @@ import { memoryPropagationRoutes } from "./routes/memory-propagation.routes.ts";
 import { modelRoutes } from "./routes/models.routes.ts";
 import { onboardingRoutes, teamTemplateRoutes } from "./routes/onboarding.routes.ts";
 import { ownToolRoutes } from "./routes/own-tools.routes.ts";
+import { peopleRoutes } from "./routes/people.routes.ts";
 import { defaultRealtimeOptions, type RealtimeOptions, realtimeRoutes } from "./routes/realtime.routes.ts";
 import { roomRoutes } from "./routes/rooms.routes.ts";
 import { routineHookRoutes, routineRoutes } from "./routes/routines.routes.ts";
@@ -95,6 +96,7 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       .route("/direct-messages", directMessageRoutes(deps))
       .route("/realtime", realtimeRoutes(deps, { ...defaultRealtimeOptions, ...options.realtime }))
       .route("/members", memberRoutes(deps))
+      .route("/people", peopleRoutes(deps))
       .route("/governance", governanceRoutes(deps))
       .route("/onboarding", onboardingRoutes(deps))
       .route("/team-templates", teamTemplateRoutes(deps))

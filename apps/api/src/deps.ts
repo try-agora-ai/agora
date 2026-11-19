@@ -28,7 +28,7 @@ import {
   listSupportedModels,
   systemClock,
 } from "@agora/domain";
-import { traceHeaders } from "@agora/telemetry";
+import { recordProfilePhoto, traceHeaders } from "@agora/telemetry";
 import type { loadConfig } from "./config.ts";
 import { tracedToolServer } from "./traced-tool-server.ts";
 
@@ -48,7 +48,16 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
   // #134: Resend when its key is set, which production requires; otherwise the emails are logged, without address,
   // text or token, and not sent.
   const mailer = config.resend ? createResendMailer(config.resend) : createLogMailer(logger);
-  const identityOptions = { db, redis, clock: systemClock, logger, mailer, ...config.auth };
+  const identityOptions = {
+    db,
+    redis,
+    clock: systemClock,
+    logger,
+    mailer,
+    // ADR-0137: what became of the provider's photo at each login.
+    countProfilePhoto: recordProfilePhoto,
+    ...config.auth,
+  };
   // #709: the Library's files and the attachments of the Rooms' messages are both kept by the Connectors.
   const connectors = createConnectorsLibrarySources(config.connectors);
   return {
