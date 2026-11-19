@@ -9,7 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { Avatar } from "./avatar.tsx";
+import { Avatar, type PersonPhoto } from "./avatar.tsx";
 import { Badge } from "./badge.tsx";
 
 export type MemberAction = "message" | "make-admin" | "remove-admin-role" | "remove" | "leave";
@@ -24,6 +24,8 @@ type Props = {
   /** pen.dev: State=Suspended (#299), a member who lost access to a Collection of the Room: dimmed and marked. */
   state?: "default" | "suspended";
   presence: "none" | "online";
+  /** ADR-0137 (#1203): the person's provider photo; the initials without one. */
+  photo?: PersonPhoto | undefined;
   /** What the viewer may do to this person; without items, there is no menu. */
   items: MemberRowItem[];
   /** A change of this person is on its way: the menu waits for it. */
@@ -44,13 +46,13 @@ const ITEMS: Record<MemberAction, { label: string; icon: LucideIcon; destructive
  * pen.dev: Room / Member row (State=Default|Active|Suspended). One person of the Room: avatar, name, role and the menu
  * of what the viewer may do to them. State=Active is the row whose menu is open.
  */
-export function MemberRow({ name, role, state = "default", presence, items, busy, onAction }: Props) {
+export function MemberRow({ name, role, state = "default", presence, photo, items, busy, onAction }: Props) {
   const [open, setOpen] = useState(false);
   const suspended = state === "suspended";
   return (
     <li aria-label={name} className={cn("flex h-13 items-center gap-3 rounded-md px-3 py-2", open && "bg-muted")}>
       <span className={cn("contents", suspended && "[&>*]:opacity-50")}>
-        <Avatar kind="person" name={name} presence={presence} />
+        <Avatar kind="person" name={name} presence={presence} photo={photo} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         {suspended ? (

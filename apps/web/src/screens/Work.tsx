@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
 import { AreaLoading } from "@/components/agora/area-loading.tsx";
+import type { PersonPhoto } from "@/components/agora/avatar.tsx";
 import type { NavigationCollection } from "@/components/agora/collection-navigation.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
 import { ConversationHome, type FirstMessage } from "@/components/agora/conversation-home.tsx";
@@ -781,11 +782,20 @@ export function Work({
   // ADR-0135: the direct message open, under the other person's name. A Room always has a name and only a direct message
   // comes without one, so its own answer already says it is one, from its first drawing: also one the list leaves out
   // (the other's, still empty), opened by its address, needs no second reading to keep a Room's details off the screen.
-  const directShown: { name: string } | undefined =
+  const directRoom =
+    route.kind === "room" && room?.kind === "loaded" && room.room.id === route.roomId && room.room.name === ""
+      ? room.room
+      : undefined;
+  const directOther = directRoom?.members.find((member) => member.userId !== user.id);
+  // ADR-0137: with the other person's photo, before their name.
+  const directShown: { name: string; photo: PersonPhoto } | undefined =
     directOpen !== undefined
-      ? { name: directOpen.with.name }
-      : route.kind === "room" && room?.kind === "loaded" && room.room.id === route.roomId && room.room.name === ""
-        ? { name: room.room.members.find((member) => member.userId !== user.id)?.name ?? "" }
+      ? { name: directOpen.with.name, photo: { userId: directOpen.with.id, version: directOpen.with.photoVersion } }
+      : directRoom !== undefined
+        ? {
+            name: directOther?.name ?? "",
+            photo: { userId: directOther?.userId ?? "", version: directOther?.photoVersion ?? null },
+          }
         : undefined;
   const readingId = !roomSuspended && !answered ? roomId : null;
 

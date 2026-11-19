@@ -7,7 +7,7 @@ import { type CitedSource, piecesOf } from "@/lib/citations.ts";
 import { formatTime } from "@/lib/date-format.ts";
 import { cn } from "@/lib/utils.ts";
 import { AttachmentCard, isImage } from "./attachment-card.tsx";
-import { Avatar } from "./avatar.tsx";
+import { Avatar, type PersonPhoto } from "./avatar.tsx";
 import { Badge } from "./badge.tsx";
 import { Mention } from "./mention.tsx";
 import { MessageMarkdown } from "./message-markdown.tsx";
@@ -31,6 +31,8 @@ type Variant =
 type Props = Variant & {
   authorName: string;
   agentId?: string | undefined;
+  /** ADR-0137 (#1203): a person author's provider photo, beside their message; the initials without one. */
+  authorPhoto?: PersonPhoto | undefined;
   at?: string;
   continuation?: boolean;
   text: string;
@@ -219,6 +221,7 @@ function MessageContent(props: Props) {
               agentId={props.agentId}
               kind={agent ? "agent" : "person"}
               name={authorName}
+              photo={agent ? undefined : props.authorPhoto}
               className="size-7 text-foreground"
             />
           )}

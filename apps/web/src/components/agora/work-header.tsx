@@ -11,13 +11,15 @@ type Props =
       title: string;
       /** pen.dev: the Action a screen turns on, as New agent in Library → Agents (#178). */
       action?: ReactNode;
+      /** ADR-0137 (#1203): a face before the title, as a direct message's other person. */
+      face?: ReactNode;
     }
   | {
       /** Context=Room: the Room's name opens Room details. */
       context: "Room";
       title: string;
       /** pen.dev: Online=Yes|No. Who else has the Room open (#15); empty shows nothing. */
-      online: Array<{ userId: string; name: string }>;
+      online: Array<{ userId: string; name: string; photoVersion?: string | null }>;
       /** Whether Room details is open; the name and the panel icon open it at People and close it. */
       settingsOpen: boolean;
       toggleSettings: (trigger: HTMLElement) => void;
@@ -60,7 +62,10 @@ export function WorkHeader(props: Props) {
             <span className="truncate">{props.title}</span>
           </button>
         ) : (
-          <span className="truncate">{props.title}</span>
+          <span className="flex min-w-0 items-center gap-2">
+            {props.face}
+            <span className="truncate">{props.title}</span>
+          </span>
         )}
       </h1>
       {props.context === "Work" ? (

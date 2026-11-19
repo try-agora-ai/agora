@@ -1,7 +1,8 @@
 import { listOf } from "@/lib/collections.ts";
 import { Avatar } from "./avatar.tsx";
 
-type Person = { userId: string; name: string };
+/** ADR-0137: `photoVersion`, of the person's provider photo; absent or `null`, the initials. */
+type Person = { userId: string; name: string; photoVersion?: string | null | undefined };
 type Agent = { agentId: string; name: string };
 
 type Props =
@@ -45,9 +46,9 @@ export function PeopleGroup(props: Props) {
           onClick={(event) => onOpen(event.currentTarget)}
           className="flex items-center gap-1 rounded-full p-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          {people.slice(0, MOST_FACES.online).map(({ userId, name }) => (
+          {people.slice(0, MOST_FACES.online).map(({ userId, name, photoVersion }) => (
             <span key={userId} title={name}>
-              <Avatar kind="person" name={name} presence="online" />
+              <Avatar kind="person" name={name} presence="online" photo={{ userId, version: photoVersion ?? null }} />
             </span>
           ))}
           {more > 0 && (
@@ -59,9 +60,9 @@ export function PeopleGroup(props: Props) {
       );
     return (
       <ul aria-label="Online" className="flex items-center gap-1">
-        {people.slice(0, MOST_FACES.online).map(({ userId, name }) => (
+        {people.slice(0, MOST_FACES.online).map(({ userId, name, photoVersion }) => (
           <li key={userId} aria-label={name} title={name}>
-            <Avatar kind="person" name={name} presence="online" />
+            <Avatar kind="person" name={name} presence="online" photo={{ userId, version: photoVersion ?? null }} />
           </li>
         ))}
         {more > 0 && (
@@ -76,8 +77,13 @@ export function PeopleGroup(props: Props) {
   const { people, agents, onOpen } = props;
   // Agents first, so a Room crowded with people still shows its agents (#95, proposal).
   const faces = [
-    ...agents.map((agent) => ({ key: agent.agentId, kind: "agent" as const, name: agent.name })),
-    ...people.map((person) => ({ key: person.userId, kind: "person" as const, name: person.name })),
+    ...agents.map((agent) => ({ key: agent.agentId, kind: "agent" as const, name: agent.name, photo: undefined })),
+    ...people.map((person) => ({
+      key: person.userId,
+      kind: "person" as const,
+      name: person.name,
+      photo: { userId: person.userId, version: person.photoVersion ?? null },
+    })),
   ];
   const more = faces.length - MOST_FACES.room;
   const label = [count(people.length, "person", "people"), agents.length > 0 && count(agents.length, "agent", "agents")]
@@ -90,9 +96,15 @@ export function PeopleGroup(props: Props) {
       onClick={onOpen}
       className="flex items-center gap-1 rounded-full p-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
-      {faces.slice(0, MOST_FACES.room).map(({ key, kind, name }) => (
-        <Avatar key={key} agentId={key} kind={kind} name={name} />
-      ))}
+      {faces
+        .slice(0, MOST_FACES.room)
+        .map(({ key, kind, name, photo }) =>
+          kind === "person" ? (
+            <Avatar key={key} kind="person" name={name} photo={photo} />
+          ) : (
+            <Avatar key={key} agentId={key} kind="agent" name={name} />
+          ),
+        )}
       {more > 0 && <span className={MORE_CLASS}>+{more}</span>}
     </button>
   );

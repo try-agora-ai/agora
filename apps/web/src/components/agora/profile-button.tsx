@@ -12,13 +12,15 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenuButton } from "@/components/ui/sidebar";
 import { useTheme } from "@/lib/theme.ts";
-import { Avatar } from "./avatar.tsx";
+import { Avatar, type PersonPhoto } from "./avatar.tsx";
 import { MenuItem } from "./menu-item.tsx";
 
 type Props = {
   collapsed: boolean;
   name: string;
   email: string;
+  /** ADR-0137 (#1203): the person's own provider photo; the initials without one. */
+  photo?: PersonPhoto | undefined;
   onSignOut: () => void;
   signingOut: boolean;
   /** #624: opens My accounts. */
@@ -35,6 +37,7 @@ type Props = {
 export function ProfileButton({
   name,
   email,
+  photo,
   onSignOut,
   signingOut,
   onOpenAccounts,
@@ -52,7 +55,7 @@ export function ProfileButton({
           data-collapsed={collapsed}
           className="h-10 gap-2 rounded-lg p-2 text-13 font-medium aria-expanded:bg-sidebar-accent aria-expanded:text-sidebar-accent-foreground data-[collapsed=true]:justify-center data-[collapsed=true]:p-0"
         >
-          <Avatar kind="person" name={name} className="size-5" />
+          <Avatar kind="person" name={name} photo={photo} className="size-5" />
           {!collapsed && (
             <>
               <span className="min-w-0 flex-1 truncate">{name}</span>

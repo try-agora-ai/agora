@@ -8,6 +8,8 @@ type Props = {
   /** Active is the page or the Room open. */
   state?: "default" | "active";
   icon: LucideIcon;
+  /** ADR-0137 (#1203): a face in the icon's place, as a direct message's other person. */
+  face?: ReactNode;
   label: string;
   href: string;
   onOpen: () => void;
@@ -44,6 +46,7 @@ export const inPage = (go: () => void) => (event: MouseEvent<HTMLAnchorElement>)
 export function Item({
   state,
   icon: Icon,
+  face,
   label,
   href,
   onOpen,
@@ -66,7 +69,7 @@ export function Item({
         className={cn("h-9 gap-2 rounded-lg p-2 text-13 font-medium [&_svg]:size-4", actionRoom && "pr-9")}
       >
         <a href={href} aria-current={active ? "page" : undefined} onClick={inPage(onOpen)}>
-          <Icon aria-hidden className={cn(noAccess && dimmed)} />
+          {face ?? <Icon aria-hidden className={cn(noAccess && dimmed)} />}
           <span className={cn("min-w-0 flex-1 truncate", noAccess && dimmed)}>{label}</span>
           {(noAccess || approval || mentioned || working) && (
             <>

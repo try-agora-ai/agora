@@ -127,6 +127,6 @@ export class FakeOAuthProviders {
     if (!account) return json(401, { error: { code: "InvalidAuthenticationToken" } });
     if (!account.photo) return json(404, { error: { code: "ImageNotFound" } });
     if (account.photo === "unavailable") return json(503, { error: { code: "serviceNotAvailable" } });
-    return new Response(account.photo.bytes, { status: 200, headers: { "content-type": account.photo.contentType } });
+    return new Response(account.photo.bytes.slice().buffer, { status: 200, headers: { "content-type": account.photo.contentType } });
   }
 }

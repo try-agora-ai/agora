@@ -1,7 +1,7 @@
 import { Bot } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { cn } from "@/lib/utils.ts";
-import { Avatar } from "./avatar.tsx";
+import { Avatar, type PersonPhoto } from "./avatar.tsx";
 import { Badge } from "./badge.tsx";
 import { RowMenu } from "./row-menu.tsx";
 
@@ -15,6 +15,8 @@ type Props = {
   /** The name as the list shows it, "(you)" included. */
   name: string;
   email: string;
+  /** ADR-0137 (#1203): the person's provider photo; the initials without one. */
+  photo?: PersonPhoto | undefined;
   role: "owner" | "manager" | "member";
   canCreateAgents: boolean;
   busy: boolean;
@@ -26,12 +28,12 @@ type Props = {
  * pen.dev: People / Person row (State=Default|Active). One person of the workspace: avatar, name and email, role,
  * "Can create agents" and the menu of what the viewer may do. State=Active is the row whose menu is open.
  */
-export function PersonRow({ name, email, role, canCreateAgents, busy, menu }: Props) {
+export function PersonRow({ name, email, photo, role, canCreateAgents, busy, menu }: Props) {
   const [open, setOpen] = useState(false);
   return (
     <li aria-label={name} className={cn(PEOPLE_COLUMNS, "h-15 rounded-md px-3", open && "bg-muted")}>
       <span className="flex min-w-0 items-center gap-2.5">
-        <Avatar kind="person" name={name} />
+        <Avatar kind="person" name={name} photo={photo} />
         <span className="flex min-w-0 flex-col">
           <span className="truncate text-sm leading-normal">{name}</span>
           <span className="truncate text-13 leading-5 text-muted-foreground">{email}</span>
