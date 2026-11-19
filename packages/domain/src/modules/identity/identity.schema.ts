@@ -162,8 +162,9 @@ export const waitlistEntry = pgTable("waitlist_entry", {
 });
 
 /**
- * ADR-0132: a feature of the closed list that the operator turned on for the workspace, without a deploy. The row is
- * the switch: turning the feature off deletes it, and `created_at` is when it was turned on. Who turned it on is not
+ * ADR-0132: a feature of the closed list that the operator turned on for the workspace, without a deploy. A row
+ * without `disabled_at` is the switch on, since `created_at`; turning it off marks the row (ADR-0024: data is marked,
+ * never deleted), and turning it on again adds another, so the rows are the feature's history. Who turned it on is not
  * kept: the operator is not a person of the product, and the command's log line records the change.
  */
 export const workspaceFeature = pgTable(
@@ -175,10 +176,13 @@ export const workspaceFeature = pgTable(
       .references(() => workspace.id, { onDelete: "cascade" }),
     feature: text().$type<WorkspaceFeature>().notNull(),
     createdAt: createdAt(),
+    disabledAt: timestamp("disabled_at", { withTimezone: true }),
   },
   (table) => [
-    // Turning a feature on twice keeps one row, also when two operators do it at once.
-    uniqueIndex("workspace_feature_workspace_id_feature_key").on(table.workspaceId, table.feature),
+    // Turning a feature on twice keeps one row on, also when two operators do it at once.
+    uniqueIndex("workspace_feature_workspace_id_feature_on_key")
+      .on(table.workspaceId, table.feature)
+      .where(sql`${table.disabledAt} is null`),
     check(
       "workspace_feature_feature_check",
       sql.raw(`feature in (${WORKSPACE_FEATURES.map((name) => `'${name}'`).join(", ")})`),

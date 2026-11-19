@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -27,20 +27,31 @@ export async function insertWorkspaceFeature(
   const rows = await tx
     .insert(workspaceFeature)
     .values({ id: uuidv7(now), workspaceId: scope.workspaceId, feature, createdAt: now })
-    .onConflictDoNothing({ target: [workspaceFeature.workspaceId, workspaceFeature.feature] })
+    .onConflictDoNothing({
+      target: [workspaceFeature.workspaceId, workspaceFeature.feature],
+      where: sql`${workspaceFeature.disabledAt} is null`,
+    })
     .returning({ id: workspaceFeature.id });
   return rows.length > 0;
 }
 
-/** Turns `feature` off; `false` when it was already off. */
-export async function deleteWorkspaceFeature(
+/** Turns `feature` off by marking its row (ADR-0024); `false` when it was already off. */
+export async function markWorkspaceFeatureOff(
   db: Db | Tx,
   scope: WorkspaceScope,
   feature: WorkspaceFeature,
+  now: Date,
 ): Promise<boolean> {
   const rows = await db
-    .delete(workspaceFeature)
-    .where(and(inWorkspace(workspaceFeature.workspaceId, scope), eq(workspaceFeature.feature, feature)))
+    .update(workspaceFeature)
+    .set({ disabledAt: now })
+    .where(
+      and(
+        inWorkspace(workspaceFeature.workspaceId, scope),
+        eq(workspaceFeature.feature, feature),
+        isNull(workspaceFeature.disabledAt),
+      ),
+    )
     .returning({ id: workspaceFeature.id });
   return rows.length > 0;
 }
@@ -50,7 +61,7 @@ export async function listWorkspaceFeatures(db: Db | Tx, scope: WorkspaceScope):
   const rows = await db
     .select({ feature: workspaceFeature.feature })
     .from(workspaceFeature)
-    .where(inWorkspace(workspaceFeature.workspaceId, scope))
+    .where(and(inWorkspace(workspaceFeature.workspaceId, scope), isNull(workspaceFeature.disabledAt)))
     .orderBy(workspaceFeature.feature);
   return rows.map((row) => row.feature);
 }

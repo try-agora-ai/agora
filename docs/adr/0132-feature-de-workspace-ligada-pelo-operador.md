@@ -10,7 +10,7 @@ Os modelos de assinatura são liberados hoje por uma allowlist em variável de a
 
 ## Decisão
 
-- **Uma linha por feature ligada.** Tabela `workspace_feature` no banco da API (`id`, `workspace_id`, `feature`, `created_at`), única por workspace e feature. A linha é o interruptor: ligar insere, desligar apaga, e `created_at` diz desde quando está ligada. Ligar de novo e desligar o que está desligado não fazem nada.
+- **Uma linha por vez em que a feature foi ligada.** Tabela `workspace_feature` no banco da API (`id`, `workspace_id`, `feature`, `created_at`, `disabled_at`), com no máximo uma linha ligada (sem `disabled_at`) por workspace e feature. Ligar insere; desligar marca `disabled_at`, sem apagar (ADR-0024), e as linhas ficam como o histórico da feature. Ligar de novo o que está ligado e desligar o que está desligado não fazem nada.
 - **Lista fechada em código.** As features possíveis são `WORKSPACE_FEATURES`, no módulo `policy`, e o banco confere o mesmo conjunto por `check`. Feature nova entra na lista, no `check` (pela migration gerada) e no glossário no mesmo pull request. Hoje só existe `subscription_models`.
 - **Desligada por padrão.** Sem a linha, a feature está desligada. A decisão é do `policy`, por `canUseFeature(facts, feature)`, sobre os fatos carregados (`findWorkspaceFeatures`). Quem consome a flag (catálogo, rotas, tela, Run) chama o `policy`, nunca a tabela.
 - **Só o operador muda.** Comando da API, no molde do convite de cadastro (ADR-0127): `bun run ops:feature on|off <workspace_…> <feature>` e `list <workspace_…>`; no contêiner, `railway ssh --service api` e `node dist/workspace-features.mjs …`. O workspace inexistente é recusado, e o texto mal digitado mostra o uso sem mudar nada.

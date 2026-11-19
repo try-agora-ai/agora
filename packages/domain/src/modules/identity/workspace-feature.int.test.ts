@@ -25,7 +25,7 @@ it("a feature turned on for one workspace stays off for another", async () => {
   expect(canUseFeature(mustExist(await findWorkspaceFeatures(deps, globex.auth)), "subscription_models")).toBe(false);
 });
 
-// fails if: turning on twice duplicates or fails, or turning off something off fails (ADR-0132)
+// fails if: turning on twice duplicates or fails, turning off something off fails, or a feature turned off cannot be turned on again (ADR-0132, ADR-0024)
 it("turning on and off again changes nothing the second time", async () => {
   const deps = makeTestDeps();
   const acme = await ownerOfNewWorkspace(deps, ada, "Acme");
@@ -46,6 +46,13 @@ it("turning on and off again changes nothing the second time", async () => {
     value: { changed: false },
   });
   expect(await findWorkspaceFeatures(deps, acme.auth)).toEqual({ enabledFeatures: [] });
+
+  // Turning it off marks the row (ADR-0024), and turning it on again is not blocked by the mark.
+  expect(await enableWorkspaceFeature(deps, acme.auth, "subscription_models")).toEqual({
+    ok: true,
+    value: { changed: true },
+  });
+  expect(await findWorkspaceFeatures(deps, acme.auth)).toEqual({ enabledFeatures: ["subscription_models"] });
 });
 
 // fails if: a workspace that does not exist has its features turned on, off or read as if it existed (ADR-0132)

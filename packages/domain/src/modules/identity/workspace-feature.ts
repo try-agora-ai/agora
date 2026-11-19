@@ -4,10 +4,10 @@ import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { type FeatureFacts, WORKSPACE_FEATURES, type WorkspaceFeature } from "../policy/index.ts";
 import {
-  deleteWorkspaceFeature,
   holdWorkspaceRow,
   insertWorkspaceFeature,
   listWorkspaceFeatures,
+  markWorkspaceFeatureOff,
 } from "./workspace-feature.repo.ts";
 
 // ADR-0132: only the operator's command turns a feature on or off, for one workspace at a time. The log line names
@@ -30,13 +30,13 @@ export async function enableWorkspaceFeature(
 
 /** Turns `feature` off for the workspace; `changed` is `false` when it was already off. */
 export async function disableWorkspaceFeature(
-  deps: Pick<Deps, "db" | "logger">,
+  deps: Pick<Deps, "db" | "clock" | "logger">,
   scope: WorkspaceScope,
   feature: WorkspaceFeature,
 ): Promise<Result<{ changed: boolean }, { code: "workspace_not_found" }>> {
   const changed = await deps.db.transaction(async (tx) => {
     if (!(await holdWorkspaceRow(tx, scope))) return undefined;
-    return deleteWorkspaceFeature(tx, scope, feature);
+    return markWorkspaceFeatureOff(tx, scope, feature, deps.clock.now());
   });
   if (changed === undefined) return err({ code: "workspace_not_found" });
   if (changed) deps.logger.info("workspace feature disabled", logFields(scope, feature));

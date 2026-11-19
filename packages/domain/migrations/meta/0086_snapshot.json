@@ -1,5 +1,5 @@
 {
-  "id": "adb648df-8a88-4675-a51d-f364e011b135",
+  "id": "ea73ed88-06fc-4128-b4ee-9fa36c5d35ee",
   "prevId": "2ec01188-5059-47e7-bb5d-f8c1334e711f",
   "version": "7",
   "dialect": "postgresql",
@@ -1627,11 +1627,17 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "disabled_at": {
+          "name": "disabled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
-        "workspace_feature_workspace_id_feature_key": {
-          "name": "workspace_feature_workspace_id_feature_key",
+        "workspace_feature_workspace_id_feature_on_key": {
+          "name": "workspace_feature_workspace_id_feature_on_key",
           "columns": [
             {
               "expression": "workspace_id",
@@ -1647,6 +1653,7 @@
             }
           ],
           "isUnique": true,
+          "where": "\"workspace_feature\".\"disabled_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
