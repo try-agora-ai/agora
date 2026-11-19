@@ -1167,15 +1167,17 @@ const lineActions = {
 
 /**
  * Response of `GET /rooms/:roomId/runs/attention` (#20): the runs of the Room that stopped or failed and whose line
- * nobody dismissed, in the order they were asked for. The web shows a line for each until it is dismissed.
+ * nobody dismissed, in the order they were asked for. The web shows a line for each until it is dismissed. #1158: and
+ * the runs a person stopped that no run repeats yet, whose stop line offers Try again.
  */
 export const RunsNeedingAttentionResponse = z.strictObject({
   runs: z.array(
     z.discriminatedUnion("status", [
       LimitReachedRun.extend(lineActions),
       FailedRun.extend(lineActions),
-      // #37: only a cancelled run that posted nothing has a line.
-      CancelledRun.extend({ reason: z.literal("nothing_posted"), ...lineActions }),
+      // #37: only a cancelled run that posted nothing has a line. #1158: a run a person stopped or removed from the
+      // queue is listed for Try again only; its line is the stop's own, and it is never dismissed.
+      CancelledRun.extend({ reason: z.enum(["nothing_posted", "stopped", "removed_from_queue"]), ...lineActions }),
     ]),
   ),
 });

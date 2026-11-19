@@ -39,7 +39,7 @@ import { ReadReceipt } from "./read-receipt.tsx";
 import { ReplyQuote } from "./reply-quote.tsx";
 import { ReplyRating } from "./reply-rating.tsx";
 import { RunLabel } from "./run-label.tsx";
-import { SystemLine } from "./system-line.tsx";
+import { type StopRetry, SystemLine } from "./system-line.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 import { type RunNotice, STEP_TEXT, type WorkingAgent, WorkingLine } from "./working-line.tsx";
 
@@ -70,6 +70,8 @@ type Props = {
   agentName: (agentId: string) => string;
   /** The runs that stopped or failed whose line the Room shows until dismissed (#20). */
   notices: RunNotice[];
+  /** #1158: Try again on the line of a run a person stopped, by run, only for who may. */
+  stopRetries?: ReadonlyMap<string, StopRetry>;
   nameOf: (mention: { type: "agent" | "user"; id: string }) => string | undefined;
   /** Who is in a Room without messages, shown at its start (#95). */
   emptyPeople: ReactNode;
@@ -150,6 +152,7 @@ export function RoomConversation({
   names,
   agentName,
   notices,
+  stopRetries,
   nameOf,
   emptyPeople,
   emptyActions,
@@ -495,6 +498,10 @@ export function RoomConversation({
               ...names.values(),
             ];
       }
+      case "run.state_changed": {
+        const retry = stopRetries?.get(event.payload.runId);
+        return [Boolean(retry), retry?.failed, agentName(event.payload.agentId), ...names.values()];
+      }
       case "call.started":
       case "call.utterance":
         return [cards.get(event.seq)?.lines, cards.get(event.seq)?.live, Boolean(onOpenCall), ...names.values()];
@@ -638,6 +645,7 @@ export function RoomConversation({
           authorName={"stoppedBy" in event.payload ? (names.get(event.payload.stoppedBy) ?? "Someone") : "Someone"}
           agentName={agentName(event.payload.agentId)}
           nameOfAgent={agentName}
+          retry={stopRetries?.get(event.payload.runId)}
         />
       );
     }
