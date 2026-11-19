@@ -61,34 +61,56 @@ export function ownJob(jobs, runnerName) {
   return jobs.find((candidate) => candidate.runner_name === runnerName);
 }
 
+/** How long the step waits for the API to list its own job, reads included: well inside a static job's minute. */
+export const OWN_JOB_WAIT_MS = 20_000;
+
 /**
  * The API may not list a job that has just started yet (#1193: the Plan job failed in 9 s with no test run, and its
- * rerun passed), so the step reads the jobs again for a short while before giving up. The wait counts toward the job's
- * own time, so it stays well inside the smallest budget, a static job's minute.
- * @param {() => Promise<Array<{ runner_name?: string | null }>>} readJobs
+ * rerun passed), so the step reads the jobs again for a short while before giving up. The deadline covers the reads
+ * too, a slow answer included: the wait counts toward the job's own time.
+ * @param {(signal: AbortSignal) => Promise<Array<{ runner_name?: string | null }>>} readJobs aborted at the deadline
  * @param {string} runnerName
- * @param {{ reads?: number, pauseMs?: number, sleep?: (ms: number) => Promise<void> }} [options]
+ * @param {{ timeoutMs?: number, pauseMs?: number }} [options]
  */
-export async function waitForOwnJob(readJobs, runnerName, options = {}) {
-  const { reads = 10, pauseMs = 2_000, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = options;
-  for (let read = 1; read <= reads; read++) {
-    const job = ownJob(await readJobs(), runnerName);
+export async function waitForOwnJob(readJobs, runnerName, { timeoutMs = OWN_JOB_WAIT_MS, pauseMs = 2_000 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  let reads = 0;
+  for (let left = timeoutMs; left > 0; left = deadline - Date.now()) {
+    const signal = AbortSignal.timeout(left);
+    reads++;
+    let jobs;
+    try {
+      jobs = await untilAborted(readJobs(signal), signal);
+    } catch (error) {
+      if (signal.aborted) break;
+      throw error;
+    }
+    const job = ownJob(jobs, runnerName);
     if (job) return job;
-    if (read < reads) await sleep(pauseMs);
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, Math.min(pauseMs, deadline - Date.now()))));
   }
   throw new Error(
-    `the Actions API did not list this job (runner ${runnerName}) after ${reads} reads over ${((reads - 1) * pauseMs) / 1000} s, ` +
+    `the Actions API did not list this job (runner ${runnerName}) within ${timeoutMs / 1000} s (${reads} reads), ` +
       "so its time was not measured; this is the API, not the budget",
   );
 }
 
-async function runJobs() {
+/** Settles when the read does or when the signal aborts, whichever comes first, so a read that ignores it still ends. */
+function untilAborted(promise, signal) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true })),
+  ]);
+}
+
+async function runJobs(signal) {
   const { GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, GITHUB_TOKEN } = process.env;
   const url = `${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100`;
   const jobs = [];
   for (let page = 1; ; page++) {
     const response = await fetch(`${url}&page=${page}`, {
       headers: { accept: "application/vnd.github+json", authorization: `Bearer ${GITHUB_TOKEN}` },
+      signal,
     });
     if (!response.ok) throw new Error(`the jobs of the run are unreadable: ${response.status} ${response.statusText}`);
     const body = await response.json();

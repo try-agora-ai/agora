@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { budgetReport, ownJob, runReport, waitForOwnJob } from "./ci-budget.mjs";
+import { budgetReport, OWN_JOB_WAIT_MS, ownJob, runReport, waitForOwnJob } from "./ci-budget.mjs";
 
 const step = (name, started, completed) => ({
   name,
@@ -79,29 +79,32 @@ test("the job is the one that runs on this runner", () => {
   assert.equal(ownJob([other], "blacksmith-4vcpu-ubuntu-2404-abc"), undefined);
 });
 
-/** The API's answers in order, the last one repeated, and the pauses the step asked for. */
+/** The API's answers in order, the last one repeated; an answer of `null` never comes, like a read that hangs. */
 function api(...answers) {
-  const pauses = [];
   let reads = 0;
+  const signals = [];
   return {
-    pauses,
     reads: () => reads,
-    readJobs: async () => answers[Math.min(reads++, answers.length - 1)],
-    sleep: async (ms) => {
-      pauses.push(ms);
+    signals,
+    readJobs: (signal) => {
+      signals.push(signal);
+      const answer = answers[Math.min(reads++, answers.length - 1)];
+      return answer === null ? new Promise(() => undefined) : Promise.resolve(answer);
     },
   };
 }
+
+const MESSAGE =
+  /^the Actions API did not list this job \(runner blacksmith-4vcpu-ubuntu-2404-abc\) within 0\.4 s \(\d+ reads\), so its time was not measured; this is the API, not the budget$/;
 
 // fails if: the step gives up on the first read that does not list its job yet (#1193), or stops measuring and
 // deciding once the job shows up
 test("the step waits for the API to list its job, then measures and decides", async () => {
   const other = { ...job, runner_name: "blacksmith-4vcpu-ubuntu-2404-xyz" };
   const late = api([], [other], [other, job]);
-  const own = await waitForOwnJob(late.readJobs, job.runner_name, { reads: 5, pauseMs: 2_000, sleep: late.sleep });
+  const own = await waitForOwnJob(late.readJobs, job.runner_name, { timeoutMs: 5_000, pauseMs: 10 });
   assert.equal(own, job);
   assert.equal(late.reads(), 3);
-  assert.deepEqual(late.pauses, [2_000, 2_000]);
   assert.equal(budgetReport(own, 3, new Date("2026-11-18T10:02:21Z")).ok, true);
   assert.equal(budgetReport(own, 2, new Date("2026-11-18T10:02:21Z")).ok, false);
 });
@@ -109,24 +112,30 @@ test("the step waits for the API to list its job, then measures and decides", as
 // fails if: the step waits without a limit, or fails with a message that reads as the budget's verdict
 test("the step fails naming the API when the job never shows up within the limit", async () => {
   const never = api([]);
-  await assert.rejects(
-    waitForOwnJob(never.readJobs, job.runner_name, { reads: 4, pauseMs: 2_000, sleep: never.sleep }),
-    {
-      message:
-        "the Actions API did not list this job (runner blacksmith-4vcpu-ubuntu-2404-abc) after 4 reads over 6 s, " +
-        "so its time was not measured; this is the API, not the budget",
-    },
-  );
-  assert.equal(never.reads(), 4);
-  assert.deepEqual(never.pauses, [2_000, 2_000, 2_000]);
+  const started = Date.now();
+  await assert.rejects(waitForOwnJob(never.readJobs, job.runner_name, { timeoutMs: 400, pauseMs: 50 }), {
+    message: MESSAGE,
+  });
+  assert.ok(never.reads() > 1, "the step read the jobs only once");
+  assert.ok(Date.now() - started < 800, `the step took ${Date.now() - started} ms for a limit of 400 ms`);
+});
+
+// fails if: the limit counts only the pauses, so slow or hanging reads stretch the wait past it (review of #1193)
+test("the limit covers the reads: a read that hangs is cut at the deadline and aborted", async () => {
+  const hangs = api([], null);
+  const started = Date.now();
+  await assert.rejects(waitForOwnJob(hangs.readJobs, job.runner_name, { timeoutMs: 400, pauseMs: 50 }), {
+    message: MESSAGE,
+  });
+  const took = Date.now() - started;
+  assert.ok(took >= 350 && took < 800, `the step took ${took} ms for a limit of 400 ms`);
+  assert.equal(hangs.reads(), 2);
+  assert.equal(hangs.signals.at(-1).aborted, true);
 });
 
 // fails if: the default wait outgrows a static job's whole budget of one minute
-test("the default wait stays well inside a static job's budget", async () => {
-  const never = api([]);
-  await assert.rejects(waitForOwnJob(never.readJobs, job.runner_name, { sleep: never.sleep }), /the Actions API/);
-  const waited = never.pauses.reduce((sum, ms) => sum + ms, 0);
-  assert.ok(waited > 0 && waited <= 30_000, `the step waits ${waited} ms`);
+test("the default wait stays well inside a static job's budget", () => {
+  assert.ok(OWN_JOB_WAIT_MS > 0 && OWN_JOB_WAIT_MS <= 30_000, `the step waits ${OWN_JOB_WAIT_MS} ms`);
 });
 
 /** Each job of a workflow, with the minutes of its Time budget step, or "run" for the job that checks the whole run. */
