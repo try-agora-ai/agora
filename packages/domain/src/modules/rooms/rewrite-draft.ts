@@ -4,7 +4,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { listAllowedModels } from "../agents/index.ts";
+import { findAssistantModel } from "../agents/index.ts";
 import { canRewriteDraft } from "../policy/index.ts";
 import { DRAFT_TTL_SECONDS, draftKey, rewriteKey } from "./draft-rewrites.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
@@ -39,8 +39,7 @@ export async function rewriteDraft(
   const hits = await deps.redis.countInWindow(`draft-rewrite-limit:${auth.workspaceId}:${auth.userId}`, 60);
   if (hits.count > PER_MINUTE) return err({ code: "rate_limited", retryAfterSeconds: hits.secondsLeft });
   const ids = { roomId: toPublicId("room", input.roomId), style: input.style };
-  const { models, defaultModelId } = await listAllowedModels(deps, auth);
-  const model = defaultModelId ?? models[0]?.id;
+  const model = await findAssistantModel(deps, auth);
   if (model === undefined) {
     deps.logger.info("draft rewrite", { ...ids, outcome: "no_model" });
     return err({ code: "draft_rewrite_unavailable" });

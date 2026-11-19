@@ -309,6 +309,8 @@ pub struct BinaryRun {
     /// `None` when it was still running at the deadline, and was killed.
     pub succeeded: Option<bool>,
     pub stderr: String,
+    /// Its JSON log lines.
+    pub stdout: String,
     /// The tables of its database when it ended: none if it stopped before the migrations.
     pub tables: i64,
 }
@@ -316,6 +318,11 @@ pub struct BinaryRun {
 /// Runs the service's binary with only `vars` in its environment, plus `CORE_DATABASE_URL` naming a database of its
 /// own, dropped at the end, and waits at most 30 s for it to end.
 pub async fn run_the_binary(vars: &[(&str, &str)]) -> BinaryRun {
+    run_the_binary_after(&[], vars).await
+}
+
+/// As `run_the_binary`, with the statements of `prepare` run first on its database, as its administrator.
+pub async fn run_the_binary_after(prepare: &[&str], vars: &[(&str, &str)]) -> BinaryRun {
     let database = format!("agora_core_test_{}", Uuid::new_v4().simple());
     execute_as_admin(&format!("CREATE DATABASE {database}")).await;
     let admin_url = setting("TEST_DATABASE_ADMIN_URL");
@@ -323,11 +330,23 @@ pub async fn run_the_binary(vars: &[(&str, &str)]) -> BinaryRun {
         .rsplit_once('/')
         .expect("TEST_DATABASE_ADMIN_URL ends with /<database>");
     let database_url = format!("{server}/{database}");
+    if !prepare.is_empty() {
+        let mut db = sqlx::PgConnection::connect(&database_url)
+            .await
+            .expect("connect to the binary's database");
+        for statement in prepare {
+            sqlx::query(statement)
+                .execute(&mut db)
+                .await
+                .expect("prepare the database");
+        }
+        db.close().await.expect("close the connection");
+    }
     let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_agora-core"))
         .env_clear()
         .envs(vars.iter().copied())
         .env("CORE_DATABASE_URL", &database_url)
-        .stdout(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
         .expect("start the binary");
@@ -345,6 +364,8 @@ pub async fn run_the_binary(vars: &[(&str, &str)]) -> BinaryRun {
     };
     let mut stderr = String::new();
     std::io::Read::read_to_string(&mut child.stderr.take().expect("stderr"), &mut stderr).expect("read stderr");
+    let mut stdout = String::new();
+    std::io::Read::read_to_string(&mut child.stdout.take().expect("stdout"), &mut stdout).expect("read stdout");
     let mut db = sqlx::PgConnection::connect(&database_url)
         .await
         .expect("connect to the binary's database");
@@ -357,6 +378,7 @@ pub async fn run_the_binary(vars: &[(&str, &str)]) -> BinaryRun {
     BinaryRun {
         succeeded,
         stderr,
+        stdout,
         tables,
     }
 }

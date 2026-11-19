@@ -140,6 +140,7 @@ export {
   listMessagesUpTo,
   listMessagesWithFileNamedUpTo,
   listMessagesWithFilesUpTo,
+  listPendingMentionsOfCaller,
   listPresentRoomAgents,
   listRoomAgentIds,
   listRoomIdsOfPerson,

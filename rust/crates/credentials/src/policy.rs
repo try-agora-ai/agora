@@ -46,6 +46,9 @@ pub enum Operation {
     McpConnect,
     /// #673: a member's own authorization at a Tool's server.
     McpPersonalAuthorizationUrl,
+    /// #1165: the start of a device code for a subscription, and each poll of it.
+    DeviceAuthorization,
+    DeviceAuthorizationPoll,
 }
 
 impl Operation {
@@ -63,6 +66,8 @@ impl Operation {
             Self::McpAuthorizationUrl => "mcp_authorization_url",
             Self::McpConnect => "mcp_connect",
             Self::McpPersonalAuthorizationUrl => "mcp_personal_authorization_url",
+            Self::DeviceAuthorization => "device_authorization",
+            Self::DeviceAuthorizationPoll => "device_authorization_poll",
         }
     }
 }
@@ -85,16 +90,20 @@ pub fn can(service: Service, operation: Operation) -> bool {
                 | Operation::McpAuthorizationUrl
                 | Operation::McpConnect
                 | Operation::McpPersonalAuthorizationUrl
+                | Operation::DeviceAuthorization
+                | Operation::DeviceAuthorizationPoll
         ) | (Service::Connectors | Service::RunWorker, Operation::ReadAccessToken)
     )
 }
 
 /// #382 (ADR-0063, amending ADR-0043): whose tokens a reader may read. The Connectors read the sources' (Notion,
-/// Google Drive), and the Run Worker only the Tools' (`mcp`); the API none.
+/// Google Drive), and the Run Worker the Tools' (`mcp`) and, #1165 (ADR-0133), the subscriptions' (`openai_codex`); the
+/// API none.
 pub fn may_read_token_of(service: Service, provider: Provider) -> bool {
     matches!(
         (service, provider),
-        (Service::Connectors, Provider::Notion | Provider::GoogleDrive) | (Service::RunWorker, Provider::Mcp)
+        (Service::Connectors, Provider::Notion | Provider::GoogleDrive)
+            | (Service::RunWorker, Provider::Mcp | Provider::OpenaiCodex)
     )
 }
 
@@ -142,6 +151,12 @@ mod tests {
             (Service::RunWorker, Operation::Connect, false),
             (Service::RunWorker, Operation::Reconnect, false),
             (Service::RunWorker, Operation::Invalidate, false),
+            (Service::Api, Operation::DeviceAuthorization, true),
+            (Service::Api, Operation::DeviceAuthorizationPoll, true),
+            (Service::Connectors, Operation::DeviceAuthorization, false),
+            (Service::Connectors, Operation::DeviceAuthorizationPoll, false),
+            (Service::RunWorker, Operation::DeviceAuthorization, false),
+            (Service::RunWorker, Operation::DeviceAuthorizationPoll, false),
         ];
         for (service, operation, allowed) in cases {
             assert_eq!(can(service, operation), allowed, "{service:?} {operation:?}");
@@ -160,6 +175,9 @@ mod tests {
             (Service::Connectors, Provider::Mcp, false),
             (Service::Api, Provider::Mcp, false),
             (Service::Api, Provider::Notion, false),
+            (Service::RunWorker, Provider::OpenaiCodex, true),
+            (Service::Connectors, Provider::OpenaiCodex, false),
+            (Service::Api, Provider::OpenaiCodex, false),
         ];
         for (service, provider, allowed) in cases {
             assert_eq!(

@@ -53,6 +53,31 @@ impl fmt::Debug for Config {
 pub struct Providers {
     pub notion: Option<OAuthClient>,
     pub google: Option<OAuthClient>,
+    /// #1165 (ADR-0133): the ChatGPT sign-in a subscription connects through, by device code.
+    pub openai_codex: Option<CodexClient>,
+}
+
+/// #1165 (ADR-0133): the public client a ChatGPT subscription is signed in with, and where the sign-in is: the real one
+/// by default, a fake one in tests. A public client has no secret.
+#[derive(Clone, Debug)]
+pub struct CodexClient {
+    pub client_id: String,
+    pub base_url: String,
+}
+
+const CODEX_BASE_URL: &str = "https://auth.openai.com";
+
+/// `CREDENTIALS_OPENAI_CODEX_CLIENT_ID` turns the provider on; the base address can be another for a fake provider.
+fn read_codex(read: &impl Fn(&str) -> Option<String>, problems: &mut Vec<String>) -> Option<CodexClient> {
+    let client_id = read("CREDENTIALS_OPENAI_CODEX_CLIENT_ID")?;
+    let base_url = read("CREDENTIALS_OPENAI_CODEX_BASE_URL").unwrap_or_else(|| CODEX_BASE_URL.to_string());
+    if !(base_url.starts_with("https://") || base_url.starts_with("http://")) {
+        problems.push("CREDENTIALS_OPENAI_CODEX_BASE_URL is not an http or https address".to_string());
+    }
+    Some(CodexClient {
+        client_id,
+        base_url: base_url.trim_end_matches('/').to_string(),
+    })
 }
 
 /// One provider's client, and where its endpoints are: the real ones by default, a fake one in tests.
@@ -198,6 +223,7 @@ impl Config {
         let providers = Providers {
             notion: read_provider(&read, &NOTION, &mut problems),
             google: read_provider(&read, &GOOGLE, &mut problems),
+            openai_codex: read_codex(&read, &mut problems),
         };
 
         let mcp_allowed_hosts: Vec<String> = read("CREDENTIALS_MCP_ALLOWED_HOSTS")

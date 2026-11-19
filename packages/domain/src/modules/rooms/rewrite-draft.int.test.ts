@@ -68,11 +68,13 @@ it.each([
   expect(deps.draftModel.calls[0]?.systemPrompt).toContain(said);
 });
 
-// fails if: Write with AI prefers a fast model over the workspace's first enabled model (#957)
+// fails if: Write with AI prefers a fast model over the workspace's first enabled model (#957), or follows the default of
+// new agents (#1155: GPT-6 Luna) rather than the Owner's choice
 it.each([
   [["big", "big-mini"], "big"],
   [["big", "big-luna"], "big"],
   [["big", "other"], "big"],
+  [["big", "gpt-6-luna"], "big"],
 ])("of %j the draft goes to %s", async (catalog, chosen) => {
   const deps = makeTestDeps({ modelProviders: models(...catalog) });
   const { auth } = await ownerOfNewWorkspace(deps, ada);
