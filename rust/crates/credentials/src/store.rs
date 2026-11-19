@@ -134,6 +134,7 @@ fn provider_column(provider: Provider) -> &'static str {
         Provider::Notion => "notion",
         Provider::GoogleDrive => "google_drive",
         Provider::Mcp => "mcp",
+        Provider::OpenaiCodex => "openai_codex",
     }
 }
 
@@ -142,6 +143,7 @@ fn provider_from_column(column: &str) -> Result<Provider, StoreError> {
         "notion" => Ok(Provider::Notion),
         "google_drive" => Ok(Provider::GoogleDrive),
         "mcp" => Ok(Provider::Mcp),
+        "openai_codex" => Ok(Provider::OpenaiCodex),
         _ => Err(sqlx::Error::Decode("unknown provider".into())),
     }
 }
@@ -157,7 +159,10 @@ fn status_from_column(column: &str) -> Result<CredentialStatus, StoreError> {
 
 /// Inserts the credential, or returns `None` when the Connection already has one in use for the same person (or the
 /// workspace's, without a person).
-pub async fn insert_credential(pool: &PgPool, new: NewCredential<'_>) -> Result<Option<CredentialId>, StoreError> {
+pub async fn insert_credential(
+    executor: impl PgExecutor<'_>,
+    new: NewCredential<'_>,
+) -> Result<Option<CredentialId>, StoreError> {
     let id: Option<Uuid> = sqlx::query_scalar(
         "INSERT INTO credential (id, workspace_id, connection_id, provider, encrypted_access_token,
            encrypted_refresh_token, key_version, access_token_expires_at, account_id, account_name, account_email,
@@ -182,7 +187,7 @@ pub async fn insert_credential(pool: &PgPool, new: NewCredential<'_>) -> Result<
     .bind(new.oauth.map(|grant| grant.token_endpoint.as_str()))
     .bind(new.person.map(|person| person.uuid()))
     .bind(new.scope)
-    .fetch_optional(pool)
+    .fetch_optional(executor)
     .await?;
     Ok(id.map(CredentialId::from_uuid))
 }

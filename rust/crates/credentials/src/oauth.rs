@@ -43,8 +43,8 @@ pub enum OAuthError {
 }
 
 pub struct OAuth {
-    http: reqwest::Client,
-    providers: Providers,
+    pub(crate) http: reqwest::Client,
+    pub(crate) providers: Providers,
 }
 
 /// The answer of a token endpoint, with Notion's extra fields about the workspace that authorized.
@@ -106,8 +106,9 @@ impl OAuth {
         match provider {
             Provider::Notion => self.providers.notion.as_ref(),
             Provider::GoogleDrive => self.providers.google.as_ref(),
-            // #382: a Tool's token is given by the Owner, never authorized through the vault.
-            Provider::Mcp => None,
+            // #382: a Tool's token is given by the Owner, never authorized through the vault; #1165: a subscription
+            // has a sign-in of its own (`codex.rs`).
+            Provider::Mcp | Provider::OpenaiCodex => None,
         }
         .ok_or(OAuthError::NotConfigured)
     }
@@ -130,7 +131,7 @@ impl OAuth {
                 ("access_type", "offline"),
                 ("prompt", "consent"),
             ]),
-            Provider::Mcp => return Err(OAuthError::NotConfigured),
+            Provider::Mcp | Provider::OpenaiCodex => return Err(OAuthError::NotConfigured),
         }
         Url::parse_with_params(&client.authorize_url, &params)
             .map(String::from)
@@ -173,7 +174,7 @@ impl OAuth {
                     .and_then(|person| person.email.clone()),
             },
             Provider::GoogleDrive => self.google_account(client, &answer.access_token).await?,
-            Provider::Mcp => return Err(OAuthError::NotConfigured),
+            Provider::Mcp | Provider::OpenaiCodex => return Err(OAuthError::NotConfigured),
         };
         Ok(Granted {
             access_token_expires_at_ms: expires_at(answer.expires_in, now_ms),
@@ -189,6 +190,9 @@ impl OAuth {
         refresh_token: &Secret,
         now_ms: i64,
     ) -> Result<Refreshed, OAuthError> {
+        if provider == Provider::OpenaiCodex {
+            return self.codex_refresh(refresh_token, now_ms).await;
+        }
         let client = self.client(provider)?;
         let answer = self
             .token(
@@ -226,7 +230,7 @@ impl OAuth {
                     .basic_auth(&client.client_id, Some(&client.client_secret))
                     .json(&body)
             }
-            Provider::Mcp => return Err(OAuthError::NotConfigured),
+            Provider::Mcp | Provider::OpenaiCodex => return Err(OAuthError::NotConfigured),
             Provider::GoogleDrive => {
                 let mut form = grant.to_vec();
                 form.extend([
@@ -269,7 +273,7 @@ impl OAuth {
 }
 
 /// The answer as `T` on success; a 4xx is a refusal, by its OAuth `error` code; anything else is unavailable.
-async fn answer<T: serde::de::DeserializeOwned>(response: reqwest::Response) -> Result<T, OAuthError> {
+pub(crate) async fn answer<T: serde::de::DeserializeOwned>(response: reqwest::Response) -> Result<T, OAuthError> {
     let status = response.status();
     let body = response
         .bytes()
@@ -291,7 +295,7 @@ async fn answer<T: serde::de::DeserializeOwned>(response: reqwest::Response) -> 
     ))
 }
 
-fn expires_at(expires_in: Option<i64>, now_ms: i64) -> Option<i64> {
+pub(crate) fn expires_at(expires_in: Option<i64>, now_ms: i64) -> Option<i64> {
     expires_in.map(|seconds| now_ms.saturating_add(seconds.saturating_mul(1000)))
 }
 
@@ -322,6 +326,7 @@ mod tests {
         let oauth = OAuth::new(Providers {
             notion: None,
             google: Some(client("https://accounts.example")),
+            openai_codex: None,
         })
         .unwrap();
 
@@ -351,6 +356,7 @@ mod tests {
         let oauth = OAuth::new(Providers {
             notion: Some(client("https://notion.example")),
             google: None,
+            openai_codex: None,
         })
         .unwrap();
 

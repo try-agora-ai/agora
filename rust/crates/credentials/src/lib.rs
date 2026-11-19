@@ -4,8 +4,10 @@
 //! replaces, reads the metadata and retires.
 
 pub mod cipher;
+mod codex;
 pub mod config;
 pub mod contract;
+mod device_store;
 mod egress;
 pub mod http;
 pub mod ids;

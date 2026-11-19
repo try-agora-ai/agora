@@ -281,7 +281,7 @@ it.each([
     "Models",
     "/manage/models",
     "/api/models",
-    { providers: [], defaultModelId: null },
+    { providers: [], defaultModelId: null, defaultModelChosen: false },
     "combobox",
     "Default model for new agents",
   ],

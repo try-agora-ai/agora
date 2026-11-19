@@ -28,6 +28,7 @@ fn provider_name(provider: Provider) -> &'static str {
         Provider::Notion => "notion",
         Provider::GoogleDrive => "google_drive",
         Provider::Mcp => "mcp",
+        Provider::OpenaiCodex => "openai_codex",
     }
 }
 
