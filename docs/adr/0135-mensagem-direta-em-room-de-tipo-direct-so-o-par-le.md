@@ -46,7 +46,14 @@ A conversa pessoal (ADR-0086) mostrou que um `room.kind` diferente de `room` her
   - sem Routine;
   - sem steer;
   - nenhum agent responde, nem o Metis;
-  - fora do Waiting on you até o aviso próprio da próxima fatia.
+  - no Waiting on you, só o aviso próprio de mensagem direta (#1161, abaixo): nada de aprovação, falha ou menção à parte.
+- **O aviso (#1161).** Toda mensagem de pessoa numa mensagem direta é para a outra pessoa, com menção ou sem:
+  - em Updates do Waiting on you, uma linha por mensagem direta com o nome da outra pessoa, enquanto houver mensagem dela depois do `last_read_seq`; ler até o fim tira a linha (sem "Earlier");
+  - no canal da outra pessoa, `room.attention` com `kind: "direct_message"`, que relê a lista de mensagens diretas e o Waiting on you; a entrega reconfere o acesso;
+  - o push genérico do ADR-0124, "Ana sent you a direct message", só para quem está fora do app;
+  - o selo da seção "Direct messages" soma as não lidas da lista.
+
+  Uma menção dentro da mensagem direta não gera um segundo aviso. Só os membros ativos dela recebem algo: nem o Owner, nem o Manager, nem um terceiro.
 - **Privacidade (ADR-0014).** O conteúdo não vai a log, span nem métrica. O contador `agora.direct_message.opened` leva só o resultado (`created` ou `found`). O log leva só ids.
 
 ## Alternativas rejeitadas
@@ -63,7 +70,7 @@ A conversa pessoal (ADR-0086) mostrou que um `room.kind` diferente de `room` her
   - a mensagem direta com agent (próxima fatia) reaproveita Knowledge, Tools e aprovação da Room.
 - **Mais difícil:**
   - toda leitura nova de `room` precisa decidir os três tipos; o tipo `RoomKind` obriga essa decisão nos fatos da policy;
-  - a lista é lida de novo a cada 30 s na web até o aviso em tempo real da próxima fatia.
+  - a lista é lida de novo a cada 30 s na web e no aviso do canal da pessoa (#1161), que só existe enquanto ela segue alguma Room.
 - **Proibido:**
   - ler uma mensagem direta alheia, também como Owner ou Manager;
   - pôr terceiro ou agent nela;
