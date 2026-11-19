@@ -397,6 +397,33 @@ it("New agent starts with the workspace's default model, and leaving it untouche
   expect(screen.queryByRole("alertdialog")).toBeNull();
 });
 
+// #1155: fails if: a new agent saved without touching Model is created with another model than the workspace's default
+it("New agent saved without touching Model is created with the workspace's default", async () => {
+  const created: AgentResponse = { ...ATLAS, model: { id: "gpt-5-mini", name: "GPT-5 mini" } };
+  const { api } = renderEditor("/library/agents/new/scratch", {
+    "/api/agents/models": { status: 200, body: { ...MODELS.body, defaultModelId: "gpt-5-mini" } },
+    "POST /api/agents": { status: 201, body: created },
+  });
+  await screen.findByRole("form", { name: "Create new agent" });
+  await waitFor(() => expect(field("Model")).toHaveValue("gpt-5-mini"));
+
+  type("Name", "Atlas");
+  type("Description", "Summarizes the Room");
+  type("Instructions", "Be brief.");
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review configuration" }));
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "Review agent" })).getByRole("button", { name: "Create agent" }),
+  );
+
+  await waitFor(() => expect(api.bodies).toHaveLength(1));
+  expect(api.bodies[0]).toEqual({
+    name: "Atlas",
+    description: "Summarizes the Room",
+    instructions: "Be brief.",
+    model: "gpt-5-mini",
+  });
+});
+
 // #950: fails if: an agent being edited is moved to the default model
 it("editing an agent keeps its model, whatever the default", async () => {
   renderEditor(EDIT_PATH, {

@@ -31,7 +31,7 @@ const bodyOf = (settings: Settings): ModelSettingsBody => ({
 const usable = (settings: Settings) =>
   settings.providers.flatMap((provider) => (provider.enabled ? provider.models.filter((model) => model.enabled) : []));
 
-/** A default switched off with its model or provider is no default (the API refuses to keep it). */
+/** A default switched off with its model or provider is sent as none: the API refuses to keep it, and answers the next. */
 const withDefaultKept = (settings: Settings): Settings =>
   usable(settings).some((model) => model.id === settings.defaultModelId)
     ? settings
@@ -113,7 +113,6 @@ export function WorkspaceModels({ client, workspaceName, failureText, onSignedOu
                 id="default-model"
                 value={settings.defaultModelId ?? ""}
                 disabled={saving}
-                // No default's "" is no model on: `withDefaultKept` sends it as none.
                 onChange={(event) => void save({ ...settings, defaultModelId: event.target.value })}
                 className="h-10 w-full appearance-none rounded-lg border border-input bg-transparent pr-9 pl-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
               >
@@ -122,7 +121,8 @@ export function WorkspaceModels({ client, workspaceName, failureText, onSignedOu
                     {model.name}
                   </option>
                 ))}
-                <option value="">No default</option>
+                {/* #1155: a workspace with a model on always has a default; none only when no model is on. */}
+                {settings.defaultModelId === null && <option value="">No default</option>}
               </select>
               <ChevronDown
                 aria-hidden
