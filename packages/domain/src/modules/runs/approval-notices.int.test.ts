@@ -4,10 +4,11 @@ import { afterEach, expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
+import { roomAgentsKnow } from "../../testing/library.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
 import { askApproval, giveAtlasTools, linearTool, toolServerFor } from "../../testing/tools.ts";
-import { createCollection, grantAccess, linkCollection, revokeAccess } from "../library/index.ts";
+import { createCollection, grantAccess, revokeAccess } from "../library/index.ts";
 import { createRoom, followAttention, followMentions, postMessage } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { decideApproval } from "./decide-approval.ts";
@@ -130,8 +131,7 @@ async function bystanders(deps: TestDeps, server: FakeLinearMcpServer) {
     const granted = await grantAccess(deps, owner, { collectionId, userId: person.userId });
     if (!granted.ok) throw new Error(granted.error.code);
   }
-  const linked = await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId });
-  if (!linked.ok) throw new Error(linked.error.code);
+  await roomAgentsKnow(deps, owner, roomId, collectionId);
   const revoked = await revokeAccess(deps, owner, { collectionId, userId: suspended.userId });
   if (!revoked.ok) throw new Error(revoked.error.code);
   const elsewhere = (await personIn(deps, owner.workspaceId, dan, "member")).auth;
@@ -230,8 +230,7 @@ it("a suspension between participation and approval reads cannot reveal a later 
   const collectionId = created.value.id;
   const granted = await grantAccess(deps, owner, { collectionId, userId: member.userId });
   if (!granted.ok) throw new Error(granted.error.code);
-  const linked = await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId });
-  if (!linked.ok) throw new Error(linked.error.code);
+  await roomAgentsKnow(deps, owner, roomId, collectionId);
 
   const reader = makeTestDeps();
   const reached = Promise.withResolvers<void>();

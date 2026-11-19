@@ -1,18 +1,15 @@
-import { randomUUID } from "node:crypto";
 import { type RunRequest, runWorkflowId } from "@agora/contracts";
 import {
   type AuthContext,
   createCollection,
   createTemporalRunLauncher,
-  linkCollection,
   listGateDecisions,
   listRoomEvents,
   listRunsNeedingAttention,
   queueRuns,
   setCollectionItems,
-  unlinkCollection,
 } from "@agora/domain";
-import { FakeAgentRuntime, makeTestDeps, roomWithAgent } from "@agora/domain/testing";
+import { FakeAgentRuntime, makeTestDeps, roomAgentsForget, roomAgentsKnow, roomWithAgent } from "@agora/domain/testing";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { runWorkerFor, startTemporal, untilStarted } from "../testing/temporal.ts";
@@ -59,8 +56,7 @@ async function queuedRun(deps: TestDeps) {
   });
   if (!created.ok) throw new Error(created.error.code);
   const collectionId = created.value.id;
-  const linked = await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId });
-  if (!linked.ok) throw new Error(linked.error.code);
+  await roomAgentsKnow(deps, owner, roomId, collectionId);
   const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
   if (!run) throw new Error("no run was queued");
   const request: RunRequest = {
@@ -172,14 +168,8 @@ it("the redos for changes of the Room's permissions are recorded with their reas
   const { request, owner } = await queuedRun(deps);
   const extra = await createCollection(deps, owner, { name: "Extra", items: [] });
   if (!extra.ok) throw new Error(extra.error.code);
-  const change = (link: boolean) => async () => {
-    const changed = await (link ? linkCollection : unlinkCollection)(deps, owner, {
-      roomId: request.roomId,
-      eventId: randomUUID(),
-      collectionId: extra.value.id,
-    });
-    if (!changed.ok) throw new Error(changed.error.code);
-  };
+  const change = (link: boolean) => () =>
+    (link ? roomAgentsKnow : roomAgentsForget)(deps, owner, request.roomId, extra.value.id);
   const runtime = new FakeAgentRuntime();
   // Before the tool of the first generation, then after the tools of the second and the third: at their posts.
   citing(runtime, "Launch plan", { before: change(true) });

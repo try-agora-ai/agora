@@ -99,7 +99,7 @@ it("closing the Room Collections panel cancels its list", async () => {
         client,
         roomId: "room_a",
         open,
-        log: { events: [], record: noop },
+        log: { events: [] },
         failureText: () => "Failed",
         onSignedOut: noop,
       }),
@@ -132,14 +132,9 @@ it("unmount cancels the reading of messages between a reply and its request", as
 
 // fails if: any of the Room's event-driven candidate readings drops the Room's cancellation scope
 it.each([false, true])(
-  "leaving the Room cancels people, agent and Collection choices (dialog signal: %s)",
+  "leaving the Room cancels people and agent choices (dialog signal: %s)",
   async (withDialogSignal) => {
-    const { api, client } = held([
-      "/api/rooms/room_a/candidates",
-      "/api/rooms/room_a/collections",
-      "/api/agents",
-      "/api/rooms/room_a/collections/linkable",
-    ]);
+    const { api, client } = held(["/api/rooms/room_a/candidates", "/api/agents"]);
     const { result, unmount } = renderHook(() => ({
       people: useRoomMembers({
         client,
@@ -150,25 +145,13 @@ it.each([false, true])(
         onSignedOut: noop,
         onLeft: noop,
       }),
-      collections: useRoomCollections({
-        client,
-        roomId: "room_a",
-        open: false,
-        log: { events: [], record: noop },
-        failureText: () => "Failed",
-        onSignedOut: noop,
-      }),
     }));
     const dialog = new AbortController();
     const signal = withDialogSignal ? dialog.signal : undefined;
-    const done = [
-      result.current.people.loadCandidates(signal),
-      result.current.people.loadAgentCandidates(signal),
-      result.current.collections.loadLinkable(signal),
-    ];
-    expect(api.signals).toHaveLength(4);
+    const done = [result.current.people.loadCandidates(signal), result.current.people.loadAgentCandidates(signal)];
+    expect(api.signals).toHaveLength(3);
     unmount();
-    expect(api.signals.map((signal) => signal.aborted)).toEqual([true, true, true, true]);
+    expect(api.signals.map((signal) => signal.aborted)).toEqual([true, true, true]);
     expect(dialog.signal.aborted).toBe(false);
     await act(async () => {
       await Promise.all(done);

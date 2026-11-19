@@ -11,12 +11,6 @@ it.each([
     paths: [`/api/rooms/${ROOM_A.id}/candidates`, `/api/rooms/${ROOM_A.id}/collections`],
     count: 6,
   },
-  {
-    name: "Add Collection",
-    step: "Add Collections",
-    paths: [`/api/rooms/${ROOM_A.id}/collections/linkable`],
-    count: 3,
-  },
 ])(
   "opening $name and going Back three times leaves no candidate reading alive",
   async ({ name, step, paths, count }) => {
@@ -27,6 +21,7 @@ it.each([
         [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
         [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
         [`/api/rooms/${ROOM_A.id}/runs/attention`]: { status: 200, body: { runs: [] } },
+        [`/api/rooms/${ROOM_A.id}/knowledge`]: { status: 200, body: { brought: [], required: [] } },
         [`/api/rooms/${ROOM_A.id}/collections`]: { status: 200, body: { collections: [] } },
         ...Object.fromEntries(paths.map((path) => [path, Promise.withResolvers<never>().promise])),
       },
@@ -37,7 +32,7 @@ it.each([
     const panel = screen.getByRole("complementary", { name: "Room details" });
     fireEvent.click(
       within(panel).getByRole("button", {
-        name: name === "Add agent" ? "Agents" : name === "Add Collection" ? "Collections" : "People",
+        name: name === "Add agent" ? "Agents" : "People",
       }),
     );
     // Only what the steps read counts: the panel reads the Room's Collections for itself while it is open, and the empty

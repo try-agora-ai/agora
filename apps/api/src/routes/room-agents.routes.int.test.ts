@@ -420,28 +420,6 @@ it("an agent whose Collection a member does not read answers 409 naming who and 
 
   const refused = await expectJson(await addAgent(app, ada.session, roomId, atlas), 409, Problem);
   const entered = await expectJson(await addAgent(app, ada.session, roomId, scout), 201, RoomEvent);
-  // An admin's own link of the same Collection: its event names no agent.
-  const linked = await app.request(`/rooms/${roomId}/collections`, {
-    method: "POST",
-    headers: json(ada.session),
-    body: JSON.stringify({ eventId: nextEventId(), collectionId: sales }),
-  });
-  expect(linked.status).toBe(201);
-  // An admin's unlink of what an agent keeps in the Room is refused, and the link stays.
-  const unlink = await expectJson(
-    await app.request(`/rooms/${roomId}/collections/${sales}`, {
-      method: "DELETE",
-      headers: json(ada.session),
-      body: JSON.stringify({ eventId: nextEventId() }),
-    }),
-    409,
-    Problem,
-  );
-  expect(unlink).toMatchObject({
-    code: "collection_in_use",
-    title: "An agent keeps this Collection",
-    detail: "An agent of the Room brought this Collection. Take the agent out of the Room first.",
-  });
   const removal = await expectJson(
     await app.request(`/collections/${sales}`, { method: "DELETE", headers: json(ada.session) }),
     409,
@@ -459,7 +437,6 @@ it("an agent whose Collection a member does not read answers 409 naming who and 
   const brought = (await eventsOf(app, ada.session, roomId)).filter((event) => event.seq > entered.seq);
   expect(brought.map((event) => [event.type, "payload" in event ? event.payload : null])).toEqual([
     ["collection.added", { collectionId: sales, name: "Sales playbook", agentId: scout, permissionsVersion: 1 }],
-    ["collection.added", { collectionId: sales, name: "Sales playbook", permissionsVersion: 2 }],
   ]);
   expect(removal).toMatchObject({
     code: "collection_in_use",

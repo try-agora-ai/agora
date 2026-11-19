@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { bringIn } from "../../testing/library.ts";
 import { holdingWorkspace, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { addRoomMember, createRoom, listRoomEvents } from "../rooms/index.ts";
@@ -9,7 +10,6 @@ import { changeWorkspaceRole } from "./change-workspace-role.ts";
 import { createCollection } from "./create-collection.ts";
 import { entryAccess } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
-import { linkCollection } from "./link-collection.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
@@ -40,7 +40,7 @@ async function scenario(deps: TestDeps, people = { first: ada, second: bea }) {
   );
   if (!added.ok) throw new Error(added.error.code);
   const collectionId = created.value.id;
-  const linked = await linkCollection(deps, owner.auth, { roomId, eventId: randomUUID(), collectionId });
+  const linked = await bringIn(deps, owner.auth, roomId, collectionId);
   if (!linked.ok) throw new Error(linked.error.code);
   return { ada: owner.auth, bea: other.auth, roomId, collectionId };
 }
@@ -183,7 +183,7 @@ async function roomWithBea(deps: TestDeps, owner: AuthContext, member: AuthConte
   if (collection === undefined) return { roomId, collectionId: undefined };
   const created = await createCollection(deps, owner, { name: collection, items: [] });
   if (!created.ok) throw new Error(created.error.code);
-  const linked = await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: created.value.id });
+  const linked = await bringIn(deps, owner, roomId, created.value.id);
   if (!linked.ok) throw new Error(linked.error.code);
   return { roomId, collectionId: created.value.id };
 }

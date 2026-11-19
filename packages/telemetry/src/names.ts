@@ -238,14 +238,6 @@ export const METRIC_LIBRARY_CONNECTION_RECONNECT_COUNT = "agora.library.connecti
 export const ATTR_AGORA_CONNECTION_PROVIDER = "agora.connection.provider";
 export const ATTR_AGORA_CONNECTION_RECONNECT_OUTCOME = "agora.connection.reconnect.outcome";
 /**
- * #248: the links and unlinks of a Collection to a Room, by change and by result: `ok`, `resent` or the refusal's code,
- * all of them ours. Never the Room, the Collection nor the workspace (ADR-0014): those are in the log line of each.
- */
-export const METRIC_LIBRARY_ROOM_COLLECTION_CHANGE = "agora.library.room_collection.change";
-export const ATTR_AGORA_ROOM_COLLECTION_CHANGE = "agora.room_collection.change";
-export const ATTR_AGORA_ROOM_COLLECTION_RESULT = "agora.room_collection.result";
-
-/**
  * #304: the members suspended in a Room for losing access to a Collection it requires, and those back once they read
  * all of them. Never the workspace, the Room nor the person (ADR-0014): those are in the log line of each.
  */

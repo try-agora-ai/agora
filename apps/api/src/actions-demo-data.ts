@@ -7,7 +7,6 @@ import {
   type Deps,
   entryAccess,
   grantAccess,
-  linkCollection,
   listAgents,
   listCollections,
   listRooms,
@@ -50,14 +49,6 @@ export async function seedActionsDemoData(deps: Deps): Promise<void> {
   if (!added.ok && added.error.code !== "already_a_member") {
     throw new Error(`The actions' member was refused: ${added.error.code}`);
   }
-  const linked = await linkCollection(deps, ana, {
-    roomId,
-    eventId: messageEventId("delivery", "actions-collection", 0),
-    collectionId,
-  });
-  if (!linked.ok && linked.error.code !== "collection_already_in_room") {
-    throw new Error(`The actions' Collection link was refused: ${linked.error.code}`);
-  }
   const withTools = withAgentLibrary(deps);
   const agentIds = [atlasId];
   for (const [name, instructions] of [
@@ -71,6 +62,8 @@ export async function seedActionsDemoData(deps: Deps): Promise<void> {
         description: `The actions walkthrough's ${name}.`,
         instructions,
         model: "gpt-5-mini",
+        // #758 (ADR-0082): the Room uses Delivery because the agents of the walkthrough know it.
+        collectionIds: [collectionId],
       });
       if (!made.ok) throw new Error(`The actions' agent was refused: ${made.error.code}`);
       agent = made.value;

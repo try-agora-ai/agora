@@ -75,6 +75,7 @@ const flagsOf = async (app: App, session: Headers, roomId: string) => {
     canRename: room.canRename,
     canManageMembers: room.canManageMembers,
     canManageAgents: room.canManageAgents,
+    // #758: no API sends it anymore; the contract still reads one from before.
     canManageCollections: room.canManageCollections,
   };
 };
@@ -82,7 +83,7 @@ const all = (value: boolean) => ({
   canRename: value,
   canManageMembers: value,
   canManageAgents: value,
-  canManageCollections: value,
+  canManageCollections: undefined,
 });
 
 // fails if: the reading does not tell an admin what they may change

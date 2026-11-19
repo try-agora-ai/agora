@@ -3,13 +3,13 @@ import { toPublicId } from "@agora/contracts";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { bringIn } from "../../testing/library.ts";
 import { holdingPerson, holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { addRoomMember, createRoom, findAccessRequest, postMessage } from "../rooms/index.ts";
 import { createCollection } from "./create-collection.ts";
 import { entryAccess } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
-import { linkCollection } from "./link-collection.ts";
 import { requestAccess } from "./request-access.ts";
 import { revokeAccess } from "./revoke-access.ts";
 
@@ -59,7 +59,7 @@ async function scenario(deps: TestDeps) {
     entryAccess,
   );
   if (!added.ok) throw new Error(added.error.code);
-  const linked = await linkCollection(deps, admin.auth, { roomId, eventId: randomUUID(), collectionId: sales });
+  const linked = await bringIn(deps, admin.auth, roomId, sales);
   if (!linked.ok) throw new Error(linked.error.code);
   const posted = await postMessage(deps, admin.auth, { roomId, eventId: randomUUID(), text: `The ${CANARY} deck` });
   if (!posted.ok) throw new Error(posted.error.code);
@@ -159,7 +159,7 @@ it("an eventId already used for another request is refused", async () => {
 async function secondRoom(deps: TestDeps, admin: AuthContext, collectionId: string) {
   const room = await createRoom(deps, admin, { name: "Renewals" });
   if (!room.ok) throw new Error(room.error.code);
-  const linked = await linkCollection(deps, admin, { roomId: room.value.id, eventId: randomUUID(), collectionId });
+  const linked = await bringIn(deps, admin, room.value.id, collectionId);
   if (!linked.ok) throw new Error(linked.error.code);
   return room.value.id;
 }
@@ -283,7 +283,7 @@ it("a request names to the Owners only the Collections not already asked for", a
   expect(codeOf(await request(deps, bea, roomId, cal))).toBe("ok");
   const pricing = await newCollection(deps, ada, "Pricing");
   for (const reader of [bea, flo]) await grant(deps, ada, pricing, reader);
-  const linked = await linkCollection(deps, bea, { roomId, eventId: randomUUID(), collectionId: pricing });
+  const linked = await bringIn(deps, bea, roomId, pricing);
   if (!linked.ok) throw new Error(linked.error.code);
 
   expect(codeOf(await request(deps, bea, roomId, cal))).toBe("ok");

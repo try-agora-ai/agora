@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentId, CollectionId, DataSourceId, EventId, FileId, RoomId, UserId } from "./ids.ts";
+import { AgentId, CollectionId, DataSourceId, FileId, RoomId, UserId } from "./ids.ts";
 import { MemberResponse } from "./members.ts";
 import { DerivedMemory } from "./memory-propagation.ts";
 
@@ -132,6 +132,28 @@ export const CollectionRoomsResponse = z.strictObject({
   rooms: z.array(z.strictObject({ id: RoomId, name: z.string() })),
   otherRooms: z.number().int().min(0),
 });
+
+/**
+ * #758 (ADR-0082): response of `GET /collections/:collectionId/agents`, the rest of "Used by": the active agents whose
+ * current version knows the Collection, by name those the person sees (#945), and how many others. A reading of its
+ * own, so a web from before it keeps reading `/rooms` as it was while the web and the API are deployed apart.
+ */
+export const CollectionAgentsResponse = z.strictObject({
+  agents: z.array(z.strictObject({ id: AgentId, name: z.string() })),
+  otherAgents: z.number().int().min(0),
+});
+export type CollectionAgentsResponse = z.infer<typeof CollectionAgentsResponse>;
+
+/**
+ * #758 (ADR-0082): response of `GET /rooms/:roomId/knowledge`, for whoever reads the Room: which of its agents brought
+ * each of its Collections, and its entry requirement as it stands, P9 included (ADR-0053). A reading of its own, so a
+ * web from before it keeps reading `/collections` as it was.
+ */
+export const RoomKnowledgeResponse = z.strictObject({
+  brought: z.array(z.strictObject({ collectionId: CollectionId, agentIds: z.array(AgentId) })),
+  required: z.array(z.strictObject({ collectionId: CollectionId, name: z.string() })),
+});
+export type RoomKnowledgeResponse = z.infer<typeof RoomKnowledgeResponse>;
 export type CollectionRoomsResponse = z.infer<typeof CollectionRoomsResponse>;
 
 /** A person as the list names them; `name` is `null` once they left the workspace. */
@@ -174,15 +196,8 @@ export const NodeListResponse = z.strictObject({
 });
 export type NodeListResponse = z.infer<typeof NodeListResponse>;
 
-// The Collections a Room uses (#248): its admins link and unlink them; whoever reads the Room lists them.
-
-/** Body of `POST /rooms/:roomId/collections`: an admin of the Room links a Collection they see. `eventId` as in a message. */
-export const LinkCollectionBody = z.strictObject({ eventId: EventId, collectionId: CollectionId });
-
-export const RoomCollectionParam = z.strictObject({ roomId: RoomId, collectionId: CollectionId });
-
-/** Body of `DELETE /rooms/:roomId/collections/:collectionId`: an admin of the Room unlinks the Collection. */
-export const UnlinkCollectionBody = z.strictObject({ eventId: EventId });
+// The Collections a Room uses (#248): whoever reads the Room lists them. #758 (ADR-0082): they come from its agents,
+// and nobody links or unlinks them in the Room anymore.
 
 /**
  * #285: the kinds of Connection the active items of a Collection come from, in the order a screen names them ("Notion,
@@ -207,22 +222,6 @@ export const RoomCollectionListResponse = z.strictObject({
   ),
 });
 export type RoomCollectionListResponse = z.infer<typeof RoomCollectionListResponse>;
-
-/**
- * Response of `GET /rooms/:roomId/collections/linkable`, for an admin of the Room: what "Add a Collection" offers, each
- * with where its items come from and how many it has (#285; `null` from an API before it).
- */
-export const LinkableCollectionListResponse = z.strictObject({
-  collections: z.array(
-    z.strictObject({
-      id: CollectionId,
-      name: z.string(),
-      connectionKinds: ConnectionKinds,
-      itemCount: z.number().int().min(0).nullable().default(null),
-    }),
-  ),
-});
-export type LinkableCollectionListResponse = z.infer<typeof LinkableCollectionListResponse>;
 
 /** Active workspace people offered only to a manager of this Collection. No invites. */
 export const CollectionPeopleResponse = z.strictObject({ people: z.array(MemberResponse) });

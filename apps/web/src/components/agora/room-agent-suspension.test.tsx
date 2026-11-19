@@ -66,6 +66,7 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0] = {}, user = ADA,
   let about = 0;
   const api = fakeApiFetch({
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [OLD_EVENT], lastSeq: 3 } },
+    [`/api/rooms/${ROOM_ID}/knowledge`]: { status: 200, body: { brought: [], required: [] } },
     [`/api/rooms/${ROOM_ID}/collections`]: { status: 200, body: { collections: [] } },
     [`/api/rooms/${ROOM_ID}/tools`]: { status: 200, body: { tools: [], canManageTools: true } },
     [KNOWLEDGE]: { status: 200, body: CURRENT },

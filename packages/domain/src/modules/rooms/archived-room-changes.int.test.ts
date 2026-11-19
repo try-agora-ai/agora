@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { bringIn } from "../../testing/library.ts";
 import { personIn } from "../../testing/people.ts";
 import { memberOfRoom, mentionOf, roomWithAgent } from "../../testing/runs.ts";
-import { createCollection, entryAccess, grantAccess, linkCollection, unlinkCollection } from "../library/index.ts";
+import { createCollection, entryAccess, grantAccess } from "../library/index.ts";
 import { queueRuns } from "../runs/index.ts";
 import { addRoomAgent } from "./add-room-agent.ts";
 import { addRoomMember } from "./add-room-member.ts";
@@ -39,7 +40,7 @@ async function archivedLaunch(deps: TestDeps) {
   const collectionId = collection.value.id;
   const granted = await grantAccess(deps, owner, { collectionId, userId: member.userId });
   if (!granted.ok) throw new Error(granted.error.code);
-  const linked = await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId });
+  const linked = await bringIn(deps, owner, roomId, collectionId);
   if (!linked.ok) throw new Error(linked.error.code);
   const text = "The mango plan, from before";
   const posted = await postMessage(deps, owner, { roomId, eventId: randomUUID(), text, ...mentionOf(text, agentId) });
@@ -54,11 +55,10 @@ async function generalOf(deps: TestDeps, owner: Awaited<ReturnType<typeof roomWi
   return all.ok ? all.value.find((room) => room.isDefault)?.id : undefined;
 }
 
-// fails if: an archived Room lets an admin remove a person or an agent, change a role or unlink a Collection, or keeps
-// a member from leaving it
-it("an archived Room refuses removing people and agents, changing roles and unlinking Collections; leaving stays", async () => {
+// fails if: an archived Room lets an admin remove a person or an agent or change a role, or keeps a member from leaving
+it("an archived Room refuses removing people and agents and changing roles; leaving stays", async () => {
   const deps = makeTestDeps();
-  const { owner, bea: beaAuth, roomId, agentId, collectionId } = await archivedLaunch(deps);
+  const { owner, bea: beaAuth, roomId, agentId } = await archivedLaunch(deps);
   const refused = { ok: false, error: { code: "room_archived" } };
 
   expect(await removeRoomMember(deps, owner, { roomId, eventId: randomUUID(), userId: beaAuth.userId })).toEqual(
@@ -68,13 +68,6 @@ it("an archived Room refuses removing people and agents, changing roles and unli
     await changeMemberRole(deps, owner, { roomId, eventId: randomUUID(), userId: beaAuth.userId, role: "admin" }),
   ).toEqual(refused);
   expect(await removeRoomAgent(deps, owner, { roomId, eventId: randomUUID(), agentId })).toEqual(refused);
-  expect(await unlinkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId })).toEqual(refused);
-
-  // Who may not manage the Collections is told so first, as before the archive.
-  expect(await unlinkCollection(deps, beaAuth, { roomId, eventId: randomUUID(), collectionId })).toEqual({
-    ok: false,
-    error: { code: "not_room_admin" },
-  });
   const left = await removeRoomMember(deps, beaAuth, { roomId, eventId: randomUUID(), userId: beaAuth.userId });
   expect(left.ok && left.value.event.type).toBe("member.removed");
 });

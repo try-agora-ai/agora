@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   AgentResponse,
+  CollectionAgentsResponse,
   CollectionAudienceImpactResponse,
   CollectionGrantListResponse,
   CollectionListResponse,
@@ -23,6 +24,7 @@ import { recordMetricsInMemory } from "@agora/telemetry/testing/metrics";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
+import { bringInOverHttp } from "../testing/room-knowledge.ts";
 
 type App = ReturnType<typeof createApp>;
 type TestDeps = ReturnType<typeof makeTestDeps>;
@@ -120,10 +122,7 @@ it("the list tells an Owner who has access and the Rooms of each Collection, and
     201,
     RoomCreatedResponse,
   );
-  const linked = await send(app, owner.session, "POST", `/rooms/${room.id}/collections`, {
-    eventId: randomUUID(),
-    collectionId: collection.id,
-  });
+  const linked = await bringInOverHttp(app, owner.session, room.id, [collection.id]);
   expect(linked.status).toBe(201);
 
   const forOwner = await expectJson(
@@ -299,9 +298,9 @@ it("a person of another workspace gets 404 for the Collection", async () => {
   expect(listed.collections.map(({ name }) => name)).toEqual(["Company"]);
 });
 
-// fails if: a Collection's Used by names a Room to someone who is not its member, or answers anything but 404 to a
-// member without access or a person of another workspace (#429)
-it("Used by of a Collection names the Rooms the person is in and counts the others; without access, 404", async () => {
+// fails if: a Collection's Used by names a Room to someone who is not its member, leaves out the agent that knows it
+// (#758), or answers anything but 404 to a member without access or a person of another workspace (#429)
+it("Used by of a Collection names the Rooms the person is in and the agents that know it; without access, 404", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
   const { owner, member, collection } = await scenario(app, deps);
@@ -311,14 +310,17 @@ it("Used by of a Collection names the Rooms the person is in and counts the othe
     201,
     RoomCreatedResponse,
   );
-  const linked = await send(app, owner.session, "POST", `/rooms/${room.id}/collections`, {
-    eventId: randomUUID(),
-    collectionId: collection.id,
-  });
+  const linked = await bringInOverHttp(app, owner.session, room.id, [collection.id]);
   expect(linked.status).toBe(201);
 
   const forOwner = await expectJson(await app.request(path, { headers: owner.session }), 200, CollectionRoomsResponse);
+  const keeper = { id: expect.stringMatching(/^agent_/), name: expect.stringMatching(/^Keeper /) };
+  // #758: the agents in a reading of their own, so `/rooms` keeps its form for a web from before it.
+  const agentsPath = `/collections/${collection.id}/agents`;
   expect(forOwner).toEqual({ rooms: [{ id: room.id, name: "Launch" }], otherRooms: 0 });
+  expect(
+    await expectJson(await app.request(agentsPath, { headers: owner.session }), 200, CollectionAgentsResponse),
+  ).toEqual({ agents: [keeper], otherAgents: 0 });
   expect((await expectJson(await app.request(path, { headers: member.session }), 404, Problem)).code).toBe("not_found");
 
   expect((await send(app, owner.session, "PUT", `/collections/${collection.id}/grants/${member.userId}`)).status).toBe(
@@ -330,11 +332,16 @@ it("Used by of a Collection names the Rooms the person is in and counts the othe
     CollectionRoomsResponse,
   );
   expect(forMember).toEqual({ rooms: [], otherRooms: 1 });
+  expect(
+    await expectJson(await app.request(agentsPath, { headers: member.session }), 200, CollectionAgentsResponse),
+  ).toEqual({ agents: [keeper], otherAgents: 0 });
 
   const outsider = await ownerOf(app, deps, linus, "Globex");
-  expect((await expectJson(await app.request(path, { headers: outsider.session }), 404, Problem)).code).toBe(
-    "not_found",
-  );
+  for (const each of [path, agentsPath]) {
+    expect((await expectJson(await app.request(each, { headers: outsider.session }), 404, Problem)).code).toBe(
+      "not_found",
+    );
+  }
 });
 
 // #754 (ADR-0082): a Collection agents know is not removed either.
@@ -342,7 +349,8 @@ it("Used by of a Collection names the Rooms the person is in and counts the othe
 // fails if: the refusal to remove a Collection in use does not say how many Rooms and agents hold it, or counts one
 // that holds none
 it.each([
-  { rooms: 2, agents: 0, detail: "It is linked to 2 Rooms. Take it out of them first." },
+  // ADR-0082: a Room has the Collection through an agent that knows it, so it is in no Room an agent did not bring it to.
+  { rooms: 2, agents: 2, detail: "It is linked to 2 Rooms and known by 2 agents. Take it out of them first." },
   { rooms: 0, agents: 1, detail: "It is known by 1 agent. Take it out of them first." },
   { rooms: 1, agents: 2, detail: "It is linked to 1 Room and known by 2 agents. Take it out of them first." },
 ])(
@@ -360,27 +368,33 @@ it.each([
       201,
       CollectionResponse,
     );
+    const agentIds: string[] = [];
+    for (let n = 0; n < agents; n += 1) {
+      const agent = await expectJson(
+        await send(app, owner.session, "POST", "/agents", {
+          name: `Agent ${n}`,
+          description: "",
+          instructions: "Be brief.",
+          model: "test-small",
+          collectionIds: [collection.id],
+        }),
+        201,
+        AgentResponse,
+      );
+      agentIds.push(agent.id);
+    }
+    // Room n has the Collection through agent n.
     for (let n = 0; n < rooms; n += 1) {
       const room = await expectJson(
         await send(app, owner.session, "POST", "/rooms", { name: `Room ${n}` }),
         201,
         RoomCreatedResponse,
       );
-      const linked = await send(app, owner.session, "POST", `/rooms/${room.id}/collections`, {
+      const added = await send(app, owner.session, "POST", `/rooms/${room.id}/agents`, {
         eventId: randomUUID(),
-        collectionId: collection.id,
+        agentId: agentIds[n],
       });
-      expect(linked.status).toBe(201);
-    }
-    for (let n = 0; n < agents; n += 1) {
-      const agent = await send(app, owner.session, "POST", "/agents", {
-        name: `Agent ${n}`,
-        description: "",
-        instructions: "Be brief.",
-        model: "test-small",
-        collectionIds: [collection.id],
-      });
-      expect(agent.status).toBe(201);
+      expect(added.status).toBe(201);
     }
 
     const refused = await expectJson(

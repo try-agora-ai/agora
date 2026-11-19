@@ -8,7 +8,6 @@ import {
   canConfirmMemory,
   canManageMembers,
   canManageRoomAgents,
-  canManageRoomCollections,
   canRenameRoom,
   canRestoreRoom,
   canStartCall,
@@ -28,7 +27,6 @@ export type RoomDetail = RoomView & {
   canRename: boolean;
   canManageMembers: boolean;
   canManageAgents: boolean;
-  canManageCollections: boolean;
   /** #439: the Room is archived, read-only; who may archive it and who may restore it, by the `policy` module. */
   archived: boolean;
   canArchive: boolean;
@@ -65,7 +63,6 @@ export async function getRoom(
     canRename: !archived && canRenameRoom(auth, access.value),
     canManageMembers: !archived && canManageMembers(auth, access.value),
     canManageAgents: !archived && canManageRoomAgents(auth, access.value),
-    canManageCollections: !archived && canManageRoomCollections(access.value),
     archived,
     canArchive: !archived && canArchiveRoom(auth, archiveFacts),
     canRestore: archived && canRestoreRoom(auth, archiveFacts),

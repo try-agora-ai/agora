@@ -1,4 +1,4 @@
-import { and, asc, countDistinct, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, countDistinct, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -13,10 +13,10 @@ export type RoomCollectionRecord = { collectionId: string; name: string; linkedB
 const isActive = eq(roomCollection.status, "active");
 
 /**
- * #755 (ADR-0082): the rows of the Room an agent reaches: those it brought, and, until the Rooms stop choosing
- * Collections (K6), an admin's links, which every agent of the Room searches as before.
+ * #755 (ADR-0082): the rows of the Room an agent reaches: only those it brought. #758: an admin's link, from before the
+ * knowledge moved to the agents, feeds no agent's search, even before the retirement removes it.
  */
-const reachedBy = (agentId: string) => or(eq(roomCollection.agentId, agentId), isNull(roomCollection.agentId));
+const reachedBy = (agentId: string) => eq(roomCollection.agentId, agentId);
 
 /**
  * The Collections linked to the Room, by name, each once: #754, an admin's link and each agent that brought it have a
@@ -111,29 +111,6 @@ export async function hasRoomCollections(
   return row !== undefined;
 }
 
-/** Whether an admin linked the Collection to the Room, and it is linked now; #754: an agent's row is not that. */
-export async function isCollectionLinked(
-  db: Db | Tx,
-  auth: AuthContext,
-  roomId: string,
-  collectionId: string,
-): Promise<boolean> {
-  const [row] = await db
-    .select({ id: roomCollection.id })
-    .from(roomCollection)
-    .where(
-      and(
-        inWorkspace(roomCollection.workspaceId, auth),
-        isActive,
-        eq(roomCollection.roomId, roomId),
-        eq(roomCollection.collectionId, collectionId),
-        isNull(roomCollection.agentId),
-      ),
-    )
-    .limit(1);
-  return row !== undefined;
-}
-
 /** How many Rooms the Collection is linked to now, each once, by an admin or by an agent. */
 export async function countRoomsUsing(db: Db | Tx, auth: AuthContext, collectionId: string): Promise<number> {
   const [row] = await db
@@ -169,47 +146,6 @@ export async function countRoomsUsingAny(
       and(inWorkspace(roomCollection.workspaceId, auth), isActive, inArray(roomCollection.collectionId, collectionIds)),
     );
   return { roomCount: row?.roomCount ?? 0, collectionCount: row?.collectionCount ?? 0 };
-}
-
-export async function insertRoomCollection(
-  tx: Tx,
-  auth: AuthContext,
-  values: { id: string; roomId: string; collectionId: string; now: Date },
-): Promise<void> {
-  await tx.insert(roomCollection).values({
-    id: values.id,
-    workspaceId: auth.workspaceId,
-    roomId: values.roomId,
-    collectionId: values.collectionId,
-    linkedBy: auth.userId,
-    createdAt: values.now,
-    status: "active",
-  });
-}
-
-/**
- * Marks the admin's link unlinked by the caller and keeps the row (ADR-0024); `false` when the Collection was not
- * linked by an admin. #754: the rows of the agents that brought it stay, until the agent leaves.
- */
-export async function markRoomCollectionRemoved(
-  tx: Tx,
-  auth: AuthContext,
-  values: { roomId: string; collectionId: string; now: Date },
-): Promise<boolean> {
-  const rows = await tx
-    .update(roomCollection)
-    .set({ status: "removed", removedBy: auth.userId, removedAt: values.now })
-    .where(
-      and(
-        inWorkspace(roomCollection.workspaceId, auth),
-        isActive,
-        eq(roomCollection.roomId, values.roomId),
-        eq(roomCollection.collectionId, values.collectionId),
-        isNull(roomCollection.agentId),
-      ),
-    )
-    .returning({ id: roomCollection.id });
-  return rows.length > 0;
 }
 
 /** #754 (ADR-0082): the Collections in the Room now, each once, whoever brought them: what an agent entering adds to. */
@@ -292,29 +228,6 @@ export async function holdRoomCollections(tx: Tx, auth: AuthContext, roomId: str
     .for("share", { of: collection });
 }
 
-/** #754: whether an agent of the Room brought the Collection into it, and keeps it there now. */
-export async function isCollectionBroughtByAgent(
-  db: Db | Tx,
-  auth: AuthContext,
-  roomId: string,
-  collectionId: string,
-): Promise<boolean> {
-  const rows = await db
-    .select({ agents: countDistinct(roomCollection.agentId) })
-    .from(roomCollection)
-    .where(
-      and(
-        inWorkspace(roomCollection.workspaceId, auth),
-        isActive,
-        eq(roomCollection.roomId, roomId),
-        eq(roomCollection.collectionId, collectionId),
-        isNotNull(roomCollection.agentId),
-      ),
-    );
-  // An aggregate answers one row.
-  return rows.reduce((total, row) => total + row.agents, 0) > 0;
-}
-
 /** #755 (ADR-0082): the Collections `agentId` reaches in the Room now, by id, with their names now. */
 export async function listCollectionsReachedBy(
   db: Db | Tx,
@@ -380,4 +293,72 @@ export async function markAgentRoomCollectionsLeft(
         inArray(roomCollection.collectionId, [...values.collectionIds]),
       ),
     );
+}
+
+/**
+ * #758 (ADR-0082): the links an admin made before the knowledge moved to the agents, active now, by Collection id: the
+ * rows with no agent, which the retirement removes. Read under the Room's lock, so a second run finds none.
+ */
+export async function listAdminLinks(
+  tx: Tx,
+  auth: AuthContext,
+  roomId: string,
+): Promise<Array<{ id: string; collectionId: string }>> {
+  return tx
+    .select({ id: roomCollection.id, collectionId: roomCollection.collectionId })
+    .from(roomCollection)
+    .where(
+      and(
+        inWorkspace(roomCollection.workspaceId, auth),
+        isActive,
+        eq(roomCollection.roomId, roomId),
+        isNull(roomCollection.agentId),
+      ),
+    )
+    .orderBy(asc(roomCollection.collectionId), asc(roomCollection.id));
+}
+
+/**
+ * #758: the admin's link marked removed and kept (ADR-0024); `false` when it was not active. `removed_by` is required,
+ * so it names the Owner the retirement acts as, while its event's author is the system.
+ */
+export async function markAdminLinkRetired(tx: Tx, auth: AuthContext, linkId: string, now: Date): Promise<boolean> {
+  const rows = await tx
+    .update(roomCollection)
+    .set({ status: "removed", removedBy: auth.userId, removedAt: now })
+    .where(
+      and(
+        inWorkspace(roomCollection.workspaceId, auth),
+        isActive,
+        eq(roomCollection.id, linkId),
+        isNull(roomCollection.agentId),
+      ),
+    )
+    .returning({ id: roomCollection.id });
+  return rows.length > 0;
+}
+
+/** #758 (ADR-0082): the agents that brought each active Collection of the Room, what the Knowledge panel groups by. */
+export async function listRoomCollectionAgents(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+): Promise<Map<string, string[]>> {
+  const rows = await db
+    .select({ collectionId: roomCollection.collectionId, agentId: roomCollection.agentId })
+    .from(roomCollection)
+    .where(
+      and(
+        inWorkspace(roomCollection.workspaceId, auth),
+        isActive,
+        eq(roomCollection.roomId, roomId),
+        isNotNull(roomCollection.agentId),
+      ),
+    )
+    .orderBy(asc(roomCollection.createdAt), asc(roomCollection.id));
+  const agents = new Map<string, string[]>();
+  for (const { collectionId, agentId } of rows) {
+    if (agentId !== null) agents.set(collectionId, [...(agents.get(collectionId) ?? []), agentId]);
+  }
+  return agents;
 }

@@ -48,7 +48,7 @@ playbook, Product docs"). The agent brings its knowledge into the Room: it enter
 each Collection it knows; otherwise **Can't add** says who lacks access and what they need, and each of them asks for it
 with **Request access** on the agent's page. The conversation shows the agent coming in and what it brought ("Ana added
 Atlas", "Atlas brought Sales playbook"). In the
-Room, the agent searches only the Collections it knows (and those an admin added to the Room), never another agent's.
+Room, the agent searches only the Collections it knows, never another agent's.
 A Tool for a Collection works for it only when it knows that Collection. Taking the agent out of the Room takes its
 Collections out too, unless another agent keeps them there.
 

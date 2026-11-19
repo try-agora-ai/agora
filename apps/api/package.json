@@ -16,11 +16,12 @@
     "demo:seed:permissions": "node --env-file-if-exists=../../.env src/seed-permissions-demo.ts",
     "demo:seed:actions": "node --env-file-if-exists=../../.env src/seed-actions-demo.ts",
     "reconcile:room-access": "node --env-file-if-exists=../../.env src/reconcile-room-access.ts",
+    "library:retire-room-collections": "node --env-file-if-exists=../../.env src/retire-room-collections.ts",
     "signup-invites": "node --env-file-if-exists=../../.env src/signup-invites.ts",
     "workspace-features": "node --env-file-if-exists=../../.env src/workspace-features.ts",
     "typecheck": "bun check",
     "test": "vitest run",
-    "build": "bun build src/main.ts src/migrate.ts src/instrument.ts src/signup-invites.ts src/workspace-features.ts --target=node --format=esm --outdir=dist --entry-naming='[name].mjs' --sourcemap=linked --external=pg --external=pg-native"
+    "build": "bun build src/main.ts src/migrate.ts src/instrument.ts src/signup-invites.ts src/workspace-features.ts src/retire-room-collections.ts --target=node --format=esm --outdir=dist --entry-naming='[name].mjs' --sourcemap=linked --external=pg --external=pg-native"
   },
   "dependencies": {
     "@agora/contracts": "workspace:*",

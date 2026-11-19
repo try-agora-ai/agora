@@ -3,11 +3,11 @@ import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
-import { collectionInRoom } from "../../testing/library.ts";
+import { agentBringingIn, collectionInRoom, roomAgentsForget, roomAgentsKnow } from "../../testing/library.ts";
 import { holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { personIn } from "../../testing/people.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
-import { entryAccess, grantAccess, linkCollection, revokeAccess, unlinkCollection } from "../library/index.ts";
+import { entryAccess, grantAccess, revokeAccess } from "../library/index.ts";
 import { addRoomMember, createRoom, listRoomEvents, removeRoomMember } from "../rooms/index.ts";
 import { beginGeneration } from "./begin-generation.ts";
 import { changeRunState } from "./change-run-state.ts";
@@ -52,8 +52,7 @@ async function agentTexts(deps: TestDeps, reader: AuthContext, roomId: string): 
 }
 
 async function unlink(deps: TestDeps, owner: AuthContext, roomId: string, collectionId: string) {
-  const unlinked = await unlinkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId });
-  if (!unlinked.ok) throw new Error(unlinked.error.code);
+  await roomAgentsForget(deps, owner, roomId, collectionId);
 }
 
 // fails if: G0 does not read the Room's current version, or G5 compares nothing and posts a reply generated before the
@@ -169,11 +168,10 @@ it("a post refused for the version leaves the run working, and a post repeated a
   await beginGeneration(deps, owner, { runId });
 
   const posted = await postRunReply(deps, owner, { runId, text: "fresh" });
-  const linked = await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId });
+  await roomAgentsKnow(deps, owner, roomId, collectionId);
   const repeated = await postRunReply(deps, owner, { runId, text: "fresh" });
 
   expect(posted).toEqual({ ok: true, value: { outcome: "posted", resent: false } });
-  expect(linked.ok).toBe(true);
   expect(repeated).toEqual({ ok: true, value: { outcome: "posted", resent: true } });
   expect(await agentTexts(deps, owner, roomId)).toEqual(["fresh"]);
 });
@@ -184,6 +182,8 @@ it("a run reads the version of its own Room, never another one's, nor another wo
   const { owner, runId } = await adaAsked(deps);
   const other = await createRoom(deps, owner, { name: "Pricing" });
   if (!other.ok) throw new Error(other.error.code);
+  // ADR-0082: the other Room's Collections come from its own agent.
+  expect((await agentBringingIn(deps, owner, other.value.id, [])).added.ok).toBe(true);
   await collectionInRoom(deps, owner, other.value.id, { ...launch, name: "Pricing" });
   await collectionInRoom(deps, owner, other.value.id, { ...launch, name: "Roadmap" });
   const globex = await adaAsked(deps, linus);

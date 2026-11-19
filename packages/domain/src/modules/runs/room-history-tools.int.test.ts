@@ -5,11 +5,10 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { AgentRuntimeInput, AgentToolOutput } from "../../ports/agent-runtime.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
-import { collectionInRoom } from "../../testing/library.ts";
+import { collectionInRoom, roomAgentsForget } from "../../testing/library.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { ATLAS, mentionOf, roomWithAgent } from "../../testing/runs.ts";
 import { createAgent } from "../agents/index.ts";
-import { unlinkCollection } from "../library/index.ts";
 import { maintainRoomMemory, publishRoomCheckpoint } from "../memory/index.ts";
 import { addRoomAgent, createConversation, createRoom, postMessage } from "../rooms/index.ts";
 import { beginGeneration } from "./begin-generation.ts";
@@ -427,12 +426,7 @@ it.each(["search_room_history", "read_room_messages"])(
           tool,
           args,
           before: async () => {
-            const removed = await unlinkCollection(deps, scene.owner, {
-              roomId: scene.roomId,
-              collectionId,
-              eventId: randomUUID(),
-            });
-            expect(removed.ok).toBe(true);
+            await roomAgentsForget(deps, scene.owner, scene.roomId, collectionId);
           },
         },
       ],

@@ -4,21 +4,13 @@ import { type ApiClient, fetchRoom } from "@/lib/api.ts";
 
 export type RoomPermissions = Pick<
   RoomResponse,
-  | "canRename"
-  | "canManageMembers"
-  | "canManageAgents"
-  | "canManageCollections"
-  | "canArchive"
-  | "canRestore"
-  | "canMarkMemory"
-  | "canStartCall"
+  "canRename" | "canManageMembers" | "canManageAgents" | "canArchive" | "canRestore" | "canMarkMemory" | "canStartCall"
 >;
 
 const flagsOf = (room: Partial<RoomPermissions>): RoomPermissions => ({
   canRename: room.canRename ?? false,
   canManageMembers: room.canManageMembers ?? false,
   canManageAgents: room.canManageAgents ?? false,
-  canManageCollections: room.canManageCollections ?? false,
   canArchive: room.canArchive ?? false,
   canRestore: room.canRestore ?? false,
   canMarkMemory: room.canMarkMemory ?? false,

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { agentBringingIn, agentKnows, roomAgentsForget } from "../../testing/library.ts";
 import { holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS, mentionOf, roomWithAgent } from "../../testing/runs.ts";
@@ -21,13 +22,12 @@ import {
   listRooms,
   postMessage,
   removeFromWorkspace,
+  removeRoomAgent,
 } from "../rooms/index.ts";
 import { changeRunState, postRunReply, queueRuns } from "../runs/index.ts";
 import { createCollection } from "./create-collection.ts";
 import { entryAccess } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
-import { linkCollection } from "./link-collection.ts";
-import { unlinkCollection } from "./unlink-collection.ts";
 
 // #303: nobody enters a Room without reading every Collection of its entry requirement (ADR-0053).
 
@@ -69,9 +69,11 @@ async function grant(deps: TestDeps, owner: AuthContext, collectionId: string, p
   if (!granted.ok) throw new Error(granted.error.code);
 }
 
+/** ADR-0082: the Room requires `collectionId` once an agent that knows it enters. The agent's id. */
 async function link(deps: TestDeps, admin: AuthContext, roomId: string, collectionId: string) {
-  const linked = await linkCollection(deps, admin, { roomId, eventId: randomUUID(), collectionId });
-  if (!linked.ok) throw new Error(linked.error.code);
+  const { agentId, added } = await agentBringingIn(deps, admin, roomId, [collectionId]);
+  if (!added.ok) throw new Error(added.error.code);
+  return agentId;
 }
 
 const add = (deps: TestDeps, admin: AuthContext, roomId: string, person: AuthContext) =>
@@ -98,7 +100,7 @@ async function memberStatuses(deps: TestDeps, viewer: AuthContext, roomId: strin
 
 /**
  * Ada owns the workspace and made Sales playbook and Pricing; Bea, a member with a grant to both, is the admin of
- * Launch, which uses both. Cal has a grant to Sales playbook only, Dan to none.
+ * Launch, whose agents know both. Cal has a grant to Sales playbook only, Dan to none.
  */
 async function scenario(deps: TestDeps) {
   const owner = await ownerOfNewWorkspace(deps, ada);
@@ -149,9 +151,9 @@ it("a person enters once they hold a grant to every Collection of the Room", asy
   expect(await memberNames(deps, bea, roomId)).toEqual(["Bea", "Cal"]);
 });
 
-// fails if: the entry requirement is read before the Room's lock, so an addition that waits there behind a link of a
-// Collection enters with the requirement as it stood before the link, without reading the Collection just linked
-it("an addition queued behind a link of a Collection the person lacks is refused with it", async () => {
+// fails if: the entry requirement is read before the Room's lock, so an addition that waits there behind an agent
+// bringing a Collection enters with the requirement as it stood before, without reading the Collection just brought
+it("an addition queued behind an agent bringing a Collection the person lacks is refused with it", async () => {
   const deps = makeTestDeps();
   const owner = await ownerOfNewWorkspace(deps, ada);
   const admin = await personIn(deps, owner.auth.workspaceId, bea, "member");
@@ -166,9 +168,7 @@ it("an addition queued behind a link of a Collection the person lacks is refused
   await link(deps, admin.auth, roomId, sales);
 
   const [linking, adding] = await holdingRoom(roomId, async () => [
-    await startAndWait(1, () =>
-      linkCollection(deps, admin.auth, { roomId, eventId: randomUUID(), collectionId: pricing }),
-    ),
+    await startAndWait(1, async () => (await agentBringingIn(deps, admin.auth, roomId, [pricing])).added),
     await startAndWait(2, () => add(deps, admin.auth, roomId, person.auth)),
   ]);
 
@@ -196,16 +196,15 @@ async function agentAnswers(deps: TestDeps, owner: AuthContext, roomId: string, 
   if (!posted.ok) throw new Error(posted.error.code);
 }
 
-// fails if: a Collection unlinked after an agent answered with it while linked stops counting for the entry (P9), so
-// a person without a grant to it reads the answers it fed
-it("adding a person without a grant to an unlinked Collection an agent answered with is refused (P9)", async () => {
+// fails if: a Collection that left the Room after an agent answered with it stops counting for the entry (P9), so a
+// person without a grant to it reads the answers it fed
+it("adding a person without a grant to a Collection that left after an agent answered with it is refused (P9)", async () => {
   const deps = makeTestDeps();
   const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
   const answered = await newCollection(deps, owner, "Answered");
-  await link(deps, owner, roomId, answered);
+  await agentKnows(deps, owner, agentId, [answered]);
   await agentAnswers(deps, owner, roomId, agentId);
-  const unlinked = await unlinkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: answered });
-  expect(codeOf(unlinked)).toBe("ok");
+  await roomAgentsForget(deps, owner, roomId, answered);
   const person = await personIn(deps, owner.workspaceId, cal, "member");
 
   expect(await add(deps, owner, roomId, person.auth)).toEqual({
@@ -408,17 +407,13 @@ it("a person suspended in General leaves it with the workspace, and enters it ac
   const owner = await ownerOfNewWorkspace(deps, ada);
   const general = await generalOf(deps, owner.auth);
   const sales = await newCollection(deps, owner.auth, "Sales playbook");
-  await link(deps, owner.auth, general, sales);
+  const keeper = await link(deps, owner.auth, general, sales);
   const first = await acceptsInvite(deps, owner.auth, cal);
   if (!first.auth) throw new Error("the invitee acts in no workspace");
 
   expect(await removeFromWorkspace(deps, owner.auth, { userId: first.auth.userId })).toEqual({ ok: true, value: null });
   expect((await eventTypes(deps, owner.auth, general)).slice(-2)).toEqual(["member.suspended", "member.removed"]);
-  const unlinked = await unlinkCollection(deps, owner.auth, {
-    roomId: general,
-    eventId: randomUUID(),
-    collectionId: sales,
-  });
+  const unlinked = await removeRoomAgent(deps, owner.auth, { roomId: general, eventId: randomUUID(), agentId: keeper });
   expect(codeOf(unlinked)).toBe("ok");
   const second = await acceptsInvite(deps, owner.auth, cal);
 

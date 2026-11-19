@@ -15,7 +15,7 @@ export { FakeRunLauncher } from "./fakes/run-launcher.ts";
 export { setCreationRule } from "./governance.ts";
 export { joinRoom, leaveRoom } from "./join-room.ts";
 export { joinWorkspace } from "./join-workspace.ts";
-export { collectionInRoom, connectedCollectionInRoom } from "./library.ts";
+export { collectionInRoom, connectedCollectionInRoom, roomAgentsForget, roomAgentsKnow } from "./library.ts";
 export { holdingPerson, holdingWorkspace, startAndWait } from "./locks.ts";
 export { ownerOfNewWorkspace, type Person, personIn } from "./people.ts";
 export { workingPersonalRun } from "./personal-run.ts";

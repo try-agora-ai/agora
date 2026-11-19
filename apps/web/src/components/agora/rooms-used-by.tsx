@@ -31,13 +31,14 @@ export function RoomsUsedBy({
   onRetry: () => void | Promise<void>;
   /** The list's accessible name, as "Rooms with this agent". */
   label: string;
-  empty: { title: string; description: string };
+  /** What an empty list says; `null` when something else is shown in its place (#758: a Collection's agents). */
+  empty: { title: string; description: string } | null;
   onOpenRoom: (roomId: string) => void;
 }) {
   return (
     <>
       {error !== null && <LoadError message={error} pending={pending} onRetry={onRetry} />}
-      {roomCount(rooms) === 0 && <LibraryEmpty title={empty.title} description={empty.description} />}
+      {roomCount(rooms) === 0 && empty !== null && <LibraryEmpty title={empty.title} description={empty.description} />}
       {rooms !== null && rooms.rooms.length > 0 && (
         <ul aria-label={label} className="flex flex-col border-t border-border">
           {rooms.rooms.map((room) => (

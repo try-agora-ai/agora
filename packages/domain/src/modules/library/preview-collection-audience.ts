@@ -39,7 +39,7 @@ export async function previewCollectionAudience(
       return err({ code: "forbidden" as const });
     // #946: the Company is never restricted, so there is no impact to show.
     if (visible.record.isCompany) return err({ code: "company_collection_fixed" as const });
-    const agents = await listAgentsKnowing(tx, auth, collectionId);
+    const agents = (await listAgentsKnowing(tx, auth, collectionId)).map(({ id, name }) => ({ id, name }));
     if (visible.record.audience !== "open") return ok({ people: [], agents });
     const granted = new Set((await listGrantRecords(tx, auth, collectionId)).map((grant) => grant.userId));
     const people = readersByAudience(await listMemberRecords(tx, auth), granted);

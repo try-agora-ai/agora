@@ -19,6 +19,7 @@
     "ops:feature": "bun run --cwd apps/api workspace-features",
     "db:generate": "bun run --cwd packages/domain db:generate",
     "db:migrate": "bun run --cwd apps/api db:migrate",
+    "library:retire-room-collections": "bun run --cwd apps/api library:retire-room-collections",
     "db:seed": "bun run --cwd apps/api db:seed",
     "demo:seed": "bun run --cwd apps/api demo:seed",
     "demo:seed:library": "bun run --cwd apps/api demo:seed:library",

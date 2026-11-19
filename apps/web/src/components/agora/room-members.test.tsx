@@ -67,6 +67,7 @@ function renderRoom(
   onMessage?: (userId: string) => Promise<string | null>,
 ) {
   const api = fakeApiFetch({
+    [COLLECTIONS.replace(/collections$/, "knowledge")]: { status: 200, body: { brought: [], required: [] } },
     [COLLECTIONS]: { status: 200, body: { collections: [] } },
     // #422: the panel also reads the Tools of the Room's agents.
     [`/api/rooms/${ROOM_ID}/tools`]: { status: 200, body: { tools: [], canManageTools: false } },

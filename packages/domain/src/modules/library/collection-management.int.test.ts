@@ -15,9 +15,7 @@ import { getCollection } from "./get-collection.ts";
 import { grantAccess } from "./grant-access.ts";
 import { listMaintainers } from "./grants.repo.ts";
 import { listItemRecords } from "./library.repo.ts";
-import { linkCollection } from "./link-collection.ts";
 import { listCollections } from "./list-collections.ts";
-import { listLinkableCollections } from "./list-linkable-collections.ts";
 import { missingKnowledgeAccess } from "./missing-knowledge-access.ts";
 import { readableCollections } from "./readable-collections.ts";
 import { removeCollection } from "./remove-collection.ts";
@@ -29,11 +27,6 @@ import { setCollectionItems } from "./set-collection-items.ts";
 async function listCollectionsWithoutCompany(...args: Parameters<typeof listCollections>) {
   const listed = await listCollections(...args);
   return { ...listed, collections: listed.collections.filter((entry) => entry.name !== "Company") };
-}
-
-async function listLinkableCollectionsWithoutCompany(...args: Parameters<typeof listLinkableCollections>) {
-  const listed = await listLinkableCollections(...args);
-  return listed.ok ? { ...listed, value: listed.value.filter((entry) => entry.name !== "Company") } : listed;
 }
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
@@ -295,8 +288,8 @@ it("metadata management is local while content and removal stay with the Owner, 
   expect(await setCollectionItems(deps, owner, id, [])).toEqual(hidden);
 });
 
-// fails if: an admin needs a grant for open knowledge, is offered private/foreign/already linked knowledge, or links knowledge another member lacks
-it("a member admin links open knowledge and is offered only readable Collections outside their Room", async () => {
+// fails if: an agent of open knowledge needs grants to enter, or open knowledge is required of another workspace's person
+it("a member admin adds an agent of open knowledge, which no member of the workspace lacks", async () => {
   const deps = makeTestDeps();
   const { auth: owner } = await ownerOfNewWorkspace(deps, ada);
   const { auth: admin } = await personIn(deps, owner.workspaceId, grace, "member");
@@ -316,57 +309,10 @@ it("a member admin links open knowledge and is offered only readable Collections
   expect(
     (await addRoomMember(deps, admin, { roomId, userId: member.userId, eventId: randomUUID() }, entryAccess)).ok,
   ).toBe(true);
-  expect(await listLinkableCollectionsWithoutCompany(deps, admin, roomId)).toEqual({
-    ok: true,
-    value: [
-      {
-        id: open.value.id,
-        name: "People",
-        description: "Policies",
-        audience: "open",
-        createdAt: expect.any(Date),
-        isCompany: false,
-        connectionKinds: [],
-        itemCount: 0,
-      },
-    ],
-  });
-  expect((await linkCollection(deps, admin, { roomId, collectionId: open.value.id, eventId: randomUUID() })).ok).toBe(
-    true,
-  );
-  expect(await listLinkableCollectionsWithoutCompany(deps, admin, roomId)).toEqual({ ok: true, value: [] });
-  expect(
-    await linkCollection(deps, admin, { roomId, collectionId: privateCollection.value.id, eventId: randomUUID() }),
-  ).toMatchObject({ ok: false, error: { code: "collection_not_found" } });
-  expect((await grantAccess(deps, owner, { collectionId: privateCollection.value.id, userId: admin.userId })).ok).toBe(
-    true,
-  );
-  expect(await listLinkableCollectionsWithoutCompany(deps, admin, roomId)).toEqual({
-    ok: true,
-    value: [
-      {
-        id: privateCollection.value.id,
-        name: "Payroll",
-        description: "",
-        audience: "restricted",
-        createdAt: expect.any(Date),
-        isCompany: false,
-        connectionKinds: [],
-        itemCount: 0,
-      },
-    ],
-  });
-  expect(
-    await linkCollection(deps, admin, { roomId, collectionId: privateCollection.value.id, eventId: randomUUID() }),
-  ).toMatchObject({ ok: false, error: { code: "members_without_access", userIds: [member.userId] } });
-  expect(await listLinkableCollectionsWithoutCompany(deps, member, roomId)).toEqual({
-    ok: false,
-    error: { code: "not_room_admin" },
-  });
-  expect(await listLinkableCollectionsWithoutCompany(deps, foreign, roomId)).toEqual({
-    ok: false,
-    error: { code: "room_not_found" },
-  });
+  // ADR-0082: the Room requires what its agents know; an agent of open knowledge enters without any grant.
+  const agent = await createAgent(deps, owner, { ...ATLAS, collectionIds: [open.value.id] });
+  if (!agent.ok) throw new Error(agent.error.code);
+  expect((await addRoomAgent(deps, admin, { roomId, agentId: agent.value.id, eventId: randomUUID() })).ok).toBe(true);
   expect(
     await entryAccess.missingForEach(deps.db, owner, roomId, [admin.userId, owner.userId, foreign.userId]),
   ).toEqual(
@@ -473,8 +419,8 @@ it("open Collection lists and details retain the chosen content, including empty
   expect(await listItemRecords(unreachableDb(), owner, [])).toEqual(new Map());
 });
 
-// fails if: an Owner is offered only public/granted knowledge or entry checks discard an individual restricted grant
-it("an Owner admin is offered restricted knowledge and a granted member meets the Room's entry requirement", async () => {
+// fails if: entry checks discard an individual restricted grant to what the Room's agent knows
+it("a member granted the restricted knowledge of the Room's agent meets its entry requirement", async () => {
   const deps = makeTestDeps();
   const { auth: owner } = await ownerOfNewWorkspace(deps, ada);
   const { auth: member } = await personIn(deps, owner.workspaceId, grace, "member");
@@ -482,23 +428,10 @@ it("an Owner admin is offered restricted knowledge and a granted member meets th
   const room = await createRoom(deps, owner, { name: "People team" });
   if (!privateCollection.ok || !room.ok) throw new Error("Scenario creation failed");
   const id = privateCollection.value.id;
-  expect(await listLinkableCollectionsWithoutCompany(deps, owner, room.value.id)).toEqual({
-    ok: true,
-    value: [
-      {
-        id,
-        name: "Payroll",
-        description: "",
-        audience: "restricted",
-        createdAt: expect.any(Date),
-        isCompany: false,
-        connectionKinds: [],
-        itemCount: 0,
-      },
-    ],
-  });
+  const agent = await createAgent(deps, owner, { ...ATLAS, collectionIds: [id] });
+  if (!agent.ok) throw new Error(agent.error.code);
   expect(
-    (await linkCollection(deps, owner, { roomId: room.value.id, collectionId: id, eventId: randomUUID() })).ok,
+    (await addRoomAgent(deps, owner, { roomId: room.value.id, agentId: agent.value.id, eventId: randomUUID() })).ok,
   ).toBe(true);
   expect(await entryAccess.missingForEach(deps.db, owner, room.value.id, [member.userId])).toEqual(
     new Map([[member.userId, [{ collectionId: id, name: "Payroll" }]]]),

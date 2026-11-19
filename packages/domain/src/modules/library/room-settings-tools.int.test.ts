@@ -3,13 +3,13 @@ import { afterEach, expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
+import { agentKnows } from "../../testing/library.ts";
 import { personIn } from "../../testing/people.ts";
 import { ATLAS, memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
 import { giveAtlasTools, linearTool, refuseToolToken, toolServerFor } from "../../testing/tools.ts";
 import { createAgent, editAgent } from "../agents/index.ts";
 import { addRoomAgent } from "../rooms/index.ts";
 import { createCollection } from "./create-collection.ts";
-import { linkCollection } from "./link-collection.ts";
 import { listRoomSettingsTools } from "./room-settings-tools.ts";
 
 // #422: the Tools of the Room's agents, as Room settings shows them to whoever reads the Room, each filtered by the
@@ -67,9 +67,9 @@ it("lists the Tools the Room's agents have, with their agents and how many opera
   ]);
 });
 
-// fails if: a Tool of a Collection the Room does not use shows as usable, or linking the Collection does not change it
-// (the reason comes from the run's rule, not a copy)
-it("shows a Tool of a Collection the Room does not use as filtered, until the Room links the Collection", async () => {
+// fails if: a Tool of a Collection the agent does not bring to the Room shows as usable, or the agent learning the
+// Collection does not change it (the reason comes from the run's rule, not a copy)
+it("shows a Tool of a Collection the Room does not use as filtered, until its agent knows the Collection", async () => {
   const { deps, linear } = await withLinear();
   const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
   const sales = await collectionOf(deps, owner, "Sales playbook");
@@ -79,8 +79,7 @@ it("shows a Tool of a Collection the Room does not use as filtered, until the Ro
   expect(summary(await listRoomSettingsTools(deps, owner, roomId))).toEqual([
     { name: "Linear", agents: ["Atlas"], read: 0, needsApproval: 3, refusal: "audience_not_in_room" },
   ]);
-  const linked = await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: sales });
-  expect(linked.ok).toBe(true);
+  await agentKnows(deps, owner, agentId, [sales]);
   expect(summary(await listRoomSettingsTools(deps, owner, roomId))).toEqual([
     { name: "Linear", agents: ["Atlas"], read: 0, needsApproval: 3, refusal: null },
   ]);

@@ -105,6 +105,9 @@ function lineOf(
     return { icon: LayersPlus, text: `${authorName} added the Collection ${event.payload.name}` };
   }
   if (event.type === "collection.removed") {
+    // #758: the retirement of an admin's old link, when the knowledge moved to the agents, shows no line (the founder's
+    // decision of 2026-10-31: no notice). Its event stays in the log and still moves the Room's permissions.
+    if (event.payload.reason === "knowledge_moved_to_agents") return null;
     const { agentId } = event.payload;
     if (agentId) return { icon: LayersMinus, text: `${nameOfAgent(agentId)} took ${event.payload.name} out` };
     return { icon: LayersMinus, text: `${authorName} removed the Collection ${event.payload.name}` };

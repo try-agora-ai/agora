@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { toPublicId } from "@agora/contracts";
+import { sql } from "drizzle-orm";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
@@ -19,18 +20,16 @@ import {
   listAccessEntries,
   listActiveMemberIds,
   listRooms,
+  removeRoomAgent,
 } from "../rooms/index.ts";
 import { changeCollectionAudience } from "./change-collection-audience.ts";
 import { createCollection } from "./create-collection.ts";
 import { entryAccess } from "./entry-requirement.ts";
 import { getCollection } from "./get-collection.ts";
 import { grantAccess } from "./grant-access.ts";
-import { linkCollection } from "./link-collection.ts";
 import { listGrants } from "./list-grants.ts";
 import { previewCollectionAudience } from "./preview-collection-audience.ts";
 import { revokeAccess } from "./revoke-access.ts";
-import { insertRoomCollection } from "./room-collections.repo.ts";
-import { unlinkCollection } from "./unlink-collection.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
@@ -109,14 +108,10 @@ it("a maintainer restricts an open Collection: kept people get a grant, the othe
   const agentId = await newAgent(deps, owner, "Iris", [collectionId], general.id);
   // A Room the maintainer is not in: named to nobody who is not, only counted.
   const desk = await newRoom(deps, owner, "Payroll desk", [lost]);
-  expect(codeOf(await linkCollection(deps, owner, { roomId: desk.id, eventId: randomUUID(), collectionId }))).toBe(
-    "ok",
-  );
+  expect(codeOf(await addRoomAgent(deps, owner, { roomId: desk.id, agentId, eventId: randomUUID() }))).toBe("ok");
   // Created after General, named before it: a person's Rooms are listed by name.
   const benefits = await newRoom(deps, owner, "Benefits", [lost, maintainer]);
-  expect(codeOf(await linkCollection(deps, owner, { roomId: benefits.id, eventId: randomUUID(), collectionId }))).toBe(
-    "ok",
-  );
+  expect(codeOf(await addRoomAgent(deps, owner, { roomId: benefits.id, agentId, eventId: randomUUID() }))).toBe("ok");
   // A Room that does not require the Collection is not part of its impact.
   await newRoom(deps, owner, "Lunch", [kept, maintainer]);
 
@@ -221,14 +216,9 @@ it("the impact counts no personal conversation, kept or deleted, among a person'
     const conversation = await createConversation(deps, person, {});
     if (!conversation.ok) throw new Error(conversation.error.code);
     // No path links a Collection to a conversation today; the row stands for one that would, an agent's included.
-    await deps.db.transaction((tx) =>
-      insertRoomCollection(tx, person, {
-        id: randomUUID(),
-        roomId: conversation.value.id,
-        collectionId,
-        now: new Date(),
-      }),
-    );
+    await deps.db.execute(sql`
+      insert into room_collection (id, workspace_id, room_id, collection_id, linked_by, created_at, status)
+      values (gen_random_uuid(), ${person.workspaceId}, ${conversation.value.id}, ${collectionId}, ${person.userId}, now(), 'active')`);
     if (deleted)
       expect(codeOf(await deleteConversation(deps, person, { conversationId: conversation.value.id }))).toBe("ok");
   }
@@ -315,9 +305,7 @@ it("opening a restricted Collection lets everyone read it without grants and bri
   );
   expect(await findRoomAgentStatus(deps.db, owner, general.id, agentId)).toBe("suspended");
   const pricing = await newRoom(deps, owner, "Pricing", [revoked]);
-  expect(codeOf(await linkCollection(deps, owner, { roomId: pricing.id, eventId: randomUUID(), collectionId }))).toBe(
-    "ok",
-  );
+  expect(codeOf(await addRoomAgent(deps, owner, { roomId: pricing.id, agentId, eventId: randomUUID() }))).toBe("ok");
   expect(await revokeAccess(deps, owner, { collectionId, userId: revoked.userId })).toEqual({
     ok: true,
     value: { revoked: true, suspended: 1 },
@@ -370,9 +358,7 @@ it.each(["first", "last"])(
     for (const person of [grace1, linus1]) expect(codeOf(await enter(deps, owner, general.id, person))).toBe("ok");
     const iris = await newAgent(deps, owner, "Iris", [], general.id);
     const pricing = await newRoom(deps, owner, "Pricing", [linus1]);
-    expect(codeOf(await linkCollection(deps, owner, { roomId: pricing.id, eventId: randomUUID(), collectionId }))).toBe(
-      "ok",
-    );
+    await newAgent(deps, owner, "Penny", [collectionId], pricing.id);
     const restrict = () =>
       changeCollectionAudience(deps, owner, {
         collectionId,
@@ -423,9 +409,9 @@ async function holdingGrant<T>(collectionId: string, userId: string, race: () =>
   }
 }
 
-// fails if: restricting holds the Collection before the Rooms, so an unlink that took the Room and waits for the
-// Collection deadlocks with the suspension it writes there (40P01 would reject one of the promises)
-it("restricting while an admin unlinks it from a Room where someone loses access: no deadlock", async () => {
+// fails if: restricting holds the Collection before the Rooms, so taking out the agent that brought it, which took the
+// Room and waits for the Collection, deadlocks with the suspension it writes there (40P01 would reject one of them)
+it("restricting while an admin takes out of a Room the agent that brought it, where someone loses access: no deadlock", async () => {
   const deps = makeTestDeps();
   const { auth: owner } = await ownerOfNewWorkspace(deps, ada);
   const { auth: lost } = await personIn(deps, owner.workspaceId, grace, "member");
@@ -435,9 +421,7 @@ it("restricting while an admin unlinks it from a Room where someone loses access
     "ok",
   );
   const pricing = await newRoom(deps, owner, "Pricing", [lost, maintainer]);
-  expect(codeOf(await linkCollection(deps, owner, { roomId: pricing.id, eventId: randomUUID(), collectionId }))).toBe(
-    "ok",
-  );
+  const penny = await newAgent(deps, owner, "Penny", [collectionId], pricing.id);
 
   // The change holds what it locks before the grants and waits on one; the unlink then comes for the Room.
   const pending = await holdingGrant(collectionId, maintainer.userId, async () => {
@@ -450,7 +434,7 @@ it("restricting while an admin unlinks it from a Room where someone loses access
       }),
     );
     const unlinking = await startAndWait(2, () =>
-      unlinkCollection(deps, owner, { roomId: pricing.id, eventId: randomUUID(), collectionId }),
+      removeRoomAgent(deps, owner, { roomId: pricing.id, eventId: randomUUID(), agentId: penny }),
     );
     return [restricting.pending, unlinking.pending] as const;
   });

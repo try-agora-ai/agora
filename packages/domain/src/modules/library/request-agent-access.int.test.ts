@@ -3,13 +3,13 @@ import { toPublicId } from "@agora/contracts";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { bringIn } from "../../testing/library.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
 import { createAgent } from "../agents/index.ts";
 import { createRoom, findAccessRequest } from "../rooms/index.ts";
 import { createCollection } from "./create-collection.ts";
 import { grantAccess } from "./grant-access.ts";
-import { linkCollection } from "./link-collection.ts";
 import { removeCollection } from "./remove-collection.ts";
 import { requestAccess } from "./request-access.ts";
 import { requestAgentAccess } from "./request-agent-access.ts";
@@ -147,11 +147,7 @@ it("an eventId of another person, agent or kind of request is a conflict", async
   // A request of a Room's entry, by its admin, with an eventId the agent's request then sends again.
   const room = await createRoom(deps, owner, { name: "Launch" });
   if (!room.ok) throw new Error(room.error.code);
-  const linked = await linkCollection(deps, owner, {
-    roomId: room.value.id,
-    eventId: randomUUID(),
-    collectionId: sales,
-  });
+  const linked = await bringIn(deps, owner, room.value.id, sales);
   if (!linked.ok) throw new Error(linked.error.code);
   const roomEventId = randomUUID();
   const asked = await requestAccess(deps, owner, {

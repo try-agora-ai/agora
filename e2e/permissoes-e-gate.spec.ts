@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { type ReceivedSpan, startOtlpReceiver } from "@agora/telemetry/testing";
 import { type Browser, type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
+import { changeAgentKnowledge, createAgentKnowing } from "./support/agent-knowledge.ts";
 import { composer } from "./support/collaboration.ts";
 import { FakeModel, type ReadChunk } from "./support/fake-model.ts";
 import type { Service } from "./support/processes.ts";
@@ -20,6 +21,8 @@ import { stackInfo } from "./support/stack.ts";
 const ROOM = "Sales desk";
 /** The Collection of Drive's "Partners", which Bruno loses in step 3. */
 const SALES = "Sales playbook";
+/** The Collection the Library's journey gave Atlas, before this one. */
+const LIBRARY_HANDBOOK = "Company handbook";
 /** The Collection of Notion's "Handbook", which Bruno never gets. */
 const PEOPLE = "People handbook";
 /** A message the admin writes after Bruno's suspension: nothing that reaches Bruno may carry it. */
@@ -199,15 +202,15 @@ async function showPanel(page: Page) {
   return panel;
 }
 
-/** Opens the Room's Collections and the step that adds one, ticks `name` in it and adds it. */
-async function chooseToAdd(page: Page, name: string) {
+/** An agent of the walkthrough that knows only the People handbook, to show the refused entry. */
+const CLERK = { name: "Clerk", description: "Answers from the people handbook." };
+
+/** Opens the Room's Agents and the step that adds one (#758: a Room has the Collections its agents know). */
+async function openAddAgents(page: Page) {
   const panel = await showPanel(page);
-  await panel.getByRole("button", { name: "Collections", exact: true }).click();
-  await panel.getByRole("button", { name: "Add Collection" }).click();
-  const dialog = panel.getByRole("region", { name: `Add Collections to ${ROOM}` });
-  await tick(dialog.getByRole("checkbox", { name: new RegExp(name) }));
-  await dialog.getByRole("button", { name: "Add 1 Collection" }).click();
-  return dialog;
+  await panel.getByRole("button", { name: "Agents", exact: true }).click();
+  await panel.getByRole("button", { name: "Add agent", exact: true }).click();
+  return panel.getByRole("region", { name: `Add agents to ${ROOM}` });
 }
 
 /**
@@ -245,9 +248,9 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
   const julia = await signedIn(browser, "Julia Reis");
   const bruno = await signedIn(browser, "Bruno Martins");
 
-  // fails if: the Owner cannot make the two Collections of the demo from the Library's sources, or the admin cannot
-  // link the one everyone in the Room reads
-  await test.step("the Owner makes two Collections, and the admin links the one everyone in the Room reads", async () => {
+  // fails if: the Owner cannot make the two Collections of the demo from the Library's sources, or Atlas does not bring
+  // into the Room the one everyone in it reads once it knows it (ADR-0082)
+  await test.step("the Owner makes two Collections, and Atlas learns the one everyone in the Room reads", async () => {
     await createCollection(helena.page, SALES, "Google Drive", "Partners");
     await giveAccess(helena.page, SALES, "Julia Reis");
     await giveAccess(helena.page, SALES, "Bruno Martins");
@@ -255,9 +258,10 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
     await giveAccess(helena.page, PEOPLE, "Julia Reis");
 
     await openRoom(julia.page);
-    const dialog = await chooseToAdd(julia.page, SALES);
-    await expect(dialog).toHaveCount(0);
-    await expect(conversation(julia.page).getByText(`Julia Reis added the Collection ${SALES}`)).toBeVisible();
+    // The Library's journey, which this one goes on from, gave Atlas its handbook, which Bruno does not read: Atlas is
+    // suspended here (ADR-0082). One edit trades it for the Collection everyone here reads, and Atlas comes back.
+    await changeAgentKnowledge(helena.page, "Atlas", { add: [SALES], remove: [LIBRARY_HANDBOOK] });
+    await expect(conversation(julia.page).getByText(`Atlas brought ${SALES}`)).toBeVisible();
   });
 
   // fails if: the admin can add someone without access to a Collection of the Room, on the screen or straight through
@@ -306,15 +310,20 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
       .toEqual(["email not sent: no provider configured"]);
   });
 
-  // fails if: the link of a Collection a member lacks goes through, or the refusal does not name who lacks it
-  await test.step("2. the admin cannot link a Collection that Bruno lacks, and sees his name", async () => {
-    const dialog = await chooseToAdd(julia.page, PEOPLE);
-    const refused = dialog.getByRole("alert").filter({ hasText: `Can't add ${PEOPLE}` });
+  // fails if: an agent that knows a Collection a member lacks enters the Room, or the step does not name who lacks it
+  await test.step("2. the admin cannot add an agent that knows a Collection Bruno lacks, and sees his name", async () => {
+    await createAgentKnowing(helena.page, CLERK.name, CLERK.description, [PEOPLE]);
+    const step = await openAddAgents(julia.page);
+    // An agent that brings Collections shows what it brings: it is chosen by its name.
+    await step.getByText(`Brings ${PEOPLE}`, { exact: true }).click();
+    const refused = step.getByRole("status", { name: `${CLERK.name} can't join` });
     await expect(refused).toBeVisible();
-    await expect(refused.getByRole("listitem")).toHaveText(["Bruno Martins"]);
-    await dialog.getByRole("button", { name: "Back" }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(conversation(julia.page).getByText(`Julia Reis added the Collection ${PEOPLE}`)).toHaveCount(0);
+    await expect(refused).toContainText("Bruno Martins");
+    await expect(step.getByRole("button", { name: "Add 1 agent" })).toHaveCount(0);
+    await step.getByRole("button", { name: "Back" }).click();
+    await expect(step).toHaveCount(0);
+    await expect(conversation(julia.page).getByText(`Julia Reis added ${CLERK.name}`)).toHaveCount(0);
+    await openRoom(helena.page);
   });
 
   // fails if: Bruno's open Room keeps showing the conversation after his grant is taken, the admin does not see the
@@ -399,14 +408,13 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
     ).toBeVisible();
   });
 
-  // fails if: the reply generated before the admin changed the Room's Collections is posted, or reaches anyone in the
-  // Room, though it cites nothing outside it (the gate compares the versions of the permissions, G5), or the run is not
-  // done again without the Collection taken out; or its two generations are not in one trace
-  await test.step("5. the admin takes a Collection out while the agent answers: the reply is generated again", async () => {
-    // Bruno is suspended, and the suspended do not count when the Room's Collections grow (#3, P1).
-    const dialog = await chooseToAdd(julia.page, PEOPLE);
-    await expect(dialog).toHaveCount(0);
-    await expect(conversation(julia.page).getByText(`Julia Reis added the Collection ${PEOPLE}`)).toBeVisible();
+  // fails if: the reply generated before the Room's Collections changed is posted, or reaches anyone in the Room, though
+  // it cites nothing outside it (the gate compares the versions of the permissions, G5), or the run is not done again
+  // without the Collection taken out; or its two generations are not in one trace
+  await test.step("5. Atlas forgets a Collection while it answers: the reply is generated again", async () => {
+    // Bruno is suspended, and the suspended do not count when the Room's Collections grow (#3, P1): Atlas stays active.
+    await changeAgentKnowledge(helena.page, "Atlas", { add: [PEOPLE] });
+    await expect(conversation(julia.page).getByText(`Atlas brought ${PEOPLE}`)).toBeVisible();
 
     const held = Promise.withResolvers<void>();
     const before = model.received;
@@ -427,14 +435,10 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
     // The search, then the reply the model holds.
     await model.requestArrived(before + 2);
 
-    const panel = julia.page.getByRole("complementary", { name: "Room details" });
-    await panel.getByRole("button", { name: "Collections", exact: true }).click();
-    await panel.getByRole("button", { name: `Remove ${PEOPLE} from Room` }).click();
-    await julia.page
-      .getByRole("alertdialog", { name: `Remove ${PEOPLE}?` })
-      .getByRole("button", { name: "Remove" })
-      .click();
-    await expect(conversation(julia.page).getByText(`Julia Reis removed the Collection ${PEOPLE}`)).toBeVisible();
+    // The same Atlas, saved again without it: a new version, active in the Room, and the Room's permissions move.
+    await changeAgentKnowledge(helena.page, "Atlas", { remove: [PEOPLE] });
+    await expect(conversation(julia.page).getByText(`Atlas took ${PEOPLE} out`)).toBeVisible();
+    await openRoom(helena.page);
     held.resolve();
 
     // Step 4's answer, then the one generated again: nothing in between.

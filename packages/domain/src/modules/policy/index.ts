@@ -23,7 +23,6 @@ export { canDismissRun } from "./can-dismiss-run.ts";
 export { canEditAgentKnowledge } from "./can-edit-agent-knowledge.ts";
 export { canJoin, type JoinPerson } from "./can-join.ts";
 export { canJoinThemself } from "./can-join-themself.ts";
-export { canLinkCollection } from "./can-link-collection.ts";
 export { canMaintainCollection } from "./can-maintain-collection.ts";
 export { canMakeApprovalRule, canRevokeApprovalRule } from "./can-make-approval-rule.ts";
 export {
@@ -38,7 +37,6 @@ export { canManageModelSubscription } from "./can-manage-model-subscription.ts";
 export { canManageModels } from "./can-manage-models.ts";
 export { canManageGroups, canManagePeople, canRemoveFromWorkspace, canSeeUsage } from "./can-manage-people.ts";
 export { canManageRoomAgents } from "./can-manage-room-agents.ts";
-export { canManageRoomCollections } from "./can-manage-room-collections.ts";
 export { canCreateRoutine, canEditRoutine, canManageRoutine } from "./can-manage-routine.ts";
 export { canManageSecurity } from "./can-manage-security.ts";
 export { canCreateSkill, canManageSkills, type SkillCreatorFacts } from "./can-manage-skills.ts";

@@ -53,6 +53,7 @@ function renderPage(routes: Parameters<typeof fakeApiFetch>[0], collection = DOC
     "/api/library/data-sources": { status: 200, body: { dataSources: [] } },
     "/api/members": { status: 200, body: { members: [ANA], invites: [] } },
     [`/api/collections/${collection.id}/grants`]: { status: 200, body: { grants: [] } },
+    [`/api/collections/${collection.id}/agents`]: { status: 200, body: { agents: [], otherAgents: 0 } },
     [`/api/collections/${collection.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
     ...routes,
   });
@@ -147,7 +148,7 @@ it("Give a group access gives the first group as a reader, and a refusal keeps t
 
   fireEvent.click(screen.getByRole("button", { name: "Give a group access" }));
   const dialog = await screen.findByRole("dialog", { name: "Give a group access to Product docs" });
-  expect(dialog).toHaveTextContent("Whoever is in the group can use Product docs and link it to the Rooms they admin.");
+  expect(dialog).toHaveTextContent("Whoever is in the group can use Product docs and give it to the agents they edit.");
   fireEvent.click(within(dialog).getByRole("button", { name: "Give access" }));
 
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("Only maintainers can give access");

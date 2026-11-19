@@ -1,5 +1,5 @@
 import { type Browser, type BrowserContext, expect, type Page, test } from "@playwright/test";
-import { CollectionResponse, MeResponse } from "../packages/contracts/src/index.ts";
+import { AgentResponse, CollectionResponse, MeResponse } from "../packages/contracts/src/index.ts";
 import { composer } from "./support/collaboration.ts";
 import { expectRoomMark } from "./support/room-marks.ts";
 import { stackInfo } from "./support/stack.ts";
@@ -99,8 +99,17 @@ test("suspension announces the loss of access to assistive technology", async ({
   }
   const path = await createRoom(admin.page, "QA access announced suspension");
   await addPerson(admin.page, "julia@northwind.test");
-  const linked = await request(admin, "POST", `${path}/collections`, {
-    collectionId: collection.id,
+  // #758 (ADR-0082): the Room requires the Collection once an agent that knows it is in it.
+  const keeper = await request(owner, "POST", "/agents", {
+    name: `QA keeper ${crypto.randomUUID().slice(0, 8)}`,
+    description: "",
+    instructions: "Answer in one sentence.",
+    model: "gpt-5-mini",
+    collectionIds: [collection.id],
+  });
+  expect(keeper.status()).toBe(201);
+  const linked = await request(admin, "POST", `${path}/agents`, {
+    agentId: AgentResponse.parse(await keeper.json()).id,
     eventId: crypto.randomUUID(),
   });
   expect(linked.status()).toBe(201);

@@ -3,46 +3,67 @@ import type pg from "pg";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
-import { collectionInRoom, connectedCollectionInRoom } from "../../testing/library.ts";
+import {
+  agentKnows,
+  collectionInRoom,
+  connectedCollectionInRoom,
+  linkedByAdminBefore,
+  roomAgentsForget,
+  roomAgentsKnow,
+} from "../../testing/library.ts";
 import { startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
-import { memberOfRoom } from "../../testing/runs.ts";
+import { ATLAS, memberOfRoom } from "../../testing/runs.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { createRoom, listRooms, removeRoomMember } from "../rooms/index.ts";
+import { createAgent } from "../agents/index.ts";
+import { addRoomAgent, createRoom, listRooms, removeRoomMember } from "../rooms/index.ts";
 import { changeWorkspaceRole } from "./change-workspace-role.ts";
 import { createCollection } from "./create-collection.ts";
 import { grantAccess } from "./grant-access.ts";
-import { linkCollection } from "./link-collection.ts";
 import { type RoomSearchScope, readRoomSearchScope, searchRoomLibrary } from "./search-room-library.ts";
-import { unlinkCollection } from "./unlink-collection.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const bob = { subject: "google-bob", email: "bob@globex.test", name: "Bob" };
 
-/** Ada's workspace: its default Room, General, and the Room Launch, both with Ada as admin. */
+/** #755 (ADR-0082): the agent of each Room of `twoRooms`: what it searches is what it knows there. */
+const agentOfRoom = new Map<string, string>();
+const agentIn = (roomId: string) => {
+  const agentId = agentOfRoom.get(roomId);
+  if (agentId === undefined) throw new Error("the Room has no agent");
+  return agentId;
+};
+
+/**
+ * Ada's workspace: its default Room, General, and the Room Launch, both with Ada as admin, each with an agent of its
+ * own, which knows nothing yet: Atlas in General, Scout in Launch.
+ */
 async function twoRooms(deps: TestDeps) {
   const { auth: owner } = await ownerOfNewWorkspace(deps, ada);
   const [general] = await listRooms(deps, owner);
   if (!general) throw new Error("the workspace has no default Room");
   const launch = await createRoom(deps, owner, { name: "Launch" });
   if (!launch.ok) throw new Error(launch.error.code);
+  for (const [roomId, name] of [
+    [general.id, "Atlas"],
+    [launch.value.id, "Scout"],
+  ] as const) {
+    const agent = await createAgent(deps, owner, { ...ATLAS, name });
+    if (!agent.ok) throw new Error(agent.error.code);
+    const added = await addRoomAgent(deps, owner, { roomId, eventId: randomUUID(), agentId: agent.value.id });
+    if (!added.ok) throw new Error(added.error.code);
+    agentOfRoom.set(roomId, agent.value.id);
+  }
   return { owner, generalId: general.id, launchId: launch.value.id };
 }
 
 const titlesOf = (searched: Awaited<ReturnType<typeof searchRoomLibrary>>) =>
   searched.kind === "found" ? searched.hits.map((hit) => hit.title) : searched.kind;
 
-/**
- * #755: these Rooms' Collections are an admin's links, which every agent of the Room searches until K6: any agent,
- * even one that brought nothing, reads them.
- */
-const ANY_AGENT = "0199e5c2-7f3a-7b4c-8d5e-6f708192a4f9";
-
-/** The Room's scope as a run of `ANY_AGENT` reads it, without Tools. */
+/** The Room's scope as a run of its agent reads it, without Tools. */
 async function scopeOf(deps: TestDeps, auth: AuthContext, roomId: string) {
-  const scope = await readRoomSearchScope(deps, auth, { roomId, agentId: ANY_AGENT, agentToolIds: [] });
+  const scope = await readRoomSearchScope(deps, auth, { roomId, agentId: agentIn(roomId), agentToolIds: [] });
   if (scope === undefined) throw new Error("the Room has no scope");
   return scope;
 }
@@ -94,12 +115,7 @@ it("a Collection of chosen pages lets the search see only what descends from the
     items: [{ dataSourceId, nodeId: "page-launch" }],
   });
   if (!created.ok) throw new Error(created.error.code);
-  const linked = await linkCollection(deps, owner, {
-    roomId: launchId,
-    eventId: randomUUID(),
-    collectionId: created.value.id,
-  });
-  if (!linked.ok) throw new Error(linked.error.code);
+  await roomAgentsKnow(deps, owner, launchId, created.value.id);
 
   expect(titlesOf(await search(deps, owner, launchId, "Friday"))).toEqual(["Launch plan"]);
   expect(deps.libraryIndex.searches.map((searched) => searched.slices)).toEqual([
@@ -116,8 +132,8 @@ it("a Room without a Collection has no content, and the Core is not asked", asyn
   expect(deps.libraryIndex.searches).toEqual([]);
 });
 
-// fails if: a Collection unlinked from the Room still feeds its search
-it("a Collection unlinked from the Room is no longer searched", async () => {
+// fails if: a Collection that left the Room with its agent's knowledge still feeds its search
+it("a Collection the Room's agent no longer knows is no longer searched", async () => {
   const deps = makeTestDeps();
   const { owner, launchId } = await twoRooms(deps);
   const { collectionId } = await collectionInRoom(deps, owner, launchId, {
@@ -127,11 +143,25 @@ it("a Collection unlinked from the Room is no longer searched", async () => {
   });
   expect(titlesOf(await search(deps, owner, launchId, "Friday"))).toEqual(["Launch plan"]);
 
-  const unlinked = await unlinkCollection(deps, owner, { roomId: launchId, eventId: randomUUID(), collectionId });
-  if (!unlinked.ok) throw new Error(unlinked.error.code);
+  await roomAgentsForget(deps, owner, launchId, collectionId);
 
   expect(await search(deps, owner, launchId, "Friday")).toEqual({ kind: "no_collection" });
   expect(deps.libraryIndex.searches).toHaveLength(1);
+});
+
+// fails if: an admin's link from before the knowledge moved to the agents feeds an agent's search, before the retirement
+// removes it (#758)
+it("an admin's old link feeds no agent's search, even before it is retired", async () => {
+  const deps = makeTestDeps();
+  const { owner, launchId } = await twoRooms(deps);
+  const dataSourceId = deps.libraryIndex.addDataSource(owner.workspaceId, { name: "Acme Drive", kind: "google_drive" });
+  deps.libraryIndex.addDocument(dataSourceId, { documentId: "doc-launch", title: "Launch plan", text: "Friday." });
+  const old = await createCollection(deps, owner, { name: "Launch", items: [{ dataSourceId }] });
+  if (!old.ok) throw new Error(old.error.code);
+  await linkedByAdminBefore(deps, owner, launchId, old.value.id, "Launch");
+
+  expect(await search(deps, owner, launchId, "Friday")).toEqual({ kind: "no_collection" });
+  expect(deps.libraryIndex.searches).toEqual([]);
 });
 
 // fails if: a search from another workspace reaches the Collections of this one's Room
@@ -146,9 +176,9 @@ it("a person of another workspace finds nothing through this workspace's Room", 
   const { auth: outsider } = await ownerOfNewWorkspace(deps, bob, "Globex");
 
   // #755: the search goes only through a scope, and another workspace's person reads none of this Room.
-  expect(await readRoomSearchScope(deps, outsider, { roomId: launchId, agentId: ANY_AGENT, agentToolIds: [] })).toBe(
-    undefined,
-  );
+  expect(
+    await readRoomSearchScope(deps, outsider, { roomId: launchId, agentId: agentIn(launchId), agentToolIds: [] }),
+  ).toBe(undefined);
   expect(deps.libraryIndex.searches).toEqual([]);
 });
 
@@ -246,12 +276,12 @@ async function holdingCollectionItems<T>(race: () => Promise<T>): Promise<T> {
   }
 }
 
-// fails if: the Room's search scope is not read in one snapshot (`repeatable read`), so a link or an unlink that
-// commits between the read of the permissions' version and the read of the Collections gives the old version with
+// fails if: the Room's search scope is not read in one snapshot (`repeatable read`), so the agent learning or
+// forgetting a Collection, which commits between the read of the permissions' version and the read of the Collections gives the old version with
 // the new Collections, and a run whose generation has the old version searches what it was never given
 it.each([
-  { change: "link", linkedAfter: ["Launch", "Handbook"] },
-  { change: "unlink", linkedAfter: [] },
+  { change: "learn", linkedAfter: ["Launch", "Handbook"] },
+  { change: "forget", linkedAfter: [] },
 ])(
   "a $change committed between the reads of a Room's search scope gives the old version with the old Collections",
   async ({ change, linkedAfter }) => {
@@ -274,21 +304,10 @@ it.each([
 
     const reading = await holdingCollectionItems(async () => {
       const started = await startAndWait(1, () =>
-        readRoomSearchScope(deps, owner, { roomId: launchId, agentId: ANY_AGENT, agentToolIds: [] }),
+        readRoomSearchScope(deps, owner, { roomId: launchId, agentId: agentIn(launchId), agentToolIds: [] }),
       );
-      const changed =
-        change === "link"
-          ? await linkCollection(deps, owner, {
-              roomId: launchId,
-              eventId: randomUUID(),
-              collectionId: handbook.value.id,
-            })
-          : await unlinkCollection(deps, owner, {
-              roomId: launchId,
-              eventId: randomUUID(),
-              collectionId: launch.collectionId,
-            });
-      if (!changed.ok) throw new Error(changed.error.code);
+      if (change === "learn") await agentKnows(deps, owner, agentIn(launchId), [handbook.value.id]);
+      else await roomAgentsForget(deps, owner, launchId, launch.collectionId);
       return started;
     });
     const read = await reading.pending;
@@ -297,7 +316,11 @@ it.each([
       version: 1,
       collections: ["Launch"],
     });
-    const after = await readRoomSearchScope(deps, owner, { roomId: launchId, agentId: ANY_AGENT, agentToolIds: [] });
+    const after = await readRoomSearchScope(deps, owner, {
+      roomId: launchId,
+      agentId: agentIn(launchId),
+      agentToolIds: [],
+    });
     expect({ version: after?.permissionsVersion, collections: collectionsOf(after) }).toEqual({
       version: 2,
       collections: [...linkedAfter].sort(),
@@ -310,7 +333,7 @@ it("a Room scope uses the current workspace role for someone outside the Room", 
   const deps = makeTestDeps();
   const { owner, launchId } = await twoRooms(deps);
   const { auth: other } = await personIn(deps, owner.workspaceId, bob, "member");
-  const input = { roomId: launchId, agentId: ANY_AGENT, agentToolIds: [] };
+  const input = { roomId: launchId, agentId: agentIn(launchId), agentToolIds: [] };
   expect(await readRoomSearchScope(deps, other, input)).toBe(undefined);
   expect((await changeWorkspaceRole(deps, owner, { userId: other.userId, role: "owner" })).ok).toBe(true);
   const staleOwner = { ...other, role: "owner" as const };
@@ -320,7 +343,7 @@ it("a Room scope uses the current workspace role for someone outside the Room", 
 });
 
 // fails if: current authorization is read outside the snapshot of the version and the Collections, or omitted.
-it("requester authorization and search scope share the snapshot across a removal and unlink", async () => {
+it("requester authorization and search scope share the snapshot across a removal and the agent forgetting", async () => {
   const deps = makeTestDeps();
   const { owner, launchId } = await twoRooms(deps);
   const member = await memberOfRoom(deps, owner, launchId, bob);
@@ -328,10 +351,7 @@ it("requester authorization and search scope share the snapshot across a removal
   const collection = await createCollection(deps, owner, { name: "Handbook", items: [{ dataSourceId }] });
   if (!collection.ok) throw new Error(collection.error.code);
   expect((await grantAccess(deps, owner, { collectionId: collection.value.id, userId: member.userId })).ok).toBe(true);
-  expect(
-    (await linkCollection(deps, owner, { roomId: launchId, collectionId: collection.value.id, eventId: randomUUID() }))
-      .ok,
-  ).toBe(true);
+  await roomAgentsKnow(deps, owner, launchId, collection.value.id);
   const reader = makeTestDeps();
   const reached = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
@@ -356,22 +376,14 @@ it("requester authorization and search scope share the snapshot across a removal
   reader.db.$client.on("connect", (client) => {
     client.query = barrier(client.query);
   });
-  const input = { roomId: launchId, agentId: ANY_AGENT, agentToolIds: [] };
+  const input = { roomId: launchId, agentId: agentIn(launchId), agentToolIds: [] };
   const reading = readRoomSearchScope(reader, member, input);
   try {
     await reached.promise;
     expect(
       (await removeRoomMember(deps, owner, { roomId: launchId, userId: member.userId, eventId: randomUUID() })).ok,
     ).toBe(true);
-    expect(
-      (
-        await unlinkCollection(deps, owner, {
-          roomId: launchId,
-          collectionId: collection.value.id,
-          eventId: randomUUID(),
-        })
-      ).ok,
-    ).toBe(true);
+    await roomAgentsForget(deps, owner, launchId, collection.value.id);
   } finally {
     resume.resolve();
     await reading;

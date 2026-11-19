@@ -1,5 +1,6 @@
 import {
   ChangeCollectionAudienceBody,
+  type CollectionAgentsResponse,
   type CollectionAudienceImpactResponse,
   CollectionFileParam,
   CollectionGrantBody,
@@ -311,6 +312,16 @@ export const collectionRoutes = (deps: Deps) =>
       const body: CollectionRoomsResponse = {
         rooms: result.value.rooms.map((room) => ({ id: toPublicId("room", room.id), name: room.name })),
         otherRooms: result.value.otherRooms,
+      };
+      return c.json(body, 200);
+    })
+    // #758 (ADR-0082): the agents of Used by, a reading of its own beside `/rooms`.
+    .get("/:collectionId/agents", validate("param", CollectionParam), async (c) => {
+      const result = await listCollectionRooms(deps, c.get("auth"), collectionIdOf(c.req.valid("param")));
+      if (!result.ok) return collectionProblem(c, result.error);
+      const body: CollectionAgentsResponse = {
+        agents: result.value.agents.map((agent) => ({ id: toPublicId("agent", agent.id), name: agent.name })),
+        otherAgents: result.value.otherAgents,
       };
       return c.json(body, 200);
     })

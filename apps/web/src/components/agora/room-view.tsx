@@ -500,7 +500,8 @@ export function RoomView({
   const knowledge = useRoomAgentKnowledge({
     client,
     roomId: room.id,
-    open: settings === "agents",
+    // #758: Knowledge shows the suspended agents and groups the Collections by the active ones, as Agents does.
+    open: settings === "agents" || settings === "collections",
     events: log.events,
     failureText,
     onSignedOut,
@@ -1060,9 +1061,6 @@ export function RoomView({
             agentsInRoom: (knowledge.knowledge?.agents ?? people.agents).map((agent) => agent.agentId),
             onPreviewAgent: people.previewAgentEntry,
             onAddAgent: people.addAgent,
-            loadCollections: collections.loadLinkable,
-            collectionsInRoom: (collections.collections ?? []).map((collection) => collection.id),
-            onAddCollection: collections.link,
             // The API names members by id; the Room's members, as the log has them, give their names.
             memberName: (userId) => people.members.find((member) => member.userId === userId)?.name ?? "A member",
           }}
@@ -1090,9 +1088,8 @@ export function RoomView({
           toolsError={roomTools.loadError}
           onOpenTools={onOpenTools}
           collections={collections.collections}
+          roomKnowledge={collections.knowledge}
           collectionsError={collections.loadError}
-          nameOf={(userId) => names.get(userId) ?? "Someone"}
-          onRemoveCollection={collections.remove}
           onRename={rename}
           // #441: an archived Room takes no one in until it is restored (#439).
           onJoin={readOnly && !archived ? () => void join() : undefined}
@@ -1130,18 +1127,6 @@ export function RoomView({
         onConfirm={() => void archive.confirm()}
         submitting={archive.archiving}
         submitError={archive.archiveError}
-      />
-      <ConfirmDialog
-        open={collections.removing !== null}
-        onClose={collections.cancelRemove}
-        title={`Remove ${collections.removing?.name ?? ""}?`}
-        description={`Agents in ${roomName} stop searching it. Answers already in the conversation keep their citations, and the Collection stays in the Library.`}
-        confirmLabel="Remove"
-        submittingLabel="Removing…"
-        submittingText={`Removing ${collections.removing?.name ?? ""}…`}
-        onConfirm={() => void collections.confirmRemove()}
-        submitting={collections.removeBusy}
-        submitError={collections.removeError}
       />
       <ConfirmDialog
         open={confirming !== null}

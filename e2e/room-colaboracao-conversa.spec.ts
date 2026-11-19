@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { createAgentKnowing } from "./support/agent-knowledge.ts";
 import {
   api,
   bodyOf,
@@ -353,6 +354,9 @@ test("long history paginates to the start while live messages keep arriving in t
   for (const page of [igor.page, julia.page, helena.page]) await expect(messages(page)).toHaveCount(127);
 });
 
+/** #758: the agent of the cited answer, which knows the handbook the Room reads. */
+const ARCHIVIST = { name: "Archivist", description: "Answers from the shared handbook." };
+
 // fails if: a mention of an agent loses, for anyone in the Room, its Markdown, its citation or the request it answers
 test("an agent mention delivers one formatted cited answer to all three people", async ({ room }) => {
   const { igor, julia, helena, path } = room;
@@ -361,12 +365,6 @@ test("an agent mention delivers one formatted cited answer to all three people",
   let worker: Service | undefined;
   try {
     worker = await startRunWorker(await model.start());
-    await conversation(igor.page).getByRole("button", { name: "Add agent" }).click();
-    const agents = igor.page.getByRole("region", { name: /^Add agents to / });
-    await agents.getByText("Summarizes what the Room agreed on.").click();
-    await agents.getByRole("button", { name: "Add 1 agent" }).click();
-    await expect(agents).toHaveCount(0);
-
     await syncedSource(helena.page, "Notion", "Handbook");
     await helena.page.goto("/library/collections");
     await helena.page.getByRole("button", { name: "Create Collection", exact: true }).click();
@@ -384,14 +382,16 @@ test("an agent mention delivers one formatted cited answer to all three people",
       await tick(access.getByRole("checkbox", { name: new RegExp(name) }));
     await access.getByRole("button", { name: "Give access", exact: true }).click();
     await expect(access).toHaveCount(0);
+    // #758 (ADR-0082): the Room reads the handbook through an agent that knows it, which Igor adds.
+    await createAgentKnowing(helena.page, ARCHIVIST.name, ARCHIVIST.description, [collection]);
+    await conversation(igor.page).getByRole("button", { name: "Add agent" }).click();
+    const agents = igor.page.getByRole("region", { name: /^Add agents to / });
+    // An agent that brings Collections shows what it brings.
+    await agents.getByText(`Brings ${collection}`, { exact: true }).click();
+    await agents.getByRole("button", { name: "Add 1 agent" }).click();
+    await expect(agents).toHaveCount(0);
     const settings = igor.page.getByRole("complementary", { name: "Room details" });
     if (!(await settings.isVisible())) await igor.page.getByTitle("Open Room details", { exact: true }).click();
-    await settings.getByRole("button", { name: "Collections", exact: true }).click();
-    await settings.getByRole("button", { name: "Add Collection" }).click();
-    const collections = igor.page.getByRole("region", { name: /^Add Collections to/ });
-    await tick(collections.getByRole("checkbox", { name: new RegExp(collection) }));
-    await collections.getByRole("button", { name: "Add 1 Collection" }).click();
-    await expect(collections).toHaveCount(0);
     // #886: the panel icon, with the panel open: it closes, and says so.
     const detailsIcon = igor.page.getByRole("button", { name: "Room details", exact: true });
     await expect(detailsIcon).toHaveAttribute("aria-expanded", "true");
@@ -418,17 +418,17 @@ test("an agent mention delivers one formatted cited answer to all three people",
         },
       },
     );
-    await composer(igor.page).pressSequentially("@Atl");
+    await composer(igor.page).pressSequentially("@Arch");
     await expect(
-      igor.page.getByRole("listbox", { name: "Mention" }).getByRole("option", { name: /^Atlas/ }),
+      igor.page.getByRole("listbox", { name: "Mention" }).getByRole("option", { name: /^Archivist/ }),
     ).toBeVisible();
-    // Enter chooses Atlas in the list; it does not send yet.
+    // Enter chooses Archivist in the list; it does not send yet.
     await composer(igor.page).press("Enter");
     expect(model.received).toBe(0);
     await composer(igor.page).pressSequentially(" a question about the handbook");
     await composer(igor.page).press("Enter");
     for (const page of [igor.page, julia.page, helena.page]) {
-      await expect(page.getByRole("status", { name: "Agents working" })).toContainText("Atlas");
+      await expect(page.getByRole("status", { name: "Agents working" })).toContainText("Archivist");
       await expect(conversation(page).locator('article[data-actor="agent"]')).toHaveCount(0);
     }
     await send(julia.page, "The conversation goes on during the answer");
@@ -439,7 +439,7 @@ test("an agent mention delivers one formatted cited answer to all three people",
       // #851: agents keep their identity in the open response, with Copy reachable by keyboard.
       const identity = answer.locator("p").filter({ has: page.getByText("Agent", { exact: true }) });
       await expect(identity).toBeVisible();
-      await expect(identity).toHaveText(/^Atlas\s*Agent\s*v1/);
+      await expect(identity).toHaveText(/^Archivist\s*Agent\s*v1/);
       await expect(answer.getByText("Agent", { exact: true })).toBeVisible();
       await answer.getByRole("button", { name: "Copy message" }).focus();
       await expect(answer.getByRole("button", { name: "Copy message" })).toHaveCSS("opacity", "1");

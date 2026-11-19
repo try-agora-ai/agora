@@ -153,7 +153,7 @@ function GiveGroupAccessDialog({
       open
       onClose={onClose}
       title={`Give a group access to ${collectionName}`}
-      description={`Whoever is in the group can use ${collectionName} and link it to the Rooms they admin.`}
+      description={`Whoever is in the group can use ${collectionName} and give it to the agents they edit.`}
       submitLabel="Give access"
       submittingText="Giving access…"
       onSubmit={attempt.run}

@@ -69,7 +69,6 @@ it("a conversation opens as a Room of its owner alone, with nothing to change in
       canRename: false,
       canManageMembers: false,
       canManageAgents: false,
-      canManageCollections: false,
       archived: false,
       canArchive: false,
       canRestore: false,

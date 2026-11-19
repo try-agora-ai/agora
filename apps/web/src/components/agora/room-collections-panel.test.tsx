@@ -1,52 +1,120 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { RoomAgentKnowledgeResponse, RoomResponse } from "@agora/contracts";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
-import { roomAs } from "@/testing/web-fixtures.ts";
 import { RoomView } from "./room-view.tsx";
 
-// #259: the Collections panel of a Room (design/242-room-collections): everyone sees the Collections the Room's agents
-// search; only its admins add and remove them (#248).
+// #758 (ADR-0082): the Room's Knowledge, read only: the Collections each active agent brought, the suspended agents
+// and what the Room requires. Nobody adds or removes a Collection in the Room, and the retirement of the admins' old
+// links is not told.
 
 const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
 const BEA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Bea Souza", email: "bea@example.com" };
 const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
+const ATLAS = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1";
+const SCOUT = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e2";
+const IRIS = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e3";
 const SALES = "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
-const ONBOARDING = "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2";
-const ROOM = {
+const PRICING = "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2";
+const ROOM: RoomResponse = {
   id: ROOM_ID,
   name: "Launch plan",
   createdAt: "2026-10-02T10:00:00.000Z",
+  lastSeq: 0,
   members: [
-    { userId: ADA.id, name: ADA.name, role: "admin" as const },
-    { userId: BEA.id, name: BEA.name, role: "member" as const },
+    { userId: ADA.id, name: ADA.name, role: "admin", status: "active" },
+    { userId: BEA.id, name: BEA.name, role: "member", status: "active" },
+  ],
+  agents: [
+    { agentId: ATLAS, name: "Atlas", archived: false },
+    { agentId: SCOUT, name: "Scout", archived: false },
+    { agentId: IRIS, name: "Iris", archived: false },
+  ],
+  canRename: true,
+  canManageMembers: true,
+  canManageAgents: true,
+  archived: false,
+  canArchive: true,
+  canRestore: false,
+  canMarkMemory: false,
+  canStartCall: false,
+};
+/** A Collection of the Room, which `agentIds` brought: the list keeps its form, the Knowledge reading says who. */
+const collection = (id: string, name: string, agentIds: string[], connectionKinds: string[] = []) => ({
+  listed: { id, name, linkedBy: ADA.id, linkedAt: "2026-10-02T10:00:00.000Z", connectionKinds },
+  brought: { collectionId: id, agentIds },
+  required: { collectionId: id, name },
+});
+const KNOWLEDGE: RoomAgentKnowledgeResponse = {
+  agents: [
+    { agentId: ATLAS, name: "Atlas", archived: false, status: "active", missingAccess: [] },
+    { agentId: SCOUT, name: "Scout", archived: false, status: "active", missingAccess: [] },
+    {
+      agentId: IRIS,
+      name: "Iris",
+      archived: false,
+      status: "suspended",
+      missingAccess: [
+        {
+          userId: BEA.id,
+          name: "Bea Souza",
+          collections: [{ id: PRICING, name: "Pricing" }],
+          hiddenCollectionCount: 0,
+        },
+      ],
+    },
   ],
 };
-const EVENTS = `/api/rooms/${ROOM_ID}/events`;
-const COLLECTIONS = `/api/rooms/${ROOM_ID}/collections`;
-const LINKABLE = `/api/rooms/${ROOM_ID}/collections/linkable`;
-
-const linked = (id: string, name: string) => ({ id, name, linkedBy: ADA.id, linkedAt: "2026-10-02T10:00:00.000Z" });
-const change = (seq: number, type: "collection.added" | "collection.removed", collectionId: string, name: string) => ({
-  seq,
-  eventId: `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`,
-  type,
-  author: { type: "user", id: ADA.id },
-  payload: { collectionId, name },
+// The retirement's own event, which the panel must not turn into a notice.
+const RETIRED = {
+  seq: 1,
+  eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000001",
+  type: "collection.removed",
+  author: { type: "system" },
+  payload: { collectionId: PRICING, name: "Old pricing", permissionsVersion: 1, reason: "knowledge_moved_to_agents" },
   createdAt: "2026-10-02T10:00:00.000Z",
-});
-const noEvents = { status: 200, body: { events: [], lastSeq: 0 } };
+};
 
-function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user = ADA) {
-  const api = fakeApiFetch({ [EVENTS]: noEvents, ...routes });
-  const live = fakeRealtime();
+type Options = {
+  alsoRequired?: Array<{ collectionId: string; name: string }>;
+  /** The Room's agents as its basic reading has them: the active ones. */
+  agents?: RoomResponse["agents"];
+  agentKnowledge?: { status: number; body: unknown };
+};
+
+function renderRoom(
+  user = ADA,
+  collections = [collection(SALES, "Sales playbook", [ATLAS, SCOUT], ["notion"])],
+  { alsoRequired = [], agentKnowledge = { status: 200, body: KNOWLEDGE }, agents = ROOM.agents }: Options = {},
+) {
+  const api = fakeApiFetch({
+    [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [RETIRED], lastSeq: 1 } },
+    [`/api/rooms/${ROOM_ID}/knowledge`]: {
+      status: 200,
+      body: {
+        brought: collections.map((each) => each.brought),
+        required: [...collections.map((each) => each.required), ...alsoRequired],
+      },
+    },
+    [`/api/rooms/${ROOM_ID}/collections`]: {
+      status: 200,
+      body: { collections: collections.map((each) => each.listed) },
+    },
+    [`/api/rooms/${ROOM_ID}/agent-knowledge`]: agentKnowledge,
+    [`/api/rooms/${ROOM_ID}/tools`]: { status: 200, body: { tools: [], canManageTools: false } },
+  });
   render(
     <RoomView
       navigate={() => undefined}
       client={createApiClient({ fetch: api.fetch })}
-      realtime={live.realtime}
-      room={roomAs(ROOM, user.id)}
+      realtime={fakeRealtime().realtime}
+      room={
+        user.id === ADA.id
+          ? { ...ROOM, agents }
+          : { ...ROOM, agents, canRename: false, canManageMembers: false, canManageAgents: false }
+      }
       workspaceName="Acme"
       user={user}
       failureText={() => "Could not reach Agora."}
@@ -54,456 +122,82 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user = ADA) {
       onRemoved={() => undefined}
     />,
   );
-  return Object.assign(api, { live });
+  return api;
 }
 
-async function openCollections() {
+async function openKnowledge() {
   fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
   const panel = await screen.findByRole("complementary", { name: "Room details" });
-  fireEvent.click(within(panel).getByRole("button", { name: "Collections" }));
-  return panel;
+  fireEvent.click(within(panel).getByRole("button", { name: "Knowledge" }));
+  return within(panel).getByRole("region", { name: "Knowledge" });
 }
 
-// fails if: a member is offered to add or remove a Collection, or does not see the ones the Room uses
-it("a member sees the Room's Collections and who added each, without Add collection or Remove", async () => {
-  renderRoom({ [COLLECTIONS]: { status: 200, body: { collections: [linked(SALES, "Sales playbook")] } } }, BEA);
-
-  const panel = await openCollections();
-
-  expect(await within(panel).findByText("Sales playbook")).toBeTruthy();
-  expect(within(panel).getByText("Added by Ada Lovelace")).toBeTruthy();
-  expect(within(panel).getByText("Only Room admins add and remove Collections.")).toBeTruthy();
-  expect(within(panel).queryByRole("button", { name: "Add Collection" })).toBeNull();
-  expect(within(panel).queryByRole("button", { name: "Remove Sales playbook from Room" })).toBeNull();
-});
-
-// fails if: the panel or the dialog leaves out where the items of a Collection come from, or the dialog how many it
-// has (#285)
-it("the panel and Add Collections say where the items of each Collection come from", async () => {
-  renderRoom({
-    [COLLECTIONS]: {
-      status: 200,
-      body: {
-        collections: [{ ...linked(SALES, "Sales playbook"), connectionKinds: ["notion", "google_drive", "files"] }],
-      },
-    },
-    [LINKABLE]: {
-      status: 200,
-      body: {
-        collections: [{ id: ONBOARDING, name: "Onboarding", connectionKinds: ["google_drive", "files"], itemCount: 3 }],
-      },
-    },
-  });
-
-  const panel = await openCollections();
-  expect(await within(panel).findByText("Notion, Google Drive and Files · Added by Ada Lovelace")).toBeTruthy();
-  fireEvent.click(within(panel).getByRole("button", { name: "Add Collection" }));
-  const step = within(panel).getByRole("region", { name: "Add Collections to Launch plan" });
-  const option = (name: string) =>
-    within(step)
-      .getByRole("checkbox", { name: new RegExp(name) })
-      .closest("label");
-  await within(step).findByRole("checkbox", { name: /Onboarding/ });
-  expect(within(option("Onboarding") ?? step).getByText("From Google Drive and Files · 3 items")).toBeTruthy();
-});
-
-// fails if: the admin cannot add a Collection, is offered one the Room already uses, or the line does not show
-it("an admin adds a Collection: the step leaves out the one already in the Room, and the line joins the conversation", async () => {
-  const api = renderRoom({
-    [COLLECTIONS]: [
-      { status: 200, body: { collections: [linked(SALES, "Sales playbook")] } },
-      { status: 200, body: { collections: [linked(ONBOARDING, "Onboarding"), linked(SALES, "Sales playbook")] } },
-    ],
-    [LINKABLE]: { status: 200, body: { collections: [{ id: ONBOARDING, name: "Onboarding" }] } },
-    [`POST ${COLLECTIONS}`]: { status: 201, body: change(1, "collection.added", ONBOARDING, "Onboarding") },
-  });
-
-  const panel = await openCollections();
-  fireEvent.click(within(panel).getByRole("button", { name: "Add Collection" }));
-  const step = within(panel).getByRole("region", { name: "Add Collections to Launch plan" });
-  fireEvent.click(await within(step).findByRole("checkbox", { name: /Onboarding/ }));
-  expect(within(step).queryByRole("checkbox", { name: /Sales playbook/ })).toBeNull();
-  fireEvent.click(within(step).getByRole("button", { name: "Add 1 Collection" }));
-
-  expect(await screen.findByRole("note")).toHaveProperty("textContent", "Ada Lovelace added the Collection Onboarding");
-  expect(api.bodies).toEqual([{ eventId: expect.any(String), collectionId: ONBOARDING }]);
-  expect(await within(panel).findByText("Onboarding")).toBeTruthy();
-  await waitFor(() =>
-    expect(within(panel).queryByRole("region", { name: "Add Collections to Launch plan" })).toBeNull(),
-  );
-});
-
-// fails if: after the first of two Collections is linked and the second fails, the first can be chosen again or is
-// still counted
-it("when the second of two Collections fails, the first leaves the step, and only the second is left to add", async () => {
-  const MARKETING = "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d3";
-  const api = renderRoom({
-    [COLLECTIONS]: [
-      { status: 200, body: { collections: [] } },
-      { status: 200, body: { collections: [linked(MARKETING, "Marketing")] } },
-    ],
-    [LINKABLE]: {
-      status: 200,
-      body: {
-        collections: [
-          { id: MARKETING, name: "Marketing" },
-          { id: ONBOARDING, name: "Onboarding" },
-        ],
-      },
-    },
-    [`POST ${COLLECTIONS}`]: [
-      { status: 201, body: change(1, "collection.added", MARKETING, "Marketing") },
-      { status: 500, body: { type: "about:blank", title: "Internal error", status: 500, code: "internal" } },
-    ],
-  });
-
-  const panel = await openCollections();
-  fireEvent.click(await within(panel).findByRole("button", { name: "Add Collection" }));
-  const step = within(panel).getByRole("region", { name: "Add Collections to Launch plan" });
-  fireEvent.click(await within(step).findByRole("checkbox", { name: /Marketing/ }));
-  fireEvent.click(within(step).getByRole("checkbox", { name: /Onboarding/ }));
-  fireEvent.click(within(step).getByRole("button", { name: "Add 2 Collections" }));
-
-  expect(await within(step).findByText("Could not reach Agora.")).toBeTruthy();
-  await waitFor(() => expect(within(step).queryByRole("checkbox", { name: /Marketing/ })).toBeNull());
-  expect(within(step).getByRole("button", { name: "Add 1 Collection" })).toBeTruthy();
-  expect(api.bodies).toEqual([
-    { eventId: expect.any(String), collectionId: MARKETING },
-    { eventId: expect.any(String), collectionId: ONBOARDING },
-  ]);
-});
-
-// fails if: a link whose answer was lost is tried again with a new eventId, so the API could link it twice (ADR-0030)
-it("an admin who tries again after a lost answer resends the same eventId", async () => {
-  const api = renderRoom({
-    [COLLECTIONS]: [
-      { status: 200, body: { collections: [] } },
-      { status: 200, body: { collections: [linked(ONBOARDING, "Onboarding")] } },
-    ],
-    [LINKABLE]: { status: 200, body: { collections: [{ id: ONBOARDING, name: "Onboarding" }] } },
-    [`POST ${COLLECTIONS}`]: [
-      new TypeError("Failed to fetch"),
-      { status: 201, body: change(1, "collection.added", ONBOARDING, "Onboarding") },
-    ],
-  });
-
-  const panel = await openCollections();
-  fireEvent.click(await within(panel).findByRole("button", { name: "Add Collection" }));
-  const step = within(panel).getByRole("region", { name: "Add Collections to Launch plan" });
-  fireEvent.click(await within(step).findByRole("checkbox", { name: /Onboarding/ }));
-  fireEvent.click(within(step).getByRole("button", { name: "Add 1 Collection" }));
-  expect(await within(step).findByText("Could not reach Agora.")).toBeTruthy();
-  fireEvent.click(within(step).getByRole("button", { name: "Add 1 Collection" }));
-
-  expect(await screen.findByRole("note")).toHaveProperty("textContent", "Ada Lovelace added the Collection Onboarding");
-  expect(api.bodies).toHaveLength(2);
-  expect(api.bodies[0]).toEqual({ eventId: expect.any(String), collectionId: ONBOARDING });
-  expect(api.bodies[1]).toEqual(api.bodies[0]);
-});
-
-// fails if: a chosen Collection that another admin links meanwhile stays in the selection, so the button counts it and
-// sending tries it again instead of the one still missing
-it("a chosen Collection linked meanwhile by another admin leaves the selection, and sending adds only the rest", async () => {
-  const api = renderRoom({
-    [COLLECTIONS]: [
-      { status: 200, body: { collections: [] } },
-      { status: 200, body: { collections: [linked(ONBOARDING, "Onboarding")] } },
-      { status: 200, body: { collections: [linked(ONBOARDING, "Onboarding"), linked(SALES, "Sales playbook")] } },
-    ],
-    [LINKABLE]: {
-      status: 200,
-      body: {
-        collections: [
-          { id: ONBOARDING, name: "Onboarding" },
-          { id: SALES, name: "Sales playbook" },
-        ],
-      },
-    },
-    [`POST ${COLLECTIONS}`]: { status: 201, body: change(2, "collection.added", SALES, "Sales playbook") },
-  });
-
-  const panel = await openCollections();
-  await waitFor(() => expect(api.live.opened.length).toBeGreaterThan(0));
-  const source = api.live.latest();
-  act(() => source.emit("ready", { rooms: [] }));
-  fireEvent.click(await within(panel).findByRole("button", { name: "Add Collection" }));
-  const step = within(panel).getByRole("region", { name: "Add Collections to Launch plan" });
-  fireEvent.click(await within(step).findByRole("checkbox", { name: /Onboarding/ }));
-  fireEvent.click(within(step).getByRole("checkbox", { name: /Sales playbook/ }));
-  expect(within(step).getByRole("button", { name: "Add 2 Collections" })).toBeTruthy();
-
-  act(() =>
-    source.emit("room.event", { roomId: ROOM_ID, event: change(1, "collection.added", ONBOARDING, "Onboarding") }, "1"),
-  );
-
-  await waitFor(() => expect(within(step).queryByRole("checkbox", { name: /Onboarding/ })).toBeNull());
-  fireEvent.click(within(step).getByRole("button", { name: "Add 1 Collection" }));
-  await waitFor(() =>
-    expect(within(panel).queryByRole("region", { name: "Add Collections to Launch plan" })).toBeNull(),
-  );
-  expect(api.bodies).toEqual([{ eventId: expect.any(String), collectionId: SALES }]);
-});
-
-// fails if: the eventId of a link confirmed by the live stream outlives it, so adding the Collection again after removing
-// it resends the old eventId and the API answers with the old event without linking it (ADR-0030)
-it("a Collection linked through the live stream after a lost answer, removed and added again, is sent with a new eventId", async () => {
-  const api = renderRoom({
-    [COLLECTIONS]: [
-      { status: 200, body: { collections: [] } },
-      { status: 200, body: { collections: [linked(ONBOARDING, "Onboarding")] } },
-      { status: 200, body: { collections: [linked(ONBOARDING, "Onboarding"), linked(SALES, "Sales playbook")] } },
-      { status: 200, body: { collections: [linked(SALES, "Sales playbook")] } },
-      { status: 200, body: { collections: [linked(ONBOARDING, "Onboarding"), linked(SALES, "Sales playbook")] } },
-    ],
-    [LINKABLE]: {
-      status: 200,
-      body: {
-        collections: [
-          { id: ONBOARDING, name: "Onboarding" },
-          { id: SALES, name: "Sales playbook" },
-        ],
-      },
-    },
-    [`POST ${COLLECTIONS}`]: [
-      new TypeError("Failed to fetch"),
-      { status: 201, body: change(2, "collection.added", SALES, "Sales playbook") },
-      { status: 201, body: change(4, "collection.added", ONBOARDING, "Onboarding") },
-    ],
-    [`DELETE ${COLLECTIONS}/${ONBOARDING}`]: {
-      status: 201,
-      body: change(3, "collection.removed", ONBOARDING, "Onboarding"),
-    },
-  });
-
-  const panel = await openCollections();
-  await waitFor(() => expect(api.live.opened.length).toBeGreaterThan(0));
-  const source = api.live.latest();
-  act(() => source.emit("ready", { rooms: [] }));
-  fireEvent.click(await within(panel).findByRole("button", { name: "Add Collection" }));
-  let step = within(panel).getByRole("region", { name: "Add Collections to Launch plan" });
-  fireEvent.click(await within(step).findByRole("checkbox", { name: /Onboarding/ }));
-  fireEvent.click(within(step).getByRole("checkbox", { name: /Sales playbook/ }));
-  fireEvent.click(within(step).getByRole("button", { name: "Add 2 Collections" }));
-  expect(await within(step).findByText("Could not reach Agora.")).toBeTruthy();
-  act(() =>
-    source.emit("room.event", { roomId: ROOM_ID, event: change(1, "collection.added", ONBOARDING, "Onboarding") }, "1"),
-  );
-  await waitFor(() => expect(within(step).queryByRole("checkbox", { name: /Onboarding/ })).toBeNull());
-  fireEvent.click(within(step).getByRole("button", { name: "Add 1 Collection" }));
-  await waitFor(() =>
-    expect(within(panel).queryByRole("region", { name: "Add Collections to Launch plan" })).toBeNull(),
-  );
-
-  fireEvent.click(await within(panel).findByRole("button", { name: "Remove Onboarding from Room" }));
-  const confirm = await screen.findByRole("alertdialog", { name: "Remove Onboarding?" });
-  fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
-  await waitFor(() => expect(within(panel).queryByText("Onboarding")).toBeNull());
-  fireEvent.click(within(panel).getByRole("button", { name: "Add Collection" }));
-  step = within(panel).getByRole("region", { name: "Add Collections to Launch plan" });
-  fireEvent.click(await within(step).findByRole("checkbox", { name: /Onboarding/ }));
-  fireEvent.click(within(step).getByRole("button", { name: "Add 1 Collection" }));
-  await waitFor(() =>
-    expect(within(panel).queryByRole("region", { name: "Add Collections to Launch plan" })).toBeNull(),
-  );
-
-  expect(await within(panel).findByText("Onboarding")).toBeTruthy();
-  expect(api.bodies).toEqual([
-    { eventId: expect.any(String), collectionId: ONBOARDING },
-    { eventId: expect.any(String), collectionId: SALES },
-    { eventId: expect.any(String) },
-    { eventId: expect.any(String), collectionId: ONBOARDING },
-  ]);
-  expect(api.bodies[3]).not.toEqual(api.bodies[0]);
-});
-
-// fails if: removing does not ask first, or the Room does not show who removed which Collection
-it("an admin removes a Collection after confirming, and the line joins the conversation", async () => {
-  const api = renderRoom({
-    [COLLECTIONS]: [
-      { status: 200, body: { collections: [linked(SALES, "Sales playbook")] } },
-      { status: 200, body: { collections: [] } },
-    ],
-    [`DELETE ${COLLECTIONS}/${SALES}`]: { status: 201, body: change(1, "collection.removed", SALES, "Sales playbook") },
-  });
-
-  const panel = await openCollections();
-  fireEvent.click(await within(panel).findByRole("button", { name: "Remove Sales playbook from Room" }));
-  const confirm = await screen.findByRole("alertdialog", { name: "Remove Sales playbook?" });
-  expect(api.requests.some((request) => request.startsWith("DELETE"))).toBe(false);
-  fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
-
-  expect(await screen.findByRole("note")).toHaveProperty(
-    "textContent",
-    "Ada Lovelace removed the Collection Sales playbook",
-  );
-  expect(await within(panel).findByText("No Collections yet.")).toBeTruthy();
-});
-
-// fails if: a removal whose answer was lost is tried again with a new eventId, so the API could remove it twice (ADR-0030)
-it("an admin who confirms a removal again after a lost answer resends the same eventId", async () => {
-  const api = renderRoom({
-    [COLLECTIONS]: [
-      { status: 200, body: { collections: [linked(SALES, "Sales playbook")] } },
-      { status: 200, body: { collections: [] } },
-    ],
-    [`DELETE ${COLLECTIONS}/${SALES}`]: [
-      new TypeError("Failed to fetch"),
-      { status: 201, body: change(1, "collection.removed", SALES, "Sales playbook") },
-    ],
-  });
-
-  const panel = await openCollections();
-  fireEvent.click(await within(panel).findByRole("button", { name: "Remove Sales playbook from Room" }));
-  const confirm = await screen.findByRole("alertdialog", { name: "Remove Sales playbook?" });
-  fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
-  expect(await within(confirm).findByText("Could not reach Agora.")).toBeTruthy();
-  fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
-
-  expect(await screen.findByRole("note")).toHaveProperty(
-    "textContent",
-    "Ada Lovelace removed the Collection Sales playbook",
-  );
-  expect(api.bodies).toEqual([{ eventId: expect.any(String) }, { eventId: expect.any(String) }]);
-  expect(api.bodies[1]).toEqual(api.bodies[0]);
-});
-
-// fails if: an empty Room does not say so, or offers to add to who may not
+// fails if: an admin or a member is offered to add or remove a Collection in the Room, the Collections are not grouped
+// by the active agent that brought each, or the panel tells of the retirement of an old link
 it.each([
-  ["an admin", ADA, true],
-  ["a member", BEA, false],
-])("%s sees a Room without Collections as such", async (_who, user, canAdd) => {
-  renderRoom({ [COLLECTIONS]: { status: 200, body: { collections: [] } } }, user);
+  ["an admin", ADA],
+  ["a member", BEA],
+])("%s reads the Knowledge by agent, with no Add, no Remove and no notice of what left", async (_, user) => {
+  renderRoom(user);
 
-  const panel = await openCollections();
+  const knowledge = await openKnowledge();
 
-  expect(await within(panel).findByText("No Collections yet.")).toBeTruthy();
-  expect(within(panel).queryByRole("button", { name: "Add Collection" }) !== null).toBe(canAdd);
+  // The suspended agents come with the current knowledge, read after the panel opens.
+  await within(knowledge).findByRole("region", { name: "Suspended agents" });
+  const atlas = within(knowledge).getByRole("region", { name: "Atlas" });
+  expect(await within(atlas).findByText("Sales playbook")).toBeTruthy();
+  expect(within(atlas).getByText("Notion")).toBeTruthy();
+  expect(within(within(knowledge).getByRole("region", { name: "Scout" })).getByText("Sales playbook")).toBeTruthy();
+  expect(within(knowledge).queryAllByRole("button", { name: /Add|Remove/ })).toEqual([]);
+  expect(within(knowledge).queryByText(/Old pricing/)).toBeNull();
+  expect(within(knowledge).queryByText(/removed|moved/i)).toBeNull();
+  expect(screen.queryByText(/Old pricing/)).toBeNull();
 });
 
-// fails if: an admin without access to any Collection gets an empty list to submit instead of being told why
-it("an admin with access to no Collection is told an Owner gives access, with nothing to add", async () => {
-  renderRoom({
-    [COLLECTIONS]: { status: 200, body: { collections: [] } },
-    [LINKABLE]: { status: 200, body: { collections: [] } },
-  });
+// fails if: a suspended agent is grouped with the active ones, or the panel does not say what keeps it out
+it("a suspended agent shows apart, with who lacks what, and brings no Collection", async () => {
+  renderRoom();
 
-  const panel = await openCollections();
-  fireEvent.click(await within(panel).findByRole("button", { name: "Add Collection" }));
-  const step = within(panel).getByRole("region", { name: "Add Collections to Launch plan" });
+  const knowledge = await openKnowledge();
 
-  expect(
-    await within(step).findByText("No Collections available to add. An Owner gives access in Library → Collections."),
-  ).toBeTruthy();
-  expect(within(step).getByRole("button", { name: "Add Collections" })).toBeDisabled();
+  const suspended = await within(knowledge).findByRole("region", { name: "Suspended agents" });
+  expect(within(suspended).getByText("Iris")).toBeTruthy();
+  expect(await within(suspended).findByText(/Pricing/)).toBeTruthy();
+  expect(within(knowledge).queryByRole("region", { name: "Iris" })).toBeNull();
 });
 
-// fails if: the panel or Add Collections still say everyone reads the answers, the leak accepted until epic 3 (D14)
-it("the panel and Add Collections say everyone in the Room needs access, not that everyone reads the answers", async () => {
-  renderRoom({
-    [COLLECTIONS]: { status: 200, body: { collections: [linked(SALES, "Sales playbook")] } },
-    [LINKABLE]: { status: 200, body: { collections: [{ id: ONBOARDING, name: "Onboarding" }] } },
-  });
+// fails if: the panel does not say that only people with access to every Collection can be in the Room, or an agent
+// that brought nothing reads as bringing something
+it("the panel says what the Room requires, and an agent that knows nothing says so", async () => {
+  renderRoom(BEA, [collection(SALES, "Sales playbook", [ATLAS])]);
 
-  const panel = await openCollections();
-  expect(
-    within(panel).getByText(
-      "Agents in this Room search these Collections when they answer. Only people with access to all of them can be in the Room.",
-    ),
-  ).toBeTruthy();
-  fireEvent.click(within(panel).getByRole("button", { name: "Add Collection" }));
-  const step = within(panel).getByRole("region", { name: "Add Collections to Launch plan" });
+  const knowledge = await openKnowledge();
 
-  expect(
-    within(step).getByText(
-      "Every active member must have access. Suspended members do not count when adding a Collection.",
-    ),
-  ).toBeTruthy();
+  expect(within(knowledge).getByText(/Only people with access to all of them can be in the Room\./)).toBeTruthy();
+  const scout = await within(knowledge).findByRole("region", { name: "Scout" });
+  expect(await within(scout).findByText("Knows no Collections.")).toBeTruthy();
 });
 
-// fails if: the refusal reads as a generic error or opens a dialog, names the wrong people or more than five, or
-// leaves the Collection chosen to send again
-it("when members lack access, the step names the first five who lack it, +N more, and adds nothing", async () => {
-  const people = ["Bruno Lima", "Elisa Prado", "Fábio Nunes", "Gabriela Reis", "Hugo Martins", "Iris Melo", "João Paz"];
-  const ids = people.map((_, i) => `user_0199e5c2-7f3a-7b4c-8d5e-6f708192a4${i.toString().padStart(2, "0")}`);
-  const joined = people.map((name, i) => ({
-    seq: i + 1,
-    eventId: `0199e5c2-7f3a-7b4c-8d5e-${(i + 1).toString().padStart(12, "0")}`,
-    type: "member.added",
-    author: { type: "user", id: ADA.id },
-    payload: { userId: ids[i], name },
-    createdAt: "2026-10-02T10:00:00.000Z",
-  }));
-  const api = renderRoom({
-    [EVENTS]: { status: 200, body: { events: joined, lastSeq: joined.length } },
-    [COLLECTIONS]: { status: 200, body: { collections: [] } },
-    [LINKABLE]: { status: 200, body: { collections: [{ id: SALES, name: "Sales playbook" }] } },
-    [`POST ${COLLECTIONS}`]: {
-      status: 409,
-      body: {
-        type: "about:blank",
-        title: "Members without access",
-        status: 409,
-        code: "members_without_access",
-        detail: "7 members of the Room cannot read this Collection.",
-        userIds: ids,
-      },
-    },
-  });
-  const panel = await openCollections();
-  fireEvent.click(await within(panel).findByRole("button", { name: "Add Collection" }));
-  const adding = within(panel).getByRole("region", { name: "Add Collections to Launch plan" });
-  fireEvent.click(await within(adding).findByRole("checkbox", { name: /Sales playbook/ }));
+// fails if: the Knowledge leaves out of what the Room requires a Collection that left after an agent answered with it
+// (P9), though entering still asks for it
+it("what the Room requires includes a Collection that left after an agent answered with it", async () => {
+  renderRoom(BEA, undefined, { alsoRequired: [{ collectionId: PRICING, name: "Answered pricing" }] });
 
-  fireEvent.click(within(adding).getByRole("button", { name: "Add 1 Collection" }));
+  const knowledge = await openKnowledge();
 
-  const refused = await within(adding).findByRole("alert");
-  expect(within(refused).getByText("Can't add Sales playbook")).toBeVisible();
-  expect(within(refused).getByText("These people need access:")).toBeVisible();
-  expect(
-    within(refused)
-      .getAllByRole("listitem")
-      .map((item) => item.textContent),
-  ).toEqual(["Bruno Lima", "Elisa Prado", "Fábio Nunes", "Gabriela Reis", "Hugo Martins"]);
-  expect(within(refused).getByText("+2 more")).toBeTruthy();
-  expect(
-    within(refused).getByText(
-      "Ask an Owner to give them access in Library → Collections, then add Sales playbook again.",
-    ),
-  ).toBeVisible();
-  expect(screen.queryByRole("dialog")).toBeNull();
-  expect(within(adding).getByRole("checkbox", { name: /Sales playbook/ })).not.toBeChecked();
-  expect(within(adding).getByRole("button", { name: "Add Collections" })).toBeDisabled();
-  expect(api.bodies).toEqual([{ eventId: expect.any(String), collectionId: SALES }]);
+  const required = await within(knowledge).findByRole("region", { name: "Required to join" });
+  expect(within(required).getByText("Sales playbook")).toBeTruthy();
+  expect(within(required).getByText("Answered pricing")).toBeTruthy();
 });
 
-// fails if: a single member who lacks access is not named, or a "+0 more" shows
-it("the refusal for one member names them, with no +N more", async () => {
-  renderRoom({
-    [COLLECTIONS]: { status: 200, body: { collections: [] } },
-    [LINKABLE]: { status: 200, body: { collections: [{ id: SALES, name: "Sales playbook" }] } },
-    [`POST ${COLLECTIONS}`]: {
-      status: 409,
-      body: {
-        type: "about:blank",
-        title: "Members without access",
-        status: 409,
-        code: "members_without_access",
-        detail: "A member of the Room cannot read this Collection.",
-        userIds: [BEA.id],
-      },
-    },
-  });
-  const panel = await openCollections();
-  fireEvent.click(await within(panel).findByRole("button", { name: "Add Collection" }));
-  const adding = within(panel).getByRole("region", { name: "Add Collections to Launch plan" });
-  fireEvent.click(await within(adding).findByRole("checkbox", { name: /Sales playbook/ }));
-  fireEvent.click(within(adding).getByRole("button", { name: "Add 1 Collection" }));
+// fails if: a failed reading of the current access reads as a Room without agents, though its only agent may be
+// suspended there
+it("when the current access cannot be read, the Knowledge says so and does not claim the Room has no agents", async () => {
+  // Iris, suspended, is the Room's only agent: its basic reading lists none.
+  renderRoom(ADA, undefined, { agentKnowledge: { status: 503, body: {} }, agents: [] });
 
-  const refused = await within(adding).findByRole("alert");
-  expect(
-    within(refused)
-      .getAllByRole("listitem")
-      .map((item) => item.textContent),
-  ).toEqual(["Bea Souza"]);
-  expect(within(refused).queryByText(/more$/)).toBeNull();
+  const knowledge = await openKnowledge();
+
+  expect(await within(knowledge).findByText("Could not reach Agora.")).toBeTruthy();
+  expect(within(knowledge).queryByText(/No agents yet/)).toBeNull();
 });

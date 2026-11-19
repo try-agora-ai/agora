@@ -1,5 +1,6 @@
 import { type ReceivedSpan, startOtlpReceiver } from "@agora/telemetry/testing";
 import { type Browser, type BrowserContext, expect, type Locator, type Page } from "@playwright/test";
+import { changeAgentKnowledge, createAgentKnowing } from "./support/agent-knowledge.ts";
 import { composer } from "./support/collaboration.ts";
 import { chooseSourceRoot } from "./support/connections.ts";
 import { FakeModel, type ReadChunk } from "./support/fake-model.ts";
@@ -124,14 +125,17 @@ async function mentionAtlas(page: Page, request: string) {
   await expect(conversation(page).getByTestId("message-text").filter({ hasText: request })).toHaveCount(1);
 }
 
-/** Opens the Room's Collections and the step that adds one. */
-async function openAddCollections(page: Page) {
+/** Opens the Room's Agents and the step that adds one (#758: a Room has the Collections its agents know). */
+async function openAddAgents(page: Page) {
   const panel = page.getByRole("complementary", { name: "Room details" });
   if (!(await panel.isVisible())) await page.getByTitle("Open Room details", { exact: true }).click();
-  await panel.getByRole("button", { name: "Collections", exact: true }).click();
-  await panel.getByRole("button", { name: "Add Collection" }).click();
-  return panel.getByRole("region", { name: `Add Collections to ${ROOM}` });
+  await panel.getByRole("button", { name: "Agents", exact: true }).click();
+  await panel.getByRole("button", { name: "Add agent", exact: true }).click();
+  return panel.getByRole("region", { name: `Add agents to ${ROOM}` });
 }
+
+/** An agent of the walkthrough that knows only the Collection, to show the refused entry. */
+const SCRIBE = { name: "Scribe", description: "Answers from the company handbook." };
 
 /**
  * What the fake model does for one question: it asks for the agent's search with `query`, then answers with `answer`
@@ -178,8 +182,8 @@ test("the six steps of the Library demo", async ({ browser }) => {
       .toContain("Synced 2 documents");
   });
 
-  // fails if: a person without a grant sees the Collection to link, or the Owner cannot choose pages and folders or
-  // give one person access
+  // fails if: a person without a grant sees the Collection, or the Owner cannot choose pages and folders or give one
+  // person access
   await test.step("2. the Owner creates a Collection of pages and folders and gives one person access", async () => {
     await openSidebarPage(helena.page, "Library", "Collections");
     await expect(helena.page.getByRole("heading", { level: 1, name: "Collections" })).toBeVisible();
@@ -196,13 +200,12 @@ test("the six steps of the Library demo", async ({ browser }) => {
     await helena.page.getByRole("button", { name: "Create collection" }).click();
     await expect(helena.page.getByRole("heading", { level: 1, name: COLLECTION })).toBeVisible();
 
-    // Julia runs the Room, but has no grant yet: the Collection is not hers to add.
-    const dialog = await openAddCollections(julia.page);
-    await expect(dialog.getByRole("checkbox")).toHaveCount(1);
-    await expect(dialog.getByRole("checkbox", { name: "Company 0 items", exact: true })).toBeVisible();
-    await expect(dialog.getByRole("checkbox", { name: new RegExp(COLLECTION) })).toHaveCount(0);
-    await julia.page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
+    // Julia runs the Room, but has no grant yet: the Collection is not hers to give an agent.
+    await openSidebarPage(julia.page, "Library", "Collections");
+    await expect(julia.page.getByRole("heading", { level: 1, name: "Collections" })).toBeVisible();
+    await expect(julia.page.getByRole("button", { name: "Company", exact: true })).toBeVisible();
+    await expect(julia.page.getByRole("button", { name: COLLECTION, exact: true })).toHaveCount(0);
+    await openSidebarPage(julia.page, "Work", ROOM);
 
     await helena.page.getByRole("button", { name: "Give access" }).click();
     const access = helena.page.getByRole("dialog", { name: `Give access to ${COLLECTION}` });
@@ -214,21 +217,26 @@ test("the six steps of the Library demo", async ({ browser }) => {
     ).toBeVisible();
   });
 
-  // fails if: a member of the Room without access does not stop the link (#301), or the refusal does not name who lacks
-  // it and say what to do, as collections.pen's Add refused (#309)
-  await test.step("the link is refused while a member of the Room has no access", async () => {
-    const dialog = await openAddCollections(julia.page);
-    await tick(dialog.getByRole("checkbox", { name: new RegExp(COLLECTION) }));
-    await dialog.getByRole("button", { name: "Add 1 Collection" }).click();
-    const refused = dialog.getByRole("alert").filter({ hasText: `Can't add ${COLLECTION}` });
+  // fails if: a member of the Room without access does not keep out an agent that knows the Collection (#301, ADR-0082),
+  // or the step does not name who lacks it and say what to do (#945)
+  await test.step("an agent that knows the Collection is kept out while a member of the Room has no access", async () => {
+    await createAgentKnowing(helena.page, SCRIBE.name, SCRIBE.description, [COLLECTION]);
+    const step = await openAddAgents(julia.page);
+    // An agent that brings Collections shows what it brings: it is chosen by its name.
+    await step.getByText(`Brings ${COLLECTION}`, { exact: true }).click();
+    const refused = step.getByRole("status", { name: `${SCRIBE.name} can't join` });
     await expect(refused).toBeVisible();
-    await expect(refused.getByText("These people need access:")).toBeVisible();
-    await expect(refused.getByRole("listitem")).toHaveText(["Igor Santos"]);
-    await dialog.getByRole("button", { name: "Back" }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(conversation(julia.page).getByText(`Julia Reis added the Collection ${COLLECTION}`)).toHaveCount(0);
+    await expect(refused).toContainText("Igor Santos");
+    await expect(refused).toContainText(`Ask an Owner to give them access, then add ${SCRIBE.name}.`);
+    await expect(step.getByRole("button", { name: "Add 1 agent" })).toHaveCount(0);
+    await step.getByRole("button", { name: "Back" }).click();
+    await expect(step).toHaveCount(0);
+    await expect(conversation(julia.page).getByText(`Julia Reis added ${SCRIBE.name}`)).toHaveCount(0);
 
     // Igor is in the Room: the Owner gives him access too, so everyone in it reads the Collection.
+    await helena.page.goto("/library/collections");
+    await helena.page.getByRole("button", { name: COLLECTION, exact: true }).click();
+    await expect(helena.page.getByRole("heading", { level: 1, name: COLLECTION })).toBeVisible();
     await helena.page.getByRole("button", { name: "Give access" }).click();
     const access = helena.page.getByRole("dialog", { name: `Give access to ${COLLECTION}` });
     await tick(access.getByRole("checkbox", { name: /Igor Santos/ }));
@@ -239,14 +247,11 @@ test("the six steps of the Library demo", async ({ browser }) => {
     ).toBeVisible();
   });
 
-  // fails if: the admin of the Room, with everyone in it given access, cannot link the Collection, or the Room does
-  // not say so
-  await test.step("3. the admin of the Room links the Collection to it", async () => {
-    const dialog = await openAddCollections(julia.page);
-    await tick(dialog.getByRole("checkbox", { name: new RegExp(COLLECTION) }));
-    await dialog.getByRole("button", { name: "Add 1 Collection" }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(conversation(julia.page).getByText(`Julia Reis added the Collection ${COLLECTION}`)).toBeVisible();
+  // fails if: with everyone in the Room given access, the Room's agent does not bring the Collection it now knows, or
+  // the Room does not say so (ADR-0082)
+  await test.step("3. Atlas learns the Collection and brings it into the Room", async () => {
+    await changeAgentKnowledge(helena.page, "Atlas", { add: [COLLECTION] });
+    await expect(conversation(julia.page).getByText(`Atlas brought ${COLLECTION}`)).toBeVisible();
   });
 
   // fails if: the reply is not the agent's one answer, without the citation of the document that has it, its passage

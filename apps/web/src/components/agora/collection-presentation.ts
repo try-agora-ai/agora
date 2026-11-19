@@ -40,7 +40,7 @@ export const collectionAccess = (collection: Knowledge, owners: number, grants: 
   description:
     collection.audience === "open"
       ? "Everyone in this workspace can read this Collection, including people who join later. Maintainers manage its name, description and access."
-      : `People with access can use ${collection.name} and link it to the Rooms they admin. Owners always have access.`,
+      : `People with access can use ${collection.name} and give it to the agents they edit. Owners always have access.`,
   empty:
     grants === 0 && collection.audience !== "open"
       ? `Only Owners have access to ${collection.name}. Give access to people of the workspace so they can use it in their Rooms.`
@@ -57,8 +57,8 @@ export function revokePresentation(collection: Knowledge, person: { name: string
     title: `Remove ${name}'s ${kind}?`,
     description:
       collection.audience === "open"
-        ? `${name}'s individual role in ${collection.name} will be removed. They can still read it and link it to Rooms because it is open to everyone in this workspace.`
-        : `${name} can't use ${collection.name} or link it to Rooms anymore. You can give access again later.`,
+        ? `${name}'s individual role in ${collection.name} will be removed. They can still read it and give it to agents because it is open to everyone in this workspace.`
+        : `${name} can't use ${collection.name} or give it to agents anymore. You can give access again later.`,
     confirmLabel: `Remove ${kind}`,
     submittingText: `Removing ${kind}…`,
   };
@@ -92,7 +92,7 @@ export const agentsKnowing = (agents: Array<{ name: string }>) =>
 export const openPresentation = (name: string) => ({
   title: `Open ${name} to everyone?`,
   description:
-    "Everyone in this workspace, including people who join later, can read it and link it to their Rooms. People and agents suspended only for lacking it come back.",
+    "Everyone in this workspace, including people who join later, can read it and give it to their agents. People and agents suspended only for lacking it come back.",
   confirmLabel: "Open to everyone",
   submittingText: "Opening to everyone…",
 });

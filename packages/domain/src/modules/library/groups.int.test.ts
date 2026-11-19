@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps, unreachableDb } from "../../testing/deps.ts";
+import { bringIn } from "../../testing/library.ts";
 import { holdingCollection, holdingPerson, holdingRoom, holdingWorkspace, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
@@ -31,7 +32,6 @@ import {
   removeGroupMember,
   renameGroup,
 } from "./groups.ts";
-import { linkCollection } from "./link-collection.ts";
 import { listGrants } from "./list-grants.ts";
 import { revokeAccess } from "./revoke-access.ts";
 
@@ -93,7 +93,7 @@ async function scenario(deps: TestDeps) {
   must(await grantAccess(deps, owner.auth, { collectionId: sales, userId: admin.auth.userId }));
   must(await grantAccess(deps, owner.auth, { collectionId: sales, userId: member.auth.userId }));
   const launch = await newRoom(deps, admin.auth, "Launch", [member.auth]);
-  must(await linkCollection(deps, admin.auth, { roomId: launch, eventId: randomUUID(), collectionId: sales }));
+  must(await bringIn(deps, admin.auth, launch, sales));
   must(await revokeAccess(deps, owner.auth, { collectionId: sales, userId: member.auth.userId }));
   return { ada: owner.auth, bea: admin.auth, cal: member.auth, sales, launch };
 }
@@ -268,7 +268,7 @@ it("the preview of a group's removal names who loses what, and the removal suspe
   for (const person of [bea, cal]) must(await grantAccess(deps, ada, { collectionId: pricing, userId: person.userId }));
   const old = await newRoom(deps, bea, "Old", [cal]);
   for (const collectionId of [sales, pricing]) {
-    must(await linkCollection(deps, bea, { roomId: old, eventId: randomUUID(), collectionId }));
+    must(await bringIn(deps, bea, old, collectionId));
   }
   must(await revokeAccess(deps, ada, { collectionId: pricing, userId: cal.userId }));
 
@@ -431,7 +431,7 @@ it("a group's removal, a revoke of the person's own grant and another group's re
   must(await grantGroupAccess(deps, ada, { collectionId: pricing, groupId: other }));
   must(await addGroupMember(deps, ada, { groupId: team, userId: cal.userId }));
   must(await addGroupMember(deps, ada, { groupId: other, userId: cal.userId }));
-  must(await linkCollection(deps, bea, { roomId: launch, eventId: randomUUID(), collectionId: pricing }));
+  must(await bringIn(deps, bea, launch, pricing));
 
   // All three wait at Launch, where Cal is active and which requires both Collections, each having read what it
   // changes: Sales through one group, Pricing of his own and through the other.
@@ -566,9 +566,7 @@ it("leaving a group while the Collection is linked to another of the person's Ro
   // The link holds the Collection and waits on Cal's grant; the removal, which read the Rooms before the link
   // committed, waits on the Collection.
   const { linked, removed } = await holdingGrants(sales, cal.userId, async () => {
-    const linking = await startAndWait(1, () =>
-      linkCollection(deps, bea, { roomId: pricing, eventId: randomUUID(), collectionId: sales }),
-    );
+    const linking = await startAndWait(1, () => bringIn(deps, bea, pricing, sales));
     const removing = await startAndWait(2, () => removeGroupMember(deps, ada, { groupId: team, userId: cal.userId }));
     return { linked: linking.pending, removed: removing.pending };
   });
@@ -690,7 +688,7 @@ it("revoking a group's grant suspends its person and brings no agent back", asyn
   must(await grantGroupAccess(deps, ada, { collectionId: sales, groupId: team }));
   must(await addGroupMember(deps, ada, { groupId: team, userId: cal.userId }));
   const deals = await newRoom(deps, ada, "Deals", [bea, cal]);
-  must(await linkCollection(deps, ada, { roomId: deals, eventId: randomUUID(), collectionId: sales }));
+  must(await bringIn(deps, ada, deals, sales));
   const atlas = must(await createAgent(deps, ada, { ...ATLAS, collectionIds: [] })).id;
   must(await addRoomAgent(deps, ada, { roomId: deals, eventId: randomUUID(), agentId: atlas }));
   // Cal does not read Notes: Atlas waits for him.
@@ -931,7 +929,7 @@ it("a revoke of a group's grant holds what it changes for update, what it reads 
   for (const person of [bea, cal]) must(await grantAccess(deps, ada, { collectionId: pricing, userId: person.userId }));
   const old = await newRoom(deps, bea, "Old", [cal]);
   for (const collectionId of [sales, pricing]) {
-    must(await linkCollection(deps, bea, { roomId: old, eventId: randomUUID(), collectionId }));
+    must(await bringIn(deps, bea, old, collectionId));
   }
   must(await revokeAccess(deps, ada, { collectionId: pricing, userId: cal.userId }));
   const lunch = await newRoom(deps, bea, "Lunch", [cal]);
@@ -985,11 +983,11 @@ it("a group's grant holds only the Rooms where its people are suspended", async 
   const pricing = await newCollection(deps, ada, "Pricing");
   for (const person of [bea, cal]) must(await grantAccess(deps, ada, { collectionId: pricing, userId: person.userId }));
   const deals = await newRoom(deps, bea, "Deals", [cal]);
-  must(await linkCollection(deps, bea, { roomId: deals, eventId: randomUUID(), collectionId: pricing }));
+  must(await bringIn(deps, bea, deals, pricing));
   const team = await newGroup(deps, ada, "Pricing team");
   must(await addGroupMember(deps, ada, { groupId: team, userId: cal.userId }));
   // Cal is active in Deals and suspended in Launch; Launch requires Sales, not Pricing.
-  must(await linkCollection(deps, bea, { roomId: launch, eventId: randomUUID(), collectionId: pricing }));
+  must(await bringIn(deps, bea, launch, pricing));
 
   const states = await holdingPerson(ada, async () => {
     const granting = await startAndWait(1, () => grantGroupAccess(deps, ada, { collectionId: pricing, groupId: team }));
@@ -1019,7 +1017,7 @@ it("a group's change takes its Rooms by id, whatever order its people come in", 
   const smaller = await newRoom(deps, bea, "Smaller", [later]);
   const larger = await newRoom(deps, bea, "Larger", [first]);
   for (const roomId of [smaller, larger]) {
-    must(await linkCollection(deps, bea, { roomId, eventId: randomUUID(), collectionId: sales }));
+    must(await bringIn(deps, bea, roomId, sales));
   }
 
   const states = await holdingRoom(smaller, async () => {

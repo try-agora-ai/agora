@@ -11,12 +11,10 @@ import {
   decideApproval,
   getWorkspaceRun,
   grantAccess,
-  linkCollection,
   listRoomEvents,
   postMessage,
   queueRuns,
   type RoomEvent,
-  unlinkCollection,
 } from "@agora/domain";
 import {
   collectionInRoom,
@@ -27,6 +25,8 @@ import {
   makeTestDeps,
   memberOfRoom,
   mentionOf,
+  roomAgentsForget,
+  roomAgentsKnow,
   roomWithAgent,
   startFakeLinearMcpServer,
   testWorkerConnections,
@@ -90,10 +90,7 @@ async function queuedRun(deps: TestDeps, server: FakeLinearMcpServer) {
   await giveAtlasTools(deps, owner, agentId, [toolId]);
   const member = await memberOfRoom(deps, owner, roomId, bea);
   const request = await queued(deps, owner, { roomId, agentId, triggerSeq: requestSeq });
-  const unlink = async () => {
-    const unlinked = await unlinkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId });
-    if (!unlinked.ok) throw new Error(unlinked.error.code);
-  };
+  const unlink = () => roomAgentsForget(deps, owner, roomId, collectionId);
   return { request, owner, member, unlink };
 }
 
@@ -368,12 +365,7 @@ it("a request the gate refused opens no wait: the next one gets its place back a
     if (!design.ok) throw new Error(design.error.code);
     const granted = await grantAccess(deps, owner, { collectionId: design.value.id, userId: member.userId });
     if (!granted.ok) throw new Error(granted.error.code);
-    const linked = await linkCollection(deps, owner, {
-      roomId: request.roomId,
-      eventId: randomUUID(),
-      collectionId: design.value.id,
-    });
-    if (!linked.ok) throw new Error(linked.error.code);
+    await roomAgentsKnow(deps, owner, request.roomId, design.value.id);
   };
   const runtime = new FakeAgentRuntime()
     .willAskApproval("linear__create_issue", ISSUE, { after: linkAnother })

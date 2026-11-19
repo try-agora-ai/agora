@@ -1,9 +1,9 @@
-import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { roomAgentsKnow } from "../../testing/library.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { memberOfRoom, roomWithAgents } from "../../testing/runs.ts";
-import { createCollection, grantAccess, linkCollection, revokeAccess } from "../library/index.ts";
+import { createCollection, grantAccess, revokeAccess } from "../library/index.ts";
 import { followAttention } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { listRoomsWithApprovals } from "./list-rooms-with-approvals.ts";
@@ -49,9 +49,7 @@ it("working changes reach only active Room members with no message content", asy
   for (const auth of [member, suspended]) {
     expect(await grantAccess(deps, owner, { collectionId, userId: auth.userId })).toMatchObject({ ok: true });
   }
-  expect(await linkCollection(deps, owner, { roomId, collectionId, eventId: randomUUID() })).toMatchObject({
-    ok: true,
-  });
+  await roomAgentsKnow(deps, owner, roomId, collectionId);
   expect(await revokeAccess(deps, owner, { collectionId, userId: suspended.userId })).toMatchObject({ ok: true });
   const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds });
   if (!run) throw new Error("Missing run");

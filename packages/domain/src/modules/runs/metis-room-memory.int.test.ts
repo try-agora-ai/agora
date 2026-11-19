@@ -226,7 +226,9 @@ it("reads only current memberships and never copies them into personal memory", 
     "member",
   );
   const stranger = await ownerOfNewWorkspace(s.deps, { subject: "cy", email: "cy@test.test", name: "Cy" });
-  const { createCollection, grantAccess, linkCollection } = await import("../library/index.ts");
+  const { createCollection, grantAccess } = await import("../library/index.ts");
+  const { createAgent } = await import("../agents/index.ts");
+  const { addRoomAgent } = await import("../rooms/index.ts");
   const restricted = await createCollection(s.deps, s.owner, { name: "Restricted plans", items: [] });
   if (!restricted.ok) throw Error(restricted.error.code);
   expect(
@@ -235,16 +237,23 @@ it("reads only current memberships and never copies them into personal memory", 
   for (const auth of [other.auth, stranger.auth]) {
     const room = await createRoom(s.deps, auth, { name: "Restricted launch" });
     if (!room.ok) throw Error(room.error.code);
-    if (auth.workspaceId === s.owner.workspaceId)
-      expect(
-        (
-          await linkCollection(s.deps, auth, {
-            roomId: room.value.id,
-            eventId: randomUUID(),
-            collectionId: restricted.value.id,
-          })
-        ).ok,
-      ).toBe(true);
+    // ADR-0082: the Room requires the Collection its agent knows.
+    if (auth.workspaceId === s.owner.workspaceId) {
+      const keeper = await createAgent(s.deps, s.owner, {
+        name: "Keeper",
+        description: "Keeps the plans",
+        instructions: "Answer in one sentence.",
+        model: "test-small",
+        collectionIds: [restricted.value.id],
+      });
+      if (!keeper.ok) throw Error(keeper.error.code);
+      const added = await addRoomAgent(s.deps, auth, {
+        roomId: room.value.id,
+        eventId: randomUUID(),
+        agentId: keeper.value.id,
+      });
+      expect(added.ok).toBe(true);
+    }
     const source = await postMessage(s.deps, auth, {
       roomId: room.value.id,
       eventId: randomUUID(),

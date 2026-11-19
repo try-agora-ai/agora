@@ -41,6 +41,7 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA
   // #821: every other read of the panel has an answer: a failed one shows the same text as a rename that failed, and a
   // test waiting for that text would go on while the rename is still saving.
   const api = fakeApiFetch({
+    [COLLECTIONS.replace(/collections$/, "knowledge")]: { status: 200, body: { brought: [], required: [] } },
     [COLLECTIONS]: { status: 200, body: { collections: [] } },
     [TOOLS]: { status: 200, body: { tools: [], canManageTools: false } },
     [ATTENTION]: { status: 200, body: { runs: [] } },

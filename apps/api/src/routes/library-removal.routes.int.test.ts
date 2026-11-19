@@ -18,6 +18,7 @@ import { makeTestDeps, signIn } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
+import { bringInOverHttp } from "../testing/room-knowledge.ts";
 
 // #316: an Owner removes a Connection or a file sent; the API checks who and whether a Room uses it, and asks the
 // Connectors and the vault to take it out.
@@ -147,10 +148,7 @@ it("a Connection that feeds a Collection linked to a Room is refused with source
     201,
     RoomCreatedResponse,
   );
-  const linked = await sendJson(app, owner.session, `/rooms/${room.id}/collections`, {
-    collectionId: collection.id,
-    eventId: crypto.randomUUID(),
-  });
+  const linked = await bringInOverHttp(app, owner.session, room.id, [collection.id]);
   expect(linked.status).toBe(201);
 
   const refused = await expectJson(

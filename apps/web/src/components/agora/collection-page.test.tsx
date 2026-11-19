@@ -57,6 +57,7 @@ function renderPage(routes: Parameters<typeof fakeApiFetch>[0], collection = DOC
     [`/api/collections/${collection.id}`]: { status: 200, body: collection },
     "/api/library/data-sources": DATA_SOURCES,
     "/api/members": MEMBERS,
+    [`/api/collections/${collection.id}/agents`]: { status: 200, body: { agents: [], otherAgents: 0 } },
     [`/api/collections/${collection.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
     [`/api/collections/${collection.id}/groups`]: NO_GROUPS,
     ...routes,
@@ -186,7 +187,7 @@ it("removing a person's access, after the confirmation, takes them off the list"
   );
   const dialog = await screen.findByRole("alertdialog", { name: "Remove Bruno Costa's access?" });
   expect(dialog).toHaveTextContent(
-    "Bruno Costa can't use Product docs or link it to Rooms anymore. You can give access again later.",
+    "Bruno Costa can't use Product docs or give it to agents anymore. You can give access again later.",
   );
   expect(api.requests).not.toContain(`DELETE ${GRANTS_URL}/${BRUNO.userId}`);
   fireEvent.click(within(dialog).getByRole("button", { name: "Remove access" }));
@@ -350,7 +351,7 @@ it("Used by of a Collection in no Room says it is not in a Room yet", async () =
 
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "Used by · 0" }), { button: 0 });
   expect(await screen.findByRole("heading", { name: "Not in a Room yet" })).toBeVisible();
-  expect(screen.getByText("A Room uses it once it is linked there.")).toBeVisible();
+  expect(screen.getByText("A Room uses it once an agent that knows it is added there.")).toBeVisible();
   expect(screen.queryByRole("list", { name: "Rooms with this Collection" })).toBeNull();
   expect(screen.queryByText(/other Room/)).toBeNull();
 });
@@ -358,6 +359,7 @@ it("Used by of a Collection in no Room says it is not in a Room yet", async () =
 // fails if: a failed reading of Used by takes the page down, or Try again does not read it again and clear the error
 it("a failure to read Used by stays in its tab, and Try again reads it again", async () => {
   const { api } = renderPage({
+    [ROOMS_URL.replace(/rooms$/, "agents")]: { status: 200, body: { agents: [], otherAgents: 0 } },
     [ROOMS_URL]: [
       { status: 503, body: {} },
       { status: 200, body: { rooms: [LAUNCH], otherRooms: 0 } },
@@ -383,7 +385,9 @@ it("another Collection reads its own Used by", async () => {
     [`/api/collections/${next.id}`]: { status: 200, body: next },
     [GRANTS_URL]: { status: 200, body: { grants: [] } },
     [`/api/collections/${next.id}/grants`]: { status: 200, body: { grants: [] } },
+    [ROOMS_URL.replace(/rooms$/, "agents")]: { status: 200, body: { agents: [], otherAgents: 0 } },
     [ROOMS_URL]: { status: 200, body: { rooms: [LAUNCH], otherRooms: 0 } },
+    [`/api/collections/${next.id}/agents`]: { status: 200, body: { agents: [], otherAgents: 0 } },
     [`/api/collections/${next.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
     [`/api/collections/${next.id}/groups`]: NO_GROUPS,
     "/api/library/data-sources": DATA_SOURCES,
@@ -443,7 +447,7 @@ it.each(["reader", "maintainer"] as const)(
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveAccessibleName("Remove Bruno Costa's role?");
     expect(dialog).toHaveTextContent(
-      "Bruno Costa's individual role in Product docs will be removed. They can still read it and link it to Rooms because it is open to everyone in this workspace.",
+      "Bruno Costa's individual role in Product docs will be removed. They can still read it and give it to agents because it is open to everyone in this workspace.",
     );
     expect(within(dialog).getByRole("button", { name: "Remove role" })).toBeInTheDocument();
     expect(api.requests).not.toContain(`DELETE ${GRANTS_URL}/${BRUNO.userId}`);
@@ -743,8 +747,10 @@ it.each(["loaded", "failed"] as const)(
       [`/api/collections/${DOCS.id}/people`]:
         initial === "failed" ? { status: 500, body: {} } : { status: 200, body: { people: [ANA, BRUNO] } },
       [`/api/collections/${next.id}/people`]: pending.promise,
+      [`/api/collections/${DOCS.id}/agents`]: { status: 200, body: { agents: [], otherAgents: 0 } },
       [`/api/collections/${DOCS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
       [`/api/collections/${DOCS.id}/groups`]: NO_GROUPS,
+      [`/api/collections/${next.id}/agents`]: { status: 200, body: { agents: [], otherAgents: 0 } },
       [`/api/collections/${next.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
       [`/api/collections/${next.id}/groups`]: NO_GROUPS,
     });
@@ -808,6 +814,7 @@ it("resets source names before reading from a changed client", async () => {
     [`/api/collections/${DOCS.id}`]: { status: 200, body: DOCS },
     [GRANTS_URL]: { status: 200, body: { grants: [] } },
     "/api/members": MEMBERS,
+    [`/api/collections/${DOCS.id}/agents`]: { status: 200, body: { agents: [], otherAgents: 0 } },
     [`/api/collections/${DOCS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
     [`/api/collections/${DOCS.id}/groups`]: NO_GROUPS,
   };
@@ -1037,7 +1044,7 @@ it("opening a restricted Collection asks first and then opens it to everyone", a
   fireEvent.click(await screen.findByRole("button", { name: "Open to everyone" }));
   const dialog = await screen.findByRole("alertdialog", { name: "Open Product docs to everyone?" });
   expect(dialog).toHaveTextContent(
-    "Everyone in this workspace, including people who join later, can read it and link it to their Rooms. People and agents suspended only for lacking it come back.",
+    "Everyone in this workspace, including people who join later, can read it and give it to their agents. People and agents suspended only for lacking it come back.",
   );
   expect(writes(api.requests)).toEqual([]);
   fireEvent.click(within(dialog).getByRole("button", { name: "Open to everyone" }));
@@ -1196,8 +1203,10 @@ it("another Collection reads its own impact", async () => {
     [`/api/collections/${next.id}`]: { status: 200, body: next },
     [GRANTS_URL]: { status: 200, body: { grants: [] } },
     [`/api/collections/${next.id}/grants`]: { status: 200, body: { grants: [] } },
+    [`/api/collections/${DOCS.id}/agents`]: { status: 200, body: { agents: [], otherAgents: 0 } },
     [`/api/collections/${DOCS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
     [`/api/collections/${DOCS.id}/groups`]: NO_GROUPS,
+    [`/api/collections/${next.id}/agents`]: { status: 200, body: { agents: [], otherAgents: 0 } },
     [`/api/collections/${next.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
     [`/api/collections/${next.id}/groups`]: NO_GROUPS,
     [`/api/collections/${next.id}/audience-impact`]: IMPACT,

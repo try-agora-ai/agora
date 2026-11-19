@@ -3,16 +3,10 @@ import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
+import { roomAgentsKnow } from "../../testing/library.ts";
 import { memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
 import { giveAtlasTools } from "../../testing/tools.ts";
-import {
-  classifyToolOperations,
-  createCollection,
-  createTool,
-  grantAccess,
-  linkCollection,
-  revokeAccess,
-} from "../library/index.ts";
+import { classifyToolOperations, createCollection, createTool, grantAccess, revokeAccess } from "../library/index.ts";
 import { canRunAnswerFor } from "../policy/index.ts";
 import {
   changeMemberRole,
@@ -68,9 +62,7 @@ async function checkRequester(kind: "operation" | "search", mode: "active" | "re
   const collection = await createCollection(deps, owner, { name: "Handbook", items: [{ dataSourceId }] });
   if (!collection.ok) throw new Error(collection.error.code);
   expect((await grantAccess(deps, owner, { collectionId: collection.value.id, userId: member.userId })).ok).toBe(true);
-  expect(
-    (await linkCollection(deps, owner, { roomId, collectionId: collection.value.id, eventId: randomUUID() })).ok,
-  ).toBe(true);
+  await roomAgentsKnow(deps, owner, roomId, collection.value.id);
   const created = await createTool(deps, owner, {
     name: "Tracker",
     serverUrl: SERVER,

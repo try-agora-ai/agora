@@ -567,14 +567,17 @@ export async function setCollectionAudience(
     .where(and(inWorkspace(collection.workspaceId, auth), eq(collection.id, collectionId)));
 }
 
-/** ADR-0104: the active agents whose current version knows the Collection, by name: who a change of audience reaches. */
+/**
+ * ADR-0104: the active agents whose current version knows the Collection, by name: who a change of audience reaches.
+ * #758: with that version, by which "Used by" decides who sees each one.
+ */
 export async function listAgentsKnowing(
   db: Db | Tx,
   auth: AuthContext,
   collectionId: string,
-): Promise<Array<{ id: string; name: string }>> {
+): Promise<Array<{ id: string; name: string; versionId: string }>> {
   return db
-    .selectDistinct({ id: agent.id, name: agent.name })
+    .selectDistinct({ id: agent.id, name: agent.name, versionId: agentVersionCollection.agentVersionId })
     .from(agentVersionCollection)
     .innerJoin(
       agent,

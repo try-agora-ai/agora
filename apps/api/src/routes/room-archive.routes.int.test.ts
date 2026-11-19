@@ -12,7 +12,7 @@ import {
   toPublicId,
   WorkspaceResponse,
 } from "@agora/contracts";
-import { changeRunState, createCollection, endRunWithoutReply } from "@agora/domain";
+import { changeRunState, endRunWithoutReply } from "@agora/domain";
 import {
   askApproval,
   type FakeLinearMcpServer,
@@ -135,14 +135,9 @@ async function scenario() {
   const olgaPerson = await person(olga, "owner");
   const bobSession = await signIn(deps, "google", bob);
   await post(app, bobSession, "/workspaces", { name: "Globex" });
-  // A Collection of the workspace not linked to the Room, for the Room to refuse.
-  const dataSourceId = deps.libraryIndex.addDataSource(workspaceId, { name: "Engineering wiki", kind: "notion" });
-  const collection = await createCollection(deps, owner, { name: "Engineering", items: [{ dataSourceId }] });
-  if (!collection.ok) throw new Error(collection.error.code);
   return {
     deps,
     askedRunId: toPublicId("run", asked.runId),
-    collectionId: toPublicId("collection", collection.value.id),
     app,
     session,
     roomId,
@@ -250,10 +245,6 @@ it("an archived Room refuses every write with room_archived, and is still read",
     ],
     ["agent", post(app, session, `/rooms/${roomId}/agents`, { eventId: nextEventId(), agentId: s.irisId })],
     [
-      "Collection",
-      post(app, session, `/rooms/${roomId}/collections`, { eventId: nextEventId(), collectionId: s.collectionId }),
-    ],
-    [
       "rename",
       app.request(`/rooms/${roomId}`, {
         method: "PATCH",
@@ -284,9 +275,8 @@ it("an archived Room refuses every write with room_archived, and is still read",
   });
 });
 
-// fails if: an archived Room lets its people, roles, agents or Collections change, or keeps a member from leaving it
-// (#711)
-it("an archived Room refuses managing its people, agents and Collections, and a member still leaves it", async () => {
+// fails if: an archived Room lets its people, roles or agents change, or keeps a member from leaving it (#711)
+it("an archived Room refuses managing its people and agents, and a member still leaves it", async () => {
   const s = await scenario();
   const { app, session, roomId } = s;
   expect((await archive(app, session, roomId)).status).toBe(201);
@@ -297,7 +287,6 @@ it("an archived Room refuses managing its people, agents and Collections, and a 
     ["remove a member", send(session, "DELETE", `/rooms/${roomId}/members/${s.bea.userId}`)],
     ["change a role", send(session, "PATCH", `/rooms/${roomId}/members/${s.bea.userId}`, { role: "admin" })],
     ["remove an agent", send(session, "DELETE", `/rooms/${roomId}/agents/${s.atlasId}`)],
-    ["unlink a Collection", send(session, "DELETE", `/rooms/${roomId}/collections/${s.collectionId}`)],
   ];
   const codes: Record<string, unknown> = {};
   for (const [name, request] of changes) {

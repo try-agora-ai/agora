@@ -6,7 +6,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
-import { collectionInRoom } from "../../testing/library.ts";
+import { collectionInRoom, roomAgentsForget } from "../../testing/library.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
 import { giveAtlasTools, linearTool, toolServerFor } from "../../testing/tools.ts";
@@ -17,7 +17,6 @@ import {
   getTool,
   replaceToolToken,
   retireTool,
-  unlinkCollection,
 } from "../library/index.ts";
 import { listRooms, postMessage } from "../rooms/index.ts";
 import { beginGeneration } from "./begin-generation.ts";
@@ -262,10 +261,7 @@ it("unlinking the Collection of its audience during the run makes the next call 
   });
   const begun = await beginGeneration(deps, owner, { runId });
   if (!begun.ok) throw new Error(begun.error.code);
-  const unlink = async () => {
-    const unlinked = await unlinkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId });
-    if (!unlinked.ok) throw new Error(unlinked.error.code);
-  };
+  const unlink = () => roomAgentsForget(deps, owner, roomId, collectionId);
   const runtime = new FakeAgentRuntime().willCallTools(
     [{ tool: "linear__list_issues", args: {}, before: unlink }],
     ([output]) => output ?? "",

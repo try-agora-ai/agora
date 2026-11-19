@@ -79,6 +79,7 @@ it("Add people is a step in the panel, and Back returns to People keeping the se
         body: { people: [{ userId: DIEGO, name: "Diego Rocha", email: "diego@acme.com", missingCollections: [] }] },
       },
     ],
+    [COLLECTIONS.replace(/collections$/, "knowledge")]: { status: 200, body: { brought: [], required: [] } },
     [COLLECTIONS]: { status: 200, body: { collections: [] } },
   });
   const panel = await openPanel();
@@ -179,6 +180,7 @@ it.each([
 ])("%s at the start of an empty Room opens its step in Room settings", async (button, step) => {
   renderRoom({
     [`/api/rooms/${ROOM_ID}/candidates`]: { status: 200, body: { people: [] } },
+    [COLLECTIONS.replace(/collections$/, "knowledge")]: { status: 200, body: { brought: [], required: [] } },
     [COLLECTIONS]: { status: 200, body: { collections: [] } },
     "/api/agents": { status: 200, body: { agents: [], canCreate: true } },
   });
@@ -207,6 +209,7 @@ it.each(["Add people", "Add agent"])(
     try {
       renderRoom({
         [`/api/rooms/${ROOM_ID}/candidates`]: { status: 200, body: { people: [] } },
+        [COLLECTIONS.replace(/collections$/, "knowledge")]: { status: 200, body: { brought: [], required: [] } },
         [COLLECTIONS]: { status: 200, body: { collections: [] } },
         "/api/agents": CATALOG,
       });
