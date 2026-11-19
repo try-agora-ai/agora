@@ -225,16 +225,50 @@ it("a retirement the vault failed is tried again by the next disconnection", asy
   const owner = await ownerWithFeature(deps);
   await connectModelSubscription(deps, owner.auth);
   deps.connectionCredentials.approveDevice("CODE-1", chatgpt);
-  const held = deps.connectionCredentials.holdNextDevicePoll();
-  const polling = pollModelSubscription(deps, owner.auth);
-  await held.arrived;
-  await disconnectModelSubscription(deps, owner.auth);
+  await pollModelSubscription(deps, owner.auth);
   deps.connectionCredentials.failNextRetire();
-  held.release();
-  await polling;
+  expect(await disconnectModelSubscription(deps, owner.auth)).toEqual({
+    ok: false,
+    error: { code: "provider_unavailable" },
+  });
   expect(deps.connectionCredentials.credentials.map((each) => each.status)).toEqual(["active"]);
 
   expect(await disconnectModelSubscription(deps, owner.auth)).toEqual({ ok: true, value: null });
 
+  expect(deps.connectionCredentials.credentials).toEqual([]);
+});
+
+// fails if: a sign-in the vault completed, whose answer was lost, leaves a credential active after disconnecting
+it("disconnecting an attempt whose completion was lost retires the credential the vault kept", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerWithFeature(deps);
+  await connectModelSubscription(deps, owner.auth);
+  deps.connectionCredentials.approveDevice("CODE-1", chatgpt);
+  deps.connectionCredentials.loseNextDevicePollAnswer();
+  expect(await pollModelSubscription(deps, owner.auth)).toEqual({ ok: false, error: { code: "provider_unavailable" } });
+  expect(deps.connectionCredentials.credentials.map((each) => each.status)).toEqual(["active"]);
+
+  expect(await disconnectModelSubscription(deps, owner.auth)).toEqual({ ok: true, value: null });
+
+  expect(deps.connectionCredentials.credentials).toEqual([]);
+});
+
+// fails if: after a retirement the vault failed, reading the subscription again hides it instead of finishing it
+it("reading the subscription finishes a retirement the vault failed", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerWithFeature(deps);
+  await connectModelSubscription(deps, owner.auth);
+  deps.connectionCredentials.approveDevice("CODE-1", chatgpt);
+  await pollModelSubscription(deps, owner.auth);
+  deps.connectionCredentials.failNextRetire();
+  expect(await disconnectModelSubscription(deps, owner.auth)).toEqual({
+    ok: false,
+    error: { code: "provider_unavailable" },
+  });
+
+  expect(await getModelSubscription(deps, owner.auth)).toEqual({
+    ok: true,
+    value: { provider: "openai-codex", state: "not_connected" },
+  });
   expect(deps.connectionCredentials.credentials).toEqual([]);
 });

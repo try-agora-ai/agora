@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   foreignKey,
   integer,
@@ -155,6 +156,11 @@ export const modelSubscription = pgTable(
      * finished the sign-in), until the vault retires it; the next disconnection tries again.
      */
     retireCredentialId: uuid("retire_credential_id"),
+    /**
+     * An attempt ended while still connecting, whose answer from the vault may have been lost: the vault is asked
+     * once more about its device code, and a credential it kept for it is retired.
+     */
+    settleAuthorization: boolean("settle_authorization").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table): PgTableExtraConfigValue[] => [

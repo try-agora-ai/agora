@@ -103,11 +103,16 @@ export async function markSubscriptionEnded(
   scope: WorkspaceScope,
   id: string,
   now: Date,
-  retire: string | null = null,
+  options: { retire?: string | null; settle?: boolean } = {},
 ): Promise<void> {
   await db
     .update(modelSubscription)
-    .set({ status: "ended", endedAt: now, ...(retire !== null && { retireCredentialId: retire }) })
+    .set({
+      status: "ended",
+      endedAt: now,
+      ...(options.retire && { retireCredentialId: options.retire }),
+      ...(options.settle && { settleAuthorization: true }),
+    })
     .where(and(inWorkspace(modelSubscription.workspaceId, scope), eq(modelSubscription.id, id)));
 }
 
@@ -141,5 +146,32 @@ export async function clearCredentialToRetire(db: Db | Tx, scope: WorkspaceScope
   await db
     .update(modelSubscription)
     .set({ retireCredentialId: null })
+    .where(and(inWorkspace(modelSubscription.workspaceId, scope), eq(modelSubscription.id, id)));
+}
+
+/** The workspace's attempts ended while connecting, whose device code the vault is still to be asked about. */
+export async function listAttemptsToSettle(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+): Promise<Array<{ id: string; authorizationId: string }>> {
+  const rows = await db
+    .select({ id: modelSubscription.id, authorizationId: modelSubscription.authorizationId })
+    .from(modelSubscription)
+    .where(and(inWorkspace(modelSubscription.workspaceId, scope), eq(modelSubscription.settleAuthorization, true)));
+  return rows.flatMap((row) =>
+    row.authorizationId === null ? [] : [{ id: row.id, authorizationId: row.authorizationId }],
+  );
+}
+
+/** The vault answered about the attempt `id`: anything it kept is now marked to retire. */
+export async function markAttemptSettled(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  id: string,
+  credentialId: string | null,
+): Promise<void> {
+  await db
+    .update(modelSubscription)
+    .set({ settleAuthorization: false, ...(credentialId !== null && { retireCredentialId: credentialId }) })
     .where(and(inWorkspace(modelSubscription.workspaceId, scope), eq(modelSubscription.id, id)));
 }

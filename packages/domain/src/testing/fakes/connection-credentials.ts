@@ -366,6 +366,12 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
     return { arrived: arrival.promise, release: () => release.resolve() };
   }
 
+  /** #1166: the next poll of a device code does its work at the vault and loses its answer, as a timeout would. */
+  loseNextDevicePollAnswer(): void {
+    this.devicePollAnswerLost = true;
+  }
+  private devicePollAnswerLost = false;
+
   /** #1166: the next retirement finds the vault down. */
   failNextRetire(): void {
     this.retireUnavailable = true;
@@ -463,6 +469,10 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
       });
       device.status = "connected";
       device.credentialId = credentialId;
+    }
+    if (this.devicePollAnswerLost) {
+      this.devicePollAnswerLost = false;
+      return err({ code: "provider_unavailable" as const });
     }
     if (device.status === "connected" && device.credentialId && device.approvedAs) {
       return ok({ status: "connected" as const, credentialId: device.credentialId, account: device.approvedAs });

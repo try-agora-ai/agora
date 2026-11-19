@@ -1,5 +1,5 @@
 {
-  "id": "73d8334a-3cf3-4a7a-82ff-9dd4cb616e8f",
+  "id": "1a37342b-cd16-4dbb-8925-d71b9d6ef5f0",
   "prevId": "605fdc3e-d186-481f-a05a-dc40ca260551",
   "version": "7",
   "dialect": "postgresql",
@@ -479,6 +479,13 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "settle_authorization": {
+          "name": "settle_authorization",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",

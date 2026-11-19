@@ -11,7 +11,9 @@ import {
   clearCredentialToRetire,
   findLiveSubscription,
   insertConnectingSubscription,
+  listAttemptsToSettle,
   listCredentialsToRetire,
+  markAttemptSettled,
   markCredentialToRetire,
   markSubscriptionConnected,
   markSubscriptionEnded,
@@ -79,6 +81,8 @@ export async function getModelSubscription(
   auth: AuthContext,
 ): Promise<Result<ModelSubscriptionView, NotFound | Unavailable>> {
   if (!(await mayManage(deps, auth))) return err({ code: "not_found" });
+  // What an earlier disconnection left with the vault is finished here, so reloading the page finishes it too.
+  if (!(await settleEnded(deps, auth))) return err({ code: "provider_unavailable" });
   const live = await findLiveSubscription(deps.db, auth);
   if (!live) return ok({ provider: PROVIDER, state: "not_connected" });
   if (live.status === "connecting" || live.credentialId === null)
@@ -112,7 +116,7 @@ export async function connectModelSubscription(
     await lockSubscriptions(tx, auth);
     const current = await findLiveSubscription(tx, auth, { lock: true });
     if (current?.status === "connected") return false;
-    if (current) await markSubscriptionEnded(tx, auth, current.id, now);
+    if (current) await markSubscriptionEnded(tx, auth, current.id, now, { settle: true });
     await insertConnectingSubscription(tx, auth, {
       id: uuidv7(now),
       connectionId,
@@ -123,6 +127,8 @@ export async function connectModelSubscription(
   });
   if (!replaced) return err({ code: "subscription_already_connected" });
   deps.logger.info("model subscription connecting", logFields(auth));
+  // A replaced attempt is settled now when the vault answers; otherwise the next reading does it.
+  await settleEnded(deps, auth);
   const { verificationUri, userCode, intervalSeconds, expiresAt } = started.value;
   return ok({ verificationUri, userCode, intervalSeconds, expiresAt });
 }
@@ -195,6 +201,28 @@ export async function pollModelSubscription(
 }
 
 /**
+ * Finishes with the vault what the workspace's ended attempts left: an attempt ended while connecting is asked about
+ * once more (the vault answers a completed one again without asking the provider), and every credential kept for an
+ * ended attempt is retired. `false` when the vault did not answer for one, which stays for the next try.
+ */
+async function settleEnded(deps: SubscriptionDeps, auth: AuthContext): Promise<boolean> {
+  let all = true;
+  for (const attempt of await listAttemptsToSettle(deps.db, auth)) {
+    const polled = await deps.connectionCredentials.pollDeviceAuthorization({
+      workspaceId: auth.workspaceId,
+      authorizationId: attempt.authorizationId,
+    });
+    if (!polled.ok && polled.error.code === "provider_unavailable") {
+      all = false;
+      continue;
+    }
+    const kept = polled.ok && polled.value.status === "connected" ? polled.value.credentialId : null;
+    await markAttemptSettled(deps.db, auth, attempt.id, kept);
+  }
+  return (await retireCredentials(deps, auth)) && all;
+}
+
+/**
  * Retires in the vault every credential the workspace's ended attempts still hold; `false` when the vault did not
  * answer for one, which stays to retire at the next disconnection.
  */
@@ -233,10 +261,13 @@ export async function disconnectModelSubscription(
     await lockSubscriptions(tx, auth);
     const current = await findLiveSubscription(tx, auth, { lock: true });
     if (!current) return false;
-    await markSubscriptionEnded(tx, auth, current.id, deps.clock.now(), current.credentialId);
+    await markSubscriptionEnded(tx, auth, current.id, deps.clock.now(), {
+      retire: current.credentialId,
+      settle: current.status === "connecting",
+    });
     return true;
   });
   if (ended) deps.logger.info("model subscription disconnected", logFields(auth));
-  if (!(await retireCredentials(deps, auth))) return err({ code: "provider_unavailable" });
+  if (!(await settleEnded(deps, auth))) return err({ code: "provider_unavailable" });
   return ok(null);
 }
