@@ -5,7 +5,8 @@ import { type ApiClient, dismissRun, fetchRunsNeedingAttention, retryRun } from 
 
 /**
  * A run that stopped at a limit or failed (#20), or was cancelled before writing anything (#37), and whose line the
- * Room shows until it is dismissed, with what the person may do with it as the API decides (#632).
+ * Room shows until it is dismissed, with what the person may do with it as the API decides (#632). #1158: or a run a
+ * person stopped, which the stop's line offers to try again until a run repeats it.
  */
 export type RunNeedingAttention = RunsNeedingAttentionResponse["runs"][number];
 
@@ -65,6 +66,10 @@ export function useRunsNeedingAttention({ client, roomId, userId, events }: Opti
     if (payload.status === "limit_reached" || payload.status === "failed") byRun.set(payload.runId, payload);
     // #37: a cancelled run that posted its text has the notice in its message, and no line.
     if (payload.status === "cancelled" && payload.reason === "nothing_posted") {
+      byRun.set(payload.runId, { ...payload, reason: payload.reason });
+    }
+    // #1158: a run a person stopped is tried again from the stop's line, until a run repeats it.
+    if (payload.status === "cancelled" && (payload.reason === "stopped" || payload.reason === "removed_from_queue")) {
       byRun.set(payload.runId, { ...payload, reason: payload.reason });
     }
   }
