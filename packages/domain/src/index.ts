@@ -381,7 +381,6 @@ export { createRedis } from "./platform/redis.ts";
 export {
   type AgentRuntime,
   AgentRuntimeError,
-  type AgentRuntimeFailureReason,
   type AgentTool,
   type AgentTranscript,
   isAgentRuntimeFailureReason,

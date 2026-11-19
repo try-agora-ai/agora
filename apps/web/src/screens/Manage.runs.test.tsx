@@ -569,7 +569,7 @@ it("a run Agora could not authenticate for reads so in its row and detail, and o
       "Atlasv3 · gpt-4.1Design teamBea Souza6s12.1k / 0$0.0042Failedmodel refused——",
     ]),
   );
-  fireEvent.click(screen.getAllByRole("button", { name: /Agora could not authenticate/ })[0] as HTMLElement);
+  fireEvent.click(screen.getByRole("button", { name: /Agora could not authenticate/ }));
   const sheet = await screen.findByRole("dialog", { name: "Atlas" });
   expect(within(sheet).getByText("Agora could not authenticate with the model provider")).toBeVisible();
   expect(within(sheet).queryByText("model refused")).toBeNull();
