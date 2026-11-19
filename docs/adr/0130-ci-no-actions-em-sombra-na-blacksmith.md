@@ -18,7 +18,7 @@ O ADR-0087 descartou pagar o Actions, e desde 2026-10-16 o GitHub não executa j
 
 ## Emenda (#1148): fim da sombra
 
-Data: 2026-11-18. O fundador antecipou a troca, sem esperar as duas semanas de comparação: o Actions ficou verde na `development` em 2026-11-18 (runs 44380410582, 44410167020 e 44421166678), e o `local-ci` vinha derrubando publicações pela carga da máquina. O Actions passa a ser o portão de merge na `development` (emenda do ADR-0087): o job `CI passed` do `ci.yml` resume todos os outros, e o `pr-format.yml` também é exigido. O `local-ci` fica como reserva, por decisão do fundador, quando o Actions estiver fora do ar. O item "Em sombra" abaixo e a primeira alternativa rejeitada descrevem o estado até esta emenda. Riscos aceitos: pouco histórico de execuções verdes e custo recorrente da Blacksmith. O `ci-shadow.mjs` continua comparando enquanto o `local-ci` existir (#1094).
+Data: 2026-11-18. O fundador antecipou a troca, sem esperar as duas semanas de comparação: o Actions ficou verde na `development` em 2026-11-18 (runs 44380410582, 44410167020 e 44421166678), e o `local-ci` vinha derrubando publicações pela carga da máquina. O Actions passa a ser o portão de merge na `development` (emenda do ADR-0087): a execução do `ci.yml` e a do `pr-format.yml` daquele pull request e commit precisam concluir `success`. O `local-ci` fica como reserva, por decisão do fundador, quando o Actions estiver fora do ar. O item "Em sombra" abaixo e a primeira alternativa rejeitada descrevem o estado até esta emenda. Riscos aceitos: pouco histórico de execuções verdes e custo recorrente da Blacksmith. O `ci-shadow.mjs` continua comparando enquanto o `local-ci` existir (#1094).
 
 ## Alternativas rejeitadas
 

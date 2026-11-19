@@ -62,7 +62,7 @@ A última linha do parecer é exatamente uma destas, sozinha: `VERDICT: APPROVE`
 
 ## Formato do pull request
 
-A validação da descrição usa `scripts/check-pr-body.mjs`, pelo `bun run check:pr` e pelo CI local. Os workflows do Actions têm apenas disparo manual; os gates e a operação vigente estão em [DEVELOPMENT](DEVELOPMENT.md). O check falha se:
+A validação da descrição usa `scripts/check-pr-body.mjs`, pelo `bun run check:pr` e pelo `pr-format.yml` do Actions, parte do portão de merge (#1148); os gates e a operação vigente estão em [DEVELOPMENT](DEVELOPMENT.md). O check falha se:
 
 - faltar alguma seção do modelo, se elas estiverem fora de ordem, ou se uma delas aparecer duas vezes;
 - alguma seção estiver vazia, isto é, só com o título ou só com o comentário do modelo. Onde o modelo aceita "Nada" ou "nenhuma", a palavra precisa estar escrita. A exceção é "Revisão independente", que o revisor preenche depois;
