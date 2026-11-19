@@ -220,6 +220,9 @@ export function Work({
   const route = routeOf(path);
   // ADR-0126: "Waiting on you", for its page and the sidebar's badge.
   const waiting = useWaiting(client, realtime, onSignedOut);
+  // Read by `seen`, which stays stable for the effects that call it.
+  const waitingNow = useRef(waiting);
+  waitingNow.current = waiting;
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   // ADR-0125: the query the search page opens with, from Work's search.
   const [searchSeed, setSearchSeed] = useState("");
@@ -335,6 +338,11 @@ export function Work({
       markMentioned(id, false);
       const told = await markRoomRead(client, id, seq, keepalive);
       if (told) readChannel.current?.tell(id);
+      // #1156: a read takes a direct mention off "Needs you" and its badge, which no notice of the channel tells.
+      const listed = waitingNow.current.waiting;
+      if (told && listed !== null && listed !== "failed" && listed.mentions.some((each) => each.roomId === id)) {
+        void waitingNow.current.reload();
+      }
       // A mention heard meanwhile replaced this read: it stays the newest.
       if (known.current.get(id) === reading) {
         if (told) known.current.set(id, { mentioned: false, at: ++clock.current });

@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
-import { NO_ROOMS, renderApp, SIGNED_IN, sidebar } from "../testing/render-app.tsx";
+import { NO_ROOMS, ROOM_B, renderApp, roomDetail, SIGNED_IN, sidebar } from "../testing/render-app.tsx";
 
 // ADR-0126: "Waiting on you" in Work: its link in the sidebar with the count of what needs the person (updates are
 // not counted), and its page, whose "Mark all read" reads each Room with updates up to its last seq.
@@ -68,4 +68,50 @@ it("counts only what needs the person in the sidebar, and marks all read and ret
 
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   await waitFor(() => expect(api.requests).toContain(`POST /api/rooms/${ROOM}/runs/${RUN}/retry`));
+});
+
+// fails if: reading a Room with a direct mention (#1156) leaves it in "Needs you" and its badge until the next poll
+it("reading the Room of a direct mention takes it off the badge at once", async () => {
+  const mentioned = {
+    status: 200,
+    body: {
+      ...WAITING.body,
+      failures: [],
+      updates: [],
+      mentions: [
+        {
+          roomId: ROOM_B.id,
+          roomName: ROOM_B.name,
+          seq: 2,
+          mentionedBy: { type: "user", id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9", name: "Bea" },
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    },
+  };
+  const clear = { status: 200, body: { ...mentioned.body, mentions: [], needsYou: 0 } };
+  const message = (seq: number) => ({
+    seq,
+    eventId: `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`,
+    type: "message.posted",
+    author: { type: "user", id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9" },
+    payload: { text: `message ${seq}` },
+    createdAt: "2026-10-02T10:00:00.000Z",
+  });
+  const { api } = renderApp({
+    "/api/me": SIGNED_IN,
+    "/api/rooms": { status: 200, body: { rooms: [{ ...ROOM_B, mentioned: true }] } },
+    "/api/waiting": [mentioned, clear, clear, clear],
+    "/api/push": { status: 200, body: { available: false } },
+    [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
+    [`/api/rooms/${ROOM_B.id}/events`]: { status: 200, body: { events: [message(1), message(2)], lastSeq: 2 } },
+    [`POST /api/rooms/${ROOM_B.id}/read`]: { status: 204, body: null },
+  });
+  expect(await screen.findByRole("list", { name: "Rooms" })).toBeInTheDocument();
+  await within(sidebar()).findByRole("link", { name: /^Waiting on you\s*1\s*waiting$/ });
+
+  fireEvent.click(await screen.findByRole("link", { name: /^Design team/ }));
+  await waitFor(() => expect(api.requests).toContain(`POST /api/rooms/${ROOM_B.id}/read`));
+
+  expect(await within(sidebar()).findByRole("link", { name: /^Waiting on you$/ })).toBeTruthy();
 });
