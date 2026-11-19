@@ -91,7 +91,7 @@ export async function runTools(
   const access = await requireRoomAccess(deps, auth, input.roomId, canRunAnswerFor);
   if (!access.ok) return { tools: [], instructions: null };
   // #799: Collections and account Tools in personal conversations arrive in P3 and P6.
-  if (access.value.personal) {
+  if (access.value.kind === "personal") {
     const offered = METIS_PLATFORM_SKILLS.flatMap(({ tools }) => tools(deps.agoraHelp ?? new Map()));
     return {
       // #932: the proposal must carry the permissions snapshot captured by this generation.

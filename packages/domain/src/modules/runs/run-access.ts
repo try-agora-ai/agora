@@ -24,7 +24,7 @@ export async function runMayAnswer(
   const access = await requireRoomAccess(deps, auth, run.roomId, canRunAnswerFor);
   if (!access.ok) return err({ code: "requester_lost_access" });
   // ADR-0086: queueRuns enforces the identity boundary; personal runs need only their owner's ongoing access.
-  if (!access.value.personal) {
+  if (access.value.kind !== "personal") {
     const agents = await listRoomAgentIds(deps.db, auth, run.roomId);
     if (!agents.includes(run.agentId)) return err({ code: "agent_not_in_room" });
   }

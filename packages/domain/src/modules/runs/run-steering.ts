@@ -6,7 +6,7 @@ import { nameBasedUuid, uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { err, ok } from "../../platform/result.ts";
 import { findActiveRole } from "../identity/index.ts";
-import { canSteerRun, type RoomAccessFacts } from "../policy/index.ts";
+import { canSteerRun, type RoomAccessFacts, type RoomKind } from "../policy/index.ts";
 import { appendEvent } from "../rooms/index.ts";
 import { logRunCreated, queueRunsIn } from "./queue-runs.ts";
 import { steerLines } from "./run-context.ts";
@@ -33,7 +33,7 @@ export async function steerRunsIn(
   tx: Tx,
   deps: Pick<Deps, "clock">,
   auth: AuthContext,
-  input: { roomId: string; messageSeq: number; agentIds: string[]; facts: RoomAccessFacts & { personal: boolean } },
+  input: { roomId: string; messageSeq: number; agentIds: string[]; facts: RoomAccessFacts & { kind: RoomKind } },
 ): Promise<{ steered: Array<{ runId: string; agentId: string }>; rest: string[] }> {
   if (!canSteerRun(input.facts)) return { steered: [], rest: input.agentIds };
   const steered: Array<{ runId: string; agentId: string }> = [];

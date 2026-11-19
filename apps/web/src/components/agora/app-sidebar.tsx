@@ -112,6 +112,8 @@ type RoomsArea = {
   archivedRooms?: { shown: boolean; onToggle: () => void };
   /** ADR-0086, #801: the personal chat in Work: where a new conversation starts, above the Rooms, and its history, under them. */
   personalChat?: { start: ReactNode; history: ReactNode };
+  /** ADR-0135: the person's direct messages in Work, under the Rooms. */
+  directMessages?: ReactNode;
   /** ADR-0126: "Waiting on you", with the count of what was not seen. */
   waiting?: { count: number; active: boolean; onOpen: () => void };
   /** ADR-0125: the search of messages, a page of Work. */
@@ -488,6 +490,7 @@ export function AppSidebar(props: Props) {
               onNewRoom={props.onNewRoom}
               archived={props.archivedRooms}
             />
+            {props.directMessages}
             {props.personalChat?.history}
           </>
         )}

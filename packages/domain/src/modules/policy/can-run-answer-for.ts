@@ -1,4 +1,5 @@
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { RoomKind } from "./can-read-conversation.ts";
 import { canReadRoom, type RoomReadFacts } from "./can-read-room.ts";
 
 /**
@@ -10,14 +11,22 @@ export function canRunAnswerFor(requester: AuthContext, facts: RoomReadFacts): b
   return facts.membership?.status === "suspended" || canReadRoom(requester, facts);
 }
 
-/** ADR-0086: Metis belongs only to personal conversations; catalog agents answer only in their Rooms. */
+/**
+ * ADR-0086: Metis belongs only to personal conversations; catalog agents answer only in their Rooms. ADR-0135: no agent
+ * answers in a direct message between two people.
+ */
 export function canAgentAnswer(
   _actor: AuthContext,
   facts: {
-    personal: boolean;
+    kind: RoomKind;
     origin: string | null;
     inRoom: boolean;
   },
 ): boolean {
-  return facts.personal ? facts.origin === "agora" : facts.origin === "workspace" && facts.inRoom;
+  const byKind: Record<RoomKind, boolean> = {
+    personal: facts.origin === "agora",
+    room: facts.origin === "workspace" && facts.inRoom,
+    direct: false,
+  };
+  return byKind[facts.kind];
 }

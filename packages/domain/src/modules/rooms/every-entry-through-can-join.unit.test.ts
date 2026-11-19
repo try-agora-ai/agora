@@ -19,6 +19,7 @@ it("every use case that inserts a Room member asks canJoin first", () => {
     "conversations.ts",
     "create-room.ts",
     "create-workspace-with-default-room.ts",
+    "direct-messages.ts",
     "join-room.ts",
     "leave-rooms-of-workspace.ts",
   ]);

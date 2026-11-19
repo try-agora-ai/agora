@@ -137,6 +137,19 @@
         "^e2e/(library-reflow\\.spec\\.ts|support/library-reflow)"
       ],
       "specs": ["library-reflow.spec.ts"]
+    },
+    {
+      "area": "direct messages",
+      "why": "ADR-0135: a direct message crosses the domain's policy by kind, the API's /direct-messages and Work's sidebar",
+      "paths": [
+        "^apps/web/src/components/agora/direct-message",
+        "^apps/web/src/hooks/use-direct-messages",
+        "^apps/api/src/routes/direct-messages",
+        "^packages/contracts/src/direct-messages",
+        "^packages/domain/src/modules/rooms/direct-messages",
+        "^packages/domain/src/modules/policy/can-(read-conversation|start-direct-message)"
+      ],
+      "specs": ["mensagem-direta.spec.ts"]
     }
   ]
 }

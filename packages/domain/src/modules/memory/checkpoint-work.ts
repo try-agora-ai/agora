@@ -9,7 +9,7 @@ import { checkpointNeedsRebuild } from "./room-checkpoint.ts";
 /** Routing data only; no Room text may enter a workflow history. */
 export async function inspectRoomCheckpoint(deps: Pick<Deps, "db" | "clock">, actor: MemorySystemActor) {
   const facts = await findRoomMemoryFacts(deps.db, actor, actor.roomId);
-  if (!facts || facts.archived || facts.personal) return null;
+  if (!facts || facts.archived || facts.kind !== "room") return null;
   const previous = await latestCheckpoint(deps.db, actor, actor.roomId);
   const invalid =
     !!previous &&

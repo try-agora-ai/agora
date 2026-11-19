@@ -1,4 +1,4 @@
-import { Ellipsis, LogOut, type LucideIcon, ShieldMinus, ShieldPlus, UserMinus } from "lucide-react";
+import { Ellipsis, LogOut, type LucideIcon, MessageCircle, ShieldMinus, ShieldPlus, UserMinus } from "lucide-react";
 import { Fragment, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { Avatar } from "./avatar.tsx";
 import { Badge } from "./badge.tsx";
 
-export type MemberAction = "make-admin" | "remove-admin-role" | "remove" | "leave";
+export type MemberAction = "message" | "make-admin" | "remove-admin-role" | "remove" | "leave";
 
 /** One item of the row's menu; with `unavailable`, it is turned off and says why (pen.dev: Overlay / Menu item). */
 export type MemberRowItem = { action: MemberAction; unavailable?: string };
@@ -32,6 +32,8 @@ type Props = {
 };
 
 const ITEMS: Record<MemberAction, { label: string; icon: LucideIcon; destructive: boolean }> = {
+  // ADR-0135: opens the direct message with the person.
+  message: { label: "Message", icon: MessageCircle, destructive: false },
   "make-admin": { label: "Make admin", icon: ShieldPlus, destructive: false },
   "remove-admin-role": { label: "Remove admin role", icon: ShieldMinus, destructive: false },
   remove: { label: "Remove from Room", icon: UserMinus, destructive: true },

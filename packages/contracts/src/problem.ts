@@ -52,6 +52,8 @@ export const ProblemCode = z.enum([
   "agent_archived",
   // #17: a mention of an agent not in the Room or archived, or of a person not in it; `mention` says which.
   "mention_not_available",
+  // ADR-0135: a direct message is between two people; the personal chat is the place to talk alone.
+  "cannot_message_yourself",
   // #383: a message that mentions more agents than one message may call (3 by default) is refused whole.
   "too_many_agents",
   // #709 (d): the draft could not be rewritten now: no model of the workspace, or it did not answer in time.

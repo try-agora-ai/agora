@@ -12,5 +12,5 @@ it.each<{ name: string; actor: AuthContext; expected: boolean }>([
 
 // fails if: an Owner's personal reply links to a workspace run detail which deliberately excludes it
 it("personal run details are not available through the workspace's Runs", () => {
-  expect(canSeeRuns({ userId: "owner", workspaceId: "ws", role: "owner" }, { personal: true })).toBe(false);
+  expect(canSeeRuns({ userId: "owner", workspaceId: "ws", role: "owner" }, { kind: "personal" })).toBe(false);
 });

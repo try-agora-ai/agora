@@ -36,12 +36,12 @@ it.each<{ name: string; facts: RoomReadFacts; expected: boolean }>([
 
 // fails if: Metis answers a shared Room or catalog agents enter personal conversations
 it.each([
-  { personal: true, origin: "agora", inRoom: false, allowed: true },
-  { personal: true, origin: "workspace", inRoom: true, allowed: false },
-  { personal: false, origin: "agora", inRoom: true, allowed: false },
-  { personal: false, origin: "workspace", inRoom: true, allowed: true },
-  { personal: false, origin: "workspace", inRoom: false, allowed: false },
-  { personal: true, origin: "unknown", inRoom: true, allowed: false },
-])("agent of origin $origin in personal=$personal: $allowed", ({ allowed, ...facts }) => {
+  { kind: "personal" as const, origin: "agora", inRoom: false, allowed: true },
+  { kind: "personal" as const, origin: "workspace", inRoom: true, allowed: false },
+  { kind: "room" as const, origin: "agora", inRoom: true, allowed: false },
+  { kind: "room" as const, origin: "workspace", inRoom: true, allowed: true },
+  { kind: "room" as const, origin: "workspace", inRoom: false, allowed: false },
+  { kind: "personal" as const, origin: "unknown", inRoom: true, allowed: false },
+])("agent of origin $origin in kind=$kind: $allowed", ({ allowed, ...facts }) => {
   expect(canAgentAnswer(requester, facts)).toBe(allowed);
 });

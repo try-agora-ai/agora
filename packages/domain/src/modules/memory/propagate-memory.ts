@@ -39,7 +39,7 @@ export async function configureMemoryPropagation(
   const configured = await deps.db.transaction(async (tx) => {
     if (!(await holdPropagation(tx, actor))) return err({ code: "room_not_found" } as const);
     const room = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
-    if (!room.ok || room.value.personal) return err({ code: "room_not_found" } as const);
+    if (!room.ok || room.value.kind !== "room") return err({ code: "room_not_found" } as const);
     await holdPropagationCollections(tx, actor);
     const destination = await visiblePropagationCollection(tx, auth, input.collectionId);
     if (!destination) return err({ code: "collection_not_found" } as const);

@@ -28,6 +28,8 @@ export function renderApp(routes: Parameters<typeof fakeApiFetch>[0], path = "/"
   // Launch pack (ADR-0121): an Owner reads the first run; a workspace from before it has none (404).
   const api = fakeApiFetch({
     "/api/conversations": { status: 200, body: { conversations: [] } },
+    // ADR-0135: every Work reads the person's direct messages too.
+    "/api/direct-messages": { status: 200, body: { directMessages: [] } },
     "/api/onboarding": {
       status: 404,
       body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" },

@@ -453,6 +453,10 @@ export const ATTR_AGORA_ROOM_ATTACHMENT_UPLOAD_OUTCOME = "agora.room.attachment.
 export const METRIC_ROOM_DRAFT_REWRITE_COUNT = "agora.room.draft_rewrite.count";
 export const ATTR_AGORA_ROOM_DRAFT_REWRITE_OUTCOME = "agora.room.draft_rewrite.outcome";
 
+/** ADR-0135: the direct messages opened, by result only (`created` or `found`); never a person nor the workspace. */
+export const METRIC_DIRECT_MESSAGE_OPENED = "agora.direct_message.opened";
+export const ATTR_AGORA_DIRECT_MESSAGE_RESULT = "agora.direct_message.result";
+
 /** ADR-0112: closed memory recall scope; never a Room or person identifier. */
 export const ATTR_AGORA_MEMORY_SCOPE = "agora.memory.scope";
 
