@@ -117,7 +117,24 @@ it("a run the provider refused records model_refused as its reason", async () =>
 
   await worker.runUntil(runToEnd(request));
 
-  expect(await runsOf(deps, owner)).toMatchObject([{ status: "failed", outcome: "model_refused" }]);
+  expect(await runsOf(deps, owner)).toMatchObject([
+    { status: "failed", outcome: "model_refused", modelFailureReason: null },
+  ]);
+});
+
+// fails if: a run that failed before reaching the provider, because Agora could not authenticate with it, does not keep
+// the closed reason, so Runs and the Room blame the model (#1157)
+it("a run whose subscription auth could not be derived records oauth_auth as its model failure reason", async () => {
+  const deps = makeTestDeps();
+  const { request, owner } = await queuedRun(deps);
+  const runtime = new FakeAgentRuntime().willFailBeforeAnswer("oauth_auth");
+  const worker = await runWorkerFor(env, runtime, { deps });
+
+  await worker.runUntil(runToEnd(request));
+
+  expect(await runsOf(deps, owner)).toMatchObject([
+    { status: "failed", outcome: "model_refused", modelFailureReason: "oauth_auth" },
+  ]);
 });
 
 // fails if: a run cancelled after writing (#37) does not keep how it ended, or is not reported when it ends, so the
