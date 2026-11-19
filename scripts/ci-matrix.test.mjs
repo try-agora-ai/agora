@@ -216,7 +216,8 @@ test("the jobs that start Temporal's server prepare its binary in the cache dire
       'run: eval "$COMMAND"',
       "matrix.name == 'test:scripts' || matrix.name == 'test apps/run-worker' || matrix.name == 'test apps/connectors'",
     ],
-    ["e2e", "run: bun run test:e2e", undefined],
+    // #1086: each shard runs `bun run test:e2e` on its own specs.
+    ["e2e", "bun run test:e2e $specs", undefined],
   ]) {
     const steps = stepsOf(name);
     const at = (pattern) => steps.findIndex((step) => pattern.test(step));

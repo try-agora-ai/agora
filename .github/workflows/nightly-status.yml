@@ -1,0 +1,43 @@
+name: Nightly status
+
+# #1086: once a run of `ci.yml` outside a pull request has completed (a push to development, or a manual dispatch), its
+# verdict becomes the status `nightly` of the run's exact commit, which a promotion to main checks (ADR-0087); on
+# development's head it also opens or closes the issue of a red base. It reads the finished run from outside: a job
+# inside it would publish before its own cleanup and its own time budget (#1090, ADR-0015) were settled.
+# A workflow_run workflow runs from the default branch's file and checkout, never from the branch that ran the CI.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  statuses: write
+  issues: write
+
+jobs:
+  nightly:
+    name: Nightly status
+    # A pull request runs only part of the suite (#1090): its run is not a verdict on the whole suite.
+    if: github.event.workflow_run.event != 'pull_request'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 3
+    steps:
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      # Node's standard library and gh only: no `bun install`.
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Publish the nightly status
+        env:
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node scripts/ci-nightly-status.mjs

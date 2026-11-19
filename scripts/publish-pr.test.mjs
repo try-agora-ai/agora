@@ -409,6 +409,24 @@ test("a promotion needs the nightly run green on the commit, and is never merged
   assert.equal(ready.cleaned(), false);
 });
 
+// fails if: a known surviving mutant reaches main, now that the daily mutation no longer paints the nightly status
+// (ADR-0114, amended in #1086), or a promotion goes on without knowing whether that issue is open
+test("a promotion stops while the survivors issue is open, or while it cannot be read", async (t) => {
+  const open = JSON.stringify([{ number: 900, title: "Mutantes sobreviventes na development" }]);
+  const survivors = scene(t, { gh: { nightly: open } });
+  assert.equal(await survivors.go("development"), 1);
+  assert.match(survivors.logs.join("\n"), /PROMOTION_STOPPED .*#900/);
+  assert.equal(
+    survivors.calls.some(([command, ...args]) => command === "gh" && args[1] === "create"),
+    false,
+  );
+  const unreadable = scene(t, { gh: { nightly: { code: 1, out: "", err: "gh: 502" } } });
+  assert.equal(await unreadable.go("development"), 1);
+  assert.match(unreadable.logs.join("\n"), /PROMOTION_STOPPED .*gh: 502/);
+  const other = scene(t, { gh: { nightly: JSON.stringify([{ number: 9, title: "Mutantes sobreviventes na web" }]) } });
+  assert.equal(await other.go("development"), 0);
+});
+
 // fails if: uncommitted work goes unpublished and then gets removed, or the description is checked after the push
 test("a dirty worktree or a bad description stops before anything leaves the machine", async (t) => {
   const dirty = scene(t);

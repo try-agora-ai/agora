@@ -1,7 +1,8 @@
 // `node scripts/ci-matrix.mjs` (#1084): the jobs of `ci.yml`, from the same plan as `bun run ci:local` (ci-plan.mjs).
 // Each step of the plan becomes a job of its own, with its own time budget, so a pull request waits for its slowest job
 // instead of the sum of them. A pull request runs what its diff reaches; a push to development runs the whole suite,
-// so everything that reaches main went through it. Journeys (ADR-0092) and the mutation (ADR-0114) stay out.
+// so everything that reaches main went through it. Journeys have their own sharded job in ci.yml (ADR-0092), and the
+// mutation its own daily workflow (ADR-0114).
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
