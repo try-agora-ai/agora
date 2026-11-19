@@ -77,6 +77,8 @@ type Props = {
   emptyPeople: ReactNode;
   /** What the start of a Room without messages offers: adding people and agents, for an admin. */
   emptyActions: ReactNode;
+  /** ADR-0135, #1189: what a direct message without messages shows in place of a Room's start. */
+  start?: ReactNode;
   /** #435: "N sources" of a reply, by its seq, which opens them in Room context. */
   onSources?: (seq: number, trigger: HTMLButtonElement) => void;
   /** #1043: a call's card opens the call in Meetings; absent, calls show no card. */
@@ -156,6 +158,7 @@ export function RoomConversation({
   nameOf,
   emptyPeople,
   emptyActions,
+  start: ownStart,
   onSources,
   onOpenCall,
   sourcesShown = null,
@@ -166,6 +169,7 @@ export function RoomConversation({
   // #467: the agents working, read here and not by the Room's view, so they draw the conversation without the rest,
   // and a person typing draws none of it; its items only where they show (the labels of runs).
   const log = { ...roomLog, typing: useLiveAgents(roomLog.live) };
+  const start = personal?.start ?? ownStart;
   const reactions = useMessageReactions(client, roomId, log.events, onSignedOut);
   const reactionControls = (seq: number) => (
     <MessageReactions
@@ -712,8 +716,8 @@ export function RoomConversation({
         </div>
         {log.history.kind === "loading" && <HistoryLoader kind="opening" since={openedAt} />}
         {log.history.kind === "failed" && <LoadError message={log.history.message} onRetry={log.retryHistory} />}
-        {atStart && personal && <div className="flex flex-1 items-center justify-center">{personal.start}</div>}
-        {atStart && !personal && (
+        {atStart && start && <div className="flex flex-1 items-center justify-center">{start}</div>}
+        {atStart && !start && (
           <div className="flex flex-1 items-center justify-center">
             <WorkEmptyState
               icon={Hash}
