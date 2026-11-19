@@ -62,6 +62,7 @@
     "lab:latency": "bun run check:node && node experiments/latency-lab/lab.mjs",
     "evals:memory": "bun run check:node && node experiments/agent-evals/run.mjs",
     "evals:long-text": "bun run check:node && node experiments/agent-evals/long-text.mjs",
+    "evals:colleague-tone": "bun run check:node && node experiments/agent-evals/colleague-tone.mjs",
     "evals:participation": "bun run check:node && node scripts/participation-eval.mjs"
   },
   "devDependencies": {
