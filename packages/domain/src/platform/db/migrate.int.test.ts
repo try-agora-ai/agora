@@ -123,6 +123,7 @@ it("the real migrations build the database from scratch and record each one in t
     "0085_signup_invites.sql",
     "0086_tricky_agent_brand.sql",
     "0087_workspace_features.sql",
+    "0088_model_subscriptions.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);
