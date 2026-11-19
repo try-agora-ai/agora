@@ -61,7 +61,8 @@ const eventsOf = async (deps: TestDeps, auth: AuthContext, roomId: string) => {
   return log.value.events;
 };
 
-// fails if: the reason of a decline is not kept on the decision, or the run does not read it in place of the result
+// fails if: the reason of a decline is not kept on the decision, the run does not read it in place of the result, or
+// the reply that goes on is not told to adapt to it (#1113)
 it("a decline's reason is on the decision and is what the run reads in place of the action", async () => {
   const { deps, linear } = await withLinear();
   const room = await roomWithLinear(deps, linear);
@@ -82,6 +83,8 @@ it("a decline's reason is on the decision and is what the run reads in place of 
   expect(resumed.ok && resumed.value.decision === "declined" && resumed.value.result).toContain(
     "Use the Mobile team, not ENG",
   );
+  // #1113 (ADR-0136): the reply that goes on must adapt to it.
+  expect(resumed.ok && resumed.value).toMatchObject({ decision: "declined", adapt: true });
   expect(linear.calls).toEqual([]);
 });
 

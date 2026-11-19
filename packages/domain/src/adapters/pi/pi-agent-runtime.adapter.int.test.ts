@@ -525,7 +525,11 @@ describe("the pi agent runtime", () => {
   const writeTool = (name: string, received: Array<Record<string, unknown>>) => ({
     name,
     description: "Create an issue (the operation create_issue of the Tool Linear). It needs the approval of a person.",
-    inputSchema: { type: "object", properties: { title: { type: "string" } }, required: ["title"] },
+    inputSchema: {
+      type: "object",
+      properties: { title: { type: "string" }, description: { type: "string" } },
+      required: ["title"],
+    },
     write: true as const,
     async execute(args: Record<string, unknown>) {
       received.push(args);
@@ -567,6 +571,162 @@ describe("the pi agent runtime", () => {
     expect(second).not.toContain("This action waits for an approval.");
     expect(second).toContain("linear__create_issue");
     expect(textsOf(fake.requests[1]?.body)).toEqual(textsOf(fake.requests[0]?.body));
+  });
+
+  /** #1113: the `tool_choice` of each request the fake got, in order. */
+  const toolChoices = () =>
+    fake.requests.map(({ body }) =>
+      typeof body === "object" && body !== null && "tool_choice" in body ? body.tool_choice : undefined,
+    );
+
+  /** #1113: a reply paused on `linear__create_issue` with the title "Safari", as JSON through Temporal's history. */
+  async function pausedOnSafari(
+    runtime: ReturnType<typeof createPiAgentRuntime>,
+    received: Array<Record<string, unknown>>,
+  ) {
+    const tools = [writeTool("linear__create_issue", received)];
+    const paused = await runtime.reply({ ...input(), tools });
+    if (paused.kind !== "paused") throw new Error(`expected a pause, got ${paused.kind}`);
+    return { tools, transcript: JSON.parse(JSON.stringify(paused.transcript)) };
+  }
+
+  // fails if: after a decline with a reason the call to the model does not require a tool, or the model's way of saying
+  // it cannot follow the reason is not the reply, or the action is asked for again (#1113, ADR-0136)
+  it("after a decline with a reason, the call requires a tool, and saying why it cannot follow the reason is the reply", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer(
+      { kind: "tool_call", name: "linear__create_issue", args: { title: "Safari" }, usage: { input: 1, output: 1 } },
+      {
+        kind: "tool_call",
+        name: "cannot_follow_reason",
+        args: { reply: "I won't file it again: there is no team OPS in Linear." },
+        usage: { input: 1, output: 1 },
+      },
+    );
+    const received: Array<Record<string, unknown>> = [];
+    const { tools, transcript } = await pausedOnSafari(runtime, received);
+
+    const resumed = await runtime.reply({
+      ...input(),
+      tools,
+      resume: {
+        transcript,
+        result: "Bea declined this action: it was not done.",
+        adapt: { arguments: received[0] ?? {} },
+      },
+    });
+
+    expect(resumed).toMatchObject({ kind: "finished", text: "I won't file it again: there is no team OPS in Linear." });
+    expect(toolChoices()).toEqual([undefined, "required"]);
+    expect(received).toEqual([{ title: "Safari" }]);
+  });
+
+  // fails if: the declined action asked for again unchanged (as the Tool would get it) reaches the Tool, or the call
+  // after the refusal is not required to adapt again (#1113, ADR-0136)
+  it("after a decline with a reason, the same action unchanged is refused, and the next call must adapt again", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer(
+      // The model's arguments as the paused transcript keeps them; the Tool, and the Room's request, get the title only.
+      {
+        kind: "tool_call",
+        name: "linear__create_issue",
+        args: { title: "Safari", description: null },
+        usage: { input: 1, output: 1 },
+      },
+      // The same action, asked for again literally.
+      {
+        kind: "tool_call",
+        name: "linear__create_issue",
+        args: { title: "Safari", description: null },
+        usage: { input: 1, output: 1 },
+      },
+      {
+        kind: "tool_call",
+        name: "linear__create_issue",
+        args: { title: "Safari on iOS" },
+        usage: { input: 1, output: 1 },
+      },
+    );
+    const received: Array<Record<string, unknown>> = [];
+    const { tools, transcript } = await pausedOnSafari(runtime, received);
+
+    const resumed = await runtime.reply({
+      ...input(),
+      tools,
+      resume: {
+        transcript,
+        result: "Bea declined this action: it was not done.",
+        adapt: { arguments: received[0] ?? {} },
+      },
+    });
+
+    expect(resumed.kind).toBe("paused");
+    expect(received).toEqual([{ title: "Safari" }, { title: "Safari on iOS" }]);
+    expect(toolChoices()).toEqual([undefined, "required", "required"]);
+    expect(JSON.stringify(fake.requests[2]?.body)).toContain("Not asked for: this is the declined action, unchanged.");
+  });
+
+  // fails if: a call the model makes with its way out of the reason, in the same batch, still reaches a Tool, so the
+  // reply pauses on another request and the reason it gave is lost (#1113, ADR-0136)
+  it("after a decline with a reason, saying why it cannot follow it ends the batch: no other call of it runs", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer(
+      { kind: "tool_call", name: "linear__create_issue", args: { title: "Safari" }, usage: { input: 1, output: 1 } },
+      {
+        kind: "tool_calls",
+        calls: [
+          { name: "cannot_follow_reason", args: { reply: "OPS is unavailable." } },
+          { name: "linear__create_issue", args: { title: "Another issue" } },
+        ],
+        usage: { input: 1, output: 1 },
+      },
+    );
+    const received: Array<Record<string, unknown>> = [];
+    const { tools, transcript } = await pausedOnSafari(runtime, received);
+
+    const resumed = await runtime.reply({
+      ...input(),
+      tools,
+      resume: {
+        transcript,
+        result: "Bea declined this action: it was not done.",
+        adapt: { arguments: received[0] ?? {} },
+      },
+    });
+
+    expect(resumed).toMatchObject({ kind: "finished", text: "OPS is unavailable." });
+    expect(received).toEqual([{ title: "Safari" }]);
+  });
+
+  // fails if: an empty reason for not following the decline counts as adapting, and the Room gets an empty reply
+  // (#1113, ADR-0136)
+  it("after a decline with a reason, an empty why-not is refused, and the next call must adapt again", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer(
+      { kind: "tool_call", name: "linear__create_issue", args: { title: "Safari" }, usage: { input: 1, output: 1 } },
+      { kind: "tool_call", name: "cannot_follow_reason", args: { reply: "   " }, usage: { input: 1, output: 1 } },
+      {
+        kind: "tool_call",
+        name: "cannot_follow_reason",
+        args: { reply: "OPS is unavailable." },
+        usage: { input: 1, output: 1 },
+      },
+    );
+    const received: Array<Record<string, unknown>> = [];
+    const { tools, transcript } = await pausedOnSafari(runtime, received);
+
+    const resumed = await runtime.reply({
+      ...input(),
+      tools,
+      resume: {
+        transcript,
+        result: "Bea declined this action: it was not done.",
+        adapt: { arguments: received[0] ?? {} },
+      },
+    });
+
+    expect(resumed).toMatchObject({ kind: "finished", text: "OPS is unavailable." });
+    expect(toolChoices()).toEqual([undefined, "required", "required"]);
   });
 
   // fails if: a reply steered after it wrote the reply, then paused on a write, goes on without that reply, or the

@@ -31,7 +31,17 @@ export type FakeOpenAiAnswer =
   /** #302: a whole response in which the model refuses, with no text. */
   | { kind: "refusal" }
   /** #302: never answers; the caller has to abort. */
-  | { kind: "silent" };
+  | { kind: "silent" }
+  /**
+   * #1113: a model that only reports, `text`, unless the request requires a tool call (`tool_choice` other than
+   * `auto` or `none`), as the provider enforces it: then it calls `forced`.
+   */
+  | {
+      kind: "reports_unless_forced";
+      text: string;
+      forced: { name: string; args: Record<string, unknown> };
+      usage: { input: number; output: number };
+    };
 
 type ReceivedRequest = { path: string; authorization: string | undefined; body: unknown };
 
@@ -76,6 +86,16 @@ export class FakeOpenAiResponses {
     await new Promise<void>((resolve) => this.server.close(() => resolve()));
   }
 
+  /** #1113: what a model of `reports_unless_forced` answers to the request that just arrived. */
+  private resolved(answer: FakeOpenAiAnswer | undefined): FakeOpenAiAnswer | undefined {
+    if (answer?.kind !== "reports_unless_forced") return answer;
+    const body = this.requests.at(-1)?.body;
+    const choice = typeof body === "object" && body !== null && "tool_choice" in body ? body.tool_choice : undefined;
+    return choice === undefined || choice === "auto" || choice === "none"
+      ? { kind: "reply", text: answer.text, usage: answer.usage }
+      : { kind: "tool_call", name: answer.forced.name, args: answer.forced.args, usage: answer.usage };
+  }
+
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(Buffer.from(chunk));
@@ -91,7 +111,7 @@ export class FakeOpenAiResponses {
       this.waiters.splice(this.waiters.indexOf(waiter), 1);
       waiter.resolve();
     }
-    const answer = this.answers.shift();
+    const answer = this.resolved(this.answers.shift());
     if (!answer) {
       response.writeHead(500, { "content-type": "application/json" });
       response.end(JSON.stringify({ error: { message: "FakeOpenAiResponses: unscripted request", type: "test" } }));
@@ -124,7 +144,7 @@ export class FakeOpenAiResponses {
       );
       return;
     }
-    if (answer.kind === "reply" && answer.after) await answer.after;
+    if (answer.kind === "reply" && answer.after !== undefined) await answer.after;
     response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
     this.streams.add(response);
     response.on("close", () => {

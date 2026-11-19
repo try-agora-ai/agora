@@ -95,6 +95,84 @@ const STEERED_AFTER_REPLY =
   "Your reply above will be posted as you wrote it, and what you write now will follow it in the same message. " +
   "Answer the new messages with only what they add or change; do not write your reply again.";
 
+/**
+ * #1113 (ADR-0136): after a decline with a reason, the model may not end the reply with only text. The runtime's own
+ * tool is the way to say it cannot follow the reason: what it writes is the reply.
+ */
+const CANNOT_FOLLOW = "cannot_follow_reason";
+/** #1113: the calls to the model that must adapt before the reply goes on as usual, within the run's limits. */
+const FORCED_CALLS = 3;
+/**
+ * #1113: the provider's way of requiring a tool call. pi 1.1.0 types `toolChoice` as "auto" | "none", but its OpenAI,
+ * Codex and Anthropic transports send the value to the provider as it is (`tool_choice`); another API is not forced.
+ */
+const REQUIRED_TOOL_CHOICE: Partial<Record<string, string>> = {
+  "openai-responses": "required",
+  "openai-codex-responses": "required",
+  "anthropic-messages": "any",
+};
+const mustAdapt = (tool: string) =>
+  `Not done: the person declined your last action with a reason. Call ${tool} again with the change their reason ` +
+  `asks for, or call ${CANNOT_FOLLOW} to tell them why you cannot.`;
+const UNCHANGED =
+  "Not asked for: this is the declined action, unchanged. Change it as their reason says, or say why you cannot.";
+
+/** #1113: the options of a call to the model, requiring a tool call when `choice` is given (`REQUIRED_TOOL_CHOICE`). */
+function withToolChoice<T extends object>(options: T, choice: string | undefined): T {
+  return choice === undefined ? options : Object.assign({}, options, { toolChoice: choice });
+}
+
+/** #1113: a JSON value written with its keys in order, so two calls with the same arguments compare equal. */
+const canonical = (value: unknown): string =>
+  JSON.stringify(value, (_key, each: unknown) =>
+    typeof each === "object" && each !== null && !Array.isArray(each)
+      ? Object.fromEntries(Object.entries(each).sort(([a], [b]) => a.localeCompare(b)))
+      : each,
+  );
+
+/** #1113: the name of the tool a paused reply paused on. */
+function pausedToolOf(transcript: AgentTranscript): string | undefined {
+  for (const message of transcript.messages.filter(isAgentMessage)) {
+    if (message.role !== "assistant") continue;
+    for (const block of message.content) {
+      if (block.type === "toolCall" && block.id === transcript.pausedCallId) return block.name;
+    }
+  }
+  return undefined;
+}
+
+/** #1113: what a call of `cannot_follow_reason` says, trimmed; empty when it says nothing. */
+const replyOf = (args: unknown): string =>
+  typeof args === "object" && args !== null && "reply" in args && typeof args.reply === "string"
+    ? args.reply.trim()
+    : "";
+
+const EMPTY_REPLY = "Not done: your reply is empty. Write why you cannot follow their reason.";
+const ALREADY_CHOSEN = "Not done: you already answered their reason with another call of this batch.";
+
+/** #1113: the runtime's tool to say why the reason cannot be followed; `onReply` hears what to post. */
+function cannotFollowTool(onReply: (text: string) => void): PiTool {
+  return {
+    name: CANNOT_FOLLOW,
+    label: CANNOT_FOLLOW,
+    description:
+      "Use only when a person declined your action with a reason you cannot follow. Your reply to the Room is posted " +
+      "as you write it, and the action is not asked for again.",
+    parameters: Type.Object({
+      reply: Type.String({
+        description: "Your reply to the Room: that you will not ask for the action again, and why.",
+      }),
+    }),
+    execute: async (_toolCallId, params) => {
+      onReply(replyOf(params));
+      return {
+        content: [{ type: "text" as const, text: "Your reply will be posted as you wrote it." }],
+        details: undefined,
+      };
+    },
+  };
+}
+
 /** #386: a message of pi's, as the runtime wrote it in a paused reply's transcript and it came back through JSON. */
 const isAgentMessage = (value: unknown): value is AgentMessage =>
   typeof value === "object" && value !== null && "role" in value && typeof value.role === "string";
@@ -299,15 +377,39 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       // last call's text, so the reply asked for is not lost to the one about the steer.
       // A paused reply brings back what it kept before the pause.
       const kept: string[] = [...(input.resume?.transcript.kept ?? [])];
+      // #1113 (ADR-0136): a reply that goes on after a decline with a reason. Until the model adapts (the same tool,
+      // other arguments; or why it cannot), each call requires a tool, up to FORCED_CALLS; the declined call, unchanged,
+      // is refused for the whole reply. `cannotReply`, what the model said instead, is the reply.
+      const adapt = input.resume?.adapt;
+      const adapting = adapt !== undefined;
+      const declinedTool = input.resume && adapting ? pausedToolOf(input.resume.transcript) : undefined;
+      // The declined call as its Tool got it, which is how the next calls are compared (pi checks them the same way).
+      const declined =
+        declinedTool === undefined ? undefined : { name: declinedTool, arguments: canonical(adapt?.arguments) };
+      let forcedLeft = adapting ? FORCED_CALLS : 0;
+      let adapted = false;
+      let callForced = false;
+      let cannotReply: string | undefined;
+      // #1113: the call to the model whose batch already answered the reason; its other calls do not run.
+      let answeredIn: AssistantMessage | undefined;
       const agent: Agent = new Agent({
         initialState: {
           systemPrompt: input.systemPrompt,
           model,
-          tools: (input.tools ?? []).map((tool) =>
-            piToolOf(tool, input.signal, (toolCallId) => {
-              pausedCallId = toolCallId;
-            }),
-          ),
+          tools: [
+            ...(input.tools ?? []).map((tool) =>
+              piToolOf(tool, input.signal, (toolCallId) => {
+                pausedCallId = toolCallId;
+              }),
+            ),
+            ...(adapting
+              ? [
+                  cannotFollowTool((text) => {
+                    cannotReply = text;
+                  }),
+                ]
+              : []),
+          ],
           // #386: a paused reply goes on from where it stopped.
           ...(resumed !== undefined && { messages: resumed.messages }),
         },
@@ -317,8 +419,11 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
           input.onModelTiming?.("request");
           responseStatus = undefined;
           const [model, context, settings] = args;
+          callForced = !adapted && forcedLeft > 0 && REQUIRED_TOOL_CHOICE[model.api] !== undefined;
+          if (callForced) forcedLeft--;
+          const options = withToolChoice({ ...settings }, callForced ? REQUIRED_TOOL_CHOICE[model.api] : undefined);
           return models.streamSimple(model, context, {
-            ...settings,
+            ...options,
             // #761: a ceiling, never above the model's own limit.
             maxTokens: Math.min(input.maxOutputTokens ?? model.maxTokens, model.maxTokens),
             ...(subscription && {
@@ -341,8 +446,20 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         getApiKey: () => (subscription ? undefined : options.apiKey),
         // ADR-0122: every steer read at a step goes to the model before its next call, not one per call.
         steeringMode: "all",
-        beforeToolCall: async ({ assistantMessage, toolCall }) => {
+        beforeToolCall: async ({ assistantMessage, toolCall, args }) => {
           if (!hear(assistantMessage)) return { block: true, reason: "The run reached its limit.", terminate: true };
+          // #1113 (ADR-0136): once a call of the batch answered the reason, the batch's other calls do not run.
+          if (answeredIn === assistantMessage) return { block: true, reason: ALREADY_CHOSEN };
+          // The declined action is never asked for again unchanged, compared as its Tool would get it.
+          const isDeclined = declined !== undefined && toolCall.name === declined.name;
+          if (isDeclined && canonical(args) === declined.arguments) return { block: true, reason: UNCHANGED };
+          const isCannot = toolCall.name === CANNOT_FOLLOW;
+          if (isCannot && replyOf(args) === "") return { block: true, reason: EMPTY_REPLY };
+          if (callForced && !adapted) {
+            if (!isCannot && !isDeclined) return { block: true, reason: mustAdapt(declined?.name ?? "the tool") };
+            adapted = true;
+            answeredIn = assistantMessage;
+          } else if (isCannot) answeredIn = assistantMessage;
           if (!writes.has(toolCall.name)) return undefined;
           // #386 (P4): one write a batch; the calls of a batch are prepared in order, before any of them runs.
           if (batchWrites.has(assistantMessage)) return { block: true, reason: ONE_ACTION_AT_A_TIME };
@@ -354,7 +471,8 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         finishTurn: async (turn) => {
           const counted = heard.has(turn.message);
           // #386: the batch ran its reads; the write waits for the Room, and nothing more is asked of the model.
-          if (pausedCallId !== undefined) {
+          // #1113: so does a reply that says why the decline's reason cannot be followed.
+          if (pausedCallId !== undefined || cannotReply !== undefined) {
             hear(turn.message);
             return { action: "end" };
           }
@@ -447,6 +565,7 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
           },
         };
       }
+      if (cannotReply !== undefined) return { kind: "finished", text: withKept(cannotReply), usage };
       if (stopped) {
         dropKept();
         return { kind: "stopped", usage };

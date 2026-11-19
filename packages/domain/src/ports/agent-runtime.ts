@@ -67,8 +67,19 @@ export type AgentRuntimeInput = {
   /**
    * #386: the reply goes on from where it paused (`paused`), with `result` as what the call it paused on gave back:
    * the runtime starts from `transcript`, not from `messages`, and makes the next call to the model.
+   *
+   * #1113 (ADR-0136): with `adapt`, the call it paused on was declined with a reason; `arguments`, those its Tool got
+   * (the Room's request). The model may not end the reply with only text: it either asks for the same Tool again with
+   * other arguments, or says why it cannot follow the reason, which is then the reply. Asking for the declined action
+   * again unchanged is refused.
    */
-  resume?: { transcript: AgentTranscript; result: string } | undefined;
+  resume?:
+    | {
+        transcript: AgentTranscript;
+        result: string;
+        adapt?: { arguments: Record<string, unknown> } | undefined;
+      }
+    | undefined;
 };
 
 /**

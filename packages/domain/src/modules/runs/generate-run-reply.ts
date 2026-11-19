@@ -58,6 +58,11 @@ export type ResumedReply = {
   result: string;
   sources: RetrievedSource[];
   permissionsVersion: number;
+  /**
+   * #1113 (ADR-0136): the write was declined with a reason, so the reply must adapt to it (`AgentRuntimeInput`);
+   * `arguments`, those of the declined request.
+   */
+  adapt?: { arguments: Record<string, unknown> } | undefined;
 };
 
 /**
@@ -295,7 +300,13 @@ async function generate(
       },
       onModelTiming: steps.onModelTiming,
       tools,
-      ...(resume !== undefined && { resume: { transcript: resume.transcript, result: resume.result } }),
+      ...(resume !== undefined && {
+        resume: {
+          transcript: resume.transcript,
+          result: resume.result,
+          ...(resume.adapt !== undefined && { adapt: resume.adapt }),
+        },
+      }),
       afterModelCall: (usage) => {
         input.onUsage(usage);
         record(afterModelCall(spent, usage));
