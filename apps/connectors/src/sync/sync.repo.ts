@@ -18,7 +18,9 @@ export async function insertConnectorIfMissing(db: Db, row: typeof connector.$in
   const inserted = await db
     .insert(connector)
     .values(row)
-    .onConflictDoNothing({ target: connector.id })
+    // #1198: no conflict target. With one, Postgres skips only a conflict on that index, and a simultaneous insert of the
+    // same connector can still fail on `connector_workspace_id_id_key`; both unique indexes say the connector exists.
+    .onConflictDoNothing()
     .returning({ id: connector.id });
   return inserted.length > 0;
 }
