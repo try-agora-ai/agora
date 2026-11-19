@@ -357,7 +357,13 @@ export type CallerAttentionEvent = {
 export async function listAttentionEventsOfCaller(
   db: Db | Tx,
   auth: AuthContext,
-  input: { rooms: Array<{ id: string; lastReadSeq: number }>; since: Date; limit: number },
+  input: {
+    rooms: Array<{ id: string; lastReadSeq: number }>;
+    since: Date;
+    limit: number;
+    // #1156: only the mentions not read yet, which a limit shared with the rest would leave out.
+    unreadMentionsOnly?: boolean;
+  },
 ): Promise<CallerAttentionEvent[]> {
   if (input.rooms.length === 0) return [];
   const mention = JSON.stringify([{ type: "user", id: auth.userId }]);
@@ -397,8 +403,12 @@ export async function listAttentionEventsOfCaller(
           roomEvent.roomId,
           input.rooms.map((each) => each.id),
         ),
-        or(sql`${roomEvent.seq} > ${lastRead}`, gte(roomEvent.createdAt, input.since)),
-        or(mentions, replies, failures),
+        input.unreadMentionsOnly
+          ? and(sql`${roomEvent.seq} > ${lastRead}`, mentions)
+          : and(
+              or(sql`${roomEvent.seq} > ${lastRead}`, gte(roomEvent.createdAt, input.since)),
+              or(mentions, replies, failures),
+            ),
       ),
     )
     .orderBy(desc(roomEvent.createdAt), desc(roomEvent.seq))

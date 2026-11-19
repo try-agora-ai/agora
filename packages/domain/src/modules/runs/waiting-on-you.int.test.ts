@@ -3,11 +3,12 @@ import { afterEach, expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
+import { joinRoom } from "../../testing/join-room.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { memberOfRoom, roomWithAgent, roomWithAgents } from "../../testing/runs.ts";
 import { askApproval, giveAtlasTools, linearTool, toolServerFor } from "../../testing/tools.ts";
 import { markActiveInApp, subscribeToPush } from "../notifications/index.ts";
-import { createRoom, listRoomEvents, listRooms, markRoomRead, postMessage } from "../rooms/index.ts";
+import { createRoom, listRoomEvents, listRooms, markRoomRead, postMessage, removeRoomMember } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { decideApproval } from "./decide-approval.ts";
 import { endRunWithoutReply } from "./end-run-without-reply.ts";
@@ -323,4 +324,46 @@ it("lists a direct mention in Needs you of whom it names, until they read past i
   expect((await summary(deps, owner)).mentions).toEqual([`Bea in ${room?.name}`]);
   await say(owner, "On it.");
   expect(await summary(deps, owner)).toMatchObject({ mentions: [], needsYou: 0 });
+
+  // The person named, read in another workspace, and once out of the Room, gets nothing.
+  await say(owner, `@Bea ${CANARY}`, member);
+  expect((await summary(deps, member)).mentions).toEqual([`Ada in ${room?.name}`]);
+  expect(await summary(deps, { ...member, workspaceId: outsider.workspaceId })).toEqual(NOTHING);
+  const removed = await removeRoomMember(deps, owner, { roomId, eventId: randomUUID(), userId: member.userId });
+  if (!removed.ok) throw new Error(removed.error.code);
+  expect(await summary(deps, member)).toEqual(NOTHING);
+});
+
+// fails if: newer events of another Room, read already, push a pending mention out of "Needs you" past the reading's
+// limit
+it("keeps a pending mention however many newer things there are in other Rooms", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId } = await roomWithAgents(deps, ada, ["Dara"]);
+  const second = await createRoom(deps, owner, { name: "Hiring" });
+  if (!second.ok) throw new Error(second.error.code);
+  const busy = second.value.id;
+  const person = await personIn(deps, owner.workspaceId, bea, "member");
+  await joinRoom(deps, person.headers, roomId);
+  await joinRoom(deps, person.headers, busy);
+  const member = person.auth;
+  const mention = async (where: string) => {
+    const posted = await postMessage(deps, member, {
+      roomId: where,
+      eventId: randomUUID(),
+      text: "@Ada look",
+      mentions: [{ type: "user", id: owner.userId }],
+      mentionSpans: [{ type: "user", id: owner.userId, start: 0, end: 4 }],
+    });
+    if (!posted.ok) throw new Error(posted.error.code);
+    return posted.value.event.seq;
+  };
+
+  await mention(roomId);
+  let last = 0;
+  for (let each = 0; each < 6; each += 1) last = await mention(busy);
+  await markRoomRead(deps, owner, { roomId: busy, seq: last });
+
+  const waiting = await listWaitingOnYou(deps, owner, { eventLimit: 2 });
+  expect(waiting.mentions.map((each) => each.roomId)).toEqual([roomId]);
+  expect(waiting.needsYou).toBe(1);
 });
