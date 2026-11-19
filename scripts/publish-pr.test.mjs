@@ -4,12 +4,15 @@ import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { publish, worktreeOf } from "./publish-pr.mjs";
+import { publish, waitForActions, worktreeOf } from "./publish-pr.mjs";
 
 const BRANCH = "fix/1-thing";
 const BODY_NOTE = "the description";
 
-/** A real origin, a real worktree and real git; `gh` and the checks are the scene of each test. */
+/**
+ * A real origin, a real worktree and real git; `gh` and the checks are the scene of each test. `ci` answers for
+ * whichever gate judges the run: the Actions CI by default, the local CI with `localCi`.
+ */
 function scene(t, { gh = {}, ci = { ok: true }, format = 0, from = "main" } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "publish-pr-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -71,20 +74,29 @@ function scene(t, { gh = {}, ci = { ok: true }, format = 0, from = "main" } = {}
     return { code: result.status ?? 1, out: (result.stdout ?? "").trim(), err: (result.stderr ?? "").trim() };
   };
   const ranCi = [];
-  const go = (branch = BRANCH) =>
+  const ranLocal = [];
+  const judge = async () => ({
+    sha: git(worktree, "rev-parse", "HEAD"),
+    lines: [],
+    reason: "a job failed",
+    ...(typeof ci === "function" ? await ci() : ci),
+  });
+  const go = (branch = BRANCH, { localCi = false } = {}) =>
     publish(
-      { branch, bodyFile: body },
+      { branch, bodyFile: body, localCi },
       {
         run,
         checkout: from === "worktree" ? worktree : main,
         log: (line) => logs.push(line),
         ci: async (pr) => {
           ranCi.push(pr);
-          return {
-            sha: git(worktree, "rev-parse", "HEAD"),
-            lines: [],
-            ...(typeof ci === "function" ? await ci() : ci),
-          };
+          ranLocal.push(pr);
+          return judge();
+        },
+        actions: async ({ pr, sha }) => {
+          ranCi.push(pr);
+          assert.equal(sha, git(worktree, "rev-parse", "HEAD"), "Actions is asked about the pushed commit");
+          return judge();
         },
       },
     );
@@ -100,7 +112,7 @@ function scene(t, { gh = {}, ci = { ok: true }, format = 0, from = "main" } = {}
     assert.ok(existsSync(worktree), "the worktree stays");
     assert.equal(git(main, "rev-parse", "--verify", BRANCH).length > 0, true, "the local branch stays");
   };
-  return { main, worktree, git, commit, calls, logs, ranCi, go, intact, cleaned, origin };
+  return { main, worktree, git, commit, calls, logs, ranCi, ranLocal, go, intact, cleaned, origin };
 }
 const mergeCalled = ({ calls }) => calls.some(([command, ...args]) => command === "gh" && args[1] === "merge");
 
@@ -119,6 +131,12 @@ test("a green run merges that exact commit and only then cleans up", async (t) =
   const head = s.git(s.worktree, "rev-parse", "HEAD");
   assert.equal(await s.go(), 0);
   assert.deepEqual(s.ranCi, ["42"]);
+  assert.deepEqual(s.ranLocal, [], "the suite does not run on this machine");
+  assert.equal(
+    s.calls.some(([command, ...args]) => command === "gh" && String(args[1]).includes("/statuses")),
+    false,
+    "local-ci is not what is read",
+  );
   const merge = s.calls.find(([command, ...args]) => command === "gh" && args[1] === "merge");
   assert.deepEqual(merge.slice(1), ["pr", "merge", "42", "--merge", "--match-head-commit", head]);
   const create = s.calls.find(([command, ...args]) => command === "gh" && args[1] === "create");
@@ -150,8 +168,9 @@ test("a conflict with development stops, aborts the merge and cleans nothing", a
 });
 
 // fails if: a checkout behind development runs the local CI with its old plan (#1124), or the stop leaves a trace.
-// The branch's own worktree is no exception: ci-plan.mjs is imported when publish:pr starts, before its merge.
-test("a caller checkout behind development stops before anything happens and says what to do", async (t) => {
+// The branch's own worktree is no exception: ci-plan.mjs is imported when publish:pr starts, before its merge. Only the
+// fallback reads that plan: Actions judges with the plan of the commit, so it does not stop.
+test("with the local CI, a caller checkout behind development stops before anything happens and says what to do", async (t) => {
   for (const from of ["main", "worktree"]) {
     const s = scene(t, { from });
     const caller = from === "worktree" ? s.worktree : s.main;
@@ -162,7 +181,7 @@ test("a caller checkout behind development stops before anything happens and say
     s.git(s.main, "push", "-q", "origin", "HEAD:development");
     if (from === "main") s.git(s.main, "reset", "-q", "--hard", "HEAD~1");
     const head = s.git(s.worktree, "rev-parse", "HEAD");
-    assert.equal(await s.go(), 1, from);
+    assert.equal(await s.go(BRANCH, { localCi: true }), 1, from);
     const said = s.logs.join("\n");
     assert.match(said, new RegExp(`PUBLISH_STOPPED ${caller} is behind origin/development`), from);
     assert.match(said, new RegExp(`git -C ${caller} merge origin/development`), from);
@@ -177,8 +196,16 @@ test("a caller checkout behind development stops before anything happens and say
 
     s.git(caller, "merge", "-q", "--no-edit", "origin/development");
     s.logs.length = 0;
-    assert.equal(await s.go(), 0, `${from}, once brought up to date`);
+    assert.equal(await s.go(BRANCH, { localCi: true }), 0, `${from}, once brought up to date`);
   }
+  const actions = scene(t);
+  actions.commit(actions.worktree, "mine\n", "fix: do it");
+  writeFileSync(join(actions.main, "other.txt"), "theirs\n");
+  actions.git(actions.main, "add", "other.txt");
+  actions.git(actions.main, "commit", "-q", "-m", "fix: other");
+  actions.git(actions.main, "push", "-q", "origin", "HEAD:development");
+  actions.git(actions.main, "reset", "-q", "--hard", "HEAD~1");
+  assert.equal(await actions.go(), 0, "Actions does not use the caller's plan");
 });
 
 // fails if: a refused merge is taken as done, and the worktree of unpublished work is deleted
@@ -198,20 +225,23 @@ test("merged=false from GitHub cleans nothing, even if the merge command said ye
   queued.intact();
 });
 
-// fails if: a red CI merges or cleans
-test("a red local CI merges nothing, cleans nothing and keeps the pull request open", async (t) => {
-  const red = scene(t, { ci: { ok: false } });
-  red.commit(red.worktree, "mine\n", "fix: do it");
-  assert.equal(await red.go(), 1);
-  assert.equal(mergeCalled(red), false);
-  red.intact();
+// fails if: a red CI merges or cleans, or the stop does not say why and what to do
+test("a red CI merges nothing, cleans nothing and keeps the pull request open", async (t) => {
+  for (const localCi of [false, true]) {
+    const red = scene(t, { ci: { ok: false } });
+    red.commit(red.worktree, "mine\n", "fix: do it");
+    assert.equal(await red.go(BRANCH, { localCi }), 1);
+    assert.equal(mergeCalled(red), false);
+    red.intact();
+    if (!localCi) assert.match(red.logs.join("\n"), /did not pass #42.*a job failed.*gh run rerun.*--local-ci/s);
+  }
 });
 
-// fails if: the merge trusts the run's word instead of the status the guard reads on the commit
-test("a status other than success on the commit does not merge", async (t) => {
+// fails if: the fallback trusts the run's word instead of the status the guard reads on the commit
+test("with the local CI, a status other than success on the commit does not merge", async (t) => {
   const pending = scene(t, { gh: { status: "pending" } });
   pending.commit(pending.worktree, "mine\n", "fix: do it");
-  assert.equal(await pending.go(), 1);
+  assert.equal(await pending.go(BRANCH, { localCi: true }), 1);
   assert.equal(mergeCalled(pending), false);
   pending.intact();
 });
@@ -244,7 +274,7 @@ test("a commit made during the run stops before the merge", async (t) => {
   });
   s.commit(s.worktree, "mine\n", "fix: do it");
   assert.equal(await s.go(), 1);
-  assert.match(s.logs.join("\n"), /is at .*, but local CI approved/);
+  assert.match(s.logs.join("\n"), /is at .*, but the Actions CI approved/);
   assert.equal(mergeCalled(s), false);
   s.intact();
   assert.equal(s.git(s.worktree, "log", "-1", "--format=%s"), "fix: one more thing");
@@ -302,7 +332,7 @@ test("a red base warns at the start and on a red run, and does not stop a public
   const red = scene(t, { gh: { nightly }, ci: { ok: false } });
   red.commit(red.worktree, "mine\n", "fix: do it");
   assert.equal(await red.go(), 1);
-  assert.match(red.logs.at(-1), /local CI is red.*BASE_RED/s);
+  assert.match(red.logs.at(-1), /did not pass.*BASE_RED/s);
   const other = scene(t, { gh: { nightly: JSON.stringify([{ number: 9, title: "Rodada noturna vermelha na web" }]) } });
   other.commit(other.worktree, "mine\n", "fix: do it");
   await other.go();
@@ -398,5 +428,90 @@ test("an open pull request is updated, not opened again", async (t) => {
     again.calls.some(([command, ...args]) => command === "gh" && args[1] === "create"),
     false,
   );
-  assert.ok(again.calls.some(([command, ...args]) => command === "gh" && args[1] === "edit"));
+  const edit = again.calls.findIndex(([command, ...args]) => command === "gh" && args[1] === "edit");
+  const push = again.calls.findIndex(([command, ...args]) => command === "git" && args.includes("push"));
+  assert.ok(edit !== -1 && edit < push, "the description changes before the push, so its edit cancels no run of it");
+});
+
+const SHA = "a".repeat(40);
+const OTHER = "b".repeat(40);
+const CI = ".github/workflows/ci.yml";
+const FORMAT = ".github/workflows/pr-format.yml";
+const runOf = (path, id, conclusion, { sha = SHA, status = conclusion ? "completed" : "in_progress" } = {}) => ({
+  id,
+  path,
+  head_sha: sha,
+  status,
+  conclusion: conclusion ?? null,
+  html_url: `https://github.com/o/r/actions/runs/${id}`,
+});
+
+/** Each poll answers the next list of runs; the clock moves one minute per poll. */
+async function waitWith(polls, limits = {}) {
+  let clock = 0;
+  let at = 0;
+  const logs = [];
+  const asked = [];
+  const result = await waitForActions({
+    sha: SHA,
+    gh: (...args) => {
+      asked.push(args);
+      return { code: 0, out: JSON.stringify(polls[Math.min(at++, polls.length - 1)]), err: "" };
+    },
+    log: (line) => logs.push(line),
+    sleep: async () => {
+      clock += 60_000;
+    },
+    now: () => clock,
+    appearMs: 3 * 60_000,
+    limitMs: 10 * 60_000,
+    ...limits,
+  });
+  return { ...result, logs: logs.join("\n"), asked, polls: at };
+}
+
+// fails if: the gate merges before both workflows end, or does not say which runs it used
+test("Actions green on the exact commit, in both workflows, passes and names the runs", async () => {
+  const green = await waitWith([
+    [runOf(CI, 10)],
+    [runOf(CI, 10), runOf(FORMAT, 11, "success")],
+    [runOf(CI, 10, "success"), runOf(FORMAT, 11, "success")],
+  ]);
+  assert.equal(green.ok, true);
+  assert.equal(green.polls, 3);
+  assert.match(green.logs, /ACTIONS_RUN .*ci\.yml 10 https:\/\/github\.com\/o\/r\/actions\/runs\/10/);
+  assert.match(green.logs, /ACTIONS_GREEN a+ 10 .*runs\/10 11 .*runs\/11/);
+  assert.ok(green.asked[0][1].includes(`head_sha=${SHA}`));
+});
+
+// fails if: any run other than green lets the merge through
+test("Actions red, cancelled, absent, of another commit or out of time refuses", async () => {
+  const cases = {
+    red: [[runOf(CI, 10, "failure"), runOf(FORMAT, 11, "success")]],
+    "red format": [[runOf(CI, 10, "success"), runOf(FORMAT, 11, "failure")]],
+    cancelled: [[runOf(CI, 10, "cancelled"), runOf(FORMAT, 11)]],
+    absent: [[]],
+    "only one workflow": [[runOf(CI, 10, "success")]],
+    "another commit": [[runOf(CI, 10, "success", { sha: OTHER }), runOf(FORMAT, 11, "success", { sha: OTHER })]],
+    "out of time": [[runOf(CI, 10), runOf(FORMAT, 11, "success")]],
+    "a green older run, a red newer one": [
+      [runOf(CI, 10, "success"), runOf(CI, 12, "failure"), runOf(FORMAT, 11, "success")],
+    ],
+  };
+  for (const [name, polls] of Object.entries(cases)) {
+    const { ok, reason } = await waitWith(polls);
+    assert.equal(ok, false, name);
+    assert.match(reason, new RegExp(SHA), name);
+  }
+  assert.match((await waitWith(cases.cancelled)).reason, /ended cancelled/);
+  assert.match((await waitWith(cases.absent)).reason, /no run of .*ci\.yml/);
+  assert.match((await waitWith(cases["out of time"])).reason, /did not end in 10 min/);
+});
+
+// fails if: the cancelled run of an earlier edit stands in for the newer run of the same commit
+test("the newest run of a workflow on the commit is the one that counts", async () => {
+  const { ok } = await waitWith([
+    [runOf(CI, 10, "success"), runOf(FORMAT, 11, "cancelled"), runOf(FORMAT, 13, "success")],
+  ]);
+  assert.equal(ok, true);
 });
