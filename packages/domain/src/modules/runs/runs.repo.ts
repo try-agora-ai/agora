@@ -1,4 +1,20 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, notInArray, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  notExists,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -439,12 +455,38 @@ const hasRoomLine = () =>
     and(eq(run.status, "cancelled"), eq(run.outcome, "nothing_posted")),
   );
 
-/** The runs of the Room with a line that nobody dismissed, in the order they were asked for. */
+/**
+ * #1158 (ADR-0071, amended): a run a person stopped or removed from the queue. It has no line of its own and is never
+ * dismissed (`run_dismissed_status_check`); the Room's "Ana stopped Atlas." offers Try again until a run repeats it.
+ */
+export const STOPPED_BY_PERSON = ["stopped", "removed_from_queue"] as const;
+
+const retry = alias(run, "retry");
+
+/**
+ * The runs of the Room with a line that nobody dismissed, and #1158 those a person stopped that no run repeats yet, in
+ * the order they were asked for.
+ */
 export async function findUndismissedRuns(db: Db | Tx, auth: AuthContext, roomId: string): Promise<UndismissedRun[]> {
+  const notRepeated = notExists(
+    db
+      .select({ id: retry.id })
+      .from(retry)
+      .where(and(eq(retry.workspaceId, run.workspaceId), eq(retry.retryOf, run.id))),
+  );
   const rows = await db
     .select({ ...runColumns, modelFailureReason: run.modelFailureReason })
     .from(run)
-    .where(and(inWorkspace(run.workspaceId, auth), eq(run.roomId, roomId), hasRoomLine(), isNull(run.dismissedAt)))
+    .where(
+      and(
+        inWorkspace(run.workspaceId, auth),
+        eq(run.roomId, roomId),
+        or(
+          and(hasRoomLine(), isNull(run.dismissedAt)),
+          and(eq(run.status, "cancelled"), inArray(run.outcome, [...STOPPED_BY_PERSON]), notRepeated),
+        ),
+      ),
+    )
     .orderBy(asc(run.createdAt), asc(run.id));
   return rows.map(({ modelFailureReason, ...row }) => ({
     ...toRecord(row),

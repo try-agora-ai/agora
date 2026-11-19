@@ -118,7 +118,8 @@ pub struct Core {
 }
 
 impl Core {
-    /// Connects to Postgres and applies the migrations, pgvector among them (ADR-0128).
+    /// Connects to Postgres, refuses a `vector` older than the minimum, and applies the migrations, pgvector among them
+    /// (ADR-0128).
     pub async fn start(config: &Config, embedder: Arc<dyn Embedder>) -> Result<Self, Box<dyn std::error::Error>> {
         let pool = PgPoolOptions::new()
             .max_connections(10)
@@ -130,6 +131,8 @@ impl Core {
             })
             .connect(&config.database_url)
             .await?;
+        // #1128: before the migrations, which would create the extension at whatever version the image offers.
+        crate::index::check_vector_version(&pool).await?;
         // sqlx applies each file in its own transaction, under an advisory lock: two replicas starting at once is safe.
         sqlx::migrate!("./migrations").run(&pool).await?;
         let index = ChunkIndex::new(embedder.model(), embedder.dimensions());
