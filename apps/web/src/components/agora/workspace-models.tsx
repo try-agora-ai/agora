@@ -24,18 +24,27 @@ const bodyOf = (settings: Settings): ModelSettingsBody => ({
   disabledModels: settings.providers.flatMap((provider) =>
     provider.models.filter((model) => !model.enabled).map((model) => model.id),
   ),
-  defaultModelId: settings.defaultModelId,
+  // #1155: a default the Owner did not choose follows the catalog; sending it back would make it their choice.
+  defaultModelId: settings.defaultModelChosen ? settings.defaultModelId : null,
 });
 
 /** The models a new agent may use: on, of a provider on. */
 const usable = (settings: Settings) =>
   settings.providers.flatMap((provider) => (provider.enabled ? provider.models.filter((model) => model.enabled) : []));
 
-/** A default switched off with its model or provider is no default (the API refuses to keep it). */
+/** A default switched off with its model or provider is sent as none: the API refuses to keep it, and answers the next. */
 const withDefaultKept = (settings: Settings): Settings =>
   usable(settings).some((model) => model.id === settings.defaultModelId)
     ? settings
-    : { ...settings, defaultModelId: null };
+    : { ...settings, defaultModelId: null, defaultModelChosen: false };
+
+/** #1155: the first option, which leaves the default to the catalog; "No default" only when no model is on. */
+function automaticLabel(settings: Settings) {
+  if (settings.defaultModelId === null) return "No default";
+  if (settings.defaultModelChosen) return "Automatic";
+  const name = usable(settings).find((model) => model.id === settings.defaultModelId)?.name ?? settings.defaultModelId;
+  return `Automatic (${name})`;
+}
 
 /**
  * Manage → Models (#950; reference: Dust, Admin → Models): the providers and models of the workspace's catalog, each
@@ -111,18 +120,24 @@ export function WorkspaceModels({ client, workspaceName, failureText, onSignedOu
             <div className="relative max-w-100">
               <select
                 id="default-model"
-                value={settings.defaultModelId ?? ""}
+                value={settings.defaultModelChosen ? (settings.defaultModelId ?? "") : ""}
                 disabled={saving}
-                // No default's "" is no model on: `withDefaultKept` sends it as none.
-                onChange={(event) => void save({ ...settings, defaultModelId: event.target.value })}
+                // "" is Automatic: no choice of the Owner.
+                onChange={(event) =>
+                  void save({
+                    ...settings,
+                    defaultModelId: event.target.value === "" ? null : event.target.value,
+                    defaultModelChosen: event.target.value !== "",
+                  })
+                }
                 className="h-10 w-full appearance-none rounded-lg border border-input bg-transparent pr-9 pl-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
               >
+                <option value="">{automaticLabel(settings)}</option>
                 {usable(settings).map((model) => (
                   <option key={model.id} value={model.id}>
                     {model.name}
                   </option>
                 ))}
-                <option value="">No default</option>
               </select>
               <ChevronDown
                 aria-hidden

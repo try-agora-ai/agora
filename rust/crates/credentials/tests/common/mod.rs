@@ -6,6 +6,7 @@
 #![allow(dead_code)]
 
 pub mod fake_authorization_server;
+pub mod fake_codex;
 pub mod fake_provider;
 
 use std::sync::Arc;

@@ -16,7 +16,7 @@ Um workspace novo nasce com General e a Collection Company, e os estados vazios 
 - **O checklist lê cada linha dos dados**: agent ativo, Tool ativa, Connection de conhecimento ativa (não `mcp`), convite ou segunda pessoa, e um run pedido pela própria pessoa. Cada leitura é uma função do repositório do módulo dono, exportada pelo `index.ts`.
 - **Só o Owner vê e muda** o primeiro uso e o checklist (`canSetUpWorkspace`); os demais recebem 404.
 - **Modelos de time são dados** (`team-templates.ts`). Aplicar um chama `createAgent` e `addRoomAgent` para cada agent: Governance (`canManageAgents`), modelos permitidos, versão 1 imutável e o evento `agent.added` continuam dos casos de uso donos. Nenhum modelo é chamado.
-- **Modelo dos agents criados pelo Ágora:** o modelo padrão do workspace (#950); sem ele, `gpt-6-luna` se o workspace o deixa ligado; senão a recusa `model_not_supported`. Nunca GPT-5 por escolha nossa.
+- **Modelo dos agents criados pelo Ágora:** o modelo padrão que o Owner escolheu (#950); sem escolha, `gpt-6-luna` se o workspace o deixa ligado; senão a recusa `model_not_supported`. Nunca GPT-5 por escolha nossa: o padrão que o workspace ganha sem escolha (#1155), que pode ser o primeiro modelo ligado, não vale aqui.
 - **O que a empresa faz** vai para as instruções de cada agent do modelo de time, na versão 1 ("About the company you work for: …"). Não entra no contexto de todo run.
 - **Sem transação única para o time.** Cada agent é commitado pelo seu caso de uso; aplicar de novo retoma (o agent ativo com o mesmo nome é reaproveitado, e o que já está na Room fica). O índice único do nome impede duplicata com dois cliques. Pôr na Room padrão é melhor esforço: quem não é admin dela fica com os agents só no catálogo.
 

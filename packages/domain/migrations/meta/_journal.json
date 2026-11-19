@@ -610,6 +610,13 @@
       "when": 1795060085862,
       "tag": "0086_tricky_agent_brand",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1795073026902,
+      "tag": "0087_workspace_features",
+      "breakpoints": true
     }
   ]
 }

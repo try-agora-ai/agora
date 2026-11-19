@@ -109,3 +109,21 @@ it.each(["instructions", "name", "description"] as const)(
     expect((await findAgentVersionById(deps.db, auth, legacy.current.id))?.[field]).toBe("Legacy Metis configuration");
   },
 );
+
+// fails if: the default a workspace has without a choice (#1155) moves Metis to GPT-6 Luna; changing Metis's model is
+// out of #1155's scope, and Metis keeps the Owner's default, or else the first model on
+it("Metis keeps the first model on when the Owner chose no default, whatever the workspace's default", async () => {
+  const deps = makeTestDeps({
+    modelProviders: [
+      new FakeModelProvider([
+        { id: "gpt-5", name: "GPT-5", provider: "openai" },
+        { id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" },
+      ]),
+    ],
+  });
+  const { auth } = await ownerOfNewWorkspace(deps, { subject: "ada", email: "ada@test.dev", name: "Ada" });
+
+  const result = await ensureMetis(deps, auth);
+
+  expect(result.ok && result.value.current.model).toBe("gpt-5");
+});

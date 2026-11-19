@@ -2,19 +2,13 @@ import { toPublicId } from "@agora/contracts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { createAgent, findActiveAgentIdByName, listAllowedModels } from "../agents/index.ts";
+import { createAgent, findActiveAgentIdByName, findTemplateModel } from "../agents/index.ts";
 import { canManageAgents } from "../policy/index.ts";
 import { addRoomAgent, findDefaultRoomId } from "../rooms/index.ts";
 import { findOnboarding, recordTeamTemplate } from "./onboarding.repo.ts";
 import { findTeamTemplate, TEAM_TEMPLATES, type TeamTemplate, templateInstructions } from "./team-templates.ts";
 
 type TeamDeps = Parameters<typeof createAgent>[0] & Parameters<typeof addRoomAgent>[0];
-
-/**
- * The model of the agents Agora writes: the workspace's default for new agents (#950) when the Owner chose one, else
- * GPT-6 Luna while the workspace leaves it on (founder's rule of 2026-11-13: never GPT-5).
- */
-const TEMPLATE_FALLBACK_MODEL = "gpt-6-luna";
 
 /** The catalog of team templates, and whether the person may apply one: whether they create agents (#948, #996). */
 export async function listTeamTemplates(
@@ -55,9 +49,8 @@ export async function createTeamFromTemplate(
 
   const agents: CreatedTeam["agents"] = [];
   if (template.agents.length > 0) {
-    const { models, defaultModelId } = await listAllowedModels(deps, auth);
-    const model =
-      defaultModelId ?? (models.some((m) => m.id === TEMPLATE_FALLBACK_MODEL) ? TEMPLATE_FALLBACK_MODEL : null);
+    // ADR-0121 (founder's rule of 2026-11-13: never GPT-5): the Owner's default, else GPT-6 Luna while on.
+    const model = await findTemplateModel(deps, auth);
     if (model === null) return err({ code: "model_not_supported" });
     const companyDescription = (await findOnboarding(deps.db, auth))?.companyDescription ?? null;
     for (const agent of template.agents) {
