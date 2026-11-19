@@ -48,7 +48,8 @@ Carregar a foto direto do provedor no navegador tem três problemas:
 - **Mais difícil:**
   - o login fica até 3 s mais lento quando o provedor demora;
   - a foto só muda quando a pessoa entra de novo;
-  - quem entrou pelo link por email ou pelo login direto de desenvolvimento não tem foto.
+  - quem entrou pelo link por email ou pelo login direto de desenvolvimento não tem foto;
+  - no deploy da #1207 (migration 0091), a API anterior não grava fotos entre a migration e a troca da API: o login segue, e a foto vem no login seguinte. A janela foi aceita pelo orquestrador.
 - **Proibido:**
   - servir a foto fora do workspace da pessoa;
   - mandar o endereço ou o conteúdo da foto para log ou telemetria;
