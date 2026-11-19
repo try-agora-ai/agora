@@ -105,6 +105,7 @@ it("closing the Room Collections panel cancels its list and its knowledge", asyn
       }),
     { initialProps: { open: true } },
   );
+  expect([...api.requests].sort()).toEqual(["GET /api/rooms/room_a/collections", "GET /api/rooms/room_a/knowledge"]);
   expect(api.signals).toHaveLength(2);
   rerender({ open: false });
   expect(api.signals.map((signal) => signal.aborted)).toEqual([true, true]);
