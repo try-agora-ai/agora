@@ -7,6 +7,7 @@ import {
   AgentSkillChoiceListResponse,
   AgentToolChoiceListResponse,
   AllRoomsResponse,
+  CollectionAgentsResponse,
   CollectionGrantListResponse,
   CollectionGroupsResponse,
   CollectionListResponse,
@@ -52,6 +53,7 @@ export const schemas = {
   AgentRoomsResponse,
   AgentSkillChoiceListResponse,
   AgentToolChoiceListResponse,
+  CollectionAgentsResponse,
   CollectionGrantListResponse,
   CollectionGroupsResponse,
   CollectionListResponse,
@@ -293,6 +295,11 @@ export function routesFor(surface: LibraryCase): Record<string, Reply> {
   get(`/collections/${ids.collection}/rooms`, "CollectionRoomsResponse", {
     rooms: [{ id: ids.room, name: names.room }],
     otherRooms: 0,
+  });
+  // #758 (ADR-0082): "Used by" also lists the agents that know the Collection, in a reading of its own.
+  get(`/collections/${ids.collection}/agents`, "CollectionAgentsResponse", {
+    agents: [{ id: ids.agent, name: names.agent }],
+    otherAgents: 0,
   });
   get(`/collections/${ids.collection}/groups`, "CollectionGroupsResponse", { grants: [], groups: [] });
   get(`/collections/${ids.collection}/grants`, "CollectionGrantListResponse", {
