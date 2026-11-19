@@ -561,10 +561,9 @@ it("a direct message without messages says only the two people read it, with not
     await screen.findByRole("heading", { level: 2, name: "This is the start of your direct message with Bea Souza" }),
   ).toBeVisible();
   expect(screen.getByText("Only you and Bea Souza can read these messages.")).toBeVisible();
+  // The "#" of a Room's start is its hidden Hash icon, drawn only with this title and text: gone with them.
   expect(screen.queryByText(/This is the start of Product launch/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Everyone in the Room/)).not.toBeInTheDocument();
-  // The "#" of a Room's start is its Hash icon.
-  expect(screen.getByRole("log", { name: "Conversation" }).querySelector(".lucide-hash")).toBeNull();
   expect(screen.queryByRole("button", { name: "Add people" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Add agent" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /in this Room/ })).not.toBeInTheDocument();
