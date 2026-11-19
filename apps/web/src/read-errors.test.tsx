@@ -294,6 +294,8 @@ it.each([
       {
         "/api/me": SIGNED_IN,
         "/api/rooms": NO_ROOMS,
+        // #1166: Models also reads the Codex subscription; here the workspace has none (the feature off).
+        "/api/models/subscriptions/openai-codex": { status: 404, body: { status: 404, code: "not_found" } },
         [endpoint]: [FAILED, success.promise, stale.promise],
       },
       path,
