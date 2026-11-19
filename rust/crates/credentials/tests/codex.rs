@@ -532,3 +532,129 @@ async fn a_device_code_cannot_point_at_another_workspace_s_credential() {
 
     assert!(linked.is_err(), "the cross-workspace link was accepted");
 }
+
+// fails if: a 429 of the token endpoint during the exchange spends the approval as a refusal
+#[tokio::test]
+async fn a_rate_limited_exchange_keeps_the_approval() {
+    let (codex, vault) = setup().await;
+    let (ws, conn) = (workspace(), connection());
+    let authorization = start(&vault, &ws, &conn).await;
+    codex.approve(authorization["user_code"].as_str().unwrap(), ada());
+    codex.answer_next_token(429, json!({ "error": "rate_limit_exceeded" }));
+
+    assert_eq!(poll(&vault, &ws, &authorization).await.0, 502);
+    let mut db = vault.admin().await;
+    sqlx::query("UPDATE device_authorization SET next_poll_at = now()")
+        .execute(&mut db)
+        .await
+        .expect("time passes");
+    let (status, body) = poll(&vault, &ws, &authorization).await;
+
+    assert_eq!((status, body["status"].as_str()), (200, Some("connected")), "{body}");
+    assert_eq!(codex.polls(), 1, "the device code was asked once");
+}
+
+// fails if: an explicit refusal or expiry sent with a 403 is read as still pending
+#[tokio::test]
+async fn an_explicit_refusal_with_a_403_ends_the_flow() {
+    let (codex, vault) = setup().await;
+    let ws = workspace();
+    let denied = start(&vault, &ws, &connection()).await;
+    let expired = start(&vault, &ws, &connection()).await;
+
+    codex.answer_next_poll(403, json!({ "error": { "code": "access_denied" } }));
+    assert_eq!(poll(&vault, &ws, &denied).await, (200, json!({ "status": "denied" })));
+    codex.answer_next_poll(403, json!({ "error": "expired_token" }));
+    assert_eq!(poll(&vault, &ws, &expired).await, (200, json!({ "status": "expired" })));
+}
+
+// fails if: a poll that waited for the flow's lock longer than the interval leaves the next poll already due
+#[tokio::test]
+async fn the_next_poll_is_counted_from_the_answer_not_from_the_wait_for_the_lock() {
+    let (codex, vault) = setup().await;
+    codex.set_interval("1");
+    let (ws, conn) = (workspace(), connection());
+    let authorization = start(&vault, &ws, &conn).await;
+    let mut holder = vault.admin().await;
+    sqlx::query("BEGIN").execute(&mut holder).await.expect("begin");
+    sqlx::query("SELECT 1 FROM device_authorization FOR UPDATE")
+        .execute(&mut holder)
+        .await
+        .expect("hold the flow");
+
+    let (url, poll_body) = (
+        vault.url.clone(),
+        json!({ "workspace_id": ws, "authorization_id": authorization["authorization_id"] }),
+    );
+    let waiting = tokio::spawn(async move {
+        reqwest::Client::new()
+            .post(format!("{url}/v1/subscriptions/device-authorization/poll"))
+            .bearer_auth(API)
+            .json(&poll_body)
+            .send()
+            .await
+            .expect("poll")
+            .status()
+            .as_u16()
+    });
+    // The barrier: the poll waits on the lock, and its transaction started over an interval ago.
+    let mut watcher = vault.admin().await;
+    loop {
+        let waited: Option<bool> = sqlx::query_scalar(
+            "SELECT clock_timestamp() - xact_start > interval '1.5 seconds' FROM pg_stat_activity
+             WHERE wait_event_type = 'Lock' AND datname = current_database()",
+        )
+        .fetch_optional(&mut watcher)
+        .await
+        .expect("watch");
+        if waited == Some(true) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    sqlx::query("COMMIT").execute(&mut holder).await.expect("release");
+    assert_eq!(waiting.await.expect("poll"), 200);
+
+    let due: bool = sqlx::query_scalar("SELECT next_poll_at > clock_timestamp() FROM device_authorization")
+        .fetch_one(&mut watcher)
+        .await
+        .expect("next poll");
+    assert!(due, "the next poll is already due");
+}
+
+// fails if: the approval is kept only inside the transaction that waits on the exchange, so a vault that stops then
+// loses it
+#[tokio::test]
+async fn the_approval_is_kept_before_the_exchange_is_asked() {
+    let (codex, vault) = setup().await;
+    let (ws, conn) = (workspace(), connection());
+    let authorization = start(&vault, &ws, &conn).await;
+    codex.approve(authorization["user_code"].as_str().unwrap(), ada());
+    let mut held = codex.hold_next_exchange();
+
+    let (url, poll_body) = (
+        vault.url.clone(),
+        json!({ "workspace_id": ws, "authorization_id": authorization["authorization_id"] }),
+    );
+    let polling = tokio::spawn(async move {
+        reqwest::Client::new()
+            .post(format!("{url}/v1/subscriptions/device-authorization/poll"))
+            .bearer_auth(API)
+            .json(&poll_body)
+            .send()
+            .await
+            .expect("poll")
+            .status()
+            .as_u16()
+    });
+    held.arrived().await;
+    let mut db = vault.admin().await;
+    let kept: bool = sqlx::query_scalar("SELECT encrypted_authorization_code IS NOT NULL FROM device_authorization")
+        .fetch_one(&mut db)
+        .await
+        .expect("row");
+    held.release();
+
+    assert!(kept, "the approval was not committed before the exchange");
+    assert_eq!(polling.await.expect("poll"), 200);
+}

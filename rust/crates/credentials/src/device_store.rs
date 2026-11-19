@@ -125,7 +125,8 @@ pub async fn lock(
         .transpose()
 }
 
-/// Still pending: the next poll waits `interval_seconds` from now.
+/// Still pending: the next poll waits `interval_seconds` from now: the clock's, not the transaction's start, which
+/// may be long past when the poll waited for the flow's lock.
 pub async fn wait(
     executor: impl PgExecutor<'_>,
     workspace: WorkspaceId,
@@ -134,7 +135,7 @@ pub async fn wait(
 ) -> Result<(), StoreError> {
     sqlx::query(
         "UPDATE device_authorization
-         SET interval_seconds = $3, next_poll_at = now() + make_interval(secs => $3), updated_at = now()
+         SET interval_seconds = $3, next_poll_at = clock_timestamp() + make_interval(secs => $3), updated_at = now()
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(workspace.uuid())

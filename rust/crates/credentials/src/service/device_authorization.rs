@@ -161,7 +161,19 @@ impl Vault {
                             seal(&code, Field::AuthorizationCode)?,
                             seal(&verifier, Field::CodeVerifier)?,
                         );
+                        // Committed before the exchange is asked: a vault that stops while it waits keeps the approval,
+                        // which the provider will not give again. The next poll, or the exchange below under a fresh
+                        // lock, takes it from the row.
                         device_store::keep_approval(&mut *tx, workspace, id, &sealed_code, &sealed_verifier).await?;
+                        tx.commit().await?;
+                        tx = self.pool.begin().await?;
+                        let current = device_store::lock(&mut *tx, workspace, id)
+                            .await?
+                            .ok_or(VaultError::AuthorizationNotFound)?;
+                        if current.status != DeviceAuthorizationStatus::Pending || current.sealed_approval.is_none() {
+                            // Another poll took the approval in between; the next poll reads what it left.
+                            return Ok(answer(DeviceAuthorizationStatus::Pending));
+                        }
                         (code, verifier)
                     }
                     Ok(DevicePoll::Pending) => {
@@ -196,7 +208,7 @@ impl Vault {
         };
         let granted = match self.oauth.codex_exchange(&code, &verifier, now).await {
             Ok(granted) => granted,
-            Err(OAuthError::Refused { .. }) => {
+            Err(OAuthError::Refused { invalid_grant: true }) => {
                 // The provider no longer takes the code: the approval is spent, and connecting again starts over.
                 device_store::finish(&mut *tx, workspace, id, DeviceAuthorizationStatus::Denied, None).await?;
                 tx.commit().await?;

@@ -124,12 +124,7 @@ impl OAuth {
                 "the provider answered with an error of its own",
             ));
         }
-        if status.as_u16() == 403 || status.as_u16() == 404 {
-            return Ok(DevicePoll::Pending);
-        }
-        if status.as_u16() == 429 {
-            return Ok(DevicePoll::SlowDown);
-        }
+        // The provider's own words first, whatever the status: a 403 may carry an explicit refusal or expiry.
         let body: serde_json::Value = response.json().await.unwrap_or_default();
         let code = match &body["error"] {
             serde_json::Value::String(code) => Some(code.as_str()),
@@ -140,6 +135,8 @@ impl OAuth {
             Some("slow_down") => Ok(DevicePoll::SlowDown),
             Some("access_denied" | "authorization_declined") => Ok(DevicePoll::Denied),
             Some("expired_token" | "deviceauth_expired") => Ok(DevicePoll::Expired),
+            _ if status.as_u16() == 403 || status.as_u16() == 404 => Ok(DevicePoll::Pending),
+            _ if status.as_u16() == 429 => Ok(DevicePoll::SlowDown),
             _ => Err(OAuthError::Unavailable("the provider refused the poll")),
         }
     }
@@ -212,6 +209,9 @@ impl OAuth {
             .await
             .map_err(|_| OAuthError::Unavailable("the token endpoint did not answer"))?;
         let status = response.status();
+        if status.as_u16() == 429 {
+            return Err(OAuthError::Unavailable("the token endpoint is rate limited"));
+        }
         if !status.is_client_error() {
             return answer(response).await;
         }

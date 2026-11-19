@@ -58,6 +58,10 @@ struct Inner {
     next_poll_answer: Option<(u16, Value)>,
     /// The next call to `/oauth/token` answers 503 without looking at it.
     token_down_next: bool,
+    /// The next call to `/oauth/token` answers this status and body instead.
+    next_token_answer: Option<(u16, Value)>,
+    /// The next exchange of a code says it arrived on the first and waits on the second before it answers.
+    held_exchange: Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>,
     /// The token answers leave out `expires_in`, as the CLI's own test fixture does; the JWT's `exp` says it.
     omit_expires_in: bool,
     /// The exchange answers without a refresh token.
@@ -168,6 +172,20 @@ impl FakeCodex {
 
     pub fn token_down_next(&self) {
         self.lock().token_down_next = true;
+    }
+
+    pub fn answer_next_token(&self, status: u16, body: Value) {
+        self.lock().next_token_answer = Some((status, body));
+    }
+
+    pub fn hold_next_exchange(&self) -> HeldRefresh {
+        let (arrived_tx, arrived_rx) = oneshot::channel();
+        let (release_tx, release_rx) = oneshot::channel();
+        self.lock().held_exchange = Some((arrived_tx, release_rx));
+        HeldRefresh {
+            arrived: arrived_rx,
+            release: release_tx,
+        }
     }
 
     pub fn omit_expires_in(&self) {
@@ -311,6 +329,17 @@ async fn oauth_token(State(inner): State<Arc<Mutex<Inner>>>, Form(form): Form<Ha
     }
     if std::mem::take(&mut inner.lock().expect("state").token_down_next) {
         return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": "unavailable" }))).into_response();
+    }
+    let answer = inner.lock().expect("state").next_token_answer.take();
+    if let Some((status, body)) = answer {
+        return (StatusCode::from_u16(status).expect("status"), Json(body)).into_response();
+    }
+    if form.get("grant_type").map(String::as_str) == Some("authorization_code") {
+        let held = inner.lock().expect("state").held_exchange.take();
+        if let Some((arrived, release)) = held {
+            let _ = arrived.send(());
+            let _ = release.await;
+        }
     }
     match form.get("grant_type").map(String::as_str) {
         Some("authorization_code") => {
