@@ -61,7 +61,8 @@ it("a person's message shows their photo beside it", async () => {
   renderRoom();
 
   const message = (await screen.findByText("Ready for review.")).closest("article");
-  expect(await within(message as HTMLElement).findByRole("presentation")).toHaveAttribute("src", PHOTO);
+  if (!message) throw new Error("The message has no article");
+  expect(await within(message).findByRole("presentation")).toHaveAttribute("src", PHOTO);
 });
 
 // fails if: People in Room details shows initials for a member with a photo, or a photo for one without

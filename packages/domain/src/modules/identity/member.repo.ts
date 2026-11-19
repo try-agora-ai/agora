@@ -46,7 +46,11 @@ const toRecord = ({
   role: string;
   canManageAgents: boolean;
   photoAt: Date | null;
-}): MemberRecord => ({ ...row, role: asRole(row.role), photoVersion: photoVersionOf(photoAt) });
+}): MemberRecord => ({
+  ...row,
+  role: asRole(row.role),
+  photoVersion: photoAt === null ? null : photoVersionOf(photoAt),
+});
 
 /** The people of the caller's workspace, in the order they joined. */
 export async function listMemberRecords(db: Db | Tx, auth: WorkspaceScope): Promise<MemberRecord[]> {

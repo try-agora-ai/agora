@@ -8,10 +8,9 @@ import { type PhotoMediaType, userPhoto, workspaceMember } from "./identity.sche
 
 /**
  * ADR-0137: the moment the photo was stored, as the web puts it in the photo's address, so a new photo is a new
- * address; `null` for a person without one.
+ * address.
  */
-export const photoVersionOf = <T extends Date | null>(at: T) =>
-  (at === null ? null : String(at.getTime())) as T extends Date ? string : null;
+export const photoVersionOf = (at: Date) => String(at.getTime());
 
 export type PersonPhoto = { mediaType: PhotoMediaType; content: Uint8Array };
 
