@@ -322,7 +322,7 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
   }
 
   /** An action chosen in the panel: removing and leaving wait for a confirmation, the others run at once. */
-  async function act(action: MemberAction, member: Member) {
+  async function act(action: Exclude<MemberAction, "message">, member: Member) {
     setMemberError(null);
     if (action === "remove" || action === "leave") {
       setConfirmError(null);

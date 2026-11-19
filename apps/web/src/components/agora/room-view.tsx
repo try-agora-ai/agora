@@ -167,6 +167,8 @@ type Props = {
   /** #648: where the line of a run that did not respond leads, for who the API says may go: the run in Runs, the agent's editor. */
   onOpenRun?: (runId: string) => void;
   onEditAgent?: (agentId: string) => void;
+  /** ADR-0135: opens the direct message with a person of the Room, from "Message" in People. */
+  onMessage?: ((userId: string) => void) | undefined;
   /**
    * ADR-0086, #801: a conversation of the personal chat, drawn by this same view: its title in the header, Metis
    * answering, and nothing of a Room (no details, people, mentions, Join). `takeFirstMessages` hands over, once, what
@@ -232,6 +234,7 @@ export function RoomView({
   onOpenTools,
   onOpenRun,
   onEditAgent,
+  onMessage,
   personal,
   direct,
 }: Props) {
@@ -1047,7 +1050,11 @@ export function RoomView({
           members={people.members}
           busy={people.busy}
           error={people.memberError}
-          onAction={(action, member) => void people.act(action, member)}
+          canMessage={onMessage !== undefined}
+          onAction={(action, member) => {
+            if (action === "message") onMessage?.(member.userId);
+            else void people.act(action, member);
+          }}
           agents={people.agents}
           knowledge={knowledge.knowledge}
           knowledgeError={knowledge.error}

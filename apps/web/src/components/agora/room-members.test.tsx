@@ -60,7 +60,12 @@ const refused = (status: number, code: string, detail: string) => ({
   body: { type: "about:blank", title: "Refused", status, code, detail },
 });
 
-function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA = ADA, room: Room = ROOM) {
+function renderRoom(
+  routes: Parameters<typeof fakeApiFetch>[0],
+  user: typeof ADA = ADA,
+  room: Room = ROOM,
+  onMessage?: (userId: string) => void,
+) {
   const api = fakeApiFetch({
     [COLLECTIONS]: { status: 200, body: { collections: [] } },
     // #422: the panel also reads the Tools of the Room's agents.
@@ -80,6 +85,7 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA
       failureText={() => "Could not reach Agora."}
       onSignedOut={() => undefined}
       onRemoved={() => removed.push(room.id)}
+      onMessage={onMessage}
     />,
   );
   return { ...api, live, removed };
@@ -598,4 +604,18 @@ it("beside a suspended admin, the only active admin cannot remove their role", a
   expect(openActions(panel, "Ada Lovelace (you)")).toEqual([
     "Remove admin roleProduct launch needs at least one admin. Make someone else an admin first.",
   ]);
+});
+
+// fails if: "Message" is missing on another person of the Room, offered on the person's own row, or does not open the
+// direct message with the person chosen (ADR-0135)
+it("Message on another person of the Room opens the direct message with them", async () => {
+  const messaged: string[] = [];
+  renderRoom({ [EVENTS]: EMPTY }, BEA, ROOM, (userId) => messaged.push(userId));
+
+  const panel = await openMembers();
+
+  expect(within(rowOf(panel, "Bea Souza (you)")).queryByRole("button")).toBeNull();
+  expect(openActions(panel, "Ada Lovelace")).toEqual(["Message"]);
+  choose("Message");
+  expect(messaged).toEqual([ADA.id]);
 });

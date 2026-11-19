@@ -936,6 +936,14 @@ export function Work({
             onOpenTools={() => go(TOOLS_PATH)}
             onOpenRun={(runId) => go(runPath(runId))}
             onEditAgent={(agentId) => go(editAgentPath(agentId))}
+            onMessage={
+              conversationOpen || directOpen
+                ? undefined
+                : async (userId: string) => {
+                    const opened = await direct.open(userId);
+                    if (opened.ok) openRoom(opened.value.id);
+                  }
+            }
             initialMention={
               trying?.roomId === room.room.id && !trying.failed ? { type: "agent", ...trying.agent } : undefined
             }
