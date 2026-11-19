@@ -52,8 +52,9 @@ jobs:
           package-manager-cache: false
       - id: plan
         run: node scripts/ci-matrix.mjs
-      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps.
-      - name: Time budget
+      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps. The
+      # name carries the budget, which the last job reads to hold the whole job to it.
+      - name: Time budget (1 min)
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci-budget.mjs 1
@@ -90,8 +91,9 @@ jobs:
         env:
           COMMAND: ${{ matrix.command }}
         run: eval "$COMMAND"
-      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps.
-      - name: Time budget
+      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps. The
+      # name carries the budget, which the last job reads to hold the whole job to it.
+      - name: Time budget (${{ matrix.budget }} min)
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci-budget.mjs ${{ matrix.budget }}
@@ -221,8 +223,9 @@ jobs:
             /tmp/temporal-sdk-typescript-${{ steps.versions.outputs.temporal }}
             /tmp/temporal-test-server-sdk-typescript-${{ steps.versions.outputs.temporal }}
           key: temporal-${{ runner.os }}-${{ steps.versions.outputs.temporal }}-${{ matrix.name }}
-      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps.
-      - name: Time budget
+      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps. The
+      # name carries the budget, which the last job reads to hold the whole job to it.
+      - name: Time budget (${{ matrix.budget }} min)
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci-budget.mjs ${{ matrix.budget }}
@@ -324,8 +327,9 @@ jobs:
           name: e2e-results
           path: node_modules/.cache/e2e-results
           retention-days: 7
-      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps.
-      - name: Time budget
+      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps. The
+      # name carries the budget, which the last job reads to hold the whole job to it.
+      - name: Time budget (5 min)
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci-budget.mjs 5
@@ -352,8 +356,9 @@ jobs:
       # No `bun install` needed: the script downloads the pinned LikeC4 version with npx.
       - name: Validate the LikeC4 model (syntax and references)
         run: bun run arch:validate
-      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps.
-      - name: Time budget
+      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps. The
+      # name carries the budget, which the last job reads to hold the whole job to it.
+      - name: Time budget (1 min)
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci-budget.mjs 1
@@ -406,8 +411,9 @@ jobs:
       - name: Tests
         working-directory: rust
         run: cargo test --workspace --locked
-      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps.
-      - name: Time budget
+      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps. The
+      # name carries the budget, which the last job reads to hold the whole job to it.
+      - name: Time budget (3 min)
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci-budget.mjs 3
@@ -429,8 +435,25 @@ jobs:
       - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
       - name: Build the group's images and check that they start with environment variables only
         run: ./scripts/smoke-images.sh ${{ matrix.group }}
-      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps.
-      - name: Time budget
+      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps. The
+      # name carries the budget, which the last job reads to hold the whole job to it.
+      - name: Time budget (4 min)
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci-budget.mjs 4
+
+  # #1090: what a job runs after its Time budget step (the actions' cleanup, cache saves, the service containers'
+  # teardown) is out of that step's reach. This job reads every finished job's whole duration from the Actions API and
+  # fails the run when one took longer than the budget its step names.
+  budgets:
+    name: Time budgets
+    needs: [plan, checks, tests, e2e, architecture, rust, images]
+    if: ${{ !cancelled() }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 2
+    steps:
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - name: Every job within its budget, counting what ran after its Time budget step
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-budget.mjs --run

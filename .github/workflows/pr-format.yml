@@ -16,13 +16,16 @@ concurrency:
 
 permissions:
   contents: read
+  # #1090: the Time budget step and the last job read the jobs' steps (scripts/ci-budget.mjs).
+  actions: read
 
 jobs:
   pr-format:
     name: Branches, description, tests, dependencies and commits
     # A few scripts and one install: the smallest machine is enough.
     runs-on: blacksmith-2vcpu-ubuntu-2404
-    timeout-minutes: 5
+    # #1090, ADR-0015: a static job's budget is 1 min; the timeout, two minutes later, only stops a job that hangs.
+    timeout-minutes: 3
     steps:
       - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
         with:
@@ -60,3 +63,23 @@ jobs:
       - name: Commits and title follow the format
         if: ${{ !cancelled() }}
         run: node scripts/check-commits.mjs
+      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps. The
+      # name carries the budget, which the last job reads to hold the whole job to it.
+      - name: Time budget (1 min)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-budget.mjs 1
+
+  # #1090: the whole duration of the job above, with what ran after its Time budget step (scripts/ci-budget.mjs).
+  budgets:
+    name: Time budgets
+    needs: [pr-format]
+    if: ${{ !cancelled() }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 2
+    steps:
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - name: Every job within its budget, counting what ran after its Time budget step
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-budget.mjs --run
