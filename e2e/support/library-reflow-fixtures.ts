@@ -279,6 +279,7 @@ export function routesFor(surface: LibraryCase): Record<string, Reply> {
     approvals: [],
     agentsWaiting: [],
     failures: [],
+    mentions: [],
     updates: [],
     needsYou: 0,
     updatesSinceYouLeft: 0,

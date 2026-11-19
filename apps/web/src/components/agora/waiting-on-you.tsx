@@ -1,5 +1,5 @@
 import type { WaitingOnYouResponse } from "@agora/contracts";
-import { ChevronDown, ChevronRight, CircleAlert, Hourglass, ShieldQuestion } from "lucide-react";
+import { AtSign, ChevronDown, ChevronRight, CircleAlert, Hourglass, ShieldQuestion } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -224,7 +224,8 @@ function SectionTitle({ id, children }: { id: string; children: ReactNode }) {
 
 /**
  * ADR-0126: "Waiting on you". First what needs the person, each with its action in line: approvals they may decide,
- * agents waiting on them, and the runs they asked for that failed, one line per Room and agent. Then the updates
+ * agents waiting on them, the runs they asked for that failed, one line per Room and agent, and the direct mentions of
+ * them not read nor answered (#1156), one line each with the Room and who named them. Then the updates
  * since they left, one line per Room with its story, by day; the Rooms already read fold under "Earlier".
  */
 export function WaitingOnYou({
@@ -322,6 +323,17 @@ export function WaitingOnYou({
             ))}
             {waiting.failures.map((each) => (
               <FailureRow key={`${each.roomId}:${each.agent.id}`} item={each} now={now} onRetryRun={onRetryRun} />
+            ))}
+            {waiting.mentions.map((each) => (
+              <NeedRow
+                key={`${each.roomId}:${each.seq}`}
+                icon={<AtSign aria-hidden className={ICON} />}
+                line={`${each.mentionedBy.name} mentioned you in ${placeOf(each)} · ${whenOf(new Date(each.createdAt), now)}`}
+              >
+                <Button size="sm" variant="outline" onClick={() => onOpen(each)}>
+                  Open
+                </Button>
+              </NeedRow>
             ))}
           </ul>
         )}

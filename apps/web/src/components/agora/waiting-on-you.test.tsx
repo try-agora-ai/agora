@@ -38,6 +38,9 @@ const failure = {
   lastAt: at(13, 1, 55),
 };
 
+const ADA = { type: "user" as const, id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Ada" };
+const mention = { roomId: OLD, roomName: "Launch", seq: 8, mentionedBy: ADA, createdAt: at(13, 9, 45) };
+
 const waiting = WaitingOnYouResponse.parse({
   approvals: [approval],
   agentsWaiting: [
@@ -54,6 +57,7 @@ const waiting = WaitingOnYouResponse.parse({
     },
   ],
   failures: [failure],
+  mentions: [mention],
   updates: [
     {
       roomId: QA,
@@ -92,7 +96,7 @@ const waiting = WaitingOnYouResponse.parse({
       lastAt: at(12, 8, 0),
     },
   ],
-  needsYou: 3,
+  needsYou: 4,
   updatesSinceYouLeft: 9,
 });
 
@@ -120,12 +124,23 @@ const lines = (name: string) =>
 it("says how many things need the person and lists them, one line each", () => {
   renderWaiting();
 
-  expect(screen.getByText("3 need you · 9 updates since you left")).toBeTruthy();
+  expect(screen.getByText("4 need you · 9 updates since you left")).toBeTruthy();
   expect(lines("Needs you")).toEqual([
     "Pedro wants to create issue in Linear · asked by Bea in #QA · expires in 3 h",
     "Dara needs your Gmail account in your conversation · expires in 2 h",
     `Dara couldn't respond 4× in #QA · last ${formatTime(new Date(failure.lastAt))}`,
+    `Ada mentioned you in #Launch · ${formatTime(new Date(mention.createdAt))}`,
   ]);
+});
+
+// fails if: a direct mention (#1156) is not in "Needs you", or its "Open" does not reach its Room
+it("lists a direct mention in Needs you and opens its Room", () => {
+  const only = { ...waiting, approvals: [], agentsWaiting: [], failures: [], updates: [], needsYou: 1 };
+  const { props } = renderWaiting({ waiting: only });
+
+  expect(lines("Needs you")).toEqual([`Ada mentioned you in #Launch · ${formatTime(new Date(mention.createdAt))}`]);
+  fireEvent.click(screen.getByRole("button", { name: "Open" }));
+  expect(props.onOpen).toHaveBeenCalledWith(expect.objectContaining({ roomId: OLD, roomName: "Launch" }));
 });
 
 // fails if: an action of a line does not reach what it stands for, or a decline loses its reason
@@ -145,7 +160,7 @@ it("approves, declines with a reason, retries and opens from the line", async ()
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   await waitFor(() => expect(props.onRetryRun).toHaveBeenCalledWith(failure));
 
-  fireEvent.click(screen.getByRole("button", { name: "Open" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "Open" })[0] as HTMLElement);
   expect(props.onOpen).toHaveBeenCalledWith(expect.objectContaining({ roomId: CHAT, roomName: null }));
 });
 
@@ -201,7 +216,7 @@ it("marks every update read in one click, offered only when there is something u
 
 // fails if: nothing needing the person hides the updates, or a failed reading offers no retry
 it("says nothing needs the person, still with the updates, and offers to try again after a failure", () => {
-  const calm = { ...waiting, approvals: [], agentsWaiting: [], failures: [], needsYou: 0 };
+  const calm = { ...waiting, approvals: [], agentsWaiting: [], failures: [], mentions: [], needsYou: 0 };
   const { props, rerender } = renderWaiting({ waiting: calm });
   expect(screen.getByText("Nothing needs you. You're all caught up.")).toBeTruthy();
   expect(screen.getByRole("region", { name: "Updates" })).toBeTruthy();

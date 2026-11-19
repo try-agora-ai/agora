@@ -34,6 +34,7 @@ const WAITING = {
     approvals: [],
     agentsWaiting: [],
     failures: [failure],
+    mentions: [],
     updates: [update],
     needsYou: 1,
     updatesSinceYouLeft: 2,

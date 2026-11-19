@@ -95,7 +95,15 @@ async function withFakeApi(browser: Browser, routes: Record<string, Reply | Prom
 /** ADR-0126: the sidebar's "Waiting on you" reads it in every area; nothing waits on Ada here. */
 const NOTHING_WAITING: Reply = {
   status: 200,
-  body: { approvals: [], agentsWaiting: [], failures: [], updates: [], needsYou: 0, updatesSinceYouLeft: 0 },
+  body: {
+    approvals: [],
+    agentsWaiting: [],
+    failures: [],
+    mentions: [],
+    updates: [],
+    needsYou: 0,
+    updatesSinceYouLeft: 0,
+  },
 };
 const UNAUTHENTICATED: Reply = {
   status: 401,
