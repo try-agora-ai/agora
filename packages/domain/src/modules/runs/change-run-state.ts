@@ -2,6 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import type { AgentRuntimeFailureReason } from "../../ports/agent-runtime.ts";
 import {
   announceAttention,
   announceRunEndTo,
@@ -27,7 +28,8 @@ type RunChange =
   | { runId: string; status: "working" }
   | { runId: string; status: "done"; outcome: Exclude<DoneOutcome, "posted"> }
   | { runId: string; status: "limit_reached"; outcome: RunLimit }
-  | { runId: string; status: "failed"; outcome: RunFailure }
+  /** #1157: `modelFailureReason`, why the model could not be reached before any answer of the provider. */
+  | { runId: string; status: "failed"; outcome: RunFailure; modelFailureReason?: AgentRuntimeFailureReason | undefined }
   | { runId: string; status: "cancelled"; outcome: RunCancellation };
 
 /**
@@ -88,7 +90,14 @@ export async function changeRunState(
           auth,
           input.status === "working"
             ? { runId: found.id, from: "queued", to: "working", at }
-            : { runId: found.id, from: "working", to: input.status, at, outcome: input.outcome },
+            : {
+                runId: found.id,
+                from: "working",
+                to: input.status,
+                at,
+                outcome: input.outcome,
+                modelFailureReason: input.status === "failed" ? input.modelFailureReason : undefined,
+              },
         );
         if (!moved) return err({ code: "run_not_in_state" });
         // #308, ADR-0060: the gate held the run's reply; the decision commits with the run's end, once.
@@ -131,6 +140,9 @@ export async function changeRunState(
       agentId: toPublicId("agent", found.agentId),
       status: input.status,
       ...(input.status !== "working" && { outcome: input.outcome }),
+      // #1157: a closed code of the runtime's, never the provider's words (ADR-0014).
+      ...(input.status === "failed" &&
+        input.modelFailureReason !== undefined && { modelFailureReason: input.modelFailureReason }),
       // #233: a run launched again by "Try again" says, in each of its lines, the run it repeats.
       ...(found.retryOf !== null && { retryOf: toPublicId("run", found.retryOf) }),
     });

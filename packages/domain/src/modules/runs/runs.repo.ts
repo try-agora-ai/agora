@@ -3,6 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
+import type { AgentRuntimeFailureReason } from "../../ports/agent-runtime.ts";
 import { agentVersion } from "../agents/index.ts";
 import {
   isRunCancellation,
@@ -249,6 +250,8 @@ export async function transitionRun(
         outcome: RunOutcome;
         /** #307: written by the post, with the reply. */
         originCollectionIds?: string[] | null;
+        /** #1157: why the model could not be reached, for a failed run. */
+        modelFailureReason?: AgentRuntimeFailureReason | undefined;
       },
 ): Promise<boolean> {
   const stamp =
@@ -259,6 +262,8 @@ export async function transitionRun(
           ...("originCollectionIds" in change &&
             change.originCollectionIds !== undefined && { originCollectionIds: change.originCollectionIds }),
           ...("stoppedBy" in change && { stoppedBy: change.stoppedBy }),
+          ...("modelFailureReason" in change &&
+            change.modelFailureReason !== undefined && { modelFailureReason: change.modelFailureReason }),
         }
       : "at" in change && change.to === "working"
         ? { startedAt: change.at }

@@ -1,6 +1,7 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import type { AgentRuntimeFailureReason } from "../../ports/agent-runtime.ts";
 import {
   isRunCancellation,
   isRunFailure,
@@ -39,6 +40,8 @@ export async function endRunWithoutReply(
     outcome: "requester_lost_access" | "agent_not_in_room" | RunLimit | RunFailure | "nothing_posted";
     spent?: { spent: RunSpent; unknownUsageCalls: number } | undefined;
     heldBy?: RedoReason | undefined;
+    /** #1157: why the model could not be reached, kept with a failure. */
+    modelFailureReason?: AgentRuntimeFailureReason | undefined;
   },
 ): Promise<Result<Ended, { code: "run_not_found" }>> {
   const run = await findRun(deps.db, auth, input.runId);
@@ -46,7 +49,7 @@ export async function endRunWithoutReply(
   if (input.spent) {
     await recordRunSpent(deps.db, auth, { runId: run.id, inputTokens: 0, outputTokens: 0, ...input.spent });
   }
-  return endRun(deps, auth, run, input.outcome, input.heldBy ?? heldByOutcome(input.outcome));
+  return endRun(deps, auth, run, input.outcome, input.heldBy ?? heldByOutcome(input.outcome), input.modelFailureReason);
 }
 
 /**
@@ -61,7 +64,7 @@ function heldByOutcome(outcome: RunOutcome): RedoReason | undefined {
 
 /**
  * Moves the run to its final state for `outcome`, for a run that posts nothing; `postRunReply` ends a held reply here.
- * #308: `heldBy`, why the gate held its reply, recorded with the end.
+ * #308: `heldBy`, why the gate held its reply, recorded with the end. #1157: `modelFailureReason`, with a failure.
  */
 export async function endRun(
   deps: EndDeps,
@@ -69,12 +72,13 @@ export async function endRun(
   run: RunRecord,
   outcome: Exclude<RunOutcome, "posted" | "partial_posted" | RunStop>,
   heldBy?: RedoReason,
+  modelFailureReason?: AgentRuntimeFailureReason,
 ): Promise<Result<Ended, { code: "run_not_found" }>> {
   const ended = await changeRunState(deps, auth, {
     ...(isRunLimit(outcome)
       ? { runId: run.id, status: "limit_reached", outcome }
       : isRunFailure(outcome)
-        ? { runId: run.id, status: "failed", outcome }
+        ? { runId: run.id, status: "failed", outcome, modelFailureReason }
         : isRunCancellation(outcome)
           ? { runId: run.id, status: "cancelled", outcome }
           : { runId: run.id, status: "done", outcome }),

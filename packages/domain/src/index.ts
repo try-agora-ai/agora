@@ -381,8 +381,10 @@ export { createRedis } from "./platform/redis.ts";
 export {
   type AgentRuntime,
   AgentRuntimeError,
+  type AgentRuntimeFailureReason,
   type AgentTool,
   type AgentTranscript,
+  isAgentRuntimeFailureReason,
 } from "./ports/agent-runtime.ts";
 export type { SourceRootList, SourceSync } from "./ports/library-sources.ts";
 export { type OutputChecker, OutputCheckerError } from "./ports/output-checker.ts";
