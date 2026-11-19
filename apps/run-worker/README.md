@@ -21,7 +21,7 @@ O worker de execução durável dos agents, sobre o Temporal (#18). É uma casca
 
 `bun run dev`, na raiz, sobe o servidor de desenvolvimento do Temporal (pelo `compose.yaml`) e este worker junto com a API e a web. O worker não usa `node --watch`: o SDK cai com ele (temporalio/sdk-typescript#2196). Depois de mudar o código, reinicie.
 
-Os testes (`bun run --filter @agora/run-worker test`) sobem o próprio servidor do Temporal pelo SDK (`TestWorkflowEnvironment.createLocal()`, que baixa o binário na primeira vez) e precisam do Postgres e do Valkey do `bun run infra:up`. O provedor de modelos é sempre falso nos testes.
+Os testes (`bun run --filter @agora/run-worker test`) sobem o próprio servidor do Temporal pelo SDK (`TestWorkflowEnvironment.createLocal()`, com o binário em `~/.cache/agora/temporal`; `bun run temporal:prepare` o baixa antes, para o download não contar no tempo de um teste, #1139) e precisam do Postgres e do Valkey do `bun run infra:up`. O provedor de modelos é sempre falso nos testes.
 
 O `replay.wf.test.ts` reexecuta os históricos gravados em `src/workflows/histories/` contra o código atual dos workflows. Quando uma mudança de workflow deve mudar o histórico, primeiro faça os históricos gravados passarem no replay (com `patched()`: são as execuções que podem estar abertas no staging); depois grave-os de novo com `bun run histories:record`, dentro de `apps/run-worker`, e versione o que ele escreve. O comando sobe o próprio Temporal de teste, com activities falsas, e apaga e reescreve as pastas `with-interceptors` e `without-interceptors`.
 

@@ -7,7 +7,7 @@
     "dev": "node --env-file-if-exists=../../.env --import ./src/instrument.ts src/main.ts",
     "start": "node --enable-source-maps --import ./dist/instrument.mjs dist/main.mjs",
     "typecheck": "bun check",
-    "test": "vitest run",
+    "test": "bun run --cwd ../.. temporal:prepare && vitest run",
     "build": "node bundle-workflows.ts && bun build src/main.ts src/instrument.ts --target=node --format=esm --outdir=dist --entry-naming='[name].mjs' --sourcemap=linked --external='@temporalio/*' --external=pg-native",
     "histories:record": "node src/testing/record-histories.ts",
     "output-checker:try": "node --env-file-if-exists=../../.env src/try-output-checker.ts"

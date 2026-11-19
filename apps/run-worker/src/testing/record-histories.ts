@@ -34,6 +34,7 @@ import {
 } from "@temporalio/interceptors-opentelemetry-v2/lib/worker/index.js";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
 import { Worker } from "@temporalio/worker";
+import { temporalExecutable } from "../../../../tests/config.ts";
 import type { RunActivities } from "../activities/index.ts";
 import { loadConfig, type RunSettings } from "../config.ts";
 import { workflowInterceptorModules, workflowsPath } from "../worker.ts";
@@ -585,9 +586,12 @@ async function signalled(client: Client, workflowId: string, name: string): Prom
 
 // With a tracer provider, the client's interceptor has a span to put in the headers, as the API's request does.
 startTelemetry({ serviceName: "agora-histories" });
-const env = await TestWorkflowEnvironment.createLocal();
+const env = await TestWorkflowEnvironment.createLocal({ server: { executable: temporalExecutable() } });
 const continuing = await TestWorkflowEnvironment.createLocal({
-  server: { extraArgs: ["--dynamic-config-value", "limit.historyCount.suggestContinueAsNew=1"] },
+  server: {
+    executable: temporalExecutable(),
+    extraArgs: ["--dynamic-config-value", "limit.historyCount.suggestContinueAsNew=1"],
+  },
 });
 try {
   for (const mode of ["with-interceptors", "without-interceptors"] as const) {

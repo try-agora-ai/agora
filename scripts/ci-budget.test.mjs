@@ -108,14 +108,14 @@ function workflowBudgets(file) {
   );
 }
 
-// fails if: a job of the merge gate loses its budget, a budget drifts from the numbers of #1090 and ADR-0015, or the
-// last job stops checking the whole duration of the others
+// fails if: a job of the merge gate loses its budget, a budget drifts from the numbers of #1090, #1086 (one e2e shard)
+// and ADR-0015, or the last job stops checking the whole duration of the others
 test("every job of the merge gate ends with its time budget, and the run checks every job's whole duration", () => {
   assert.deepEqual(workflowBudgets("ci.yml"), {
     plan: "1",
     checks: "matrix",
     tests: "matrix",
-    e2e: "25",
+    e2e: "12",
     architecture: "1",
     rust: "matrix",
     images: "matrix",

@@ -1,0 +1,106 @@
+name: Mutation
+
+# ADR-0114, #1086: once a day, the mutation of the TypeScript lines that entered development since the mutation
+# baseline, which no pull request mutates. Survivors and files with no proof go to the issue "Mutantes sobreviventes
+# na development"; the promotion to main is judged by the status `nightly` of ci.yml.
+on:
+  schedule:
+    # 03:00 in Brasília, when nobody is pushing. A schedule runs on the default branch, development.
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+# One day at a time: two runs would read the same baseline and the later save would drop the other's progress.
+concurrency:
+  group: mutation
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  mutation:
+    name: Mutation since the baseline
+    # The baseline is development's: a dispatch on another branch would move it with commits that are not there.
+    if: github.ref == 'refs/heads/development'
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    # The step's own ceiling is 90 minutes (AGORA_MUTATION_NIGHTLY_MINUTES); what it cuts is listed with no proof.
+    timeout-minutes: 110
+    # The tests each mutant runs need the same Postgres, Valkey and S3 as ci.yml's tests job.
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.6-pg18-trixie@sha256:78bf48b801e792f99e3ac62b5036fd3876e9be48afda16c1e331af1c75ceb2ff
+        env:
+          POSTGRES_USER: agora
+          POSTGRES_PASSWORD: agora
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agora"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+      # The service keeps the name "redis" until the rename; the server is Valkey (ADR-0017).
+      redis:
+        image: valkey/valkey:9.1-alpine@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+      s3:
+        image: versity/versitygw:v1.9.0@sha256:eb7f786fcd91e72194e48fcf1ac16302d686bf8e3a71434bdbc067a6efd3fdc7
+        env:
+          ROOT_ACCESS_KEY_ID: agora
+          ROOT_SECRET_ACCESS_KEY: agora-local-secret
+          VGW_BACKEND: posix
+          VGW_BACKEND_ARG: /tmp
+        ports:
+          - 7070:7070
+        options: >-
+          --health-cmd "nc -z 127.0.0.1 7070"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      # Credentials of the service containers above, thrown away after each run.
+      TEST_DATABASE_ADMIN_URL: postgres://agora:agora@localhost:5432/postgres
+      TEST_REDIS_URL: redis://localhost:6379
+      TEST_S3_URL: http://agora:agora-local-secret@localhost:7070
+    steps:
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+        with:
+          # The diff since the baseline, and the blame that names the pull request of each survivor.
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: bun install --frozen-lockfile
+      # The newest baseline: each day saves a new entry under the prefix, and the restore takes the latest. With none
+      # (the cache expires after 7 days unread), the day seeds it at its own commit and mutates nothing (ADR-0114).
+      - name: Restore the mutation baseline
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/state/agora/ci/mutation-baseline
+          key: mutation-baseline-${{ github.run_id }}
+          restore-keys: mutation-baseline-
+      - name: Mutate what entered development since the baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node scripts/ci-mutation.mjs
+      # Also on a red day: the files proven clean are kept, and the next day spends its ceiling on the rest.
+      - name: Save the mutation baseline
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/state/agora/ci/mutation-baseline
+          key: mutation-baseline-${{ github.run_id }}

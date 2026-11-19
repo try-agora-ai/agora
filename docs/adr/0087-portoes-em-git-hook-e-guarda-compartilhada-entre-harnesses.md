@@ -1,6 +1,6 @@
 # ADR-0087: O que precisa valer sempre fica em git hook e numa guarda de comandos compartilhada entre Claude Code e Codex; merge só com `local-ci` verde no commit exato, e só o fundador aprova a `main`
 
-Status: aceita (2026-11-03); e2e restrito à noturna até o servidor dedicado, sem mudar os portões (ADR-0092); o passo de mutação do `local-ci` aceita o recibo verde do autor no mesmo commit, árvore e base (ADR-0108); o Actions volta, pago, em runners da Blacksmith, em sombra e sem virar portão (ADR-0130); o `publish:pr` recusa checkout atrás da `development`, e o pull request que muda o plano do CI segue o caminho de `docs/DEVELOPMENT.md` (#1129); o `pre-push` imprime a própria duração e tem meta de 9 s (#1092); o portão de merge na `development` passa a ser o CI do Actions verde no commit exato, com o `local-ci` como reserva por decisão do fundador (#1148)
+Status: aceita (2026-11-03); e2e restrito à noturna até o servidor dedicado, sem mudar os portões (ADR-0092); o passo de mutação do `local-ci` aceita o recibo verde do autor no mesmo commit, árvore e base (ADR-0108); o Actions volta, pago, em runners da Blacksmith, em sombra e sem virar portão (ADR-0130); o `publish:pr` recusa checkout atrás da `development`, e o pull request que muda o plano do CI segue o caminho de `docs/DEVELOPMENT.md` (#1129); o `pre-push` imprime a própria duração e tem meta de 9 s (#1092); o portão de merge na `development` passa a ser o CI do Actions verde no commit exato, com o `local-ci` como reserva por decisão do fundador (#1148); o status `nightly` vem da execução terminada do `ci.yml`, a cada push na `development` (#1086)
 Data: 2026-11-03
 Origem: #817 (épico #816). Decisões do fundador de 2026-11-03: o agente faz merge na `development` só com o CI local verde; só o fundador aprova a promoção para a `main`; no máximo 3 autores simultâneos por projeto; sem pagar GitHub Actions; a regra fica em git hook e em script compartilhado, e não só em linha de instrução. Aplica o ADR-0016 (branches) e o ADR-0003 (migration aplicada não muda).
 
@@ -23,6 +23,16 @@ Em 2026-10-31 PRs foram publicados sem passar pelo CI local, e a `development` p
 - **Promoção com a suíte inteira no commit.** A rodada noturna publica o status `nightly` no commit da `development`, e `bun run publish:pr development`, comando do fundador, só abre o PR para a `main` com `success` naquele commit exato. Sem proteção de branch no plano, um merge direto pela página continua possível: lá o status é um sinal, não uma trava.
 - **Comando é separado de texto** por um leitor de shell próprio: o que está em `--body`, heredoc ou `hc-project send` é texto; o que está em `$(…)`, `bash -c`, `eval` ou `hc run` é comando.
 - **Falha aberta só em erro interno.** Um defeito da guarda deixa o comando passar e registra o erro em `~/.local/state/agora/agent-guard-errors.log`, sem o texto do comando. `gh` sem resposta é outra coisa: o status não foi confirmado, e o merge é recusado.
+
+## Emenda (#1086): o `nightly` vem de cada push na `development`
+
+Data: 2026-11-18. Parte do CI rápido (direcionamento do fundador de 2026-11-17).
+
+- **De onde vem.** O workflow `nightly-status.yml` roda quando termina uma execução do `ci.yml` fora de pull request (cada push na `development` e cada disparo manual) e publica `nightly` no commit exato da execução: `success` só quando todos os jobs passaram, o `Time budgets` (ADR-0015, #1090) incluído; um job vermelho, pulado, cancelado ou acima do orçamento dá `failure`, com os nomes na descrição e o link da execução (`scripts/ci-nightly-status.mjs`). O plano fora de pull request é a suíte inteira, com todo o e2e (ADR-0092, emenda do #1086).
+- **A issue da base vermelha.** Quando o commit ainda é a cabeça da `development`, o mesmo job abre ou atualiza a issue `Rodada noturna vermelha na development` num vermelho, e a fecha num verde; o `publish:pr` continua avisando `BASE_RED` enquanto ela estiver aberta. Um commit antigo que termina depois de um novo só recebe o status. O status vem antes da issue, e uma falha do `gh` na issue não muda o status.
+- **A promoção:** `publish:pr development` exige `nightly` = `success` no commit exato. Com um status por push, ele existe em cada commit da `development` que o Actions julgou. Como a mutação saiu do `nightly`, a promoção também para com a issue `Mutantes sobreviventes na development` aberta (ADR-0114, emenda do #1086).
+- **A rodada noturna local** (`bun run ci:nightly`) fica como alternativa à mão, para quando o Actions não roda; ela publica o mesmo status, com a mesma suíte. O timer do systemd deixa de ser necessário.
+- **A mutação** sai do `nightly` e roda num workflow diário próprio (ADR-0114, emenda do #1086).
 
 ## Emenda (#1092): o `pre-push` mede a si mesmo e fica abaixo de 9 s
 

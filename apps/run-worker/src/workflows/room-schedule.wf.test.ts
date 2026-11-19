@@ -12,6 +12,7 @@ import { defaultPayloadConverter } from "@temporalio/common";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
 import { Worker } from "@temporalio/worker";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { temporalExecutable } from "../../../../tests/config.ts";
 import type { RunActivities } from "../activities/index.ts";
 import type { RunSettings } from "../config.ts";
 import { defaultSettings, noApprovals, startTemporal } from "../testing/temporal.ts";
@@ -30,7 +31,10 @@ beforeAll(async () => {
   [env, continuing] = await Promise.all([
     startTemporal(),
     TestWorkflowEnvironment.createLocal({
-      server: { extraArgs: ["--dynamic-config-value", "limit.historyCount.suggestContinueAsNew=1"] },
+      server: {
+        executable: temporalExecutable(),
+        extraArgs: ["--dynamic-config-value", "limit.historyCount.suggestContinueAsNew=1"],
+      },
     }),
   ]);
   launcher = createTemporalRunLauncher({ address: env.address, namespace: env.namespace ?? "default" });

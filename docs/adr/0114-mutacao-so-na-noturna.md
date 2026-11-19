@@ -1,6 +1,6 @@
 # ADR-0114: A mutação sai do CI de cada pull request e roda só na noturna
 
-Status: proposta
+Status: proposta; emendada pelo #1086 (a mutação roda num workflow diário do Actions)
 Data: 2026-11-07
 Origem: #1013 (decisão do fundador de 2026-11-07). Emenda o ADR-0075 (onde a mutação roda) e o ADR-0108 (o recibo deixa de ser lido).
 
@@ -17,6 +17,16 @@ O `local-ci` rodava `test:mutation:changed` em todo pull request (ADR-0075). O r
 - **O resultado.** `Survived` e `NoCoverage` viram, cada um, uma linha da issue `Mutantes sobreviventes na development`, com arquivo, linha, mutator, resultado e o PR que trouxe a linha (o `git blame` da linha e o primeiro commit da linha principal da `development` que a contém: o merge `Merge pull request #N` ou o commit terminado em `(#N)`). Um arquivo cuja rodada errou, estourou o prazo ou recusou uma exceção entra na mesma issue como "sem prova". A issue é aberta ou recebe um comentário pelo mesmo `openOrUpdateIssue` da noturna, e a noturna que muta limpo a fecha. Qualquer um desses casos deixa o passo, e a noturna, vermelhos; a promoção para a `main` continua exigindo `nightly` verde no commit exato (ADR-0087). Uma noturna vermelha só pela mutação, com relatório, não abre a `Rodada noturna vermelha na development`, que faz o `publish:pr` avisar `BASE_RED` a todo autor; se o passo falhar sem relatório, ela abre.
 - **GitHub depois do status.** O status `nightly` é escrito antes de qualquer chamada às issues, e uma falha do `gh` nas issues fica no log sem mudar o resultado da noite.
 - **O recibo.** A mutação rodada sob a trava continua gravando o recibo do ADR-0108, e a guarda continua recusando um recibo escrito à mão (#973). Nada mais o lê; ficam para não mexer na guarda nesta entrega.
+
+## Emenda (#1086): a mutação roda numa agenda diária no Actions
+
+Data: 2026-11-18. O `nightly` passou a vir de cada push na `development` (ADR-0087, emenda do #1086), e a mutação, que leva até 90 minutos, não cabe nesse caminho.
+
+- **Onde e quando.** `.github/workflows/mutation.yml`, uma vez por dia às 3h de Brasília (e por disparo manual), na `development`, com Postgres, Valkey e S3 como os testes do `ci.yml`. `scripts/ci-mutation.mjs` aplica as mesmas regras desta decisão: semente sem linha de base, avanço só com relatório limpo, arquivos provados lembrados, o teto de 90 minutos e a issue `Mutantes sobreviventes na development`.
+- **A linha de base** fica no cache do Actions: cada dia salva uma entrada nova com o prefixo `mutation-baseline-`, e o dia seguinte restaura a mais nova. O cache expira com 7 dias sem leitura; sem ele, o dia volta a semear no próprio commit, como sem arquivo.
+- **Uma rodada sem relatório** (o processo caiu) fica vermelha e comenta a mesma issue, com o exit code e o link; ela não abre a `Rodada noturna vermelha na development`, que agora é da suíte de cada push.
+- **Mutante vivo não pinta mais o `nightly`, mas continua barrando a promoção.** A mutação roda num commit e numa hora diferentes do push, e o status é do commit. Por isso o `publish:pr development` recusa a promoção enquanto a issue `Mutantes sobreviventes na development` estiver aberta, ou quando não consegue lê-la. O "Risco aceito" abaixo continua valendo.
+- A noturna local (`bun run ci:nightly`), alternativa à mão, continua mutando com a linha de base da máquina.
 
 ## Risco aceito
 

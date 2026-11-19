@@ -5,6 +5,7 @@ import { defaultPayloadConverter, type Payload } from "@temporalio/common";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
 import { bundleWorkflowCode, type Worker } from "@temporalio/worker";
 import { expect } from "vitest";
+import { temporalExecutable } from "../../../../tests/config.ts";
 import type { RunActivities } from "../activities/index.ts";
 import { loadConfig, type RunSettings } from "../config.ts";
 import { createRunWorker, workflowInterceptorModules, workflowsPath } from "../worker.ts";
@@ -43,7 +44,8 @@ export const heartbeatThrottleMs = (): number => defaults().maxHeartbeatThrottle
  * `temporal server start-dev` (skill `testes`, "Workflow").
  */
 export function startTemporal(): Promise<TestWorkflowEnvironment> {
-  return TestWorkflowEnvironment.createLocal();
+  // #1139: the binary `bun run temporal:prepare` keeps, so no test spends its download.
+  return TestWorkflowEnvironment.createLocal({ server: { executable: temporalExecutable() } });
 }
 
 /**

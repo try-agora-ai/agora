@@ -1,7 +1,8 @@
 // `node scripts/ci-matrix.mjs` (#1084): the jobs of `ci.yml`, from the same plan as `bun run ci:local` (ci-plan.mjs).
 // Each step of the plan becomes a job of its own, with its own time budget, so a pull request waits for its slowest job
 // instead of the sum of them. A pull request runs what its diff reaches; a push to development runs the whole suite,
-// so everything that reaches main went through it. Journeys (ADR-0092) and the mutation (ADR-0114) stay out.
+// so everything that reaches main went through it. Journeys have their own sharded job in ci.yml (ADR-0092), and the
+// mutation its own daily workflow (ADR-0114).
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -81,7 +82,8 @@ export function githubJobs(steps, pullRequestJobs = PULL_REQUEST_JOBS) {
   for (const step of steps) {
     const command = shellJoin(step.command);
     const kind = step.name.split(" ")[0];
-    if (step.name === "install" || step.name === "e2e" || step.name === "mutation") continue;
+    // Each job installs, and the jobs that start Temporal's server prepare its binary (ci.yml).
+    if (["install", "temporal", "e2e", "mutation"].includes(step.name)) continue;
     if (step.name === "rust") jobs.rust = [{ name: "rust", ...limits("rust", "rust", pullRequestJobs) }];
     else if (step.name === "architecture") jobs.architecture = true;
     else if (step.name === "images")

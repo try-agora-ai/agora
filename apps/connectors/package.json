@@ -7,7 +7,7 @@
     "dev": "node --env-file-if-exists=../../.env --import ./src/instrument.ts src/main.ts",
     "start": "node --enable-source-maps --import ./dist/instrument.mjs dist/main.mjs",
     "typecheck": "bun check",
-    "test": "vitest run",
+    "test": "bun run --cwd ../.. temporal:prepare && vitest run",
     "db:generate": "drizzle-kit generate",
     "proof:sources": "node src/proof/main.ts",
     "proof:login": "node src/proof/login.ts",

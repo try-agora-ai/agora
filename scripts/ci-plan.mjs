@@ -140,10 +140,18 @@ export function phaseLimit(phase, cpus = availableParallelism()) {
   return phase ? Math.max(1, Math.floor(cpus / 2)) : 1;
 }
 
+/** Journeys that use what others create on the same stack, so they run with them (#839, scripts/e2e-shards.mjs). */
+export const E2E_PREREQUISITES = {
+  // The permissions demo uses the Connections the Library demo creates.
+  "permissoes-e-gate.spec.ts": ["library-na-room.spec.ts"],
+};
+
 function stepsFor({ tests, readers, build, architecture, rust, images, e2e, mutationSince }, workspaces) {
   const run = (name, ...args) => ({ name, command: ["bun", "run", ...(args.length ? args : [name])] });
   const steps = [
     { name: "install", command: ["bun", "install", "--frozen-lockfile"] },
+    // #1139: alone, before any step starts Temporal's server, so no test spends the binary's download in its own time.
+    run("temporal", "temporal:prepare"),
     {
       name: "audit",
       // #1124: picomatch <= 4.0.7 has no published fix; the founder authorized this single exception on 2026-11-17.
@@ -350,8 +358,7 @@ export function ciPlan(files, root, baseVersion = committedVersion(root)) {
       }
     }
   }
-  // The permissions demo uses the Connections the Library demo creates on the same stack (#839).
-  if (need.e2e.has("permissoes-e-gate.spec.ts")) addSpecs(["library-na-room.spec.ts"]);
+  for (const [spec, before] of Object.entries(E2E_PREREQUISITES)) if (need.e2e.has(spec)) addSpecs(before);
   // #842, ADR-0092: retain the map selection and Library prerequisite for the return of e2e to PRs.
   need.e2e.clear();
   return stepsFor(need, workspaces);
