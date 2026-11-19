@@ -5,7 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { commitsToCheck, parsePushLines, projectsToTypecheck, refusedRefs, typecheckRuns } from "./pre-push.mjs";
+import {
+  commitsToCheck,
+  lintRun,
+  parsePushLines,
+  projectsToTypecheck,
+  refusedRefs,
+  typecheckRuns,
+} from "./pre-push.mjs";
 
 const PRE_PUSH = fileURLToPath(new URL("./pre-push.mjs", import.meta.url));
 const SHA = "a".repeat(40);
@@ -71,6 +78,14 @@ test("checks many projects one thread each, and a few with every core", () => {
     ["check", "-p", "apps/web"],
   ]);
   for (const args of typecheckRuns(["tests", "e2e", "apps/api", "apps/web"])) assert.equal(args.at(-1), "--threads=1");
+});
+
+test("lints on a few threads, so Biome's index of the whole repository leaves the cores to the type checks", () => {
+  // fails if: Biome runs one thread per core, spending 20 s of CPU instead of 11 s beside the type checks (#1146)
+  const args = lintRun(["packages/domain/src/a.ts"]);
+  assert.equal(args.filter((arg) => arg.startsWith("--threads=")).length, 1);
+  assert.ok(args.includes("--threads=4"));
+  assert.equal(args.at(-1), "packages/domain/src/a.ts");
 });
 
 /** A checkout with stand-ins for Biome and Bun: they log their arguments and fail on demand. */

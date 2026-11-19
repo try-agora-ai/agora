@@ -78,6 +78,21 @@ export function projectsToTypecheck(files, workspaces) {
 export const typecheckRuns = (projects) =>
   projects.map((project) => ["check", "-p", project, ...(projects.length >= 4 ? ["--threads=1"] : [])]);
 
+/**
+ * The Biome run for these files. The type-aware rules (noFloatingPromises, noMisusedPromises, noImportCycles) make
+ * Biome index the whole repository and the type declarations of every dependency before it lints even one file:
+ * about 9 s of CPU. With one thread per core it spends 20 s of CPU on that work, taking it from the type checks
+ * running beside it, while 4 threads finish as soon and spend 11 s (#1146).
+ */
+export const lintRun = (files) => [
+  "ci",
+  "--error-on-warnings",
+  "--no-errors-on-unmatched",
+  "--files-ignore-unknown=true",
+  "--threads=4",
+  ...files,
+];
+
 const git = (args) => {
   const result = spawnSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   return { status: result.status ?? 1, stdout: result.stdout ?? "" };
@@ -137,8 +152,7 @@ async function check(updates) {
   }
   // Lint and type checks only read files, so they run side by side: Biome takes about 2.4 s even on one file,
   // and in series that cost every push (#1092).
-  const flags = ["ci", "--error-on-warnings", "--no-errors-on-unmatched", "--files-ignore-unknown=true"];
-  const lintPasses = lint.length ? passes(biome, [...flags, ...lint]) : Promise.resolve(true);
+  const lintPasses = lint.length ? passes(biome, lintRun(lint)) : Promise.resolve(true);
   // ADR-0019 (#1091): `bun check` reports the same diagnostics as `tsc` in half the time.
   const typesPass = Promise.all(typecheckRuns(projects).map((args) => passes("bun", args)));
   const [linted, typed] = await Promise.all([lintPasses, typesPass]);
