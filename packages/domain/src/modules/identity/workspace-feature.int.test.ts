@@ -30,7 +30,16 @@ it("turning on and off again changes nothing the second time", async () => {
   const deps = makeTestDeps();
   const acme = await ownerOfNewWorkspace(deps, ada, "Acme");
 
+  const rowsOf = async () =>
+    (
+      await deps.db.$client.query<{ id: string; status: string; disabled: boolean }>(
+        "select id, status, disabled_at is not null as disabled from workspace_feature where workspace_id = $1",
+        [acme.auth.workspaceId],
+      )
+    ).rows;
+
   await enableWorkspaceFeature(deps, acme.auth, "subscription_models");
+  const [first] = await rowsOf();
   expect(await enableWorkspaceFeature(deps, acme.auth, "subscription_models")).toEqual({
     ok: true,
     value: { changed: false },
@@ -54,15 +63,13 @@ it("turning on and off again changes nothing the second time", async () => {
   });
   expect(await findWorkspaceFeatures(deps, acme.auth)).toEqual({ enabledFeatures: ["subscription_models"] });
   // The history: the first period closed with its date, a second row on, never the first one switched back.
-  const { rows } = await deps.db.$client.query<{ id: string; status: string; disabled: boolean }>(
-    "select id, status, disabled_at is not null as disabled from workspace_feature where workspace_id = $1 order by created_at, id",
-    [acme.auth.workspaceId],
-  );
-  expect(rows.map(({ status, disabled }) => ({ status, disabled }))).toEqual([
-    { status: "disabled", disabled: true },
+  // Told apart by the first row's id, captured before turning it off: the clock is fixed, so no time orders them.
+  const rows = await rowsOf();
+  expect(rows).toHaveLength(2);
+  expect(rows.find((row) => row.id === first?.id)).toEqual({ id: first?.id, status: "disabled", disabled: true });
+  expect(rows.filter((row) => row.id !== first?.id).map(({ status, disabled }) => ({ status, disabled }))).toEqual([
     { status: "enabled", disabled: false },
   ]);
-  expect(new Set(rows.map((row) => row.id)).size).toBe(2);
 });
 
 // fails if: the database takes a feature marked off without its date, or a date on a feature still on (ADR-0024)
