@@ -133,11 +133,11 @@ export async function openWorld({ adminUrl, redisUrl }) {
   };
 
   /** A workspace of a new Ada, with Atlas in its default Room and Bea there too. */
-  async function workspace(owner = "Ada", member = "Bea") {
+  async function workspace(owner = "Ada", member = "Bea", atlas = ATLAS) {
     const { auth } = await ownerOfNewWorkspace(deps, account(owner));
     const [room] = await listRooms(deps, auth);
     if (!room) throw new Error("the workspace has no default Room");
-    const agent = must(await createAgent(deps, auth, ATLAS));
+    const agent = must(await createAgent(deps, auth, atlas));
     must(await addRoomAgent(deps, auth, { roomId: room.id, eventId: randomUUID(), agentId: agent.id }));
     const other = await memberOfRoom(deps, auth, room.id, account(member));
     return { people: { ada: auth, bea: other }, roomId: room.id, agentId: agent.id };
@@ -196,6 +196,21 @@ export async function openWorld({ adminUrl, redisUrl }) {
       }
       clock.set(task.askedAt ?? DEFAULT_ASKED_AT);
       return { generate: generator(await askAtlas(who.ada, roomId, agentId, task.question)) };
+    },
+
+    /**
+     * #936: the Room of the colleague tone battery: Ana owns it, Bea is in it, and Atlas has `instructions`. Each line
+     * is posted at its time by `ana` or `bea`, then Ana asks Atlas `question` at `askedAt`.
+     */
+    async toneScene({ instructions, lines, question, askedAt }) {
+      const { people: who, roomId, agentId } = await workspace("Ana", "Bea", { ...ATLAS, instructions });
+      const by = { ana: who.ada, bea: who.bea };
+      for (const line of lines) {
+        clock.set(line.at);
+        await post(by[line.by], roomId, line.text);
+      }
+      clock.set(askedAt);
+      return { generate: generator(await askAtlas(who.ada, roomId, agentId, question)) };
     },
 
     /**

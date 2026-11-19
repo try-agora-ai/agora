@@ -10,8 +10,58 @@ import { ciPlan, fullPlan } from "./ci-plan.mjs";
 /** The groups of `scripts/smoke-images.sh`: each builds only the images its checks start. */
 export const IMAGE_GROUPS = ["api-web", "run-worker", "core-connectors", "credentials"];
 
-/** Minutes. A job past its budget fails instead of holding the pull request until the job's default limit. */
-const BUDGETS = { audit: 2, static: 5, typecheck: 5, "test:scripts": 5, build: 10, readers: 5, test: 15 };
+/**
+ * #1090, the founder's decision of 2026-11-18: a pull request runs only the jobs that fit their budget, measured on
+ * Actions. Every other job runs in the full suite of a push to development, at its full-suite budget (ADR-0130, #1090 amendment). A job that gets
+ * faster (#1088) comes back to the pull request, at the pull request's budget, by joining this list: a test job by its
+ * name, Rust as "rust", one group of images as "images <group>".
+ */
+const PULL_REQUEST_JOBS = new Set([
+  "audit",
+  "static",
+  "typecheck",
+  "build",
+  "readers packages/domain",
+  "test packages/contracts",
+  "test packages/telemetry",
+  "architecture",
+]);
+
+/**
+ * Minutes (ADR-0015, #1090). The job's last step fails it past its budget (scripts/ci-budget.mjs); `timeout-minutes`,
+ * two minutes later, only stops a job that hangs, and leaves the budget step the time to name the slow steps.
+ * Audit and build are not in #1090's list: the audit is a static check, and the build is held to a test shard's budget.
+ * A job that runs only in the full suite gets the measured limit plus margin instead (FULL_SUITE_BUDGETS).
+ */
+const BUDGETS = {
+  audit: 1,
+  static: 1,
+  typecheck: 1,
+  "test:scripts": 2,
+  build: 2,
+  readers: 2,
+  test: 2,
+  rust: 3,
+  images: 4,
+};
+const FULL_SUITE_BUDGETS = { "test:scripts": 5, readers: 5, test: 5, rust: 5 };
+const limits = (name, kind, pullRequestJobs) => {
+  const budget = pullRequestJobs.has(name) ? BUDGETS[kind] : (FULL_SUITE_BUDGETS[kind] ?? BUDGETS[kind]);
+  return { budget, timeout: budget + 2 };
+};
+
+/** On a pull request, only the jobs of the pull request's list; on a push, every job of the plan. */
+export function forEvent(jobs, event, pullRequestJobs = PULL_REQUEST_JOBS) {
+  if (event !== "pull_request") return jobs;
+  const listed = ({ name }) => pullRequestJobs.has(name);
+  return {
+    checks: jobs.checks.filter(listed),
+    tests: jobs.tests.filter(listed),
+    images: jobs.images.filter(listed),
+    rust: jobs.rust.filter(listed),
+    architecture: jobs.architecture && pullRequestJobs.has("architecture"),
+  };
+}
 
 const SAFE = /^[\w@%+=:,./-]+$/;
 export const shellJoin = (args) =>
@@ -19,20 +69,28 @@ export const shellJoin = (args) =>
 
 /**
  * @param {Array<{ name: string, command: string[], phase?: string }>} steps a plan of ci-plan.mjs
- * @returns {{ checks: object[], tests: object[], images: string[], rust: boolean, architecture: boolean }}
+ * @param {Set<string>} pullRequestJobs the jobs that run on a pull request, at the pull request's budget
+ * @returns {{ checks: object[], tests: object[], images: object[], rust: object[], architecture: boolean }}
+ *   `rust` and `images` are matrices too, so each carries its budget: one entry for Rust, one per group of images.
  *   `checks` need no database; `tests` run beside Postgres, Valkey and S3. The script tests are among them: some start
  *   the test setup against Postgres (scripts/test-global-setup.test.mjs).
  */
-export function githubJobs(steps) {
-  const jobs = { checks: [], tests: [], images: [], rust: false, architecture: false };
+export function githubJobs(steps, pullRequestJobs = PULL_REQUEST_JOBS) {
+  const job = (name, command, kind) => ({ name, command, ...limits(name, kind, pullRequestJobs) });
+  const jobs = { checks: [], tests: [], images: [], rust: [], architecture: false };
   for (const step of steps) {
     const command = shellJoin(step.command);
     const kind = step.name.split(" ")[0];
     // Each job installs, and the jobs that start Temporal's server prepare its binary (ci.yml).
     if (["install", "temporal", "e2e", "mutation"].includes(step.name)) continue;
-    if (step.name === "rust") jobs.rust = true;
+    if (step.name === "rust") jobs.rust = [{ name: "rust", ...limits("rust", "rust", pullRequestJobs) }];
     else if (step.name === "architecture") jobs.architecture = true;
-    else if (step.name === "images") jobs.images = IMAGE_GROUPS;
+    else if (step.name === "images")
+      jobs.images = IMAGE_GROUPS.map((group) => ({
+        name: `images ${group}`,
+        group,
+        ...limits(`images ${group}`, "images", pullRequestJobs),
+      }));
     else if (step.name === "test:latency-startup") {
       // #1136: after the script tests in their job, alone on its runner, with the database they share.
       const scripts = jobs.tests.find(({ name }) => name === "test:scripts");
@@ -41,9 +99,8 @@ export function githubJobs(steps) {
       // It measures the build's output, so it runs in the build's job.
       const build = jobs.checks.find(({ name }) => name === "build");
       build.command = `${build.command} && ${command}`;
-    } else if (step.phase === "tests" || step.name === "test:scripts")
-      jobs.tests.push({ name: step.name, command, budget: BUDGETS[kind] });
-    else jobs.checks.push({ name: step.name, command, budget: BUDGETS[kind] });
+    } else if (step.phase === "tests" || step.name === "test:scripts") jobs.tests.push(job(step.name, command, kind));
+    else jobs.checks.push(job(step.name, command, kind));
   }
   return jobs;
 }
@@ -59,7 +116,7 @@ export function outputLines({ checks, tests, images, rust, architecture }) {
     `checks=${JSON.stringify(checks)}`,
     `tests=${JSON.stringify(tests)}`,
     `images=${JSON.stringify(images)}`,
-    `rust=${rust}`,
+    `rust=${JSON.stringify(rust)}`,
     `architecture=${architecture}`,
   ];
 }
@@ -77,7 +134,7 @@ if (import.meta.main) {
           .split("\n")
           .filter(Boolean)
       : [];
-  const lines = outputLines(githubJobs(planFor({ event, files, root })));
+  const lines = outputLines(forEvent(githubJobs(planFor({ event, files, root })), event));
   console.log(lines.join("\n"));
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
 }

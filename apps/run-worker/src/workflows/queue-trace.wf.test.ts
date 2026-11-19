@@ -13,6 +13,7 @@ import { makeWorkflowExporter } from "@temporalio/interceptors-opentelemetry-v2/
 import { TestWorkflowEnvironment } from "@temporalio/testing";
 import { Worker } from "@temporalio/worker";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { temporalExecutable } from "../../../../tests/config.ts";
 import type { RunActivities } from "../activities/index.ts";
 import { defaultSettings, noApprovals } from "../testing/temporal.ts";
 import { workflowInterceptorModules } from "../worker.ts";
@@ -32,9 +33,12 @@ let uncontinued: TestWorkflowEnvironment;
 beforeAll(async () => {
   [continuing, uncontinued] = await Promise.all([
     TestWorkflowEnvironment.createLocal({
-      server: { extraArgs: ["--dynamic-config-value", "limit.historyCount.suggestContinueAsNew=1"] },
+      server: {
+        executable: temporalExecutable(),
+        extraArgs: ["--dynamic-config-value", "limit.historyCount.suggestContinueAsNew=1"],
+      },
     }),
-    TestWorkflowEnvironment.createLocal(),
+    TestWorkflowEnvironment.createLocal({ server: { executable: temporalExecutable() } }),
   ]);
 });
 afterAll(async () => {
