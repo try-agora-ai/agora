@@ -25,6 +25,8 @@ pub enum Field {
     CodeVerifier,
     /// #621: an OAuth client's secret, in the context of the client's row (see `Context`).
     ClientSecret,
+    /// #1165: the provider's id of a device code, in the context of its Connection.
+    DeviceCode,
 }
 
 impl Field {
@@ -34,6 +36,7 @@ impl Field {
             Self::RefreshToken => "refresh_token",
             Self::CodeVerifier => "code_verifier",
             Self::ClientSecret => "client_secret",
+            Self::DeviceCode => "device_code",
         }
     }
 }

@@ -22,6 +22,7 @@ use crate::mcp_oauth::McpOAuth;
 use crate::oauth::{OAuth, OAuthError};
 use crate::store::{self, CredentialRow, NewCredential, SealedTokens, StoreError};
 
+mod device_authorization;
 mod mcp_authorization;
 mod mcp_connection;
 mod oauth_flow;

@@ -76,6 +76,11 @@ pub fn router(vault: Arc<Vault>, callers: Vec<Caller>) -> Router {
         .route("/v1/oauth/reconnect", post(reconnect))
         .route("/v1/mcp/authorization-url", post(mcp_authorization_url))
         .route("/v1/mcp/connect", post(mcp_connect))
+        .route("/v1/subscriptions/device-authorization", post(device_authorization))
+        .route(
+            "/v1/subscriptions/device-authorization/poll",
+            post(device_authorization_poll),
+        )
         .route(
             "/v1/mcp/personal-authorization-url",
             post(mcp_personal_authorization_url),
@@ -408,6 +413,34 @@ async fn mcp_connect(State(state): State<AppState>, Extension(service): Extensio
 async fn invalidate(State(state): State<AppState>, Extension(service): Extension<Service>, body: Bytes) -> Response {
     operate(&state, service, Operation::Invalidate, async {
         Ok(ok(StatusCode::OK, state.vault.invalidate(parse(&body)?).await?))
+    })
+    .await
+}
+
+async fn device_authorization(
+    State(state): State<AppState>,
+    Extension(service): Extension<Service>,
+    body: Bytes,
+) -> Response {
+    operate(&state, service, Operation::DeviceAuthorization, async {
+        Ok(ok(
+            StatusCode::CREATED,
+            state.vault.start_device_authorization(parse(&body)?).await?,
+        ))
+    })
+    .await
+}
+
+async fn device_authorization_poll(
+    State(state): State<AppState>,
+    Extension(service): Extension<Service>,
+    body: Bytes,
+) -> Response {
+    operate(&state, service, Operation::DeviceAuthorizationPoll, async {
+        Ok(ok(
+            StatusCode::OK,
+            state.vault.poll_device_authorization(parse(&body)?).await?,
+        ))
     })
     .await
 }
