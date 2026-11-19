@@ -12,8 +12,9 @@ export const IMAGE_GROUPS = ["api-web", "run-worker", "core-connectors", "creden
 
 /**
  * #1090, the founder's decision of 2026-11-18: a pull request runs only the jobs that fit their budget, measured on
- * Actions. Every other job runs in the full suite of a push to development, which the nightly status watches (#1086).
- * A job that gets faster (#1088) comes back to the pull request by joining this list.
+ * Actions. Every other job runs in the full suite of a push to development, at its full-suite budget (ADR-0130, #1090 amendment). A job that gets
+ * faster (#1088) comes back to the pull request, at the pull request's budget, by joining this list: a test job by its
+ * name, Rust as "rust", one group of images as "images <group>".
  */
 const PULL_REQUEST_JOBS = new Set([
   "audit",
@@ -32,22 +33,33 @@ const PULL_REQUEST_JOBS = new Set([
  * Audit and build are not in #1090's list: the audit is a static check, and the build is held to a test shard's budget.
  * A job that runs only in the full suite gets the measured limit plus margin instead (FULL_SUITE_BUDGETS).
  */
-const BUDGETS = { audit: 1, static: 1, typecheck: 1, "test:scripts": 2, build: 2, readers: 2, test: 2 };
-const FULL_SUITE_BUDGETS = { "test:scripts": 5, readers: 5, test: 5 };
-const job = (name, command, kind) => {
-  const budget = PULL_REQUEST_JOBS.has(name) ? BUDGETS[kind] : (FULL_SUITE_BUDGETS[kind] ?? BUDGETS[kind]);
-  return { name, command, budget, timeout: budget + 2 };
+const BUDGETS = {
+  audit: 1,
+  static: 1,
+  typecheck: 1,
+  "test:scripts": 2,
+  build: 2,
+  readers: 2,
+  test: 2,
+  rust: 3,
+  images: 4,
+};
+const FULL_SUITE_BUDGETS = { "test:scripts": 5, readers: 5, test: 5, rust: 5 };
+const limits = (name, kind, pullRequestJobs) => {
+  const budget = pullRequestJobs.has(name) ? BUDGETS[kind] : (FULL_SUITE_BUDGETS[kind] ?? BUDGETS[kind]);
+  return { budget, timeout: budget + 2 };
 };
 
-/** On a pull request, only the jobs of PULL_REQUEST_JOBS; on a push, every job of the plan. */
-export function forEvent(jobs, event) {
+/** On a pull request, only the jobs of the pull request's list; on a push, every job of the plan. */
+export function forEvent(jobs, event, pullRequestJobs = PULL_REQUEST_JOBS) {
   if (event !== "pull_request") return jobs;
+  const listed = ({ name }) => pullRequestJobs.has(name);
   return {
-    checks: jobs.checks.filter(({ name }) => PULL_REQUEST_JOBS.has(name)),
-    tests: jobs.tests.filter(({ name }) => PULL_REQUEST_JOBS.has(name)),
-    images: PULL_REQUEST_JOBS.has("images") ? jobs.images : [],
-    rust: jobs.rust && PULL_REQUEST_JOBS.has("rust"),
-    architecture: jobs.architecture && PULL_REQUEST_JOBS.has("architecture"),
+    checks: jobs.checks.filter(listed),
+    tests: jobs.tests.filter(listed),
+    images: jobs.images.filter(listed),
+    rust: jobs.rust.filter(listed),
+    architecture: jobs.architecture && pullRequestJobs.has("architecture"),
   };
 }
 
@@ -57,19 +69,27 @@ export const shellJoin = (args) =>
 
 /**
  * @param {Array<{ name: string, command: string[], phase?: string }>} steps a plan of ci-plan.mjs
- * @returns {{ checks: object[], tests: object[], images: string[], rust: boolean, architecture: boolean }}
+ * @param {Set<string>} pullRequestJobs the jobs that run on a pull request, at the pull request's budget
+ * @returns {{ checks: object[], tests: object[], images: object[], rust: object[], architecture: boolean }}
+ *   `rust` and `images` are matrices too, so each carries its budget: one entry for Rust, one per group of images.
  *   `checks` need no database; `tests` run beside Postgres, Valkey and S3. The script tests are among them: some start
  *   the test setup against Postgres (scripts/test-global-setup.test.mjs).
  */
-export function githubJobs(steps) {
-  const jobs = { checks: [], tests: [], images: [], rust: false, architecture: false };
+export function githubJobs(steps, pullRequestJobs = PULL_REQUEST_JOBS) {
+  const job = (name, command, kind) => ({ name, command, ...limits(name, kind, pullRequestJobs) });
+  const jobs = { checks: [], tests: [], images: [], rust: [], architecture: false };
   for (const step of steps) {
     const command = shellJoin(step.command);
     const kind = step.name.split(" ")[0];
     if (step.name === "install" || step.name === "e2e" || step.name === "mutation") continue;
-    if (step.name === "rust") jobs.rust = true;
+    if (step.name === "rust") jobs.rust = [{ name: "rust", ...limits("rust", "rust", pullRequestJobs) }];
     else if (step.name === "architecture") jobs.architecture = true;
-    else if (step.name === "images") jobs.images = IMAGE_GROUPS;
+    else if (step.name === "images")
+      jobs.images = IMAGE_GROUPS.map((group) => ({
+        name: `images ${group}`,
+        group,
+        ...limits(`images ${group}`, "images", pullRequestJobs),
+      }));
     else if (step.name === "test:latency-startup") {
       // #1136: after the script tests in their job, alone on its runner, with the database they share.
       const scripts = jobs.tests.find(({ name }) => name === "test:scripts");
@@ -95,7 +115,7 @@ export function outputLines({ checks, tests, images, rust, architecture }) {
     `checks=${JSON.stringify(checks)}`,
     `tests=${JSON.stringify(tests)}`,
     `images=${JSON.stringify(images)}`,
-    `rust=${rust}`,
+    `rust=${JSON.stringify(rust)}`,
     `architecture=${architecture}`,
   ];
 }

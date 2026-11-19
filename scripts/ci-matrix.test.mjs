@@ -59,10 +59,13 @@ test("the build carries the bundle budget, and only when the plan asks for it", 
 // fails if: Rust, the images or the architecture model run on a diff that cannot reach them, or skip one that can
 test("Rust, images and the architecture model follow the plan", () => {
   assert.deepEqual(jobsFor(["docs/README.md"]).images, []);
-  assert.equal(jobsFor(["docs/README.md"]).rust, false);
-  assert.equal(jobsFor(["rust/crates/core/src/lib.rs"]).rust, true);
+  assert.deepEqual(jobsFor(["docs/README.md"]).rust, []);
+  assert.deepEqual(named(jobsFor(["rust/crates/core/src/lib.rs"]).rust), ["rust"]);
   assert.equal(jobsFor(["architecture/model.c4"]).architecture, true);
-  assert.deepEqual(jobsFor(["apps/api/Dockerfile"]).images, IMAGE_GROUPS);
+  assert.deepEqual(
+    jobsFor(["apps/api/Dockerfile"]).images.map(({ group }) => group),
+    IMAGE_GROUPS,
+  );
   assert.deepEqual(IMAGE_GROUPS, ["api-web", "run-worker", "core-connectors", "credentials"]);
 });
 
@@ -87,6 +90,28 @@ test("each job has its own budget", () => {
   // #1090: the jobs that do not fit a test shard's budget run in the full suite only, with the measured limit.
   assert.deepEqual(limits(tests, "test:scripts"), { budget: 5, timeout: 7 });
   assert.deepEqual(limits(tests, "test packages/domain"), { budget: 5, timeout: 7 });
+  assert.deepEqual(limits(full.rust, "rust"), { budget: 5, timeout: 7 });
+  assert.deepEqual(limits(full.images, "images core-connectors"), { budget: 4, timeout: 6 });
+});
+
+// fails if: a job that joins the pull request's list keeps its full-suite budget, or the images can only come back all
+// together: one line of the list must bring one job back at the pull request's budget
+test("a job that joins the pull request's list comes back alone, at the pull request's budget", () => {
+  const list = new Set(["static", "rust", "images run-worker", "test apps/web"]);
+  const everything = githubJobs(planFor({ event: "push", files: [], root }), list);
+  const pr = forEvent(everything, "pull_request", list);
+  assert.deepEqual(
+    pr.rust.map(({ budget }) => budget),
+    [3],
+  );
+  assert.deepEqual(
+    pr.images.map(({ group, budget }) => [group, budget]),
+    [["run-worker", 4]],
+  );
+  assert.deepEqual(
+    pr.tests.map(({ name, budget }) => [name, budget]),
+    [["test apps/web", 2]],
+  );
 });
 
 // fails if: a pull request runs a job that does not fit its budget (the founder's decision in #1090: heavy jobs run in
@@ -96,7 +121,7 @@ test("a pull request runs only the jobs that fit their budget; a push runs them 
   const pr = forEvent(everything, "pull_request");
   assert.deepEqual(named(pr.checks), ["audit", "static", "typecheck", "build"]);
   assert.deepEqual(named(pr.tests), ["test packages/contracts", "test packages/telemetry"]);
-  assert.equal(pr.rust, false);
+  assert.deepEqual(pr.rust, []);
   assert.deepEqual(pr.images, []);
   assert.equal(pr.architecture, true);
   const readers = forEvent(jobsFor(["apps/api/src/new-file.mjs"]), "pull_request");
@@ -108,9 +133,12 @@ test("a pull request runs only the jobs that fit their budget; a push runs them 
 // fails if: a push to development runs only what its diff reaches: the whole suite runs before anything reaches main
 test("a push to development plans the whole suite, without journeys or mutation", () => {
   const push = githubJobs(planFor({ event: "push", files: ["docs/README.md"], root }));
-  assert.equal(push.rust, true);
+  assert.deepEqual(named(push.rust), ["rust"]);
   assert.equal(push.architecture, true);
-  assert.deepEqual(push.images, IMAGE_GROUPS);
+  assert.deepEqual(
+    push.images.map(({ group }) => group),
+    IMAGE_GROUPS,
+  );
   assert.ok(named(push.tests).includes("test packages/domain"));
   const pr = githubJobs(planFor({ event: "pull_request", files: ["docs/README.md"], root }));
   assert.deepEqual(named(pr.tests), ["test:scripts"]);
@@ -129,14 +157,14 @@ test("the outputs are one line each, JSON for the lists", () => {
     checks: [{ name: "static", command: "bun run lint", budget: 1, timeout: 3 }],
     tests: [],
     images: [],
-    rust: true,
+    rust: [{ name: "rust", budget: 5, timeout: 7 }],
     architecture: false,
   });
   assert.deepEqual(lines, [
     'checks=[{"name":"static","command":"bun run lint","budget":1,"timeout":3}]',
     "tests=[]",
     "images=[]",
-    "rust=true",
+    'rust=[{"name":"rust","budget":5,"timeout":7}]',
     "architecture=false",
   ]);
 });

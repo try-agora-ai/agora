@@ -368,11 +368,14 @@ jobs:
   rust:
     name: Rust (fmt, clippy and tests)
     needs: plan
-    if: needs.plan.outputs.rust == 'true'
+    if: needs.plan.outputs.rust != '[]'
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    # #1090: not on a pull request (scripts/ci-matrix.mjs), so the measured limit plus margin: up to 208 s with a cold
-    # cache. The timeout two minutes later.
-    timeout-minutes: 7
+    # #1090: a matrix of one entry, so the budget comes from scripts/ci-matrix.mjs: 3 min on a pull request, 5 min (up to
+    # 208 s measured with a cold cache) while Rust runs only in the full suite. The timeout two minutes later.
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.rust) }}
     # The Core's and the credentials vault's tests run against a real Postgres, with pgvector for the Core's vectors
     # (ADR-0007, ADR-0128); each test makes its own database and drops it at the end.
     services:
@@ -417,10 +420,10 @@ jobs:
         run: cargo test --workspace --locked
       # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps. The
       # name carries the budget, which the last job reads to hold the whole job to it.
-      - name: Time budget (5 min)
+      - name: Time budget (${{ matrix.budget }} min)
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/ci-budget.mjs 5
+        run: node scripts/ci-budget.mjs ${{ matrix.budget }}
 
   # One job per group of scripts/smoke-images.sh: each builds only the images its checks start (#1084).
   images:
@@ -429,22 +432,23 @@ jobs:
     if: needs.plan.outputs.images != '[]'
     runs-on: blacksmith-4vcpu-ubuntu-2404
     # The Core's and the vault's images compile Rust; the run worker's group starts Temporal's development server (#18),
-    # and the Connectors' upsert reaches the real Core (#244). Not on a pull request (#1090, scripts/ci-matrix.mjs).
-    timeout-minutes: 6
+    # and the Connectors' upsert reaches the real Core (#244). Each group's budget and its pull request's place come from
+    # scripts/ci-matrix.mjs (#1090).
+    timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
-        group: ${{ fromJSON(needs.plan.outputs.images) }}
+        include: ${{ fromJSON(needs.plan.outputs.images) }}
     steps:
       - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
       - name: Build the group's images and check that they start with environment variables only
         run: ./scripts/smoke-images.sh ${{ matrix.group }}
       # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps. The
       # name carries the budget, which the last job reads to hold the whole job to it.
-      - name: Time budget (4 min)
+      - name: Time budget (${{ matrix.budget }} min)
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/ci-budget.mjs 4
+        run: node scripts/ci-budget.mjs ${{ matrix.budget }}
 
   # #1090: what a job runs after its Time budget step (the actions' cleanup, cache saves, the service containers'
   # teardown) is out of that step's reach. This job reads every finished job's whole duration from the Actions API and
