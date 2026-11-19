@@ -3,7 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { canPostMessage } from "../policy/index.ts";
 import { requireRoomAccess } from "./require-room-access.ts";
-import { parseAttentionNotice, parseRoomNotice, personChannel } from "./room-channel.ts";
+import { type AttentionKind, parseAttentionNotice, parseRoomNotice, personChannel } from "./room-channel.ts";
 
 /**
  * Hears, while the person's connection is open, each message that mentions them in any of their Rooms (#17), so the
@@ -23,12 +23,12 @@ export async function followMentions(
 
 /**
  * Hears, while the person's connection is open, that pending approvals (#388) or working runs (#417) changed in one
- * of their Rooms, so the list reads its current marks again. Only the Room's id comes, never the request.
+ * of their Rooms, or that the other person wrote in their direct message (#1161), so the lists read their marks again. Only the Room's id comes, never the request.
  */
 export async function followAttention(
   deps: Pick<Deps, "redis" | "db" | "logger">,
   auth: AuthContext,
-  onAttention: (roomId: string, kind: "approvals" | "working") => void,
+  onAttention: (roomId: string, kind: AttentionKind) => void,
 ): Promise<() => Promise<void>> {
   let active = true;
   let pending = Promise.resolve();

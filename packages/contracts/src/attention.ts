@@ -44,7 +44,7 @@ const Agent = z.strictObject({ id: AgentId, name: z.string() });
  * soonest to expire first; the runs they asked for that wait on them; the runs they asked for that failed, one item per
  * Room and agent; the direct mentions of them not read nor answered, one item per Room (#1156). Then the updates: replies to them, and
  * mentions of them already read, one item per Room, the most recent first, each with a one-line story; one with
- * `unread` 0 was read already. `needsYou` is the badge's count.
+ * `unread` 0 was read already. A direct message with something unread of the other person is one item too (#1161). `needsYou` is the badge's count.
  */
 export const WaitingOnYouResponse = z.strictObject({
   approvals: z.array(
@@ -98,6 +98,11 @@ export const WaitingOnYouResponse = z.strictObject({
   updates: z.array(
     z.strictObject({
       ...Place,
+      /**
+       * #1161: the other person, when the line is a direct message's: what they wrote and the person has not read,
+       * which leaves once read. `null` for a Room or the person's own conversation.
+       */
+      directWith: z.strictObject({ id: UserId, name: z.string() }).nullable(),
       /** The Room's last seq, which "Mark all read" reads it up to. */
       lastSeq: z.number().int().min(0),
       firstUnreadSeq: z.number().int().positive().nullable(),

@@ -8,16 +8,17 @@ import { findPushSubscriptions, revokePushSubscription } from "./notifications.r
 
 /**
  * ADR-0124: what a browser notification is about. `approval`: an agent asks for a decision the person may take;
- * `agent_waiting`: the run the person asked for waits on them; `mention`: someone mentioned them.
+ * `agent_waiting`: the run the person asked for waits on them; `mention`: someone mentioned them; `direct_message`:
+ * the other person of their direct message wrote in it (#1161).
  */
-type PushNoticeKind = "approval" | "agent_waiting" | "mention";
+type PushNoticeKind = "approval" | "agent_waiting" | "mention" | "direct_message";
 
 export type PushNotice = {
   kind: PushNoticeKind;
-  /** Who: the agent that asks, or the person who mentioned. */
+  /** Who: the agent that asks, the person who mentioned, or the one who wrote the direct message. */
   actorName: string;
   roomId: string;
-  /** `null` for a personal conversation, which has no name to show. */
+  /** `null` for a personal conversation or a direct message, which have no name to show. */
   roomName: string | null;
 };
 
@@ -27,19 +28,22 @@ type NoticeDeps = Pick<Deps, "db" | "redis" | "logger" | "clock"> & { webPush?: 
  * ADR-0124: the text is generic by rule: who, what kind, which Room. Never the message, the request's arguments nor
  * anything the Room holds, because the push service and the device's lock screen are outside the product.
  */
-function pushMessageOf(notice: PushNotice): PushMessage {
+export function pushMessageOf(notice: PushNotice): PushMessage {
   const where = notice.roomName === null ? "your conversation" : `#${notice.roomName}`;
   const body =
     notice.kind === "approval"
       ? `${notice.actorName} needs your approval in ${where}`
       : notice.kind === "agent_waiting"
         ? `${notice.actorName} is waiting on you in ${where}`
-        : `${notice.actorName} mentioned you in ${where}`;
+        : notice.kind === "mention"
+          ? `${notice.actorName} mentioned you in ${where}`
+          : // #1161: who and the kind only; a direct message has no name, and is opened at a Room's address (ADR-0135).
+            `${notice.actorName} sent you a direct message`;
   const roomId = toPublicId("room", notice.roomId);
   return {
     title: "Agora",
     body,
-    url: notice.roomName === null ? `/conversations/${roomId}` : `/rooms/${roomId}`,
+    url: notice.roomName === null && notice.kind !== "direct_message" ? `/conversations/${roomId}` : `/rooms/${roomId}`,
     tag: `${notice.kind}:${roomId}`,
   };
 }
