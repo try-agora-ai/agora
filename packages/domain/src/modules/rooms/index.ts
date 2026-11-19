@@ -74,6 +74,7 @@ export type { ProposedItem } from "./room-event.ts";
 export {
   type ActionStatus,
   type ArchiveCancelled,
+  type FailureCause,
   isRunCancellation,
   isRunFailure,
   isRunLimit,
