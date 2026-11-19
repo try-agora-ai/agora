@@ -463,12 +463,29 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci-budget.mjs ${{ matrix.budget }}
 
+  # #1090: what a job runs after its Time budget step (the actions' cleanup, cache saves, the service containers'
+  # teardown) is out of that step's reach. This job reads every finished job's whole duration from the Actions API and
+  # fails the run when one took longer than the budget its step names.
+  budgets:
+    name: Time budgets
+    needs: [plan, checks, tests, e2e, architecture, rust, images]
+    if: ${{ !cancelled() }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    # A static job's budget, held by the timeout: no later job measures this one.
+    timeout-minutes: 1
+    steps:
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - name: Every job within its budget, counting what ran after its Time budget step
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-budget.mjs --run
+
   # #1086: outside a pull request the whole suite ran on the commit, so its verdict is the status `nightly` that a
-  # promotion to main checks (ADR-0087), and on development's head it opens or closes the issue of a red base. A job
-  # that overran its budget only after its own Time budget step is seen by the `budgets` job, not by this status.
+  # promotion to main checks (ADR-0087), and on development's head it opens or closes the issue of a red base. It comes
+  # after `budgets`: a job that overran its budget only after its own Time budget step turns the status red too (#1090).
   nightly:
     name: Nightly status
-    needs: [plan, checks, tests, e2e, architecture, rust, images]
+    needs: [plan, checks, tests, e2e, architecture, rust, images, budgets]
     # always(): a red or skipped job is exactly what the status has to say.
     if: always() && github.event_name != 'pull_request'
     runs-on: blacksmith-2vcpu-ubuntu-2404
@@ -492,25 +509,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: node scripts/ci-nightly-status.mjs
-      # #1090, ADR-0015: a static job's minute; the `budgets` job, after this one, measures its whole duration.
+      # #1090, ADR-0015: a static job's minute. No later job measures this one: its timeout holds the rest.
       - name: Time budget (1 min)
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci-budget.mjs 1
-
-  # #1090: what a job runs after its Time budget step (the actions' cleanup, cache saves, the service containers'
-  # teardown) is out of that step's reach. This job reads every finished job's whole duration from the Actions API and
-  # fails the run when one took longer than the budget its step names.
-  budgets:
-    name: Time budgets
-    needs: [plan, checks, tests, e2e, architecture, rust, images, nightly]
-    if: ${{ !cancelled() }}
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    # A static job's budget, held by the timeout: no later job measures this one.
-    timeout-minutes: 1
-    steps:
-      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
-      - name: Every job within its budget, counting what ran after its Time budget step
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/ci-budget.mjs --run
