@@ -1,6 +1,6 @@
 # ADR-0130: O CI volta a rodar no GitHub Actions, pago, em runners da Blacksmith, em sombra ao lado do `local-ci`
 
-Status: proposta; fora de pull request, o `ci.yml` publica o status `nightly` (#1086)
+Status: proposta; o Actions sai da sombra e vira o portão de merge na `development`, com o `local-ci` como reserva (#1148); fora de pull request, o `ci.yml` publica o status `nightly` (#1086)
 Data: 2026-11-17
 Origem: #1083 (direcionamento do fundador de 2026-11-17: o CI mais rápido possível sem deixá-lo mentir). Emenda o ADR-0087 na parte "sem pagar GitHub Actions"; os portões do ADR-0087 não mudam.
 
@@ -15,6 +15,10 @@ O ADR-0087 descartou pagar o Actions, e desde 2026-10-16 o GitHub não executa j
 - **Mesmo escopo do `local-ci` em pull request.** O e2e fica fora de pull request (ADR-0092) e a mutação sai do workflow (ADR-0114). Emenda do #1084, por decisão do fundador de 2026-11-18: o plano é o mesmo do `local-ci` (`scripts/ci-plan.mjs`), em jobs paralelos; num pull request roda o que o diff alcança, como no `local-ci`, e num push na `development` roda a suíte inteira, antes de qualquer coisa chegar à `main`.
 - **Máquinas.** 4 vCPU para lint/tipos/testes, Rust, imagens e e2e; 2 vCPU, a menor, para o modelo de arquitetura, o formato do pull request e os workflows manuais.
 - **Toda action fixada por SHA,** inclusive o checkout da Blacksmith (`useblacksmith/checkout`), com a versão em comentário. Cache de Rust (`Swatinem/rust-cache`) e do Chromium do Playwright (`actions/cache`), que na Blacksmith vão para o cache dela.
+
+## Emenda (#1148): fim da sombra
+
+Data: 2026-11-18. O fundador antecipou a troca, sem esperar as duas semanas de comparação: o Actions ficou verde na `development` em 2026-11-18 (runs 44380410582, 44410167020 e 44421166678), e o `local-ci` vinha derrubando publicações pela carga da máquina. O Actions passa a ser o portão de merge na `development` (emenda do ADR-0087): a execução do `ci.yml` e a do `pr-format.yml` daquele pull request e commit precisam concluir `success`. O `local-ci` fica como reserva, por decisão do fundador, quando o Actions estiver fora do ar. O item "Em sombra" abaixo e a primeira alternativa rejeitada descrevem o estado até esta emenda. Riscos aceitos: pouco histórico de execuções verdes e custo recorrente da Blacksmith. O `ci-shadow.mjs` continua comparando enquanto o `local-ci` existir (#1094).
 
 ## Alternativas rejeitadas
 
