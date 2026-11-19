@@ -62,12 +62,16 @@ export {
 export { type Greeting, greet } from "./modules/example/index.ts";
 export { checkHealth, type HealthReport } from "./modules/health/index.ts";
 export {
+  disableWorkspaceFeature,
+  enableWorkspaceFeature,
+  findWorkspaceFeatures,
   getMe,
   getWorkspace,
   type InviteRefusal,
   type InviteView,
   invitePerson,
   issueSignupInvite,
+  isWorkspaceFeature,
   joinWaitlist,
   listMembers,
   listSignupInvites,

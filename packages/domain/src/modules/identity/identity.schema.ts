@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import type { AgentCreation, CreationRule } from "../policy/index.ts";
+import { type AgentCreation, type CreationRule, WORKSPACE_FEATURES, type WorkspaceFeature } from "../policy/index.ts";
 
 // ADR-0020: Better Auth reads and writes these tables through its Drizzle adapter. Their columns follow the
 // models it expects (`user`, `session`, `account`, `verification` and the organization plugin, renamed to
@@ -160,6 +160,31 @@ export const waitlistEntry = pgTable("waitlist_entry", {
     .references(() => user.id, { onDelete: "cascade" }),
   createdAt: createdAt(),
 });
+
+/**
+ * ADR-0132: a feature of the closed list that the operator turned on for the workspace, without a deploy. The row is
+ * the switch: turning the feature off deletes it, and `created_at` is when it was turned on. Who turned it on is not
+ * kept: the operator is not a person of the product, and the command's log line records the change.
+ */
+export const workspaceFeature = pgTable(
+  "workspace_feature",
+  {
+    id: uuid().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    feature: text().$type<WorkspaceFeature>().notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    // Turning a feature on twice keeps one row, also when two operators do it at once.
+    uniqueIndex("workspace_feature_workspace_id_feature_key").on(table.workspaceId, table.feature),
+    check(
+      "workspace_feature_feature_check",
+      sql.raw(`feature in (${WORKSPACE_FEATURES.map((name) => `'${name}'`).join(", ")})`),
+    ),
+  ],
+);
 
 /** A signed-in browser. Global by design (ADR-0020); the workspace it acts in is `active_workspace_id`. */
 export const session = pgTable(

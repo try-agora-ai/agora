@@ -150,3 +150,4 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0129](0129-arquivo-de-mensagem-anterior-lido-sob-demanda.md) | O agent lê sob demanda um arquivo enviado numa mensagem anterior da Room, pelo nome, e usa o mais recente dizendo qual | aceita; emenda ADR-0081 e ADR-0116 | 2026-11-13 |
 | [0130](0130-ci-no-actions-em-sombra-na-blacksmith.md) | O CI volta a rodar no GitHub Actions, pago, em runners da Blacksmith, em sombra ao lado do `local-ci` | proposta | 2026-11-17 |
 | [0131](0131-alertas-de-producao-como-regras-do-grafana-versionadas.md) | Os alertas de produção são regras do Grafana versionadas no repositório, e cada processo Node exporta um heartbeat | proposta | 2026-11-17 |
+| [0132](0132-feature-de-workspace-ligada-pelo-operador.md) | Feature de workspace é uma linha no banco da API, de uma lista fechada em código, ligada pelo operador por um comando | proposta | 2026-11-19 |
