@@ -23,7 +23,7 @@ type DialogProps = {
 };
 
 /** ADR-0135: "New direct message": the other people of the workspace, by name; picking one opens the conversation. */
-export function NewDirectMessageDialog({ client, open, onOpenChange, onPick }: DialogProps) {
+function NewDirectMessageDialog({ client, open, onOpenChange, onPick }: DialogProps) {
   const [people, setPeople] = useState<Person[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState("");
