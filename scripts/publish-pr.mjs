@@ -36,17 +36,18 @@ export function worktreeOf(branch, porcelain) {
   return undefined;
 }
 
-/** The runs of `sha` on GitHub, or an empty list when they cannot be read (the wait goes on until its limit). */
+/** The runs of `sha` on GitHub, or undefined when they cannot be read: a failed read is not "no runs". */
 function readRuns(gh, sha, log) {
   const answer = gh("api", runsEndpoint("{owner}/{repo}", sha), "--jq", RUNS_JQ);
   if (answer.code !== 0) {
     log(`ACTIONS_UNREADABLE ${answer.err}`);
-    return [];
+    return undefined;
   }
   try {
-    return JSON.parse(answer.out || "[]");
+    const runs = JSON.parse(answer.out || "[]");
+    return Array.isArray(runs) ? runs : undefined;
   } catch {
-    return [];
+    return undefined;
   }
 }
 
@@ -73,7 +74,8 @@ export async function waitForActions({
   const start = now();
   const seen = new Set();
   for (;;) {
-    const verdict = judgeRuns(readRuns(gh, sha, log), { sha, pr, formatAfter });
+    // An unreadable answer waits like a run not created yet, until the limits below.
+    const verdict = judgeRuns(readRuns(gh, sha, log) ?? [], { sha, pr, formatAfter });
     for (const run of verdict.runs) {
       if (run && !seen.has(run.id)) {
         seen.add(run.id);
@@ -239,13 +241,19 @@ export async function publish(
   if (pr) {
     const current = gh("pr", "view", String(pr), "--json", "body", "--jq", ".body");
     if (current.code !== 0 || current.out !== readFileSync(bodyFile, "utf8").trim()) {
-      const sha = git("rev-parse", "HEAD").out;
-      formatAfter = Math.max(
-        0,
-        ...readRuns(gh, sha, log)
-          .filter((run) => run.path === FORMAT_WORKFLOW && (run.pull_requests ?? []).map(Number).includes(Number(pr)))
-          .map((run) => run.id),
-      );
+      // The fallback does not read Actions, which may be down: it judges with local-ci alone.
+      if (!localCi) {
+        const sha = git("rev-parse", "HEAD").out;
+        const before = readRuns(gh, sha, log);
+        // Read as empty, a failed answer would let the green format run of the old description pass the new one.
+        if (!before) return stop(`could not read the Actions runs of ${sha} before updating #${pr}: publish again`);
+        formatAfter = Math.max(
+          0,
+          ...before
+            .filter((run) => run.path === FORMAT_WORKFLOW && (run.pull_requests ?? []).map(Number).includes(Number(pr)))
+            .map((run) => run.id),
+        );
+      }
       // Before the push: an edit after it would start a new pull request format run on the pushed commit and cancel the
       // one the push started.
       const edited = gh("pr", "edit", String(pr), "--body-file", bodyFile);

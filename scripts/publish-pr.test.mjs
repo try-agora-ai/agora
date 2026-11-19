@@ -461,6 +461,31 @@ test("an open pull request is updated, not opened again", async (t) => {
   assert.deepEqual(same.formatAfters, [0]);
 });
 
+// fails if: a failed read of the runs before the edit counts as "no runs", and the old green format run then passes the
+// new description (#1148 review, round 2); or the fallback, used while Actions is down, needs that read
+test("runs that cannot be read before an edit stop the publication, except in the fallback", async (t) => {
+  const gh = { list: '[{"number":7}]', body: "the old description", runs: { code: 1, out: "", err: "HTTP 502" } };
+  const down = scene(t, { gh });
+  down.commit(down.worktree, "mine\n", "fix: do it");
+  assert.equal(await down.go(), 1);
+  assert.match(down.logs.join("\n"), /could not read the Actions runs of .* before updating #7/);
+  assert.equal(
+    down.calls.some(([command, ...args]) => command === "gh" && args[1] === "edit"),
+    false,
+  );
+  assert.deepEqual(down.ranCi, [], "nothing is awaited");
+  down.intact();
+
+  const garbled = scene(t, { gh: { ...gh, runs: "not json" } });
+  garbled.commit(garbled.worktree, "mine\n", "fix: do it");
+  assert.equal(await garbled.go(), 1, "an unreadable answer is not an empty list either");
+
+  const fallback = scene(t, { gh });
+  fallback.commit(fallback.worktree, "mine\n", "fix: do it");
+  assert.equal(await fallback.go(BRANCH, { localCi: true }), 0);
+  assert.deepEqual(fallback.ranLocal, ["7"]);
+});
+
 // fails if: a pull request retargeted to main during the run is merged there (#1148 review)
 test("a pull request that no longer targets development is not merged", async (t) => {
   const moved = scene(t, { gh: { base: "main" } });
