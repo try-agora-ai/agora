@@ -107,3 +107,36 @@ it("a Room keeps its own name while the person has a direct message", async () =
     `Message ${ROOM_A.name}…`,
   );
 });
+
+// fails if: while the direct message is read, its skeleton names it by both people, by the person who reads it, or by
+// the Room's empty name, in the header, the tab or the composer's place
+it.each([
+  { me: ADA, other: BEA },
+  { me: BEA, other: ADA },
+])("while it loads, $me.name sees the direct message by $other.name alone", async ({ me, other }) => {
+  let answer: (reply: typeof DETAIL) => void = () => undefined;
+  const { unmount } = renderApp(
+    {
+      "/api/me": signedInAs(me),
+      "/api/rooms": ROOMS,
+      "/api/direct-messages": listed(other),
+      [`/api/rooms/${DIRECT}`]: new Promise((resolve) => {
+        answer = resolve;
+      }),
+      [`/api/rooms/${DIRECT}/events`]: NO_EVENTS,
+    },
+    `/rooms/${DIRECT}`,
+  );
+
+  // The list has answered; the direct message has not: what shows is its skeleton, hidden from assistive technology.
+  await screen.findByRole("link", { name: other.name });
+  const heading = await screen.findByRole("heading", { level: 1, hidden: true });
+  expect(heading.closest("[aria-hidden]")).not.toBeNull();
+  expect(heading.textContent).toBe(other.name);
+  await waitFor(() => expect(document.title).toBe(`${other.name} · Agora`));
+  expect(screen.getByText(`Message ${other.name}…`)).toBeInTheDocument();
+
+  answer(DETAIL);
+  expect(await screen.findByRole("heading", { name: other.name, level: 1 })).toBeInTheDocument();
+  unmount();
+});
