@@ -6,6 +6,7 @@ import {
   createDb,
   createDevIdentity,
   createDnsDomainRecords,
+  createLiveKitCallMedia,
   createLogMailer,
   createMcpToolServer,
   createOpenAiModels,
@@ -92,6 +93,8 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     ownerOpeningWindowMs: config.ownerOpeningWindowMs,
     signUp: config.signUp,
     roomReaders: createRoomReaders(),
+    // #1214 (ADR-0138): the calls inside a Room, where the call media is configured.
+    ...(config.callMedia && { callMedia: createLiveKitCallMedia(config.callMedia) }),
     // #1043: agents in Google Meet calls, where the meeting bot is configured.
     ...(config.meetingBot && {
       calls: {
