@@ -3,7 +3,7 @@
 // of its SDK appears here.
 
 /** Who a join token is for: a member of the Room, or an agent of the call (through the call's voice bridge). */
-export type CallParticipantKind = "person" | "agent";
+type CallParticipantKind = "person" | "agent";
 
 /** What a webhook of the media server tells, already verified and translated. Never any audio or text. */
 export type CallMediaEvent =

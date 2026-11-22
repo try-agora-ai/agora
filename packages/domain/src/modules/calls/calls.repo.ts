@@ -21,7 +21,7 @@ export type CallRecord = {
   endedAt: Date | null;
 };
 
-export type CallPlatform = "google_meet" | "livekit";
+type CallPlatform = "google_meet" | "livekit";
 
 export type CallAgentRecord = {
   id: string;
