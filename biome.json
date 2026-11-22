@@ -192,7 +192,8 @@
         "!packages/domain/src/adapters/better-auth/**",
         "!packages/domain/src/adapters/pi/**",
         "!packages/domain/src/adapters/temporal/**",
-        "!packages/domain/src/adapters/mcp/**"
+        "!packages/domain/src/adapters/mcp/**",
+        "!packages/domain/src/adapters/livekit/**"
       ],
       "linter": {
         "rules": {
@@ -224,6 +225,10 @@
                   {
                     "group": ["@modelcontextprotocol/*"],
                     "message": "The MCP SDK is imported only in packages/domain/src/adapters/mcp (ADR-0063), and its server in the fake of packages/domain/src/testing. Use the ToolServer port; the apps reach it through @agora/domain."
+                  },
+                  {
+                    "group": ["livekit-server-sdk", "livekit-server-sdk/*", "@livekit/*"],
+                    "message": "The LiveKit SDK is imported only in packages/domain/src/adapters/livekit (ADR-0138). Use the CallMedia port; the apps reach it through @agora/domain."
                   },
                   {
                     "group": ["@opentelemetry/*"],
@@ -266,6 +271,10 @@
                     "message": "The MCP SDK is imported only in packages/domain/src/adapters/mcp (ADR-0063), and its server in the fake of packages/domain/src/testing. Use the ToolServer port; the apps reach it through @agora/domain."
                   },
                   {
+                    "group": ["livekit-server-sdk", "livekit-server-sdk/*", "@livekit/*"],
+                    "message": "The LiveKit SDK is imported only in packages/domain/src/adapters/livekit (ADR-0138). Use the CallMedia port; the apps reach it through @agora/domain."
+                  },
+                  {
                     "group": ["@opentelemetry/*"],
                     "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
                   }
@@ -304,6 +313,10 @@
                   {
                     "group": ["@modelcontextprotocol/*"],
                     "message": "The MCP SDK is imported only in packages/domain/src/adapters/mcp (ADR-0063), and its server in the fake of packages/domain/src/testing. Use the ToolServer port; the apps reach it through @agora/domain."
+                  },
+                  {
+                    "group": ["livekit-server-sdk", "livekit-server-sdk/*", "@livekit/*"],
+                    "message": "The LiveKit SDK is imported only in packages/domain/src/adapters/livekit (ADR-0138). Use the CallMedia port; the apps reach it through @agora/domain."
                   },
                   {
                     "group": ["@opentelemetry/*"],
@@ -360,6 +373,10 @@
                     "message": "The MCP SDK is imported only in packages/domain/src/adapters/mcp (ADR-0063), and its server in the fake of packages/domain/src/testing. Use the ToolServer port; the apps reach it through @agora/domain."
                   },
                   {
+                    "group": ["livekit-server-sdk", "livekit-server-sdk/*", "@livekit/*"],
+                    "message": "The LiveKit SDK is imported only in packages/domain/src/adapters/livekit (ADR-0138). Use the CallMedia port; the apps reach it through @agora/domain."
+                  },
+                  {
                     "group": ["@opentelemetry/*"],
                     "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
                   }
@@ -398,6 +415,54 @@
                   {
                     "group": ["@earendil-works/*"],
                     "message": "pi is imported only in packages/domain/src/adapters/pi (#18). Use the AgentRuntime port; the apps reach it through @agora/domain."
+                  },
+                  {
+                    "group": ["livekit-server-sdk", "livekit-server-sdk/*", "@livekit/*"],
+                    "message": "The LiveKit SDK is imported only in packages/domain/src/adapters/livekit (ADR-0138). Use the CallMedia port; the apps reach it through @agora/domain."
+                  },
+                  {
+                    "group": ["@opentelemetry/*"],
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/domain/src/adapters/livekit/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "node:process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere.",
+                  "process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere."
+                },
+                "patterns": [
+                  {
+                    "group": ["hono", "hono/*", "@hono/*", "@temporalio/*", "@agora/api", "@agora/api/*", "@agora/web"],
+                    "message": "packages/domain does not know the transport: no Hono, no Temporal, no apps. Move this code to apps/api or apps/run-worker and pass the domain what it needs."
+                  },
+                  {
+                    "group": ["@redis/*"],
+                    "message": "The Redis client is imported only in platform/redis.ts. Use the Redis interface exported there."
+                  },
+                  {
+                    "group": ["better-auth", "better-auth/*", "@better-auth/*"],
+                    "message": "Better Auth is imported only in packages/domain/src/adapters/better-auth (ADR-0020). Use the IdentityProvider port; the apps reach it through @agora/domain."
+                  },
+                  {
+                    "group": ["@earendil-works/*"],
+                    "message": "pi is imported only in packages/domain/src/adapters/pi (#18). Use the AgentRuntime port; the apps reach it through @agora/domain."
+                  },
+                  {
+                    "group": ["@modelcontextprotocol/*"],
+                    "message": "The MCP SDK is imported only in packages/domain/src/adapters/mcp (ADR-0063), and its server in the fake of packages/domain/src/testing. Use the ToolServer port; the apps reach it through @agora/domain."
                   },
                   {
                     "group": ["@opentelemetry/*"],

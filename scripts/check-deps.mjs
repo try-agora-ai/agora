@@ -41,6 +41,8 @@ export const BOUNDARIES = {
       "@modelcontextprotocol/client",
       // ADR-0124: Web Push (VAPID and payload encryption), behind the WebPush port, in adapters/web-push only.
       "web-push",
+      // ADR-0138: the LiveKit server SDK (rooms, join tokens, webhooks), behind the CallMedia port, in adapters/livekit only.
+      "livekit-server-sdk",
     ],
     // ADR-0063: the MCP server only for the fake Linear of the tests, in src/testing.
     devDependencies: [...TOOLS, "@types/pg", "@types/web-push", "drizzle-kit", "@modelcontextprotocol/server"],
