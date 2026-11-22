@@ -23,6 +23,8 @@ O sono automático dos bancos fica desligado. Isso é diferente do desligamento 
 
 ### Calls desligadas no lançamento
 
+Desde a #1214 ([ADR-0138](adr/0138-call-interna-na-room-por-livekit.md)), a call é interna na Room, por LiveKit, e só existe com `LIVEKIT_URL`, `LIVEKIT_API_KEY` e `LIVEKIT_API_SECRET` na `api`: sem elas, as rotas de call respondem 404, com ou sem o bot do Meet. O resto desta seção descreve o caminho antigo, do Meet.
+
 As calls no Google Meet (#1043, [ADR-0118](adr/0118-meet-call-is-a-room-meeting-bot-behind-a-port.md)) estão desligadas no lançamento, por decisão do fundador de 2026-11-17 (#1070). O código fica na `development`, desligado por configuração: sem `MEETING_BOT_URL`, `MEETING_BOT_TOKEN`, `MEETING_BOT_WEBHOOK_SECRET` e `MEETING_BOT_WEBHOOK_URL` na `api`, e sem as três primeiras no `run-worker`, a API responde 404 às rotas de call, ao webhook do bot (`/internal/meeting-bot/webhooks`) e aos convites da agenda (`/internal/calendar/invites`), a web não mostra a aba Meetings, a faixa da call nem "Add agent to call", e o `run-worker` não registra o workflow nem os passos da call.
 
 O staging chegou a ter dois serviços do bot de reunião, `attendee` (API, agendador e tarefas curtas) e `attendee-bots` (um Chrome por bot), construídos de `docker/attendee`, e o Email Worker dos convites em `infra/cloudflare/calendar-invites`. Com as calls desligadas, esses dois serviços ficam parados e as variáveis do bot saem da `api` e do `run-worker`; nenhuma peça da tabela acima depende deles. Para ligar de novo, o caminho local é `bun run calls:up` (perfil `calls` do `compose.yaml`).
@@ -71,6 +73,7 @@ Só os nomes. Os valores ficam nas variáveis do Railway e em lugar nenhum do re
 | `api` | `RESEND_API_KEY` | Chave do Resend só de envio ("Sending access"), restrita ao domínio `tryagora.ai`. Sem ela a API não sobe (ADR-0032) |
 | `api` | `RESEND_FROM` | `Ágora <no-reply@tryagora.ai>` |
 | `api`, `run-worker` | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Par VAPID das notificações do navegador (ADR-0124), o mesmo nos dois serviços: `bunx web-push generate-vapid-keys`; contato `mailto:support@tryagora.ai`. Sem o par, nenhuma notificação sai |
+| `api` | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | A call interna na Room ([ADR-0138](adr/0138-call-interna-na-room-por-livekit.md)): o endereço `wss://…` do projeto `agora-staging` do LiveKit Cloud e uma chave de API dele. As três ou nenhuma; sem elas, as rotas de call respondem 404. O webhook do LiveKit vai para a `api` em `/internal/call-media/webhooks` e é assinado com a mesma chave, sem segredo próprio |
 | `api` | `PORT`, `HOST` | Não definir: `3000` e `::`, que escuta em IPv6 e IPv4 |
 | `api` | `RAILWAY_DOCKERFILE_PATH` | `apps/api/Dockerfile` |
 | `api` | `OTEL_EXPORTER_OTLP_ENDPOINT` | Endpoint OTLP da stack do Grafana Cloud (`https://otlp-gateway-<região>.grafana.net/otlp`), do tile "OpenTelemetry" do portal (ADR-0033). Sem ela, nada é enviado |
