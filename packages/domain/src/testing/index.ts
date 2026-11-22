@@ -1,4 +1,4 @@
-export { callWithLines, fakeCallServices } from "./calls.ts";
+export { callWithLines, FAKE_CALL_MEDIA_SIGNATURE, fakeCallMedia, fakeCallServices } from "./calls.ts";
 export {
   closeTestResources,
   makeTestDeps,

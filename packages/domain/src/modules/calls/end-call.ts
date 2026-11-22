@@ -7,10 +7,11 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { canEndCall } from "../policy/index.ts";
 import { appendEvent, listMessagesUpTo, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
 import { queueRuns } from "../runs/index.ts";
+import { callRoomName } from "./call-room.ts";
 import { type CallView, readCallView, starterOf } from "./call-view.ts";
 import { type CallRecord, findCall, listCallAgents, markCallEnded, setCallAgentState } from "./calls.repo.ts";
 
-type CallEndDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "calls" | "runLauncher">;
+type CallEndDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "calls" | "callMedia" | "runLauncher">;
 
 /**
  * #1043 (F7): the first agent of the call writes its summary in the Room, a run whose trigger is the `call.ended` and
@@ -46,8 +47,9 @@ async function requestCallSummary(deps: CallEndDeps, scope: WorkspaceScope, foun
 const endedEventId = (callId: string) => nameBasedUuid(`call.ended:${callId}`);
 
 /**
- * Ends the call once, writes `call.ended`, takes every bot out of the meeting and tells the call's workflow, which
- * asks for the summary of the call. A bot that does not leave is logged; the call is ended anyway.
+ * Ends the call once, writes `call.ended`, closes its room (#1214) or takes every bot out of the meeting, and tells
+ * the call's workflow, which asks for the summary of the call. A room that does not close, or a bot that does not
+ * leave, is logged; the call is ended anyway.
  */
 async function finishCall(
   deps: CallEndDeps,
@@ -77,6 +79,18 @@ async function finishCall(
   if (!ended.ok && ended.error.code === "call_already_ended") return;
   if (!ended.ok) throw new Error(`The end of a call was refused: ${ended.error.code}`);
   if (!ended.value.resent) await requestCallSummary(deps, scope, found, ended.value.event.seq);
+  deps.logger.info("call ended", {
+    callId: toPublicId("call", found.id),
+    platform: found.platform,
+    by: author.type,
+  });
+  if (found.platform === "livekit" && deps.callMedia !== undefined) {
+    try {
+      await deps.callMedia.closeRoom(callRoomName(found.id));
+    } catch (error) {
+      deps.logger.warn("call room not closed", { callId: toPublicId("call", found.id), ...errorFields(error) });
+    }
+  }
   const services = deps.calls;
   if (services === undefined) return;
   for (const one of await listCallAgents(deps.db, scope, found.id)) {
@@ -118,8 +132,11 @@ export async function endCallWhenEveryBotLeft(deps: CallEndDeps, scope: Workspac
   await finishCall(deps, scope, found, { type: "system" });
 }
 
-/** #1043 (F8): the calendar event was cancelled or moved: its call ends, written by the system. */
-export async function endCallForInvite(deps: CallEndDeps, scope: WorkspaceScope, callId: string): Promise<void> {
+/**
+ * #1043 (F8): the calendar event was cancelled or moved, or (#1214) the call's room could not open or the media
+ * server closed it: the call ends, written by the system.
+ */
+export async function endCallBySystem(deps: CallEndDeps, scope: WorkspaceScope, callId: string): Promise<void> {
   const found = await findCall(deps.db, scope, callId);
   if (found?.state !== "active") return;
   await finishCall(deps, scope, found, { type: "system" });

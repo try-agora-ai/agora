@@ -33,6 +33,7 @@ export {
 } from "./attention.ts";
 export {
   ActiveCallResponse,
+  CallJoinResponse,
   CallParam,
   CallResponse,
   RoomCallListing,

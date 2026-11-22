@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { RoomAccessFacts } from "./can-read-room.ts";
-import { canEndCall, canStartCall } from "./can-start-call.ts";
+import { canEndCall, canJoinCall, canStartCall } from "./can-start-call.ts";
 
 const owner: AuthContext = { userId: "u1", workspaceId: "w1", role: "owner" };
 const member: AuthContext = { userId: "u2", workspaceId: "w1", role: "member" };
@@ -10,46 +10,46 @@ const admin = { role: "admin", status: "active" } as const;
 type StartCase = {
   name: string;
   actor: AuthContext;
-  facts: RoomAccessFacts & { archived: boolean; meetingBotConfigured: boolean };
+  facts: RoomAccessFacts & { archived: boolean; callsConfigured: boolean };
   expected: boolean;
 };
 
-// fails if: someone other than an active admin of an open Room with a meeting bot brings agents to a call
+// fails if: someone other than an active admin of an open Room where calls are configured starts a call
 it.each<StartCase>([
   {
     name: "an active admin",
     actor: member,
-    facts: { membership: admin, archived: false, meetingBotConfigured: true },
+    facts: { membership: admin, archived: false, callsConfigured: true },
     expected: true,
   },
   {
     name: "an active member who is not an admin",
     actor: member,
-    facts: { membership: { role: "member", status: "active" }, archived: false, meetingBotConfigured: true },
+    facts: { membership: { role: "member", status: "active" }, archived: false, callsConfigured: true },
     expected: false,
   },
   {
     name: "a suspended admin",
     actor: member,
-    facts: { membership: { role: "admin", status: "suspended" }, archived: false, meetingBotConfigured: true },
+    facts: { membership: { role: "admin", status: "suspended" }, archived: false, callsConfigured: true },
     expected: false,
   },
   {
     name: "an admin of an archived Room",
     actor: member,
-    facts: { membership: admin, archived: true, meetingBotConfigured: true },
+    facts: { membership: admin, archived: true, callsConfigured: true },
     expected: false,
   },
   {
-    name: "no meeting bot configured",
+    name: "calls not configured",
     actor: member,
-    facts: { membership: admin, archived: false, meetingBotConfigured: false },
+    facts: { membership: admin, archived: false, callsConfigured: false },
     expected: false,
   },
   {
     name: "an Owner outside the Room",
     actor: owner,
-    facts: { membership: null, archived: false, meetingBotConfigured: true },
+    facts: { membership: null, archived: false, callsConfigured: true },
     expected: false,
   },
 ])("start: $name: $expected", ({ actor, facts, expected }) => {
@@ -77,4 +77,24 @@ it.each<{ name: string; facts: RoomAccessFacts & { startedBy: string }; expected
   { name: "someone outside the Room", facts: { membership: null, startedBy: "u2" }, expected: false },
 ])("end: $name: $expected", ({ facts, expected }) => {
   expect(canEndCall(member, facts)).toBe(expected);
+});
+
+// fails if: anyone but an active member of the Room gets into its call (ADR-0138)
+it.each<{ name: string; actor: AuthContext; facts: RoomAccessFacts; expected: boolean }>([
+  {
+    name: "an active member",
+    actor: member,
+    facts: { membership: { role: "member", status: "active" } },
+    expected: true,
+  },
+  { name: "an active admin", actor: member, facts: { membership: admin }, expected: true },
+  {
+    name: "a suspended member",
+    actor: member,
+    facts: { membership: { role: "member", status: "suspended" } },
+    expected: false,
+  },
+  { name: "an Owner outside the Room", actor: owner, facts: { membership: null }, expected: false },
+])("join: $name: $expected", ({ actor, facts, expected }) => {
+  expect(canJoinCall(actor, facts)).toBe(expected);
 });

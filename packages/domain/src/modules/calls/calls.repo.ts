@@ -13,11 +13,15 @@ export type CallRecord = {
   workspaceId: string;
   roomId: string;
   startedBy: string;
-  meetingUrl: string;
+  /** ADR-0138: `livekit` is a call inside the Room, with no meeting link; `google_meet` has one. */
+  platform: CallPlatform;
+  meetingUrl: string | null;
   state: "active" | "ended";
   createdAt: Date;
   endedAt: Date | null;
 };
+
+export type CallPlatform = "google_meet" | "livekit";
 
 export type CallAgentRecord = {
   id: string;
@@ -34,6 +38,7 @@ const callColumns = {
   workspaceId: call.workspaceId,
   roomId: call.roomId,
   startedBy: call.startedBy,
+  platform: call.platform,
   meetingUrl: call.meetingUrl,
   state: call.state,
   createdAt: call.createdAt,
@@ -53,6 +58,10 @@ const agentColumns = {
 const AGENT_STATES: readonly MeetingBotState[] = ["joining", "waiting_room", "in_call", "left", "failed"];
 
 // The checks of the tables hold the states to these lists; a value out of them is a bug.
+function asPlatform(platform: string): CallPlatform {
+  if (platform === "google_meet" || platform === "livekit") return platform;
+  throw new Error(`A call has an unknown platform: ${platform}`);
+}
 function asCallState(state: string): CallRecord["state"] {
   if (state === "active" || state === "ended") return state;
   throw new Error(`A call has an unknown state: ${state}`);
@@ -81,7 +90,11 @@ function isGate(value: unknown): value is AgentGateState {
 
 type CallRow = { [K in keyof typeof callColumns]: (typeof call.$inferSelect)[K] };
 type AgentRow = { [K in keyof typeof agentColumns]: (typeof callAgent.$inferSelect)[K] };
-const toCall = (row: CallRow): CallRecord => ({ ...row, state: asCallState(row.state) });
+const toCall = (row: CallRow): CallRecord => ({
+  ...row,
+  platform: asPlatform(row.platform),
+  state: asCallState(row.state),
+});
 const toAgent = (row: AgentRow): CallAgentRecord => ({
   ...row,
   state: asAgentState(row.state),
@@ -94,7 +107,7 @@ export async function insertCall(
   row: Omit<CallRecord, "workspaceId" | "state" | "endedAt">,
   agents: Array<{ id: string; agentId: string; gate: AgentGateState }>,
 ) {
-  await tx.insert(call).values({ ...row, workspaceId: scope.workspaceId, platform: "google_meet", state: "active" });
+  await tx.insert(call).values({ ...row, workspaceId: scope.workspaceId, state: "active" });
   await tx.insert(callAgent).values(
     agents.map((one) => ({
       ...one,
@@ -239,6 +252,16 @@ export async function dangerouslyFindCallAgentByBotRef(db: Db, botRef: string) {
     .where(eq(callAgent.botRef, botRef))
     .limit(1);
   return row && { ...toAgent(row), workspaceId: row.workspaceId };
+}
+
+/**
+ * #1214 (ADR-0138): a call inside a Room, by its id, in whatever workspace: a webhook of the call media carries no
+ * session, and the name of the call's room, which only our own start gave, is what names the workspace. The signature
+ * of the webhook was checked before.
+ */
+export async function dangerouslyFindCallById(db: Db, callId: string) {
+  const [row] = await db.select(callColumns).from(call).where(eq(call.id, callId)).limit(1);
+  return row && toCall(row);
 }
 
 export type CallInviteRecord = {

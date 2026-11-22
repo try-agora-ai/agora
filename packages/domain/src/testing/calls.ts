@@ -4,6 +4,7 @@ import { endCall } from "../modules/calls/end-call.ts";
 import { receiveMeetingBotEvent } from "../modules/calls/receive-bot-event.ts";
 import { startCall } from "../modules/calls/start-call.ts";
 import type { AuthContext } from "../platform/auth-context.ts";
+import type { CallMedia, CallMediaEvent } from "../ports/call-media.ts";
 import type { MeetingBot } from "../ports/meeting-bot.ts";
 import type { makeTestDeps } from "./deps.ts";
 
@@ -70,4 +71,45 @@ export async function callWithLines(
     if (!ended.ok) throw new Error(ended.error.code);
   }
   return { callId };
+}
+
+/** #1214: the `Authorization` the fake call media takes as a good signature of a webhook; any other is refused. */
+export const FAKE_CALL_MEDIA_SIGNATURE = "fake-livekit-signature";
+
+export type FakeCallMedia = CallMedia & {
+  /** The rooms opened, closed and the tokens given, in order. */
+  readonly opened: string[];
+  readonly closed: string[];
+  readonly tokens: Array<Parameters<CallMedia["joinToken"]>[0]>;
+};
+
+/**
+ * #1214: the media of the calls for `makeTestDeps({ callMedia })`: keeps what it was asked, gives a token that names
+ * who and where, and reads a webhook (its body is the event itself) only with `FAKE_CALL_MEDIA_SIGNATURE`.
+ */
+export function fakeCallMedia(): FakeCallMedia {
+  const opened: string[] = [];
+  const closed: string[] = [];
+  const tokens: FakeCallMedia["tokens"] = [];
+  return {
+    url: "wss://media.test",
+    opened,
+    closed,
+    tokens,
+    async openRoom(room) {
+      opened.push(room);
+    },
+    async joinToken(input) {
+      tokens.push(input);
+      return `token:${input.identity}@${input.room}`;
+    },
+    async closeRoom(room) {
+      closed.push(room);
+    },
+    async readWebhook(rawBody, headers) {
+      if (headers.authorization !== FAKE_CALL_MEDIA_SIGNATURE) return null;
+      const event: CallMediaEvent = JSON.parse(rawBody);
+      return event;
+    },
+  };
 }

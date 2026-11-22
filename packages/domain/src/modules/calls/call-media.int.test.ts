@@ -1,0 +1,143 @@
+import { randomUUID } from "node:crypto";
+import { toPublicId } from "@agora/contracts";
+import { expect, it } from "vitest";
+import { fakeCallMedia } from "../../testing/calls.ts";
+import { makeTestDeps } from "../../testing/deps.ts";
+import { personIn } from "../../testing/people.ts";
+import { memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
+import { listEvents } from "../rooms/index.ts";
+import { endCall } from "./end-call.ts";
+import { getActiveCall } from "./get-active-call.ts";
+import { joinCall } from "./join-call.ts";
+import { receiveCallMediaEvent } from "./receive-call-media-event.ts";
+import { startCall } from "./start-call.ts";
+
+const ADA = { subject: "ada", email: "ada@acme.test", name: "Ada" };
+const BEA = { subject: "bea", email: "bea@acme.test", name: "Bea Lima" };
+
+async function callInsideTheRoom() {
+  const media = fakeCallMedia();
+  const deps = makeTestDeps({ callMedia: media });
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ADA);
+  const started = await startCall(deps, owner, { roomId, agentIds: [agentId], eventId: randomUUID() });
+  if (!started.ok) throw new Error(started.error.code);
+  return { deps, media, owner, roomId, agentId, callId: started.value.callId };
+}
+
+// fails if: a call without a meeting link sends no room to the media server, or is written as a Meet call
+it("a call without a meeting link opens a room named after it, and is a call inside the Room", async () => {
+  const { deps, media, owner, roomId, agentId, callId } = await callInsideTheRoom();
+
+  expect(media.opened).toEqual([toPublicId("call", callId)]);
+  const started = (await listEvents(deps.db, owner, { roomId, after: 0, limit: 100 })).find(
+    (event) => event.type === "call.started",
+  );
+  expect(started?.payload).toEqual({ callId, agentIds: [agentId], platform: "livekit" });
+});
+
+// fails if: a call inside the Room starts where no media server is configured
+it("without the call media, a call inside the Room is unavailable", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ADA);
+
+  const started = await startCall(deps, owner, { roomId, agentIds: [agentId], eventId: randomUUID() });
+
+  expect(started).toEqual({ ok: false, error: { code: "calls_unavailable" } });
+});
+
+// fails if: the token admits the person under another identity, to another room, or for long
+it("an active member of the Room gets a short token for the call's room, as their own user", async () => {
+  const { deps, media, owner, roomId, callId } = await callInsideTheRoom();
+  const bea = await memberOfRoom(deps, owner, roomId, BEA);
+
+  const joined = await joinCall(deps, bea, { roomId });
+
+  const room = toPublicId("call", callId);
+  const identity = toPublicId("user", bea.userId);
+  expect(joined).toEqual({
+    ok: true,
+    value: { callId, url: "wss://media.test", token: `token:${identity}@${room}`, room, userId: bea.userId },
+  });
+  expect(media.tokens).toEqual([{ room, identity, name: "Bea Lima", kind: "person", ttlSeconds: 300 }]);
+});
+
+// fails if: someone who is not an active member of the Room, in this workspace or another, gets into its call
+it("someone outside the Room, or of another workspace, does not find the call", async () => {
+  const { deps, media, owner, roomId } = await callInsideTheRoom();
+  const outsider = await personIn(deps, owner.workspaceId, BEA, "member");
+  // An Owner reads every Room of the workspace, but enters only the calls of the Rooms they are in.
+  const otherOwner = await personIn(
+    deps,
+    owner.workspaceId,
+    { subject: "dan", email: "dan@acme.test", name: "Dan" },
+    "owner",
+  );
+  const { owner: stranger } = await roomWithAgent(deps, { subject: "eve", email: "eve@other.test", name: "Eve" });
+
+  expect(await joinCall(deps, outsider.auth, { roomId })).toEqual({ ok: false, error: { code: "room_not_found" } });
+  expect(await joinCall(deps, otherOwner.auth, { roomId })).toEqual({ ok: false, error: { code: "room_not_found" } });
+  expect(await joinCall(deps, stranger, { roomId })).toEqual({ ok: false, error: { code: "room_not_found" } });
+  expect(media.tokens).toEqual([]);
+});
+
+it("with no call in the Room there is nothing to join", async () => {
+  const media = fakeCallMedia();
+  const deps = makeTestDeps({ callMedia: media });
+  const { owner, roomId } = await roomWithAgent(deps, ADA);
+
+  expect(await joinCall(deps, owner, { roomId })).toEqual({ ok: false, error: { code: "no_active_call" } });
+});
+
+// fails if: the room stays open on the media server after the call ended
+it("ending the call closes its room", async () => {
+  const { deps, media, owner, roomId, callId } = await callInsideTheRoom();
+
+  const ended = await endCall(deps, owner, { roomId, callId });
+
+  expect(ended.ok).toBe(true);
+  expect(media.closed).toEqual([toPublicId("call", callId)]);
+});
+
+// fails if: the media server closing the room leaves the call active, or a room of no call ends something
+it("the media server closing the call's room ends the call, written by the system", async () => {
+  const { deps, owner, roomId, callId } = await callInsideTheRoom();
+  const other = await callInsideTheRoomOf(deps);
+
+  await receiveCallMediaEvent(deps, { kind: "room_finished", room: "call_unknown" });
+  await receiveCallMediaEvent(deps, { kind: "room_finished", room: toPublicId("call", callId) });
+
+  expect(await getActiveCall(deps, owner, roomId)).toEqual({ ok: true, value: null });
+  const ended = (await listEvents(deps.db, owner, { roomId, after: 0, limit: 100 })).find(
+    (event) => event.type === "call.ended",
+  );
+  expect(ended?.author).toEqual({ type: "system" });
+  const stillActive = await getActiveCall(deps, other.owner, other.roomId);
+  expect(stillActive.ok && stillActive.value?.callId).toBe(other.callId);
+});
+
+// fails if: who entered and left the call is not logged, or anything but ids is
+it("logs who entered and left the call, by id only", async () => {
+  const { deps, callId } = await callInsideTheRoom();
+  const room = toPublicId("call", callId);
+
+  await receiveCallMediaEvent(deps, { kind: "participant_joined", room, identity: "user_ada" });
+  await receiveCallMediaEvent(deps, { kind: "participant_left", room, identity: "user_ada" });
+
+  const lines = deps.logger.lines.filter((line) => String(line.msg).startsWith("call participant"));
+  expect(lines.map(({ msg, callId: id, participant }) => ({ msg, id, participant }))).toEqual([
+    { msg: "call participant joined", id: room, participant: "user_ada" },
+    { msg: "call participant left", id: room, participant: "user_ada" },
+  ]);
+});
+
+/** A second workspace with its own call inside its Room, on the same dependencies. */
+async function callInsideTheRoomOf(deps: ReturnType<typeof makeTestDeps>) {
+  const { owner, roomId, agentId } = await roomWithAgent(deps, {
+    subject: "cid",
+    email: "cid@other.test",
+    name: "Cid",
+  });
+  const started = await startCall(deps, owner, { roomId, agentIds: [agentId], eventId: randomUUID() });
+  if (!started.ok) throw new Error(started.error.code);
+  return { owner, roomId, callId: started.value.callId };
+}

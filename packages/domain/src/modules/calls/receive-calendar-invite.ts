@@ -8,7 +8,7 @@ import { entryAccess, withAgentLibrary } from "../library/index.ts";
 import { addRoomAgent, addRoomMember, createRoom } from "../rooms/index.ts";
 import { type CalendarInvite, readCalendarInvite } from "./calendar-invite.ts";
 import { findCall, findCallInvite, listCallAgents, saveCallInvite } from "./calls.repo.ts";
-import { endCallForInvite } from "./end-call.ts";
+import { endCallBySystem } from "./end-call.ts";
 import { readInviteAddress, slugOf } from "./invite-address.ts";
 import { startCall } from "./start-call.ts";
 
@@ -101,7 +101,7 @@ async function takeInvite(
   if (invite.recurring) return refuse(deps, organizerEmail, agent.name, "recurring");
   const known = await findCallInvite(deps.db, scope, agent.id, invite.uid);
   if (invite.method === "cancel") {
-    if (known?.callId) await endCallForInvite(deps, scope, known.callId);
+    if (known?.callId) await endCallBySystem(deps, scope, known.callId);
     if (known)
       await saveCallInvite(deps.db, scope, {
         ...known,
@@ -127,7 +127,7 @@ async function takeInvite(
       await saveCallInvite(deps.db, scope, { ...known, agentId: agent.id, sequence: invite.sequence, createdAt: now });
       return { status: "unchanged" };
     }
-    await endCallForInvite(deps, scope, known.callId);
+    await endCallBySystem(deps, scope, known.callId);
   }
 
   const roomId =
