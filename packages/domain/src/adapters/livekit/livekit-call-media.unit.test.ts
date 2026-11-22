@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
 import { AccessToken, TokenVerifier } from "livekit-server-sdk";
 import { afterEach, expect, it } from "vitest";
 import { CallMediaError } from "../../ports/call-media.ts";
@@ -131,7 +130,9 @@ async function liveKitServer(answer: (path: string) => { status: number; body: o
     });
   });
   await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as AddressInfo;
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("the fake LiveKit server is not on a port");
+  const { port } = address;
   const local = createLiveKitCallMedia({ url: `ws://127.0.0.1:${port}`, apiKey: KEY, apiSecret: SECRET });
   return { local, seen };
 }
