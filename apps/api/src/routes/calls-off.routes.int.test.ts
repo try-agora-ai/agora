@@ -12,6 +12,14 @@ const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 it.each([
   ["no meeting bot either", () => makeTestDeps(), 404],
   ["only the meeting bot", () => makeTestDeps({ calls: fakeCallServices() }), 401],
+  [
+    "the meeting bot and the calendar invites",
+    () =>
+      makeTestDeps({
+        calls: { ...fakeCallServices(), calendarInvites: { domain: "agents.test", secret: "an-invite-secret" } },
+      }),
+    401,
+  ],
 ])("answers 404 to every route of calls without the call media: %s", async (_name, depsOf, meetingBotWebhook) => {
   const deps = depsOf();
   const app = createApp(deps);

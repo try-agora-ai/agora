@@ -43,13 +43,31 @@ async function requestCallSummary(deps: CallEndDeps, scope: WorkspaceScope, foun
   }
 }
 
+/**
+ * #1214 (ADR-0138): closes the room of a call inside the Room. Closing a room that is gone is a success, so this is
+ * safe to repeat; a failure of the media server throws.
+ */
+async function closeCallRoom(deps: CallEndDeps, found: CallRecord): Promise<void> {
+  if (found.platform !== "livekit" || deps.callMedia === undefined) return;
+  await deps.callMedia.closeRoom(callRoomName(found.id));
+}
+
+/** The system ends a call with no one to answer: a room that does not close is logged, and closes once empty. */
+export async function closeCallRoomOrLog(deps: CallEndDeps, found: CallRecord): Promise<void> {
+  try {
+    await closeCallRoom(deps, found);
+  } catch (error) {
+    deps.logger.warn("call room not closed", { callId: toPublicId("call", found.id), ...errorFields(error) });
+  }
+}
+
 /** The `call.ended` of a call: one per call, whoever ends it, the system included. */
 const endedEventId = (callId: string) => nameBasedUuid(`call.ended:${callId}`);
 
 /**
- * Ends the call once, writes `call.ended`, closes its room (#1214) or takes every bot out of the meeting, and tells
- * the call's workflow, which asks for the summary of the call. A room that does not close, or a bot that does not
- * leave, is logged; the call is ended anyway.
+ * Ends the call once, writes `call.ended`, takes every bot out of the meeting and tells the call's workflow, which
+ * asks for the summary of the call. A bot that does not leave is logged; the call is ended anyway. #1214: an end by the
+ * system also closes the call's room here; a person's end closes it in `endCall`.
  */
 async function finishCall(
   deps: CallEndDeps,
@@ -84,13 +102,7 @@ async function finishCall(
     platform: found.platform,
     by: author.type,
   });
-  if (found.platform === "livekit" && deps.callMedia !== undefined) {
-    try {
-      await deps.callMedia.closeRoom(callRoomName(found.id));
-    } catch (error) {
-      deps.logger.warn("call room not closed", { callId: toPublicId("call", found.id), ...errorFields(error) });
-    }
-  }
+  if (author.type === "system") await closeCallRoomOrLog(deps, found);
   const services = deps.calls;
   if (services === undefined) return;
   for (const one of await listCallAgents(deps.db, scope, found.id)) {
@@ -119,6 +131,9 @@ export async function endCall(
   if (!found || found.roomId !== input.roomId) return err({ code: "not_found" });
   if (!canEndCall(auth, { ...access.value, startedBy: found.startedBy })) return err({ code: "forbidden" });
   if (found.state === "active") await finishCall(deps, auth, found, { type: "user", id: auth.userId });
+  // #1214: the room is closed on every end, a repeated one too, and a failure fails the request: the person ends the
+  // call again, and the room gets another try, instead of staying open behind a call that reads as ended.
+  await closeCallRoom(deps, found);
   const after = (await findCall(deps.db, auth, input.callId)) ?? found;
   return ok(await readCallView(deps.db, auth, after, deps.clock.now()));
 }

@@ -1,4 +1,4 @@
-import { AccessToken, RoomServiceClient, TwirpError, WebhookReceiver } from "livekit-server-sdk";
+import { AccessToken, RoomServiceClient, TrackSource, TwirpError, WebhookReceiver } from "livekit-server-sdk";
 import { type CallMedia, CallMediaError, type CallMediaEvent } from "../../ports/call-media.ts";
 
 /** How long an open room waits for its first participant, and for one to come back after the last left, in seconds. */
@@ -35,8 +35,16 @@ export function createLiveKitCallMedia(options: { url: string; apiKey: string; a
         ttl: input.ttlSeconds,
       });
       token.kind = input.kind === "agent" ? "agent" : "standard";
-      // Voice only, and no data channel: what the Room keeps goes through the API, not through the media server.
-      token.addGrant({ room: input.room, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: false });
+      // ADR-0138: voice only (the microphone; no camera, no screen), and no data channel: what the Room keeps goes
+      // through the API, not through the media server.
+      token.addGrant({
+        room: input.room,
+        roomJoin: true,
+        canPublish: true,
+        canPublishSources: [TrackSource.MICROPHONE],
+        canSubscribe: true,
+        canPublishData: false,
+      });
       return token.toJwt();
     },
     async closeRoom(room) {

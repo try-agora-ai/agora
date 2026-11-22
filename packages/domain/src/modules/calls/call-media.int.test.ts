@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { toPublicId } from "@agora/contracts";
 import { expect, it } from "vitest";
+import { type CallMedia, CallMediaError } from "../../ports/call-media.ts";
 import { fakeCallMedia } from "../../testing/calls.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { personIn } from "../../testing/people.ts";
@@ -95,6 +96,63 @@ it("ending the call closes its room", async () => {
   const ended = await endCall(deps, owner, { roomId, callId });
 
   expect(ended.ok).toBe(true);
+  expect(media.closed).toEqual([toPublicId("call", callId)]);
+});
+
+// fails if: a call ended while its room was still opening leaves that room open on the media server
+it("a call ended while its room opens gets the room closed once it opened", async () => {
+  const media = fakeCallMedia();
+  const steps: string[] = [];
+  const opening = Promise.withResolvers<void>();
+  const released = Promise.withResolvers<void>();
+  const slow: CallMedia = {
+    ...media,
+    async openRoom(room) {
+      opening.resolve();
+      await released.promise;
+      await media.openRoom(room);
+      steps.push(`open ${room}`);
+    },
+    async closeRoom(room) {
+      await media.closeRoom(room);
+      steps.push(`close ${room}`);
+    },
+  };
+  const deps = makeTestDeps({ callMedia: slow });
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ADA);
+
+  const starting = startCall(deps, owner, { roomId, agentIds: [agentId], eventId: randomUUID() });
+  await opening.promise;
+  const active = await getActiveCall(deps, owner, roomId);
+  const callId = active.ok ? (active.value?.callId ?? "") : "";
+  expect((await endCall(deps, owner, { roomId, callId })).ok).toBe(true);
+  released.resolve();
+  await starting;
+
+  const room = toPublicId("call", callId);
+  expect(steps).toEqual([`close ${room}`, `open ${room}`, `close ${room}`]);
+});
+
+// fails if: a room the media server did not close passes for closed, and ending the call again never retries it
+it("a room that does not close fails the end, and ending the call again closes it", async () => {
+  const media = fakeCallMedia();
+  let failures = 1;
+  const flaky: CallMedia = {
+    ...media,
+    async closeRoom(room) {
+      failures -= 1;
+      if (failures >= 0) throw new CallMediaError("close_room", 503);
+      await media.closeRoom(room);
+    },
+  };
+  const deps = makeTestDeps({ callMedia: flaky });
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ADA);
+  const started = await startCall(deps, owner, { roomId, agentIds: [agentId], eventId: randomUUID() });
+  const callId = started.ok ? started.value.callId : "";
+
+  await expect(endCall(deps, owner, { roomId, callId })).rejects.toThrow(CallMediaError);
+  expect(await getActiveCall(deps, owner, roomId)).toEqual({ ok: true, value: null });
+  expect((await endCall(deps, owner, { roomId, callId })).ok).toBe(true);
   expect(media.closed).toEqual([toPublicId("call", callId)]);
 });
 

@@ -11,7 +11,7 @@ import { appendEvent, listRoomAgentIds, type RoomNotFound, requireRoomAccess } f
 import { callRoomName } from "./call-room.ts";
 import { type CallView, readCallView } from "./call-view.ts";
 import { findActiveCallOfRoom, findCall, insertCall, setCallAgentBot } from "./calls.repo.ts";
-import { endCallBySystem, endCallWhenEveryBotLeft } from "./end-call.ts";
+import { closeCallRoomOrLog, endCallBySystem, endCallWhenEveryBotLeft } from "./end-call.ts";
 
 /**
  * Where the call happens: inside the Room through the call media, or in the Google Meet meeting through the meeting
@@ -113,13 +113,18 @@ export async function startCall(
       await endCallBySystem(deps, auth, callId);
       return err({ code: "calls_unavailable" });
     }
+    // The call may have ended while its room opened, and that end found no room to close: close it now. An end
+    // after this read finds the room open, and closes it itself.
+    const now = await findCall(deps.db, auth, callId);
+    if (now === undefined) throw new Error("A started call was not found");
+    if (now.state !== "active") await closeCallRoomOrLog(deps, now);
     deps.logger.info("call started", {
       callId: toPublicId("call", callId),
       roomId: toPublicId("room", input.roomId),
       platform: "livekit",
       agents: agentIds.length,
     });
-    return ok(await readCallView(deps.db, auth, stored, deps.clock.now()));
+    return ok(await readCallView(deps.db, auth, now, deps.clock.now()));
   }
 
   const { meetingUrl, services, webhookUrl } = media;

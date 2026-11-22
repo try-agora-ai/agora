@@ -16,7 +16,8 @@ async function claimsOf(token: string) {
   return { verified, lifetime: payload.exp - payload.nbf };
 }
 
-// fails if: the token lets the person into another room, under another identity, or for longer than asked
+// fails if: the token lets the person into another room, under another identity, for longer than asked, or publish
+// anything but their microphone (video and screen share are out of the call, ADR-0138)
 it("a person's token joins only the call's room, as their user id, for the time asked", async () => {
   const token = await media.joinToken({
     room: "call_abc",
@@ -36,6 +37,7 @@ it("a person's token joins only the call's room, as their user id, for the time 
     canPublish: true,
     canSubscribe: true,
     canPublishData: false,
+    canPublishSources: ["microphone"],
   });
   expect(lifetime).toBe(300);
 });

@@ -37,7 +37,10 @@ export const calendarInviteRoutes = (deps: Deps) =>
     }),
     async (c) => {
       const settings = deps.calls?.calendarInvites;
-      if (settings === undefined) return problem(c, { status: 404, code: "not_found", title: "Not found" });
+      // #1214 (ADR-0138): without the call media there are no calls, so an invite has none to start either.
+      if (settings === undefined || deps.callMedia === undefined) {
+        return problem(c, { status: 404, code: "not_found", title: "Not found" });
+      }
       const raw = await c.req.text();
       const timestamp = c.req.header("x-agora-timestamp") ?? "";
       const given = Buffer.from(c.req.header("x-agora-signature") ?? "");
