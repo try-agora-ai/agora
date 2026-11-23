@@ -5,12 +5,14 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu } from "@/components/ui/sidebar";
 import type { useDirectMessages } from "@/hooks/use-direct-messages.ts";
+import type { Pins } from "@/hooks/use-pinned-rooms.ts";
 import { type ApiClient, fetchPeopleToMessage } from "@/lib/api.ts";
 import { roomPath } from "@/lib/route.ts";
 import { AreaLoading } from "./area-loading.tsx";
 import { Avatar } from "./avatar.tsx";
 import { Item } from "./item.tsx";
 import { LoadError } from "./load-error.tsx";
+import { PinMenu } from "./pinned-list.tsx";
 
 type Person = DirectMessagePeopleResponse["people"][number];
 
@@ -113,13 +115,15 @@ type Props = {
   list: ReturnType<typeof useDirectMessages>;
   selectedId: string | null;
   onOpen: (id: string) => void;
+  /** #1234: "Pin to top" in each row's "…"; the pinned ones show in "Pinned" instead. */
+  pins?: Pins;
 };
 
 /**
  * ADR-0135: the person's direct messages in Work's sidebar, the most recent first, each by the other person's name and
  * with what they wrote unread; "New direct message" opens one with anyone else of the workspace.
  */
-export function DirectMessageList({ client, list, selectedId, onOpen }: Props) {
+export function DirectMessageList({ client, list, selectedId, onOpen, pins }: Props) {
   const { directMessages, error } = list;
   const [picking, setPicking] = useState(false);
   // #1161: the section's badge: what the other people wrote and the person has not read, in all their direct messages.
@@ -167,26 +171,31 @@ export function DirectMessageList({ client, list, selectedId, onOpen }: Props) {
       )}
       {directMessages !== null && directMessages.length > 0 && (
         <SidebarMenu aria-labelledby="direct-messages-label" className="gap-1">
-          {directMessages.map((each) => (
-            <Item
-              key={each.id}
-              state={each.id === selectedId ? "active" : undefined}
-              icon={MessageCircle}
-              // ADR-0137: the other person's face in the icon's place: their photo, or their initials without one.
-              face={
-                <Avatar
-                  kind="person"
-                  name={each.with.name}
-                  photo={{ userId: each.with.id, version: each.with.photoVersion }}
-                  className="size-5"
-                />
-              }
-              label={each.with.name}
-              href={roomPath(each.id)}
-              onOpen={() => onOpen(each.id)}
-              count={each.unread}
-            />
-          ))}
+          {directMessages
+            .filter((each) => !pins?.has(each.id))
+            .map((each) => (
+              <Item
+                key={each.id}
+                state={each.id === selectedId ? "active" : undefined}
+                icon={MessageCircle}
+                // ADR-0137: the other person's face in the icon's place: their photo, or their initials without one.
+                face={
+                  <Avatar
+                    kind="person"
+                    name={each.with.name}
+                    photo={{ userId: each.with.id, version: each.with.photoVersion }}
+                    className="size-5"
+                  />
+                }
+                label={each.with.name}
+                href={roomPath(each.id)}
+                onOpen={() => onOpen(each.id)}
+                count={each.unread}
+                actionRoom={pins !== undefined}
+              >
+                {pins && <PinMenu id={each.id} label={each.with.name} pins={pins} />}
+              </Item>
+            ))}
         </SidebarMenu>
       )}
       <NewDirectMessageDialog
