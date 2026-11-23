@@ -46,9 +46,10 @@ export function useRoomCall({
   const [ending, setEnding] = useState(false);
   const [endError, setEndError] = useState<string | null>(null);
   const [presence, setPresence] = useState<Presence>({ kind: "out" });
-  const [connection, setConnection] = useState<{ url: string; token: string } | null>(null);
-  // Each join asked for; a Leave while the token is on its way makes the answer late, and it is dropped.
-  const joinAttempt = useRef(0);
+  const [connection, setConnection] = useState<{ callId: string; url: string; token: string } | null>(null);
+  // Each join asked for, and the call it is for; a Leave, or another call, while the token is on its way makes the
+  // answer late, and it is dropped.
+  const joinAttempt = useRef<{ seq: number; callId: string | null }>({ seq: 0, callId: null });
   // The start whose last attempt got no definite answer: the same call sent again keeps its eventId.
   const pendingStart = useRef<{ eventId: string; key: string } | null>(null);
   // The start and the end of a call change it; its lines do not, and reading again on each would cost a request a line.
@@ -58,11 +59,12 @@ export function useRoomCall({
   const active = call !== null && call.state === "active";
   const activeCallId = active ? call.callId : null;
 
-  // The call ended: whoever was in it is out, and a call started later is joined anew, with a token of its own.
+  // The call ended, or another took its place: whoever was in it is out, and the call now going on is joined anew,
+  // with a token of its own. A join already on its way for that call (the one just started) goes on.
   useEffect(() => {
-    if (activeCallId !== null) return;
-    joinAttempt.current += 1;
-    setConnection(null);
+    setConnection((current) => (current?.callId === activeCallId ? current : null));
+    if (joinAttempt.current.callId === activeCallId && activeCallId !== null) return;
+    joinAttempt.current = { seq: joinAttempt.current.seq + 1, callId: null };
     setPresence({ kind: "out" });
   }, [activeCallId]);
 
@@ -110,12 +112,16 @@ export function useRoomCall({
   /** Asks the API for a token to the call's audio; `callId` is the call just started, before its reading arrives. */
   async function join(callId = activeCallId) {
     if (callId === null) return;
-    const attempt = ++joinAttempt.current;
+    const attempt = { seq: joinAttempt.current.seq + 1, callId };
+    joinAttempt.current = attempt;
     setPresence({ kind: "joining" });
     const result = await joinRoomCall(client, roomId);
     if (attempt !== joinAttempt.current) return;
+    joinAttempt.current = { seq: attempt.seq, callId: null };
     if (result.ok) {
-      setConnection({ url: result.value.url, token: result.value.token });
+      // The API answers for the call going on when it is asked; one that took the place of this call is not joined
+      // without the person asking for it.
+      if (result.value.callId === callId) setConnection({ callId, url: result.value.url, token: result.value.token });
       setPresence({ kind: "out" });
       return;
     }
@@ -132,7 +138,7 @@ export function useRoomCall({
 
   /** Leaves the audio, or drops the join on its way. */
   function leave() {
-    joinAttempt.current += 1;
+    joinAttempt.current = { seq: joinAttempt.current.seq + 1, callId: null };
     setConnection(null);
     setPresence({ kind: "out" });
   }
@@ -166,7 +172,7 @@ export function useRoomCall({
     ending,
     endError,
     presence,
-    connection,
+    connection: connection?.callId === activeCallId ? connection : null,
     join: () => void join(),
     leave,
     gone,

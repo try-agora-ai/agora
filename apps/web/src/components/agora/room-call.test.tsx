@@ -26,6 +26,9 @@ const JOIN: CallJoinResponse = {
   identity: USER.id,
 };
 
+const CALL_B_ID = "call_0199e5c2-7f3a-7b4c-8d5e-000000000002";
+const CALL_B: CallResponse = { ...CALL, callId: CALL_B_ID };
+
 const ROOM_URL = `/api/rooms/${ROOM_A.id}`;
 const ACTIVE = `${ROOM_URL}/calls/active`;
 const JOIN_URL = `POST ${ROOM_URL}/call/join`;
@@ -37,12 +40,12 @@ const NOT_FOUND = (detail?: string) => ({
   body: { type: "about:blank", title: "Not found", status: 404, code: "not_found", ...(detail && { detail }) },
 });
 const eventId = (seq: number) => `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`;
-const started = (seq: number, by: string): RoomEvent => ({
+const started = (seq: number, by: string, callId = CALL_ID): RoomEvent => ({
   seq,
   eventId: eventId(seq),
   type: "call.started",
   author: { type: "user", id: by },
-  payload: { callId: CALL_ID, agentIds: [SCOUT], platform: "livekit" },
+  payload: { callId, agentIds: [SCOUT], platform: "livekit" },
   createdAt: "2026-11-22T10:00:00.000Z",
 });
 const ended = (seq: number): RoomEvent => ({
@@ -224,6 +227,44 @@ it("a new call after the end is joined anew", async () => {
   expect(await screen.findByRole("button", { name: "Join call" }, { timeout: 2_000 })).toBeVisible();
   expect(call.open()).toBe(0);
   expect(call.connections).toHaveLength(1);
+});
+
+// fails if: a token the API gave for a call other than the one the person asked to join connects them to it
+it("does not connect to a call other than the one the person joined, even once it is the Room's", async () => {
+  const active = always(IN_CALL);
+  const { api, live, call } = openRoom(
+    { [ACTIVE]: active, [JOIN_URL]: { status: 200, body: { ...JOIN, callId: CALL_B_ID, room: CALL_B_ID } } },
+    { admin: false, events: [started(1, BRUNO)] },
+  );
+  const source = await stream(live);
+  fireEvent.click(await screen.findByRole("button", { name: "Join call" }));
+  await waitFor(() => expect(band()).toHaveTextContent("Call in progress"));
+  await act(async () => undefined);
+  expect(call.connections).toEqual([]);
+  active.splice(0, active.length, ...always({ status: 200, body: { call: CALL_B } }));
+  act(() => source.emit("room.event", { roomId: ROOM_A.id, event: ended(2) }, "2"));
+  act(() => source.emit("room.event", { roomId: ROOM_A.id, event: started(3, BRUNO, CALL_B_ID) }, "3"));
+  await waitFor(() => expect(api.requests.filter((r) => r === `GET ${ACTIVE}`).length).toBeGreaterThan(2));
+  await act(async () => undefined);
+  expect(call.connections).toEqual([]);
+  screen.getByRole("button", { name: "Join call" });
+});
+
+// fails if: the audio of a call stays connected after another call took its place in the Room
+it("leaves the audio when another call takes the place of the one the person is in", async () => {
+  const active = always(IN_CALL);
+  const { live, call } = openRoom(
+    { [ACTIVE]: active, [JOIN_URL]: { status: 200, body: JOIN } },
+    { admin: false, events: [started(1, BRUNO)] },
+  );
+  const source = await stream(live);
+  fireEvent.click(await screen.findByRole("button", { name: "Join call" }));
+  await waitFor(() => expect(call.open()).toBe(1));
+  active.splice(0, active.length, ...always({ status: 200, body: { call: CALL_B } }));
+  act(() => source.emit("room.event", { roomId: ROOM_A.id, event: ended(2) }, "2"));
+  act(() => source.emit("room.event", { roomId: ROOM_A.id, event: started(3, BRUNO, CALL_B_ID) }, "3"));
+  await waitFor(() => expect(call.open()).toBe(0), { timeout: 2_000 });
+  expect(band()).toHaveTextContent("Call in progress");
 });
 
 // fails if: an admin's End call sends nothing, or the band stays after it
