@@ -66,6 +66,8 @@ export function createCallFloor(deps: {
         voice.cut();
       },
     };
+    // #1218: one voice at a time: a confirmation still sounding, of any agent, stops before the reply sounds.
+    deps.front?.()?.cut();
     const live = deps.front?.()?.reply(speech.agentId, speech.text, control.signal) ?? null;
     try {
       const chunks =

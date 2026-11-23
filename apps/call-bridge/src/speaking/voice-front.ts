@@ -54,7 +54,7 @@ export type VoiceFront = {
   hear(pcm: Uint8Array, sampleRate: number): void;
   /** A person's line was written to the Room: the gate's evidence of whom they called. */
   line(seq: number, text: string, speechEndedAt: number): void;
-  /** A person began to speak: every confirmation stops at once. */
+  /** A person began to speak, or a reply is about to be said: every confirmation stops at once. */
   cut(): void;
   /**
    * The Run's reply for `agentId`, said by its voice session through the delegation our gate accepted: the audio as it

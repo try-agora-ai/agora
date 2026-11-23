@@ -209,3 +209,27 @@ it("has the pipeline say the reply when the voice session is lost before its fir
   await vi.waitFor(() => expect(api.ended).toEqual([{ callId: CALL, runId: RUN_1, outcome: "spoken" }]));
   await bridge.stop();
 });
+
+// fails if: a reply of one agent sounds while another agent's confirmation still sounds
+it("stops a confirmation still sounding before a reply of another agent is said", async () => {
+  const scene = await inCall(["Atlas, check the dates."]);
+  const { api, media, voice, bridge } = scene;
+  await ask(scene, ADA, 1);
+  voice.delegate("Atlas", "del_a");
+  voice.talk("Atlas");
+  await vi.waitFor(() => expect(sounded(media.voices, atlas)).toBe(1));
+  expect(media.isSounding(atlas)).toBe(true);
+
+  // An earlier run of Nova replies while Atlas confirms.
+  api.handSpeech(CALL, { runId: RUN_1, agentId: NOVA.agentId, text: "Done.", triggerSeq: 1 });
+  await vi.waitFor(() => expect(media.isSounding(nova)).toBe(true));
+  expect(media.isSounding(atlas)).toBe(false);
+  const novaFirst = media.voices.findIndex((one) => one.token === nova && one.kind === "audio");
+  const atlasCut = media.voices.findIndex((one) => one.token === atlas && one.kind === "cut");
+  expect(atlasCut).toBeGreaterThanOrEqual(0);
+  expect(atlasCut).toBeLessThan(novaFirst);
+  voice.talk("Atlas");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(sounded(media.voices, atlas)).toBe(1);
+  await bridge.stop();
+});
