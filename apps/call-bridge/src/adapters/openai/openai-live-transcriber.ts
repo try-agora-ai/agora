@@ -1,4 +1,5 @@
 import {
+  isPermanentFailure,
   type SpeechTranscriber,
   SpeechTranscriberError,
   type TranscriptionSession,
@@ -12,6 +13,9 @@ import { closedCode, nodeSocket, type RealtimeSocket, vendorErrorCode } from "./
 // other rate is resampled here.
 
 const OPENAI_TRANSCRIPTION = "wss://api.openai.com/v1/realtime?intent=transcription";
+/** #1267: asked with the session's key when its handshake fails, to tell a refused key from a dropped line. */
+const OPENAI_MODELS = "https://api.openai.com/v1/models";
+const PROBE_TIMEOUT_MS = 5_000;
 const RATE = 24_000;
 
 /**
@@ -77,8 +81,36 @@ export function createOpenAiLiveTranscriber(options: {
   /** Latency against accuracy: `minimal` gives text earliest. */
   delay?: "minimal" | "low" | "medium" | "high" | "xhigh";
   connect?: (url: string, headers: Record<string, string>) => RealtimeSocket;
+  probe?: typeof fetch;
 }): SpeechTranscriber {
   const connect = options.connect ?? nodeSocket;
+  const probe = options.probe ?? fetch;
+
+  /**
+   * #1267: a handshake that failed. Node's WebSocket hides the HTTP status of a refused upgrade (an error, then a close
+   * 1006), so a wrong key reads as a dropped line and is tried again forever. The API, asked with the same key, says
+   * whether it refuses it: 401 or 403 is a permanent failure, with the vendor's code when it is a known one. Anything
+   * else keeps the socket's error.
+   */
+  async function explain(error: unknown): Promise<unknown> {
+    if (!(error instanceof SpeechTranscriberError) || !error.code?.startsWith("SOCKET_")) return error;
+    try {
+      const response = await probe(OPENAI_MODELS, {
+        headers: { authorization: `Bearer ${options.apiKey}` },
+        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+      });
+      if (response.status !== 401 && response.status !== 403) return error;
+      const body: unknown = await response.json().catch(() => null);
+      const code = typeof body === "object" && body !== null ? vendorErrorCode(body) : undefined;
+      return new SpeechTranscriberError(
+        response.status,
+        code !== undefined && isPermanentFailure(code) ? code : "AUTHENTICATION_ERROR",
+      );
+    } catch {
+      return error;
+    }
+  }
+
   return {
     model: options.model,
     async open({ signal, vocabulary = [] }): Promise<TranscriptionSession> {
@@ -129,10 +161,19 @@ export function createOpenAiLiveTranscriber(options: {
             turn.reject(new SpeechTranscriberError(null, parsed.code));
             return;
           }
-          case "error":
+          case "error": {
+            const error = new SpeechTranscriberError(null, parsed.code);
+            // #1267: a key or a model refused may come with the socket still open, and no commit to fail: the
+            // session is lost with it, so the listener stops instead of feeding a session that hears nothing.
+            if (isPermanentFailure(parsed.code)) {
+              failAll(error);
+              socket.close();
+              return;
+            }
             // An error of a commit (an empty buffer) comes before its `committed`: it fails the oldest commit.
-            committing.shift()?.reject(new SpeechTranscriberError(null, parsed.code));
+            committing.shift()?.reject(error);
             return;
+          }
           default:
             return;
         }
@@ -150,7 +191,7 @@ export function createOpenAiLiveTranscriber(options: {
         await opened.promise;
       } catch (error) {
         socket.close();
-        throw error;
+        throw await explain(error);
       } finally {
         signal?.removeEventListener("abort", onAbort);
       }

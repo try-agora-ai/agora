@@ -1,6 +1,7 @@
 import { errorFields, type Logger } from "@agora/domain/logger";
 import type { HeardAudio } from "../ports/media-room.ts";
 import {
+  isPermanentFailure,
   type SpeechTranscriber,
   SpeechTranscriberError,
   type TranscriptionSession,
@@ -38,22 +39,6 @@ const IDLE_MS = 5 * 60_000;
  */
 const RETRY_FIRST_MS = 1_000;
 const RETRY_MAX_MS = 30_000;
-/**
- * #1267: the codes (of the closed list in `realtime-socket.ts`) that trying again does not mend: a key refused, a
- * model that does not exist. One of them stops the listening of the whole call, since every session shares the key
- * and the model; a deploy with the right ones starts the bridge again.
- */
-const PERMANENT_CODES: ReadonlySet<string> = new Set([
-  "INVALID_API_KEY",
-  "AUTHENTICATION_ERROR",
-  "PERMISSION_ERROR",
-  "INSUFFICIENT_PERMISSIONS",
-  "INSUFFICIENT_QUOTA",
-  "MODEL_NOT_FOUND",
-  "INVALID_MODEL",
-  "MODEL_NOT_AVAILABLE",
-  "UNSUPPORTED_MODEL",
-]);
 /**
  * The silence that ends a turn. Measured on pt-BR speech (#1043, 2026-11-14): 400 ms split a sentence at a comma's
  * pause into two lines, so the agent would hear half a question; 600 ms kept every sentence whole, for ~150 ms more.
@@ -112,14 +97,17 @@ export function listenToPeople(
     return error.code ?? (error.status === null ? "UNKNOWN" : `STATUS_${error.status}`);
   }
 
-  /** #1267: a person's session lost or not opened: they wait, longer each time, or the listening stops for good. */
+  /**
+   * #1267: a person's session lost or not opened: they wait, longer each time, or, on a permanent error (a key or a
+   * model refused, shared by every session), the listening of the call stops for good.
+   */
   function failed(identity: string, message: string, error: unknown) {
     const reason = reasonOf(error);
     const count = (lossesBy.get(reason) ?? 0) + 1;
     lossesBy.set(reason, count);
     const attempt = (failures.get(identity)?.attempt ?? 0) + 1;
     failures.set(identity, { attempt, reason });
-    const permanent = PERMANENT_CODES.has(reason);
+    const permanent = isPermanentFailure(reason);
     const retryInMs = permanent ? null : Math.min(RETRY_FIRST_MS * 2 ** (attempt - 1), RETRY_MAX_MS);
     const fields = error === null || error === undefined ? {} : errorFields(error);
     deps.logger.warn(message, { ...fields, reason, count, attempt, retryInMs });
