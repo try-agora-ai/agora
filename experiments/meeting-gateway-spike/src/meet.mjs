@@ -61,31 +61,22 @@ export async function openMeeting(config, { signal, report }) {
         return original.apply(this, args);
       };
     });
-    // Spike #1229: with AGORA_SPIKE_SHOTS, a page screenshot every 5 s until the bot is admitted, to see the lobby,
-    // a refusal or a changed page. Never after admission, so nobody in the meeting is captured.
-    let admitted = false;
-    const shoot = () => {
-      const page = host.context.pages()[0];
-      if (!config.shotsDir || admitted || !page || page.isClosed()) return Promise.resolve();
-      return page.screenshot({ path: `${config.shotsDir}/before-admission.png` }).catch(() => {});
-    };
-    const shots = config.shotsDir ? setInterval(() => void shoot(), 5000) : undefined;
+    // Spike #1229: with AGORA_SPIKE_SHOTS (opt-in), one page screenshot when the entry fails, to see a refusal or a
+    // changed page. Nothing while it works and nothing periodic, so a meeting that renders is never captured.
     try {
       call = await join(config.meetUrl, {
         host,
         name: config.name,
         identity: config.identity,
         signal,
-        onState: (state) => {
-          if (state === "in-call") admitted = true;
-          report({ type: "meet", state });
-        },
+        onState: (state) => report({ type: "meet", state }),
       });
     } catch (error) {
-      await shoot();
+      const page = host.context.pages()[0];
+      if (config.shotsDir && page && !page.isClosed()) {
+        await page.screenshot({ path: `${config.shotsDir}/join-failed.png` }).catch(() => {});
+      }
       throw error;
-    } finally {
-      clearInterval(shots);
     }
     const page = host.context.pages()[0];
     if (!page || page.isClosed()) throw new Error("A página do Meet foi fechada.");
