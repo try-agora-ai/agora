@@ -5,7 +5,7 @@ import { callNameOf } from "@/lib/meeting-platform.ts";
 import { CallPlatformIcon } from "./call-platform-icon.tsx";
 
 /**
- * #1043: a call in the chat, named by where it happens (#1293), as one compact card where it started: its lines are read in Meetings, which
+ * #1043: a call in the chat, named by where it happens (#1293), as one compact card where it started: its lines are read in Calls, in Room details, which
  * the card opens at the call. The agents' answers in the call and its summary stay messages of the Room.
  */
 export function CallCard({ card, onOpen }: { card: Card; onOpen: (callId: string, trigger: HTMLElement) => void }) {
@@ -21,7 +21,7 @@ export function CallCard({ card, onOpen }: { card: Card; onOpen: (callId: string
         <span className="text-muted-foreground">
           {" · "}
           {card.lines === 1 ? "1 line" : `${card.lines} lines`}
-          {" · "}Open in Meetings
+          {" · "}Open in Calls
         </span>
       </span>
       {card.live && <Badge>Live</Badge>}

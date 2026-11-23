@@ -1,5 +1,5 @@
 import type { AttachmentResponse, MeResponse, ProblemCode, RoomResponse } from "@agora/contracts";
-import { MessageCircle, MessageSquare, Phone, Video } from "lucide-react";
+import { MessageCircle, MessageSquare } from "lucide-react";
 import {
   type ComponentProps,
   type ReactNode,
@@ -57,7 +57,8 @@ import { ArchivedBar, keptWith } from "./archived-bar.tsx";
 import type { AuthorCardSubject } from "./author-card.tsx";
 import { Avatar, type PersonPhoto } from "./avatar.tsx";
 import { CallAudioContext } from "./call-audio.tsx";
-import { type CallPresence, CallStrip, type CallStripPerson } from "./call-strip.tsx";
+import { CallControl, type CallControlState } from "./call-control.tsx";
+import { CALL_BAND_ID, type CallPresence, CallStrip, type CallStripPerson } from "./call-strip.tsx";
 import { Composer, type ComposerHandle } from "./composer.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { FirstAgentButton } from "./first-agent-button.tsx";
@@ -213,10 +214,8 @@ const memoryPanel = lazyArea("room-memory-panel", () =>
   import("./room-memory-panel.tsx").then((module) => module.RoomMemoryPanel),
 );
 const { Area: RoomMemoryPanel } = memoryPanel;
-// #1043: Meetings, a separate chunk as Room memory.
-const { Area: RoomMeetingsPanel } = lazyArea("room-meetings-panel", () =>
-  import("./room-meetings-panel.tsx").then((module) => module.RoomMeetingsPanel),
-);
+// #1043, #1294: the Calls section of Room details, a separate chunk as Room memory.
+const { Area: RoomCalls } = lazyArea("room-calls", () => import("./room-calls.tsx").then((module) => module.RoomCalls));
 /** The Room's memory panel, preloaded by the screen tests. */
 export const preloadRoomMemory = () => memoryPanel.preload();
 
@@ -282,15 +281,13 @@ export function RoomView({
   const [contextOpen, setContextOpen] = useState(false);
   // ADR-0116: Room memory is the third read-only view of the panel.
   const [memoryOpen, setMemoryOpen] = useState(false);
-  // #1043: Meetings is the fourth view of the panel: the Room's calls, or one call's page (`callId`).
-  const [meetings, setMeetings] = useState<{ callId: string | null } | null>(null);
-  const meetingsTrigger = useRef<HTMLElement>(document.body);
+  // #1043, #1294: the call whose page the Calls section of Room details shows; null shows the Room's calls.
+  const [openCallId, setOpenCallId] = useState<string | null>(null);
   const messageNavigation = useRef<((seq: number) => Promise<void>) | null>(null);
   const viewMessage = (seq: number) => {
     // Reveal the conversation before the shared navigation loads, scrolls to and highlights the source.
     if (window.matchMedia?.("(max-width: 1279px)").matches) {
       setMemoryOpen(false);
-      setMeetings(null);
       setContextOpen(false);
     }
     void messageNavigation.current?.(seq);
@@ -305,7 +302,7 @@ export function RoomView({
     if (settings === null && !contextOpen && opener instanceof HTMLElement) settingsOpener.current = opener;
     setContextOpen(false);
     setMemoryOpen(false);
-    setMeetings(null);
+    setOpenCallId(null);
     setSettings(section);
     showSettingsSection(section);
   };
@@ -317,7 +314,6 @@ export function RoomView({
     setStep(null);
     showSettingsSection(null);
     setMemoryOpen(false);
-    setMeetings(null);
     setContextOpen(true);
   };
   const toggleMemory = (trigger: HTMLElement) => {
@@ -331,30 +327,12 @@ export function RoomView({
     setStep(null);
     showSettingsSection(null);
     setContextOpen(false);
-    setMeetings(null);
     setMemoryOpen(true);
   };
-  /** #1043: Meetings at the list, or at `callId` when a call's card in the chat opened it. */
-  const openMeetings = (trigger: HTMLElement, callId: string | null) => {
-    if (meetings === null) meetingsTrigger.current = trigger;
-    setSettings(null);
-    setStep(null);
-    showSettingsSection(null);
-    setContextOpen(false);
-    setMemoryOpen(false);
-    setMeetings({ callId });
-  };
-  const toggleMeetings = (trigger: HTMLElement) => {
-    if (meetings === null) {
-      openMeetings(trigger, null);
-      return;
-    }
-    setMeetings(null);
-    returnFocus.current = { target: trigger };
-  };
-  const closeMeetings = () => {
-    setMeetings(null);
-    returnFocus.current = { target: meetingsTrigger.current };
+  /** #1043, #1294: a call's card in the chat opens its page in the Calls section of Room details. */
+  const openCall = (trigger: HTMLElement, callId: string) => {
+    showSettings("calls", trigger);
+    setOpenCallId(callId);
   };
   const closeMemory = () => {
     setMemoryOpen(false);
@@ -556,9 +534,9 @@ export function RoomView({
     failureText,
     onSignedOut,
   });
-  // #1070: Meetings, and the cards of calls that open it, only where the server has calls: a member sees them once it
+  // #1070: Calls, and the cards of calls that open it, only where the server has calls: a member sees them once it
   // answered the call. One without the call media answers 404, and the Room shows nothing of the calls it had.
-  const meetingsShown =
+  const callsListed =
     callsShown && (permissions.canStartCall || permissions.canBringAgentToMeeting || roomCall.answered);
   // Which dialog is open: a call inside the Room, or (#1244) bringing agents to an external meeting.
   const [callDialog, setCallDialog] = useState<"room" | "meeting" | null>(null);
@@ -687,14 +665,47 @@ export function RoomView({
       }}
       retrying={roomCall.ending}
       whoIs={whoIsInCall}
-      canEnd={permissions.canStartCall || startedCall}
+      canEnd={canEndCall}
       ending={roomCall.ending}
       endError={roomCall.endError}
-      onJoin={roomCall.join}
       onLeave={roomCall.leave}
       onEnd={() => void roomCall.end()}
     />
   );
+  const canEndCall = permissions.canStartCall || startedCall;
+  // #1294: whoever is out of the Room's call joins it from the header; the band is for who is in it, who may end it,
+  // an error, and an external meeting, which nobody joins from here.
+  const callBandShown =
+    activeCall !== null &&
+    (activeCall.platform !== "livekit" ||
+      roomCall.connection !== null ||
+      roomCall.presence.kind !== "out" ||
+      canEndCall ||
+      roomCall.endError !== null);
+  const showCallBand = () => document.getElementById(CALL_BAND_ID)?.focus();
+  // #1294: the Room header's one call control: the ways to start a call while none goes on, the call while one does.
+  const callControl: CallControlState | undefined =
+    personal || !callsShown
+      ? undefined
+      : activeCall === null
+        ? !archived && (permissions.canStartCall || permissions.canBringAgentToMeeting)
+          ? {
+              kind: "idle",
+              canStart: permissions.canStartCall,
+              canBring: permissions.canBringAgentToMeeting,
+              onStart: () => setCallDialog("room"),
+              onBring: () => setCallDialog("meeting"),
+            }
+          : undefined
+        : activeCall.platform === "livekit"
+          ? {
+              kind: "room",
+              presence: roomCall.connection !== null ? "in" : roomCall.presence.kind === "joining" ? "joining" : "out",
+              agents: activeCall.agents,
+              onJoin: roomCall.join,
+              onShow: showCallBand,
+            }
+          : { kind: "meeting", platform: activeCall.platform, agents: activeCall.agents, onShow: showCallBand };
   // #19: the reply of an agent taken out of the Room since keeps the name its last change of the Room recorded.
   const formerAgentNames = new Map<string, string>();
   for (const event of log.events) {
@@ -909,7 +920,7 @@ export function RoomView({
   return (
     <div className="relative flex h-svh">
       <div
-        data-panel-open={settings !== null || contextOpen || memoryOpen || meetings !== null}
+        data-panel-open={settings !== null || contextOpen || memoryOpen}
         className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-4 pt-4 pb-5 sm:px-6 max-xl:data-[panel-open=true]:hidden [&>:not(header)]:mx-auto [&>:not(header)]:w-full [&>:not(header)]:max-w-190"
       >
         <LiveWorkHeader
@@ -936,44 +947,10 @@ export function RoomView({
           }}
           memoryOpen={memoryOpen}
           toggleMemory={toggleMemory}
-          meetingsOpen={meetings !== null}
-          toggleMeetings={meetingsShown ? toggleMeetings : undefined}
-          callAction={
-            activeCall === null &&
-            !archived &&
-            !personal &&
-            (permissions.canStartCall || permissions.canBringAgentToMeeting) ? (
-              <>
-                {permissions.canBringAgentToMeeting && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Bring agent to meeting"
-                    title="Bring agent to meeting"
-                    onClick={() => setCallDialog("meeting")}
-                    className="shrink-0 text-foreground hover:text-foreground"
-                  >
-                    <Video aria-hidden />
-                  </Button>
-                )}
-                {permissions.canStartCall && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Start call"
-                    title="Start call"
-                    onClick={() => setCallDialog("room")}
-                    className="shrink-0 text-foreground hover:text-foreground"
-                  >
-                    <Phone aria-hidden />
-                  </Button>
-                )}
-              </>
-            ) : undefined
-          }
+          callAction={callControl && <CallControl state={callControl} />}
         />
         {banner}
-        {activeCall !== null &&
+        {callBandShown &&
           (roomCall.connection === null ? (
             callStrip(roomCall.presence)
           ) : (
@@ -1022,7 +999,7 @@ export function RoomView({
           stickToBottom={stickToBottom}
           openAt={openAt}
           onShownUpTo={seenUpTo === null ? undefined : onShownUpTo}
-          onOpenCall={meetingsShown ? (callId, trigger) => openMeetings(trigger, callId) : undefined}
+          onOpenCall={callsListed ? (callId, trigger) => openCall(trigger, callId) : undefined}
           onSources={(seq, trigger) => {
             setContextSeq(seq);
             showContext(trigger);
@@ -1155,19 +1132,6 @@ export function RoomView({
           />
         </Suspense>
       )}
-      {meetings !== null && meetingsShown && (
-        <Suspense fallback={null}>
-          <RoomMeetingsPanel
-            client={client}
-            roomId={room.id}
-            events={log.events}
-            callId={meetings.callId}
-            onOpenCall={(callId) => setMeetings({ callId })}
-            onClose={closeMeetings}
-            onSignedOut={onSignedOut}
-          />
-        </Suspense>
-      )}
       {settings === null && contextOpen && (
         <RoomContext
           roomName={personal?.title ?? roomName}
@@ -1239,6 +1203,20 @@ export function RoomView({
           onJoin={readOnly && !archived ? () => void join() : undefined}
           archived={archived}
           onArchive={permissions.canArchive ? archive.ask : undefined}
+          calls={
+            callsListed ? (
+              <Suspense fallback={null}>
+                <RoomCalls
+                  client={client}
+                  roomId={room.id}
+                  events={log.events}
+                  callId={openCallId}
+                  onOpenCall={setOpenCallId}
+                  onSignedOut={onSignedOut}
+                />
+              </Suspense>
+            ) : undefined
+          }
         />
       )}
       <StartCallDialog

@@ -91,6 +91,18 @@ function openRoom(
 }
 
 const band = () => screen.getByRole("region", { name: "Call" });
+/** #1294: the header's one call control, and a way to start a call from its menu. */
+const header = async () => (await screen.findByRole("heading", { level: 1 })).closest("header") as HTMLElement;
+async function startFromHeader(way: "Start a call in this Room" | "Bring an agent to a meeting") {
+  fireEvent.keyDown(await within(await header()).findByRole("button", { name: "Call" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: way }));
+}
+async function waysToStart() {
+  fireEvent.keyDown(await within(await header()).findByRole("button", { name: "Call" }), { key: "Enter" });
+  const ways = (await screen.findAllByRole("menuitem")).map((item) => item.textContent);
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  return ways;
+}
 const always = <T,>(answer: T) => Array.from({ length: 30 }, () => answer);
 
 // fails if: the start sends a Google Meet link, lists an archived agent, or the admin who started is not taken into it
@@ -103,7 +115,7 @@ it("an admin starts a call inside the Room from the header, and is taken into it
     },
     { admin: true },
   );
-  fireEvent.click(await screen.findByRole("button", { name: "Start call" }));
+  await startFromHeader("Start a call in this Room");
   const dialog = await screen.findByRole("dialog", { name: "Start call" });
   expect(
     within(dialog)
@@ -118,7 +130,8 @@ it("an admin starts a call inside the Room from the header, and is taken into it
   expect(body).not.toHaveProperty("meetingUrl");
   expect(body.agentIds).toEqual([SCOUT]);
   expect(band()).toHaveTextContent("In the call");
-  expect(screen.queryByRole("button", { name: "Start call" })).toBeNull();
+  expect(within(await header()).queryByRole("button", { name: "Call" })).toBeNull();
+  expect(within(await header()).getByRole("button", { name: "In call" })).toBeVisible();
   expect(screen.getByRole("button", { name: "End call" })).toBeVisible();
 });
 
@@ -129,7 +142,11 @@ it("a member joins the call in progress, sees who is in it, and leaves", async (
     { [ACTIVE]: always(IN_CALL), [JOIN_URL]: { status: 200, body: JOIN } },
     { admin: false, events: [started(1, BRUNO)] },
   );
-  fireEvent.click(await screen.findByRole("button", { name: "Join call" }));
+  // #1294: whoever comes into the Room sees the call in its header, with its agents, and joins it there.
+  const join = await within(await header()).findByRole("button", { name: "Join call" });
+  expect(join).toHaveAccessibleDescription("Call in progress with Scout");
+  expect(screen.queryByRole("region", { name: "Call" })).toBeNull();
+  fireEvent.click(join);
   await waitFor(() => expect(call.open()).toBe(1));
   expect(api.requests).toContain(JOIN_URL);
   act(() =>
@@ -157,8 +174,8 @@ it("a member joins the call in progress, sees who is in it, and leaves", async (
 
   fireEvent.click(screen.getByRole("button", { name: "Leave" }));
   expect(call.open()).toBe(0);
-  expect(band()).toHaveTextContent("Call in progress");
-  screen.getByRole("button", { name: "Join call" });
+  expect(screen.queryByRole("region", { name: "Call" })).toBeNull();
+  within(await header()).getByRole("button", { name: "Join call" });
 });
 
 // fails if: the API's refusal to let the person in is not shown, or the audio connects anyway
@@ -179,7 +196,11 @@ it("says the audio could not connect, and lets the person try again", async () =
     { [ACTIVE]: always(IN_CALL), [JOIN_URL]: always({ status: 200, body: JOIN }) },
     { admin: false, events: [started(1, BRUNO)] },
   );
-  fireEvent.click(await screen.findByRole("button", { name: "Join call" }));
+  // #1294: whoever comes into the Room sees the call in its header, with its agents, and joins it there.
+  const join = await within(await header()).findByRole("button", { name: "Join call" });
+  expect(join).toHaveAccessibleDescription("Call in progress with Scout");
+  expect(screen.queryByRole("region", { name: "Call" })).toBeNull();
+  fireEvent.click(join);
   await waitFor(() => expect(call.open()).toBe(1));
   act(() => call.gone("failed"));
   expect(screen.getByRole("alert")).toHaveTextContent("Couldn't connect to the call. Try again.");
@@ -241,7 +262,9 @@ it("does not connect to a call other than the one the person joined, even once i
   );
   const source = await stream(live);
   fireEvent.click(await screen.findByRole("button", { name: "Join call" }));
-  await waitFor(() => expect(band()).toHaveTextContent("Call in progress"));
+  await waitFor(() => expect(api.requests).toContain(JOIN_URL));
+  // The answer for another call is dropped: the person is out again, and the header offers Join call.
+  await within(await header()).findByRole("button", { name: "Join call" });
   await act(async () => undefined);
   expect(call.connections).toEqual([]);
   active.splice(0, active.length, ...always({ status: 200, body: { call: CALL_B } }));
@@ -267,7 +290,7 @@ it("leaves the audio when another call takes the place of the one the person is 
   act(() => source.emit("room.event", { roomId: ROOM_A.id, event: ended(2) }, "2"));
   act(() => source.emit("room.event", { roomId: ROOM_A.id, event: started(3, BRUNO, CALL_B_ID) }, "3"));
   await waitFor(() => expect(call.open()).toBe(0), { timeout: 2_000 });
-  expect(band()).toHaveTextContent("Call in progress");
+  expect(within(await header()).getByRole("button", { name: "Join call" })).toBeEnabled();
 });
 
 // fails if: an admin's End call sends nothing, or the band stays after it
@@ -282,7 +305,7 @@ it("an admin ends the call in progress, and the band goes", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "End call" }));
   await waitFor(() => expect(screen.queryByRole("region", { name: "Call" })).toBeNull());
   expect(api.requests).toContain(`DELETE ${ROOM_URL}/calls/${CALL_ID}`);
-  expect(await screen.findByRole("button", { name: "Start call" })).toBeVisible();
+  expect(await within(await header()).findByRole("button", { name: "Call" })).toBeVisible();
 });
 
 // fails if: whoever started the call cannot end it because they are not an admin
@@ -302,9 +325,9 @@ it("a Room shows nothing of calls on a server without the call media", async () 
   await act(async () => undefined);
   expect(screen.queryByRole("button", { name: "Meetings" })).toBeNull();
   expect(screen.queryByRole("region", { name: "Call" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Start call" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Call" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Join call" })).toBeNull();
-  expect(screen.queryByRole("button", { name: /Open in Meetings/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Open in Calls/ })).toBeNull();
 });
 
 // #1244 (ADR-0143): a member brings an agent to an external meeting from the Room.
@@ -330,8 +353,8 @@ it("a member brings an agent to a Google Meet meeting from the header, and the b
     },
     { admin: false, meetings: true },
   );
-  expect(screen.queryByRole("button", { name: "Start call" })).toBeNull();
-  fireEvent.click(await screen.findByRole("button", { name: "Bring agent to meeting" }));
+  expect(await waysToStart()).toEqual(["Bring an agent to a meeting"]);
+  await startFromHeader("Bring an agent to a meeting");
   const dialog = await screen.findByRole("dialog", { name: "Bring agent to meeting" });
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Meeting link" }), { target: { value: MEET } });
   fireEvent.click(within(dialog).getByRole("checkbox", { name: "Scout" }));
@@ -343,13 +366,13 @@ it("a member brings an agent to a Google Meet meeting from the header, and the b
   expect(api.requests).not.toContain(JOIN_URL);
   expect(call.connections).toEqual([]);
   expect(screen.queryByRole("button", { name: "Join call" })).toBeNull();
+  expect(within(await header()).getByRole("button", { name: "Call in Google Meet" })).toBeVisible();
 });
 
 // fails if: "Bring agent to meeting" shows on a server without the meeting gateway
 it("a Room does not offer to bring an agent to a meeting without the meeting gateway", async () => {
   openRoom({ [ACTIVE]: NO_CALL }, { admin: true, meetings: false });
-  expect(await screen.findByRole("button", { name: "Start call" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Bring agent to meeting" })).toBeNull();
+  expect(await waysToStart()).toEqual(["Start a call in this Room"]);
 });
 
 // fails if: Try again does not end the refused call and bring the same agents back, or a start that fails after the

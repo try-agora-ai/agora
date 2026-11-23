@@ -38,10 +38,12 @@ type Props = {
   canEnd: boolean;
   ending: boolean;
   endError: string | null;
-  onJoin: () => void;
   onLeave: () => void;
   onEnd: () => void;
 };
+
+/** #1294: the band's id, where the header's call control takes whoever is in the call, to its controls. */
+export const CALL_BAND_ID = "room-call";
 
 const MICROPHONE_PROBLEM = {
   blocked: "Your browser blocked the microphone. Allow it in the site settings to talk; you can still listen.",
@@ -116,7 +118,12 @@ function MeetingStrip({
   const over = MEETING_OVER.has(meeting.state);
   const waiting = !over && meeting.state !== "in_call";
   return (
-    <section aria-label="Call" className="flex flex-col gap-2 rounded-lg border border-border bg-accent/40 px-3 py-2">
+    <section
+      id={CALL_BAND_ID}
+      tabIndex={-1}
+      aria-label="Call"
+      className="flex flex-col gap-2 rounded-lg border border-border bg-accent/40 px-3 py-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
       <div className="flex flex-wrap items-center gap-2">
         <p role="status" className="flex items-center gap-1.5 text-13 leading-5 font-medium">
           {waiting ? <Spinner aria-hidden="true" /> : <Video aria-hidden className="size-3.5 shrink-0" />}
@@ -186,7 +193,7 @@ function Participant({ participant, person }: { participant: CallAudioParticipan
 }
 
 /**
- * #1215 (ADR-0138): the band above the conversation while the Room is in a call: Join call for whoever is out; for
+ * #1215 (ADR-0138): the band above the conversation while the Room is in a call (#1294: Join call is the header's); for
  * whoever is in, each person and agent with their face, who is speaking and who is muted, the person's own microphone
  * and Leave. Voice only.
  */
@@ -199,7 +206,6 @@ export function CallStrip({
   canEnd,
   ending,
   endError,
-  onJoin,
   onLeave,
   onEnd,
 }: Props) {
@@ -220,7 +226,12 @@ export function CallStrip({
   const inCall = session !== null && session.status === "connected";
   const microphone = session?.microphone;
   return (
-    <section aria-label="Call" className="flex flex-col gap-2 rounded-lg border border-border bg-accent/40 px-3 py-2">
+    <section
+      id={CALL_BAND_ID}
+      tabIndex={-1}
+      aria-label="Call"
+      className="flex flex-col gap-2 rounded-lg border border-border bg-accent/40 px-3 py-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
       <div className="flex flex-wrap items-center gap-2">
         <p className="flex items-center gap-1.5 text-13 leading-5 font-medium">
           {joining ? <Spinner aria-hidden="true" /> : <Phone aria-hidden className="size-3.5 shrink-0" />}
@@ -243,12 +254,6 @@ export function CallStrip({
             >
               {microphone === "muted" ? <MicOff aria-hidden /> : <Mic aria-hidden />}
               {microphone === "muted" ? "Unmute" : "Mute"}
-            </Button>
-          )}
-          {(presence.kind === "out" || presence.kind === "failed") && (
-            <Button type="button" size="sm" onClick={onJoin}>
-              <Phone aria-hidden />
-              Join call
             </Button>
           )}
           {(presence.kind === "joining" || presence.kind === "in") && (
