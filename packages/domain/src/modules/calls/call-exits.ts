@@ -23,11 +23,15 @@ async function takeOutOfCalls(
   }
 }
 
-/** Takes the person out of the call's room; a media server that fails is logged, with ids only, and not thrown. */
+/**
+ * Takes the person out of the call's room; a media server that fails is logged, with ids only, and thrown only when
+ * `retry` says the caller can try again (a webhook, which the media server sends again when it is not acknowledged).
+ */
 export async function removeFromCall(
   deps: Pick<Deps, "logger" | "callMedia">,
   callId: string,
   userId: string,
+  options: { retry: boolean } = { retry: false },
 ): Promise<void> {
   const media = deps.callMedia;
   if (media === undefined) return;
@@ -39,6 +43,7 @@ export async function removeFromCall(
   } catch (error) {
     if (!(error instanceof CallMediaError)) throw error;
     deps.logger.warn("call participant not removed", { ...fields, status: error.status });
+    if (options.retry) throw error;
   }
 }
 

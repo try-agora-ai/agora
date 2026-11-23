@@ -121,3 +121,25 @@ it("a media server that cannot take the person out leaves the removal done, and 
     { callId: acme.room, participant: toPublicId("user", acme.member.userId), status: 503 },
   ]);
 });
+
+// fails if: a media server that fails to take out who entered without being a member acknowledges the webhook, so the
+// media server does not send it again and the person stays in the call
+it("who entered without being a member and could not be taken out fails the webhook, to be sent again", async () => {
+  const media = fakeCallMedia();
+  const { deps, acme, other } = await callsInTwoWorkspaces(media);
+  const taken = media.removeParticipant;
+  media.removeParticipant = async () => {
+    throw new CallMediaError("remove_participant", 503);
+  };
+  const joined = {
+    kind: "participant_joined",
+    room: acme.room,
+    identity: toPublicId("user", other.member.userId),
+  } as const;
+
+  await expect(receiveCallMediaEvent(deps, joined)).rejects.toBeInstanceOf(CallMediaError);
+
+  media.removeParticipant = taken;
+  await receiveCallMediaEvent(deps, joined);
+  expect(media.removed).toEqual([out(acme.room, other.member.userId)]);
+});

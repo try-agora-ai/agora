@@ -1,6 +1,7 @@
 import { fromPublicId, toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { CallMediaEvent } from "../../ports/call-media.ts";
+import { canStayInCall } from "../policy/index.ts";
 import { findMembership } from "../rooms/index.ts";
 import { removeFromCall } from "./call-exits.ts";
 import { dangerouslyFindCallById, listCallAgents, setCallAgentPresence } from "./calls.repo.ts";
@@ -65,5 +66,6 @@ async function refuseOutsider(
   const userId = fromPublicId("user", identity);
   if (userId === undefined) return;
   const membership = await findMembership(deps.db, { workspaceId: found.workspaceId }, found.roomId, userId);
-  if (membership?.status !== "active") await removeFromCall(deps, found.id, userId);
+  // A media server that fails throws, so the webhook is not acknowledged and comes again.
+  if (!canStayInCall({ membership })) await removeFromCall(deps, found.id, userId, { retry: true });
 }
