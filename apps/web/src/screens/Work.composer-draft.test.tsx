@@ -249,6 +249,28 @@ it("a Room opened after another tab signed out keeps no draft until a sign-in", 
   expect(stored()).not.toContain(DRAFT);
 });
 
+// fails if: a tab that took a session confirmation answered before another tab's sign-out keeps drafts once the API
+// tells it the session ended (orchestrator's decision: any 401 forgets every draft)
+it("a tab that started keeping drafts from a late session answer forgets them when the API says the session ended", async () => {
+  const unauthenticated = {
+    status: 401,
+    body: { type: "about:blank", title: "Sign in to continue", status: 401, code: "unauthorized" },
+  };
+  // The other tab has already signed out: this tab's /api/me was answered before that, and arrives after it.
+  forgetComposerDrafts();
+  renderApp({ ...ROUTES, [`POST /api/rooms/${ROOM_B.id}/messages`]: unauthenticated }, `/rooms/${ROOM_A.id}`);
+  await type(DRAFT);
+  await waitFor(() => expect(stored()).toContain(DRAFT));
+
+  // The next request of this tab, a message in another Room, finds the session gone.
+  await open(ROOM_B);
+  await type("Hello");
+  fireEvent.keyDown(await composer(), { key: "Enter" });
+
+  expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
+  expect(stored()).not.toContain(DRAFT);
+});
+
 // fails if: a sign-out in this browser stops every later Room from keeping its draft
 it("a Room opened after a sign-out keeps its draft again", async () => {
   forgetComposerDrafts();
