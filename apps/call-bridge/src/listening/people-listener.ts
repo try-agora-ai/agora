@@ -17,7 +17,7 @@ export type HeardTurn = {
   speechEndedAt: number;
   committedAt: number;
   transcribedAt: number;
-  /** #1219: the person was already saying their next turn when this one's text came. */
+  /** #1219: the person was already saying their next turn when this one's text came, or it is being transcribed. */
   continues: boolean;
 };
 
@@ -59,6 +59,8 @@ export function listenToPeople(
   const people = new Map<string, Person>();
   /** Where each person's turn under way began, in ms of their own audio. */
   const turnStart = new Map<string, number>();
+  /** #1219: each person's turns whose text has not come yet. */
+  const transcribing = new Map<string, number>();
   /** Part of every key: a bridge started again does not take its turns for the ones it sent before. */
   const startedAt = deps.now();
   /**
@@ -117,12 +119,15 @@ export function listenToPeople(
     turn: { n: number; durationMs: number },
   ) {
     const committedAt = deps.now();
+    transcribing.set(identity, (transcribing.get(identity) ?? 0) + 1);
     let text: string;
     try {
       text = await live.session.commit();
     } catch (error) {
       deps.logger.warn("call turn not transcribed", errorFields(error));
       return;
+    } finally {
+      transcribing.set(identity, (transcribing.get(identity) ?? 1) - 1);
     }
     if (text === "" || closed) return;
     onTurn({
@@ -134,7 +139,8 @@ export function listenToPeople(
       speechEndedAt: committedAt - TURN_SILENCE_MS,
       committedAt,
       transcribedAt: deps.now(),
-      continues: turnStart.has(identity),
+      // Saying the next turn, or that turn already said and its text still to come.
+      continues: turnStart.has(identity) || (transcribing.get(identity) ?? 0) > 0,
     });
   }
 

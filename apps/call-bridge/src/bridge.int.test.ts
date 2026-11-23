@@ -255,3 +255,25 @@ it("keeps an agent's name for as long as the same person goes on speaking after 
   expect(api.utterances[0]).toMatchObject({ speaker: ADA, text: "Atlas, o que a Nova acabou de dizer?" });
   await bridge.stop();
 });
+
+// fails if: the name is let go while the person's next turn is still being transcribed: the review of #1219 reproduced
+// it, the question's turn already ended and committed, its text pending past the wait for a name said alone
+it("keeps an agent's name while the same person's next turn is still being transcribed", async () => {
+  const transcriber = new FakeSpeechTranscriber().willHear("Atlas,").willHearLater();
+  const { api, media, bridge } = bridgeWith(transcriber);
+  api.startCall(CALL, [ATLAS, NOVA]);
+  await bridge.reconcile();
+  await vi.waitFor(() => expect(media.present()).toHaveLength(2));
+
+  media.speak(ADA, { pcm: tone(500), sampleRate: RATE });
+  media.speak(ADA, { pcm: silence(800), sampleRate: RATE });
+  media.speak(ADA, { pcm: tone(900), sampleRate: RATE });
+  media.speak(ADA, { pcm: silence(800), sampleRate: RATE });
+  await new Promise((resolve) => setTimeout(resolve, 1_700));
+  expect(api.utterances).toHaveLength(0);
+  transcriber.release("quanto falta?");
+
+  await vi.waitFor(() => expect(api.utterances).toHaveLength(1));
+  expect(api.utterances[0]).toMatchObject({ speaker: ADA, text: "Atlas, quanto falta?" });
+  await bridge.stop();
+});

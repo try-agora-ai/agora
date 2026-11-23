@@ -23,11 +23,27 @@ export class FakeSpeechTranscriber implements SpeechTranscriber {
   readonly model = "fake-transcribe";
   /** Each session opened, with the bytes appended and the commits made. */
   readonly sessions: FakeSession[] = [];
-  private readonly texts: string[] = [];
+  private readonly texts: Array<string | Promise<string>> = [];
+  private readonly held: Array<(text: string) => void> = [];
 
   willHear(...texts: string[]): this {
     this.texts.push(...texts);
     return this;
+  }
+
+  /** #1219: the next commit's text comes only when the test calls `release`, as a slow transcription does. */
+  willHearLater(): this {
+    const text = Promise.withResolvers<string>();
+    this.texts.push(text.promise);
+    this.held.push(text.resolve);
+    return this;
+  }
+
+  /** Gives the oldest commit held by `willHearLater` its text. */
+  release(text: string): void {
+    const resolve = this.held.shift();
+    if (resolve === undefined) throw new Error("FakeSpeechTranscriber: no commit held");
+    resolve(text);
   }
 
   async open(options: { vocabulary?: readonly string[] } = {}): Promise<TranscriptionSession> {
