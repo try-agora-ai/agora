@@ -179,6 +179,15 @@ Se alguma porta já estiver ocupada na sua máquina, troque-a no `.env` (`POSTGR
 
 Num git worktree, rode `bun run worktree:env` antes do `bun run dev`: ele escolhe portas livres para a API e a web e aponta o worktree para o Postgres e o Valkey do checkout principal. Para um Postgres e um Valkey só do worktree, use `bun run worktree:env --own-infra`. As regras estão em [Ambiente de um worktree](#ambiente-de-um-worktree).
 
+### Call interna na máquina
+
+A call da Room ([ADR-0138](adr/0138-call-interna-na-room-por-livekit.md)) roda local com um servidor LiveKit em Docker, sem conta no LiveKit Cloud (#1219). Num arquivo `livekit.yaml` fora do repositório, ponha `port: 7880`, `rtc` com `tcp_port: 7881`, `port_range_start: 50000`, `port_range_end: 50100`, `use_external_ip: false` e `node_ip: 127.0.0.1`, `keys` com uma chave e um segredo de 32 caracteres ou mais, e `webhook` com essa chave e a URL `http://localhost:<WEB_PORT>/api/internal/call-media/webhooks`, o mesmo caminho do staging, pelo proxy da web. Suba com `docker run -d --network host -v $PWD/livekit.yaml:/livekit.yaml livekit/livekit-server:v1.9.4 --config /livekit.yaml`. Depois:
+
+- `bun run dev` com `LIVEKIT_URL=ws://localhost:7880`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `CALL_BRIDGE_TOKEN` (32 caracteres ou mais), `CALLS=on` e `CALL_MEDIA_URL=ws://localhost:7880` no ambiente, que vale sobre o `.env`;
+- num terminal próprio, `bun run --cwd apps/call-bridge dev` com `CALL_BRIDGE_API_URL=http://localhost:<PORT>` e o mesmo `CALL_BRIDGE_TOKEN`.
+
+Ouvir e responder pede uma `OPENAI_API_KEY` de verdade: com o placeholder, o bridge loga `call listening lost` com `errorCode: "INVALID_API_KEY"`. Para duas pessoas sem microfone, o Chromium do Playwright toca um `.wav` como microfone (`--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=<arquivo>`).
+
 Para medir a web com as metas do épico #449: `bun run measure:web` (Node 24, Linux com `taskset` e Chromium do Playwright instalado por `bunx playwright install chromium`). Faz um build de produção temporário, simula só a API na borda de rede, mede cinco execuções por perfil e limpa navegador, porta e build, inclusive com Ctrl+C. Não precisa de Postgres, Valkey nem API real e não roda no `verify`. Veja o [método e os limites](MEASURE-WEB.md); `--profile mobile` ou `--profile desktop` isola uma passada, e `--plain` reproduz a auditoria sem compressão.
 
 ## Demonstração do épico Room viva
