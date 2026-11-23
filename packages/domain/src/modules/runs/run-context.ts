@@ -128,6 +128,22 @@ const listed = (names: string[]) => {
 };
 
 /**
+ * A message of the conversation as the model reads it: `[Mon 2026-01-05 09:00] [Ana]: text`. #1043: a line spoken in a
+ * call reads `[Ana · call]`, by the name the call showed. #1269: one of an external meeting reads
+ * `[Ana · call · external guest]`, by its missing `user_…` and never by its name, so a guest showing a member's name
+ * is not read as the member. Both keep `· call`, which the call's summary looks for.
+ */
+export function conversationLineOf(message: RoomMessage, names: ReadonlyMap<string, string>): string {
+  const stamp = stampOf(message.createdAt);
+  if (message.speaker !== undefined) {
+    const mark = message.externalSpeaker ? "call · external guest" : "call";
+    return `${stamp} [${message.speaker} · ${mark}]: ${message.text}`;
+  }
+  const name = message.author.type === "system" ? undefined : names.get(message.author.id);
+  return `${stamp} [${name ?? "Someone"}]: ${message.text}`;
+}
+
+/**
  * #315: the section of when and where the run is, as Dust's context section, and who is in the Room; nothing of another
  * Room. #984: after the agent's instructions, as it changes from run to run.
  */
@@ -242,16 +258,14 @@ export async function buildRunContext(
   const trigger = await findEventBySeq(deps.db, auth, run.roomId, run.triggerSeq);
   const spoken = trigger?.type === "call.utterance";
   const callEnded = trigger?.type === "call.ended";
-  const extra = spoken ? [spokenReplySection()] : callEnded ? [callSummarySection()] : [];
+  // #1269: only a line of an external meeting (#1255) is written with no `user_…`; a call inside the Room names each.
+  const external = spoken && trigger.payload.speaker.userId === undefined;
+  const extra = spoken ? [spokenReplySection({ external })] : callEnded ? [callSummarySection()] : [];
   const tone: ContextItem = { origin: section.origin, text: [colleagueToneSection(), ...extra].join("\n\n") };
 
   // A person's name and an agent's (#19: the agents' replies) by id; uuids of both kinds never collide.
   const names = new Map<string, string>();
-  // #1043: a line spoken in a call reads `[Ana · call]`, by the name the call showed.
-  const lineOf = (message: RoomMessage) =>
-    message.speaker !== undefined
-      ? `${stampOf(message.createdAt)} [${message.speaker} · call]: ${message.text}`
-      : `${stampOf(message.createdAt)} [${(message.author.type === "system" ? undefined : names.get(message.author.id)) ?? "Someone"}]: ${message.text}`;
+  const lineOf = (message: RoomMessage) => conversationLineOf(message, names);
   // #709: an older message names its files; only the request's are read, below.
   const named = (message: RoomMessage) =>
     message.attachments.length === 0

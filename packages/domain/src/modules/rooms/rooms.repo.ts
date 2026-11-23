@@ -1956,6 +1956,11 @@ export type RoomMessage = {
   author: RoomEventAuthor;
   /** #1043: a line spoken in a call, by the name the call showed; the author is then the system. */
   speaker?: string;
+  /**
+   * #1269: a line spoken in an external meeting (#1255), which the bridge writes with no `user_…`: who said it is not
+   * known, whatever name the meeting showed.
+   */
+  externalSpeaker?: true;
   createdAt: Date;
   text: string;
   /** #709: the files the message went with, by id and name; none for most messages. */
@@ -2193,6 +2198,7 @@ function toRoomMessages(row: EventRow & { roomId: string }): RoomMessage[] {
         seq: event.seq,
         author: event.author,
         speaker: event.payload.speaker.name,
+        ...(event.payload.speaker.userId === undefined && { externalSpeaker: true as const }),
         createdAt: event.createdAt,
         text: event.payload.text,
         attachments: [],
