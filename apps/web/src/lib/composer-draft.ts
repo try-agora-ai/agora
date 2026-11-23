@@ -53,14 +53,24 @@ export function forgetComposerDrafts(): boolean {
   try {
     const storage = window.localStorage;
     // The mark first: from here on no tab keeps a draft, so none comes back after the clean-up below. A storage too
-    // full for the mark still loses the drafts, and with the room they leave, the mark is written after them.
+    // full for the mark still loses the drafts; with the room they leave the mark goes in, and the clean-up runs once
+    // more for what another tab kept in that room before the mark landed.
+    if (mark(storage)) {
+      forgetAll(storage);
+      return true;
+    }
+    forgetAll(storage);
     const marked = mark(storage);
-    const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index));
-    for (const key of keys) if (key?.startsWith(PREFIX)) storage.removeItem(key);
-    return marked || mark(storage);
+    forgetAll(storage);
+    return marked;
   } catch {
     return false;
   }
+}
+
+function forgetAll(storage: Storage) {
+  const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index));
+  for (const key of keys) if (key?.startsWith(PREFIX)) storage.removeItem(key);
 }
 
 function mark(storage: Storage): boolean {

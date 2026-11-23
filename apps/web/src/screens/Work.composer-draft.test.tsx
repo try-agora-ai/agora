@@ -241,6 +241,29 @@ it("signing out with the storage full still forgets the drafts", async () => {
   expect(stored()).not.toContain(DRAFT);
 });
 
+// fails if: with the storage full, another tab keeps a draft in the room the clean-up freed, before the mark lands
+it("a draft another tab writes while a full storage delays the sign-out mark does not stay", async () => {
+  renderApp({ ...ROUTES, "POST /api/auth/sign-out": { status: 200, body: { success: true } } }, `/rooms/${ROOM_A.id}`);
+  await composer();
+  const { setItem } = Storage.prototype;
+  let marks = 0;
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+    if (key === "agora:composer-drafts-forgotten") {
+      marks += 1;
+      if (marks === 1) throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+      // The other tab, which saw no mark yet, keeps its draft in the room the clean-up freed.
+      setItem.call(this, `agora:composer-draft:${USER.id}:other-tab`, DRAFT);
+    }
+    return setItem.call(this, key, value);
+  });
+
+  fireEvent.keyDown(screen.getByRole("button", { name: USER.name }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+
+  expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
+  expect(stored()).not.toContain(DRAFT);
+});
+
 // fails if: a sign-out in this browser stops every later Room from keeping its draft
 it("a Room opened after a sign-out keeps its draft again", async () => {
   window.localStorage.setItem("agora:composer-drafts-forgotten", String(Date.now() - 60_000));
