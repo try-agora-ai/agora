@@ -5,6 +5,7 @@ import { findAgentSummaries } from "../agents/index.ts";
 import { findActiveRole, findPeopleNames, findPhotoVersions } from "../identity/index.ts";
 import {
   canArchiveRoom,
+  canBringAgentToMeeting,
   canConfirmMemory,
   canManageMembers,
   canManageRoomAgents,
@@ -42,10 +43,12 @@ export type RoomDetail = RoomView & {
   canMarkMemory: boolean;
   /** #1043: "Add agent to call": an admin of the Room, where a meeting bot is configured. */
   canStartCall: boolean;
+  /** #1244 (ADR-0143): "Bring agent to meeting": an active member, where the meeting gateway is configured. */
+  canBringAgentToMeeting: boolean;
 };
 
 export async function getRoom(
-  deps: Pick<Deps, "db" | "clock" | "logger" | "ownerOpeningWindowMs" | "callMedia">,
+  deps: Pick<Deps, "db" | "clock" | "logger" | "ownerOpeningWindowMs" | "callMedia" | "meetingGateway">,
   auth: AuthContext,
   roomId: string,
 ): Promise<Result<RoomDetail, RoomNotFound>> {
@@ -76,6 +79,10 @@ export async function getRoom(
       memoryEnabled: await isRoomMemoryEnabled(deps.db, auth, roomId),
     }),
     canStartCall: canStartCall(auth, { ...access.value, callsConfigured: deps.callMedia !== undefined }),
+    canBringAgentToMeeting: canBringAgentToMeeting(auth, {
+      ...access.value,
+      callsConfigured: deps.callMedia !== undefined && deps.meetingGateway !== undefined,
+    }),
     agents: agentIds.map((agentId) => {
       const agent = agents.get(agentId);
       // room_agent points to agent with a foreign key in the same workspace, and agents are never deleted.

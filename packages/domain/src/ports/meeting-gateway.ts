@@ -8,7 +8,7 @@
  * it in, `in_call` once in, `denied` when the host or the platform refused it, `left` when it went out (the meeting
  * ended, it was removed, or it was asked to leave), and `failed` when it could not go on.
  */
-type MeetingGatewayState = "joining" | "lobby" | "in_call" | "denied" | "left" | "failed";
+export type MeetingGatewayState = "joining" | "lobby" | "in_call" | "denied" | "left" | "failed";
 
 export type MeetingGateway = {
   /**
