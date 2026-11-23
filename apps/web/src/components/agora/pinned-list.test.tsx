@@ -200,3 +200,19 @@ it("follows a pin made in another tab", () => {
 
   expect(tab.result.current?.ids).toEqual([SYNC]);
 });
+
+// fails if: a pin the store refused to keep shows anyway and vanishes on the next reload
+it("a pin the browser store refuses to write does not show", () => {
+  const tab = renderHook(() => usePinnedRooms(WS_A, ANA));
+  const refused = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+  try {
+    act(() => tab.result.current?.pins.pin(LAUNCH));
+
+    expect(tab.result.current?.ids).toEqual([]);
+    expect(tab.result.current?.pins.has(LAUNCH)).toBe(false);
+  } finally {
+    refused.mockRestore();
+  }
+});

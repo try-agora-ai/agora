@@ -51,10 +51,12 @@ export function usePinnedRooms(workspaceId: string, userId: string): { ids: read
         const next = change(read(current.key) ?? current.ids);
         try {
           localStorage.setItem(current.key, JSON.stringify(next));
+          return { key: current.key, ids: next };
         } catch {
-          // Still pinned for this page; it will not survive a reload.
+          // A store that refuses the write (full, or blocked after the read): the pins stay as stored, so the sidebar
+          // never shows a pin that a reload would drop.
+          return current;
         }
-        return { key: current.key, ids: next };
       }),
     [],
   );
