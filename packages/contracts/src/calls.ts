@@ -1,12 +1,31 @@
 import { z } from "zod";
 import { AgentId, CallId, EventId, RoomId, UserId } from "./ids.ts";
 
-// #1043: a Google Meet call of a Room, with agents that listen and speak in it through a meeting bot each.
+// #1043: a call of a Room, with agents that listen and speak in it. #1214 (ADR-0138): inside the Room itself;
+// #1230 (ADR-0143): or in an external meeting of Google Meet, Zoom or Teams, through the meeting gateway.
 
-/** Only a Google Meet link: `https://meet.google.com/abc-defg-hij`, with or without a query. */
+/** Where a call happens: inside the Room (`livekit`), or in an external meeting of one of these platforms. */
+export const CallPlatform = z.enum(["livekit", "google_meet", "zoom", "teams"]);
+export type CallPlatform = z.infer<typeof CallPlatform>;
+export type MeetingPlatform = Exclude<CallPlatform, "livekit">;
+
+/** The platform of an external meeting's link, or null when it is not a meeting link of one we take. */
+export function meetingPlatformOf(url: string): MeetingPlatform | null {
+  if (!URL.canParse(url)) return null;
+  const { protocol, hostname, pathname } = new URL(url);
+  if (protocol !== "https:") return null;
+  if (hostname === "meet.google.com" && /^\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(pathname)) return "google_meet";
+  // A company's own subdomain (`acme.zoom.us`, `us06web.zoom.us`) serves the same meetings.
+  if ((hostname === "zoom.us" || hostname.endsWith(".zoom.us")) && /^\/[jw]\/\d+$/.test(pathname)) return "zoom";
+  if (hostname === "teams.microsoft.com" && /^\/(l\/meetup-join\/.+|meet\/\d+)$/.test(pathname)) return "teams";
+  if (hostname === "teams.live.com" && /^\/meet\/\d+$/.test(pathname)) return "teams";
+  return null;
+}
+
+/** Only a link to a meeting of Google Meet, Zoom or Teams, as `meetingPlatformOf` recognizes it. */
 const MeetingUrl = z
   .url()
-  .regex(/^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}(\?.*)?$/, { error: "Expected a Google Meet link" });
+  .refine((url) => meetingPlatformOf(url) !== null, { error: "Expected a Google Meet, Zoom or Teams meeting link" });
 
 /**
  * Body of `POST /rooms/:roomId/calls`: the agents of the Room to bring. #1214 (ADR-0138): without a meeting link, the

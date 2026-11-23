@@ -63,7 +63,6 @@ export {
   receiveBridgeUtterance,
   receiveCalendarInvite,
   receiveCallMediaEvent,
-  receiveMeetingBotEvent,
   reconcileCall,
   speakCallReply,
   startCall,

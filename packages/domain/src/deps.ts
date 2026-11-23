@@ -15,6 +15,7 @@ import type { LibraryIndex } from "./ports/library-index.ts";
 import type { LibraryFileKind, LibrarySources } from "./ports/library-sources.ts";
 import type { Mailer } from "./ports/mailer.ts";
 import type { MeetingBot } from "./ports/meeting-bot.ts";
+import type { MeetingGateway } from "./ports/meeting-gateway.ts";
 import type { MeetingNotesWriter } from "./ports/meeting-notes-writer.ts";
 import type { MessageAttachments } from "./ports/message-attachments.ts";
 import type { ModelProvider } from "./ports/model-provider.ts";
@@ -109,6 +110,11 @@ export type Deps = {
    * answer 404 and the web offers no "Send feedback".
    */
   feedbackEmailTo?: string;
+  /**
+   * #1230 (ADR-0143), on the API only: the meeting gateway that takes a call's agents to an external meeting (Google
+   * Meet, Zoom, Teams); absent, a call with a meeting link is not offered. It needs the call media too.
+   */
+  meetingGateway?: MeetingGateway;
 };
 
 /** #1043: what the calls need beyond the rest of the dependencies. */
