@@ -855,7 +855,7 @@ model {
       description '''
         Um processo para todas as calls internas das Rooms, sem banco e sem Valkey:
         pergunta à API, a cada 2 s, quais calls estão acontecendo, e em cada uma põe
-        cada agent como um participante próprio do canal do LiveKit, com o token de
+        cada agent no canal do LiveKit com uma conexão própria, com o token de
         agent que a API emitiu. O primeiro agent ouve cada pessoa na própria trilha
         (identidade user_… vinda do token), acha o fim da fala por energia, transcreve
         e manda a fala à API, que a grava como call.utterance. Trilha de agent não é
@@ -1152,7 +1152,7 @@ model {
   livekit -> agora.api.calls 'webhooks assinados com a chave da API: entrada, saída e canal fechado (#1214)'
   agora.web -> livekit 'áudio da call por WebRTC, com o token que a API deu (#1215)'
   agora.callBridge -> agora.api.calls 'lista as calls internas, pede um token por agent e grava a fala de cada pessoa (HTTP interno, com token; #1216, ADR-0140)'
-  agora.callBridge -> livekit 'um participante por agent; ouve a trilha de cada pessoa (WebRTC, #1216)'
+  agora.callBridge -> livekit 'uma conexão por agent; ouve a trilha de cada pessoa (WebRTC, #1216)'
   agora.callBridge -> llm 'transcrição em tempo real da fala de cada pessoa (gpt-live-transcribe, #1216)'
   agora.callBridge -> observability 'OTLP/HTTP'
   agora.api.calls -> attendee 'envia e retira bots, toca a voz do agent e escreve no chat da call (HTTP, porta MeetingBot, #1043)'

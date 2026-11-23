@@ -41,6 +41,7 @@ test("a change in packages/contracts selects the tests of every package that dep
       "static",
       "typecheck",
       "test apps/api",
+      "test apps/call-bridge",
       "test apps/connectors",
       "test apps/run-worker",
       "test apps/web",

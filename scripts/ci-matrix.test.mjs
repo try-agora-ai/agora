@@ -37,6 +37,7 @@ test("the test matrix is the plan's selection, one job per package", () => {
   assert.deepEqual(domain, [
     "test:scripts",
     "test apps/api",
+    "test apps/call-bridge",
     "test apps/connectors",
     "test apps/run-worker",
     "test apps/web",
