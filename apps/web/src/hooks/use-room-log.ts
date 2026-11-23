@@ -42,6 +42,8 @@ type Options = {
   ) => void;
   /** The person stopped being a member while the Room is open (#14), or was suspended in it (#310). */
   onEnded: (reason: "not_a_member" | "suspended") => void;
+  /** #1231: the API refused a message after its Room was closed; without it, the message is dropped as before. */
+  onRefusedAfterClosing?: (outgoing: Outgoing) => void;
 };
 
 const NOT_FOUND_TEXT = "Room not found.";
@@ -92,6 +94,7 @@ export function useRoomLog({
   onSignedOut,
   onRefused,
   onEnded,
+  onRefusedAfterClosing,
 }: Options) {
   const readSignal = useReadSignal(client, roomId);
   const [events, setEvents] = useState<RoomEvent[]>([]);
@@ -122,8 +125,8 @@ export function useRoomLog({
   // #450: the one way events join the log on screen, so every path also confirms what the queue holds.
   const addEventsOfRoom = useRef<((incoming: RoomEvent[]) => void) | null>(null);
   // Read through refs, so a new callback from the parent does not reload the Room.
-  const callbacks = useRef({ failureText, onSignedOut, onRefused, onEnded });
-  callbacks.current = { failureText, onSignedOut, onRefused, onEnded };
+  const callbacks = useRef({ failureText, onSignedOut, onRefused, onEnded, onRefusedAfterClosing });
+  callbacks.current = { failureText, onSignedOut, onRefused, onEnded, onRefusedAfterClosing };
   // Read when the Room opens: a later reading of it does not reopen the Room nor start another access period.
   const openedAt = useRef(openedAtSeq);
   openedAt.current = openedAtSeq;
@@ -247,8 +250,10 @@ export function useRoomLog({
         },
         onChange: (outgoing) => current && setPending(outgoing),
         onSent: (event) => void sync.receive([event]),
-        onRefused: (outgoing, message, mention, code, queueLimit) =>
-          current && callbacks.current.onRefused(outgoing, message, mention, code, queueLimit),
+        onRefused: (outgoing, message, mention, code, queueLimit) => {
+          if (current) callbacks.current.onRefused(outgoing, message, mention, code, queueLimit);
+          else callbacks.current.onRefusedAfterClosing?.(outgoing);
+        },
       },
       openedAt.current,
     );

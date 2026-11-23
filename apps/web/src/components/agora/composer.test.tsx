@@ -680,3 +680,26 @@ it("Message measures its height again when its width changes", () => {
   });
   expect(message.style.height).toBe("100px");
 });
+
+// fails if: a Room opened with a text of its own ("Ask Atlas: …") writes it over the draft kept there, untouched (#1231)
+it("a text the Room opens with does not replace the draft kept there unless the person edits it", () => {
+  const key = "agora:composer-draft:user_1:workspace_1:room_1";
+  window.sessionStorage.setItem(key, "The draft from before");
+  const { unmount } = render(
+    <Composer
+      roomName="launch-plan"
+      onSend={noop}
+      onDraftChange={noop}
+      typingNames={[]}
+      candidates={[]}
+      onViewMembers={noop}
+      initialText="What changed this week?"
+      draftKey={key}
+    />,
+  );
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("What changed this week?");
+
+  unmount();
+
+  expect(window.sessionStorage.getItem(key)).toBe("The draft from before");
+});
