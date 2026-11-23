@@ -7,6 +7,7 @@ import { type CitedSource, piecesOf } from "@/lib/citations.ts";
 import { formatTime } from "@/lib/date-format.ts";
 import { cn } from "@/lib/utils.ts";
 import { AttachmentCard, isImage } from "./attachment-card.tsx";
+import { AuthorCard, type AuthorCardSubject } from "./author-card.tsx";
 import { Avatar, type PersonPhoto } from "./avatar.tsx";
 import { Badge } from "./badge.tsx";
 import { Mention } from "./mention.tsx";
@@ -62,6 +63,8 @@ type Props = Variant & {
   attachments?: Array<AttachmentResponse & { href: string }> | undefined;
   /** ADR-0123: a request a Routine sent in its creator's name, marked with the Routine's name. */
   routineName?: string | undefined;
+  /** #1235: who the author is, opened from their name or face; absent, neither opens anything. */
+  authorCard?: AuthorCardSubject | undefined;
 };
 
 /**
@@ -138,7 +141,9 @@ function MessageContent(props: Props) {
     at,
     continuation = false,
     routineName,
+    authorCard,
   } = props;
+  const [cardOpen, setCardOpen] = useState(false);
   const agent = actor === "agent";
   const own = actor === "self";
   const postedAt = at ?? reply?.at;
@@ -216,15 +221,34 @@ function MessageContent(props: Props) {
     >
       {!own && (
         <div className="w-7 shrink-0">
-          {!continuation && (
-            <Avatar
-              agentId={props.agentId}
-              kind={agent ? "agent" : "person"}
-              name={authorName}
-              photo={agent ? undefined : props.authorPhoto}
-              className="size-7 text-foreground"
-            />
-          )}
+          {!continuation &&
+            (() => {
+              const face = (
+                <Avatar
+                  agentId={props.agentId}
+                  kind={agent ? "agent" : "person"}
+                  name={authorName}
+                  photo={agent ? undefined : props.authorPhoto}
+                  className="size-7 text-foreground"
+                />
+              );
+              // #1235: the face opens the card for the pointer; Tab reaches it once, by the name, which gets the focus back.
+              return authorCard ? (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label={`About ${authorName}`}
+                  aria-haspopup="dialog"
+                  data-author-face=""
+                  onClick={() => setCardOpen((shown) => !shown)}
+                  className="rounded-full"
+                >
+                  {face}
+                </button>
+              ) : (
+                face
+              );
+            })()}
         </div>
       )}
       <div
@@ -244,6 +268,10 @@ function MessageContent(props: Props) {
                 <span className="sr-only">{authorName}</span>
                 <span className="sr-only">You</span>
               </>
+            ) : authorCard && !continuation ? (
+              <AuthorCard subject={authorCard} open={cardOpen} onOpenChange={setCardOpen}>
+                {authorName}
+              </AuthorCard>
             ) : (
               authorName
             )}
