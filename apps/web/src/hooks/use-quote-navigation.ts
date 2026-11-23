@@ -42,8 +42,12 @@ export function useQuoteNavigation({ log, conversation, stickToBottom }: Options
   // #468: the lines between are only guessed until they show (index.css), so the smooth scroll can end beside the
   // request; once it ends, the request is put in the middle again at once, now that the lines around it are laid out.
   const settling = useRef(ARRIVED);
-  async function goToRequest(seq: number) {
-    if (await loadThrough(seq)) setGoingTo(seq);
+  // #1233: a message reached by its link stays marked longer than a quote's request.
+  const holdFor = useRef(HIGHLIGHT_MS);
+  async function goToRequest(seq: number, holdMs = HIGHLIGHT_MS) {
+    if (!(await loadThrough(seq))) return;
+    holdFor.current = holdMs;
+    setGoingTo(seq);
   }
   // The request is scrolled to once it is on screen, which is a render after the history that holds it arrives.
   useEffect(() => {
@@ -65,7 +69,7 @@ export function useQuoteNavigation({ log, conversation, stickToBottom }: Options
       // A scroll that ends after the mark goes is the person's, not the way to the request.
       settling.current = ARRIVED;
       setHighlighted(null);
-    }, HIGHLIGHT_MS);
+    }, holdFor.current);
     return () => clearTimeout(timer);
   }, [highlighted]);
   function arrived() {

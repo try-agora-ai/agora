@@ -14,6 +14,7 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button";
 import { useLiveAgents } from "@/hooks/use-live-room.ts";
+import { useMessageLink } from "@/hooks/use-message-link.ts";
 import { useMessageReactions } from "@/hooks/use-message-reactions.ts";
 import { useQuoteNavigation } from "@/hooks/use-quote-navigation.ts";
 import { useReplyRatings } from "@/hooks/use-reply-ratings.ts";
@@ -23,6 +24,7 @@ import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import { callCards } from "@/lib/call-cards.ts";
 import { type CitationState, citedSources } from "@/lib/citations.ts";
 import { dayBreaks } from "@/lib/day.ts";
+import { messageLink } from "@/lib/message-link.ts";
 import { reactionsFor, shouldReadReactionHistory } from "@/lib/message-reactions.ts";
 import { runStepLines } from "@/lib/run-steps.ts";
 import { cn } from "@/lib/utils.ts";
@@ -94,6 +96,9 @@ type Props = {
   stickToBottom: RefObject<boolean>;
   /** #471: when the person chose the Room, from which the skeleton's second is counted. */
   openedAt?: number | undefined;
+  /** #1233: the seq of the message the Room's link opens at, and how far down the person has seen since. */
+  openAt?: number | undefined;
+  onShownUpTo?: ((seq: number) => void) | undefined;
   /**
    * ADR-0086, #801: a conversation of the personal chat: only its messages, Queued on what waits for the next run
    * (ADR-0097), and `start` in place of a Room's start.
@@ -171,6 +176,8 @@ export function RoomConversation({
   sourcesShown = null,
   stickToBottom,
   openedAt,
+  openAt,
+  onShownUpTo,
   personal,
 }: Props) {
   // #467: the agents working, read here and not by the Room's view, so they draw the conversation without the rest,
@@ -221,6 +228,18 @@ export function RoomConversation({
   const readingAnchor = useRef<{ element: HTMLElement; top: number } | null>(null);
   const quotes = useQuoteNavigation({ log, conversation, stickToBottom });
   useImperativeHandle(messageNavigation, () => quotes.goToRequest);
+  const linked = useMessageLink({
+    openAt,
+    loaded: roomLog.history.kind === "loaded",
+    goTo: quotes.goToRequest,
+    highlighted: quotes.highlighted,
+    travelling: quotes.travelling,
+    conversation,
+    atEndPx: AT_END_PX,
+    onShownUpTo,
+  });
+  // #1233: a personal conversation has no address for its messages.
+  const linkOf = (seq: number) => (personal ? undefined : messageLink(roomId, seq));
   // #469: a height that changes without a render of the conversation ("Sending…" after a second, a font, a citation
   // that resolves) keeps it at the end while the person is there; each child of the log is observed.
   const heights = useRef<ResizeObserver | null>(null);
@@ -367,6 +386,7 @@ export function RoomConversation({
     if (!stickToBottom.current && element.querySelector("[data-run] :focus")) element.focus({ preventScroll: true });
     setAtBottom(stickToBottom.current);
     if (stickToBottom.current) setUnseen(0);
+    linked.measure();
     // #469: about a screen before the top, so the older page is often there before the person reaches it.
     if (element.scrollTop <= element.clientHeight && log.hasOlder && !log.loadingOlder && !log.olderFailed) {
       void log.loadOlder();
@@ -585,6 +605,7 @@ export function RoomConversation({
             },
           )}
           highlighted={quotes.highlighted === event.seq}
+          link={linkOf(event.seq)}
           agentVersion={event.payload.agentVersion}
           onSources={onSources && ((trigger) => onSources(event.seq, trigger))}
           sourcesShown={
@@ -631,6 +652,7 @@ export function RoomConversation({
           continuation={event.payload.routine === undefined && continuesPerson(event)}
           routineName={event.payload.routine?.name}
           highlighted={quotes.highlighted === event.seq}
+          link={linkOf(event.seq)}
           {...(own
             ? { side: "end", actor: "self", state: "default" }
             : { side: "start", actor: "person", state: mentionsYou ? "mentionsYou" : "default" })}
@@ -715,7 +737,10 @@ export function RoomConversation({
         role="log"
         aria-label="Conversation"
         onScroll={onScroll}
-        onScrollEnd={quotes.arrived}
+        onScrollEnd={() => {
+          quotes.arrived();
+          linked.measure();
+        }}
         // #468: each line off screen costs no layout nor paint (index.css).
         data-conversation=""
         data-no-scrollbar=""

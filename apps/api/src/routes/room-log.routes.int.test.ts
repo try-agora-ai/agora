@@ -179,6 +179,37 @@ it("after, before and limit page through the log in ascending seq", async () => 
   expect(await seqs("")).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
 });
 
+// fails if: the reads of a message's link (#1233) leave a hole or repeat an event between the message and the end
+it("a message's link reads the page up to its seq and then after it, to the end, each event once", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, room } = await acmeRoom(app, deps);
+  for (let n = 1; n <= 12; n += 1) await post(app, session, room.id, eventIdOf(n), `m${n}`);
+  const seqs = async (query: string) => (await readLog(app, session, room.id, query)).events.map((event) => event.seq);
+
+  const upTo = await seqs("?before=5&limit=3");
+  const after = [...(await seqs("?after=4&limit=5")), ...(await seqs("?after=9&limit=5"))];
+
+  expect([...upTo, ...after]).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+});
+
+// fails if: the reads of a message's link (#1233) tell someone outside the Room, or outside the workspace, its log
+it("a message's link reads 404 for a person of the workspace outside the Room and for a person of another workspace", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, workspace, room } = await acmeRoom(app, deps);
+  await post(app, session, room.id, eventIdOf(1), "m1");
+  const outsider = await beaIn(deps, workspace.id, room.id, false);
+  const globex = await owner(app, deps, carl, "Globex");
+
+  for (const reader of [outsider, globex.session]) {
+    for (const query of ["?before=2", "?after=1", "?after=0&limit=1"]) {
+      const res = await app.request(`/rooms/${room.id}/events${query}`, { headers: reader });
+      expect((await expectJson(res, 404, Problem)).code).toBe("not_found");
+    }
+  }
+});
+
 // fails if: the page parameters accept values outside the contract
 it.each(["?limit=0", "?limit=201", "?after=-1", "?after=x", "?since=3"])(
   "the query %s is refused with 400",
