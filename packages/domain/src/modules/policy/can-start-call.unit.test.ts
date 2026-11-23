@@ -1,13 +1,7 @@
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { RoomAccessFacts } from "./can-read-room.ts";
-import {
-  canBeHeardInCall,
-  canBringAgentToMeeting,
-  canEndCall,
-  canJoinCall,
-  canStartCall,
-} from "./can-start-call.ts";
+import { canBeHeardInCall, canBringAgentToMeeting, canEndCall, canJoinCall, canStartCall } from "./can-start-call.ts";
 
 const owner: AuthContext = { userId: "u1", workspaceId: "w1", role: "owner" };
 const member: AuthContext = { userId: "u2", workspaceId: "w1", role: "member" };
