@@ -5,6 +5,7 @@ export {
   receiveBridgeUtterance,
   takeBridgeSpeech,
 } from "./call-bridge.ts";
+export { withCallExits } from "./call-exits.ts";
 export type { CallView } from "./call-view.ts";
 export { endCall } from "./end-call.ts";
 export { getActiveCall } from "./get-active-call.ts";

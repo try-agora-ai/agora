@@ -11,7 +11,7 @@ import { announceRoomEvent } from "./room-channel.ts";
  * Room keeping an admin (`leaveRoomsOfWorkspace`). The Rooms' events are announced after the commit (ADR-0005).
  */
 export async function removeFromWorkspace(
-  deps: Pick<Deps, "db" | "redis" | "logger" | "clock">,
+  deps: Pick<Deps, "db" | "redis" | "logger" | "clock" | "callExits">,
   auth: AuthContext,
   input: { userId: string },
   agentReturns?: AgentReturns,
@@ -33,5 +33,7 @@ export async function removeFromWorkspace(
   if (!removed.ok) return removed;
   for (const notice of removed.value) await announceRoomEvent(deps, notice);
   await announceReturns?.();
+  // #1268: out of their Rooms, out of their calls too.
+  await deps.callExits?.(auth, { userId: input.userId, roomIds: removed.value.map((notice) => notice.roomId) });
   return ok(null);
 }
