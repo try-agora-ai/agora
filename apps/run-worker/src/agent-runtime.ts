@@ -6,6 +6,7 @@ import type { loadConfig } from "./config.ts";
 export function createAgentRuntime(config: ReturnType<typeof loadConfig>) {
   return createPiAgentRuntime({
     ...config.openai,
+    gateway: config.llmGateway,
     subscriptions: config.subscriptions,
     onRefresh: recordSubscriptionRefresh,
   });

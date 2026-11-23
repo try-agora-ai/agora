@@ -5,6 +5,7 @@ import {
   createDb,
   createDevIdentity,
   createDnsDomainRecords,
+  createGatewayModels,
   createLiveKitCallMedia,
   createLogMailer,
   createMcpToolServer,
@@ -37,7 +38,11 @@ import { tracedToolServer } from "./traced-tool-server.ts";
 export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger): Deps {
   const errorOptions = { fullErrorStack: config.fullErrorStack };
   // Before any connection opens: a model the catalog does not know stops the start (#646).
-  const modelProviders = [createOpenAiModels(config.openAiModels), ...createSubscriptionModels(config.subscriptions)];
+  // #1225 (ADR-0141): with the LLM gateway, the catalog is what it has; OPENAI_MODELS narrows only the direct one.
+  const modelProviders = [
+    config.llmGateway ? createGatewayModels(config.llmGateway) : createOpenAiModels(config.openAiModels),
+    ...createSubscriptionModels(config.subscriptions),
+  ];
   const db = createDb({
     url: config.databaseUrl,
     onPoolError: (error) => logger.error("postgres pool error", errorFields(error, errorOptions)),

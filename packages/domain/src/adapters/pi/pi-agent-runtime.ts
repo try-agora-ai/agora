@@ -1,5 +1,6 @@
 import { Agent, type AgentMessage, type AgentTool as PiTool } from "@earendil-works/pi-agent-core";
 import { type AssistantMessage, createModels, Type, type UserMessage } from "@earendil-works/pi-ai";
+import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import {
   type AgentReply,
@@ -11,7 +12,8 @@ import {
   type AgentTranscript,
   type AgentUsage,
 } from "../../ports/agent-runtime.ts";
-
+import { type GatewayOptions, gatewayModelNames } from "../llm-gateway/gateway-models.ts";
+import { catalogModel, isOfferedModel } from "../llm-gateway/model-catalog.ts";
 import { SubscriptionCredentials, type SubscriptionCredentialsOptions } from "./subscription-credentials.ts";
 import { configuredSubscriptionModel, subscriptionModel } from "./subscription-models.ts";
 import { subscriptionProviders } from "./subscription-providers.ts";
@@ -25,7 +27,47 @@ type PiAgentRuntimeOptions = {
   subscriptions?: SubscriptionCredentialsOptions | undefined;
   /** Where the provider is; only tests change it, to a fake of OpenAI on the network. */
   baseUrl?: string | undefined;
+  /**
+   * #1225 (ADR-0141): the LLM gateway the catalog's models go through, with its own key; the provider keys stay in the
+   * gateway. Without it, OpenAI's models go to OpenAI with `apiKey`, and other providers' are unavailable.
+   */
+  gateway?: GatewayOptions | undefined;
 };
+
+/**
+ * #1225: the catalog's models pi 1.1.0 does not list yet, each run as the model of the same provider and family it
+ * names: its transport, context window and output limit, with the catalog's id. Conservative on purpose: the documented
+ * windows are larger, and a larger window costs more per run.
+ */
+const STAND_INS: Record<string, string> = {
+  "gpt-6.2-astra": "gpt-6-astra",
+  "gpt-6.2-sol": "gpt-6.1-sol",
+  "gpt-6.1-terra": "gpt-6.1-sol",
+  "claude-fable-5-2": "claude-fable-5-1",
+};
+
+/**
+ * #1225 (ADR-0141): where each of pi's APIs reaches the gateway: the OpenAI and Chat Completions clients add their
+ * operation to `/v1`, Anthropic's adds `/v1/messages` to the root.
+ */
+const GATEWAY_PATH: Partial<Record<string, string>> = {
+  "openai-responses": "/v1",
+  "openai-completions": "/v1",
+  "anthropic-messages": "",
+};
+
+/**
+ * #1225 (ADR-0141, ADR-0014): sent with every call through the gateway. The gateway's own policy already keeps no
+ * content; `false` always applies there (Antirion's `x-antirion-log-content`), so a policy changed by mistake does not
+ * start logging the conversation.
+ */
+const NO_CONTENT_LOG = { "x-antirion-log-content": "false" };
+
+/** #1225: how long the runtime trusts the gateway's list of Models before asking again. */
+const GATEWAY_LIST_TTL_MS = 30_000;
+
+/** #1225: the header with which the gateway says an error is the provider's, with the provider's status. */
+const UPSTREAM_STATUS = "x-antirion-upstream-status";
 
 /** The status pi writes into the message of a failed call: "OpenAI API error (401): …". */
 const STATUS_IN_MESSAGE = /API error \((\d{3})\)/;
@@ -51,10 +93,38 @@ const AUTH_FAILURES: Array<[RegExp, AgentRuntimeFailureReason]> = [
   [/^Provider is not configured\b/, "not_configured"],
 ];
 
+/**
+ * #1225 (ADR-0141): what the last answer of the gateway said of a failed call: its status, and whether the error is the
+ * provider's (with the provider's status) or the gateway's own. No answer at all is the gateway being down.
+ */
+type GatewayAnswer = { status: number; upstreamStatus: number | undefined } | "no_answer";
+
+function gatewayFailureOf(answer: GatewayAnswer | undefined): AgentRuntimeError {
+  if (answer === undefined || answer === "no_answer") {
+    return new AgentRuntimeError("The call to the model failed at the LLM gateway without an HTTP status", {
+      retryable: true,
+      failedAt: "gateway",
+    });
+  }
+  if (answer.upstreamStatus !== undefined) {
+    return new AgentRuntimeError(`The call to the model failed with status ${answer.upstreamStatus}`, {
+      retryable: isRetryable(answer.upstreamStatus),
+      status: answer.upstreamStatus,
+      failedAt: "provider",
+    });
+  }
+  return new AgentRuntimeError(`The call to the model failed at the LLM gateway with status ${answer.status}`, {
+    retryable: isRetryable(answer.status),
+    status: answer.status,
+    failedAt: "gateway",
+  });
+}
+
 function failureOf(
   message: AssistantMessage,
   responseStatus: number | undefined,
   quotaExhausted: boolean,
+  failedAt?: "provider",
 ): AgentRuntimeError {
   const said = String(message.errorMessage ?? "");
   const match = STATUS_IN_MESSAGE.exec(said);
@@ -66,6 +136,7 @@ function failureOf(
     retryable: isRetryable(status) && !/OAuth|[Cc]redential/.test(said) && !quotaExhausted,
     status,
     reason,
+    failedAt,
   });
 }
 
@@ -349,13 +420,32 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
     }),
   });
   models.setProvider(openaiProvider());
+  models.setProvider(deepseekProvider());
   const { codex: codexProvider, anthropic } = subscriptionProviders();
   models.setProvider(codexProvider);
   models.setProvider(anthropic);
 
-  // ADR-0076: Codex changes the transport of OpenAI's model, so both paths use the same capabilities.
-  const listedModel = (id: string, provider = "openai") =>
-    models.getModel(provider === "openai-codex" ? "openai" : provider, id);
+  // ADR-0076: Codex changes the transport of OpenAI's model, so both paths use the same capabilities. #1225: a model of
+  // the catalog newer than pi runs as its stand-in, with its own id.
+  const listedModel = (id: string, provider = catalogModel(id)?.provider ?? "openai") => {
+    const piProvider = provider === "openai-codex" ? "openai" : provider;
+    const listed = models.getModel(piProvider, id);
+    const standIn = STAND_INS[id];
+    if (listed || standIn === undefined) return listed;
+    const like = models.getModel(piProvider, standIn);
+    return like && { ...like, id, name: catalogModel(id)?.name ?? id };
+  };
+
+  // #1225 (review): which Models the gateway has, asked at most every GATEWAY_LIST_TTL_MS. A model it does not list yet
+  // is not sent to it: an agent that already uses it keeps running while the founder creates its Model.
+  let gatewayList: { names: Set<string> | null; at: number } | undefined;
+  const gatewayNames = async (gateway: GatewayOptions) => {
+    const now = performance.now();
+    if (gatewayList === undefined || now - gatewayList.at > GATEWAY_LIST_TTL_MS) {
+      gatewayList = { names: await gatewayModelNames(gateway), at: now };
+    }
+    return gatewayList.names;
+  };
 
   return {
     readsImages: (model) => listedModel(model, subscriptionModel(model)?.provider)?.input.includes("image") === true,
@@ -369,6 +459,19 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       }
       const codex = subscription?.provider === "openai-codex";
       if (!listed) throw new AgentRuntimeError("The model is not offered by the provider", { retryable: false });
+      // #1225 (ADR-0141): a catalog model by API key goes through the gateway when there is one; a retired model, and
+      // every model without a gateway, goes to OpenAI directly. Only OpenAI has a key here.
+      const offered = !subscription && isOfferedModel(input.model) ? options.gateway : undefined;
+      // A gateway that did not answer its list is still where the model goes: the run fails as the gateway's.
+      const names = offered && (await gatewayNames(offered));
+      const gateway = offered && (names === null || names?.has(input.model)) ? offered : undefined;
+      const gatewayPath = GATEWAY_PATH[listed.api];
+      if (!subscription && !gateway && listed.provider !== "openai") {
+        throw new AgentRuntimeError("The model is unavailable", { retryable: false, unavailable: true });
+      }
+      if (gateway && gatewayPath === undefined) {
+        throw new AgentRuntimeError("The model is unavailable", { retryable: false, unavailable: true });
+      }
       // ADR-0076: pi lists standard Codex under OpenAI; only its transport and endpoint change for OAuth.
       const model = {
         ...listed,
@@ -377,11 +480,16 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
           api: "openai-codex-responses" as const,
           baseUrl: codexProvider.baseUrl ?? listed.baseUrl,
         }),
-        ...(options.baseUrl && { baseUrl: options.baseUrl }),
+        ...(!gateway && options.baseUrl && { baseUrl: options.baseUrl }),
+        ...(gateway && {
+          baseUrl: `${gateway.url.replace(/\/+$/, "")}${gatewayPath}`,
+          headers: { ...listed.headers, ...NO_CONTENT_LOG },
+        }),
       };
 
       let responseStatus: number | undefined;
       let quotaExhausted = false;
+      let gatewayAnswer: GatewayAnswer | undefined;
       let stopped = false;
       // #386 (P4): the call a write paused the reply on, and, by call to the model, whether its batch has a write.
       let pausedCallId: string | undefined;
@@ -479,11 +587,29 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
               : callForced
                 ? forcing?.required
                 : undefined;
-          const options = withToolChoice({ ...settings }, choice);
+          const settingsWithChoice = withToolChoice({ ...settings }, choice);
           return models.streamSimple(model, context, {
-            ...options,
+            ...settingsWithChoice,
             // #761: a ceiling, never above the model's own limit.
             maxTokens: Math.min(input.maxOutputTokens ?? model.maxTokens, model.maxTokens),
+            // #1225: what the gateway answered, read before pi turns it into words; the last answer is the one that
+            // ended the call.
+            ...(gateway && {
+              fetch: async (url: string | URL | Request, init?: RequestInit) => {
+                try {
+                  const response = await globalThis.fetch(url, init);
+                  const upstream = response.headers.get(UPSTREAM_STATUS);
+                  gatewayAnswer = {
+                    status: response.status,
+                    upstreamStatus: upstream === null ? undefined : Number(upstream),
+                  };
+                  return response;
+                } catch (error) {
+                  gatewayAnswer = "no_answer";
+                  throw error;
+                }
+              },
+            }),
             ...(subscription && {
               maxRetries: 0,
               transport: "sse",
@@ -501,7 +627,7 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
             }),
           });
         },
-        getApiKey: () => (subscription ? undefined : options.apiKey),
+        getApiKey: () => (subscription ? undefined : (gateway?.apiKey ?? options.apiKey)),
         // ADR-0122: every steer read at a step goes to the model before its next call, not one per call.
         steeringMode: "all",
         beforeToolCall: async ({ assistantMessage, toolCall, args }) => {
@@ -605,7 +731,10 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       };
       if (last.stopReason === "error") {
         dropKept();
-        throw failureOf(last, responseStatus, quotaExhausted);
+        // #1225: a stream the gateway opened and that failed later carries the provider's failure in its events.
+        const opened = typeof gatewayAnswer === "object" && gatewayAnswer.status < 400;
+        if (gateway && !opened) throw gatewayFailureOf(gatewayAnswer);
+        throw failureOf(last, responseStatus, quotaExhausted, gateway ? "provider" : undefined);
       }
 
       const usage = assistants.map(usageOf).reduce((total, call) => ({

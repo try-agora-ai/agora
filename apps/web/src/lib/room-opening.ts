@@ -61,6 +61,7 @@ export function startConversationOpening(
               canRestore: false,
               canMarkMemory: false,
               canStartCall: false,
+              canBringAgentToMeeting: false,
             },
           }
         : result,

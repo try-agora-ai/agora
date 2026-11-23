@@ -1,5 +1,5 @@
 import type { AttachmentResponse, MeResponse, ProblemCode, RoomResponse } from "@agora/contracts";
-import { MessageCircle, MessageSquare, Phone } from "lucide-react";
+import { MessageCircle, MessageSquare, Phone, Video } from "lucide-react";
 import {
   type ComponentProps,
   type ReactNode,
@@ -38,6 +38,7 @@ import {
 } from "@/lib/api.ts";
 import type { CallAudioParticipant } from "@/lib/call-audio.ts";
 import { citedSources, piecesOf } from "@/lib/citations.ts";
+import { giveBackToComposerDraft } from "@/lib/composer-draft.ts";
 import { lazyArea } from "@/lib/lazy-area.tsx";
 import type { LiveRoom } from "@/lib/live-room.ts";
 import type { MentionTarget } from "@/lib/mentions.ts";
@@ -199,6 +200,8 @@ type Props = {
    * details, people panel nor memory; who is in it never changes.
    */
   direct?: { name: string; photo?: PersonPhoto | undefined } | undefined;
+  /** #1231: where this browser keeps the composer's draft of this Room or direct message; none in the personal chat. */
+  draftKey?: string | undefined;
 };
 
 // How long a read the API did not take waits before it is sent again (#17).
@@ -241,6 +244,7 @@ export function RoomView({
   onCreateAgent,
   initialMention,
   initialText,
+  draftKey,
   openedAt,
   openAt,
   onOpenAgents,
@@ -477,6 +481,10 @@ export function RoomView({
     onSignedOut,
     onRefused,
     onEnded,
+    // #1231: the composer is gone, so the refused message goes back to the Room's kept draft.
+    ...(draftKey !== undefined && {
+      onRefusedAfterClosing: (outgoing: Outgoing) => giveBackToComposerDraft(draftKey, outgoing.text),
+    }),
   });
   // #801: what was written on the home goes once the conversation is open: from here it is any message of the composer,
   // sent, retried or given back by the same log.
@@ -534,8 +542,12 @@ export function RoomView({
   const { archived } = archive;
   // #1043, #1215: the Room's call. Read only where one can be: a server with the call media (LIVEKIT_*) lets an admin
   // start one (canStartCall), and the log shows anyone else that one happened.
+  // #1244 (ADR-0143): and a server with the meeting gateway lets a member bring agents to an external meeting.
   const callsShown =
-    !personal && (permissions.canStartCall || log.events.some((event) => event.type.startsWith("call.")));
+    !personal &&
+    (permissions.canStartCall ||
+      permissions.canBringAgentToMeeting ||
+      log.events.some((event) => event.type.startsWith("call.")));
   const roomCall = useRoomCall({
     client,
     roomId: room.id,
@@ -546,8 +558,12 @@ export function RoomView({
   });
   // #1070: Meetings, and the cards of calls that open it, only where the server has calls: a member sees them once it
   // answered the call. One without the call media answers 404, and the Room shows nothing of the calls it had.
-  const meetingsShown = callsShown && (permissions.canStartCall || roomCall.answered);
-  const [callDialog, setCallDialog] = useState(false);
+  const meetingsShown =
+    callsShown && (permissions.canStartCall || permissions.canBringAgentToMeeting || roomCall.answered);
+  // Which dialog is open: a call inside the Room, or (#1244) bringing agents to an external meeting.
+  const [callDialog, setCallDialog] = useState<"room" | "meeting" | null>(null);
+  // #1244: the agents of the call a meeting refused, picked again when Try again opens the dialog.
+  const [againAgentIds, setAgainAgentIds] = useState<string[]>([]);
   const activeCall = roomCall.call;
   const startedCall =
     activeCall !== null &&
@@ -650,6 +666,26 @@ export function RoomView({
   const callStrip = (presence: CallPresence) => (
     <CallStrip
       presence={presence}
+      meeting={
+        activeCall === null || activeCall.platform === "livekit"
+          ? undefined
+          : {
+              platform: activeCall.platform,
+              state: activeCall.meetingState,
+              agentNames: activeCall.agents.map((agent) => agent.name),
+            }
+      }
+      // #1244 (ADR-0143): the link stays on the server, so Try again ends the refused call and opens the dialog with
+      // its agents picked; the person pastes the link again. A failed end stays on the band, a failed start in the dialog.
+      onRetry={() => {
+        const agentIds = activeCall?.agents.map((agent) => agent.agentId) ?? [];
+        void roomCall.end().then((ended) => {
+          if (!ended) return;
+          setAgainAgentIds(agentIds);
+          setCallDialog("meeting");
+        });
+      }}
+      retrying={roomCall.ending}
       whoIs={whoIsInCall}
       canEnd={permissions.canStartCall || startedCall}
       ending={roomCall.ending}
@@ -903,17 +939,36 @@ export function RoomView({
           meetingsOpen={meetings !== null}
           toggleMeetings={meetingsShown ? toggleMeetings : undefined}
           callAction={
-            permissions.canStartCall && activeCall === null && !archived && !personal ? (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Start call"
-                title="Start call"
-                onClick={() => setCallDialog(true)}
-                className="shrink-0 text-foreground hover:text-foreground"
-              >
-                <Phone aria-hidden />
-              </Button>
+            activeCall === null &&
+            !archived &&
+            !personal &&
+            (permissions.canStartCall || permissions.canBringAgentToMeeting) ? (
+              <>
+                {permissions.canBringAgentToMeeting && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Bring agent to meeting"
+                    title="Bring agent to meeting"
+                    onClick={() => setCallDialog("meeting")}
+                    className="shrink-0 text-foreground hover:text-foreground"
+                  >
+                    <Video aria-hidden />
+                  </Button>
+                )}
+                {permissions.canStartCall && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Start call"
+                    title="Start call"
+                    onClick={() => setCallDialog("room")}
+                    className="shrink-0 text-foreground hover:text-foreground"
+                  >
+                    <Phone aria-hidden />
+                  </Button>
+                )}
+              </>
             ) : undefined
           }
         />
@@ -1033,6 +1088,7 @@ export function RoomView({
             names={names}
             ref={composer}
             roomName={roomName}
+            draftKey={draftKey}
             initialMention={initialMention}
             initialText={initialText}
             {...(personal && { mentionable: false, autoFocus: true, placeholder: "Ask Metis…" })}
@@ -1186,8 +1242,15 @@ export function RoomView({
         />
       )}
       <StartCallDialog
-        open={callDialog}
-        onClose={() => setCallDialog(false)}
+        // One per place, so a link typed for a meeting does not linger in the other.
+        key={callDialog ?? "closed"}
+        place={callDialog ?? "room"}
+        initialAgentIds={againAgentIds}
+        open={callDialog !== null}
+        onClose={() => {
+          setCallDialog(null);
+          setAgainAgentIds([]);
+        }}
         agents={people.agents.filter((agent) => !agent.archived)}
         onSubmit={roomCall.start}
       />

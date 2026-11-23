@@ -66,6 +66,12 @@ const ApiEnv = DatabaseEnv.extend({
    * the clients connect (`wss://…`), and the API key and secret that open rooms, sign the join tokens and verify its
    * webhooks. All three or none; without them, the routes of calls answer 404.
    */
+  /**
+   * #1225 (ADR-0141): the LLM gateway and Agora's key in it. With both, the catalog is the models the gateway has;
+   * with neither, OpenAI's, called directly.
+   */
+  LLM_GATEWAY_URL: z.url({ protocol: /^https?$/ }).optional(),
+  LLM_GATEWAY_API_KEY: z.string().min(1).optional(),
   LIVEKIT_URL: z.url().optional(),
   LIVEKIT_API_KEY: z.string().min(1).optional(),
   LIVEKIT_API_SECRET: z.string().min(1).optional(),
@@ -251,6 +257,10 @@ const ApiEnv = DatabaseEnv.extend({
       message: "the call media needs LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET, or none of them",
     },
   )
+  .refine((env) => (env.LLM_GATEWAY_URL === undefined) === (env.LLM_GATEWAY_API_KEY === undefined), {
+    path: ["LLM_GATEWAY_API_KEY"],
+    message: "the LLM gateway needs LLM_GATEWAY_URL and LLM_GATEWAY_API_KEY, or neither",
+  })
   .refine((env) => env.CALL_BRIDGE_TOKEN === undefined || env.LIVEKIT_URL !== undefined, {
     path: ["CALL_BRIDGE_TOKEN"],
     message: "the call's voice bridge needs the call media (LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET)",
@@ -323,6 +333,10 @@ export function loadConfig(env: Env = process.env) {
     logLevel: parsed.LOG_LEVEL,
     databaseUrl: parsed.API_DATABASE_URL,
     openAiModels: parsed.OPENAI_MODELS,
+    ...(parsed.LLM_GATEWAY_URL &&
+      parsed.LLM_GATEWAY_API_KEY && {
+        llmGateway: { url: parsed.LLM_GATEWAY_URL, apiKey: parsed.LLM_GATEWAY_API_KEY },
+      }),
     ...(parsed.SUBSCRIPTION_PROVIDERS.length && {
       subscriptions: {
         providers: parsed.SUBSCRIPTION_PROVIDERS,

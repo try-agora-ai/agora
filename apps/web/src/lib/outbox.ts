@@ -69,9 +69,9 @@ function createOutbox(first: OutboxView, firstOpenedAtSeq: number | undefined) {
     onSent: (event) => {
       if (shown) view.onSent(event);
     },
-    onRefused: (message, reason, mention, code, queueLimit) => {
-      if (shown) view.onRefused(message, reason, mention, code, queueLimit);
-    },
+    // #1231: a refusal reaches the last view even when hidden, which keeps the message for when the Room opens again.
+    onRefused: (message, reason, mention, code, queueLimit) =>
+      view.onRefused(message, reason, mention, code, queueLimit),
   });
   return {
     queue: {

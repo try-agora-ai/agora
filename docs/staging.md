@@ -18,6 +18,7 @@ O código não sabe que roda no Railway (ADR-0021): nada em `apps/`, `packages/`
 | `meeting-gateway` *(a criar; fora da #1243)* | `apps/meeting-gateway/Dockerfile`; sem porta, sem banco ([ADR-0144](adr/0144-gateway-de-reuniao-pede-trabalho-a-api.md)); uma reunião por réplica, cada réplica com 1 a 2 vCPU e cerca de 2 GB (um Chrome com janela sob Xvfb) | Não | Não: réplica livre pergunta à `api` por uma reunião a cada 2 s |
 | `Postgres` | PostgreSQL 18 com a extensão pgvector (os vetores do Core, [ADR-0128](adr/0128-busca-vetorial-do-core-em-pgvector.md)): imagem do template oficial do Railway (`ghcr.io/railwayapp-templates/postgres-ssl:18`, com `vector` 0.8.7 em 2026-11-17), com o volume dele | Não | Não |
 | `valkey` | Imagem `valkey/valkey:9.1` com volume em `/data` (ADR-0017) | Não | Não |
+| `llm-gateway` *(a criar, #1225)* | Imagem `ghcr.io/eliasbiondo/antirion@sha256:d4617950bd053770b93892f733932924f61d56a92acd67012dbeb0d36994db90` (Antirion v0.1.1, [ADR-0141](adr/0141-gateway-de-llm-auto-hospedado.md)), com volume em `/var/lib/antirion`; dados na porta 8080, console e Admin API na 8081 | Só o console (8081), para o fundador; os dados (8080) só pela rede privada | Não |
 
 O bucket `connectors` é do Railway e usa seu endpoint S3 e as variáveis `CONNECTORS_S3_*`; não participa da rede privada dos containers (ADR-0021). O Temporal Cloud é externo ao Railway: os workers `upsert-queue` e `connectors` executam no serviço `connectors`, e os de runs no `run-worker`. Só a `web` tem domínio público; API, Core, cofre e Connectors se comunicam pela rede privada.
 
@@ -92,6 +93,9 @@ Só os nomes. Os valores ficam nas variáveis do Railway e em lugar nenhum do re
 | `web` | `ATTACHMENT_IMAGE_ORIGIN` | Origem das URLs assinadas do bucket `connectors`: esquema e host de uma delas, sem caminho. Conforme `CONNECTORS_S3_FORCE_PATH_STYLE`, é a de `CONNECTORS_S3_ENDPOINT` ou a mesma com o bucket no início do host. Sem ela, imagem de mensagem aparece como cartão de arquivo. |
 | `web` | `RAILWAY_DOCKERFILE_PATH` | `apps/web/Dockerfile` |
 | `valkey` | `VALKEY_PASSWORD` | Gerada só para o staging |
+| `api`, `run-worker` | `LLM_GATEWAY_URL`, `LLM_GATEWAY_API_KEY` | O gateway de LLM ([ADR-0141](adr/0141-gateway-de-llm-auto-hospedado.md)): `http://${{llm-gateway.RAILWAY_PRIVATE_DOMAIN}}:8080` e a chave `agora` criada no gateway, o mesmo par nos dois serviços. As duas ou nenhuma; sem elas, OpenAI direta com `OPENAI_API_KEY` |
+| `llm-gateway` | `ANTIRION_BOOTSTRAP_TOKEN`, `ANTIRION_ENCRYPTION_KEY` | Gerados só para o staging (`openssl rand -hex 32` e `openssl rand -base64 32`), sem imprimir. O token entra no console; a chave cifra as chaves dos provedores guardadas no volume e não pode mudar depois |
+| `llm-gateway` | `ANTIRION_HOST`, `ANTIRION_PUBLIC_ORIGIN`, `ANTIRION_DATA_PLANE_URL` | `::` (a rede privada é IPv6), `https://<domínio do console>` e `http://${{llm-gateway.RAILWAY_PRIVATE_DOMAIN}}:8080` |
 
 ### Library e workers
 
@@ -139,6 +143,31 @@ Para conferir: convidar um endereço próprio em Members; o email chega, e o log
 O nginx resolve o nome de um `proxy_pass` uma vez só, ao subir. Depois de um redeploy, a API pode ganhar outro endereço na rede privada, e a web continuaria chamando o antigo até ser reiniciada. Por isso o destino fica numa variável do nginx e ele pergunta de novo ao `resolver` a cada 10 s. O endereço do DNS vem de `NGINX_RESOLVER` para a imagem não depender do Railway: `127.0.0.11` numa rede do Docker (é o que o `scripts/smoke-images.sh` usa), `[fd12::10]` na rede privada do Railway. O Railway não promete que esse endereço nunca muda: se a web passar a responder 502 em `/api` depois de um deploy, confira o DNS interno na documentação de Private Networking. O 502 aparece no log da web como uma linha JSON com `"status":502` e o `upstream_status` e o `upstream_addr` da tentativa; a falha de conexão fica abaixo do nível `crit` do `error_log` (#321). Erros `crit`, como um diretório temporário sem permissão, chegam ao stderr só com a mensagem do nginx: eles vão por syslog a uma porta UDP local do container, e `apps/web/error-log-filter.sh` corta o IP do cliente, a requisição com a query, o Host e o Referer que o nginx acrescenta (ADR-0014). Nenhum arquivo os guarda; se o leitor ou o stderr ficarem lentos, erros se perdem, e o nginx não trava nem o número de processos cresce. Se o leitor (`socat`), o filtro ou o nginx morrer, o container sai com erro, e a política de reinício do serviço o sobe de novo (no Railway, por padrão, reiniciar em caso de falha).
 
 O cache do resolver é de cada worker, e só é renovado no próximo pedido depois de vencer: não há uma consulta periódica compartilhada. Um primeiro 200 no IP novo pode vir de um worker sem cache enquanto outro ainda usa o IP antigo (#552). Por isso, depois de a API nova estar saudável e de terminarem os pedidos antigos, o smoke lê o `valid` de `nginx -T` e observa o `Date` das respostas estáticas até ultrapassar essa validade, inclusive o segundo do vencimento. Só então confere a API, sem retry de 502. A regressão mantém conexões presas a quatro workers, troca o IP e verifica pedidos posteriores também após uma segunda expiração. O `resolver` e o `proxy_pass` com variável continuam comuns a todos os caminhos da API, inclusive SSE; essa configuração já existia antes da compressão do PR #491.
+
+## Gateway de LLM
+
+O serviço `llm-gateway` ([ADR-0141](adr/0141-gateway-de-llm-auto-hospedado.md), #1225) leva os Runs por chave de API à OpenAI, à Anthropic e ao DeepSeek. As chaves dos provedores ficam só nele, cadastradas pelo fundador no console; nenhum serviço nosso as vê. Sobe sem arquivo de configuração: o que ele guarda (provedores, Models, chaves, a política) fica no volume.
+
+**O que ele não guarda.** A política de observabilidade fica com a captura de conteúdo desligada e travada e com zero data retention:
+
+```json
+{"spec":{"observability":{"content":{"enabled":false},"zero_data_retention":true,"locked":["content.enabled","zero_data_retention"]}}}
+```
+
+Ela é aplicada por `PUT /admin/v1/settings/policies`, com o `If-Match` do `GET` anterior e o token de administração, e conferida por `GET` (testado em 2026-11-23 na mesma imagem). O runtime ainda manda `x-antirion-log-content: false` em cada chamada.
+
+**Nome do Model.** Cada Model leva como nome o id do catálogo, senão não aparece no Ágora: `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `deepseek-v4-pro`, `deepseek-flash`. O deployment de cada um aponta para o mesmo id no provedor.
+
+**Montagem** (todo comando com `--environment staging`):
+
+1. **Fundador, no painel:** crie o serviço vazio `llm-gateway` no ambiente `staging`, com a imagem acima (por digest), um volume em `/var/lib/antirion` e um domínio público só para a porta 8081. Se o volume não for gravável pelo usuário da imagem (65532), defina `RAILWAY_RUN_UID=0`. O `railway add` não aceita `--environment`, e a guarda do repo o recusa.
+2. **Worker:** as variáveis do serviço, geradas sem imprimir: `railway variables --service llm-gateway --environment staging --skip-deploys --set "ANTIRION_BOOTSTRAP_TOKEN=$(openssl rand -hex 32)" --set "ANTIRION_ENCRYPTION_KEY=$(openssl rand -base64 32)" --set "ANTIRION_HOST=::" --set "ANTIRION_PUBLIC_ORIGIN=https://<domínio>" --set 'ANTIRION_DATA_PLANE_URL=http://${{llm-gateway.RAILWAY_PRIVATE_DOMAIN}}:8080'`; depois `railway redeploy --service llm-gateway --environment staging`.
+3. **Worker:** aplica a política acima e cria a chave `agora` (`POST /admin/v1/keys`, `{"name":"agora","spec":{}}`), lendo o token do Railway para uma variável do shell e a chave criada direto para `railway variables --set` na `api` e no `run-worker`, sem imprimir. `LLM_GATEWAY_URL` ainda não.
+4. **Fundador, no console** (`https://<domínio>/ui/`, entrando com o token do passo 2, que está nas variáveis do serviço no painel): crie a sua conta, com segundo fator, e deixe de usar o token. Em **Providers**, cadastre OpenAI, Anthropic e DeepSeek com as chaves dele (o teste da conexão precisa passar). Em **Models**, crie os Models com os nomes acima.
+5. **Worker:** com os Models criados, define `LLM_GATEWAY_URL` na `api` e no `run-worker` e faz o redeploy dos dois. Antes disso, nenhum Run muda de caminho.
+6. **Prova:** um Run por provedor numa Room do staging; no console, o Request log mostra cada chamada com modelo, tokens e custo e sem corpo. Manage → Models mostra os três provedores como prontos.
+
+**Voltar ao caminho direto:** remova `LLM_GATEWAY_URL` e `LLM_GATEWAY_API_KEY` da `api` e do `run-worker` e faça o redeploy. Os agents com modelo da Anthropic ou do DeepSeek ficam sem rodar (indisponível) até voltarem ao gateway ou serem editados.
 
 ## Valkey
 

@@ -25,14 +25,13 @@ it("lists subscription models only inside the configured workspace", async () =>
     { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6 (subscription)", provider: "anthropic" },
   ]);
   expect((await listSupportedModels(deps, { workspaceId: "external" })).map((model) => model.id)).toEqual([
-    "gpt-5",
-    "gpt-5-mini",
-    "gpt-4.1",
+    "gpt-6.2-astra",
+    "gpt-6.2-sol",
+    "gpt-6.1-terra",
     "gpt-6.1-sol",
+    "gpt-6-astra",
     "gpt-6-sol",
     "gpt-6-luna",
-    "gpt-6-astra",
-    "gpt-5.6-luna",
   ]);
   expect(createSubscriptionModels()).toEqual([]);
 });
