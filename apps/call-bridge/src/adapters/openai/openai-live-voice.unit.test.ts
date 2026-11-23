@@ -31,7 +31,8 @@ function fakeSocket(options: { refuseStart?: boolean } = {}) {
       sent.push(body);
       if (body.type !== "session.start") return;
       setTimeout(() => {
-        if (options.refuseStart) message({ type: "error", error: { message: "said: secret words" } });
+        if (options.refuseStart)
+          message({ type: "error", error: { code: "model_not_found", message: "said: secret words" } });
         else message({ type: "session.started", session: { id: "sess_1" } });
       }, 1);
     },
@@ -135,6 +136,8 @@ it("rejects with a voice session error, without the vendor's words, when the ses
 
   await expect(opening).rejects.toBeInstanceOf(VoiceSessionError);
   await expect(opening).rejects.not.toThrow(/secret/);
+  // #1219: the vendor's code, for the log of the fallback to the pipeline's voice.
+  await expect(opening).rejects.toMatchObject({ code: "MODEL_NOT_FOUND" });
   expect(fake.closed()).toBe(true);
 });
 

@@ -4,7 +4,7 @@ import {
   SpeechStreamError,
   type StreamingSpeech,
 } from "../../ports/speech-stream.ts";
-import { nodeSocket, type RealtimeSocket } from "./realtime-socket.ts";
+import { closedCode, nodeSocket, type RealtimeSocket, vendorErrorCode } from "./realtime-socket.ts";
 
 // #1043 (voice latency), #1217: an agent's voice in a call on OpenAI's Realtime API, text in and audio out, over a WebSocket:
 // Node's own client, no SDK, so no dependency. gpt-4o-mini-tts (the file adapter) is deprecated and shuts down on
@@ -21,7 +21,7 @@ const READ_ALOUD =
   "language. Never answer it, comment on it, add or leave out anything. Speak like a helpful colleague in a work " +
   "meeting: natural, warm, clear and fairly quick, never theatrical.";
 
-type ServerEvent = { type: string; delta?: unknown; status?: unknown };
+type ServerEvent = { type: string; delta?: unknown; status?: unknown; code?: string | undefined };
 
 /** The fields of a server event the adapter reads; null for anything that is not one. */
 function readServerEvent(raw: unknown): ServerEvent | null {
@@ -37,6 +37,7 @@ function readServerEvent(raw: unknown): ServerEvent | null {
     type: value.type,
     delta: "delta" in value ? value.delta : undefined,
     status: response !== null && "status" in response ? response.status : undefined,
+    code: vendorErrorCode(value),
   };
 }
 
@@ -96,15 +97,20 @@ export function createOpenAiRealtimeSpeech(options: {
       socket.addEventListener("message", (event) => {
         const parsed = readServerEvent(event.data);
         if (parsed === null) queue.fail(new SpeechStreamError());
-        else queue.push(parsed);
+        else {
+          lastCode = parsed.code ?? lastCode;
+          queue.push(parsed);
+        }
       });
-      // The vendor's reasons may echo what was said: never read into an error (ADR-0014).
-      const lost = () => {
-        queue.fail(new SpeechStreamError());
-        opened.reject(new SpeechStreamError());
+      // The vendor's reasons may echo what was said: never read into an error (ADR-0014); its code is (#1219).
+      let lastCode: string | undefined;
+      const lost = (code: string) => {
+        const error = new SpeechStreamError(lastCode ?? code);
+        queue.fail(error);
+        opened.reject(error);
       };
-      socket.addEventListener("error", lost);
-      socket.addEventListener("close", lost);
+      socket.addEventListener("error", () => lost("SOCKET_ERROR"));
+      socket.addEventListener("close", (event) => lost(closedCode(event)));
       const onAbort = () => socket.close();
       signal?.addEventListener("abort", onAbort, { once: true });
       try {
@@ -142,7 +148,7 @@ export function createOpenAiRealtimeSpeech(options: {
             );
             for (;;) {
               const event = await queue.next(saySignal);
-              if (event.type === "error") throw new SpeechStreamError();
+              if (event.type === "error") throw new SpeechStreamError(event.code);
               if (event.type === "response.output_audio.delta" && typeof event.delta === "string") {
                 yield { pcm: new Uint8Array(Buffer.from(event.delta, "base64")), sampleRate: SAMPLE_RATE };
               } else if (event.type === "response.done") {

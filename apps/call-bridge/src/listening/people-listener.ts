@@ -152,7 +152,9 @@ export function listenToPeople(
       // A session lost while the person still speaks (the transcriber's connection closed): a new one hears them.
       const current = people.get(identity);
       if (current?.kind === "live" && !current.session.isOpen()) {
-        deps.logger.warn("call listening lost", {});
+        // #1219: with the vendor's code, so a wrong key or model on a deploy reads in the log, not only that it was lost.
+        const failure = current.session.failure();
+        deps.logger.warn("call listening lost", failure === null ? {} : errorFields(failure));
         forget(identity);
       }
       const state = people.get(identity);

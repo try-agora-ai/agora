@@ -41,8 +41,11 @@ export type SpeechToSpeech = {
 };
 
 export class VoiceSessionError extends Error {
-  constructor() {
+  /** #1219: the vendor's short error code (`MODEL_NOT_FOUND`), which the log takes; never its message (ADR-0014). */
+  readonly code: string | undefined;
+  constructor(code?: string) {
     super("The voice session failed");
     this.name = "VoiceSessionError";
+    this.code = code;
   }
 }

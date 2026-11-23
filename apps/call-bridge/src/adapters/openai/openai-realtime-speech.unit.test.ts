@@ -33,7 +33,10 @@ function fakeSocket(script: { deltas: (sentence: string) => string[]; fail?: boo
       const sentence = parsed.sentence ?? "";
       setTimeout(() => {
         if (script.fail) {
-          message({ type: "error", error: { type: "invalid_request_error", message: "quota" } });
+          message({
+            type: "error",
+            error: { type: "invalid_request_error", code: "insufficient_quota", message: "quota" },
+          });
           return;
         }
         for (const delta of script.deltas(sentence)) message({ type: "response.output_audio.delta", delta });
@@ -105,8 +108,9 @@ it("each sentence becomes an audio response, and its deltas come out as PCM in o
   expect(fake.closed()).toBe(true);
 });
 
-// fails if: an error of the voice is swallowed (the call would wait in silence) or carries the vendor's message
-it("an error event of the voice rejects with a speech error that holds no vendor text", async () => {
+// fails if: an error of the voice is swallowed (the call would wait in silence), carries the vendor's message, or
+// leaves out the vendor's code, which the log needs to tell a spent quota from a dropped line (#1219)
+it("an error event of the voice rejects with a speech error that holds the vendor's code and no vendor text", async () => {
   const fake = fakeSocket({ deltas: () => [], fail: true });
   const speech = createOpenAiRealtimeSpeech({
     apiKey: "sk-test",
@@ -124,5 +128,6 @@ it("an error event of the voice rejects with a speech error that holds no vendor
 
   await expect(said).rejects.toBeInstanceOf(SpeechStreamError);
   await expect(said).rejects.not.toThrow(/quota/);
+  await expect(said).rejects.toMatchObject({ code: "INSUFFICIENT_QUOTA" });
   session.close();
 });

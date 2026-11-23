@@ -14,6 +14,8 @@ export type TranscriptionSession = {
   close(): void;
   /** False once the session is lost (the vendor's connection closed) or closed: it hears nothing more. */
   isOpen(): boolean;
+  /** #1219: what the session was lost with, for the log; null while open or once closed by us. */
+  failure(): SpeechTranscriberError | null;
 };
 
 export type SpeechTranscriber = {
@@ -24,9 +26,12 @@ export type SpeechTranscriber = {
 
 export class SpeechTranscriberError extends Error {
   readonly status: number | null;
-  constructor(status: number | null) {
+  /** #1219: the vendor's short error code (`INVALID_API_KEY`), which the log takes; never its message (ADR-0014). */
+  readonly code: string | undefined;
+  constructor(status: number | null, code?: string) {
     super(`The speech transcriber failed${status === null ? "" : ` (status ${status})`}`);
     this.name = "SpeechTranscriberError";
     this.status = status;
+    this.code = code;
   }
 }

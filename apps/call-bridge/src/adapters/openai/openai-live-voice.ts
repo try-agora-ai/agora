@@ -1,5 +1,5 @@
 import { type SpeechToSpeech, type VoiceSession, VoiceSessionError } from "../../ports/voice-session.ts";
-import { nodeSocket, type RealtimeSocket } from "./realtime-socket.ts";
+import { closedCode, nodeSocket, type RealtimeSocket, vendorErrorCode } from "./realtime-socket.ts";
 
 // #1218 (ADR-0139): an agent's speech-to-speech voice on OpenAI's GPT-Live (`v1/live/sessions`), full duplex over a
 // WebSocket: Node's own client, no SDK, so no dependency. Delegation is `client`: what the model takes for work comes
@@ -35,7 +35,7 @@ function instructionsFor(agentName: string): string {
   ].join("\n");
 }
 
-type ServerEvent = { type: string; delta?: unknown; delegationId?: unknown };
+type ServerEvent = { type: string; delta?: unknown; delegationId?: unknown; code?: string | undefined };
 
 /** The fields of a server event the adapter reads; null for anything that is not one. */
 function readServerEvent(raw: unknown): ServerEvent | null {
@@ -51,6 +51,7 @@ function readServerEvent(raw: unknown): ServerEvent | null {
     type: value.type,
     delta: "delta" in value ? value.delta : undefined,
     delegationId: delegation !== null && "id" in delegation ? delegation.id : undefined,
+    code: vendorErrorCode(value),
   };
 }
 
@@ -81,11 +82,11 @@ export function createOpenAiLiveVoice(options: {
       const send = (event: Record<string, unknown>) => {
         if (!ended) socket.send(JSON.stringify(event));
       };
-      // The vendor's reasons may echo what was said: never read into an error (ADR-0014).
-      const lost = () => {
+      // The vendor's reasons may echo what was said: never read into an error (ADR-0014); its code is (#1219).
+      const lost = (code: string | undefined) => {
         if (ended) return;
         ended = true;
-        started.reject(new VoiceSessionError());
+        started.reject(new VoiceSessionError(code));
         if (live) events.lost();
       };
       socket.addEventListener("open", () =>
@@ -115,11 +116,11 @@ export function createOpenAiLiveVoice(options: {
         } else if (event.type === "session.closed" || event.type === "error") {
           // An error event may be about one message only, but nothing here can tell which: the session is given up.
           socket.close();
-          lost();
+          lost(event.code);
         }
       });
-      socket.addEventListener("error", lost);
-      socket.addEventListener("close", lost);
+      socket.addEventListener("error", () => lost("SOCKET_ERROR"));
+      socket.addEventListener("close", (event) => lost(closedCode(event)));
       const onAbort = () => socket.close();
       signal?.addEventListener("abort", onAbort, { once: true });
       try {

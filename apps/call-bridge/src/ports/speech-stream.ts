@@ -20,8 +20,11 @@ export type StreamingSpeech = {
 };
 
 export class SpeechStreamError extends Error {
-  constructor() {
+  /** #1219: the vendor's short error code (`INSUFFICIENT_QUOTA`), which the log takes; never its message (ADR-0014). */
+  readonly code: string | undefined;
+  constructor(code?: string) {
     super("The voice failed");
     this.name = "SpeechStreamError";
+    this.code = code;
   }
 }
