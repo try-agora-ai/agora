@@ -1,10 +1,16 @@
 // #1218 (ADR-0139): the people of a call, mixed into one stream for the agents' speech-to-speech voices, which hear a
-// single input. Each person's track comes apart, at the same rate and in real time. Whoever completes a frame first sets
-// the pace: the others' audio waiting, up to a frame, is added to it, so two people talking at once are heard at once,
-// never one after the other, and the mix keeps the pace of real time.
+// single input. Each person's track comes apart, at the same rate and in real time. One person sets the pace (#1219):
+// only their complete frames go out, with the others' audio waiting, up to a frame, added to them, so two people talking
+// at once are heard at once, never one after the other. Before, any person's complete frame went out, and two tracks in
+// 10 ms pieces came out at ~1.33x real time, past the 1.2x the vendor takes before it ends the session.
 
 /** 20 ms of 16-bit mono PCM at 24 kHz. */
 const FRAME_BYTES = (24_000 * 2 * 20) / 1000;
+/**
+ * #1219: someone else with this much waiting means the one who set the pace stopped sending (muted, or gone without a
+ * word): they set it from then on. Three frames, 60 ms, well above the media server's jitter between two tracks.
+ */
+const STALLED_BYTES = FRAME_BYTES * 3;
 
 export type PeopleMix = {
   /** A piece of `identity`'s track, 16-bit mono PCM at 24 kHz. */
@@ -15,6 +21,8 @@ export type PeopleMix = {
 
 export function mixPeople(out: (pcm: Uint8Array) => void): PeopleMix {
   const waiting = new Map<string, Uint8Array>();
+  /** #1219: whose complete frames go out. */
+  let pace: string | null = null;
 
   /** Up to a frame of `identity`'s audio, at least `least` bytes; null when less is waiting. */
   const take = (identity: string, least: number): Uint8Array | null => {
@@ -34,6 +42,10 @@ export function mixPeople(out: (pcm: Uint8Array) => void): PeopleMix {
         joined.set(pcm, before.length);
         waiting.set(identity, joined);
       }
+      const mine = waiting.get(identity)?.length ?? 0;
+      if (pace === null && mine >= FRAME_BYTES) pace = identity;
+      if (pace !== identity && mine >= STALLED_BYTES) pace = identity;
+      if (pace !== identity) return;
       for (let frame = take(identity, FRAME_BYTES); frame !== null; frame = take(identity, FRAME_BYTES)) {
         const mixed = new Int32Array(FRAME_BYTES / 2);
         const add = (bytes: Uint8Array) => {
@@ -56,6 +68,7 @@ export function mixPeople(out: (pcm: Uint8Array) => void): PeopleMix {
     },
     gone(identity) {
       waiting.delete(identity);
+      if (pace === identity) pace = null;
     },
   };
 }
