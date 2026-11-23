@@ -75,7 +75,7 @@ export function CallControl({ state }: { state: CallControlState }) {
             Call
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" className="w-max">
           {state.canStart && (
             <DropdownMenuItem onSelect={state.onStart}>
               <Phone aria-hidden />
