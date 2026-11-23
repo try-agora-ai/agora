@@ -11,7 +11,7 @@ const topK = z.coerce.number().int().min(1).max(100);
  * #319, ADR-0048: how many chunks a search asks for on each model, as `model=k` separated by commas: Dust's
  * `recommendedTopK` for its large-context models, 32 chunks of up to 512 tokens, 16 384 tokens a search.
  * #1254: every model an agent may run on is named, offered, retired or by subscription. Each has a window of at least
- * 272 000 tokens (pi 1.1.0's listing, 2026-11-23), so 32 is at most 6 % of it; a model added with a smaller window
+ * 272 000 tokens (pi 1.1.0's listing, 2026-11-23), so 32 is about 6 % of it at most; a model added with a smaller window
  * gets its own value. config.unit.test.ts fails when a model of the catalog is missing here.
  */
 const SEARCH_TOP_K_MODELS = [
