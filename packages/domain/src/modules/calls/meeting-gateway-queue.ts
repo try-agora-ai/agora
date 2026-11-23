@@ -126,6 +126,9 @@ export async function claimMeeting(
   const [queued = []] = await deps.redis.readExpiringSets([QUEUE_KEY], deps.clock.now().getTime());
   for (const callId of queued) {
     const raw = await deps.redis.take(pendingKey(callId));
+    // #1270: stamped right after the take, before anything slower, so the sweep's two sightings never fall in between.
+    // A replica stalled past them anyway hands over a call that ended, and its first report hears `leave`.
+    if (raw !== null) await heardNow(deps, callId);
     await deps.redis.removeFromExpiringSet(QUEUE_KEY, callId);
     const pending = raw === null ? undefined : readPending(raw);
     if (pending === undefined) continue;
@@ -134,7 +137,6 @@ export async function claimMeeting(
     const auth = await starterOf(deps.db, { workspaceId: found.workspaceId }, found);
     if (auth === null) continue;
     await deps.redis.putExpiring(attendingKey(callId), "joining", ATTENDING_SECONDS);
-    await heardNow(deps, callId);
     const roomName = (await findRoomName(deps.db, auth, found.roomId)) ?? "Room";
     deps.logger.info("meeting gateway claimed", { callId: toPublicId("call", callId), platform: found.platform });
     return {

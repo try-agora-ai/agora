@@ -222,6 +222,7 @@ it("reads how long a meeting gateway may be quiet, and how often that is checked
   expect(config.meetingGatewaySweep).toEqual({ quietForMs: 600_000, checkEveryMs: 30_000 });
   expect(() => loadConfig({ ...required, CALL_GATEWAY_QUIET_AFTER_MS: "60000" })).toThrow(ConfigError);
   expect(() => loadConfig({ ...required, CALL_GATEWAY_QUIET_AFTER_MS: "90000000" })).toThrow(ConfigError);
+  expect(() => loadConfig({ ...required, CALL_GATEWAY_CHECK_INTERVAL_MS: "90000000" })).toThrow(ConfigError);
 });
 
 // fails if: the limit of cost is kept in dollars, as a fraction, or is not a whole number of millionths of a dollar:
