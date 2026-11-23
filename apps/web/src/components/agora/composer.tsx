@@ -20,7 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { MessageParts } from "@/lib/api.ts";
 import { ATTACHMENT_ACCEPT, attachmentProblem, MAX_ATTACHMENTS } from "@/lib/attachments.ts";
-import { keepComposerDraft, readComposerDraft } from "@/lib/composer-draft.ts";
+import { keepComposerDraft, onComposerDraftsForgotten, readComposerDraft } from "@/lib/composer-draft.ts";
 import { useDictation } from "@/lib/dictation.ts";
 import {
   type Draft,
@@ -336,8 +336,11 @@ export function Composer({
   const keptText = useRef(draftText);
   const latestText = useRef(draftText);
   latestText.current = draftText;
+  // Another tab signed out: nothing this one writes from now on is kept, the edit still waiting included.
+  const forgotten = useRef(false);
+  useEffect(() => onComposerDraftsForgotten(() => (forgotten.current = true)), []);
   const keepChange = useCallback(() => {
-    if (draftKey === undefined || latestText.current === keptText.current) return;
+    if (draftKey === undefined || forgotten.current || latestText.current === keptText.current) return;
     keptText.current = latestText.current;
     keepComposerDraft(draftKey, latestText.current);
   }, [draftKey]);
