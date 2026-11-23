@@ -786,7 +786,7 @@
                       "@agora/connectors",
                       "@agora/connectors/*"
                     ],
-                    "message": "apps/call-bridge is a service with no database (ADR-0140): of @agora/domain it takes only the logger and the ids (@agora/domain/logger, /ids); what it knows of a call comes from the API over HTTP."
+                    "message": "apps/call-bridge is a service with no database (ADR-0140): of @agora/domain it takes only the logger, the ids and the rule of calling an agent by name (@agora/domain/logger, /ids, /addressing); what it knows of a call comes from the API over HTTP."
                   },
                   {
                     "group": [
@@ -839,7 +839,7 @@
                       "@agora/connectors",
                       "@agora/connectors/*"
                     ],
-                    "message": "apps/call-bridge is a service with no database (ADR-0140): of @agora/domain it takes only the logger and the ids (@agora/domain/logger, /ids); what it knows of a call comes from the API over HTTP."
+                    "message": "apps/call-bridge is a service with no database (ADR-0140): of @agora/domain it takes only the logger, the ids and the rule of calling an agent by name (@agora/domain/logger, /ids, /addressing); what it knows of a call comes from the API over HTTP."
                   },
                   {
                     "group": [

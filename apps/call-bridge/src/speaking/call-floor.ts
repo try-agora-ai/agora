@@ -2,8 +2,9 @@ import type { BridgeSpeechResponse } from "@agora/contracts";
 import { errorFields, type Logger } from "@agora/domain/logger";
 import { type CallReplyHop, recordCallReplyHop } from "@agora/telemetry";
 import type { AgentVoice } from "../ports/media-room.ts";
-import type { StreamingSpeech } from "../ports/speech-stream.ts";
+import type { SpeechChunk, StreamingSpeech } from "../ports/speech-stream.ts";
 import { sentencesOf } from "./sentences.ts";
+import type { VoiceFront } from "./voice-front.ts";
 
 type SpeechOutcome = "spoken" | "interrupted" | "failed";
 
@@ -20,6 +21,8 @@ export type CallFloor = {
   cut(participant: string): void;
   /** The end of a person's question that became the line `seq`, by the bridge's clock: where the latency starts. */
   heard(seq: number, speechEndedAt: number): void;
+  /** Whether a reply is being said now. */
+  busy(): boolean;
 };
 
 /** How many of the latest lines keep the time their speech ended: a reply answers one of the last few. */
@@ -33,10 +36,13 @@ const SENTENCE_TIMEOUT_MS = 20_000;
  * speak takes the floor back. Interrupting is only stopping our audio: the buffered voice is dropped, so it goes quiet
  * within a frame. The latency is logged and recorded hop by hop, never the text.
  *
- * #1218 plugs in here: a speech-to-speech voice says the reply instead of `StreamingSpeech`, under the same floor.
+ * #1218 (ADR-0139): with the speech-to-speech voice on, a reply whose agent has a delegation our gate accepted is said
+ * by its voice session, under the same floor; any other is said by the pipeline's voice, as before.
  */
 export function createCallFloor(deps: {
   speech: StreamingSpeech;
+  /** #1218: the speech-to-speech voices, when they are on. */
+  front?: () => VoiceFront | null;
   logger: Logger;
   now: () => number;
   ids: { callId: string };
@@ -60,39 +66,46 @@ export function createCallFloor(deps: {
         voice.cut();
       },
     };
-    let session: Awaited<ReturnType<StreamingSpeech["open"]>> | null = null;
+    const live = deps.front?.()?.reply(speech.agentId, speech.text, control.signal) ?? null;
     try {
-      session = await deps.speech.open({ voice: speaker.voice, signal: control.signal });
-      for (const sentence of sentencesOf(speech.text)) {
+      for await (const chunk of live ?? pipeline(speech.text, speaker, control.signal)) {
         if (interrupted) break;
-        const signal = AbortSignal.any([control.signal, AbortSignal.timeout(SENTENCE_TIMEOUT_MS)]);
-        for await (const chunk of session.say([sentence], { signal })) {
-          if (interrupted) break;
-          firstAudioAt ??= deps.now();
-          await voice.play(chunk.pcm, chunk.sampleRate);
-        }
+        firstAudioAt ??= deps.now();
+        await voice.play(chunk.pcm, chunk.sampleRate);
       }
       if (!interrupted) await voice.finished();
     } catch (error) {
       if (!interrupted) {
         voice.cut();
-        deps.logger.warn("call reply not spoken", { ...ids, ...errorFields(error) });
+        deps.logger.warn("call reply not spoken", { ...ids, live: live !== null, ...errorFields(error) });
         return "failed";
       }
     } finally {
-      session?.close();
       saying = null;
     }
     const outcome = interrupted ? "interrupted" : "spoken";
-    logLatency(speech, speaker, ids, { outcome, receivedAt, firstAudioAt });
+    logLatency(speech, speaker, ids, { outcome, receivedAt, firstAudioAt, live: live !== null });
     return outcome;
+  }
+
+  /** The pipeline's voice: the reply sentence by sentence, the first sounding while the next is made. */
+  async function* pipeline(text: string, speaker: Speaker, signal: AbortSignal): AsyncIterable<SpeechChunk> {
+    const session = await deps.speech.open({ voice: speaker.voice, signal });
+    try {
+      for (const sentence of sentencesOf(text)) {
+        if (signal.aborted) return;
+        yield* session.say([sentence], { signal: AbortSignal.any([signal, AbortSignal.timeout(SENTENCE_TIMEOUT_MS)]) });
+      }
+    } finally {
+      session.close();
+    }
   }
 
   function logLatency(
     speech: BridgeSpeechResponse,
     speaker: Speaker,
     ids: Record<string, string>,
-    at: { outcome: SpeechOutcome; receivedAt: number; firstAudioAt: number | null },
+    at: { outcome: SpeechOutcome; receivedAt: number; firstAudioAt: number | null; live: boolean },
   ) {
     const time = (iso: string | null) => (iso === null ? null : Date.parse(iso));
     const points = {
@@ -121,7 +134,9 @@ export function createCallFloor(deps: {
     deps.logger.info("call reply spoken", {
       ...ids,
       outcome: at.outcome,
-      model: deps.speech.model,
+      // #1218: which voice said it: the agent's voice session, or the pipeline's.
+      live: at.live,
+      model: at.live ? (deps.front?.()?.model ?? "") : deps.speech.model,
       voice: speaker.voice,
       ...Object.fromEntries(
         hops.map(([name, ms]) => [`${name.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase())}Ms`, ms]),
@@ -149,6 +164,7 @@ export function createCallFloor(deps: {
       deps.logger.info("call reply cut", { ...deps.ids, participant });
       saying.cut();
     },
+    busy: () => saying !== null,
     heard(seq, speechEndedAt) {
       heardEnds.set(seq, speechEndedAt);
       for (const old of heardEnds.keys()) {

@@ -2,7 +2,12 @@ export { recordAccessRequest } from "./access-request-metrics.ts";
 export { recordActionEnd, recordApprovalDecision } from "./approval-metrics.ts";
 export { recordAttachmentUpload } from "./attachment-metrics.ts";
 export { recordAttentionSent } from "./attention-metrics.ts";
-export { type CallReplyHop, recordCallReplyHop } from "./call-metrics.ts";
+export {
+  type CallReplyHop,
+  type CallVoiceDelegationOutcome,
+  recordCallReplyHop,
+  recordCallVoiceDelegation,
+} from "./call-metrics.ts";
 export { recordContextCut } from "./context-metrics.ts";
 export { recordDirectMessageOpened } from "./direct-message-metrics.ts";
 export { recordDraftRewrite } from "./draft-rewrite-metrics.ts";
