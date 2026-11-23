@@ -101,6 +101,8 @@ it("a meeting the gateway does not take ends the call, written by the system, an
   expect(events.filter((one) => one.type.startsWith("call.")).map((one) => [one.type, one.author.type])).toEqual([
     ["call.started", "user"],
     ["call.ended", "system"],
+    // #1278: no one spoke in it.
+    ["call.nothing_to_summarize", "system"],
   ]);
   expect(media.closed).toEqual(media.opened);
   expect(await getActiveCall(deps, owner, roomId)).toEqual({ ok: true, value: null });
