@@ -185,30 +185,26 @@ it("a Room left open in another tab does not bring the drafts back on closing af
   expect(stored()).not.toContain(DRAFT);
 });
 
-// fails if: an edit still waiting to be kept is written after another tab signed out and forgot every draft
-it("an edit not yet kept is not written after another tab signs out", async () => {
+// fails if: a tab that has not yet heard of another tab's sign-out writes its pending edit back after the clean-up
+it("an edit not yet kept is not written after another tab signed out, even before any news of it", async () => {
   renderApp(ROUTES, `/rooms/${ROOM_A.id}`);
   await type(DRAFT);
 
-  // The other tab signs out before the wait ends, and tells this one.
-  window.localStorage.setItem("agora:composer-drafts-forgotten", "1");
-  fireEvent(window, new StorageEvent("storage", { key: "agora:composer-drafts-forgotten", newValue: "1" }));
+  // The other tab signs out: it marks when, then forgets every draft. No storage event reaches this tab yet.
+  window.localStorage.setItem("agora:composer-drafts-forgotten", String(Date.now()));
   fireEvent(window, new Event("pagehide"));
 
   expect(stored()).not.toContain(DRAFT);
 });
 
-// fails if: a draft this tab wrote between another tab's sign-out and the news of it stays in the browser
-it("a draft written just before the news of another tab's sign-out is forgotten when the news arrives", async () => {
+// fails if: a sign-out in this browser stops every later Room from keeping its draft
+it("a Room opened after a sign-out keeps its draft again", async () => {
+  window.localStorage.setItem("agora:composer-drafts-forgotten", String(Date.now() - 60_000));
   renderApp(ROUTES, `/rooms/${ROOM_A.id}`);
+
   await type(DRAFT);
-  // Kept after the other tab had already forgotten every draft, before its storage event got here.
+
   await waitFor(() => expect(stored()).toContain(DRAFT));
-
-  window.localStorage.setItem("agora:composer-drafts-forgotten", "1");
-  fireEvent(window, new StorageEvent("storage", { key: "agora:composer-drafts-forgotten", newValue: "1" }));
-
-  expect(stored()).not.toContain(DRAFT);
 });
 
 // fails if: a browser that refuses storage breaks the composer or the Room

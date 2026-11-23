@@ -3,7 +3,9 @@
 // from the list are not kept (a name written whole becomes a mention again on sending). A browser that refuses storage
 // keeps nothing, and the composer works as before.
 const PREFIX = "agora:composer-draft:";
-// Written on signing out, so a tab left open drops what it had not kept yet (the `storage` event reaches other tabs).
+// When this browser last signed out, written before the drafts are forgotten. localStorage is synchronous and shared
+// by the tabs, so a tab opened before that moment reads it before each write and keeps nothing more, with no need to
+// hear of the sign-out first: what it wrote before the mark goes with the clean-up, and nothing after it is written.
 const FORGOTTEN = "agora:composer-drafts-forgotten";
 
 /** Where the draft of `roomId` is kept, for this person in this workspace. */
@@ -19,11 +21,13 @@ export function readComposerDraft(key: string): string {
 }
 
 /**
- * An empty draft is forgotten, as after a message is sent. Answers whether it was kept: storage refused or full
- * keeps nothing, and the draft lives only while the Room is open.
+ * Keeps `text` for a composer opened at `openedAt`, unless the browser signed out since then. An empty draft is
+ * forgotten, as after a message is sent. Answers whether it was kept: storage refused or full keeps nothing, and the
+ * draft lives only while the Room is open.
  */
-export function keepComposerDraft(key: string, text: string): boolean {
+export function keepComposerDraft(key: string, text: string, openedAt: number): boolean {
   try {
+    if (Number(window.localStorage.getItem(FORGOTTEN) ?? 0) >= openedAt) return false;
     if (text === "") window.localStorage.removeItem(key);
     else window.localStorage.setItem(key, text);
     return true;
@@ -33,29 +37,21 @@ export function keepComposerDraft(key: string, text: string): boolean {
 }
 
 /** A message refused after its Room was closed goes back ahead of what was written since, neither lost. */
-export function giveBackToComposerDraft(key: string, text: string) {
+export function giveBackToComposerDraft(key: string, text: string, openedAt: number) {
   const written = readComposerDraft(key);
-  keepComposerDraft(key, written === "" ? text : `${text}\n\n${written}`);
+  keepComposerDraft(key, written === "" ? text : `${text}\n\n${written}`, openedAt);
 }
 
 /** Signing out: no draft of anyone stays in this browser. Answers false where storage is refused (nothing was kept). */
 export function forgetComposerDrafts(): boolean {
   try {
     const storage = window.localStorage;
+    // The mark first: from here on no tab writes a draft, so none comes back after the clean-up below.
+    storage.setItem(FORGOTTEN, String(Date.now()));
     const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index));
     for (const key of keys) if (key?.startsWith(PREFIX)) storage.removeItem(key);
-    storage.setItem(FORGOTTEN, String(Date.now()));
     return true;
   } catch {
     return false;
   }
-}
-
-/** Calls `then` when another tab of this browser signs out and forgets every draft. */
-export function onComposerDraftsForgotten(then: () => void): () => void {
-  const listen = (event: StorageEvent) => {
-    if (event.key === FORGOTTEN) then();
-  };
-  window.addEventListener("storage", listen);
-  return () => window.removeEventListener("storage", listen);
 }
