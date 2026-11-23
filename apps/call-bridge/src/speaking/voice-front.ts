@@ -1,6 +1,6 @@
 import { callsByName } from "@agora/domain/addressing";
 import { errorFields, type Logger } from "@agora/domain/logger";
-import { recordCallReplyHop, recordCallVoiceDelegation } from "@agora/telemetry";
+import { type CallVoiceDelegationOutcome, recordCallReplyHop, recordCallVoiceDelegation } from "@agora/telemetry";
 import type { AgentVoice } from "../ports/media-room.ts";
 import type { SpeechChunk } from "../ports/speech-stream.ts";
 import { type SpeechToSpeech, type VoiceSession, VoiceSessionError } from "../ports/voice-session.ts";
@@ -101,7 +101,7 @@ export function createVoiceFront(deps: {
     timers.add(timer);
   };
 
-  function count(agent: Agent, outcome: "accepted" | "refused" | "answered" | "expired") {
+  function count(agent: Agent, outcome: CallVoiceDelegationOutcome) {
     recordCallVoiceDelegation(outcome);
     deps.logger.info("call voice delegation", { ...deps.ids, agentId: agent.agentId, outcome });
   }
