@@ -38,7 +38,7 @@ import {
 } from "@/lib/api.ts";
 import type { CallAudioParticipant } from "@/lib/call-audio.ts";
 import { citedSources, piecesOf } from "@/lib/citations.ts";
-import { giveBackToComposerDraft, openComposerDrafts } from "@/lib/composer-draft.ts";
+import { giveBackToComposerDraft } from "@/lib/composer-draft.ts";
 import { lazyArea } from "@/lib/lazy-area.tsx";
 import type { LiveRoom } from "@/lib/live-room.ts";
 import type { MentionTarget } from "@/lib/mentions.ts";
@@ -394,7 +394,6 @@ export function RoomView({
   // stored event back; another name is another rename, with an eventId of its own.
   const pendingRename = useRef<{ eventId: string; name: string } | null>(null);
   const composer = useRef<ComposerHandle>(null);
-  const [draftsEpoch] = useState(() => (draftKey === undefined ? null : openComposerDrafts()));
   const [filesBack, setFilesBack] = useState<AttachmentResponse[]>();
   const [typingSignal] = useState(() => createTypingSignal((typing) => realtime.typing(room.id, typing)));
   // Leaving the Room with text in the composer ends the typing at once instead of after it expires.
@@ -482,10 +481,9 @@ export function RoomView({
     onSignedOut,
     onRefused,
     onEnded,
-    // #1231: the composer is gone, so the refused message goes back to the Room's kept draft, unless this browser
-    // signed out since the Room opened.
+    // #1231: the composer is gone, so the refused message goes back to the Room's kept draft.
     ...(draftKey !== undefined && {
-      onRefusedAfterClosing: (outgoing: Outgoing) => giveBackToComposerDraft(draftKey, outgoing.text, draftsEpoch),
+      onRefusedAfterClosing: (outgoing: Outgoing) => giveBackToComposerDraft(draftKey, outgoing.text),
     }),
   });
   // #801: what was written on the home goes once the conversation is open: from here it is any message of the composer,

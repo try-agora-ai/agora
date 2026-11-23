@@ -20,7 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { MessageParts } from "@/lib/api.ts";
 import { ATTACHMENT_ACCEPT, attachmentProblem, MAX_ATTACHMENTS } from "@/lib/attachments.ts";
-import { keepComposerDraft, openComposerDrafts, readComposerDraft } from "@/lib/composer-draft.ts";
+import { keepComposerDraft, readComposerDraft } from "@/lib/composer-draft.ts";
 import { useDictation } from "@/lib/dictation.ts";
 import {
   type Draft,
@@ -235,11 +235,9 @@ export function Composer({
   draftKey,
   ref,
 }: Props) {
-  // #1231: drafts are kept in the epoch the composer opens with; none after a sign-out, in this tab or another.
-  const [epoch] = useState(() => (draftKey === undefined ? null : openComposerDrafts()));
-  // What was written here before; a mention or text the Room opens with takes its place.
+  // #1231: what was written here before; a mention or text the Room opens with takes its place.
   const [kept] = useState(() =>
-    draftKey === undefined || epoch === null || initialMention || initialText ? "" : readComposerDraft(draftKey),
+    draftKey === undefined || initialMention || initialText ? "" : readComposerDraft(draftKey),
   );
   const [draft, setDraft] = useState<Draft>(() => {
     if (kept !== "") return { ...emptyDraft, text: kept };
@@ -333,16 +331,16 @@ export function Composer({
   }, [draftText, fitHeight]);
 
   // #1231: only a change is kept, a moment after it; an empty draft, as after sending, is forgotten. The text the
-  // Room opened with is not a change, so it does not replace a draft kept there, and a tab left open writes nothing
-  // back after another tab's sign-out forgot every draft. Leaving the Room or the page keeps at once what is pending.
+  // Room opened with is not a change, so it does not replace a draft kept there. Leaving the Room or the page keeps at
+  // once what is pending.
   const keptText = useRef(draftText);
   const latestText = useRef(draftText);
   latestText.current = draftText;
   const keepChange = useCallback(() => {
     if (draftKey === undefined || latestText.current === keptText.current) return;
     keptText.current = latestText.current;
-    keepComposerDraft(draftKey, latestText.current, epoch);
-  }, [draftKey, epoch]);
+    keepComposerDraft(draftKey, latestText.current);
+  }, [draftKey]);
   useEffect(() => {
     const timer = setTimeout(keepChange, KEEP_DRAFT_AFTER_MS);
     return () => clearTimeout(timer);

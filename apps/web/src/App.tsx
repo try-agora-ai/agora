@@ -15,7 +15,7 @@ import {
   signInUrl,
   signOut,
 } from "@/lib/api.ts";
-import { forgetComposerDrafts, startComposerDrafts } from "@/lib/composer-draft.ts";
+import { forgetComposerDrafts } from "@/lib/composer-draft.ts";
 import { forgetInviteToken, keepInviteToken, readInviteToken } from "@/lib/invite-token.ts";
 import { keepListsOf } from "@/lib/list-memory.ts";
 import { followLocation } from "@/lib/location.ts";
@@ -128,11 +128,9 @@ function Screens({
   const [openingPath] = useState(location.pathname);
   const opening = areaAt(openingPath);
   const firstSession = useRef(initialSession);
-  // #1231: a session that ended, signed out here or answered 401 to any request of this tab, forgets every draft, so
-  // the next person in this browser finds none. Orchestrator's decision (2026-11-24, open to the founder): a 401 counts
-  // too, so a tab that took a session answer from before another tab's sign-out stops keeping drafts at its next
-  // request; the cost is that a session that only expired loses its drafts. It runs after the Room's composer is gone,
-  // since leaving keeps its draft.
+  // #1231: a session that ended in this tab, signed out or answered 401, forgets the tab's drafts, so the next person
+  // in it finds none; a session that only expired loses them too. It runs after the Room's composer is gone, since
+  // leaving keeps its draft.
   useEffect(() => {
     if (state.kind === "signed-out") forgetComposerDrafts();
   }, [state.kind]);
@@ -175,8 +173,6 @@ function Screens({
     ({ result, roomOpening }) => {
       if (result.ok) {
         forgetSignInEmail();
-        // #1231: a confirmed session is what lets the composer keep drafts again after a sign-out.
-        startComposerDrafts();
         setState({ kind: "signed-in", me: result.value, roomOpening });
       } else if (result.failure === "unauthenticated") setState({ kind: "signed-out" });
       else setState({ kind: "failed", failure: result.failure });

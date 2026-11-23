@@ -1,7 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { expect, it, vi } from "vitest";
-import { startComposerDrafts } from "@/lib/composer-draft.ts";
 import type { MentionTarget } from "@/lib/mentions.ts";
 import { applyAppStyles } from "@/testing/styles.ts";
 import { Composer, type ComposerHandle } from "./composer.tsx";
@@ -685,9 +684,7 @@ it("Message measures its height again when its width changes", () => {
 // fails if: a Room opened with a text of its own ("Ask Atlas: …") writes it over the draft kept there, untouched (#1231)
 it("a text the Room opens with does not replace the draft kept there unless the person edits it", () => {
   const key = "agora:composer-draft:user_1:workspace_1:room_1";
-  // A session was confirmed in this browser, so drafts are kept.
-  startComposerDrafts();
-  window.localStorage.setItem(key, "The draft from before");
+  window.sessionStorage.setItem(key, "The draft from before");
   const { unmount } = render(
     <Composer
       roomName="launch-plan"
@@ -704,5 +701,5 @@ it("a text the Room opens with does not replace the draft kept there unless the 
 
   unmount();
 
-  expect(window.localStorage.getItem(key)).toBe("The draft from before");
+  expect(window.sessionStorage.getItem(key)).toBe("The draft from before");
 });

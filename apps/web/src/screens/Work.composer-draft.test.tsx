@@ -1,6 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { forgetComposerDrafts } from "@/lib/composer-draft.ts";
 import {
   NO_EVENTS,
   ROOM_A,
@@ -13,7 +12,7 @@ import {
   USER,
 } from "@/testing/render-app.tsx";
 
-// #1231: the composer keeps what the person wrote per workspace, person and Room, in this browser.
+// #1231: the composer keeps what the person wrote per workspace, person and Room, in this tab.
 
 // The storage spies of a test stop with it, not at the end of the file.
 afterEach(() => vi.restoreAllMocks());
@@ -29,7 +28,7 @@ const ROUTES = {
 const DRAFT = "Half a thought about the launch";
 const composer = () => screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
 const type = async (text: string) => fireEvent.change(await composer(), { target: { value: text } });
-const stored = () => Object.keys(window.localStorage).map((key) => window.localStorage.getItem(key));
+const stored = () => Object.keys(window.sessionStorage).map((key) => window.sessionStorage.getItem(key));
 const open = async (room: typeof ROOM_A) => {
   fireEvent.click(within(sidebar()).getByRole("link", { name: room.name }));
   await screen.findByRole("heading", { level: 1, name: room.name });
@@ -163,8 +162,8 @@ it("a message refused after opening another Room comes back in its Room's compos
   expect(await composer()).toHaveValue(DRAFT);
 });
 
-// fails if: signing out leaves the person's drafts in this browser
-it("signing out forgets the drafts kept in this browser", async () => {
+// fails if: signing out leaves the person's drafts in this tab
+it("signing out forgets the drafts kept in this tab", async () => {
   await writeAndLeave();
   renderApp({ ...ROUTES, "POST /api/auth/sign-out": { status: 200, body: { success: true } } }, `/rooms/${ROOM_A.id}`);
   expect(await composer()).toHaveValue(DRAFT);
@@ -176,109 +175,22 @@ it("signing out forgets the drafts kept in this browser", async () => {
   expect(stored()).not.toContain(DRAFT);
 });
 
-// fails if: a tab left open writes its draft back after another tab signed out and forgot them all
-it("a Room left open in another tab does not bring the drafts back on closing after a sign-out", async () => {
-  renderApp(ROUTES, `/rooms/${ROOM_A.id}`);
-  await type(DRAFT);
-  await waitFor(() => expect(stored()).toContain(DRAFT));
-
-  // The other tab signs out: every draft is forgotten in this browser.
-  window.localStorage.clear();
-  fireEvent(window, new Event("pagehide"));
-
-  expect(stored()).not.toContain(DRAFT);
-});
-
-// fails if: a tab that has not yet heard of another tab's sign-out writes its pending edit back after the clean-up
-it("an edit not yet kept is not written after another tab signed out, even before any news of it", async () => {
-  renderApp(ROUTES, `/rooms/${ROOM_A.id}`);
-  await type(DRAFT);
-
-  // The other tab signs out (the same code on the same storage); no storage event reaches this tab yet.
-  forgetComposerDrafts();
-  fireEvent(window, new Event("pagehide"));
-
-  expect(stored()).not.toContain(DRAFT);
-});
-
-// fails if: another tab signs out between this tab's check and its write, and the draft stays
-it("a draft written while another tab signs out, between this tab's check and its write, does not stay", async () => {
-  renderApp(ROUTES, `/rooms/${ROOM_A.id}`);
-  await type(DRAFT);
-  const { setItem } = Storage.prototype;
-  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
-    // The other tab signs out just before this write lands.
-    if (key.startsWith("agora:composer-draft:")) forgetComposerDrafts();
-    return setItem.call(this, key, value);
-  });
-
-  fireEvent(window, new Event("pagehide"));
-
-  expect(stored()).not.toContain(DRAFT);
-});
-
-// fails if: signing out needs to write to the storage, and a full one keeps the drafts or lets a tab write one back
-it("signing out with the storage full forgets the drafts, and no tab left open writes one back", async () => {
-  renderApp(ROUTES, `/rooms/${ROOM_A.id}`);
-  await type(DRAFT);
-  await waitFor(() => expect(stored()).toContain(DRAFT));
-  await type(`${DRAFT}, and more`);
-  const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-    throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
-  });
-
-  // Another tab signs out with the storage full; then room frees up, and this tab closes.
-  forgetComposerDrafts();
-  full.mockRestore();
-  fireEvent(window, new Event("pagehide"));
-
-  expect(stored()).not.toContain(DRAFT);
-  expect(stored()).not.toContain(`${DRAFT}, and more`);
-});
-
-// fails if: a Room opened in a tab whose session another tab ended starts keeping drafts again without a sign-in
-it("a Room opened after another tab signed out keeps no draft until a sign-in", async () => {
-  renderApp(ROUTES, `/rooms/${ROOM_A.id}`);
-  await composer();
-
-  forgetComposerDrafts();
-  await open(ROOM_B);
-  await type(DRAFT);
-  fireEvent(window, new Event("pagehide"));
-
-  expect(stored()).not.toContain(DRAFT);
-});
-
-// fails if: a tab that took a session confirmation answered before another tab's sign-out keeps drafts once the API
-// tells it the session ended (orchestrator's decision: any 401 forgets every draft)
-it("a tab that started keeping drafts from a late session answer forgets them when the API says the session ended", async () => {
+// fails if: a session that ends with a 401 leaves the tab's drafts for whoever signs in next in it
+it("a session that ends with a 401 forgets the tab's drafts", async () => {
   const unauthenticated = {
     status: 401,
     body: { type: "about:blank", title: "Sign in to continue", status: 401, code: "unauthorized" },
   };
-  // The other tab has already signed out: this tab's /api/me was answered before that, and arrives after it.
-  forgetComposerDrafts();
   renderApp({ ...ROUTES, [`POST /api/rooms/${ROOM_B.id}/messages`]: unauthenticated }, `/rooms/${ROOM_A.id}`);
   await type(DRAFT);
   await waitFor(() => expect(stored()).toContain(DRAFT));
 
-  // The next request of this tab, a message in another Room, finds the session gone.
   await open(ROOM_B);
   await type("Hello");
   fireEvent.keyDown(await composer(), { key: "Enter" });
 
   expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
   expect(stored()).not.toContain(DRAFT);
-});
-
-// fails if: a sign-out in this browser stops every later Room from keeping its draft
-it("a Room opened after a sign-out keeps its draft again", async () => {
-  forgetComposerDrafts();
-  renderApp(ROUTES, `/rooms/${ROOM_A.id}`);
-
-  await type(DRAFT);
-
-  await waitFor(() => expect(stored()).toContain(DRAFT));
 });
 
 // fails if: a browser that refuses storage breaks the composer or the Room
