@@ -49,6 +49,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import type { Pins } from "@/hooks/use-pinned-rooms.ts";
 import type { ListedRoom } from "@/lib/api.ts";
 import { initialsOf } from "@/lib/initials.ts";
 import {
@@ -112,6 +113,10 @@ type RoomsArea = {
   archivedRooms?: { shown: boolean; onToggle: () => void };
   /** ADR-0086, #801: the personal chat in Work: where a new conversation starts, above the Rooms, and its history, under them. */
   personalChat?: { start: ReactNode; history: ReactNode };
+  /** #1234: "Pinned", the Rooms and direct messages the person pinned, above the Rooms. */
+  pinned?: ReactNode;
+  /** #1234: pinning in the Rooms' rows; left out while the list shows the archived ones. */
+  roomPins?: Pins;
   /** ADR-0135: the person's direct messages in Work, under the Rooms. */
   directMessages?: ReactNode;
   /** ADR-0126: "Waiting on you", with the count of what was not seen. */
@@ -480,6 +485,7 @@ export function AppSidebar(props: Props) {
               </SidebarMenu>
             )}
             {props.personalChat?.start}
+            {props.pinned}
             <RoomList
               rooms={props.rooms}
               error={props.roomsError}
@@ -489,6 +495,7 @@ export function AppSidebar(props: Props) {
               onOpenRoom={props.onOpenRoom}
               onNewRoom={props.onNewRoom}
               archived={props.archivedRooms}
+              pins={props.roomPins}
             />
             {props.directMessages}
             {props.personalChat?.history}

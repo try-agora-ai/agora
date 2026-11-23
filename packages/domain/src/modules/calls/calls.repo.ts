@@ -1,9 +1,9 @@
+import { CallPlatform } from "@agora/contracts";
 import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import type { MeetingBotState } from "../../ports/meeting-bot.ts";
 import type { MeetingNotes } from "../../ports/meeting-notes-writer.ts";
 import type { AgentGateState } from "../participation/index.ts";
 import { call, callAgent, callInvite } from "./calls.schema.ts";
@@ -13,7 +13,7 @@ export type CallRecord = {
   workspaceId: string;
   roomId: string;
   startedBy: string;
-  /** ADR-0138: `livekit` is a call inside the Room, with no meeting link; `google_meet` has one. */
+  /** ADR-0138: `livekit` is a call inside the Room, with no meeting link; an external meeting (ADR-0143) has one. */
   platform: CallPlatform;
   meetingUrl: string | null;
   state: "active" | "ended";
@@ -21,14 +21,18 @@ export type CallRecord = {
   endedAt: Date | null;
 };
 
-type CallPlatform = "google_meet" | "livekit";
+/**
+ * How an agent is in the call: `joining` until the voice bridge (ADR-0140) or a meeting bot brings it in, then
+ * `in_call`, and `left` or `failed` at the end. `waiting_room` was a meeting bot's, at a host's door (ADR-0118).
+ */
+export type CallAgentState = "joining" | "waiting_room" | "in_call" | "left" | "failed";
 
 export type CallAgentRecord = {
   id: string;
   callId: string;
   agentId: string;
   botRef: string | null;
-  state: MeetingBotState;
+  state: CallAgentState;
   gate: AgentGateState;
   createdAt: Date;
 };
@@ -55,18 +59,19 @@ const agentColumns = {
   createdAt: callAgent.createdAt,
 };
 
-const AGENT_STATES: readonly MeetingBotState[] = ["joining", "waiting_room", "in_call", "left", "failed"];
+const AGENT_STATES: readonly CallAgentState[] = ["joining", "waiting_room", "in_call", "left", "failed"];
 
 // The checks of the tables hold the states to these lists; a value out of them is a bug.
 function asPlatform(platform: string): CallPlatform {
-  if (platform === "google_meet" || platform === "livekit") return platform;
+  const found = CallPlatform.options.find((one) => one === platform);
+  if (found !== undefined) return found;
   throw new Error(`A call has an unknown platform: ${platform}`);
 }
 function asCallState(state: string): CallRecord["state"] {
   if (state === "active" || state === "ended") return state;
   throw new Error(`A call has an unknown state: ${state}`);
 }
-function asAgentState(state: string): MeetingBotState {
+function asAgentState(state: string): CallAgentState {
   const found = AGENT_STATES.find((one) => one === state);
   if (found === undefined) throw new Error(`An agent of a call has an unknown state: ${state}`);
   return found;
@@ -199,20 +204,8 @@ export async function markCallEnded(tx: Tx, scope: WorkspaceScope, callId: strin
   return rows.length > 0;
 }
 
-export async function setCallAgentBot(
-  db: Db | Tx,
-  scope: WorkspaceScope,
-  callAgentId: string,
-  change: { botRef: string | null; state: MeetingBotState },
-) {
-  await db
-    .update(callAgent)
-    .set(change)
-    .where(and(inWorkspace(callAgent.workspaceId, scope), eq(callAgent.id, callAgentId)));
-}
-
 /** How far a bot got: its state only moves forward, whatever order the meeting bot's webhooks arrive in. */
-const RANK: Record<MeetingBotState, number> = { joining: 0, waiting_room: 1, in_call: 2, left: 3, failed: 3 };
+const RANK: Record<CallAgentState, number> = { joining: 0, waiting_room: 1, in_call: 2, left: 3, failed: 3 };
 const rankOf = sql`case ${callAgent.state} when 'joining' then 0 when 'waiting_room' then 1 when 'in_call' then 2 else 3 end`;
 
 /**
@@ -223,7 +216,7 @@ export async function setCallAgentState(
   db: Db | Tx,
   scope: WorkspaceScope,
   callAgentId: string,
-  state: MeetingBotState,
+  state: CallAgentState,
 ) {
   await db
     .update(callAgent)
@@ -254,20 +247,6 @@ export async function setCallAgentGate(db: Db | Tx, scope: WorkspaceScope, callA
     .update(callAgent)
     .set({ gate })
     .where(and(inWorkspace(callAgent.workspaceId, scope), eq(callAgent.id, callAgentId)));
-}
-
-/**
- * The agent of the call a meeting bot is, by the bot's reference, in whatever workspace: a webhook of the meeting bot
- * carries no session, and its reference, which only our own join received, is what names the workspace. The signature
- * of the webhook was checked before.
- */
-export async function dangerouslyFindCallAgentByBotRef(db: Db, botRef: string) {
-  const [row] = await db
-    .select({ ...agentColumns, workspaceId: callAgent.workspaceId })
-    .from(callAgent)
-    .where(eq(callAgent.botRef, botRef))
-    .limit(1);
-  return row && { ...toAgent(row), workspaceId: row.workspaceId };
 }
 
 /**

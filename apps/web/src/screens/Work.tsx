@@ -16,6 +16,7 @@ import { MessageSearch } from "@/components/agora/message-search.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
 import { Notice } from "@/components/agora/notice.tsx";
 import { OnboardingDialog } from "@/components/agora/onboarding-dialog.tsx";
+import { PinnedList } from "@/components/agora/pinned-list.tsx";
 import { NotificationsDialog, PushPrompt } from "@/components/agora/push-prompt.tsx";
 import { CONVERSATION_ID } from "@/components/agora/room-conversation.tsx";
 import { RoomNoAccess } from "@/components/agora/room-no-access.tsx";
@@ -39,6 +40,7 @@ import { useConversations } from "@/hooks/use-conversations.ts";
 import { useDirectMessages } from "@/hooks/use-direct-messages.ts";
 import { useOnboarding } from "@/hooks/use-onboarding.ts";
 import { usePageFocus, usePageTitle } from "@/hooks/use-page-title.ts";
+import { usePinnedRooms } from "@/hooks/use-pinned-rooms.ts";
 import { useProviderReturn } from "@/hooks/use-provider-return.ts";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { useWaiting } from "@/hooks/use-waiting.ts";
@@ -63,6 +65,7 @@ import { type AskableAgent, askOffer, askPrefix } from "@/lib/ask-agent.ts";
 import { lazyArea } from "@/lib/lazy-area.tsx";
 import { loadMarkdown } from "@/lib/load-markdown.ts";
 import { followLocation } from "@/lib/location.ts";
+import { hasLinkedSeq, linkedSeqOf } from "@/lib/message-link.ts";
 import { forgetOutbox } from "@/lib/outbox.ts";
 import { mayBeConversation } from "@/lib/personal-conversation.ts";
 import { openReadChannel } from "@/lib/read-across-tabs.ts";
@@ -73,6 +76,7 @@ import {
   ACCOUNTS_PATH,
   AGENTS_PATH,
   ALL_ROOMS_PATH,
+  agentPath,
   COLLECTIONS_PATH,
   CONNECTIONS_PATH,
   collectionPath,
@@ -170,7 +174,8 @@ function WorkShortcuts({
 
 type RoomState =
   | { kind: "loading"; roomId: string }
-  | { kind: "loaded"; room: RoomResponse; history: ReturnType<typeof fetchRoomEvents> }
+  /** #1233: `openAt`, the seq of the message a link opens the Room at. */
+  | { kind: "loaded"; room: RoomResponse; history: ReturnType<typeof fetchRoomEvents>; openAt?: number | undefined }
   | { kind: "not-found"; roomId: string }
   | { kind: "failed"; roomId: string; message: string };
 
@@ -277,6 +282,8 @@ export function Work({
     onSignedOut,
     failureText,
   });
+  // #1234: the Rooms and direct messages pinned to the top of the sidebar, in this browser.
+  const pinned = usePinnedRooms(workspace.id, user.id);
   // ADR-0135: a direct message opens at a Room's address, read and drawn as a Room, under the other person's name.
   const directOpen = route.kind === "room" ? direct.find(route.roomId) : undefined;
   // Founder's decision of 2026-11-05 (ADR-0086): opening Work leads to the home of the personal chat; a Room opens by a
@@ -541,7 +548,12 @@ export function Work({
         return;
       }
       const { result, history } = answer;
-      if (result.ok) setRoom({ kind: "loaded", room: result.value, history });
+      // #1233: a link to a seq the Room does not have shows the same "Room not found" as a Room the person cannot read.
+      const openAt = conversationOpen ? undefined : linkedSeqOf(window.location.search);
+      const lastSeq = result.ok ? result.value.lastSeq : undefined;
+      if (result.ok && openAt !== undefined && lastSeq !== undefined && !hasLinkedSeq(openAt, lastSeq))
+        setRoom({ kind: "not-found", roomId });
+      else if (result.ok) setRoom({ kind: "loaded", room: result.value, history, openAt });
       else if (result.failure === "not_found") setRoom({ kind: "not-found", roomId });
       else if (result.failure === "unauthenticated") onSignedOut();
       else setRoom({ kind: "failed", roomId, message: failureText(result.failure) });
@@ -826,8 +838,26 @@ export function Work({
             />
           ),
         }}
+        pinned={
+          pinned && (
+            <PinnedList
+              ids={pinned.ids}
+              pins={pinned.pins}
+              rooms={rooms}
+              directMessages={direct.directMessages}
+              selectedId={route.kind === "room" ? roomId : null}
+              onOpen={openRoom}
+            />
+          )
+        }
         directMessages={
-          <DirectMessageList client={client} list={direct} selectedId={directOpen?.id ?? null} onOpen={openRoom} />
+          <DirectMessageList
+            client={client}
+            list={direct}
+            selectedId={directOpen?.id ?? null}
+            onOpen={openRoom}
+            {...(pinned ? { pins: pinned.pins } : {})}
+          />
         }
         {...(managePage === null
           ? { area: library ? ("library" as const) : ("work" as const) }
@@ -901,6 +931,7 @@ export function Work({
         onRetryRooms={showArchived ? archivedReading.retry : roomsReading.retry}
         roomsPending={showArchived ? archivedReading.pending : roomsReading.pending}
         archivedRooms={{ shown: showArchived, onToggle: () => setShowArchived((shown) => !shown) }}
+        {...(pinned && !showArchived ? { roomPins: pinned.pins } : {})}
         selectedRoomId={route.kind === "room" ? roomId : null}
         onOpenRoom={openRoom}
         onOpenLibrary={() => go(AGENTS_PATH)}
@@ -946,6 +977,7 @@ export function Work({
             room={directShown ? { ...room.room, name: directShown.name } : room.room}
             direct={directShown}
             initialHistory={room.history}
+            openAt={room.openAt}
             openedAt={openedAt}
             workspaceName={workspace.name}
             user={user}
@@ -982,6 +1014,7 @@ export function Work({
             onOpenTools={() => go(TOOLS_PATH)}
             onOpenRun={(runId) => go(runPath(runId))}
             onEditAgent={(agentId) => go(editAgentPath(agentId))}
+            onOpenAgent={(agentId) => go(agentPath(agentId))}
             onMessage={
               conversationOpen || directShown
                 ? undefined

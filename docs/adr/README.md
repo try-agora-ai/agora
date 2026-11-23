@@ -136,7 +136,7 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0115](0115-governance-por-grupo.md) | Governance aceita grupos para quem cria agents e Skills, lidos sem travar o grupo | proposta (#996) | 2026-11-07 |
 | [0116](0116-living-room-memory-in-three-layers.md) | Um mantenedor único escreve a memória viva da Room, com evidência e contexto em três camadas | aceita | 2026-11-10 |
 | [0117](0117-participation-gate-rules-before-a-classifier-that-only-proposes.md) | Quando ninguém chamou o agent, regras em código decidem primeiro, e um classificador só propõe | proposta (#1045) | 2026-11-12 |
-| [0118](0118-meet-call-is-a-room-meeting-bot-behind-a-port.md) | A call do Google Meet é uma Room; cada agent entra por um bot de reunião atrás da porta MeetingBot | proposta (#1043); desligado no lançamento (#1070) | 2026-11-13 |
+| [0118](0118-meet-call-is-a-room-meeting-bot-behind-a-port.md) | A call do Google Meet é uma Room; cada agent entra por um bot de reunião atrás da porta MeetingBot | substituída por ADR-0143 | 2026-11-13 |
 | [0119](0119-regra-sempre-permitir-motivo-da-recusa-e-operacao-desligada.md) | "Always allow" é uma regra permanente de um agent para uma operação de uma Tool, aprovada pelo gate só enquanto quem a criou ainda poderia aprovar; a recusa leva o motivo ao run; uma operação pode ser desligada | proposta; emendada (ADR-0136) | 2026-11-13 |
 | [0120](0120-avaliacao-de-resposta-e-memoria-visivel.md) | A avaliação da resposta é privada; a correção só vira evidência quando postada na Room; a memória automática aparece na conversa com Undo e Edit | proposta | 2026-11-13 |
 | [0121](0121-primeiro-uso-com-time-pronto.md) | O primeiro uso de um workspace novo vem do servidor, e o time pronto é feito pelos casos de uso do catálogo | proposta (launch pack) | 2026-11-13 |
@@ -158,3 +158,4 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0138](0138-call-interna-na-room-por-livekit.md) | A call acontece dentro da própria Room, num canal de áudio do LiveKit atrás da porta CallMedia | proposta (#1214) | 2026-11-22 |
 | [0140](0140-bridge-de-voz-da-call.md) | Os agents entram na call interna por um bridge de voz, um processo para todas as calls, que ouve cada pessoa na própria trilha | proposta (#1216) | 2026-11-22 |
 | [0141](0141-gateway-de-llm-auto-hospedado.md) | Os Runs por chave de API chegam aos provedores por um gateway de LLM auto-hospedado, o Antirion, atrás das nossas portas | proposta (#1225) | 2026-11-23 |
+| [0143](0143-agent-em-reuniao-externa-pelo-gateway-de-reuniao.md) | O agent vai a uma reunião externa (Meet, Zoom, Teams) pelo gateway de reunião, que leva o áudio da reunião para o canal de áudio da call | proposta (#1230) | 2026-11-23 |

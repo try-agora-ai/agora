@@ -53,6 +53,7 @@ import { editAgentPath, runPath } from "@/lib/route.ts";
 import type { Outgoing } from "@/lib/send-queue.ts";
 import { createTypingSignal } from "@/lib/typing-signal.ts";
 import { ArchivedBar, keptWith } from "./archived-bar.tsx";
+import type { AuthorCardSubject } from "./author-card.tsx";
 import { Avatar, type PersonPhoto } from "./avatar.tsx";
 import { CallAudioContext } from "./call-audio.tsx";
 import { type CallPresence, CallStrip, type CallStripPerson } from "./call-strip.tsx";
@@ -138,6 +139,8 @@ type Props = {
       members: OpenedMember[];
     };
   initialHistory?: ReturnType<typeof fetchRoomEvents>;
+  /** #1233: the seq of the message the Room's link opens at; the Room opens at its end without one. */
+  openAt?: number | undefined;
   workspaceName: string;
   user: MeResponse["user"];
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
@@ -174,6 +177,8 @@ type Props = {
   /** #648: where the line of a run that did not respond leads, for who the API says may go: the run in Runs, the agent's editor. */
   onOpenRun?: (runId: string) => void;
   onEditAgent?: (agentId: string) => void;
+  /** #1235: "Open agent" of an agent's card, to its page in Library. */
+  onOpenAgent?: ((agentId: string) => void) | undefined;
   /** ADR-0135: opens the direct message with a person of the Room, from "Message" in People. */
   onMessage?: ((userId: string) => Promise<string | null>) | undefined;
   /**
@@ -237,10 +242,12 @@ export function RoomView({
   initialMention,
   initialText,
   openedAt,
+  openAt,
   onOpenAgents,
   onOpenTools,
   onOpenRun,
   onEditAgent,
+  onOpenAgent,
   onMessage,
   personal,
   direct,
@@ -661,6 +668,30 @@ export function RoomView({
   }
   const agentName = (agentId: string) =>
     agentNames.get(agentId) ?? formerAgentNames.get(agentId) ?? (personal ? "Metis" : "Agent");
+  // #1235: who wrote a message, with only what this view already shows: the Room's role and status, and the agent as
+  // the API shows it to this person. Metis has no card.
+  const authorCard = (author: { type: "user" | "agent"; id: string }): AuthorCardSubject | undefined => {
+    if (personal) return undefined;
+    if (author.type === "agent")
+      return {
+        kind: "agent",
+        agentId: author.id,
+        name: agentName(author.id),
+        client,
+        onOpen: onOpenAgent && (() => onOpenAgent(author.id)),
+      };
+    const member = people.members.find((each) => each.userId === author.id);
+    return {
+      kind: "person",
+      userId: author.id,
+      name: names.get(author.id) ?? "Unknown person",
+      photo: { userId: author.id, version: photos.get(author.id) ?? null },
+      role: member?.role,
+      state: member === undefined ? "left" : member.status,
+      self: author.id === user.id,
+      onMessage: onMessage && (() => onMessage(author.id)),
+    };
+  };
   // #20: a line for each run that stopped or failed, for everyone; Dismiss and, #233, Try again only where the API
   // says the person may (#632).
   const attention = useRunsNeedingAttention({ client, roomId: room.id, userId: user.id, events: log.events });
@@ -708,7 +739,13 @@ export function RoomView({
   // It counts as told only once the API took it: a failure is sent again when the tab shows again, with the next
   // message or after SEEN_RETRY_MS. Page exit may send a newer seq alongside an outstanding read: its response
   // cannot be awaited when the page's JavaScript is about to stop (#459).
-  const lastShown = log.events.at(-1)?.seq ?? 0;
+  // #1233: opened by a message's link, only what showed since that message counts, until the person reaches the end.
+  const [seenUpTo, setSeenUpTo] = useState<number | null>(openAt === undefined ? null : 0);
+  const onShownUpTo = useCallback((seq: number) => {
+    setSeenUpTo((current) => (current === null || seq === Number.POSITIVE_INFINITY ? null : Math.max(current, seq)));
+  }, []);
+  const loadedUpTo = log.events.at(-1)?.seq ?? 0;
+  const lastShown = seenUpTo === null ? loadedUpTo : Math.min(loadedUpTo, seenUpTo);
   const latest = useRef(lastShown);
   latest.current = lastShown;
   const shown = useRef(0);
@@ -923,10 +960,13 @@ export function RoomView({
           names={names}
           photos={photos}
           agentName={agentName}
+          authorCard={authorCard}
           notices={notices}
           stopRetries={stopRetries}
           nameOf={nameOf}
           stickToBottom={stickToBottom}
+          openAt={openAt}
+          onShownUpTo={seenUpTo === null ? undefined : onShownUpTo}
           onOpenCall={meetingsShown ? (callId, trigger) => openMeetings(trigger, callId) : undefined}
           onSources={(seq, trigger) => {
             setContextSeq(seq);

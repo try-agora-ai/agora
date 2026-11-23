@@ -745,3 +745,55 @@ it("marks a request a Routine sent with the Routine's name", () => {
 
   expect(screen.getByText("via Routine · Daily standup summary")).toBeVisible();
 });
+
+const LINK = "https://app.example/rooms/room_01?message=7";
+
+// fails if: Copy link copies anything but the message's full address, or never confirms it (#1233)
+it("Copy link copies the message's full address and confirms it", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  render(<MessageBubble side="start" actor="person" state="default" authorName="Bea" text="Hi" seq={7} link={LINK} />);
+
+  const copyLink = screen.getByRole("button", { name: "Copy link" });
+  fireEvent.click(copyLink);
+
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Link copied"));
+  expect(writeText.mock.calls).toEqual([[LINK]]);
+  expect(within(copyLink).getByRole("img", { name: "Link copied" })).toBeInTheDocument();
+  expect(within(screen.getByRole("button", { name: "Copy message" })).getByRole("img", { name: "Copy" })).toBeVisible();
+});
+
+// fails if: Copy link lies over the text in the one-button gutter, or a message of files only offers no link (#1233)
+it("Copy link goes under Copy, and a message of files only still has it", () => {
+  applyAppStyles();
+  const { unmount } = render(
+    <MessageBubble side="start" actor="person" state="default" authorName="Bea" text="Hi" seq={7} link={LINK} />,
+  );
+  const below = getComputedStyle(screen.getByRole("button", { name: "Copy link" }));
+  expect(below.position).toBe("absolute");
+  expect(below.top).toBe("100%");
+  unmount();
+
+  render(
+    <MessageBubble
+      side="start"
+      actor="person"
+      state="default"
+      authorName="Bea"
+      text=""
+      seq={7}
+      link={LINK}
+      attachments={[
+        { id: "file_1", name: "Plan.md", kind: "md", sizeBytes: 6, href: "/api/rooms/room_01/attachments/file_1" },
+      ]}
+    />,
+  );
+  expect(screen.queryByRole("button", { name: "Copy message" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Copy link" })).toBeInTheDocument();
+});
+
+// fails if: a message without an address, as in a personal conversation, offers a link (#1233)
+it("a message without a link has no Copy link", () => {
+  render(<MessageBubble side="start" actor="person" state="default" authorName="Bea" text="Hi" seq={7} />);
+  expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
+});
