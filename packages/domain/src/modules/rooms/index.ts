@@ -115,6 +115,7 @@ export { findRoomRoster, type RoomRoster } from "./room-roster.ts";
 export {
   countCallEvents,
   dangerouslyFindCheckpointRooms,
+  findCallPlatform,
   findCollectionsAnsweredWith,
   findDefaultRoomId,
   findEventByEventId,
