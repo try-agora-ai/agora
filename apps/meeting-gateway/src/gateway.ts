@@ -26,6 +26,7 @@ export type GatewayTimes = {
 
 /** Why the gateway went out of a meeting it was in. */
 type LeaveReason =
+  | "lobby_timeout"
   | "meeting_ended"
   | "only_bots"
   | "asked_in_chat"
@@ -82,6 +83,12 @@ export function createGateway(deps: {
         void report(state);
       }, times.reportMs);
       const ceiling = setTimeout(() => leave("max_duration"), times.maxMs);
+      // #1243: the host has `lobbyMs` from the moment the guest is at the door; past it, the guest was not let in.
+      let lobbyTimer: ReturnType<typeof setTimeout> | undefined;
+      // #1243: nothing of the meeting reaches the call's room (audio, who is there, who speaks), and no agent speaks
+      // in it, before the notice was confirmed in the meeting's chat.
+      let noticed = false;
+      let lastPeople: string[] | null = null;
       let profileDir: string | null = null;
       let room: ChannelConnection | null = null;
       let meeting: Meeting | null = null;
@@ -91,7 +98,11 @@ export function createGateway(deps: {
         const joinedRoom = await deps.channel.join({
           url: assignment.livekit.url,
           token: assignment.livekit.token,
-          listener: { agentAudio: (identity, audio) => meeting?.play(identity, audio) },
+          listener: {
+            agentAudio: (identity, audio) => {
+              if (noticed) meeting?.play(identity, audio);
+            },
+          },
         });
         room = joinedRoom;
         const send = (message: Parameters<ChannelConnection["send"]>[0]) => {
@@ -108,24 +119,29 @@ export function createGateway(deps: {
           signal: quit.signal,
           listener: {
             lobby: () => {
-              lobbyAt.at ??= now();
+              if (lobbyAt.at === null) {
+                lobbyAt.at = now();
+                lobbyTimer = setTimeout(() => leave("lobby_timeout"), times.lobbyMs);
+              }
               void report("lobby");
             },
-            audio: (audio) => joinedRoom.publish(audio),
+            audio: (audio) => {
+              if (noticed) joinedRoom.publish(audio);
+            },
             participants: (people) => {
               aloneSince = onlyBotsBesides(people) ? (aloneSince ?? now()) : null;
-              send({
-                type: "participants",
-                at: now(),
-                names: people.filter((one) => !one.self).map((one) => one.name),
-              });
+              lastPeople = people.filter((one) => !one.self).map((one) => one.name);
+              if (noticed) send({ type: "participants", at: now(), names: lastPeople });
             },
-            speaking: (change) => send({ type: "speaking", at: now(), ...change }),
+            speaking: (change) => {
+              if (noticed) send({ type: "speaking", at: now(), ...change });
+            },
             chat: (text) => {
               if (asksToLeave(text)) leave("asked_in_chat");
             },
           },
         });
+        clearTimeout(lobbyTimer);
         logger.info("meeting joined", {
           callId,
           joinMs: now() - startedAt,
@@ -135,6 +151,8 @@ export function createGateway(deps: {
         try {
           // #1243: the notice has no setting to turn it off; a meeting the gateway cannot tell is one it does not stay in.
           await meeting.sendChat(assignment.notice);
+          noticed = true;
+          if (lastPeople !== null) send({ type: "participants", at: now(), names: lastPeople });
         } catch (error) {
           logger.warn("meeting notice not sent", { callId, ...errorFields(error) });
           leave("notice_failed");
@@ -147,7 +165,16 @@ export function createGateway(deps: {
         logger.info("meeting left", { callId, reason, ms: now() - startedAt });
         await report(reason === "notice_failed" ? "failed" : "left");
       } catch (error) {
-        if (left.reason !== null && meeting === null) {
+        if (left.reason === "lobby_timeout" && meeting === null) {
+          // The host did not let the guest in within the time: a refusal, as the library's own lobby timeout is.
+          logger.info("meeting not joined", {
+            callId,
+            outcome: "denied",
+            code: "lobby-timeout",
+            ms: now() - startedAt,
+          });
+          await report("denied");
+        } else if (left.reason !== null && meeting === null) {
           // Asked to go (the API, the chat, a shutdown) before the host let the guest in.
           logger.info("meeting left", { callId, reason: left.reason, ms: now() - startedAt });
           await report("left");
@@ -167,6 +194,7 @@ export function createGateway(deps: {
       } finally {
         clearInterval(heartbeat);
         clearTimeout(ceiling);
+        clearTimeout(lobbyTimer);
         stop.removeEventListener("abort", onStop);
         await room?.leave().catch(() => undefined);
         // #1243: one profile per meeting, deleted at its end: nothing of a meeting is left for the next.

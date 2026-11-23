@@ -111,6 +111,16 @@ it("tells the lobby, and leaves the door when the API asks it to", async () => {
   expect(api.states()).toEqual(["joining", "lobby", "left"]);
 });
 
+// fails if: the host keeps the guest at the door past the lobby's time, or that wait is told as anything but denied
+it("tells denied once the host kept the guest at the door past the lobby's time", async () => {
+  const { api, browser, gateway } = scene({ lobbyMs: 30 });
+  browser.admission = { kind: "lobby" };
+
+  await gateway.attend(assignment(), new AbortController().signal);
+
+  expect(api.states()).toEqual(["joining", "lobby", "denied"]);
+});
+
 // fails if: "leave" in the chat does not take the gateway out
 it("leaves when someone writes leave in the chat", async () => {
   const { api, browser, gateway } = scene();
@@ -157,15 +167,22 @@ it("leaves at the longest a meeting is attended", async () => {
   expect(api.states()).toEqual(["joining", "in_call", "left"]);
 });
 
-// fails if: the gateway stays in a meeting where it could not tell what it is
-it("leaves as failed when the notice could not be sent", async () => {
-  const { api, browser, gateway } = scene();
+// fails if: the gateway stays in a meeting where it could not tell what it is, or carries anything of it before
+it("carries nothing before the notice, and leaves as failed when the notice could not be sent", async () => {
+  const { api, browser, channel, gateway } = scene();
   browser.failChat = true;
+  browser.beforeAdmission = (listener) => {
+    listener.audio(pcm(1, 2, 3));
+    listener.participants([{ name: "Ada", self: false }]);
+    listener.speaking({ name: "Ada", speaking: true });
+  };
 
   await gateway.attend(assignment(), new AbortController().signal);
 
   expect(browser.meeting?.closed).toBe(true);
   expect(api.states()).toEqual(["joining", "in_call", "failed"]);
+  expect(channel.published).toEqual([]);
+  expect(channel.messages).toEqual([]);
 });
 
 // fails if: the link, a name, a chat message or the notice reaches the gateway's log

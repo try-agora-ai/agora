@@ -8,7 +8,7 @@ import {
   RoomEventsResponse,
   toPublicId,
 } from "@agora/contracts";
-import { queuedMeetingGateway } from "@agora/domain";
+import { listRoomEvents, queuedMeetingGateway } from "@agora/domain";
 import { fakeCallMedia, makeTestDeps, roomWithAgent, signIn } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -53,7 +53,7 @@ async function meetingOf(
     201,
     CallResponse,
   );
-  return { headers, room, callId: started.callId };
+  return { headers, room, callId: started.callId, owner: mine.owner, roomId: mine.roomId };
 }
 
 const claim = (app: ReturnType<typeof createApp>) =>
@@ -110,8 +110,15 @@ it("a refusal ends only that call, and the Room reads why; the other workspace's
     RoomEventsResponse,
   );
   const ended = events.events.find((event) => event.type === "call.ended");
-  expect(ended?.payload).toEqual({ callId: mine.callId, reason: "meeting_denied" });
   expect(ended?.author).toEqual({ type: "system" });
+  // ADR-0144: the reason stays in the Room's log, and out of the API until every web bundle reads it.
+  expect(ended?.payload).toEqual({ callId: mine.callId });
+  const logged = await listRoomEvents(deps, mine.owner, { roomId: mine.roomId, after: 0, limit: 100 });
+  if (!logged.ok) throw new Error(logged.error.code);
+  expect(logged.value.events.find((event) => event.type === "call.ended")?.payload).toEqual({
+    callId: fromPublicId("call", mine.callId),
+    reason: "meeting_denied",
+  });
   const active = await expectJson(
     await app.request(`/rooms/${theirs.room}/calls/active`, { headers: theirs.headers }),
     200,

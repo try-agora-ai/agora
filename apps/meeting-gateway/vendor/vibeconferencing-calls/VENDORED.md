@@ -8,4 +8,6 @@ O que ficou de fora, de propósito (#1243, ADR-0144):
 - o host Electron (`hosts/electron/`), a gravação (`recording/`, que pede o ffmpeg), os exemplos, a suíte de conformidade, os diagramas e os scripts;
 - no `package.json`: as dependências de desenvolvimento e os `exports` do que saiu.
 
+Uma segunda alteração é nossa, em `hosts/playwright/index.js` (#1243, critério "nunca contorna detecção de bot", ADR-0144): saíram o `ignoreDefaultArgs: ['--enable-automation']` e o `--disable-blink-features=AutomationControlled`, que escondiam a marca de automação do Chrome (`navigator.webdriver`). O Chrome do gateway se mostra automatizado; se o Meet o recusar por isso, a recusa vira `denied` e a Room vê o motivo. Para voltar ao comportamento original, só com decisão do fundador, reponha as duas linhas.
+
 Nenhum outro arquivo foi alterado. Só `apps/meeting-gateway/src/adapters/browser/` importa este pacote (regra no `biome.json`). Para atualizar: copie `packages/calls` do commit novo, tire o mesmo conjunto, reaplique a correção se ela ainda não estiver lá e atualize o commit acima.

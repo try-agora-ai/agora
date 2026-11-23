@@ -86,6 +86,8 @@ export class FakeMeetingBrowser implements MeetingBrowser {
   readonly joins: Array<{ url: string; name: string; profileDir: string; lobbyMs: number }> = [];
   admission: Admission = { kind: "admit" };
   failChat = false;
+  /** What the meeting says while the guest is being let in, before `join` resolves (a real browser hears early). */
+  beforeAdmission: ((listener: MeetingListener) => void) | null = null;
   meeting: FakeMeeting | null = null;
   private joined = Promise.withResolvers<FakeMeeting>();
 
@@ -101,6 +103,7 @@ export class FakeMeetingBrowser implements MeetingBrowser {
         }),
       );
     }
+    this.beforeAdmission?.(input.listener);
     const meeting = new FakeMeeting(input.listener);
     meeting.failChat = this.failChat;
     this.meeting = meeting;

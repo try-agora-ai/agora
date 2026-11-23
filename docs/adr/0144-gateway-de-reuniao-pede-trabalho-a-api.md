@@ -15,7 +15,8 @@ O [ADR-0143](0143-agent-em-reuniao-externa-pelo-gateway-de-reuniao.md) pôs a po
 
 - **O gateway pergunta, a API não empurra.** Uma réplica livre chama `POST /internal/meeting-gateway/meetings/claim` a cada 2 s (`MEETING_GATEWAY_POLL_MS`). Uma réplica ocupada não pergunta. Assim "uma reunião por réplica" vem de graça, sem balanceador que saiba quem está livre. É o mesmo padrão do bridge de voz ([ADR-0140](0140-bridge-de-voz-da-call.md)).
 - **A fila fica no Valkey da API.** O adaptador real da porta, `queuedMeetingGateway` (`packages/domain/src/modules/calls/meeting-gateway-queue.ts`), guarda em `attend` o pedido (link, nomes dos agents, token do canal) por 15 min, a validade do token, e o põe numa fila. `claimMeeting` toma o pedido mais antigo de uma vez só (`take`). Pedido de call que já acabou é descartado. Não há mudança de schema.
-- **O estado relatado é o batimento.** O gateway chama `POST /internal/meeting-gateway/calls/:callId/state` a cada mudança e a cada 5 s. A API guarda o estado por 60 s. A resposta diz `leave: true` quando a call acabou ou pediu a saída (`leave` da porta). `denied`, `failed` e `left` encerram a call pelo sistema, e o `call.ended` ganha `reason` (`meeting_denied`, `meeting_failed`, `meeting_left`). Esse campo é aditivo e opcional, e a Room vê por que a call acabou.
+- **O estado relatado é o batimento.** O gateway chama `POST /internal/meeting-gateway/calls/:callId/state` a cada mudança e a cada 5 s. A API guarda o estado por 60 s. A resposta diz `leave: true` quando a call acabou ou pediu a saída (`leave` da porta). `denied`, `failed` e `left` encerram a call pelo sistema, e o `call.ended` gravado no log da Room leva `reason` (`meeting_denied`, `meeting_failed`, `meeting_left`).
+- **O motivo entra em dois passos.** O contrato já aceita `reason` opcional, mas a API ainda não o envia: uma aba com o bundle anterior da web valida o payload de forma estrita e descartaria o evento. A fatia da web do épico passa a enviá-lo e mostrá-lo, quando todo bundle em uso já o lê.
 - **Autenticação:** só o token `MEETING_GATEWAY_TOKEN`, comparado em tempo constante, como o do bridge. Sem ele, ou sem a mídia da call, as rotas e o início de call com link respondem 404. Um relato sobre uma call que o gateway não tomou responde 404.
 - **O texto do aviso e o nome mostrado saem do domínio,** na resposta do `claim`: o gateway não decide nada de produto.
 
@@ -27,11 +28,11 @@ O [ADR-0143](0143-agent-em-reuniao-externa-pelo-gateway-de-reuniao.md) pôs a po
   - `CallChannel` (`adapters/livekit/`): o `@livekit/rtc-node`;
   - `AgoraApi` (`adapters/agora-api/`): HTTP.
 - **Ciclo de vida:**
-  - o anfitrião tem até 10 min para admitir;
+  - o anfitrião tem até 10 min para admitir, contados a partir de quando o convidado chega ao lobby; passado o prazo, o gateway relata `denied`;
   - `lobby-timeout`, `denied`, `auth-required`, `blocked-by-admin` e `bot-check` da biblioteca viram `denied`; o resto vira `failed`;
-  - admitido, o gateway manda o aviso no chat. O aviso não tem opção de desligar; se não puder ser enviado, o gateway sai como `failed`;
+  - admitido, o gateway manda o aviso no chat. O aviso não tem opção de desligar; se não puder ser enviado, o gateway sai como `failed`. Antes de o aviso ser confirmado, nada da reunião vai ao canal (áudio, quem está, quem fala) e nenhum agent fala nela;
   - sai quando a reunião acaba ou o removem, quando só sobram bots (ou ninguém) por 60 s, quando alguém escreve "leave" ou "sair" no chat, quando a API pede, ou no teto de duração (`MEETING_GATEWAY_MAX_MINUTES`, 180 por padrão).
-- **Nada de evasão.** Sem proxy, sem resolver CAPTCHA, sem trocar user agent nem impressão digital, e o convidado sempre visível como "<Agent> (Ágora IA)". A biblioteca mantém `navigator.webdriver` falso e tira o `--enable-automation`, porque sem isso o Meet recusa todo convidado automatizado. Aceitamos isso como "parecer um Chrome comum", como a análise registrou, e o fundador confirma na revisão.
+- **Nada de evasão.** Sem proxy, sem resolver CAPTCHA, sem trocar user agent nem impressão digital, e o convidado sempre visível como "<Agent> (Ágora IA)". A biblioteca original escondia a marca de automação do Chrome (`navigator.webdriver` falso, sem `--enable-automation`); na nossa cópia essas duas opções saíram (`VENDORED.md`). Se o Meet recusar o convidado por isso, a recusa vira `denied`. Voltar a esconder a marca só com decisão do fundador.
 - **Logs:** só ids, estados e tempos (entrada, lobby, duração). Fala, chat, nomes, o aviso e o link nunca vão para log.
 
 ### Protocolo entre o gateway e o canal da call (para a fatia do bridge)
@@ -70,13 +71,14 @@ O [ADR-0143](0143-agent-em-reuniao-externa-pelo-gateway-de-reuniao.md) pôs a po
 
 - `apps/api/src/routes/meeting-gateway.routes.int.test.ts`:
   - o `claim` com nome, aviso e token `meeting_…`, tomado uma vez;
-  - recusa encerrando só a call do próprio workspace, com o motivo na Room;
+  - recusa encerrando só a call do próprio workspace, com o motivo no log da Room e fora da resposta da API;
   - `leave` depois do fim pela pessoa;
   - pedido de call encerrada não entregue;
   - 401 sem o token e 404 sem a configuração.
 - `apps/meeting-gateway/src/gateway.int.test.ts`, com fakes de reunião, canal e API:
   - estados, aviso no chat e áudio nos dois sentidos;
-  - recusa, lobby e pedido da API;
+  - recusa, lobby, prazo do lobby e pedido da API;
+  - nada vai ao canal antes do aviso;
   - "leave" no chat, só bots, teto de duração e aviso que falha;
   - log sem link, nomes, chat nem aviso.
 - `apps/meeting-gateway/src/meeting-rules.unit.test.ts`: o que conta como bot e como pedido de saída. `pcm.unit.test.ts`, `config.unit.test.ts` e `http-agora-api.adapter.int.test.ts` cobrem o resto.
@@ -85,7 +87,7 @@ O [ADR-0143](0143-agent-em-reuniao-externa-pelo-gateway-de-reuniao.md) pôs a po
 ## Quando rever
 
 - Quando houver entrada agendada (convite de agenda) ou várias dezenas de reuniões ao mesmo tempo: aí a fila do Temporal, ou uma máquina por reunião (Fly Machines), volta à mesa.
-- Quando o Meet passar a recusar o convidado por causa do `navigator.webdriver` mantido falso pela biblioteca.
+- Quando a prova no staging mostrar que o Meet recusa o convidado que se mostra automatizado: aí o fundador decide entre esconder a marca ou outro caminho (Recall.ai, ADR-0143).
 
 ## Em linguagem simples
 

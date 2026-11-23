@@ -183,8 +183,8 @@ async function launchPlaywrightHost({ userDataDir, headless = false, channel = '
     // banner (innerHTML) and breaks Meet's own scripts once the media core is
     // in. The Electron host strips the CSP headers for the same reason.
     bypassCSP: true,
-    // Not flagged as automated; the Electron host isn't either.
-    ignoreDefaultArgs: ['--enable-automation'],
+    // Agora (#1243): the automation flag stays on. The guest never hides that
+    // it is automated; see VENDORED.md.
     args: [
       '--autoplay-policy=no-user-gesture-required',
       // backgroundThrottling: false, as on every Electron call view: a bot's
@@ -192,9 +192,6 @@ async function launchPlaywrightHost({ userDataDir, headless = false, channel = '
       '--disable-background-timer-throttling',
       '--disable-renderer-backgrounding',
       '--disable-backgrounding-occluded-windows',
-      // navigator.webdriver stays false, as in the Electron host. Meet answers a
-      // webdriver-flagged guest with "You can't join this video call".
-      '--disable-blink-features=AutomationControlled',
       ...args,
     ],
   });

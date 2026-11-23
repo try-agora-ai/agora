@@ -6,8 +6,11 @@ import { type Meeting, type MeetingBrowser, MeetingJoinError } from "../../ports
 import { PAGE_SAMPLE_RATE, startPageAudio } from "./page-audio.ts";
 import { pcmFromBase64, pcmToBase64 } from "./pcm.ts";
 
-/** Beyond the wait for the host: the time to open the page and ask to join. */
-const JOIN_MARGIN_MS = 60_000;
+/**
+ * Beyond the wait for the host: the time to open the page and ask to join. Generous on purpose: the gateway itself
+ * holds the host to `lobbyMs` from the moment the guest is at the door; this only bounds a join that hangs.
+ */
+const JOIN_MARGIN_MS = 5 * 60_000;
 /** The others' audio comes out of the page in pieces of this many samples (about 43 ms at 48 kHz). */
 const CHUNK_SAMPLES = 2048;
 /** An agent's voice goes into the page in pieces of at least this long, so the page is not called 100 times a second. */
@@ -22,9 +25,9 @@ const DENIALS = new Set(["lobby-timeout", "denied", "auth-required", "blocked-by
 /**
  * #1243 (ADR-0144): the meeting in a Google Chrome of its own, with a window under Xvfb (the Meet refuses a headless
  * browser), through our vendored copy of `@vibeconferencing/calls` (MIT) over `playwright-core` (Apache 2.0). The
- * guest asks to join under its visible name and waits for the host; no proxy, no CAPTCHA solving, no disguise beyond
- * what the library does to look like an ordinary Chrome (it keeps `navigator.webdriver` false, without which the Meet
- * refuses every automated guest).
+ * guest asks to join under its visible name and waits for the host; no proxy, no CAPTCHA solving, no disguise: our
+ * copy of the library keeps Chrome's automation flag on (VENDORED.md), and a platform that refuses an automated guest
+ * for it is a denial.
  */
 export function createChromeMeetingBrowser(options: { executablePath?: string; noSandbox: boolean }): MeetingBrowser {
   return {
