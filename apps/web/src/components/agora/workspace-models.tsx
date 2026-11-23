@@ -215,8 +215,9 @@ export function WorkspaceModels({ client, workspaceName, failureText, onSignedOu
             <ProviderRow
               key={provider.id}
               provider={provider}
-              // A search that kept only some of its models shows them, so the match is seen.
-              expanded={expanded.has(provider.id) || search.trim() !== ""}
+              expanded={expanded.has(provider.id)}
+              // A search shows the models it kept, so the match is seen; the Owner's open or closed comes back after.
+              searching={search.trim() !== ""}
               onExpand={() => setExpanded((current) => toggled(current, provider.id))}
               saving={saving}
               onSwitchProvider={(enabled) => void switchProvider(settings, provider.id, enabled)}
@@ -241,6 +242,7 @@ type Provider = Settings["providers"][number];
 type ProviderRowProps = {
   provider: Provider;
   expanded: boolean;
+  searching: boolean;
   onExpand: () => void;
   saving: boolean;
   onSwitchProvider: (enabled: boolean) => void;
@@ -251,8 +253,17 @@ type ProviderRowProps = {
  * #1286: a provider as the reference shows one: logo, name and its models in a sentence, with the switch on the right.
  * The subscription's row says its models go to OpenAI directly (ADR-0141), not through the platform's LLM gateway.
  */
-function ProviderRow({ provider, expanded, onExpand, saving, onSwitchProvider, onSwitchModel }: ProviderRowProps) {
+function ProviderRow({
+  provider,
+  expanded,
+  searching,
+  onExpand,
+  saving,
+  onSwitchProvider,
+  onSwitchModel,
+}: ProviderRowProps) {
   const ready = statusOf(provider) === "ready";
+  const open = expanded || searching;
   const modelsId = `provider-${provider.id}-models`;
   return (
     <section aria-labelledby={`provider-${provider.id}`} className="flex flex-col rounded-xl border border-border">
@@ -290,7 +301,7 @@ function ProviderRow({ provider, expanded, onExpand, saving, onSwitchProvider, o
               </p>
             </>
           )}
-          {ready && provider.models.length > 0 && (
+          {ready && provider.models.length > 0 && !searching && (
             <button
               type="button"
               aria-expanded={expanded}
@@ -305,7 +316,7 @@ function ProviderRow({ provider, expanded, onExpand, saving, onSwitchProvider, o
         </div>
         <ModelSwitch label={provider.name} checked={provider.enabled} disabled={saving} onChange={onSwitchProvider} />
       </div>
-      {ready && provider.models.length > 0 && expanded && (
+      {ready && provider.models.length > 0 && open && (
         <ul id={modelsId} className="flex flex-col border-t border-border py-1">
           {provider.models.map((model) => (
             <li key={model.id} className="flex items-center justify-between gap-4 py-2 pr-4 pl-16">

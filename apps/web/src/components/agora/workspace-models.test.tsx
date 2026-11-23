@@ -487,3 +487,18 @@ it("says when there is no provider, and announces the reading", async () => {
 
   expect(await screen.findByText("No model providers yet.")).toBeVisible();
 });
+
+// fails if: during a search the Choose button stays but cannot close the models the search shows, or the Owner's own
+// open or closed is lost once the search is cleared (#1286, review)
+it("a search shows the matching models without the Choose button, and clearing it brings the row back as it was", async () => {
+  renderModels({ "/api/models": { status: 200, body: settings() } });
+  await screen.findByRole("button", { name: "Choose OpenAI models" });
+
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search models" }), { target: { value: "mini" } });
+
+  expect(screen.getByRole("switch", { name: "GPT-5 mini" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Choose OpenAI models" })).toBeNull();
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search models" }), { target: { value: "" } });
+  expect(screen.queryByRole("switch", { name: "GPT-5 mini" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Choose OpenAI models" })).toHaveAttribute("aria-expanded", "false");
+});

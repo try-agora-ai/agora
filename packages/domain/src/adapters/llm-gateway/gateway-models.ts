@@ -34,18 +34,29 @@ export async function gatewayModelNames(options: GatewayOptions): Promise<Set<st
  * the founder adds in the gateway's console shows at once.
  */
 export function createGatewayModels(options: GatewayOptions): ModelProvider {
+  // #1286: a reading of Manage asks for the models and the statuses at once; both answer from the same listing, so a
+  // provider never reads as ready with no models because the two listings got different answers.
+  let pending: Promise<Set<string> | null> | null = null;
+  const names = () => {
+    if (pending === null) {
+      pending = gatewayModelNames(options).finally(() => {
+        pending = null;
+      });
+    }
+    return pending;
+  };
   return {
     async listModels() {
-      const names = await gatewayModelNames(options);
-      return names === null ? [] : catalogModels().filter((model) => names.has(model.id));
+      const listed = await names();
+      return listed === null ? [] : catalogModels().filter((model) => listed.has(model.id));
     },
     async providerStatus(): Promise<ProviderStatus[]> {
-      const names = await gatewayModelNames(options);
-      const offered = names === null ? [] : catalogModels().filter((model) => names.has(model.id));
+      const listed = await names();
+      const offered = listed === null ? [] : catalogModels().filter((model) => listed.has(model.id));
       return CATALOG_PROVIDERS.map((provider) => ({
         provider,
         status:
-          names === null
+          listed === null
             ? "unreachable"
             : offered.some((model) => model.provider === provider)
               ? "ready"

@@ -54,3 +54,21 @@ it("a gateway that does not answer offers no model and shows every provider as u
     { provider: "deepseek", status: "unreachable" },
   ]);
 });
+
+// fails if: the models and the statuses Manage reads at once come from two listings, which may answer differently and
+// show a provider as ready with no models, or a later reading reuses an old listing (#1286, review)
+it("the models and the statuses read at once share one listing, and the next reading asks again", async () => {
+  const models = await start(["gpt-6-luna"]);
+
+  const [listed, statuses] = await Promise.all([
+    models.listModels({ workspaceId: "w1" }),
+    models.providerStatus?.({ workspaceId: "w1" }),
+  ]);
+
+  expect(listed.map((model) => model.id)).toEqual(["gpt-6-luna"]);
+  expect(statuses?.find((each) => each.provider === "openai")?.status).toBe("ready");
+  expect(gateway.requests.filter((each) => each.path === "/v1/models")).toHaveLength(1);
+  gateway.models = ["gpt-6-sol"];
+  expect((await models.listModels({ workspaceId: "w1" })).map((model) => model.id)).toEqual(["gpt-6-sol"]);
+  expect(gateway.requests.filter((each) => each.path === "/v1/models")).toHaveLength(2);
+});
