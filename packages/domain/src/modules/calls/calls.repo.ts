@@ -313,14 +313,15 @@ function isNotes(value: unknown): value is MeetingNotes {
 }
 
 /**
- * #1216 (ADR-0140): the calls inside a Room going on now, in every workspace, oldest first: the call's voice bridge
- * has no session and serves the calls of all of them; it gets only their ids.
+ * #1216 (ADR-0140): the calls going on now, in every workspace, oldest first: the call's voice bridge has no session
+ * and serves the calls of all of them; it gets only their ids. #1255: an external meeting's call too, whose audio the
+ * meeting gateway carries into the call's room.
  */
-export async function dangerouslyListActiveInternalCalls(db: Db) {
+export async function dangerouslyListActiveBridgedCalls(db: Db) {
   const rows = await db
     .select({ id: call.id })
     .from(call)
-    .where(and(eq(call.state, "active"), eq(call.platform, "livekit")))
+    .where(eq(call.state, "active"))
     .orderBy(asc(call.createdAt), asc(call.id));
   return rows.map((row) => row.id);
 }

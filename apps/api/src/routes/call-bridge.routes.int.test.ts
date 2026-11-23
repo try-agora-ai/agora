@@ -8,9 +8,10 @@ import {
   fromPublicId,
   Problem,
   RoomCallResponse,
+  RoomEventsResponse,
   toPublicId,
 } from "@agora/contracts";
-import { postRunReply, speakCallReply, startRunWorking, takeCallTurn } from "@agora/domain";
+import { postRunReply, queuedMeetingGateway, speakCallReply, startRunWorking, takeCallTurn } from "@agora/domain";
 import {
   FAKE_CALL_MEDIA_SIGNATURE,
   fakeCallMedia,
@@ -307,4 +308,135 @@ it("refuses the speech routes without the bridge's token, and answers 404 for a 
   expect((await app.request(`/rooms/${room}/calls/${callId}`, { method: "DELETE", headers })).ok).toBe(true);
   await expectJson(await ask(bridge), 404, Problem);
   await expectJson(await end(bridge), 404, Problem);
+});
+
+const MEET = "https://meet.google.com/abc-defg-hij";
+const GATEWAY_TOKEN = "a-meeting-gateway-token-of-32-chars-at-least";
+
+/** #1255: `account`'s Room with its agent taken to a Google Meet through the route, the gateway in the meeting. */
+async function meetingOf(deps: ReturnType<typeof meetingDeps>, account: typeof ada) {
+  const app = createApp(deps);
+  const mine = await roomWithAgent(deps, account);
+  const headers = await signIn(deps, "google", account);
+  const room = toPublicId("room", mine.roomId);
+  const started = await expectJson(
+    await app.request(`/rooms/${room}/calls`, {
+      method: "POST",
+      headers: { ...Object.fromEntries(new Headers(headers)), "content-type": "application/json" },
+      body: JSON.stringify({
+        eventId: crypto.randomUUID(),
+        meetingUrl: MEET,
+        agentIds: [toPublicId("agent", mine.agentId)],
+      }),
+    }),
+    201,
+    CallResponse,
+  );
+  const gateway = { authorization: `Bearer ${GATEWAY_TOKEN}` };
+  expect((await app.request("/internal/meeting-gateway/meetings/claim", { method: "POST", headers: gateway })).ok).toBe(
+    true,
+  );
+  const reported = await app.request(`/internal/meeting-gateway/calls/${started.callId}/state`, {
+    method: "POST",
+    headers: { ...gateway, "content-type": "application/json" },
+    body: JSON.stringify({ state: "in_call" }),
+  });
+  expect(reported.status).toBe(200);
+  return { mine, headers, room, callId: started.callId };
+}
+
+function meetingDeps() {
+  const base = makeTestDeps({
+    callMedia: fakeCallMedia(),
+    callBridgeToken: BRIDGE_TOKEN,
+    meetingGatewayToken: GATEWAY_TOKEN,
+  });
+  return { ...base, meetingGateway: queuedMeetingGateway(base) };
+}
+
+// fails if: the bridge is not in an external meeting's call, an external speaker's line reaches another workspace's
+// Room or is not written by the name the meeting showed, or the Room does not read that the transcription paused
+it("hears an external meeting: each workspace's line in its own Room, by the name shown, and its pause", async () => {
+  const deps = meetingDeps();
+  const app = createApp(deps);
+  const mine = await meetingOf(deps, ada);
+  const theirs = await meetingOf(deps, zed);
+
+  const calls = await expectJson(
+    await app.request("/internal/call-bridge/calls", { headers: bridge }),
+    200,
+    BridgeCallsResponse,
+  );
+  expect(new Set(calls.calls.map((one) => one.callId))).toEqual(new Set([mine.callId, theirs.callId]));
+  const joined = await expectJson(
+    await app.request(`/internal/call-bridge/calls/${mine.callId}/join`, { method: "POST", headers: bridge }),
+    200,
+    BridgeJoinResponse,
+  );
+  expect(joined.agents.map((one) => one.agentId)).toEqual([toPublicId("agent", mine.mine.agentId)]);
+
+  const say = (callId: string, key: string, name: string | null, text: string) =>
+    app.request(`/internal/call-bridge/calls/${callId}/utterances`, {
+      method: "POST",
+      headers: bridgeJson,
+      body: JSON.stringify({ speaker: { name }, key, text, durationMs: 800 }),
+    });
+  expect(
+    (await expectJson(await say(mine.callId, "t1", "Carol", "Hi all."), 201, BridgeUtteranceResponse)).seq,
+  ).not.toBe(null);
+  await expectJson(await say(mine.callId, "t2", null, "Hello."), 201, BridgeUtteranceResponse);
+  await expectJson(await say(mine.callId, "t3", "Carol", "Stop transcribing."), 201, BridgeUtteranceResponse);
+  expect((await expectJson(await say(mine.callId, "t4", "Carol", "Secret."), 201, BridgeUtteranceResponse)).seq).toBe(
+    null,
+  );
+
+  const read = await expectJson(
+    await app.request(`/rooms/${mine.room}/calls/${mine.callId}`, { headers: mine.headers }),
+    200,
+    RoomCallResponse,
+  );
+  expect(read.transcript.map(({ speaker, text }) => ({ speaker, text }))).toEqual([
+    { speaker: { name: "Carol" }, text: "Hi all." },
+    { speaker: { name: "Participant" }, text: "Hello." },
+  ]);
+  const events = await expectJson(
+    await app.request(`/rooms/${mine.room}/events?after=0`, { headers: mine.headers }),
+    200,
+    RoomEventsResponse,
+  );
+  expect(events.events.filter((event) => event.type === "call.transcription_paused")).toMatchObject([
+    { author: { type: "system" }, payload: { callId: mine.callId } },
+  ]);
+  const other = await expectJson(
+    await app.request(`/rooms/${theirs.room}/calls/${theirs.callId}`, { headers: theirs.headers }),
+    200,
+    RoomCallResponse,
+  );
+  expect(other.transcript).toEqual([]);
+  // Their meeting still has its transcription: the pause was of the other call.
+  expect((await expectJson(await say(theirs.callId, "t1", "Dan", "Hey."), 201, BridgeUtteranceResponse)).seq).not.toBe(
+    null,
+  );
+});
+
+// fails if: an agent the bridge brings into an external meeting's call stays `joining`, so the call's gate never lets
+// it speak (#1255)
+it("marks an agent in an external meeting's call when it enters the call's room", async () => {
+  const deps = meetingDeps();
+  const app = createApp(deps);
+  const { mine, headers, room, callId } = await meetingOf(deps, ada);
+
+  const joined = await app.request("/internal/call-media/webhooks", {
+    method: "POST",
+    headers: { authorization: FAKE_CALL_MEDIA_SIGNATURE },
+    body: JSON.stringify({ kind: "participant_joined", room: callId, identity: toPublicId("agent", mine.agentId) }),
+  });
+
+  expect(joined.status).toBe(204);
+  const active = await expectJson(
+    await app.request(`/rooms/${room}/calls/active`, { headers }),
+    200,
+    ActiveCallResponse,
+  );
+  expect(active.call?.agents[0]?.state).toBe("in_call");
 });

@@ -115,6 +115,12 @@ export class FakeMediaRoom implements MediaRoom {
     this.released = true;
   }
 
+  /** #1255: `identity` sends `message` on the room's data channel, on `topic`, as JSON. */
+  send(identity: string, topic: string, message: unknown): void {
+    const payload = new TextEncoder().encode(JSON.stringify(message));
+    for (const one of this.joined) if (!one.left) one.hearing?.data?.(identity, topic, payload);
+  }
+
   /** `identity` stops publishing (their microphone reconnects, or they leave). */
   stop(identity: string): void {
     for (const one of this.joined) if (!one.left) one.hearing?.gone(identity);

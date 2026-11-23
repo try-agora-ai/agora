@@ -1,4 +1,6 @@
+import type { CallPlatform } from "@agora/contracts";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { MeetingGatewayState } from "../../ports/meeting-gateway.ts";
 import type { RoomAccessFacts } from "./can-read-room.ts";
 
 /**
@@ -50,4 +52,17 @@ export function canJoinCall(_actor: AuthContext, facts: RoomAccessFacts): boolea
  */
 export function canBeHeardInCall(facts: RoomAccessFacts): boolean {
   return facts.membership?.status === "active";
+}
+
+/**
+ * #1255: whether what an external speaker (someone in an external meeting, by the name it shows) says is written to the
+ * Room: only in a call in an external meeting, only once the meeting gateway is in it (`in_call`, so the notice was
+ * given there), and never after someone asked to stop the transcription. Decided under the Room's lock.
+ */
+export function canBeHeardInExternalCall(facts: {
+  platform: CallPlatform;
+  meetingState: MeetingGatewayState | null;
+  transcriptionPaused: boolean;
+}): boolean {
+  return facts.platform !== "livekit" && facts.meetingState === "in_call" && !facts.transcriptionPaused;
 }

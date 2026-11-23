@@ -13,6 +13,7 @@ import {
   ListX,
   LogOut,
   type LucideIcon,
+  MicOff,
   OctagonPause,
   Pencil,
   Phone,
@@ -153,6 +154,9 @@ function lineOf(
       };
     case "call.utterance":
       return null;
+    // #1255: someone in the external meeting asked to stop the transcription; nothing of the call is written after.
+    case "call.transcription_paused":
+      return { icon: MicOff, text: "Transcription paused at someone's request" };
   }
   const person = event.payload.name;
   switch (event.type) {

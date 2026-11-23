@@ -659,6 +659,13 @@
       "when": 1795404010262,
       "tag": "0093_call_zoom_teams",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1795409286201,
+      "tag": "0094_call_transcription_paused",
+      "breakpoints": true
     }
   ]
 }
