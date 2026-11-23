@@ -7,6 +7,7 @@ export { createCoreLibraryIndex } from "./adapters/core/core-library-index.ts";
 export { createVaultConnectionCredentials } from "./adapters/credentials/vault-connection-credentials.ts";
 export { createVaultToolTokens } from "./adapters/credentials/vault-tool-tokens.ts";
 export { createDnsDomainRecords } from "./adapters/dns/dns-domain-records.ts";
+export { createLiveKitCallMedia } from "./adapters/livekit/livekit-call-media.ts";
 export { createLogMailer } from "./adapters/log-mailer/log-mailer.ts";
 export { createMcpToolServer } from "./adapters/mcp/mcp-tool-server.ts";
 export { createOpenAiMeetingNotesWriter } from "./adapters/openai/openai-meeting-notes.ts";
@@ -55,8 +56,10 @@ export {
   getActiveCall,
   getRoomCall,
   inviteAddressOf,
+  joinCall,
   listRoomCalls,
   receiveCalendarInvite,
+  receiveCallMediaEvent,
   receiveMeetingBotEvent,
   reconcileCall,
   speakCallReply,

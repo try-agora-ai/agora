@@ -5,6 +5,7 @@ import type { Db } from "./platform/db/create-db.ts";
 import type { Logger } from "./platform/logger.ts";
 import type { Redis } from "./platform/redis.ts";
 import type { AgentAssistant } from "./ports/agent-assistant.ts";
+import type { CallMedia } from "./ports/call-media.ts";
 import type { CallSessions } from "./ports/call-sessions.ts";
 import type { CatalogClient, ConnectionCredentials } from "./ports/connection-credentials.ts";
 import type { DomainRecords } from "./ports/domain-records.ts";
@@ -93,6 +94,11 @@ export type Deps = {
    * The API joins and hears the bots; the Run Worker decides who speaks and speaks.
    */
   calls?: CallServices;
+  /**
+   * #1214 (ADR-0138): the media server of the calls inside a Room, where its members and its agents speak; absent, the
+   * calls are off and their routes answer 404.
+   */
+  callMedia?: CallMedia;
 };
 
 /** #1043: what the calls need beyond the rest of the dependencies. */

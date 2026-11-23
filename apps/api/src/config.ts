@@ -71,6 +71,14 @@ const ApiEnv = DatabaseEnv.extend({
   MEETING_BOT_WEBHOOK_SECRET: z.string().min(1).optional(),
   MEETING_BOT_WEBHOOK_URL: z.url().optional(),
   /**
+   * #1214 (ADR-0138): the media server of the calls inside a Room (LiveKit Cloud for now, our own server later): where
+   * the clients connect (`wss://…`), and the API key and secret that open rooms, sign the join tokens and verify its
+   * webhooks. All three or none; without them, the routes of calls answer 404.
+   */
+  LIVEKIT_URL: z.url().optional(),
+  LIVEKIT_API_KEY: z.string().min(1).optional(),
+  LIVEKIT_API_SECRET: z.string().min(1).optional(),
+  /**
    * #1043 (F8): calendar invites by email. The domain of the agents' invite addresses, and the secret the email
    * worker signs each invite with. Both or none; without them the invite route answers 404.
    */
@@ -227,6 +235,14 @@ const ApiEnv = DatabaseEnv.extend({
     path: ["VAPID_PRIVATE_KEY"],
     message: "the VAPID keys go in pairs: set both or neither",
   })
+  .refine(
+    (env) =>
+      new Set([env.LIVEKIT_URL, env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET].map((v) => v === undefined)).size === 1,
+    {
+      path: ["LIVEKIT_API_KEY"],
+      message: "the call media needs LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET, or none of them",
+    },
+  )
   .refine((env) => env.RESEND_FROM !== undefined || env.RESEND_API_KEY === undefined, {
     path: ["RESEND_FROM"],
     message: "Resend needs a sender",
@@ -338,6 +354,10 @@ export function loadConfig(env: Env = process.env) {
     calendarInvites:
       parsed.CALENDAR_INVITE_DOMAIN && parsed.CALENDAR_INVITE_SECRET
         ? { domain: parsed.CALENDAR_INVITE_DOMAIN, secret: parsed.CALENDAR_INVITE_SECRET }
+        : undefined,
+    callMedia:
+      parsed.LIVEKIT_URL && parsed.LIVEKIT_API_KEY && parsed.LIVEKIT_API_SECRET
+        ? { url: parsed.LIVEKIT_URL, apiKey: parsed.LIVEKIT_API_KEY, apiSecret: parsed.LIVEKIT_API_SECRET }
         : undefined,
     meetingBot:
       parsed.MEETING_BOT_URL &&

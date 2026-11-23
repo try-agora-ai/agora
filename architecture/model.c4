@@ -73,6 +73,12 @@ model {
     description 'Entra no Google Meet por um agent, lê as legendas do Meet em português, entrega webhooks assinados (falas, estado, quem fala e quem está) e toca a voz do agent na call. Não grava nada. Fica atrás da porta MeetingBot; o Recall.ai é o plano B. Desligado no lançamento (#1070, decisão de 2026-11-17): sem as variáveis MEETING_BOT_* nada de call roda.'
   }
 
+  livekit = externo 'LiveKit' {
+    #construindo
+    technology 'Servidor de mídia WebRTC (Apache 2.0); LiveKit Cloud no teste, servidor próprio numa VM com UDP depois (#1214, ADR-0138)'
+    description 'Um canal de áudio por call interna da Room, com o nome público da call. Os membros ativos da Room entram com um token curto que a API emite; os agents entram pelo bridge de voz da call. Assina os webhooks (entrada, saída, canal fechado) com a chave da API. Não grava nada. Fica atrás da porta CallMedia; sem as variáveis LIVEKIT_* as rotas de call respondem 404.'
+  }
+
   cloudflareEmail = externo 'Cloudflare Email Routing' {
     #construindo #desligado
     technology 'Email Routing e um Email Worker (infra/cloudflare/calendar-invites, #1043)'
@@ -345,7 +351,12 @@ model {
       calls = modulo 'Calls' {
         #typescript #v1 #proprio #construindo #desligado
         description '''
-          A call do Google Meet de uma Room (#1043, ADR-0118): iniciar e encerrar,
+          A call de uma Room. Desde a #1214 (ADR-0138), dentro da própria Room: iniciar
+          abre o canal de áudio no LiveKit pela porta CallMedia, membros ativos pedem o
+          token de entrada (canJoinCall), encerrar fecha o canal e o webhook verificado
+          do LiveKit registra entradas e saídas e encerra a call quando o canal fecha. Sem as
+          variáveis LIVEKIT_* as rotas de call respondem 404.
+          O caminho antigo, do Google Meet (#1043, ADR-0118): iniciar e encerrar,
           receber os webhooks do bot de reunião (falas viram call.utterance, escritas
           pelo sistema), a vez de cada agent pelo portão de participação, a fala da
           resposta, o resumo ao fim e os convites da agenda por e-mail. Um bot por
@@ -1122,6 +1133,9 @@ model {
   agora.api.library -[dados]-> agora.postgres 'conexões (quem conectou, quando, a conta), state OAuth só pelo hash, Collections e Views (versão e auditoria); o estado do sync fica nos Connectors (ADR-0049)'
   agora.api.library -> agora.api.attention 'avisa o Owner'
   agora.api.gateway -> agora.api.memory 'ler prontuário, contestar, retirar, apagar e desligar; pessoal conserva cartão (ADR-0116, ADR-0111)'
+  agora.api.calls -> livekit 'abre e fecha o canal de áudio da call e assina os tokens de entrada (HTTP, porta CallMedia, #1214)'
+  livekit -> agora.api.calls 'webhooks assinados com a chave da API: entrada, saída e canal fechado (#1214)'
+  agora.web -> livekit 'áudio da call por WebRTC, com o token que a API deu (#1215)'
   agora.api.calls -> attendee 'envia e retira bots, toca a voz do agent e escreve no chat da call (HTTP, porta MeetingBot, #1043)'
   attendee -> agora.api.calls 'webhooks assinados por HMAC: falas, estado do bot, quem fala e quem está (#1043)'
   cloudflareEmail -> agora.api.calls 'convite da agenda, assinado com carimbo de tempo (#1043, F8)'

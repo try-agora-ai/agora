@@ -45,7 +45,7 @@ export type RoomDetail = RoomView & {
 };
 
 export async function getRoom(
-  deps: Pick<Deps, "db" | "clock" | "logger" | "ownerOpeningWindowMs" | "calls">,
+  deps: Pick<Deps, "db" | "clock" | "logger" | "ownerOpeningWindowMs" | "callMedia">,
   auth: AuthContext,
   roomId: string,
 ): Promise<Result<RoomDetail, RoomNotFound>> {
@@ -75,7 +75,7 @@ export async function getRoom(
       ...access.value,
       memoryEnabled: await isRoomMemoryEnabled(deps.db, auth, roomId),
     }),
-    canStartCall: canStartCall(auth, { ...access.value, meetingBotConfigured: deps.calls !== undefined }),
+    canStartCall: canStartCall(auth, { ...access.value, callsConfigured: deps.callMedia !== undefined }),
     agents: agentIds.map((agentId) => {
       const agent = agents.get(agentId);
       // room_agent points to agent with a foreign key in the same workspace, and agents are never deleted.

@@ -883,13 +883,16 @@ const MemoryConfirmed = z.strictObject({
   createdAt: z.iso.datetime(),
 });
 
-/** #1043: a person brought agents to a Google Meet call; the link to the meeting stays out of the log. */
+/**
+ * #1043: a person started a call of the Room with agents: a Google Meet call, whose link stays out of the log, or
+ * (#1214, ADR-0138) a call inside the Room itself, `livekit`.
+ */
 const CallStarted = z.strictObject({
   seq: z.number().int().positive(),
   eventId: EventId,
   type: z.literal("call.started"),
   author: z.strictObject({ type: z.literal("user"), id: UserId }),
-  payload: z.strictObject({ callId: CallId, agentIds: z.array(AgentId), platform: z.literal("google_meet") }),
+  payload: z.strictObject({ callId: CallId, agentIds: z.array(AgentId), platform: z.enum(["google_meet", "livekit"]) }),
   createdAt: z.iso.datetime(),
 });
 

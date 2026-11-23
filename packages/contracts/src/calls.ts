@@ -8,16 +8,34 @@ const MeetingUrl = z
   .url()
   .regex(/^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}(\?.*)?$/, { error: "Expected a Google Meet link" });
 
-/** Body of `POST /rooms/:roomId/calls`: the meeting and the agents of the Room to bring, one bot each. */
+/**
+ * Body of `POST /rooms/:roomId/calls`: the agents of the Room to bring. #1214 (ADR-0138): without a meeting link, the
+ * call is inside the Room itself; with one, a bot each joins that Google Meet meeting.
+ */
 export const StartCallBody = z.strictObject({
   /** The `call.started` event's id, kept for every retry of the same start. */
   eventId: EventId,
-  meetingUrl: MeetingUrl,
+  meetingUrl: MeetingUrl.optional(),
   agentIds: z.array(AgentId).min(1).max(3),
 });
 export type StartCallBody = z.infer<typeof StartCallBody>;
 
 export const CallParam = z.strictObject({ roomId: RoomId, callId: CallId });
+
+/**
+ * #1214 (ADR-0138): response of `POST /rooms/:roomId/call/join`: where to connect and a short token that lets the
+ * person into the room of the Room's call, as their own `user_…`. The token only admits; it is not kept.
+ */
+export const CallJoinResponse = z.strictObject({
+  callId: CallId,
+  /** The media server, as its client SDK takes it (`wss://…`). */
+  url: z.url(),
+  token: z.string().min(1),
+  /** The room of the media server the token admits to, named after the call. */
+  room: z.string().min(1),
+  identity: UserId,
+});
+export type CallJoinResponse = z.infer<typeof CallJoinResponse>;
 
 /** How each agent is in the call, as the meeting bot reports it and the participation gate leaves it. */
 const CallAgentState = z.enum(["joining", "waiting_room", "in_call", "left", "failed"]);

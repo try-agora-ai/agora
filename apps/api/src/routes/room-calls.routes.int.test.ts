@@ -1,5 +1,13 @@
 import { Problem, RoomCallResponse, RoomCallsResponse, toPublicId } from "@agora/contracts";
-import { callWithLines, fakeCallServices, makeTestDeps, personIn, roomWithAgent, signIn } from "@agora/domain/testing";
+import {
+  callWithLines,
+  fakeCallMedia,
+  fakeCallServices,
+  makeTestDeps,
+  personIn,
+  roomWithAgent,
+  signIn,
+} from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
@@ -12,7 +20,7 @@ const zed = { subject: "google-zed", email: "zed@globex.test", name: "Zed" };
 
 // fails if: the routes answer outside the contract, or leave out a call's lines
 it("answers the Room's reader with its calls and a call's transcript, within the contract", async () => {
-  const deps = makeTestDeps({ calls: fakeCallServices() });
+  const deps = makeTestDeps({ calls: fakeCallServices(), callMedia: fakeCallMedia() });
   const app = createApp(deps);
   const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
   const { callId } = await callWithLines(deps, owner, { roomId, agentId, lines: ["Hello.", "Bye."], end: true });
@@ -41,7 +49,7 @@ it("answers the Room's reader with its calls and a call's transcript, within the
 
 // fails if: a person of the workspace who is not in the Room, or of another workspace, can tell the Room has calls
 it("answers 404 to who cannot read the Room, in the workspace or in another one", async () => {
-  const deps = makeTestDeps({ calls: fakeCallServices() });
+  const deps = makeTestDeps({ calls: fakeCallServices(), callMedia: fakeCallMedia() });
   const app = createApp(deps);
   const mine = await roomWithAgent(deps, ada);
   const theirs = await roomWithAgent(deps, zed);

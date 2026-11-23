@@ -1,0 +1,49 @@
+// #1214 (ADR-0138): the media of an internal call, a room of a media server per call where the Room's members and its
+// agents speak. The first implementation is LiveKit (LiveKit Cloud for the test, a server of our own later); no type
+// of its SDK appears here.
+
+/** Who a join token is for: a member of the Room, or an agent of the call (through the call's voice bridge). */
+type CallParticipantKind = "person" | "agent";
+
+/** What a webhook of the media server tells, already verified and translated. Never any audio or text. */
+export type CallMediaEvent =
+  | { kind: "participant_joined"; room: string; identity: string }
+  | { kind: "participant_left"; room: string; identity: string }
+  | { kind: "room_finished"; room: string }
+  | { kind: "ignored" };
+
+export type CallMedia = {
+  /** Where a browser or the voice bridge connects, as the media server's client SDKs take it (`wss://…`). */
+  readonly url: string;
+  /** Opens the room of a call; a room that is already open is a success. */
+  openRoom(room: string): Promise<void>;
+  /**
+   * A short token that lets `identity` (`user_…` or `agent_…`) into `room` alone, shown as `name`. It only admits:
+   * a participant that is in keeps its place after it expires.
+   */
+  joinToken(input: {
+    room: string;
+    identity: string;
+    name: string;
+    kind: CallParticipantKind;
+    ttlSeconds: number;
+  }): Promise<string>;
+  /** Closes the room and takes everyone out of it; a room that is gone already is a success. */
+  closeRoom(room: string): Promise<void>;
+  /**
+   * Verifies and translates a webhook: null when its signature does not hold, which the caller answers without
+   * reading anything.
+   */
+  readWebhook(rawBody: string, headers: { authorization: string | null }): Promise<CallMediaEvent | null>;
+};
+
+export class CallMediaError extends Error {
+  readonly operation: "open_room" | "close_room";
+  readonly status: number | null;
+  constructor(operation: CallMediaError["operation"], status: number | null) {
+    super(`The call media failed to ${operation.replace("_", " ")}${status === null ? "" : ` (status ${status})`}`);
+    this.name = "CallMediaError";
+    this.operation = operation;
+    this.status = status;
+  }
+}

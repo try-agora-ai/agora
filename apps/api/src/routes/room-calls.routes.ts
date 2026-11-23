@@ -1,5 +1,6 @@
 import {
   type ActiveCallResponse,
+  type CallJoinResponse,
   CallParam,
   type CallResponse,
   fromPublicId,
@@ -18,6 +19,7 @@ import {
   endCall,
   getActiveCall,
   getRoomCall,
+  joinCall,
   listRoomCalls,
   startCall,
 } from "@agora/domain";
@@ -79,6 +81,13 @@ const toPageDto = (call: CallPage): RoomCallResponse => ({
         },
 });
 
+const CALLS_UNAVAILABLE = {
+  status: 503,
+  code: "calls_unavailable",
+  title: "Calls unavailable",
+  detail: "Calls are not available on this server.",
+} as const;
+
 const FORBIDDEN = {
   status: 403,
   code: "forbidden",
@@ -87,21 +96,51 @@ const FORBIDDEN = {
 } as const;
 
 /**
- * #1043: a Google Meet call of the Room: "Add agent to call", the call in progress, and its end. Mounted only by
- * `roomRoutes`, behind its session and workspace check.
+ * #1043: a call of the Room: starting it with its agents, the call in progress, getting into it (#1214) and its end.
+ * Mounted only by `roomRoutes`, behind its session and workspace check.
  */
 export const roomCallRoutes = (deps: Deps) =>
   new Hono<WorkspaceEnv>()
-    // #1070: calls are off for the launch. Without a meeting bot no call can be, so its routes do not exist either.
+    // #1070, #1214 (ADR-0138): without the call media no call can be, so its routes do not exist either.
     .use("/:roomId/calls/*", async (c, next) => {
-      if (deps.calls === undefined) return problem(c, NOT_FOUND);
+      if (deps.callMedia === undefined) return problem(c, NOT_FOUND);
       await next();
+    })
+    .use("/:roomId/call/*", async (c, next) => {
+      if (deps.callMedia === undefined) return problem(c, NOT_FOUND);
+      await next();
+    })
+    // #1214: an active member of the Room gets into its call: where to connect and a short token, as their own user.
+    .post("/:roomId/call/join", validate("param", RoomParam), async (c) => {
+      const result = await joinCall({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+        roomId: fromPublicId("room", c.req.valid("param").roomId) ?? "",
+      });
+      if (!result.ok) {
+        switch (result.error.code) {
+          case "room_not_found":
+            return problem(c, NOT_FOUND);
+          case "no_active_call":
+            return problem(c, { ...NOT_FOUND, detail: "This Room has no call to join." });
+          case "calls_unavailable":
+            return problem(c, CALLS_UNAVAILABLE);
+          default:
+            throw new Error(`Unknown join call error: ${JSON.stringify(result.error satisfies never)}`);
+        }
+      }
+      const body: CallJoinResponse = {
+        callId: toPublicId("call", result.value.callId),
+        url: result.value.url,
+        token: result.value.token,
+        room: result.value.room,
+        identity: toPublicId("user", result.value.userId),
+      };
+      return c.json(body, 200);
     })
     .post("/:roomId/calls", validate("param", RoomParam), validate("json", StartCallBody), async (c) => {
       const body = c.req.valid("json");
       const result = await startCall({ ...deps, logger: c.get("logger") }, c.get("auth"), {
         roomId: fromPublicId("room", c.req.valid("param").roomId) ?? "",
-        meetingUrl: body.meetingUrl,
+        ...(body.meetingUrl !== undefined && { meetingUrl: body.meetingUrl }),
         agentIds: body.agentIds.map((agentId) => fromPublicId("agent", agentId) ?? ""),
         eventId: body.eventId,
       });
@@ -122,12 +161,7 @@ export const roomCallRoutes = (deps: Deps) =>
               detail: "This Room is already in a call. End it before starting another.",
             });
           case "calls_unavailable":
-            return problem(c, {
-              status: 503,
-              code: "calls_unavailable",
-              title: "Calls unavailable",
-              detail: "Agents cannot join calls on this server.",
-            });
+            return problem(c, CALLS_UNAVAILABLE);
           case "event_id_conflict":
             return problem(c, { status: 409, code: "event_id_conflict", title: "Event id conflict" });
           default:

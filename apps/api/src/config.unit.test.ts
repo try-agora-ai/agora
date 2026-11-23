@@ -405,3 +405,21 @@ it("reads the catalog's OAuth clients by server, and refuses TOOL_CATALOG_CLIENT
   ]);
   expect(() => loadConfig({ ...valid, TOOL_CATALOG_CLIENTS: "[{" })).toThrow("TOOL_CATALOG_CLIENTS");
 });
+
+// fails if: calls turn on with part of the LiveKit variables, or a partial set passes in silence (ADR-0138)
+it("reads the call media from the three LiveKit variables, and refuses only some of them", () => {
+  const livekit = {
+    LIVEKIT_URL: "wss://agora-staging.livekit.cloud",
+    LIVEKIT_API_KEY: "APIkey",
+    LIVEKIT_API_SECRET: "a-livekit-secret",
+  };
+  expect(loadConfig(valid).callMedia).toBeUndefined();
+  expect(loadConfig({ ...valid, ...livekit }).callMedia).toEqual({
+    url: "wss://agora-staging.livekit.cloud",
+    apiKey: "APIkey",
+    apiSecret: "a-livekit-secret",
+  });
+  expect(() => loadConfig({ ...valid, LIVEKIT_URL: livekit.LIVEKIT_URL })).toThrow(
+    "LIVEKIT_API_KEY is required (the call media needs LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET, or none",
+  );
+});

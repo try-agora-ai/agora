@@ -8,9 +8,24 @@ import { findAgentSummaries } from "../agents/index.ts";
 import { EMPTY_GATE_STATE } from "../participation/index.ts";
 import { canStartCall } from "../policy/index.ts";
 import { appendEvent, listRoomAgentIds, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
+import { callRoomName } from "./call-room.ts";
 import { type CallView, readCallView } from "./call-view.ts";
 import { findActiveCallOfRoom, findCall, insertCall, setCallAgentBot } from "./calls.repo.ts";
-import { endCallWhenEveryBotLeft } from "./end-call.ts";
+import { closeCallRoomOrLog, endCallBySystem, endCallWhenEveryBotLeft } from "./end-call.ts";
+
+/**
+ * Where the call happens: inside the Room through the call media, or in the Google Meet meeting through the meeting
+ * bot. Null when what that needs is not configured on this server.
+ */
+function mediaOf(deps: Pick<Deps, "calls" | "callMedia">, meetingUrl: string | undefined) {
+  if (meetingUrl === undefined) {
+    return deps.callMedia === undefined ? null : { platform: "livekit" as const, callMedia: deps.callMedia };
+  }
+  const services = deps.calls;
+  const webhookUrl = services?.webhookUrl;
+  if (services === undefined || webhookUrl === undefined) return null;
+  return { platform: "google_meet" as const, meetingUrl, services, webhookUrl };
+}
 
 type StartCallError =
   | RoomNotFound
@@ -22,22 +37,23 @@ type StartCallError =
   | { code: "event_id_conflict" };
 
 /**
- * #1043: an admin of the Room brings agents of it to a Google Meet call, one bot each. The call and its `call.started`
- * commit together under the Room's lock, one active call per Room; then each bot is sent, and one the meeting bot
- * refuses is marked failed without undoing the call. Whoever started it is the requester of every run of the call.
+ * #1043: an admin of the Room starts a call with agents of it. The call and its `call.started` commit together under
+ * the Room's lock, one active call per Room; whoever started it is the requester of every run of the call.
+ * #1214 (ADR-0138): without a meeting link the call is inside the Room, in a room of the call media named after it.
+ * With one, it is a Google Meet call: each bot is sent, and one the meeting bot refuses is marked failed without
+ * undoing the call.
  */
 export async function startCall(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "calls" | "runLauncher">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "calls" | "callMedia" | "runLauncher">,
   auth: AuthContext,
-  input: { roomId: string; meetingUrl: string; agentIds: string[]; eventId: string; joinAt?: Date },
+  input: { roomId: string; meetingUrl?: string; agentIds: string[]; eventId: string; joinAt?: Date },
 ): Promise<Result<CallView, StartCallError>> {
-  const services = deps.calls;
-  const webhookUrl = services?.webhookUrl;
-  if (services === undefined || webhookUrl === undefined) return err({ code: "calls_unavailable" });
+  const media = mediaOf(deps, input.meetingUrl);
+  if (media === null) return err({ code: "calls_unavailable" });
   const access = await requireRoomAccess(deps, auth, input.roomId);
   if (!access.ok) return access;
   if (access.value.archived) return err({ code: "room_archived" });
-  if (!canStartCall(auth, { ...access.value, meetingBotConfigured: true })) return err({ code: "forbidden" });
+  if (!canStartCall(auth, { ...access.value, callsConfigured: true })) return err({ code: "forbidden" });
   const agentIds = [...new Set(input.agentIds)];
   const inRoom = new Set(await listRoomAgentIds(deps.db, auth, input.roomId));
   const agents = await findAgentSummaries(deps.db, auth, agentIds);
@@ -56,7 +72,7 @@ export async function startCall(
       eventId: input.eventId,
       type: "call.started",
       author: { type: "user", id: auth.userId },
-      payload: { callId, agentIds, platform: "google_meet" },
+      payload: { callId, agentIds, platform: media.platform },
     },
     {
       authorize: async () => ok(undefined),
@@ -66,7 +82,14 @@ export async function startCall(
         await insertCall(
           tx,
           auth,
-          { id: callId, roomId: input.roomId, startedBy: auth.userId, meetingUrl: input.meetingUrl, createdAt: now },
+          {
+            id: callId,
+            roomId: input.roomId,
+            startedBy: auth.userId,
+            platform: media.platform,
+            meetingUrl: media.platform === "google_meet" ? media.meetingUrl : null,
+            createdAt: now,
+          },
           callAgents,
         );
         return ok(undefined);
@@ -80,12 +103,37 @@ export async function startCall(
   if (!stored) throw new Error("A started call was not found");
   if (appended.value.resent) return ok(await readCallView(deps.db, auth, stored, deps.clock.now()));
 
+  if (media.platform === "livekit") {
+    // The agents stay `joining` until the call's voice bridge brings them in (#1216).
+    try {
+      await media.callMedia.openRoom(callRoomName(callId));
+    } catch (error) {
+      // No room, no call: it ends now, written by the system, instead of leaving people a call they cannot enter.
+      deps.logger.warn("call room not opened", { callId: toPublicId("call", callId), ...errorFields(error) });
+      await endCallBySystem(deps, auth, callId);
+      return err({ code: "calls_unavailable" });
+    }
+    // The call may have ended while its room opened, and that end found no room to close: close it now. An end
+    // after this read finds the room open, and closes it itself.
+    const now = await findCall(deps.db, auth, callId);
+    if (now === undefined) throw new Error("A started call was not found");
+    if (now.state !== "active") await closeCallRoomOrLog(deps, now);
+    deps.logger.info("call started", {
+      callId: toPublicId("call", callId),
+      roomId: toPublicId("room", input.roomId),
+      platform: "livekit",
+      agents: agentIds.length,
+    });
+    return ok(await readCallView(deps.db, auth, now, deps.clock.now()));
+  }
+
+  const { meetingUrl, services, webhookUrl } = media;
   await Promise.all(
     callAgents.map(async (one) => {
       const name = agents.get(one.agentId)?.name ?? "Agent";
       try {
         const { botRef } = await services.meetingBot.join({
-          meetingUrl: input.meetingUrl,
+          meetingUrl,
           botName: name,
           webhookUrl,
           otherBotNames: callAgents.flatMap((other) =>

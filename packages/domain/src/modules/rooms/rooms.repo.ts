@@ -1639,14 +1639,15 @@ export function toRoomEvent(row: EventRow): RoomEvent {
       },
     };
   }
-  // #1043: a Google Meet call of the Room.
+  // #1043: a call of the Room; #1214 (ADR-0138): a `call.started` written before it has no other platform than Meet.
   if (row.type === "call.started" || row.type === "call.utterance" || row.type === "call.ended") {
     const callId = field("callId");
     if (typeof callId !== "string") throw new Error(`A ${row.type} event has no call`);
     if (row.type === "call.ended") return { ...base, type: row.type, payload: { callId } };
     if (row.type === "call.started") {
       const agentIds = [field("agentIds")].flat().filter((id): id is string => typeof id === "string");
-      return { ...base, type: row.type, payload: { callId, agentIds, platform: "google_meet" } };
+      const platform = field("platform") === "livekit" ? "livekit" : "google_meet";
+      return { ...base, type: row.type, payload: { callId, agentIds, platform } };
     }
     const speaker = field("speaker");
     const text = field("text");

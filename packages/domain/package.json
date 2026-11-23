@@ -25,6 +25,7 @@
     "@temporalio/interceptors-opentelemetry-v2": "catalog:",
     "better-auth": "catalog:",
     "drizzle-orm": "catalog:",
+    "livekit-server-sdk": "catalog:",
     "pg": "catalog:",
     "web-push": "catalog:"
   },
