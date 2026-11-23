@@ -154,6 +154,13 @@ export {
   UploadLibraryFileForm,
 } from "./library-files.ts";
 export {
+  MeetingGatewayCallParam,
+  MeetingGatewayClaimResponse,
+  MeetingGatewayState,
+  MeetingGatewayStateBody,
+  MeetingGatewayStateResponse,
+} from "./meeting-gateway.ts";
+export {
   AcceptInviteBody,
   AgentPermissionBody,
   ChangeRoleBody,
@@ -247,6 +254,7 @@ export {
   AllRoomsResponse,
   ApprovalParam,
   AttachmentResponse,
+  CallEndReason,
   ChangeReactionBody,
   ChangeRoomMemberRoleBody,
   CitationFileParam,

@@ -42,6 +42,28 @@ it("a person's token joins only the call's room, as their user id, for the time 
   expect(lifetime).toBe(300);
 });
 
+// fails if: the meeting gateway cannot tell the room who speaks in the meeting, or publishes more than its voice
+it("the meeting gateway's token may send data to the room, and publish only its microphone", async () => {
+  const token = await media.joinToken({
+    room: "call_abc",
+    identity: "meeting_abc",
+    name: "Meeting",
+    kind: "meeting",
+    ttlSeconds: 900,
+  });
+
+  const { verified } = await claimsOf(token);
+  expect(verified.sub).toBe("meeting_abc");
+  expect(verified.video).toEqual({
+    room: "call_abc",
+    roomJoin: true,
+    canPublish: true,
+    canSubscribe: true,
+    canPublishData: true,
+    canPublishSources: ["microphone"],
+  });
+});
+
 // fails if: an agent's participant is shown as a person to the others in the room
 it("an agent's token marks it as an agent", async () => {
   const token = await media.joinToken({

@@ -25,6 +25,7 @@ import { healthRoutes } from "./routes/health.routes.ts";
 import { inviteRoutes } from "./routes/invites.routes.ts";
 import { libraryRoutes } from "./routes/library.routes.ts";
 import { meRoutes } from "./routes/me.routes.ts";
+import { meetingGatewayRoutes } from "./routes/meeting-gateway.routes.ts";
 import { memberRoutes } from "./routes/members.routes.ts";
 import { memoryPropagationRoutes } from "./routes/memory-propagation.routes.ts";
 import { modelRoutes } from "./routes/models.routes.ts";
@@ -87,6 +88,7 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       .route("/health", healthRoutes(deps))
       .route("/internal/call-media", callMediaWebhookRoutes(deps))
       .route("/internal/call-bridge", callBridgeRoutes(deps))
+      .route("/internal/meeting-gateway", meetingGatewayRoutes(deps))
       .route("/internal/calendar", calendarInviteRoutes(deps))
       .route("/example", exampleRoutes(deps))
       .route("/auth", authRoutes(deps))

@@ -1,4 +1,4 @@
-import type { AttachmentKind, CallPlatform, MemoryKind, ReactionEmoji } from "@agora/contracts";
+import type { AttachmentKind, CallEndReason, CallPlatform, MemoryKind, ReactionEmoji } from "@agora/contracts";
 import type { RoomMemorySource } from "../memory/index.ts";
 /**
  * Who wrote an event: a person, an agent for the reply of its run (#19), or the system for a change of state nobody
@@ -302,7 +302,7 @@ type CallEvent =
       type: "call.utterance";
       payload: { callId: string; speaker: { name: string; userId?: string }; text: string; durationMs: number };
     }
-  | { type: "call.ended"; payload: { callId: string } };
+  | { type: "call.ended"; payload: { callId: string; reason?: CallEndReason } };
 
 /**
  * #988 (ADR-0110): an item of the Room's memory confirmed (replacing `supersedesId`, when given), replaced, forgotten or

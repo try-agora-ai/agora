@@ -39,6 +39,7 @@ test("the test matrix is the plan's selection, one job per package", () => {
     "test apps/api",
     "test apps/call-bridge",
     "test apps/connectors",
+    "test apps/meeting-gateway",
     "test apps/run-worker",
     "test apps/web",
     "test packages/domain",
@@ -75,7 +76,14 @@ test("Rust, images and the architecture model follow the plan", () => {
     jobsFor(["apps/api/Dockerfile"]).images.map(({ group }) => group),
     IMAGE_GROUPS,
   );
-  assert.deepEqual(IMAGE_GROUPS, ["api-web", "run-worker", "core-connectors", "credentials", "call-bridge"]);
+  assert.deepEqual(IMAGE_GROUPS, [
+    "api-web",
+    "run-worker",
+    "core-connectors",
+    "credentials",
+    "call-bridge",
+    "meeting-gateway",
+  ]);
 });
 
 // fails if: every job gets the same time budget again, so a slow check hides behind the test suites' limit, a budget

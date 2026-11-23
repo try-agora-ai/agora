@@ -1,0 +1,25 @@
+{
+  "name": "@vibeconferencing/calls",
+  "version": "0.1.0-alpha.3",
+  "private": true,
+  "description": "Join, speak, hear and chat in Meet, Zoom and Teams as a participant (vendored subset, see VENDORED.md)",
+  "license": "MIT",
+  "author": "Stan James <stan@wanderingstan.com>",
+  "homepage": "https://github.com/wanderingstan/vibeconf-app/tree/5f03e0e78d3ff5707b60a1a4729790d0ffbfe57f/packages/calls",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
+    "./hosts/playwright": {
+      "types": "./hosts/playwright/index.d.ts",
+      "default": "./hosts/playwright/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "playwright-core": ">=1.40"
+  }
+}

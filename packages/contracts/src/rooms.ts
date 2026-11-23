@@ -915,7 +915,15 @@ const CallUtterance = z.strictObject({
   createdAt: z.iso.datetime(),
 });
 
-/** #1043: the call ended, by a person or because every bot left. */
+/**
+ * #1043: the call ended, by a person or because every bot left. #1243 (ADR-0144): an external meeting's call that the
+ * meeting gateway could not stay in says why: the host or the platform refused it (`meeting_denied`), it could not go
+ * on (`meeting_failed`), or it left the meeting (`meeting_left`: the meeting ended, only bots stayed, someone asked
+ * it to leave, or it reached the longest a meeting is attended). Absent on every other end.
+ */
+export const CallEndReason = z.enum(["meeting_denied", "meeting_failed", "meeting_left"]);
+export type CallEndReason = z.infer<typeof CallEndReason>;
+
 const CallEnded = z.strictObject({
   seq: z.number().int().positive(),
   eventId: EventId,
@@ -924,7 +932,7 @@ const CallEnded = z.strictObject({
     z.strictObject({ type: z.literal("user"), id: UserId }),
     z.strictObject({ type: z.literal("system") }),
   ]),
-  payload: z.strictObject({ callId: CallId }),
+  payload: z.strictObject({ callId: CallId, reason: CallEndReason.optional() }),
   createdAt: z.iso.datetime(),
 });
 

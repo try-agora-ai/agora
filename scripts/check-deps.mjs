@@ -109,6 +109,22 @@ export const BOUNDARIES = {
     dependencies: ["@agora/contracts", "@agora/domain", "@agora/telemetry", "@livekit/rtc-node", "zod"],
     devDependencies: TOOLS,
   },
+  // #1243 (ADR-0144): the meeting gateway, a service with no database and no Valkey: of @agora/domain only the logger.
+  // The LiveKit client lives in its livekit adapter; the vendored @vibeconferencing/calls (MIT, a workspace package
+  // under apps/meeting-gateway/vendor, left out of these lists as third-party code) and playwright-core in its browser
+  // adapter.
+  "apps/meeting-gateway": {
+    dependencies: [
+      "@agora/contracts",
+      "@agora/domain",
+      "@agora/telemetry",
+      "@livekit/rtc-node",
+      "@vibeconferencing/calls",
+      "playwright-core",
+      "zod",
+    ],
+    devDependencies: TOOLS,
+  },
   "apps/web": {
     dependencies: [
       "@agora/contracts",

@@ -1,4 +1,3 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import {
   BridgeCallParam,
   type BridgeCallsResponse,
@@ -21,6 +20,7 @@ import {
 } from "@agora/domain";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
+import { hasBearerToken } from "../http/bearer-token.ts";
 import { factory } from "../http/factory.ts";
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
@@ -28,10 +28,6 @@ import { validate } from "../http/validate.ts";
 /** #1217: the most a wait of the bridge for the call's next reply is held open; it asks again right after. */
 const MAX_SPEECH_WAIT_MS = 25_000;
 const SpeechWaitQuery = z.strictObject({ waitMs: z.coerce.number().int().min(0).max(MAX_SPEECH_WAIT_MS).optional() });
-
-/** Equal in constant time: both sides hashed first, so their lengths tell nothing either. */
-const sameToken = (given: string, expected: string) =>
-  timingSafeEqual(createHash("sha256").update(given).digest(), createHash("sha256").update(expected).digest());
 
 const notFound = { status: 404, code: "not_found", title: "Not found" } as const;
 
@@ -46,9 +42,7 @@ export const callBridgeRoutes = (deps: Deps) =>
     .use("*", async (c, next) => {
       const expected = deps.callBridgeToken;
       if (expected === undefined || deps.callMedia === undefined) return problem(c, notFound);
-      const header = c.req.header("authorization") ?? "";
-      const given = header.startsWith("Bearer ") ? header.slice("Bearer ".length) : "";
-      if (!sameToken(given, expected)) {
+      if (!hasBearerToken(c.req.header("authorization"), expected)) {
         c.get("logger").warn("call bridge refused", { reason: "token" });
         return problem(c, { status: 401, code: "unauthorized", title: "Invalid token" });
       }

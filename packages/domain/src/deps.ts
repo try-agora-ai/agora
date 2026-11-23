@@ -113,6 +113,11 @@ export type Deps = {
    * Meet, Zoom, Teams); absent, a call with a meeting link is not offered. It needs the call media too.
    */
   meetingGateway?: MeetingGateway;
+  /**
+   * #1243 (ADR-0144), on the API only: the token the meeting gateway sends on its internal routes; absent, they answer
+   * 404.
+   */
+  meetingGatewayToken?: string;
 };
 
 /** #1043: what the calls need beyond the rest of the dependencies. */

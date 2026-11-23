@@ -17,7 +17,7 @@ import { git, repoRoot } from "./pr-context.mjs";
 const SOURCE_FILE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
 const TEST_FILE = /\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$/;
 /** Third-party code copied into the repository, and build output. */
-const NOT_OURS = /^apps\/web\/src\/components\/ui\/|(^|\/)dist\//;
+const NOT_OURS = /^apps\/web\/src\/components\/ui\/|^apps\/meeting-gateway\/vendor\/|(^|\/)dist\//;
 /** `experiments/` is outside the empty block rule (ADR-0015), and so outside its extension to `catch`. */
 const EMPTY_BLOCK_EXEMPT = /^experiments\//;
 /** The tests of the checks themselves carry these patterns as text, in the cases they feed to the check. */

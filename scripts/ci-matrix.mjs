@@ -9,7 +9,14 @@ import { fileURLToPath } from "node:url";
 import { ciPlan, fullPlan } from "./ci-plan.mjs";
 
 /** The groups of `scripts/smoke-images.sh`: each builds only the images its checks start. */
-export const IMAGE_GROUPS = ["api-web", "run-worker", "core-connectors", "credentials", "call-bridge"];
+export const IMAGE_GROUPS = [
+  "api-web",
+  "run-worker",
+  "core-connectors",
+  "credentials",
+  "call-bridge",
+  "meeting-gateway",
+];
 
 /**
  * #1090, the founder's decision of 2026-11-18: a pull request runs only the jobs that fit their budget, measured on
@@ -70,8 +77,14 @@ const BUDGETS = {
   images: 4,
 };
 const FULL_SUITE_BUDGETS = { "test:scripts": 5, readers: 5, test: 5, rust: 5 };
+/**
+ * #1243: the meeting gateway's image installs Google Chrome from Google's repository, which the other images do not;
+ * not measured on Actions yet, so it gets twice the images' budget until it is.
+ */
+const NAMED_BUDGETS = { "images meeting-gateway": 8 };
 const limits = (name, kind, pullRequestJobs) => {
-  const budget = pullRequestJobs.has(name) ? BUDGETS[kind] : (FULL_SUITE_BUDGETS[kind] ?? BUDGETS[kind]);
+  const budget =
+    NAMED_BUDGETS[name] ?? (pullRequestJobs.has(name) ? BUDGETS[kind] : (FULL_SUITE_BUDGETS[kind] ?? BUDGETS[kind]));
   return { budget, timeout: budget + 2 };
 };
 
