@@ -89,8 +89,9 @@ export function createOpenAiLiveTranscriber(options: {
   /**
    * #1267: a handshake that failed. Node's WebSocket hides the HTTP status of a refused upgrade (an error, then a close
    * 1006), so a wrong key reads as a dropped line and is tried again forever. The API, asked with the same key, says
-   * whether it refuses it: 401 or 403 is a permanent failure, with the vendor's code when it is a known one. Anything
-   * else keeps the socket's error.
+   * whether it refuses it: 401 is a permanent failure, with the vendor's code when it is a known one. Anything else
+   * keeps the socket's error, 403 too: a key may be barred from listing models and still transcribe (OpenAI restricts
+   * a key's permissions per endpoint).
    */
   async function explain(error: unknown): Promise<unknown> {
     if (!(error instanceof SpeechTranscriberError) || !error.code?.startsWith("SOCKET_")) return error;
@@ -99,7 +100,7 @@ export function createOpenAiLiveTranscriber(options: {
         headers: { authorization: `Bearer ${options.apiKey}` },
         signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
       });
-      if (response.status !== 401 && response.status !== 403) return error;
+      if (response.status !== 401) return error;
       const body: unknown = await response.json().catch(() => null);
       const code = typeof body === "object" && body !== null ? vendorErrorCode(body) : undefined;
       return new SpeechTranscriberError(

@@ -293,8 +293,12 @@ it("tells a key refused at the handshake from a dropped line, by asking the API 
   expect(String(error)).not.toContain("sk-12");
   expect(asked).toEqual([{ url: "https://api.openai.com/v1/models", authorization: "Bearer sk-12" }]);
 
-  const forbidden = transcriberAnswering(403, { error: { message: "what" } });
-  await expect(forbidden.open({})).rejects.toMatchObject({ code: "AUTHENTICATION_ERROR" });
+  const unnamed = transcriberAnswering(401, { error: { message: "what" } });
+  await expect(unnamed.open({})).rejects.toMatchObject({ code: "AUTHENTICATION_ERROR" });
+
+  // A key barred from listing models may still transcribe: a 403 there proves nothing, and the line is tried again.
+  const barred = transcriberAnswering(403, { error: { code: "insufficient_permissions", message: "what" } });
+  await expect(barred.open({})).rejects.toMatchObject({ code: "SOCKET_ERROR" });
 
   const dropped = transcriberAnswering(200, { data: [] });
   await expect(dropped.open({})).rejects.toMatchObject({ code: "SOCKET_ERROR" });
