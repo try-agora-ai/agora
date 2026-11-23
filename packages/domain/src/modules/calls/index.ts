@@ -1,7 +1,14 @@
-export { joinCallAsBridge, listBridgeCalls, receiveBridgeUtterance } from "./call-bridge.ts";
+export {
+  endBridgeSpeech,
+  joinCallAsBridge,
+  listBridgeCalls,
+  receiveBridgeUtterance,
+  takeBridgeSpeech,
+} from "./call-bridge.ts";
 export type { CallView } from "./call-view.ts";
-export { abandonUnjoinedBots, endCall, reconcileCall } from "./end-call.ts";
+export { endCall } from "./end-call.ts";
 export { getActiveCall } from "./get-active-call.ts";
+export { giveUpCallRun } from "./give-up-call-run.ts";
 export { inviteAddressOf } from "./invite-address.ts";
 export { joinCall } from "./join-call.ts";
 export { receiveCalendarInvite } from "./receive-calendar-invite.ts";

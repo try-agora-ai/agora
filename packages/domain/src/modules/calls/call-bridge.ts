@@ -5,10 +5,20 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { findPeopleNames } from "../identity/index.ts";
 import { canBeHeardInCall } from "../policy/index.ts";
-import { appendEvent, findMembership } from "../rooms/index.ts";
+import { appendEvent, findEventBySeq, findMembership } from "../rooms/index.ts";
+import { readRunReplyText } from "../runs/index.ts";
 import { callRoomName } from "./call-room.ts";
 import { starterOf } from "./call-view.ts";
 import { dangerouslyFindCallById, dangerouslyListActiveInternalCalls, listCallAgents } from "./calls.repo.ts";
+import {
+  type HandedSpeech,
+  handedRunsKey,
+  handedSpeechChannel,
+  handedSpeechKey,
+  readHandedSpeech,
+  waitAtMost,
+} from "./speak-call-reply.ts";
+import { toSpokenText } from "./spoken-text.ts";
 
 // #1216 (ADR-0140): the API's side of the call's voice bridge, the service that brings the agents of a call inside a
 // Room into its room of the media server and hears each person there on their own track. The bridge has no session
@@ -79,7 +89,7 @@ export async function joinCallAsBridge(
  * not written (null), decided under the Room's lock. The same turn sent again finds the line it already wrote.
  */
 export async function receiveBridgeUtterance(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "callMedia">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "callMedia" | "calls">,
   input: { callId: string; speaker: string; key: string; text: string; durationMs: number },
 ): Promise<Result<{ seq: number } | null, CallNotFound>> {
   if (deps.callMedia === undefined) return err({ code: "call_not_found" });
@@ -113,5 +123,129 @@ export async function receiveBridgeUtterance(
   );
   if (!appended.ok && appended.error.code === "not_a_member") return dropped();
   if (!appended.ok) throw new Error(`A call utterance was not written (${appended.error.code})`);
-  return ok({ seq: appended.value.event.seq });
+  const seq = appended.value.event.seq;
+  // #1217: the call's workflow hears the line (the participation gate, then the floor). Told again when the same turn
+  // is sent again: a failure here fails the request, so the bridge's retry is what reaches the workflow; the workflow
+  // takes each line once.
+  await deps.calls?.sessions?.tellLine({ callId: input.callId, workspaceId: found.call.workspaceId, seq });
+  return ok({ seq });
+}
+
+type SpeechDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "callMedia">;
+
+/** #1217: a reply of the call to say, as the voice bridge takes it: who says it, the words, and the times before. */
+export type BridgeSpeech = {
+  runId: string;
+  agentId: string;
+  text: string;
+  triggerSeq: number;
+  times: { lineAt: Date | null; runQueuedAt: Date; runStartedAt: Date | null; replyPostedAt: Date; handedAt: Date };
+};
+
+/**
+ * #1217 (ADR-0140): the voice bridge waits up to `waitMs` for the next reply of the call to say, and takes it: a reply
+ * is taken once, whoever asks. Null when none came. The reply is read again from the Room's log, as the call's starter
+ * reads it, so a run that ended without a reply in between is not said. Not found for a call that is not going on.
+ */
+export async function takeBridgeSpeech(
+  deps: SpeechDeps,
+  callId: string,
+  options: { waitMs: number; signal?: AbortSignal },
+): Promise<Result<BridgeSpeech | null, CallNotFound>> {
+  if (deps.callMedia === undefined) return err({ code: "call_not_found" });
+  const found = await activeInternalCall(deps, callId);
+  if (found === null) return err({ code: "call_not_found" });
+  const until = deps.clock.now().getTime() + options.waitMs;
+  let wake = Promise.withResolvers<void>();
+  // Subscribed before the first take: a reply handed between the two still wakes the wait.
+  const leave = await deps.redis.subscribe(handedSpeechChannel(callId), () => wake.resolve());
+  try {
+    for (;;) {
+      wake = Promise.withResolvers<void>();
+      const speech = await takeHanded(deps, found, callId);
+      if (speech !== null) return ok(speech);
+      const left = until - deps.clock.now().getTime();
+      if (left <= 0 || options.signal?.aborted) return ok(null);
+      await waitAtMost(wake.promise, left, options.signal);
+    }
+  } finally {
+    await leave();
+  }
+}
+
+/**
+ * The oldest reply handed for the call that nobody took yet. Each run's key is taken atomically, so only one wait gets
+ * a reply; one whose run ended without a reply is dropped, and the next is tried.
+ */
+async function takeHanded(
+  deps: SpeechDeps,
+  found: NonNullable<Awaited<ReturnType<typeof activeInternalCall>>>,
+  callId: string,
+): Promise<BridgeSpeech | null> {
+  const [runs = []] = await deps.redis.readExpiringSets([handedRunsKey(callId)], deps.clock.now().getTime());
+  const waiting: HandedSpeech[] = [];
+  for (const runId of runs) {
+    const raw = await deps.redis.get(handedSpeechKey(runId));
+    const one = raw === null ? undefined : readHandedSpeech(raw);
+    if (one === undefined) await deps.redis.removeFromExpiringSet(handedRunsKey(callId), runId);
+    else waiting.push(one);
+  }
+  // The workflow hands one reply at a time, so there is almost always one; a late retry's is older, and said first.
+  for (const one of waiting.sort((a, b) => a.handedAt - b.handedAt)) {
+    const raw = await deps.redis.take(handedSpeechKey(one.runId));
+    await deps.redis.removeFromExpiringSet(handedRunsKey(callId), one.runId);
+    if (raw === null) continue;
+    const speech = await readHanded(deps, found, one);
+    if (speech !== null) return speech;
+  }
+  return null;
+}
+
+async function readHanded(
+  deps: SpeechDeps,
+  found: NonNullable<Awaited<ReturnType<typeof activeInternalCall>>>,
+  handed: HandedSpeech,
+): Promise<BridgeSpeech | null> {
+  const reply = await readRunReplyText(deps, found.auth, handed.runId);
+  if (reply.status !== "replied") return null;
+  const text = toSpokenText(reply.text);
+  if (text === "") return null;
+  const line = await findEventBySeq(deps.db, found.auth, found.call.roomId, reply.triggerSeq);
+  return {
+    runId: handed.runId,
+    agentId: handed.agentId,
+    text,
+    triggerSeq: reply.triggerSeq,
+    times: {
+      lineAt: line?.createdAt ?? null,
+      runQueuedAt: reply.queuedAt,
+      runStartedAt: reply.startedAt,
+      replyPostedAt: reply.postedAt,
+      handedAt: new Date(handed.handedAt),
+    },
+  };
+}
+
+/**
+ * #1217: the voice bridge said a reply of the call to the end, was cut by a person, or could not say it: the call's
+ * workflow, which waits for it, takes its next turn. Not found for a call that is not going on.
+ */
+export async function endBridgeSpeech(
+  deps: Pick<Deps, "db" | "logger" | "callMedia" | "calls">,
+  input: { callId: string; runId: string; outcome: "spoken" | "interrupted" | "failed" },
+): Promise<Result<undefined, CallNotFound>> {
+  if (deps.callMedia === undefined) return err({ code: "call_not_found" });
+  const found = await activeInternalCall(deps, input.callId);
+  if (found === null) return err({ code: "call_not_found" });
+  deps.logger.info("call reply ended", {
+    callId: toPublicId("call", input.callId),
+    runId: toPublicId("run", input.runId),
+    outcome: input.outcome,
+  });
+  await deps.calls?.sessions?.tellSpeechEnded({
+    callId: input.callId,
+    workspaceId: found.call.workspaceId,
+    runId: input.runId,
+  });
+  return ok(undefined);
 }

@@ -61,7 +61,7 @@ export async function seedActionsDemoData(deps: Deps): Promise<void> {
         name,
         description: `The actions walkthrough's ${name}.`,
         instructions,
-        model: "gpt-5-mini",
+        model: "gpt-6-luna",
         // #758 (ADR-0082): the Room uses Delivery because the agents of the walkthrough know it.
         collectionIds: [collectionId],
       });

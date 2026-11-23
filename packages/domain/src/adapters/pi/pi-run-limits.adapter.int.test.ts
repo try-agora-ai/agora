@@ -24,7 +24,7 @@ it("a search that takes the run past its active time stops the reply before the 
   let now = Date.parse("2026-01-01T00:00:00.000Z");
   const deps = makeTestDeps({ modelProviders: [createOpenAiModels()], clock: { now: () => new Date(now) } });
   const { owner, roomId, requestSeq, agentId } = await roomWithAgent(deps, ada, "@Atlas when do we ship?", {
-    model: "gpt-4.1",
+    model: "gpt-6-luna",
   });
   const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
   if (!run) throw new Error("no run was queued");

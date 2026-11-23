@@ -84,7 +84,18 @@ const ModelSettingsModel = z.strictObject({ id: z.string(), name: z.string(), en
  */
 export const ModelSettingsResponse = z.strictObject({
   providers: z.array(
-    z.strictObject({ id: z.string(), name: z.string(), enabled: z.boolean(), models: z.array(ModelSettingsModel) }),
+    z.strictObject({
+      id: z.string(),
+      name: z.string(),
+      enabled: z.boolean(),
+      /**
+       * #1225: whether the provider can be used now. `not_configured`: the LLM gateway has no model of it;
+       * `unreachable`: the gateway did not answer. A provider that is not ready has no models. Absent only in an answer
+       * of an API from before #1225, which had only ready providers: the page tells that API by it while both roll out.
+       */
+      status: z.enum(["ready", "not_configured", "unreachable"]).optional(),
+      models: z.array(ModelSettingsModel),
+    }),
   ),
   /** The default of a new agent (#1155: every workspace with a model on has one); `null` only when no model is on. */
   defaultModelId: z.string().nullable(),
@@ -98,6 +109,13 @@ export const ModelSettingsBody = z.strictObject({
   disabledProviders: z.array(z.string().min(1)).max(50),
   disabledModels: z.array(z.string().min(1)).max(200),
   defaultModelId: z.string().min(1).nullable(),
+  /**
+   * #1225: the providers and models the page showed; the saved choice of any other stays as it was, so a model the
+   * LLM gateway lists again meanwhile is not switched back on by this save. Absent from a page before #1225.
+   */
+  shown: z
+    .strictObject({ providers: z.array(z.string().min(1)).max(50), models: z.array(z.string().min(1)).max(200) })
+    .optional(),
 });
 export type ModelSettingsBody = z.infer<typeof ModelSettingsBody>;
 

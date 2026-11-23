@@ -242,6 +242,11 @@ export class AgentRuntimeError extends Error {
   readonly unavailable: boolean;
   readonly status: number | undefined;
   readonly reason: AgentRuntimeFailureReason | undefined;
+  /**
+   * #1225 (ADR-0141): for a call through the LLM gateway, where it failed: the gateway itself (down, or refusing the
+   * call: its key, a model it has no deployment of) or the provider behind it. `undefined` for a call made directly.
+   */
+  readonly failedAt: "gateway" | "provider" | undefined;
 
   constructor(
     message: string,
@@ -250,6 +255,7 @@ export class AgentRuntimeError extends Error {
       status?: number | undefined;
       unavailable?: boolean;
       reason?: AgentRuntimeFailureReason | undefined;
+      failedAt?: "gateway" | "provider" | undefined;
     },
   ) {
     super(message);
@@ -257,5 +263,6 @@ export class AgentRuntimeError extends Error {
     this.unavailable = options.unavailable ?? false;
     this.status = options.status;
     this.reason = options.reason;
+    this.failedAt = options.failedAt;
   }
 }

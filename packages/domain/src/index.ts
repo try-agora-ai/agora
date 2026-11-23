@@ -1,5 +1,4 @@
 // Public API of the package. The apps import from here, never from internal files.
-export { createAttendeeMeetingBot } from "./adapters/attendee/attendee-meeting-bot.ts";
 export { createBetterAuthIdentity } from "./adapters/better-auth/better-auth-identity.ts";
 export { createDevIdentity } from "./adapters/better-auth/dev-identity.ts";
 export { createConnectorsLibrarySources } from "./adapters/connectors/connectors-library-sources.ts";
@@ -8,13 +7,14 @@ export { createVaultConnectionCredentials } from "./adapters/credentials/vault-c
 export { createVaultToolTokens } from "./adapters/credentials/vault-tool-tokens.ts";
 export { createDnsDomainRecords } from "./adapters/dns/dns-domain-records.ts";
 export { createLiveKitCallMedia } from "./adapters/livekit/livekit-call-media.ts";
+export { createGatewayModels } from "./adapters/llm-gateway/gateway-models.ts";
+export { catalogModel } from "./adapters/llm-gateway/model-catalog.ts";
 export { createLogMailer } from "./adapters/log-mailer/log-mailer.ts";
 export { createMcpToolServer } from "./adapters/mcp/mcp-tool-server.ts";
 export { createOpenAiMeetingNotesWriter } from "./adapters/openai/openai-meeting-notes.ts";
 export { createOpenAiModels } from "./adapters/openai/openai-models.ts";
 export { createOpenAiOutputChecker } from "./adapters/openai/openai-output-checker.ts";
 export { createOpenAiProactivityClassifier } from "./adapters/openai/openai-proactivity-classifier.ts";
-export { createOpenAiSpeechSynthesizer } from "./adapters/openai/openai-speech.ts";
 export { createPiAgentRuntime } from "./adapters/pi/pi-agent-runtime.ts";
 export { checkSubscriptionAuth } from "./adapters/pi/subscription-auth.ts";
 export { configuredSubscriptionModel, createSubscriptionModels } from "./adapters/pi/subscription-models.ts";
@@ -47,14 +47,15 @@ export {
   saveModelSettings,
 } from "./modules/agents/index.ts";
 export {
-  abandonUnjoinedBots,
   type CallListing,
   type CallPage,
   type CallTurn,
   type CallView,
+  endBridgeSpeech,
   endCall,
   getActiveCall,
   getRoomCall,
+  giveUpCallRun,
   inviteAddressOf,
   joinCall,
   joinCallAsBridge,
@@ -63,9 +64,9 @@ export {
   receiveBridgeUtterance,
   receiveCalendarInvite,
   receiveCallMediaEvent,
-  reconcileCall,
   speakCallReply,
   startCall,
+  takeBridgeSpeech,
   takeCallTurn,
   writeCallNotes,
 } from "./modules/calls/index.ts";

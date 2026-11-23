@@ -1,11 +1,11 @@
 import {
-  createAttendeeMeetingBot,
   createBetterAuthIdentity,
   createConnectorsLibrarySources,
   createCoreLibraryIndex,
   createDb,
   createDevIdentity,
   createDnsDomainRecords,
+  createGatewayModels,
   createLiveKitCallMedia,
   createLogMailer,
   createMcpToolServer,
@@ -37,7 +37,11 @@ import { tracedToolServer } from "./traced-tool-server.ts";
 export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger): Deps {
   const errorOptions = { fullErrorStack: config.fullErrorStack };
   // Before any connection opens: a model the catalog does not know stops the start (#646).
-  const modelProviders = [createOpenAiModels(config.openAiModels), ...createSubscriptionModels(config.subscriptions)];
+  // #1225 (ADR-0141): with the LLM gateway, the catalog is what it has; OPENAI_MODELS narrows only the direct one.
+  const modelProviders = [
+    config.llmGateway ? createGatewayModels(config.llmGateway) : createOpenAiModels(config.openAiModels),
+    ...createSubscriptionModels(config.subscriptions),
+  ];
   const db = createDb({
     url: config.databaseUrl,
     onPoolError: (error) => logger.error("postgres pool error", errorFields(error, errorOptions)),
@@ -99,11 +103,9 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     ...(config.callBridgeToken && { callBridgeToken: config.callBridgeToken }),
     // #1232: the team's address the people's feedback goes to; without it, "Send feedback" is not offered.
     ...(config.feedbackEmailTo && { feedbackEmailTo: config.feedbackEmailTo }),
-    // #1043: agents in Google Meet calls, where the meeting bot is configured.
-    ...(config.meetingBot && {
+    // #1217: the workflows of the calls inside a Room, told of each line and of each reply the voice bridge said.
+    ...(config.callMedia && {
       calls: {
-        meetingBot: createAttendeeMeetingBot(config.meetingBot),
-        webhookUrl: config.meetingBot.webhookUrl,
         sessions: createTemporalCallSessions(config.temporal),
         ...(config.calendarInvites && { calendarInvites: config.calendarInvites }),
       },

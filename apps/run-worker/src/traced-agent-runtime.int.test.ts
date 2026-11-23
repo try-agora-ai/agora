@@ -123,3 +123,40 @@ it("exports cached input and the four prompt band sizes without any prompt conte
     await receiver.close();
   }
 });
+
+// fails if: a model of another provider through the LLM gateway is traced as OpenAI's, or the span does not say how
+// the call reached its provider (#1225, ADR-0141)
+it("traces each call with its model's provider and whether it went through the gateway", async () => {
+  const receiver = await startOtlpReceiver();
+  vi.stubEnv("OTEL_EXPORTER_OTLP_ENDPOINT", receiver.endpoint);
+  startTelemetry({ serviceName: "gateway-route-test" });
+  const input = {
+    workspaceId: "w1",
+    systemPrompt: "secret-canary",
+    messages: [],
+    signal: new AbortController().signal,
+    afterModelCall: () => true,
+    mayCallModelAgain: () => true,
+    onProgress: () => undefined,
+  };
+  try {
+    const through = tracedAgentRuntime(new FakeAgentRuntime().willReply("a").willReply("b").willReply("c"), undefined, {
+      gateway: true,
+    });
+    for (const model of ["claude-opus-5-5", "deepseek-flash", "gpt-5-mini"]) await through.reply({ ...input, model });
+    await tracedAgentRuntime(new FakeAgentRuntime().willReply("d")).reply({ ...input, model: "gpt-6-luna" });
+    await shutdownTelemetry(3000);
+    forgetTelemetry();
+    expect(
+      receiver.spans.map(({ attributes }) => [attributes["gen_ai.provider.name"], attributes["agora.model.route"]]),
+    ).toEqual([
+      ["anthropic", "gateway"],
+      ["deepseek", "gateway"],
+      ["openai", "direct"],
+      ["openai", "direct"],
+    ]);
+  } finally {
+    vi.unstubAllEnvs();
+    await receiver.close();
+  }
+});

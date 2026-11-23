@@ -369,20 +369,27 @@ it("refuses a total context ceiling above 64k and accepts the maximum", () => {
   expect(loadConfig({ ...required, RUN_CONTEXT_MAX_TOKENS: "64000" }).run.mostContextTokens).toBe(64_000);
 });
 
-// fails if: the worker builds the meeting bot without its three variables, or leaves calls off with all of them (#1070)
-it("calls are on only with the meeting bot's URL, key and webhook secret, all three", () => {
-  const bot = {
-    MEETING_BOT_URL: "http://attendee.internal:8000",
-    MEETING_BOT_TOKEN: "attendee-key",
-    MEETING_BOT_WEBHOOK_SECRET: "attendee-secret",
-  };
-
+// fails if: the worker takes a call's turns with the calls off, or leaves them off when asked (#1070, #1217)
+it("calls are on only with CALLS=on", () => {
   expect(loadConfig(required).calls).toBeUndefined();
-  expect(loadConfig({ ...required, MEETING_BOT_URL: bot.MEETING_BOT_URL }).calls).toBeUndefined();
-  expect(loadConfig({ ...required, ...bot, MEETING_BOT_WEBHOOK_SECRET: undefined }).calls).toBeUndefined();
-  expect(loadConfig({ ...required, ...bot }).calls?.meetingBot).toEqual({
-    baseUrl: "http://attendee.internal:8000",
-    apiKey: "attendee-key",
-    webhookSecret: "attendee-secret",
+  expect(loadConfig({ ...required, CALLS: "off" }).calls).toBeUndefined();
+  expect(loadConfig({ ...required, CALLS: "on" }).calls).toEqual({
+    notesModel: "gpt-6-luna",
+    proactivity: "speak",
   });
+  expect(() => loadConfig({ ...required, CALLS: "yes" })).toThrow(ConfigError);
+});
+
+// fails if: runs go through a gateway configured by half, or a partial set passes in silence (#1225, ADR-0141)
+it("reads the LLM gateway from its URL and key, both or neither", () => {
+  const gateway = { LLM_GATEWAY_URL: "http://llm-gateway.railway.internal:8080", LLM_GATEWAY_API_KEY: "sk-gw" };
+
+  expect(loadConfig(required).llmGateway).toBeUndefined();
+  expect(loadConfig({ ...required, ...gateway }).llmGateway).toEqual({
+    url: "http://llm-gateway.railway.internal:8080",
+    apiKey: "sk-gw",
+  });
+  expect(() => loadConfig({ ...required, LLM_GATEWAY_URL: gateway.LLM_GATEWAY_URL })).toThrow(
+    "Invalid environment: LLM_GATEWAY_API_KEY is required (the LLM gateway needs its address and its key)",
+  );
 });

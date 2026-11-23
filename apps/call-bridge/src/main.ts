@@ -4,6 +4,7 @@ import { exportLog, shutdownTelemetry, traceFields } from "@agora/telemetry";
 import { createHttpAgoraApi } from "./adapters/agora-api/http-agora-api.ts";
 import { createLiveKitMediaRoom } from "./adapters/livekit/livekit-media-room.ts";
 import { createOpenAiLiveTranscriber } from "./adapters/openai/openai-live-transcriber.ts";
+import { createOpenAiRealtimeSpeech } from "./adapters/openai/openai-realtime-speech.ts";
 import { createBridge } from "./bridge.ts";
 import { ConfigError, loadConfig } from "./config.ts";
 
@@ -28,6 +29,7 @@ const bridge = createBridge({
   api: createHttpAgoraApi(config.api),
   media,
   transcriber: createOpenAiLiveTranscriber(config.transcription),
+  speech: createOpenAiRealtimeSpeech(config.speech),
   logger,
   now: () => Date.now(),
 });
@@ -35,7 +37,11 @@ const bridge = createBridge({
 const stop = new AbortController();
 for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, () => stop.abort());
 
-logger.info("call bridge started", { pollMs: config.pollMs, model: config.transcription.model });
+logger.info("call bridge started", {
+  pollMs: config.pollMs,
+  model: config.transcription.model,
+  speechModel: config.speech.model,
+});
 try {
   while (!stop.signal.aborted) {
     await bridge.reconcile();

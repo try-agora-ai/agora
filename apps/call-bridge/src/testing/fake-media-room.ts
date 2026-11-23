@@ -1,6 +1,9 @@
-import type { HeardAudio, Hearing, MediaConnection, MediaRoom } from "../ports/media-room.ts";
+import type { AgentVoice, HeardAudio, Hearing, MediaConnection, MediaRoom } from "../ports/media-room.ts";
 
 type Joined = { token: string; listens: boolean; hearing?: Hearing; left: boolean; close(): void };
+
+/** #1217: what the room heard of the agents' voices, in order: audio played, a reply heard to its end, a cut. */
+export type VoiceEvent = { token: string; kind: "audio" | "end" | "cut"; bytes?: number };
 
 /**
  * #1216: the media server faked: who entered with which token, and whether they listen. `speak` publishes a
@@ -10,6 +13,10 @@ type Joined = { token: string; listens: boolean; hearing?: Hearing; left: boolea
 export class FakeMediaRoom implements MediaRoom {
   readonly joined: Joined[] = [];
   readonly refuse = new Set<string>();
+  /** #1217: every agent's voice, in the order the room heard it. */
+  readonly voices: VoiceEvent[] = [];
+  /** #1217: the replies still sounding, by token: each ends when the test lets it (`heardToEnd`), or is cut. */
+  private readonly sounding = new Map<string, PromiseWithResolvers<void>>();
   /** Joins with these tokens wait until the test lets them through. */
   private readonly held = new Map<string, PromiseWithResolvers<void>>();
 
@@ -45,12 +52,48 @@ export class FakeMediaRoom implements MediaRoom {
     };
     this.joined.push(entry);
     return {
+      voice: this.voiceOf(input.token),
       closed: closed.promise,
       leave: async () => {
         entry.left = true;
         closed.resolve();
       },
     };
+  }
+
+  private voiceOf(token: string): AgentVoice {
+    const sounding = () => {
+      let one = this.sounding.get(token);
+      if (one === undefined) {
+        one = Promise.withResolvers<void>();
+        this.sounding.set(token, one);
+      }
+      return one;
+    };
+    return {
+      play: async (pcm) => {
+        sounding();
+        this.voices.push({ token, kind: "audio", bytes: pcm.length });
+      },
+      finished: () => sounding().promise,
+      cut: () => {
+        this.voices.push({ token, kind: "cut" });
+        this.sounding.get(token)?.resolve();
+        this.sounding.delete(token);
+      },
+    };
+  }
+
+  /** #1217: whether the agent with `token` is sounding a reply now. */
+  isSounding(token: string): boolean {
+    return this.sounding.has(token);
+  }
+
+  /** #1217: the reply the agent with `token` is saying was heard to its end. */
+  heardToEnd(token: string): void {
+    this.voices.push({ token, kind: "end" });
+    this.sounding.get(token)?.resolve();
+    this.sounding.delete(token);
   }
 
   /** Who is in the room now, by token. */

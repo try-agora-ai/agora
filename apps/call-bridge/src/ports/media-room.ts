@@ -14,7 +14,22 @@ export type Hearing = {
   gone(identity: string, reason?: "broken"): void;
 };
 
+/**
+ * #1217: the agent's own track, which it publishes from the moment it enters: silence until it speaks. Its audio is
+ * 16-bit mono PCM; what is played is buffered a little ahead, so the agent sounds without gaps.
+ */
+export type AgentVoice = {
+  /** Plays `pcm`; resolves once it is buffered, waiting when the buffer is full (the pace of real time). */
+  play(pcm: Uint8Array, sampleRate: number): Promise<void>;
+  /** Resolves when what was played has been heard to the end, or was cut. */
+  finished(): Promise<void>;
+  /** Stops at once: what is buffered is dropped, and a `finished` under way resolves. */
+  cut(): void;
+};
+
 export type MediaConnection = {
+  /** #1217: the agent's voice in the room. */
+  readonly voice: AgentVoice;
   /** Resolves when the participant is out of the room, whatever took it out (the room closed, the network, `leave`). */
   readonly closed: Promise<void>;
   leave(): Promise<void>;
