@@ -20,6 +20,9 @@ const MODELS: SupportedModel[] = [
   { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6 (subscription)", provider: "anthropic" },
 ];
 
+/** #1254: the ids of the models a subscription may run, for settings kept per model. */
+export const subscriptionModelIds = (): string[] => MODELS.map((model) => model.id);
+
 export const subscriptionModel = (id: string) => MODELS.find((model) => model.id === id);
 
 /** ADR-0076: transport and telemetry select a subscription only when configured for this workspace. */

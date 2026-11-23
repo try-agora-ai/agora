@@ -1,3 +1,4 @@
+import { catalogModelIds, subscriptionModelIds } from "@agora/domain";
 import { expect, it } from "vitest";
 import { ConfigError, loadConfig, loadTelemetryConfig } from "./config.ts";
 
@@ -80,7 +81,10 @@ it("with only the required variables, a run uses the starting values of #18, #20
       contextTokens: 10_000,
       mostContextTokens: 32_000,
       maxOutputTokens: undefined,
-      searchTopK: { fallback: 16, byModel: { "gpt-5": 32, "gpt-5-mini": 32, "gpt-4.1": 32 } },
+      searchTopK: {
+        fallback: 16,
+        byModel: Object.fromEntries([...catalogModelIds(), ...subscriptionModelIds()].map((model) => [model, 32])),
+      },
       limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
       maxDurationMs: 2_700_000,
       permissionsMaxRedos: 2,
@@ -136,6 +140,17 @@ it("reads how many chunks a search asks for, by model and for any other, from th
       "RUN_SEARCH_TOP_K_BY_MODEL is invalid",
     );
   }
+});
+
+// fails if: a model an agent may run on, offered, retired or by subscription, falls to the fallback of a model nobody
+// named, so a catalog change leaves its searches with half the chunks unnoticed (#1254)
+it("names every model of the catalog in the default chunks of a search", () => {
+  const { byModel } = loadConfig(required).run.searchTopK;
+
+  const unnamed = [...catalogModelIds(), ...subscriptionModelIds()].filter((model) => !Object.hasOwn(byModel, model));
+
+  expect(unnamed).toEqual([]);
+  expect(byModel["gpt-6-luna"]).toBe(32);
 });
 
 // fails if: the worker starts without the model's key or the database, or the error does not name what is missing

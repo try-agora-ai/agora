@@ -9,9 +9,39 @@ const topK = z.coerce.number().int().min(1).max(100);
 
 /**
  * #319, ADR-0048: how many chunks a search asks for on each model, as `model=k` separated by commas: Dust's
- * `recommendedTopK` for the same models, 32 chunks of up to 512 tokens, 16 384 tokens a search.
+ * `recommendedTopK` for its large-context models, 32 chunks of up to 512 tokens, 16 384 tokens a search.
+ * #1254: every model an agent may run on is named, offered, retired or by subscription. Each has a window of at least
+ * 272 000 tokens (pi 1.1.0's listing, 2026-11-23), so 32 is at most 6 % of it; a model added with a smaller window
+ * gets its own value. config.unit.test.ts fails when a model of the catalog is missing here.
  */
-const SEARCH_TOP_K_BY_MODEL = "gpt-5=32,gpt-5-mini=32,gpt-4.1=32";
+const SEARCH_TOP_K_MODELS = [
+  // Offered by API key (#1225): 272 000 tokens for OpenAI's, 1 000 000 for Anthropic's and DeepSeek's.
+  "gpt-6.2-astra",
+  "gpt-6.2-sol",
+  "gpt-6.1-terra",
+  "gpt-6.1-sol",
+  "gpt-6-astra",
+  "gpt-6-sol",
+  "gpt-6-luna",
+  "claude-fable-5-2",
+  "claude-opus-5-5",
+  "claude-sonnet-5-5",
+  "claude-haiku-5-5",
+  "deepseek-v4-pro",
+  "deepseek-flash",
+  // Retired (#1225), still run by the agents that use them: 400 000 tokens, 1 047 576 for gpt-4.1, 272 000 for Luna.
+  "gpt-5",
+  "gpt-5-mini",
+  "gpt-4.1",
+  "gpt-5.6-luna",
+  // By subscription only (ADR-0076): 272 000 tokens, 400 000 for Codex, 1 000 000 for Sonnet 4.6.
+  "gpt-5.6-sol",
+  "gpt-5.6-terra",
+  "gpt-5.5",
+  "gpt-5.3-codex",
+  "claude-sonnet-4-6",
+];
+const SEARCH_TOP_K_BY_MODEL = SEARCH_TOP_K_MODELS.map((model) => `${model}=32`).join(",");
 
 /** `model=k,model=k` as a record; a pair that is not one, a k out of range or a model twice is refused. */
 const topKByModel = z.string().transform((text, context) => {
