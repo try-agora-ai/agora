@@ -12,6 +12,7 @@ import { starterOf } from "./call-view.ts";
 import { dangerouslyFindCallById, dangerouslyListActiveInternalCalls, listCallAgents } from "./calls.repo.ts";
 import {
   type HandedSpeech,
+  handedRunsKey,
   handedSpeechChannel,
   handedSpeechKey,
   readHandedSpeech,
@@ -161,9 +162,7 @@ export async function takeBridgeSpeech(
   try {
     for (;;) {
       wake = Promise.withResolvers<void>();
-      const raw = await deps.redis.take(handedSpeechKey(callId));
-      const handed = raw === null ? undefined : readHandedSpeech(raw);
-      const speech = handed === undefined ? null : await readHanded(deps, found, handed);
+      const speech = await takeHanded(deps, found, callId);
       if (speech !== null) return ok(speech);
       const left = until - deps.clock.now().getTime();
       if (left <= 0 || options.signal?.aborted) return ok(null);
@@ -172,6 +171,34 @@ export async function takeBridgeSpeech(
   } finally {
     await leave();
   }
+}
+
+/**
+ * The oldest reply handed for the call that nobody took yet. Each run's key is taken atomically, so only one wait gets
+ * a reply; one whose run ended without a reply is dropped, and the next is tried.
+ */
+async function takeHanded(
+  deps: SpeechDeps,
+  found: NonNullable<Awaited<ReturnType<typeof activeInternalCall>>>,
+  callId: string,
+): Promise<BridgeSpeech | null> {
+  const [runs = []] = await deps.redis.readExpiringSets([handedRunsKey(callId)], deps.clock.now().getTime());
+  const waiting: HandedSpeech[] = [];
+  for (const runId of runs) {
+    const raw = await deps.redis.get(handedSpeechKey(runId));
+    const one = raw === null ? undefined : readHandedSpeech(raw);
+    if (one === undefined) await deps.redis.removeFromExpiringSet(handedRunsKey(callId), runId);
+    else waiting.push(one);
+  }
+  // The workflow hands one reply at a time, so there is almost always one; a late retry's is older, and said first.
+  for (const one of waiting.sort((a, b) => a.handedAt - b.handedAt)) {
+    const raw = await deps.redis.take(handedSpeechKey(one.runId));
+    await deps.redis.removeFromExpiringSet(handedRunsKey(callId), one.runId);
+    if (raw === null) continue;
+    const speech = await readHanded(deps, found, one);
+    if (speech !== null) return speech;
+  }
+  return null;
 }
 
 async function readHanded(

@@ -259,3 +259,22 @@ it("tells the call's workflow the reply ended, and refuses it for a call that en
     error: { code: "call_not_found" },
   });
 });
+
+// fails if: a reply handed late (a step retried after the next one was handed) takes the place of the newer one
+it("keeps every reply handed before the bridge takes them, and gives them in the order they were handed", async () => {
+  const scene = await callWithTwoAgents();
+  const first = await reply(scene, await scene.turn(await scene.say("Atlas, status?")), "All green.");
+  const second = await reply(scene, await scene.turn(await scene.say("Nova, and pricing?")), "Done Friday.");
+  const hand = (turn: typeof first) =>
+    speakCallReply(scene.deps, { workspaceId: scene.owner.workspaceId, callId: scene.callId, ...turn });
+
+  await hand(first);
+  scene.advance(1_000);
+  await hand(second);
+
+  const take = async () => {
+    const taken = await takeBridgeSpeech(scene.deps, scene.callId, { waitMs: 0 });
+    return taken.ok ? (taken.value?.runId ?? null) : "not found";
+  };
+  expect([await take(), await take(), await take()]).toEqual([first.runId, second.runId, null]);
+});

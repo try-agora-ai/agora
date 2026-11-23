@@ -14,8 +14,12 @@ const HANDED_TTL_SECONDS = 30;
 /** The most the call waits beyond the reply's length for the bridge to take it and say it. */
 const BRIDGE_MARGIN_MS = 15_000;
 
-/** #1217: the reply of the call waiting for the voice bridge to take it; ids only, never the text (ADR-0014). */
-export const handedSpeechKey = (callId: string) => `call-speech:${callId}`;
+/**
+ * #1217: the replies of the call waiting for the voice bridge, by run: the set of their runs, and each one's ids
+ * (never the text, ADR-0014). One key per run, so a step retried late never takes the place of a newer reply.
+ */
+export const handedRunsKey = (callId: string) => `call-speech-runs:${callId}`;
+export const handedSpeechKey = (runId: string) => `call-speech:${runId}`;
 /** #1217: where a wait of the voice bridge for the call's next reply is woken. */
 export const handedSpeechChannel = (callId: string) => `call-speech:${callId}`;
 
@@ -70,8 +74,9 @@ export async function speakCallReply(
   // so a step that failed in between hands it on its retry. The bridge says a run's reply once, should both get in.
   if ((await deps.redis.get(handedKey)) !== null) return { status: "handed", maxMs };
   const handed: HandedSpeech = { runId: input.runId, callAgentId: agent.id, agentId: agent.agentId, handedAt: now };
-  // One reply at a time per call (the workflow waits for each to end): a newer one takes the place of an old one.
-  await deps.redis.putExpiring(handedSpeechKey(found.id), JSON.stringify(handed), HANDED_TTL_SECONDS);
+  const ttlMs = HANDED_TTL_SECONDS * 1000;
+  await deps.redis.putExpiring(handedSpeechKey(input.runId), JSON.stringify(handed), HANDED_TTL_SECONDS);
+  await deps.redis.addToExpiringSet(handedRunsKey(found.id), input.runId, now + ttlMs, 2 * ttlMs);
   await deps.redis.publish(handedSpeechChannel(found.id), "1");
   await deps.redis.putExpiring(handedKey, "1", 86_400);
   deps.logger.info("call reply handed", {
