@@ -1,6 +1,10 @@
 import { errorFields, type Logger } from "@agora/domain/logger";
 import type { HeardAudio } from "../ports/media-room.ts";
-import type { SpeechTranscriber, TranscriptionSession } from "../ports/speech-transcriber.ts";
+import {
+  type SpeechTranscriber,
+  SpeechTranscriberError,
+  type TranscriptionSession,
+} from "../ports/speech-transcriber.ts";
 import { VoiceActivity } from "./voice-activity.ts";
 
 // #1216 (ADR-0140): the people of a call heard each on their own track. Per person: our VAD finds where a turn ends,
@@ -27,8 +31,29 @@ export type HeardTurn = {
 const MAX_WAITING_BYTES = 24_000 * 2 * 5;
 /** A person silent this long has their session closed; their next word opens another. */
 const IDLE_MS = 5 * 60_000;
-/** A person whose session could not be opened is tried again after this. */
-const RETRY_MS = 30_000;
+/**
+ * #1267: a person whose session was lost or could not be opened is tried again after a wait that doubles with each
+ * failure in a row, from the first to the most; the audio that comes during the wait opens nothing. Without it a wrong
+ * key on a deploy reopened the session on every chunk of audio (6 in 20 s in the #1219 test).
+ */
+const RETRY_FIRST_MS = 1_000;
+const RETRY_MAX_MS = 30_000;
+/**
+ * #1267: the codes (of the closed list in `realtime-socket.ts`) that trying again does not mend: a key refused, a
+ * model that does not exist. One of them stops the listening of the whole call, since every session shares the key
+ * and the model; a deploy with the right ones starts the bridge again.
+ */
+const PERMANENT_CODES: ReadonlySet<string> = new Set([
+  "INVALID_API_KEY",
+  "AUTHENTICATION_ERROR",
+  "PERMISSION_ERROR",
+  "INSUFFICIENT_PERMISSIONS",
+  "INSUFFICIENT_QUOTA",
+  "MODEL_NOT_FOUND",
+  "INVALID_MODEL",
+  "MODEL_NOT_AVAILABLE",
+  "UNSUPPORTED_MODEL",
+]);
 /**
  * The silence that ends a turn. Measured on pt-BR speech (#1043, 2026-11-14): 400 ms split a sentence at a comma's
  * pause into two lines, so the agent would hear half a question; 600 ms kept every sentence whole, for ~150 ms more.
@@ -71,14 +96,49 @@ export function listenToPeople(
    */
   let turns = 0;
   let closed = false;
+  /**
+   * #1267: each person's failures in a row (lost or not opened), with the last one's reason; a turn transcribed sets it
+   * back to none.
+   */
+  const failures = new Map<string, { attempt: number; reason: string }>();
+  /** #1267: the failures and the reopenings of this listener by reason, which each log of one carries. */
+  const lossesBy = new Map<string, number>();
+  const reopensBy = new Map<string, number>();
+  /** #1267: the reason the listening stopped for good, once a permanent error came. */
+  let stopped: string | null = null;
+
+  function reasonOf(error: unknown): string {
+    if (!(error instanceof SpeechTranscriberError)) return "UNKNOWN";
+    return error.code ?? (error.status === null ? "UNKNOWN" : `STATUS_${error.status}`);
+  }
+
+  /** #1267: a person's session lost or not opened: they wait, longer each time, or the listening stops for good. */
+  function failed(identity: string, message: string, error: unknown) {
+    const reason = reasonOf(error);
+    const count = (lossesBy.get(reason) ?? 0) + 1;
+    lossesBy.set(reason, count);
+    const attempt = (failures.get(identity)?.attempt ?? 0) + 1;
+    failures.set(identity, { attempt, reason });
+    const permanent = PERMANENT_CODES.has(reason);
+    const retryInMs = permanent ? null : Math.min(RETRY_FIRST_MS * 2 ** (attempt - 1), RETRY_MAX_MS);
+    const fields = error === null || error === undefined ? {} : errorFields(error);
+    deps.logger.warn(message, { ...fields, reason, count, attempt, retryInMs });
+    if (permanent && stopped === null) {
+      stopped = reason;
+      deps.logger.error("call listening stopped", { reason, count });
+    }
+    people.set(identity, {
+      kind: "failed",
+      until: retryInMs === null ? Number.POSITIVE_INFINITY : deps.now() + retryInMs,
+    });
+  }
 
   async function open(identity: string, state: Extract<Person, { kind: "opening" }>) {
     let session: TranscriptionSession;
     try {
       session = await deps.transcriber.open({ vocabulary: deps.vocabulary?.() ?? [] });
     } catch (error) {
-      deps.logger.warn("call listening not opened", errorFields(error));
-      if (people.get(identity) === state) people.set(identity, { kind: "failed", until: deps.now() + RETRY_MS });
+      if (!closed && people.get(identity) === state) failed(identity, "call listening not opened", error);
       return;
     }
     if (closed || people.get(identity) !== state) {
@@ -133,6 +193,8 @@ export function listenToPeople(
     } finally {
       pending.delete(turn.n);
     }
+    // #1267: the session heard a turn through: a later loss is waited on from the start again.
+    failures.delete(identity);
     if (text === "" || closed) return;
     onTurn({
       identity,
@@ -164,23 +226,32 @@ export function listenToPeople(
     if (state?.kind === "live") state.session.close();
     people.delete(identity);
     turnStart.delete(identity);
+    failures.delete(identity);
   }
 
   return {
     hear(identity, audio) {
-      if (closed) return;
+      if (closed || stopped !== null) return;
       const now = deps.now();
-      // A session lost while the person still speaks (the transcriber's connection closed): a new one hears them.
+      // A session lost while the person still speaks (the transcriber's connection closed): a new one hears them,
+      // after the wait of #1267.
       const current = people.get(identity);
       if (current?.kind === "live" && !current.session.isOpen()) {
+        current.session.close();
+        turnStart.delete(identity);
         // #1219: with the vendor's code, so a wrong key or model on a deploy reads in the log, not only that it was lost.
-        const failure = current.session.failure();
-        deps.logger.warn("call listening lost", failure === null ? {} : errorFields(failure));
-        forget(identity);
+        failed(identity, "call listening lost", current.session.failure());
+        if (stopped !== null) return;
       }
       const state = people.get(identity);
       if (state === undefined || (state.kind === "failed" && now >= state.until)) {
         sweep(now);
+        const failure = failures.get(identity);
+        if (failure !== undefined) {
+          const count = (reopensBy.get(failure.reason) ?? 0) + 1;
+          reopensBy.set(failure.reason, count);
+          deps.logger.info("call listening reopened", { reason: failure.reason, count, attempt: failure.attempt });
+        }
         const opening: Person = { kind: "opening", waiting: [audio] };
         people.set(identity, opening);
         void open(identity, opening);
