@@ -191,6 +191,11 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
    */
   function heard(turn: HeardTurn) {
     const before = held.get(turn.identity);
+    // An earlier turn whose text came late is its own line, and the name goes on waiting for what follows it.
+    if (before !== undefined && turn.order < before.turn.order) {
+      void write(turn);
+      return;
+    }
     if (before !== undefined) {
       clearTimeout(before.timer);
       held.delete(turn.identity);

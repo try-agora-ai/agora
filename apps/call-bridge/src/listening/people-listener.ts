@@ -17,6 +17,8 @@ export type HeardTurn = {
   speechEndedAt: number;
   committedAt: number;
   transcribedAt: number;
+  /** #1219: the turn's place among all the turns heard: a later turn has a greater one, whenever its text comes. */
+  order: number;
   /** #1219: the person was already saying their next turn when this one's text came, or it is being transcribed. */
   continues: boolean;
 };
@@ -59,8 +61,8 @@ export function listenToPeople(
   const people = new Map<string, Person>();
   /** Where each person's turn under way began, in ms of their own audio. */
   const turnStart = new Map<string, number>();
-  /** #1219: each person's turns whose text has not come yet. */
-  const transcribing = new Map<string, number>();
+  /** #1219: each person's turns whose text has not come yet, by their order. */
+  const transcribing = new Map<string, Set<number>>();
   /** Part of every key: a bridge started again does not take its turns for the ones it sent before. */
   const startedAt = deps.now();
   /**
@@ -119,7 +121,9 @@ export function listenToPeople(
     turn: { n: number; durationMs: number },
   ) {
     const committedAt = deps.now();
-    transcribing.set(identity, (transcribing.get(identity) ?? 0) + 1);
+    const pending = transcribing.get(identity) ?? new Set<number>();
+    transcribing.set(identity, pending);
+    pending.add(turn.n);
     let text: string;
     try {
       text = await live.session.commit();
@@ -127,7 +131,7 @@ export function listenToPeople(
       deps.logger.warn("call turn not transcribed", errorFields(error));
       return;
     } finally {
-      transcribing.set(identity, (transcribing.get(identity) ?? 1) - 1);
+      pending.delete(turn.n);
     }
     if (text === "" || closed) return;
     onTurn({
@@ -139,8 +143,10 @@ export function listenToPeople(
       speechEndedAt: committedAt - TURN_SILENCE_MS,
       committedAt,
       transcribedAt: deps.now(),
-      // Saying the next turn, or that turn already said and its text still to come.
-      continues: turnStart.has(identity) || (transcribing.get(identity) ?? 0) > 0,
+      order: turn.n,
+      // Saying the next turn, or a later turn already said and its text still to come; never an earlier one, whose
+      // text may come after this one's (the transcription answers each turn on its own).
+      continues: turnStart.has(identity) || [...pending].some((n) => n > turn.n),
     });
   }
 

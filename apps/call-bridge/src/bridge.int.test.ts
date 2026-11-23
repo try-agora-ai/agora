@@ -277,3 +277,25 @@ it("keeps an agent's name while the same person's next turn is still being trans
   expect(api.utterances[0]).toMatchObject({ speaker: ADA, text: "Atlas, quanto falta?" });
   await bridge.stop();
 });
+
+// fails if: an earlier turn whose text comes late is taken for what followed the name: the review of #1219 reproduced
+// it, an earlier line held the name back and came out after it ("Atlas? Já revisei…")
+it("never joins an agent's name with an earlier turn of the same person whose text came late", async () => {
+  const transcriber = new FakeSpeechTranscriber().willHearLater().willHear("Atlas?");
+  const { api, media, bridge } = bridgeWith(transcriber);
+  api.startCall(CALL, [ATLAS, NOVA]);
+  await bridge.reconcile();
+  await vi.waitFor(() => expect(media.present()).toHaveLength(2));
+
+  media.speak(ADA, { pcm: tone(900), sampleRate: RATE });
+  media.speak(ADA, { pcm: silence(800), sampleRate: RATE });
+  media.speak(ADA, { pcm: tone(500), sampleRate: RATE });
+  media.speak(ADA, { pcm: silence(800), sampleRate: RATE });
+  // The name was the last thing she said: it goes alone after the wait, whatever earlier text is still to come.
+  await vi.waitFor(() => expect(api.utterances.map((one) => one.text)).toEqual(["Atlas?"]), { timeout: 4_000 });
+  transcriber.release("Já revisei a planilha.");
+
+  await vi.waitFor(() => expect(api.utterances).toHaveLength(2));
+  expect(api.utterances.map((one) => one.text)).toEqual(["Atlas?", "Já revisei a planilha."]);
+  await bridge.stop();
+});
