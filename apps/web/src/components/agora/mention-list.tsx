@@ -19,8 +19,8 @@ type Props = {
 
 /** max-h-80, the list's height when the window has room for it. */
 const FULL_HEIGHT = 320;
-/** mb-2 / mt-2 between the list and the box, and the same again from the window's edge. */
-const GAP = 8;
+/** #1297: the list meets the box with no gap; this much is kept from the window's edge. */
+const EDGE = 16;
 
 type Placement = { side: "top" | "bottom"; maxHeight: number };
 
@@ -29,8 +29,8 @@ type Placement = { side: "top" | "bottom"; maxHeight: number };
  * the composer sits at the bottom of the Room; otherwise the side with more room, never past the window's edge.
  */
 function placeMentionList(box: { top: number; bottom: number }, windowHeight: number): Placement {
-  const above = box.top - 2 * GAP;
-  const below = windowHeight - box.bottom - 2 * GAP;
+  const above = box.top - EDGE;
+  const below = windowHeight - box.bottom - EDGE;
   const side = above >= FULL_HEIGHT || above >= below ? "top" : "bottom";
   return { side, maxHeight: Math.max(0, Math.min(FULL_HEIGHT, side === "top" ? above : below)) };
 }
@@ -72,10 +72,13 @@ export function MentionList({ id, options, activeIndex, hasAgents, onChoose, onV
       // #1287: hangs from the message box itself, on the side of it the window has room for.
       data-side={placement.side}
       style={{ maxHeight: placement.maxHeight }}
+      // #1297: one piece with the box: as wide as its border, against it with no gap, without the border and corners
+      // on that side; the box drops its corners there (composer.tsx), and the border takes its color (focus, error).
       className={cn(
-        "absolute right-0 left-0 z-10 flex flex-col",
-        placement.side === "top" ? "bottom-full mb-2" : "top-full mt-2",
-        "overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md",
+        "absolute -inset-x-px z-10 flex flex-col overflow-hidden border border-inherit bg-popover text-popover-foreground",
+        placement.side === "top"
+          ? "bottom-full mb-px rounded-t-composer rounded-b-none border-b-0"
+          : "top-full mt-px rounded-b-composer rounded-t-none border-t-0",
       )}
     >
       <div
