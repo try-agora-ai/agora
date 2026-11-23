@@ -70,8 +70,8 @@ O protocolo fica como está; esta emenda registra como o bridge de voz o lê.
 
 ## Consequências
 
-- Uma reunião espera até 2 s por uma réplica livre. Sem réplica livre, o pedido espera até 15 min e então some, e a call fica ativa sem gateway até alguém encerrá-la.
-- Um gateway que morre no meio deixa de relatar. Depois de 60 s, a porta responde `null` para o estado, mas a call continua ativa até alguém encerrá-la. A reentrada automática fica para uma fatia seguinte.
+- Uma reunião espera até 2 s por uma réplica livre. Sem réplica livre, o pedido espera até 15 min e então some, e a call fica ativa sem gateway até o varredor do run worker encerrá-la (#1270, abaixo).
+- Um gateway que morre no meio deixa de relatar. Depois de 60 s, a porta responde `null` para o estado, mas a call continua ativa. #1270: o run worker encerra pelo sistema, com `meeting_failed`, a call externa sem relato do gateway há `CALL_GATEWAY_QUIET_AFTER_MS` (5 min por padrão) e sem pedido na fila, e a Room fica livre para outra call. A reentrada automática fica para uma fatia seguinte.
 - Perder o Valkey perde os pedidos que esperavam, não as reuniões em andamento: o gateway em andamento continua relatando, e a API recusa o relato (404), o que o faz sair.
 - O código que roda dentro da página do Meet (`page-audio.ts`) não tem teste no CI. A prova é ao vivo no staging, com o fundador.
 - A imagem instala o Google Chrome do repositório do Google, que só guarda a versão corrente: a imagem não fixa a versão do Chrome.
