@@ -23,7 +23,7 @@ export function modelOfChoice(choice: string): { model: string; modelAccess: Mod
  */
 export function choiceOfVersion(
   version: { model: string; modelAccess: ModelAccess | null },
-  catalog: Pick<SupportedModel, "id">[],
+  catalog: readonly Pick<SupportedModel, "id">[],
 ): string {
   const subscription = `${SUBSCRIPTION_PREFIX}${version.model}`;
   if (version.modelAccess === "api") return version.model;
