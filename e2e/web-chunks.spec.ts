@@ -107,6 +107,8 @@ const NOTHING_WAITING: Reply = {
 };
 /** ADR-0135: the sidebar reads the person's direct messages in Work; Ada has none here. */
 const NO_DIRECT_MESSAGES: Reply = { status: 200, body: { directMessages: [] } };
+/** #1232: Work's shell asks whether the Agora team takes feedback here, for "Send feedback" in the profile menu. */
+const FEEDBACK_AVAILABLE: Reply = { status: 200, body: { available: true } };
 const UNAUTHENTICATED: Reply = {
   status: 401,
   body: { type: "about:blank", title: "Sign in to continue", status: 401, code: "unauthorized" },
@@ -162,6 +164,7 @@ test("a Room opened before the Markdown parser arrives shows its replies formatt
     "GET /api/waiting": NOTHING_WAITING,
     // ADR-0135: Work's sidebar reads the person's direct messages; Ada has none.
     "GET /api/direct-messages": NO_DIRECT_MESSAGES,
+    "GET /api/feedback": FEEDBACK_AVAILABLE,
     [`GET /api/rooms/${ROOM.id}`]: { status: 200, body: ROOM_DETAIL },
     [`GET /api/rooms/${ROOM.id}/events`]: { status: 200, body: { events: EVENTS, lastSeq: 3 } },
     [`GET /api/rooms/${ROOM.id}/runs/attention`]: { status: 200, body: { runs: [] } },
@@ -252,6 +255,7 @@ for (const { answer, reply, shows } of HISTORY_REFUSALS) {
       "GET /api/waiting": NOTHING_WAITING,
       // ADR-0135: Work's sidebar reads the person's direct messages; Ada has none.
       "GET /api/direct-messages": NO_DIRECT_MESSAGES,
+      "GET /api/feedback": FEEDBACK_AVAILABLE,
       [`GET /api/rooms/${ROOM.id}`]: { status: 200, body: ROOM_DETAIL },
       [`GET /api/rooms/${ROOM.id}/events`]: reply,
       [`GET /api/rooms/${ROOM.id}/runs/attention`]: { status: 200, body: { runs: [] } },
@@ -287,6 +291,7 @@ test("an Owner going to Manage gets People beside the same sidebar, with no othe
     "GET /api/waiting": NOTHING_WAITING,
     // ADR-0135: Work's sidebar reads the person's direct messages; Ada has none.
     "GET /api/direct-messages": NO_DIRECT_MESSAGES,
+    "GET /api/feedback": FEEDBACK_AVAILABLE,
     "GET /api/members": { status: 200, body: { members: [], invites: [] } },
     // #647: Work's home reads the agents, for "Create your first agent".
     "GET /api/agents": { status: 200, body: { agents: [], canCreate: true } },
