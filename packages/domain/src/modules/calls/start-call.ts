@@ -11,7 +11,7 @@ import { appendEvent, listRoomAgentIds, type RoomNotFound, requireRoomAccess } f
 import { callRoomName } from "./call-room.ts";
 import { type CallView, readCallView } from "./call-view.ts";
 import { findActiveCallOfRoom, findCall, insertCall } from "./calls.repo.ts";
-import { closeCallRoomOrLog, endCallBySystem } from "./end-call.ts";
+import { closeCallRoomOrLog, endCallBySystem, leaveMeetingOrLog } from "./end-call.ts";
 
 /**
  * Where the call happens: inside the Room through the call media, or (#1230, ADR-0143) in an external meeting through
@@ -160,6 +160,14 @@ export async function startCall(
     await endCallBySystem(deps, auth, callId);
     return err({ code: "calls_unavailable" });
   }
+  // The call may have ended while the gateway was being sent, and that end found it not there yet: take it out and close
+  // the room now. An end after this read finds the gateway in, and takes it out itself.
+  const after = await findCall(deps.db, auth, callId);
+  if (after === undefined) throw new Error("A started call was not found");
+  if (after.state !== "active") {
+    await leaveMeetingOrLog(deps, after);
+    await closeCallRoomOrLog(deps, after);
+  }
   deps.logger.info("call started", { ...ids, platform: media.platform, agents: agentIds.length });
-  return ok(await readCallView(deps.db, auth, stored, deps.clock.now()));
+  return ok(await readCallView(deps.db, auth, after, deps.clock.now()));
 }

@@ -65,13 +65,31 @@ export async function closeCallRoomOrLog(deps: CallEndDeps, found: CallRecord): 
   }
 }
 
+/**
+ * #1230 (ADR-0143): takes the meeting gateway out of the external meeting of a call. Leaving a call it does not attend
+ * is a success, so this is safe to repeat; a failure of the gateway throws.
+ */
+async function leaveMeeting(deps: CallEndDeps, found: CallRecord): Promise<void> {
+  if (found.platform === "livekit" || deps.meetingGateway === undefined) return;
+  await deps.meetingGateway.leave(found.id);
+}
+
+/** The system ends a call in a meeting with no one to answer: a gateway that does not leave is logged. */
+export async function leaveMeetingOrLog(deps: CallEndDeps, found: CallRecord): Promise<void> {
+  try {
+    await leaveMeeting(deps, found);
+  } catch (error) {
+    deps.logger.warn("call meeting not left", { callId: toPublicId("call", found.id), ...errorFields(error) });
+  }
+}
+
 /** The `call.ended` of a call: one per call, whoever ends it, the system included. */
 const endedEventId = (callId: string) => nameBasedUuid(`call.ended:${callId}`);
 
 /**
- * Ends the call once, writes `call.ended`, takes the meeting gateway out of an external meeting (#1230) and tells the
- * call's workflow, which asks for the summary of the call. A gateway that does not leave is logged; the call is ended
- * anyway. #1214: an end by the system also closes the call's room here; a person's end closes it in `endCall`.
+ * Ends the call once, writes `call.ended` and tells the call's workflow, which asks for the summary of the call.
+ * #1214, #1230: an end by the system also closes the call's room and takes the meeting gateway out of an external
+ * meeting here, logging what fails; a person's end does both in `endCall`.
  */
 async function finishCall(
   deps: CallEndDeps,
@@ -106,13 +124,9 @@ async function finishCall(
     platform: found.platform,
     by: author.type,
   });
-  if (author.type === "system") await closeCallRoomOrLog(deps, found);
-  if (found.platform !== "livekit" && deps.meetingGateway !== undefined) {
-    try {
-      await deps.meetingGateway.leave(found.id);
-    } catch (error) {
-      deps.logger.warn("call meeting not left", { callId: toPublicId("call", found.id), ...errorFields(error) });
-    }
+  if (author.type === "system") {
+    await closeCallRoomOrLog(deps, found);
+    await leaveMeetingOrLog(deps, found);
   }
   const services = deps.calls;
   if (services === undefined) return;
@@ -135,7 +149,9 @@ export async function endCall(
   if (!canEndCall(auth, { ...access.value, startedBy: found.startedBy })) return err({ code: "forbidden" });
   if (found.state === "active") await finishCall(deps, auth, found, { type: "user", id: auth.userId });
   // #1214: the room is closed on every end, a repeated one too, and a failure fails the request: the person ends the
-  // call again, and the room gets another try, instead of staying open behind a call that reads as ended.
+  // call again, and the room gets another try, instead of staying open behind a call that reads as ended. #1230: the
+  // same for the meeting gateway, which must not stay in a meeting whose call ended.
+  await leaveMeeting(deps, found);
   await closeCallRoom(deps, found);
   const after = (await findCall(deps.db, auth, input.callId)) ?? found;
   return ok(await readCallView(deps.db, auth, after, deps.clock.now()));

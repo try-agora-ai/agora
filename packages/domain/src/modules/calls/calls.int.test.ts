@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { toPublicId } from "@agora/contracts";
 import { expect, it } from "vitest";
+import type { MeetingGateway } from "../../ports/meeting-gateway.ts";
 import { fakeCallMedia, fakeMeetingGateway } from "../../testing/calls.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
@@ -122,4 +123,68 @@ it("ending a call in a meeting takes the gateway out of it and closes the call's
   expect(ended.ok).toBe(true);
   expect(gateway.left).toEqual([started.value.callId]);
   expect(media.closed).toEqual([toPublicId("call", started.value.callId)]);
+});
+
+// fails if: a call ended while the gateway was being sent leaves the gateway in the meeting, or its room open
+it("a call in a meeting ended while the gateway is being sent gets the gateway out once it attended", async () => {
+  const media = fakeCallMedia();
+  const gateway = fakeMeetingGateway();
+  const steps: string[] = [];
+  const attending = Promise.withResolvers<void>();
+  const released = Promise.withResolvers<void>();
+  const slow: MeetingGateway = {
+    ...gateway,
+    async attend(input) {
+      attending.resolve();
+      await released.promise;
+      await gateway.attend(input);
+      steps.push("attend");
+    },
+    async leave(callId) {
+      await gateway.leave(callId);
+      steps.push("leave");
+    },
+  };
+  const deps = makeTestDeps({ callMedia: media, meetingGateway: slow });
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ADA);
+
+  const starting = startCall(deps, owner, { roomId, meetingUrl: ZOOM, agentIds: [agentId], eventId: randomUUID() });
+  await attending.promise;
+  const active = await getActiveCall(deps, owner, roomId);
+  const callId = active.ok ? (active.value?.callId ?? "") : "";
+  expect((await endCall(deps, owner, { roomId, callId })).ok).toBe(true);
+  released.resolve();
+  await starting;
+
+  expect(steps).toEqual(["leave", "attend", "leave"]);
+  expect(media.closed.at(-1)).toBe(toPublicId("call", callId));
+});
+
+// fails if: a gateway that did not leave passes for gone, and ending the call again never asks it again
+it("a gateway that does not leave fails the end, and ending the call again takes it out", async () => {
+  const media = fakeCallMedia();
+  const gateway = fakeMeetingGateway();
+  let failures = 1;
+  const flaky: MeetingGateway = {
+    ...gateway,
+    async leave(callId) {
+      failures -= 1;
+      if (failures >= 0) throw new Error("The meeting gateway is down");
+      await gateway.leave(callId);
+    },
+  };
+  const deps = makeTestDeps({ callMedia: media, meetingGateway: flaky });
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ADA);
+  const started = await startCall(deps, owner, {
+    roomId,
+    meetingUrl: ZOOM,
+    agentIds: [agentId],
+    eventId: randomUUID(),
+  });
+  const callId = started.ok ? started.value.callId : "";
+
+  await expect(endCall(deps, owner, { roomId, callId })).rejects.toThrow("The meeting gateway is down");
+  expect(await getActiveCall(deps, owner, roomId)).toEqual({ ok: true, value: null });
+  expect((await endCall(deps, owner, { roomId, callId })).ok).toBe(true);
+  expect(gateway.left).toEqual([callId]);
 });
