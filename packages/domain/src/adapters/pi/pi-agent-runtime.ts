@@ -12,7 +12,7 @@ import {
   type AgentTranscript,
   type AgentUsage,
 } from "../../ports/agent-runtime.ts";
-import type { GatewayOptions } from "../llm-gateway/gateway-models.ts";
+import { type GatewayOptions, gatewayModelNames } from "../llm-gateway/gateway-models.ts";
 import { catalogModel, isOfferedModel } from "../llm-gateway/model-catalog.ts";
 import { SubscriptionCredentials, type SubscriptionCredentialsOptions } from "./subscription-credentials.ts";
 import { configuredSubscriptionModel, subscriptionModel } from "./subscription-models.ts";
@@ -62,6 +62,9 @@ const GATEWAY_PATH: Partial<Record<string, string>> = {
  * start logging the conversation.
  */
 const NO_CONTENT_LOG = { "x-antirion-log-content": "false" };
+
+/** #1225: how long the runtime trusts the gateway's list of Models before asking again. */
+const GATEWAY_LIST_TTL_MS = 30_000;
 
 /** #1225: the header with which the gateway says an error is the provider's, with the provider's status. */
 const UPSTREAM_STATUS = "x-antirion-upstream-status";
@@ -433,6 +436,17 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
     return like && { ...like, id, name: catalogModel(id)?.name ?? id };
   };
 
+  // #1225 (review): which Models the gateway has, asked at most every GATEWAY_LIST_TTL_MS. A model it does not list yet
+  // is not sent to it: an agent that already uses it keeps running while the founder creates its Model.
+  let gatewayList: { names: Set<string> | null; at: number } | undefined;
+  const gatewayNames = async (gateway: GatewayOptions) => {
+    const now = performance.now();
+    if (gatewayList === undefined || now - gatewayList.at > GATEWAY_LIST_TTL_MS) {
+      gatewayList = { names: await gatewayModelNames(gateway), at: now };
+    }
+    return gatewayList.names;
+  };
+
   return {
     readsImages: (model) => listedModel(model, subscriptionModel(model)?.provider)?.input.includes("image") === true,
     contextWindow: (model) => listedModel(model, subscriptionModel(model)?.provider)?.contextWindow,
@@ -447,7 +461,10 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       if (!listed) throw new AgentRuntimeError("The model is not offered by the provider", { retryable: false });
       // #1225 (ADR-0141): a catalog model by API key goes through the gateway when there is one; a retired model, and
       // every model without a gateway, goes to OpenAI directly. Only OpenAI has a key here.
-      const gateway = !subscription && isOfferedModel(input.model) ? options.gateway : undefined;
+      const offered = !subscription && isOfferedModel(input.model) ? options.gateway : undefined;
+      // A gateway that did not answer its list is still where the model goes: the run fails as the gateway's.
+      const names = offered && (await gatewayNames(offered));
+      const gateway = offered && (names === null || names?.has(input.model)) ? offered : undefined;
       const gatewayPath = GATEWAY_PATH[listed.api];
       if (!subscription && !gateway && listed.provider !== "openai") {
         throw new AgentRuntimeError("The model is unavailable", { retryable: false, unavailable: true });

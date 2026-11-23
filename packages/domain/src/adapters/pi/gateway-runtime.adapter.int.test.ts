@@ -11,8 +11,26 @@ let gateway: FakeLlmGateway;
 let openai: FakeOpenAiResponses | undefined;
 const closers: Array<() => Promise<void>> = [];
 
+/** Every model of the catalog, as the gateway lists them once the founder created them all. */
+const ALL = [
+  "gpt-6.2-astra",
+  "gpt-6.2-sol",
+  "gpt-6.1-terra",
+  "gpt-6.1-sol",
+  "gpt-6-astra",
+  "gpt-6-sol",
+  "gpt-6-luna",
+  "claude-fable-5-2",
+  "claude-opus-5-5",
+  "claude-sonnet-5-5",
+  "claude-haiku-5-5",
+  "deepseek-v4-pro",
+  "deepseek-flash",
+];
+
 async function startRuntime() {
   gateway = new FakeLlmGateway();
+  gateway.models = ALL;
   const url = await gateway.start();
   return createPiAgentRuntime({ apiKey: "sk-openai-direct", gateway: { url, apiKey: "sk-gateway-test" } });
 }
@@ -33,6 +51,9 @@ const input = (model: string) => ({
   mayCallModelAgain: () => true,
   onProgress: () => undefined,
 });
+
+/** The calls to a model the gateway got, without its listings of Models. */
+const calls = () => gateway.requests.filter((each) => each.path !== "/v1/models");
 
 /** The runtime's error the reply failed with; anything else fails the test. */
 async function failureOf(promise: Promise<unknown>): Promise<AgentRuntimeError> {
@@ -58,7 +79,7 @@ describe("the pi agent runtime through the LLM gateway", () => {
     const reply = await runtime.reply(input("gpt-6-luna"));
 
     expect(reply).toEqual(expect.objectContaining({ kind: "finished", text: "Ship Friday." }));
-    const sent = gateway.requests[0];
+    const sent = calls()[0];
     expect([sent?.path, sent?.headers.authorization, sent?.headers["x-antirion-log-content"]]).toEqual([
       "/v1/responses",
       "Bearer sk-gateway-test",
@@ -101,7 +122,7 @@ describe("the pi agent runtime through the LLM gateway", () => {
 
     expect(reply).toEqual(expect.objectContaining({ kind: "finished", text: "Found it." }));
     expect(queries).toEqual(["Friday"]);
-    expect(JSON.stringify(gateway.requests[1]?.body)).toContain("The plan says Friday.");
+    expect(JSON.stringify(calls()[1]?.body)).toContain("The plan says Friday.");
   });
 
   // fails if: a model pi 1.1.0 does not list (newer than it) cannot run, or runs with another model's id
@@ -111,7 +132,7 @@ describe("the pi agent runtime through the LLM gateway", () => {
 
     await runtime.reply(input("gpt-6.2-sol"));
 
-    expect(JSON.stringify(gateway.requests[0]?.body)).toContain('"model":"gpt-6.2-sol"');
+    expect(JSON.stringify(calls()[0]?.body)).toContain('"model":"gpt-6.2-sol"');
     expect(runtime.contextWindow("gpt-6.2-sol")).toBe(272000);
     expect(runtime.readsImages("claude-fable-5-2")).toBe(true);
   });
@@ -124,7 +145,7 @@ describe("the pi agent runtime through the LLM gateway", () => {
     const reply = await runtime.reply(input("claude-sonnet-5-5"));
 
     expect(reply).toEqual(expect.objectContaining({ kind: "finished", text: "Ship Friday." }));
-    const sent = gateway.requests[0];
+    const sent = calls()[0];
     // Anthropic's SDK asks for its beta features in the query (`?beta=true`); the gateway routes by the path.
     expect([sent?.path.split("?")[0], sent?.headers["x-api-key"], sent?.headers["x-antirion-log-content"]]).toEqual([
       "/v1/messages",
@@ -141,7 +162,7 @@ describe("the pi agent runtime through the LLM gateway", () => {
     const reply = await runtime.reply(input("deepseek-flash"));
 
     expect(reply).toEqual(expect.objectContaining({ kind: "finished", text: "Ship Friday." }));
-    const sent = gateway.requests[0];
+    const sent = calls()[0];
     expect([sent?.path, sent?.headers.authorization]).toEqual(["/v1/chat/completions", "Bearer sk-gateway-test"]);
   });
 
@@ -210,6 +231,36 @@ describe("the pi agent runtime through the LLM gateway", () => {
 
     expect(openai.requests.map((each) => each.authorization)).toEqual(["Bearer sk-openai-direct"]);
     expect(gateway.requests).toEqual([]);
+  });
+
+  // fails if: turning the gateway on before it has a model an agent already uses breaks that agent's runs, which
+  // could go on directly (#1225, review)
+  it("an OpenAI model the gateway does not list yet goes to OpenAI directly", async () => {
+    openai = new FakeOpenAiResponses();
+    const baseUrl = await openai.start();
+    gateway = new FakeLlmGateway();
+    gateway.models = ["claude-opus-5-5"];
+    const url = await gateway.start();
+    const runtime = createPiAgentRuntime({ apiKey: "sk-openai-direct", baseUrl, gateway: { url, apiKey: "sk-gw" } });
+    openai.willAnswer({ kind: "reply", text: "Ok.", usage: { input: 1, output: 1 } });
+
+    await runtime.reply(input("gpt-6-luna"));
+
+    expect(openai.requests.map((each) => each.authorization)).toEqual(["Bearer sk-openai-direct"]);
+    expect(gateway.requests.map((each) => each.path)).toEqual(["/v1/models"]);
+  });
+
+  // fails if: a model of another provider the gateway does not list is sent to it anyway, or to OpenAI
+  it("a model of another provider the gateway does not list is unavailable", async () => {
+    gateway = new FakeLlmGateway();
+    gateway.models = ["gpt-6-luna"];
+    const url = await gateway.start();
+    const runtime = createPiAgentRuntime({ apiKey: "sk-openai-direct", gateway: { url, apiKey: "sk-gw" } });
+
+    const failure = await failureOf(runtime.reply(input("deepseek-flash")));
+
+    expect([failure.unavailable, failure.retryable]).toEqual([true, false]);
+    expect(gateway.requests.map((each) => each.path)).toEqual(["/v1/models"]);
   });
 
   // fails if: without the gateway an Anthropic model goes to Anthropic with OpenAI's key instead of failing as

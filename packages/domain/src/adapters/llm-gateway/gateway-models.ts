@@ -8,7 +8,7 @@ export type GatewayOptions = { url: string; apiKey: string };
 const LISTING_TIMEOUT_MS = 3_000;
 
 /** The names of the gateway's Models the key may use, or `null` when the gateway did not answer with them. */
-async function gatewayModelNames(options: GatewayOptions): Promise<Set<string> | null> {
+export async function gatewayModelNames(options: GatewayOptions): Promise<Set<string> | null> {
   try {
     const response = await fetch(`${options.url}/v1/models`, {
       headers: { authorization: `Bearer ${options.apiKey}` },

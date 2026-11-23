@@ -73,6 +73,28 @@ function viewOf(catalog: SupportedModel[], choice: ModelChoice, statuses: Provid
   };
 }
 
+/**
+ * #1225: the choice asked for, plus what the saved one says of the providers and models the catalog leaves out now
+ * (the LLM gateway stopped listing them): the page cannot show them, so saving does not erase them, and they come
+ * back as they were. A chosen default left out stays chosen unless the Owner chose another.
+ */
+function keepingWhatIsOut(
+  asked: ModelChoice,
+  saved: ModelChoice,
+  catalog: SupportedModel[],
+  providers: Set<string>,
+): ModelChoice {
+  const listed = (id: string) => catalog.some((model) => model.id === id);
+  const defaultOut = saved.defaultModel !== null && !listed(saved.defaultModel);
+  return {
+    disabledProviders: [
+      ...new Set([...asked.disabledProviders, ...saved.disabledProviders.filter((id) => !providers.has(id))]),
+    ],
+    disabledModels: [...new Set([...asked.disabledModels, ...saved.disabledModels.filter((id) => !listed(id))])],
+    defaultModel: asked.defaultModel ?? (defaultOut ? saved.defaultModel : null),
+  };
+}
+
 /** The workspace's models as Manage shows them; only an Owner reads them. */
 export async function getModelSettings(
   deps: SettingsDeps,
@@ -103,16 +125,18 @@ export async function saveModelSettings(
 > {
   if (!canManageModels(auth)) return err({ code: "forbidden" });
   const [catalog, statuses] = await Promise.all([listSupportedModels(deps, auth), providerStatusesOf(deps, auth)]);
+  // #1225: a provider Manage shows without models (not configured in the gateway) may be switched off too.
+  const providers = new Set([...catalog.map((model) => model.provider), ...statuses.map((each) => each.provider)]);
   const known =
-    input.disabledProviders.every((id) => catalog.some((model) => model.provider === id)) &&
+    input.disabledProviders.every((id) => providers.has(id)) &&
     input.disabledModels.every((id) => catalog.some((model) => model.id === id));
   if (!known) return err({ code: "model_not_supported" });
-  const choice: ModelChoice = {
+  const asked: ModelChoice = {
     disabledProviders: [...new Set(input.disabledProviders)],
     disabledModels: [...new Set(input.disabledModels)],
     defaultModel: input.defaultModelId,
   };
-  if (input.defaultModelId !== null && chosenDefaultOf(catalog, choice) === null) {
+  if (input.defaultModelId !== null && chosenDefaultOf(catalog, asked) === null) {
     return err({ code: "default_model_not_allowed" });
   }
   const now = deps.clock.now();
@@ -120,6 +144,7 @@ export async function saveModelSettings(
     // ADR-0026: model changes serialize with agent creation on the workspace row.
     const caller = await lockWorkspaceAndReadCaller(tx, auth);
     if (!caller || !canManageModels(caller)) return err({ code: "forbidden" });
+    const choice = keepingWhatIsOut(asked, await findModelChoice(tx, auth), catalog, providers);
     await saveModelChoice(tx, auth, { id: uuidv7(now), choice, now });
     return ok(viewOf(catalog, choice, statuses));
   });

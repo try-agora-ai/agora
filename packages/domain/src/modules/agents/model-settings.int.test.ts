@@ -389,3 +389,71 @@ it("a provider without models in the gateway shows why, beside those that are re
     ["deepseek", "unreachable", []],
   ]);
 });
+
+// fails if: saving while the gateway leaves a model out erases the workspace's choice of it, so a model switched off
+// comes back on, or a chosen default is lost, once the gateway lists it again (#1225, review)
+it("a save keeps the choice of the models the catalog leaves out for now", async () => {
+  let listed = [
+    { id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" },
+    { id: "gpt-6-sol", name: "GPT-6 Sol", provider: "openai" },
+    { id: "deepseek-flash", name: "DeepSeek V4.1 Flash", provider: "deepseek" },
+  ];
+  const deps = makeTestDeps({ modelProviders: [{ listModels: async () => listed.map((model) => ({ ...model })) }] });
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const saved = await saveModelSettings(deps, owner.auth, {
+    disabledProviders: ["deepseek"],
+    disabledModels: ["gpt-6-sol"],
+    defaultModelId: "gpt-6-luna",
+  });
+  expect(saved.ok).toBe(true);
+
+  const all = listed;
+  listed = [{ id: "gpt-6-sol", name: "GPT-6 Sol", provider: "openai" }];
+  // What the page sends for what it shows: GPT-6 Sol still off, nothing else, and no default it could show.
+  const again = await saveModelSettings(deps, owner.auth, {
+    disabledProviders: [],
+    disabledModels: ["gpt-6-sol"],
+    defaultModelId: null,
+  });
+  expect(again.ok).toBe(true);
+  listed = all;
+
+  const settings = await getModelSettings(deps, owner.auth);
+  expect(
+    settings.ok && [
+      settings.value.providers.map((provider) => [provider.id, provider.enabled]),
+      settings.value.defaultModelId,
+      settings.value.defaultModelChosen,
+    ],
+  ).toEqual([
+    [
+      ["openai", true],
+      ["deepseek", false],
+    ],
+    "gpt-6-luna",
+    true,
+  ]);
+});
+
+// fails if: an Owner cannot switch off a provider the gateway has no model of yet, which Manage shows with a switch
+it("an Owner may switch off a provider that is not configured yet", async () => {
+  const deps = makeTestDeps({
+    modelProviders: [
+      new FakeModelProvider(
+        [{ id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" }],
+        [
+          { provider: "openai", status: "ready" },
+          { provider: "deepseek", status: "not_configured" },
+        ],
+      ),
+    ],
+  });
+  const owner = await ownerOfNewWorkspace(deps, ada);
+
+  const saved = await saveModelSettings(deps, owner.auth, { ...none, disabledProviders: ["deepseek"] });
+
+  expect(saved.ok && saved.value.providers.map((provider) => [provider.id, provider.enabled])).toEqual([
+    ["openai", true],
+    ["deepseek", false],
+  ]);
+});
