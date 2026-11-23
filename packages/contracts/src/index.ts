@@ -113,6 +113,7 @@ export {
   OpenDirectMessageBody,
 } from "./direct-messages.ts";
 export { GreetingQuery, GreetingResponse } from "./example.ts";
+export { FEEDBACK_MAX_LENGTH, FeedbackAvailableResponse, FeedbackBody, FeedbackKind } from "./feedback.ts";
 export { GovernanceBody, GovernanceResponse } from "./governance.ts";
 export {
   CollectionGroupParam,

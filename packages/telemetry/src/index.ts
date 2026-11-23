@@ -6,6 +6,7 @@ export { recordContextCut } from "./context-metrics.ts";
 export { recordDirectMessageOpened } from "./direct-message-metrics.ts";
 export { recordDraftRewrite } from "./draft-rewrite-metrics.ts";
 export { recordDriveCall, recordDriveCycleLag } from "./drive-metrics.ts";
+export { recordFeedbackSent } from "./feedback-metrics.ts";
 export { markGateDecision } from "./gate-metrics.ts";
 export {
   recordConnectionReconnect,

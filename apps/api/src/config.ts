@@ -121,6 +121,11 @@ const ApiEnv = DatabaseEnv.extend({
     .regex(/^(?:[^<>]+ <[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+>|[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+)$/, "not an email sender")
     .optional(),
   /**
+   * #1232: the Agora team's address the people's feedback from the profile menu is emailed to, through Resend. Unset,
+   * the feedback routes answer 404 and the web offers no "Send feedback".
+   */
+  FEEDBACK_EMAIL_TO: z.email().optional(),
+  /**
    * ADR-0124: the VAPID key pair (base64url, as `web-push generate-vapid-keys` prints it) and the contact the push
    * services see, `mailto:` or `https:`. Without them no browser notification is sent; in development, a fixed pair is
    * derived instead, the same in the API and the Run Worker. The Run Worker needs the same three.
@@ -361,6 +366,7 @@ export function loadConfig(env: Env = process.env) {
       parsed.RESEND_API_KEY && parsed.RESEND_FROM
         ? { apiKey: parsed.RESEND_API_KEY, from: parsed.RESEND_FROM }
         : undefined,
+    feedbackEmailTo: parsed.FEEDBACK_EMAIL_TO,
     calendarInvites:
       parsed.CALENDAR_INVITE_DOMAIN && parsed.CALENDAR_INVITE_SECRET
         ? { domain: parsed.CALENDAR_INVITE_DOMAIN, secret: parsed.CALENDAR_INVITE_SECRET }

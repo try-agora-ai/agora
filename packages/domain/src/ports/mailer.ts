@@ -4,7 +4,8 @@
 /** What the email is for. It is what logs and counters group by: never the address or the text. */
 // #1043: "call_invite_refused", the answer to a calendar invite an agent cannot take.
 // #1074: "signup_invite", the operator's invite to create a workspace.
-type EmailKind = "sign_in_link" | "invite" | "access_request" | "call_invite_refused" | "signup_invite";
+// #1232: "feedback", what a person tells the Agora team from the profile menu.
+type EmailKind = "sign_in_link" | "invite" | "access_request" | "call_invite_refused" | "signup_invite" | "feedback";
 
 export type Email = {
   kind: EmailKind;

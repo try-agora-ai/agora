@@ -104,6 +104,11 @@ export type Deps = {
    * answer 404.
    */
   callBridgeToken?: string;
+  /**
+   * #1232, on the API only: the Agora team's address the people's feedback is emailed to; absent, the feedback routes
+   * answer 404 and the web offers no "Send feedback".
+   */
+  feedbackEmailTo?: string;
 };
 
 /** #1043: what the calls need beyond the rest of the dependencies. */

@@ -18,6 +18,7 @@ import { collectionRoutes } from "./routes/collections.routes.ts";
 import { conversationRoutes } from "./routes/conversations.routes.ts";
 import { directMessageRoutes } from "./routes/direct-messages.routes.ts";
 import { exampleRoutes } from "./routes/example.routes.ts";
+import { feedbackRoutes } from "./routes/feedback.routes.ts";
 import { governanceRoutes } from "./routes/governance.routes.ts";
 import { groupRoutes } from "./routes/groups.routes.ts";
 import { healthRoutes } from "./routes/health.routes.ts";
@@ -94,6 +95,7 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       // #624: before "/me", whose sub-app answers only its own paths.
       .route("/me/tools", ownToolRoutes(deps))
       .route("/me", meRoutes(deps))
+      .route("/feedback", feedbackRoutes(deps))
       .route("/workspaces", workspaceRoutes(deps))
       .route("/rooms", roomRoutes(deps))
       .route("/conversations", conversationRoutes(deps))
