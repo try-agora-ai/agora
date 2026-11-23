@@ -1,4 +1,4 @@
-import type { AttachmentKind, MemoryKind, ReactionEmoji } from "@agora/contracts";
+import type { AttachmentKind, CallPlatform, MemoryKind, ReactionEmoji } from "@agora/contracts";
 import type { RoomMemorySource } from "../memory/index.ts";
 /**
  * Who wrote an event: a person, an agent for the reply of its run (#19), or the system for a change of state nobody
@@ -297,7 +297,7 @@ type RoomEventBody =
  * name the call shows, with the person's id when that name is of a member of the Room. The meeting's link stays out.
  */
 type CallEvent =
-  | { type: "call.started"; payload: { callId: string; agentIds: string[]; platform: "google_meet" | "livekit" } }
+  | { type: "call.started"; payload: { callId: string; agentIds: string[]; platform: CallPlatform } }
   | {
       type: "call.utterance";
       payload: { callId: string; speaker: { name: string; userId?: string }; text: string; durationMs: number };

@@ -4,7 +4,6 @@ export { abandonUnjoinedBots, endCall, reconcileCall } from "./end-call.ts";
 export { getActiveCall } from "./get-active-call.ts";
 export { inviteAddressOf } from "./invite-address.ts";
 export { joinCall } from "./join-call.ts";
-export { receiveMeetingBotEvent } from "./receive-bot-event.ts";
 export { receiveCalendarInvite } from "./receive-calendar-invite.ts";
 export { receiveCallMediaEvent } from "./receive-call-media-event.ts";
 export { type CallListing, type CallPage, getRoomCall, listRoomCalls } from "./room-calls.ts";

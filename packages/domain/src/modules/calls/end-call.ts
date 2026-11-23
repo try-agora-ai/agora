@@ -11,7 +11,10 @@ import { callRoomName } from "./call-room.ts";
 import { type CallView, readCallView, starterOf } from "./call-view.ts";
 import { type CallRecord, findCall, listCallAgents, markCallEnded, setCallAgentState } from "./calls.repo.ts";
 
-type CallEndDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "calls" | "callMedia" | "runLauncher">;
+type CallEndDeps = Pick<
+  Deps,
+  "db" | "redis" | "clock" | "logger" | "calls" | "callMedia" | "meetingGateway" | "runLauncher"
+>;
 
 /**
  * #1043 (F7): the first agent of the call writes its summary in the Room, a run whose trigger is the `call.ended` and
@@ -44,11 +47,12 @@ async function requestCallSummary(deps: CallEndDeps, scope: WorkspaceScope, foun
 }
 
 /**
- * #1214 (ADR-0138): closes the room of a call inside the Room. Closing a room that is gone is a success, so this is
- * safe to repeat; a failure of the media server throws.
+ * #1214 (ADR-0138): closes the room of a call, inside the Room or (#1230, ADR-0143) the one an external meeting is
+ * carried into. Closing a room that is gone (or never was) is a success, so this is safe to repeat; a failure of the
+ * media server throws.
  */
 async function closeCallRoom(deps: CallEndDeps, found: CallRecord): Promise<void> {
-  if (found.platform !== "livekit" || deps.callMedia === undefined) return;
+  if (deps.callMedia === undefined) return;
   await deps.callMedia.closeRoom(callRoomName(found.id));
 }
 
@@ -65,9 +69,9 @@ export async function closeCallRoomOrLog(deps: CallEndDeps, found: CallRecord): 
 const endedEventId = (callId: string) => nameBasedUuid(`call.ended:${callId}`);
 
 /**
- * Ends the call once, writes `call.ended`, takes every bot out of the meeting and tells the call's workflow, which
- * asks for the summary of the call. A bot that does not leave is logged; the call is ended anyway. #1214: an end by the
- * system also closes the call's room here; a person's end closes it in `endCall`.
+ * Ends the call once, writes `call.ended`, takes the meeting gateway out of an external meeting (#1230) and tells the
+ * call's workflow, which asks for the summary of the call. A gateway that does not leave is logged; the call is ended
+ * anyway. #1214: an end by the system also closes the call's room here; a person's end closes it in `endCall`.
  */
 async function finishCall(
   deps: CallEndDeps,
@@ -103,16 +107,15 @@ async function finishCall(
     by: author.type,
   });
   if (author.type === "system") await closeCallRoomOrLog(deps, found);
-  const services = deps.calls;
-  if (services === undefined) return;
-  for (const one of await listCallAgents(deps.db, scope, found.id)) {
-    if (one.botRef === null || one.state === "left" || one.state === "failed") continue;
+  if (found.platform !== "livekit" && deps.meetingGateway !== undefined) {
     try {
-      await services.meetingBot.leave(one.botRef);
+      await deps.meetingGateway.leave(found.id);
     } catch (error) {
-      deps.logger.warn("call bot leave failed", { callId: toPublicId("call", found.id), ...errorFields(error) });
+      deps.logger.warn("call meeting not left", { callId: toPublicId("call", found.id), ...errorFields(error) });
     }
   }
+  const services = deps.calls;
+  if (services === undefined) return;
   try {
     await services.sessions?.tellEnded({ callId: found.id, workspaceId: scope.workspaceId });
   } catch (error) {
