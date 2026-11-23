@@ -72,12 +72,12 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
 
   /** Brings each agent of `agents` in; the first one in listens. */
   async function enter(joined: BridgeJoinResponse, agents: BridgeJoinResponse["agents"]) {
-    for (const agent of agents) {
+    for (const entering of agents) {
       const listens = connections.length === 0;
       try {
         const connection = await deps.media.join({
           url: joined.url,
-          token: agent.token,
+          token: entering.token,
           ...(listens
             ? {
                 hearing: {
@@ -93,12 +93,12 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
             : {}),
         });
         connections.push(connection);
-        missing.delete(agent.agentId);
+        missing.delete(entering.agentId);
         void connection.closed.then(() => anyClosed.resolve());
-        deps.logger.info("call agent joined", { ...ids, agentId: agent.agentId, listens });
+        deps.logger.info("call agent joined", { ...ids, agentId: entering.agentId, listens });
       } catch (error) {
-        missing.add(agent.agentId);
-        deps.logger.warn("call agent not joined", { ...ids, agentId: agent.agentId, ...errorFields(error) });
+        missing.add(entering.agentId);
+        deps.logger.warn("call agent not joined", { ...ids, agentId: entering.agentId, ...errorFields(error) });
       }
     }
   }
