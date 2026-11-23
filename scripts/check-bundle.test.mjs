@@ -65,6 +65,57 @@ test("a lazy chunk above 180 kB gzip fails even below 500 kB minified", (t) => {
   assert.match(result.problems[0], /lazy\.js: \d+\.\d+ kB gzip \(limit 180\.00 kB\)/);
 });
 
+// #1215 (ADR-0074, ADR-0138): the LiveKit client is one module of 532 kB minified, loaded only when someone joins a
+// call; its chunk alone may reach 560 kB minified, and only while it stays out of the initial load.
+const livekit = (bytes) => `const livekit="${"x".repeat(bytes - 17)}";`;
+
+// fails if: the named exception does not let the on-demand LiveKit chunk through, or lets it through above its own ceiling
+test("the on-demand livekit-client chunk takes its own ceiling of 560 kB minified", (t) => {
+  for (const [bytes, problems] of [
+    [532_000, []],
+    [560_001, ["livekit-client-abc.js: 560.00 kB minified (limit 560.00 kB)"]],
+  ]) {
+    const out = fixture(
+      t,
+      { "entry.js": "export {};", "livekit-client-abc.js": livekit(bytes) },
+      {
+        "index.html": { file: "entry.js", isEntry: true, dynamicImports: ["_livekit"] },
+        _livekit: { file: "livekit-client-abc.js", name: "livekit-client" },
+      },
+    );
+    assert.deepEqual(checkBundle(out).problems, problems);
+  }
+});
+
+// fails if: the LiveKit chunk keeps its exception after a static import pulls it into the first load
+test("the livekit-client exception does not hold for a chunk in the initial load", (t) => {
+  const out = fixture(
+    t,
+    { "entry.js": "export {};", "livekit-client-abc.js": livekit(532_000) },
+    {
+      "index.html": { file: "entry.js", isEntry: true, imports: ["_livekit"] },
+      _livekit: { file: "livekit-client-abc.js", name: "livekit-client" },
+    },
+  );
+  assert.deepEqual(checkBundle(out).problems, [
+    "livekit-client-abc.js: 532.00 kB minified (limit 500.00 kB)",
+    "livekit-client-abc.js: in the initial load of index.html; its ceiling of 560.00 kB holds only on demand",
+  ]);
+});
+
+// fails if: another chunk borrows the LiveKit ceiling
+test("a chunk of another name keeps the 500 kB ceiling", (t) => {
+  const out = fixture(
+    t,
+    { "entry.js": "export {};", "lazy.js": livekit(532_000) },
+    {
+      "index.html": { file: "entry.js", isEntry: true, dynamicImports: ["lazy"] },
+      lazy: { file: "lazy.js", name: "lazy" },
+    },
+  );
+  assert.deepEqual(checkBundle(out).problems, ["lazy.js: 532.00 kB minified (limit 500.00 kB)"]);
+});
+
 // fails if: React development code in any chunk, including a lazy one, passes the gate
 test("React development markers fail in every chunk", (t) => {
   const out = fixture(

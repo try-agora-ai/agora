@@ -1,5 +1,8 @@
 {
   "initialGzipBytes": 180000,
   "chunkGzipBytes": 180000,
-  "chunkBytes": 500000
+  "chunkBytes": 500000,
+  "onDemandChunkBytes": {
+    "livekit-client": 560000
+  }
 }

@@ -4,7 +4,7 @@ import { type ComponentType, lazy, useState } from "react";
  * Set, for one chunk, while the page reloads because that chunk could not download, so a chunk that is really gone is
  * not a loop. One per chunk: another area that loads says nothing of this one.
  */
-const reloadedFor = (chunk: string) => `agora.reloaded-for-chunk.${chunk}`;
+export const reloadedFor = (chunk: string) => `agora.reloaded-for-chunk.${chunk}`;
 
 /**
  * #457: a screen in a chunk of its own. Once the chunk is in (`preload`, or a first render), the screen renders at once,

@@ -17,6 +17,7 @@ import {
   AllRoomsResponse,
   ApprovalRuleListResponse,
   AttachmentResponse,
+  CallJoinResponse,
   CallResponse,
   CitationStatesResponse,
   CollectionAgentsResponse,
@@ -988,7 +989,7 @@ export const fetchRoomCall = (client: ApiClient, roomId: string, callId: string,
   );
 
 /**
- * #1043: "Add agent to call". A 503 is a refusal only when the API says calls need a meeting bot this server lacks
+ * #1043, #1215: "Start call". A 503 is a refusal only when the API says this server has no calls
  * (`calls_unavailable`); any other 503 is the API unavailable, as for every call.
  */
 export const startRoomCall = (client: ApiClient, roomId: string, body: StartCallBody) =>
@@ -1007,6 +1008,13 @@ export const startRoomCall = (client: ApiClient, roomId: string, body: StartCall
       return answer([201], CallResponse)(res);
     },
   );
+
+/**
+ * #1215 (ADR-0138): "Join call": where the call's audio is and a short token that lets this person in, as themselves.
+ * A 404 is a refusal: the call is no longer there, or it is a Google Meet one, which has no audio here.
+ */
+export const joinRoomCall = (client: ApiClient, roomId: string) =>
+  act(() => client.rooms[":roomId"].call.join.$post({ param: { roomId } }), answer([200], CallJoinResponse));
 
 /** #1043: "End call": every agent leaves the meeting; answers the call, ended. */
 export const endRoomCall = (client: ApiClient, roomId: string, callId: string) =>

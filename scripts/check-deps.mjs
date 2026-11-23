@@ -123,6 +123,9 @@ export const BOUNDARIES = {
       "mdast-util-from-markdown",
       "mdast-util-gfm",
       "micromark-extension-gfm",
+      // ADR-0138 (#1215): the audio of the call inside the Room, behind the CallAudio port, in livekit-call-audio.tsx only.
+      "@livekit/components-react",
+      "livekit-client",
     ],
     // The API client type is type-only, so @agora/api is a devDependency; @agora/domain is never one.
     devDependencies: [
