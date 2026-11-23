@@ -66,8 +66,8 @@ export const READERS = [
   },
   // #173: it starts the API as its image runs it.
   { test: "apps/run-worker/src/telemetry.int.test.ts", reads: /^apps\/api\// },
-  // It lints probe workflows with the rules of biome.json.
-  { test: "apps/run-worker/src/workflow-imports.unit.test.ts", reads: /^biome\.json$/ },
+  // It lints probe workflows with the rules of biome.json. #1280: it runs Biome, no database.
+  { test: "apps/run-worker/src/workflow-imports.unit.test.ts", reads: /^biome\.json$/, onlyFiles: true },
   // The pins of the root catalog: a change to them is a production change, which already runs every package's tests.
   { test: "apps/run-worker/src/workflows/replay.wf.test.ts", reads: /^package\.json$/ },
 ];
@@ -149,11 +149,14 @@ export const E2E_PREREQUISITES = {
 /** One job for the readers of a workspace; with no database when none of them needs one. */
 function readersStep({ dir, name }, chosen) {
   const light = chosen.every(({ onlyFiles }) => onlyFiles);
-  const config = light ? ["--config", "../../tests/vitest.files.config.ts"] : [];
   const files = chosen.map(({ test }) => test.slice(dir.length + 1)).sort();
+  // #1280: Vitest itself, not the package's `test` script, which may prepare Temporal's server first (run-worker).
+  const command = light
+    ? ["bun", "run", "--cwd", dir, "vitest", "run", "--config", "../../tests/vitest.files.config.ts", ...files]
+    : ["bun", "run", "--filter", name, "test", ...files];
   return {
     name: `readers ${dir}`,
-    command: ["bun", "run", "--filter", name, "test", ...config, ...files],
+    command,
     phase: light ? "checks" : "tests",
     transient: TIMEOUTS_UNDER_LOAD,
   };

@@ -52,8 +52,9 @@ test("the test matrix is the plan's selection, one job per package", () => {
 test("readers that use no database run with the checks, the others with the tests", () => {
   const light = jobsFor(["apps/api/src/new-file.mjs"]);
   assert.ok(named(light.checks).includes("readers packages/domain"), named(light.checks));
-  const heavy = jobsFor(["biome.json"]);
-  assert.deepEqual(named(heavy.tests), ["test:scripts", "readers apps/run-worker"]);
+  assert.ok(named(jobsFor(["biome.json"]).checks).includes("readers apps/run-worker"));
+  const heavy = jobsFor(["apps/api/src/new-file.mjs"]);
+  assert.ok(named(heavy.tests).includes("readers apps/run-worker"), named(heavy.tests));
 });
 
 // fails if: the bundle budget runs without the build it measures, or the build runs on a documents-only diff
@@ -189,7 +190,7 @@ test("a pull request that changes a package runs that package's guards, at the p
   const packages = [
     ...new Set(READERS.filter(({ onlyFiles }) => onlyFiles).map(({ test }) => test.split("/").slice(0, 2).join("/"))),
   ];
-  assert.deepEqual(packages, ["packages/domain"]);
+  assert.deepEqual(packages, ["packages/domain", "apps/run-worker"]);
   for (const dir of packages) {
     for (const file of [`${dir}/src/new-file.ts`, `${dir}/src/new-file.unit.test.ts`]) {
       const { checks, tests } = prFor([file]);
@@ -201,7 +202,7 @@ test("a pull request that changes a package runs that package's guards, at the p
       assert.ok(!named(tests).includes(`test ${dir}`), named(tests));
     }
   }
-  // The diffs of #1274 and #1277, and of #1275, which already ran them.
+  // Representative files of the diffs of #1274 and #1277, and of #1275, which already ran them.
   const pr1274 = [
     "apps/call-bridge/src/adapters/openai/openai-live-voice.ts",
     "packages/domain/src/modules/calls/end-call.ts",
@@ -215,8 +216,12 @@ test("a pull request that changes a package runs that package's guards, at the p
     assert.equal(named(prFor(files).checks).filter((name) => name === "readers packages/domain").length, 1, files);
   }
   // The readers with a database stay in the full suite (#1090), and a diff that reaches no package runs no guard.
-  assert.deepEqual(packageGuards([{ name: "test apps/run-worker" }], root), []);
-  assert.ok(!named(prFor(["apps/run-worker/src/main.ts"]).tests).includes("readers apps/run-worker"));
+  const worker = prFor(["apps/run-worker/src/main.ts"]).checks.find(({ name }) => name === "readers apps/run-worker");
+  assert.equal(worker.command.includes("telemetry.int.test.ts"), false, worker.command);
+  assert.equal(worker.command.includes("replay.wf.test.ts"), false, worker.command);
+  assert.ok(!named(prFor(["apps/api/src/new-file.mjs"]).tests).includes("readers apps/run-worker"));
+  // A guard the diff reaches without changing its package runs too: Biome's rules, which the workflow guard lints with.
+  assert.ok(named(prFor(["biome.json"]).checks).includes("readers apps/run-worker"));
   assert.ok(!named(prFor(["docs/README.md"]).checks).some((name) => name.startsWith("readers ")));
   // A suite that already runs on the pull request takes its guards along.
   assert.deepEqual(packageGuards([{ name: "test packages/domain" }], root, ["test packages/domain"]), []);

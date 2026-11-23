@@ -205,9 +205,10 @@ test("a change selects the tests that read it from disk, though no package depen
   assert.deepEqual(plan(["scripts/backfill.mjs"]).find(({ name }) => name === "readers packages/domain")?.command, [
     "bun",
     "run",
-    "--filter",
-    "@agora/domain",
-    "test",
+    "--cwd",
+    "packages/domain",
+    "vitest",
+    "run",
     "--config",
     "../../tests/vitest.files.config.ts",
     "src/adapters/better-auth/only-adapter-imports.unit.test.ts",

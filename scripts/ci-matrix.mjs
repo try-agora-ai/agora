@@ -180,7 +180,9 @@ export function matrixFor({ event, files, root, baseVersion }) {
   const consumers = contractConsumers(files, root, baseVersion);
   const plan = ciPlan(files, root, baseVersion);
   const guards = packageGuards(plan, root, [...PULL_REQUEST_JOBS, ...consumers]);
-  const pullRequestJobs = new Set([...PULL_REQUEST_JOBS, ...guards.map(({ name }) => name)]);
+  // Every job of guards with no database fits the pull request's budget, whichever diff brought it.
+  const light = [...plan, ...guards].filter(({ name, phase }) => name.startsWith("readers ") && phase === "checks");
+  const pullRequestJobs = new Set([...PULL_REQUEST_JOBS, ...light.map(({ name }) => name)]);
   return forEvent(githubJobs([...plan, ...guards], pullRequestJobs), event, pullRequestJobs, consumers);
 }
 
