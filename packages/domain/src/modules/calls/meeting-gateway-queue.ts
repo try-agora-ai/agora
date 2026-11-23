@@ -118,10 +118,16 @@ export async function claimMeeting(
 ): Promise<MeetingAssignment | null> {
   const [queued = []] = await deps.redis.readExpiringSets([QUEUE_KEY], deps.clock.now().getTime());
   for (const callId of queued) {
-    // #1270: heard before the request leaves the queue, so the sweep never sees a call being taken as one with neither.
+    // #1270: heard before the request leaves the queue, so the sweep never sees a call being taken as one with neither;
+    // a request that expired meanwhile was not taken, and the stamp goes back to what it was.
+    const heardBefore = await deps.redis.get(heardKey(callId));
     await heardNow(deps, callId);
     const raw = await deps.redis.take(pendingKey(callId));
     await deps.redis.removeFromExpiringSet(QUEUE_KEY, callId);
+    if (raw === null) {
+      if (heardBefore === null) await deps.redis.take(heardKey(callId));
+      else await deps.redis.putExpiring(heardKey(callId), heardBefore, LEAVE_SECONDS);
+    }
     const pending = raw === null ? undefined : readPending(raw);
     if (pending === undefined) continue;
     const found = await dangerouslyFindCallById(deps.db, callId);
