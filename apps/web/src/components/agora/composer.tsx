@@ -546,17 +546,6 @@ export function Composer({
 
   return (
     <div data-state={stateOf(draft.text, refusal)} className="relative flex shrink-0 flex-col gap-2">
-      {listOpen && (
-        <MentionList
-          id={listId}
-          options={shown}
-          activeIndex={activeIndex}
-          hasAgents={hasAgents}
-          onChoose={choose}
-          onViewMembers={onViewMembers}
-          onKeyDown={onKeyDown}
-        />
-      )}
       {/* ARIA 1.2 textbox does not support aria-expanded; status announces the popup without changing textarea semantics. */}
       {mentionable && (
         <p role="status" aria-label="Mention suggestions" className="sr-only">
@@ -668,11 +657,23 @@ export function Composer({
         onDragOver={(event) => onAttach && event.preventDefault()}
         onDrop={onDrop}
         className={cn(
-          "flex min-h-28 shrink-0 flex-col gap-4 rounded-composer border border-border p-4 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring",
+          "relative flex min-h-28 shrink-0 flex-col gap-4 rounded-composer border border-border p-4 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring",
           note?.error &&
             "border-destructive ring-1 ring-destructive focus-within:border-destructive focus-within:ring-destructive",
         )}
       >
+        {/* #1287: the list hangs from the message box itself, not from the feedback and files above it. */}
+        {listOpen && (
+          <MentionList
+            id={listId}
+            options={shown}
+            activeIndex={activeIndex}
+            hasAgents={hasAgents}
+            onChoose={choose}
+            onViewMembers={onViewMembers}
+            onKeyDown={onKeyDown}
+          />
+        )}
         <div className="relative min-h-0 flex-1">
           <MentionHighlights draft={draft} scrollTop={scrollTop} />
           <Textarea
