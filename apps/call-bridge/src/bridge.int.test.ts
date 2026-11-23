@@ -193,3 +193,42 @@ it("opens each person's transcription with the names of the call's agents", asyn
   expect(transcriber.sessions[0]?.vocabulary).toEqual(["Atlas", "Nova"]);
   await bridge.stop();
 });
+
+// fails if: a person who pauses after an agent's name ("Atlas, … what did Iris say?") is written as two lines, so the
+// agent answers the bare name and the question goes unanswered (#1219, measured on pt-BR speech); or a line with
+// more than the name waits for nothing
+it("joins a line that is only an agent's name with the same person's next line", async () => {
+  const { api, media, bridge } = bridgeWith(
+    new FakeSpeechTranscriber().willHear("Atlas,", "o que a Nova acabou de dizer?", "Atlas, e você?"),
+  );
+  api.startCall(CALL, [ATLAS, NOVA]);
+  await bridge.reconcile();
+  await vi.waitFor(() => expect(media.present()).toHaveLength(2));
+
+  for (const ms of [500, 900]) {
+    media.speak(ADA, { pcm: tone(ms), sampleRate: RATE });
+    media.speak(ADA, { pcm: silence(800), sampleRate: RATE });
+  }
+  await vi.waitFor(() => expect(api.utterances).toHaveLength(1));
+  expect(api.utterances[0]).toMatchObject({ speaker: ADA, text: "Atlas, o que a Nova acabou de dizer?" });
+
+  media.speak(ADA, { pcm: tone(700), sampleRate: RATE });
+  media.speak(ADA, { pcm: silence(800), sampleRate: RATE });
+  await vi.waitFor(() => expect(api.utterances.map((one) => one.text)).toContain("Atlas, e você?"));
+  await bridge.stop();
+});
+
+// fails if: a person who says only an agent's name and nothing after it is never written
+it("writes a line that is only an agent's name when nothing follows it", async () => {
+  const { api, media, bridge } = bridgeWith(new FakeSpeechTranscriber().willHear("Nova?"));
+  api.startCall(CALL, [ATLAS, NOVA]);
+  await bridge.reconcile();
+  await vi.waitFor(() => expect(media.present()).toHaveLength(2));
+
+  media.speak(ADA, { pcm: tone(500), sampleRate: RATE });
+  media.speak(ADA, { pcm: silence(800), sampleRate: RATE });
+  await settle();
+  expect(api.utterances).toHaveLength(0);
+  await vi.waitFor(() => expect(api.utterances.map((one) => one.text)).toEqual(["Nova?"]), { timeout: 4_000 });
+  await bridge.stop();
+});
