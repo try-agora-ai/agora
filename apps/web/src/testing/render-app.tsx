@@ -1,7 +1,9 @@
 import { render, screen } from "@testing-library/react";
 import App from "../App.tsx";
+import { CallAudioContext } from "../components/agora/call-audio.tsx";
 import { createApiClient } from "../lib/api.ts";
 import { fakeApiFetch } from "./fake-api.ts";
+import { fakeCallAudio } from "./fake-call-audio.tsx";
 import { fakeRealtime } from "./fake-event-source.ts";
 
 export {
@@ -21,7 +23,7 @@ export const sidebar = () => screen.getByRole("navigation", { name: "Sidebar" })
 
 /**
  * The whole app at `path`, with the API faked at the network edge; `visited` collects full-page navigations and
- * `live` is the tab's realtime connection. `container` holds this tab alone, when a test renders two of them.
+ * `live` is the tab's realtime connection, and `call` the audio of a Room's call (#1215). `container` holds this tab alone, when a test renders two of them.
  */
 export function renderApp(routes: Parameters<typeof fakeApiFetch>[0], path = "/") {
   // ADR-0086: every Work reads the person's conversations; a test about them scripts its own.
@@ -38,14 +40,17 @@ export function renderApp(routes: Parameters<typeof fakeApiFetch>[0], path = "/"
   });
   const visited: string[] = [];
   const live = fakeRealtime();
+  const call = fakeCallAudio();
   const url = new URL(path, "http://web.test");
   const { container, unmount } = render(
-    <App
-      client={createApiClient({ fetch: api.fetch, progressFetch: api.progressFetch })}
-      realtime={live.realtime}
-      location={{ pathname: url.pathname, search: url.search, hash: url.hash }}
-      navigate={(to) => visited.push(to)}
-    />,
+    <CallAudioContext value={call.CallAudio}>
+      <App
+        client={createApiClient({ fetch: api.fetch, progressFetch: api.progressFetch })}
+        realtime={live.realtime}
+        location={{ pathname: url.pathname, search: url.search, hash: url.hash }}
+        navigate={(to) => visited.push(to)}
+      />
+    </CallAudioContext>,
   );
-  return { api, visited, live, container, unmount };
+  return { api, visited, live, call, container, unmount };
 }
