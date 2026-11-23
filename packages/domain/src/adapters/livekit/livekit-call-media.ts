@@ -48,6 +48,15 @@ export function createLiveKitCallMedia(options: { url: string; apiKey: string; a
       });
       return token.toJwt();
     },
+    async removeParticipant(input) {
+      try {
+        await rooms.removeParticipant(input.room, input.identity);
+      } catch (error) {
+        // Not in the room, or the room is gone: they are out already.
+        if (error instanceof TwirpError && error.code === "not_found") return;
+        throw new CallMediaError("remove_participant", statusOf(error));
+      }
+    },
     async closeRoom(room) {
       try {
         await rooms.deleteRoom(room);

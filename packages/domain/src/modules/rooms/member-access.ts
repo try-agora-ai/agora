@@ -66,10 +66,11 @@ export async function changeMemberAccessIn(
 
 /**
  * After the commit: announces each new event on its Room's channel, where the follow of the suspended person reads
- * it and ends (#3, E5), and writes one log line for each, with ids only (ADR-0014).
+ * it and ends (#3, E5), and writes one log line for each, with ids only (ADR-0014). #1268: a suspended person is taken
+ * out of the Room's ongoing call.
  */
 export async function announceMemberAccessChanges(
-  deps: Pick<Deps, "redis" | "logger">,
+  deps: Pick<Deps, "redis" | "logger" | "callExits">,
   auth: AuthContext,
   type: MemberAccessChangeType,
   changes: Array<{ notice: RoomNotice; userId: string; collectionIds: string[] }>,
@@ -83,5 +84,6 @@ export async function announceMemberAccessChanges(
       seq: notice.seq,
     });
     await announceRoomEvent(deps, notice);
+    if (type === "member.suspended") await deps.callExits?.(auth, { userId, roomIds: [notice.roomId] });
   }
 }
