@@ -6,10 +6,15 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
 import { listEvents, removeRoomMember } from "../rooms/index.ts";
-import { receiveBridgeUtterance } from "./call-bridge.ts";
+import { postRunReply, startRunWorking } from "../runs/index.ts";
+import { receiveBridgeUtterance, takeBridgeSpeech } from "./call-bridge.ts";
+import { listCallAgents, setCallAgentPresence } from "./calls.repo.ts";
+import { endCallBySystem } from "./end-call.ts";
 import { getActiveCall } from "./get-active-call.ts";
 import { claimMeeting, queuedMeetingGateway, reportMeetingState } from "./meeting-gateway-queue.ts";
+import { speakCallReply } from "./speak-call-reply.ts";
 import { startCall } from "./start-call.ts";
+import { takeCallTurn } from "./take-call-turn.ts";
 
 const ADA = { subject: "ada", email: "ada@acme.test", name: "Ada" };
 const BOB = { subject: "bob", email: "bob@acme.test", name: "Bob" };
@@ -145,4 +150,59 @@ it("ends the call when someone tells the agent to leave, and the gateway is aske
     ok: true,
     value: { leave: true },
   });
+});
+
+// fails if: after "stop transcribing", the meeting loses the way to send the agent out by voice (#1255)
+it("still obeys '<agent>, leave' after the transcription was paused", async () => {
+  const meeting = await meetingCall();
+  await meeting.external("t1", "Dan", "Stop transcribing.");
+
+  await meeting.external("t2", "Carol", "Atlas, leave.");
+
+  expect((await meeting.calls()).map((event) => event.type)).toEqual(["call.transcription_paused", "call.ended"]);
+});
+
+// fails if: an external speaker's turn read the call going on before an end that took the Room's lock first, and is
+// written after its `call.ended`, out of the call's summary (#1255)
+it("writes no external line after an end that took the Room's lock first", async () => {
+  const meeting = await meetingCall();
+
+  const [, turn] = await holdingRoom(meeting.roomId, async () => {
+    const ended = await startAndWait(1, () =>
+      endCallBySystem(meeting.deps, meeting.owner, meeting.callId, "meeting_left"),
+    );
+    const written = await startAndWait(2, () => meeting.external("t1", "Carol", "One last thing."));
+    return [ended.pending, written.pending] as const;
+  });
+
+  expect(await turn).toEqual({ ok: true, value: null });
+  expect((await meeting.calls()).map((event) => event.type)).toEqual(["call.ended"]);
+});
+
+// fails if: the reply of an agent in an external meeting's call is never handed to the bridge, so it is never said in
+// the meeting (#1255)
+it("hands the reply of an agent in an external meeting's call to the bridge to say", async () => {
+  const meeting = await meetingCall();
+  const [agent] = await listCallAgents(meeting.deps.db, meeting.owner, meeting.callId);
+  if (agent === undefined) throw new Error("no agent");
+  await setCallAgentPresence(meeting.deps.db, meeting.owner, agent.id, "in_call");
+  const heard = await meeting.external("t1", "Carol", "Atlas, when is the launch?");
+  if (!heard.ok || heard.value === null) throw new Error("the line was not written");
+  const turn = await takeCallTurn(meeting.deps, {
+    workspaceId: meeting.owner.workspaceId,
+    callId: meeting.callId,
+    seq: heard.value.seq,
+    mayStart: true,
+  });
+  if (turn.kind !== "speak") throw new Error("Atlas does not speak");
+  const working = await startRunWorking(meeting.deps, meeting.owner, { runId: turn.runId });
+  if (!working.ok) throw new Error(working.error.code);
+  const posted = await postRunReply(meeting.deps, meeting.owner, { runId: turn.runId, text: "On Friday." });
+  if (!posted.ok) throw new Error(posted.error.code);
+
+  expect(
+    await speakCallReply(meeting.deps, { workspaceId: meeting.owner.workspaceId, callId: meeting.callId, ...turn }),
+  ).toEqual({ status: "handed", maxMs: expect.any(Number) });
+  const taken = await takeBridgeSpeech(meeting.deps, meeting.callId, { waitMs: 0 });
+  expect(taken.ok && taken.value).toMatchObject({ runId: turn.runId, text: "On Friday." });
 });

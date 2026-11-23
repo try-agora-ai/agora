@@ -15,6 +15,7 @@ import {
   type CallRecord,
   dangerouslyFindCallById,
   dangerouslyListActiveBridgedCalls,
+  findCall,
   listCallAgents,
 } from "./calls.repo.ts";
 import { endCallBySystem } from "./end-call.ts";
@@ -172,11 +173,18 @@ async function receiveExternalUtterance(
   const ids = { callId: toPublicId("call", input.callId) };
   const meetingState =
     found.call.platform === "livekit" ? null : ((await deps.meetingGateway?.state(input.callId)) ?? null);
-  const heard = async (tx: Db | Tx) =>
+  /**
+   * Whether the external speaker is heard now: read under the Room's lock, the call still going on (an end that took
+   * the lock first leaves nothing written after its `call.ended`) and the transcription not paused. `obeyPaused` for
+   * "<agent>, leave", which is obeyed after a pause too: the meeting keeps the way to send the agents out.
+   */
+  const heard = async (tx: Db | Tx, obeyPaused = false) =>
+    (await findCall(tx, found.auth, input.callId))?.state === "active" &&
     canBeHeardInExternalCall({
       platform: found.call.platform,
       meetingState,
       transcriptionPaused:
+        !obeyPaused &&
         (await findEventByEventId(tx, found.auth, found.call.roomId, pausedEventId(input.callId))) !== undefined,
     });
   const dropped = (reason: "not_heard" | "command") => {
@@ -185,7 +193,7 @@ async function receiveExternalUtterance(
   };
   const command = spokenCommandOf(input.text, await callAgentNames(deps, found.auth, found.call));
   if (command === "leave") {
-    if (!(await heard(deps.db))) return dropped("not_heard");
+    if (!(await heard(deps.db, true))) return dropped("not_heard");
     deps.logger.info("call command obeyed", { ...ids, command });
     await endCallBySystem(deps, found.auth, input.callId, "meeting_left");
     return dropped("command");
