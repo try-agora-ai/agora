@@ -1,4 +1,4 @@
-import type { CallPlatform, RoomCallListing, RoomCallResponse, RoomEvent } from "@agora/contracts";
+import type { CallPlatform, RoomCallResponse, RoomEvent } from "@agora/contracts";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { NO_ROOMS, ROOM_A, renderApp, roomDetail, SIGNED_IN, USER } from "@/testing/render-app.tsx";
@@ -86,9 +86,9 @@ it("each call is one card with its number of lines, the lines out of the chat an
 });
 
 // fails if: a call whose start is in an older page loses its card, gets one per line, or is not named after its
-// platform, which the Room's calls tell while its start is not loaded (#1293)
-it("a call whose start is not loaded yet has its card at its first loaded line, named by the Room's calls", async () => {
-  const listing: RoomCallListing = {
+// platform, which the call itself tells while its start is not loaded, however old the call is (#1293)
+it("a call whose start is not loaded yet has its card at its first loaded line, named by the call", async () => {
+  const call: RoomCallResponse = {
     callId: CALL_1,
     state: "active",
     platform: "zoom",
@@ -99,15 +99,18 @@ it("a call whose start is not loaded yet has its card at its first loaded line, 
     agents: [{ agentId: AGENT, name: "Atlas" }],
     lines: 2,
     hasSummary: false,
+    transcript: [],
+    summary: null,
+    notes: null,
   };
   const { api } = openRoom(
     [utterance(8, CALL_1, USER.name, "Still here."), utterance(9, CALL_1, USER.name, "And here.")],
-    { [CALLS]: { status: 200, body: { calls: [listing] } } },
+    { [`${CALLS}/${CALL_1}`]: { status: 200, body: call } },
   );
 
   await screen.findByRole("button", { name: /^Zoom call/ });
   expect(await cardTexts()).toEqual(["Zoom call · 2 lines · Open in MeetingsLive"]);
-  expect(api.requests.filter((request) => request === `GET ${CALLS}`)).toHaveLength(1);
+  expect(api.requests.filter((request) => request === `GET ${CALLS}/${CALL_1}`)).toHaveLength(1);
 });
 
 // fails if: a call inside the Room reads as a Google Meet call, or an external meeting's call loses its platform (#1293)
