@@ -2,8 +2,11 @@
 // agents speak. The first implementation is LiveKit (LiveKit Cloud for the test, a server of our own later); no type
 // of its SDK appears here.
 
-/** Who a join token is for: a member of the Room, or an agent of the call (through the call's voice bridge). */
-type CallParticipantKind = "person" | "agent";
+/**
+ * Who a join token is for: a member of the Room, an agent of the call (through the call's voice bridge), or (#1230,
+ * ADR-0143) the external meeting of the call, carried in by the meeting gateway.
+ */
+type CallParticipantKind = "person" | "agent" | "meeting";
 
 /** What a webhook of the media server tells, already verified and translated. Never any audio or text. */
 export type CallMediaEvent =
@@ -18,7 +21,7 @@ export type CallMedia = {
   /** Opens the room of a call; a room that is already open is a success. */
   openRoom(room: string): Promise<void>;
   /**
-   * A short token that lets `identity` (`user_…` or `agent_…`) into `room` alone, shown as `name`. It only admits:
+   * A short token that lets `identity` (`user_…`, `agent_…` or `meeting_…`) into `room` alone, shown as `name`. It only admits:
    * a participant that is in keeps its place after it expires.
    */
   joinToken(input: {

@@ -1,26 +1,33 @@
 import { Problem, toPublicId } from "@agora/contracts";
-import { fakeCallServices, makeTestDeps, roomWithAgent, signIn } from "@agora/domain/testing";
+import {
+  fakeCallMedia,
+  fakeCallServices,
+  fakeMeetingGateway,
+  makeTestDeps,
+  roomWithAgent,
+  signIn,
+} from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 
-// #1070: calls are off for the launch. #1214 (ADR-0138): a server without the LiveKit variables has no call to offer,
-// with or without a meeting bot: every route of calls answers as if it did not exist.
+// #1070: calls are off for the launch. #1214 (ADR-0138): a server without the LiveKit variables has no call to offer:
+// every route of calls answers as if it did not exist. #1230 (ADR-0143): nor does one without the meeting gateway
+// offer a call in an external meeting.
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 
 // fails if: a route of calls answers anything but 404 on a server without the call media
 it.each([
-  ["no meeting bot either", () => makeTestDeps(), 404],
-  ["only the meeting bot", () => makeTestDeps({ calls: fakeCallServices() }), 401],
+  ["nothing of calls", () => makeTestDeps()],
+  ["only the meeting gateway", () => makeTestDeps({ meetingGateway: fakeMeetingGateway() })],
   [
-    "the meeting bot and the calendar invites",
+    "the calls' services and the calendar invites",
     () =>
       makeTestDeps({
         calls: { ...fakeCallServices(), calendarInvites: { domain: "agents.test", secret: "an-invite-secret" } },
       }),
-    401,
   ],
-])("answers 404 to every route of calls without the call media: %s", async (_name, depsOf, meetingBotWebhook) => {
+])("answers 404 to every route of calls without the call media: %s", async (_name, depsOf) => {
   const deps = depsOf();
   const app = createApp(deps);
   const { roomId, agentId } = await roomWithAgent(deps, ada);
@@ -67,13 +74,33 @@ it.each([
     ["DELETE", `/rooms/${room}/calls/${call}`, 404, "not_found"],
     ["POST", `/rooms/${room}/call/join`, 404, "not_found"],
     ["POST", "/internal/call-media/webhooks", 404, "not_found"],
-    // The meeting bot's own webhook is there with the bot, and refuses a body it did not sign.
-    [
-      "POST",
-      "/internal/meeting-bot/webhooks",
-      meetingBotWebhook,
-      meetingBotWebhook === 404 ? "not_found" : "unauthorized",
-    ],
+    ["POST", "/internal/meeting-bot/webhooks", 404, "not_found"],
     ["POST", "/internal/calendar/invites", 404, "not_found"],
   ]);
+});
+
+// fails if: a server with calls inside the Room but no meeting gateway offers a call in an external meeting
+it("answers 404 to a call in an external meeting without the meeting gateway, and starts nothing", async () => {
+  const media = fakeCallMedia();
+  const deps = makeTestDeps({ callMedia: media });
+  const app = createApp(deps);
+  const { roomId, agentId } = await roomWithAgent(deps, ada);
+  const headers = new Headers(await signIn(deps, "google", ada));
+  headers.set("content-type", "application/json");
+  const room = toPublicId("room", roomId);
+
+  const res = await app.request(`/rooms/${room}/calls`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      eventId: crypto.randomUUID(),
+      meetingUrl: "https://zoom.us/j/81234567890",
+      agentIds: [toPublicId("agent", agentId)],
+    }),
+  });
+
+  expect([res.status, Problem.parse(await res.json()).code]).toEqual([404, "not_found"]);
+  expect(media.opened).toEqual([]);
+  const active = await app.request(`/rooms/${room}/calls/active`, { headers });
+  expect(await active.json()).toEqual({ call: null });
 });

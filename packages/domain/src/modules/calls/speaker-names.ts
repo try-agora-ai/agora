@@ -1,5 +1,5 @@
 /** A name as the captions and the people list may spell it differently: no accents, no case, single spaces. */
-export const normalizeName = (name: string) =>
+const normalizeName = (name: string) =>
   name
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
