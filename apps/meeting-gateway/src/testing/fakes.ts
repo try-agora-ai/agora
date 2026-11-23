@@ -49,7 +49,12 @@ export class FakeAgoraApi implements AgoraApi {
   }
 }
 
-type Admission = { kind: "admit" } | { kind: "refuse"; error: MeetingJoinError } | { kind: "lobby" };
+type Admission =
+  | { kind: "admit" }
+  | { kind: "refuse"; error: MeetingJoinError }
+  | { kind: "lobby" }
+  /** At the door until the gateway gives up, and let in right after, as a browser still finishing its join does. */
+  | { kind: "late" };
 
 export class FakeMeeting implements Meeting {
   readonly played: Array<{ source: string; audio: Pcm }> = [];
@@ -94,6 +99,10 @@ export class FakeMeetingBrowser implements MeetingBrowser {
   async join(input: Parameters<MeetingBrowser["join"]>[0]): Promise<Meeting> {
     this.joins.push({ url: input.url, name: input.name, profileDir: input.profileDir, lobbyMs: input.lobbyMs });
     if (this.admission.kind === "refuse") throw this.admission.error;
+    if (this.admission.kind === "late") {
+      input.listener.lobby();
+      await new Promise((resolve) => input.signal.addEventListener("abort", resolve, { once: true }));
+    }
     if (this.admission.kind === "lobby") {
       input.listener.lobby();
       // Waits at the door until the gateway gives up.

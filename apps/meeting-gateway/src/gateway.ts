@@ -62,6 +62,8 @@ export function createGateway(deps: {
         left.reason = reason;
         quit.abort();
       };
+      // Read through a call: the reason is set by listeners, which the compiler's narrowing does not see.
+      const leftFor = (): LeaveReason | null => left.reason;
       let state: GatewayState = "joining";
       const report = async (next: GatewayState) => {
         if (next !== state) logger.info("meeting state", { callId, state: next, ms: now() - startedAt });
@@ -142,6 +144,15 @@ export function createGateway(deps: {
           },
         });
         clearTimeout(lobbyTimer);
+        if (left.reason !== null) {
+          // Let in after the gateway already gave up (the lobby's time, the API, the chat, a shutdown): it goes at
+          // once, with no notice and nothing carried, as if it had never been let in.
+          await meeting.leave();
+          const outcome = left.reason === "lobby_timeout" ? "denied" : "left";
+          logger.info("meeting not joined", { callId, outcome, code: left.reason, ms: now() - startedAt });
+          await report(outcome);
+          return;
+        }
         logger.info("meeting joined", {
           callId,
           joinMs: now() - startedAt,
@@ -160,7 +171,7 @@ export function createGateway(deps: {
         const ended = meeting.ended.then(() => leave("meeting_ended"));
         const roomClosed = joinedRoom.closed.then(() => leave("shutdown"));
         await Promise.race([ended, roomClosed, untilAborted(quit.signal)]);
-        const reason = left.reason ?? "meeting_ended";
+        const reason = leftFor() ?? "meeting_ended";
         await meeting.leave();
         logger.info("meeting left", { callId, reason, ms: now() - startedAt });
         await report(reason === "notice_failed" ? "failed" : "left");

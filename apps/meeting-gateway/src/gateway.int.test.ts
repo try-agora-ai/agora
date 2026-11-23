@@ -121,11 +121,25 @@ it("tells denied once the host kept the guest at the door past the lobby's time"
   expect(api.states()).toEqual(["joining", "lobby", "denied"]);
 });
 
+// fails if: a guest let in after the lobby's time stays, says the notice, or is told as anything but denied
+it("drops a guest let in after the lobby's time, with no notice, and tells denied", async () => {
+  const { api, browser, channel, gateway } = scene({ lobbyMs: 30 });
+  browser.admission = { kind: "late" };
+
+  await gateway.attend(assignment(), new AbortController().signal);
+
+  expect(api.states()).toEqual(["joining", "lobby", "denied"]);
+  expect(browser.meeting?.chats).toEqual([]);
+  expect(browser.meeting?.closed).toBe(true);
+  expect(channel.published).toEqual([]);
+});
+
 // fails if: "leave" in the chat does not take the gateway out
 it("leaves when someone writes leave in the chat", async () => {
   const { api, browser, gateway } = scene();
   const attending = gateway.attend(assignment(), new AbortController().signal);
   const meeting = await browser.inMeeting();
+  await api.told("in_call");
 
   meeting.listener.chat("Atlas, leave");
   await attending;
