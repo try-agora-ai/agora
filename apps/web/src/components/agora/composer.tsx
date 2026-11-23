@@ -235,9 +235,11 @@ export function Composer({
   draftKey,
   ref,
 }: Props) {
-  // #1231: what was written here before; a mention or text the Room opens with takes its place.
+  // #1231: drafts are kept in the epoch the composer opens with; none after a sign-out, in this tab or another.
+  const [epoch] = useState(() => (draftKey === undefined ? null : openComposerDrafts()));
+  // What was written here before; a mention or text the Room opens with takes its place.
   const [kept] = useState(() =>
-    draftKey === undefined || initialMention || initialText ? "" : readComposerDraft(draftKey),
+    draftKey === undefined || epoch === null || initialMention || initialText ? "" : readComposerDraft(draftKey),
   );
   const [draft, setDraft] = useState<Draft>(() => {
     if (kept !== "") return { ...emptyDraft, text: kept };
@@ -336,8 +338,6 @@ export function Composer({
   const keptText = useRef(draftText);
   const latestText = useRef(draftText);
   latestText.current = draftText;
-  // A sign-out in this browser after the composer opened, in this tab or another, stops it keeping anything.
-  const [epoch] = useState(() => (draftKey === undefined ? null : openComposerDrafts()));
   const keepChange = useCallback(() => {
     if (draftKey === undefined || latestText.current === keptText.current) return;
     keptText.current = latestText.current;

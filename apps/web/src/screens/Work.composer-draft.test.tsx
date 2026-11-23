@@ -236,6 +236,19 @@ it("signing out with the storage full forgets the drafts, and no tab left open w
   expect(stored()).not.toContain(`${DRAFT}, and more`);
 });
 
+// fails if: a Room opened in a tab whose session another tab ended starts keeping drafts again without a sign-in
+it("a Room opened after another tab signed out keeps no draft until a sign-in", async () => {
+  renderApp(ROUTES, `/rooms/${ROOM_A.id}`);
+  await composer();
+
+  forgetComposerDrafts();
+  await open(ROOM_B);
+  await type(DRAFT);
+  fireEvent(window, new Event("pagehide"));
+
+  expect(stored()).not.toContain(DRAFT);
+});
+
 // fails if: a sign-out in this browser stops every later Room from keeping its draft
 it("a Room opened after a sign-out keeps its draft again", async () => {
   forgetComposerDrafts();
