@@ -1,0 +1,22 @@
+{
+  "source": "https://developers.openai.com/api/docs/pricing, Standard tier, read on 2026-11-23; USD per 1M tokens",
+  "gpt-realtime-2.1-mini": {
+    "audioIn": 10,
+    "audioInCached": 0.3,
+    "audioOut": 20,
+    "textIn": 0.6,
+    "textInCached": 0.06,
+    "textOut": 2.4
+  },
+  "gpt-realtime-2.1": {
+    "audioIn": 32,
+    "audioInCached": 0.4,
+    "audioOut": 64,
+    "textIn": 4,
+    "textInCached": 0.4,
+    "textOut": 24
+  },
+  "gpt-6-luna": { "textIn": 0.1, "textInCached": 0.01, "textOut": 0.5 },
+  "gpt-transcribe": { "perMinute": 0.0045 },
+  "webSearchPerCall": 0.01
+}

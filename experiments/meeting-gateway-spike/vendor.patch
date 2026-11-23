@@ -1,0 +1,11 @@
+--- a/providers/google-meet-provider.js
++++ b/providers/google-meet-provider.js
+@@ -709,7 +709,7 @@
+ // the room. Everything that must not run in the lobby — captions above all
+ // (#497) — gates on this.
+ function inCallToolbarPresent() {
+-  return !!document.querySelector(MEET.people.buttonFallback) ||
++  return !!findPeopleButton() ||
+     !!document.querySelector(MEET.chat.toggle);
+ }
+ 
