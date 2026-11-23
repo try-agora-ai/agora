@@ -1,6 +1,7 @@
 import { callsByName } from "@agora/domain/addressing";
 import { errorFields, type Logger } from "@agora/domain/logger";
 import { type CallVoiceDelegationOutcome, recordCallReplyHop, recordCallVoiceDelegation } from "@agora/telemetry";
+import { rms } from "../listening/voice-activity.ts";
 import type { AgentVoice } from "../ports/media-room.ts";
 import type { SpeechChunk } from "../ports/speech-stream.ts";
 import { type SpeechToSpeech, type VoiceSession, VoiceSessionError } from "../ports/voice-session.ts";
@@ -13,8 +14,15 @@ const LINE_WINDOW_MS = 6_000;
 const ACKNOWLEDGEMENT_MS = 3_000;
 /** An accepted delegation with no reply of its Run after this is dropped: the call's workflow did not pick the agent. */
 const ANSWER_WAIT_MS = 60_000;
-/** The Run's reply has been said once the model is quiet this long after its first sound. */
+/** The Run's reply has been said once the model's voice is quiet this long after its first sound. */
 const QUIET_MS = 900;
+/**
+ * #1264: RMS, on the 16-bit scale, at or under which the model's audio is silence (about -72 dBFS, inaudible). The
+ * vendor's session is full duplex and streams its output without pause, its silence included, and says nothing when a
+ * reply ends: only audio above this tells that the model is still talking. Kept this low so a quiet stretch of the
+ * reply itself is never taken for its end.
+ */
+const SILENCE_RMS = 8;
 /** A reply with no sound after this is given up: a voice that hangs does not hold the floor. */
 const FIRST_AUDIO_MS = 10_000;
 /** A session lost or not opened is tried again after this. */
@@ -230,6 +238,8 @@ export function createVoiceFront(deps: {
 
   async function* say(agent: Agent, accepted: NonNullable<Agent["accepted"]>, text: string, signal: AbortSignal) {
     const chunks: SpeechChunk[] = [];
+    /** Silence after the voice, held until the voice comes back. */
+    const pause: SpeechChunk[] = [];
     let wake = Promise.withResolvers<void>();
     /** Set once the model was quiet `QUIET_MS` after its first sound: the reply was said. */
     let said = false;
@@ -248,6 +258,13 @@ export function createVoiceFront(deps: {
     const output: Output = {
       kind: "replying",
       push(chunk) {
+        // #1264: silence is not the reply going on. Before the first sound it is dropped (the first sound is the
+        // reply's start); after it, it is held, and played only if the voice comes back (a pause between sentences),
+        // so the silence the session keeps streaming once the reply was said neither sounds nor holds the floor.
+        if (rms(chunk.pcm) <= SILENCE_RMS) {
+          if (sounded) pause.push(chunk);
+          return;
+        }
         clearTimeout(firstAudio);
         clearTimeout(quiet);
         quiet = setTimeout(() => {
@@ -255,7 +272,7 @@ export function createVoiceFront(deps: {
           wake.resolve();
         }, QUIET_MS);
         sounded = true;
-        chunks.push(chunk);
+        chunks.push(...pause.splice(0), chunk);
         wake.resolve();
       },
     };
