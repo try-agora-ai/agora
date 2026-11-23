@@ -31,6 +31,12 @@ export type CallMedia = {
     kind: CallParticipantKind;
     ttlSeconds: number;
   }): Promise<string>;
+  /**
+   * #1268: takes `identity` out of `room` now, as the media server does when the room closes; one who is not in it, or
+   * a room that is gone, is a success. A token of theirs still valid admits them again: what they enter is checked
+   * when the media server tells it (`participant_joined`).
+   */
+  removeParticipant(input: { room: string; identity: string }): Promise<void>;
   /** Closes the room and takes everyone out of it; a room that is gone already is a success. */
   closeRoom(room: string): Promise<void>;
   /**
@@ -41,10 +47,10 @@ export type CallMedia = {
 };
 
 export class CallMediaError extends Error {
-  readonly operation: "open_room" | "close_room";
+  readonly operation: "open_room" | "close_room" | "remove_participant";
   readonly status: number | null;
   constructor(operation: CallMediaError["operation"], status: number | null) {
-    super(`The call media failed to ${operation.replace("_", " ")}${status === null ? "" : ` (status ${status})`}`);
+    super(`The call media failed to ${operation.replaceAll("_", " ")}${status === null ? "" : ` (status ${status})`}`);
     this.name = "CallMediaError";
     this.operation = operation;
     this.status = status;

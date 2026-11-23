@@ -32,10 +32,10 @@ type RemoveRoomMemberError = Extract<
  * "Remove from Room" by an admin, or "Leave Room" by the person themself: the participation is marked removed, not
  * deleted (ADR-0024), and `member.removed` records who did it. Once it commits, the person reads nothing more of the Room, and their
  * realtime follow ends on the event's notice (`followRoom` checks membership before every read). The last admin
- * cannot go: another member is promoted first.
+ * cannot go: another member is promoted first. #1268: the person is taken out of the Room's ongoing call.
  */
 export async function removeRoomMember(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "callExits">,
   auth: AuthContext,
   input: { roomId: string; eventId: string; userId: string },
   agentReturns?: AgentReturns,
@@ -90,5 +90,7 @@ export async function removeRoomMember(
   );
   logMemberChange(deps, auth, change, outcome);
   await announceReturns?.();
+  // #1268: out of the Room, out of its call too.
+  if (outcome.ok) await deps.callExits?.(auth, { userId: input.userId, roomIds: [input.roomId] });
   return outcome;
 }

@@ -304,7 +304,9 @@ type CallEvent =
     }
   | { type: "call.ended"; payload: { callId: string; reason?: CallEndReason } }
   // #1255: the transcription of an external meeting's call paused at someone's request, until the call ends.
-  | { type: "call.transcription_paused"; payload: { callId: string } };
+  | { type: "call.transcription_paused"; payload: { callId: string } }
+  // #1278: the call ended with no line, so the system says there is nothing to summarize.
+  | { type: "call.nothing_to_summarize"; payload: { callId: string } };
 
 /**
  * #988 (ADR-0110): an item of the Room's memory confirmed (replacing `supersedesId`, when given), replaced, forgotten or

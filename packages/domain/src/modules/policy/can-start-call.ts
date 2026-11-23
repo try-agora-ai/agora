@@ -43,6 +43,14 @@ export function canEndCall(actor: AuthContext, facts: RoomAccessFacts & { starte
  * An Owner who is not in the Room does not, as in every other policy of a Room.
  */
 export function canJoinCall(_actor: AuthContext, facts: RoomAccessFacts): boolean {
+  return canStayInCall(facts);
+}
+
+/**
+ * #1268: whether a person the media server let into the Room's call stays there: who may join it, now. A token still
+ * valid outlives a removal or a suspension; the Room, not the token, decides.
+ */
+export function canStayInCall(facts: RoomAccessFacts): boolean {
   return facts.membership?.status === "active";
 }
 

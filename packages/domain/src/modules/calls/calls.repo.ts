@@ -1,5 +1,5 @@
 import { CallPlatform } from "@agora/contracts";
-import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -324,4 +324,16 @@ export async function dangerouslyListActiveBridgedCalls(db: Db) {
     .where(eq(call.state, "active"))
     .orderBy(asc(call.createdAt), asc(call.id));
   return rows.map((row) => row.id);
+}
+
+/**
+ * #1270: the calls in an external meeting going on since before `startedBefore`, in every workspace: the sweep that
+ * ends those whose meeting gateway is gone has no session. Only their ids and workspaces.
+ */
+export async function dangerouslyListActiveMeetingCalls(db: Db, startedBefore: Date) {
+  return db
+    .select({ id: call.id, workspaceId: call.workspaceId, createdAt: call.createdAt })
+    .from(call)
+    .where(and(eq(call.state, "active"), ne(call.platform, "livekit"), lt(call.createdAt, startedBefore)))
+    .orderBy(asc(call.createdAt), asc(call.id));
 }

@@ -615,12 +615,12 @@ const liveMember = (auth: WorkspaceScope, roomId: string, userId: string) =>
  * A person's membership in the Room, active or suspended (#304), read in the transaction that holds the Room's lock.
  */
 export async function findMembership(
-  tx: Tx,
+  db: Db | Tx,
   auth: WorkspaceScope,
   roomId: string,
   userId: string,
 ): Promise<Membership | null> {
-  const [row] = await tx
+  const [row] = await db
     .select({ role: roomMember.role, status: roomMember.status })
     .from(roomMember)
     .where(liveMember(auth, roomId, userId));
@@ -1646,11 +1646,13 @@ export function toRoomEvent(row: EventRow): RoomEvent {
     row.type === "call.started" ||
     row.type === "call.utterance" ||
     row.type === "call.ended" ||
-    row.type === "call.transcription_paused"
+    row.type === "call.transcription_paused" ||
+    row.type === "call.nothing_to_summarize"
   ) {
     const callId = field("callId");
     if (typeof callId !== "string") throw new Error(`A ${row.type} event has no call`);
-    if (row.type === "call.transcription_paused") return { ...base, type: row.type, payload: { callId } };
+    if (row.type === "call.transcription_paused" || row.type === "call.nothing_to_summarize")
+      return { ...base, type: row.type, payload: { callId } };
     if (row.type === "call.ended") {
       const reason = CallEndReason.safeParse(field("reason"));
       return { ...base, type: row.type, payload: { callId, ...(reason.success && { reason: reason.data }) } };
