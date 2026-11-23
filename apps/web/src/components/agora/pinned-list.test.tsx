@@ -1,5 +1,5 @@
 import type { DirectMessageSummary } from "@agora/contracts";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 import { SidebarProvider } from "@/components/ui/sidebar";
@@ -175,4 +175,28 @@ it("with the browser store blocked, the sidebar works without Pinned or the pin 
   } finally {
     blocked.mockRestore();
   }
+});
+
+// fails if: one tab writes the pins it read when it opened over what another tab pinned since
+it("two tabs open at once keep each other's pins", () => {
+  const first = renderHook(() => usePinnedRooms(WS_A, ANA));
+  const second = renderHook(() => usePinnedRooms(WS_A, ANA));
+
+  act(() => first.result.current?.pins.pin(LAUNCH));
+  act(() => second.result.current?.pins.pin(SYNC));
+
+  const reloaded = renderHook(() => usePinnedRooms(WS_A, ANA));
+  expect(reloaded.result.current?.ids).toEqual([LAUNCH, SYNC]);
+});
+
+// fails if: a tab does not follow what another tab of the same person pinned
+it("follows a pin made in another tab", () => {
+  const tab = renderHook(() => usePinnedRooms(WS_A, ANA));
+  localStorage.setItem(`agora:sidebar-pinned:${WS_A}:${ANA}`, JSON.stringify([SYNC]));
+
+  act(() => {
+    window.dispatchEvent(new StorageEvent("storage", { key: `agora:sidebar-pinned:${WS_A}:${ANA}` }));
+  });
+
+  expect(tab.result.current?.ids).toEqual([SYNC]);
 });

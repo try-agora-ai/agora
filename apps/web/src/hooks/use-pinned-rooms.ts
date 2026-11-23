@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 /** #1234: what a sidebar list needs to offer "Pin to top" and "Unpin" on its rows and leave the pinned ones out. */
 export type Pins = {
@@ -34,11 +34,21 @@ export function usePinnedRooms(workspaceId: string, userId: string): { ids: read
   const ids = state.key === key ? state.ids : read(key);
   if (state.key !== key) setState({ key, ids });
 
+  // Another tab of the same person pinned or unpinned: this one shows it too.
+  useEffect(() => {
+    const follow = (event: StorageEvent) => {
+      if (event.key === key) setState({ key, ids: read(key) });
+    };
+    window.addEventListener("storage", follow);
+    return () => window.removeEventListener("storage", follow);
+  }, [key]);
+
   const save = useCallback(
     (change: (ids: string[]) => string[]) =>
       setState((current) => {
         if (current.ids === null) return current;
-        const next = change(current.ids);
+        // From what is stored now, not what this tab read: another tab may have pinned since, and its pin must stay.
+        const next = change(read(current.key) ?? current.ids);
         try {
           localStorage.setItem(current.key, JSON.stringify(next));
         } catch {
