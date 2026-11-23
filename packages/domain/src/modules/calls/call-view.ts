@@ -1,8 +1,10 @@
+import type { MeetingGatewayState } from "../../ports/meeting-gateway.ts";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { findActiveRole } from "../identity/index.ts";
+import type { CallPlatform } from "@agora/contracts";
 import { type CallAgentState, type CallRecord, listCallAgents } from "./calls.repo.ts";
 
 /** #1043: a call as the Room shows it: each agent with how it is in the call and what the gate left of it. */
@@ -11,6 +13,11 @@ export type CallView = {
   roomId: string;
   state: "active" | "ended";
   startedAt: Date;
+  /** #1244: where the call happens, and the external meeting's link (null inside the Room). */
+  platform: CallPlatform;
+  meetingUrl: string | null;
+  /** #1244 (ADR-0143): where the meeting gateway is in the external meeting, as it answered; null when it did not. */
+  meetingState: MeetingGatewayState | null;
   agents: Array<{
     agentId: string;
     name: string;
@@ -32,6 +39,10 @@ export async function readCallView(db: Db | Tx, auth: AuthContext, found: CallRe
     roomId: found.roomId,
     state: found.state,
     startedAt: found.createdAt,
+    platform: found.platform,
+    meetingUrl: found.meetingUrl,
+    // Asked of the gateway by whoever needs it (`getActiveCall`), not on every reading of the call.
+    meetingState: null,
     agents: agents.map((one) => ({
       agentId: one.agentId,
       name: names.get(one.agentId)?.name ?? "Agent",

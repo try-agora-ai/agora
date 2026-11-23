@@ -5,7 +5,7 @@ import type { MeetingGateway } from "../../ports/meeting-gateway.ts";
 import { fakeCallMedia, fakeMeetingGateway } from "../../testing/calls.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
-import { listEvents } from "../rooms/index.ts";
+import { getRoom, listEvents } from "../rooms/index.ts";
 import { endCall } from "./end-call.ts";
 import { getActiveCall } from "./get-active-call.ts";
 import { startCall } from "./start-call.ts";
@@ -187,4 +187,39 @@ it("a gateway that does not leave fails the end, and ending the call again takes
   expect(await getActiveCall(deps, owner, roomId)).toEqual({ ok: true, value: null });
   expect((await endCall(deps, owner, { roomId, callId })).ok).toBe(true);
   expect(gateway.left).toEqual([callId]);
+});
+
+// fails if: the Room's call does not carry where the gateway is in the meeting, or a gateway that does not answer
+// breaks the reading of the call
+it("the call in progress carries the meeting's link and where the gateway is in it; a silent gateway leaves it null", async () => {
+  const { deps } = meetingDeps();
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ADA);
+  const started = await startCall(deps, owner, { roomId, meetingUrl: ZOOM, agentIds: [agentId], eventId: randomUUID() });
+  if (!started.ok) throw new Error(started.error.code);
+
+  const active = await getActiveCall(deps, owner, roomId);
+
+  expect(active.ok && active.value).toMatchObject({ platform: "zoom", meetingUrl: ZOOM, meetingState: "joining" });
+  const down: MeetingGateway = {
+    ...fakeMeetingGateway(),
+    state: async () => {
+      throw new Error("The meeting gateway is down");
+    },
+  };
+  const silent = await getActiveCall({ ...deps, meetingGateway: down }, owner, roomId);
+  expect(silent.ok && silent.value).toMatchObject({ platform: "zoom", meetingState: null });
+});
+
+// fails if: the Room offers "Bring agent to meeting" where the meeting gateway is not configured
+it("the Room lets a member bring an agent to a meeting only where the meeting gateway is configured", async () => {
+  const { deps } = meetingDeps();
+  const { owner, roomId } = await roomWithAgent(deps, ADA);
+  const bea = await memberOfRoom(deps, owner, roomId, BEA);
+
+  const withGateway = await getRoom(deps, bea, roomId);
+  const { meetingGateway: _, ...withoutTheGateway } = deps;
+  const withoutGateway = await getRoom(withoutTheGateway, bea, roomId);
+
+  expect(withGateway.ok && withGateway.value.canBringAgentToMeeting).toBe(true);
+  expect(withoutGateway.ok && withoutGateway.value.canBringAgentToMeeting).toBe(false);
 });
