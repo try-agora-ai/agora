@@ -12,6 +12,7 @@ import { approvalRuleRoutes } from "./routes/approval-rules.routes.ts";
 import { pushRoutes, searchRoutes, waitingRoutes } from "./routes/attention.routes.ts";
 import { authRoutes } from "./routes/auth.routes.ts";
 import { calendarInviteRoutes } from "./routes/calendar-invites.routes.ts";
+import { callBridgeRoutes } from "./routes/call-bridge.routes.ts";
 import { callMediaWebhookRoutes } from "./routes/call-media-webhooks.routes.ts";
 import { collectionRoutes } from "./routes/collections.routes.ts";
 import { conversationRoutes } from "./routes/conversations.routes.ts";
@@ -86,6 +87,7 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       .route("/health", healthRoutes(deps))
       .route("/internal/meeting-bot", meetingBotWebhookRoutes(deps))
       .route("/internal/call-media", callMediaWebhookRoutes(deps))
+      .route("/internal/call-bridge", callBridgeRoutes(deps))
       .route("/internal/calendar", calendarInviteRoutes(deps))
       .route("/example", exampleRoutes(deps))
       .route("/auth", authRoutes(deps))

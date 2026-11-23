@@ -1,0 +1,229 @@
+import {
+  ActiveCallResponse,
+  BridgeCallsResponse,
+  BridgeJoinResponse,
+  BridgeUtteranceResponse,
+  CallResponse,
+  Problem,
+  RoomCallResponse,
+  toPublicId,
+} from "@agora/contracts";
+import {
+  FAKE_CALL_MEDIA_SIGNATURE,
+  fakeCallMedia,
+  makeTestDeps,
+  memberOfRoom,
+  personIn,
+  roomWithAgent,
+  signIn,
+} from "@agora/domain/testing";
+import { expect, it } from "vitest";
+import { createApp } from "../app.ts";
+import { expectJson } from "../testing/expect-json.ts";
+
+// #1216 (ADR-0140): the call's voice bridge on the API's internal routes: which calls to be in, a token for each agent,
+// each person's turn written to the Room, and the agents' presence from the media server's webhooks.
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+const bob = { subject: "google-bob", email: "bob@acme.test", name: "Bob" };
+const cid = { subject: "google-cid", email: "cid@acme.test", name: "Cid" };
+const zed = { subject: "google-zed", email: "zed@globex.test", name: "Zed" };
+
+const BRIDGE_TOKEN = "a-call-bridge-token-of-32-chars-at-least";
+const bridge = { authorization: `Bearer ${BRIDGE_TOKEN}` };
+const bridgeJson = { ...bridge, "content-type": "application/json" };
+
+/** Ada's Room, with Bob in it, and a call inside it with its agent, started through the route. */
+async function roomInACall() {
+  const media = fakeCallMedia();
+  const deps = makeTestDeps({ callMedia: media, callBridgeToken: BRIDGE_TOKEN });
+  const app = createApp(deps);
+  const mine = await roomWithAgent(deps, ada);
+  const bobAuth = await memberOfRoom(deps, mine.owner, mine.roomId, bob);
+  const headers = await signIn(deps, "google", ada);
+  const room = toPublicId("room", mine.roomId);
+  const started = await expectJson(
+    await app.request(`/rooms/${room}/calls`, {
+      method: "POST",
+      headers: { ...Object.fromEntries(new Headers(headers)), "content-type": "application/json" },
+      body: JSON.stringify({ eventId: crypto.randomUUID(), agentIds: [toPublicId("agent", mine.agentId)] }),
+    }),
+    201,
+    CallResponse,
+  );
+  return { deps, app, media, mine, bobAuth, headers, room, callId: started.callId };
+}
+
+const utterance = (speaker: string, key: string, text: string) => ({
+  method: "POST",
+  headers: bridgeJson,
+  body: JSON.stringify({ speaker, key, text, durationMs: 1200 }),
+});
+
+// fails if: the bridge misses a call going on, sees one that ended, or an agent's token is not its own
+it("lists the calls going on and gives the bridge a token for each agent, as the agent", async () => {
+  const { app, media, mine, callId } = await roomInACall();
+
+  const listed = await expectJson(
+    await app.request("/internal/call-bridge/calls", { headers: bridge }),
+    200,
+    BridgeCallsResponse,
+  );
+  expect(listed).toEqual({ calls: [{ callId }] });
+
+  const joined = await expectJson(
+    await app.request(`/internal/call-bridge/calls/${callId}/join`, { method: "POST", headers: bridge }),
+    200,
+    BridgeJoinResponse,
+  );
+  const agentId = toPublicId("agent", mine.agentId);
+  expect(joined).toEqual({
+    callId,
+    url: "wss://media.test",
+    room: callId,
+    agents: [{ agentId, name: "Atlas", token: `token:${agentId}@${callId}` }],
+  });
+  expect(media.tokens).toEqual([{ room: callId, identity: agentId, name: "Atlas", kind: "agent", ttlSeconds: 300 }]);
+});
+
+// fails if: a call that ended is still listed, or the bridge gets a token for it
+it("forgets a call that ended", async () => {
+  const { app, headers, room, callId } = await roomInACall();
+  expect((await app.request(`/rooms/${room}/calls/${callId}`, { method: "DELETE", headers })).ok).toBe(true);
+
+  const listed = await expectJson(
+    await app.request("/internal/call-bridge/calls", { headers: bridge }),
+    200,
+    BridgeCallsResponse,
+  );
+  expect(listed.calls).toEqual([]);
+  const refused = await expectJson(
+    await app.request(`/internal/call-bridge/calls/${callId}/join`, { method: "POST", headers: bridge }),
+    404,
+    Problem,
+  );
+  expect(refused.code).toBe("not_found");
+});
+
+// fails if: the internal routes answer without the bridge's own token, or exist without one configured
+it("answers 401 without the bridge's token, and 404 when the bridge is not configured", async () => {
+  const { app, callId } = await roomInACall();
+  for (const authorization of [undefined, "Bearer wrong-token-wrong-token-wrong-token", BRIDGE_TOKEN]) {
+    const refused = await app.request("/internal/call-bridge/calls", {
+      headers: authorization === undefined ? {} : { authorization },
+    });
+    expect(refused.status).toBe(401);
+  }
+  const refusedJoin = await app.request(`/internal/call-bridge/calls/${callId}/join`, { method: "POST" });
+  expect(refusedJoin.status).toBe(401);
+
+  const off = createApp(makeTestDeps({ callMedia: fakeCallMedia() }));
+  const missing = await expectJson(await off.request("/internal/call-bridge/calls", { headers: bridge }), 404, Problem);
+  expect(missing.code).toBe("not_found");
+});
+
+// fails if: a turn is written under another person, by a guessed name, twice when sent again, or not at all
+it("writes each person's turn to the Room as theirs, once", async () => {
+  const { app, mine, bobAuth, headers, room, callId } = await roomInACall();
+  const adaId = toPublicId("user", mine.owner.userId);
+  const bobId = toPublicId("user", bobAuth.userId);
+
+  const first = await expectJson(
+    await app.request(`/internal/call-bridge/calls/${callId}/utterances`, utterance(adaId, "t1", "Shall we start?")),
+    201,
+    BridgeUtteranceResponse,
+  );
+  const second = await expectJson(
+    await app.request(`/internal/call-bridge/calls/${callId}/utterances`, utterance(bobId, "t2", "Yes, go ahead.")),
+    201,
+    BridgeUtteranceResponse,
+  );
+  const again = await expectJson(
+    await app.request(`/internal/call-bridge/calls/${callId}/utterances`, utterance(adaId, "t1", "Shall we start?")),
+    201,
+    BridgeUtteranceResponse,
+  );
+  expect(again.seq).toBe(first.seq);
+  expect(second.seq).toBe((first.seq ?? 0) + 1);
+
+  const read = await expectJson(
+    await app.request(`/rooms/${room}/calls/${callId}`, { headers }),
+    200,
+    RoomCallResponse,
+  );
+  expect(read.transcript.map(({ speaker, text }) => ({ speaker, text }))).toEqual([
+    { speaker: { name: "Ada", userId: adaId }, text: "Shall we start?" },
+    { speaker: { name: "Bob", userId: bobId }, text: "Yes, go ahead." },
+  ]);
+});
+
+// fails if: someone outside the Room, in the workspace or another one, or an agent, gets a line into the Room
+it("writes nothing for who is not an active member of the Room, nor for an agent", async () => {
+  const { deps, app, mine, headers, room, callId } = await roomInACall();
+  const outsideRoom = await personIn(deps, mine.owner.workspaceId, cid, "member");
+  const otherWorkspace = await roomWithAgent(deps, zed);
+
+  for (const userId of [outsideRoom.auth.userId, otherWorkspace.owner.userId]) {
+    const dropped = await expectJson(
+      await app.request(
+        `/internal/call-bridge/calls/${callId}/utterances`,
+        utterance(toPublicId("user", userId), `t-${userId}`, "Can you hear me?"),
+      ),
+      201,
+      BridgeUtteranceResponse,
+    );
+    expect(dropped.seq).toBeNull();
+  }
+  const agent = await app.request(
+    `/internal/call-bridge/calls/${callId}/utterances`,
+    utterance(toPublicId("agent", mine.agentId), "t-agent", "I am the agent."),
+  );
+  expect(agent.status).toBe(400);
+
+  const read = await expectJson(
+    await app.request(`/rooms/${room}/calls/${callId}`, { headers }),
+    200,
+    RoomCallResponse,
+  );
+  expect(read.transcript).toEqual([]);
+});
+
+// fails if: a turn reaches the Room after its call ended
+it("answers 404 to a turn of a call that ended", async () => {
+  const { app, mine, headers, room, callId } = await roomInACall();
+  expect((await app.request(`/rooms/${room}/calls/${callId}`, { method: "DELETE", headers })).ok).toBe(true);
+
+  const refused = await expectJson(
+    await app.request(
+      `/internal/call-bridge/calls/${callId}/utterances`,
+      utterance(toPublicId("user", mine.owner.userId), "late", "One more thing."),
+    ),
+    404,
+    Problem,
+  );
+  expect(refused.code).toBe("not_found");
+});
+
+// fails if: an agent the media server sees enter or leave keeps its old state, or its leaving ends the people's call
+it("marks an agent in the call when it enters, out when it leaves, and the call goes on", async () => {
+  const { app, mine, headers, room, callId } = await roomInACall();
+  const identity = toPublicId("agent", mine.agentId);
+  const webhook = (kind: string) =>
+    app.request("/internal/call-media/webhooks", {
+      method: "POST",
+      headers: { authorization: FAKE_CALL_MEDIA_SIGNATURE },
+      body: JSON.stringify({ kind, room: callId, identity }),
+    });
+  const agentState = async () =>
+    (await expectJson(await app.request(`/rooms/${room}/calls/active`, { headers }), 200, ActiveCallResponse)).call
+      ?.agents[0]?.state;
+
+  expect(await agentState()).toBe("joining");
+  expect((await webhook("participant_joined")).status).toBe(204);
+  expect(await agentState()).toBe("in_call");
+  expect((await webhook("participant_left")).status).toBe(204);
+  expect(await agentState()).toBe("left");
+  // The bridge brings it back after a fall.
+  expect((await webhook("participant_joined")).status).toBe(204);
+  expect(await agentState()).toBe("in_call");
+});

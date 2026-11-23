@@ -233,6 +233,22 @@ export async function setCallAgentState(
     );
 }
 
+/**
+ * #1216 (ADR-0140): an agent of a call inside a Room is in it or out of it, as the media server last saw it: unlike a
+ * meeting bot's, the state goes back to `in_call` when the voice bridge brings the agent in again after a fall.
+ */
+export async function setCallAgentPresence(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  callAgentId: string,
+  state: "in_call" | "left",
+) {
+  await db
+    .update(callAgent)
+    .set({ state })
+    .where(and(inWorkspace(callAgent.workspaceId, scope), eq(callAgent.id, callAgentId)));
+}
+
 export async function setCallAgentGate(db: Db | Tx, scope: WorkspaceScope, callAgentId: string, gate: AgentGateState) {
   await db
     .update(callAgent)
@@ -337,4 +353,17 @@ function isNotes(value: unknown): value is MeetingNotes {
     "openQuestions" in value &&
     Array.isArray(value.openQuestions)
   );
+}
+
+/**
+ * #1216 (ADR-0140): the calls inside a Room going on now, in every workspace, oldest first: the call's voice bridge
+ * has no session and serves the calls of all of them; it gets only their ids.
+ */
+export async function dangerouslyListActiveInternalCalls(db: Db) {
+  const rows = await db
+    .select({ id: call.id })
+    .from(call)
+    .where(and(eq(call.state, "active"), eq(call.platform, "livekit")))
+    .orderBy(asc(call.createdAt), asc(call.id));
+  return rows.map((row) => row.id);
 }
