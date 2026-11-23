@@ -31,7 +31,7 @@ const ATLAS = {
   instructions:
     "You are Atlas, the team's assistant. Answer in a few short sentences. When asked for a summary, list what the " +
     "people in the Room agreed on.",
-  model: "gpt-5-mini",
+  model: "gpt-6-luna",
 };
 const ROOM = "Launch planning";
 /** Who writes each message of the Room, by email, in the order they appear. Igor creates the Room. */

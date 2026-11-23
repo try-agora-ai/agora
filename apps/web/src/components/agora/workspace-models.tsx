@@ -1,6 +1,8 @@
 import type { ModelSettingsBody, ModelSettingsResponse } from "@agora/contracts";
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, useCallback, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchModelSettings, saveModelSettings } from "@/lib/api.ts";
@@ -27,6 +29,14 @@ const bodyOf = (settings: Settings): ModelSettingsBody => ({
   ),
   // #1155: a default the Owner did not choose follows the catalog; sending it back would make it their choice.
   defaultModelId: settings.defaultModelChosen ? settings.defaultModelId : null,
+  // #1225: what the page showed, whatever the search; the API keeps the saved choice of anything else. An API from
+  // before #1225 (no provider status) refuses the field, so it goes only to one that sends a status.
+  ...(settings.providers.some((provider) => provider.status !== undefined) && {
+    shown: {
+      providers: settings.providers.map((provider) => provider.id),
+      models: settings.providers.flatMap((provider) => provider.models.map((model) => model.id)),
+    },
+  }),
 });
 
 /** The models a new agent may use: on, of a provider on. */
@@ -38,6 +48,29 @@ const withDefaultKept = (settings: Settings): Settings =>
   usable(settings).some((model) => model.id === settings.defaultModelId)
     ? settings
     : { ...settings, defaultModelId: null, defaultModelChosen: false };
+
+/** #1225: what a provider that cannot be used says instead of its models. */
+const NOT_READY: Record<Exclude<Settings["providers"][number]["status"], "ready" | undefined>, string> = {
+  not_configured: "Not configured in the LLM gateway",
+  unreachable: "The LLM gateway did not answer",
+};
+
+/** #1225: an API from before #1225 sends no status, and had only providers that were ready. */
+const statusOf = (provider: Settings["providers"][number]) => provider.status ?? "ready";
+
+/**
+ * #1225: the providers and models whose name has the search, ignoring case; a provider whose own name has it keeps all
+ * its models. Only what is shown: the switches still save the whole choice.
+ */
+function matching(providers: Settings["providers"], search: string) {
+  const query = search.trim().toLowerCase();
+  if (query === "") return providers;
+  return providers.flatMap((provider) => {
+    if (provider.name.toLowerCase().includes(query)) return [provider];
+    const models = provider.models.filter((model) => model.name.toLowerCase().includes(query));
+    return models.length > 0 ? [{ ...provider, models }] : [];
+  });
+}
 
 /** #1155: the first option, which leaves the default to the catalog; "No default" only when no model is on. */
 function automaticLabel(settings: Settings) {
@@ -59,6 +92,7 @@ export function WorkspaceModels({ client, workspaceName, failureText, onSignedOu
   const [readError, setReadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
 
   const reading = useReadRetry(
     // Stryker disable next-line ArrayDeclaration: the page is given one client for its whole life, so the read never changes with it.
@@ -150,7 +184,18 @@ export function WorkspaceModels({ client, workspaceName, failureText, onSignedOu
             </p>
           </section>
           <ModelSubscriptionSection client={client} failureText={failureText} onSignedOut={onSignedOut} />
-          {settings.providers.map((provider) => (
+          <Input
+            type="search"
+            aria-label="Search models"
+            placeholder="Search providers and models"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className="max-w-100"
+          />
+          {search.trim() !== "" && matching(settings.providers, search).length === 0 && (
+            <p className="text-sm text-muted-foreground">{`No provider or model matches “${search.trim()}”.`}</p>
+          )}
+          {matching(settings.providers, search).map((provider) => (
             <section
               key={provider.id}
               aria-labelledby={`provider-${provider.id}`}
@@ -158,13 +203,18 @@ export function WorkspaceModels({ client, workspaceName, failureText, onSignedOu
             >
               <div className="flex items-center justify-between gap-4 border-b border-border px-4 py-3">
                 <div className="flex min-w-0 flex-col">
-                  <h2 id={`provider-${provider.id}`} className="text-sm font-semibold break-words">
-                    {provider.name}
-                  </h2>
+                  <div className="flex items-center gap-2">
+                    <h2 id={`provider-${provider.id}`} className="text-sm font-semibold break-words">
+                      {provider.name}
+                    </h2>
+                    {statusOf(provider) === "ready" && <Badge variant="secondary">Ready</Badge>}
+                  </div>
                   <p className="text-13 text-muted-foreground">
-                    {provider.enabled
-                      ? `${provider.models.filter((model) => model.enabled).length} of ${provider.models.length} models on`
-                      : "Off: agents can't choose its models"}
+                    {provider.status !== undefined && provider.status !== "ready"
+                      ? NOT_READY[provider.status]
+                      : provider.enabled
+                        ? `${provider.models.filter((model) => model.enabled).length} of ${provider.models.length} models on`
+                        : "Off: agents can't choose its models"}
                   </p>
                 </div>
                 <ModelSwitch
@@ -174,19 +224,21 @@ export function WorkspaceModels({ client, workspaceName, failureText, onSignedOu
                   onChange={(enabled) => void switchProvider(settings, provider.id, enabled)}
                 />
               </div>
-              <ul className="flex flex-col py-1">
-                {provider.models.map((model) => (
-                  <li key={model.id} className="flex items-center justify-between gap-4 px-4 py-2">
-                    <span className="min-w-0 text-sm break-words">{model.name}</span>
-                    <ModelSwitch
-                      label={model.name}
-                      checked={model.enabled}
-                      disabled={saving || !provider.enabled}
-                      onChange={(enabled) => void switchModel(settings, model.id, enabled)}
-                    />
-                  </li>
-                ))}
-              </ul>
+              {statusOf(provider) === "ready" && provider.models.length > 0 && (
+                <ul className="flex flex-col py-1">
+                  {provider.models.map((model) => (
+                    <li key={model.id} className="flex items-center justify-between gap-4 px-4 py-2">
+                      <span className="min-w-0 text-sm break-words">{model.name}</span>
+                      <ModelSwitch
+                        label={model.name}
+                        checked={model.enabled}
+                        disabled={saving || !provider.enabled}
+                        onChange={(enabled) => void switchModel(settings, model.id, enabled)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
           ))}
         </>

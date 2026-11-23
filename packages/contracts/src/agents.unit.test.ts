@@ -9,6 +9,7 @@ import {
   AgentRoomsResponse,
   ModelListResponse,
   ModelSettingsBody,
+  ModelSettingsResponse,
   RoomAgentEntryResponse,
   RoomAgentKnowledgeResponse,
 } from "./agents.ts";
@@ -271,4 +272,16 @@ it("the preview of an agent's entry carries who lacks access, and nothing else",
   });
   expect(RoomAgentEntryResponse.safeParse({}).success).toBe(false);
   expect(RoomAgentEntryResponse.safeParse({ missingAccess: [], agentId: knowledgeAgent.agentId }).success).toBe(false);
+});
+
+// fails if: the web refuses Manage → Models from an API of before #1225, which sends no status, or cannot tell it
+// apart from a new one, while both roll out
+it("a provider of Manage → Models without a status, from an API of before #1225, reads without one", () => {
+  const parsed = ModelSettingsResponse.parse({
+    providers: [{ id: "openai", name: "OpenAI", enabled: true, models: [] }],
+    defaultModelId: null,
+    defaultModelChosen: false,
+  });
+
+  expect(parsed.providers[0]?.status).toBeUndefined();
 });
