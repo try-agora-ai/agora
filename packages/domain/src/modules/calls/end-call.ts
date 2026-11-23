@@ -16,27 +16,22 @@ type CallEndDeps = Pick<
   "db" | "redis" | "clock" | "logger" | "calls" | "callMedia" | "meetingGateway" | "runLauncher"
 >;
 
-/** #1265: what the first agent of a call with no line says in the Room, in place of a summary. */
-const NOTHING_TO_SUMMARIZE = "Nothing to summarize: no one spoke in this call.";
-
 /**
- * #1265: a call with no line gets one line from its first agent saying so, a reply to the `call.ended` as a summary
- * is, instead of a run that could only invent one. Written once per call, by its name-based id.
+ * #1265, #1278: a call with no line gets a line of the system saying so, instead of a run whose agent could only invent
+ * a summary. Written once per call, by its name-based id.
  */
-async function postNothingToSummarize(deps: CallEndDeps, scope: WorkspaceScope, found: CallRecord, endedSeq: number) {
-  const [first] = await listCallAgents(deps.db, scope, found.id);
-  if (first === undefined) return;
+async function postNothingToSummarize(deps: CallEndDeps, scope: WorkspaceScope, found: CallRecord) {
   const posted = await appendEvent(
     deps,
     scope,
     {
       roomId: found.roomId,
       eventId: nameBasedUuid(`call.nothing_to_summarize:${found.id}`),
-      type: "message.posted",
-      author: { type: "agent", id: first.agentId },
-      payload: { text: NOTHING_TO_SUMMARIZE, replyToSeq: endedSeq },
+      type: "call.nothing_to_summarize",
+      author: { type: "system" },
+      payload: { callId: found.id },
     },
-    // A fixed line of the platform's, written for the call's own agent: no person asked for it.
+    // A fixed line of the platform's, written when the call ended: no person asked for it.
     { authorize: async () => ok(undefined) },
   );
   if (!posted.ok) throw new Error(`The line of a call with nothing to summarize was refused: ${posted.error.code}`);
@@ -51,7 +46,7 @@ async function requestCallSummary(deps: CallEndDeps, scope: WorkspaceScope, foun
   if ((counted.get(found.id)?.lines ?? 0) === 0) {
     // The call already ended: a line that fails to be written is logged, and the end goes on.
     try {
-      await postNothingToSummarize(deps, scope, found, endedSeq);
+      await postNothingToSummarize(deps, scope, found);
     } catch (error) {
       deps.logger.warn("call nothing to summarize not posted", {
         callId: toPublicId("call", found.id),
