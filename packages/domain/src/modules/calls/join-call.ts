@@ -16,7 +16,7 @@ type JoinCallError = RoomNotFound | { code: "no_active_call" } | { code: "calls_
 /**
  * #1214 (ADR-0138): an active member of the Room gets into its call inside the Room: where to connect and a short
  * token for the call's room, as their own `user_…`. Whoever is not an active member gets the same answer as for a Room
- * that does not exist. A Google Meet call has no room to enter.
+ * that does not exist. A call in an external meeting has no room to enter.
  */
 export async function joinCall(
   deps: Pick<Deps, "db" | "logger" | "callMedia">,

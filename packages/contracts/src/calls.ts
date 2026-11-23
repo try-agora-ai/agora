@@ -29,7 +29,7 @@ const MeetingUrl = z
 
 /**
  * Body of `POST /rooms/:roomId/calls`: the agents of the Room to bring. #1214 (ADR-0138): without a meeting link, the
- * call is inside the Room itself; with one, a bot each joins that Google Meet meeting.
+ * call is inside the Room itself; with one, the meeting gateway takes the agents to that external meeting (#1230).
  */
 export const StartCallBody = z.strictObject({
   /** The `call.started` event's id, kept for every retry of the same start. */
@@ -104,6 +104,8 @@ export type ActiveCallResponse = z.infer<typeof ActiveCallResponse>;
 export const RoomCallListing = z.strictObject({
   callId: CallId,
   state: z.enum(["scheduled", "active", "ended"]),
+  /** #1293: where the call happens, so Meetings tells a call of the Room from an external meeting. */
+  platform: CallPlatform,
   title: z.string(),
   startedAt: z.iso.datetime(),
   endedAt: z.iso.datetime().nullable(),

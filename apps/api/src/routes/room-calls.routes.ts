@@ -48,6 +48,7 @@ const toCallDto = (call: CallView): CallResponse => ({
 const toListingDto = (call: CallListing): RoomCallListing => ({
   callId: toPublicId("call", call.callId),
   state: call.state,
+  platform: call.platform,
   title: call.title,
   startedAt: call.startedAt.toISOString(),
   endedAt: call.endedAt?.toISOString() ?? null,
