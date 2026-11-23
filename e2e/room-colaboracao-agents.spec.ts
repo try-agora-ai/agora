@@ -83,7 +83,7 @@ async function sharedRoom(signIn: (name: string) => Promise<Person>, agentCount 
         name: agentName,
         description: "A collaborator",
         instructions: "Answer the request.",
-        model: "gpt-5-mini",
+        model: "gpt-6-luna",
       }),
       201,
     );

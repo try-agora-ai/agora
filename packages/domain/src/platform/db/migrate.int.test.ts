@@ -128,6 +128,7 @@ it("the real migrations build the database from scratch and record each one in t
     "0090_user_photo.sql",
     "0091_user_photo_removed.sql",
     "0092_call_livekit.sql",
+    "0093_call_zoom_teams.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);

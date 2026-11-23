@@ -203,7 +203,7 @@ for (const theme of ["Light", "Dark"] as const) {
           name: `Stability ${crypto.randomUUID().slice(0, 8)}`,
           description: "A draft-only mention",
           instructions: "Answer.",
-          model: "gpt-5-mini",
+          model: "gpt-6-luna",
         }),
         201,
       );
