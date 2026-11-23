@@ -175,6 +175,29 @@ it("signing out forgets the drafts kept in this tab", async () => {
   expect(stored()).not.toContain(DRAFT);
 });
 
+// fails if: a message refused after the tab signed out comes back as a draft for whoever signs in next in it
+it("a message refused after signing out does not come back as a draft", async () => {
+  const answer = Promise.withResolvers<typeof invalid>();
+  const app = renderApp(
+    {
+      ...ROUTES,
+      [`POST /api/rooms/${ROOM_A.id}/messages`]: answer.promise,
+      "POST /api/auth/sign-out": { status: 200, body: { success: true } },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  await type(DRAFT);
+  fireEvent.keyDown(await composer(), { key: "Enter" });
+  await waitFor(() => expect(app.api.requests).toContain(`POST /api/rooms/${ROOM_A.id}/messages`));
+
+  fireEvent.keyDown(screen.getByRole("button", { name: USER.name }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+  expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
+  await act(async () => answer.resolve(invalid));
+
+  expect(stored()).not.toContain(DRAFT);
+});
+
 // fails if: a session that ends with a 401 leaves the tab's drafts for whoever signs in next in it
 it("a session that ends with a 401 forgets the tab's drafts", async () => {
   const unauthenticated = {

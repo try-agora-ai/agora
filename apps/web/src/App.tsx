@@ -15,7 +15,7 @@ import {
   signInUrl,
   signOut,
 } from "@/lib/api.ts";
-import { forgetComposerDrafts } from "@/lib/composer-draft.ts";
+import { forgetComposerDrafts, resumeComposerDrafts } from "@/lib/composer-draft.ts";
 import { forgetInviteToken, keepInviteToken, readInviteToken } from "@/lib/invite-token.ts";
 import { keepListsOf } from "@/lib/list-memory.ts";
 import { followLocation } from "@/lib/location.ts";
@@ -173,6 +173,8 @@ function Screens({
     ({ result, roomOpening }) => {
       if (result.ok) {
         forgetSignInEmail();
+        // #1231: a session confirmed in this tab lets its composers keep drafts again after one that ended.
+        resumeComposerDrafts();
         setState({ kind: "signed-in", me: result.value, roomOpening });
       } else if (result.failure === "unauthenticated") setState({ kind: "signed-out" });
       else setState({ kind: "failed", failure: result.failure });
