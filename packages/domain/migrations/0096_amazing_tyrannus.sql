@@ -1,0 +1,2 @@
+ALTER TABLE "agent_version" ADD COLUMN "model_access" text;--> statement-breakpoint
+ALTER TABLE "agent_version" ADD CONSTRAINT "agent_version_model_access_check" CHECK ("agent_version"."model_access" in ('api', 'subscription'));

@@ -18,6 +18,12 @@ export type AgentRuntimeInput = {
   messages: string[];
   /** The model's id as the model providers list it (`agent_version.model`). */
   model: string;
+  /**
+   * #1292: how the model is reached (`agent_version.model_access`): `api` never by the subscription; `subscription`, or
+   * left out (a version from before #1292, and Agora's own assistance), by the workspace's subscription when it has
+   * one for the model, the API key otherwise.
+   */
+  modelAccess?: "api" | "subscription" | null | undefined;
   /** Aborting it stops the call to the model. */
   signal: AbortSignal;
   /**
