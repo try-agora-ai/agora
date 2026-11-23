@@ -393,7 +393,13 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
       event.author.type === "system"
         ? { type: "system" as const }
         : { type: "user" as const, id: toPublicId("user", event.author.id) };
-    return { ...header, type: event.type, author, payload: { callId: toPublicId("call", event.payload.callId) } };
+    const { reason } = event.payload;
+    return {
+      ...header,
+      type: event.type,
+      author,
+      payload: { callId: toPublicId("call", event.payload.callId), ...(reason !== undefined && { reason }) },
+    };
   }
   // ADR-0122: the receipt of the messages a run read at a step; the system writes it.
   if (event.type === "run.messages_read") {

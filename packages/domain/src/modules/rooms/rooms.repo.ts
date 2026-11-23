@@ -1,6 +1,7 @@
 import {
   AgentReactionEmoji,
   type AttachmentKind,
+  CallEndReason,
   CallPlatform,
   ChangeReactionBody,
   MemoryKind,
@@ -1644,7 +1645,10 @@ export function toRoomEvent(row: EventRow): RoomEvent {
   if (row.type === "call.started" || row.type === "call.utterance" || row.type === "call.ended") {
     const callId = field("callId");
     if (typeof callId !== "string") throw new Error(`A ${row.type} event has no call`);
-    if (row.type === "call.ended") return { ...base, type: row.type, payload: { callId } };
+    if (row.type === "call.ended") {
+      const reason = CallEndReason.safeParse(field("reason"));
+      return { ...base, type: row.type, payload: { callId, ...(reason.success && { reason: reason.data }) } };
+    }
     if (row.type === "call.started") {
       const agentIds = [field("agentIds")].flat().filter((id): id is string => typeof id === "string");
       const written = field("platform");

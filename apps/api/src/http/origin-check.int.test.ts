@@ -233,6 +233,9 @@ const WRITE_ROUTES = [
   "POST /internal/call-bridge/calls/:callId/utterances",
   // #1217: the bridge tells the end of a reply it said.
   "POST /internal/call-bridge/calls/:callId/speech/:runId/ended",
+  // #1243: the meeting gateway takes a meeting and tells where it is, with its own token and no session.
+  "POST /internal/meeting-gateway/meetings/claim",
+  "POST /internal/meeting-gateway/calls/:callId/state",
   "POST /rooms/:roomId/join",
   "POST /rooms/:roomId/members",
   "POST /rooms/:roomId/access-requests",
