@@ -870,15 +870,20 @@ model {
 
     meetingGateway = servico 'Gateway de reunião' {
       #typescript #proprio #construindo
-      technology 'Node.js, Chrome com Xvfb e playwright-core, @livekit/rtc-node; worker do Temporal (épico #1228, ADR-0143)'
+      technology 'Node.js, Google Chrome com janela sob Xvfb, playwright-core (Apache 2.0) e @vibeconferencing/calls vendorizada (MIT), @livekit/rtc-node (Apache 2.0); pede trabalho à API por HTTP interno (#1243, ADR-0143, ADR-0144)'
       description '''
-        Leva os agents de uma call a uma reunião externa (Google Meet, Zoom, Teams):
-        um Chrome por reunião entra como convidado com o nome dos agents e liga o áudio
-        da reunião, nos dois sentidos, ao canal da call no LiveKit, com a identidade
-        meeting_…. Sem cérebro, sem banco e sem chave da OpenAI: o bridge de voz ouve e
-        fala no canal. Por enquanto só a porta MeetingGateway existe no domínio; o
-        serviço entra numa fatia seguinte do épico #1228. Não grava áudio; fala e nomes
-        de quem está na reunião não vão para log nem telemetria.
+        Leva os agents de uma call a uma reunião externa (Google Meet primeiro): uma
+        réplica livre pergunta à API, a cada 2 s, se há reunião esperando, e a toma.
+        Uma reunião por processo, com um Chrome e um perfil efêmero, apagado no fim.
+        Entra no canal da call no LiveKit como meeting_…, pede para entrar na reunião
+        como "<Agent> (Ágora IA)", espera o anfitrião até 10 min e, admitido, manda no
+        chat o aviso de que é um assistente de IA que transcreve para a Room. Publica
+        no canal o áudio da reunião e toca no microfone virtual a voz dos agents; manda
+        ao canal (dados, tópico agora.meeting) quem está e quem fala. Relata o estado
+        à API a cada mudança e a cada 5 s; sai quando a reunião acaba, quando só sobram
+        bots, quando pedem "leave" no chat, quando a API pede ou no teto de duração.
+        Sem cérebro, sem banco e sem chave da OpenAI. Não grava áudio; fala, chat,
+        nomes e o link não vão para log nem telemetria.
       '''
     }
 
@@ -1173,9 +1178,10 @@ model {
   agora.callBridge -> livekit 'uma conexão por agent; ouve a trilha de cada pessoa e publica a voz de cada agent (WebRTC, #1216, #1217)'
   agora.callBridge -> llm 'transcrição em tempo real da fala de cada pessoa e voz dos agents em tempo real (#1216, #1217)'
   agora.callBridge -> observability 'OTLP/HTTP'
-  agora.api.calls -> agora.meetingGateway 'leva os agents a uma reunião externa e os tira dela (porta MeetingGateway, #1230, ADR-0143)'
-  agora.meetingGateway -> meetingPlatforms 'entra na reunião como convidado, ouve e fala (WebRTC pelo Chrome, #1228)'
-  agora.meetingGateway -> livekit 'leva o áudio da reunião ao canal da call, como meeting_… (WebRTC, #1228)'
+  agora.meetingGateway -> agora.api.calls 'toma uma reunião que espera e relata o estado nela; a resposta diz se deve sair (HTTP interno, com token; #1243, ADR-0144)'
+  agora.meetingGateway -> meetingPlatforms 'entra na reunião como convidado visível, ouve, fala e manda o aviso no chat (WebRTC pelo Chrome, #1243)'
+  agora.meetingGateway -> livekit 'publica o áudio da reunião e ouve a voz dos agents no canal da call, como meeting_…; manda quem fala por dados (WebRTC, #1243)'
+  agora.meetingGateway -> observability 'OTLP/HTTP'
   cloudflareEmail -> agora.api.calls 'convite da agenda, assinado com carimbo de tempo (#1043, F8)'
   agora.runWorker -> agora.api.calls 'workflow da call: a vez de cada agent e a fala da resposta (#1043)'
   agora.api.calls -> llm 'voz do agent (OpenAI TTS, porta SpeechSynthesizer, #1043)'
