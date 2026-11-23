@@ -157,3 +157,4 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0137](0137-foto-de-perfil-copiada-do-provedor-e-servida-pelo-agora.md) | A foto de perfil do Google ou da Microsoft é copiada a cada login para o Postgres e servida pelo Ágora, só a quem está no mesmo workspace | proposta | 2026-11-19 |
 | [0138](0138-call-interna-na-room-por-livekit.md) | A call acontece dentro da própria Room, num canal de áudio do LiveKit atrás da porta CallMedia | proposta (#1214) | 2026-11-22 |
 | [0140](0140-bridge-de-voz-da-call.md) | Os agents entram na call interna por um bridge de voz, um processo para todas as calls, que ouve cada pessoa na própria trilha | proposta (#1216) | 2026-11-22 |
+| [0141](0141-gateway-de-llm-auto-hospedado.md) | Os Runs por chave de API chegam aos provedores por um gateway de LLM auto-hospedado, o Antirion, atrás das nossas portas | proposta (#1225) | 2026-11-23 |
