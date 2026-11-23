@@ -16,6 +16,7 @@ import { MessageSearch } from "@/components/agora/message-search.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
 import { Notice } from "@/components/agora/notice.tsx";
 import { OnboardingDialog } from "@/components/agora/onboarding-dialog.tsx";
+import { PinnedList } from "@/components/agora/pinned-list.tsx";
 import { NotificationsDialog, PushPrompt } from "@/components/agora/push-prompt.tsx";
 import { CONVERSATION_ID } from "@/components/agora/room-conversation.tsx";
 import { RoomNoAccess } from "@/components/agora/room-no-access.tsx";
@@ -39,6 +40,7 @@ import { useConversations } from "@/hooks/use-conversations.ts";
 import { useDirectMessages } from "@/hooks/use-direct-messages.ts";
 import { useOnboarding } from "@/hooks/use-onboarding.ts";
 import { usePageFocus, usePageTitle } from "@/hooks/use-page-title.ts";
+import { usePinnedRooms } from "@/hooks/use-pinned-rooms.ts";
 import { useProviderReturn } from "@/hooks/use-provider-return.ts";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { useWaiting } from "@/hooks/use-waiting.ts";
@@ -280,6 +282,8 @@ export function Work({
     onSignedOut,
     failureText,
   });
+  // #1234: the Rooms and direct messages pinned to the top of the sidebar, in this browser.
+  const pinned = usePinnedRooms(workspace.id, user.id);
   // ADR-0135: a direct message opens at a Room's address, read and drawn as a Room, under the other person's name.
   const directOpen = route.kind === "room" ? direct.find(route.roomId) : undefined;
   // Founder's decision of 2026-11-05 (ADR-0086): opening Work leads to the home of the personal chat; a Room opens by a
@@ -834,8 +838,26 @@ export function Work({
             />
           ),
         }}
+        pinned={
+          pinned && (
+            <PinnedList
+              ids={pinned.ids}
+              pins={pinned.pins}
+              rooms={rooms}
+              directMessages={direct.directMessages}
+              selectedId={route.kind === "room" ? roomId : null}
+              onOpen={openRoom}
+            />
+          )
+        }
         directMessages={
-          <DirectMessageList client={client} list={direct} selectedId={directOpen?.id ?? null} onOpen={openRoom} />
+          <DirectMessageList
+            client={client}
+            list={direct}
+            selectedId={directOpen?.id ?? null}
+            onOpen={openRoom}
+            {...(pinned ? { pins: pinned.pins } : {})}
+          />
         }
         {...(managePage === null
           ? { area: library ? ("library" as const) : ("work" as const) }
@@ -909,6 +931,7 @@ export function Work({
         onRetryRooms={showArchived ? archivedReading.retry : roomsReading.retry}
         roomsPending={showArchived ? archivedReading.pending : roomsReading.pending}
         archivedRooms={{ shown: showArchived, onToggle: () => setShowArchived((shown) => !shown) }}
+        {...(pinned && !showArchived ? { roomPins: pinned.pins } : {})}
         selectedRoomId={route.kind === "room" ? roomId : null}
         onOpenRoom={openRoom}
         onOpenLibrary={() => go(AGENTS_PATH)}

@@ -1,11 +1,13 @@
 import { Archive, Hash, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu } from "@/components/ui/sidebar";
+import type { Pins } from "@/hooks/use-pinned-rooms.ts";
 import type { ListedRoom } from "@/lib/api.ts";
 import { roomPath } from "@/lib/route.ts";
 import { AreaLoading } from "./area-loading.tsx";
 import { Item } from "./item.tsx";
 import { LoadError } from "./load-error.tsx";
+import { PinMenu } from "./pinned-list.tsx";
 import { Shortcut } from "./shortcut.tsx";
 
 type Props = {
@@ -20,6 +22,8 @@ type Props = {
   onNewRoom: () => void;
   /** #441: the filter "Archived": whether the list shows the archived Rooms in place of the others, and its switch. */
   archived?: { shown: boolean; onToggle: () => void };
+  /** #1234: "Pin to top" in each row's "…"; the pinned Rooms show in "Pinned" instead. */
+  pins?: Pins;
 };
 
 /**
@@ -27,7 +31,17 @@ type Props = {
  * with a Navigation / Item each, and the "+" that opens New Room. Each State is what these props show, not a
  * prop. The marks follow the priority approved in prototype PR #3 (#417).
  */
-export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom, onRetry, pending, archived }: Props) {
+export function RoomList({
+  rooms,
+  error,
+  selectedRoomId,
+  onOpenRoom,
+  onNewRoom,
+  onRetry,
+  pending,
+  archived,
+  pins,
+}: Props) {
   const showingArchived = archived?.shown ?? false;
   return (
     <SidebarGroup className="gap-1 p-0">
@@ -80,20 +94,25 @@ export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom, 
       )}
       {rooms !== null && (
         <SidebarMenu aria-labelledby="rooms-label" className="gap-1">
-          {rooms.map((room) => (
-            <Item
-              key={room.id}
-              state={room.id === selectedRoomId ? "active" : "default"}
-              icon={Hash}
-              label={room.name}
-              href={roomPath(room.id)}
-              onOpen={() => onOpenRoom(room.id)}
-              working={room.access === "member" && room.agentWorking}
-              mentioned={room.mentioned}
-              approval={room.access === "member" && (room.pendingApprovals ?? 0) > 0}
-              noAccess={room.access === "suspended"}
-            />
-          ))}
+          {rooms
+            .filter((room) => !pins?.has(room.id))
+            .map((room) => (
+              <Item
+                key={room.id}
+                state={room.id === selectedRoomId ? "active" : "default"}
+                icon={Hash}
+                label={room.name}
+                href={roomPath(room.id)}
+                onOpen={() => onOpenRoom(room.id)}
+                working={room.access === "member" && room.agentWorking}
+                mentioned={room.mentioned}
+                approval={room.access === "member" && (room.pendingApprovals ?? 0) > 0}
+                noAccess={room.access === "suspended"}
+                actionRoom={pins !== undefined}
+              >
+                {pins && <PinMenu id={room.id} label={room.name} pins={pins} />}
+              </Item>
+            ))}
         </SidebarMenu>
       )}
     </SidebarGroup>
