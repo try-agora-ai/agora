@@ -65,14 +65,15 @@ export async function speakCallReply(
   if (text === "") return { status: "ended" };
   const maxMs = spokenMs(text) + BRIDGE_MARGIN_MS;
   const now = deps.clock.now().getTime();
-  // Atomic: a retried or doubled step never hands the reply twice.
-  if (!(await deps.redis.addToExpiringSet(`call-spoken:${input.runId}`, "1", now + 86_400_000, 86_400_000))) {
-    return { status: "handed", maxMs };
-  }
+  const handedKey = `call-handed:${input.runId}`;
+  // A retried or doubled step does not hand the reply again once it was handed; it is marked only after the hand-off,
+  // so a step that failed in between hands it on its retry. The bridge says a run's reply once, should both get in.
+  if ((await deps.redis.get(handedKey)) !== null) return { status: "handed", maxMs };
   const handed: HandedSpeech = { runId: input.runId, callAgentId: agent.id, agentId: agent.agentId, handedAt: now };
   // One reply at a time per call (the workflow waits for each to end): a newer one takes the place of an old one.
   await deps.redis.putExpiring(handedSpeechKey(found.id), JSON.stringify(handed), HANDED_TTL_SECONDS);
   await deps.redis.publish(handedSpeechChannel(found.id), "1");
+  await deps.redis.putExpiring(handedKey, "1", 86_400);
   deps.logger.info("call reply handed", {
     callId: toPublicId("call", found.id),
     runId: toPublicId("run", input.runId),

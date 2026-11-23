@@ -41,6 +41,9 @@ function voiceOf(deps: BridgeDeps, joined: BridgeJoinResponse, agentId: string):
   return deps.speech.voices[place % deps.speech.voices.length] ?? "";
 }
 
+/** #1217: how long before a turn the API failed to take is sent again (the same key: it is written once). */
+const WRITE_RETRY_MS = 1_000;
+
 /** #1217: a wait for the next reply that failed (the API restarting) is tried again after this. */
 const SPEECH_RETRY_MS = 1_000;
 
@@ -55,14 +58,20 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
   const stopped = Promise.withResolvers<void>();
   const ids = { callId };
 
+  /** #1217: a turn the API failed to take is sent once more: the call's workflow hears it only through the API. */
+  async function post(turn: HeardTurn) {
+    const body = { speaker: turn.identity, key: turn.key, text: turn.text, durationMs: turn.durationMs };
+    try {
+      return await deps.api.postUtterance(callId, body);
+    } catch {
+      await sleep(WRITE_RETRY_MS);
+      return deps.api.postUtterance(callId, body);
+    }
+  }
+
   async function write(turn: HeardTurn) {
     try {
-      const seq = await deps.api.postUtterance(callId, {
-        speaker: turn.identity,
-        key: turn.key,
-        text: turn.text,
-        durationMs: turn.durationMs,
-      });
+      const seq = await post(turn);
       const writtenAt = deps.now();
       if (seq !== null) floor.heard(seq, turn.speechEndedAt);
       // Listening latency, hop by hop, never the text: from the end of the speech to its text, and to its line.
@@ -98,6 +107,8 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
   let retrying: Promise<void> | null = null;
   /** Set once the session is leaving: an agent that gets in after it is taken out at once. */
   let ending = false;
+  /** #1217: the runs whose reply this session said (or tried to). */
+  const said = new Set<string>();
   /** #1217: the loop that says the call's replies, which the session's end waits for. */
   let speaking: Promise<void> | null = null;
 
@@ -117,7 +128,11 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
         continue;
       }
       if (speech === null) continue;
-      const outcome = await floor.say(speech, speakers.get(speech.agentId), deps.now());
+      // A run's reply is said once, should the API hand it twice (a step retried after it was handed).
+      const outcome = said.has(speech.runId)
+        ? "spoken"
+        : await floor.say(speech, speakers.get(speech.agentId), deps.now());
+      said.add(speech.runId);
       try {
         await deps.api.speechEnded(callId, speech.runId, { outcome });
       } catch (error) {

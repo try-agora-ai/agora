@@ -15,6 +15,8 @@ export class FakeAgoraApi implements AgoraApi {
   readonly utterances: Array<{ callId: string } & BridgeUtteranceBody> = [];
   readonly strangers = new Set<string>();
   joins = 0;
+  /** #1217: how many of the next turns sent fail, as an API that restarts does. */
+  failPosts = 0;
   /** #1217: the replies handed to the bridge, waiting to be taken, and the end of each one it told. */
   private readonly speeches: Array<{ callId: string; speech: BridgeSpeechResponse }> = [];
   private speechArrived = Promise.withResolvers<void>();
@@ -58,6 +60,10 @@ export class FakeAgoraApi implements AgoraApi {
   }
 
   async postUtterance(callId: string, utterance: BridgeUtteranceBody): Promise<number | null> {
+    if (this.failPosts > 0) {
+      this.failPosts -= 1;
+      throw new Error("FakeAgoraApi: the API failed");
+    }
     if (this.strangers.has(utterance.speaker)) return null;
     // As the API: a turn sent again with the same key is the line already written.
     const again = this.utterances.findIndex((one) => one.callId === callId && one.key === utterance.key);

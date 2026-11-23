@@ -125,9 +125,10 @@ export async function startCall(
     const now = await findCall(deps.db, auth, callId);
     if (now === undefined) throw new Error("A started call was not found");
     if (now.state !== "active") await closeCallRoomOrLog(deps, now);
-    // #1217: the call's workflow takes the call's lines (the gate, the floor) and writes its notes when it ends.
+    // #1217: the call's workflow takes the call's lines (the gate, the floor) and writes its notes when it ends. A call
+    // that ended meanwhile was told so, which started its workflow already.
     try {
-      await deps.calls?.sessions?.watch({ callId, workspaceId: auth.workspaceId });
+      if (now.state === "active") await deps.calls?.sessions?.watch({ callId, workspaceId: auth.workspaceId });
     } catch (error) {
       // The first line starts it as well (signal-with-start).
       deps.logger.warn("call session not started", { callId: toPublicId("call", callId), ...errorFields(error) });

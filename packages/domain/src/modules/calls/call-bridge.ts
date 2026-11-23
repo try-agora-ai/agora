@@ -1,7 +1,6 @@
 import { fromPublicId, toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import { nameBasedUuid } from "../../platform/ids.ts";
-import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { findPeopleNames } from "../identity/index.ts";
@@ -124,15 +123,10 @@ export async function receiveBridgeUtterance(
   if (!appended.ok && appended.error.code === "not_a_member") return dropped();
   if (!appended.ok) throw new Error(`A call utterance was not written (${appended.error.code})`);
   const seq = appended.value.event.seq;
-  // #1217: the call's workflow hears the line (the participation gate, then the floor); a turn sent again was told.
-  if (!appended.value.resent) {
-    try {
-      await deps.calls?.sessions?.tellLine({ callId: input.callId, workspaceId: found.call.workspaceId, seq });
-    } catch (error) {
-      // The line is in the Room; only the agents' answer to it is lost.
-      deps.logger.warn("call line not told", { ...ids, ...errorFields(error) });
-    }
-  }
+  // #1217: the call's workflow hears the line (the participation gate, then the floor). Told again when the same turn
+  // is sent again: a failure here fails the request, so the bridge's retry is what reaches the workflow; the workflow
+  // takes each line once.
+  await deps.calls?.sessions?.tellLine({ callId: input.callId, workspaceId: found.call.workspaceId, seq });
   return ok({ seq });
 }
 

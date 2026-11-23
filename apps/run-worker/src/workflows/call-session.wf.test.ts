@@ -5,6 +5,7 @@ import {
   CALL_SPEECH_ENDED_SIGNAL,
   RUN_TASK_QUEUE,
 } from "@agora/contracts";
+import { createTemporalCallSessions } from "@agora/domain";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { Worker } from "@temporalio/worker";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -73,4 +74,69 @@ it("takes the next line only once the voice bridge says the reply before it ende
     await handle.signal(CALL_ENDED_SIGNAL);
     await handle.result();
   });
+});
+
+/** A worker of the call's workflow with these activities, for the length of `run`. */
+async function withWorker(activities: CallActivities, run: () => Promise<void>) {
+  const worker = await Worker.create({
+    connection: env.nativeConnection,
+    namespace: env.namespace ?? "default",
+    taskQueue: RUN_TASK_QUEUE,
+    workflowsPath: callWorkflowsPath,
+    activities,
+  });
+  await worker.runUntil(run);
+}
+
+const quietActivities = (turns: Array<number | null>, notes: string[]): CallActivities => ({
+  writeCallNotes: async (input) => {
+    notes.push(input.callId);
+    return { status: "skipped" };
+  },
+  takeCallTurn: async (input) => {
+    turns.push(input.seq);
+    return { kind: "listen", questionPending: false };
+  },
+  speakCallReply: async () => ({ status: "ended" }),
+  giveUpCallRun: async () => ({ status: "stopped" }),
+});
+
+// fails if: a line told twice (the bridge sent its turn again) is taken twice, a second turn for the same moment
+it("takes a line told twice only once", async () => {
+  const turns: Array<number | null> = [];
+  const begun = { ...start, callId: "0199e5c2-0000-7000-8000-121700000002" };
+  await withWorker(quietActivities(turns, []), async () => {
+    const handle = await env.client.workflow.start(CALL_SESSION_WORKFLOW, {
+      workflowId: `session_test_${begun.callId}`,
+      taskQueue: RUN_TASK_QUEUE,
+      args: [begun],
+    });
+    await handle.signal(CALL_LINE_SIGNAL, 1);
+    await expect.poll(() => turns, { timeout: 20_000 }).toEqual([1]);
+    await handle.signal(CALL_LINE_SIGNAL, 1);
+    await handle.signal(CALL_LINE_SIGNAL, 2);
+    await expect.poll(() => turns, { timeout: 20_000 }).toEqual([1, 2]);
+    await handle.signal(CALL_ENDED_SIGNAL);
+    await handle.result();
+  });
+  expect(turns).toEqual([1, 2]);
+});
+
+// fails if: a call that ended before its workflow began leaves a workflow behind that waits forever, or a late start
+// runs it again
+it("a call told it ended before its workflow began writes its notes once, and a late start starts nothing", async () => {
+  const notes: string[] = [];
+  const callId = "0199e5c2-0000-7000-8000-121700000003";
+  const sessions = createTemporalCallSessions({ address: env.address, namespace: env.namespace ?? "default" });
+  try {
+    await withWorker(quietActivities([], notes), async () => {
+      await sessions.tellEnded({ callId, workspaceId: start.workspaceId });
+      await expect.poll(() => notes, { timeout: 20_000 }).toEqual([callId]);
+      await sessions.watch({ callId, workspaceId: start.workspaceId });
+      await sessions.tellEnded({ callId, workspaceId: start.workspaceId });
+    });
+  } finally {
+    await sessions.close();
+  }
+  expect(notes).toEqual([callId]);
 });

@@ -57,6 +57,8 @@ export async function callSessionWorkflow(start: CallSessionStart, carried: numb
 
 async function session(start: CallSessionStart, carried: number[]): Promise<void> {
   const pending: number[] = [...carried];
+  /** The lines already taken: a line told again (the bridge sent its turn again) is not a new moment. */
+  const taken = new Set<number>();
   /** The runs whose reply the bridge finished saying. */
   const said = new Set<string>();
   let ended = false;
@@ -78,7 +80,10 @@ async function session(start: CallSessionStart, carried: number[]): Promise<void
     if (ended) return;
     if (!arrived && !questionPending) continue;
     // Only the newest lines are taken: older ones were moments that passed while the agent was speaking.
-    const batch = [...new Set(pending.splice(0))].sort((a, b) => a - b).slice(-MAX_BATCH);
+    const fresh = [...new Set(pending.splice(0))].filter((seq) => !taken.has(seq));
+    for (const seq of fresh) taken.add(seq);
+    if (fresh.length === 0 && arrived) continue;
+    const batch = fresh.sort((a, b) => a - b).slice(-MAX_BATCH);
     const turn = await step(async () => {
       let last: Awaited<ReturnType<typeof takeCallTurn>> | undefined;
       if (batch.length === 0) return takeCallTurn({ ...start, seq: null, mayStart: true });

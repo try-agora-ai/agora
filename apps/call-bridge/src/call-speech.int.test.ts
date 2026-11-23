@@ -138,3 +138,32 @@ it("gives each agent of the call a voice of its own", async () => {
   expect(speech.openedWith).toEqual(["second", "first"]);
   await bridge.stop();
 });
+
+// fails if: a reply handed twice (a step retried after its hand-off) is said twice
+it("says a run's reply once, even when the API hands it again", async () => {
+  const { api, media, speech, bridge } = await inCall();
+  api.handSpeech(CALL, { runId: RUN_1, agentId: ATLAS.agentId, text: "Once.", triggerSeq: 3 });
+  await vi.waitFor(() => expect(media.isSounding(atlas)).toBe(true));
+  media.heardToEnd(atlas);
+  await vi.waitFor(() => expect(api.ended).toHaveLength(1));
+
+  api.handSpeech(CALL, { runId: RUN_1, agentId: ATLAS.agentId, text: "Once.", triggerSeq: 3 });
+  await vi.waitFor(() => expect(api.ended).toHaveLength(2));
+
+  expect(speech.said).toEqual(["Once."]);
+  expect(api.ended.map((one) => one.outcome)).toEqual(["spoken", "spoken"]);
+  await bridge.stop();
+});
+
+// fails if: a turn the API failed to take once is lost, and the agents never hear the question
+it("sends a turn again when the API fails to take it", async () => {
+  const { api, media, bridge } = await inCall(new FakeSpeechTranscriber().willHear("Atlas, are you there?"));
+  api.failPosts = 1;
+
+  media.speak(ADA, { pcm: tone(1_000), sampleRate: RATE });
+  media.speak(ADA, { pcm: silence(1_000), sampleRate: RATE });
+
+  await vi.waitFor(() => expect(api.utterances).toHaveLength(1), { timeout: 3_000 });
+  expect(api.utterances[0]).toMatchObject({ speaker: ADA, text: "Atlas, are you there?" });
+  await bridge.stop();
+});

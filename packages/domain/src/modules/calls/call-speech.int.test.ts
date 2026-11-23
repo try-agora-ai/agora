@@ -102,13 +102,13 @@ async function reply(
   return turn;
 }
 
-// fails if: the call's workflow does not start with the call, or a person's line (or a line sent again) is not told to
-// it exactly once
-it("starts the call's workflow, and tells it each line a person said, once", async () => {
+// fails if: the call's workflow does not start with the call, or a person's line is not told to it (also when the
+// bridge sends the same turn again, which is how a lost tell reaches the workflow)
+it("starts the call's workflow, and tells it each line a person said, again when the turn is sent again", async () => {
   const { callId, say, deps, owner, told } = await callWithTwoAgents();
 
   const seq = await say("Good morning");
-  await receiveBridgeUtterance(deps, {
+  const again = await receiveBridgeUtterance(deps, {
     callId,
     speaker: toPublicId("user", owner.userId),
     key: "ada:1",
@@ -116,10 +116,35 @@ it("starts the call's workflow, and tells it each line a person said, once", asy
     durationMs: 1_200,
   });
 
+  expect(again).toEqual({ ok: true, value: { seq } });
   expect(told).toEqual([
     { kind: "watch", callId },
     { kind: "line", callId, seq },
+    { kind: "line", callId, seq },
   ]);
+});
+
+// fails if: a line whose workflow could not be told is answered as written, so the bridge never sends it again
+it("fails the turn when the call's workflow cannot be told, and tells it when the turn is sent again", async () => {
+  const scene = await callWithTwoAgents();
+  const tellLine = scene.deps.calls?.sessions?.tellLine;
+  const sessions = scene.deps.calls?.sessions;
+  if (sessions === undefined || tellLine === undefined) throw new Error("no sessions");
+  sessions.tellLine = () => Promise.reject(new Error("Temporal is down"));
+  const turn = {
+    callId: scene.callId,
+    speaker: toPublicId("user", scene.owner.userId),
+    key: "ada:lost",
+    text: "Atlas, are you there?",
+    durationMs: 900,
+  };
+
+  await expect(receiveBridgeUtterance(scene.deps, turn)).rejects.toThrow("Temporal is down");
+  sessions.tellLine = tellLine;
+  const again = await receiveBridgeUtterance(scene.deps, turn);
+
+  expect(again.ok && again.value !== null).toBe(true);
+  expect(scene.told.filter((one) => one.kind === "line")).toHaveLength(1);
 });
 
 // fails if: an agent other than the one called by name answers, or both do (two voices at once)
