@@ -67,10 +67,10 @@ model {
     description 'Responde os registros TXT do domínio de email que um Owner verifica em Manage → Security (#997, ADR-0109). Fica atrás da porta DomainRecords; os testes usam um fake com roteiro.'
   }
 
-  attendee = externo 'Attendee' {
-    #construindo #desligado
-    technology 'Bot de reunião self-hosted (ELv2), Django e Celery com um Chrome por bot (#1043, ADR-0118)'
-    description 'Entra no Google Meet por um agent, lê as legendas do Meet em português, entrega webhooks assinados (falas, estado, quem fala e quem está) e toca a voz do agent na call. Não grava nada. Fica atrás da porta MeetingBot; o Recall.ai é o plano B. Desligado no lançamento (#1070, decisão de 2026-11-17): sem as variáveis MEETING_BOT_* nada de call roda.'
+  meetingPlatforms = externo 'Plataformas de reunião' {
+    #construindo
+    technology 'Google Meet, Zoom e Microsoft Teams, pelo cliente web de cada uma (#1228, ADR-0143)'
+    description 'Onde acontecem as reuniões externas a que um membro leva agents. O gateway de reunião entra como convidado com o nome dos agents; o anfitrião admite ou recusa.'
   }
 
   livekit = externo 'LiveKit' {
@@ -82,7 +82,7 @@ model {
   cloudflareEmail = externo 'Cloudflare Email Routing' {
     #construindo #desligado
     technology 'Email Routing e um Email Worker (infra/cloudflare/calendar-invites, #1043)'
-    description 'Recebe os convites do Google Calendar enviados aos endereços dos agents em agents.tryagora.ai e posta o .ics, assinado, na API. Desligado no lançamento (#1070, decisão de 2026-11-17): sem as variáveis MEETING_BOT_* nada de call roda. A API responde 404 aos convites.'
+    description 'Recebe os convites do Google Calendar enviados aos endereços dos agents em agents.tryagora.ai e posta o .ics, assinado, na API. Sem deploy (#1070, decisão de 2026-11-17); sem as variáveis CALENDAR_INVITE_* a API responde 404 aos convites. Depois do gateway de reunião, um convite agenda a entrada do agent (#1228).'
   }
 
   llm = externo 'Provedores de LLM' {
@@ -356,14 +356,13 @@ model {
           token de entrada (canJoinCall), encerrar fecha o canal e o webhook verificado
           do LiveKit registra entradas e saídas e encerra a call quando o canal fecha. Sem as
           variáveis LIVEKIT_* as rotas de call respondem 404.
-          O caminho antigo, do Google Meet (#1043, ADR-0118): iniciar e encerrar,
-          receber os webhooks do bot de reunião (falas viram call.utterance, escritas
-          pelo sistema), a vez de cada agent pelo portão de participação, a fala da
-          resposta, o resumo ao fim e os convites da agenda por e-mail. Um bot por
-          agent; quem inicia a call é a requester de todos os Runs dela.
-          Desligado no lançamento (#1070, decisão de 2026-11-17): sem as variáveis
-          MEETING_BOT_* as rotas de call respondem 404, a web não mostra nada de
-          call e o run-worker não registra o workflow nem os passos da call.
+          Numa reunião externa (#1230, ADR-0143), qualquer membro ativo da Room
+          leva agents a um Google Meet, Zoom ou Teams (canBringAgentToMeeting): a
+          call abre o mesmo canal no LiveKit e pede ao gateway de reunião, pela porta
+          MeetingGateway, que entre na reunião e leve o áudio dela ao canal; sem o
+          gateway, o início com link responde 404. O bot do Attendee (ADR-0118)
+          saiu. Ficam a vez de cada agent pelo portão de participação, o resumo ao
+          fim e os convites da agenda por e-mail.
         '''
       }
 
@@ -864,6 +863,20 @@ model {
       '''
     }
 
+    meetingGateway = servico 'Gateway de reunião' {
+      #typescript #proprio #construindo
+      technology 'Node.js, Chrome com Xvfb e playwright-core, @livekit/rtc-node; worker do Temporal (épico #1228, ADR-0143)'
+      description '''
+        Leva os agents de uma call a uma reunião externa (Google Meet, Zoom, Teams):
+        um Chrome por reunião entra como convidado com o nome dos agents e liga o áudio
+        da reunião, nos dois sentidos, ao canal da call no LiveKit, com a identidade
+        meeting_…. Sem cérebro, sem banco e sem chave da OpenAI: o bridge de voz ouve e
+        fala no canal. Por enquanto só a porta MeetingGateway existe no domínio; o
+        serviço entra numa fatia seguinte do épico #1228. Não grava áudio; fala e nomes
+        de quem está na reunião não vão para log nem telemetria.
+      '''
+    }
+
     connectors = servico 'Connectors Worker' {
       #typescript #v1 #fork-dust #e2 #construindo
       technology 'Node.js, Hono, Temporal TypeScript SDK, Drizzle; API pública do Notion por HTTP direto (ADR-0049); Drive API v3 e Sheets API v4 por HTTP direto (ADR-0050)'
@@ -1155,8 +1168,9 @@ model {
   agora.callBridge -> livekit 'uma conexão por agent; ouve a trilha de cada pessoa (WebRTC, #1216)'
   agora.callBridge -> llm 'transcrição em tempo real da fala de cada pessoa (gpt-live-transcribe, #1216)'
   agora.callBridge -> observability 'OTLP/HTTP'
-  agora.api.calls -> attendee 'envia e retira bots, toca a voz do agent e escreve no chat da call (HTTP, porta MeetingBot, #1043)'
-  attendee -> agora.api.calls 'webhooks assinados por HMAC: falas, estado do bot, quem fala e quem está (#1043)'
+  agora.api.calls -> agora.meetingGateway 'leva os agents a uma reunião externa e os tira dela (porta MeetingGateway, #1230, ADR-0143)'
+  agora.meetingGateway -> meetingPlatforms 'entra na reunião como convidado, ouve e fala (WebRTC pelo Chrome, #1228)'
+  agora.meetingGateway -> livekit 'leva o áudio da reunião ao canal da call, como meeting_… (WebRTC, #1228)'
   cloudflareEmail -> agora.api.calls 'convite da agenda, assinado com carimbo de tempo (#1043, F8)'
   agora.runWorker -> agora.api.calls 'workflow da call: a vez de cada agent e a fala da resposta (#1043)'
   agora.api.calls -> llm 'voz do agent (OpenAI TTS, porta SpeechSynthesizer, #1043)'

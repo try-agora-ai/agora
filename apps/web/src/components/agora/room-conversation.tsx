@@ -29,6 +29,7 @@ import { reactionsFor, shouldReadReactionHistory } from "@/lib/message-reactions
 import { runStepLines } from "@/lib/run-steps.ts";
 import { cn } from "@/lib/utils.ts";
 import { ApprovalCard } from "./approval-card.tsx";
+import { type AuthorCardSubject, authorCardKey } from "./author-card.tsx";
 import { CallCard } from "./call-card.tsx";
 import { CreationProposalCard } from "./creation-proposal-card.tsx";
 import { DaySeparator } from "./day-separator.tsx";
@@ -72,6 +73,8 @@ type Props = {
   photos?: ReadonlyMap<string, string>;
   /** An agent's name now, or the one its last change of the Room recorded (#19). */
   agentName: (agentId: string) => string;
+  /** #1235: the card of a message's author, opened from their name or face; absent, none opens. */
+  authorCard?: ((author: { type: "user" | "agent"; id: string }) => AuthorCardSubject | undefined) | undefined;
   /** The runs that stopped or failed whose line the Room shows until dismissed (#20). */
   notices: RunNotice[];
   /** #1158: Try again on the line of a run a person stopped, by run, only for who may. */
@@ -161,6 +164,7 @@ export function RoomConversation({
   names,
   photos,
   agentName,
+  authorCard,
   notices,
   stopRetries,
   nameOf,
@@ -512,6 +516,7 @@ export function RoomConversation({
               replyRuns.get(event.seq),
               event.payload.replyToSeq && quotes.requestAt(event.payload.replyToSeq),
               log.newerCounts.get(event.seq),
+              authorCardKey(authorCard?.(event.author)),
               ...names.values(),
             ]
           : [
@@ -526,6 +531,7 @@ export function RoomConversation({
               // Stryker disable next-line EqualityOperator: this boolean is only a memo key; negating it preserves exactly when it changes.
               lastWaiting === event.seq,
               photos?.get(event.author.id),
+              authorCardKey(authorCard?.(event.author)),
               ...names.values(),
             ];
       }
@@ -587,6 +593,7 @@ export function RoomConversation({
           agentId={personal ? undefined : event.author.id}
           state="default"
           authorName={agentName(event.author.id)}
+          authorCard={personal ? undefined : authorCard?.(event.author)}
           text={event.payload.text}
           citations={citedSources(
             roomId,
@@ -651,6 +658,7 @@ export function RoomConversation({
             : { side: "start", actor: "person", state: mentionsYou ? "mentionsYou" : "default" })}
           authorName={names.get(event.author.id) ?? "Unknown person"}
           authorPhoto={{ userId: event.author.id, version: photos?.get(event.author.id) ?? null }}
+          authorCard={own ? undefined : authorCard?.(event.author)}
           text={event.payload.text}
           mentionSpans={event.payload.mentionSpans}
           attachments={attachmentLinks(roomId, event.payload.attachments)}
