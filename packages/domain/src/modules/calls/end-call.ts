@@ -5,7 +5,7 @@ import { nameBasedUuid, uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { canEndCall } from "../policy/index.ts";
-import { appendEvent, listMessagesUpTo, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
+import { appendEvent, countCallEvents, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
 import { queueRuns } from "../runs/index.ts";
 import { callRoomName } from "./call-room.ts";
 import { type CallView, readCallView, starterOf } from "./call-view.ts";
@@ -16,16 +16,45 @@ type CallEndDeps = Pick<
   "db" | "redis" | "clock" | "logger" | "calls" | "callMedia" | "meetingGateway" | "runLauncher"
 >;
 
+/** #1265: what the first agent of a call with no line says in the Room, in place of a summary. */
+const NOTHING_TO_SUMMARIZE = "Nothing to summarize: no one spoke in this call.";
+
+/**
+ * #1265: a call with no line gets one line from its first agent saying so, a reply to the `call.ended` as a summary
+ * is, instead of a run that could only invent one. Written once per call, by its name-based id.
+ */
+async function postNothingToSummarize(deps: CallEndDeps, scope: WorkspaceScope, found: CallRecord, endedSeq: number) {
+  const [first] = await listCallAgents(deps.db, scope, found.id);
+  if (first === undefined) return;
+  const posted = await appendEvent(
+    deps,
+    scope,
+    {
+      roomId: found.roomId,
+      eventId: nameBasedUuid(`call.nothing_to_summarize:${found.id}`),
+      type: "message.posted",
+      author: { type: "agent", id: first.agentId },
+      payload: { text: NOTHING_TO_SUMMARIZE, replyToSeq: endedSeq },
+    },
+    // A fixed line of the platform's, written for the call's own agent: no person asked for it.
+    { authorize: async () => ok(undefined) },
+  );
+  if (!posted.ok) throw new Error(`The line of a call with nothing to summarize was refused: ${posted.error.code}`);
+}
+
 /**
  * #1043 (F7): the first agent of the call writes its summary in the Room, a run whose trigger is the `call.ended` and
- * whose requester is who started the call. A call with no line has nothing to summarize.
+ * whose requester is who started the call. #1265: a call with no line of its own has nothing to summarize.
  */
 async function requestCallSummary(deps: CallEndDeps, scope: WorkspaceScope, found: CallRecord, endedSeq: number) {
+  const counted = await countCallEvents(deps.db, scope, found.roomId, [found.id]);
+  if ((counted.get(found.id)?.lines ?? 0) === 0) {
+    await postNothingToSummarize(deps, scope, found, endedSeq);
+    return;
+  }
   const auth = await starterOf(deps.db, scope, found);
   const [first] = await listCallAgents(deps.db, scope, found.id);
   if (auth === null || first === undefined) return;
-  const lines = await listMessagesUpTo(deps.db, auth, { roomId: found.roomId, upTo: endedSeq, after: 0, limit: 200 });
-  if (!lines.some((line) => line.speaker !== undefined)) return;
   try {
     const [queued] = await queueRuns(deps, auth, {
       roomId: found.roomId,
