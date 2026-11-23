@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { MessageParts } from "@/lib/api.ts";
 import { ATTACHMENT_ACCEPT, attachmentProblem, MAX_ATTACHMENTS } from "@/lib/attachments.ts";
+import { keepComposerDraft, readComposerDraft } from "@/lib/composer-draft.ts";
 import { useDictation } from "@/lib/dictation.ts";
 import {
   type Draft,
@@ -104,8 +105,13 @@ type Props = {
   working?: Array<{ id: string; name: string }>;
   /** ADR-0122: stops the work of `agentIds` (ADR-0071), then sends the message as a fresh request. */
   onStopAndSend?: (agentIds: string[], text: string, mentions: MessageParts) => void;
+  /** #1231: where this browser keeps the text being written; without it, nothing is kept. */
+  draftKey?: string | undefined;
   ref?: Ref<ComposerHandle>;
 };
+
+// #1231: the draft is kept this long after the last change, not at every key; leaving the Room keeps it at once.
+const KEEP_DRAFT_AFTER_MS = 300;
 
 // The same limit as the API's; checked here too so the person learns it without losing the text.
 const MAX_MESSAGE_LENGTH = 20_000;
@@ -226,14 +232,20 @@ export function Composer({
   compact = false,
   working = [],
   onStopAndSend,
+  draftKey,
   ref,
 }: Props) {
+  // #1231: what was written here before; a mention or text the Room opens with takes its place.
+  const [kept] = useState(() =>
+    draftKey === undefined || initialMention || initialText ? "" : readComposerDraft(draftKey),
+  );
   const [draft, setDraft] = useState<Draft>(() => {
+    if (kept !== "") return { ...emptyDraft, text: kept };
     if (!initialMention) return initialText ? { ...emptyDraft, text: initialText } : emptyDraft;
     const mentioning = draftMentioning(initialMention);
     return initialText ? { ...mentioning, text: `${mentioning.text}${initialText}` } : mentioning;
   });
-  const [caret, setCaret] = useState(0);
+  const [caret, setCaret] = useState(kept.length);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [refusalAction, setRefusalAction] = useState<RefusalAction | null>(null);
   // The `@` whose list the person closed with Esc; it opens again once the draft changes.
@@ -242,7 +254,8 @@ export function Composer({
   const [scrollTop, setScrollTop] = useState(0);
   const textarea = useRef<HTMLTextAreaElement>(null);
   // Where the caret goes after a change the composer made itself (a mention inserted or removed whole).
-  const moveCaret = useRef<number | null>(null);
+  // A kept draft comes back with the caret at its end (#1231).
+  const moveCaret = useRef<number | null>(kept === "" ? null : kept.length);
   const note = composerNote(draft.text, refusal);
   // ADR-0122: the agents at work this draft mentions, a name written whole by hand included.
   const steered = steeredBy(resolveTyped(draft, candidates, { final: true }), working);
@@ -316,6 +329,25 @@ export function Composer({
   useLayoutEffect(() => {
     if (draftText !== "" || textarea.current?.style.height) fitHeight();
   }, [draftText, fitHeight]);
+
+  // #1231: kept a moment after the last change; an empty draft, as after sending, is forgotten.
+  useEffect(() => {
+    if (draftKey === undefined) return;
+    const timer = setTimeout(() => keepComposerDraft(draftKey, draftText), KEEP_DRAFT_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [draftKey, draftText]);
+  // Leaving the Room or the page keeps at once what the wait above had not kept yet.
+  const latestText = useRef(draftText);
+  latestText.current = draftText;
+  useEffect(() => {
+    if (draftKey === undefined) return;
+    const keepNow = () => keepComposerDraft(draftKey, latestText.current);
+    window.addEventListener("pagehide", keepNow);
+    return () => {
+      window.removeEventListener("pagehide", keepNow);
+      keepNow();
+    };
+  }, [draftKey]);
 
   // Review of #1067: the same draft wraps differently when the field's width changes (a phone turned, a panel opened).
   useLayoutEffect(() => {

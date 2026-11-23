@@ -15,6 +15,7 @@ import {
   signInUrl,
   signOut,
 } from "@/lib/api.ts";
+import { forgetComposerDrafts } from "@/lib/composer-draft.ts";
 import { forgetInviteToken, keepInviteToken, readInviteToken } from "@/lib/invite-token.ts";
 import { keepListsOf } from "@/lib/list-memory.ts";
 import { followLocation } from "@/lib/location.ts";
@@ -127,6 +128,14 @@ function Screens({
   const [openingPath] = useState(location.pathname);
   const opening = areaAt(openingPath);
   const firstSession = useRef(initialSession);
+  // #1231: signing out forgets every draft, so the next person in this browser finds none. It runs after the Room's
+  // composer is gone, since leaving keeps its draft; a session that only expired keeps them for the same person.
+  const signedOutByPerson = useRef(false);
+  useEffect(() => {
+    if (state.kind !== "signed-out" || !signedOutByPerson.current) return;
+    signedOutByPerson.current = false;
+    forgetComposerDrafts();
+  }, [state.kind]);
 
   // #418: saved Members links open People without adding another stop to browser history.
   useEffect(() => {
@@ -246,6 +255,7 @@ function Screens({
     // Only a confirmed sign-out shows the sign-in page; otherwise the session may still be open.
     if (!result.ok)
       return result.failure === "unreachable" ? readFailureText("unreachable") : "Could not sign out. Try again.";
+    signedOutByPerson.current = true;
     setState({ kind: "signed-out" });
     return null;
   }

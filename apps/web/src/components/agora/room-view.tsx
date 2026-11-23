@@ -194,6 +194,8 @@ type Props = {
    * details, people panel nor memory; who is in it never changes.
    */
   direct?: { name: string; photo?: PersonPhoto | undefined } | undefined;
+  /** #1231: where this browser keeps the composer's draft of this Room or direct message; none in the personal chat. */
+  draftKey?: string | undefined;
 };
 
 // How long a read the API did not take waits before it is sent again (#17).
@@ -236,6 +238,7 @@ export function RoomView({
   onCreateAgent,
   initialMention,
   initialText,
+  draftKey,
   openedAt,
   onOpenAgents,
   onOpenTools,
@@ -993,6 +996,7 @@ export function RoomView({
             names={names}
             ref={composer}
             roomName={roomName}
+            draftKey={draftKey}
             initialMention={initialMention}
             initialText={initialText}
             {...(personal && { mentionable: false, autoFocus: true, placeholder: "Ask Metis…" })}
