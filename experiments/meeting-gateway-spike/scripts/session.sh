@@ -1,16 +1,11 @@
 #!/bin/sh
 # Spike #1229: one meeting in the background with a fresh guest profile; the log holds metric lines and states only.
-# Usage: scripts/session.sh <meet-url> [--chromium] [--shots] [cli options...]
-# --shots: one screenshot if the entry fails (refusal or changed page); use it only in a test meeting.
+# Usage: scripts/session.sh <meet-url> [--chromium] [cli options...]
 set -eu
 url=$1
 shift
 if [ "${1:-}" = "--chromium" ]; then
   export AGORA_BROWSER_EXECUTABLE=/usr/bin/chromium
-  shift
-fi
-if [ "${1:-}" = "--shots" ]; then
-  export AGORA_SPIKE_SHOTS=/tmp/spike
   shift
 fi
 cd /app

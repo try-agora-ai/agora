@@ -61,23 +61,14 @@ export async function openMeeting(config, { signal, report }) {
         return original.apply(this, args);
       };
     });
-    // Spike #1229: with AGORA_SPIKE_SHOTS (opt-in), one page screenshot when the entry fails, to see a refusal or a
-    // changed page. Nothing while it works and nothing periodic, so a meeting that renders is never captured.
-    try {
-      call = await join(config.meetUrl, {
-        host,
-        name: config.name,
-        identity: config.identity,
-        signal,
-        onState: (state) => report({ type: "meet", state }),
-      });
-    } catch (error) {
-      const page = host.context.pages()[0];
-      if (config.shotsDir && page && !page.isClosed()) {
-        await page.screenshot({ path: `${config.shotsDir}/join-failed.png` }).catch(() => {});
-      }
-      throw error;
-    }
+    // Spike #1229: no page screenshots. Admission can land before join() settles, so any capture could show the room.
+    call = await join(config.meetUrl, {
+      host,
+      name: config.name,
+      identity: config.identity,
+      signal,
+      onState: (state) => report({ type: "meet", state }),
+    });
     const page = host.context.pages()[0];
     if (!page || page.isClosed()) throw new Error("A página do Meet foi fechada.");
     const active = new URL(page.url());

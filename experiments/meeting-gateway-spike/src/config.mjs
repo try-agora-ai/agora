@@ -73,7 +73,6 @@ export function readOptions(args, env = process.env) {
     browserExecutable: env.AGORA_BROWSER_EXECUTABLE?.trim() || undefined,
     // Fallback measured by the spike only: a host without user namespaces cannot give Chrome its sandbox.
     noSandbox: server && env.AGORA_CHROME_NO_SANDBOX === "1",
-    shotsDir: env.AGORA_SPIKE_SHOTS?.trim() || undefined,
     identity: values.guest ? "guest" : "account",
     expectedParticipants: Number(participants),
     contextPath: values.context ? resolve(values.context) : null,

@@ -9,7 +9,7 @@ A POC original não foi alterada. Esta cópia tem o mínimo para o servidor e pa
 - **Biblioteca.** `@vibeconferencing/calls` (MIT) não é copiada para o monorepo: `scripts/fetch-vendor.sh` baixa o commit `5f03e0e` do repositório original, confere o sha256 e aplica a correção da POC (`vendor.patch`, a admissão pelo botão People com `aria-labelledby`).
 - **Navegador.** Google Chrome por padrão (canal `chrome`); `AGORA_BROWSER_EXECUTABLE=/usr/bin/chromium` troca pelo Chromium. Os dois estão na imagem.
 - **Sandbox do Chrome.** A biblioteca mantém o sandbox ligado e a imagem roda como o usuário `node`. Num contêiner sem user namespaces (o Docker com o seccomp padrão, e talvez o Railway), o Chrome não sobe com sandbox; `AGORA_CHROME_NO_SANDBOX=1` o desliga. O spike registra qual dos dois o Railway aceitou.
-- **Captura da falha, opcional.** Com `AGORA_SPIKE_SHOTS=<pasta>` (`--shots` no `session.sh`, desligado por padrão), uma única captura da página em `join-failed.png` quando a entrada falha (recusa ou página mudada). Não há captura enquanto a entrada funciona nem depois da admissão. Use só numa reunião de teste.
+- **Sem capturas de tela.** A admissão pode acontecer antes de a biblioteca avisar, então qualquer captura poderia mostrar a sala. O diagnóstico de uma entrada que falhou vem do código de erro da biblioteca (`ui-changed`, recusa), que vai para o log sem conteúdo.
 - **Modo servidor** (`AGORA_SPIKE_SERVER=1`, ligado na imagem): `--transcribe` e `AGORA_TRANSCRIBE` são recusados, os links citados pela busca não vão para o log e a janela não é minimizada (no Xvfb ninguém a vê, e minimizada o Chrome atrasa os timers da página).
 - **Medidas**, uma linha `metric {json}` por medida, só números, estados e ids:
   - `audible-latency`: do último trecho com voz no áudio da sala que chega ao bot até a primeira amostra audível da voz do agent no microfone virtual, medido no relógio de áudio da página. É a latência percebida menos a ida e a volta pela rede do Meet.
@@ -30,7 +30,7 @@ railway ssh --service meeting-gateway-spike --environment staging -- sh -c 'tail
 railway ssh --service meeting-gateway-spike --environment staging -- sh -c 'node /app/scripts/summarize.mjs "$(ls -t /tmp/spike/*.log | head -1)"'
 ```
 
-`session.sh` abre uma reunião em segundo plano, com perfil de convidado novo ("Agora Lab (IA)"), e escreve o log em `/tmp/spike/`. Para sair: `railway ssh … -- pkill -INT -f 'node src/cli.mjs'` (num `sh -c` o padrão casaria com o próprio shell). Com `--shots`, a captura de uma falha sai com `railway ssh … -- base64 /tmp/spike/join-failed.png`.
+`session.sh` abre uma reunião em segundo plano, com perfil de convidado novo ("Agora Lab (IA)"), e escreve o log em `/tmp/spike/`. Para sair: `railway ssh … -- pkill -INT -f 'node src/cli.mjs'` (num `sh -c` o padrão casaria com o próprio shell).
 
 ## Rodar local
 
