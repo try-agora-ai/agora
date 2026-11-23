@@ -8,6 +8,8 @@ export { createVaultConnectionCredentials } from "./adapters/credentials/vault-c
 export { createVaultToolTokens } from "./adapters/credentials/vault-tool-tokens.ts";
 export { createDnsDomainRecords } from "./adapters/dns/dns-domain-records.ts";
 export { createLiveKitCallMedia } from "./adapters/livekit/livekit-call-media.ts";
+export { createGatewayModels } from "./adapters/llm-gateway/gateway-models.ts";
+export { catalogModel } from "./adapters/llm-gateway/model-catalog.ts";
 export { createLogMailer } from "./adapters/log-mailer/log-mailer.ts";
 export { createMcpToolServer } from "./adapters/mcp/mcp-tool-server.ts";
 export { createOpenAiMeetingNotesWriter } from "./adapters/openai/openai-meeting-notes.ts";

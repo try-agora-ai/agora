@@ -78,6 +78,8 @@ export type RunWorkerOptions = {
   deps: RoutineActivityDeps;
   settings: RunSettings;
   subscriptions?: Parameters<typeof tracedAgentRuntime>[1];
+  /** #1225 (ADR-0141): whether the agent runtime sends the catalog's models through the LLM gateway. */
+  llmGateway?: boolean;
   /**
    * #18, item 9: the SDK groups heartbeats and sends one at most this often; a cancellation reaches the activity
    * only in the answer to one. Temporal's default (0.8 × the heartbeat timeout) makes it take some 22 seconds.
@@ -100,7 +102,9 @@ export function createRunWorker(options: RunWorkerOptions): Promise<Worker> {
       ...createActivities(
         {
           ...options.deps,
-          agentRuntime: tracedAgentRuntime(options.deps.agentRuntime, options.subscriptions),
+          agentRuntime: tracedAgentRuntime(options.deps.agentRuntime, options.subscriptions, {
+            gateway: options.llmGateway === true,
+          }),
           agoraHelp: readAgoraHelp(),
         },
         options.settings,
@@ -118,12 +122,16 @@ export function createRunWorker(options: RunWorkerOptions): Promise<Worker> {
       // #709 (d): a draft rewritten by the workspace's model.
       ...createDraftActivities({
         ...options.deps,
-        agentRuntime: tracedAgentRuntime(options.deps.agentRuntime, options.subscriptions),
+        agentRuntime: tracedAgentRuntime(options.deps.agentRuntime, options.subscriptions, {
+          gateway: options.llmGateway === true,
+        }),
       }),
       // #761: Metis in the agent's editor; #766, with the usage guide its "Agora help" Skill reads.
       ...createAgentAssistActivities({
         ...options.deps,
-        agentRuntime: tracedAgentRuntime(options.deps.agentRuntime, options.subscriptions),
+        agentRuntime: tracedAgentRuntime(options.deps.agentRuntime, options.subscriptions, {
+          gateway: options.llmGateway === true,
+        }),
         agoraHelp: readAgoraHelp(),
       }),
     },

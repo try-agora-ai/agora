@@ -69,6 +69,7 @@ it("the Owner switches a model off and picks the default; the form offers only t
         id: "test",
         name: "test",
         enabled: true,
+        status: "ready",
         models: [
           { id: "test-small", name: "Test small", enabled: true },
           { id: "test-large", name: "Test large", enabled: true },

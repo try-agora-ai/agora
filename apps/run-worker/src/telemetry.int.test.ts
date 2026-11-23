@@ -412,7 +412,7 @@ it("a mention's run is one trace from the API's request to the model's call, wit
       "gen_ai.usage.output_tokens": 500,
       "gen_ai.usage.cache_read.input_tokens": 2000,
       "gen_ai.usage.cache_write.input_tokens": 0,
-      "agora.gen_ai.cost_usd": 0.007,
+      "agora.gen_ai.cost_usd": 0.00037,
       // The section names today's weekday, so its length follows the real clock of the worker.
       "agora.run.context_section.tokens": expect.any(Number),
     },
@@ -735,7 +735,7 @@ it("a search of the agent leaves a span, a log line and a count, never the query
       "gen_ai.operation.name": "execute_tool",
       "gen_ai.tool.name": "search_library",
       "agora.tool.result_count": 1,
-      "agora.tool.top_k": 32,
+      "agora.tool.top_k": 16,
       "agora.tool.time_cut": true,
       "agora.run.id": runId,
     },

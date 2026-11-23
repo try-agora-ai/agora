@@ -84,7 +84,17 @@ const ModelSettingsModel = z.strictObject({ id: z.string(), name: z.string(), en
  */
 export const ModelSettingsResponse = z.strictObject({
   providers: z.array(
-    z.strictObject({ id: z.string(), name: z.string(), enabled: z.boolean(), models: z.array(ModelSettingsModel) }),
+    z.strictObject({
+      id: z.string(),
+      name: z.string(),
+      enabled: z.boolean(),
+      /**
+       * #1225: whether the provider can be used now. `not_configured`: the LLM gateway has no model of it;
+       * `unreachable`: the gateway did not answer. A provider that is not ready has no models.
+       */
+      status: z.enum(["ready", "not_configured", "unreachable"]),
+      models: z.array(ModelSettingsModel),
+    }),
   ),
   /** The default of a new agent (#1155: every workspace with a model on has one); `null` only when no model is on. */
   defaultModelId: z.string().nullable(),

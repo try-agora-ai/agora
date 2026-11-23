@@ -130,6 +130,7 @@ const worker = await createRunWorker({
   deps,
   settings: config.run,
   subscriptions: config.subscriptions,
+  llmGateway: config.llmGateway !== undefined,
   maxHeartbeatThrottleMs: config.maxHeartbeatThrottleMs,
   shutdownGraceMs: config.shutdownGraceMs,
   // The image carries the workflows bundled by the build next to this file; from source they are bundled now.

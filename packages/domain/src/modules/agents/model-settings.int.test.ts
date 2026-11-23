@@ -93,12 +93,19 @@ it("without a choice, every provider and model of the catalog is on and the firs
         id: "test",
         name: "test",
         enabled: true,
+        status: "ready",
         models: [
           { id: "test-small", name: "Test small", enabled: true },
           { id: "test-large", name: "Test large", enabled: true },
         ],
       },
-      { id: "openai", name: "OpenAI", enabled: true, models: [{ id: "other-1", name: "Other one", enabled: true }] },
+      {
+        id: "openai",
+        name: "OpenAI",
+        enabled: true,
+        status: "ready",
+        models: [{ id: "other-1", name: "Other one", enabled: true }],
+      },
     ],
     defaultModelId: "test-small",
     defaultModelChosen: false,
@@ -336,6 +343,7 @@ it("names the providers of the catalog", async () => {
       new FakeModelProvider([{ id: "gpt-5", name: "GPT-5", provider: "openai" }]),
       new FakeModelProvider([{ id: "gpt-5.5", name: "GPT-5.5", provider: "openai-codex" }]),
       new FakeModelProvider([{ id: "claude", name: "Claude", provider: "anthropic" }]),
+      new FakeModelProvider([{ id: "deepseek-flash", name: "DeepSeek V4.1 Flash", provider: "deepseek" }]),
     ],
   });
   const owner = await ownerOfNewWorkspace(deps, ada);
@@ -345,6 +353,39 @@ it("names the providers of the catalog", async () => {
   expect(settings.ok && settings.value.providers.map((provider) => provider.name)).toEqual([
     "OpenAI",
     "OpenAI (subscription)",
-    "Anthropic (subscription)",
+    "Anthropic",
+    "DeepSeek",
+  ]);
+});
+
+// fails if: a provider the LLM gateway offers no model of disappears from Manage instead of saying it is not
+// configured, or a provider with models reads as not configured (#1225)
+it("a provider without models in the gateway shows why, beside those that are ready", async () => {
+  const deps = makeTestDeps({
+    modelProviders: [
+      new FakeModelProvider(
+        [{ id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" }],
+        [
+          { provider: "openai", status: "ready" },
+          { provider: "anthropic", status: "not_configured" },
+          { provider: "deepseek", status: "unreachable" },
+        ],
+      ),
+      new FakeModelProvider([
+        { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6 (subscription)", provider: "anthropic" },
+      ]),
+    ],
+  });
+  const owner = await ownerOfNewWorkspace(deps, ada);
+
+  const settings = await getModelSettings(deps, owner.auth);
+
+  expect(
+    settings.ok &&
+      settings.value.providers.map((provider) => [provider.id, provider.status, provider.models.map((m) => m.id)]),
+  ).toEqual([
+    ["openai", "ready", ["gpt-6-luna"]],
+    ["anthropic", "ready", ["claude-sonnet-4-6"]],
+    ["deepseek", "unreachable", []],
   ]);
 });
