@@ -211,7 +211,8 @@ it("reads how long an approval waits, and when a decision is told again, from th
 });
 
 // fails if: how long an external call's gateway may be quiet before the system ends the call, or how often that is
-// checked, is not read from the environment, or a quiet shorter than the gateway's own report window is taken (#1270)
+// checked, is not read from the environment, or a quiet shorter than the gateway's own report window, or longer than the queue keeps its last report, is taken
+// (#1270)
 it("reads how long a meeting gateway may be quiet, and how often that is checked, from the environment", () => {
   const config = loadConfig({
     ...required,
@@ -220,6 +221,7 @@ it("reads how long a meeting gateway may be quiet, and how often that is checked
   });
   expect(config.meetingGatewaySweep).toEqual({ quietForMs: 600_000, checkEveryMs: 30_000 });
   expect(() => loadConfig({ ...required, CALL_GATEWAY_QUIET_AFTER_MS: "60000" })).toThrow(ConfigError);
+  expect(() => loadConfig({ ...required, CALL_GATEWAY_QUIET_AFTER_MS: "90000000" })).toThrow(ConfigError);
 });
 
 // fails if: the limit of cost is kept in dollars, as a fraction, or is not a whole number of millionths of a dollar:

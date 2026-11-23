@@ -281,9 +281,9 @@ const WorkerEnv = z.object({
    * #1270 (ADR-0144): a call in an external meeting whose meeting gateway has not reported on it this long (from the
    * call's start when it never did), and whose request no longer waits in the queue, is ended by the system with
    * `meeting_failed`; checked this often. Longer than the gateway's own report window (60 s), so a live gateway is never
-   * taken for gone.
+   * taken for gone; at most a day, as long as the queue keeps when the gateway last reported.
    */
-  CALL_GATEWAY_QUIET_AFTER_MS: z.coerce.number().int().min(120_000).max(2_147_483_647).default(300_000),
+  CALL_GATEWAY_QUIET_AFTER_MS: z.coerce.number().int().min(120_000).max(86_400_000).default(300_000),
   CALL_GATEWAY_CHECK_INTERVAL_MS: ms(60_000),
   /** How long a shutdown waits for activities in flight before cancelling them; 0 hands them to another worker. */
   SHUTDOWN_GRACE_MS: z.coerce.number().int().min(0).max(2_147_483_647).default(0),

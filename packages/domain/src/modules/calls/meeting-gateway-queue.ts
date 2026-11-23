@@ -40,7 +40,10 @@ const ENDS: Partial<Record<GatewayState, CallEndReason>> = {
   left: "meeting_left",
 };
 
-/** Kept a day: a gateway quiet that long is gone, and the sweep counts from the call's start instead. */
+/**
+ * Kept a day (the run worker's CALL_GATEWAY_QUIET_AFTER_MS is at most that): a gateway quiet that long is gone, and
+ * the sweep counts from the call's start instead.
+ */
 async function heardNow(deps: Pick<Deps, "redis" | "clock">, callId: string) {
   await deps.redis.putExpiring(heardKey(callId), String(deps.clock.now().getTime()), LEAVE_SECONDS);
 }
@@ -115,6 +118,8 @@ export async function claimMeeting(
 ): Promise<MeetingAssignment | null> {
   const [queued = []] = await deps.redis.readExpiringSets([QUEUE_KEY], deps.clock.now().getTime());
   for (const callId of queued) {
+    // #1270: heard before the request leaves the queue, so the sweep never sees a call being taken as one with neither.
+    await heardNow(deps, callId);
     const raw = await deps.redis.take(pendingKey(callId));
     await deps.redis.removeFromExpiringSet(QUEUE_KEY, callId);
     const pending = raw === null ? undefined : readPending(raw);
@@ -124,7 +129,6 @@ export async function claimMeeting(
     const auth = await starterOf(deps.db, { workspaceId: found.workspaceId }, found);
     if (auth === null) continue;
     await deps.redis.putExpiring(attendingKey(callId), "joining", ATTENDING_SECONDS);
-    await heardNow(deps, callId);
     const roomName = (await findRoomName(deps.db, auth, found.roomId)) ?? "Room";
     deps.logger.info("meeting gateway claimed", { callId: toPublicId("call", callId), platform: found.platform });
     return {
