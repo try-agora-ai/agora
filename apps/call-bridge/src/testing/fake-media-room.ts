@@ -10,8 +10,30 @@ type Joined = { token: string; listens: boolean; hearing?: Hearing; left: boolea
 export class FakeMediaRoom implements MediaRoom {
   readonly joined: Joined[] = [];
   readonly refuse = new Set<string>();
+  /** Joins with these tokens wait until the test lets them through. */
+  private readonly held = new Map<string, PromiseWithResolvers<void>>();
+
+  /** The next join with `token` waits; the returned function lets it through. */
+  hold(token: string): () => void {
+    const gate = Promise.withResolvers<void>();
+    this.held.set(token, gate);
+    return () => gate.resolve();
+  }
+
+  /** Whether a join with `token` is waiting. */
+  waiting(token: string): boolean {
+    return this.held.has(token) && this.pending.has(token);
+  }
+  private readonly pending = new Set<string>();
 
   async join(input: { url: string; token: string; hearing?: Hearing }): Promise<MediaConnection> {
+    const gate = this.held.get(input.token);
+    if (gate !== undefined) {
+      this.pending.add(input.token);
+      await gate.promise;
+      this.held.delete(input.token);
+      this.pending.delete(input.token);
+    }
     if (this.refuse.has(input.token)) throw new Error("FakeMediaRoom: refused");
     const closed = Promise.withResolvers<void>();
     const entry: Joined = {

@@ -68,7 +68,10 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
   /** The agents of the call that are not in it: the ones that could not enter. */
   const missing = new Set<string>();
   const anyClosed = Promise.withResolvers<void>();
-  let retrying = false;
+  /** The retry under way, which the session's end waits for before it leaves. */
+  let retrying: Promise<void> | null = null;
+  /** Set once the session is leaving: an agent that gets in after it is taken out at once. */
+  let ending = false;
 
   /** Brings each agent of `agents` in; the first one in listens. */
   async function enter(joined: BridgeJoinResponse, agents: BridgeJoinResponse["agents"]) {
@@ -92,6 +95,11 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
               }
             : {}),
         });
+        if (ending) {
+          // In after the session ended (a retried join that was slow): out again, never left alone in the room.
+          await connection.leave();
+          continue;
+        }
         connections.push(connection);
         missing.delete(entering.agentId);
         void connection.closed.then(() => anyClosed.resolve());
@@ -111,7 +119,9 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
       if (connections.length === 0) return;
       await Promise.race([stopped.promise, anyClosed.promise]);
     } finally {
+      ending = true;
       listener.close();
+      await retrying;
       await Promise.all(
         connections.map((one) =>
           one
@@ -123,24 +133,28 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
   }
 
   async function retryMissing() {
-    if (retrying || missing.size === 0 || connections.length === 0) return;
-    retrying = true;
     try {
       const joined = await deps.api.joinCall(callId);
-      if (joined !== null)
+      if (joined !== null && !ending) {
         await enter(
           joined,
           joined.agents.filter((agent) => missing.has(agent.agentId)),
         );
+      }
     } catch (error) {
       deps.logger.warn("call agents not retried", { ...ids, ...errorFields(error) });
-    } finally {
-      retrying = false;
     }
+  }
+
+  function retry() {
+    if (ending || retrying !== null || missing.size === 0 || connections.length === 0) return;
+    retrying = retryMissing().finally(() => {
+      retrying = null;
+    });
   }
 
   const done = run()
     .catch((error: unknown) => deps.logger.warn("call session failed", { ...ids, ...errorFields(error) }))
     .finally(() => deps.logger.info("call session ended", ids));
-  return { done, retry: () => void retryMissing(), stop: () => stopped.resolve() };
+  return { done, retry, stop: () => stopped.resolve() };
 }

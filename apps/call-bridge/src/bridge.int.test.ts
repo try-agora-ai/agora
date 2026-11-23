@@ -207,3 +207,23 @@ it("brings in later an agent that could not enter at first, and keeps the others
   expect(media.joined.map((one) => one.listens)).toEqual([true, false]);
   await bridge.stop();
 });
+
+// fails if: an agent whose retried join ends after the call's session ended stays in the room alone (#1216)
+it("takes out an agent whose retried join ends after the session ended", async () => {
+  const { api, media, bridge, advance } = bridgeWith();
+  api.startCall(CALL, [ATLAS, NOVA]);
+  media.refuse.add(`token:${ATLAS.agentId}`);
+  await bridge.reconcile();
+  await vi.waitFor(() => expect(media.present()).toEqual([`token:${NOVA.agentId}`]));
+
+  media.refuse.clear();
+  const release = media.hold(`token:${ATLAS.agentId}`);
+  advance(10_000);
+  await bridge.reconcile();
+  await vi.waitFor(() => expect(media.waiting(`token:${ATLAS.agentId}`)).toBe(true));
+  const stopping = bridge.stop();
+  release();
+  await stopping;
+
+  expect(media.present()).toEqual([]);
+});
