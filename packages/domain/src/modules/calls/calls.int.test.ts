@@ -191,7 +191,7 @@ it("a gateway that does not leave fails the end, and ending the call again takes
 
 // fails if: the Room's call does not carry where the gateway is in the meeting, or a gateway that does not answer
 // breaks the reading of the call
-it("the call in progress carries the meeting's link and where the gateway is in it; a silent gateway leaves it null", async () => {
+it("the call in progress carries its platform and where the gateway is in it, never the link; a silent gateway leaves it null", async () => {
   const { deps } = meetingDeps();
   const { owner, roomId, agentId } = await roomWithAgent(deps, ADA);
   const started = await startCall(deps, owner, {
@@ -204,7 +204,9 @@ it("the call in progress carries the meeting's link and where the gateway is in 
 
   const active = await getActiveCall(deps, owner, roomId);
 
-  expect(active.ok && active.value).toMatchObject({ platform: "zoom", meetingUrl: ZOOM, meetingState: "joining" });
+  expect(active.ok && active.value).toMatchObject({ platform: "zoom", meetingState: "joining" });
+  // ADR-0143: the link, with any passcode in it, stays in the call's table and the request to the gateway.
+  expect(JSON.stringify(active)).not.toContain("81234567890");
   const down: MeetingGateway = {
     ...fakeMeetingGateway(),
     state: async () => {

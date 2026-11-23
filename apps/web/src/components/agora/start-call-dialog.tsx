@@ -23,6 +23,8 @@ type Props = {
    * Zoom or Teams whose link the person pastes ("Bring agent to meeting").
    */
   place?: "room" | "meeting";
+  /** #1244: the agents picked when it opens: those of the call the meeting refused, to bring them again. */
+  initialAgentIds?: string[] | undefined;
 };
 
 const MEETING_LINK_HINT = "A Google Meet, Zoom or Microsoft Teams meeting link.";
@@ -35,9 +37,11 @@ const MAX_AGENTS = 3;
  * the call's audio channel is opened by the API. #1244 (ADR-0143): the same dialog brings the agents to an external
  * meeting, with its link, recognized by its platform.
  */
-export function StartCallDialog({ open, onClose, agents, onSubmit, place = "room" }: Props) {
+export function StartCallDialog({ open, onClose, agents, onSubmit, place = "room", initialAgentIds = [] }: Props) {
   const meeting = place === "meeting";
-  const [picked, setPicked] = useState<string[]>([]);
+  const [picked, setPicked] = useState<string[]>(() =>
+    initialAgentIds.filter((agentId) => agents.some((agent) => agent.agentId === agentId)),
+  );
   const [link, setLink] = useState("");
   const [linkProblem, setLinkProblem] = useState<string | null>(null);
   const [agentsProblem, setAgentsProblem] = useState<string | null>(null);

@@ -44,7 +44,6 @@ export function useRoomCall({
   // of calls, and the Room then shows nothing of them, not even the Meetings of calls it had.
   const [answered, setAnswered] = useState(false);
   const [ending, setEnding] = useState(false);
-  const [retrying, setRetrying] = useState(false);
   const [endError, setEndError] = useState<string | null>(null);
   const [presence, setPresence] = useState<Presence>({ kind: "out" });
   const [connection, setConnection] = useState<{ callId: string; url: string; token: string } | null>(null);
@@ -174,30 +173,12 @@ export function useRoomCall({
     return false;
   }
 
-  /**
-   * #1244 (ADR-0143): the meeting refused the agents, or they went out of it: the call ends, and a new one brings the
-   * same agents to the same meeting. One Room has one call at a time, so the end comes first.
-   */
-  async function retry() {
-    if (call === null || call.meetingUrl === null) return;
-    const { meetingUrl } = call;
-    const agentIds = call.agents.map((agent) => agent.agentId);
-    setRetrying(true);
-    if (await end()) {
-      const failure = await start(agentIds, meetingUrl);
-      if (failure !== null) setEndError(failure);
-    }
-    setRetrying(false);
-  }
-
   return {
     call: active ? call : null,
     answered,
     start,
     end,
     ending,
-    retry,
-    retrying,
     endError,
     presence,
     connection: connection?.callId === activeCallId ? connection : null,

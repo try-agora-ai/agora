@@ -13,9 +13,8 @@ export type CallView = {
   roomId: string;
   state: "active" | "ended";
   startedAt: Date;
-  /** #1244: where the call happens, and the external meeting's link (null inside the Room). */
+  /** #1244: where the call happens. The meeting's link is not here: it stays in the call's table (ADR-0143). */
   platform: CallPlatform;
-  meetingUrl: string | null;
   /** #1244 (ADR-0143): where the meeting gateway is in the external meeting, as it answered; null when it did not. */
   meetingState: MeetingGatewayState | null;
   agents: Array<{
@@ -40,7 +39,6 @@ export async function readCallView(db: Db | Tx, auth: AuthContext, found: CallRe
     state: found.state,
     startedAt: found.createdAt,
     platform: found.platform,
-    meetingUrl: found.meetingUrl,
     // Asked of the gateway by whoever needs it (`getActiveCall`), not on every reading of the call.
     meetingState: null,
     agents: agents.map((one) => ({

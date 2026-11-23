@@ -75,8 +75,6 @@ export const CallResponse = z.strictObject({
   startedAt: z.iso.datetime(),
   // #1244: where the call happens; absent from an API from before #1244, whose calls the web started in the Room.
   platform: CallPlatform.default("livekit"),
-  /** #1244: the external meeting's link, to bring the agents to it again; null for a call inside the Room. */
-  meetingUrl: z.string().nullable().default(null),
   /**
    * #1244: where the meeting gateway is in the external meeting, as it answers now; null for a call inside the Room, or
    * while the gateway has not answered.

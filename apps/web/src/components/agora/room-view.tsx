@@ -554,6 +554,8 @@ export function RoomView({
     callsShown && (permissions.canStartCall || permissions.canBringAgentToMeeting || roomCall.answered);
   // Which dialog is open: a call inside the Room, or (#1244) bringing agents to an external meeting.
   const [callDialog, setCallDialog] = useState<"room" | "meeting" | null>(null);
+  // #1244: the agents of the call a meeting refused, picked again when Try again opens the dialog.
+  const [againAgentIds, setAgainAgentIds] = useState<string[]>([]);
   const activeCall = roomCall.call;
   const startedCall =
     activeCall !== null &&
@@ -665,8 +667,17 @@ export function RoomView({
               agentNames: activeCall.agents.map((agent) => agent.name),
             }
       }
-      onRetry={() => void roomCall.retry()}
-      retrying={roomCall.retrying}
+      // #1244 (ADR-0143): the link stays on the server, so Try again ends the refused call and opens the dialog with
+      // its agents picked; the person pastes the link again. A failed end stays on the band, a failed start in the dialog.
+      onRetry={() => {
+        const agentIds = activeCall?.agents.map((agent) => agent.agentId) ?? [];
+        void roomCall.end().then((ended) => {
+          if (!ended) return;
+          setAgainAgentIds(agentIds);
+          setCallDialog("meeting");
+        });
+      }}
+      retrying={roomCall.ending}
       whoIs={whoIsInCall}
       canEnd={permissions.canStartCall || startedCall}
       ending={roomCall.ending}
@@ -1225,8 +1236,12 @@ export function RoomView({
         // One per place, so a link typed for a meeting does not linger in the other.
         key={callDialog ?? "closed"}
         place={callDialog ?? "room"}
+        initialAgentIds={againAgentIds}
         open={callDialog !== null}
-        onClose={() => setCallDialog(null)}
+        onClose={() => {
+          setCallDialog(null);
+          setAgainAgentIds([]);
+        }}
         agents={people.agents.filter((agent) => !agent.archived)}
         onSubmit={roomCall.start}
       />

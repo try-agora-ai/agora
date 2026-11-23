@@ -17,7 +17,6 @@ const CALL: CallResponse = {
   state: "active",
   startedAt: "2026-11-22T10:00:00.000Z",
   platform: "livekit",
-  meetingUrl: null,
   meetingState: null,
   agents: [{ agentId: SCOUT, name: "Scout", state: "joining", silencedUntil: null, handRaised: false }],
 };
@@ -314,7 +313,6 @@ const inMeeting = (meetingState: CallResponse["meetingState"], callId = CALL_ID)
   ...CALL,
   callId,
   platform: "google_meet",
-  meetingUrl: MEET,
   meetingState,
 });
 const IN_MEETING = (meetingState: CallResponse["meetingState"], callId = CALL_ID): Answer => ({
@@ -354,24 +352,47 @@ it("a Room does not offer to bring an agent to a meeting without the meeting gat
   expect(screen.queryByRole("button", { name: "Bring agent to meeting" })).toBeNull();
 });
 
-// fails if: Try again does not end the refused call and bring the same agents to the same meeting
-it("after the meeting refused the agent, Try again brings it to the same meeting in a new call", async () => {
-  // The readings of the call answer the refused one until Try again, and the new one after it.
+// fails if: Try again does not end the refused call and bring the same agents back, or a start that fails after the
+// end is lost with the band
+it("after the meeting refused the agent, Try again ends the call and brings the same agent back, showing a failure", async () => {
+  // The readings of the call answer the refused one until Try again, and none after it.
   const readings = always(IN_MEETING("denied"));
   const { api } = openRoom(
     {
       [ACTIVE]: readings,
       [`DELETE ${ROOM_URL}/calls/${CALL_ID}`]: { status: 200, body: { ...CALL, state: "ended" } },
-      [`POST ${ROOM_URL}/calls`]: { status: 201, body: inMeeting("joining", CALL_B_ID) },
+      [`POST ${ROOM_URL}/calls`]: [
+        {
+          status: 409,
+          body: {
+            type: "about:blank",
+            title: "Call in progress",
+            status: 409,
+            code: "call_in_progress",
+            detail: "This Room is already in a call. End it before starting another.",
+          },
+        },
+        { status: 201, body: inMeeting("joining", CALL_B_ID) },
+      ],
     },
     { admin: false, meetings: true, events: [started(1, USER.id)] },
   );
   expect(await screen.findByText("Google Meet did not let Scout in")).toBeVisible();
   const tryAgain = await screen.findByRole("button", { name: "Try again" });
-  readings.splice(0, readings.length, ...always(IN_MEETING("joining", CALL_B_ID)));
+  readings.splice(0, readings.length, ...always(NO_CALL));
   fireEvent.click(tryAgain);
 
-  await waitFor(() => expect(band()).toHaveTextContent("Scout is joining the Google Meet meeting…"));
+  const dialog = await screen.findByRole("dialog", { name: "Bring agent to meeting" });
   expect(api.requests).toContain(`DELETE ${ROOM_URL}/calls/${CALL_ID}`);
+  expect(within(dialog).getByRole("checkbox", { name: "Scout" })).toBeChecked();
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Meeting link" }), { target: { value: MEET } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Bring to meeting" }));
+  expect(
+    await within(dialog).findByText("This Room is already in a call. End it before starting another."),
+  ).toBeVisible();
+
+  readings.splice(0, readings.length, ...always(IN_MEETING("joining", CALL_B_ID)));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Bring to meeting" }));
+  await waitFor(() => expect(band()).toHaveTextContent("Scout is joining the Google Meet meeting…"));
   expect(StartCallBody.parse(api.bodies.at(-1))).toMatchObject({ meetingUrl: MEET, agentIds: [SCOUT] });
 });
