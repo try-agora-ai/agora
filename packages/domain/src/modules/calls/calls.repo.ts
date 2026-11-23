@@ -204,28 +204,6 @@ export async function markCallEnded(tx: Tx, scope: WorkspaceScope, callId: strin
   return rows.length > 0;
 }
 
-/** How far a bot got: its state only moves forward, whatever order the meeting bot's webhooks arrive in. */
-const RANK: Record<CallAgentState, number> = { joining: 0, waiting_room: 1, in_call: 2, left: 3, failed: 3 };
-const rankOf = sql`case ${callAgent.state} when 'joining' then 0 when 'waiting_room' then 1 when 'in_call' then 2 else 3 end`;
-
-/**
- * A state the bot reported, only when it is further than the stored one: a `joining` delivered again after `in_call`
- * must not make a bot in the call look outside it. A bot that left or failed stays so.
- */
-export async function setCallAgentState(
-  db: Db | Tx,
-  scope: WorkspaceScope,
-  callAgentId: string,
-  state: CallAgentState,
-) {
-  await db
-    .update(callAgent)
-    .set({ state })
-    .where(
-      and(inWorkspace(callAgent.workspaceId, scope), eq(callAgent.id, callAgentId), sql`${rankOf} < ${RANK[state]}`),
-    );
-}
-
 /**
  * #1216 (ADR-0140): an agent of a call inside a Room is in it or out of it, as the media server last saw it: unlike a
  * meeting bot's, the state goes back to `in_call` when the voice bridge brings the agent in again after a fall.

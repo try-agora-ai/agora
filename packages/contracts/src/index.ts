@@ -35,6 +35,9 @@ export {
   BridgeCallParam,
   BridgeCallsResponse,
   BridgeJoinResponse,
+  BridgeSpeechEndedBody,
+  BridgeSpeechParam,
+  BridgeSpeechResponse,
   BridgeUtteranceBody,
   BridgeUtteranceResponse,
 } from "./call-bridge.ts";
@@ -115,6 +118,7 @@ export {
   OpenDirectMessageBody,
 } from "./direct-messages.ts";
 export { GreetingQuery, GreetingResponse } from "./example.ts";
+export { FEEDBACK_MAX_LENGTH, FeedbackAvailableResponse, FeedbackBody, FeedbackKind } from "./feedback.ts";
 export { GovernanceBody, GovernanceResponse } from "./governance.ts";
 export {
   CollectionGroupParam,
@@ -317,6 +321,7 @@ export {
   CALL_ENDED_SIGNAL,
   CALL_LINE_SIGNAL,
   CALL_SESSION_WORKFLOW,
+  CALL_SPEECH_ENDED_SIGNAL,
   type CallSessionStart,
   callSessionWorkflowId,
   DRAFT_REWRITE_WORKFLOW,

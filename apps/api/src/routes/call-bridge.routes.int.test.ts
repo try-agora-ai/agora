@@ -2,18 +2,22 @@ import {
   ActiveCallResponse,
   BridgeCallsResponse,
   BridgeJoinResponse,
+  BridgeSpeechResponse,
   BridgeUtteranceResponse,
   CallResponse,
+  fromPublicId,
   Problem,
   RoomCallResponse,
   toPublicId,
 } from "@agora/contracts";
+import { postRunReply, speakCallReply, startRunWorking, takeCallTurn } from "@agora/domain";
 import {
   FAKE_CALL_MEDIA_SIGNATURE,
   fakeCallMedia,
   makeTestDeps,
   memberOfRoom,
   personIn,
+  recordingCallSessions,
   roomWithAgent,
   signIn,
 } from "@agora/domain/testing";
@@ -36,7 +40,12 @@ const bridgeJson = { ...bridge, "content-type": "application/json" };
 /** Ada's Room, with Bob in it, and a call inside it with its agent, started through the route. */
 async function roomInACall() {
   const media = fakeCallMedia();
-  const deps = makeTestDeps({ callMedia: media, callBridgeToken: BRIDGE_TOKEN });
+  const recorded = recordingCallSessions();
+  const deps = makeTestDeps({
+    callMedia: media,
+    callBridgeToken: BRIDGE_TOKEN,
+    calls: { sessions: recorded.sessions },
+  });
   const app = createApp(deps);
   const mine = await roomWithAgent(deps, ada);
   const bobAuth = await memberOfRoom(deps, mine.owner, mine.roomId, bob);
@@ -51,7 +60,7 @@ async function roomInACall() {
     201,
     CallResponse,
   );
-  return { deps, app, media, mine, bobAuth, headers, room, callId: started.callId };
+  return { deps, app, media, mine, bobAuth, headers, room, callId: started.callId, told: recorded.told };
 }
 
 const utterance = (speaker: string, key: string, text: string) => ({
@@ -226,4 +235,76 @@ it("marks an agent in the call when it enters, out when it leaves, and the call 
   // The bridge brings it back after a fall.
   expect((await webhook("participant_joined")).status).toBe(204);
   expect(await agentState()).toBe("in_call");
+});
+
+// fails if: the call's workflow is not told of a person's line, the bridge does not get the reply to say (or gets it
+// twice), or the end of the reply does not reach the workflow (#1217)
+it("tells the workflow each line, hands the bridge the reply to say once, and passes on its end", async () => {
+  const { app, deps, mine, callId, told } = await roomInACall();
+  await app.request("/internal/call-media/webhooks", {
+    method: "POST",
+    headers: { authorization: FAKE_CALL_MEDIA_SIGNATURE },
+    body: JSON.stringify({ kind: "participant_joined", room: callId, identity: toPublicId("agent", mine.agentId) }),
+  });
+  const written = await expectJson(
+    await app.request(
+      `/internal/call-bridge/calls/${callId}/utterances`,
+      utterance(toPublicId("user", mine.owner.userId), "ada-1", "Atlas, what is the deadline?"),
+    ),
+    201,
+    BridgeUtteranceResponse,
+  );
+  const call = fromPublicId("call", callId) ?? "";
+  expect(told.filter((one) => one.kind === "line")).toEqual([{ kind: "line", callId: call, seq: written.seq }]);
+  expect((await app.request(`/internal/call-bridge/calls/${callId}/speech?waitMs=0`, { headers: bridge })).status).toBe(
+    204,
+  );
+
+  // The workflow's steps: the gate lets Atlas answer, its run replies, and the reply is handed to the bridge.
+  const start = { workspaceId: mine.owner.workspaceId, callId: call };
+  const turn = await takeCallTurn(deps, { ...start, seq: written.seq ?? 0, mayStart: true });
+  if (turn.kind !== "speak") throw new Error("Atlas does not answer");
+  await startRunWorking(deps, mine.owner, { runId: turn.runId });
+  await postRunReply(deps, mine.owner, { runId: turn.runId, text: "It is **Friday**." });
+  expect(await speakCallReply(deps, { ...start, ...turn })).toMatchObject({ status: "handed" });
+
+  const speech = await expectJson(
+    await app.request(`/internal/call-bridge/calls/${callId}/speech?waitMs=0`, { headers: bridge }),
+    200,
+    BridgeSpeechResponse,
+  );
+  const runId = toPublicId("run", turn.runId);
+  expect(speech).toMatchObject({ runId, agentId: toPublicId("agent", mine.agentId), text: "It is Friday." });
+  expect((await app.request(`/internal/call-bridge/calls/${callId}/speech?waitMs=0`, { headers: bridge })).status).toBe(
+    204,
+  );
+
+  const ended = await app.request(`/internal/call-bridge/calls/${callId}/speech/${runId}/ended`, {
+    method: "POST",
+    headers: bridgeJson,
+    body: JSON.stringify({ outcome: "interrupted" }),
+  });
+  expect(ended.status).toBe(204);
+  expect(told.at(-1)).toEqual({ kind: "speech_ended", callId: call, runId: turn.runId });
+});
+
+// fails if: the speech routes answer without the bridge's token, or tell what a call that ended had to say
+it("refuses the speech routes without the bridge's token, and answers 404 for a call that ended", async () => {
+  const { app, headers, room, callId } = await roomInACall();
+  const runId = toPublicId("run", "019a0000-0000-7000-8000-000000000001");
+  const ask = (auth: Record<string, string>) =>
+    app.request(`/internal/call-bridge/calls/${callId}/speech?waitMs=0`, { headers: auth });
+  const end = (auth: Record<string, string>) =>
+    app.request(`/internal/call-bridge/calls/${callId}/speech/${runId}/ended`, {
+      method: "POST",
+      headers: { ...auth, "content-type": "application/json" },
+      body: JSON.stringify({ outcome: "spoken" }),
+    });
+
+  await expectJson(await ask({ authorization: "Bearer wrong" }), 401, Problem);
+  await expectJson(await end({}), 401, Problem);
+
+  expect((await app.request(`/rooms/${room}/calls/${callId}`, { method: "DELETE", headers })).ok).toBe(true);
+  await expectJson(await ask(bridge), 404, Problem);
+  await expectJson(await end(bridge), 404, Problem);
 });

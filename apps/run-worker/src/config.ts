@@ -89,15 +89,11 @@ const WorkerEnv = z.object({
     .regex(/^[\w.\-:/]+$/)
     .optional(),
   /**
-   * #1043: the meeting bot the agents speak through in Google Meet calls, as in the API (its URL, key and webhook
-   * secret). All three or none; without them the worker takes no call's turns.
+   * #1217: the calls inside a Room, where the API has the call media (`LIVEKIT_*`): `on` takes their turns (the
+   * participation gate, the agents' replies, the notes at the end); off, the worker registers no call's workflow.
+   * The agents' voice is the voice bridge's, not the worker's.
    */
-  MEETING_BOT_URL: z.url().optional(),
-  MEETING_BOT_TOKEN: z.string().min(1).optional(),
-  MEETING_BOT_WEBHOOK_SECRET: z.string().min(1).optional(),
-  /** #1043: the agents' voice in a call, on OpenAI's text-to-speech with the same key. */
-  CALL_SPEECH_MODEL: z.string().min(1).default("gpt-4o-mini-tts"),
-  CALL_SPEECH_VOICE: z.string().min(1).default("alloy"),
+  CALLS: z.enum(["on", "off"]).default("off"),
   /** #1045 (ADR-0117): the participation gate's classifier; unset, an agent enters a call only when called. */
   PROACTIVITY_CLASSIFIER_MODEL: z
     .string()
@@ -352,14 +348,8 @@ export function loadConfig(env: Env = process.env) {
     memoryMaintenanceModel: parsed.MEMORY_MAINTENANCE_MODEL,
     outputCheckerModel: parsed.OUTPUT_CHECKER_MODEL,
     calls:
-      parsed.MEETING_BOT_URL && parsed.MEETING_BOT_TOKEN && parsed.MEETING_BOT_WEBHOOK_SECRET
+      parsed.CALLS === "on"
         ? {
-            meetingBot: {
-              baseUrl: parsed.MEETING_BOT_URL,
-              apiKey: parsed.MEETING_BOT_TOKEN,
-              webhookSecret: parsed.MEETING_BOT_WEBHOOK_SECRET,
-            },
-            speech: { model: parsed.CALL_SPEECH_MODEL, voice: parsed.CALL_SPEECH_VOICE },
             classifierModel: parsed.PROACTIVITY_CLASSIFIER_MODEL,
             notesModel: parsed.CALL_NOTES_MODEL,
             proactivity: parsed.CALL_PROACTIVITY,

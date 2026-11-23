@@ -16,6 +16,16 @@ const BridgeEnv = z.object({
     .string()
     .regex(/^[a-z]{2}(,[a-z]{2})*$/, { error: "ISO 639-1 codes separated by commas, like pt,en" })
     .default("pt,en"),
+  /** #1217: the agents' voice, a realtime model reading each reply aloud with the same key. */
+  CALL_SPEECH_MODEL: z.string().min(1).default("gpt-realtime-2.1-mini"),
+  /**
+   * #1217: the voices of the agents of a call, separated by commas, in the order they were brought in: two agents in
+   * the same call sound different. More agents than voices take them again from the first.
+   */
+  CALL_SPEECH_VOICES: z
+    .string()
+    .regex(/^[a-z0-9_-]+(,[a-z0-9_-]+)*$/, { error: "voice names separated by commas, like marin,cedar" })
+    .default("marin,cedar"),
   /** How often the bridge asks the API which calls are going on: the most an agent waits to enter a new call. */
   CALL_BRIDGE_POLL_MS: z.coerce.number().int().min(250).max(60_000).default(2_000),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
@@ -45,6 +55,11 @@ export function loadConfig(env: Env = process.env) {
       apiKey: parsed.OPENAI_API_KEY,
       model: parsed.CALL_TRANSCRIPTION_MODEL,
       languages: parsed.CALL_LANGUAGES.split(","),
+    },
+    speech: {
+      apiKey: parsed.OPENAI_API_KEY,
+      model: parsed.CALL_SPEECH_MODEL,
+      voices: parsed.CALL_SPEECH_VOICES.split(","),
     },
     pollMs: parsed.CALL_BRIDGE_POLL_MS,
     logLevel: parsed.LOG_LEVEL,

@@ -1,4 +1,9 @@
-import type { BridgeJoinResponse, BridgeUtteranceBody } from "@agora/contracts";
+import type {
+  BridgeJoinResponse,
+  BridgeSpeechEndedBody,
+  BridgeSpeechResponse,
+  BridgeUtteranceBody,
+} from "@agora/contracts";
 import type { AgoraApi } from "../ports/agora-api.ts";
 
 /**
@@ -10,6 +15,26 @@ export class FakeAgoraApi implements AgoraApi {
   readonly utterances: Array<{ callId: string } & BridgeUtteranceBody> = [];
   readonly strangers = new Set<string>();
   joins = 0;
+  /** #1217: how many of the next turns sent fail, as an API that restarts does. */
+  failPosts = 0;
+  /** #1217: the replies handed to the bridge, waiting to be taken, and the end of each one it told. */
+  private readonly speeches: Array<{ callId: string; speech: BridgeSpeechResponse }> = [];
+  private speechArrived = Promise.withResolvers<void>();
+  readonly ended: Array<{ callId: string; runId: string } & BridgeSpeechEndedBody> = [];
+
+  /** #1217: the call's workflow hands a reply of `agentId` to the bridge, as the API does once the run replied. */
+  handSpeech(callId: string, speech: { runId: string; agentId: string; text: string; triggerSeq: number }): void {
+    const at = new Date(0).toISOString();
+    this.speeches.push({
+      callId,
+      speech: {
+        ...speech,
+        times: { lineAt: at, runQueuedAt: at, runStartedAt: at, replyPostedAt: at, handedAt: at },
+      },
+    });
+    this.speechArrived.resolve();
+    this.speechArrived = Promise.withResolvers<void>();
+  }
 
   /** A call going on, with an agent of each name: their tokens are `token:<agent>`. */
   startCall(callId: string, agents: Array<{ agentId: string; name: string }>): void {
@@ -35,11 +60,31 @@ export class FakeAgoraApi implements AgoraApi {
   }
 
   async postUtterance(callId: string, utterance: BridgeUtteranceBody): Promise<number | null> {
+    if (this.failPosts > 0) {
+      this.failPosts -= 1;
+      throw new Error("FakeAgoraApi: the API failed");
+    }
     if (this.strangers.has(utterance.speaker)) return null;
     // As the API: a turn sent again with the same key is the line already written.
     const again = this.utterances.findIndex((one) => one.callId === callId && one.key === utterance.key);
     if (again >= 0) return again + 1;
     this.utterances.push({ callId, ...utterance });
     return this.utterances.length;
+  }
+
+  async nextSpeech(callId: string, { signal }: { signal: AbortSignal }): Promise<BridgeSpeechResponse | null> {
+    for (;;) {
+      if (signal.aborted || !this.calls.has(callId)) return null;
+      const index = this.speeches.findIndex((one) => one.callId === callId);
+      const found = index >= 0 ? this.speeches.splice(index, 1)[0] : undefined;
+      if (found !== undefined) return found.speech;
+      const aborted = Promise.withResolvers<void>();
+      signal.addEventListener("abort", () => aborted.resolve(), { once: true });
+      await Promise.race([this.speechArrived.promise, aborted.promise]);
+    }
+  }
+
+  async speechEnded(callId: string, runId: string, ended: BridgeSpeechEndedBody): Promise<void> {
+    this.ended.push({ callId, runId, ...ended });
   }
 }

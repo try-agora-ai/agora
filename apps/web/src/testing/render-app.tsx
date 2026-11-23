@@ -36,6 +36,11 @@ export function renderApp(routes: Parameters<typeof fakeApiFetch>[0], path = "/"
       status: 404,
       body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" },
     },
+    // #1232: Send feedback is offered only where the API has the team's address; a test about it scripts its own.
+    "/api/feedback": {
+      status: 404,
+      body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" },
+    },
     ...routes,
   });
   const visited: string[] = [];

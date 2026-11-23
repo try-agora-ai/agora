@@ -426,6 +426,10 @@ export const UNKNOWN_SPAN_NAME = "span";
 export const METRIC_ROOM_ACCESS_REQUEST_COUNT = "agora.room.access_request.count";
 export const ATTR_AGORA_ACCESS_REQUEST_RESULT = "agora.access_request.result";
 
+/** #1232: the feedbacks people sent the Agora team, by kind: `problem`, `idea` or `other`. Never the text. */
+export const METRIC_FEEDBACK_SENT_COUNT = "agora.feedback.sent.count";
+export const ATTR_AGORA_FEEDBACK_KIND = "agora.feedback.kind";
+
 /** #651: the searches of Work, by whether they found something: `found` or `empty`. Never the query. */
 export const METRIC_WORK_SEARCH_COUNT = "agora.work.search.count";
 export const ATTR_AGORA_WORK_SEARCH_RESULT = "agora.work_search.result";
@@ -494,3 +498,8 @@ export const MEMORY_ATTRIBUTES = {
   cost: "agora.memory.cost.status",
   measure: "agora.memory.measure",
 } as const;
+
+// #1217: the latency of an agent's spoken reply in a call, hop by hop, from the end of the person's question to the
+// first sound of the reply. Ids and times only, never what was said (ADR-0014).
+export const METRIC_CALL_REPLY_HOP_DURATION = "agora.call.reply.hop.duration";
+export const ATTR_AGORA_CALL_REPLY_HOP = "agora.call.reply.hop";

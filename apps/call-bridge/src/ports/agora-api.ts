@@ -1,4 +1,9 @@
-import type { BridgeJoinResponse, BridgeUtteranceBody } from "@agora/contracts";
+import type {
+  BridgeJoinResponse,
+  BridgeSpeechEndedBody,
+  BridgeSpeechResponse,
+  BridgeUtteranceBody,
+} from "@agora/contracts";
 
 // #1216 (ADR-0140): the API, as the bridge sees it: its internal routes, with the bridge's token. The bridge has no
 // database: what it knows of a call comes from here, and what it hears goes back here.
@@ -10,6 +15,13 @@ export type AgoraApi = {
   joinCall(callId: string): Promise<BridgeJoinResponse | null>;
   /** Writes a person's turn to the Room; the line's `seq`, null when it was not written (they are not a member). */
   postUtterance(callId: string, utterance: BridgeUtteranceBody): Promise<number | null>;
+  /**
+   * #1217: waits a while for the next reply of the call to say, and takes it: no other caller gets the same one. Null
+   * when none came in that while, or the call is not going on.
+   */
+  nextSpeech(callId: string, options: { signal: AbortSignal }): Promise<BridgeSpeechResponse | null>;
+  /** #1217: the reply of `runId` (`run_…`) was said, cut or not said; the call's next turn may begin. */
+  speechEnded(callId: string, runId: string, ended: BridgeSpeechEndedBody): Promise<void>;
 };
 
 export class AgoraApiError extends Error {

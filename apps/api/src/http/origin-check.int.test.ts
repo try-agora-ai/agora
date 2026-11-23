@@ -231,6 +231,8 @@ const WRITE_ROUTES = [
   // #1216: the call's voice bridge, with its own token and no session.
   "POST /internal/call-bridge/calls/:callId/join",
   "POST /internal/call-bridge/calls/:callId/utterances",
+  // #1217: the bridge tells the end of a reply it said.
+  "POST /internal/call-bridge/calls/:callId/speech/:runId/ended",
   "POST /rooms/:roomId/join",
   "POST /rooms/:roomId/members",
   "POST /rooms/:roomId/access-requests",
@@ -302,6 +304,8 @@ const WRITE_ROUTES = [
   "POST /library/tools/oauth/start",
   "POST /library/tools/:toolId/reconnect",
   "POST /me/waitlist",
+  // #1232: Send feedback to the Agora team.
+  "POST /feedback",
   "POST /me/tools/:toolId/connect",
   "DELETE /me/tools/:toolId/account",
   "DELETE /library/tools/:toolId",

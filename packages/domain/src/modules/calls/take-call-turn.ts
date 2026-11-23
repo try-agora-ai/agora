@@ -12,7 +12,6 @@ import { findLastSeq, findRoomRoster, listMessagesUpTo, type RoomMessage } from 
 import { queueRuns } from "../runs/index.ts";
 import { starterOf } from "./call-view.ts";
 import { type CallAgentRecord, findCall, listCallAgents, setCallAgentGate } from "./calls.repo.ts";
-import { presentKey, speakingKey } from "./receive-bot-event.ts";
 
 type TurnDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher" | "messageAttachments" | "calls">;
 
@@ -49,9 +48,8 @@ export async function takeCallTurn(
   if (services === undefined || !found || found.state !== "active") return listen;
   const auth = await starterOf(deps.db, scope, found);
   if (auth === null) return listen;
-  const agents = (await listCallAgents(deps.db, scope, found.id)).filter(
-    (one) => one.state === "in_call" && one.botRef !== null,
-  );
+  // #1217: an agent is in a call inside a Room when the media server saw it enter (the voice bridge brought it).
+  const agents = (await listCallAgents(deps.db, scope, found.id)).filter((one) => one.state === "in_call");
   if (agents.length === 0) return listen;
 
   const upTo = input.seq ?? (await findLastSeq(deps.db, auth, found.roomId));
@@ -65,10 +63,9 @@ export async function takeCallTurn(
 
   const now = deps.clock.now().getTime();
   const roster = await findRoomRoster(deps, auth, found.roomId);
-  const [speaking, present] = await deps.redis.readExpiringSets([speakingKey(found.id), presentKey(found.id)], now);
-  // Who a line may address: the people of the Room, whoever is in the meeting, and whoever spoke in it.
+  // Who a line may address: the people of the Room (only its members are in a call inside it), and whoever spoke.
   const spoke = lines.filter((line) => line.speaker.kind === "person").map((line) => line.speaker.name);
-  const participants = [...new Set([...(roster?.people ?? []), ...(present ?? []), ...spoke])];
+  const participants = [...new Set([...(roster?.people ?? []), ...spoke])];
   const evidence = await readEvidence(deps, auth, found.roomId);
   const names = await findAgentSummaries(
     deps.db,
@@ -91,7 +88,9 @@ export async function takeCallTurn(
         recent,
         participants,
         state: agent.gate,
-        speechInProgress: (speaking ?? []).length > 0,
+        // #1217: the call's workflow takes a line only once the reply before it ended; the voice bridge cuts an agent
+        // a person talks over. No agent speaks while the gate decides.
+        speechInProgress: false,
         proactivity: services.proactivity ?? "speak",
         evidence: { recordItems: evidence.record.length, collections: evidence.collections.length },
         grounding: true,

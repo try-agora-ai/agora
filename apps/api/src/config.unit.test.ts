@@ -451,3 +451,11 @@ it("reads the LLM gateway from its URL and key, both or neither", () => {
     "LLM_GATEWAY_API_KEY is required (the LLM gateway needs LLM_GATEWAY_URL and LLM_GATEWAY_API_KEY, or neither)",
   );
 });
+
+// fails if: the team's feedback address is not read, an invalid one is taken, or an empty one turns feedback on (#1232)
+it("reads the team's feedback address, optional and checked as an email", () => {
+  expect(loadConfig(valid).feedbackEmailTo).toBeUndefined();
+  expect(loadConfig({ ...valid, FEEDBACK_EMAIL_TO: "" }).feedbackEmailTo).toBeUndefined();
+  expect(loadConfig({ ...valid, FEEDBACK_EMAIL_TO: "team@tryagora.ai" }).feedbackEmailTo).toBe("team@tryagora.ai");
+  expect(() => loadConfig({ ...valid, FEEDBACK_EMAIL_TO: "not-an-address" })).toThrow("FEEDBACK_EMAIL_TO");
+});

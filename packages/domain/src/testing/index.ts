@@ -4,6 +4,7 @@ export {
   fakeCallMedia,
   fakeCallServices,
   fakeMeetingGateway,
+  recordingCallSessions,
 } from "./calls.ts";
 export {
   closeTestResources,
