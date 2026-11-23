@@ -11,7 +11,12 @@ export { getActiveCall } from "./get-active-call.ts";
 export { giveUpCallRun } from "./give-up-call-run.ts";
 export { inviteAddressOf } from "./invite-address.ts";
 export { joinCall } from "./join-call.ts";
-export { claimMeeting, queuedMeetingGateway, reportMeetingState } from "./meeting-gateway-queue.ts";
+export {
+  claimMeeting,
+  endCallsWithoutGateway,
+  queuedMeetingGateway,
+  reportMeetingState,
+} from "./meeting-gateway-queue.ts";
 export { receiveCalendarInvite } from "./receive-calendar-invite.ts";
 export { receiveCallMediaEvent } from "./receive-call-media-event.ts";
 export { type CallListing, type CallPage, getRoomCall, listRoomCalls } from "./room-calls.ts";

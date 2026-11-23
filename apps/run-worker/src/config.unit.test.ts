@@ -69,6 +69,7 @@ it("with only the required variables, a run uses the starting values of #18, #20
     stuck: { afterMs: 600_000, checkEveryMs: 60_000, abandonedAfterMs: 604_800_000 },
     relaunch: { afterMs: 5_000, checkEveryMs: 5_000 },
     approvalResend: { afterMs: 10_000, checkEveryMs: 10_000 },
+    meetingGatewaySweep: { quietForMs: 300_000, checkEveryMs: 60_000 },
     agentRequestCaps: { messageMaxAgents: 3, agentMaxQueuedRuns: 5 },
     toolServerAllowedHosts: [],
     run: {
@@ -207,6 +208,18 @@ it("reads how long an approval waits, and when a decision is told again, from th
   expect(config.run.approvalTtlMs).toBe(120_000);
   expect(config.approvalResend).toEqual({ afterMs: 3_000, checkEveryMs: 4_000 });
   expect(() => loadConfig({ ...required, APPROVAL_TTL_MS: "0" })).toThrow(ConfigError);
+});
+
+// fails if: how long an external call's gateway may be quiet before the system ends the call, or how often that is
+// checked, is not read from the environment, or a quiet shorter than the gateway's own report window is taken (#1270)
+it("reads how long a meeting gateway may be quiet, and how often that is checked, from the environment", () => {
+  const config = loadConfig({
+    ...required,
+    CALL_GATEWAY_QUIET_AFTER_MS: "600000",
+    CALL_GATEWAY_CHECK_INTERVAL_MS: "30000",
+  });
+  expect(config.meetingGatewaySweep).toEqual({ quietForMs: 600_000, checkEveryMs: 30_000 });
+  expect(() => loadConfig({ ...required, CALL_GATEWAY_QUIET_AFTER_MS: "60000" })).toThrow(ConfigError);
 });
 
 // fails if: the limit of cost is kept in dollars, as a fraction, or is not a whole number of millionths of a dollar:
