@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import {
   NO_EVENTS,
   ROOM_A,
@@ -13,6 +13,9 @@ import {
 } from "@/testing/render-app.tsx";
 
 // #1231: the composer keeps what the person wrote per workspace, person and Room, in this browser.
+
+// The storage spies of a test stop with it, not at the end of the file.
+afterEach(() => vi.restoreAllMocks());
 
 const ROUTES = {
   "/api/me": SIGNED_IN,
@@ -194,6 +197,47 @@ it("an edit not yet kept is not written after another tab signed out, even befor
   window.localStorage.setItem("agora:composer-drafts-forgotten", String(Date.now()));
   fireEvent(window, new Event("pagehide"));
 
+  expect(stored()).not.toContain(DRAFT);
+});
+
+// fails if: another tab signs out between this tab's look at the mark and its write, and the draft stays
+it("a draft written while another tab signs out, after this tab looked at the mark, does not stay", async () => {
+  renderApp(ROUTES, `/rooms/${ROOM_A.id}`);
+  await type(DRAFT);
+  const { setItem } = Storage.prototype;
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+    if (key.startsWith("agora:composer-draft:")) {
+      // The other tab marks the sign-out and forgets every draft just before this write lands.
+      setItem.call(this, "agora:composer-drafts-forgotten", String(Date.now()));
+      for (const each of Object.keys(this)) if (each.startsWith("agora:composer-draft:")) this.removeItem(each);
+    }
+    return setItem.call(this, key, value);
+  });
+
+  fireEvent(window, new Event("pagehide"));
+
+  expect(stored()).not.toContain(DRAFT);
+});
+
+// fails if: a full storage refuses the sign-out mark and the drafts stay
+it("signing out with the storage full still forgets the drafts", async () => {
+  await writeAndLeave();
+  renderApp({ ...ROUTES, "POST /api/auth/sign-out": { status: 200, body: { success: true } } }, `/rooms/${ROOM_A.id}`);
+  expect(await composer()).toHaveValue(DRAFT);
+  const { setItem } = Storage.prototype;
+  let full = true;
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+    if (full && key === "agora:composer-drafts-forgotten") {
+      full = false;
+      throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+    }
+    return setItem.call(this, key, value);
+  });
+
+  fireEvent.keyDown(screen.getByRole("button", { name: USER.name }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+
+  expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
   expect(stored()).not.toContain(DRAFT);
 });
 

@@ -3,10 +3,13 @@
 // from the list are not kept (a name written whole becomes a mention again on sending). A browser that refuses storage
 // keeps nothing, and the composer works as before.
 const PREFIX = "agora:composer-draft:";
-// When this browser last signed out, written before the drafts are forgotten. localStorage is synchronous and shared
-// by the tabs, so a tab opened before that moment reads it before each write and keeps nothing more, with no need to
-// hear of the sign-out first: what it wrote before the mark goes with the clean-up, and nothing after it is written.
+// When this browser last signed out, written before the drafts are forgotten. A tab opened before that moment keeps
+// nothing more, with no need to hear of the sign-out first. Reading the mark and writing are two steps, so a write
+// looks at the mark again after it lands and takes itself back: a write that lands before the clean-up goes with it,
+// and one that lands after it finds the mark, which was written before the clean-up.
 const FORGOTTEN = "agora:composer-drafts-forgotten";
+
+const signedOutSince = (storage: Storage, openedAt: number) => Number(storage.getItem(FORGOTTEN) ?? 0) >= openedAt;
 
 /** Where the draft of `roomId` is kept, for this person in this workspace. */
 export const composerDraftKey = (userId: string, workspaceId: string, roomId: string) =>
@@ -27,10 +30,13 @@ export function readComposerDraft(key: string): string {
  */
 export function keepComposerDraft(key: string, text: string, openedAt: number): boolean {
   try {
-    if (Number(window.localStorage.getItem(FORGOTTEN) ?? 0) >= openedAt) return false;
-    if (text === "") window.localStorage.removeItem(key);
-    else window.localStorage.setItem(key, text);
-    return true;
+    const storage = window.localStorage;
+    if (signedOutSince(storage, openedAt)) return false;
+    if (text === "") storage.removeItem(key);
+    else storage.setItem(key, text);
+    if (!signedOutSince(storage, openedAt)) return true;
+    storage.removeItem(key);
+    return false;
   } catch {
     return false;
   }
@@ -46,10 +52,20 @@ export function giveBackToComposerDraft(key: string, text: string, openedAt: num
 export function forgetComposerDrafts(): boolean {
   try {
     const storage = window.localStorage;
-    // The mark first: from here on no tab writes a draft, so none comes back after the clean-up below.
-    storage.setItem(FORGOTTEN, String(Date.now()));
+    // The mark first: from here on no tab keeps a draft, so none comes back after the clean-up below. A storage too
+    // full for the mark still loses the drafts, and with the room they leave, the mark is written after them.
+    const marked = mark(storage);
     const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index));
     for (const key of keys) if (key?.startsWith(PREFIX)) storage.removeItem(key);
+    return marked || mark(storage);
+  } catch {
+    return false;
+  }
+}
+
+function mark(storage: Storage): boolean {
+  try {
+    storage.setItem(FORGOTTEN, String(Date.now()));
     return true;
   } catch {
     return false;
