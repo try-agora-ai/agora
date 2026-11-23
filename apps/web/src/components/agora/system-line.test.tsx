@@ -119,3 +119,25 @@ it.each([
 
   expect(screen.getByRole("note").textContent).toBe(line);
 });
+
+// fails if: the end of a call does not name the call it ends, or names one whose start is not known (#1293)
+it.each([
+  ["livekit", "user", "Ada Lovelace ended the Room call"],
+  ["zoom", "system", "The Zoom call ended"],
+  ["teams", "user", "Ada Lovelace ended the Microsoft Teams call"],
+  [null, "system", "The call ended"],
+  [null, "user", "Ada Lovelace ended the call"],
+] as const)("the end of a %s call by the %s reads %s", (platform, by, line) => {
+  const event: Extract<RoomEvent, { type: "call.ended" }> = {
+    seq: 13,
+    eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3d5",
+    type: "call.ended",
+    author: by === "user" ? { type: "user", id: ADA } : { type: "system" },
+    payload: { callId: "call_0199e5c2-7f3a-7b4c-8d5e-000000000001" },
+    createdAt: "2026-10-31T10:00:00.000Z",
+  };
+
+  render(<SystemLine event={event} authorName="Ada Lovelace" nameOfAgent={() => "Atlas"} callPlatform={platform} />);
+
+  expect(screen.getByRole("note").textContent).toBe(line);
+});

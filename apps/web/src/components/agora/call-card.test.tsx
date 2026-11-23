@@ -1,4 +1,4 @@
-import type { CallPlatform, RoomCallResponse, RoomEvent } from "@agora/contracts";
+import type { CallPlatform, RoomCallListing, RoomCallResponse, RoomEvent } from "@agora/contracts";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { NO_ROOMS, ROOM_A, renderApp, roomDetail, SIGNED_IN, USER } from "@/testing/render-app.tsx";
@@ -85,12 +85,29 @@ it("each call is one card with its number of lines, the lines out of the chat an
   expect(within(conversation).getAllByRole("article")).toHaveLength(1);
 });
 
-// fails if: a call whose start is in an older page loses its card, gets one per line, or is named after a platform
-// only its start tells (#1293)
-it("a call whose start is not loaded yet has its card at its first loaded line", async () => {
-  openRoom([utterance(8, CALL_1, USER.name, "Still here."), utterance(9, CALL_1, USER.name, "And here.")]);
+// fails if: a call whose start is in an older page loses its card, gets one per line, or is not named after its
+// platform, which the Room's calls tell while its start is not loaded (#1293)
+it("a call whose start is not loaded yet has its card at its first loaded line, named by the Room's calls", async () => {
+  const listing: RoomCallListing = {
+    callId: CALL_1,
+    state: "active",
+    platform: "zoom",
+    title: "Zoom call",
+    startedAt: at,
+    endedAt: null,
+    scheduledFor: null,
+    agents: [{ agentId: AGENT, name: "Atlas" }],
+    lines: 2,
+    hasSummary: false,
+  };
+  const { api } = openRoom(
+    [utterance(8, CALL_1, USER.name, "Still here."), utterance(9, CALL_1, USER.name, "And here.")],
+    { [CALLS]: { status: 200, body: { calls: [listing] } } },
+  );
 
-  expect(await cardTexts()).toEqual(["Call · 2 lines · Open in MeetingsLive"]);
+  await screen.findByRole("button", { name: /^Zoom call/ });
+  expect(await cardTexts()).toEqual(["Zoom call · 2 lines · Open in MeetingsLive"]);
+  expect(api.requests.filter((request) => request === `GET ${CALLS}`)).toHaveLength(1);
 });
 
 // fails if: a call inside the Room reads as a Google Meet call, or an external meeting's call loses its platform (#1293)
@@ -106,7 +123,9 @@ it("a call of the Room reads as a Room call, and an external meeting's call by i
     "Room call · 1 line · Open in Meetings",
     "Zoom call · 0 lines · Open in MeetingsLive",
   ]);
-  expect(screen.getByRole("log", { name: "Conversation" }).textContent).not.toContain("Google Meet");
+  const conversation = screen.getByRole("log", { name: "Conversation" });
+  expect(within(conversation).getByText("The Room call ended")).toBeTruthy();
+  expect(conversation.textContent).not.toContain("Google Meet");
 });
 
 // fails if: the card does not open Meetings at its own call

@@ -1,4 +1,4 @@
-import type { RoomEvent } from "@agora/contracts";
+import type { CallPlatform, RoomEvent } from "@agora/contracts";
 import {
   Archive,
   ArchiveRestore,
@@ -74,6 +74,7 @@ function lineOf(
   authorName: string,
   agentName: string,
   nameOfAgent: (agentId: string) => string,
+  callPlatform: CallPlatform | null,
 ): { icon: LucideIcon; text: string; done?: string[] } | null {
   if (event.type === "run.state_changed") {
     const run = event.payload;
@@ -148,11 +149,14 @@ function lineOf(
       const who = count === 1 ? nameOfAgent(event.payload.agentIds[0] ?? "") : `${count} agents`;
       return { icon: Phone, text: `${authorName} brought ${who} to a ${callNameOf(event.payload.platform)}` };
     }
-    case "call.ended":
+    case "call.ended": {
+      // #1293: the end carries no platform; it is named after its call when the Room knows where that call happened.
+      const call = callPlatform === null ? "call" : callNameOf(callPlatform);
       return {
         icon: PhoneOff,
-        text: event.author.type === "system" ? "The call ended" : `${authorName} ended the call`,
+        text: event.author.type === "system" ? `The ${call} ended` : `${authorName} ended the ${call}`,
       };
+    }
     case "call.utterance":
       return null;
     // #1255: someone in the external meeting asked to stop the transcription; nothing of the call is written after.
@@ -223,6 +227,7 @@ export function SystemLine({
   agentName = "Agent",
   nameOfAgent,
   retry,
+  callPlatform = null,
 }: {
   event: SystemEvent;
   authorName: string;
@@ -231,8 +236,10 @@ export function SystemLine({
   nameOfAgent: (agentId: string) => string;
   /** #1158: only on the line of a stopped run that may still be tried again. */
   retry?: StopRetry | undefined;
+  /** #1293: on the end of a call, where that call happened; null while the Room does not know. */
+  callPlatform?: CallPlatform | null;
 }) {
-  const line = lineOf(event, authorName, agentName, nameOfAgent);
+  const line = lineOf(event, authorName, agentName, nameOfAgent, callPlatform);
   if (!line) return null;
   const { icon: Icon, text, done } = line;
   return (
