@@ -129,6 +129,8 @@ it("the creator sees the new Room in the list and opens it with themselves as ad
     canMarkMemory: true,
     // #1043: no meeting bot is configured in the tests.
     canStartCall: false,
+    // #1244: nor a meeting gateway.
+    canBringAgentToMeeting: false,
   });
   expect(deps.logger.lines).toContainEqual(
     expect.objectContaining({
