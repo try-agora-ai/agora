@@ -28,7 +28,7 @@ type Placement = { side: "top" | "bottom"; maxHeight: number };
  * #1287: the side of the message box the list opens on, and how tall it can be there. Above while it fits whole, as
  * the composer sits at the bottom of the Room; otherwise the side with more room, never past the window's edge.
  */
-export function placeMentionList(box: { top: number; bottom: number }, windowHeight: number): Placement {
+function placeMentionList(box: { top: number; bottom: number }, windowHeight: number): Placement {
   const above = box.top - 2 * GAP;
   const below = windowHeight - box.bottom - 2 * GAP;
   const side = above >= FULL_HEIGHT || above >= below ? "top" : "bottom";
