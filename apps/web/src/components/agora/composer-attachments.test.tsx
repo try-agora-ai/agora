@@ -312,18 +312,19 @@ it("files given back show as chips, none for a message without files, and never 
   ).toEqual(["Notes.md"]);
 });
 
-// fails if: a message of files only is refused, or an empty one without files is sent (#709, founder's decision)
-it("a message of files only is sent with no text; with neither, the composer asks for text", async () => {
+// fails if: a message of files only is refused, or Send is enabled before a file is ready (#709, #1295)
+it("a message of files only is sent with no text; with neither, Send is disabled", async () => {
   const files = attachments();
   const onSend = renderComposer(files.onAttach);
+  const send = screen.getByRole("button", { name: "Send message" });
 
   fireEvent.change(message(), { target: { value: "   " } });
-  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
-  expect(onSend).not.toHaveBeenCalled();
-  expect(screen.getByRole("alert")).toHaveTextContent("Write a message before sending it.");
+  expect(send).toBeDisabled();
   choose(fileOf("Plan.md"));
+  expect(send).toBeDisabled();
   await files.answer({ ok: true, attachment: PLAN });
-  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(send);
 
   expect(onSend).toHaveBeenCalledWith("", { mentions: [], mentionSpans: [], attachments: [PLAN] });
 });

@@ -117,14 +117,19 @@ const KEEP_DRAFT_AFTER_MS = 300;
 const MAX_MESSAGE_LENGTH = 20_000;
 // Founder's decision (#111): the counter shows from 95% of the limit.
 const NEAR_LIMIT_LENGTH = 19_000;
-const EMPTY_TEXT = "Write a message before sending it.";
 const TOO_LONG_TEXT = "This message is too long. Shorten it to send.";
 const ATTACHING_TEXT = "Wait for the files to finish attaching.";
 const TOO_MANY_FILES_TEXT = `Attach at most ${MAX_ATTACHMENTS} files to a message.`;
 
-/** #709, founder's decision: a message of files only needs no text. */
-function refusalOf(text: string, withFiles: boolean): string | null {
-  if (text.trim() === "" && !withFiles) return EMPTY_TEXT;
+/**
+ * #709, founder's decision: a message of files only needs no text. #1295: with neither text nor a ready file there is
+ * nothing to send, so the Send button is disabled and Enter does nothing, instead of an error.
+ */
+function hasSomethingToSend(text: string, files: readonly DraftFile[]): boolean {
+  return text.trim() !== "" || files.some((file) => file.attachment !== null);
+}
+
+function refusalOf(text: string): string | null {
   if (text.trim().length > MAX_MESSAGE_LENGTH) return TOO_LONG_TEXT;
   return null;
 }
@@ -141,7 +146,6 @@ function draftMentioning(target: MentionTarget): Draft {
 /** The State of Room / Composer in the library; Refused is a message the API gave back, with its reason. */
 function stateOf(text: string, refusal: string | null) {
   const length = text.trim().length;
-  if (refusal === EMPTY_TEXT) return "errorEmpty";
   if (refusal === TOO_LONG_TEXT || length > MAX_MESSAGE_LENGTH) return "errorTooLong";
   if (refusal !== null) return "refused";
   if (length >= NEAR_LIMIT_LENGTH) return "nearLimit";
@@ -149,7 +153,7 @@ function stateOf(text: string, refusal: string | null) {
 }
 
 /**
- * pen.dev: Room / Composer, State=Error empty, Error too long, Near limit and Refused. The line above the composer:
+ * pen.dev: Room / Composer, State=Error too long, Near limit and Refused. The line above the composer:
  * what to fix, red, and the counter from 19,000 characters, red only over the limit.
  */
 function composerNote(text: string, refusal: string | null) {
@@ -491,6 +495,7 @@ export function Composer({
 
   function submit(event?: FormEvent, stopFirst?: string[]) {
     event?.preventDefault();
+    if (!hasSomethingToSend(draft.text, files)) return;
     const attachments: AttachmentResponse[] = [];
     for (const file of files) {
       if (file.attachment === null) {
@@ -499,7 +504,7 @@ export function Composer({
       }
       attachments.push(file.attachment);
     }
-    const refused = refusalOf(draft.text, attachments.length > 0);
+    const refused = refusalOf(draft.text);
     setRefusal(refused);
     if (refused !== null) return;
     if (busy !== undefined) {
@@ -758,7 +763,13 @@ export function Composer({
               )}
             </fieldset>
           </TooltipProvider>
-          <Button type="submit" size="icon" className="size-9 rounded-md" aria-label="Send message">
+          <Button
+            type="submit"
+            size="icon"
+            className="size-9 rounded-md"
+            aria-label="Send message"
+            disabled={!hasSomethingToSend(draft.text, files)}
+          >
             <ArrowUp className="size-5" />
           </Button>
         </div>

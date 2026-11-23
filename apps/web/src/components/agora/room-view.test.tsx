@@ -347,10 +347,22 @@ it("a message written without connection whose request never answers is sent aga
   expect(textsOnScreen()).toEqual(["Hello Bea"]);
 });
 
-// fails if: an empty or blank message is sent, or the refusal does not say what to fix
+// fails if: an empty or blank message is sent or shows an error (#1295), or a long one is not refused with what to fix
+it.each(["", "   \n "])("a message of %j is not sent, Send is disabled and no error shows", async (text) => {
+  const api = renderRoom({ [EVENTS]: EMPTY });
+  await screen.findByRole("textbox", { name: "Message" });
+
+  type(text);
+  pressEnter();
+
+  expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(composer()).toHaveValue(text);
+  expect(writes(api.requests)).toEqual([]);
+  expect(messages()).toHaveLength(0);
+});
+
 it.each([
-  { name: "empty", text: "", alert: "Write a message before sending it." },
-  { name: "only spaces", text: "   \n ", alert: "Write a message before sending it." },
   { name: "over 20,000 characters", text: "x".repeat(20_001), alert: "This message is too long. Shorten it to send." },
 ])(
   "a message that is $name is refused on the page with a clear message, and the text is kept",
@@ -1140,19 +1152,6 @@ it("a message over 20,000 characters is flagged while typing, with the counter, 
   expect(screen.getByText("21,204 / 20,000")).toBeVisible();
   expect(composer()).toHaveAttribute("aria-invalid", "true");
   expect(composer()).toHaveAccessibleDescription(/This message is too long\. Shorten it to send\./);
-});
-
-// fails if: the empty message warning stays on screen after the person starts writing
-it("the empty message warning goes away as soon as the person types", async () => {
-  renderRoom({ [EVENTS]: EMPTY });
-  await screen.findByRole("textbox", { name: "Message" });
-
-  pressEnter();
-  expect(await screen.findByRole("alert")).toHaveTextContent("Write a message before sending it.");
-  type("H");
-
-  expect(screen.queryByRole("alert")).toBeNull();
-  expect(composer()).toHaveAttribute("aria-invalid", "false");
 });
 
 // fails if: a failed history cannot be retried locally or recovery never follows live messages

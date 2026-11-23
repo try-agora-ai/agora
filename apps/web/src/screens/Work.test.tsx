@@ -26,7 +26,8 @@ const expectEmptyRoom = (name: string) => {
   expect(screen.getByRole("heading", { level: 1, name })).toBeVisible();
   expect(screen.queryAllByRole("article")).toHaveLength(0);
   expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
-  expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
+  // #1295: the composer is there to write in; Send waits for something to send.
+  expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
 };
 
 const expectRoomNotFound = (heading: HTMLElement) => {
