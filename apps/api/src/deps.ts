@@ -97,6 +97,8 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     ...(config.callMedia && { callMedia: createLiveKitCallMedia(config.callMedia) }),
     // #1216 (ADR-0140): the call's voice bridge, which brings the agents into those calls.
     ...(config.callBridgeToken && { callBridgeToken: config.callBridgeToken }),
+    // #1232: the team's address the people's feedback goes to; without it, "Send feedback" is not offered.
+    ...(config.feedbackEmailTo && { feedbackEmailTo: config.feedbackEmailTo }),
     // #1043: agents in Google Meet calls, where the meeting bot is configured.
     ...(config.meetingBot && {
       calls: {

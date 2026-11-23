@@ -48,6 +48,7 @@ import {
   DomainListResponse,
   DomainResponse,
   type DraftRewriteStyle,
+  type FeedbackBody,
   type GovernanceBody,
   GovernanceResponse,
   GroupListResponse,
@@ -534,6 +535,38 @@ export async function rewriteDraft(
     return refusal(res);
   }
   return read(async () => res, 200, RewriteDraftResponse);
+}
+
+/**
+ * #1232: whether the Agora team takes feedback here. The API answers 404 without the team's address; anything but its
+ * 200 offers nothing, as the menu item is a courtesy.
+ */
+export async function fetchFeedbackAvailable(client: ApiClient, signal?: AbortSignal): Promise<boolean> {
+  try {
+    return (await client.feedback.$get(undefined, { init: { signal } })).status === 200;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * #1232: sends the person's feedback to the Agora team. Too many in an hour, a text the contract refuses, or an email
+ * that did not leave is a refusal with what the API said.
+ */
+export async function sendFeedback(
+  client: ApiClient,
+  body: FeedbackBody,
+): Promise<{ ok: true } | { ok: false; failure: ApiFailure } | { ok: false; failure: "refused"; message: string }> {
+  let res: Response;
+  try {
+    res = await client.feedback.$post({ json: body });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if (res.status === 204) return { ok: true };
+  if ([400, 429, 503].includes(res.status)) return refusal(res);
+  if (res.status === 401) return { ok: false, failure: "unauthenticated" };
+  return { ok: false, failure: "unexpected" };
 }
 
 /** What Metis answered, or the sentence to show when it could not (asked too often, unavailable, too long). */

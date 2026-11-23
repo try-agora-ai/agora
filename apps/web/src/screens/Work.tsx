@@ -10,6 +10,7 @@ import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
 import { ConversationHome, type FirstMessage } from "@/components/agora/conversation-home.tsx";
 import { ConversationList, NewConversationItem, UNTITLED_CONVERSATION } from "@/components/agora/conversation-list.tsx";
 import { DirectMessageList } from "@/components/agora/direct-message-list.tsx";
+import { FeedbackDialog, useFeedbackAvailable } from "@/components/agora/feedback-dialog.tsx";
 import { FirstAgentButton } from "@/components/agora/first-agent-button.tsx";
 import { LoadError } from "@/components/agora/load-error.tsx";
 import { MessageSearch } from "@/components/agora/message-search.tsx";
@@ -235,6 +236,9 @@ export function Work({
   const waitingNow = useRef(waiting);
   waitingNow.current = waiting;
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  // #1232: Send feedback, only where the API has the team's address.
+  const feedbackAvailable = useFeedbackAvailable(client);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   // ADR-0125: the query the search page opens with, from Work's search.
   const [searchSeed, setSearchSeed] = useState("");
   // "Ask Metis: …" from Work's search: the personal chat's home opens with the question.
@@ -920,6 +924,7 @@ export function Work({
         onOpenManage={() => go(PEOPLE_PATH)}
         onOpenAccounts={() => go(ACCOUNTS_PATH)}
         onOpenNotifications={() => setNotificationsOpen(true)}
+        onOpenFeedback={feedbackAvailable ? () => setFeedbackOpen(true) : undefined}
         waiting={{
           count: waiting.waiting !== null && waiting.waiting !== "failed" ? waiting.waiting.needsYou : 0,
           active: waitingPage,
@@ -1171,6 +1176,7 @@ export function Work({
         )}
       </main>
       <NotificationsDialog client={client} open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
+      <FeedbackDialog client={client} open={feedbackOpen} onClose={() => setFeedbackOpen(false)} screen={path} />
       <NewRoomDialog open={creatingRoom} onClose={() => setCreatingRoom(false)} onCreate={addRoom} />
       {setup.step !== null && (
         <OnboardingDialog

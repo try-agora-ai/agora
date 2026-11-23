@@ -93,6 +93,8 @@ type Common = {
   onOpenAccounts?: () => void;
   /** ADR-0124: Notifications, this browser's notifications on or off. */
   onOpenNotifications?: () => void;
+  /** #1232: Send feedback to the Agora team, where the API takes it. */
+  onOpenFeedback?: (() => void) | undefined;
 };
 
 /**
@@ -173,6 +175,7 @@ export function AppSidebar(props: Props) {
     signOutError,
     onOpenAccounts,
     onOpenNotifications,
+    onOpenFeedback,
   } = props;
   const current = props.area;
   const { isMobile, openMobile, setOpenMobile, open, setOpen } = useSidebar();
@@ -590,6 +593,7 @@ export function AppSidebar(props: Props) {
           signingOut={signingOut}
           {...(onOpenAccounts === undefined ? {} : { onOpenAccounts })}
           {...(onOpenNotifications === undefined ? {} : { onOpenNotifications })}
+          onOpenFeedback={onOpenFeedback}
         />
       </SidebarFooter>
     </Sidebar>
