@@ -784,18 +784,27 @@ it.each([
 
 // fails if: the open list and the message box are two pieces, with a gap or a border and corners between them (#1297).
 it.each([
-  { side: "top", box: { top: 600, bottom: 720 }, joined: ["rounded-b-none", "border-b-0"], gap: "mb-2" },
-  { side: "bottom", box: { top: 40, bottom: 160 }, joined: ["rounded-t-none", "border-t-0"], gap: "mt-2" },
-])("#1297: the list opened at the $side is one piece with the message box", ({ side, box, joined, gap }) => {
+  { side: "top", box: { top: 600, bottom: 720 }, near: "Bottom", far: "Top" },
+  { side: "bottom", box: { top: 40, bottom: 160 }, near: "Top", far: "Bottom" },
+] as const)("#1297: the list opened at the $side is one piece with the message box", ({ side, box, near, far }) => {
+  applyAppStyles();
   try {
     const floating = placed(box, 800);
     expect(floating).toHaveAttribute("data-side", side);
-    expect(floating).toHaveClass(...joined);
-    expect(floating).not.toHaveClass(gap);
+    const list = getComputedStyle(floating);
+    // Against the box's outer edge, as wide as its border, with no border nor corners on that side.
+    expect(list.getPropertyValue(`margin-${near.toLowerCase()}`)).toBe("1px");
+    expect(list.getPropertyValue("inset-inline")).toBe("-1px");
+    expect(list.getPropertyValue(`border-${near.toLowerCase()}-width`)).toBe("0px");
+    expect(list.getPropertyValue(`border-${near.toLowerCase()}-left-radius`)).toBe("0px");
+    expect(list.getPropertyValue(`border-${far.toLowerCase()}-left-radius`)).toBe("var(--composer-radius)");
     const form = document.querySelector("form[data-slot=composer]");
-    expect(form?.className).toContain(
-      `has-[>[data-side=${side}]]:${side === "top" ? "rounded-t-none" : "rounded-b-none"}`,
-    );
+    if (!form) throw new Error("No message box");
+    // Its border has the box's color, whatever the box's state (focus, error).
+    expect(list.borderTopColor).toBe(getComputedStyle(form).borderTopColor);
+    // The box drops its corners on the side the list opens on. (jsdom's :has() also matches the other side's variant,
+    // so the corners kept there are checked in Chrome: see the pull request.)
+    expect(getComputedStyle(form).getPropertyValue(`border-${far.toLowerCase()}-left-radius`)).toBe("0px");
   } finally {
     vi.restoreAllMocks();
   }

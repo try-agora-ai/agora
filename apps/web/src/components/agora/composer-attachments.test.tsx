@@ -1,6 +1,7 @@
 import type { AttachmentResponse } from "@agora/contracts";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { applyAppStyles } from "@/testing/styles.ts";
 import { Composer, type ComposerAttach } from "./composer.tsx";
 
 // #709 (c): files sent with a message. Only what the Room does with a file is faked: the composer's `onAttach`.
@@ -345,6 +346,7 @@ function objectUrls() {
 it.each(["photo.png", "photo.jpeg", "photo.JPG", "photo.gif", "photo.webp"])(
   "#1297: %s shows as a thumbnail of fixed size, with its name and Remove",
   (name) => {
+    applyAppStyles();
     const urls = objectUrls();
     renderComposer(attachments().onAttach);
     choose(imageOf(name));
@@ -352,7 +354,12 @@ it.each(["photo.png", "photo.jpeg", "photo.JPG", "photo.gif", "photo.webp"])(
     const item = within(chips() ?? document.body).getByRole("listitem");
     const thumbnail = within(item).getByRole("img", { name });
     expect(thumbnail).toHaveAttribute("src", "blob:thumbnail-1");
-    expect(thumbnail).toHaveClass("size-16", "object-cover");
+    // A fixed box, cropped to it rather than stretched.
+    expect(getComputedStyle(thumbnail)).toMatchObject({
+      width: "calc(var(--spacing) * 16)",
+      height: "calc(var(--spacing) * 16)",
+      objectFit: "cover",
+    });
     expect(urls.create).toHaveBeenCalledTimes(1);
     expect(within(item).getByRole("button", { name: `Remove ${name}` })).toBeInTheDocument();
   },
