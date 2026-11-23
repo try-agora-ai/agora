@@ -330,24 +330,28 @@ export function Composer({
     if (draftText !== "" || textarea.current?.style.height) fitHeight();
   }, [draftText, fitHeight]);
 
-  // #1231: kept a moment after the last change; an empty draft, as after sending, is forgotten.
-  useEffect(() => {
-    if (draftKey === undefined) return;
-    const timer = setTimeout(() => keepComposerDraft(draftKey, draftText), KEEP_DRAFT_AFTER_MS);
-    return () => clearTimeout(timer);
-  }, [draftKey, draftText]);
-  // Leaving the Room or the page keeps at once what the wait above had not kept yet.
+  // #1231: only a change is kept, a moment after it; an empty draft, as after sending, is forgotten. The text the
+  // Room opened with is not a change, so it does not replace a draft kept there, and a tab left open writes nothing
+  // back after another tab's sign-out forgot every draft. Leaving the Room or the page keeps at once what is pending.
+  const keptText = useRef(draftText);
   const latestText = useRef(draftText);
   latestText.current = draftText;
-  useEffect(() => {
-    if (draftKey === undefined) return;
-    const keepNow = () => keepComposerDraft(draftKey, latestText.current);
-    window.addEventListener("pagehide", keepNow);
-    return () => {
-      window.removeEventListener("pagehide", keepNow);
-      keepNow();
-    };
+  const keepChange = useCallback(() => {
+    if (draftKey === undefined || latestText.current === keptText.current) return;
+    keptText.current = latestText.current;
+    keepComposerDraft(draftKey, latestText.current);
   }, [draftKey]);
+  useEffect(() => {
+    const timer = setTimeout(keepChange, KEEP_DRAFT_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [keepChange, draftText]);
+  useEffect(() => {
+    window.addEventListener("pagehide", keepChange);
+    return () => {
+      window.removeEventListener("pagehide", keepChange);
+      keepChange();
+    };
+  }, [keepChange]);
 
   // Review of #1067: the same draft wraps differently when the field's width changes (a phone turned, a panel opened).
   useLayoutEffect(() => {

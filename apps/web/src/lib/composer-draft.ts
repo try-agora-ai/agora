@@ -26,6 +26,12 @@ export function keepComposerDraft(key: string, text: string) {
   }
 }
 
+/** A message refused after its Room was closed goes back ahead of what was written since, neither lost. */
+export function giveBackToComposerDraft(key: string, text: string) {
+  const written = readComposerDraft(key);
+  keepComposerDraft(key, written === "" ? text : `${text}\n\n${written}`);
+}
+
 /** Signing out: no draft of anyone stays in this browser. */
 export function forgetComposerDrafts() {
   try {

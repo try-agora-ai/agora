@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import {
   NO_EVENTS,
@@ -141,6 +141,24 @@ it("a message the API refuses stays in the composer and in the draft", async () 
   expect(await composer()).toHaveValue(DRAFT);
 });
 
+// fails if: a message the API refuses after its Room was closed is lost, though the composer that sent it is gone
+it("a message refused after opening another Room comes back in its Room's composer", async () => {
+  const answer = Promise.withResolvers<typeof invalid>();
+  const app = renderApp(
+    { ...ROUTES, [`POST /api/rooms/${ROOM_A.id}/messages`]: answer.promise },
+    `/rooms/${ROOM_A.id}`,
+  );
+  await type(DRAFT);
+  fireEvent.keyDown(await composer(), { key: "Enter" });
+  await waitFor(() => expect(app.api.requests).toContain(`POST /api/rooms/${ROOM_A.id}/messages`));
+  await open(ROOM_B);
+
+  await act(async () => answer.resolve(invalid));
+  await open(ROOM_A);
+
+  expect(await composer()).toHaveValue(DRAFT);
+});
+
 // fails if: signing out leaves the person's drafts in this browser
 it("signing out forgets the drafts kept in this browser", async () => {
   await writeAndLeave();
@@ -151,6 +169,19 @@ it("signing out forgets the drafts kept in this browser", async () => {
   fireEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
 
   expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
+  expect(stored()).not.toContain(DRAFT);
+});
+
+// fails if: a tab left open writes its draft back after another tab signed out and forgot them all
+it("a Room left open in another tab does not bring the drafts back on closing after a sign-out", async () => {
+  renderApp(ROUTES, `/rooms/${ROOM_A.id}`);
+  await type(DRAFT);
+  await waitFor(() => expect(stored()).toContain(DRAFT));
+
+  // The other tab signs out: every draft is forgotten in this browser.
+  window.localStorage.clear();
+  fireEvent(window, new Event("pagehide"));
+
   expect(stored()).not.toContain(DRAFT);
 });
 
