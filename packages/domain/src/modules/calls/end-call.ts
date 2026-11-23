@@ -142,7 +142,7 @@ export async function endCall(
 }
 
 /** #1043: every bot of the call left the meeting (the meeting ended, or they were removed): the call ends by itself. */
-export async function endCallWhenEveryBotLeft(deps: CallEndDeps, scope: WorkspaceScope, callId: string): Promise<void> {
+async function endCallWhenEveryBotLeft(deps: CallEndDeps, scope: WorkspaceScope, callId: string): Promise<void> {
   const found = await findCall(deps.db, scope, callId);
   if (found?.state !== "active") return;
   const agents = await listCallAgents(deps.db, scope, callId);

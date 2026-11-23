@@ -204,18 +204,6 @@ export async function markCallEnded(tx: Tx, scope: WorkspaceScope, callId: strin
   return rows.length > 0;
 }
 
-export async function setCallAgentBot(
-  db: Db | Tx,
-  scope: WorkspaceScope,
-  callAgentId: string,
-  change: { botRef: string | null; state: CallAgentState },
-) {
-  await db
-    .update(callAgent)
-    .set(change)
-    .where(and(inWorkspace(callAgent.workspaceId, scope), eq(callAgent.id, callAgentId)));
-}
-
 /** How far a bot got: its state only moves forward, whatever order the meeting bot's webhooks arrive in. */
 const RANK: Record<CallAgentState, number> = { joining: 0, waiting_room: 1, in_call: 2, left: 3, failed: 3 };
 const rankOf = sql`case ${callAgent.state} when 'joining' then 0 when 'waiting_room' then 1 when 'in_call' then 2 else 3 end`;
@@ -259,20 +247,6 @@ export async function setCallAgentGate(db: Db | Tx, scope: WorkspaceScope, callA
     .update(callAgent)
     .set({ gate })
     .where(and(inWorkspace(callAgent.workspaceId, scope), eq(callAgent.id, callAgentId)));
-}
-
-/**
- * The agent of the call a meeting bot is, by the bot's reference, in whatever workspace: a webhook of the meeting bot
- * carries no session, and its reference, which only our own join received, is what names the workspace. The signature
- * of the webhook was checked before.
- */
-export async function dangerouslyFindCallAgentByBotRef(db: Db, botRef: string) {
-  const [row] = await db
-    .select({ ...agentColumns, workspaceId: callAgent.workspaceId })
-    .from(callAgent)
-    .where(eq(callAgent.botRef, botRef))
-    .limit(1);
-  return row && { ...toAgent(row), workspaceId: row.workspaceId };
 }
 
 /**

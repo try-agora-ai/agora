@@ -128,6 +128,10 @@ export function fakeMeetingGateway(options: { failAttend?: boolean } = {}): Fake
       if (options.failAttend) throw new Error("The meeting gateway is down");
       attended.push(input);
     },
+    async state(callId) {
+      if (left.includes(callId)) return "left";
+      return attended.some((one) => one.callId === callId) ? "joining" : null;
+    },
     async leave(callId) {
       left.push(callId);
     },
