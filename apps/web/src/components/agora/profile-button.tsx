@@ -1,4 +1,4 @@
-import { Bell, Ellipsis, KeyRound, LogOut } from "lucide-react";
+import { Bell, Ellipsis, KeyRound, LogOut, MessageSquare } from "lucide-react";
 
 import {
   DropdownMenu,
@@ -27,6 +27,8 @@ type Props = {
   onOpenAccounts?: () => void;
   /** ADR-0124: opens Notifications, this browser's notifications. */
   onOpenNotifications?: () => void;
+  /** #1232: opens Send feedback; absent where the API takes no feedback. */
+  onOpenFeedback?: (() => void) | undefined;
 };
 
 /**
@@ -42,6 +44,7 @@ export function ProfileButton({
   signingOut,
   onOpenAccounts,
   onOpenNotifications,
+  onOpenFeedback,
   collapsed,
 }: Props) {
   const { theme, chooseTheme } = useTheme();
@@ -85,6 +88,7 @@ export function ProfileButton({
         <DropdownMenuGroup>
           {onOpenAccounts && <MenuItem icon={KeyRound} label="My accounts" onSelect={onOpenAccounts} />}
           {onOpenNotifications && <MenuItem icon={Bell} label="Notifications" onSelect={onOpenNotifications} />}
+          {onOpenFeedback && <MenuItem icon={MessageSquare} label="Send feedback" onSelect={onOpenFeedback} />}
           <MenuItem icon={LogOut} label="Sign out" onSelect={onSignOut} />
         </DropdownMenuGroup>
       </DropdownMenuContent>

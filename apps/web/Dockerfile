@@ -24,6 +24,9 @@ COPY packages packages
 COPY apps apps
 # #998: the support address the data deletion rule links to, written into the bundle by the build (vite.config.ts).
 ARG SUPPORT_EMAIL=support@tryagora.ai
+# #1232: the web's version each feedback carries; without APP_VERSION, the commit Railway builds.
+ARG APP_VERSION
+ARG RAILWAY_GIT_COMMIT_SHA
 RUN bun run --cwd apps/web build
 # #454: a .gz beside each text file, which nginx's gzip_static sends as is, so no request costs nginx a compression.
 # The images and fonts are compressed already.

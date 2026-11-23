@@ -423,6 +423,10 @@ export const UNKNOWN_SPAN_NAME = "span";
 export const METRIC_ROOM_ACCESS_REQUEST_COUNT = "agora.room.access_request.count";
 export const ATTR_AGORA_ACCESS_REQUEST_RESULT = "agora.access_request.result";
 
+/** #1232: the feedbacks people sent the Agora team, by kind: `problem`, `idea` or `other`. Never the text. */
+export const METRIC_FEEDBACK_SENT_COUNT = "agora.feedback.sent.count";
+export const ATTR_AGORA_FEEDBACK_KIND = "agora.feedback.kind";
+
 /** #651: the searches of Work, by whether they found something: `found` or `empty`. Never the query. */
 export const METRIC_WORK_SEARCH_COUNT = "agora.work.search.count";
 export const ATTR_AGORA_WORK_SEARCH_RESULT = "agora.work_search.result";
