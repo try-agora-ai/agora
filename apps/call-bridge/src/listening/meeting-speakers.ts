@@ -7,7 +7,7 @@
 export const MEETING_TOPIC = "agora.meeting";
 
 /** A turn of the meeting's track, by the bridge's clock, in ms. */
-export type MeetingTurn = { startedAt: number; endedAt: number };
+type MeetingTurn = { startedAt: number; endedAt: number };
 
 export type MeetingSpeakers = {
   /** A message of the gateway on `MEETING_TOPIC`, received at `receivedAt` (the bridge's clock); others are ignored. */
