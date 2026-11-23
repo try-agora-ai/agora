@@ -703,3 +703,72 @@ it("a text the Room opens with does not replace the draft kept there unless the 
 
   expect(window.sessionStorage.getItem(key)).toBe("The draft from before");
 });
+
+/** The nearest ancestor the mention list is positioned against: what it is drawn next to on the screen. */
+function positionedAncestor(element: Element): Element | null {
+  let parent = element.parentElement;
+  while (parent && getComputedStyle(parent).position === "static") parent = parent.parentElement;
+  return parent;
+}
+
+// fails if: the list hangs from the whole composer block (typing row, notes, attachments) and opens far above the box.
+it("#1287: the mention list is drawn against the message box, with or without text before the @", () => {
+  applyAppStyles();
+  render(
+    <Composer
+      roomName="launch-plan"
+      onSend={noop}
+      onDraftChange={noop}
+      typingNames={["Julia Reis"]}
+      candidates={[JULIA]}
+      onViewMembers={noop}
+    />,
+  );
+  for (const text of ["@", "Hello @"]) {
+    write(text);
+    const list = screen.getByRole("listbox", { name: "Mention" });
+    if (!list.parentElement) throw new Error("No floating mention list");
+    const anchor = positionedAncestor(list.parentElement);
+    const box = document.querySelector("[data-slot=composer]");
+    expect(anchor?.contains(box ?? null)).toBe(true);
+    expect(anchor?.contains(screen.getByRole("status", { name: /^Typing$/ }))).toBe(false);
+    expect(anchor?.contains(screen.getByRole("status", { name: "Mention suggestions" }))).toBe(false);
+  }
+});
+
+const placed = (box: { top: number; bottom: number }, windowHeight: number) => {
+  vi.spyOn(window, "innerHeight", "get").mockReturnValue(windowHeight);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+    DOMRect.fromRect({ x: 0, y: box.top, width: 600, height: box.bottom - box.top }),
+  );
+  renderComposer([JULIA]);
+  write("@");
+  const floating = screen.getByRole("listbox", { name: "Mention" }).parentElement;
+  if (!floating) throw new Error("No floating mention list");
+  return floating;
+};
+
+// fails if: the list always opens upward, over the top of a short window, or keeps its full height where it does not fit.
+it.each([
+  { name: "above the box, at full height, where it fits", box: { top: 600, bottom: 720 }, side: "top", maxHeight: 320 },
+  {
+    name: "below the box where the window has more room under it",
+    box: { top: 40, bottom: 160 },
+    side: "bottom",
+    maxHeight: 320,
+  },
+  {
+    name: "above, within the window, when neither side fits it whole",
+    box: { top: 200, bottom: 320 },
+    side: "top",
+    maxHeight: 184,
+  },
+])("#1287: the mention list opens $name", ({ box, side, maxHeight }) => {
+  try {
+    const floating = placed(box, box.top === 200 ? 400 : 800);
+    expect(floating).toHaveAttribute("data-side", side);
+    expect(floating.style.maxHeight).toBe(`${maxHeight}px`);
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
