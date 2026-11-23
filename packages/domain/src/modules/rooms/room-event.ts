@@ -293,7 +293,7 @@ type RoomEventBody =
   | CallEvent;
 
 /**
- * #1043: a Google Meet call of the Room. The utterance is written by the system: who spoke is in the payload, by the
+ * #1043: a call of the Room, inside it or in an external meeting (#1293). The utterance is written by the system: who spoke is in the payload, by the
  * name the call shows, with the person's id when that name is of a member of the Room. The meeting's link stays out.
  */
 type CallEvent =

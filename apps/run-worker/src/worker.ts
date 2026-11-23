@@ -115,7 +115,7 @@ export function createRunWorker(options: RunWorkerOptions): Promise<Worker> {
       ...createToolActivities(options.deps),
       ...createMemoryActivities(options.deps),
       ...createCheckpointActivities(options.deps),
-      // #1043: the turns of the agents in a Google Meet call, and their voice; #1070, only with the meeting bot.
+      // #1043: the turns of the agents in a call, and their voice; #1070, only when calls are configured.
       ...createCallActivitiesIfConfigured(options.deps),
       // ADR-0123: a Routine's firing, started by its Temporal Schedule.
       ...createRoutineActivities(options.deps),

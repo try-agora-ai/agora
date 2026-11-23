@@ -1001,7 +1001,7 @@ const noContent = async (res: Response): Promise<ApiResult<null>> => {
   return res.status === 204 ? { ok: true, value: null } : { ok: false, failure: "unexpected" };
 };
 
-/** #1043: the Room's Google Meet call in progress, `null` when there is none. */
+/** #1043: the Room's call in progress, inside it or in an external meeting, `null` when there is none. */
 export const fetchActiveCall = (client: ApiClient, roomId: string, signal?: AbortSignal) =>
   read(
     () => client.rooms[":roomId"].calls.active.$get({ param: { roomId } }, { init: { signal } }),
@@ -1044,7 +1044,7 @@ export const startRoomCall = (client: ApiClient, roomId: string, body: StartCall
 
 /**
  * #1215 (ADR-0138): "Join call": where the call's audio is and a short token that lets this person in, as themselves.
- * A 404 is a refusal: the call is no longer there, or it is a Google Meet one, which has no audio here.
+ * A 404 is a refusal: the call is no longer there, or it is in an external meeting, which has no audio here.
  */
 export const joinRoomCall = (client: ApiClient, roomId: string) =>
   act(() => client.rooms[":roomId"].call.join.$post({ param: { roomId } }), answer([200], CallJoinResponse));
