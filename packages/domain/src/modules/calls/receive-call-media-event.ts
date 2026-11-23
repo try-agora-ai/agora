@@ -6,8 +6,8 @@ import { endCallBySystem } from "./end-call.ts";
 
 /**
  * #1214 (ADR-0138): a webhook of the call media, already verified. Who enters and leaves the call is logged by id
- * only; the media server closing the call's room (empty for a while) ends the call. A room of no call of ours, or of
- * a Meet call, changes nothing. #1216 (ADR-0140): an agent of the call entering is `in_call`, and leaving is `left`,
+ * only; the media server closing the call's room (empty for a while) ends a call inside a Room. A room of no call of
+ * ours changes nothing. #1255: an external meeting's call has its agents in its room too, brought by the bridge. #1216 (ADR-0140): an agent of the call entering is `in_call`, and leaving is `left`,
  * whether the voice bridge took it out or fell: the media server sees it, not the bridge. The call goes on without its
  * agents: the people in it are what keeps it.
  */
@@ -18,7 +18,7 @@ export async function receiveCallMediaEvent(
   if (event.kind === "ignored") return;
   const callId = fromPublicId("call", event.room);
   const found = callId === undefined ? undefined : await dangerouslyFindCallById(deps.db, callId);
-  if (found?.platform !== "livekit") return;
+  if (found === undefined) return;
   const scope = { workspaceId: found.workspaceId };
   switch (event.kind) {
     case "participant_joined":
@@ -31,7 +31,8 @@ export async function receiveCallMediaEvent(
       await markAgent(deps, found, event.identity, event.kind === "participant_joined" ? "in_call" : "left");
       return;
     case "room_finished":
-      await endCallBySystem(deps, scope, found.id);
+      // #1255: an external meeting's call ends with the meeting, as its gateway reports (ADR-0144), not with its room.
+      if (found.platform === "livekit") await endCallBySystem(deps, scope, found.id);
       return;
     default:
       return event satisfies never;

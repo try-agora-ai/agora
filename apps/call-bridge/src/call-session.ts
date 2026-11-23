@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { type BridgeJoinResponse, fromPublicId } from "@agora/contracts";
+import { type BridgeJoinResponse, type BridgeUtteranceBody, fromPublicId } from "@agora/contracts";
 import { errorFields, type Logger } from "@agora/domain/logger";
+import { MEETING_TOPIC, meetingSpeakers } from "./listening/meeting-speakers.ts";
 import { type HeardTurn, listenToPeople } from "./listening/people-listener.ts";
 import { mixPeople } from "./listening/people-mix.ts";
 import type { AgoraApi } from "./ports/agora-api.ts";
@@ -41,6 +42,12 @@ export type CallSession = {
  * by the text of the Room's log, and an agent's voice never calls another agent (ADR-0117).
  */
 const isPerson = (identity: string) => fromPublicId("user", identity) !== undefined;
+
+/**
+ * #1255 (ADR-0144): an external meeting's gateway, `meeting_<call>`: its one track is everyone in the meeting, and it
+ * tells on the data channel who speaks there. It is no agent, so it is heard like a person.
+ */
+const isMeeting = (identity: string) => identity.startsWith("meeting_");
 
 /** #1217: an agent's voice, by its place among the call's agents: two agents of a call never sound alike. */
 function voiceOf(voices: readonly string[], joined: BridgeJoinResponse, agentId: string): string {
@@ -97,9 +104,25 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
   const stopped = Promise.withResolvers<void>();
   const ids = { callId };
 
+  /** #1255: who speaks in the call's external meeting, by the name it shows, from its gateway's messages. */
+  const meeting = meetingSpeakers();
+  /** #1255: the meeting's turns put a name to, and the ones that could not be: counts only, never a name. */
+  const named = { named: 0, unnamed: 0 };
+
+  /**
+   * Who said `turn`: the person of its track or (#1255) for the meeting's track, the name shown for who was speaking
+   * there while it lasted, or none on a doubt. The turn's audio began `durationMs` before the VAD closed it.
+   */
+  function speakerOf(turn: HeardTurn): BridgeUtteranceBody["speaker"] {
+    if (!isMeeting(turn.identity)) return turn.identity;
+    const name = meeting.nameOf({ startedAt: turn.committedAt - turn.durationMs, endedAt: turn.speechEndedAt });
+    named[name === null ? "unnamed" : "named"] += 1;
+    return { name };
+  }
+
   /** #1217: a turn the API failed to take is sent once more: the call's workflow hears it only through the API. */
   async function post(turn: HeardTurn) {
-    const body = { speaker: turn.identity, key: turn.key, text: turn.text, durationMs: turn.durationMs };
+    const body = { speaker: speakerOf(turn), key: turn.key, text: turn.text, durationMs: turn.durationMs };
     try {
       return await deps.api.postUtterance(callId, body);
     } catch {
@@ -246,7 +269,10 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
           ...(listens
             ? {
                 hearing: {
-                  wants: isPerson,
+                  wants: (identity) => isPerson(identity) || isMeeting(identity),
+                  data: (identity, topic, payload) => {
+                    if (isMeeting(identity) && topic === MEETING_TOPIC) meeting.message(payload, deps.now());
+                  },
                   audio: (identity, audio) => {
                     listener.hear(identity, audio);
                     if (audio.sampleRate === LIVE_RATE) mix?.push(identity, audio.pcm);
@@ -343,6 +369,7 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
 
   const done = run()
     .catch((error: unknown) => deps.logger.warn("call session failed", { ...ids, ...errorFields(error) }))
-    .finally(() => deps.logger.info("call session ended", ids));
+    // #1255: how many of an external meeting's turns had a name, by count only.
+    .finally(() => deps.logger.info("call session ended", { ...ids, ...named }));
   return { done, retry, stop: () => stopped.resolve() };
 }

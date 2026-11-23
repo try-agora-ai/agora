@@ -37,6 +37,9 @@ export const CATALOG_PROVIDERS = ["openai", "anthropic", "deepseek"] as const;
 /** The catalog's models, each a copy, in the order the form shows them. */
 export const catalogModels = (): SupportedModel[] => MODELS.map((model) => ({ ...model }));
 
+/** #1254: the ids of every model an agent may run on by API key, offered or retired, for settings kept per model. */
+export const catalogModelIds = (): string[] => [...MODELS, ...RETIRED].map((model) => model.id);
+
 /** The catalog's model with this id, offered or `retired`; `undefined` for any other id. */
 export const catalogModel = (id: string): (SupportedModel & { retired: boolean }) | undefined => {
   const offered = MODELS.find((model) => model.id === id);

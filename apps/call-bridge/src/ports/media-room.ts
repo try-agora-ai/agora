@@ -12,6 +12,11 @@ export type Hearing = {
   audio(identity: string, audio: HeardAudio): void;
   /** `identity` left the room or stopped publishing; `broken` when their track failed while it was read. */
   gone(identity: string, reason?: "broken"): void;
+  /**
+   * #1255: a message `identity` sent on the room's data channel, on `topic`. Only the meeting gateway may send one
+   * (ADR-0144): who speaks in an external meeting.
+   */
+  data?(identity: string, topic: string | undefined, payload: Uint8Array): void;
 };
 
 /**

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { toPublicId } from "@agora/contracts";
-import { createJsonLogger } from "@agora/domain/logger";
+import { fromPublicId, toPublicId } from "@agora/contracts";
+import { createJsonLogger, type LogRecord } from "@agora/domain/logger";
 import { expect, it, vi } from "vitest";
 import { createBridge } from "./bridge.ts";
 import { FakeAgoraApi } from "./testing/fake-agora-api.ts";
@@ -85,4 +85,70 @@ it("writes each turn of a recorded conversation as the person who said it", asyn
   // One session per person: Ada's took her two turns.
   expect(transcriber.sessions.map((one) => one.commits)).toEqual([2, 1]);
   await bridge.stop();
+});
+
+// #1255 (ADR-0144): the same conversation in an external meeting: one track, `meeting_<call>`, of everyone, and the
+// gateway telling on `agora.meeting` who speaks there, by its own clock (12 s behind the bridge's here). Ada's second
+// sentence came with no speaking indicator, so its turn has no name.
+// fails if: a turn of the meeting is named after someone who was not speaking then, the gateway's clock is taken for
+// the bridge's, a turn no one was seen speaking in gets a name, or the counts by call are not logged
+it("names each turn of a recorded meeting after who was speaking there, and none on a doubt", async () => {
+  const api = new FakeAgoraApi();
+  const media = new FakeMediaRoom();
+  const transcriber = new FakeSpeechTranscriber().willHear("first", "second", "third");
+  const records: LogRecord[] = [];
+  let now = 1_800_000_000_000;
+  const bridge = createBridge({
+    api,
+    media,
+    transcriber,
+    speech: new FakeSpeechStream(),
+    logger: createJsonLogger({ write: () => undefined, forward: (record) => records.push(record) }),
+    now: () => now,
+  });
+  api.startCall(CALL, [ATLAS]);
+  await bridge.reconcile();
+  await vi.waitFor(() => expect(media.present()).toHaveLength(1));
+
+  const ada1 = recorded("ada-1");
+  const bob1 = recorded("bob-1");
+  const ada2 = recorded("ada-2");
+  const msOf = (pcm: Uint8Array) => (pcm.length / 2 / RATE) * 1000;
+  const bobStarts = 300 + msOf(ada1) + 800;
+  const adaAgain = bobStarts + msOf(bob1) + 1_000;
+  const meeting = track(silence(adaAgain), ada2, silence(1_500));
+  meeting.set(ada1, (RATE / 1000) * 300 * 2);
+  meeting.set(bob1, (RATE / 1000) * bobStarts * 2);
+  const GATEWAY = `meeting_${fromPublicId("call", CALL)}`;
+  const gatewayClock = now - 12_000;
+  // What the gateway tells, by the meeting's audio time; the meeting's indicator lags the voice by ~200 ms.
+  const told = [
+    { atMs: 0, message: { type: "participants", names: ["Ada", "Bob"] } },
+    { atMs: 500, message: { type: "speaking", name: "Ada", speaking: true } },
+    { atMs: 300 + msOf(ada1) + 200, message: { type: "speaking", name: "Ada", speaking: false } },
+    { atMs: bobStarts + 200, message: { type: "speaking", name: "Bob", speaking: true } },
+    { atMs: bobStarts + msOf(bob1) + 200, message: { type: "speaking", name: "Bob", speaking: false } },
+  ];
+  for (let at = 0; at < meeting.length; at += FRAME_BYTES) {
+    const atMs = (at / FRAME_BYTES) * 20;
+    while (told[0] !== undefined && told[0].atMs <= atMs) {
+      const next = told.shift();
+      if (next !== undefined) media.send(GATEWAY, "agora.meeting", { ...next.message, at: gatewayClock + next.atMs });
+    }
+    media.speak(GATEWAY, { pcm: meeting.subarray(at, at + FRAME_BYTES), sampleRate: RATE });
+    now += 20;
+    if (at % (FRAME_BYTES * 25) === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+
+  await vi.waitFor(() => expect(api.utterances).toHaveLength(3));
+  expect(api.utterances.map(({ speaker, text }) => ({ speaker, text }))).toEqual([
+    { speaker: { name: "Ada" }, text: "first" },
+    { speaker: { name: "Bob" }, text: "second" },
+    { speaker: { name: null }, text: "third" },
+  ]);
+  await bridge.stop();
+  const ended = records.find((record) => record.msg === "call session ended");
+  expect(ended?.fields).toMatchObject({ named: 2, unnamed: 1 });
+  // ADR-0014: neither what was said nor a name shown in the meeting reaches a log.
+  expect(JSON.stringify(records)).not.toMatch(/first|second|third|Ada|Bob/);
 });

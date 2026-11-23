@@ -1,7 +1,14 @@
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { RoomAccessFacts } from "./can-read-room.ts";
-import { canBeHeardInCall, canBringAgentToMeeting, canEndCall, canJoinCall, canStartCall } from "./can-start-call.ts";
+import {
+  canBeHeardInCall,
+  canBeHeardInExternalCall,
+  canBringAgentToMeeting,
+  canEndCall,
+  canJoinCall,
+  canStartCall,
+} from "./can-start-call.ts";
 
 const owner: AuthContext = { userId: "u1", workspaceId: "w1", role: "owner" };
 const member: AuthContext = { userId: "u2", workspaceId: "w1", role: "member" };
@@ -150,4 +157,36 @@ it.each<{ name: string; facts: RoomAccessFacts; expected: boolean }>([
   { name: "someone outside the Room", facts: { membership: null }, expected: false },
 ])("heard in the call, $name: $expected", ({ facts, expected }) => {
   expect(canBeHeardInCall(facts)).toBe(expected);
+});
+
+// fails if: an external speaker is written in a call inside a Room, before the gateway gave the notice in the meeting
+// (`in_call`), or after someone asked to stop the transcription (#1255)
+it.each<{ name: string; facts: Parameters<typeof canBeHeardInExternalCall>[0]; expected: boolean }>([
+  {
+    name: "a Google Meet call, the gateway in",
+    facts: { platform: "google_meet", meetingState: "in_call", transcriptionPaused: false },
+    expected: true,
+  },
+  {
+    name: "a call inside the Room",
+    facts: { platform: "livekit", meetingState: "in_call", transcriptionPaused: false },
+    expected: false,
+  },
+  {
+    name: "the gateway in the lobby",
+    facts: { platform: "google_meet", meetingState: "lobby", transcriptionPaused: false },
+    expected: false,
+  },
+  {
+    name: "no gateway reporting",
+    facts: { platform: "google_meet", meetingState: null, transcriptionPaused: false },
+    expected: false,
+  },
+  {
+    name: "the transcription paused",
+    facts: { platform: "google_meet", meetingState: "in_call", transcriptionPaused: true },
+    expected: false,
+  },
+])("external speaker heard, $name: $expected", ({ facts, expected }) => {
+  expect(canBeHeardInExternalCall(facts)).toBe(expected);
 });

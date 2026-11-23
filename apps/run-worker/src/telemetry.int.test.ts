@@ -705,7 +705,7 @@ async function fakeCoreSearch(dataSourceId: string, chunk: { title: string; text
 // fails if: a call of the agent's search leaves no span with the tool, its count of results and the run's id, its log
 // line lacks them, its calls are not counted, or the query, a chunk or a title reaches the telemetry or the logs
 // (#250, ADR-0014); or the span lacks the top-k of gpt-6-luna and the cut by time, or the place of the chunk reaches the
-// telemetry (#319)
+// telemetry (#319); 32 because #1254 names gpt-6-luna in RUN_SEARCH_TOP_K_BY_MODEL, not the 16 of an unnamed model
 it("a search of the agent leaves a span, a log line and a count, never the query, a chunk nor a title", async () => {
   const query = "zzcanary-search-query";
   const { receiver, openai, api, deps, owner, roomId, startWorker, mention, runsDone, runIds, spansArrived } =
@@ -735,7 +735,7 @@ it("a search of the agent leaves a span, a log line and a count, never the query
       "gen_ai.operation.name": "execute_tool",
       "gen_ai.tool.name": "search_library",
       "agora.tool.result_count": 1,
-      "agora.tool.top_k": 16,
+      "agora.tool.top_k": 32,
       "agora.tool.time_cut": true,
       "agora.run.id": runId,
     },
