@@ -61,11 +61,15 @@ const WRITE_RETRY_MS = 1_000;
 const SPEECH_RETRY_MS = 1_000;
 
 /**
- * #1219: how long a line that is only an agent's name waits for the same person's next one. Measured on pt-BR speech:
- * "Atlas, … o que a Iris disse?" with a pause after the name came as two turns 3 s apart, end to end; the next turn
- * ends ~2 s after the name's at a normal pace, so a pause longer than this is a name said alone.
+ * #1219: a line that is only an agent's name waits this long, from its text, for the same person to speak again; if
+ * they do not, it was a name said alone. The name's text comes ~1.2 s after it was said, so this is ~2.7 s of pause.
  */
-const NAME_ONLY_WAIT_MS = 2_000;
+const NAME_ONLY_WAIT_MS = 1_500;
+/**
+ * #1219: once the person speaks again after the name, it waits for that turn, up to this. Measured on pt-BR speech:
+ * "Atlas, … o que a Iris acabou de dizer?" ended 3.1 s after the name, and its text came 1.1 s later.
+ */
+const NAME_ONLY_HOLD_MS = 15_000;
 
 /** A name as a person would say it, without case, accents or punctuation. */
 const plain = (text: string) =>
@@ -148,6 +152,16 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
   /** #1219: a person's line that is only an agent's name, waiting for their next one; by identity. */
   const held = new Map<string, { turn: HeardTurn; timer: ReturnType<typeof setTimeout> }>();
 
+  function release(identity: string, afterMs: number) {
+    const entry = held.get(identity);
+    if (entry === undefined) return;
+    clearTimeout(entry.timer);
+    entry.timer = setTimeout(() => {
+      held.delete(identity);
+      void write(entry.turn);
+    }, afterMs);
+  }
+
   /**
    * #1219: a turn heard. A person who pauses after an agent's name would otherwise be written as two lines, and the
    * gate would give the agent the bare name and leave the question unanswered: the name waits for their next turn.
@@ -162,16 +176,16 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
     }
     const said = plain(turn.text);
     if ([...names].some((name) => plain(name) === said)) {
-      const timer = setTimeout(() => {
-        held.delete(turn.identity);
-        void write(turn);
-      }, NAME_ONLY_WAIT_MS);
-      held.set(turn.identity, { turn, timer });
+      held.set(turn.identity, { turn, timer: setTimeout(() => undefined, 0) });
+      // Already saying the next turn (the name's text comes ~1.2 s after it): wait for that turn.
+      release(turn.identity, turn.continues ? NAME_ONLY_HOLD_MS : NAME_ONLY_WAIT_MS);
       return;
     }
     void write(turn);
   }
   const listener = listenToPeople({ ...deps, vocabulary: () => [...names] }, heard, (identity) => {
+    // #1219: a name waiting for this person's next turn keeps waiting while they say it.
+    release(identity, NAME_ONLY_HOLD_MS);
     floor.cut(identity);
     front?.cut();
   });

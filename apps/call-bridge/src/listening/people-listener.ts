@@ -17,6 +17,8 @@ export type HeardTurn = {
   speechEndedAt: number;
   committedAt: number;
   transcribedAt: number;
+  /** #1219: the person was already saying their next turn when this one's text came. */
+  continues: boolean;
 };
 
 /** How much of a person's audio waits while their session opens; past it, the oldest is dropped (5 s at 24 kHz). */
@@ -132,6 +134,7 @@ export function listenToPeople(
       speechEndedAt: committedAt - TURN_SILENCE_MS,
       committedAt,
       transcribedAt: deps.now(),
+      continues: turnStart.has(identity),
     });
   }
 

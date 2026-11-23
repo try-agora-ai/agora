@@ -232,3 +232,26 @@ it("writes a line that is only an agent's name when nothing follows it", async (
   await vi.waitFor(() => expect(api.utterances.map((one) => one.text)).toEqual(["Nova?"]), { timeout: 4_000 });
   await bridge.stop();
 });
+
+// fails if: the name waits a fixed time and lets go of it while the person is still saying the question: measured on
+// pt-BR speech (#1219), the question after "Atlas," ended 3 s after the name, past any short wait
+it("keeps an agent's name for as long as the same person goes on speaking after it", async () => {
+  const { api, media, bridge } = bridgeWith(
+    new FakeSpeechTranscriber().willHear("Atlas,", "o que a Nova acabou de dizer?"),
+  );
+  api.startCall(CALL, [ATLAS, NOVA]);
+  await bridge.reconcile();
+  await vi.waitFor(() => expect(media.present()).toHaveLength(2));
+
+  media.speak(ADA, { pcm: tone(500), sampleRate: RATE });
+  media.speak(ADA, { pcm: silence(800), sampleRate: RATE });
+  // She goes on at once, and her question takes longer than the wait for a name said alone.
+  media.speak(ADA, { pcm: tone(1_000), sampleRate: RATE });
+  await new Promise((resolve) => setTimeout(resolve, 2_500));
+  expect(api.utterances).toHaveLength(0);
+  media.speak(ADA, { pcm: silence(800), sampleRate: RATE });
+
+  await vi.waitFor(() => expect(api.utterances).toHaveLength(1));
+  expect(api.utterances[0]).toMatchObject({ speaker: ADA, text: "Atlas, o que a Nova acabou de dizer?" });
+  await bridge.stop();
+});
