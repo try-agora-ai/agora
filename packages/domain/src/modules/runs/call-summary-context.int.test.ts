@@ -13,13 +13,12 @@ import { postRunReply } from "./post-run-reply.ts";
 import { buildRunContext } from "./run-context.ts";
 
 // #1265: the summary asked for by a call's end names where the call was, comes after the call's lines so that a
-// question spoken last is summarized instead of answered, and a call with no line gets a line saying so instead.
+// question spoken last is summarized instead of answered, and a call with no line gets a line saying so instead: the
+// system's, since an agent writes in the Room only through the check before posting (#1278).
 
 const ada = { subject: "ada", email: "ada@acme.test", name: "Ada" };
 const cid = { subject: "cid", email: "cid@globex.test", name: "Cid" };
 const MEET = "https://meet.google.com/abc-defg-hij";
-/** The line of a call with no line, as the Room shows it. */
-const NOTHING_TO_SUMMARIZE = "Nothing to summarize: no one spoke in this call.";
 const LINES = ["We ship the release on Friday.", "Bea writes the notes.", "Atlas, what time is it in Tokyo?"];
 
 function testDeps() {
@@ -119,8 +118,9 @@ it("the summary of a call in a Google Meet meeting names Google Meet", async () 
   expect(context.messages.at(-1)).toMatch(/^The Google Meet call, whose lines are marked `· call` above, just ended\./);
 });
 
-// fails if: a call with no line asks a run that can only invent a summary, says nothing, or says it twice
-it("a call with no line gets one line from its agent saying there was nothing to summarize, and no run", async () => {
+// fails if: a call with no line asks a run that can only invent a summary, says nothing, says it twice, or has an agent
+// write in the Room without the check before posting
+it("a call with no line gets one line of the system saying there was nothing to summarize, and no run", async () => {
   const deps = testDeps();
   const call = await endedCall(deps, { lines: [] });
   const again = await endCall(deps, call.owner, { roomId: call.roomId, callId: call.callId });
@@ -130,13 +130,12 @@ it("a call with no line gets one line from its agent saying there was nothing to
 
   expect(deps.runLauncher.launched).toEqual([]);
   const ended = events.find((event) => event.type === "call.ended");
-  const posted = events.filter((event) => event.type === "message.posted" && event.author.type === "agent");
-  expect(posted.map((event) => [event.author, event.payload])).toEqual([
-    [
-      { type: "agent", id: call.agentId },
-      { text: NOTHING_TO_SUMMARIZE, replyToSeq: ended?.seq },
-    ],
+  const nothing = events.filter((event) => event.type === "call.nothing_to_summarize");
+  expect(nothing.map((event) => [event.author, event.payload])).toEqual([
+    [{ type: "system" }, { callId: call.callId }],
   ]);
+  expect(nothing[0]?.seq).toBeGreaterThan(ended?.seq ?? Number.POSITIVE_INFINITY);
+  expect(events.filter((event) => event.type === "message.posted" && event.author.type === "agent")).toEqual([]);
 });
 
 // fails if: what was said in the call reaches the logs while its summary is asked for

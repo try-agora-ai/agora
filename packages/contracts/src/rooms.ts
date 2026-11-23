@@ -267,6 +267,8 @@ export const RoomEventType = z.enum([
   "call.ended",
   // #1255: the transcription of an external meeting's call paused at someone's request, until the call ends.
   "call.transcription_paused",
+  // #1278: a call ended with no line spoken in it: the system says there was nothing to summarize, in place of a summary.
+  "call.nothing_to_summarize",
 ]);
 
 /** #905: expression only; never feedback to an agent or a command. */
@@ -955,6 +957,19 @@ const CallTranscriptionPaused = z.strictObject({
   createdAt: z.iso.datetime(),
 });
 
+/**
+ * #1278: the call ended with no line spoken in it, so it has no summary: the system writes this line in the Room
+ * instead of asking the call's agent for one. Once per call.
+ */
+const CallNothingToSummarize = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: EventId,
+  type: z.literal("call.nothing_to_summarize"),
+  author: z.strictObject({ type: z.literal("system") }),
+  payload: z.strictObject({ callId: CallId }),
+  createdAt: z.iso.datetime(),
+});
+
 /** One event of the log of the Room. Its schema only grows: old events are never rewritten. */
 export const RoomEvent = z.discriminatedUnion("type", [
   MessagePosted,
@@ -1009,6 +1024,7 @@ export const RoomEvent = z.discriminatedUnion("type", [
   CallUtterance,
   CallEnded,
   CallTranscriptionPaused,
+  CallNothingToSummarize,
 ]);
 export type RoomEvent = z.infer<typeof RoomEvent>;
 
