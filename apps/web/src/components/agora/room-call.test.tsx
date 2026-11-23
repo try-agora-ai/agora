@@ -92,7 +92,11 @@ function openRoom(
 
 const band = () => screen.getByRole("region", { name: "Call" });
 /** #1294: the header's one call control, and a way to start a call from its menu. */
-const header = async () => (await screen.findByRole("heading", { level: 1 })).closest("header") as HTMLElement;
+async function header() {
+  const found = (await screen.findByRole("heading", { level: 1 })).closest("header");
+  if (found === null) throw new Error("The Room has a header");
+  return found;
+}
 async function startFromHeader(way: "Start a call in this Room" | "Bring an agent to a meeting") {
   fireEvent.keyDown(await within(await header()).findByRole("button", { name: "Call" }), { key: "Enter" });
   fireEvent.click(await screen.findByRole("menuitem", { name: way }));
