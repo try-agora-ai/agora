@@ -68,7 +68,11 @@ export function createCallFloor(deps: {
     };
     const live = deps.front?.()?.reply(speech.agentId, speech.text, control.signal) ?? null;
     try {
-      for await (const chunk of live ?? pipeline(speech.text, speaker, control.signal)) {
+      const chunks =
+        live === null
+          ? pipeline(speech.text, speaker, control.signal)
+          : orPipeline(live, speech.text, speaker, control.signal, ids);
+      for await (const chunk of chunks) {
         if (interrupted) break;
         firstAudioAt ??= deps.now();
         await voice.play(chunk.pcm, chunk.sampleRate);
@@ -86,6 +90,30 @@ export function createCallFloor(deps: {
     const outcome = interrupted ? "interrupted" : "spoken";
     logLatency(speech, speaker, ids, { outcome, receivedAt, firstAudioAt, live: live !== null });
     return outcome;
+  }
+
+  /**
+   * #1218: the voice session's audio; a session lost or mute before its first sound hands the reply to the pipeline,
+   * so a reply is never taken for said with nothing heard.
+   */
+  async function* orPipeline(
+    live: AsyncIterable<SpeechChunk>,
+    text: string,
+    speaker: Speaker,
+    signal: AbortSignal,
+    ids: Record<string, string>,
+  ): AsyncIterable<SpeechChunk> {
+    let sounded = false;
+    try {
+      for await (const chunk of live) {
+        sounded = true;
+        yield chunk;
+      }
+    } catch (error) {
+      if (sounded || signal.aborted) throw error;
+      deps.logger.warn("call voice session fell back to the pipeline", { ...ids, ...errorFields(error) });
+      yield* pipeline(text, speaker, signal);
+    }
   }
 
   /** The pipeline's voice: the reply sentence by sentence, the first sounding while the next is made. */

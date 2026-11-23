@@ -3,7 +3,7 @@ import { errorFields, type Logger } from "@agora/domain/logger";
 import { recordCallReplyHop, recordCallVoiceDelegation } from "@agora/telemetry";
 import type { AgentVoice } from "../ports/media-room.ts";
 import type { SpeechChunk } from "../ports/speech-stream.ts";
-import type { SpeechToSpeech, VoiceSession } from "../ports/voice-session.ts";
+import { type SpeechToSpeech, type VoiceSession, VoiceSessionError } from "../ports/voice-session.ts";
 
 /** How long a delegation waits for the person's line that may call its agent before it is turned down. */
 const DECIDE_MS = 2_000;
@@ -40,6 +40,8 @@ type Agent = {
   accepted: { id: string; at: number; line: Line } | null;
   /** The confirmation's audio, played in order on the agent's track. */
   playing: Promise<void>;
+  /** Told when the session is lost, to a reply being said through it. */
+  lost?: () => void;
 };
 
 type Line = { seq: number; text: string; at: number; speechEndedAt: number; claimedBy: string | null };
@@ -80,6 +82,11 @@ export function createVoiceFront(deps: {
   ids: { callId: string };
   /** Whether the call's floor is saying a reply: a confirmation never sounds over it. */
   floorBusy: () => boolean;
+  /**
+   * Whether the model's own short confirmation of an accepted delegation is heard. Off, the room hears only the Run's
+   * reply, which is in the Room's log; on waits for the founder's decision (ADR-0139).
+   */
+  acknowledge: boolean;
 }): VoiceFront {
   const agents = new Map<string, Agent>();
   const lines: Line[] = [];
@@ -128,7 +135,14 @@ export function createVoiceFront(deps: {
     line.claimedBy = agent.agentId;
     agent.accepted = { id, at: deps.now(), line };
     count(agent, "accepted");
-    if (!deps.floorBusy()) {
+    if (deps.acknowledge && !deps.floorBusy()) {
+      // One voice at a time: a confirmation under way, of another agent, stops for this one.
+      for (const other of agents.values()) {
+        if (other !== agent && other.output.kind === "acknowledging") {
+          other.output = { kind: "muted" };
+          other.track.cut();
+        }
+      }
       const acknowledging: Output = { kind: "acknowledging", line };
       agent.output = acknowledging;
       later(ACKNOWLEDGEMENT_MS, () => {
@@ -186,6 +200,7 @@ export function createVoiceFront(deps: {
           audio: (chunk) => onAudio(agent, chunk),
           lost() {
             agent.session = null;
+            agent.lost?.();
             agent.accepted = null;
             agent.pending.clear();
             agent.reopenAt = deps.now() + REOPEN_MS;
@@ -218,6 +233,12 @@ export function createVoiceFront(deps: {
     /** Set once the model was quiet `QUIET_MS` after its first sound: the reply was said. */
     let said = false;
     let silent = false;
+    let gone = false;
+    let sounded = false;
+    agent.lost = () => {
+      gone = true;
+      wake.resolve();
+    };
     let quiet: ReturnType<typeof setTimeout> | undefined;
     const firstAudio = setTimeout(() => {
       silent = true;
@@ -232,6 +253,7 @@ export function createVoiceFront(deps: {
           said = true;
           wake.resolve();
         }, QUIET_MS);
+        sounded = true;
         chunks.push(chunk);
         wake.resolve();
       },
@@ -249,14 +271,20 @@ export function createVoiceFront(deps: {
           yield chunk;
           continue;
         }
-        if (signal.aborted || said || agent.session === null) return;
-        if (silent) throw new Error("The voice session was silent");
+        if (signal.aborted || said) return;
+        // Lost or mute before its first sound: the floor has the pipeline say the reply instead.
+        if (gone || agent.session === null) {
+          if (sounded) return;
+          throw new VoiceSessionError();
+        }
+        if (silent) throw new VoiceSessionError();
         wake = Promise.withResolvers<void>();
         await wake.promise;
       }
     } finally {
       clearTimeout(firstAudio);
       clearTimeout(quiet);
+      delete agent.lost;
       signal.removeEventListener("abort", onAbort);
       if (agent.output === output) agent.output = { kind: "muted" };
     }

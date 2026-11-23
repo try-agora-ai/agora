@@ -12,9 +12,10 @@ const RUN_1 = toPublicId("run", "019a0000-0000-7000-8000-000000000001");
 const atlas = `token:${ATLAS.agentId}`;
 const nova = `token:${NOVA.agentId}`;
 
-async function inCall(...heard: string[]) {
+/** A call with Atlas and Nova, their voice sessions on; their own confirmations heard unless `acknowledge` is false. */
+async function inCall(heard: string[], acknowledge = true) {
   const voice = new FakeSpeechToSpeech();
-  const scene = bridgeWith(new FakeSpeechTranscriber().willHear(...heard), voice);
+  const scene = bridgeWith(new FakeSpeechTranscriber().willHear(...heard), voice, acknowledge);
   scene.api.startCall(CALL, [ATLAS, NOVA]);
   await scene.bridge.reconcile();
   await vi.waitFor(() => expect(voice.sessions.map((one) => one.agentName)).toEqual(["Atlas", "Nova"]));
@@ -34,7 +35,7 @@ const sounded = (voices: { token: string; kind: string }[], token: string) =>
 // fails if: an agent called by name does not get the floor, the other agent's voice is heard, the reply is not said
 // through the delegation, or what was said reaches the logs
 it("gives the floor to the agent called by name: it confirms at once and says the Run's reply through its delegation", async () => {
-  const scene = await inCall("Atlas, when is the launch?");
+  const scene = await inCall(["Atlas, when is the launch?"]);
   const { api, media, voice, bridge, records } = scene;
 
   scene.media.speak(ADA, { pcm: tone(1_000), sampleRate: RATE });
@@ -95,7 +96,7 @@ it("gives the floor to the agent called by name: it confirms at once and says th
 // fails if: a model that takes people talking to each other for work makes its agent heard (an undue entry), or a reply
 // for an agent with no delegation is not said at all
 it("turns down a delegation when nobody called the agent: its voice is never heard, and the pipeline says the reply", async () => {
-  const scene = await inCall("Bob, can someone check the numbers?");
+  const scene = await inCall(["Bob, can someone check the numbers?"]);
   const { api, media, voice, speech, bridge } = scene;
 
   await ask(scene, ADA, 1);
@@ -125,7 +126,7 @@ it("turns down a delegation when nobody called the agent: its voice is never hea
 
 // fails if: a person who starts to speak has to talk over an agent's confirmation
 it("cuts an agent's confirmation as soon as a person starts to speak", async () => {
-  const scene = await inCall("Nova, what did we decide?");
+  const scene = await inCall(["Nova, what did we decide?"]);
   const { media, voice, bridge } = scene;
   // Ada is heard already (her transcription is open) when the agent confirms.
   media.speak(ADA, { pcm: silence(200), sampleRate: RATE });
@@ -156,4 +157,55 @@ it("says the replies by the pipeline when an agent's voice session cannot open",
   await vi.waitFor(() => expect(scene.speech.said).toEqual(["Here."]));
   expect(scene.records.some((record) => record.msg === "call voice session not opened")).toBe(true);
   await scene.bridge.stop();
+});
+
+// fails if: by default the room hears anything the model says on its own, which is not in the Room's log
+it("by default lets the room hear only the Run's reply, never the model's own confirmation", async () => {
+  const scene = await inCall(["Atlas, when is the launch?"], false);
+  const { api, media, voice, bridge } = scene;
+  await ask(scene, ADA, 1);
+  voice.delegate("Atlas", "del_a");
+  voice.talk("Atlas");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(media.voices).toEqual([]);
+
+  api.handSpeech(CALL, { runId: RUN_1, agentId: ATLAS.agentId, text: "On December 2.", triggerSeq: 1 });
+  await vi.waitFor(() => expect(sounded(media.voices, atlas)).toBe(1));
+  expect(voice.of("Atlas").answered).toEqual([{ delegationId: "del_a", text: "On December 2." }]);
+  await bridge.stop();
+});
+
+// fails if: two agents' confirmations sound at once when a person calls one and then the other
+it("lets one confirmation sound at a time: a later one, of another agent, stops the one before", async () => {
+  const scene = await inCall(["Atlas, check the dates.", "Nova, check the budget."]);
+  const { media, voice, bridge } = scene;
+  await ask(scene, ADA, 1);
+  voice.delegate("Atlas", "del_a");
+  voice.talk("Atlas");
+  await vi.waitFor(() => expect(sounded(media.voices, atlas)).toBe(1));
+
+  await ask(scene, BOB, 2);
+  voice.delegate("Nova", "del_n");
+  expect(media.voices.at(-1)).toEqual({ token: atlas, kind: "cut" });
+  voice.talk("Atlas");
+  voice.talk("Nova");
+  await vi.waitFor(() => expect(sounded(media.voices, nova)).toBe(1));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(sounded(media.voices, atlas)).toBe(1);
+  await bridge.stop();
+});
+
+// fails if: a voice session that drops when given the Run's reply leaves it unsaid, and still told as spoken
+it("has the pipeline say the reply when the voice session is lost before its first sound", async () => {
+  const scene = await inCall(["Atlas, when is the launch?"], false);
+  const { api, media, voice, speech, bridge } = scene;
+  await ask(scene, ADA, 1);
+  voice.delegate("Atlas", "del_a");
+  voice.loseOnAnswer = true;
+
+  api.handSpeech(CALL, { runId: RUN_1, agentId: ATLAS.agentId, text: "On December 2.", triggerSeq: 1 });
+  await vi.waitFor(() => expect(speech.said).toEqual(["On December 2."]));
+  media.heardToEnd(atlas);
+  await vi.waitFor(() => expect(api.ended).toEqual([{ callId: CALL, runId: RUN_1, outcome: "spoken" }]));
+  await bridge.stop();
 });

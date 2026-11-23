@@ -22,6 +22,8 @@ export type BridgeDeps = {
    * by `speech`, the pipeline.
    */
   voice?: SpeechToSpeech | null;
+  /** #1218: whether the room hears the voice session's own confirmation (`CALL_VOICE_SESSION_ACKNOWLEDGE`). */
+  acknowledge?: boolean;
   logger: Logger;
   now: () => number;
 };
@@ -108,7 +110,14 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
   const front =
     deps.voice === undefined || deps.voice === null
       ? null
-      : createVoiceFront({ voice: deps.voice, logger: deps.logger, now: deps.now, ids, floorBusy: () => floor.busy() });
+      : createVoiceFront({
+          voice: deps.voice,
+          logger: deps.logger,
+          now: deps.now,
+          ids,
+          floorBusy: () => floor.busy(),
+          acknowledge: deps.acknowledge === true,
+        });
   const floor = createCallFloor({ ...deps, ids, front: () => front });
   /** #1218: the people, mixed, for the voice sessions; never an agent's track (ADR-0117). */
   const mix = front === null ? null : mixPeople((pcm) => front.hear(pcm, LIVE_RATE));

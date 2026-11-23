@@ -30,7 +30,11 @@ export function tone(ms: number, amplitude = 6_000): Uint8Array {
 export const silence = (ms: number) => tone(ms, 0);
 
 /** #1218: with `voice`, the agents' speech-to-speech voice is on. */
-export function bridgeWith(transcriber = new FakeSpeechTranscriber(), voice: FakeSpeechToSpeech | null = null) {
+export function bridgeWith(
+  transcriber = new FakeSpeechTranscriber(),
+  voice: FakeSpeechToSpeech | null = null,
+  acknowledge = false,
+) {
   const api = new FakeAgoraApi();
   const media = new FakeMediaRoom();
   const records: LogRecord[] = [];
@@ -42,6 +46,7 @@ export function bridgeWith(transcriber = new FakeSpeechTranscriber(), voice: Fak
     transcriber,
     speech,
     voice,
+    acknowledge,
     logger: createJsonLogger({ write: () => undefined, forward: (record) => records.push(record) }),
     now: () => now,
   });

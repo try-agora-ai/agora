@@ -32,6 +32,7 @@ const bridge = createBridge({
   transcriber: createOpenAiLiveTranscriber(config.transcription),
   speech: createOpenAiRealtimeSpeech(config.speech),
   voice: config.voiceSession === null ? null : createOpenAiLiveVoice(config.voiceSession),
+  acknowledge: config.voiceSession?.acknowledge ?? false,
   logger,
   now: () => Date.now(),
 });

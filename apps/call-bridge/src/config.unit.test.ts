@@ -38,6 +38,10 @@ it("turns the agents' speech-to-speech voice on only with CALL_VOICE_SESSION=on"
     model: "gpt-live-1",
     voices: ["marin", "cedar"],
     acknowledgementDelayMs: 800,
+    acknowledge: false,
   });
+  expect(
+    loadConfig({ ...valid, CALL_VOICE_SESSION: "on", CALL_VOICE_SESSION_ACKNOWLEDGE: "on" }).voiceSession?.acknowledge,
+  ).toBe(true);
   expect(() => loadConfig({ ...valid, CALL_VOICE_SESSION: "yes" })).toThrow("CALL_VOICE_SESSION is invalid");
 });

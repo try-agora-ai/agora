@@ -38,6 +38,11 @@ const BridgeEnv = z.object({
     .string()
     .regex(/^[a-z0-9_-]+(,[a-z0-9_-]+)*$/, { error: "voice names separated by commas, like marin,cedar" })
     .default("marin,cedar"),
+  /**
+   * #1218: `on` lets the room hear the voice session's own short confirmation ("let me check"), which is not written to
+   * the Room's log; `off`, only the Run's reply is heard. On waits for the founder's decision (ADR-0139).
+   */
+  CALL_VOICE_SESSION_ACKNOWLEDGE: z.enum(["on", "off"]).default("off"),
   /** #1218: how long the model waits before its own confirmation of a delegation; the vendor's default when unset. */
   CALL_VOICE_SESSION_ACK_DELAY_MS: z.coerce.number().int().min(0).max(10_000).optional(),
   /** How often the bridge asks the API which calls are going on: the most an agent waits to enter a new call. */
@@ -82,6 +87,7 @@ export function loadConfig(env: Env = process.env) {
             model: parsed.CALL_VOICE_SESSION_MODEL,
             voices: parsed.CALL_VOICE_SESSION_VOICES.split(","),
             acknowledgementDelayMs: parsed.CALL_VOICE_SESSION_ACK_DELAY_MS,
+            acknowledge: parsed.CALL_VOICE_SESSION_ACKNOWLEDGE === "on",
           }
         : null,
     pollMs: parsed.CALL_BRIDGE_POLL_MS,

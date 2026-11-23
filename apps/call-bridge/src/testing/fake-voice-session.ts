@@ -21,6 +21,8 @@ export class FakeSpeechToSpeech implements SpeechToSpeech {
   readonly voices = ["live-first", "live-second"];
   readonly sessions: Session[] = [];
   refuseOpen = false;
+  /** The next answer loses its session instead of being said, as a vendor connection that drops. */
+  loseOnAnswer = false;
 
   async open(options: { agentName: string; voice: string; events: VoiceSessionEvents }): Promise<VoiceSession> {
     if (this.refuseOpen) throw new VoiceSessionError();
@@ -38,6 +40,11 @@ export class FakeSpeechToSpeech implements SpeechToSpeech {
       },
       answer: (delegationId, text) => {
         session.answered.push({ delegationId, text });
+        if (this.loseOnAnswer) {
+          this.loseOnAnswer = false;
+          setTimeout(() => session.events.lost(), 1);
+          return;
+        }
         setTimeout(() => session.events.audio({ pcm: new Uint8Array(4_800), sampleRate: 24_000 }), 1);
       },
       refuse: (delegationId) => {
