@@ -25,13 +25,16 @@ export const subscriptionModelIds = (): string[] => MODELS.map((model) => model.
 
 export const subscriptionModel = (id: string) => MODELS.find((model) => model.id === id);
 
-/** ADR-0076: transport and telemetry select a subscription only when configured for this workspace. */
+/**
+ * ADR-0076: transport and telemetry select a subscription only when configured for this workspace. #1292: never for a
+ * run whose agent chose the API key (`modelAccess: "api"`).
+ */
 export function configuredSubscriptionModel(
-  id: string,
-  workspaceId: string | undefined,
+  input: { model: string; workspaceId?: string | undefined; modelAccess?: "api" | "subscription" | null | undefined },
   options?: Pick<SubscriptionCredentialsOptions, "workspaceIds" | "codex" | "anthropic">,
 ) {
-  const candidate = subscriptionModel(id);
+  const { workspaceId } = input;
+  const candidate = input.modelAccess === "api" ? undefined : subscriptionModel(input.model);
   return candidate &&
     workspaceId &&
     options?.workspaceIds.includes(workspaceId) &&
@@ -45,7 +48,7 @@ export function createSubscriptionModels(options?: SubscriptionOptions): ModelPr
   if (!options) return [];
   return MODELS.filter((model) => options.providers.includes(model.provider)).map((model) => ({
     async listModels(auth) {
-      return auth && options.workspaceIds.includes(auth.workspaceId) ? [{ ...model }] : [];
+      return auth && options.workspaceIds.includes(auth.workspaceId) ? [{ ...model, access: "subscription" }] : [];
     },
   }));
 }

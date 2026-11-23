@@ -10,6 +10,11 @@ export type SupportedModel = {
   /** What the form shows. */
   name: string;
   provider: string;
+  /**
+   * #1292: a model run by the workspace's subscription, not by API key. The catalog names it `subscription:<id>`, so a
+   * model offered both ways is two choices.
+   */
+  access?: "subscription" | undefined;
 };
 
 /**

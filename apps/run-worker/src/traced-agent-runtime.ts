@@ -28,7 +28,7 @@ function tracedTool(tool: AgentTool): AgentTool {
  */
 export function tracedAgentRuntime(
   runtime: AgentRuntime,
-  subscriptions?: Parameters<typeof configuredSubscriptionModel>[2],
+  subscriptions?: Parameters<typeof configuredSubscriptionModel>[1],
   /** #1225 (ADR-0141): whether the runtime sends the catalog's models through the LLM gateway. */
   routing: { gateway: boolean } = { gateway: false },
 ): AgentRuntime {
@@ -38,7 +38,7 @@ export function tracedAgentRuntime(
     reply: (input) => {
       // #984: counted by the model alone; the reply's attempt that sent a cut conversation, never what was cut.
       if (input.contextCut === true) recordContextCut(input.model);
-      const subscription = configuredSubscriptionModel(input.model, input.workspaceId, subscriptions);
+      const subscription = configuredSubscriptionModel(input, subscriptions);
       // #1225: the runtime's own rule: a retired model goes to OpenAI directly, the rest of the catalog through the
       // gateway when there is one.
       const catalog = catalogModel(input.model);

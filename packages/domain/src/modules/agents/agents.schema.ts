@@ -82,6 +82,12 @@ export const agentVersion = pgTable(
     instructions: text("instructions").notNull(),
     /** The model's id as the model providers list it (`ModelProvider`). */
     model: text("model").notNull(),
+    /**
+     * #1292: how the model is reached, by API key (`api`) or by the workspace's subscription (`subscription`). `null`
+     * is a version written before #1292, which keeps the rule it had: the subscription when the workspace has one for
+     * the model, the API key otherwise.
+     */
+    modelAccess: text("model_access"),
     createdBy: uuid("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
@@ -101,6 +107,7 @@ export const agentVersion = pgTable(
     // The target of agent.current_version_id's foreign key.
     unique("agent_version_agent_id_id_key").on(table.agentId, table.id),
     check("agent_version_number_check", sql`${table.number} > 0`),
+    check("agent_version_model_access_check", sql`${table.modelAccess} in ('api', 'subscription')`),
   ],
 );
 

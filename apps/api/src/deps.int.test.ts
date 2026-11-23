@@ -97,19 +97,24 @@ it("wires subscription flags into the workspace catalog", async () => {
       .flat()
       .map((model) => model.id),
   ).toEqual([
+    // #1292: the API key's models, then the subscription's ways, also to the models the API key offers.
     "gpt-6.2-astra",
     "gpt-6.2-sol",
     "gpt-6.1-terra",
     "gpt-6.1-sol",
+    "gpt-6-astra",
     "gpt-6-sol",
     "gpt-6-luna",
-    "gpt-6-astra",
-    "gpt-5.6-sol",
-    "gpt-5.6-luna",
-    "gpt-5.6-terra",
-    "gpt-5.5",
-    "gpt-5.3-codex",
-    "claude-sonnet-4-6",
+    "subscription:gpt-6.1-sol",
+    "subscription:gpt-6-sol",
+    "subscription:gpt-6-luna",
+    "subscription:gpt-6-astra",
+    "subscription:gpt-5.6-sol",
+    "subscription:gpt-5.6-luna",
+    "subscription:gpt-5.6-terra",
+    "subscription:gpt-5.5",
+    "subscription:gpt-5.3-codex",
+    "subscription:claude-sonnet-4-6",
   ]);
   expect(
     (await Promise.all(deps.modelProviders.map((provider) => provider.listModels({ workspaceId: "external" }))))
@@ -119,8 +124,11 @@ it("wires subscription flags into the workspace catalog", async () => {
   expect(
     (await Promise.all(deps.modelProviders.map((provider) => provider.listModels({ workspaceId: "internal" }))))
       .flat()
-      .filter((model) => model.id === "gpt-6-luna"),
-  ).toEqual([{ id: "gpt-6-luna", name: "GPT-6 Luna (subscription)", provider: "openai-codex" }]);
+      .filter((model) => model.id.endsWith("gpt-6-luna")),
+  ).toEqual([
+    { id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" },
+    { id: "subscription:gpt-6-luna", name: "GPT-6 Luna (subscription)", provider: "openai-codex" },
+  ]);
 });
 
 // fails if: OPENAI_MODELS does not narrow the catalog, or a mistyped model starts the API anyway (#646)

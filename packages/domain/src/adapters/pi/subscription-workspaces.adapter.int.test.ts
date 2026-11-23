@@ -15,13 +15,17 @@ import { createSubscriptionModels } from "./subscription-models.ts";
 // fails if: catalog or run generation drops the workspace, allowing a forced model to use the global subscription
 it("a forced model can call the provider only from the internal workspace", async () => {
   const deps = makeTestDeps({
-    modelProviders: [new FakeModelProvider([{ id: "claude-sonnet-4-6", name: "Claude", provider: "anthropic" }])],
+    modelProviders: [
+      new FakeModelProvider([
+        { id: "claude-sonnet-4-6", name: "Claude", provider: "anthropic", access: "subscription" },
+      ]),
+    ],
   });
   const first = await roomWithAgent(deps, { subject: "first", email: "first@test.dev", name: "First" }, undefined, {
-    model: "claude-sonnet-4-6",
+    model: "subscription:claude-sonnet-4-6",
   });
   const second = await roomWithAgent(deps, { subject: "second", email: "second@test.dev", name: "Second" }, undefined, {
-    model: "claude-sonnet-4-6",
+    model: "subscription:claude-sonnet-4-6",
   });
   deps.oauth.restore();
   let calls = 0;
@@ -53,13 +57,15 @@ it("a forced model can call the provider only from the internal workspace", asyn
     }),
   };
   try {
-    expect((await listSupportedModels(scoped, first.owner)).map((model) => model.id)).toEqual(["claude-sonnet-4-6"]);
+    expect((await listSupportedModels(scoped, first.owner)).map((model) => model.id)).toEqual([
+      "subscription:claude-sonnet-4-6",
+    ]);
     expect(await listSupportedModels(scoped, second.owner)).toEqual([]);
     const fields = {
       name: "Subscription",
       description: "",
       instructions: "Answer briefly",
-      model: "claude-sonnet-4-6",
+      model: "subscription:claude-sonnet-4-6",
     };
     const created = await createAgent(scoped, first.owner, fields);
     expect(created).toMatchObject({ ok: true, value: { model: { name: "Claude Sonnet 4.6 (subscription)" } } });
@@ -104,8 +110,9 @@ it("a forced model can call the provider only from the internal workspace", asyn
   }
 });
 
-// fails if: Manage Models shows the subscription to an external workspace or a commercial duplicate internally
-it("Manage Models shows commercial Luna externally and subscription Luna only in its workspace", async () => {
+// fails if: Manage Models shows the subscription to an external workspace, or internally hides one of Luna's two ways
+// (#1292), each with its own switch
+it("Manage Models shows commercial Luna externally, and both commercial and subscription Luna in its workspace", async () => {
   const deps = makeTestDeps();
   const internal = await ownerOfNewWorkspace(deps, {
     subject: "internal",
@@ -146,7 +153,13 @@ it("Manage Models shows commercial Luna externally and subscription Luna only in
     settings.ok &&
       settings.value.providers.map((provider) => ({
         id: provider.id,
-        models: provider.models.filter((model) => model.id === "gpt-6-luna"),
+        models: provider.models.filter((model) => model.id.endsWith("gpt-6-luna")),
       })),
-  ).toEqual([{ id: "openai-codex", models: [{ id: "gpt-6-luna", name: "GPT-6 Luna (subscription)", enabled: true }] }]);
+  ).toEqual([
+    { id: "openai", models: [{ id: "gpt-6-luna", name: "GPT-6 Luna", enabled: true }] },
+    {
+      id: "openai-codex",
+      models: [{ id: "subscription:gpt-6-luna", name: "GPT-6 Luna (subscription)", enabled: true }],
+    },
+  ]);
 });
