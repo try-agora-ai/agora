@@ -10,7 +10,6 @@ import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
 import { ConversationHome, type FirstMessage } from "@/components/agora/conversation-home.tsx";
 import { ConversationList, NewConversationItem, UNTITLED_CONVERSATION } from "@/components/agora/conversation-list.tsx";
 import { DirectMessageList } from "@/components/agora/direct-message-list.tsx";
-import { FeedbackDialog, useFeedbackAvailable } from "@/components/agora/feedback-dialog.tsx";
 import { FirstAgentButton } from "@/components/agora/first-agent-button.tsx";
 import { LoadError } from "@/components/agora/load-error.tsx";
 import { MessageSearch } from "@/components/agora/message-search.tsx";
@@ -39,6 +38,7 @@ import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
 import { useConversations } from "@/hooks/use-conversations.ts";
 import { useDirectMessages } from "@/hooks/use-direct-messages.ts";
+import { useFeedbackAvailable } from "@/hooks/use-feedback-available.ts";
 import { useOnboarding } from "@/hooks/use-onboarding.ts";
 import { usePageFocus, usePageTitle } from "@/hooks/use-page-title.ts";
 import { usePinnedRooms } from "@/hooks/use-pinned-rooms.ts";
@@ -114,6 +114,10 @@ const library = lazyArea("library", () =>
   import("@/components/agora/library-area.tsx").then((module) => module.LibraryArea),
 );
 const { Area: LibraryArea } = library;
+// #1287: Send feedback opens only from the profile menu, so its dialog downloads the first time it opens.
+const { Area: FeedbackDialog } = lazyArea("feedback-dialog", () =>
+  import("@/components/agora/feedback-dialog.tsx").then((module) => module.FeedbackDialog),
+);
 
 // ADR-0126: a decision sent from "Waiting on you" that finds the approval decided, expired or gone: nothing to say.
 const SETTLED_DECISIONS: string[] = ["approval_not_pending", "approval_expired", "not_found"];
@@ -239,6 +243,8 @@ export function Work({
   // #1232: Send feedback, only where the API has the team's address.
   const feedbackAvailable = useFeedbackAvailable(client);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  // Mounted from the first opening on, so closing keeps the dialog's own closing.
+  const [feedbackOpened, setFeedbackOpened] = useState(false);
   // ADR-0125: the query the search page opens with, from Work's search.
   const [searchSeed, setSearchSeed] = useState("");
   // "Ask Metis: …" from Work's search: the personal chat's home opens with the question.
@@ -924,7 +930,14 @@ export function Work({
         onOpenManage={() => go(PEOPLE_PATH)}
         onOpenAccounts={() => go(ACCOUNTS_PATH)}
         onOpenNotifications={() => setNotificationsOpen(true)}
-        onOpenFeedback={feedbackAvailable ? () => setFeedbackOpen(true) : undefined}
+        onOpenFeedback={
+          feedbackAvailable
+            ? () => {
+                setFeedbackOpened(true);
+                setFeedbackOpen(true);
+              }
+            : undefined
+        }
         waiting={{
           count: waiting.waiting !== null && waiting.waiting !== "failed" ? waiting.waiting.needsYou : 0,
           active: waitingPage,
@@ -1176,7 +1189,11 @@ export function Work({
         )}
       </main>
       <NotificationsDialog client={client} open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
-      <FeedbackDialog client={client} open={feedbackOpen} onClose={() => setFeedbackOpen(false)} screen={path} />
+      {feedbackOpened && (
+        <Suspense fallback={null}>
+          <FeedbackDialog client={client} open={feedbackOpen} onClose={() => setFeedbackOpen(false)} screen={path} />
+        </Suspense>
+      )}
       <NewRoomDialog open={creatingRoom} onClose={() => setCreatingRoom(false)} onCreate={addRoom} />
       {setup.step !== null && (
         <OnboardingDialog

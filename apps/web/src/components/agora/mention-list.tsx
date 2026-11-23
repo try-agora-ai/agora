@@ -1,7 +1,8 @@
 import { Users } from "lucide-react";
-import { type KeyboardEventHandler, useLayoutEffect, useRef } from "react";
+import { type KeyboardEventHandler, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { MentionTarget } from "@/lib/mentions.ts";
+import { cn } from "@/lib/utils.ts";
 import { MentionOption } from "./mention-option.tsx";
 
 type Props = {
@@ -16,6 +17,24 @@ type Props = {
   onKeyDown: KeyboardEventHandler<HTMLDivElement>;
 };
 
+/** max-h-80, the list's height when the window has room for it. */
+const FULL_HEIGHT = 320;
+/** mb-2 / mt-2 between the list and the box, and the same again from the window's edge. */
+const GAP = 8;
+
+type Placement = { side: "top" | "bottom"; maxHeight: number };
+
+/**
+ * #1287: the side of the message box the list opens on, and how tall it can be there. Above while it fits whole, as
+ * the composer sits at the bottom of the Room; otherwise the side with more room, never past the window's edge.
+ */
+function placeMentionList(box: { top: number; bottom: number }, windowHeight: number): Placement {
+  const above = box.top - 2 * GAP;
+  const below = windowHeight - box.bottom - 2 * GAP;
+  const side = above >= FULL_HEIGHT || above >= below ? "top" : "bottom";
+  return { side, maxHeight: Math.max(0, Math.min(FULL_HEIGHT, side === "top" ? above : below)) };
+}
+
 /**
  * pen.dev: Conversation / Mention list (State=Default|Filtering|Keyboard|No matching agents|No results|No agents, #17,
  * #93); each State is what these props show, not a prop. Who can be mentioned, over the composer and as wide as it,
@@ -29,12 +48,35 @@ export function MentionList({ id, options, activeIndex, hasAgents, onChoose, onV
   useLayoutEffect(() => {
     activeOption.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
   }, [activeOptionKey]);
+  const floating = useRef<HTMLDivElement>(null);
+  const [placement, setPlacement] = useState<Placement>({ side: "top", maxHeight: FULL_HEIGHT });
+  // A new window size measures again; the box growing with the draft re-renders the list, which measures too.
+  const [, onResize] = useReducer((count: number) => count + 1, 0);
+  useEffect(() => {
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  // Measured after every render, before the paint; the same placement keeps the state, so it does not loop.
+  useLayoutEffect(() => {
+    const box = floating.current?.parentElement?.getBoundingClientRect();
+    if (!box) return;
+    const next = placeMentionList(box, window.innerHeight);
+    setPlacement((current) => (current.side === next.side && current.maxHeight === next.maxHeight ? current : next));
+  });
   const noAgent = !options.some((option) => option.type === "agent");
   return (
     <div
+      ref={floating}
       // #716: over the Room, in the warm palette of what floats (index.css).
       data-surface="floating"
-      className="absolute right-0 bottom-full left-0 z-10 mb-2 flex max-h-80 flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md"
+      // #1287: hangs from the message box itself, on the side of it the window has room for.
+      data-side={placement.side}
+      style={{ maxHeight: placement.maxHeight }}
+      className={cn(
+        "absolute right-0 left-0 z-10 flex flex-col",
+        placement.side === "top" ? "bottom-full mb-2" : "top-full mt-2",
+        "overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md",
+      )}
     >
       <div
         id={id}
