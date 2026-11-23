@@ -1,21 +1,21 @@
-import type { RoomCallResponse, RoomEvent } from "@agora/contracts";
+import type { CallPlatform, RoomCallResponse, RoomEvent } from "@agora/contracts";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { NO_ROOMS, ROOM_A, renderApp, roomDetail, SIGNED_IN, USER } from "@/testing/render-app.tsx";
 
-// #1043: a Google Meet call reads in the chat as one card where it started; its lines are read in Meetings.
+// #1043: a call reads in the chat as one card where it started; its lines are read in Meetings.
 
 const CALL_1 = "call_0199e5c2-7f3a-7b4c-8d5e-000000000001";
 const CALL_2 = "call_0199e5c2-7f3a-7b4c-8d5e-000000000002";
 const AGENT = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9";
 const at = "2026-10-02T10:00:00.000Z";
 const eventId = (seq: number) => `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`;
-const started = (seq: number, callId: string): RoomEvent => ({
+const started = (seq: number, callId: string, platform: CallPlatform = "google_meet"): RoomEvent => ({
   seq,
   eventId: eventId(seq),
   type: "call.started",
   author: { type: "user", id: USER.id },
-  payload: { callId, agentIds: [AGENT], platform: "google_meet" },
+  payload: { callId, agentIds: [AGENT], platform },
   createdAt: at,
 });
 const ended = (seq: number, callId: string): RoomEvent => ({
@@ -60,7 +60,7 @@ function openRoom(events: RoomEvent[], routes: Parameters<typeof renderApp>[0] =
 }
 
 const cardTexts = async () =>
-  (await screen.findAllByRole("button", { name: /^Google Meet call/ })).map((card) => card.textContent);
+  (await screen.findAllByRole("button", { name: / · Open in Meetings/ })).map((card) => card.textContent);
 
 // fails if: the chat still shows each line spoken, a call gets more than one card, or an agent's reply is folded away
 it("each call is one card with its number of lines, the lines out of the chat and the replies in it", async () => {
@@ -85,11 +85,28 @@ it("each call is one card with its number of lines, the lines out of the chat an
   expect(within(conversation).getAllByRole("article")).toHaveLength(1);
 });
 
-// fails if: a call whose start is in an older page loses its card, or gets one per line
+// fails if: a call whose start is in an older page loses its card, gets one per line, or is named after a platform
+// only its start tells (#1293)
 it("a call whose start is not loaded yet has its card at its first loaded line", async () => {
   openRoom([utterance(8, CALL_1, USER.name, "Still here."), utterance(9, CALL_1, USER.name, "And here.")]);
 
-  expect(await cardTexts()).toEqual(["Google Meet call · 2 lines · Open in MeetingsLive"]);
+  expect(await cardTexts()).toEqual(["Call · 2 lines · Open in MeetingsLive"]);
+});
+
+// fails if: a call inside the Room reads as a Google Meet call, or an external meeting's call loses its platform (#1293)
+it("a call of the Room reads as a Room call, and an external meeting's call by its platform", async () => {
+  openRoom([
+    started(1, CALL_1, "livekit"),
+    utterance(2, CALL_1, USER.name, "Hello."),
+    ended(3, CALL_1),
+    started(4, CALL_2, "zoom"),
+  ]);
+
+  expect(await cardTexts()).toEqual([
+    "Room call · 1 line · Open in Meetings",
+    "Zoom call · 0 lines · Open in MeetingsLive",
+  ]);
+  expect(screen.getByRole("log", { name: "Conversation" }).textContent).not.toContain("Google Meet");
 });
 
 // fails if: the card does not open Meetings at its own call
@@ -97,6 +114,7 @@ it("the card opens the call in Meetings", async () => {
   const page: RoomCallResponse = {
     callId: CALL_1,
     state: "ended",
+    platform: "google_meet",
     title: "Google Meet call",
     startedAt: at,
     endedAt: "2026-10-02T10:20:00.000Z",

@@ -1,3 +1,4 @@
+import type { CallPlatform } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
@@ -26,9 +27,14 @@ const CALLS_LISTED = 100;
 
 /**
  * #1043: the name a call is shown by. The calendar invite's title is not kept (only the Room made for it is named after
- * it), so every call has this one for now.
+ * it), so a call is named by where it happens (#1293): a call inside the Room, or the platform of its external meeting.
  */
-const CALL_TITLE = "Google Meet call";
+const CALL_TITLE: Record<CallPlatform, string> = {
+  livekit: "Room call",
+  google_meet: "Google Meet call",
+  zoom: "Zoom call",
+  teams: "Microsoft Teams call",
+};
 
 /**
  * #1043: a call as the Room's Meetings list shows it. `scheduled` is an active call a calendar invite set for later,
@@ -37,6 +43,7 @@ const CALL_TITLE = "Google Meet call";
 export type CallListing = {
   callId: string;
   state: "scheduled" | "active" | "ended";
+  platform: CallPlatform;
   title: string;
   startedAt: Date;
   endedAt: Date | null;
@@ -81,7 +88,8 @@ async function listingsOf(
     return {
       callId: found.id,
       state: stateOf(found, own, scheduledFor, now),
-      title: CALL_TITLE,
+      platform: found.platform,
+      title: CALL_TITLE[found.platform],
       startedAt: found.createdAt,
       endedAt: found.endedAt,
       scheduledFor,

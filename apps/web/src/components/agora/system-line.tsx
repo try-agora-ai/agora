@@ -25,6 +25,7 @@ import {
   UserPlus,
   UserX,
 } from "lucide-react";
+import { callNameOf } from "@/lib/meeting-platform.ts";
 
 /** #440: what an archive cancelled, after its line: "· 1 run and 1 approval canceled"; nothing when it cancelled none. */
 function cancelledText(cancelled: { runs: number; approvals: number } | undefined): string {
@@ -141,11 +142,11 @@ function lineOf(
         icon: BookmarkX,
         text: `${authorName} deleted ${KIND_TEXT[event.payload.kind]} from Room memory permanently`,
       };
-    // #1043: the start and end of a Google Meet call; its lines have a card of their own.
+    // #1043: the start and end of a call, named by where it happens (#1293); its lines have a card of their own.
     case "call.started": {
       const count = event.payload.agentIds.length;
       const who = count === 1 ? nameOfAgent(event.payload.agentIds[0] ?? "") : `${count} agents`;
-      return { icon: Phone, text: `${authorName} brought ${who} to a Google Meet call` };
+      return { icon: Phone, text: `${authorName} brought ${who} to a ${callNameOf(event.payload.platform)}` };
     }
     case "call.ended":
       return {

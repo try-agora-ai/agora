@@ -18,6 +18,7 @@ const CALLS = `/api/rooms/${ROOM_ID}/calls`;
 const listing = (overrides: Partial<RoomCallListing> = {}): RoomCallListing => ({
   callId: CALL_1,
   state: "ended",
+  platform: "google_meet",
   title: "Google Meet call",
   startedAt: "2026-11-10T14:00:00.000Z",
   endedAt: "2026-11-10T14:25:00.000Z",
@@ -172,11 +173,39 @@ it("a live call says the summary comes at its end, and a call with no lines says
   expect(screen.queryByRole("searchbox")).toBeNull();
 });
 
-// fails if: a Room with no calls shows an empty list instead of saying what Meetings holds
+// fails if: a call of the Room and an external meeting's call look alike in the list or on their page (#1293)
+it("tells a call of the Room from an external meeting's call by its icon, in the list and on its page", async () => {
+  renderPanel({
+    [CALLS]: {
+      status: 200,
+      body: {
+        calls: [
+          listing({ callId: CALL_2, platform: "livekit", title: "Room call" }),
+          listing({ platform: "zoom", title: "Zoom call" }),
+        ],
+      },
+    },
+    [`${CALLS}/${CALL_2}`]: { status: 200, body: page({ callId: CALL_2, platform: "livekit", title: "Room call" }) },
+  });
+
+  await screen.findByRole("list", { name: "Meetings of the Room" });
+  const rows = within(screen.getByRole("list", { name: "Meetings of the Room" })).getAllByRole("button");
+  expect(rows.map((row) => row.querySelector("svg")?.dataset.platform)).toEqual(["livekit", "zoom"]);
+  expect(rows[0]).toHaveTextContent(/^Room call/);
+  expect(rows[1]).toHaveTextContent(/^Zoom call/);
+
+  fireEvent.click(rows[0] as HTMLElement);
+  const heading = await screen.findByRole("heading", { name: /Room call/ });
+  expect(heading.querySelector("svg")?.dataset.platform).toBe("livekit");
+});
+
+// fails if: a Room with no calls shows an empty list instead of saying what Meetings holds, or speaks of Google Meet
+// only, when a call of the Room is kept here too (#1293)
 it("a Room without calls says that meetings are kept here", async () => {
   renderPanel({ [CALLS]: { status: 200, body: { calls: [] } } });
 
   expect(await screen.findByText("No meetings yet.")).toBeTruthy();
+  expect(screen.getByText("When a call of this Room ends, its summary and transcript are kept here.")).toBeTruthy();
   expect(screen.queryByRole("list", { name: "Meetings of the Room" })).toBeNull();
 });
 

@@ -1,7 +1,10 @@
-import type { RoomEvent } from "@agora/contracts";
+import type { CallPlatform, RoomEvent } from "@agora/contracts";
 
-/** #1043: what the chat shows of one call: how many lines were spoken in it, and whether it is still going on. */
-export type CallCard = { callId: string; lines: number; live: boolean };
+/**
+ * #1043: what the chat shows of one call: how many lines were spoken in it, and whether it is still going on. #1293:
+ * where it happens, from its `call.started`; null while that start is in an older page not yet loaded.
+ */
+export type CallCard = { callId: string; platform: CallPlatform | null; lines: number; live: boolean };
 
 /**
  * #1043: one card per call in the chat, in place of its lines, which are read in Meetings. The card stands where the
@@ -16,10 +19,11 @@ export function callCards(events: readonly RoomEvent[]): Map<number, CallCard> {
     if (event.type !== "call.started" && event.type !== "call.utterance" && event.type !== "call.ended") continue;
     let card = byCall.get(event.payload.callId);
     if (card === undefined) {
-      card = { callId: event.payload.callId, lines: 0, live: true };
+      card = { callId: event.payload.callId, platform: null, lines: 0, live: true };
       byCall.set(card.callId, card);
       if (event.type !== "call.ended") cards.set(event.seq, card);
     }
+    if (event.type === "call.started") card.platform = event.payload.platform;
     if (event.type === "call.utterance") card.lines += 1;
     if (event.type === "call.ended") card.live = false;
   }

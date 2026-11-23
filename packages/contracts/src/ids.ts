@@ -48,7 +48,7 @@ const PREFIXES = {
   memory: "memory",
   memoryDerivative: "memoryderivative",
   memoryDerivativeVersion: "memoryversion",
-  // #1043: an agent's presence in a Google Meet call of a Room, through a meeting bot.
+  // #1043: a call of a Room, inside it or in an external meeting, with the agents brought to it.
   call: "call",
   // Launch pack: a Routine, an agent's request sent to a Room on a schedule or by a webhook, and one of its firings.
   routine: "routine",
