@@ -64,7 +64,7 @@ export class FakeAgoraApi implements AgoraApi {
       this.failPosts -= 1;
       throw new Error("FakeAgoraApi: the API failed");
     }
-    if (this.strangers.has(utterance.speaker)) return null;
+    if (typeof utterance.speaker === "string" && this.strangers.has(utterance.speaker)) return null;
     // As the API: a turn sent again with the same key is the line already written.
     const again = this.utterances.findIndex((one) => one.callId === callId && one.key === utterance.key);
     if (again >= 0) return again + 1;
