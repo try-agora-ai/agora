@@ -45,7 +45,6 @@ export {
   getModelSubscription,
   listAgents,
   listAllowedModels,
-  listSupportedModels,
   type ModelSubscriptionView,
   pollModelSubscription,
   restoreAgent,

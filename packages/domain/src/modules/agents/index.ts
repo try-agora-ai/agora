@@ -35,6 +35,5 @@ export {
   findAssistantModel,
   findTemplateModel,
   listAllowedModels,
-  listSupportedModels,
 } from "./models.ts";
 export { restoreAgent } from "./restore-agent.ts";

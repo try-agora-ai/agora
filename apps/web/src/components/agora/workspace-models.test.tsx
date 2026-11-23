@@ -430,7 +430,7 @@ it("shows one row per provider with its logo, name and models in a sentence", as
   for (const [name, logo] of [
     ["Anthropic", "anthropic"],
     ["DeepSeek", "deepseek"],
-  ]) {
+  ] as const) {
     expect(within(provider(name)).getByRole("img", { name: `${name} logo` })).toHaveAttribute(
       "src",
       `/assets/providers/${logo}.svg`,
