@@ -18,7 +18,8 @@ import { room } from "../rooms/index.ts";
 /**
  * #1043: a call of a Room, started by a person who is the requester of every run of the call. One active call per
  * Room. #1214 (ADR-0138): `livekit` is a call inside the Room, in a room of the media server named after the call, and
- * has no meeting link; `google_meet` keeps the link to the meeting here, never in the Room's log.
+ * has no meeting link. #1230 (ADR-0143): `google_meet`, `zoom` and `teams` are external meetings, whose link is kept
+ * here, never in the Room's log.
  */
 export const call = pgTable(
   "call",
@@ -44,8 +45,8 @@ export const call = pgTable(
     }).onDelete("cascade"),
     foreignKey({ name: "call_started_by_fk", columns: [table.startedBy], foreignColumns: [user.id] }),
     uniqueIndex("call_room_id_active_key").on(table.roomId).where(sql`${table.state} = 'active'`),
-    check("call_platform_check", sql`${table.platform} in ('google_meet', 'livekit')`),
-    check("call_meeting_url_check", sql`(${table.platform} = 'google_meet') = (${table.meetingUrl} is not null)`),
+    check("call_platform_check", sql`${table.platform} in ('google_meet', 'livekit', 'zoom', 'teams')`),
+    check("call_meeting_url_check", sql`(${table.platform} <> 'livekit') = (${table.meetingUrl} is not null)`),
     check("call_state_check", sql`${table.state} in ('active', 'ended')`),
     check("call_ended_at_check", sql`(${table.state} = 'ended') = (${table.endedAt} is not null)`),
   ],

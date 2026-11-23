@@ -221,12 +221,11 @@ const WRITE_ROUTES = [
   "POST /rooms/:roomId/read",
   "POST /rooms/:roomId/agents",
   "DELETE /rooms/:roomId/agents/:agentId",
-  // #1043: a call of the Room; #1214: getting into it; and the webhooks of the meeting bot and of the call media and the
-  // calendar invites, without a session.
+  // #1043: a call of the Room; #1214: getting into it; and the webhooks of the call media and the calendar invites,
+  // without a session.
   "POST /rooms/:roomId/calls",
   "DELETE /rooms/:roomId/calls/:callId",
   "POST /rooms/:roomId/call/join",
-  "POST /internal/meeting-bot/webhooks",
   "POST /internal/call-media/webhooks",
   "POST /internal/calendar/invites",
   // #1216: the call's voice bridge, with its own token and no session.

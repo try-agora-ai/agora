@@ -138,6 +138,8 @@ export const roomCallRoutes = (deps: Deps) =>
     })
     .post("/:roomId/calls", validate("param", RoomParam), validate("json", StartCallBody), async (c) => {
       const body = c.req.valid("json");
+      // #1230 (ADR-0143): without the meeting gateway, a call in an external meeting does not exist here either.
+      if (body.meetingUrl !== undefined && deps.meetingGateway === undefined) return problem(c, NOT_FOUND);
       const result = await startCall({ ...deps, logger: c.get("logger") }, c.get("auth"), {
         roomId: fromPublicId("room", c.req.valid("param").roomId) ?? "",
         ...(body.meetingUrl !== undefined && { meetingUrl: body.meetingUrl }),

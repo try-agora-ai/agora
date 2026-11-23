@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AttachmentKind } from "./attachments.ts";
+import { CallPlatform } from "./calls.ts";
 import { CreatedItem, ProposedItem } from "./creation-proposals.ts";
 import { PhotoVersion } from "./identity.ts";
 import {
@@ -884,15 +885,15 @@ const MemoryConfirmed = z.strictObject({
 });
 
 /**
- * #1043: a person started a call of the Room with agents: a Google Meet call, whose link stays out of the log, or
- * (#1214, ADR-0138) a call inside the Room itself, `livekit`.
+ * #1043: a person started a call of the Room with agents: a call inside the Room itself, `livekit` (#1214, ADR-0138),
+ * or one in an external meeting of Google Meet, Zoom or Teams (#1230, ADR-0143), whose link stays out of the log.
  */
 const CallStarted = z.strictObject({
   seq: z.number().int().positive(),
   eventId: EventId,
   type: z.literal("call.started"),
   author: z.strictObject({ type: z.literal("user"), id: UserId }),
-  payload: z.strictObject({ callId: CallId, agentIds: z.array(AgentId), platform: z.enum(["google_meet", "livekit"]) }),
+  payload: z.strictObject({ callId: CallId, agentIds: z.array(AgentId), platform: CallPlatform }),
   createdAt: z.iso.datetime(),
 });
 

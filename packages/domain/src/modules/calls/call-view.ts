@@ -1,10 +1,9 @@
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import type { MeetingBotState } from "../../ports/meeting-bot.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { findActiveRole } from "../identity/index.ts";
-import { type CallRecord, listCallAgents } from "./calls.repo.ts";
+import { type CallAgentState, type CallRecord, listCallAgents } from "./calls.repo.ts";
 
 /** #1043: a call as the Room shows it: each agent with how it is in the call and what the gate left of it. */
 export type CallView = {
@@ -15,7 +14,7 @@ export type CallView = {
   agents: Array<{
     agentId: string;
     name: string;
-    state: MeetingBotState;
+    state: CallAgentState;
     silencedUntil: Date | null;
     handRaised: boolean;
   }>;

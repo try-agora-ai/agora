@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { RoomAccessFacts } from "./can-read-room.ts";
-import { canBeHeardInCall, canEndCall, canJoinCall, canStartCall } from "./can-start-call.ts";
+import { canBeHeardInCall, canBringAgentToMeeting, canEndCall, canJoinCall, canStartCall } from "./can-start-call.ts";
 
 const owner: AuthContext = { userId: "u1", workspaceId: "w1", role: "owner" };
 const member: AuthContext = { userId: "u2", workspaceId: "w1", role: "member" };
@@ -54,6 +54,49 @@ it.each<StartCase>([
   },
 ])("start: $name: $expected", ({ actor, facts, expected }) => {
   expect(canStartCall(actor, facts)).toBe(expected);
+});
+
+// fails if: anyone but an active member of an open Room where external meetings are configured brings an agent to one
+// (#1230: any active member, not only an admin)
+it.each<StartCase>([
+  {
+    name: "an active member who is not an admin",
+    actor: member,
+    facts: { membership: { role: "member", status: "active" }, archived: false, callsConfigured: true },
+    expected: true,
+  },
+  {
+    name: "an active admin",
+    actor: member,
+    facts: { membership: admin, archived: false, callsConfigured: true },
+    expected: true,
+  },
+  {
+    name: "a suspended member",
+    actor: member,
+    facts: { membership: { role: "member", status: "suspended" }, archived: false, callsConfigured: true },
+    expected: false,
+  },
+  {
+    name: "a member of an archived Room",
+    actor: member,
+    facts: { membership: { role: "member", status: "active" }, archived: true, callsConfigured: true },
+    expected: false,
+  },
+  {
+    name: "external meetings not configured",
+    actor: member,
+    facts: { membership: { role: "member", status: "active" }, archived: false, callsConfigured: false },
+    expected: false,
+  },
+  {
+    name: "an Owner outside the Room",
+    actor: owner,
+    facts: { membership: null, archived: false, callsConfigured: true },
+    expected: false,
+  },
+])("bring an agent to a meeting: $name: $expected", ({ actor, facts, expected }) => {
+  expect(canBringAgentToMeeting(actor, facts)).toBe(expected);
 });
 
 // fails if: a member who did not start the call ends it, or its starter or an admin cannot

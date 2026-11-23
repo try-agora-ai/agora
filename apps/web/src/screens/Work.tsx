@@ -74,6 +74,7 @@ import {
   ACCOUNTS_PATH,
   AGENTS_PATH,
   ALL_ROOMS_PATH,
+  agentPath,
   COLLECTIONS_PATH,
   CONNECTIONS_PATH,
   collectionPath,
@@ -984,6 +985,7 @@ export function Work({
             onOpenTools={() => go(TOOLS_PATH)}
             onOpenRun={(runId) => go(runPath(runId))}
             onEditAgent={(agentId) => go(editAgentPath(agentId))}
+            onOpenAgent={(agentId) => go(agentPath(agentId))}
             onMessage={
               conversationOpen || directShown
                 ? undefined
