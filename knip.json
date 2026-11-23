@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/knip/schema.json",
-  "ignore": ["apps/web/src/components/ui/**"],
+  "ignore": ["apps/web/src/components/ui/**", "apps/meeting-gateway/vendor/**"],
   "workspaces": {
     ".": {
       "ignoreBinaries": ["mktemp", "openssl"],

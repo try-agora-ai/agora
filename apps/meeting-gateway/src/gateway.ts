@@ -1,0 +1,182 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import type { Logger } from "@agora/domain/logger";
+import { errorFields } from "@agora/domain/logger";
+import { asksToLeave, onlyBotsBesides } from "./meeting-rules.ts";
+import type { AgoraApi, GatewayState, MeetingAssignment } from "./ports/agora-api.ts";
+import type { CallChannel, ChannelConnection } from "./ports/call-channel.ts";
+import { type Meeting, type MeetingBrowser, MeetingJoinError } from "./ports/meeting-browser.ts";
+
+// #1243 (ADR-0144): the meeting gateway attends one meeting at a time. It joins the call's room of the call media as
+// `meeting_<call>`, asks to join the meeting as "<Agent> (Ágora IA)", and carries the audio both ways: the meeting
+// into the room, the agents' voices into the meeting. It tells the API where it is on every change and every few
+// seconds, and leaves when the meeting ends, when only bots stay, when someone asks in the chat, when the API asks, or
+// at the longest a meeting is attended. It logs ids, states and times only: never what is said, written or who is there.
+
+export type GatewayTimes = {
+  /** The most the host may take to let the guest in (10 minutes, #1243). */
+  lobbyMs: number;
+  /** The longest a meeting is attended. */
+  maxMs: number;
+  /** How often the gateway tells the API where it is, and hears whether to leave. */
+  reportMs: number;
+  /** How long the guest stays with only bots (or no one) before it leaves. */
+  aloneMs: number;
+};
+
+/** Why the gateway went out of a meeting it was in. */
+type LeaveReason =
+  | "meeting_ended"
+  | "only_bots"
+  | "asked_in_chat"
+  | "asked_by_api"
+  | "max_duration"
+  | "shutdown"
+  | "notice_failed";
+
+export type Gateway = {
+  /** Attends the meeting to its end; never throws: what fails ends as `failed`, told to the API. */
+  attend(assignment: MeetingAssignment, stop: AbortSignal): Promise<void>;
+};
+
+export function createGateway(deps: {
+  api: AgoraApi;
+  browser: MeetingBrowser;
+  channel: CallChannel;
+  logger: Logger;
+  now: () => number;
+  times: GatewayTimes;
+  /** Where each meeting's browser profile is made, and deleted at its end. */
+  profileRoot: string;
+}): Gateway {
+  const { api, logger, now, times } = deps;
+  return {
+    async attend(assignment, stop) {
+      const callId = assignment.callId;
+      const startedAt = now();
+      const quit = new AbortController();
+      const left: { reason: LeaveReason | null } = { reason: null };
+      const leave = (reason: LeaveReason) => {
+        if (left.reason !== null) return;
+        left.reason = reason;
+        quit.abort();
+      };
+      let state: GatewayState = "joining";
+      const report = async (next: GatewayState) => {
+        if (next !== state) logger.info("meeting state", { callId, state: next, ms: now() - startedAt });
+        state = next;
+        try {
+          const answer = await api.report(callId, next);
+          if (answer.leave) leave("asked_by_api");
+        } catch (error) {
+          // The next report tries again; a gateway the API stops hearing from is taken as gone.
+          logger.warn("meeting state not reported", { callId, state: next, ...errorFields(error) });
+        }
+      };
+      const onStop = () => leave("shutdown");
+      stop.addEventListener("abort", onStop);
+      if (stop.aborted) leave("shutdown");
+      let aloneSince: number | null = null;
+      const heartbeat = setInterval(() => {
+        if (aloneSince !== null && now() - aloneSince >= times.aloneMs) leave("only_bots");
+        void report(state);
+      }, times.reportMs);
+      const ceiling = setTimeout(() => leave("max_duration"), times.maxMs);
+      let profileDir: string | null = null;
+      let room: ChannelConnection | null = null;
+      let meeting: Meeting | null = null;
+      try {
+        await report("joining");
+        profileDir = await mkdtemp(join(deps.profileRoot, "meeting-"));
+        const joinedRoom = await deps.channel.join({
+          url: assignment.livekit.url,
+          token: assignment.livekit.token,
+          listener: { agentAudio: (identity, audio) => meeting?.play(identity, audio) },
+        });
+        room = joinedRoom;
+        const send = (message: Parameters<ChannelConnection["send"]>[0]) => {
+          joinedRoom
+            .send(message)
+            .catch((error) => logger.warn("meeting message not sent", { callId, ...errorFields(error) }));
+        };
+        const lobbyAt: { at: number | null } = { at: null };
+        meeting = await deps.browser.join({
+          url: assignment.meetingUrl,
+          name: assignment.name,
+          profileDir,
+          lobbyMs: times.lobbyMs,
+          signal: quit.signal,
+          listener: {
+            lobby: () => {
+              lobbyAt.at ??= now();
+              void report("lobby");
+            },
+            audio: (audio) => joinedRoom.publish(audio),
+            participants: (people) => {
+              aloneSince = onlyBotsBesides(people) ? (aloneSince ?? now()) : null;
+              send({
+                type: "participants",
+                at: now(),
+                names: people.filter((one) => !one.self).map((one) => one.name),
+              });
+            },
+            speaking: (change) => send({ type: "speaking", at: now(), ...change }),
+            chat: (text) => {
+              if (asksToLeave(text)) leave("asked_in_chat");
+            },
+          },
+        });
+        logger.info("meeting joined", {
+          callId,
+          joinMs: now() - startedAt,
+          lobbyMs: lobbyAt.at === null ? 0 : now() - lobbyAt.at,
+        });
+        await report("in_call");
+        try {
+          // #1243: the notice has no setting to turn it off; a meeting the gateway cannot tell is one it does not stay in.
+          await meeting.sendChat(assignment.notice);
+        } catch (error) {
+          logger.warn("meeting notice not sent", { callId, ...errorFields(error) });
+          leave("notice_failed");
+        }
+        const ended = meeting.ended.then(() => leave("meeting_ended"));
+        const roomClosed = joinedRoom.closed.then(() => leave("shutdown"));
+        await Promise.race([ended, roomClosed, untilAborted(quit.signal)]);
+        const reason = left.reason ?? "meeting_ended";
+        await meeting.leave();
+        logger.info("meeting left", { callId, reason, ms: now() - startedAt });
+        await report(reason === "notice_failed" ? "failed" : "left");
+      } catch (error) {
+        if (left.reason !== null && meeting === null) {
+          // Asked to go (the API, the chat, a shutdown) before the host let the guest in.
+          logger.info("meeting left", { callId, reason: left.reason, ms: now() - startedAt });
+          await report("left");
+        } else if (error instanceof MeetingJoinError) {
+          logger.info("meeting not joined", {
+            callId,
+            outcome: error.outcome,
+            code: error.code,
+            ms: now() - startedAt,
+          });
+          await report(error.outcome);
+        } else {
+          logger.warn("meeting failed", { callId, ...errorFields(error) });
+          await meeting?.leave().catch(() => undefined);
+          await report("failed");
+        }
+      } finally {
+        clearInterval(heartbeat);
+        clearTimeout(ceiling);
+        stop.removeEventListener("abort", onStop);
+        await room?.leave().catch(() => undefined);
+        // #1243: one profile per meeting, deleted at its end: nothing of a meeting is left for the next.
+        if (profileDir !== null) await rm(profileDir, { recursive: true, force: true });
+      }
+    },
+  };
+}
+
+function untilAborted(signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
+}

@@ -36,14 +36,15 @@ export function createLiveKitCallMedia(options: { url: string; apiKey: string; a
       });
       token.kind = input.kind === "agent" ? "agent" : "standard";
       // ADR-0138: voice only (the microphone; no camera, no screen), and no data channel: what the Room keeps goes
-      // through the API, not through the media server.
+      // through the API, not through the media server. ADR-0144: the meeting gateway alone tells the room who is in
+      // the external meeting and who speaks there, for the voice bridge to name each turn; the Room keeps none of it.
       token.addGrant({
         room: input.room,
         roomJoin: true,
         canPublish: true,
         canPublishSources: [TrackSource.MICROPHONE],
         canSubscribe: true,
-        canPublishData: false,
+        canPublishData: input.kind === "meeting",
       });
       return token.toJwt();
     },
