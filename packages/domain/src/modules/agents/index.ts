@@ -30,5 +30,11 @@ export {
   type ModelSubscriptionView,
   pollModelSubscription,
 } from "./model-subscription.ts";
-export { findAssistantModel, findTemplateModel, listAllowedModels, listSupportedModels } from "./models.ts";
+export {
+  catalogSource,
+  findAssistantModel,
+  findTemplateModel,
+  listAllowedModels,
+  listSupportedModels,
+} from "./models.ts";
 export { restoreAgent } from "./restore-agent.ts";

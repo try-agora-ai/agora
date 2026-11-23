@@ -1,6 +1,6 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
-import type { SupportedModel } from "../../ports/model-provider.ts";
+import type { ModelProvider, ProviderStatus, SupportedModel } from "../../ports/model-provider.ts";
 import { findModelChoice, type ModelChoice } from "./agents.repo.ts";
 
 /**
@@ -18,6 +18,21 @@ export async function listSupportedModels(
     catalog.filter((model) => model.provider === "openai-codex").map((model) => model.id),
   );
   return catalog.filter((model) => model.provider !== "openai" || !subscriptionIds.has(model.id));
+}
+
+/**
+ * #1286: every source of models as one, the platform's catalog (the LLM gateway's or OpenAI's) and the subscriptions,
+ * with the subscription's precedence of `listSupportedModels` and the statuses of the providers each source knows, so
+ * Manage still shows a provider the gateway serves no model of as not configured.
+ */
+export function catalogSource(sources: ModelProvider[]): ModelProvider {
+  return {
+    listModels: (auth) => listSupportedModels({ modelProviders: sources }, auth),
+    async providerStatus(auth): Promise<ProviderStatus[]> {
+      const lists = await Promise.all(sources.map((source) => source.providerStatus?.(auth) ?? []));
+      return lists.flat();
+    },
+  };
 }
 
 /** #950: whether the workspace's choice leaves the model on: neither it nor its provider switched off. */

@@ -7,7 +7,7 @@ import { createAgent } from "./create-agent.ts";
 import { editAgent } from "./edit-agent.ts";
 import { getAgent } from "./get-agent.ts";
 import { getModelSettings, saveModelSettings } from "./model-settings.ts";
-import { listAllowedModels } from "./models.ts";
+import { catalogSource, listAllowedModels } from "./models.ts";
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
@@ -487,4 +487,55 @@ it("a save keeps the choice of the models the page did not show, even when the c
     ["gpt-6-luna", true],
     ["gpt-6-sol", false],
   ]);
+});
+
+/** #1286: the OpenAI models of the platform's catalog, as the LLM gateway lists them on staging. */
+const GATEWAY_OPENAI = [
+  { id: "gpt-6.2-astra", name: "GPT-6.2 Astra", provider: "openai" },
+  { id: "gpt-6.2-sol", name: "GPT-6.2 Sol", provider: "openai" },
+  { id: "gpt-6.1-terra", name: "GPT-6.1 Terra", provider: "openai" },
+  { id: "gpt-6.1-sol", name: "GPT-6.1 Sol", provider: "openai" },
+  { id: "gpt-6-astra", name: "GPT-6 Astra", provider: "openai" },
+  { id: "gpt-6-sol", name: "GPT-6 Sol", provider: "openai" },
+  { id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" },
+];
+
+/** #1286: the sources as the API joins them: the gateway's catalog, with only OpenAI configured, as one source. */
+const platformCatalog = () =>
+  makeTestDeps({
+    modelProviders: [
+      catalogSource([
+        new FakeModelProvider(GATEWAY_OPENAI, [
+          { provider: "openai", status: "ready" },
+          { provider: "anthropic", status: "not_configured" },
+          { provider: "deepseek", status: "not_configured" },
+        ]),
+      ]),
+    ],
+  });
+
+// fails if: the offer of a workspace without a choice of its own depends on the workspace, an OpenAI model the gateway
+// serves is left out, or a provider the gateway does not serve yet disappears instead of reading as not configured
+// once the sources are joined as the API joins them (#1286)
+it("two workspaces without a choice of their own get the same offer, the platform's catalog", async () => {
+  const deps = platformCatalog();
+  const acme = await ownerOfNewWorkspace(deps, ada);
+  const other = await ownerOfNewWorkspace(deps, caio, "Other");
+
+  const [first, second] = await Promise.all([getModelSettings(deps, acme.auth), getModelSettings(deps, other.auth)]);
+
+  const offer = (settings: typeof first) =>
+    settings.ok &&
+    settings.value.providers.map((provider) => [
+      provider.name,
+      provider.status,
+      provider.models.filter((model) => model.enabled).map((model) => model.id),
+    ]);
+  expect(offer(first)).toEqual([
+    ["OpenAI", "ready", GATEWAY_OPENAI.map((model) => model.id)],
+    ["Anthropic", "not_configured", []],
+    ["DeepSeek", "not_configured", []],
+  ]);
+  expect(offer(second)).toEqual(offer(first));
+  expect(await listAllowedModels(deps, other.auth)).toEqual(await listAllowedModels(deps, acme.auth));
 });
