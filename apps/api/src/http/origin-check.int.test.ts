@@ -229,6 +229,9 @@ const WRITE_ROUTES = [
   "POST /internal/meeting-bot/webhooks",
   "POST /internal/call-media/webhooks",
   "POST /internal/calendar/invites",
+  // #1216: the call's voice bridge, with its own token and no session.
+  "POST /internal/call-bridge/calls/:callId/join",
+  "POST /internal/call-bridge/calls/:callId/utterances",
   "POST /rooms/:roomId/join",
   "POST /rooms/:roomId/members",
   "POST /rooms/:roomId/access-requests",

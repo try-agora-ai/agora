@@ -95,6 +95,8 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     roomReaders: createRoomReaders(),
     // #1214 (ADR-0138): the calls inside a Room, where the call media is configured.
     ...(config.callMedia && { callMedia: createLiveKitCallMedia(config.callMedia) }),
+    // #1216 (ADR-0140): the call's voice bridge, which brings the agents into those calls.
+    ...(config.callBridgeToken && { callBridgeToken: config.callBridgeToken }),
     // #1043: agents in Google Meet calls, where the meeting bot is configured.
     ...(config.meetingBot && {
       calls: {

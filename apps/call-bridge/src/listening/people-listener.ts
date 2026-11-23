@@ -1,0 +1,178 @@
+import { errorFields, type Logger } from "@agora/domain/logger";
+import type { HeardAudio } from "../ports/media-room.ts";
+import type { SpeechTranscriber, TranscriptionSession } from "../ports/speech-transcriber.ts";
+import { VoiceActivity } from "./voice-activity.ts";
+
+// #1216 (ADR-0140): the people of a call heard each on their own track. Per person: our VAD finds where a turn ends,
+// the turn's audio goes to a transcription session while they talk, and the commit's text (~0.5 s later) is a turn of
+// theirs, by the identity of their track. Nothing of the audio or the text goes to the logs (ADR-0014).
+
+/** A turn a person spoke, transcribed. The times are the bridge's clock, in ms. */
+export type HeardTurn = {
+  identity: string;
+  /** Names the turn for good: a turn sent again to the API is written once. */
+  key: string;
+  text: string;
+  durationMs: number;
+  speechEndedAt: number;
+  committedAt: number;
+  transcribedAt: number;
+};
+
+/** How much of a person's audio waits while their session opens; past it, the oldest is dropped (5 s at 24 kHz). */
+const MAX_WAITING_BYTES = 24_000 * 2 * 5;
+/** A person silent this long has their session closed; their next word opens another. */
+const IDLE_MS = 5 * 60_000;
+/** A person whose session could not be opened is tried again after this. */
+const RETRY_MS = 30_000;
+/**
+ * The silence that ends a turn. Measured on pt-BR speech (#1043, 2026-11-14): 400 ms split a sentence at a comma's
+ * pause into two lines, so the agent would hear half a question; 600 ms kept every sentence whole, for ~150 ms more.
+ */
+const TURN_SILENCE_MS = 600;
+
+type Person =
+  | { kind: "opening"; waiting: HeardAudio[] }
+  | { kind: "failed"; until: number }
+  | { kind: "live"; session: TranscriptionSession; vad: VoiceActivity; lastAt: number };
+
+export type PeopleListener = {
+  hear(identity: string, audio: HeardAudio): void;
+  gone(identity: string): void;
+  close(): void;
+};
+
+export function listenToPeople(
+  deps: { transcriber: SpeechTranscriber; logger: Logger; now: () => number },
+  onTurn: (turn: HeardTurn) => void,
+): PeopleListener {
+  const people = new Map<string, Person>();
+  /** Where each person's turn under way began, in ms of their own audio. */
+  const turnStart = new Map<string, number>();
+  /** Part of every key: a bridge started again does not take its turns for the ones it sent before. */
+  const startedAt = deps.now();
+  /**
+   * The turns this listener heard, of everyone: it numbers each key, and outlives a person's session (their track
+   * coming back, their transcription lost), so a later turn is never taken for one already written.
+   */
+  let turns = 0;
+  let closed = false;
+
+  async function open(identity: string, state: Extract<Person, { kind: "opening" }>) {
+    let session: TranscriptionSession;
+    try {
+      session = await deps.transcriber.open({});
+    } catch (error) {
+      deps.logger.warn("call listening not opened", errorFields(error));
+      if (people.get(identity) === state) people.set(identity, { kind: "failed", until: deps.now() + RETRY_MS });
+      return;
+    }
+    if (closed || people.get(identity) !== state) {
+      session.close();
+      return;
+    }
+    const live: Extract<Person, { kind: "live" }> = {
+      kind: "live",
+      session,
+      vad: new VoiceActivity({ sampleRate: state.waiting[0]?.sampleRate ?? 24_000, silenceMs: TURN_SILENCE_MS }),
+      lastAt: deps.now(),
+    };
+    people.set(identity, live);
+    for (const audio of state.waiting) feed(identity, live, audio);
+  }
+
+  function feed(identity: string, live: Extract<Person, { kind: "live" }>, audio: HeardAudio) {
+    live.lastAt = deps.now();
+    for (const event of live.vad.push(audio.pcm)) {
+      if (event.kind === "end") {
+        turns += 1;
+        void commit(identity, live, {
+          n: turns,
+          durationMs: event.atMs - (turnStart.get(identity) ?? event.atMs),
+        });
+        turnStart.delete(identity);
+        continue;
+      }
+      if (event.kind === "start") {
+        // The turn's audio began with the onset carried before it, by the audio's own clock.
+        turnStart.set(identity, event.atMs - Math.round((event.pcm.length / 2 / audio.sampleRate) * 1000));
+      }
+      live.session.append(event.pcm, audio.sampleRate);
+    }
+  }
+  async function commit(
+    identity: string,
+    live: Extract<Person, { kind: "live" }>,
+    turn: { n: number; durationMs: number },
+  ) {
+    const committedAt = deps.now();
+    let text: string;
+    try {
+      text = await live.session.commit();
+    } catch (error) {
+      deps.logger.warn("call turn not transcribed", errorFields(error));
+      return;
+    }
+    if (text === "" || closed) return;
+    onTurn({
+      identity,
+      key: `${identity}:${startedAt}:${turn.n}`,
+      text,
+      durationMs: Math.max(0, turn.durationMs),
+      // The VAD ends a turn after its silence: the speech itself ended that much before.
+      speechEndedAt: committedAt - TURN_SILENCE_MS,
+      committedAt,
+      transcribedAt: deps.now(),
+    });
+  }
+
+  function sweep(now: number) {
+    for (const [identity, state] of people) {
+      if (state.kind === "live" && now - state.lastAt > IDLE_MS) {
+        state.session.close();
+        people.delete(identity);
+      }
+    }
+  }
+
+  function forget(identity: string) {
+    const state = people.get(identity);
+    if (state?.kind === "live") state.session.close();
+    people.delete(identity);
+    turnStart.delete(identity);
+  }
+
+  return {
+    hear(identity, audio) {
+      if (closed) return;
+      const now = deps.now();
+      // A session lost while the person still speaks (the transcriber's connection closed): a new one hears them.
+      const current = people.get(identity);
+      if (current?.kind === "live" && !current.session.isOpen()) {
+        deps.logger.warn("call listening lost", {});
+        forget(identity);
+      }
+      const state = people.get(identity);
+      if (state === undefined || (state.kind === "failed" && now >= state.until)) {
+        sweep(now);
+        const opening: Person = { kind: "opening", waiting: [audio] };
+        people.set(identity, opening);
+        void open(identity, opening);
+        return;
+      }
+      if (state.kind === "failed") return;
+      if (state.kind === "opening") {
+        state.waiting.push(audio);
+        let bytes = state.waiting.reduce((sum, one) => sum + one.pcm.length, 0);
+        while (bytes > MAX_WAITING_BYTES && state.waiting.length > 1) bytes -= state.waiting.shift()?.pcm.length ?? 0;
+        return;
+      }
+      feed(identity, state, audio);
+    },
+    gone: forget,
+    close() {
+      closed = true;
+      for (const identity of [...people.keys()]) forget(identity);
+    },
+  };
+}

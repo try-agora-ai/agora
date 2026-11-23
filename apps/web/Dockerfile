@@ -11,6 +11,7 @@ COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /repo
 COPY package.json bun.lock ./
 COPY apps/api/package.json apps/api/
+COPY apps/call-bridge/package.json apps/call-bridge/
 COPY apps/connectors/package.json apps/connectors/
 COPY apps/run-worker/package.json apps/run-worker/
 COPY apps/web/package.json apps/web/

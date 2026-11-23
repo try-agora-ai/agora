@@ -99,6 +99,11 @@ export type Deps = {
    * calls are off and their routes answer 404.
    */
   callMedia?: CallMedia;
+  /**
+   * #1216 (ADR-0140), on the API only: the token the call's voice bridge sends on its internal routes; absent, they
+   * answer 404.
+   */
+  callBridgeToken?: string;
 };
 
 /** #1043: what the calls need beyond the rest of the dependencies. */

@@ -423,3 +423,17 @@ it("reads the call media from the three LiveKit variables, and refuses only some
     "LIVEKIT_API_KEY is required (the call media needs LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET, or none",
   );
 });
+
+// fails if: the bridge's token is read without the call media, or a short one passes (ADR-0140)
+it("reads the call bridge's token only beside the call media, and of 32 characters at least", () => {
+  const livekit = {
+    LIVEKIT_URL: "wss://agora-staging.livekit.cloud",
+    LIVEKIT_API_KEY: "APIkey",
+    LIVEKIT_API_SECRET: "a-livekit-secret",
+  };
+  const token = "b".repeat(32);
+  expect(loadConfig({ ...valid, ...livekit }).callBridgeToken).toBeUndefined();
+  expect(loadConfig({ ...valid, ...livekit, CALL_BRIDGE_TOKEN: token }).callBridgeToken).toBe(token);
+  expect(() => loadConfig({ ...valid, CALL_BRIDGE_TOKEN: token })).toThrow("CALL_BRIDGE_TOKEN");
+  expect(() => loadConfig({ ...valid, ...livekit, CALL_BRIDGE_TOKEN: "short" })).toThrow("CALL_BRIDGE_TOKEN");
+});

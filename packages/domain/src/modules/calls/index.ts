@@ -1,3 +1,4 @@
+export { joinCallAsBridge, listBridgeCalls, receiveBridgeUtterance } from "./call-bridge.ts";
 export type { CallView } from "./call-view.ts";
 export { abandonUnjoinedBots, endCall, reconcileCall } from "./end-call.ts";
 export { getActiveCall } from "./get-active-call.ts";

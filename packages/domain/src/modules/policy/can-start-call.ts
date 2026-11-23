@@ -31,3 +31,11 @@ export function canEndCall(actor: AuthContext, facts: RoomAccessFacts & { starte
 export function canJoinCall(_actor: AuthContext, facts: RoomAccessFacts): boolean {
   return facts.membership?.status === "active";
 }
+
+/**
+ * #1216 (ADR-0140): whether what a person says in the call is written to the Room as theirs: an active member of the
+ * Room, as who may be in it. Decided under the Room's lock, so a member removed meanwhile is not written after.
+ */
+export function canBeHeardInCall(facts: RoomAccessFacts): boolean {
+  return facts.membership?.status === "active";
+}

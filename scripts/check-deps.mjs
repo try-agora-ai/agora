@@ -103,6 +103,12 @@ export const BOUNDARIES = {
     // #317: `historyToJSON`, for the histories the replay of the syncs' workflows reads.
     devDependencies: [...TOOLS, "@temporalio/common", "@temporalio/testing", "@types/pg", "drizzle-kit"],
   },
+  // #1216 (ADR-0140): the call's voice bridge, a service with no database and no Valkey: of @agora/domain only the
+  // logger; the LiveKit client (a native binary) lives in its adapter.
+  "apps/call-bridge": {
+    dependencies: ["@agora/contracts", "@agora/domain", "@agora/telemetry", "@livekit/rtc-node", "zod"],
+    devDependencies: TOOLS,
+  },
   "apps/web": {
     dependencies: [
       "@agora/contracts",

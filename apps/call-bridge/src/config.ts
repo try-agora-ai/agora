@@ -1,0 +1,58 @@
+import { z } from "zod";
+
+// The only file of the call's voice bridge that reads environment variables. All configuration arrives through them.
+
+const BridgeEnv = z.object({
+  /** The API's internal address, where its `/internal/call-bridge` routes are. */
+  CALL_BRIDGE_API_URL: z.url({ protocol: /^https?$/ }),
+  /** The API's `CALL_BRIDGE_TOKEN`: the same value on both sides (ADR-0140). */
+  CALL_BRIDGE_TOKEN: z.string().min(32, { error: "at least 32 characters" }),
+  /** The key of the realtime transcription, the same OpenAI key as the Run Worker's. */
+  OPENAI_API_KEY: z.string().min(1),
+  /** The transcription model; it commits on our turns, with no turn detection of its own. */
+  CALL_TRANSCRIPTION_MODEL: z.string().min(1).default("gpt-live-transcribe"),
+  /** The languages the calls are spoken in, as ISO 639-1 codes separated by commas. */
+  CALL_LANGUAGES: z
+    .string()
+    .regex(/^[a-z]{2}(,[a-z]{2})*$/, { error: "ISO 639-1 codes separated by commas, like pt,en" })
+    .default("pt,en"),
+  /** How often the bridge asks the API which calls are going on: the most an agent waits to enter a new call. */
+  CALL_BRIDGE_POLL_MS: z.coerce.number().int().min(250).max(60_000).default(2_000),
+  LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+});
+
+export type Env = Record<string, string | undefined>;
+
+export class ConfigError extends Error {
+  override name = "ConfigError";
+}
+
+export function loadConfig(env: Env = process.env) {
+  // A variable set to an empty string counts as missing.
+  const present = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined && value !== ""));
+  const result = BridgeEnv.safeParse(present);
+  if (!result.success) {
+    const problems = result.error.issues.map((issue) => {
+      const name = String(issue.path[0]);
+      return name in present ? `${name} is invalid (${issue.message})` : `${name} is required`;
+    });
+    throw new ConfigError(`Invalid environment: ${problems.join("; ")}`);
+  }
+  const parsed = result.data;
+  return {
+    api: { url: parsed.CALL_BRIDGE_API_URL, token: parsed.CALL_BRIDGE_TOKEN },
+    transcription: {
+      apiKey: parsed.OPENAI_API_KEY,
+      model: parsed.CALL_TRANSCRIPTION_MODEL,
+      languages: parsed.CALL_LANGUAGES.split(","),
+    },
+    pollMs: parsed.CALL_BRIDGE_POLL_MS,
+    logLevel: parsed.LOG_LEVEL,
+  };
+}
+
+/** Read before anything else, by the telemetry's entry: without an OTLP endpoint, nothing starts. */
+export function loadTelemetryConfig(env: Env = process.env) {
+  const endpoint = env.OTEL_EXPORTER_OTLP_ENDPOINT ?? "";
+  return { enabled: endpoint !== "" && env.OTEL_SDK_DISABLED !== "true" };
+}

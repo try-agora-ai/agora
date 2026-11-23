@@ -32,6 +32,13 @@ export {
   WaitingOnYouResponse,
 } from "./attention.ts";
 export {
+  BridgeCallParam,
+  BridgeCallsResponse,
+  BridgeJoinResponse,
+  BridgeUtteranceBody,
+  BridgeUtteranceResponse,
+} from "./call-bridge.ts";
+export {
   ActiveCallResponse,
   CallJoinResponse,
   CallParam,
