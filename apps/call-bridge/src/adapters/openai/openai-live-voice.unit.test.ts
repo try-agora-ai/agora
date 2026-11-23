@@ -9,6 +9,14 @@ import type { RealtimeSocket } from "./realtime-socket.ts";
 
 type Body = Record<string, unknown> & { type: string };
 
+function bodyOf(data: string): Body {
+  const value: unknown = JSON.parse(data);
+  if (typeof value !== "object" || value === null || !("type" in value) || typeof value.type !== "string") {
+    throw new Error("not an event");
+  }
+  return { ...value, type: value.type };
+}
+
 function fakeSocket(options: { refuseStart?: boolean } = {}) {
   const sent: Body[] = [];
   const listeners = new Map<string, Array<(event: { data?: unknown }) => void>>();
@@ -19,7 +27,7 @@ function fakeSocket(options: { refuseStart?: boolean } = {}) {
   const message = (body: object) => emit("message", { data: JSON.stringify(body) });
   const socket: RealtimeSocket = {
     send(data) {
-      const body = JSON.parse(data) as Body;
+      const body = bodyOf(data);
       sent.push(body);
       if (body.type !== "session.start") return;
       setTimeout(() => {
