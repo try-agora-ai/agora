@@ -11,7 +11,12 @@ const OPENAI_LIVE = "wss://api.openai.com/v1/live/sessions";
 /** 16-bit mono PCM at 24 kHz, in and out. */
 const SAMPLE_RATE = 24_000;
 
-/** The spike's instructions (#1043, track C), with the agent's name; the group rules are ours, in the bridge. */
+/**
+ * The spike's instructions (#1043, track C), with the agent's name; the group rules are ours, in the bridge.
+ * #1266: the model delegates everything said to the agent. Told to delegate only the team's work, it answered general
+ * questions and requests for ideas by itself (0 delegations in 8 calls to two agents), and the bridge, which never lets
+ * the model's own answer be heard, fell back to the pipeline's voice.
+ */
 function instructionsFor(agentName: string): string {
   return [
     `You are ${agentName}, an AI agent taking part as a colleague in a live work call. Speak the language the people`,
@@ -24,13 +29,15 @@ function instructionsFor(agentName: string): string {
     "",
     "Delegation policy:",
     "Backend tools:",
-    "- Room: the record of the team's Room (decisions, dates, tasks, who said what) and your memory.",
-    "- Actions: note, create a task or record something in the Room.",
-    "Generate <|SpawnThinking|> when someone asks you for a fact, a decision, a date, a summary or anything about the",
-    "team's work, asks you to note, record or do something, or corrects a request already under way.",
-    "Do not generate <|SpawnThinking|> for a greeting or small talk addressed to you, or when people talk to each other.",
-    "Generate <|SpawnThinking|> before any answer that depends on the Room. Never guess the result while waiting:",
-    "say only a short confirmation, like 'let me check', and wait.",
+    `- ${agentName}: your own mind. It knows the team's Room (decisions, dates, tasks, who said what), your memory and`,
+    "  the world, and it can note, create a task or record something in the Room. Every answer comes from it.",
+    `Generate <|SpawnThinking|> every time someone talking to you (${agentName}) asks, requests or tells you anything:`,
+    "a question of any kind, even one about the world or one whose answer seems simple or obvious; an idea, a title, a",
+    "suggestion, an opinion, a summary, a translation or a calculation; something to note, record or do; or a",
+    "correction of a request already under way.",
+    "Do not generate <|SpawnThinking|> for a bare greeting, or when people talk to each other or ask 'someone'.",
+    "Never answer on your own, not even a simple question: you only know the answer once the result arrives. While",
+    "waiting, say only a short confirmation, like 'let me check', and wait.",
     "When the result arrives, say it faithfully and briefly: keep every name, date and number exactly as given.",
   ].join("\n");
 }
