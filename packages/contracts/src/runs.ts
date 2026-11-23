@@ -106,6 +106,8 @@ export const CALL_SESSION_WORKFLOW = "callSessionWorkflow";
 export const CALL_LINE_SIGNAL = "callLine";
 /** #1043: the call ended; the workflow ends once it has spoken what it was speaking. */
 export const CALL_ENDED_SIGNAL = "callEnded";
+/** #1217: the voice bridge finished saying the reply of this run (its id), to the end or cut by a person. */
+export const CALL_SPEECH_ENDED_SIGNAL = "callSpeechEnded";
 export const callSessionWorkflowId = (callId: string): string => `session_${toPublicId("call", callId)}`;
 /** #1043: what the call's workflow starts with; database ids, without prefix. */
 export type CallSessionStart = { callId: string; workspaceId: string; joinAt?: number };

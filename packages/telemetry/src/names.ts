@@ -495,3 +495,8 @@ export const MEMORY_ATTRIBUTES = {
   cost: "agora.memory.cost.status",
   measure: "agora.memory.measure",
 } as const;
+
+// #1217: the latency of an agent's spoken reply in a call, hop by hop, from the end of the person's question to the
+// first sound of the reply. Ids and times only, never what was said (ADR-0014).
+export const METRIC_CALL_REPLY_HOP_DURATION = "agora.call.reply.hop.duration";
+export const ATTR_AGORA_CALL_REPLY_HOP = "agora.call.reply.hop";

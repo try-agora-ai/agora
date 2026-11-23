@@ -850,7 +850,7 @@ model {
 
     callBridge = servico 'Bridge de voz da call' {
       #typescript #proprio #construindo
-      technology 'Node.js, @livekit/rtc-node (Apache 2.0), transcrição em tempo real da OpenAI (gpt-live-transcribe) por WebSocket (#1216, ADR-0140)'
+      technology 'Node.js, @livekit/rtc-node (Apache 2.0), transcrição em tempo real da OpenAI (gpt-live-transcribe) e voz em tempo real (gpt-realtime-2.1-mini) por WebSocket (#1216, #1217, ADR-0140)'
       description '''
         Um processo para todas as calls internas das Rooms, sem banco e sem Valkey:
         pergunta à API, a cada 2 s, quais calls estão acontecendo, e em cada uma põe
@@ -860,6 +860,11 @@ model {
         e manda a fala à API, que a grava como call.utterance. Trilha de agent não é
         assinada nem transcrita. Se cair, a call das pessoas continua; ao voltar, entra
         de novo. Não grava áudio; fala e texto não vão para log nem telemetria.
+        Fala (#1217): espera da API a próxima resposta da call, a diz na trilha do
+        agent dela, frase a frase, com uma voz por agent; uma palavra só por call
+        (um agent soa por vez), e a pessoa que começa a falar corta a voz na hora.
+        Avisa a API do fim da fala, e o workflow da call pega a vez seguinte.
+        Latência por salto, do fim da pergunta à primeira sílaba, no log e em métrica.
       '''
     }
 
@@ -1164,9 +1169,9 @@ model {
   agora.api.calls -> livekit 'abre e fecha o canal de áudio da call e assina os tokens de entrada (HTTP, porta CallMedia, #1214)'
   livekit -> agora.api.calls 'webhooks assinados com a chave da API: entrada, saída e canal fechado (#1214)'
   agora.web -> livekit 'áudio da call por WebRTC, com o token que a API deu (#1215)'
-  agora.callBridge -> agora.api.calls 'lista as calls internas, pede um token por agent e grava a fala de cada pessoa (HTTP interno, com token; #1216, ADR-0140)'
-  agora.callBridge -> livekit 'uma conexão por agent; ouve a trilha de cada pessoa (WebRTC, #1216)'
-  agora.callBridge -> llm 'transcrição em tempo real da fala de cada pessoa (gpt-live-transcribe, #1216)'
+  agora.callBridge -> agora.api.calls 'lista as calls internas, pede um token por agent, grava a fala de cada pessoa, espera a resposta a dizer e avisa o fim dela (HTTP interno, com token; #1216, #1217, ADR-0140)'
+  agora.callBridge -> livekit 'uma conexão por agent; ouve a trilha de cada pessoa e publica a voz de cada agent (WebRTC, #1216, #1217)'
+  agora.callBridge -> llm 'transcrição em tempo real da fala de cada pessoa e voz dos agents em tempo real (#1216, #1217)'
   agora.callBridge -> observability 'OTLP/HTTP'
   agora.api.calls -> agora.meetingGateway 'leva os agents a uma reunião externa e os tira dela (porta MeetingGateway, #1230, ADR-0143)'
   agora.meetingGateway -> meetingPlatforms 'entra na reunião como convidado, ouve e fala (WebRTC pelo Chrome, #1228)'

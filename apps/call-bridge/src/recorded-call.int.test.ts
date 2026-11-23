@@ -5,6 +5,7 @@ import { expect, it, vi } from "vitest";
 import { createBridge } from "./bridge.ts";
 import { FakeAgoraApi } from "./testing/fake-agora-api.ts";
 import { FakeMediaRoom } from "./testing/fake-media-room.ts";
+import { FakeSpeechStream } from "./testing/fake-speech-stream.ts";
 import { FakeSpeechTranscriber } from "./testing/fake-speech-transcriber.ts";
 
 // #1216 (ADR-0140): a recorded conversation of two people, each on their own track, as the media server delivers it:
@@ -37,6 +38,7 @@ it("writes each turn of a recorded conversation as the person who said it", asyn
     api,
     media,
     transcriber,
+    speech: new FakeSpeechStream(),
     logger: createJsonLogger({ write: () => undefined }),
     now: Date.now,
   });

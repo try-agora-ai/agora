@@ -369,20 +369,13 @@ it("refuses a total context ceiling above 64k and accepts the maximum", () => {
   expect(loadConfig({ ...required, RUN_CONTEXT_MAX_TOKENS: "64000" }).run.mostContextTokens).toBe(64_000);
 });
 
-// fails if: the worker builds the meeting bot without its three variables, or leaves calls off with all of them (#1070)
-it("calls are on only with the meeting bot's URL, key and webhook secret, all three", () => {
-  const bot = {
-    MEETING_BOT_URL: "http://attendee.internal:8000",
-    MEETING_BOT_TOKEN: "attendee-key",
-    MEETING_BOT_WEBHOOK_SECRET: "attendee-secret",
-  };
-
+// fails if: the worker takes a call's turns with the calls off, or leaves them off when asked (#1070, #1217)
+it("calls are on only with CALLS=on", () => {
   expect(loadConfig(required).calls).toBeUndefined();
-  expect(loadConfig({ ...required, MEETING_BOT_URL: bot.MEETING_BOT_URL }).calls).toBeUndefined();
-  expect(loadConfig({ ...required, ...bot, MEETING_BOT_WEBHOOK_SECRET: undefined }).calls).toBeUndefined();
-  expect(loadConfig({ ...required, ...bot }).calls?.meetingBot).toEqual({
-    baseUrl: "http://attendee.internal:8000",
-    apiKey: "attendee-key",
-    webhookSecret: "attendee-secret",
+  expect(loadConfig({ ...required, CALLS: "off" }).calls).toBeUndefined();
+  expect(loadConfig({ ...required, CALLS: "on" }).calls).toEqual({
+    notesModel: "gpt-6-luna",
+    proactivity: "speak",
   });
+  expect(() => loadConfig({ ...required, CALLS: "yes" })).toThrow(ConfigError);
 });

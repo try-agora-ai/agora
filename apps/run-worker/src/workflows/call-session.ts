@@ -1,4 +1,4 @@
-import { CALL_ENDED_SIGNAL, CALL_LINE_SIGNAL, type CallSessionStart } from "@agora/contracts";
+import { CALL_ENDED_SIGNAL, CALL_LINE_SIGNAL, CALL_SPEECH_ENDED_SIGNAL, type CallSessionStart } from "@agora/contracts";
 import {
   ActivityFailure,
   condition,
@@ -8,97 +8,82 @@ import {
   log,
   proxyActivities,
   setHandler,
-  sleep,
   workflowInfo,
 } from "@temporalio/workflow";
 import type { createCallActivities } from "../activities/calls.ts";
 
 // A turn decides fast (rules, then one classifier call that fails closed at 4 s); one retry covers a lost worker.
-const { takeCallTurn } = proxyActivities<ReturnType<typeof createCallActivities>>({
+const { takeCallTurn, giveUpCallRun } = proxyActivities<ReturnType<typeof createCallActivities>>({
   startToCloseTimeout: "20 seconds",
   retry: { maximumAttempts: 2 },
-});
-const { abandonUnjoinedBots, reconcileCall } = proxyActivities<ReturnType<typeof createCallActivities>>({
-  startToCloseTimeout: "30 seconds",
-  retry: { maximumAttempts: 3 },
 });
 // The notes read the whole transcript: a long call takes a while, and a second try costs one more model call at most.
 const { writeCallNotes } = proxyActivities<ReturnType<typeof createCallActivities>>({
   startToCloseTimeout: "3 minutes",
   retry: { maximumAttempts: 2 },
 });
+// Each step waits for the reply up to `REPLY_STEP_MS`, woken by the Room's notice of the post.
 const { speakCallReply } = proxyActivities<ReturnType<typeof createCallActivities>>({
   startToCloseTimeout: "45 seconds",
   retry: { maximumAttempts: 2 },
 });
 
 const lineSignal = defineSignal<[number]>(CALL_LINE_SIGNAL);
+const speechEndedSignal = defineSignal<[string]>(CALL_SPEECH_ENDED_SIGNAL);
 const endedSignal = defineSignal<[]>(CALL_ENDED_SIGNAL);
 
 /** How long a reply may take before the call stops waiting for it: the moment has passed. */
 const REPLY_WAIT_MS = 90_000;
+/** How long one step waits for the reply; the call's end is seen between steps. */
+const REPLY_STEP_MS = 20_000;
 /** The gate's wait for an unanswered question in a call (ADR-0117) is 10 s; a tick a little after it. */
 const QUESTION_TICK_MS = 11_000;
 /** The most lines taken at once after the agent spoke; each costs the gate a turn. */
 const MAX_BATCH = 6;
-/**
- * A bot that is not in the call this long after it was sent is taken out: Google refused it, nobody admitted it, or the
- * meeting never started. Without this, a bot that cannot get in keeps trying for many minutes.
- */
-const JOIN_DEADLINE_MS = 4 * 60_000;
-const SCHEDULED_JOIN_DEADLINE_MS = 12 * 60_000;
-/** A call with no line for this long is checked against the meeting bot. */
-const IDLE_MS = 15 * 60_000;
 
 /**
- * #1043 (F4, F6): one workflow per call. It takes the call's lines one at a time, in the order of the Room's log: the
- * participation gate decides for every agent, and the winner's reply is spoken before the next lines are taken. The
- * lines that arrived meanwhile update every agent's state, but only the newest may start a run: an agent never answers
- * a moment that has passed. While a question waits for an answer, a tick lets the gate see it went unanswered.
+ * #1043 (F4, F6), #1217: one workflow per call inside a Room. It takes the call's lines one at a time, in the order of
+ * the Room's log: the participation gate decides for every agent (ADR-0117: called by name wins, the others raise
+ * their hand), and the winner's reply is handed to the voice bridge and said before the next lines are taken: one
+ * agent speaks at a time. The lines that arrived meanwhile update every agent's state, but only the newest may start a
+ * run: an agent never answers a moment that has passed. A person who talks over the agent cuts it in the bridge, which
+ * ends the wait at once. While a question waits for an answer, a tick lets the gate see it went unanswered.
  */
 export async function callSessionWorkflow(start: CallSessionStart, carried: number[] = []): Promise<void> {
   await session(start, carried);
-  // However the call ended (a person, every bot leaving, a lost webhook found later), its notes are written once.
+  // However the call ended (a person, the media server closing its room), its notes are written once.
   await step(() => writeCallNotes(start));
 }
 
 async function session(start: CallSessionStart, carried: number[]): Promise<void> {
   const pending: number[] = [...carried];
+  /** The lines already taken: a line told again (the bridge sent its turn again) is not a new moment. */
+  const taken = new Set<number>();
+  /** The runs whose reply the bridge finished saying. */
+  const said = new Set<string>();
   let ended = false;
   setHandler(lineSignal, (seq) => {
     pending.push(seq);
+  });
+  setHandler(speechEndedSignal, (runId) => {
+    said.add(runId);
   });
   setHandler(endedSignal, () => {
     ended = true;
   });
   let questionPending = false;
-  // Only the first run of the workflow watches the join; one continued as new already did. A scheduled call counts
-  // the deadline from its time.
-  let joinChecked = carried.length > 0 || workflowInfo().continuedFromExecutionRunId !== undefined;
-  // A scheduled call waits as long as the meeting bot waits for the host (10 min), and a little more.
-  const joinBy = start.joinAt === undefined ? Date.now() + JOIN_DEADLINE_MS : start.joinAt + SCHEDULED_JOIN_DEADLINE_MS;
   while (!ended) {
-    const nextTick = questionPending ? QUESTION_TICK_MS : IDLE_MS;
-    const wait = joinChecked ? nextTick : Math.min(Math.max(0, joinBy - Date.now()), nextTick);
-    const arrived = await condition(() => pending.length > 0 || ended, wait);
+    const woken = () => pending.length > 0 || ended;
+    let arrived = true;
+    if (questionPending) arrived = await condition(woken, QUESTION_TICK_MS);
+    else await condition(woken);
     if (ended) return;
-    // Lines from one bot in the call do not stop the check of another one still trying to join.
-    if (!joinChecked && Date.now() >= joinBy) {
-      joinChecked = true;
-      await step(() => abandonUnjoinedBots(start));
-      // No bot got in: the call ended there, and so does its workflow.
-      const after = await step(() => reconcileCall(start));
-      if (after && !after.active) return;
-      if (!arrived) continue;
-    }
-    if (!arrived && !questionPending) {
-      // A long silence: ask the meeting bot where the bots are, in case a webhook was lost; end when the call did.
-      const reconciled = await step(() => reconcileCall(start));
-      if (reconciled && !reconciled.active) return;
-      continue;
-    }
+    if (!arrived && !questionPending) continue;
     // Only the newest lines are taken: older ones were moments that passed while the agent was speaking.
-    const batch = [...new Set(pending.splice(0))].sort((a, b) => a - b).slice(-MAX_BATCH);
+    const fresh = [...new Set(pending.splice(0))].filter((seq) => !taken.has(seq));
+    for (const seq of fresh) taken.add(seq);
+    if (fresh.length === 0 && arrived) continue;
+    const batch = fresh.sort((a, b) => a - b).slice(-MAX_BATCH);
     const turn = await step(async () => {
       let last: Awaited<ReturnType<typeof takeCallTurn>> | undefined;
       if (batch.length === 0) return takeCallTurn({ ...start, seq: null, mayStart: true });
@@ -108,7 +93,7 @@ async function session(start: CallSessionStart, carried: number[]): Promise<void
       return last;
     });
     questionPending = turn?.kind === "listen" && turn.questionPending;
-    if (turn?.kind === "speak") await speak(start, turn, () => ended);
+    if (turn?.kind === "speak") await speak(start, turn, said, () => ended);
     if (workflowInfo().continueAsNewSuggested || workflowInfo().historyLength > 3000) {
       await continueAsNew<typeof callSessionWorkflow>(start, pending.splice(0));
       return;
@@ -117,22 +102,27 @@ async function session(start: CallSessionStart, carried: number[]): Promise<void
 }
 
 /**
- * Waits for the run's reply and speaks it. The wait grows from 0.5 s to 3 s, and the deadline counts the time spent in
- * the steps too, so a slow reply costs a few dozen steps at most.
+ * Waits for the run's reply, hands it to the voice bridge, and waits until the bridge says it ended (to the end, cut
+ * by a person, or not said), at most as long as the reply lasts and a margin. A reply still not there at the deadline
+ * is given up: its run is stopped, so it does not hold the agent's place in the Room's schedule.
  */
-async function speak(start: CallSessionStart, turn: { callAgentId: string; runId: string }, ended: () => boolean) {
+async function speak(
+  start: CallSessionStart,
+  turn: { callAgentId: string; runId: string },
+  said: Set<string>,
+  ended: () => boolean,
+) {
   const until = Date.now() + REPLY_WAIT_MS;
-  let pause = 500;
   while (Date.now() < until && !ended()) {
-    const spoken = await step(() => speakCallReply({ ...start, ...turn }));
+    const replyBy = Math.min(until, Date.now() + REPLY_STEP_MS);
+    const spoken = await step(() => speakCallReply({ ...start, ...turn, replyBy }));
     if (spoken === undefined || spoken.status === "ended") return;
-    if (spoken.status === "spoken") {
-      await sleep(spoken.durationMs);
+    if (spoken.status === "handed") {
+      await condition(() => said.has(turn.runId) || ended(), spoken.maxMs);
       return;
     }
-    await sleep(pause);
-    pause = Math.min(3_000, Math.round(pause * 1.5));
   }
+  if (!ended()) await step(() => giveUpCallRun({ ...start, runId: turn.runId }));
 }
 
 /** A step that fails is skipped, not the call: the next line is a new moment. Undefined when it failed. */

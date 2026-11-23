@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentId, CallId, UserId } from "./ids.ts";
+import { AgentId, CallId, RunId, UserId } from "./ids.ts";
 
 // #1216 (ADR-0140): what the call's voice bridge and the API say to each other, over the API's internal routes
 // (`/internal/call-bridge`), with the bridge's own token. The bridge has no database and no key of the media server:
@@ -41,3 +41,34 @@ export type BridgeUtteranceBody = z.infer<typeof BridgeUtteranceBody>;
 /** Response of the same route: the turn's line in the Room's log, or null when it was not written (no member spoke). */
 export const BridgeUtteranceResponse = z.strictObject({ seq: z.number().int().positive().nullable() });
 export type BridgeUtteranceResponse = z.infer<typeof BridgeUtteranceResponse>;
+
+/**
+ * #1217: response of `GET /internal/call-bridge/calls/:callId/speech`, which waits a while for the next reply of the
+ * call to say: which agent says it, the text as it is spoken, and when each step before it happened, for the latency
+ * by hop (`triggerSeq` is the person's line the reply answers). 204 when nothing came while it waited.
+ */
+export const BridgeSpeechResponse = z.strictObject({
+  runId: RunId,
+  agentId: AgentId,
+  text: z.string().min(1),
+  triggerSeq: z.number().int().positive(),
+  times: z.strictObject({
+    lineAt: z.iso.datetime().nullable(),
+    runQueuedAt: z.iso.datetime(),
+    runStartedAt: z.iso.datetime().nullable(),
+    replyPostedAt: z.iso.datetime(),
+    handedAt: z.iso.datetime(),
+  }),
+});
+export type BridgeSpeechResponse = z.infer<typeof BridgeSpeechResponse>;
+
+export const BridgeSpeechParam = z.strictObject({ callId: CallId, runId: RunId });
+
+/**
+ * #1217: body of `POST /internal/call-bridge/calls/:callId/speech/:runId/ended`: the reply was said to the end, cut by
+ * a person who began to speak, or not said (the voice failed, the agent was not in the room). 204.
+ */
+export const BridgeSpeechEndedBody = z.strictObject({
+  outcome: z.enum(["spoken", "interrupted", "failed"]),
+});
+export type BridgeSpeechEndedBody = z.infer<typeof BridgeSpeechEndedBody>;

@@ -231,6 +231,8 @@ const WRITE_ROUTES = [
   // #1216: the call's voice bridge, with its own token and no session.
   "POST /internal/call-bridge/calls/:callId/join",
   "POST /internal/call-bridge/calls/:callId/utterances",
+  // #1217: the bridge tells the end of a reply it said.
+  "POST /internal/call-bridge/calls/:callId/speech/:runId/ended",
   "POST /rooms/:roomId/join",
   "POST /rooms/:roomId/members",
   "POST /rooms/:roomId/access-requests",

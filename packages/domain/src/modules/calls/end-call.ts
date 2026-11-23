@@ -9,7 +9,7 @@ import { appendEvent, listMessagesUpTo, type RoomNotFound, requireRoomAccess } f
 import { queueRuns } from "../runs/index.ts";
 import { callRoomName } from "./call-room.ts";
 import { type CallView, readCallView, starterOf } from "./call-view.ts";
-import { type CallRecord, findCall, listCallAgents, markCallEnded, setCallAgentState } from "./calls.repo.ts";
+import { type CallRecord, findCall, listCallAgents, markCallEnded } from "./calls.repo.ts";
 
 type CallEndDeps = Pick<
   Deps,
@@ -157,15 +157,6 @@ export async function endCall(
   return ok(await readCallView(deps.db, auth, after, deps.clock.now()));
 }
 
-/** #1043: every bot of the call left the meeting (the meeting ended, or they were removed): the call ends by itself. */
-async function endCallWhenEveryBotLeft(deps: CallEndDeps, scope: WorkspaceScope, callId: string): Promise<void> {
-  const found = await findCall(deps.db, scope, callId);
-  if (found?.state !== "active") return;
-  const agents = await listCallAgents(deps.db, scope, callId);
-  if (agents.some((one) => one.state !== "left" && one.state !== "failed")) return;
-  await finishCall(deps, scope, found, { type: "system" });
-}
-
 /**
  * #1043 (F8): the calendar event was cancelled or moved, or (#1214) the call's room could not open or the media
  * server closed it: the call ends, written by the system.
@@ -174,58 +165,4 @@ export async function endCallBySystem(deps: CallEndDeps, scope: WorkspaceScope, 
   const found = await findCall(deps.db, scope, callId);
   if (found?.state !== "active") return;
   await finishCall(deps, scope, found, { type: "system" });
-}
-
-/**
- * #1043: the join deadline of the call passed. A bot still joining or in the waiting room is taken out and marked
- * failed, so it stops trying; when no bot got in, the call ends. The Room shows each agent's state.
- */
-export async function abandonUnjoinedBots(
-  deps: CallEndDeps,
-  input: { workspaceId: string; callId: string },
-): Promise<{ abandoned: number }> {
-  const scope: WorkspaceScope = { workspaceId: input.workspaceId };
-  const found = await findCall(deps.db, scope, input.callId);
-  if (found?.state !== "active") return { abandoned: 0 };
-  let abandoned = 0;
-  for (const one of await listCallAgents(deps.db, scope, found.id)) {
-    if (one.state !== "joining" && one.state !== "waiting_room") continue;
-    if (one.botRef !== null && deps.calls) {
-      try {
-        await deps.calls.meetingBot.leave(one.botRef);
-      } catch (error) {
-        deps.logger.warn("call bot leave failed", { callId: toPublicId("call", found.id), ...errorFields(error) });
-      }
-    }
-    await setCallAgentState(deps.db, scope, one.id, "failed");
-    abandoned += 1;
-  }
-  if (abandoned > 0)
-    deps.logger.warn("call bots did not join in time", { callId: toPublicId("call", found.id), abandoned });
-  await endCallWhenEveryBotLeft(deps, scope, found.id);
-  return { abandoned };
-}
-
-/**
- * #1043: the call's workflow heard nothing for a long while: each bot's state is asked of the meeting bot, in case a
- * webhook was lost, and the call ends when no bot is left in it. Returns whether the call is still active.
- */
-export async function reconcileCall(
-  deps: CallEndDeps,
-  input: { workspaceId: string; callId: string },
-): Promise<{ active: boolean }> {
-  const scope: WorkspaceScope = { workspaceId: input.workspaceId };
-  const found = await findCall(deps.db, scope, input.callId);
-  if (found?.state !== "active" || deps.calls === undefined) return { active: false };
-  for (const one of await listCallAgents(deps.db, scope, found.id)) {
-    if (one.botRef === null || one.state === "left" || one.state === "failed") continue;
-    try {
-      const state = await deps.calls.meetingBot.state(one.botRef);
-      await setCallAgentState(deps.db, scope, one.id, state ?? "left");
-    } catch (error) {
-      deps.logger.warn("call bot state unknown", { callId: toPublicId("call", found.id), ...errorFields(error) });
-    }
-  }
-  await endCallWhenEveryBotLeft(deps, scope, found.id);
-  return { active: (await findCall(deps.db, scope, found.id))?.state === "active" };
 }

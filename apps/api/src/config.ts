@@ -62,15 +62,6 @@ const ApiEnv = DatabaseEnv.extend({
   /** Temporal Cloud's API key; it turns TLS on. Unset only for the local development server. */
   TEMPORAL_API_KEY: z.string().min(1).optional(),
   /**
-   * #1043: the meeting bot (Attendee) that brings agents to Google Meet calls: its API, its key, the secret its
-   * webhooks are signed with, and where it delivers them (the API's internal route, on the private network). All four
-   * or none; without them, "Add agent to call" is not offered.
-   */
-  MEETING_BOT_URL: z.url().optional(),
-  MEETING_BOT_TOKEN: z.string().min(1).optional(),
-  MEETING_BOT_WEBHOOK_SECRET: z.string().min(1).optional(),
-  MEETING_BOT_WEBHOOK_URL: z.url().optional(),
-  /**
    * #1214 (ADR-0138): the media server of the calls inside a Room (LiveKit Cloud for now, our own server later): where
    * the clients connect (`wss://…`), and the API key and secret that open rooms, sign the join tokens and verify its
    * webhooks. All three or none; without them, the routes of calls answer 404.
@@ -376,18 +367,6 @@ export function loadConfig(env: Env = process.env) {
         ? { url: parsed.LIVEKIT_URL, apiKey: parsed.LIVEKIT_API_KEY, apiSecret: parsed.LIVEKIT_API_SECRET }
         : undefined,
     callBridgeToken: parsed.CALL_BRIDGE_TOKEN,
-    meetingBot:
-      parsed.MEETING_BOT_URL &&
-      parsed.MEETING_BOT_TOKEN &&
-      parsed.MEETING_BOT_WEBHOOK_SECRET &&
-      parsed.MEETING_BOT_WEBHOOK_URL
-        ? {
-            baseUrl: parsed.MEETING_BOT_URL,
-            apiKey: parsed.MEETING_BOT_TOKEN,
-            webhookSecret: parsed.MEETING_BOT_WEBHOOK_SECRET,
-            webhookUrl: parsed.MEETING_BOT_WEBHOOK_URL,
-          }
-        : undefined,
     // ADR-0124: "development" asks for the derived pair, only there; elsewhere, no keys means no notifications.
     vapid:
       parsed.VAPID_PUBLIC_KEY && parsed.VAPID_PRIVATE_KEY

@@ -38,7 +38,7 @@ O ADR-0118 levava cada agent ao Google Meet por um bot do Attendee, que lia a le
 - `packages/domain/src/modules/calls/calls.int.test.ts`: membro leva agent a um Zoom com o gateway falso, dois workspaces, gateway recusando, fim da call tirando o gateway.
 - `packages/contracts/src/calls.unit.test.ts`: os links aceitos de cada plataforma e os recusados.
 - `apps/api/src/routes/calls-off.routes.int.test.ts`: 404 sem o gateway e sem a mídia.
-- Ainda não existe adaptador real: o serviço `apps/meeting-gateway` entra na fatia seguinte do épico #1228. A porta `MeetingBot`, o adaptador do Attendee, as funções `abandonUnjoinedBots` e `reconcileCall` e as variáveis `MEETING_BOT_*` saem assim que a #1217 tirar deles o workflow da call, a voz e o `take-call-turn`.
+- Ainda não existe adaptador real: o serviço `apps/meeting-gateway` entra na fatia seguinte do épico #1228. A porta `MeetingBot`, o adaptador do Attendee, as funções `abandonUnjoinedBots` e `reconcileCall` e as variáveis `MEETING_BOT_*` saíram na #1217, que tirou deles o workflow da call, a voz e o `take-call-turn`.
 
 ## Quando rever
 
