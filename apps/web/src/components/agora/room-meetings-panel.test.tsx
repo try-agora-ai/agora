@@ -194,7 +194,7 @@ it("tells a call of the Room from an external meeting's call by its icon, in the
   expect(rows[0]).toHaveTextContent(/^Room call/);
   expect(rows[1]).toHaveTextContent(/^Zoom call/);
 
-  fireEvent.click(rows[0] as HTMLElement);
+  fireEvent.click(screen.getByRole("button", { name: /^Room call/ }));
   const heading = await screen.findByRole("heading", { name: /Room call/ });
   expect(heading.querySelector("svg")?.dataset.platform).toBe("livekit");
 });
