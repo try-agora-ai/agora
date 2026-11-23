@@ -761,6 +761,116 @@
       }
     },
     {
+      "includes": ["apps/call-bridge/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "node:process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere.",
+                  "process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "@agora/domain",
+                      "@agora/domain/src/**",
+                      "@agora/domain/migrate",
+                      "@agora/api",
+                      "@agora/api/*",
+                      "@agora/web",
+                      "@agora/run-worker",
+                      "@agora/run-worker/*",
+                      "@agora/connectors",
+                      "@agora/connectors/*"
+                    ],
+                    "message": "apps/call-bridge is a service with no database (ADR-0140): of @agora/domain it takes only the logger and the ids (@agora/domain/logger, /ids); what it knows of a call comes from the API over HTTP."
+                  },
+                  {
+                    "group": [
+                      "@redis/*",
+                      "better-auth",
+                      "better-auth/*",
+                      "@better-auth/*",
+                      "@earendil-works/*",
+                      "drizzle-orm",
+                      "drizzle-orm/*",
+                      "pg",
+                      "livekit-server-sdk"
+                    ],
+                    "message": "apps/call-bridge has no Valkey, no database, no login, no models and no key of the media server: those belong to the API's service, which gives it a token per agent."
+                  },
+                  {
+                    "group": ["@opentelemetry/*"],
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/call-bridge/src/**", "!apps/call-bridge/src/adapters/livekit/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "node:process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere.",
+                  "process": "Use the global `process`, and read `process.env` only in the config files (apps/*/src/config.ts, apps/web/vite.config.ts, tests/config.ts): importing the module would let the environment be read anywhere."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "@agora/domain",
+                      "@agora/domain/src/**",
+                      "@agora/domain/migrate",
+                      "@agora/api",
+                      "@agora/api/*",
+                      "@agora/web",
+                      "@agora/run-worker",
+                      "@agora/run-worker/*",
+                      "@agora/connectors",
+                      "@agora/connectors/*"
+                    ],
+                    "message": "apps/call-bridge is a service with no database (ADR-0140): of @agora/domain it takes only the logger and the ids (@agora/domain/logger, /ids); what it knows of a call comes from the API over HTTP."
+                  },
+                  {
+                    "group": [
+                      "@redis/*",
+                      "better-auth",
+                      "better-auth/*",
+                      "@better-auth/*",
+                      "@earendil-works/*",
+                      "drizzle-orm",
+                      "drizzle-orm/*",
+                      "pg",
+                      "livekit-server-sdk"
+                    ],
+                    "message": "apps/call-bridge has no Valkey, no database, no login, no models and no key of the media server: those belong to the API's service, which gives it a token per agent."
+                  },
+                  {
+                    "group": ["@opentelemetry/*"],
+                    "message": "OpenTelemetry is imported only in packages/telemetry (ADR-0033), where the allowlist of what leaves the process lives. Use what @agora/telemetry exports."
+                  },
+                  {
+                    "group": ["@livekit/*"],
+                    "message": "The LiveKit client is imported only in apps/call-bridge/src/adapters/livekit (ADR-0140). Use the MediaRoom port."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["apps/connectors/src/workflows/**", "!**/*.test.ts"],
       "linter": {
         "rules": {
