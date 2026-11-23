@@ -94,6 +94,7 @@ it("the agent runtime gets the run's context, and the reply comes back with its 
         "- Each conversation message starts with the day and time it was written, then who wrote it.",
       ].join("\n"),
       model: "test-small",
+      modelAccess: "api",
       messages: ["[Thu 2026-01-01 00:00] [Ada]: @Atlas the secret is 42"],
       contextSectionTokens: 70,
       contextBandTokens: { fixed: expect.any(Number), snapshot: 0, conversation: 14, dynamic: 70 },
