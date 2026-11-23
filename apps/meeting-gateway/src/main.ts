@@ -5,8 +5,8 @@ import { createHttpAgoraApi } from "./adapters/agora-api/http-agora-api.ts";
 import { createChromeMeetingBrowser } from "./adapters/browser/chrome-meeting-browser.ts";
 import { createLiveKitCallChannel } from "./adapters/livekit/livekit-call-channel.ts";
 import { ConfigError, loadConfig } from "./config.ts";
-import { AgoraApiError } from "./ports/agora-api.ts";
 import { createGateway } from "./gateway.ts";
+import { AgoraApiError } from "./ports/agora-api.ts";
 
 // How long the exit waits for the telemetry to send what is queued; an exporter that is down never holds it longer.
 const TELEMETRY_SHUTDOWN_MS = 3_000;
