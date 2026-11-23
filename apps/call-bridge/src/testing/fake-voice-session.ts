@@ -42,7 +42,7 @@ export class FakeSpeechToSpeech implements SpeechToSpeech {
         session.answered.push({ delegationId, text });
         if (this.loseOnAnswer) {
           this.loseOnAnswer = false;
-          setTimeout(() => session.events.lost(), 1);
+          setTimeout(() => session.events.lost(new VoiceSessionError("SESSION_CLOSED")), 1);
           return;
         }
         setTimeout(() => session.events.audio({ pcm: new Uint8Array(4_800), sampleRate: 24_000 }), 1);

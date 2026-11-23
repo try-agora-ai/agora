@@ -198,13 +198,14 @@ export function createVoiceFront(deps: {
             later(DECIDE_MS, () => decide(agent, id, true));
           },
           audio: (chunk) => onAudio(agent, chunk),
-          lost() {
+          lost(error) {
             agent.session = null;
             agent.lost?.();
             agent.accepted = null;
             agent.pending.clear();
             agent.reopenAt = deps.now() + REOPEN_MS;
-            deps.logger.warn("call voice session lost", { ...deps.ids, agentId: agent.agentId });
+            // #1219: with the vendor's code; live, the sessions were lost after most turns and nothing said why.
+            deps.logger.warn("call voice session lost", { ...deps.ids, agentId: agent.agentId, ...errorFields(error) });
           },
         },
       })

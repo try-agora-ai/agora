@@ -4,31 +4,64 @@ import {
   type TranscriptionSession,
 } from "../ports/speech-transcriber.ts";
 
+type FakeSession = {
+  appendedBytes: number;
+  commits: number;
+  closed: boolean;
+  lost: boolean;
+  failure: SpeechTranscriberError | null;
+  /** The names the session was opened with. */
+  vocabulary: readonly string[];
+};
+
 /**
  * #1043 (listening): the transcriber faked: each commit hears the next scripted text; it keeps what each session got,
- * and fails loudly on an unscripted commit. `lose` drops a session's connection, as the vendor's socket closing does:
+ * and fails loudly on an unscripted commit. `lose` drops a session's connection, as the vendor's socket closing does, with the vendor's code:
  * what it is given after is lost, and its commits fail.
  */
 export class FakeSpeechTranscriber implements SpeechTranscriber {
   readonly model = "fake-transcribe";
   /** Each session opened, with the bytes appended and the commits made. */
-  readonly sessions: Array<{ appendedBytes: number; commits: number; closed: boolean; lost: boolean }> = [];
-  private readonly texts: string[] = [];
+  readonly sessions: FakeSession[] = [];
+  private readonly texts: Array<string | Promise<string>> = [];
+  private readonly held: Array<(text: string) => void> = [];
 
   willHear(...texts: string[]): this {
     this.texts.push(...texts);
     return this;
   }
 
-  async open(): Promise<TranscriptionSession> {
-    const session = { appendedBytes: 0, commits: 0, closed: false, lost: false };
+  /** #1219: the next commit's text comes only when the test calls `release`, as a slow transcription does. */
+  willHearLater(): this {
+    const text = Promise.withResolvers<string>();
+    this.texts.push(text.promise);
+    this.held.push(text.resolve);
+    return this;
+  }
+
+  /** Gives the oldest commit held by `willHearLater` its text. */
+  release(text: string): void {
+    const resolve = this.held.shift();
+    if (resolve === undefined) throw new Error("FakeSpeechTranscriber: no commit held");
+    resolve(text);
+  }
+
+  async open(options: { vocabulary?: readonly string[] } = {}): Promise<TranscriptionSession> {
+    const session: FakeSession = {
+      appendedBytes: 0,
+      commits: 0,
+      closed: false,
+      lost: false,
+      failure: null,
+      vocabulary: options.vocabulary ?? [],
+    };
     this.sessions.push(session);
     return {
       append: (pcm) => {
         if (!session.lost) session.appendedBytes += pcm.length;
       },
       commit: async () => {
-        if (session.lost) throw new SpeechTranscriberError(null);
+        if (session.lost) throw session.failure ?? new SpeechTranscriberError(null);
         session.commits += 1;
         const text = this.texts.shift();
         if (text === undefined) throw new Error("FakeSpeechTranscriber: unscripted commit");
@@ -38,12 +71,14 @@ export class FakeSpeechTranscriber implements SpeechTranscriber {
         session.closed = true;
       },
       isOpen: () => !session.lost && !session.closed,
+      failure: () => session.failure,
     };
   }
 
-  lose(index: number): void {
+  lose(index: number, code?: string): void {
     const session = this.sessions[index];
     if (session === undefined) throw new Error(`FakeSpeechTranscriber: no session ${index}`);
     session.lost = true;
+    session.failure = new SpeechTranscriberError(null, code);
   }
 }

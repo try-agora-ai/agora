@@ -3,7 +3,7 @@ import {
   SpeechTranscriberError,
   type TranscriptionSession,
 } from "../../ports/speech-transcriber.ts";
-import { nodeSocket, type RealtimeSocket } from "./realtime-socket.ts";
+import { closedCode, nodeSocket, type RealtimeSocket, vendorErrorCode } from "./realtime-socket.ts";
 
 // #1043 (listening): a participant's speech to text on OpenAI's realtime transcription (gpt-live-transcribe), over a
 // WebSocket: no SDK, so no dependency. The model has no turn detection of its own (no server or semantic VAD): the
@@ -48,7 +48,7 @@ class Resampler {
   }
 }
 
-type ServerEvent = { type: string; itemId?: string; transcript?: string };
+type ServerEvent = { type: string; itemId?: string; transcript?: string; code?: string };
 
 function readServerEvent(raw: unknown): ServerEvent | null {
   let value: unknown;
@@ -60,8 +60,10 @@ function readServerEvent(raw: unknown): ServerEvent | null {
   if (typeof value !== "object" || value === null || !("type" in value) || typeof value.type !== "string") return null;
   const itemId = "item_id" in value && typeof value.item_id === "string" ? value.item_id : undefined;
   const transcript = "transcript" in value && typeof value.transcript === "string" ? value.transcript : undefined;
+  const code = vendorErrorCode(value);
   return {
     type: value.type,
+    ...(code === undefined ? {} : { code }),
     ...(itemId === undefined ? {} : { itemId }),
     ...(transcript === undefined ? {} : { transcript }),
   };
@@ -79,7 +81,7 @@ export function createOpenAiLiveTranscriber(options: {
   const connect = options.connect ?? nodeSocket;
   return {
     model: options.model,
-    async open({ signal }): Promise<TranscriptionSession> {
+    async open({ signal, vocabulary = [] }): Promise<TranscriptionSession> {
       const opened = Promise.withResolvers<void>();
       const socket = (() => {
         try {
@@ -92,15 +94,20 @@ export function createOpenAiLiveTranscriber(options: {
       const committing: Array<PromiseWithResolvers<string>> = [];
       const turns = new Map<string, PromiseWithResolvers<string>>();
       let lost = false;
-      const failAll = () => {
+      /** #1219: what the session was lost with; the last error event's code says why the vendor closed it. */
+      let failure: SpeechTranscriberError | null = null;
+      let lastCode: string | undefined;
+      const failAll = (error: SpeechTranscriberError) => {
+        if (!lost) failure = error;
         lost = true;
-        for (const turn of [...committing.splice(0), ...turns.values()]) turn.reject(new SpeechTranscriberError(null));
+        for (const turn of [...committing.splice(0), ...turns.values()]) turn.reject(error);
         turns.clear();
       };
       socket.addEventListener("open", () => opened.resolve());
       socket.addEventListener("message", (event) => {
         const parsed = readServerEvent(event.data);
         if (parsed === null) return;
+        lastCode = parsed.code ?? lastCode;
         switch (parsed.type) {
           case "input_audio_buffer.committed": {
             const turn = committing.shift();
@@ -118,24 +125,25 @@ export function createOpenAiLiveTranscriber(options: {
             const turn = parsed.itemId === undefined ? undefined : turns.get(parsed.itemId);
             if (turn === undefined || parsed.itemId === undefined) return;
             turns.delete(parsed.itemId);
-            // The vendor's message may quote the speech: never read into the error (ADR-0014).
-            turn.reject(new SpeechTranscriberError(null));
+            // The vendor's message may quote the speech: never read into the error (ADR-0014); its code is.
+            turn.reject(new SpeechTranscriberError(null, parsed.code));
             return;
           }
           case "error":
             // An error of a commit (an empty buffer) comes before its `committed`: it fails the oldest commit.
-            committing.shift()?.reject(new SpeechTranscriberError(null));
+            committing.shift()?.reject(new SpeechTranscriberError(null, parsed.code));
             return;
           default:
             return;
         }
       });
-      const lose = () => {
-        failAll();
-        opened.reject(new SpeechTranscriberError(null));
+      const lose = (code: string) => {
+        const error = new SpeechTranscriberError(null, lastCode ?? code);
+        failAll(error);
+        opened.reject(error);
       };
-      socket.addEventListener("error", lose);
-      socket.addEventListener("close", lose);
+      socket.addEventListener("error", () => lose("SOCKET_ERROR"));
+      socket.addEventListener("close", (event) => lose(closedCode(event)));
       const onAbort = () => socket.close();
       signal?.addEventListener("abort", onAbort, { once: true });
       try {
@@ -158,6 +166,8 @@ export function createOpenAiLiveTranscriber(options: {
                   model: options.model,
                   delay: options.delay ?? "minimal",
                   languages: options.languages,
+                  // #1219: the names as the model's prompt; measured on pt-BR, it then hears "Atlas" every time.
+                  ...(vocabulary.length === 0 ? {} : { prompt: vocabulary.join(", ") }),
                 },
                 // gpt-live-transcribe has no server or semantic VAD: the caller commits each turn.
                 turn_detection: null,
@@ -190,6 +200,7 @@ export function createOpenAiLiveTranscriber(options: {
           socket.close();
         },
         isOpen: () => !lost,
+        failure: () => failure,
       };
     },
   };

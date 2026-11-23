@@ -17,6 +17,10 @@ export type HeardTurn = {
   speechEndedAt: number;
   committedAt: number;
   transcribedAt: number;
+  /** #1219: the turn's place among all the turns heard: a later turn has a greater one, whenever its text comes. */
+  order: number;
+  /** #1219: the person was already saying their next turn when this one's text came, or it is being transcribed. */
+  continues: boolean;
 };
 
 /** How much of a person's audio waits while their session opens; past it, the oldest is dropped (5 s at 24 kHz). */
@@ -43,7 +47,13 @@ export type PeopleListener = {
 };
 
 export function listenToPeople(
-  deps: { transcriber: SpeechTranscriber; logger: Logger; now: () => number },
+  deps: {
+    transcriber: SpeechTranscriber;
+    logger: Logger;
+    now: () => number;
+    /** #1219: the names the people are likely to say (the call's agents), read when a session opens. */
+    vocabulary?: () => readonly string[];
+  },
   onTurn: (turn: HeardTurn) => void,
   /** #1217: a person began to speak (60 ms of speech on their track): an agent speaking then is cut. */
   onSpeechStart: (identity: string) => void = () => undefined,
@@ -51,6 +61,8 @@ export function listenToPeople(
   const people = new Map<string, Person>();
   /** Where each person's turn under way began, in ms of their own audio. */
   const turnStart = new Map<string, number>();
+  /** #1219: each person's turns whose text has not come yet, by their order. */
+  const transcribing = new Map<string, Set<number>>();
   /** Part of every key: a bridge started again does not take its turns for the ones it sent before. */
   const startedAt = deps.now();
   /**
@@ -63,7 +75,7 @@ export function listenToPeople(
   async function open(identity: string, state: Extract<Person, { kind: "opening" }>) {
     let session: TranscriptionSession;
     try {
-      session = await deps.transcriber.open({});
+      session = await deps.transcriber.open({ vocabulary: deps.vocabulary?.() ?? [] });
     } catch (error) {
       deps.logger.warn("call listening not opened", errorFields(error));
       if (people.get(identity) === state) people.set(identity, { kind: "failed", until: deps.now() + RETRY_MS });
@@ -109,12 +121,17 @@ export function listenToPeople(
     turn: { n: number; durationMs: number },
   ) {
     const committedAt = deps.now();
+    const pending = transcribing.get(identity) ?? new Set<number>();
+    transcribing.set(identity, pending);
+    pending.add(turn.n);
     let text: string;
     try {
       text = await live.session.commit();
     } catch (error) {
       deps.logger.warn("call turn not transcribed", errorFields(error));
       return;
+    } finally {
+      pending.delete(turn.n);
     }
     if (text === "" || closed) return;
     onTurn({
@@ -126,6 +143,10 @@ export function listenToPeople(
       speechEndedAt: committedAt - TURN_SILENCE_MS,
       committedAt,
       transcribedAt: deps.now(),
+      order: turn.n,
+      // Saying the next turn, or a later turn already said and its text still to come; never an earlier one, whose
+      // text may come after this one's (the transcription answers each turn on its own).
+      continues: turnStart.has(identity) || [...pending].some((n) => n > turn.n),
     });
   }
 
@@ -152,7 +173,9 @@ export function listenToPeople(
       // A session lost while the person still speaks (the transcriber's connection closed): a new one hears them.
       const current = people.get(identity);
       if (current?.kind === "live" && !current.session.isOpen()) {
-        deps.logger.warn("call listening lost", {});
+        // #1219: with the vendor's code, so a wrong key or model on a deploy reads in the log, not only that it was lost.
+        const failure = current.session.failure();
+        deps.logger.warn("call listening lost", failure === null ? {} : errorFields(failure));
         forget(identity);
       }
       const state = people.get(identity);

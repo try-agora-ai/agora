@@ -31,7 +31,8 @@ function fakeSocket(options: { refuseStart?: boolean } = {}) {
       sent.push(body);
       if (body.type !== "session.start") return;
       setTimeout(() => {
-        if (options.refuseStart) message({ type: "error", error: { message: "said: secret words" } });
+        if (options.refuseStart)
+          message({ type: "error", error: { code: "model_not_found", message: "said: secret words" } });
         else message({ type: "session.started", session: { id: "sess_1" } });
       }, 1);
     },
@@ -49,16 +50,19 @@ function fakeSocket(options: { refuseStart?: boolean } = {}) {
 function recorder() {
   const audio: SpeechChunk[] = [];
   const delegations: string[] = [];
+  const losses: VoiceSessionError[] = [];
   let lost = 0;
   return {
     audio,
     delegations,
     lost: () => lost,
+    losses,
     events: {
       audio: (chunk: SpeechChunk) => audio.push(chunk),
       delegated: (id: string) => delegations.push(id),
-      lost: () => {
+      lost: (error: VoiceSessionError) => {
         lost += 1;
+        losses.push(error);
       },
     },
   };
@@ -135,6 +139,8 @@ it("rejects with a voice session error, without the vendor's words, when the ses
 
   await expect(opening).rejects.toBeInstanceOf(VoiceSessionError);
   await expect(opening).rejects.not.toThrow(/secret/);
+  // #1219: the vendor's code, for the log of the fallback to the pipeline's voice.
+  await expect(opening).rejects.toMatchObject({ code: "MODEL_NOT_FOUND" });
   expect(fake.closed()).toBe(true);
 });
 
@@ -153,4 +159,31 @@ it("tells the bridge once when the session is lost", async () => {
   fake.emit("close");
   fake.emit("error");
   expect(seen.lost()).toBe(1);
+});
+
+// fails if: a session the vendor ends is told to the bridge without why (#1219: live, most sessions were lost and the
+// log could not say whether the vendor closed them, refused a message or dropped the line)
+it("tells the bridge why the session was lost, by the vendor's code", async () => {
+  const fake = fakeSocket();
+  const seen = recorder();
+  const voice = createOpenAiLiveVoice({
+    apiKey: "k",
+    model: "gpt-live-1",
+    voices: ["marin"],
+    connect: () => fake.socket,
+  });
+  await voice.open({ agentName: "Atlas", voice: "marin", events: seen.events });
+  fake.message({ type: "error", error: { code: "session_expired", message: "said: secret words" } });
+  expect(seen.losses.map((error) => error.code)).toEqual(["SESSION_EXPIRED"]);
+
+  const closing = fakeSocket();
+  const again = recorder();
+  await createOpenAiLiveVoice({
+    apiKey: "k",
+    model: "gpt-live-1",
+    voices: ["marin"],
+    connect: () => closing.socket,
+  }).open({ agentName: "Atlas", voice: "marin", events: again.events });
+  closing.message({ type: "session.closed" });
+  expect(again.losses.map((error) => error.code)).toEqual(["SESSION_CLOSED"]);
 });

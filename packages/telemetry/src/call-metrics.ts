@@ -35,6 +35,8 @@ export function recordCallReplyHop(hop: CallReplyHop, ms: number): void {
   hops ??= meter().createHistogram(METRIC_CALL_REPLY_HOP_DURATION, {
     unit: "s",
     description: "How long each hop of an agent's spoken reply in a call took, up to its first sound",
+    // #1219: in seconds, around a reply's 0.5 to 10 s, for its p50 and p95; the SDK's default boundaries are for ms.
+    advice: { explicitBucketBoundaries: [0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 15, 20, 30] },
   });
   hops.record(Math.max(0, ms) / 1000, { [ATTR_AGORA_CALL_REPLY_HOP]: hop });
 }

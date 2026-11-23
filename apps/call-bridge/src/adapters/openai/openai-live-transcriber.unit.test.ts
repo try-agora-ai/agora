@@ -19,9 +19,9 @@ function readSent(data: string): Sent {
 /** A transcription socket: each commit is answered by `committed`; the test says when each turn's text comes. */
 function fakeSocket() {
   const sent: Sent[] = [];
-  const listeners = new Map<string, Array<(event: { data?: unknown }) => void>>();
+  const listeners = new Map<string, Array<(event: { data?: unknown; code?: number }) => void>>();
   let commits = 0;
-  const emit = (type: string, event: { data?: unknown } = {}) => {
+  const emit = (type: string, event: { data?: unknown; code?: number } = {}) => {
     for (const listener of listeners.get(type) ?? []) listener(event);
   };
   const message = (body: object) => emit("message", { data: JSON.stringify(body) });
@@ -47,7 +47,12 @@ function fakeSocket() {
     sent,
     complete: (itemId: string, transcript: string) =>
       message({ type: "conversation.item.input_audio_transcription.completed", item_id: itemId, transcript }),
-    drop: () => emit("close"),
+    drop: (code?: number) => emit("close", code === undefined ? {} : { code }),
+    refuse: () =>
+      message({
+        type: "error",
+        error: { type: "invalid_request_error", code: "invalid_api_key", message: "Incorrect API key provided: sk-12" },
+      }),
     fail: (itemId: string) =>
       message({
         type: "conversation.item.input_audio_transcription.failed",
@@ -152,4 +157,78 @@ it("tells a session lost with its socket from a turn that failed", async () => {
   fake.drop();
   expect(session.isOpen()).toBe(false);
   await expect(session.commit()).rejects.toBeInstanceOf(SpeechTranscriberError);
+});
+
+// fails if: a session the vendor refuses or drops is lost without saying why, or the vendor's message reaches the error
+// (#1219: on a deploy with a wrong key, the log showed only "call listening lost")
+it("loses the session with the vendor's error code, or the close code, and never its message", async () => {
+  const refused = fakeSocket();
+  const transcriber = createOpenAiLiveTranscriber({
+    apiKey: "sk-12",
+    model: "gpt-live-transcribe",
+    languages: ["pt"],
+    connect: () => refused.socket,
+  });
+  const session = await transcriber.open({});
+  expect(session.failure()).toBeNull();
+  session.append(new Uint8Array(640), 16_000);
+  const turn = session.commit();
+  await settle();
+  refused.refuse();
+  refused.drop(3000);
+
+  expect(session.isOpen()).toBe(false);
+  expect(session.failure()).toMatchObject({ name: "SpeechTranscriberError", code: "INVALID_API_KEY" });
+  expect(session.failure()?.message).not.toMatch(/Incorrect|sk-12/);
+  await expect(turn).rejects.toMatchObject({ code: "INVALID_API_KEY" });
+
+  const dropped = fakeSocket();
+  const again = await createOpenAiLiveTranscriber({
+    apiKey: "sk-12",
+    model: "gpt-live-transcribe",
+    languages: ["pt"],
+    connect: () => dropped.socket,
+  }).open({});
+  dropped.drop(1006);
+  expect(again.failure()).toMatchObject({ code: "SOCKET_CLOSED_1006" });
+});
+
+// fails if: a session we closed ourselves reads as lost by the vendor
+it("has no failure once we close the session", async () => {
+  const fake = fakeSocket();
+  const session = await createOpenAiLiveTranscriber({
+    apiKey: "sk-12",
+    model: "gpt-live-transcribe",
+    languages: ["pt"],
+    connect: () => fake.socket,
+  }).open({});
+  session.close();
+  fake.drop(1000);
+  expect(session.isOpen()).toBe(false);
+  expect(session.failure()).toBeNull();
+});
+
+// fails if: the names of the call's agents do not reach the transcription as its prompt, so "Atlas" is heard as
+// "Atualus" and the call never calls the agent by name (#1219, measured on pt-BR speech); or a session with no names
+// sends an empty prompt
+it("gives the transcription the call's names as its prompt, and none when there are none", async () => {
+  const named = fakeSocket();
+  await createOpenAiLiveTranscriber({
+    apiKey: "sk-test",
+    model: "gpt-live-transcribe",
+    languages: ["pt"],
+    connect: () => named.socket,
+  }).open({ vocabulary: ["Atlas", "Iris"] });
+  expect(named.sent[0]?.body).toMatchObject({
+    session: { audio: { input: { transcription: { model: "gpt-live-transcribe", prompt: "Atlas, Iris" } } } },
+  });
+
+  const unnamed = fakeSocket();
+  await createOpenAiLiveTranscriber({
+    apiKey: "sk-test",
+    model: "gpt-live-transcribe",
+    languages: ["pt"],
+    connect: () => unnamed.socket,
+  }).open({ vocabulary: [] });
+  expect(JSON.stringify(unnamed.sent[0]?.body)).not.toContain("prompt");
 });

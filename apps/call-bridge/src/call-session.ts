@@ -68,6 +68,32 @@ const WRITE_RETRY_MS = 1_000;
 const SPEECH_RETRY_MS = 1_000;
 
 /**
+ * #1219: a line that is only an agent's name waits this long, from its text, for the same person to speak again; if
+ * they do not, it was a name said alone. The name's text comes ~1.2 s after it was said, so this is ~2.7 s of pause.
+ */
+const NAME_ONLY_WAIT_MS = 1_500;
+/**
+ * #1219: once the person speaks again after the name, it waits for that turn, up to this. Measured on pt-BR speech:
+ * "Atlas, … o que a Iris acabou de dizer?" ended 3.1 s after the name, and its text came 1.1 s later.
+ */
+const NAME_ONLY_HOLD_MS = 15_000;
+
+/** A name as a person would say it, without case, accents or punctuation. */
+const plain = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+/** Two turns of one person as one: the first's text and start, the second's end and times. */
+function joinTurns(first: HeardTurn, next: HeardTurn): HeardTurn {
+  const startedAt = first.speechEndedAt - first.durationMs;
+  return { ...next, key: first.key, text: `${first.text} ${next.text}`, durationMs: next.speechEndedAt - startedAt };
+}
+
+/**
  * #1216 (ADR-0140): the bridge in one call. Each agent of the call enters its room as a participant of its own, with
  * the token the API gave and its own name; the first one in listens to every person, and each turn a person speaks is
  * written to the Room as theirs. An agent that could not enter is tried again on `retry`, with the others staying in.
@@ -144,14 +170,53 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
   const floor = createCallFloor({ ...deps, ids, front: () => front });
   /** #1218: the people, mixed, for the voice sessions; never an agent's track (ADR-0117). */
   const mix = front === null ? null : mixPeople((pcm) => front.hear(pcm, LIVE_RATE));
-  const listener = listenToPeople(
-    deps,
-    (turn) => void write(turn),
-    (identity) => {
-      floor.cut(identity);
-      front?.cut();
-    },
-  );
+  /** #1219: the names of the call's agents, for each person's transcription. */
+  const names = new Set<string>();
+  /** #1219: a person's line that is only an agent's name, waiting for their next one; by identity. */
+  const held = new Map<string, { turn: HeardTurn; timer: ReturnType<typeof setTimeout> }>();
+
+  function release(identity: string, afterMs: number) {
+    const entry = held.get(identity);
+    if (entry === undefined) return;
+    clearTimeout(entry.timer);
+    entry.timer = setTimeout(() => {
+      held.delete(identity);
+      void write(entry.turn);
+    }, afterMs);
+  }
+
+  /**
+   * #1219: a turn heard. A person who pauses after an agent's name would otherwise be written as two lines, and the
+   * gate would give the agent the bare name and leave the question unanswered: the name waits for their next turn.
+   */
+  function heard(turn: HeardTurn) {
+    const before = held.get(turn.identity);
+    // An earlier turn whose text came late is its own line, and the name goes on waiting for what follows it.
+    if (before !== undefined && turn.order < before.turn.order) {
+      void write(turn);
+      return;
+    }
+    if (before !== undefined) {
+      clearTimeout(before.timer);
+      held.delete(turn.identity);
+      void write(joinTurns(before.turn, turn));
+      return;
+    }
+    const said = plain(turn.text);
+    if ([...names].some((name) => plain(name) === said)) {
+      held.set(turn.identity, { turn, timer: setTimeout(() => undefined, 0) });
+      // Already saying the next turn (the name's text comes ~1.2 s after it): wait for that turn.
+      release(turn.identity, turn.continues ? NAME_ONLY_HOLD_MS : NAME_ONLY_WAIT_MS);
+      return;
+    }
+    void write(turn);
+  }
+  const listener = listenToPeople({ ...deps, vocabulary: () => [...names] }, heard, (identity) => {
+    // #1219: a name waiting for this person's next turn keeps waiting while they say it.
+    release(identity, NAME_ONLY_HOLD_MS);
+    floor.cut(identity);
+    front?.cut();
+  });
   const connections: MediaConnection[] = [];
   /** #1217: each agent's track and voice in the room, by `agent_…`. */
   const speakers = new Map<string, Speaker>();
@@ -256,6 +321,7 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
   async function run() {
     const joined = await deps.api.joinCall(callId);
     if (joined === null) return;
+    for (const agent of joined.agents) names.add(agent.name);
     try {
       await enter(joined, joined.agents);
       if (connections.length === 0) return;
@@ -264,6 +330,12 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
     } finally {
       ending = true;
       leaving.abort();
+      // A name still waiting is written as it was said: the call is ending, nothing will follow it.
+      for (const { turn, timer } of held.values()) {
+        clearTimeout(timer);
+        void write(turn);
+      }
+      held.clear();
       floor.cut("bridge");
       await speaking;
       listener.close();

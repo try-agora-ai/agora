@@ -120,9 +120,10 @@ it("writes the turns of a person whose track came back, each once", async () => 
   await bridge.stop();
 });
 
-// fails if: a person stays unheard after their transcription session was lost, while their track goes on (#1216)
-it("hears a person again after their transcription session was lost", async () => {
-  const { api, media, transcriber, bridge } = bridgeWith(new FakeSpeechTranscriber().willHear("Back again"));
+// fails if: a person stays unheard after their transcription session was lost, while their track goes on (#1216), or
+// the log of the loss leaves out the vendor's code, which is all a deploy has to tell a wrong key from a dropped line
+it("hears a person again after their transcription session was lost, and logs the vendor's code", async () => {
+  const { api, media, transcriber, bridge, records } = bridgeWith(new FakeSpeechTranscriber().willHear("Back again"));
   api.startCall(CALL, [ATLAS]);
   await bridge.reconcile();
   await vi.waitFor(() => expect(media.present()).toHaveLength(1));
@@ -130,12 +131,14 @@ it("hears a person again after their transcription session was lost", async () =
   media.speak(ADA, { pcm: silence(100), sampleRate: RATE });
   await vi.waitFor(() => expect(transcriber.sessions).toHaveLength(1));
   await settle();
-  transcriber.lose(0);
+  transcriber.lose(0, "INVALID_API_KEY");
   media.speak(ADA, { pcm: tone(800), sampleRate: RATE });
   media.speak(ADA, { pcm: silence(1_000), sampleRate: RATE });
 
   await vi.waitFor(() => expect(api.utterances.map((one) => one.text)).toEqual(["Back again"]));
   expect(transcriber.sessions.map((one) => one.closed)).toEqual([true, false]);
+  const lost = records.find((record) => record.msg === "call listening lost");
+  expect(lost?.fields).toMatchObject({ errorName: "SpeechTranscriberError", errorCode: "INVALID_API_KEY" });
   await bridge.stop();
 });
 
@@ -176,4 +179,123 @@ it("takes out an agent whose retried join ends after the session ended", async (
   await stopping;
 
   expect(media.present()).toEqual([]);
+});
+
+// fails if: a person's transcription does not know the names of the call's agents, which it mishears otherwise (#1219)
+it("opens each person's transcription with the names of the call's agents", async () => {
+  const { api, media, transcriber, bridge } = bridgeWith();
+  api.startCall(CALL, [ATLAS, NOVA]);
+  await bridge.reconcile();
+  await vi.waitFor(() => expect(media.present()).toHaveLength(2));
+
+  media.speak(ADA, { pcm: silence(100), sampleRate: RATE });
+  await vi.waitFor(() => expect(transcriber.sessions).toHaveLength(1));
+  expect(transcriber.sessions[0]?.vocabulary).toEqual(["Atlas", "Nova"]);
+  await bridge.stop();
+});
+
+// fails if: a person who pauses after an agent's name ("Atlas, … what did Iris say?") is written as two lines, so the
+// agent answers the bare name and the question goes unanswered (#1219, measured on pt-BR speech); or a line with
+// more than the name waits for nothing
+it("joins a line that is only an agent's name with the same person's next line", async () => {
+  const { api, media, bridge } = bridgeWith(
+    new FakeSpeechTranscriber().willHear("Atlas,", "o que a Nova acabou de dizer?", "Atlas, e você?"),
+  );
+  api.startCall(CALL, [ATLAS, NOVA]);
+  await bridge.reconcile();
+  await vi.waitFor(() => expect(media.present()).toHaveLength(2));
+
+  for (const ms of [500, 900]) {
+    media.speak(ADA, { pcm: tone(ms), sampleRate: RATE });
+    media.speak(ADA, { pcm: silence(800), sampleRate: RATE });
+  }
+  await vi.waitFor(() => expect(api.utterances).toHaveLength(1));
+  expect(api.utterances[0]).toMatchObject({ speaker: ADA, text: "Atlas, o que a Nova acabou de dizer?" });
+
+  media.speak(ADA, { pcm: tone(700), sampleRate: RATE });
+  media.speak(ADA, { pcm: silence(800), sampleRate: RATE });
+  await vi.waitFor(() => expect(api.utterances.map((one) => one.text)).toContain("Atlas, e você?"));
+  await bridge.stop();
+});
+
+// fails if: a person who says only an agent's name and nothing after it is never written
+it("writes a line that is only an agent's name when nothing follows it", async () => {
+  const { api, media, bridge } = bridgeWith(new FakeSpeechTranscriber().willHear("Nova?"));
+  api.startCall(CALL, [ATLAS, NOVA]);
+  await bridge.reconcile();
+  await vi.waitFor(() => expect(media.present()).toHaveLength(2));
+
+  media.speak(ADA, { pcm: tone(500), sampleRate: RATE });
+  media.speak(ADA, { pcm: silence(800), sampleRate: RATE });
+  await settle();
+  expect(api.utterances).toHaveLength(0);
+  await vi.waitFor(() => expect(api.utterances.map((one) => one.text)).toEqual(["Nova?"]), { timeout: 4_000 });
+  await bridge.stop();
+});
+
+// fails if: the name waits a fixed time and lets go of it while the person is still saying the question: measured on
+// pt-BR speech (#1219), the question after "Atlas," ended 3 s after the name, past any short wait
+it("keeps an agent's name for as long as the same person goes on speaking after it", async () => {
+  const { api, media, bridge } = bridgeWith(
+    new FakeSpeechTranscriber().willHear("Atlas,", "o que a Nova acabou de dizer?"),
+  );
+  api.startCall(CALL, [ATLAS, NOVA]);
+  await bridge.reconcile();
+  await vi.waitFor(() => expect(media.present()).toHaveLength(2));
+
+  media.speak(ADA, { pcm: tone(500), sampleRate: RATE });
+  media.speak(ADA, { pcm: silence(800), sampleRate: RATE });
+  // She goes on at once, and her question takes longer than the wait for a name said alone.
+  media.speak(ADA, { pcm: tone(1_000), sampleRate: RATE });
+  await new Promise((resolve) => setTimeout(resolve, 2_500));
+  expect(api.utterances).toHaveLength(0);
+  media.speak(ADA, { pcm: silence(800), sampleRate: RATE });
+
+  await vi.waitFor(() => expect(api.utterances).toHaveLength(1));
+  expect(api.utterances[0]).toMatchObject({ speaker: ADA, text: "Atlas, o que a Nova acabou de dizer?" });
+  await bridge.stop();
+});
+
+// fails if: the name is let go while the person's next turn is still being transcribed: the review of #1219 reproduced
+// it, the question's turn already ended and committed, its text pending past the wait for a name said alone
+it("keeps an agent's name while the same person's next turn is still being transcribed", async () => {
+  const transcriber = new FakeSpeechTranscriber().willHear("Atlas,").willHearLater();
+  const { api, media, bridge } = bridgeWith(transcriber);
+  api.startCall(CALL, [ATLAS, NOVA]);
+  await bridge.reconcile();
+  await vi.waitFor(() => expect(media.present()).toHaveLength(2));
+
+  media.speak(ADA, { pcm: tone(500), sampleRate: RATE });
+  media.speak(ADA, { pcm: silence(800), sampleRate: RATE });
+  media.speak(ADA, { pcm: tone(900), sampleRate: RATE });
+  media.speak(ADA, { pcm: silence(800), sampleRate: RATE });
+  await new Promise((resolve) => setTimeout(resolve, 1_700));
+  expect(api.utterances).toHaveLength(0);
+  transcriber.release("quanto falta?");
+
+  await vi.waitFor(() => expect(api.utterances).toHaveLength(1));
+  expect(api.utterances[0]).toMatchObject({ speaker: ADA, text: "Atlas, quanto falta?" });
+  await bridge.stop();
+});
+
+// fails if: an earlier turn whose text comes late is taken for what followed the name: the review of #1219 reproduced
+// it, an earlier line held the name back and came out after it ("Atlas? Já revisei…")
+it("never joins an agent's name with an earlier turn of the same person whose text came late", async () => {
+  const transcriber = new FakeSpeechTranscriber().willHearLater().willHear("Atlas?");
+  const { api, media, bridge } = bridgeWith(transcriber);
+  api.startCall(CALL, [ATLAS, NOVA]);
+  await bridge.reconcile();
+  await vi.waitFor(() => expect(media.present()).toHaveLength(2));
+
+  media.speak(ADA, { pcm: tone(900), sampleRate: RATE });
+  media.speak(ADA, { pcm: silence(800), sampleRate: RATE });
+  media.speak(ADA, { pcm: tone(500), sampleRate: RATE });
+  media.speak(ADA, { pcm: silence(800), sampleRate: RATE });
+  // The name was the last thing she said: it goes alone after the wait, whatever earlier text is still to come.
+  await vi.waitFor(() => expect(api.utterances.map((one) => one.text)).toEqual(["Atlas?"]), { timeout: 4_000 });
+  transcriber.release("Já revisei a planilha.");
+
+  await vi.waitFor(() => expect(api.utterances).toHaveLength(2));
+  expect(api.utterances.map((one) => one.text)).toEqual(["Atlas?", "Já revisei a planilha."]);
+  await bridge.stop();
 });
