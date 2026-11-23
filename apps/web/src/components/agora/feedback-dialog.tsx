@@ -1,8 +1,8 @@
 import { FEEDBACK_MAX_LENGTH, FeedbackBody, type FeedbackKind } from "@agora/contracts";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
-import { type ApiClient, fetchFeedbackAvailable, sendFeedback } from "@/lib/api.ts";
+import { type ApiClient, sendFeedback } from "@/lib/api.ts";
 import { cn } from "@/lib/utils.ts";
 import { FormDialog } from "./form-dialog.tsx";
 
@@ -13,19 +13,6 @@ const KINDS: Array<{ value: FeedbackKind; label: string }> = [
 ];
 
 const FAILED = "Your feedback couldn't be sent. Check your connection and try again.";
-
-/** #1232: whether "Send feedback" is offered: only where the API has the team's address, asked once per session. */
-export function useFeedbackAvailable(client: ApiClient): boolean {
-  const [available, setAvailable] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchFeedbackAvailable(client, controller.signal).then((answer) => {
-      if (!controller.signal.aborted) setAvailable(answer);
-    });
-    return () => controller.abort();
-  }, [client]);
-  return available;
-}
 
 type Props = {
   client: ApiClient;
