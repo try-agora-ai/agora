@@ -8,7 +8,7 @@ export { createVaultToolTokens } from "./adapters/credentials/vault-tool-tokens.
 export { createDnsDomainRecords } from "./adapters/dns/dns-domain-records.ts";
 export { createLiveKitCallMedia } from "./adapters/livekit/livekit-call-media.ts";
 export { createGatewayModels } from "./adapters/llm-gateway/gateway-models.ts";
-export { catalogModel } from "./adapters/llm-gateway/model-catalog.ts";
+export { catalogModel, catalogModelIds } from "./adapters/llm-gateway/model-catalog.ts";
 export { createLogMailer } from "./adapters/log-mailer/log-mailer.ts";
 export { createMcpToolServer } from "./adapters/mcp/mcp-tool-server.ts";
 export { createOpenAiMeetingNotesWriter } from "./adapters/openai/openai-meeting-notes.ts";
@@ -17,7 +17,11 @@ export { createOpenAiOutputChecker } from "./adapters/openai/openai-output-check
 export { createOpenAiProactivityClassifier } from "./adapters/openai/openai-proactivity-classifier.ts";
 export { createPiAgentRuntime } from "./adapters/pi/pi-agent-runtime.ts";
 export { checkSubscriptionAuth } from "./adapters/pi/subscription-auth.ts";
-export { configuredSubscriptionModel, createSubscriptionModels } from "./adapters/pi/subscription-models.ts";
+export {
+  configuredSubscriptionModel,
+  createSubscriptionModels,
+  subscriptionModelIds,
+} from "./adapters/pi/subscription-models.ts";
 export { createResendMailer } from "./adapters/resend/resend-mailer.ts";
 export { createTemporalAgentAssistant } from "./adapters/temporal/temporal-agent-assistant.ts";
 export { createTemporalCallSessions } from "./adapters/temporal/temporal-call-sessions.ts";
