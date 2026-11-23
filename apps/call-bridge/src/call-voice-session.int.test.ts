@@ -9,12 +9,14 @@ import { FakeSpeechToSpeech } from "./testing/fake-voice-session.ts";
 // the work is the Run's, and what the model says on its own is only the confirmation of a delegation we accepted.
 
 const RUN_1 = toPublicId("run", "019a0000-0000-7000-8000-000000000001");
+const RUN_2 = toPublicId("run", "019a0000-0000-7000-8000-000000000002");
 const atlas = `token:${ATLAS.agentId}`;
 const nova = `token:${NOVA.agentId}`;
 
 /** A call with Atlas and Nova, their voice sessions on; their own confirmations heard unless `acknowledge` is false. */
-async function inCall(heard: string[], acknowledge = true) {
+async function inCall(heard: string[], acknowledge = true, duplex = false) {
   const voice = new FakeSpeechToSpeech();
+  voice.duplex = duplex;
   const scene = bridgeWith(new FakeSpeechTranscriber().willHear(...heard), voice, acknowledge);
   scene.api.startCall(CALL, [ATLAS, NOVA]);
   await scene.bridge.reconcile();
@@ -231,5 +233,57 @@ it("stops a confirmation still sounding before a reply of another agent is said"
   voice.talk("Atlas");
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(sounded(media.voices, atlas)).toBe(1);
+  await bridge.stop();
+});
+
+// #1264. fails if: the silence a full-duplex voice session keeps streaming after the reply holds the floor until a person
+// speaks again, so the reply is told as interrupted and the other agent cannot be called meanwhile
+it("ends a reply said by the voice session when its voice ends, though the session keeps streaming silence", async () => {
+  const scene = await inCall(["Atlas, when is the launch?", "Nova, and the budget?"], false, true);
+  const { api, media, voice, speech, bridge, records } = scene;
+  await ask(scene, ADA, 1);
+  voice.delegate("Atlas", "del_a");
+  api.handSpeech(CALL, { runId: RUN_1, agentId: ATLAS.agentId, text: "On December 2.", triggerSeq: 1 });
+  await vi.waitFor(() => expect(sounded(media.voices, atlas)).toBe(1));
+
+  // Nobody speaks: the reply ends by itself once the room played it, and the silence after it never sounds.
+  await vi.waitFor(
+    () => {
+      media.heardToEnd(atlas);
+      expect(api.ended).toEqual([{ callId: CALL, runId: RUN_1, outcome: "spoken" }]);
+    },
+    { timeout: 3_000 },
+  );
+  expect(sounded(media.voices, atlas)).toBe(1);
+
+  // The floor is free at once: the other agent, called next, says its reply through its own session.
+  await ask(scene, BOB, 2);
+  voice.delegate("Nova", "del_n");
+  api.handSpeech(CALL, { runId: RUN_2, agentId: NOVA.agentId, text: "Within budget.", triggerSeq: 2 });
+  await vi.waitFor(() => expect(sounded(media.voices, nova)).toBe(1));
+  await vi.waitFor(
+    () => {
+      media.heardToEnd(nova);
+      expect(api.ended).toHaveLength(2);
+    },
+    { timeout: 3_000 },
+  );
+  expect(api.ended[1]).toEqual({ callId: CALL, runId: RUN_2, outcome: "spoken" });
+  expect(speech.said).toEqual([]);
+  expect(JSON.stringify(records)).not.toMatch(/december|budget/i);
+  await bridge.stop();
+}, 10_000);
+
+// #1264. fails if: a reply said by the voice session and cut by a person is told as spoken
+it("still tells a reply said by the voice session as interrupted when a person speaks over it", async () => {
+  const scene = await inCall(["Atlas, when is the launch?"], false, true);
+  const { api, media, voice, bridge } = scene;
+  await ask(scene, ADA, 1);
+  voice.delegate("Atlas", "del_a");
+  api.handSpeech(CALL, { runId: RUN_1, agentId: ATLAS.agentId, text: "On December 2.", triggerSeq: 1 });
+  await vi.waitFor(() => expect(media.isSounding(atlas)).toBe(true));
+
+  media.speak(BOB, { pcm: tone(200), sampleRate: RATE });
+  await vi.waitFor(() => expect(api.ended).toEqual([{ callId: CALL, runId: RUN_1, outcome: "interrupted" }]));
   await bridge.stop();
 });

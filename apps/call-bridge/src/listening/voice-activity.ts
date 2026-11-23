@@ -27,10 +27,12 @@ const PREROLL_FRAMES = 10;
 const MAX_TURN_MS = 15_000;
 const DEFAULT_FLOOR = 300;
 
-function rms(frame: Uint8Array): number {
+/** The RMS of 16-bit mono PCM, on the 16-bit scale. */
+export function rms(frame: Uint8Array): number {
   const view = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
   let sum = 0;
-  const samples = frame.byteLength / 2;
+  const samples = Math.floor(frame.byteLength / 2);
+  if (samples === 0) return 0;
   for (let i = 0; i < samples; i += 1) {
     const value = view.getInt16(i * 2, true);
     sum += value * value;
