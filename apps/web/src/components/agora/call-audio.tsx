@@ -1,5 +1,8 @@
 import { createContext, lazy, Suspense, useEffect, useState } from "react";
 import type { CallAudio, CallAudioProps, CallAudioSession } from "@/lib/call-audio.ts";
+import { reloadedFor } from "@/lib/lazy-area.tsx";
+
+const CHUNK = "call-audio";
 
 /** What the band shows while the media server's code is still on its way: getting in. */
 const CONNECTING: CallAudioSession = {
@@ -18,20 +21,33 @@ function Unloaded({ onGone, children }: CallAudioProps) {
 }
 
 /**
- * The audio loaded when someone joins. A download that failed is not kept: React keeps what a lazy component resolved
- * with, so the next Join takes a new one and downloads again (an open page whose chunks a deploy replaced, a dropped
- * network).
+ * The audio loaded when someone joins. A download that fails reloads the page once, as every area does (`lazyArea`): a
+ * deploy replaced the chunks the open page knows. Failing again after that, the person is told so; and since React keeps
+ * what a lazy component resolved with, the next Join takes a new one and downloads again.
  */
-export function onDemandCallAudio(load: () => Promise<{ default: CallAudio }>): CallAudio {
-  const loading = () => {
-    const Loaded = lazy(() =>
-      load().catch(() => {
-        current = loading();
-        return { default: Unloaded };
-      }),
+export function onDemandCallAudio(
+  load: () => Promise<{ default: CallAudio }>,
+  /** Loads the page again; only tests pass it. */
+  reload = () => window.location.reload(),
+): CallAudio {
+  const loading = () =>
+    lazy(() =>
+      load().then(
+        (loaded) => {
+          window.sessionStorage.removeItem(reloadedFor(CHUNK));
+          return loaded;
+        },
+        () => {
+          if (window.sessionStorage.getItem(reloadedFor(CHUNK)) === null) {
+            window.sessionStorage.setItem(reloadedFor(CHUNK), "1");
+            reload();
+            return new Promise<never>(() => undefined);
+          }
+          current = loading();
+          return { default: Unloaded };
+        },
+      ),
     );
-    return Loaded;
-  };
   let current = loading();
   return function OnDemand(props: CallAudioProps) {
     // The same component for the life of each Join: switching would remount the audio and reconnect.
