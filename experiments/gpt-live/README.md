@@ -24,3 +24,14 @@ bun experiments/gpt-live/summarize.ts /tmp/gpt-live-out             # resume as 
 - p95 da resposta delegada abaixo de 5 s, sem contar o Run.
 
 `results.jsonl` tem as rodadas do spike (2026-11-14), com áudio sintético.
+
+## Dois agents na mesma call (#1266)
+
+`two-agents.ts` abre as sessões como o bridge abre: o adaptador real de `apps/call-bridge`, com as instruções dele, um agent por sessão (Atlas em `marin`, Iris em `cedar`), as duas ouvindo a mesma fala. Cada fala chama um agent pelo nome; a mesma pergunta chama os dois, para separar o nome da pergunta. Conta, por agent, se o modelo delegou ao Run, respondeu sozinho ou ficou quieto.
+
+```sh
+bun experiments/gpt-live/gen-two-agents.ts /tmp/two-agents-audio
+bun experiments/gpt-live/two-agents.ts /tmp/two-agents-audio /tmp/two-agents-out 10   # 10 chamadas por fala
+```
+
+Em 2026-11-23, 10 chamadas por fala (20 por agent): antes da #1266, Atlas delegou 0/20 e Iris 5/20 (o resto o modelo respondeu sozinho); depois, 20/20 e 20/20.
