@@ -11,7 +11,7 @@ import { findActiveCallOfRoom } from "./calls.repo.ts";
  * the logs. It runs after the change committed, so a media server that fails is logged and not thrown: the check of
  * who enters (`receiveCallMediaEvent`) still keeps them from coming back.
  */
-export async function takeOutOfCalls(
+async function takeOutOfCalls(
   deps: Pick<Deps, "db" | "logger" | "callMedia">,
   scope: WorkspaceScope,
   input: { userId: string; roomIds: readonly string[] },
