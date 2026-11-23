@@ -121,9 +121,12 @@ it("writes the turns of a person whose track came back, each once", async () => 
 });
 
 // fails if: a person stays unheard after their transcription session was lost, while their track goes on (#1216), or
-// the log of the loss leaves out the vendor's code, which is all a deploy has to tell a wrong key from a dropped line
+// the log of the loss leaves out the vendor's code, which is all a deploy has to tell a wrong key from a dropped line;
+// #1267: the session opens again only after the wait, not on the next chunk of audio
 it("hears a person again after their transcription session was lost, and logs the vendor's code", async () => {
-  const { api, media, transcriber, bridge, records } = bridgeWith(new FakeSpeechTranscriber().willHear("Back again"));
+  const { api, media, transcriber, bridge, records, advance } = bridgeWith(
+    new FakeSpeechTranscriber().willHear("Back again"),
+  );
   api.startCall(CALL, [ATLAS]);
   await bridge.reconcile();
   await vi.waitFor(() => expect(media.present()).toHaveLength(1));
@@ -131,14 +134,18 @@ it("hears a person again after their transcription session was lost, and logs th
   media.speak(ADA, { pcm: silence(100), sampleRate: RATE });
   await vi.waitFor(() => expect(transcriber.sessions).toHaveLength(1));
   await settle();
-  transcriber.lose(0, "INVALID_API_KEY");
+  transcriber.lose(0, "SERVER_ERROR");
+  media.speak(ADA, { pcm: silence(100), sampleRate: RATE });
+  await settle();
+  expect(transcriber.sessions).toHaveLength(1);
+  advance(1_000);
   media.speak(ADA, { pcm: tone(800), sampleRate: RATE });
   media.speak(ADA, { pcm: silence(1_000), sampleRate: RATE });
 
   await vi.waitFor(() => expect(api.utterances.map((one) => one.text)).toEqual(["Back again"]));
   expect(transcriber.sessions.map((one) => one.closed)).toEqual([true, false]);
   const lost = records.find((record) => record.msg === "call listening lost");
-  expect(lost?.fields).toMatchObject({ errorName: "SpeechTranscriberError", errorCode: "INVALID_API_KEY" });
+  expect(lost?.fields).toMatchObject({ errorName: "SpeechTranscriberError", errorCode: "SERVER_ERROR" });
   await bridge.stop();
 });
 
