@@ -1,6 +1,6 @@
 # ADR-0118: A call do Google Meet é uma Room; cada agent entra por um bot de reunião atrás da porta MeetingBot
 
-Status: proposta; nota da #1070 (2026-11-17): desligado no lançamento, por decisão do fundador. O código fica na `development`, desligado por configuração: sem as variáveis `MEETING_BOT_*`, a API responde 404 às rotas de call, ao webhook do bot e aos convites da agenda, a web não mostra nada de call e o run-worker não registra o workflow nem os passos da call. A direção para depois do lançamento é uma call interna na Room, a decidir em ADR próprio. Nota da #1214 (2026-11-22): mídia e bot revistos pelo [ADR-0138](0138-call-interna-na-room-por-livekit.md), call interna na Room por LiveKit; sem `LIVEKIT_*`, as rotas de call respondem 404 mesmo com o bot configurado
+Status: substituída por ADR-0143 (#1230, 2026-11-23): o Attendee e a porta MeetingBot saíram; o agent vai a reuniões externas pelo gateway de reunião, ligado à sala LiveKit da call
 Data: 2026-11-13
 Origem: épico #1043 (#1044, #1047 a #1054)
 
