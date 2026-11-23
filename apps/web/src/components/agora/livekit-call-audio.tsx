@@ -7,7 +7,7 @@ import {
   useParticipants,
 } from "@livekit/components-react";
 import { ConnectionState, DisconnectReason, MediaDeviceFailure, type RoomOptions } from "livekit-client";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { CallAudioProps, CallAudioSession } from "@/lib/call-audio.ts";
 
 type MicrophoneProblem = "blocked" | "unavailable" | null;
@@ -35,6 +35,18 @@ function Session({
   const participants = useParticipants();
   const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
   const { canPlayAudio, startAudio } = useAudioPlayback();
+  // The microphone is turned on here, once connected, and not by LiveKitRoom: there, a refused microphone also reaches
+  // onError, which would take the person out of a call they can still listen to.
+  const [asked, setAsked] = useState(false);
+  const connected = connection === ConnectionState.Connected;
+  useEffect(() => {
+    if (!connected || asked) return;
+    setAsked(true);
+    localParticipant.setMicrophoneEnabled(true).then(
+      () => onProblem(null),
+      (error: unknown) => onProblem(problemOf(error)),
+    );
+  }, [connected, asked, localParticipant, onProblem]);
   return children({
     // A reconnection keeps the person in the call: LiveKit tries again on its own, and the band stays.
     status:
@@ -43,7 +55,8 @@ function Session({
       connection === ConnectionState.SignalReconnecting
         ? "connected"
         : "connecting",
-    microphone: problem ?? (isMicrophoneEnabled ? "on" : "muted"),
+    // Until the microphone answers, it reads as on: the person asked to talk, and nothing refused it yet.
+    microphone: problem ?? (isMicrophoneEnabled || !asked ? "on" : "muted"),
     participants: participants.map((participant) => ({
       identity: participant.identity,
       name: participant.name ?? "",
@@ -52,7 +65,8 @@ function Session({
       self: participant.identity === localParticipant.identity,
     })),
     audioBlocked: !canPlayAudio,
-    startAudio: () => void startAudio(),
+    // Refused while the browser still holds the audio: LiveKit keeps it held, and the button stays for another try.
+    startAudio: () => void startAudio().catch(() => undefined),
     setMuted: (muted) =>
       void localParticipant.setMicrophoneEnabled(!muted).then(
         () => onProblem(null),
@@ -62,8 +76,8 @@ function Session({
 }
 
 /**
- * #1215 (ADR-0138): the call's audio on LiveKit, the only place of the web that imports its SDK. It connects with the
- * microphone on and no camera; leaving is unmounting it. The others are heard through `RoomAudioRenderer`.
+ * #1215 (ADR-0138): the call's audio on LiveKit, the only place of the web that imports its SDK. It connects, then turns
+ * the microphone on, with no camera; leaving is unmounting it. The others are heard through `RoomAudioRenderer`.
  */
 export default function LiveKitCallAudio({ url, token, onGone, children }: CallAudioProps) {
   const [problem, setProblem] = useState<MicrophoneProblem>(null);
@@ -74,13 +88,10 @@ export default function LiveKitCallAudio({ url, token, onGone, children }: CallA
       serverUrl={url}
       token={token}
       connect
-      audio
+      audio={false}
       video={false}
       options={ROOM_OPTIONS}
       className="contents"
-      onMediaDeviceFailure={(failure) =>
-        setProblem(failure === MediaDeviceFailure.PermissionDenied ? "blocked" : "unavailable")
-      }
       onError={() => {
         if (failed.current) return;
         failed.current = true;
