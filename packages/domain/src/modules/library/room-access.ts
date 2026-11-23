@@ -102,7 +102,7 @@ export async function applyRoomAccess(
 
 /** After the commit: the notices and the log lines of what `applyRoomAccess` wrote. */
 export async function announceRoomAccess(
-  deps: Pick<Deps, "redis" | "logger">,
+  deps: Pick<Deps, "redis" | "logger" | "callExits">,
   auth: AuthContext,
   applied: Awaited<ReturnType<typeof applyRoomAccess>>,
 ): Promise<{ suspended: number; reinstated: number }> {

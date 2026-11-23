@@ -398,9 +398,10 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
     // reads it: a tab on an older bundle validates this payload strictly, and would drop the event.
     return { ...header, type: event.type, author, payload: { callId: toPublicId("call", event.payload.callId) } };
   }
-  // #1255: the transcription of an external meeting's call paused at someone's request; the system writes it.
-  if (event.type === "call.transcription_paused") {
-    if (event.author.type !== "system") throw new Error("A call.transcription_paused event has no system author");
+  // #1255: the transcription of an external meeting's call paused at someone's request; #1278: a call that ended with
+  // no line has nothing to summarize. The system writes both.
+  if (event.type === "call.transcription_paused" || event.type === "call.nothing_to_summarize") {
+    if (event.author.type !== "system") throw new Error(`A ${event.type} event has no system author`);
     return {
       ...header,
       type: event.type,

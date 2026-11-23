@@ -29,6 +29,7 @@ import {
   listSupportedModels,
   queuedMeetingGateway,
   systemClock,
+  withCallExits,
 } from "@agora/domain";
 import { recordProfilePhoto, traceHeaders } from "@agora/telemetry";
 import type { loadConfig } from "./config.ts";
@@ -66,7 +67,8 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
   };
   // #709: the Library's files and the attachments of the Rooms' messages are both kept by the Connectors.
   const connectors = createConnectorsLibrarySources(config.connectors);
-  return {
+  // #1268: who leaves a Room, or is suspended in it, is taken out of its ongoing call.
+  return withCallExits({
     db,
     redis,
     clock: systemClock,
@@ -125,5 +127,5 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     }),
     // The configuration turns devSignIn on only with NODE_ENV=development (#133).
     identity: config.devSignIn ? createDevIdentity(identityOptions) : createBetterAuthIdentity(identityOptions),
-  };
+  });
 }

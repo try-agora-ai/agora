@@ -8,6 +8,7 @@ import {
   canEndCall,
   canJoinCall,
   canStartCall,
+  canStayInCall,
 } from "./can-start-call.ts";
 
 const owner: AuthContext = { userId: "u1", workspaceId: "w1", role: "owner" };
@@ -189,4 +190,13 @@ it.each<{ name: string; facts: Parameters<typeof canBeHeardInExternalCall>[0]; e
   },
 ])("external speaker heard, $name: $expected", ({ facts, expected }) => {
   expect(canBeHeardInExternalCall(facts)).toBe(expected);
+});
+
+// fails if: someone removed from the Room, or suspended in it, stays in its call with a token still valid (#1268)
+it.each<{ name: string; facts: RoomAccessFacts; expected: boolean }>([
+  { name: "an active member", facts: { membership: { role: "member", status: "active" } }, expected: true },
+  { name: "a suspended admin", facts: { membership: { role: "admin", status: "suspended" } }, expected: false },
+  { name: "someone outside the Room", facts: { membership: null }, expected: false },
+])("stays in the call, $name: $expected", ({ facts, expected }) => {
+  expect(canStayInCall(facts)).toBe(expected);
 });

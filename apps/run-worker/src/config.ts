@@ -277,6 +277,14 @@ const WorkerEnv = z.object({
    */
   RUN_RELAUNCH_AFTER_MS: ms(5_000),
   RUN_RELAUNCH_CHECK_INTERVAL_MS: ms(5_000),
+  /**
+   * #1270 (ADR-0144): a call in an external meeting whose meeting gateway has not reported on it this long (from the
+   * call's start when it never did), and whose request no longer waits in the queue, is ended by the system with
+   * `meeting_failed`; checked this often. Longer than the gateway's own report window (60 s), so a live gateway is never
+   * taken for gone; at most a day, as long as the queue keeps when the gateway last reported. The check, at most hourly.
+   */
+  CALL_GATEWAY_QUIET_AFTER_MS: z.coerce.number().int().min(120_000).max(86_400_000).default(300_000),
+  CALL_GATEWAY_CHECK_INTERVAL_MS: z.coerce.number().int().min(1).max(3_600_000).default(60_000),
   /** How long a shutdown waits for activities in flight before cancelling them; 0 hands them to another worker. */
   SHUTDOWN_GRACE_MS: z.coerce.number().int().min(0).max(2_147_483_647).default(0),
 });
@@ -415,6 +423,10 @@ export function loadConfig(env: Env = process.env) {
     approvalResend: {
       afterMs: parsed.APPROVAL_RESEND_AFTER_MS,
       checkEveryMs: parsed.APPROVAL_RESEND_CHECK_INTERVAL_MS,
+    },
+    meetingGatewaySweep: {
+      quietForMs: parsed.CALL_GATEWAY_QUIET_AFTER_MS,
+      checkEveryMs: parsed.CALL_GATEWAY_CHECK_INTERVAL_MS,
     },
     run: {
       heartbeatIntervalMs: parsed.RUN_HEARTBEAT_INTERVAL_MS,

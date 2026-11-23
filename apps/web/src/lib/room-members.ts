@@ -68,7 +68,8 @@ export function membersAfter(opened: OpenedMember[], events: RoomEvent[]): Membe
       event.type === "call.started" ||
       event.type === "call.utterance" ||
       event.type === "call.ended" ||
-      event.type === "call.transcription_paused"
+      event.type === "call.transcription_paused" ||
+      event.type === "call.nothing_to_summarize"
     )
       continue;
     const { userId, name } = event.payload;
