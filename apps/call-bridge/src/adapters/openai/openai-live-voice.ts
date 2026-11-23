@@ -87,7 +87,7 @@ export function createOpenAiLiveVoice(options: {
         if (ended) return;
         ended = true;
         started.reject(new VoiceSessionError(code));
-        if (live) events.lost();
+        if (live) events.lost(new VoiceSessionError(code));
       };
       socket.addEventListener("open", () =>
         send({
@@ -116,7 +116,7 @@ export function createOpenAiLiveVoice(options: {
         } else if (event.type === "session.closed" || event.type === "error") {
           // An error event may be about one message only, but nothing here can tell which: the session is given up.
           socket.close();
-          lost(event.code);
+          lost(event.code ?? (event.type === "session.closed" ? "SESSION_CLOSED" : undefined));
         }
       });
       socket.addEventListener("error", () => lost("SOCKET_ERROR"));

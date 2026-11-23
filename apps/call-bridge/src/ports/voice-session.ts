@@ -11,8 +11,11 @@ export type VoiceSessionEvents = {
   delegated(delegationId: string): void;
   /** The model's voice, 16-bit mono PCM, as it is made; the bridge decides whether the room hears it. */
   audio(chunk: SpeechChunk): void;
-  /** The session ended on its own (the vendor's connection closed): it hears and says nothing more. */
-  lost(): void;
+  /**
+   * The session ended on its own (the vendor's connection closed): it hears and says nothing more. #1219: with why, as
+   * the vendor's code, for the log.
+   */
+  lost(error: VoiceSessionError): void;
 };
 
 /** One agent's session. */
