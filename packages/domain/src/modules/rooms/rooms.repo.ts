@@ -1768,6 +1768,32 @@ export async function countCallEvents(
   return new Map(rows.map((row) => [row.callId, { lines: row.lines, endedSeq: row.endedSeq }]));
 }
 
+/**
+ * #1265: where a call of the Room happens, from its `call.started`: the Room's own call or an external meeting's
+ * platform. Null when the Room has no such call.
+ */
+export async function findCallPlatform(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  roomId: string,
+  callId: string,
+): Promise<CallPlatform | null> {
+  const [row] = await db
+    .select(eventColumns)
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, scope),
+        eq(roomEvent.roomId, roomId),
+        eq(roomEvent.type, "call.started"),
+        sql`${roomEvent.payload} ->> 'callId' = ${callId}`,
+      ),
+    )
+    .limit(1);
+  const started = row ? toRoomEvent(row) : undefined;
+  return started?.type === "call.started" ? started.payload.platform : null;
+}
+
 /** #1043: the lines spoken in one call of the Room, its `call.utterance` events, by seq. */
 export async function listCallUtterances(
   db: Db | Tx,
