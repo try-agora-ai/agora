@@ -48,6 +48,9 @@ function fakeSocket() {
     complete: (itemId: string, transcript: string) =>
       message({ type: "conversation.item.input_audio_transcription.completed", item_id: itemId, transcript }),
     drop: (code?: number) => emit("close", code === undefined ? {} : { code }),
+    /** #1267: the vendor refuses the model with the socket left open. */
+    refuseModel: () =>
+      message({ type: "error", error: { type: "invalid_request_error", code: "model_not_found", message: "gpt-x" } }),
     refuse: () =>
       message({
         type: "error",
@@ -231,4 +234,72 @@ it("gives the transcription the call's names as its prompt, and none when there 
     connect: () => unnamed.socket,
   }).open({ vocabulary: [] });
   expect(JSON.stringify(unnamed.sent[0]?.body)).not.toContain("prompt");
+});
+
+// fails if: a model refused with the socket still open leaves the session open, feeding audio nobody hears (#1267)
+it("loses the session when the vendor refuses the model, even with the socket still open", async () => {
+  const fake = fakeSocket();
+  const session = await createOpenAiLiveTranscriber({
+    apiKey: "sk-test",
+    model: "gpt-x",
+    languages: ["pt"],
+    connect: () => fake.socket,
+  }).open({});
+  fake.refuseModel();
+
+  expect(session.isOpen()).toBe(false);
+  expect(session.failure()).toMatchObject({ code: "MODEL_NOT_FOUND" });
+  expect(session.failure()?.message).not.toContain("gpt-x");
+});
+
+/** #1267: a socket whose handshake fails, as Node's WebSocket shows a refused upgrade: an error, then a close 1006. */
+function refusedSocket(): RealtimeSocket {
+  const listeners = new Map<string, Array<(event: { data?: unknown; code?: number }) => void>>();
+  setTimeout(() => {
+    for (const listener of listeners.get("error") ?? []) listener({});
+    for (const listener of listeners.get("close") ?? []) listener({ code: 1006 });
+  }, 1);
+  return {
+    send() {
+      throw new Error("refusedSocket: never opened");
+    },
+    close() {
+      // Nothing to end.
+    },
+    addEventListener(type, listener) {
+      listeners.set(type, [...(listeners.get(type) ?? []), listener]);
+    },
+  };
+}
+
+// fails if: a key refused at the handshake reads as a dropped line, so the listener keeps trying it (#1267)
+it("tells a key refused at the handshake from a dropped line, by asking the API with the same key", async () => {
+  const asked: Array<{ url: string; authorization: string | null }> = [];
+  const transcriberAnswering = (status: number, body: object) =>
+    createOpenAiLiveTranscriber({
+      apiKey: "sk-12",
+      model: "gpt-live-transcribe",
+      languages: ["pt"],
+      connect: refusedSocket,
+      probe: async (url, init) => {
+        asked.push({ url: String(url), authorization: new Headers(init?.headers).get("authorization") });
+        return new Response(JSON.stringify(body), { status });
+      },
+    });
+
+  const refused = transcriberAnswering(401, { error: { code: "invalid_api_key", message: "Incorrect key sk-12" } });
+  const error = await refused.open({}).catch((caught: unknown) => caught);
+  expect(error).toMatchObject({ name: "SpeechTranscriberError", status: 401, code: "INVALID_API_KEY" });
+  expect(String(error)).not.toContain("sk-12");
+  expect(asked).toEqual([{ url: "https://api.openai.com/v1/models", authorization: "Bearer sk-12" }]);
+
+  const unnamed = transcriberAnswering(401, { error: { message: "what" } });
+  await expect(unnamed.open({})).rejects.toMatchObject({ code: "AUTHENTICATION_ERROR" });
+
+  // A key barred from listing models may still transcribe: a 403 there proves nothing, and the line is tried again.
+  const barred = transcriberAnswering(403, { error: { code: "insufficient_permissions", message: "what" } });
+  await expect(barred.open({})).rejects.toMatchObject({ code: "SOCKET_ERROR" });
+
+  const dropped = transcriberAnswering(200, { data: [] });
+  await expect(dropped.open({})).rejects.toMatchObject({ code: "SOCKET_ERROR" });
 });

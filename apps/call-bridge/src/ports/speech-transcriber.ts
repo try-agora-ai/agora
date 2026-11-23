@@ -39,3 +39,23 @@ export class SpeechTranscriberError extends Error {
     this.code = code;
   }
 }
+
+/**
+ * #1267: the codes (of the closed list in `adapters/openai/realtime-socket.ts`) that trying again does not mend: a key
+ * refused, a quota spent, a model that does not exist. Every session of the bridge shares the key and the model, so
+ * one of them stops the listening of the call; a deploy with the right ones starts the bridge again.
+ */
+const PERMANENT_CODES: ReadonlySet<string> = new Set([
+  "INVALID_API_KEY",
+  "AUTHENTICATION_ERROR",
+  "PERMISSION_ERROR",
+  "INSUFFICIENT_PERMISSIONS",
+  "INSUFFICIENT_QUOTA",
+  "MODEL_NOT_FOUND",
+  "INVALID_MODEL",
+  "MODEL_NOT_AVAILABLE",
+  "UNSUPPORTED_MODEL",
+]);
+
+export const isPermanentFailure = (code: string | undefined): boolean =>
+  code !== undefined && PERMANENT_CODES.has(code);

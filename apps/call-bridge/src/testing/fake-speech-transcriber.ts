@@ -46,7 +46,20 @@ export class FakeSpeechTranscriber implements SpeechTranscriber {
     resolve(text);
   }
 
+  /** #1267: opens refused, each with the vendor's code, before the next one opens. */
+  private readonly refusals: Array<string | undefined> = [];
+  /** #1267: how many opens were tried, refused or not. */
+  opens = 0;
+
+  /** #1267: the next `times` opens are refused with `code`, as a wrong key or a dropped line refuses them. */
+  refuse(times: number, code?: string): this {
+    for (let i = 0; i < times; i += 1) this.refusals.push(code);
+    return this;
+  }
+
   async open(options: { vocabulary?: readonly string[] } = {}): Promise<TranscriptionSession> {
+    this.opens += 1;
+    if (this.refusals.length > 0) throw new SpeechTranscriberError(null, this.refusals.shift());
     const session: FakeSession = {
       appendedBytes: 0,
       commits: 0,
