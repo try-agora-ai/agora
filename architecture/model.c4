@@ -869,11 +869,11 @@ model {
       description '''
         Leva os agents de uma call a uma reunião externa (Google Meet, Zoom, Teams):
         um Chrome por reunião entra como convidado com o nome dos agents e liga o áudio
-        da reunião, nos dois sentidos, ao canal da call no LiveKit, como o participante
+        da reunião, nos dois sentidos, ao canal da call no LiveKit, com a identidade
         meeting_…. Sem cérebro, sem banco e sem chave da OpenAI: o bridge de voz ouve e
         fala no canal. Por enquanto só a porta MeetingGateway existe no domínio; o
         serviço entra numa fatia seguinte do épico #1228. Não grava áudio; fala e nomes
-        de participantes não vão para log nem telemetria.
+        de quem está na reunião não vão para log nem telemetria.
       '''
     }
 
