@@ -11,6 +11,7 @@ const settings = (
     openai?: boolean;
     mini?: boolean;
     anthropic?: boolean;
+    deepseek?: "not_configured" | "unreachable";
     defaultModelId?: string | null;
     defaultModelChosen?: boolean;
   } = {},
@@ -20,6 +21,7 @@ const settings = (
       id: "openai",
       name: "OpenAI",
       enabled: overrides.openai ?? true,
+      status: "ready",
       models: [
         { id: "gpt-5", name: "GPT-5", enabled: true },
         { id: "gpt-5-mini", name: "GPT-5 mini", enabled: overrides.mini ?? true },
@@ -29,8 +31,12 @@ const settings = (
       id: "anthropic",
       name: "Anthropic",
       enabled: overrides.anthropic ?? true,
+      status: "ready",
       models: [{ id: "claude", name: "Claude", enabled: true }],
     },
+    ...(overrides.deepseek === undefined
+      ? []
+      : [{ id: "deepseek", name: "DeepSeek", enabled: true, status: overrides.deepseek, models: [] }]),
   ],
   defaultModelId: overrides.defaultModelId ?? null,
   // A default given is the Owner's unless said otherwise (#1155).
@@ -299,4 +305,48 @@ it("a save answered 401 signs the person out", async () => {
 
   await waitFor(() => expect(api.signedOut()).toBe(1));
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+// fails if: a provider the LLM gateway has no model of disappears or reads as ready, or one that is ready does not say
+// so (#1225)
+it("each provider says whether it is ready, not configured in the LLM gateway, or the gateway did not answer", async () => {
+  renderModels({ "/api/models": { status: 200, body: settings({ deepseek: "not_configured" }) } });
+
+  expect(within(await screen.findByRole("region", { name: "OpenAI" })).getByText("Ready")).toBeVisible();
+  expect(within(provider("DeepSeek")).getByText("Not configured in the LLM gateway")).toBeVisible();
+  expect(within(provider("DeepSeek")).queryByRole("listitem")).toBeNull();
+  expect(within(provider("DeepSeek")).queryByText("Ready")).toBeNull();
+});
+
+it("a provider whose gateway did not answer says so", async () => {
+  renderModels({ "/api/models": { status: 200, body: settings({ deepseek: "unreachable" }) } });
+
+  expect(
+    within(await screen.findByRole("region", { name: "DeepSeek" })).getByText("The LLM gateway did not answer"),
+  ).toBeVisible();
+});
+
+// fails if: the search does not narrow the models by name, hides a provider's own switch when its name matches, or
+// leaves providers with no match on the page (#1225)
+it("the search narrows the providers and their models to those whose name matches", async () => {
+  renderModels({ "/api/models": { status: 200, body: settings() } });
+  const search = await screen.findByRole("searchbox", { name: "Search models" });
+
+  fireEvent.change(search, { target: { value: "mini" } });
+
+  expect(
+    within(provider("OpenAI"))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual(["GPT-5 mini"]);
+  expect(screen.queryByRole("region", { name: "Anthropic" })).toBeNull();
+
+  fireEvent.change(search, { target: { value: "anthropic" } });
+
+  expect(within(provider("Anthropic")).getByRole("switch", { name: "Claude" })).toBeVisible();
+  expect(screen.queryByRole("region", { name: "OpenAI" })).toBeNull();
+
+  fireEvent.change(search, { target: { value: "nothing like it" } });
+
+  expect(screen.getByText("No provider or model matches “nothing like it”.")).toBeVisible();
 });

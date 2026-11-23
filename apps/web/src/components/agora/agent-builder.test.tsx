@@ -980,3 +980,46 @@ it("a model refused after confirmation returns to the Model field after the revi
   await waitFor(() => expect(field("Model")).toHaveFocus());
   expect(field("Model")).toHaveAccessibleDescription("Choose one of the models offered.");
 });
+
+// fails if: the model picker mixes providers in one list, or its search does not narrow the models (#1225)
+it("the model picker groups the models by provider, and its search narrows them", async () => {
+  renderEditor("/library/agents/new/scratch", {
+    "/api/agents/models": {
+      status: 200,
+      body: {
+        models: [
+          { id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" },
+          { id: "gpt-6-sol", name: "GPT-6 Sol", provider: "openai" },
+          { id: "claude-opus-5-5", name: "Claude Opus 5.5", provider: "anthropic" },
+          { id: "deepseek-flash", name: "DeepSeek V4.1 Flash", provider: "deepseek" },
+        ],
+        defaultModelId: "gpt-6-luna",
+      },
+    },
+  });
+  await screen.findByRole("form", { name: "Create new agent" });
+  await waitFor(() => expect(field("Model")).toHaveValue("gpt-6-luna"));
+  const groups = () =>
+    within(field("Model"))
+      .getAllByRole("group")
+      .map((group) => [
+        group.getAttribute("label"),
+        within(group)
+          .getAllByRole("option")
+          .map((option) => option.textContent),
+      ]);
+
+  expect(groups()).toEqual([
+    ["OpenAI", ["GPT-6 Luna", "GPT-6 Sol"]],
+    ["Anthropic", ["Claude Opus 5.5"]],
+    ["DeepSeek", ["DeepSeek V4.1 Flash"]],
+  ]);
+
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search models" }), { target: { value: "opus" } });
+
+  // The chosen model stays choosable while the search hides the rest of its group.
+  expect(groups()).toEqual([
+    ["OpenAI", ["GPT-6 Luna"]],
+    ["Anthropic", ["Claude Opus 5.5"]],
+  ]);
+});
