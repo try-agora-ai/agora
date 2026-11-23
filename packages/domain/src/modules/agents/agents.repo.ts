@@ -391,7 +391,8 @@ export async function ensureMetisRecord(
     current.current.description === fields.description &&
     current.current.instructions === fields.instructions &&
     current.current.model === fields.model &&
-    current.current.modelAccess === (fields.modelAccess ?? null)
+    // #1292: a Metis from before #1292 keeps the way it runs on until its model changes.
+    (current.current.modelAccess === null || current.current.modelAccess === (fields.modelAccess ?? null))
   )
     return current;
   await insertVersion(tx, auth, { ...input, agentId: current.id, number: current.current.number + 1 });

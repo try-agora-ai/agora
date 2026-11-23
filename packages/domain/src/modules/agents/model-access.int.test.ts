@@ -3,12 +3,14 @@ import type { ModelProvider } from "../../ports/model-provider.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
-import { findAgentVersion, insertAgent } from "./agents.repo.ts";
+import { ensureMetisRecord, findAgentVersion, insertAgent } from "./agents.repo.ts";
+import { archiveAgent } from "./archive-agent.ts";
 import { createAgent } from "./create-agent.ts";
 import { editAgent } from "./edit-agent.ts";
 import { getAgent } from "./get-agent.ts";
 import { getModelSettings } from "./model-settings.ts";
-import { listAllowedModels } from "./models.ts";
+import { choiceOfVersion, listAllowedModels } from "./models.ts";
+import { restoreAgent } from "./restore-agent.ts";
 
 // #1292: a workspace whose subscription covers a model the API key also offers chooses the way, per agent; an agent
 // written before #1292 keeps the way it ran on.
@@ -171,4 +173,51 @@ it("Automatic falls back to the subscription's Luna only when the API key does n
     "subscription:gpt-6-luna",
     false,
   ]);
+});
+
+// fails if: restoring under another name writes a version without the access, which then runs by the subscription
+it("an agent by API key restored under another name stays by API key", async () => {
+  const { deps, owner } = await setUp();
+  const created = await createAgent(deps, owner.auth, { ...atlas, model: "gpt-6-luna" });
+  if (!created.ok) throw new Error(created.error.code);
+  const archived = await archiveAgent(deps, owner.auth, created.value.id);
+  if (!archived.ok) throw new Error(archived.error.code);
+
+  const restored = await restoreAgent(deps, owner.auth, created.value.id, { name: "Atlas Two" });
+
+  expect(restored.ok && [restored.value.version, restored.value.model.id]).toEqual([2, "gpt-6-luna"]);
+  const version = await findAgentVersion(deps.db, owner.auth, created.value.id, 2);
+  expect(version?.modelAccess).toBe("api");
+});
+
+// fails if: a Metis from before #1292 that ran by the subscription moves to the API key by itself when the default is
+// the API key's Luna (`ensureMetis` asks for the default's way on each new personal message)
+it("a Metis from before #1292 on Luna keeps its version when the default is the API key's Luna", async () => {
+  const { deps, owner } = await setUp();
+  const fields = { name: "Metis", description: "Your personal assistant.", instructions: "Help.", model: "gpt-6-luna" };
+  const ensure = (modelAccess?: "api") =>
+    deps.db.transaction((tx) =>
+      ensureMetisRecord(tx, owner.auth, {
+        agentId: crypto.randomUUID(),
+        versionId: crypto.randomUUID(),
+        fields: { ...fields, modelAccess },
+        now: deps.clock.now(),
+      }),
+    );
+  await ensure();
+
+  const ensured = await ensure("api");
+
+  expect([ensured.current.number, ensured.current.modelAccess]).toEqual([1, null]);
+});
+
+// fails if: an agent of the subscription shows the subscription's choice after the workspace lost it, while its runs
+// go by the API key
+it.each([
+  ["subscription", []],
+  [null, []],
+  ["subscription", [{ id: "subscription:gpt-6-luna" }]],
+] as const)("an agent with access %s shows what it runs on with the catalog %o", (modelAccess, catalog) => {
+  const expected = catalog.length === 0 ? "gpt-6-luna" : "subscription:gpt-6-luna";
+  expect(choiceOfVersion({ model: "gpt-6-luna", modelAccess }, catalog)).toBe(expected);
 });

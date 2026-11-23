@@ -17,15 +17,15 @@ export function modelOfChoice(choice: string): { model: string; modelAccess: Mod
 }
 
 /**
- * #1292: the choice of the catalog a version runs as. One from before #1292 (no access) runs by the subscription when
- * the workspace has one for the model, which is when the catalog lists the subscription's way to it.
+ * #1292: the choice of the catalog a version runs as. Only one by API key never runs by the subscription; one by the
+ * subscription, or from before #1292 (no access), runs by it while the workspace has one for the model, which is when
+ * the catalog lists the subscription's way to it, and by the API key otherwise (`configuredSubscriptionModel`).
  */
 export function choiceOfVersion(
   version: { model: string; modelAccess: ModelAccess | null },
   catalog: Pick<SupportedModel, "id">[],
 ): string {
   const subscription = `${SUBSCRIPTION_PREFIX}${version.model}`;
-  if (version.modelAccess === "subscription") return subscription;
   if (version.modelAccess === "api") return version.model;
   return catalog.some((model) => model.id === subscription) ? subscription : version.model;
 }

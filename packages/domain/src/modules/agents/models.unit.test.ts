@@ -42,7 +42,9 @@ it.each([
 // fails if: a version from before #1292 shows as the API key in a workspace whose subscription runs it, or the other way
 it.each([
   [{ model: "gpt-6-luna", modelAccess: "api" }, true, "gpt-6-luna"],
-  [{ model: "gpt-6-luna", modelAccess: "subscription" }, false, "subscription:gpt-6-luna"],
+  [{ model: "gpt-6-luna", modelAccess: "subscription" }, true, "subscription:gpt-6-luna"],
+  // Review of #1292: a workspace that lost the subscription runs it by the API key, and shows so.
+  [{ model: "gpt-6-luna", modelAccess: "subscription" }, false, "gpt-6-luna"],
   [{ model: "gpt-6-luna", modelAccess: null }, true, "subscription:gpt-6-luna"],
   [{ model: "gpt-6-luna", modelAccess: null }, false, "gpt-6-luna"],
 ] as const)("names the version %o the choice it runs as (subscription listed: %s)", (version, listed, expected) => {
