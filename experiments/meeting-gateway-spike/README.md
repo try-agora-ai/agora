@@ -20,17 +20,20 @@ A POC original não foi alterada. Esta cópia tem o mínimo para o servidor e pa
 
 ## Rodar no Railway (staging)
 
-Todo comando leva `--environment staging`. O serviço não tem domínio; a chave vem da variável `OPENAI_API_KEY=${{api.OPENAI_API_KEY}}` e nunca é impressa.
+Todo comando leva `--environment staging`. O serviço não tem domínio; a chave vem da variável `OPENAI_API_KEY=${{api.OPENAI_API_KEY}}` e nunca é impressa. No Railway o Chrome não sobe com sandbox (`sandbox/linux/services/credentials.cc: Permission denied`), então o serviço leva `AGORA_CHROME_NO_SANDBOX=1`.
+
+A reunião começa por uma variável do serviço, não por `railway ssh`, que exigiria cadastrar uma chave SSH na conta do Railway. Cada mudança de variável reimplanta o contêiner (a mesma imagem, sem novo build), o que encerra a reunião anterior com SIGTERM. Quando a reunião acaba, o contêiner fica ocioso e não volta a entrar.
 
 ```sh
 railway up --service meeting-gateway-spike --environment staging --detach
-railway ssh --service meeting-gateway-spike --environment staging -- /app/scripts/session.sh "https://meet.google.com/abc-defg-hij"
-railway ssh --service meeting-gateway-spike --environment staging -- /app/scripts/session.sh "https://meet.google.com/abc-defg-hij" --chromium
-railway ssh --service meeting-gateway-spike --environment staging -- sh -c 'tail -n 40 /tmp/spike/*.log'
-railway ssh --service meeting-gateway-spike --environment staging -- sh -c 'node /app/scripts/summarize.mjs "$(ls -t /tmp/spike/*.log | head -1)"'
+railway variable set 'AGORA_SPIKE_MEET_URL=https://meet.google.com/abc-defg-hij' --service meeting-gateway-spike --environment staging
+railway variable set 'AGORA_SPIKE_BROWSER=chromium' --service meeting-gateway-spike --environment staging   # ou delete para voltar ao Chrome
+railway logs --service meeting-gateway-spike --environment staging > .local/reuniao-a.log
+node scripts/summarize.mjs .local/reuniao-a.log
+railway variable delete AGORA_SPIKE_MEET_URL --service meeting-gateway-spike --environment staging         # sai da reunião
 ```
 
-`session.sh` abre uma reunião em segundo plano, com perfil de convidado novo ("Agora Lab (IA)"), e escreve o log em `/tmp/spike/`. Para sair: `railway ssh … -- pkill -INT -f 'node src/cli.mjs'` (num `sh -c` o padrão casaria com o próprio shell).
+O log do Railway só recebe linhas `metric`, estados e códigos de erro (modo servidor); `summarize.mjs` ignora o resto.
 
 ## Rodar local
 
