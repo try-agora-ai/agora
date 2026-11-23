@@ -49,7 +49,15 @@ async function postNothingToSummarize(deps: CallEndDeps, scope: WorkspaceScope, 
 async function requestCallSummary(deps: CallEndDeps, scope: WorkspaceScope, found: CallRecord, endedSeq: number) {
   const counted = await countCallEvents(deps.db, scope, found.roomId, [found.id]);
   if ((counted.get(found.id)?.lines ?? 0) === 0) {
-    await postNothingToSummarize(deps, scope, found, endedSeq);
+    // The call already ended: a line that fails to be written is logged, and the end goes on.
+    try {
+      await postNothingToSummarize(deps, scope, found, endedSeq);
+    } catch (error) {
+      deps.logger.warn("call nothing to summarize not posted", {
+        callId: toPublicId("call", found.id),
+        ...errorFields(error),
+      });
+    }
     return;
   }
   const auth = await starterOf(deps.db, scope, found);
