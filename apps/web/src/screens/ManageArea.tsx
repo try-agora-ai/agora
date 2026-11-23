@@ -1,14 +1,21 @@
 import type { MeResponse } from "@agora/contracts";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
 import { AllRooms } from "@/components/agora/all-rooms.tsx";
-import { WorkspaceModels } from "@/components/agora/workspace-models.tsx";
+import { AreaLoading } from "@/components/agora/area-loading.tsx";
 import { WorkspaceRuns } from "@/components/agora/workspace-runs.tsx";
 import { WorkspaceUsage } from "@/components/agora/workspace-usage.tsx";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
+import { lazyArea } from "@/lib/lazy-area.tsx";
 import { type ManagePage, RUNS_PATH, roomPath } from "@/lib/route.ts";
 import { Governance } from "./Governance.tsx";
 import { Members } from "./Members.tsx";
 import { Security } from "./Security.tsx";
+
+// #1286: Models is only Manage's, and only an Owner opens it, so it downloads the first time it opens; Work's chunk
+// stays under its budget (check:bundle).
+const { Area: WorkspaceModels } = lazyArea("workspace-models", () =>
+  import("@/components/agora/workspace-models.tsx").then((module) => module.WorkspaceModels),
+);
 
 type Props = {
   page: ManagePage;
@@ -93,13 +100,15 @@ export function ManageArea({
   }
   if (page.page === "models") {
     return (
-      <WorkspaceModels
-        client={client}
-        workspaceName={workspace.name}
-        failureText={failureText}
-        onSignedOut={onSignedOut}
-        banner={banner}
-      />
+      <Suspense fallback={<AreaLoading className="m-7 h-13 animate-pulse rounded-md bg-muted" />}>
+        <WorkspaceModels
+          client={client}
+          workspaceName={workspace.name}
+          failureText={failureText}
+          onSignedOut={onSignedOut}
+          banner={banner}
+        />
+      </Suspense>
     );
   }
   if (page.page === "usage") {
