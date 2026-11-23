@@ -135,10 +135,16 @@ it("a member joins the call in progress, sees who is in it, and leaves", async (
       ],
     }),
   );
-  const names = within(screen.getByRole("list", { name: "People in the call" }))
+  const people = within(screen.getByRole("list", { name: "People in the call" }))
     .getAllByRole("listitem")
-    .map((item) => item.querySelector(".truncate")?.textContent);
-  expect(names).toEqual(["Ada Lovelace (you)", "Bruno Souza", "Scout"]);
+    .map((item) => {
+      // The face's initials are decorative (aria-hidden); the text read is the rest.
+      const read = item.cloneNode(true);
+      if (!(read instanceof HTMLElement)) throw new Error("A list item is an element");
+      for (const hidden of read.querySelectorAll("[aria-hidden]")) hidden.remove();
+      return read.textContent;
+    });
+  expect(people).toEqual(["Ada Lovelace (you)", "Bruno SouzaSpeaking", "ScoutMuted"]);
   fireEvent.click(screen.getByRole("button", { name: "Mute" }));
   expect(screen.getByRole("button", { name: "Unmute" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.queryByRole("button", { name: "End call" })).toBeNull();
