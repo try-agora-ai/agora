@@ -572,7 +572,11 @@ export function Composer({
   }
 
   return (
-    <div data-state={stateOf(draft.text, refusal)} className="relative flex shrink-0 flex-col gap-2">
+    <div
+      data-state={stateOf(draft.text, refusal)}
+      data-composer-area=""
+      className="relative flex shrink-0 flex-col gap-2"
+    >
       {/* ARIA 1.2 textbox does not support aria-expanded; status announces the popup without changing textarea semantics. */}
       {mentionable && (
         <p role="status" aria-label="Mention suggestions" className="sr-only">

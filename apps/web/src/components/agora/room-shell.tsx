@@ -27,7 +27,7 @@ type Props = {
 export function RoomShell({ roomName, since, member, banner, personal }: Props) {
   return (
     <div inert aria-hidden className="flex h-svh">
-      <div className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-4 pt-4 pb-5 sm:px-6 [&>:not(header)]:mx-auto [&>:not(header)]:w-full [&>:not(header)]:max-w-5xl">
+      <div className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-4 pt-4 pb-5 sm:px-6 [&>:not(header)]:mx-auto [&>:not(header)]:w-full [&>:not(header)]:max-w-5xl [&>[data-composer-area]]:-mt-3">
         {personal ? (
           <WorkHeader context="Work" title={roomName} />
         ) : (
@@ -50,7 +50,7 @@ export function RoomShell({ roomName, since, member, banner, personal }: Props) 
         </section>
         {member && (
           // The composer's box as the Room draws it, without the composer: nothing to type in yet.
-          <div className="flex shrink-0 flex-col gap-2">
+          <div data-composer-area="" className="flex shrink-0 flex-col gap-2">
             <div
               data-slot="composer"
               className="flex h-28 shrink-0 flex-col gap-4 rounded-composer border border-border p-4"

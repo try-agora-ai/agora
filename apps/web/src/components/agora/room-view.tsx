@@ -908,9 +908,11 @@ export function RoomView({
 
   return (
     <div className="relative flex h-svh">
+      {/* #1297: the conversation as wide as most of the work area, and reaching down to the composer: of the column's
+          gap, only the composer's own gap-2 is left above it. The shell (room-shell.tsx) holds the same places. */}
       <div
         data-panel-open={settings !== null || contextOpen || memoryOpen || meetings !== null}
-        className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-4 pt-4 pb-5 sm:px-6 max-xl:data-[panel-open=true]:hidden [&>:not(header)]:mx-auto [&>:not(header)]:w-full [&>:not(header)]:max-w-5xl"
+        className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-4 pt-4 pb-5 sm:px-6 max-xl:data-[panel-open=true]:hidden [&>:not(header)]:mx-auto [&>:not(header)]:w-full [&>:not(header)]:max-w-5xl [&>[data-composer-area]]:-mt-3"
       >
         <LiveWorkHeader
           live={log.live}

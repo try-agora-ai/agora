@@ -121,7 +121,7 @@ for (const theme of ["Light", "Dark"] as const) {
         context.fillRect(0, 0, 1, 1);
         return context.getImageData(0, 0, 1, 1).data[3];
       });
-      // An opaque feedback surface prevents the last message's glyphs from mixing with the overlay.
+      // #1297: the typing line lies under the box, on an opaque surface of its own, out of the flow.
       expect(feedbackAlpha).toBe(255);
       const during = await geometry(member.page);
       await info.attach("typing-before-during", {
@@ -172,8 +172,9 @@ for (const theme of ["Light", "Dark"] as const) {
             const typingBox = await typing.boundingBox();
             const noticeBox = await member.page.getByRole("alert").boundingBox();
             if (!typingBox || !noticeBox) throw new Error("Typing or feedback is missing");
-            expect(typingBox.y + typingBox.height).toBeLessThanOrEqual(noticeBox.y);
+            // #1297: the notice above the box, the typing line under it; neither covers the other.
             expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(drafted.composer.y);
+            expect(typingBox.y).toBeGreaterThanOrEqual(drafted.composer.y + drafted.composer.height);
             await info.attach(`${position}-typing-notice`, {
               body: await member.page.screenshot(),
               contentType: "image/png",
@@ -228,8 +229,8 @@ for (const theme of ["Light", "Dark"] as const) {
       const actionBox = await viewAgents.boundingBox();
       const typingBox = await typing.boundingBox();
       if (!actionBox || !typingBox) throw new Error("Typing or refusal action is missing");
-      expect(typingBox.y + typingBox.height).toBeLessThanOrEqual(actionBox.y);
       expect(actionBox.y + actionBox.height).toBeLessThanOrEqual(refusedBefore.composer.y);
+      expect(typingBox.y).toBeGreaterThanOrEqual(refusedBefore.composer.y + refusedBefore.composer.height);
       await info.attach("typing-refusal-action", { body: await member.page.screenshot(), contentType: "image/png" });
       await composer(writer.page).fill("");
       await expect(typing).toHaveCount(0);
