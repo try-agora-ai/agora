@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { forgetComposerDrafts } from "@/lib/composer-draft.ts";
 import {
   NO_EVENTS,
   ROOM_A,
@@ -193,24 +194,21 @@ it("an edit not yet kept is not written after another tab signed out, even befor
   renderApp(ROUTES, `/rooms/${ROOM_A.id}`);
   await type(DRAFT);
 
-  // The other tab signs out: it marks when, then forgets every draft. No storage event reaches this tab yet.
-  window.localStorage.setItem("agora:composer-drafts-forgotten", String(Date.now()));
+  // The other tab signs out (the same code on the same storage); no storage event reaches this tab yet.
+  forgetComposerDrafts();
   fireEvent(window, new Event("pagehide"));
 
   expect(stored()).not.toContain(DRAFT);
 });
 
-// fails if: another tab signs out between this tab's look at the mark and its write, and the draft stays
-it("a draft written while another tab signs out, after this tab looked at the mark, does not stay", async () => {
+// fails if: another tab signs out between this tab's check and its write, and the draft stays
+it("a draft written while another tab signs out, between this tab's check and its write, does not stay", async () => {
   renderApp(ROUTES, `/rooms/${ROOM_A.id}`);
   await type(DRAFT);
   const { setItem } = Storage.prototype;
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
-    if (key.startsWith("agora:composer-draft:")) {
-      // The other tab marks the sign-out and forgets every draft just before this write lands.
-      setItem.call(this, "agora:composer-drafts-forgotten", String(Date.now()));
-      for (const each of Object.keys(this)) if (each.startsWith("agora:composer-draft:")) this.removeItem(each);
-    }
+    // The other tab signs out just before this write lands.
+    if (key.startsWith("agora:composer-draft:")) forgetComposerDrafts();
     return setItem.call(this, key, value);
   });
 
@@ -219,54 +217,28 @@ it("a draft written while another tab signs out, after this tab looked at the ma
   expect(stored()).not.toContain(DRAFT);
 });
 
-// fails if: a full storage refuses the sign-out mark and the drafts stay
-it("signing out with the storage full still forgets the drafts", async () => {
-  await writeAndLeave();
-  renderApp({ ...ROUTES, "POST /api/auth/sign-out": { status: 200, body: { success: true } } }, `/rooms/${ROOM_A.id}`);
-  expect(await composer()).toHaveValue(DRAFT);
-  const { setItem } = Storage.prototype;
-  let full = true;
-  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
-    if (full && key === "agora:composer-drafts-forgotten") {
-      full = false;
-      throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
-    }
-    return setItem.call(this, key, value);
+// fails if: signing out needs to write to the storage, and a full one keeps the drafts or lets a tab write one back
+it("signing out with the storage full forgets the drafts, and no tab left open writes one back", async () => {
+  renderApp(ROUTES, `/rooms/${ROOM_A.id}`);
+  await type(DRAFT);
+  await waitFor(() => expect(stored()).toContain(DRAFT));
+  await type(`${DRAFT}, and more`);
+  const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
   });
 
-  fireEvent.keyDown(screen.getByRole("button", { name: USER.name }), { key: "Enter" });
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+  // Another tab signs out with the storage full; then room frees up, and this tab closes.
+  forgetComposerDrafts();
+  full.mockRestore();
+  fireEvent(window, new Event("pagehide"));
 
-  expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
   expect(stored()).not.toContain(DRAFT);
-});
-
-// fails if: with the storage full, another tab keeps a draft in the room the clean-up freed, before the mark lands
-it("a draft another tab writes while a full storage delays the sign-out mark does not stay", async () => {
-  renderApp({ ...ROUTES, "POST /api/auth/sign-out": { status: 200, body: { success: true } } }, `/rooms/${ROOM_A.id}`);
-  await composer();
-  const { setItem } = Storage.prototype;
-  let marks = 0;
-  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
-    if (key === "agora:composer-drafts-forgotten") {
-      marks += 1;
-      if (marks === 1) throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
-      // The other tab, which saw no mark yet, keeps its draft in the room the clean-up freed.
-      setItem.call(this, `agora:composer-draft:${USER.id}:other-tab`, DRAFT);
-    }
-    return setItem.call(this, key, value);
-  });
-
-  fireEvent.keyDown(screen.getByRole("button", { name: USER.name }), { key: "Enter" });
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
-
-  expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
-  expect(stored()).not.toContain(DRAFT);
+  expect(stored()).not.toContain(`${DRAFT}, and more`);
 });
 
 // fails if: a sign-out in this browser stops every later Room from keeping its draft
 it("a Room opened after a sign-out keeps its draft again", async () => {
-  window.localStorage.setItem("agora:composer-drafts-forgotten", String(Date.now() - 60_000));
+  forgetComposerDrafts();
   renderApp(ROUTES, `/rooms/${ROOM_A.id}`);
 
   await type(DRAFT);

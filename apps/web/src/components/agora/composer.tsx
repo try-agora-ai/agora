@@ -20,7 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { MessageParts } from "@/lib/api.ts";
 import { ATTACHMENT_ACCEPT, attachmentProblem, MAX_ATTACHMENTS } from "@/lib/attachments.ts";
-import { keepComposerDraft, readComposerDraft } from "@/lib/composer-draft.ts";
+import { keepComposerDraft, openComposerDrafts, readComposerDraft } from "@/lib/composer-draft.ts";
 import { useDictation } from "@/lib/dictation.ts";
 import {
   type Draft,
@@ -337,12 +337,12 @@ export function Composer({
   const latestText = useRef(draftText);
   latestText.current = draftText;
   // A sign-out in this browser after the composer opened, in this tab or another, stops it keeping anything.
-  const [openedAt] = useState(() => Date.now());
+  const [epoch] = useState(() => (draftKey === undefined ? null : openComposerDrafts()));
   const keepChange = useCallback(() => {
     if (draftKey === undefined || latestText.current === keptText.current) return;
     keptText.current = latestText.current;
-    keepComposerDraft(draftKey, latestText.current, openedAt);
-  }, [draftKey, openedAt]);
+    keepComposerDraft(draftKey, latestText.current, epoch);
+  }, [draftKey, epoch]);
   useEffect(() => {
     const timer = setTimeout(keepChange, KEEP_DRAFT_AFTER_MS);
     return () => clearTimeout(timer);
