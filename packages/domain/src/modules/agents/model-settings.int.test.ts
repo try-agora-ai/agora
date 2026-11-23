@@ -457,3 +457,34 @@ it("an Owner may switch off a provider that is not configured yet", async () => 
     ["deepseek", false],
   ]);
 });
+
+// fails if: a model the gateway lists again between the page's reading and its save, which the page never showed, has
+// its saved choice erased by that save (#1225, review round 2)
+it("a save keeps the choice of the models the page did not show, even when the catalog lists them by then", async () => {
+  const luna = { id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" };
+  const sol = { id: "gpt-6-sol", name: "GPT-6 Sol", provider: "openai" };
+  let listed = [luna, sol];
+  const deps = makeTestDeps({ modelProviders: [{ listModels: async () => listed.map((model) => ({ ...model })) }] });
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const first = await saveModelSettings(deps, owner.auth, { ...none, disabledModels: ["gpt-6-sol"] });
+  expect(first.ok).toBe(true);
+  listed = [luna];
+  const shown = await getModelSettings(deps, owner.auth);
+  expect(shown.ok && shown.value.providers.flatMap((provider) => provider.models.map((model) => model.id))).toEqual([
+    "gpt-6-luna",
+  ]);
+  listed = [luna, sol];
+
+  const saved = await saveModelSettings(deps, owner.auth, {
+    ...none,
+    defaultModelId: "gpt-6-luna",
+    shown: { providers: ["openai"], models: ["gpt-6-luna"] },
+  });
+
+  expect(
+    saved.ok && saved.value.providers.flatMap((provider) => provider.models.map((model) => [model.id, model.enabled])),
+  ).toEqual([
+    ["gpt-6-luna", true],
+    ["gpt-6-sol", false],
+  ]);
+});

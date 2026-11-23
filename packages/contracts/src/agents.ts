@@ -109,6 +109,13 @@ export const ModelSettingsBody = z.strictObject({
   disabledProviders: z.array(z.string().min(1)).max(50),
   disabledModels: z.array(z.string().min(1)).max(200),
   defaultModelId: z.string().min(1).nullable(),
+  /**
+   * #1225: the providers and models the page showed; the saved choice of any other stays as it was, so a model the
+   * LLM gateway lists again meanwhile is not switched back on by this save. Absent from a page before #1225.
+   */
+  shown: z
+    .strictObject({ providers: z.array(z.string().min(1)).max(50), models: z.array(z.string().min(1)).max(200) })
+    .optional(),
 });
 export type ModelSettingsBody = z.infer<typeof ModelSettingsBody>;
 

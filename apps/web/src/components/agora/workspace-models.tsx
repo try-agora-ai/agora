@@ -29,6 +29,11 @@ const bodyOf = (settings: Settings): ModelSettingsBody => ({
   ),
   // #1155: a default the Owner did not choose follows the catalog; sending it back would make it their choice.
   defaultModelId: settings.defaultModelChosen ? settings.defaultModelId : null,
+  // #1225: what the page showed, whatever the search; the API keeps the saved choice of anything else.
+  shown: {
+    providers: settings.providers.map((provider) => provider.id),
+    models: settings.providers.flatMap((provider) => provider.models.map((model) => model.id)),
+  },
 });
 
 /** The models a new agent may use: on, of a provider on. */

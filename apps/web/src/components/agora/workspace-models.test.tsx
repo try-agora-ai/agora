@@ -65,6 +65,9 @@ function renderModels(routes: Parameters<typeof fakeApiFetch>[0]) {
   return { ...api, signedOut: () => signedOut };
 }
 
+// What the page showed of `settings()`, which every save sends (#1225).
+const SHOWN = { providers: ["openai", "anthropic"], models: ["gpt-5", "gpt-5-mini", "claude"] };
+
 const provider = (name: string) => screen.getByRole("region", { name });
 
 // fails if: the page leaves out a provider or a model, or shows one on that is off
@@ -108,7 +111,9 @@ it("switching a model off saves it and shows it off", async () => {
 
   await waitFor(() => expect(screen.getByRole("switch", { name: "GPT-5 mini" })).not.toBeChecked());
   expect(screen.getByRole("switch", { name: "GPT-5 mini" })).toHaveAttribute("aria-checked", "false");
-  expect(api.bodies).toEqual([{ disabledProviders: [], disabledModels: ["gpt-5-mini"], defaultModelId: null }]);
+  expect(api.bodies).toEqual([
+    { disabledProviders: [], disabledModels: ["gpt-5-mini"], defaultModelId: null, shown: SHOWN },
+  ]);
 });
 
 // fails if: a provider switched off leaves its models switchable, or switching it off keeps it as the default's
@@ -126,7 +131,9 @@ it("switching the default's provider off leaves the default to the API and greys
 
   await waitFor(() => expect(screen.getByRole("switch", { name: "Anthropic" })).not.toBeChecked());
   expect(screen.getByRole("switch", { name: "Anthropic" })).toHaveAttribute("aria-checked", "false");
-  expect(api.bodies).toEqual([{ disabledProviders: ["anthropic"], disabledModels: [], defaultModelId: null }]);
+  expect(api.bodies).toEqual([
+    { disabledProviders: ["anthropic"], disabledModels: [], defaultModelId: null, shown: SHOWN },
+  ]);
   expect(within(provider("Anthropic")).getByRole("switch", { name: "Claude" })).toBeDisabled();
   expect(within(provider("Anthropic")).getByText("Off: agents can't choose its models")).toBeVisible();
   const choices = within(screen.getByRole("combobox", { name: "Default model for new agents" })).getAllByRole("option");
@@ -148,7 +155,12 @@ it("choosing the default saves it", async () => {
   });
 
   await waitFor(() => expect(api.bodies).toHaveLength(1));
-  expect(api.bodies[0]).toEqual({ disabledProviders: [], disabledModels: ["gpt-5-mini"], defaultModelId: "claude" });
+  expect(api.bodies[0]).toEqual({
+    disabledProviders: [],
+    disabledModels: ["gpt-5-mini"],
+    defaultModelId: "claude",
+    shown: SHOWN,
+  });
   await waitFor(() =>
     expect(screen.getByRole("combobox", { name: "Default model for new agents" })).toHaveValue("claude"),
   );
@@ -208,7 +220,7 @@ it("the controls wait for the answer to a save", async () => {
   });
 
   await waitFor(() =>
-    expect(api.bodies).toEqual([{ disabledProviders: [], disabledModels: [], defaultModelId: "claude" }]),
+    expect(api.bodies).toEqual([{ disabledProviders: [], disabledModels: [], defaultModelId: "claude", shown: SHOWN }]),
   );
   expect(screen.getByRole("switch", { name: "GPT-5" })).toBeDisabled();
   expect(screen.getByRole("combobox", { name: "Default model for new agents" })).toBeDisabled();
@@ -236,7 +248,9 @@ it("without the Owner's choice the default shows as Automatic, and a switch send
   fireEvent.click(screen.getByRole("switch", { name: "GPT-5 mini" }));
 
   await waitFor(() =>
-    expect(api.bodies).toEqual([{ disabledProviders: [], disabledModels: ["gpt-5-mini"], defaultModelId: null }]),
+    expect(api.bodies).toEqual([
+      { disabledProviders: [], disabledModels: ["gpt-5-mini"], defaultModelId: null, shown: SHOWN },
+    ]),
   );
 });
 
@@ -257,8 +271,8 @@ it("choosing the model Automatic names records it, and choosing Automatic clears
 
   await waitFor(() => expect(api.bodies).toHaveLength(2));
   expect(api.bodies).toEqual([
-    { disabledProviders: [], disabledModels: [], defaultModelId: "gpt-5" },
-    { disabledProviders: [], disabledModels: [], defaultModelId: null },
+    { disabledProviders: [], disabledModels: [], defaultModelId: "gpt-5", shown: SHOWN },
+    { disabledProviders: [], disabledModels: [], defaultModelId: null, shown: SHOWN },
   ]);
   await waitFor(() => expect(select).toHaveValue(""));
 });

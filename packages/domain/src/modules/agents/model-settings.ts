@@ -28,6 +28,11 @@ export type ModelSettingsInput = {
   disabledProviders: string[];
   disabledModels: string[];
   defaultModelId: string | null;
+  /**
+   * #1225: the providers and models the page showed, whose switches the choice speaks for; the saved choice of any
+   * other stays. Without it, those of the catalog now.
+   */
+  shown?: { providers: string[]; models: string[] } | undefined;
 };
 
 type SettingsDeps = Pick<Deps, "db" | "clock" | "modelProviders">;
@@ -74,17 +79,17 @@ function viewOf(catalog: SupportedModel[], choice: ModelChoice, statuses: Provid
 }
 
 /**
- * #1225: the choice asked for, plus what the saved one says of the providers and models the catalog leaves out now
- * (the LLM gateway stopped listing them): the page cannot show them, so saving does not erase them, and they come
- * back as they were. A chosen default left out stays chosen unless the Owner chose another.
+ * #1225: the choice asked for, plus what the saved one says of the providers and models the page did not show (the
+ * LLM gateway did not list them when it read): their switches were not in it, so saving does not erase them, and they
+ * come back as they were. A chosen default the page did not show stays chosen unless the Owner chose another.
  */
 function keepingWhatIsOut(
   asked: ModelChoice,
   saved: ModelChoice,
-  catalog: SupportedModel[],
+  shownModels: Set<string>,
   providers: Set<string>,
 ): ModelChoice {
-  const listed = (id: string) => catalog.some((model) => model.id === id);
+  const listed = (id: string) => shownModels.has(id);
   const defaultOut = saved.defaultModel !== null && !listed(saved.defaultModel);
   return {
     disabledProviders: [
@@ -144,7 +149,11 @@ export async function saveModelSettings(
     // ADR-0026: model changes serialize with agent creation on the workspace row.
     const caller = await lockWorkspaceAndReadCaller(tx, auth);
     if (!caller || !canManageModels(caller)) return err({ code: "forbidden" });
-    const choice = keepingWhatIsOut(asked, await findModelChoice(tx, auth), catalog, providers);
+    const shown = {
+      models: new Set(input.shown?.models ?? catalog.map((model) => model.id)),
+      providers: input.shown ? new Set(input.shown.providers) : providers,
+    };
+    const choice = keepingWhatIsOut(asked, await findModelChoice(tx, auth), shown.models, shown.providers);
     await saveModelChoice(tx, auth, { id: uuidv7(now), choice, now });
     return ok(viewOf(catalog, choice, statuses));
   });
