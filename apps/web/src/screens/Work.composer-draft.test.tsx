@@ -198,6 +198,19 @@ it("an edit not yet kept is not written after another tab signs out", async () =
   expect(stored()).not.toContain(DRAFT);
 });
 
+// fails if: a draft this tab wrote between another tab's sign-out and the news of it stays in the browser
+it("a draft written just before the news of another tab's sign-out is forgotten when the news arrives", async () => {
+  renderApp(ROUTES, `/rooms/${ROOM_A.id}`);
+  await type(DRAFT);
+  // Kept after the other tab had already forgotten every draft, before its storage event got here.
+  await waitFor(() => expect(stored()).toContain(DRAFT));
+
+  window.localStorage.setItem("agora:composer-drafts-forgotten", "1");
+  fireEvent(window, new StorageEvent("storage", { key: "agora:composer-drafts-forgotten", newValue: "1" }));
+
+  expect(stored()).not.toContain(DRAFT);
+});
+
 // fails if: a browser that refuses storage breaks the composer or the Room
 it("a browser that refuses storage keeps the composer working", async () => {
   const refuse = () => {

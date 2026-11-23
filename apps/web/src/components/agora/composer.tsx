@@ -336,9 +336,17 @@ export function Composer({
   const keptText = useRef(draftText);
   const latestText = useRef(draftText);
   latestText.current = draftText;
-  // Another tab signed out: nothing this one writes from now on is kept, the edit still waiting included.
+  // Another tab signed out: nothing this one writes from now on is kept, the edit still waiting included, and what it
+  // kept between that sign-out and the news of it is forgotten too.
   const forgotten = useRef(false);
-  useEffect(() => onComposerDraftsForgotten(() => (forgotten.current = true)), []);
+  useEffect(
+    () =>
+      onComposerDraftsForgotten(() => {
+        forgotten.current = true;
+        if (draftKey !== undefined) keepComposerDraft(draftKey, "");
+      }),
+    [draftKey],
+  );
   const keepChange = useCallback(() => {
     if (draftKey === undefined || forgotten.current || latestText.current === keptText.current) return;
     keptText.current = latestText.current;
