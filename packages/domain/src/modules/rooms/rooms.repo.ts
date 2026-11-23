@@ -1642,9 +1642,15 @@ export function toRoomEvent(row: EventRow): RoomEvent {
     };
   }
   // #1043: a call of the Room; #1214 (ADR-0138): a `call.started` written before it has no platform, and was Meet.
-  if (row.type === "call.started" || row.type === "call.utterance" || row.type === "call.ended") {
+  if (
+    row.type === "call.started" ||
+    row.type === "call.utterance" ||
+    row.type === "call.ended" ||
+    row.type === "call.transcription_paused"
+  ) {
     const callId = field("callId");
     if (typeof callId !== "string") throw new Error(`A ${row.type} event has no call`);
+    if (row.type === "call.transcription_paused") return { ...base, type: row.type, payload: { callId } };
     if (row.type === "call.ended") {
       const reason = CallEndReason.safeParse(field("reason"));
       return { ...base, type: row.type, payload: { callId, ...(reason.success && { reason: reason.data }) } };

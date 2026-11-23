@@ -302,7 +302,9 @@ type CallEvent =
       type: "call.utterance";
       payload: { callId: string; speaker: { name: string; userId?: string }; text: string; durationMs: number };
     }
-  | { type: "call.ended"; payload: { callId: string; reason?: CallEndReason } };
+  | { type: "call.ended"; payload: { callId: string; reason?: CallEndReason } }
+  // #1255: the transcription of an external meeting's call paused at someone's request, until the call ends.
+  | { type: "call.transcription_paused"; payload: { callId: string } };
 
 /**
  * #988 (ADR-0110): an item of the Room's memory confirmed (replacing `supersedesId`, when given), replaced, forgotten or

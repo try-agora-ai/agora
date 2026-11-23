@@ -1,15 +1,23 @@
 import { fromPublicId, toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
+import type { Db } from "../../platform/db/create-db.ts";
+import type { Tx } from "../../platform/db/tx.ts";
 import { nameBasedUuid } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { findPeopleNames } from "../identity/index.ts";
-import { canBeHeardInCall } from "../policy/index.ts";
-import { appendEvent, findEventBySeq, findMembership } from "../rooms/index.ts";
+import { canBeHeardInCall, canBeHeardInExternalCall } from "../policy/index.ts";
+import { appendEvent, findEventByEventId, findEventBySeq, findMembership } from "../rooms/index.ts";
 import { readRunReplyText } from "../runs/index.ts";
 import { callRoomName } from "./call-room.ts";
 import { starterOf } from "./call-view.ts";
-import { dangerouslyFindCallById, dangerouslyListActiveInternalCalls, listCallAgents } from "./calls.repo.ts";
+import {
+  type CallRecord,
+  dangerouslyFindCallById,
+  dangerouslyListActiveBridgedCalls,
+  listCallAgents,
+} from "./calls.repo.ts";
+import { endCallBySystem } from "./end-call.ts";
 import {
   type HandedSpeech,
   handedRunsKey,
@@ -18,6 +26,7 @@ import {
   readHandedSpeech,
   waitAtMost,
 } from "./speak-call-reply.ts";
+import { spokenCommandOf } from "./spoken-command.ts";
 import { toSpokenText } from "./spoken-text.ts";
 
 // #1216 (ADR-0140): the API's side of the call's voice bridge, the service that brings the agents of a call inside a
@@ -28,25 +37,32 @@ import { toSpokenText } from "./spoken-text.ts";
 const AGENT_TOKEN_TTL_SECONDS = 300;
 
 type BridgeDeps = Pick<Deps, "db" | "logger" | "callMedia">;
+type UtteranceDeps = Pick<
+  Deps,
+  "db" | "redis" | "clock" | "logger" | "callMedia" | "calls" | "meetingGateway" | "runLauncher"
+>;
 type CallNotFound = { code: "call_not_found" };
 
-/** The calls the bridge should be in now: every call inside a Room that is going on. Empty with the calls off. */
+/**
+ * The calls the bridge should be in now: every call going on, inside a Room or (#1255) in an external meeting, whose
+ * audio the meeting gateway carries into the call's room. Empty with the calls off.
+ */
 export async function listBridgeCalls(deps: BridgeDeps): Promise<string[]> {
   if (deps.callMedia === undefined) return [];
-  return dangerouslyListActiveInternalCalls(deps.db);
+  return dangerouslyListActiveBridgedCalls(deps.db);
 }
 
-/** An active call inside a Room by its id, with who started it (whose access reads the Room); else null. */
-async function activeInternalCall(deps: Pick<Deps, "db">, callId: string) {
+/** An active call by its id, inside a Room or in an external meeting, with who started it; else null. */
+async function activeBridgedCall(deps: Pick<Deps, "db">, callId: string) {
   const found = await dangerouslyFindCallById(deps.db, callId);
-  if (found?.platform !== "livekit" || found.state !== "active") return null;
+  if (found?.state !== "active") return null;
   const auth = await starterOf(deps.db, { workspaceId: found.workspaceId }, found);
   return auth === null ? null : { call: found, auth };
 }
 
 /**
  * The bridge joins a call: where the media server is, and a join token for each agent of the call, as its own
- * `agent_…` with its name (`kind = agent`). Not found for a call that ended, a Meet call, or no call.
+ * `agent_…` with its name (`kind = agent`). Not found for a call that ended, or no call.
  */
 export async function joinCallAsBridge(
   deps: BridgeDeps,
@@ -56,7 +72,7 @@ export async function joinCallAsBridge(
 > {
   const media = deps.callMedia;
   if (media === undefined) return err({ code: "call_not_found" });
-  const found = await activeInternalCall(deps, callId);
+  const found = await activeBridgedCall(deps, callId);
   if (found === null) return err({ code: "call_not_found" });
   const callAgents = await listCallAgents(deps.db, found.auth, callId);
   const names = await findAgentSummaries(
@@ -89,14 +105,16 @@ export async function joinCallAsBridge(
  * not written (null), decided under the Room's lock. The same turn sent again finds the line it already wrote.
  */
 export async function receiveBridgeUtterance(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "callMedia" | "calls">,
-  input: { callId: string; speaker: string; key: string; text: string; durationMs: number },
+  deps: UtteranceDeps,
+  input: { callId: string; speaker: string | { name: string | null }; key: string; text: string; durationMs: number },
 ): Promise<Result<{ seq: number } | null, CallNotFound>> {
   if (deps.callMedia === undefined) return err({ code: "call_not_found" });
-  const found = await activeInternalCall(deps, input.callId);
+  const found = await activeBridgedCall(deps, input.callId);
   if (found === null) return err({ code: "call_not_found" });
   const ids = { callId: toPublicId("call", input.callId) };
-  const userId = fromPublicId("user", input.speaker);
+  const speaker = input.speaker;
+  if (typeof speaker !== "string") return receiveExternalUtterance(deps, found, { ...input, speaker });
+  const userId = fromPublicId("user", speaker);
   const dropped = () => {
     deps.logger.info("call utterance dropped", { ...ids, reason: "not_a_member" });
     return ok(null);
@@ -131,6 +149,102 @@ export async function receiveBridgeUtterance(
   return ok({ seq });
 }
 
+/** #1255: shown for a turn of an external meeting whose speaker the bridge could not tell. */
+const UNNAMED_SPEAKER = "Participant";
+
+/** #1255: the one pause of a call's transcription, by its id: found under the Room's lock by every later line. */
+const pausedEventId = (callId: string) => nameBasedUuid(`call.transcription_paused:${callId}`);
+
+type Bridged = NonNullable<Awaited<ReturnType<typeof activeBridgedCall>>>;
+
+/**
+ * #1255: a turn of an external meeting, heard on the gateway's track and named by the bridge from who was speaking
+ * there: a `call.utterance` of an external speaker, with the name the meeting showed and no `user_…`. Written only
+ * while the policy hears external speakers (an external meeting, the gateway in it, the transcription not paused),
+ * decided under the Room's lock. A spoken command is obeyed instead of written: "<agent>, leave" ends the call (the
+ * gateway leaves the meeting), and "stop transcribing" pauses the transcription until the call ends.
+ */
+async function receiveExternalUtterance(
+  deps: UtteranceDeps,
+  found: Bridged,
+  input: { callId: string; speaker: { name: string | null }; key: string; text: string; durationMs: number },
+): Promise<Result<{ seq: number } | null, CallNotFound>> {
+  const ids = { callId: toPublicId("call", input.callId) };
+  const meetingState =
+    found.call.platform === "livekit" ? null : ((await deps.meetingGateway?.state(input.callId)) ?? null);
+  const heard = async (tx: Db | Tx) =>
+    canBeHeardInExternalCall({
+      platform: found.call.platform,
+      meetingState,
+      transcriptionPaused:
+        (await findEventByEventId(tx, found.auth, found.call.roomId, pausedEventId(input.callId))) !== undefined,
+    });
+  const dropped = (reason: "not_heard" | "command") => {
+    deps.logger.info("call utterance dropped", { ...ids, reason });
+    return ok(null);
+  };
+  const command = spokenCommandOf(input.text, await callAgentNames(deps, found.auth, found.call));
+  if (command === "leave") {
+    if (!(await heard(deps.db))) return dropped("not_heard");
+    deps.logger.info("call command obeyed", { ...ids, command });
+    await endCallBySystem(deps, found.auth, input.callId, "meeting_left");
+    return dropped("command");
+  }
+  if (command === "stop_transcribing") {
+    const paused = await appendEvent<{ code: "not_heard" }>(
+      deps,
+      found.auth,
+      {
+        roomId: found.call.roomId,
+        eventId: pausedEventId(input.callId),
+        type: "call.transcription_paused",
+        author: { type: "system" },
+        payload: { callId: input.callId },
+      },
+      // A pause already written is found as a resend: asked twice, it pauses once.
+      { authorize: async (tx) => ((await heard(tx)) ? ok(undefined) : err({ code: "not_heard" as const })) },
+    );
+    if (!paused.ok && paused.error.code === "not_heard") return dropped("not_heard");
+    if (!paused.ok) throw new Error(`A call's transcription was not paused (${paused.error.code})`);
+    deps.logger.info("call command obeyed", { ...ids, command });
+    return dropped("command");
+  }
+  const appended = await appendEvent<{ code: "not_heard" }>(
+    deps,
+    found.auth,
+    {
+      roomId: found.call.roomId,
+      eventId: nameBasedUuid(`call.utterance:${input.callId}:${input.key}`),
+      type: "call.utterance",
+      author: { type: "system" },
+      payload: {
+        callId: input.callId,
+        speaker: { name: input.speaker.name ?? UNNAMED_SPEAKER },
+        text: input.text,
+        durationMs: input.durationMs,
+      },
+    },
+    // Under the Room's lock: a line after the pause is not written, however it raced with it.
+    { authorize: async (tx) => ((await heard(tx)) ? ok(undefined) : err({ code: "not_heard" as const })) },
+  );
+  if (!appended.ok && appended.error.code === "not_heard") return dropped("not_heard");
+  if (!appended.ok) throw new Error(`A call utterance was not written (${appended.error.code})`);
+  const seq = appended.value.event.seq;
+  await deps.calls?.sessions?.tellLine({ callId: input.callId, workspaceId: found.call.workspaceId, seq });
+  return ok({ seq });
+}
+
+/** The names the call's agents are called by, for a spoken command. */
+async function callAgentNames(deps: Pick<Deps, "db">, auth: Bridged["auth"], found: CallRecord) {
+  const agents = await listCallAgents(deps.db, auth, found.id);
+  const names = await findAgentSummaries(
+    deps.db,
+    auth,
+    agents.map((one) => one.agentId),
+  );
+  return [...names.values()].map((one) => one.name);
+}
+
 type SpeechDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "callMedia">;
 
 /** #1217: a reply of the call to say, as the voice bridge takes it: who says it, the words, and the times before. */
@@ -153,7 +267,7 @@ export async function takeBridgeSpeech(
   options: { waitMs: number; signal?: AbortSignal },
 ): Promise<Result<BridgeSpeech | null, CallNotFound>> {
   if (deps.callMedia === undefined) return err({ code: "call_not_found" });
-  const found = await activeInternalCall(deps, callId);
+  const found = await activeBridgedCall(deps, callId);
   if (found === null) return err({ code: "call_not_found" });
   const until = deps.clock.now().getTime() + options.waitMs;
   let wake = Promise.withResolvers<void>();
@@ -179,7 +293,7 @@ export async function takeBridgeSpeech(
  */
 async function takeHanded(
   deps: SpeechDeps,
-  found: NonNullable<Awaited<ReturnType<typeof activeInternalCall>>>,
+  found: NonNullable<Awaited<ReturnType<typeof activeBridgedCall>>>,
   callId: string,
 ): Promise<BridgeSpeech | null> {
   const [runs = []] = await deps.redis.readExpiringSets([handedRunsKey(callId)], deps.clock.now().getTime());
@@ -203,7 +317,7 @@ async function takeHanded(
 
 async function readHanded(
   deps: SpeechDeps,
-  found: NonNullable<Awaited<ReturnType<typeof activeInternalCall>>>,
+  found: NonNullable<Awaited<ReturnType<typeof activeBridgedCall>>>,
   handed: HandedSpeech,
 ): Promise<BridgeSpeech | null> {
   const reply = await readRunReplyText(deps, found.auth, handed.runId);
@@ -235,7 +349,7 @@ export async function endBridgeSpeech(
   input: { callId: string; runId: string; outcome: "spoken" | "interrupted" | "failed" },
 ): Promise<Result<undefined, CallNotFound>> {
   if (deps.callMedia === undefined) return err({ code: "call_not_found" });
-  const found = await activeInternalCall(deps, input.callId);
+  const found = await activeBridgedCall(deps, input.callId);
   if (found === null) return err({ code: "call_not_found" });
   deps.logger.info("call reply ended", {
     callId: toPublicId("call", input.callId),

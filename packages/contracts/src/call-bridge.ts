@@ -26,12 +26,18 @@ export const BridgeJoinResponse = z.strictObject({
 export type BridgeJoinResponse = z.infer<typeof BridgeJoinResponse>;
 
 /**
+ * #1255: who spoke a turn of an external meeting: the name the meeting showed for them while they spoke, by the
+ * timeline of who speaks there (ADR-0144), or null when the bridge could not tell (written as "Participant").
+ */
+const BridgeExternalSpeaker = z.strictObject({ name: z.string().trim().min(1).max(200).nullable() });
+
+/**
  * Body of `POST /internal/call-bridge/calls/:callId/utterances`: one turn a person spoke, transcribed. Who spoke is the
  * identity of the track it came from, which the API's own join token gave; `key` names the turn, so a turn sent again
- * is written once.
+ * is written once. #1255: a turn of an external meeting's track has an external speaker instead, by name.
  */
 export const BridgeUtteranceBody = z.strictObject({
-  speaker: UserId,
+  speaker: z.union([UserId, BridgeExternalSpeaker]),
   key: z.string().min(1).max(200),
   text: z.string().min(1).max(10_000),
   durationMs: z.number().int().min(0),

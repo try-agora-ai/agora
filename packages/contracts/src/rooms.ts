@@ -265,6 +265,8 @@ export const RoomEventType = z.enum([
   "call.started",
   "call.utterance",
   "call.ended",
+  // #1255: the transcription of an external meeting's call paused at someone's request, until the call ends.
+  "call.transcription_paused",
 ]);
 
 /** #905: expression only; never feedback to an agent or a command. */
@@ -900,7 +902,11 @@ const CallStarted = z.strictObject({
   createdAt: z.iso.datetime(),
 });
 
-/** #1043: one line spoken in the call, written by the system: who spoke is in the payload, by the name the call shows. */
+/**
+ * #1043: one line spoken in the call, written by the system: who spoke is in the payload, by the name the call shows.
+ * #1255: an external speaker (someone in an external meeting, not a person of Ágora) has no `userId`: only the name the
+ * meeting showed, or "Participant" when the bridge could not tell who spoke.
+ */
 const CallUtterance = z.strictObject({
   seq: z.number().int().positive(),
   eventId: EventId,
@@ -933,6 +939,19 @@ const CallEnded = z.strictObject({
     z.strictObject({ type: z.literal("system") }),
   ]),
   payload: z.strictObject({ callId: CallId, reason: CallEndReason.optional() }),
+  createdAt: z.iso.datetime(),
+});
+
+/**
+ * #1255: someone in the external meeting said "stop transcribing": no line of the call is written from then on, until
+ * it ends, and the Room shows that the transcription was paused at someone's request.
+ */
+const CallTranscriptionPaused = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: EventId,
+  type: z.literal("call.transcription_paused"),
+  author: z.strictObject({ type: z.literal("system") }),
+  payload: z.strictObject({ callId: CallId }),
   createdAt: z.iso.datetime(),
 });
 
@@ -989,6 +1008,7 @@ export const RoomEvent = z.discriminatedUnion("type", [
   CallStarted,
   CallUtterance,
   CallEnded,
+  CallTranscriptionPaused,
 ]);
 export type RoomEvent = z.infer<typeof RoomEvent>;
 
