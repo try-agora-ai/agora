@@ -34,13 +34,15 @@ const input = (model: string) => ({
   onProgress: () => undefined,
 });
 
-/** What the failed reply threw, or the reply itself when it did not fail. */
-async function failureOf(promise: Promise<unknown>): Promise<unknown> {
+/** The runtime's error the reply failed with; anything else fails the test. */
+async function failureOf(promise: Promise<unknown>): Promise<AgentRuntimeError> {
   try {
-    return await promise;
+    await promise;
   } catch (error) {
-    return error;
+    if (error instanceof AgentRuntimeError) return error;
+    throw error;
   }
+  throw new Error("the reply did not fail");
 }
 
 describe("the pi agent runtime through the LLM gateway", () => {
@@ -48,7 +50,10 @@ describe("the pi agent runtime through the LLM gateway", () => {
   // conversation in its request log
   it("an OpenAI model goes to the gateway's Responses API with the gateway's key and without content logging", async () => {
     const runtime = await startRuntime();
-    gateway.willAnswer({ kind: "openai", answer: { kind: "reply", text: "Ship Friday.", usage: { input: 1, output: 1 } } });
+    gateway.willAnswer({
+      kind: "openai",
+      answer: { kind: "reply", text: "Ship Friday.", usage: { input: 1, output: 1 } },
+    });
 
     const reply = await runtime.reply(input("gpt-6-luna"));
 
@@ -68,7 +73,12 @@ describe("the pi agent runtime through the LLM gateway", () => {
     gateway.willAnswer(
       {
         kind: "openai",
-        answer: { kind: "tool_call", name: "search_library", args: { query: "Friday" }, usage: { input: 1, output: 1 } },
+        answer: {
+          kind: "tool_call",
+          name: "search_library",
+          args: { query: "Friday" },
+          usage: { input: 1, output: 1 },
+        },
       },
       { kind: "openai", answer: { kind: "reply", text: "Found it.", usage: { input: 1, output: 1 } } },
     );
@@ -139,12 +149,14 @@ describe("the pi agent runtime through the LLM gateway", () => {
   // carries the text of the answer, which may echo the conversation (ADR-0014)
   it("a model the gateway does not have fails as the gateway's refusal, not retried, without its text", async () => {
     const runtime = await startRuntime();
-    gateway.willAnswer({ kind: "error", status: 404, said: "The model `gpt-6-astra` does not exist [Maya]: sum it up" });
+    gateway.willAnswer({
+      kind: "error",
+      status: 404,
+      said: "The model `gpt-6-astra` does not exist [Maya]: sum it up",
+    });
 
-    const error = await failureOf(runtime.reply(input("gpt-6-astra")));
+    const failure = await failureOf(runtime.reply(input("gpt-6-astra")));
 
-    expect(error).toBeInstanceOf(AgentRuntimeError);
-    const failure = error as AgentRuntimeError;
     expect([failure.failedAt, failure.status, failure.retryable]).toEqual(["gateway", 404, false]);
     expect(failure.message).toBe("The call to the model failed at the LLM gateway with status 404");
   });
@@ -159,9 +171,8 @@ describe("the pi agent runtime through the LLM gateway", () => {
       { kind: "error", status: 502, upstreamStatus: 503, said: "overloaded" },
     );
 
-    const error = await failureOf(runtime.reply(input("gpt-6-luna")));
+    const failure = await failureOf(runtime.reply(input("gpt-6-luna")));
 
-    const failure = error as AgentRuntimeError;
     expect([failure.failedAt, failure.status, failure.retryable]).toEqual(["provider", 503, true]);
     expect(failure.message).toBe("The call to the model failed with status 503");
   });
@@ -180,9 +191,8 @@ describe("the pi agent runtime through the LLM gateway", () => {
       gateway: { url: `http://127.0.0.1:${address.port}`, apiKey: "sk-gateway-test" },
     });
 
-    const error = await failureOf(runtime.reply(input("gpt-6-luna")));
+    const failure = await failureOf(runtime.reply(input("gpt-6-luna")));
 
-    const failure = error as AgentRuntimeError;
     expect([failure.failedAt, failure.status, failure.retryable]).toEqual(["gateway", undefined, true]);
     expect(failure.message).toBe("The call to the model failed at the LLM gateway without an HTTP status");
   });
@@ -207,8 +217,8 @@ describe("the pi agent runtime through the LLM gateway", () => {
   it("without the gateway, a model of another provider is unavailable", async () => {
     const runtime = createPiAgentRuntime({ apiKey: "sk-openai-direct" });
 
-    const error = await failureOf(runtime.reply(input("claude-opus-5-5")));
+    const failure = await failureOf(runtime.reply(input("claude-opus-5-5")));
 
-    expect([(error as AgentRuntimeError).unavailable, (error as AgentRuntimeError).retryable]).toEqual([true, false]);
+    expect([failure.unavailable, failure.retryable]).toEqual([true, false]);
   });
 });
