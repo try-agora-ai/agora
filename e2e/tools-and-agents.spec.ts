@@ -206,7 +206,7 @@ async function approveIssueOnce({ ana, bruno, owner, path, roomId }: Journey) {
   // fails if: either generation disappears or loses the requested run's id.
   await expect.poll(() => ofTheRun().filter((span) => span.name === "RunActivity:generateReplyV3").length).toBe(2);
   const generation = runtime.telemetry.spans.find(
-    (span) => span.name === "chat gpt-5-mini" && span.attributes["agora.run.id"] === request.payload.runId,
+    (span) => span.name === "chat gpt-6-luna" && span.attributes["agora.run.id"] === request.payload.runId,
   );
   expect(generation).toBeDefined();
   for (const [name, count] of [
