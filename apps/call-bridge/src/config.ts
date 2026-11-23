@@ -26,6 +26,25 @@ const BridgeEnv = z.object({
     .string()
     .regex(/^[a-z0-9_-]+(,[a-z0-9_-]+)*$/, { error: "voice names separated by commas, like marin,cedar" })
     .default("marin,cedar"),
+  /**
+   * #1218 (ADR-0139): `on` gives each agent a speech-to-speech voice session that confirms at once and says the Run's
+   * reply; `off`, every reply is said by the pipeline's voice (`CALL_SPEECH_MODEL`).
+   */
+  CALL_VOICE_SESSION: z.enum(["on", "off"]).default("off"),
+  /** #1218: the speech-to-speech model, with client delegation. */
+  CALL_VOICE_SESSION_MODEL: z.string().min(1).default("gpt-live-1"),
+  /** #1218: the voice sessions' voices, as `CALL_SPEECH_VOICES`: an agent's place in its call picks one. */
+  CALL_VOICE_SESSION_VOICES: z
+    .string()
+    .regex(/^[a-z0-9_-]+(,[a-z0-9_-]+)*$/, { error: "voice names separated by commas, like marin,cedar" })
+    .default("marin,cedar"),
+  /**
+   * #1218: `on` lets the room hear the voice session's own short confirmation ("let me check"), which is not written to
+   * the Room's log; `off`, only the Run's reply is heard. On waits for the founder's decision (ADR-0139).
+   */
+  CALL_VOICE_SESSION_ACKNOWLEDGE: z.enum(["on", "off"]).default("off"),
+  /** #1218: how long the model waits before its own confirmation of a delegation; the vendor's default when unset. */
+  CALL_VOICE_SESSION_ACK_DELAY_MS: z.coerce.number().int().min(0).max(10_000).optional(),
   /** How often the bridge asks the API which calls are going on: the most an agent waits to enter a new call. */
   CALL_BRIDGE_POLL_MS: z.coerce.number().int().min(250).max(60_000).default(2_000),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
@@ -61,6 +80,16 @@ export function loadConfig(env: Env = process.env) {
       model: parsed.CALL_SPEECH_MODEL,
       voices: parsed.CALL_SPEECH_VOICES.split(","),
     },
+    voiceSession:
+      parsed.CALL_VOICE_SESSION === "on"
+        ? {
+            apiKey: parsed.OPENAI_API_KEY,
+            model: parsed.CALL_VOICE_SESSION_MODEL,
+            voices: parsed.CALL_VOICE_SESSION_VOICES.split(","),
+            acknowledgementDelayMs: parsed.CALL_VOICE_SESSION_ACK_DELAY_MS,
+            acknowledge: parsed.CALL_VOICE_SESSION_ACKNOWLEDGE === "on",
+          }
+        : null,
     pollMs: parsed.CALL_BRIDGE_POLL_MS,
     logLevel: parsed.LOG_LEVEL,
   };

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./addressing": "./src/modules/participation/addressing.ts",
     "./ids": "./src/platform/ids.ts",
     "./logger": "./src/platform/logger.ts",
     "./migrate": "./src/platform/db/migrate.ts",

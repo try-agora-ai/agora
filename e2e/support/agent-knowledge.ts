@@ -21,7 +21,7 @@ export async function createAgentKnowing(page: Page, name: string, description: 
   await form.getByLabel("Description").fill(description);
   await form.getByLabel("Instructions").fill("Answer in one sentence, from what you know.");
   // The model the other journeys give their agents; the stack's fake provider answers for it.
-  await form.getByRole("combobox", { name: "Model", exact: true }).selectOption({ label: "GPT-5 mini" });
+  await form.getByRole("combobox", { name: "Model", exact: true }).selectOption({ label: "GPT-6 Luna" });
   await addKnowledge(page, form, collections);
   await form.getByRole("button", { name: "Review configuration", exact: true }).click();
   await page

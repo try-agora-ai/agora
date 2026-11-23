@@ -5,6 +5,7 @@ import { FakeAgoraApi } from "./fake-agora-api.ts";
 import { FakeMediaRoom } from "./fake-media-room.ts";
 import { FakeSpeechStream } from "./fake-speech-stream.ts";
 import { FakeSpeechTranscriber } from "./fake-speech-transcriber.ts";
+import type { FakeSpeechToSpeech } from "./fake-voice-session.ts";
 
 // #1216, #1217: a call's voice bridge against fakes of the API, the media server, the transcriber and the voice, and
 // the audio the tests speak in it.
@@ -28,7 +29,12 @@ export function tone(ms: number, amplitude = 6_000): Uint8Array {
 }
 export const silence = (ms: number) => tone(ms, 0);
 
-export function bridgeWith(transcriber = new FakeSpeechTranscriber()) {
+/** #1218: with `voice`, the agents' speech-to-speech voice is on. */
+export function bridgeWith(
+  transcriber = new FakeSpeechTranscriber(),
+  voice: FakeSpeechToSpeech | null = null,
+  acknowledge = false,
+) {
   const api = new FakeAgoraApi();
   const media = new FakeMediaRoom();
   const records: LogRecord[] = [];
@@ -39,6 +45,8 @@ export function bridgeWith(transcriber = new FakeSpeechTranscriber()) {
     media,
     transcriber,
     speech,
+    voice,
+    acknowledge,
     logger: createJsonLogger({ write: () => undefined, forward: (record) => records.push(record) }),
     now: () => now,
   });

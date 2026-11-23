@@ -503,3 +503,6 @@ export const MEMORY_ATTRIBUTES = {
 // first sound of the reply. Ids and times only, never what was said (ADR-0014).
 export const METRIC_CALL_REPLY_HOP_DURATION = "agora.call.reply.hop.duration";
 export const ATTR_AGORA_CALL_REPLY_HOP = "agora.call.reply.hop";
+// #1218 (ADR-0139): what the bridge did with each delegation of an agent's speech-to-speech voice. Counts only.
+export const METRIC_CALL_VOICE_DELEGATION_COUNT = "agora.call.voice.delegation.count";
+export const ATTR_AGORA_CALL_VOICE_DELEGATION_OUTCOME = "agora.call.voice.delegation.outcome";

@@ -850,7 +850,7 @@ model {
 
     callBridge = servico 'Bridge de voz da call' {
       #typescript #proprio #construindo
-      technology 'Node.js, @livekit/rtc-node (Apache 2.0), transcrição em tempo real da OpenAI (gpt-live-transcribe) e voz em tempo real (gpt-realtime-2.1-mini) por WebSocket (#1216, #1217, ADR-0140)'
+      technology 'Node.js, @livekit/rtc-node (Apache 2.0), transcrição em tempo real da OpenAI (gpt-live-transcribe) e voz em tempo real (gpt-realtime-2.1-mini) por WebSocket (#1216, #1217, ADR-0140); voz fala-a-fala opcional (gpt-live-1, porta VoiceSession, #1218, ADR-0139)'
       description '''
         Um processo para todas as calls internas das Rooms, sem banco e sem Valkey:
         pergunta à API, a cada 2 s, quais calls estão acontecendo, e em cada uma põe
@@ -865,6 +865,10 @@ model {
         (um agent soa por vez), e a pessoa que começa a falar corta a voz na hora.
         Avisa a API do fim da fala, e o workflow da call pega a vez seguinte.
         Latência por salto, do fim da pergunta à primeira sílaba, no log e em métrica.
+        Voz fala-a-fala (#1218, ADR-0139, CALL_VOICE_SESSION=on): uma sessão por agent
+        ouve as pessoas misturadas, confirma o pedido e diz a resposta do Run pela
+        delegação; só o nosso portão (chamado pelo nome) deixa a voz sair, e o
+        pipeline diz o que não tem delegação aceita.
       '''
     }
 
@@ -1189,7 +1193,7 @@ model {
   agora.web -> livekit 'áudio da call por WebRTC, com o token que a API deu (#1215)'
   agora.callBridge -> agora.api.calls 'lista as calls internas, pede um token por agent, grava a fala de cada pessoa, espera a resposta a dizer e avisa o fim dela (HTTP interno, com token; #1216, #1217, ADR-0140)'
   agora.callBridge -> livekit 'uma conexão por agent; ouve a trilha de cada pessoa e publica a voz de cada agent (WebRTC, #1216, #1217)'
-  agora.callBridge -> llm 'transcrição em tempo real da fala de cada pessoa e voz dos agents em tempo real (#1216, #1217)'
+  agora.callBridge -> llm 'transcrição em tempo real da fala de cada pessoa, voz dos agents em tempo real e, ligada, a sessão fala-a-fala de cada agent com delegação (#1216, #1217, #1218)'
   agora.callBridge -> observability 'OTLP/HTTP'
   agora.meetingGateway -> agora.api.calls 'toma uma reunião que espera e relata o estado nela; a resposta diz se deve sair (HTTP interno, com token; #1243, ADR-0144)'
   agora.meetingGateway -> meetingPlatforms 'entra na reunião como convidado visível, ouve, fala e manda o aviso no chat (WebRTC pelo Chrome, #1243)'
