@@ -578,8 +578,8 @@ it("restore takes away the action of the refusal before it", () => {
 it("fill replaces the draft, clears the warning and leaves the caret at its end, in focus", () => {
   const { ref } = renderComposer();
   const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
-  write("x".repeat(20_001));
-  expect(screen.getByRole("alert")).toBeVisible();
+  act(() => ref.current?.giveBack("x", "Refused."));
+  expect(screen.getByRole("alert")).toHaveTextContent("Refused.");
   act(() => box.blur());
   act(() => ref.current?.fill("A question"));
   expect(box).toHaveValue("A question");
