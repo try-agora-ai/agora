@@ -88,7 +88,7 @@ async function openAt(seq: number | undefined) {
  * messages up to `visibleUpTo` start on screen, the ones after below it.
  */
 function laidOut(log: HTMLElement, visibleUpTo: number) {
-  const box = { scrollTop: 0 };
+  const box = { scrollTop: 0, visibleUpTo };
   Object.defineProperty(log, "scrollHeight", { configurable: true, value: 5_000 });
   Object.defineProperty(log, "clientHeight", { configurable: true, value: 400 });
   Object.defineProperty(log, "scrollTop", {
@@ -100,7 +100,7 @@ function laidOut(log: HTMLElement, visibleUpTo: number) {
   });
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const seq = this.getAttribute("data-seq");
-    const top = this === log ? 0 : seq !== null && Number(seq) <= visibleUpTo ? 100 : 900;
+    const top = this === log ? 0 : seq !== null && Number(seq) <= box.visibleUpTo ? 100 : 900;
     return new DOMRect(0, top, 0, this === log ? 400 : 40);
   });
   return box;
@@ -134,8 +134,26 @@ it("opened at a message, only what showed is read, and the rest once the person 
   expect(seen.mock.calls.map(([seq]) => seq)).toEqual([7]);
 
   box.scrollTop = 4_600;
+  box.visibleUpTo = 60;
   fireEvent.scroll(log);
   await waitFor(() => expect(seen.mock.calls.map(([seq]) => seq)).toEqual([7, 60]), { timeout: 3_000 });
+});
+
+// fails if: close to the end, with the last message still below the screen, the whole Room counts as read
+it("near the end, the last message counts only once it shows", async () => {
+  const { seen, log } = await openAt(5);
+  const box = laidOut(log, 7);
+  await waitFor(() => expect(document.querySelector('[data-highlighted="true"]')).not.toBeNull());
+  fireEvent(log, new Event("scrollend"));
+
+  box.scrollTop = 4_560;
+  box.visibleUpTo = 59;
+  fireEvent.scroll(log);
+  await waitFor(() => expect(seen.mock.calls.map(([seq]) => seq)).toEqual([59]), { timeout: 3_000 });
+
+  box.visibleUpTo = 60;
+  fireEvent.scroll(log);
+  await waitFor(() => expect(seen.mock.calls.map(([seq]) => seq)).toEqual([59, 60]), { timeout: 3_000 });
 });
 
 // fails if: the Room opened at its end stops reading up to its last message

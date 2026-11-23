@@ -49,14 +49,19 @@ export function useMessageLink({
   function measure() {
     const element = conversation.current;
     if (!arrived.current || travelling() || !element) return;
-    if (element.scrollHeight - element.scrollTop - element.clientHeight < atEndPx) {
-      onShownUpTo?.(Number.POSITIVE_INFINITY);
-      return;
-    }
     const bottom = element.getBoundingClientRect().bottom;
     let upTo = 0;
+    let last = 0;
     for (const line of element.querySelectorAll<HTMLElement>("[data-seq]")) {
-      if (line.getBoundingClientRect().top < bottom) upTo = Math.max(upTo, Number(line.dataset.seq));
+      const seq = Number(line.dataset.seq);
+      last = Math.max(last, seq);
+      if (line.getBoundingClientRect().top < bottom) upTo = Math.max(upTo, seq);
+    }
+    // Near the end is not the end: the person has seen it only once the last line of the log has shown.
+    const atEnd = element.scrollHeight - element.scrollTop - element.clientHeight < atEndPx;
+    if (atEnd && upTo === last) {
+      onShownUpTo?.(Number.POSITIVE_INFINITY);
+      return;
     }
     onShownUpTo?.(upTo);
   }
