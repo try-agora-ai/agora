@@ -5,6 +5,7 @@ import { createHttpAgoraApi } from "./adapters/agora-api/http-agora-api.ts";
 import { createChromeMeetingBrowser } from "./adapters/browser/chrome-meeting-browser.ts";
 import { createLiveKitCallChannel } from "./adapters/livekit/livekit-call-channel.ts";
 import { ConfigError, loadConfig } from "./config.ts";
+import { AgoraApiError } from "./ports/agora-api.ts";
 import { createGateway } from "./gateway.ts";
 
 // How long the exit waits for the telemetry to send what is queued; an exporter that is down never holds it longer.
@@ -42,7 +43,10 @@ logger.info("meeting gateway started", { pollMs: config.pollMs });
 // ADR-0144: one meeting per process. A replica asks for a meeting only while it attends none.
 while (!stop.signal.aborted) {
   const assignment = await api.claim().catch((error) => {
-    logger.warn("meeting not claimed", errorFields(error));
+    logger.warn("meeting not claimed", {
+      ...errorFields(error),
+      ...(error instanceof AgoraApiError && { status: error.status }),
+    });
     return null;
   });
   if (assignment !== null) await gateway.attend(assignment, stop.signal);
