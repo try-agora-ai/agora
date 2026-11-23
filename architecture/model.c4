@@ -86,7 +86,7 @@ model {
   }
 
   llm = externo 'Provedores de LLM' {
-    technology 'OpenAI no início; outros depois'
+    technology 'OpenAI, Anthropic e DeepSeek (#1225); pelo gateway de LLM quando configurado'
     description 'Geração de respostas, tool calls e embeddings. Chamados pelo loop dos agents, pela busca (embedding da consulta) e pela ingestão.'
     style {
       icon tech:openai
@@ -1065,6 +1065,19 @@ model {
     }
 
 
+    llmGateway = servico 'Gateway de LLM' {
+      #adotado #construindo
+      technology 'Antirion v0.1.1 (Rust, Apache 2.0), imagem fixada por digest, armazenamento embutido num volume (#1225, ADR-0141)'
+      description '''
+        O serviço llm-gateway: recebe os Runs por chave de API e a listagem de
+        modelos, e fala com OpenAI, Anthropic e DeepSeek com as chaves que o
+        fundador cadastra no console dele. Não guarda o conteúdo das conversas
+        (captura desligada e travada, zero data retention, e o cabeçalho
+        x-antirion-log-content: false em cada chamada). A assinatura não passa
+        por ele. Sem LLM_GATEWAY_URL e LLM_GATEWAY_API_KEY, o caminho é o direto.
+      '''
+    }
+
     redis = fila 'Valkey' {
       #v1 #adotado #e1
       technology 'Valkey 9.1 (Pub/Sub e Streams)'
@@ -1209,7 +1222,10 @@ model {
   agora.runWorker.gate.g1 -[dados]-> agora.postgres 'histórico da Room, instruções, memória'
   agora.runWorker.toolGateway -> agora.runWorker.retrievalTools 'busca na Library com a credencial do run'
   agora.runWorker.gate.g3 -> agora.runWorker.agentRuntime 'gera com contexto aprovado'
-  agora.runWorker.agentRuntime -> llm 'streaming e tool calls'
+  agora.runWorker.agentRuntime -> agora.llmGateway 'modelos do catálogo por chave de API: streaming e tool calls (Responses, Messages, Chat Completions; #1225, ADR-0141)'
+  agora.runWorker.agentRuntime -> llm 'assinatura e modelos aposentados, direto; e tudo, sem o gateway configurado'
+  agora.llmGateway -> llm 'repassa a chamada com a chave do provedor, sem guardar o conteúdo'
+  agora.api -> agora.llmGateway 'lista os modelos que o gateway tem (GET /v1/models) para o catálogo do workspace'
   agora.runWorker.agentRuntime -> agora.redis 'tira o rascunho e deixa a reescrita, para "Write with AI" (#709, ADR-0084)'
   agora.runWorker.agentRuntime -> agora.runWorker.toolGateway 'chama tools; recebe resultado rotulado ou aviso de indisponível'
   agora.runWorker.toolGateway -> agora.runWorker.gate.g2 'rotula ou retém cada tool result (durante o G3)'

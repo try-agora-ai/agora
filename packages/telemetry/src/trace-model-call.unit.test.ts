@@ -155,3 +155,33 @@ it.each([
   expect(span?.status).toEqual({ code: SpanStatusCode.ERROR });
   expect(JSON.stringify(span).toLowerCase()).not.toContain(canary);
 });
+
+// fails if: a call through the LLM gateway does not say so, or its failure reads the same whether the gateway or the
+// provider behind it failed (#1225, ADR-0141)
+it.each([
+  { failedAt: "gateway", status: undefined, expected: "gateway_unreachable" },
+  { failedAt: "gateway", status: 404, expected: "gateway_404" },
+  { failedAt: "provider", status: 503, expected: "503" },
+])(
+  "a call through the gateway that failed at the $failedAt records $expected",
+  async ({ failedAt, status, expected }) => {
+    const failure = Object.assign(new Error(canary), { name: "AgentRuntimeError", failedAt, status });
+
+    await expect(
+      traceModelCall(
+        "claude-opus-5-5",
+        async () => {
+          throw failure;
+        },
+        { billing: "api", provider: "anthropic", route: "gateway" },
+      ),
+    ).rejects.toBe(failure);
+
+    expect(memory.getFinishedSpans()[0]?.attributes).toMatchObject({
+      "gen_ai.provider.name": "anthropic",
+      "agora.model.route": "gateway",
+      "error.type": expected,
+    });
+    expect(JSON.stringify(memory.getFinishedSpans())).not.toContain(canary);
+  },
+);

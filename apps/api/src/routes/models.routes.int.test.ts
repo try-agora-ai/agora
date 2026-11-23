@@ -69,6 +69,7 @@ it("the Owner switches a model off and picks the default; the form offers only t
         id: "test",
         name: "test",
         enabled: true,
+        status: "ready",
         models: [
           { id: "test-small", name: "Test small", enabled: true },
           { id: "test-large", name: "Test large", enabled: true },
@@ -218,10 +219,10 @@ it("a workspace's choice of models stays in it", async () => {
   });
 });
 
-// fails if: a new workspace has no default, or defaults to GPT-5, the first of OpenAI's list, over GPT-6 Luna (#1155)
+// fails if: a new workspace has no default, or defaults to the first of OpenAI's list over GPT-6 Luna (#1155)
 it("a new workspace's default is GPT-6 Luna, and an agent created with the default the form offers uses it", async () => {
   const deps = makeTestDeps();
-  const app = createApp({ ...deps, modelProviders: [createOpenAiModels(["gpt-5", "gpt-6-luna"])] });
+  const app = createApp({ ...deps, modelProviders: [createOpenAiModels(["gpt-6.2-astra", "gpt-6-luna"])] });
   const owner = await ownerOf(app, deps, ada, "Acme");
 
   const settings = await expectJson(await app.request("/models", { headers: owner }), 200, ModelSettingsResponse);

@@ -36,6 +36,7 @@ import { recordMemoryLog } from "./memory-metrics.ts";
 import {
   ATTR_AGORA_GEN_AI_COST_USD,
   ATTR_AGORA_GEN_AI_LAST_TOKEN,
+  ATTR_AGORA_MODEL_ROUTE,
   ATTR_AGORA_OUTPUT_CHECK_LATENCY_MS,
   ATTR_AGORA_OUTPUT_CHECK_REASON,
   ATTR_AGORA_OUTPUT_CHECK_SCORE,
@@ -301,6 +302,10 @@ export function exportLog(record: {
 function errorType(error: unknown): string {
   if (!(error instanceof Error)) return ERROR_TYPE_OTHER;
   const status: unknown = Reflect.get(error, "status");
+  // #1225 (ADR-0141): the LLM gateway's own failure apart from the provider's, which keeps the provider's status.
+  if (Reflect.get(error, "failedAt") === "gateway") {
+    return typeof status === "number" ? `gateway_${status}` : "gateway_unreachable";
+  }
   return typeof status === "number" ? String(status) : error.name;
 }
 
@@ -331,6 +336,8 @@ export async function traceModelCall<
     contextBandTokens?: { fixed: number; snapshot: number; conversation: number; dynamic: number } | undefined;
     billing?: "api" | "subscription";
     provider?: string;
+    /** #1225 (ADR-0141): through the LLM gateway or directly to the provider. */
+    route?: "gateway" | "direct";
   } = {},
 ): Promise<T> {
   const tracer = trace.getTracer("@agora/telemetry");
@@ -349,6 +356,7 @@ export async function traceModelCall<
         [ATTR_GEN_AI_REQUEST_MODEL]: model,
         [ATTR_AGORA_RUN_BILLING]: prompt.billing,
         [ATTR_GEN_AI_PROVIDER_NAME]: prompt.provider,
+        [ATTR_AGORA_MODEL_ROUTE]: prompt.route,
         ...(prompt.contextSectionTokens !== undefined && {
           [ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS]: prompt.contextSectionTokens,
         }),
