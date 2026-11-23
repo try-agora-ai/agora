@@ -364,3 +364,18 @@ it("the search narrows the providers and their models to those whose name matche
 
   expect(screen.getByText("No provider or model matches “nothing like it”.")).toBeVisible();
 });
+
+// fails if: the page sends the API of before #1225, which has no provider status, a field its body refuses, so no
+// save goes through while the API and the web roll out (review of #1225)
+it("against an API of before #1225, a save sends only the choice", async () => {
+  const before = settings();
+  const old = { ...before, providers: before.providers.map(({ status: _status, ...provider }) => provider) };
+  const api = renderModels({ "/api/models": { status: 200, body: old } });
+
+  fireEvent.click(await screen.findByRole("switch", { name: "GPT-5 mini" }));
+
+  await waitFor(() =>
+    expect(api.bodies).toEqual([{ disabledProviders: [], disabledModels: ["gpt-5-mini"], defaultModelId: null }]),
+  );
+  expect(within(provider("OpenAI")).getByText("Ready")).toBeVisible();
+});

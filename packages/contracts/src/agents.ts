@@ -90,10 +90,10 @@ export const ModelSettingsResponse = z.strictObject({
       enabled: z.boolean(),
       /**
        * #1225: whether the provider can be used now. `not_configured`: the LLM gateway has no model of it;
-       * `unreachable`: the gateway did not answer. A provider that is not ready has no models. Absent in an answer of
-       * an API from before #1225, which had only ready providers, while the API and the web roll out.
+       * `unreachable`: the gateway did not answer. A provider that is not ready has no models. Absent only in an answer
+       * of an API from before #1225, which had only ready providers: the page tells that API by it while both roll out.
        */
-      status: z.enum(["ready", "not_configured", "unreachable"]).default("ready"),
+      status: z.enum(["ready", "not_configured", "unreachable"]).optional(),
       models: z.array(ModelSettingsModel),
     }),
   ),

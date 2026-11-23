@@ -29,11 +29,14 @@ const bodyOf = (settings: Settings): ModelSettingsBody => ({
   ),
   // #1155: a default the Owner did not choose follows the catalog; sending it back would make it their choice.
   defaultModelId: settings.defaultModelChosen ? settings.defaultModelId : null,
-  // #1225: what the page showed, whatever the search; the API keeps the saved choice of anything else.
-  shown: {
-    providers: settings.providers.map((provider) => provider.id),
-    models: settings.providers.flatMap((provider) => provider.models.map((model) => model.id)),
-  },
+  // #1225: what the page showed, whatever the search; the API keeps the saved choice of anything else. An API from
+  // before #1225 (no provider status) refuses the field, so it goes only to one that sends a status.
+  ...(settings.providers.some((provider) => provider.status !== undefined) && {
+    shown: {
+      providers: settings.providers.map((provider) => provider.id),
+      models: settings.providers.flatMap((provider) => provider.models.map((model) => model.id)),
+    },
+  }),
 });
 
 /** The models a new agent may use: on, of a provider on. */
@@ -47,10 +50,13 @@ const withDefaultKept = (settings: Settings): Settings =>
     : { ...settings, defaultModelId: null, defaultModelChosen: false };
 
 /** #1225: what a provider that cannot be used says instead of its models. */
-const NOT_READY: Record<Exclude<Settings["providers"][number]["status"], "ready">, string> = {
+const NOT_READY: Record<Exclude<Settings["providers"][number]["status"], "ready" | undefined>, string> = {
   not_configured: "Not configured in the LLM gateway",
   unreachable: "The LLM gateway did not answer",
 };
+
+/** #1225: an API from before #1225 sends no status, and had only providers that were ready. */
+const statusOf = (provider: Settings["providers"][number]) => provider.status ?? "ready";
 
 /**
  * #1225: the providers and models whose name has the search, ignoring case; a provider whose own name has it keeps all
@@ -201,10 +207,10 @@ export function WorkspaceModels({ client, workspaceName, failureText, onSignedOu
                     <h2 id={`provider-${provider.id}`} className="text-sm font-semibold break-words">
                       {provider.name}
                     </h2>
-                    {provider.status === "ready" && <Badge variant="secondary">Ready</Badge>}
+                    {statusOf(provider) === "ready" && <Badge variant="secondary">Ready</Badge>}
                   </div>
                   <p className="text-13 text-muted-foreground">
-                    {provider.status !== "ready"
+                    {provider.status !== undefined && provider.status !== "ready"
                       ? NOT_READY[provider.status]
                       : provider.enabled
                         ? `${provider.models.filter((model) => model.enabled).length} of ${provider.models.length} models on`
@@ -218,7 +224,7 @@ export function WorkspaceModels({ client, workspaceName, failureText, onSignedOu
                   onChange={(enabled) => void switchProvider(settings, provider.id, enabled)}
                 />
               </div>
-              {provider.models.length > 0 && (
+              {statusOf(provider) === "ready" && provider.models.length > 0 && (
                 <ul className="flex flex-col py-1">
                   {provider.models.map((model) => (
                     <li key={model.id} className="flex items-center justify-between gap-4 px-4 py-2">
