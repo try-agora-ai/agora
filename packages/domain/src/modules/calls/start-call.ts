@@ -23,8 +23,9 @@ function mediaOf(deps: Pick<Deps, "calls" | "callMedia">, meetingUrl: string | u
   }
   const services = deps.calls;
   const webhookUrl = services?.webhookUrl;
-  if (services === undefined || webhookUrl === undefined) return null;
-  return { platform: "google_meet" as const, meetingUrl, services, webhookUrl };
+  const meetingBot = services?.meetingBot;
+  if (services === undefined || webhookUrl === undefined || meetingBot === undefined) return null;
+  return { platform: "google_meet" as const, meetingUrl, services, meetingBot, webhookUrl };
 }
 
 type StartCallError =
@@ -118,6 +119,13 @@ export async function startCall(
     const now = await findCall(deps.db, auth, callId);
     if (now === undefined) throw new Error("A started call was not found");
     if (now.state !== "active") await closeCallRoomOrLog(deps, now);
+    // #1217: the call's workflow takes the call's lines (the gate, the floor) and writes its notes when it ends.
+    try {
+      await deps.calls?.sessions?.watch({ callId, workspaceId: auth.workspaceId });
+    } catch (error) {
+      // The first line starts it as well (signal-with-start).
+      deps.logger.warn("call session not started", { callId: toPublicId("call", callId), ...errorFields(error) });
+    }
     deps.logger.info("call started", {
       callId: toPublicId("call", callId),
       roomId: toPublicId("room", input.roomId),
@@ -127,12 +135,12 @@ export async function startCall(
     return ok(await readCallView(deps.db, auth, now, deps.clock.now()));
   }
 
-  const { meetingUrl, services, webhookUrl } = media;
+  const { meetingUrl, services, meetingBot, webhookUrl } = media;
   await Promise.all(
     callAgents.map(async (one) => {
       const name = agents.get(one.agentId)?.name ?? "Agent";
       try {
-        const { botRef } = await services.meetingBot.join({
+        const { botRef } = await meetingBot.join({
           meetingUrl,
           botName: name,
           webhookUrl,

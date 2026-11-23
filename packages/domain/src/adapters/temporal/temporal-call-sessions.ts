@@ -2,6 +2,7 @@ import {
   CALL_ENDED_SIGNAL,
   CALL_LINE_SIGNAL,
   CALL_SESSION_WORKFLOW,
+  CALL_SPEECH_ENDED_SIGNAL,
   type CallSessionStart,
   callSessionWorkflowId,
   RUN_TASK_QUEUE,
@@ -46,6 +47,13 @@ export function createTemporalCallSessions(options: {
         signal: CALL_LINE_SIGNAL,
         signalArgs: [seq],
       });
+    },
+    async tellSpeechEnded({ callId, runId }) {
+      try {
+        await client.workflow.getHandle(callSessionWorkflowId(callId)).signal(CALL_SPEECH_ENDED_SIGNAL, runId);
+      } catch (error) {
+        if (!(error instanceof WorkflowNotFoundError)) throw error;
+      }
     },
     async tellEnded({ callId }) {
       try {

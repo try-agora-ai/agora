@@ -51,14 +51,3 @@ export type MeetingBot = {
    */
   readWebhook(rawBody: string, headers: { signature: string | null }): MeetingBotEvent | null;
 };
-
-export class MeetingBotError extends Error {
-  readonly operation: "join" | "leave" | "play_audio" | "send_chat" | "forget" | "state";
-  readonly status: number | null;
-  constructor(operation: MeetingBotError["operation"], status: number | null) {
-    super(`The meeting bot failed to ${operation}${status === null ? "" : ` (status ${status})`}`);
-    this.name = "MeetingBotError";
-    this.operation = operation;
-    this.status = status;
-  }
-}

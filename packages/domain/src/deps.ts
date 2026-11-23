@@ -21,7 +21,6 @@ import type { ModelProvider } from "./ports/model-provider.ts";
 import type { ProactivityClassifier } from "./ports/proactivity-classifier.ts";
 import type { RoutineScheduler } from "./ports/routine-scheduler.ts";
 import type { RunLauncher } from "./ports/run-launcher.ts";
-import type { SpeechSynthesizer } from "./ports/speech-synthesizer.ts";
 import type { ToolOperations } from "./ports/tool-operations.ts";
 import type { ToolServer } from "./ports/tool-server.ts";
 import type { WebPush } from "./ports/web-push.ts";
@@ -108,12 +107,12 @@ export type Deps = {
 
 /** #1043: what the calls need beyond the rest of the dependencies. */
 type CallServices = {
-  meetingBot: MeetingBot;
+  /** #1217: absent where only calls inside a Room are on (the Meet goes away in #1230). */
+  meetingBot?: MeetingBot;
   /** On the API only: where the meeting bot delivers its webhooks (the API's internal route), and the calls' workflows. */
   webhookUrl?: string;
   sessions?: CallSessions;
-  /** On the Run Worker only: the agents' voice, and the classifier of the participation gate. */
-  speech?: SpeechSynthesizer;
+  /** On the Run Worker only: the classifier of the participation gate. */
   classifier?: ProactivityClassifier;
   /** On the Run Worker only: the notes of a call that ended (summary, decisions, tasks, open questions). */
   notesWriter?: MeetingNotesWriter;

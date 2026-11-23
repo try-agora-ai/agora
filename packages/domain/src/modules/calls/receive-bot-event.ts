@@ -21,10 +21,10 @@ import { matchSpeaker, normalizeName } from "./speaker-names.ts";
 type ReceiveDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "calls" | "runLauncher">;
 
 /** Who is speaking in the call now, by name, as the listening bot hears it; a stop or 30 s without one clears it. */
-export const speakingKey = (callId: string) => `call-speaking:${callId}`;
+const speakingKey = (callId: string) => `call-speaking:${callId}`;
 const SPEAKING_MS = 30_000;
 /** Who is in the meeting, by name, as the listening bot sees them join and leave; kept for the length of a long call. */
-export const presentKey = (callId: string) => `call-present:${callId}`;
+const presentKey = (callId: string) => `call-present:${callId}`;
 const PRESENT_MS = 8 * 3_600_000;
 const announcedKey = (callAgentId: string) => `call-announced:${callAgentId}`;
 
@@ -156,7 +156,7 @@ async function announce(deps: ReceiveDeps, scope: WorkspaceScope, roomId: string
     `Hi, I'm ${agent?.name ?? "an agent"} from Ágora. This call is transcribed into the Room "${roster?.name ?? ""}". ` +
     `Say my name to ask me something.`;
   try {
-    await services.meetingBot.sendChat(self.botRef, text);
+    await services.meetingBot?.sendChat(self.botRef, text);
   } catch (error) {
     deps.logger.warn("call bot announcement failed", {
       callId: toPublicId("call", self.callId),
@@ -168,7 +168,7 @@ async function announce(deps: ReceiveDeps, scope: WorkspaceScope, roomId: string
 /** ADR-0118: nothing of the call stays in the meeting bot once its bot is out. Best effort: it may not have ended yet. */
 async function forgetBot(deps: ReceiveDeps, botRef: string) {
   try {
-    await deps.calls?.meetingBot.forget(botRef);
+    await deps.calls?.meetingBot?.forget(botRef);
   } catch (error) {
     // Usually not ended yet: the `ended` state that follows forgets it.
     deps.logger.debug("call bot not forgotten yet", errorFields(error));
@@ -177,7 +177,7 @@ async function forgetBot(deps: ReceiveDeps, botRef: string) {
 
 async function leaveAgain(deps: ReceiveDeps, botRef: string) {
   try {
-    await deps.calls?.meetingBot.leave(botRef);
+    await deps.calls?.meetingBot?.leave(botRef);
   } catch (error) {
     deps.logger.warn("call bot leave failed again", errorFields(error));
   }

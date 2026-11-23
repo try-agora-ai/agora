@@ -5,6 +5,7 @@ import { receiveMeetingBotEvent } from "../modules/calls/receive-bot-event.ts";
 import { startCall } from "../modules/calls/start-call.ts";
 import type { AuthContext } from "../platform/auth-context.ts";
 import type { CallMedia, CallMediaEvent } from "../ports/call-media.ts";
+import type { CallSessions } from "../ports/call-sessions.ts";
 import type { MeetingBot } from "../ports/meeting-bot.ts";
 import type { makeTestDeps } from "./deps.ts";
 
@@ -31,8 +32,25 @@ function fakeMeetingBot(): MeetingBot {
 export const fakeCallServices = () => ({
   meetingBot: fakeMeetingBot(),
   webhookUrl: "http://api.test/hook",
-  sessions: { watch: async () => undefined, tellLine: async () => undefined, tellEnded: async () => undefined },
+  sessions: recordingCallSessions().sessions,
 });
+
+/** #1217: the calls' workflows faked: what each one was told, in order. */
+export function recordingCallSessions() {
+  const told: Array<{
+    kind: "watch" | "line" | "speech_ended" | "ended";
+    callId: string;
+    seq?: number;
+    runId?: string;
+  }> = [];
+  const sessions: CallSessions = {
+    watch: async ({ callId }) => void told.push({ kind: "watch", callId }),
+    tellLine: async ({ callId, seq }) => void told.push({ kind: "line", callId, seq }),
+    tellSpeechEnded: async ({ callId, runId }) => void told.push({ kind: "speech_ended", callId, runId }),
+    tellEnded: async ({ callId }) => void told.push({ kind: "ended", callId }),
+  };
+  return { sessions, told };
+}
 
 /**
  * #1043: a Google Meet call of `roomId` with `agentId`, its bot in the meeting, and `lines` spoken in it by Ada; ended

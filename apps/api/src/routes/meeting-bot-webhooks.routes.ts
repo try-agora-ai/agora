@@ -18,10 +18,10 @@ export const meetingBotWebhookRoutes = (deps: Deps) =>
       onError: (c) => problem(c, { status: 413, code: "bad_request", title: "Body too large" }),
     }),
     async (c) => {
-      const services = deps.calls;
-      if (services === undefined) return problem(c, { status: 404, code: "not_found", title: "Not found" });
+      const meetingBot = deps.calls?.meetingBot;
+      if (meetingBot === undefined) return problem(c, { status: 404, code: "not_found", title: "Not found" });
       const raw = await c.req.text();
-      const event = services.meetingBot.readWebhook(raw, { signature: c.req.header("x-webhook-signature") ?? null });
+      const event = meetingBot.readWebhook(raw, { signature: c.req.header("x-webhook-signature") ?? null });
       if (event === null) {
         c.get("logger").warn("meeting bot webhook refused", { reason: "signature" });
         return problem(c, { status: 401, code: "unauthorized", title: "Invalid signature" });
@@ -29,7 +29,7 @@ export const meetingBotWebhookRoutes = (deps: Deps) =>
       const line = await receiveMeetingBotEvent({ ...deps, logger: c.get("logger") }, event);
       if (line !== null) {
         try {
-          await services.sessions?.tellLine(line);
+          await deps.calls?.sessions?.tellLine(line);
         } catch (error) {
           c.get("logger").warn("call line not told", {
             callId: toPublicId("call", line.callId),

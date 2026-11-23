@@ -1,5 +1,4 @@
 import {
-  createAttendeeMeetingBot,
   createBetterAuthIdentity,
   createConnectorsLibrarySources,
   createCoreLibraryIndex,
@@ -97,15 +96,8 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     ...(config.callMedia && { callMedia: createLiveKitCallMedia(config.callMedia) }),
     // #1216 (ADR-0140): the call's voice bridge, which brings the agents into those calls.
     ...(config.callBridgeToken && { callBridgeToken: config.callBridgeToken }),
-    // #1043: agents in Google Meet calls, where the meeting bot is configured.
-    ...(config.meetingBot && {
-      calls: {
-        meetingBot: createAttendeeMeetingBot(config.meetingBot),
-        webhookUrl: config.meetingBot.webhookUrl,
-        sessions: createTemporalCallSessions(config.temporal),
-        ...(config.calendarInvites && { calendarInvites: config.calendarInvites }),
-      },
-    }),
+    // #1217: the workflows of the calls inside a Room, told of each line and of each reply the voice bridge said.
+    ...(config.callMedia && { calls: { sessions: createTemporalCallSessions(config.temporal) } }),
     agentRequestCaps: config.agentRequestCaps,
     // ADR-0124: browser notifications with the configured keys, or the derived pair in development only.
     ...(config.vapid !== undefined && {
