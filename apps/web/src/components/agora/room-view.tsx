@@ -38,6 +38,7 @@ import {
 } from "@/lib/api.ts";
 import type { CallAudioParticipant } from "@/lib/call-audio.ts";
 import { citedSources, piecesOf } from "@/lib/citations.ts";
+import { giveBackToComposerDraft } from "@/lib/composer-draft.ts";
 import { lazyArea } from "@/lib/lazy-area.tsx";
 import type { LiveRoom } from "@/lib/live-room.ts";
 import type { MentionTarget } from "@/lib/mentions.ts";
@@ -199,6 +200,8 @@ type Props = {
    * details, people panel nor memory; who is in it never changes.
    */
   direct?: { name: string; photo?: PersonPhoto | undefined } | undefined;
+  /** #1231: where this browser keeps the composer's draft of this Room or direct message; none in the personal chat. */
+  draftKey?: string | undefined;
 };
 
 // How long a read the API did not take waits before it is sent again (#17).
@@ -241,6 +244,7 @@ export function RoomView({
   onCreateAgent,
   initialMention,
   initialText,
+  draftKey,
   openedAt,
   openAt,
   onOpenAgents,
@@ -477,6 +481,10 @@ export function RoomView({
     onSignedOut,
     onRefused,
     onEnded,
+    // #1231: the composer is gone, so the refused message goes back to the Room's kept draft.
+    ...(draftKey !== undefined && {
+      onRefusedAfterClosing: (outgoing: Outgoing) => giveBackToComposerDraft(draftKey, outgoing.text),
+    }),
   });
   // #801: what was written on the home goes once the conversation is open: from here it is any message of the composer,
   // sent, retried or given back by the same log.
@@ -1080,6 +1088,7 @@ export function RoomView({
             names={names}
             ref={composer}
             roomName={roomName}
+            draftKey={draftKey}
             initialMention={initialMention}
             initialText={initialText}
             {...(personal && { mentionable: false, autoFocus: true, placeholder: "Ask Metis…" })}
