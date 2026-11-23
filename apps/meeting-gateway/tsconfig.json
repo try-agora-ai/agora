@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  // The DOM, for the audio bridge Playwright runs inside the meeting's page (src/adapters/browser/page-audio.ts).
+  "compilerOptions": { "lib": ["ES2024", "DOM", "DOM.Iterable"] },
+  "include": ["src", "*.ts"]
+}

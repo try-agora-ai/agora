@@ -1,4 +1,4 @@
-import { toPublicId } from "@agora/contracts";
+import { type CallEndReason, toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import { nameBasedUuid, uuidv7 } from "../../platform/ids.ts";
@@ -96,6 +96,7 @@ async function finishCall(
   scope: WorkspaceScope,
   found: CallRecord,
   author: { type: "user"; id: string } | { type: "system" },
+  reason?: CallEndReason,
 ): Promise<void> {
   // ADR-0040: a person's event never takes a name-based id; the call's one end is held by `markCallEnded` instead.
   const ended = await appendEvent<{ code: "call_already_ended" }>(
@@ -106,7 +107,7 @@ async function finishCall(
       eventId: author.type === "user" ? uuidv7(deps.clock.now()) : endedEventId(found.id),
       type: "call.ended",
       author,
-      payload: { callId: found.id },
+      payload: { callId: found.id, ...(reason !== undefined && { reason }) },
     },
     {
       authorize: async () => ok(undefined),
@@ -123,6 +124,7 @@ async function finishCall(
     callId: toPublicId("call", found.id),
     platform: found.platform,
     by: author.type,
+    ...(reason !== undefined && { reason }),
   });
   if (author.type === "system") {
     await closeCallRoomOrLog(deps, found);
@@ -159,10 +161,16 @@ export async function endCall(
 
 /**
  * #1043 (F8): the calendar event was cancelled or moved, or (#1214) the call's room could not open or the media
- * server closed it: the call ends, written by the system.
+ * server closed it: the call ends, written by the system. #1243: the meeting gateway could not stay in the call's
+ * meeting, and `reason` tells the Room why.
  */
-export async function endCallBySystem(deps: CallEndDeps, scope: WorkspaceScope, callId: string): Promise<void> {
+export async function endCallBySystem(
+  deps: CallEndDeps,
+  scope: WorkspaceScope,
+  callId: string,
+  reason?: CallEndReason,
+): Promise<void> {
   const found = await findCall(deps.db, scope, callId);
   if (found?.state !== "active") return;
-  await finishCall(deps, scope, found, { type: "system" });
+  await finishCall(deps, scope, found, { type: "system" }, reason);
 }

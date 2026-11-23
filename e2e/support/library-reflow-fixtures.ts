@@ -22,6 +22,7 @@ import {
   CreateRoomBody,
   CreateToolBody,
   DataSourceListResponse,
+  FeedbackAvailableResponse,
   LibraryFileListResponse,
   MembersResponse,
   MeResponse,
@@ -59,6 +60,7 @@ export const schemas = {
   CollectionListResponse,
   CollectionResponse,
   CollectionRoomsResponse,
+  FeedbackAvailableResponse,
   ConnectionDocumentListResponse,
   ConnectionListResponse,
   ConnectionRootListResponse,
@@ -286,6 +288,8 @@ export function routesFor(surface: LibraryCase): Record<string, Reply> {
     needsYou: 0,
     updatesSinceYouLeft: 0,
   });
+  // #1232: the shell asks whether the Agora team takes feedback here, to offer "Send feedback" in the profile menu.
+  get("/feedback", "FeedbackAvailableResponse", { available: true });
   get("/rooms?archived=true", "RoomListResponse", { rooms: [] });
   get("/collections", "CollectionListResponse", {
     collections: [{ ...collection, peopleWithAccess: 1, roomCount: 1 }],

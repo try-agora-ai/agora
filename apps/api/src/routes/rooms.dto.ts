@@ -394,6 +394,8 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
       event.author.type === "system"
         ? { type: "system" as const }
         : { type: "user" as const, id: toPublicId("user", event.author.id) };
+    // #1243 (ADR-0144): the end's `reason` is kept in the log, but leaves the API only once every web bundle in use
+    // reads it: a tab on an older bundle validates this payload strictly, and would drop the event.
     return { ...header, type: event.type, author, payload: { callId: toPublicId("call", event.payload.callId) } };
   }
   // ADR-0122: the receipt of the messages a run read at a step; the system writes it.

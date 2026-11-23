@@ -82,6 +82,12 @@ const ApiEnv = DatabaseEnv.extend({
    */
   CALL_BRIDGE_TOKEN: z.string().min(32).optional(),
   /**
+   * #1243 (ADR-0144): the token the meeting gateway sends on the API's internal routes, of at least 32 characters, the
+   * same as the gateway's. Only with the call media; without it, a call with a meeting link and the gateway's routes
+   * answer 404.
+   */
+  MEETING_GATEWAY_TOKEN: z.string().min(32).optional(),
+  /**
    * #1043 (F8): calendar invites by email. The domain of the agents' invite addresses, and the secret the email
    * worker signs each invite with. Both or none; without them the invite route answers 404.
    */
@@ -259,6 +265,10 @@ const ApiEnv = DatabaseEnv.extend({
     path: ["CALL_BRIDGE_TOKEN"],
     message: "the call's voice bridge needs the call media (LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET)",
   })
+  .refine((env) => env.MEETING_GATEWAY_TOKEN === undefined || env.LIVEKIT_URL !== undefined, {
+    path: ["MEETING_GATEWAY_TOKEN"],
+    message: "the meeting gateway needs the call media (LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET)",
+  })
   .refine((env) => env.RESEND_FROM !== undefined || env.RESEND_API_KEY === undefined, {
     path: ["RESEND_FROM"],
     message: "Resend needs a sender",
@@ -381,6 +391,7 @@ export function loadConfig(env: Env = process.env) {
         ? { url: parsed.LIVEKIT_URL, apiKey: parsed.LIVEKIT_API_KEY, apiSecret: parsed.LIVEKIT_API_SECRET }
         : undefined,
     callBridgeToken: parsed.CALL_BRIDGE_TOKEN,
+    meetingGatewayToken: parsed.MEETING_GATEWAY_TOKEN,
     // ADR-0124: "development" asks for the derived pair, only there; elsewhere, no keys means no notifications.
     vapid:
       parsed.VAPID_PUBLIC_KEY && parsed.VAPID_PRIVATE_KEY

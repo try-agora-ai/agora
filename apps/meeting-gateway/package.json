@@ -1,0 +1,27 @@
+{
+  "name": "@agora/meeting-gateway",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env --import ./src/instrument.ts src/main.ts",
+    "start": "node --enable-source-maps --import ./dist/instrument.mjs dist/main.mjs",
+    "typecheck": "bun check",
+    "test": "vitest run",
+    "build": "bun build src/main.ts src/instrument.ts --target=node --format=esm --outdir=dist --entry-naming='[name].mjs' --sourcemap=linked --external='@livekit/*' --external='@vibeconferencing/calls' --external='playwright-core'"
+  },
+  "dependencies": {
+    "@agora/contracts": "workspace:*",
+    "@agora/domain": "workspace:*",
+    "@agora/telemetry": "workspace:*",
+    "@livekit/rtc-node": "catalog:",
+    "@vibeconferencing/calls": "workspace:*",
+    "playwright-core": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

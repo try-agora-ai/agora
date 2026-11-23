@@ -43,6 +43,7 @@ test("a change in packages/contracts selects the tests of every package that dep
       "test apps/api",
       "test apps/call-bridge",
       "test apps/connectors",
+      "test apps/meeting-gateway",
       "test apps/run-worker",
       "test apps/web",
       "test packages/contracts",

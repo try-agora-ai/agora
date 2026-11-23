@@ -84,7 +84,7 @@ async function sharedRoom(browser: Browser, agentCount = 1) {
         name: agentName,
         description: "QA collaborator",
         instructions: "Answer the request.",
-        model: "gpt-5-mini",
+        model: "gpt-6-luna",
       },
     });
     expect(response.status()).toBe(201);

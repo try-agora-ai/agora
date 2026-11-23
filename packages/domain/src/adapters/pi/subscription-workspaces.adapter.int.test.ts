@@ -133,6 +133,7 @@ it("Manage Models shows commercial Luna externally and subscription Luna only in
           id: "openai",
           name: "OpenAI",
           enabled: true,
+          status: "ready",
           models: [{ id: "gpt-6-luna", name: "GPT-6 Luna", enabled: true }],
         },
       ],

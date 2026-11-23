@@ -104,7 +104,7 @@ test("suspension announces the loss of access to assistive technology", async ({
     name: `QA keeper ${crypto.randomUUID().slice(0, 8)}`,
     description: "",
     instructions: "Answer in one sentence.",
-    model: "gpt-5-mini",
+    model: "gpt-6-luna",
     collectionIds: [collection.id],
   });
   expect(keeper.status()).toBe(201);

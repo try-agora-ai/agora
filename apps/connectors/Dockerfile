@@ -12,6 +12,8 @@ COPY package.json bun.lock ./
 COPY apps/api/package.json apps/api/
 COPY apps/call-bridge/package.json apps/call-bridge/
 COPY apps/connectors/package.json apps/connectors/
+COPY apps/meeting-gateway/package.json apps/meeting-gateway/
+COPY apps/meeting-gateway/vendor/vibeconferencing-calls/package.json apps/meeting-gateway/vendor/vibeconferencing-calls/
 COPY apps/run-worker/package.json apps/run-worker/
 COPY apps/web/package.json apps/web/
 COPY packages/contracts/package.json packages/contracts/
