@@ -198,3 +198,39 @@ it("a room the server cannot close fails with the operation and the status", asy
   expect(error).toBeInstanceOf(CallMediaError);
   expect(error).toMatchObject({ operation: "close_room", status: 401 });
 });
+
+// fails if: the person is taken out of another room, or under another identity
+it("takes a participant out of the call's room", async () => {
+  const { local, seen } = await liveKitServer(() => ({ status: 200, body: {} }));
+
+  await local.removeParticipant({ room: "call_abc", identity: "user_ada" });
+
+  expect(seen).toEqual([
+    {
+      path: "/twirp/livekit.RoomService/RemoveParticipant",
+      authorized: true,
+      body: { room: "call_abc", identity: "user_ada" },
+    },
+  ]);
+});
+
+it("taking out a participant who is not in the room is a success", async () => {
+  const { local } = await liveKitServer(() => ({
+    status: 404,
+    body: { code: "not_found", msg: "participant not found" },
+  }));
+
+  await expect(local.removeParticipant({ room: "call_abc", identity: "user_ada" })).resolves.toBeUndefined();
+});
+
+// fails if: a failure of the media server passes for a person taken out
+it("a participant the server cannot take out fails with the operation and the status", async () => {
+  const { local } = await liveKitServer(() => ({ status: 503, body: { code: "unavailable", msg: "try later" } }));
+
+  const error = await local
+    .removeParticipant({ room: "call_abc", identity: "user_ada" })
+    .catch((caught: unknown) => caught);
+
+  expect(error).toBeInstanceOf(CallMediaError);
+  expect(error).toMatchObject({ operation: "remove_participant", status: 503 });
+});

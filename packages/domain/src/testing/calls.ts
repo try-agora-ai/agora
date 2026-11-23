@@ -70,10 +70,11 @@ export async function callWithLines(
 export const FAKE_CALL_MEDIA_SIGNATURE = "fake-livekit-signature";
 
 export type FakeCallMedia = CallMedia & {
-  /** The rooms opened, closed and the tokens given, in order. */
+  /** The rooms opened, closed, the tokens given and who was taken out of a room, in order. */
   readonly opened: string[];
   readonly closed: string[];
   readonly tokens: Array<Parameters<CallMedia["joinToken"]>[0]>;
+  readonly removed: Array<Parameters<CallMedia["removeParticipant"]>[0]>;
 };
 
 /**
@@ -84,17 +85,22 @@ export function fakeCallMedia(): FakeCallMedia {
   const opened: string[] = [];
   const closed: string[] = [];
   const tokens: FakeCallMedia["tokens"] = [];
+  const removed: FakeCallMedia["removed"] = [];
   return {
     url: "wss://media.test",
     opened,
     closed,
     tokens,
+    removed,
     async openRoom(room) {
       opened.push(room);
     },
     async joinToken(input) {
       tokens.push(input);
       return `token:${input.identity}@${input.room}`;
+    },
+    async removeParticipant(input) {
+      removed.push(input);
     },
     async closeRoom(room) {
       closed.push(room);

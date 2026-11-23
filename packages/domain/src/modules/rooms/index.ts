@@ -33,6 +33,7 @@ export {
   listToolEntries,
   type OutputCheckEntry,
 } from "./audit.repo.ts";
+export type { CallExits } from "./call-exits.ts";
 export { changeMemberRole } from "./change-member-role.ts";
 export { clearConversationReplyBuffers, conversationReplyBufferPrefix } from "./conversation-reply-buffer.ts";
 export {

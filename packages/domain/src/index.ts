@@ -75,6 +75,7 @@ export {
   startCall,
   takeBridgeSpeech,
   takeCallTurn,
+  withCallExits,
   writeCallNotes,
 } from "./modules/calls/index.ts";
 export { type Greeting, greet } from "./modules/example/index.ts";
