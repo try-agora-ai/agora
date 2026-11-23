@@ -1,5 +1,5 @@
 import type { SignUpMode } from "./modules/policy/index.ts";
-import type { RoomReaders } from "./modules/rooms/index.ts";
+import type { CallExits, RoomReaders } from "./modules/rooms/index.ts";
 import type { Clock } from "./platform/clock.ts";
 import type { Db } from "./platform/db/create-db.ts";
 import type { Logger } from "./platform/logger.ts";
@@ -98,6 +98,11 @@ export type Deps = {
    * calls are off and their routes answer 404.
    */
   callMedia?: CallMedia;
+  /**
+   * #1268: takes a person who stopped being an active member of Rooms out of their ongoing calls, as the calls module
+   * hands it in (`withCallExits`); absent, nobody is taken out but by the check of who enters.
+   */
+  callExits?: CallExits;
   /**
    * #1216 (ADR-0140), on the API only: the token the call's voice bridge sends on its internal routes; absent, they
    * answer 404.

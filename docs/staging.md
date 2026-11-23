@@ -75,7 +75,7 @@ Só os nomes. Os valores ficam nas variáveis do Railway e em lugar nenhum do re
 | `api` | `RESEND_FROM` | `Ágora <no-reply@tryagora.ai>` |
 | `api` | `FEEDBACK_EMAIL_TO` | Endereço do time que recebe o feedback do menu de perfil (#1232). Sem ele, "Send feedback" não aparece |
 | `api`, `run-worker` | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Par VAPID das notificações do navegador (ADR-0124), o mesmo nos dois serviços: `bunx web-push generate-vapid-keys`; contato `mailto:support@tryagora.ai`. Sem o par, nenhuma notificação sai |
-| `api` | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | A call interna na Room ([ADR-0138](adr/0138-call-interna-na-room-por-livekit.md)): o endereço `wss://…` do projeto `agora-staging` do LiveKit Cloud e uma chave de API dele. As três ou nenhuma; sem elas, as rotas de call respondem 404. O webhook do LiveKit vai para a `api` em `/internal/call-media/webhooks` e é assinado com a mesma chave, sem segredo próprio. Como a `api` não tem domínio público, o endereço cadastrado no projeto do LiveKit Cloud é o da `web`, que encaminha `/api`: `https://staging.tryagora.ai/api/internal/call-media/webhooks` (conferido pelo proxy local da web na #1219) |
+| `api` | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | A call interna na Room ([ADR-0138](adr/0138-call-interna-na-room-por-livekit.md)): o endereço `wss://…` do projeto `agora-staging` do LiveKit Cloud e uma chave de API dele. As três ou nenhuma; sem elas, as rotas de call respondem 404. O webhook do LiveKit vai para a `api` em `/internal/call-media/webhooks` e é assinado com a mesma chave, sem segredo próprio. Como a `api` não tem domínio público, o endereço cadastrado no projeto do LiveKit Cloud é o da `web`, que encaminha essa rota, e só ela, das internas (ver "Rotas internas da `api`"): `https://staging.tryagora.ai/api/internal/call-media/webhooks` (conferido pelo proxy local da web na #1219) |
 | `api`, `call-bridge` | `CALL_BRIDGE_TOKEN` | O bridge de voz da call ([ADR-0140](adr/0140-bridge-de-voz-da-call.md)): o mesmo valor, de 32 caracteres ou mais, nos dois serviços. Na `api`, só junto com as `LIVEKIT_*`; sem ele, as rotas `/internal/call-bridge/…` respondem 404 e os agents de uma call interna ficam fora dela |
 | `call-bridge` | `CALL_BRIDGE_API_URL`, `OPENAI_API_KEY`; opcionais `CALL_TRANSCRIPTION_MODEL` (`gpt-live-transcribe`), `CALL_LANGUAGES` (`pt,en`), `CALL_SPEECH_MODEL` (`gpt-realtime-2.1-mini`), `CALL_SPEECH_VOICES` (`marin,cedar`, uma por agent da call, #1217), `CALL_VOICE_SESSION` (`off`; `on` liga a voz fala-a-fala, #1218, ADR-0139), `CALL_VOICE_SESSION_MODEL` (`gpt-live-1`), `CALL_VOICE_SESSION_VOICES` (`marin,cedar`), `CALL_VOICE_SESSION_ACK_DELAY_MS`, `CALL_VOICE_SESSION_ACKNOWLEDGE` (`off`; `on` deixa ouvir a confirmação curta do modelo, fora do log da Room, decisão do fundador), `CALL_BRIDGE_POLL_MS` (2000), `LOG_LEVEL` | O endereço privado da `api` (`http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3000`, o mesmo de `API_ORIGIN` da `web`) e a chave da OpenAI para a transcrição; o bridge não tem chave do LiveKit, os tokens de agent vêm da `api` |
 | `api`, `meeting-gateway` | `MEETING_GATEWAY_TOKEN` | O gateway de reunião ([ADR-0144](adr/0144-gateway-de-reuniao-pede-trabalho-a-api.md)): o mesmo valor, de 32 caracteres ou mais, nos dois serviços. Na `api`, só vale com a mídia da call (`LIVEKIT_*`); sem ele, a call com link de reunião responde 404. |
@@ -137,6 +137,19 @@ O domínio `tryagora.ai` já está verificado. Para verificar outro (ou de novo,
 4. Em resend.com/api-keys, criar a chave com "Sending access" restrita ao domínio, e pôr em `RESEND_API_KEY`.
 
 Para conferir: convidar um endereço próprio em Members; o email chega, e o log da API mostra `email sent` com `kind` `invite`, sem o endereço.
+
+### Rotas internas da `api`
+
+As rotas `/internal/…` da `api` servem a serviços, não ao navegador, e cada uma é alcançada por um caminho só (#1272):
+
+| Rota da `api` | Quem chama | Por onde |
+| --- | --- | --- |
+| `/internal/call-media/webhooks` | LiveKit Cloud, de fora do Railway | Pela `web`, em `https://staging.tryagora.ai/api/internal/call-media/webhooks`: é a única rota interna que o proxy encaminha |
+| `/internal/call-bridge/…` | `call-bridge` | Rede privada, pelo endereço privado da `api` |
+| `/internal/meeting-gateway/…` | `meeting-gateway` | Rede privada, pelo endereço privado da `api` |
+| `/internal/calendar/…` | Email Worker dos convites (sem deploy) | Nenhum hoje: o `AGORA_API_URL` dele aponta para `api.staging.tryagora.ai`, domínio público que a `api` não tem |
+
+Qualquer outro endereço sob `/api/internal/` na `web` recebe do próprio nginx o mesmo 404 da `api`, sem chegar a ela (`apps/web/nginx.conf.template`). Uma rota interna nova que precise ser chamada de fora entra nessa regra no mesmo pull request.
 
 ### Por que `NGINX_RESOLVER`
 

@@ -420,6 +420,18 @@ web_ok="http://$(docker port "$id-web-ok" 8080/tcp | head -n1)"
 wait_for "a callback accepted through the web" \
   sh -c "curl -s -o /dev/null -w '%{http_code}' '$web_ok/api/library/connections/callback' | grep -qx 302"
 
+# fails if: the web forwards an internal route of the API other than the media server's webhook (#1272). The fake API
+# answers 302 to everything, so a 404 here came from the proxy.
+echo "== web: only the media webhook passes under /api/internal/"
+for path in /api/internal/call-bridge/calls /api/internal/meeting-gateway/work /api/internal/calendar/invites \
+  /api/%69nternal/call-bridge/calls /api//internal/meeting-gateway/work /api/internal/call-media/webhooks/x; do
+  status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$web_ok$path")
+  [ "$status" = 404 ] || { echo "$path through the web must stop at the proxy with 404; got $status" >&2; exit 1; }
+done
+status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$web_ok/api/internal/call-media/webhooks")
+[ "$status" = 302 ] ||
+  { echo "the media webhook through the web must reach the API; got $status" >&2; exit 1; }
+
 # fails if: the proxy compresses or buffers the realtime stream, so an event waits for the next one, which may take
 # minutes, before it reaches the browser (#454)
 echo "== web: the realtime stream passes each event at once, uncompressed"
