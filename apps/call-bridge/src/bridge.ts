@@ -2,7 +2,10 @@ import { errorFields } from "@agora/domain/logger";
 import { type BridgeDeps, type CallSession, startCallSession } from "./call-session.ts";
 import { AgoraApiError } from "./ports/agora-api.ts";
 
-/** A call whose session ended on its own (its room closed, an agent was taken out) is joined again after this. */
+/**
+ * A call whose session ended on its own (its room closed, an agent was taken out) is joined again after this, and the
+ * agents of a session that could not enter are tried again as often.
+ */
 const REJOIN_AFTER_MS = 10_000;
 
 export type Bridge = {
@@ -21,6 +24,8 @@ export function createBridge(deps: BridgeDeps): Bridge {
   const sessions = new Map<string, CallSession>();
   /** When a call whose session ended on its own may be joined again. */
   const rejoinAt = new Map<string, number>();
+  /** When the agents of a call's session that are not in it are tried again. */
+  const retryAt = new Map<string, number>();
   let stopping = false;
 
   return {
@@ -41,11 +46,21 @@ export function createBridge(deps: BridgeDeps): Bridge {
       for (const [callId, session] of sessions) if (!going.has(callId)) session.stop();
       for (const callId of rejoinAt.keys()) if (!going.has(callId)) rejoinAt.delete(callId);
       for (const callId of calls) {
-        if (sessions.has(callId) || (rejoinAt.get(callId) ?? 0) > now) continue;
+        const running = sessions.get(callId);
+        if (running !== undefined) {
+          if ((retryAt.get(callId) ?? 0) <= now) {
+            retryAt.set(callId, now + REJOIN_AFTER_MS);
+            running.retry();
+          }
+          continue;
+        }
+        if ((rejoinAt.get(callId) ?? 0) > now) continue;
         const session = startCallSession(deps, callId);
         sessions.set(callId, session);
+        retryAt.set(callId, now + REJOIN_AFTER_MS);
         void session.done.then(() => {
           sessions.delete(callId);
+          retryAt.delete(callId);
           rejoinAt.set(callId, deps.now() + REJOIN_AFTER_MS);
         });
       }

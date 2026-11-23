@@ -12,6 +12,8 @@ export type TranscriptionSession = {
    */
   commit(): Promise<string>;
   close(): void;
+  /** False once the session is lost (the vendor's connection closed) or closed: it hears nothing more. */
+  isOpen(): boolean;
 };
 
 export type SpeechTranscriber = {

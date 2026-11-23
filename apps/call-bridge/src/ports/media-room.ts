@@ -10,8 +10,8 @@ export type Hearing = {
   /** Whether to take the track of `identity`; a track not taken is never received. */
   wants(identity: string): boolean;
   audio(identity: string, audio: HeardAudio): void;
-  /** `identity` left the room, or stopped publishing. */
-  gone(identity: string): void;
+  /** `identity` left the room or stopped publishing; `broken` when their track failed while it was read. */
+  gone(identity: string, reason?: "broken"): void;
 };
 
 export type MediaConnection = {

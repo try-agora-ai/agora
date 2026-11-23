@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { RoomAccessFacts } from "./can-read-room.ts";
-import { canEndCall, canJoinCall, canStartCall } from "./can-start-call.ts";
+import { canBeHeardInCall, canEndCall, canJoinCall, canStartCall } from "./can-start-call.ts";
 
 const owner: AuthContext = { userId: "u1", workspaceId: "w1", role: "owner" };
 const member: AuthContext = { userId: "u2", workspaceId: "w1", role: "member" };
@@ -97,4 +97,14 @@ it.each<{ name: string; actor: AuthContext; facts: RoomAccessFacts; expected: bo
   { name: "an Owner outside the Room", actor: owner, facts: { membership: null }, expected: false },
 ])("join: $name: $expected", ({ actor, facts, expected }) => {
   expect(canJoinCall(actor, facts)).toBe(expected);
+});
+
+// fails if: what someone who is not an active member of the Room says in the call is written to it (#1216)
+it.each<{ name: string; facts: RoomAccessFacts; expected: boolean }>([
+  { name: "an active admin", facts: { membership: { role: "admin", status: "active" } }, expected: true },
+  { name: "an active member", facts: { membership: { role: "member", status: "active" } }, expected: true },
+  { name: "a suspended member", facts: { membership: { role: "member", status: "suspended" } }, expected: false },
+  { name: "someone outside the Room", facts: { membership: null }, expected: false },
+])("heard in the call, $name: $expected", ({ facts, expected }) => {
+  expect(canBeHeardInCall(facts)).toBe(expected);
 });

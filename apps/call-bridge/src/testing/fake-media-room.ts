@@ -50,6 +50,11 @@ export class FakeMediaRoom implements MediaRoom {
     this.released = true;
   }
 
+  /** `identity` stops publishing (their microphone reconnects, or they leave). */
+  stop(identity: string): void {
+    for (const one of this.joined) if (!one.left) one.hearing?.gone(identity);
+  }
+
   closeRoom(): void {
     for (const one of this.joined) one.close();
   }

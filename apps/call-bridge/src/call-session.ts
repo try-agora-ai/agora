@@ -1,4 +1,4 @@
-import { fromPublicId } from "@agora/contracts";
+import { type BridgeJoinResponse, fromPublicId } from "@agora/contracts";
 import { errorFields, type Logger } from "@agora/domain/logger";
 import { type HeardTurn, listenToPeople } from "./listening/people-listener.ts";
 import type { AgoraApi } from "./ports/agora-api.ts";
@@ -16,6 +16,8 @@ export type BridgeDeps = {
 export type CallSession = {
   /** Resolves when the bridge is out of the call, for whatever reason; never rejects. */
   readonly done: Promise<void>;
+  /** Tries again to bring in the agents that could not enter, with fresh tokens; the ones in stay. */
+  retry(): void;
   stop(): void;
 };
 
@@ -28,8 +30,9 @@ const isPerson = (identity: string) => fromPublicId("user", identity) !== undefi
 /**
  * #1216 (ADR-0140): the bridge in one call. Each agent of the call enters its room as a participant of its own, with
  * the token the API gave and its own name; the first one in listens to every person, and each turn a person speaks is
- * written to the Room as theirs. The session ends when the call's room closes, when one of its participants is taken
- * out (the bridge comes back in with all of them on its next look), or on `stop`, when the call ended.
+ * written to the Room as theirs. An agent that could not enter is tried again on `retry`, with the others staying in.
+ * The session ends when the call's room closes, when one of its agents is taken out (the bridge comes back in with all
+ * of them a little later), or on `stop`, when the call ended.
  */
 export function startCallSession(deps: BridgeDeps, callId: string): CallSession {
   const stopped = Promise.withResolvers<void>();
@@ -60,36 +63,53 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
     }
   }
 
+  const listener = listenToPeople(deps, (turn) => void write(turn));
+  const connections: MediaConnection[] = [];
+  /** The agents of the call that are not in it: the ones that could not enter. */
+  const missing = new Set<string>();
+  const anyClosed = Promise.withResolvers<void>();
+  let retrying = false;
+
+  /** Brings each agent of `agents` in; the first one in listens. */
+  async function enter(joined: BridgeJoinResponse, agents: BridgeJoinResponse["agents"]) {
+    for (const agent of agents) {
+      const listens = connections.length === 0;
+      try {
+        const connection = await deps.media.join({
+          url: joined.url,
+          token: agent.token,
+          ...(listens
+            ? {
+                hearing: {
+                  wants: isPerson,
+                  audio: (identity, audio) => listener.hear(identity, audio),
+                  gone: (identity, reason) => {
+                    // Ids only: a track that broke is told apart from a person who left.
+                    if (reason === "broken") deps.logger.warn("call track not read", { ...ids, participant: identity });
+                    listener.gone(identity);
+                  },
+                },
+              }
+            : {}),
+        });
+        connections.push(connection);
+        missing.delete(agent.agentId);
+        void connection.closed.then(() => anyClosed.resolve());
+        deps.logger.info("call agent joined", { ...ids, agentId: agent.agentId, listens });
+      } catch (error) {
+        missing.add(agent.agentId);
+        deps.logger.warn("call agent not joined", { ...ids, agentId: agent.agentId, ...errorFields(error) });
+      }
+    }
+  }
+
   async function run() {
     const joined = await deps.api.joinCall(callId);
     if (joined === null) return;
-    const listener = listenToPeople(deps, (turn) => void write(turn));
-    const connections: MediaConnection[] = [];
     try {
-      for (const agent of joined.agents) {
-        const listens = connections.length === 0;
-        try {
-          const connection = await deps.media.join({
-            url: joined.url,
-            token: agent.token,
-            ...(listens
-              ? {
-                  hearing: {
-                    wants: isPerson,
-                    audio: (identity, audio) => listener.hear(identity, audio),
-                    gone: (identity) => listener.gone(identity),
-                  },
-                }
-              : {}),
-          });
-          connections.push(connection);
-          deps.logger.info("call agent joined", { ...ids, agentId: agent.agentId, listens });
-        } catch (error) {
-          deps.logger.warn("call agent not joined", { ...ids, agentId: agent.agentId, ...errorFields(error) });
-        }
-      }
+      await enter(joined, joined.agents);
       if (connections.length === 0) return;
-      await Promise.race([stopped.promise, ...connections.map((one) => one.closed)]);
+      await Promise.race([stopped.promise, anyClosed.promise]);
     } finally {
       listener.close();
       await Promise.all(
@@ -102,8 +122,25 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
     }
   }
 
+  async function retryMissing() {
+    if (retrying || missing.size === 0 || connections.length === 0) return;
+    retrying = true;
+    try {
+      const joined = await deps.api.joinCall(callId);
+      if (joined !== null)
+        await enter(
+          joined,
+          joined.agents.filter((agent) => missing.has(agent.agentId)),
+        );
+    } catch (error) {
+      deps.logger.warn("call agents not retried", { ...ids, ...errorFields(error) });
+    } finally {
+      retrying = false;
+    }
+  }
+
   const done = run()
     .catch((error: unknown) => deps.logger.warn("call session failed", { ...ids, ...errorFields(error) }))
     .finally(() => deps.logger.info("call session ended", ids));
-  return { done, stop: () => stopped.resolve() };
+  return { done, retry: () => void retryMissing(), stop: () => stopped.resolve() };
 }

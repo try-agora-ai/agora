@@ -4,7 +4,8 @@ import { nameBasedUuid } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { findPeopleNames } from "../identity/index.ts";
-import { appendEvent, listActiveMemberIds } from "../rooms/index.ts";
+import { canBeHeardInCall } from "../policy/index.ts";
+import { appendEvent, findMembership } from "../rooms/index.ts";
 import { callRoomName } from "./call-room.ts";
 import { starterOf } from "./call-view.ts";
 import { dangerouslyFindCallById, dangerouslyListActiveInternalCalls, listCallAgents } from "./calls.repo.ts";
@@ -75,7 +76,7 @@ export async function joinCallAsBridge(
  * A turn a person spoke in the call, as the bridge heard it on their own track: a `call.utterance` of the Room,
  * written by the system with the speaker's `user_…` and name. Who spoke comes from the track's identity, which only
  * our join token gives, so it is not guessed from a name. Someone who is no longer an active member of the Room is
- * not written (null). The same turn sent again finds the line it already wrote.
+ * not written (null), decided under the Room's lock. The same turn sent again finds the line it already wrote.
  */
 export async function receiveBridgeUtterance(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "callMedia">,
@@ -86,13 +87,13 @@ export async function receiveBridgeUtterance(
   if (found === null) return err({ code: "call_not_found" });
   const ids = { callId: toPublicId("call", input.callId) };
   const userId = fromPublicId("user", input.speaker);
-  const members = await listActiveMemberIds(deps.db, found.auth, found.call.roomId);
-  if (userId === undefined || !members.includes(userId)) {
+  const dropped = () => {
     deps.logger.info("call utterance dropped", { ...ids, reason: "not_a_member" });
     return ok(null);
-  }
+  };
+  if (userId === undefined) return dropped();
   const name = (await findPeopleNames(deps.db, found.auth, [userId])).get(userId) ?? "Member";
-  const appended = await appendEvent(
+  const appended = await appendEvent<{ code: "not_a_member" }>(
     deps,
     found.auth,
     {
@@ -102,8 +103,15 @@ export async function receiveBridgeUtterance(
       author: { type: "system" },
       payload: { callId: input.callId, speaker: { name, userId }, text: input.text, durationMs: input.durationMs },
     },
-    { authorize: async () => ok(undefined) },
+    {
+      // Under the Room's lock: a member removed before it is not heard after their removal.
+      authorize: async (tx) => {
+        const membership = await findMembership(tx, found.auth, found.call.roomId, userId);
+        return canBeHeardInCall({ membership }) ? ok(undefined) : err({ code: "not_a_member" as const });
+      },
+    },
   );
+  if (!appended.ok && appended.error.code === "not_a_member") return dropped();
   if (!appended.ok) throw new Error(`A call utterance was not written (${appended.error.code})`);
   return ok({ seq: appended.value.event.seq });
 }

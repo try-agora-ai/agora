@@ -34,7 +34,7 @@ const TURN_SILENCE_MS = 600;
 type Person =
   | { kind: "opening"; waiting: HeardAudio[] }
   | { kind: "failed"; until: number }
-  | { kind: "live"; session: TranscriptionSession; vad: VoiceActivity; lastAt: number; turns: number };
+  | { kind: "live"; session: TranscriptionSession; vad: VoiceActivity; lastAt: number };
 
 export type PeopleListener = {
   hear(identity: string, audio: HeardAudio): void;
@@ -51,6 +51,11 @@ export function listenToPeople(
   const turnStart = new Map<string, number>();
   /** Part of every key: a bridge started again does not take its turns for the ones it sent before. */
   const startedAt = deps.now();
+  /**
+   * The turns this listener heard, of everyone: it numbers each key, and outlives a person's session (their track
+   * coming back, their transcription lost), so a later turn is never taken for one already written.
+   */
+  let turns = 0;
   let closed = false;
 
   async function open(identity: string, state: Extract<Person, { kind: "opening" }>) {
@@ -71,7 +76,6 @@ export function listenToPeople(
       session,
       vad: new VoiceActivity({ sampleRate: state.waiting[0]?.sampleRate ?? 24_000, silenceMs: TURN_SILENCE_MS }),
       lastAt: deps.now(),
-      turns: 0,
     };
     people.set(identity, live);
     for (const audio of state.waiting) feed(identity, live, audio);
@@ -81,9 +85,9 @@ export function listenToPeople(
     live.lastAt = deps.now();
     for (const event of live.vad.push(audio.pcm)) {
       if (event.kind === "end") {
-        live.turns += 1;
+        turns += 1;
         void commit(identity, live, {
-          n: live.turns,
+          n: turns,
           durationMs: event.atMs - (turnStart.get(identity) ?? event.atMs),
         });
         turnStart.delete(identity);
@@ -142,6 +146,12 @@ export function listenToPeople(
     hear(identity, audio) {
       if (closed) return;
       const now = deps.now();
+      // A session lost while the person still speaks (the transcriber's connection closed): a new one hears them.
+      const current = people.get(identity);
+      if (current?.kind === "live" && !current.session.isOpen()) {
+        deps.logger.warn("call listening lost", {});
+        forget(identity);
+      }
       const state = people.get(identity);
       if (state === undefined || (state.kind === "failed" && now >= state.until)) {
         sweep(now);

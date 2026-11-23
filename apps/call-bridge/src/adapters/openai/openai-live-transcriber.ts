@@ -189,6 +189,7 @@ export function createOpenAiLiveTranscriber(options: {
           lost = true;
           socket.close();
         },
+        isOpen: () => !lost,
       };
     },
   };

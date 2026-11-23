@@ -53,7 +53,7 @@ function listen(room: Room, hearing: Hearing) {
   room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack, _publication, participant) => {
     if (track.kind !== TrackKind.KIND_AUDIO) return;
     // A track that breaks while read is as good as gone: the person is heard again when it comes back.
-    read(track, participant.identity, hearing).catch(() => hearing.gone(participant.identity));
+    read(track, participant.identity, hearing).catch(() => hearing.gone(participant.identity, "broken"));
   });
   room.on(RoomEvent.TrackUnsubscribed, (_track, _publication, participant) => hearing.gone(participant.identity));
   room.on(RoomEvent.ParticipantDisconnected, (participant) => hearing.gone(participant.identity));

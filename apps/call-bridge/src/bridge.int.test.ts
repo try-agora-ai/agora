@@ -151,3 +151,59 @@ it("leaves a call that ended, and comes back to a call whose room took it out", 
   await vi.waitFor(() => expect(media.joined.every((one) => one.left)).toBe(true));
   await bridge.stop();
 });
+
+// fails if: a person whose track stopped and came back has their next turn taken for one already written (#1216)
+it("writes the turns of a person whose track came back, each once", async () => {
+  const { api, media, bridge } = bridgeWith(new FakeSpeechTranscriber().willHear("Before", "After"));
+  api.startCall(CALL, [ATLAS]);
+  await bridge.reconcile();
+  await vi.waitFor(() => expect(media.present()).toHaveLength(1));
+
+  media.speak(ADA, { pcm: tone(800), sampleRate: RATE });
+  media.speak(ADA, { pcm: silence(1_000), sampleRate: RATE });
+  await vi.waitFor(() => expect(api.utterances).toHaveLength(1));
+  media.stop(ADA);
+  media.speak(ADA, { pcm: tone(800), sampleRate: RATE });
+  media.speak(ADA, { pcm: silence(1_000), sampleRate: RATE });
+
+  await vi.waitFor(() => expect(api.utterances.map((one) => one.text)).toEqual(["Before", "After"]));
+  await bridge.stop();
+});
+
+// fails if: a person stays unheard after their transcription session was lost, while their track goes on (#1216)
+it("hears a person again after their transcription session was lost", async () => {
+  const { api, media, transcriber, bridge } = bridgeWith(new FakeSpeechTranscriber().willHear("Back again"));
+  api.startCall(CALL, [ATLAS]);
+  await bridge.reconcile();
+  await vi.waitFor(() => expect(media.present()).toHaveLength(1));
+
+  media.speak(ADA, { pcm: silence(100), sampleRate: RATE });
+  await vi.waitFor(() => expect(transcriber.sessions).toHaveLength(1));
+  await settle();
+  transcriber.lose(0);
+  media.speak(ADA, { pcm: tone(800), sampleRate: RATE });
+  media.speak(ADA, { pcm: silence(1_000), sampleRate: RATE });
+
+  await vi.waitFor(() => expect(api.utterances.map((one) => one.text)).toEqual(["Back again"]));
+  expect(transcriber.sessions.map((one) => one.closed)).toEqual([true, false]);
+  await bridge.stop();
+});
+
+// fails if: an agent that could not enter at first stays out of the call while the others are in it (#1216)
+it("brings in later an agent that could not enter at first, and keeps the others in", async () => {
+  const { api, media, bridge, advance } = bridgeWith();
+  api.startCall(CALL, [ATLAS, NOVA]);
+  media.refuse.add(`token:${ATLAS.agentId}`);
+  await bridge.reconcile();
+  await vi.waitFor(() => expect(media.present()).toEqual([`token:${NOVA.agentId}`]));
+
+  media.refuse.clear();
+  await bridge.reconcile();
+  expect(media.present()).toEqual([`token:${NOVA.agentId}`]);
+  advance(10_000);
+  await bridge.reconcile();
+
+  await vi.waitFor(() => expect(media.present()).toEqual([`token:${NOVA.agentId}`, `token:${ATLAS.agentId}`]));
+  expect(media.joined.map((one) => one.listens)).toEqual([true, false]);
+  await bridge.stop();
+});

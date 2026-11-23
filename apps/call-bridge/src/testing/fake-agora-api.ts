@@ -3,7 +3,7 @@ import type { AgoraApi } from "../ports/agora-api.ts";
 
 /**
  * #1216: the API's internal routes faked: the calls going on and each one's agents, set by the test; each turn written
- * is kept, in order. People in `strangers` are not members: their turns are not written.
+ * is kept, in order, once per key. People in `strangers` are not members: their turns are not written.
  */
 export class FakeAgoraApi implements AgoraApi {
   readonly calls = new Map<string, BridgeJoinResponse>();
@@ -36,6 +36,9 @@ export class FakeAgoraApi implements AgoraApi {
 
   async postUtterance(callId: string, utterance: BridgeUtteranceBody): Promise<number | null> {
     if (this.strangers.has(utterance.speaker)) return null;
+    // As the API: a turn sent again with the same key is the line already written.
+    const again = this.utterances.findIndex((one) => one.callId === callId && one.key === utterance.key);
+    if (again >= 0) return again + 1;
     this.utterances.push({ callId, ...utterance });
     return this.utterances.length;
   }
