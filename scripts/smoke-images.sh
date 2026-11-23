@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the `api`, `web`, `run-worker`, `core`, `credentials` and `connectors` images and checks that they start with
+# Builds the `api`, `web`, `run-worker`, `core`, `credentials`, `connectors` and `call-bridge` images and checks that they start with
 # environment variables only, against a throwaway Postgres (with pgvector), Valkey, S3 server and Temporal development server on
 # their own network. Runs in CI and on your machine.
 #
@@ -11,8 +11,8 @@ cd "$(dirname "$0")/.."
 
 group="${1:-all}"
 case "$group" in
-  all | api-web | run-worker | core-connectors | credentials) ;;
-  *) echo "usage: scripts/smoke-images.sh [api-web | run-worker | core-connectors | credentials]" >&2; exit 2 ;;
+  all | api-web | run-worker | core-connectors | credentials | call-bridge) ;;
+  *) echo "usage: scripts/smoke-images.sh [api-web | run-worker | core-connectors | credentials | call-bridge]" >&2; exit 2 ;;
 esac
 wants() { [ "$group" = all ] || [ "$group" = "$1" ]; }
 
@@ -22,10 +22,11 @@ env_probe_dir=""
 cleanup() {
   docker rm -f -v "$id-web" "$id-web-down" "$id-web-ok" "$id-web-dies" "$id-web-stops" "$id-web-filter-dies" "$id-web-slow" "$id-web-refused" "$id-fake-api" "$id-api" "$id-holder" "$id-otel-api" "$id-otlp" "$id-postgres" "$id-redis" "$id-worker" \
     "$id-temporal" "$id-openai" "$id-otlp-worker" "$id-core" "$id-core-refused" "$id-otlp-core" "$id-credentials" \
-    "$id-otlp-credentials" "$id-oauth" "$id-s3" "$id-connectors" "$id-otlp-connectors" >/dev/null 2>&1 || true
+    "$id-otlp-credentials" "$id-oauth" "$id-s3" "$id-connectors" "$id-otlp-connectors" "$id-bridge-api" "$id-bridge" \
+    >/dev/null 2>&1 || true
   docker network rm "$id" >/dev/null 2>&1 || true
   docker image rm "agora-api:$id" "agora-web:$id" "agora-api-env:$id" "agora-run-worker:$id" "agora-core:$id" \
-    "agora-credentials:$id" "agora-connectors:$id" >/dev/null 2>&1 || true
+    "agora-credentials:$id" "agora-connectors:$id" "agora-call-bridge:$id" >/dev/null 2>&1 || true
   if [ -n "$env_probe_dir" ]; then rm -rf -- "$env_probe_dir"; fi
 }
 trap cleanup EXIT
@@ -55,6 +56,8 @@ if wants core-connectors; then
 fi
 # The credentials vault too (#243).
 if wants credentials; then docker build -f rust/crates/credentials/Dockerfile -t "agora-credentials:$id" rust; fi
+# The call's voice bridge (#1216).
+if wants call-bridge; then docker build -f apps/call-bridge/Dockerfile -t "agora-call-bridge:$id" .; fi
 
 # A cold worker can recover before a warm worker's DNS cache expires (#552).
 if wants api-web; then node scripts/smoke-web-dns.mjs "agora-web:$id" "agora-api:$id"; fi
@@ -94,8 +97,8 @@ start_temporal() {
   wait_for "temporal" docker exec "$id-temporal" temporal operator cluster health --address 127.0.0.1:7233
 }
 
-# The group api-web checks the migrations themselves, below; the run worker's group only needs the database they make.
-if [ "$group" = run-worker ]; then
+# The group api-web checks the migrations themselves, below; the other groups with the API only need the database.
+if [ "$group" = run-worker ] || [ "$group" = call-bridge ]; then
   docker run --rm --network "$id" -e API_DATABASE_URL="$database_url" "agora-api:$id" node dist/migrate.mjs >/dev/null
 fi
 
@@ -1055,6 +1058,49 @@ fi
 docker rm -f -v "$id-credentials" "$id-oauth" >/dev/null
 fi
 
+# == The call's voice bridge, against the API's own image: group call-bridge.
+if wants call-bridge; then
+bridge_token=smoke-token-of-the-call-bridge-of-32-chars
+echo "== call-bridge: refuses to start without its token"
+if output=$(docker run --rm --network "$id" -e CALL_BRIDGE_API_URL=http://bridge-api:3000 -e OPENAI_API_KEY=smoke \
+  "agora-call-bridge:$id" 2>&1); then
+  echo "the call bridge started without CALL_BRIDGE_TOKEN; make it fail at startup when the variable is missing" >&2
+  exit 1
+fi
+echo "$output" | grep -q "CALL_BRIDGE_TOKEN" ||
+  { echo "the call bridge's startup error must name CALL_BRIDGE_TOKEN; got: $output" >&2; exit 1; }
+
+# fails if: the LiveKit client's native binary is missing from the image (the bridge would not start), or the bridge
+# does not reach the API's internal routes with its token
+echo "== call-bridge: up, and asks the API for its calls with its token"
+docker run -d --name "$id-bridge-api" --network "$id" --network-alias bridge-api \
+  -e API_DATABASE_URL="$database_url" -e REDIS_URL=redis://redis:6379 \
+  -e BETTER_AUTH_URL=http://localhost:8080/api/auth -e BETTER_AUTH_SECRET=smoke-test-secret-of-at-least-32-chars \
+  -e GOOGLE_CLIENT_ID=smoke -e GOOGLE_CLIENT_SECRET=smoke -e MICROSOFT_CLIENT_ID=smoke -e MICROSOFT_CLIENT_SECRET=smoke \
+  -e RESEND_API_KEY=smoke -e RESEND_FROM="Ágora <no-reply@smoke.test>" \
+  -e LIVEKIT_URL=wss://media.smoke.test -e LIVEKIT_API_KEY=smoke -e LIVEKIT_API_SECRET=smoke-livekit-secret \
+  -e CALL_BRIDGE_TOKEN="$bridge_token" "agora-api:$id" >/dev/null
+wait_for "the API of the call bridge" docker exec "$id-bridge-api" node -e \
+  'fetch("http://127.0.0.1:3000/health").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))'
+start_bridge() { # start_bridge <token>
+  docker run -d --name "$id-bridge" --network "$id" -e CALL_BRIDGE_API_URL=http://bridge-api:3000 \
+    -e CALL_BRIDGE_TOKEN="$1" -e OPENAI_API_KEY=smoke -e CALL_BRIDGE_POLL_MS=250 "agora-call-bridge:$id" >/dev/null
+}
+start_bridge smoke-wrong-token-of-the-call-bridge-000000
+wait_for "the call bridge refused by the API with a wrong token" \
+  sh -c "docker logs '$id-bridge' 2>&1 | grep -q 'call bridge could not list calls.*\"status\":401'"
+docker rm -f -v "$id-bridge" >/dev/null
+start_bridge "$bridge_token"
+wait_for "the call bridge" sh -c "docker logs '$id-bridge' 2>&1 | grep -q 'call bridge started'"
+# A few looks at the API, at 250 ms each: none refused.
+sleep 2
+if docker logs "$id-bridge" 2>&1 | grep -q "could not list calls"; then
+  echo "the call bridge could not list the calls with the API's token: $(docker logs "$id-bridge" 2>&1 | tail -n5)" >&2
+  exit 1
+fi
+docker rm -f -v "$id-bridge" "$id-bridge-api" >/dev/null
+fi
+
 # Last: it stops Valkey, which the API started above needs.
 if wants api-web; then
 echo "== api: 503 with Redis down"
@@ -1066,7 +1112,7 @@ echo "$response"
 fi
 
 if [ "$group" = all ]; then
-  echo "api, web, run-worker, core, credentials and connectors images start with environment variables only"
+  echo "api, web, run-worker, core, credentials, connectors and call-bridge images start with environment variables only"
 else
   echo "the images of the group $group start with environment variables only"
 fi

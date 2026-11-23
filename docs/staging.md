@@ -14,6 +14,7 @@ O código não sabe que roda no Railway (ADR-0021): nada em `apps/`, `packages/`
 | `core` | `rust/crates/core/Dockerfile`, porta 3100; banco `agora_core` | Não | Sim |
 | `credentials` | `rust/crates/credentials/Dockerfile`, porta 3200; banco `agora_credentials` | Não | Sim |
 | `connectors` | `apps/connectors/Dockerfile`, porta 3300; banco `agora_connectors`; workers no Temporal Cloud | Não | Não: long-poll no Temporal |
+| `call-bridge` *(a criar na #1219)* | `apps/call-bridge/Dockerfile`; sem porta, sem banco ([ADR-0140](adr/0140-bridge-de-voz-da-call.md)); uma instância só | Não | Não: pergunta à `api` as calls a cada 2 s |
 | `Postgres` | PostgreSQL 18 com a extensão pgvector (os vetores do Core, [ADR-0128](adr/0128-busca-vetorial-do-core-em-pgvector.md)): imagem do template oficial do Railway (`ghcr.io/railwayapp-templates/postgres-ssl:18`, com `vector` 0.8.7 em 2026-11-17), com o volume dele | Não | Não |
 | `valkey` | Imagem `valkey/valkey:9.1` com volume em `/data` (ADR-0017) | Não | Não |
 
@@ -74,6 +75,8 @@ Só os nomes. Os valores ficam nas variáveis do Railway e em lugar nenhum do re
 | `api` | `RESEND_FROM` | `Ágora <no-reply@tryagora.ai>` |
 | `api`, `run-worker` | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Par VAPID das notificações do navegador (ADR-0124), o mesmo nos dois serviços: `bunx web-push generate-vapid-keys`; contato `mailto:support@tryagora.ai`. Sem o par, nenhuma notificação sai |
 | `api` | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | A call interna na Room ([ADR-0138](adr/0138-call-interna-na-room-por-livekit.md)): o endereço `wss://…` do projeto `agora-staging` do LiveKit Cloud e uma chave de API dele. As três ou nenhuma; sem elas, as rotas de call respondem 404. O webhook do LiveKit vai para a `api` em `/internal/call-media/webhooks` e é assinado com a mesma chave, sem segredo próprio |
+| `api`, `call-bridge` | `CALL_BRIDGE_TOKEN` | O bridge de voz da call ([ADR-0140](adr/0140-bridge-de-voz-da-call.md)): o mesmo valor, de 32 caracteres ou mais, nos dois serviços. Na `api`, só junto com as `LIVEKIT_*`; sem ele, as rotas `/internal/call-bridge/…` respondem 404 e os agents de uma call interna ficam fora dela |
+| `call-bridge` | `CALL_BRIDGE_API_URL`, `OPENAI_API_KEY`; opcionais `CALL_TRANSCRIPTION_MODEL` (`gpt-live-transcribe`), `CALL_LANGUAGES` (`pt,en`), `CALL_BRIDGE_POLL_MS` (2000), `LOG_LEVEL` | O endereço privado da `api` (`http://${{api.RAILWAY_PRIVATE_DOMAIN}}:<porta>`) e a chave da OpenAI para a transcrição; o bridge não tem chave do LiveKit, os tokens de agent vêm da `api` |
 | `api` | `PORT`, `HOST` | Não definir: `3000` e `::`, que escuta em IPv6 e IPv4 |
 | `api` | `RAILWAY_DOCKERFILE_PATH` | `apps/api/Dockerfile` |
 | `api` | `OTEL_EXPORTER_OTLP_ENDPOINT` | Endpoint OTLP da stack do Grafana Cloud (`https://otlp-gateway-<região>.grafana.net/otlp`), do tile "OpenTelemetry" do portal (ADR-0033). Sem ela, nada é enviado |

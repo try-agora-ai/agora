@@ -1,5 +1,6 @@
 import { errorFields } from "@agora/domain/logger";
 import { type BridgeDeps, type CallSession, startCallSession } from "./call-session.ts";
+import { AgoraApiError } from "./ports/agora-api.ts";
 
 /** A call whose session ended on its own (its room closed, an agent was taken out) is joined again after this. */
 const REJOIN_AFTER_MS = 10_000;
@@ -29,7 +30,10 @@ export function createBridge(deps: BridgeDeps): Bridge {
       try {
         calls = await deps.api.listCalls();
       } catch (error) {
-        deps.logger.warn("call bridge could not list calls", errorFields(error));
+        deps.logger.warn("call bridge could not list calls", {
+          ...errorFields(error),
+          ...(error instanceof AgoraApiError ? { status: error.status } : {}),
+        });
         return;
       }
       const now = deps.now();

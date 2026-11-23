@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { ciPlan, fullPlan } from "./ci-plan.mjs";
 
 /** The groups of `scripts/smoke-images.sh`: each builds only the images its checks start. */
-export const IMAGE_GROUPS = ["api-web", "run-worker", "core-connectors", "credentials"];
+export const IMAGE_GROUPS = ["api-web", "run-worker", "core-connectors", "credentials", "call-bridge"];
 
 /**
  * #1090, the founder's decision of 2026-11-18: a pull request runs only the jobs that fit their budget, measured on

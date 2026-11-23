@@ -849,6 +849,21 @@ model {
       }
     }
 
+    callBridge = servico 'Bridge de voz da call' {
+      #typescript #proprio #construindo
+      technology 'Node.js, @livekit/rtc-node (Apache 2.0), transcrição em tempo real da OpenAI (gpt-live-transcribe) por WebSocket (#1216, ADR-0140)'
+      description '''
+        Um processo para todas as calls internas das Rooms, sem banco e sem Valkey:
+        pergunta à API, a cada 2 s, quais calls estão acontecendo, e em cada uma põe
+        cada agent como um participante próprio do canal do LiveKit, com o token de
+        agent que a API emitiu. O primeiro agent ouve cada pessoa na própria trilha
+        (identidade user_… vinda do token), acha o fim da fala por energia, transcreve
+        e manda a fala à API, que a grava como call.utterance. Trilha de agent não é
+        assinada nem transcrita. Se cair, a call das pessoas continua; ao voltar, entra
+        de novo. Não grava áudio; fala e texto não vão para log nem telemetria.
+      '''
+    }
+
     connectors = servico 'Connectors Worker' {
       #typescript #v1 #fork-dust #e2 #construindo
       technology 'Node.js, Hono, Temporal TypeScript SDK, Drizzle; API pública do Notion por HTTP direto (ADR-0049); Drive API v3 e Sheets API v4 por HTTP direto (ADR-0050)'
@@ -1136,6 +1151,10 @@ model {
   agora.api.calls -> livekit 'abre e fecha o canal de áudio da call e assina os tokens de entrada (HTTP, porta CallMedia, #1214)'
   livekit -> agora.api.calls 'webhooks assinados com a chave da API: entrada, saída e canal fechado (#1214)'
   agora.web -> livekit 'áudio da call por WebRTC, com o token que a API deu (#1215)'
+  agora.callBridge -> agora.api.calls 'lista as calls internas, pede um token por agent e grava a fala de cada pessoa (HTTP interno, com token; #1216, ADR-0140)'
+  agora.callBridge -> livekit 'um participante por agent; ouve a trilha de cada pessoa (WebRTC, #1216)'
+  agora.callBridge -> llm 'transcrição em tempo real da fala de cada pessoa (gpt-live-transcribe, #1216)'
+  agora.callBridge -> observability 'OTLP/HTTP'
   agora.api.calls -> attendee 'envia e retira bots, toca a voz do agent e escreve no chat da call (HTTP, porta MeetingBot, #1043)'
   attendee -> agora.api.calls 'webhooks assinados por HMAC: falas, estado do bot, quem fala e quem está (#1043)'
   cloudflareEmail -> agora.api.calls 'convite da agenda, assinado com carimbo de tempo (#1043, F8)'
