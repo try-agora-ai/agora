@@ -138,6 +138,8 @@ type Props = {
       members: OpenedMember[];
     };
   initialHistory?: ReturnType<typeof fetchRoomEvents>;
+  /** #1233: the seq of the message the Room's link opens at; the Room opens at its end without one. */
+  openAt?: number | undefined;
   workspaceName: string;
   user: MeResponse["user"];
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
@@ -237,6 +239,7 @@ export function RoomView({
   initialMention,
   initialText,
   openedAt,
+  openAt,
   onOpenAgents,
   onOpenTools,
   onOpenRun,
@@ -708,7 +711,13 @@ export function RoomView({
   // It counts as told only once the API took it: a failure is sent again when the tab shows again, with the next
   // message or after SEEN_RETRY_MS. Page exit may send a newer seq alongside an outstanding read: its response
   // cannot be awaited when the page's JavaScript is about to stop (#459).
-  const lastShown = log.events.at(-1)?.seq ?? 0;
+  // #1233: opened by a message's link, only what showed since that message counts, until the person reaches the end.
+  const [seenUpTo, setSeenUpTo] = useState<number | null>(openAt === undefined ? null : 0);
+  const onShownUpTo = useCallback((seq: number) => {
+    setSeenUpTo((current) => (current === null || seq === Number.POSITIVE_INFINITY ? null : Math.max(current, seq)));
+  }, []);
+  const loadedUpTo = log.events.at(-1)?.seq ?? 0;
+  const lastShown = seenUpTo === null ? loadedUpTo : Math.min(loadedUpTo, seenUpTo);
   const latest = useRef(lastShown);
   latest.current = lastShown;
   const shown = useRef(0);
@@ -927,6 +936,8 @@ export function RoomView({
           stopRetries={stopRetries}
           nameOf={nameOf}
           stickToBottom={stickToBottom}
+          openAt={openAt}
+          onShownUpTo={seenUpTo === null ? undefined : onShownUpTo}
           onOpenCall={meetingsShown ? (callId, trigger) => openMeetings(trigger, callId) : undefined}
           onSources={(seq, trigger) => {
             setContextSeq(seq);

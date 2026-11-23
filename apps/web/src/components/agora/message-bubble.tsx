@@ -1,5 +1,5 @@
 import type { AttachmentResponse } from "@agora/contracts";
-import { BookOpen, Check, ChevronRight, Copy } from "lucide-react";
+import { BookOpen, Check, ChevronRight, Copy, Link } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAfter } from "@/hooks/use-after.ts";
@@ -48,6 +48,8 @@ type Props = Variant & {
   seq?: number;
   /** Reached from a quote: marked for a moment. */
   highlighted?: boolean;
+  /** #1233: the full address of the message, which "Copy link" copies; a message without one has no link. */
+  link?: string | undefined;
   /** The sources an agent's reply cites (#250), by number; a reply without them shows no list of sources. */
   citations?: CitedSource[];
   /** #435: the version of the agent that wrote the reply; a reply written before it travelled with it has none. */
@@ -129,6 +131,7 @@ function MessageContent(props: Props) {
     quote,
     seq,
     highlighted = false,
+    link,
     citations = [],
     agentVersion,
     onSources,
@@ -142,15 +145,17 @@ function MessageContent(props: Props) {
   const agent = actor === "agent";
   const own = actor === "self";
   const postedAt = at ?? reply?.at;
-  const [copyState, setCopyState] = useState<"copied" | "failed">();
-  async function copy() {
+  const [copyState, setCopyState] = useState<"copied" | "failed" | "linkCopied">();
+  async function copy(what: "text" | "link") {
     try {
-      await navigator.clipboard.writeText(agent ? copyableAgentText(text) : text);
-      setCopyState("copied");
+      await navigator.clipboard.writeText(what === "link" ? (link ?? "") : agent ? copyableAgentText(text) : text);
+      setCopyState(what === "link" ? "linkCopied" : "copied");
     } catch {
       setCopyState("failed");
     }
   }
+  const actionClass =
+    "size-8 text-muted-foreground opacity-0 after:absolute after:-inset-1.5 group-focus-within/message:opacity-100 group-hover/message:opacity-100 hover:text-foreground [@media(pointer:coarse)]:opacity-100";
   // #873: cards, on the side of the message; a card keeps out of the colored bubble, above its text.
   const files = attachments.length > 0 && (
     <ul aria-label="Attachments" className={cn("flex max-w-full flex-wrap gap-1.5", own && "justify-end")}>
@@ -165,7 +170,7 @@ function MessageContent(props: Props) {
       ))}
     </ul>
   );
-  const actions = text !== "" && (
+  const actions = (text !== "" || link !== undefined) && (
     <div className={cn("absolute top-0 flex items-center gap-2", own ? "right-full mr-1.5" : "right-0")}>
       {own && continuation && postedAt && (
         // #873: a grouped message repeats no time on sight; the pointer or the keyboard asks for it, where there is room.
@@ -177,21 +182,46 @@ function MessageContent(props: Props) {
           {formatTime(new Date(postedAt))}
         </span>
       )}
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Copy message"
-        onClick={() => void copy()}
-        className="relative size-8 text-muted-foreground opacity-0 after:absolute after:-inset-1.5 group-focus-within/message:opacity-100 group-hover/message:opacity-100 hover:text-foreground [@media(pointer:coarse)]:opacity-100"
-      >
-        {copyState === "copied" ? (
-          <Check role="img" aria-label="Copied" data-icon="inline-start" />
-        ) : (
-          <Copy role="img" aria-label="Copy" data-icon="inline-start" />
-        )}
-      </Button>
+      {text !== "" && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Copy message"
+          onClick={() => void copy("text")}
+          className={cn("relative", actionClass)}
+        >
+          {copyState === "copied" ? (
+            <Check role="img" aria-label="Copied" data-icon="inline-start" />
+          ) : (
+            <Copy role="img" aria-label="Copy" data-icon="inline-start" />
+          )}
+        </Button>
+      )}
+      {link !== undefined && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Copy link"
+          title="Copy link"
+          onClick={() => void copy("link")}
+          // #1233: the gutter is one button wide, so Copy link goes under Copy and never over the text.
+          className={cn(text === "" ? "relative" : "absolute top-full right-0 mt-1", actionClass)}
+        >
+          {copyState === "linkCopied" ? (
+            <Check role="img" aria-label="Link copied" data-icon="inline-start" />
+          ) : (
+            <Link role="img" aria-label="Link" data-icon="inline-start" />
+          )}
+        </Button>
+      )}
       <span role="status" className="sr-only">
-        {copyState === "copied" ? "Copied" : copyState === "failed" ? "Could not copy. Try again." : ""}
+        {copyState === "copied"
+          ? "Copied"
+          : copyState === "linkCopied"
+            ? "Link copied"
+            : copyState === "failed"
+              ? "Could not copy. Try again."
+              : ""}
       </span>
     </div>
   );
