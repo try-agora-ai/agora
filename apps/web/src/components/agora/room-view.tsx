@@ -1,5 +1,5 @@
 import type { AttachmentResponse, MeResponse, ProblemCode, RoomResponse } from "@agora/contracts";
-import { MessageCircle, MessageSquare, Phone } from "lucide-react";
+import { MessageCircle, MessageSquare, Phone, Video } from "lucide-react";
 import {
   type ComponentProps,
   type ReactNode,
@@ -534,8 +534,12 @@ export function RoomView({
   const { archived } = archive;
   // #1043, #1215: the Room's call. Read only where one can be: a server with the call media (LIVEKIT_*) lets an admin
   // start one (canStartCall), and the log shows anyone else that one happened.
+  // #1244 (ADR-0143): and a server with the meeting gateway lets a member bring agents to an external meeting.
   const callsShown =
-    !personal && (permissions.canStartCall || log.events.some((event) => event.type.startsWith("call.")));
+    !personal &&
+    (permissions.canStartCall ||
+      permissions.canBringAgentToMeeting ||
+      log.events.some((event) => event.type.startsWith("call.")));
   const roomCall = useRoomCall({
     client,
     roomId: room.id,
@@ -546,8 +550,10 @@ export function RoomView({
   });
   // #1070: Meetings, and the cards of calls that open it, only where the server has calls: a member sees them once it
   // answered the call. One without the call media answers 404, and the Room shows nothing of the calls it had.
-  const meetingsShown = callsShown && (permissions.canStartCall || roomCall.answered);
-  const [callDialog, setCallDialog] = useState(false);
+  const meetingsShown =
+    callsShown && (permissions.canStartCall || permissions.canBringAgentToMeeting || roomCall.answered);
+  // Which dialog is open: a call inside the Room, or (#1244) bringing agents to an external meeting.
+  const [callDialog, setCallDialog] = useState<"room" | "meeting" | null>(null);
   const activeCall = roomCall.call;
   const startedCall =
     activeCall !== null &&
@@ -650,6 +656,17 @@ export function RoomView({
   const callStrip = (presence: CallPresence) => (
     <CallStrip
       presence={presence}
+      meeting={
+        activeCall === null || activeCall.platform === "livekit"
+          ? undefined
+          : {
+              platform: activeCall.platform,
+              state: activeCall.meetingState,
+              agentNames: activeCall.agents.map((agent) => agent.name),
+            }
+      }
+      onRetry={() => void roomCall.retry()}
+      retrying={roomCall.retrying}
       whoIs={whoIsInCall}
       canEnd={permissions.canStartCall || startedCall}
       ending={roomCall.ending}
@@ -903,17 +920,36 @@ export function RoomView({
           meetingsOpen={meetings !== null}
           toggleMeetings={meetingsShown ? toggleMeetings : undefined}
           callAction={
-            permissions.canStartCall && activeCall === null && !archived && !personal ? (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Start call"
-                title="Start call"
-                onClick={() => setCallDialog(true)}
-                className="shrink-0 text-foreground hover:text-foreground"
-              >
-                <Phone aria-hidden />
-              </Button>
+            activeCall === null &&
+            !archived &&
+            !personal &&
+            (permissions.canStartCall || permissions.canBringAgentToMeeting) ? (
+              <>
+                {permissions.canBringAgentToMeeting && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Bring agent to meeting"
+                    title="Bring agent to meeting"
+                    onClick={() => setCallDialog("meeting")}
+                    className="shrink-0 text-foreground hover:text-foreground"
+                  >
+                    <Video aria-hidden />
+                  </Button>
+                )}
+                {permissions.canStartCall && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Start call"
+                    title="Start call"
+                    onClick={() => setCallDialog("room")}
+                    className="shrink-0 text-foreground hover:text-foreground"
+                  >
+                    <Phone aria-hidden />
+                  </Button>
+                )}
+              </>
             ) : undefined
           }
         />
@@ -1186,8 +1222,11 @@ export function RoomView({
         />
       )}
       <StartCallDialog
-        open={callDialog}
-        onClose={() => setCallDialog(false)}
+        // One per place, so a link typed for a meeting does not linger in the other.
+        key={callDialog ?? "closed"}
+        place={callDialog ?? "room"}
+        open={callDialog !== null}
+        onClose={() => setCallDialog(null)}
         agents={people.agents.filter((agent) => !agent.archived)}
         onSubmit={roomCall.start}
       />

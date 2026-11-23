@@ -16,6 +16,9 @@ const CALL: CallResponse = {
   roomId: ROOM_A.id,
   state: "active",
   startedAt: "2026-11-22T10:00:00.000Z",
+  platform: "livekit",
+  meetingUrl: null,
+  meetingState: null,
   agents: [{ agentId: SCOUT, name: "Scout", state: "joining", silencedUntil: null, handRaised: false }],
 };
 const JOIN: CallJoinResponse = {
@@ -59,7 +62,7 @@ const ended = (seq: number): RoomEvent => ({
 
 function openRoom(
   routes: Parameters<typeof renderApp>[0],
-  { admin, events = [] }: { admin: boolean; events?: RoomEvent[] },
+  { admin, events = [], meetings = false }: { admin: boolean; events?: RoomEvent[]; meetings?: boolean },
 ) {
   return renderApp(
     {
@@ -78,6 +81,7 @@ function openRoom(
             { agentId: LEDGER, name: "Ledger", archived: true },
           ],
           canStartCall: admin,
+          canBringAgentToMeeting: meetings,
         },
       },
       [`${ROOM_URL}/events`]: { status: 200, body: { events, lastSeq: events.at(-1)?.seq ?? 0 } },
@@ -302,4 +306,72 @@ it("a Room shows nothing of calls on a server without the call media", async () 
   expect(screen.queryByRole("button", { name: "Start call" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Join call" })).toBeNull();
   expect(screen.queryByRole("button", { name: /Open in Meetings/ })).toBeNull();
+});
+
+// #1244 (ADR-0143): a member brings an agent to an external meeting from the Room.
+const MEET = "https://meet.google.com/abc-defg-hij";
+const inMeeting = (meetingState: CallResponse["meetingState"], callId = CALL_ID): CallResponse => ({
+  ...CALL,
+  callId,
+  platform: "google_meet",
+  meetingUrl: MEET,
+  meetingState,
+});
+const IN_MEETING = (meetingState: CallResponse["meetingState"], callId = CALL_ID): Answer => ({
+  status: 200,
+  body: { call: inMeeting(meetingState, callId) },
+});
+
+// fails if: a member who is not an admin cannot bring an agent to a meeting, the link is not sent, or the Room's audio
+// is joined or offered for a call that happens in the meeting
+it("a member brings an agent to a Google Meet meeting from the header, and the band follows it without the Room's audio", async () => {
+  const { api, call } = openRoom(
+    {
+      [ACTIVE]: [NO_CALL, IN_MEETING("lobby"), ...always(IN_MEETING("lobby"))],
+      [`POST ${ROOM_URL}/calls`]: { status: 201, body: inMeeting(null) },
+    },
+    { admin: false, meetings: true },
+  );
+  expect(screen.queryByRole("button", { name: "Start call" })).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "Bring agent to meeting" }));
+  const dialog = await screen.findByRole("dialog", { name: "Bring agent to meeting" });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Meeting link" }), { target: { value: MEET } });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Scout" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Bring to meeting" }));
+
+  await waitFor(() => expect(band()).toHaveTextContent("Scout is joining the Google Meet meeting…"));
+  const body = StartCallBody.parse(api.bodies[0]);
+  expect(body).toMatchObject({ meetingUrl: MEET, agentIds: [SCOUT] });
+  expect(api.requests).not.toContain(JOIN_URL);
+  expect(call.connections).toEqual([]);
+  expect(screen.queryByRole("button", { name: "Join call" })).toBeNull();
+});
+
+// fails if: "Bring agent to meeting" shows on a server without the meeting gateway
+it("a Room does not offer to bring an agent to a meeting without the meeting gateway", async () => {
+  openRoom({ [ACTIVE]: NO_CALL }, { admin: true, meetings: false });
+  expect(await screen.findByRole("button", { name: "Start call" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Bring agent to meeting" })).toBeNull();
+});
+
+// fails if: Try again does not end the refused call and bring the same agents to the same meeting
+it("after the meeting refused the agent, Try again brings it to the same meeting in a new call", async () => {
+  // The readings of the call answer the refused one until Try again, and the new one after it.
+  const readings = always(IN_MEETING("denied"));
+  const { api } = openRoom(
+    {
+      [ACTIVE]: readings,
+      [`DELETE ${ROOM_URL}/calls/${CALL_ID}`]: { status: 200, body: { ...CALL, state: "ended" } },
+      [`POST ${ROOM_URL}/calls`]: { status: 201, body: inMeeting("joining", CALL_B_ID) },
+    },
+    { admin: false, meetings: true, events: [started(1, USER.id)] },
+  );
+  expect(await screen.findByText("Google Meet did not let Scout in")).toBeVisible();
+  const tryAgain = await screen.findByRole("button", { name: "Try again" });
+  readings.splice(0, readings.length, ...always(IN_MEETING("joining", CALL_B_ID)));
+  fireEvent.click(tryAgain);
+
+  await waitFor(() => expect(band()).toHaveTextContent("Scout is joining the Google Meet meeting…"));
+  expect(api.requests).toContain(`DELETE ${ROOM_URL}/calls/${CALL_ID}`);
+  expect(StartCallBody.parse(api.bodies.at(-1))).toMatchObject({ meetingUrl: MEET, agentIds: [SCOUT] });
 });

@@ -5,12 +5,12 @@ import { findAgentSummaries } from "../agents/index.ts";
 import { findActiveRole, findPeopleNames, findPhotoVersions } from "../identity/index.ts";
 import {
   canArchiveRoom,
+  canBringAgentToMeeting,
   canConfirmMemory,
   canManageMembers,
   canManageRoomAgents,
   canRenameRoom,
   canRestoreRoom,
-  canBringAgentToMeeting,
   canStartCall,
 } from "../policy/index.ts";
 import { openRoomForReading } from "./owner-opening.ts";

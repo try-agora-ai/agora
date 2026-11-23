@@ -47,6 +47,7 @@ export {
   CallParam,
   CallPlatform,
   CallResponse,
+  type MeetingPlatform,
   MeetingState,
   meetingPlatformOf,
   RoomCallListing,

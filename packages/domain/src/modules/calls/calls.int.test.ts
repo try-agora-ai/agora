@@ -194,7 +194,12 @@ it("a gateway that does not leave fails the end, and ending the call again takes
 it("the call in progress carries the meeting's link and where the gateway is in it; a silent gateway leaves it null", async () => {
   const { deps } = meetingDeps();
   const { owner, roomId, agentId } = await roomWithAgent(deps, ADA);
-  const started = await startCall(deps, owner, { roomId, meetingUrl: ZOOM, agentIds: [agentId], eventId: randomUUID() });
+  const started = await startCall(deps, owner, {
+    roomId,
+    meetingUrl: ZOOM,
+    agentIds: [agentId],
+    eventId: randomUUID(),
+  });
   if (!started.ok) throw new Error(started.error.code);
 
   const active = await getActiveCall(deps, owner, roomId);
