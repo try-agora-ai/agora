@@ -283,14 +283,23 @@ it("State=Empty while nothing is written, State=Drafting with text", () => {
   expect(composer()).toHaveAttribute("data-state", "empty");
 });
 
-// fails if: sending nothing is not State=Error empty, with the line above that says what to fix
-it("State=Error empty after sending nothing, with the line above the composer", () => {
+// fails if: with nothing to send the Send button is enabled, or Enter shows an error (#1295)
+it("with nothing to send, Send is disabled and Enter does nothing, without an error", () => {
   const { composer } = renderComposer();
+  const send = screen.getByRole("button", { name: "Send message" });
+  const message = screen.getByRole("textbox", { name: "Message" });
 
-  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  expect(send).toBeDisabled();
+  write("   \n ");
+  expect(send).toBeDisabled();
+  fireEvent.keyDown(message, { key: "Enter" });
 
-  expect(composer()).toHaveAttribute("data-state", "errorEmpty");
-  expect(screen.getByRole("alert")).toHaveTextContent("Write a message before sending it.");
+  expect(message).toHaveValue("   \n ");
+  expect(composer()).toHaveAttribute("data-state", "drafting");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(message).toHaveAttribute("aria-invalid", "false");
+  write("Hi");
+  expect(send).toBeEnabled();
 });
 
 // fails if: from 19,000 characters the composer is not State=Near limit, or over 20,000 not State=Error too long
@@ -569,8 +578,8 @@ it("restore takes away the action of the refusal before it", () => {
 it("fill replaces the draft, clears the warning and leaves the caret at its end, in focus", () => {
   const { ref } = renderComposer();
   const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
-  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
-  expect(screen.getByRole("alert")).toBeVisible();
+  act(() => ref.current?.giveBack("x", "Refused."));
+  expect(screen.getByRole("alert")).toHaveTextContent("Refused.");
   act(() => box.blur());
   act(() => ref.current?.fill("A question"));
   expect(box).toHaveValue("A question");
