@@ -11,6 +11,7 @@ const settings = (
     openai?: boolean;
     mini?: boolean;
     anthropic?: boolean;
+    deepseek?: "not_configured" | "unreachable";
     defaultModelId?: string | null;
     defaultModelChosen?: boolean;
   } = {},
@@ -20,6 +21,7 @@ const settings = (
       id: "openai",
       name: "OpenAI",
       enabled: overrides.openai ?? true,
+      status: "ready",
       models: [
         { id: "gpt-5", name: "GPT-5", enabled: true },
         { id: "gpt-5-mini", name: "GPT-5 mini", enabled: overrides.mini ?? true },
@@ -29,8 +31,12 @@ const settings = (
       id: "anthropic",
       name: "Anthropic",
       enabled: overrides.anthropic ?? true,
+      status: "ready",
       models: [{ id: "claude", name: "Claude", enabled: true }],
     },
+    ...(overrides.deepseek === undefined
+      ? []
+      : [{ id: "deepseek", name: "DeepSeek", enabled: true, status: overrides.deepseek, models: [] }]),
   ],
   defaultModelId: overrides.defaultModelId ?? null,
   // A default given is the Owner's unless said otherwise (#1155).
@@ -58,6 +64,9 @@ function renderModels(routes: Parameters<typeof fakeApiFetch>[0]) {
   );
   return { ...api, signedOut: () => signedOut };
 }
+
+// What the page showed of `settings()`, which every save sends (#1225).
+const SHOWN = { providers: ["openai", "anthropic"], models: ["gpt-5", "gpt-5-mini", "claude"] };
 
 const provider = (name: string) => screen.getByRole("region", { name });
 
@@ -102,7 +111,9 @@ it("switching a model off saves it and shows it off", async () => {
 
   await waitFor(() => expect(screen.getByRole("switch", { name: "GPT-5 mini" })).not.toBeChecked());
   expect(screen.getByRole("switch", { name: "GPT-5 mini" })).toHaveAttribute("aria-checked", "false");
-  expect(api.bodies).toEqual([{ disabledProviders: [], disabledModels: ["gpt-5-mini"], defaultModelId: null }]);
+  expect(api.bodies).toEqual([
+    { disabledProviders: [], disabledModels: ["gpt-5-mini"], defaultModelId: null, shown: SHOWN },
+  ]);
 });
 
 // fails if: a provider switched off leaves its models switchable, or switching it off keeps it as the default's
@@ -120,7 +131,9 @@ it("switching the default's provider off leaves the default to the API and greys
 
   await waitFor(() => expect(screen.getByRole("switch", { name: "Anthropic" })).not.toBeChecked());
   expect(screen.getByRole("switch", { name: "Anthropic" })).toHaveAttribute("aria-checked", "false");
-  expect(api.bodies).toEqual([{ disabledProviders: ["anthropic"], disabledModels: [], defaultModelId: null }]);
+  expect(api.bodies).toEqual([
+    { disabledProviders: ["anthropic"], disabledModels: [], defaultModelId: null, shown: SHOWN },
+  ]);
   expect(within(provider("Anthropic")).getByRole("switch", { name: "Claude" })).toBeDisabled();
   expect(within(provider("Anthropic")).getByText("Off: agents can't choose its models")).toBeVisible();
   const choices = within(screen.getByRole("combobox", { name: "Default model for new agents" })).getAllByRole("option");
@@ -142,7 +155,12 @@ it("choosing the default saves it", async () => {
   });
 
   await waitFor(() => expect(api.bodies).toHaveLength(1));
-  expect(api.bodies[0]).toEqual({ disabledProviders: [], disabledModels: ["gpt-5-mini"], defaultModelId: "claude" });
+  expect(api.bodies[0]).toEqual({
+    disabledProviders: [],
+    disabledModels: ["gpt-5-mini"],
+    defaultModelId: "claude",
+    shown: SHOWN,
+  });
   await waitFor(() =>
     expect(screen.getByRole("combobox", { name: "Default model for new agents" })).toHaveValue("claude"),
   );
@@ -202,7 +220,7 @@ it("the controls wait for the answer to a save", async () => {
   });
 
   await waitFor(() =>
-    expect(api.bodies).toEqual([{ disabledProviders: [], disabledModels: [], defaultModelId: "claude" }]),
+    expect(api.bodies).toEqual([{ disabledProviders: [], disabledModels: [], defaultModelId: "claude", shown: SHOWN }]),
   );
   expect(screen.getByRole("switch", { name: "GPT-5" })).toBeDisabled();
   expect(screen.getByRole("combobox", { name: "Default model for new agents" })).toBeDisabled();
@@ -230,7 +248,9 @@ it("without the Owner's choice the default shows as Automatic, and a switch send
   fireEvent.click(screen.getByRole("switch", { name: "GPT-5 mini" }));
 
   await waitFor(() =>
-    expect(api.bodies).toEqual([{ disabledProviders: [], disabledModels: ["gpt-5-mini"], defaultModelId: null }]),
+    expect(api.bodies).toEqual([
+      { disabledProviders: [], disabledModels: ["gpt-5-mini"], defaultModelId: null, shown: SHOWN },
+    ]),
   );
 });
 
@@ -251,8 +271,8 @@ it("choosing the model Automatic names records it, and choosing Automatic clears
 
   await waitFor(() => expect(api.bodies).toHaveLength(2));
   expect(api.bodies).toEqual([
-    { disabledProviders: [], disabledModels: [], defaultModelId: "gpt-5" },
-    { disabledProviders: [], disabledModels: [], defaultModelId: null },
+    { disabledProviders: [], disabledModels: [], defaultModelId: "gpt-5", shown: SHOWN },
+    { disabledProviders: [], disabledModels: [], defaultModelId: null, shown: SHOWN },
   ]);
   await waitFor(() => expect(select).toHaveValue(""));
 });
@@ -299,4 +319,63 @@ it("a save answered 401 signs the person out", async () => {
 
   await waitFor(() => expect(api.signedOut()).toBe(1));
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+// fails if: a provider the LLM gateway has no model of disappears or reads as ready, or one that is ready does not say
+// so (#1225)
+it("each provider says whether it is ready, not configured in the LLM gateway, or the gateway did not answer", async () => {
+  renderModels({ "/api/models": { status: 200, body: settings({ deepseek: "not_configured" }) } });
+
+  expect(within(await screen.findByRole("region", { name: "OpenAI" })).getByText("Ready")).toBeVisible();
+  expect(within(provider("DeepSeek")).getByText("Not configured in the LLM gateway")).toBeVisible();
+  expect(within(provider("DeepSeek")).queryByRole("listitem")).toBeNull();
+  expect(within(provider("DeepSeek")).queryByText("Ready")).toBeNull();
+});
+
+it("a provider whose gateway did not answer says so", async () => {
+  renderModels({ "/api/models": { status: 200, body: settings({ deepseek: "unreachable" }) } });
+
+  expect(
+    within(await screen.findByRole("region", { name: "DeepSeek" })).getByText("The LLM gateway did not answer"),
+  ).toBeVisible();
+});
+
+// fails if: the search does not narrow the models by name, hides a provider's own switch when its name matches, or
+// leaves providers with no match on the page (#1225)
+it("the search narrows the providers and their models to those whose name matches", async () => {
+  renderModels({ "/api/models": { status: 200, body: settings() } });
+  const search = await screen.findByRole("searchbox", { name: "Search models" });
+
+  fireEvent.change(search, { target: { value: "mini" } });
+
+  expect(
+    within(provider("OpenAI"))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual(["GPT-5 mini"]);
+  expect(screen.queryByRole("region", { name: "Anthropic" })).toBeNull();
+
+  fireEvent.change(search, { target: { value: "anthropic" } });
+
+  expect(within(provider("Anthropic")).getByRole("switch", { name: "Claude" })).toBeVisible();
+  expect(screen.queryByRole("region", { name: "OpenAI" })).toBeNull();
+
+  fireEvent.change(search, { target: { value: "nothing like it" } });
+
+  expect(screen.getByText("No provider or model matches “nothing like it”.")).toBeVisible();
+});
+
+// fails if: the page sends the API of before #1225, which has no provider status, a field its body refuses, so no
+// save goes through while the API and the web roll out (review of #1225)
+it("against an API of before #1225, a save sends only the choice", async () => {
+  const before = settings();
+  const old = { ...before, providers: before.providers.map(({ status: _status, ...provider }) => provider) };
+  const api = renderModels({ "/api/models": { status: 200, body: old } });
+
+  fireEvent.click(await screen.findByRole("switch", { name: "GPT-5 mini" }));
+
+  await waitFor(() =>
+    expect(api.bodies).toEqual([{ disabledProviders: [], disabledModels: ["gpt-5-mini"], defaultModelId: null }]),
+  );
+  expect(within(provider("OpenAI")).getByText("Ready")).toBeVisible();
 });

@@ -32,6 +32,7 @@ import {
   fetchDataSources,
   fetchModels,
 } from "@/lib/api.ts";
+import { modelGroups } from "@/lib/model-providers.ts";
 import { AGENTS_PATH, editAgentPath } from "@/lib/route.ts";
 import { cn } from "@/lib/utils.ts";
 import { AgentKnowledgeImpact } from "./agent-knowledge-impact.tsx";
@@ -202,6 +203,7 @@ function BuilderForm({
   const [submitting, setSubmitting] = useState(false);
   const [models, setModels] = useState<ModelListResponse["models"]>([]);
   const [modelsError, setModelsError] = useState<string | null>(null);
+  const [modelSearch, setModelSearch] = useState("");
   /** #390: the workspace's Tools to pick; `undefined` while being read. */
   const [tools, setTools] = useState<AgentToolChoiceListResponse["tools"] | "failed" | undefined>();
   /** The body Review changes would save, while it is open. */
@@ -623,6 +625,15 @@ function BuilderForm({
                 </Field>
                 <Field className="gap-2">
                   {label("model", "Model")}
+                  {/* #1225: narrows the picker's models; the one chosen stays in it. */}
+                  <Input
+                    type="search"
+                    aria-label="Search models"
+                    placeholder="Search models"
+                    value={modelSearch}
+                    disabled={submitting}
+                    onChange={(event) => setModelSearch(event.target.value)}
+                  />
                   {/* Native, drawn as Controls / Select (design/178-agents-library): the library has no select primitive yet. */}
                   <div className="relative">
                     <select
@@ -642,10 +653,14 @@ function BuilderForm({
                           {`${unavailable.name} (unavailable)`}
                         </option>
                       )}
-                      {models.map((model) => (
-                        <option key={model.id} value={model.id} className="text-foreground">
-                          {model.name}
-                        </option>
+                      {modelGroups(models, modelSearch, draft.model).map((group) => (
+                        <optgroup key={group.provider} label={group.name}>
+                          {group.models.map((model) => (
+                            <option key={model.id} value={model.id} className="text-foreground">
+                              {model.name}
+                            </option>
+                          ))}
+                        </optgroup>
                       ))}
                     </select>
                     <ChevronDown

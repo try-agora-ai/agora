@@ -1,4 +1,4 @@
-import { type AgentRuntime, type AgentTool, configuredSubscriptionModel } from "@agora/domain";
+import { type AgentRuntime, type AgentTool, catalogModel, configuredSubscriptionModel } from "@agora/domain";
 import { recordContextCut, traceMcpToolCall, traceModelCall, traceToolCall } from "@agora/telemetry";
 
 /** #250: a tool whose every call runs in a span of its own; #384: an operation of a Tool in the span of its kind. */
@@ -29,6 +29,8 @@ function tracedTool(tool: AgentTool): AgentTool {
 export function tracedAgentRuntime(
   runtime: AgentRuntime,
   subscriptions?: Parameters<typeof configuredSubscriptionModel>[2],
+  /** #1225 (ADR-0141): whether the runtime sends the catalog's models through the LLM gateway. */
+  routing: { gateway: boolean } = { gateway: false },
 ): AgentRuntime {
   return {
     readsImages: (model) => runtime.readsImages(model),
@@ -37,6 +39,10 @@ export function tracedAgentRuntime(
       // #984: counted by the model alone; the reply's attempt that sent a cut conversation, never what was cut.
       if (input.contextCut === true) recordContextCut(input.model);
       const subscription = configuredSubscriptionModel(input.model, input.workspaceId, subscriptions);
+      // #1225: the runtime's own rule: a retired model goes to OpenAI directly, the rest of the catalog through the
+      // gateway when there is one.
+      const catalog = catalogModel(input.model);
+      const throughGateway = !subscription && routing.gateway && catalog !== undefined && !catalog.retired;
       return traceModelCall(
         input.model,
         (timing) =>
@@ -51,8 +57,9 @@ export function tracedAgentRuntime(
         {
           contextSectionTokens: input.contextSectionTokens,
           contextBandTokens: input.contextBandTokens,
-          provider: subscription?.provider ?? "openai",
+          provider: subscription?.provider ?? catalog?.provider ?? "openai",
           billing: subscription ? "subscription" : "api",
+          route: throughGateway ? "gateway" : "direct",
         },
       );
     },

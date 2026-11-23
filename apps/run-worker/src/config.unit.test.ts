@@ -379,3 +379,17 @@ it("calls are on only with CALLS=on", () => {
   });
   expect(() => loadConfig({ ...required, CALLS: "yes" })).toThrow(ConfigError);
 });
+
+// fails if: runs go through a gateway configured by half, or a partial set passes in silence (#1225, ADR-0141)
+it("reads the LLM gateway from its URL and key, both or neither", () => {
+  const gateway = { LLM_GATEWAY_URL: "http://llm-gateway.railway.internal:8080", LLM_GATEWAY_API_KEY: "sk-gw" };
+
+  expect(loadConfig(required).llmGateway).toBeUndefined();
+  expect(loadConfig({ ...required, ...gateway }).llmGateway).toEqual({
+    url: "http://llm-gateway.railway.internal:8080",
+    apiKey: "sk-gw",
+  });
+  expect(() => loadConfig({ ...required, LLM_GATEWAY_URL: gateway.LLM_GATEWAY_URL })).toThrow(
+    "Invalid environment: LLM_GATEWAY_API_KEY is required (the LLM gateway needs its address and its key)",
+  );
+});

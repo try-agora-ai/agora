@@ -53,6 +53,12 @@ const WorkerEnv = z.object({
   OPENAI_API_KEY: z.string().min(1),
   /** An endpoint that speaks OpenAI's API in its place; unset, OpenAI's own. */
   OPENAI_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
+  /**
+   * #1225 (ADR-0141): the LLM gateway and Agora's key in it. With both, the catalog's models by API key go through it;
+   * with neither, to OpenAI directly with OPENAI_API_KEY.
+   */
+  LLM_GATEWAY_URL: z.url({ protocol: /^https?$/ }).optional(),
+  LLM_GATEWAY_API_KEY: z.string().min(1).optional(),
   MEMORY_MAINTENANCE_MODEL: z
     .string()
     .regex(/^[\w.\-:/]+$/)
@@ -286,6 +292,12 @@ export function loadConfig(env: Env = process.env) {
   if ((parsed.CODEX_OAUTH_CREDENTIAL || parsed.ANTHROPIC_OAUTH_CREDENTIAL) && !subscriptions) {
     throw new ConfigError("Invalid environment: SUBSCRIPTION_CREDENTIALS_DIR is required");
   }
+  if ((parsed.LLM_GATEWAY_URL === undefined) !== (parsed.LLM_GATEWAY_API_KEY === undefined)) {
+    const missing = parsed.LLM_GATEWAY_URL === undefined ? "LLM_GATEWAY_URL" : "LLM_GATEWAY_API_KEY";
+    throw new ConfigError(
+      `Invalid environment: ${missing} is required (the LLM gateway needs its address and its key)`,
+    );
+  }
   if ((parsed.CORE_URL === undefined) !== (parsed.CORE_RUN_WORKER_TOKEN === undefined)) {
     const missing = parsed.CORE_URL === undefined ? "CORE_URL" : "CORE_RUN_WORKER_TOKEN";
     throw new ConfigError(`Invalid environment: ${missing} is required (the Core needs its address and the token)`);
@@ -329,6 +341,10 @@ export function loadConfig(env: Env = process.env) {
       apiKey: parsed.TEMPORAL_API_KEY,
     },
     openai: { apiKey: parsed.OPENAI_API_KEY, baseUrl: parsed.OPENAI_BASE_URL },
+    ...(parsed.LLM_GATEWAY_URL &&
+      parsed.LLM_GATEWAY_API_KEY && {
+        llmGateway: { url: parsed.LLM_GATEWAY_URL, apiKey: parsed.LLM_GATEWAY_API_KEY },
+      }),
     memoryMaintenanceModel: parsed.MEMORY_MAINTENANCE_MODEL,
     outputCheckerModel: parsed.OUTPUT_CHECKER_MODEL,
     calls:

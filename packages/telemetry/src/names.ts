@@ -9,6 +9,8 @@
 /** ADR-0076: non-secret subscription metadata, never an account or a credential. */
 export const ATTR_AGORA_RUN_BILLING = "agora.run.billing";
 export const ATTR_GEN_AI_PROVIDER_NAME = "gen_ai.provider.name";
+/** #1225 (ADR-0141): how a call reached its provider, `gateway` or `direct`; never an address nor a key. */
+export const ATTR_AGORA_MODEL_ROUTE = "agora.model.route";
 export const ATTR_AGORA_CREDENTIAL_REFRESH_RESULT = "agora.credentials.refresh.result";
 export const METRIC_SUBSCRIPTION_REFRESHES = "agora.subscription.credentials.refreshes";
 
@@ -330,6 +332,7 @@ export const LOG_SPAN_ID = "span_id";
 export const ALLOWED_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   ATTR_AGORA_RUN_BILLING,
   ATTR_GEN_AI_PROVIDER_NAME,
+  ATTR_AGORA_MODEL_ROUTE,
   ATTR_HTTP_REQUEST_METHOD,
   ATTR_HTTP_ROUTE,
   ATTR_HTTP_RESPONSE_STATUS_CODE,

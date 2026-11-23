@@ -131,7 +131,7 @@ function canariesIn(...sources: unknown[]): string[] {
 }
 
 /**
- * A Room with Atlas on `gpt-4.1` in a scratch database, a fake model scripted with `answers`, and the fake receiver
+ * A Room with Atlas on `gpt-6-luna` in a scratch database, a fake model scripted with `answers`, and the fake receiver
  * the API and the worker export to. The API starts at once; the worker, when the test calls `startWorker()`.
  */
 async function startStack(...answers: Parameters<FakeOpenAiResponses["willAnswer"]>) {
@@ -153,7 +153,7 @@ async function startStackExportingTo(
   const db = createDb({ url: databaseUrl });
   stops.push(() => closeDb(db));
   const deps = makeTestDeps({ db, modelProviders: [createOpenAiModels()] });
-  const { owner, roomId, agentId } = await roomWithAgent(deps, person, "we ship on Friday", { model: "gpt-4.1" });
+  const { owner, roomId, agentId } = await roomWithAgent(deps, person, "we ship on Friday", { model: "gpt-6-luna" });
   const common = {
     API_DATABASE_URL: databaseUrl,
     REDIS_URL: inject("redisUrl"),
@@ -327,7 +327,7 @@ it("a run exports the commit, schedule, working, model and post segments with pr
     "run.task_to_working": 1,
     "run.task_to_model": 1,
     "run.last_token_to_post": 1,
-    "chat gpt-4.1": 1,
+    "chat gpt-6-luna": 1,
   });
   expect(await worker.stop()).toBe(0);
   expect(await api.stop()).toBe(0);
@@ -346,7 +346,7 @@ it("a run exports the commit, schedule, working, model and post segments with pr
     expect(span.attributes).toEqual({ "agora.run.id": runId });
     expect(span.durationNanos).toBeGreaterThan(0);
   }
-  expect(receiver.spans.find((span) => span.name === "chat gpt-4.1")?.attributes).toMatchObject({
+  expect(receiver.spans.find((span) => span.name === "chat gpt-6-luna")?.attributes).toMatchObject({
     "gen_ai.response.time_to_first_token": expect.any(Number),
     "agora.gen_ai.time_to_last_token": expect.any(Number),
   });
@@ -378,7 +378,7 @@ it("a mention's run is one trace from the API's request to the model's call, wit
     "RunWorkflow:agentRunWorkflow": 1,
     // ADR-0072: a new run generates by V3 with startup timing.
     "RunActivity:generateReplyV3": 1,
-    "chat gpt-4.1": 1,
+    "chat gpt-6-luna": 1,
   });
   await expect
     .poll(() => receiver.logs.some((log) => log.body === "run reply generated"), { timeout: 30_000, interval: 100 })
@@ -400,19 +400,19 @@ it("a mention's run is one trace from the API's request to the model's call, wit
   ]) {
     expect({ name, service: named(name ?? "")?.service }).toEqual({ name, service });
   }
-  const model = named("chat gpt-4.1");
+  const model = named("chat gpt-6-luna");
   expect(model).toMatchObject({
     service: "agora-run-worker-test",
     kind: CLIENT,
     parentSpanId: named("RunActivity:generateReplyV3")?.spanId,
     attributes: {
       "gen_ai.operation.name": "chat",
-      "gen_ai.request.model": "gpt-4.1",
+      "gen_ai.request.model": "gpt-6-luna",
       "gen_ai.usage.input_tokens": 3000,
       "gen_ai.usage.output_tokens": 500,
       "gen_ai.usage.cache_read.input_tokens": 2000,
       "gen_ai.usage.cache_write.input_tokens": 0,
-      "agora.gen_ai.cost_usd": 0.007,
+      "agora.gen_ai.cost_usd": 0.00037,
       // The section names today's weekday, so its length follows the real clock of the worker.
       "agora.run.context_section.tokens": expect.any(Number),
     },
@@ -474,7 +474,7 @@ it("every span of a run carries agora.run.id, the Postgres ones included, and no
 
   expect(await mention(`@Atlas ${message}`)).toBe(201);
   await runsDone(1);
-  await spansArrived({ "RunWorkflow:agentRunWorkflow": 1, "chat gpt-4.1": 1 });
+  await spansArrived({ "RunWorkflow:agentRunWorkflow": 1, "chat gpt-6-luna": 1 });
   expect(await api.stop()).toBe(0);
   expect(await worker.stop()).toBe(0);
 
@@ -495,7 +495,7 @@ it("every span of a run carries agora.run.id, the Postgres ones included, and no
   }
   const spans = receiver.spans.filter((span) => ofRun.has(span.spanId));
   expect(spans.some((span) => span.attributes["db.operation.name"] !== undefined)).toBe(true);
-  expect(spans.some((span) => span.name === "chat gpt-4.1")).toBe(true);
+  expect(spans.some((span) => span.name === "chat gpt-6-luna")).toBe(true);
   expect(spans.filter((span) => span.attributes["agora.run.id"] !== runId).map((span) => span.name)).toEqual([]);
   expect(receiver.spans.filter((span) => "run_id" in span.attributes).map((span) => span.name)).toEqual([]);
 });
@@ -527,7 +527,7 @@ it("a run tried again carries agora.run.retry_of in its spans and logs, and the 
     "agora.run.outcome": "model_refused",
   });
   const ofRetry = receiver.spans.filter((span) => span.attributes["agora.run.id"] === retried);
-  expect(ofRetry.some((span) => span.name === "chat gpt-4.1")).toBe(true);
+  expect(ofRetry.some((span) => span.name === "chat gpt-6-luna")).toBe(true);
   expect(ofRetry.some((span) => span.attributes["db.operation.name"] !== undefined)).toBe(true);
   // Only these go without it: the workflow's spans, made in Temporal's sandbox, which no processor of the worker sees
   // open, and the local activity of the settings, which takes no request of the run.
@@ -595,7 +595,7 @@ it("a finished run's metrics reach the OTLP endpoint", async () => {
     "agora.schedule.wait",
     "agora.schedule.active",
     "agora.workspace.id",
-    "gpt-4.1",
+    "gpt-6-luna",
     "posted",
   ]) {
     expect({ expected, found: exported.includes(expected) }).toEqual({ expected, found: true });
@@ -704,7 +704,7 @@ async function fakeCoreSearch(dataSourceId: string, chunk: { title: string; text
 
 // fails if: a call of the agent's search leaves no span with the tool, its count of results and the run's id, its log
 // line lacks them, its calls are not counted, or the query, a chunk or a title reaches the telemetry or the logs
-// (#250, ADR-0014); or the span lacks the top-k of gpt-4.1 and the cut by time, or the place of the chunk reaches the
+// (#250, ADR-0014); or the span lacks the top-k of gpt-6-luna and the cut by time, or the place of the chunk reaches the
 // telemetry (#319)
 it("a search of the agent leaves a span, a log line and a count, never the query, a chunk nor a title", async () => {
   const query = "zzcanary-search-query";
@@ -735,7 +735,7 @@ it("a search of the agent leaves a span, a log line and a count, never the query
       "gen_ai.operation.name": "execute_tool",
       "gen_ai.tool.name": "search_library",
       "agora.tool.result_count": 1,
-      "agora.tool.top_k": 32,
+      "agora.tool.top_k": 16,
       "agora.tool.time_cut": true,
       "agora.run.id": runId,
     },
@@ -774,7 +774,7 @@ it("a wait for another run leaves a span, a log line and a count, never the acti
     name: "Iris",
     description: "Writes summaries",
     instructions: "Answer in one sentence.",
-    model: "gpt-4.1",
+    model: "gpt-6-luna",
   });
   if (!iris.ok) throw new Error(iris.error.code);
   const added = await addRoomAgent(deps, owner, { roomId, eventId: crypto.randomUUID(), agentId: iris.value.id });
@@ -1021,7 +1021,7 @@ it("the Output Checker's verdict leaves a span, a log line and a count, never th
   const worker = await startWorker({
     CORE_URL: core.url,
     CORE_RUN_WORKER_TOKEN: CORE_TOKEN,
-    OUTPUT_CHECKER_MODEL: "gpt-4.1-mini",
+    OUTPUT_CHECKER_MODEL: "gpt-6-luna-mini",
   });
 
   expect(await mention(`@Atlas ${message}`)).toBe(201);
@@ -1057,7 +1057,7 @@ it("the Output Checker's verdict leaves a span, a log line and a count, never th
   // because they were kept out of it.
   const checked = openai.requests.at(-1);
   expect(checked?.authorization).toBe("Bearer test-key");
-  expect(checked?.body).toMatchObject({ model: "gpt-4.1-mini" });
+  expect(checked?.body).toMatchObject({ model: "gpt-6-luna-mini" });
   expect(JSON.stringify(checked?.body)).toContain(reply);
   expect(JSON.stringify(checked?.body)).toContain("zzcanary-chunk-text");
   expect(
