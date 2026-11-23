@@ -18,6 +18,18 @@ export function canStartCall(
   );
 }
 
+/**
+ * #1230 (ADR-0143): whether the person brings agents of the Room to an external meeting (Google Meet, Zoom, Teams):
+ * any active member of a Room that is not archived, not only an admin, and only where external meetings are
+ * configured (the meeting gateway and the call media). They become the requester of every run of the call.
+ */
+export function canBringAgentToMeeting(
+  _actor: AuthContext,
+  facts: RoomAccessFacts & { archived: boolean; callsConfigured: boolean },
+): boolean {
+  return facts.callsConfigured && !facts.archived && facts.membership?.status === "active";
+}
+
 /** #1043: whether the person ends a call of the Room: who started it, or an active admin of the Room. */
 export function canEndCall(actor: AuthContext, facts: RoomAccessFacts & { startedBy: string }): boolean {
   if (facts.membership?.status !== "active") return false;

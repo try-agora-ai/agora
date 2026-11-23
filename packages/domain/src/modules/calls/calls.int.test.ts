@@ -1,91 +1,190 @@
 import { randomUUID } from "node:crypto";
+import { toPublicId } from "@agora/contracts";
 import { expect, it } from "vitest";
-import type { MeetingBot, MeetingBotEvent } from "../../ports/meeting-bot.ts";
+import type { MeetingGateway } from "../../ports/meeting-gateway.ts";
+import { fakeCallMedia, fakeMeetingGateway } from "../../testing/calls.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
-import { roomWithAgent } from "../../testing/runs.ts";
+import { memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
 import { listEvents } from "../rooms/index.ts";
-import { receiveMeetingBotEvent } from "./receive-bot-event.ts";
+import { endCall } from "./end-call.ts";
+import { getActiveCall } from "./get-active-call.ts";
 import { startCall } from "./start-call.ts";
 
-/** A meeting bot that answers each join with the next bot reference and does nothing else. */
-function fakeMeetingBot(): MeetingBot & { joined: string[] } {
-  let next = 0;
-  const joined: string[] = [];
-  return {
-    joined,
-    async join() {
-      next += 1;
-      const botRef = `bot_${next}`;
-      joined.push(botRef);
-      return { botRef };
-    },
-    leave: async () => undefined,
-    forget: async () => undefined,
-    state: async () => null,
-    playAudio: async () => undefined,
-    sendChat: async () => undefined,
-    readWebhook: () => null,
-  };
+// #1230 (ADR-0143): a call in an external meeting, through the meeting gateway, which carries the meeting's audio
+// into the call's room of the call media.
+
+const ADA = { subject: "ada", email: "ada@acme.test", name: "Ada" };
+const BEA = { subject: "bea", email: "bea@acme.test", name: "Bea" };
+const ZOOM = "https://us06web.zoom.us/j/81234567890?pwd=abc123";
+
+function meetingDeps(options: { failAttend?: boolean } = {}) {
+  const media = fakeCallMedia();
+  const gateway = fakeMeetingGateway(options);
+  return { deps: makeTestDeps({ callMedia: media, meetingGateway: gateway }), media, gateway };
 }
 
-const sessions = { watch: async () => undefined, tellLine: async () => undefined, tellEnded: async () => undefined };
-const callsWith = (meetingBot: MeetingBot) => ({ meetingBot, webhookUrl: "http://api.test/hook", sessions });
+// fails if: only an admin brings an agent to a meeting, or the gateway is not sent there with the call's room
+it("a member who is not an admin brings an agent to a Zoom meeting, and the gateway attends it in the call's room", async () => {
+  const { deps, media, gateway } = meetingDeps();
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ADA);
+  const bea = await memberOfRoom(deps, owner, roomId, BEA);
 
-const line = (botRef: string, text: string): MeetingBotEvent => ({
-  kind: "utterance",
-  botRef,
-  key: `${botRef}:${text}`,
-  speaker: { name: "Ada", ref: "p1" },
-  text,
-  startedAt: 1,
-  durationMs: 1000,
+  const started = await startCall(deps, bea, { roomId, meetingUrl: ZOOM, agentIds: [agentId], eventId: randomUUID() });
+
+  if (!started.ok) throw new Error(started.error.code);
+  const callId = started.value.callId;
+  const room = toPublicId("call", callId);
+  expect(media.opened).toEqual([room]);
+  expect(gateway.attended).toEqual([
+    {
+      callId,
+      meetingUrl: ZOOM,
+      agentNames: ["Atlas"],
+      livekit: { url: "wss://media.test", room, token: `token:meeting_${callId}@${room}` },
+    },
+  ]);
+  const event = (await listEvents(deps.db, owner, { roomId, after: 0, limit: 100 })).find(
+    (one) => one.type === "call.started",
+  );
+  expect(event?.payload).toEqual({ callId, agentIds: [agentId], platform: "zoom" });
+  expect(event?.author).toEqual({ type: "user", id: bea.userId });
 });
 
-const callLines = async (deps: ReturnType<typeof makeTestDeps>, workspaceId: string, roomId: string) =>
-  (await listEvents(deps.db, { workspaceId }, { roomId, after: 0, limit: 100 })).flatMap((event) =>
-    event.type === "call.utterance" ? [event.payload.text] : [],
-  );
+// fails if: a meeting link is taken where no meeting gateway is configured
+it("without the meeting gateway, a call in a meeting is unavailable", async () => {
+  const deps = makeTestDeps({ callMedia: fakeCallMedia() });
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ADA);
 
-// fails if: a webhook of one workspace's bot writes in another workspace, or a line is written twice or after the end
-it("a bot's lines go only to its own call's Room, once, and only while the call is active", async () => {
-  const meetingBot = fakeMeetingBot();
-  const deps = makeTestDeps({ calls: callsWith(meetingBot) });
-  const first = await roomWithAgent(deps, { subject: "ada", email: "ada@acme.test", name: "Ada" });
-  const other = await roomWithAgent(deps, { subject: "bea", email: "bea@other.test", name: "Bea" });
-  const call = await startCall(deps, first.owner, {
-    roomId: first.roomId,
+  const started = await startCall(deps, owner, {
+    roomId,
     meetingUrl: "https://meet.google.com/abc-defg-hij",
-    agentIds: [first.agentId],
+    agentIds: [agentId],
     eventId: randomUUID(),
   });
-  expect(call.ok).toBe(true);
-  expect(meetingBot.joined).toEqual(["bot_1"]);
 
-  await receiveMeetingBotEvent(deps, { kind: "state", botRef: "bot_1", state: "in_call" });
-  const written = await receiveMeetingBotEvent(deps, line("bot_1", "Atlas, what is the deadline?"));
-  expect(written?.workspaceId).toBe(first.owner.workspaceId);
-  expect(await receiveMeetingBotEvent(deps, line("bot_1", "Atlas, what is the deadline?"))).toBeNull();
-  expect(await receiveMeetingBotEvent(deps, line("bot_unknown", "hello"))).toBeNull();
-
-  expect(await callLines(deps, first.owner.workspaceId, first.roomId)).toEqual(["Atlas, what is the deadline?"]);
-  expect(await callLines(deps, other.owner.workspaceId, other.roomId)).toEqual([]);
-
-  // Every bot left: the call ends by itself, and a late line is not written.
-  await receiveMeetingBotEvent(deps, { kind: "state", botRef: "bot_1", state: "left" });
-  expect(await receiveMeetingBotEvent(deps, line("bot_1", "late line"))).toBeNull();
-  expect(await callLines(deps, first.owner.workspaceId, first.roomId)).toEqual(["Atlas, what is the deadline?"]);
+  expect(started).toEqual({ ok: false, error: { code: "calls_unavailable" } });
 });
 
-// fails if: someone of another workspace starts a call in a Room that is not theirs
-it("a Room of another workspace is not found", async () => {
-  const deps = makeTestDeps({ calls: callsWith(fakeMeetingBot()) });
-  const first = await roomWithAgent(deps, { subject: "ada", email: "ada@acme.test", name: "Ada" });
-  const other = await roomWithAgent(deps, { subject: "bea", email: "bea@other.test", name: "Bea" });
+// fails if: someone of another workspace brings an agent to a meeting from a Room that is not theirs
+it("a Room of another workspace is not found, and nothing is sent to the meeting", async () => {
+  const { deps, gateway, media } = meetingDeps();
+  const first = await roomWithAgent(deps, ADA);
+  const other = await roomWithAgent(deps, { subject: "cid", email: "cid@other.test", name: "Cid" });
+
   const outsider = await startCall(deps, other.owner, {
     roomId: first.roomId,
-    meetingUrl: "https://meet.google.com/abc-defg-hij",
+    meetingUrl: ZOOM,
     agentIds: [first.agentId],
     eventId: randomUUID(),
   });
+
   expect(outsider).toEqual({ ok: false, error: { code: "room_not_found" } });
+  expect(gateway.attended).toEqual([]);
+  expect(media.opened).toEqual([]);
+  expect(await getActiveCall(deps, first.owner, first.roomId)).toEqual({ ok: true, value: null });
+});
+
+// fails if: a call whose gateway did not take it stays active, or its room stays open
+it("a meeting the gateway does not take ends the call, written by the system, and closes its room", async () => {
+  const { deps, media } = meetingDeps({ failAttend: true });
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ADA);
+
+  const started = await startCall(deps, owner, {
+    roomId,
+    meetingUrl: ZOOM,
+    agentIds: [agentId],
+    eventId: randomUUID(),
+  });
+
+  expect(started).toEqual({ ok: false, error: { code: "calls_unavailable" } });
+  const events = await listEvents(deps.db, owner, { roomId, after: 0, limit: 100 });
+  expect(events.filter((one) => one.type.startsWith("call.")).map((one) => [one.type, one.author.type])).toEqual([
+    ["call.started", "user"],
+    ["call.ended", "system"],
+  ]);
+  expect(media.closed).toEqual(media.opened);
+  expect(await getActiveCall(deps, owner, roomId)).toEqual({ ok: true, value: null });
+});
+
+// fails if: ending a call in a meeting leaves the agents there, or its room open
+it("ending a call in a meeting takes the gateway out of it and closes the call's room", async () => {
+  const { deps, media, gateway } = meetingDeps();
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ADA);
+  const started = await startCall(deps, owner, {
+    roomId,
+    meetingUrl: "https://teams.live.com/meet/9876543210123?p=abc",
+    agentIds: [agentId],
+    eventId: randomUUID(),
+  });
+  if (!started.ok) throw new Error(started.error.code);
+
+  const ended = await endCall(deps, owner, { roomId, callId: started.value.callId });
+
+  expect(ended.ok).toBe(true);
+  expect(gateway.left).toEqual([started.value.callId]);
+  expect(media.closed).toEqual([toPublicId("call", started.value.callId)]);
+});
+
+// fails if: a call ended while the gateway was being sent leaves the gateway in the meeting, or its room open
+it("a call in a meeting ended while the gateway is being sent gets the gateway out once it attended", async () => {
+  const media = fakeCallMedia();
+  const gateway = fakeMeetingGateway();
+  const steps: string[] = [];
+  const attending = Promise.withResolvers<void>();
+  const released = Promise.withResolvers<void>();
+  const slow: MeetingGateway = {
+    ...gateway,
+    async attend(input) {
+      attending.resolve();
+      await released.promise;
+      await gateway.attend(input);
+      steps.push("attend");
+    },
+    async leave(callId) {
+      await gateway.leave(callId);
+      steps.push("leave");
+    },
+  };
+  const deps = makeTestDeps({ callMedia: media, meetingGateway: slow });
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ADA);
+
+  const starting = startCall(deps, owner, { roomId, meetingUrl: ZOOM, agentIds: [agentId], eventId: randomUUID() });
+  await attending.promise;
+  const active = await getActiveCall(deps, owner, roomId);
+  const callId = active.ok ? (active.value?.callId ?? "") : "";
+  expect((await endCall(deps, owner, { roomId, callId })).ok).toBe(true);
+  released.resolve();
+  await starting;
+
+  expect(steps).toEqual(["leave", "attend", "leave"]);
+  expect(media.closed.at(-1)).toBe(toPublicId("call", callId));
+});
+
+// fails if: a gateway that did not leave passes for gone, and ending the call again never asks it again
+it("a gateway that does not leave fails the end, and ending the call again takes it out", async () => {
+  const media = fakeCallMedia();
+  const gateway = fakeMeetingGateway();
+  let failures = 1;
+  const flaky: MeetingGateway = {
+    ...gateway,
+    async leave(callId) {
+      failures -= 1;
+      if (failures >= 0) throw new Error("The meeting gateway is down");
+      await gateway.leave(callId);
+    },
+  };
+  const deps = makeTestDeps({ callMedia: media, meetingGateway: flaky });
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ADA);
+  const started = await startCall(deps, owner, {
+    roomId,
+    meetingUrl: ZOOM,
+    agentIds: [agentId],
+    eventId: randomUUID(),
+  });
+  const callId = started.ok ? started.value.callId : "";
+
+  await expect(endCall(deps, owner, { roomId, callId })).rejects.toThrow("The meeting gateway is down");
+  expect(await getActiveCall(deps, owner, roomId)).toEqual({ ok: true, value: null });
+  expect((await endCall(deps, owner, { roomId, callId })).ok).toBe(true);
+  expect(gateway.left).toEqual([callId]);
 });
