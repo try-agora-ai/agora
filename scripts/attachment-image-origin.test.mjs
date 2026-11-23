@@ -61,11 +61,11 @@ test("only img-src reads the variable, and the template fills it", () => {
   const snippet = readFileSync(new URL("../apps/web/security-headers.conf", import.meta.url), "utf8");
   const csp = /Content-Security-Policy "([^"]*)"/.exec(snippet)?.[1] ?? "";
   assert.deepEqual(
-    csp.split("; ").filter((directive) => directive.includes("$")),
+    csp.split("; ").filter((directive) => directive.includes("$attachment_image_src")),
     ["img-src 'self' data:$attachment_image_src"],
   );
   assert.equal(
-    csp.replace("$attachment_image_src", ""),
+    csp.replace("$attachment_image_src", "").replace("$call_media_connect_src", ""),
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
   );
   const template = readFileSync(new URL("../apps/web/nginx.conf.template", import.meta.url), "utf8");

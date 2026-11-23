@@ -1,0 +1,305 @@
+import { type CallJoinResponse, type CallResponse, type RoomEvent, StartCallBody } from "@agora/contracts";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect, it } from "vitest";
+import type { fakeRealtime } from "@/testing/fake-event-source.ts";
+import { NO_ROOMS, ROOM_A, renderApp, SIGNED_IN, USER } from "@/testing/render-app.tsx";
+
+// #1215 (ADR-0138): in the Room, an admin starts a call inside it, a member joins the call in progress, talks and
+// leaves; the audio itself is faked (CallAudio), the API at the network edge.
+
+const CALL_ID = "call_0199e5c2-7f3a-7b4c-8d5e-000000000001";
+const SCOUT = "agent_0199e5c2-7f3a-7b4c-8d5e-000000000001";
+const LEDGER = "agent_0199e5c2-7f3a-7b4c-8d5e-000000000002";
+const BRUNO = "user_0199e5c2-7f3a-7b4c-8d5e-000000000009";
+const CALL: CallResponse = {
+  callId: CALL_ID,
+  roomId: ROOM_A.id,
+  state: "active",
+  startedAt: "2026-11-22T10:00:00.000Z",
+  agents: [{ agentId: SCOUT, name: "Scout", state: "joining", silencedUntil: null, handRaised: false }],
+};
+const JOIN: CallJoinResponse = {
+  callId: CALL_ID,
+  url: "wss://media.test",
+  token: "a-join-token",
+  room: CALL_ID,
+  identity: USER.id,
+};
+
+const CALL_B_ID = "call_0199e5c2-7f3a-7b4c-8d5e-000000000002";
+const CALL_B: CallResponse = { ...CALL, callId: CALL_B_ID };
+
+const ROOM_URL = `/api/rooms/${ROOM_A.id}`;
+const ACTIVE = `${ROOM_URL}/calls/active`;
+const JOIN_URL = `POST ${ROOM_URL}/call/join`;
+type Answer = { status: number; body: unknown };
+const NO_CALL: Answer = { status: 200, body: { call: null } };
+const IN_CALL: Answer = { status: 200, body: { call: CALL } };
+const NOT_FOUND = (detail?: string) => ({
+  status: 404,
+  body: { type: "about:blank", title: "Not found", status: 404, code: "not_found", ...(detail && { detail }) },
+});
+const eventId = (seq: number) => `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`;
+const started = (seq: number, by: string, callId = CALL_ID): RoomEvent => ({
+  seq,
+  eventId: eventId(seq),
+  type: "call.started",
+  author: { type: "user", id: by },
+  payload: { callId, agentIds: [SCOUT], platform: "livekit" },
+  createdAt: "2026-11-22T10:00:00.000Z",
+});
+const ended = (seq: number): RoomEvent => ({
+  seq,
+  eventId: eventId(seq),
+  type: "call.ended",
+  author: { type: "system" },
+  payload: { callId: CALL_ID },
+  createdAt: "2026-11-22T10:05:00.000Z",
+});
+
+function openRoom(
+  routes: Parameters<typeof renderApp>[0],
+  { admin, events = [] }: { admin: boolean; events?: RoomEvent[] },
+) {
+  return renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      [ROOM_URL]: {
+        status: 200,
+        body: {
+          ...ROOM_A,
+          members: [
+            { userId: USER.id, name: USER.name, role: admin ? "admin" : "member" },
+            { userId: BRUNO, name: "Bruno Souza", role: "member" },
+          ],
+          agents: [
+            { agentId: SCOUT, name: "Scout", archived: false },
+            { agentId: LEDGER, name: "Ledger", archived: true },
+          ],
+          canStartCall: admin,
+        },
+      },
+      [`${ROOM_URL}/events`]: { status: 200, body: { events, lastSeq: events.at(-1)?.seq ?? 0 } },
+      ...routes,
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+}
+
+const band = () => screen.getByRole("region", { name: "Call" });
+const always = <T,>(answer: T) => Array.from({ length: 30 }, () => answer);
+
+// fails if: the start sends a Google Meet link, lists an archived agent, or the admin who started is not taken into it
+it("an admin starts a call inside the Room from the header, and is taken into it", async () => {
+  const { api, call } = openRoom(
+    {
+      [ACTIVE]: [NO_CALL, ...always(IN_CALL)],
+      [`POST ${ROOM_URL}/calls`]: { status: 201, body: CALL },
+      [JOIN_URL]: { status: 200, body: JOIN },
+    },
+    { admin: true },
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Start call" }));
+  const dialog = await screen.findByRole("dialog", { name: "Start call" });
+  expect(
+    within(dialog)
+      .getAllByRole("checkbox")
+      .map((box) => box.closest("label")?.textContent),
+  ).toEqual(["Scout"]);
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Scout" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Start call" }));
+
+  await waitFor(() => expect(call.connections).toEqual([{ url: "wss://media.test", token: "a-join-token" }]));
+  const body = StartCallBody.parse(api.bodies[0]);
+  expect(body).not.toHaveProperty("meetingUrl");
+  expect(body.agentIds).toEqual([SCOUT]);
+  expect(band()).toHaveTextContent("In the call");
+  expect(screen.queryByRole("button", { name: "Start call" })).toBeNull();
+  expect(screen.getByRole("button", { name: "End call" })).toBeVisible();
+});
+
+// fails if: a member cannot join the call in progress, the Room's names do not reach the participants, or Leave keeps
+// the audio connected
+it("a member joins the call in progress, sees who is in it, and leaves", async () => {
+  const { api, call } = openRoom(
+    { [ACTIVE]: always(IN_CALL), [JOIN_URL]: { status: 200, body: JOIN } },
+    { admin: false, events: [started(1, BRUNO)] },
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Join call" }));
+  await waitFor(() => expect(call.open()).toBe(1));
+  expect(api.requests).toContain(JOIN_URL);
+  act(() =>
+    call.update({
+      participants: [
+        { identity: USER.id, name: "token name", speaking: false, muted: false, self: true },
+        { identity: BRUNO, name: "token name", speaking: true, muted: false, self: false },
+        { identity: SCOUT, name: "token name", speaking: false, muted: true, self: false },
+      ],
+    }),
+  );
+  const people = within(screen.getByRole("list", { name: "People in the call" }))
+    .getAllByRole("listitem")
+    .map((item) => {
+      // The face's initials are decorative (aria-hidden); the text read is the rest.
+      const read = item.cloneNode(true);
+      if (!(read instanceof HTMLElement)) throw new Error("A list item is an element");
+      for (const hidden of read.querySelectorAll("[aria-hidden]")) hidden.remove();
+      return read.textContent;
+    });
+  expect(people).toEqual(["Ada Lovelace (you)", "Bruno SouzaSpeaking", "ScoutMuted"]);
+  fireEvent.click(screen.getByRole("button", { name: "Mute" }));
+  expect(screen.getByRole("button", { name: "Unmute" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByRole("button", { name: "End call" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Leave" }));
+  expect(call.open()).toBe(0);
+  expect(band()).toHaveTextContent("Call in progress");
+  screen.getByRole("button", { name: "Join call" });
+});
+
+// fails if: the API's refusal to let the person in is not shown, or the audio connects anyway
+it("says why the person could not join", async () => {
+  const { call } = openRoom(
+    { [ACTIVE]: always(IN_CALL), [JOIN_URL]: NOT_FOUND("This Room has no call to join.") },
+    { admin: false, events: [started(1, BRUNO)] },
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Join call" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("This Room has no call to join.");
+  expect(call.connections).toEqual([]);
+  screen.getByRole("button", { name: "Join call" });
+});
+
+// fails if: a failure of the media server to take the person in leaves them shown in the call
+it("says the audio could not connect, and lets the person try again", async () => {
+  const { call } = openRoom(
+    { [ACTIVE]: always(IN_CALL), [JOIN_URL]: always({ status: 200, body: JOIN }) },
+    { admin: false, events: [started(1, BRUNO)] },
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Join call" }));
+  await waitFor(() => expect(call.open()).toBe(1));
+  act(() => call.gone("failed"));
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't connect to the call. Try again.");
+  expect(call.open()).toBe(0);
+  fireEvent.click(screen.getByRole("button", { name: "Join call" }));
+  await waitFor(() => expect(call.open()).toBe(1));
+});
+
+/** Opens the stream of the Room, once. */
+async function stream(live: ReturnType<typeof fakeRealtime>) {
+  await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
+  const source = live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+  return source;
+}
+
+// fails if: the audio stays connected once the call ended
+it("leaves the audio when the call ends", async () => {
+  const active = always(IN_CALL);
+  const { live, call } = openRoom(
+    { [ACTIVE]: active, [JOIN_URL]: { status: 200, body: JOIN } },
+    { admin: false, events: [started(1, BRUNO)] },
+  );
+  const source = await stream(live);
+  fireEvent.click(await screen.findByRole("button", { name: "Join call" }));
+  await waitFor(() => expect(call.open()).toBe(1));
+  active.splice(0, active.length, ...always(NO_CALL));
+  act(() => source.emit("room.event", { roomId: ROOM_A.id, event: ended(2) }, "2"));
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Call" })).toBeNull(), { timeout: 2_000 });
+  expect(call.open()).toBe(0);
+});
+
+// fails if: a call started after the one the person was in connects them again on its own, with the old token
+it("a new call after the end is joined anew", async () => {
+  const active = always(IN_CALL);
+  const { live, call } = openRoom(
+    { [ACTIVE]: active, [JOIN_URL]: { status: 200, body: JOIN } },
+    { admin: false, events: [started(1, BRUNO)] },
+  );
+  const source = await stream(live);
+  fireEvent.click(await screen.findByRole("button", { name: "Join call" }));
+  await waitFor(() => expect(call.open()).toBe(1));
+  active.splice(0, active.length, ...always(NO_CALL));
+  act(() => source.emit("room.event", { roomId: ROOM_A.id, event: ended(2) }, "2"));
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Call" })).toBeNull(), { timeout: 2_000 });
+  active.splice(0, active.length, ...always(IN_CALL));
+  act(() => source.emit("room.event", { roomId: ROOM_A.id, event: started(3, BRUNO) }, "3"));
+  expect(await screen.findByRole("button", { name: "Join call" }, { timeout: 2_000 })).toBeVisible();
+  expect(call.open()).toBe(0);
+  expect(call.connections).toHaveLength(1);
+});
+
+// fails if: a token the API gave for a call other than the one the person asked to join connects them to it
+it("does not connect to a call other than the one the person joined, even once it is the Room's", async () => {
+  const active = always(IN_CALL);
+  const { api, live, call } = openRoom(
+    { [ACTIVE]: active, [JOIN_URL]: { status: 200, body: { ...JOIN, callId: CALL_B_ID, room: CALL_B_ID } } },
+    { admin: false, events: [started(1, BRUNO)] },
+  );
+  const source = await stream(live);
+  fireEvent.click(await screen.findByRole("button", { name: "Join call" }));
+  await waitFor(() => expect(band()).toHaveTextContent("Call in progress"));
+  await act(async () => undefined);
+  expect(call.connections).toEqual([]);
+  active.splice(0, active.length, ...always({ status: 200, body: { call: CALL_B } }));
+  act(() => source.emit("room.event", { roomId: ROOM_A.id, event: ended(2) }, "2"));
+  act(() => source.emit("room.event", { roomId: ROOM_A.id, event: started(3, BRUNO, CALL_B_ID) }, "3"));
+  await waitFor(() => expect(api.requests.filter((r) => r === `GET ${ACTIVE}`).length).toBeGreaterThan(2));
+  await act(async () => undefined);
+  expect(call.connections).toEqual([]);
+  screen.getByRole("button", { name: "Join call" });
+});
+
+// fails if: the audio of a call stays connected after another call took its place in the Room
+it("leaves the audio when another call takes the place of the one the person is in", async () => {
+  const active = always(IN_CALL);
+  const { live, call } = openRoom(
+    { [ACTIVE]: active, [JOIN_URL]: { status: 200, body: JOIN } },
+    { admin: false, events: [started(1, BRUNO)] },
+  );
+  const source = await stream(live);
+  fireEvent.click(await screen.findByRole("button", { name: "Join call" }));
+  await waitFor(() => expect(call.open()).toBe(1));
+  active.splice(0, active.length, ...always({ status: 200, body: { call: CALL_B } }));
+  act(() => source.emit("room.event", { roomId: ROOM_A.id, event: ended(2) }, "2"));
+  act(() => source.emit("room.event", { roomId: ROOM_A.id, event: started(3, BRUNO, CALL_B_ID) }, "3"));
+  await waitFor(() => expect(call.open()).toBe(0), { timeout: 2_000 });
+  expect(band()).toHaveTextContent("Call in progress");
+});
+
+// fails if: an admin's End call sends nothing, or the band stays after it
+it("an admin ends the call in progress, and the band goes", async () => {
+  const { api } = openRoom(
+    {
+      [ACTIVE]: [IN_CALL, IN_CALL, NO_CALL],
+      [`DELETE ${ROOM_URL}/calls/${CALL_ID}`]: { status: 200, body: { ...CALL, state: "ended" } },
+    },
+    { admin: true },
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "End call" }));
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Call" })).toBeNull());
+  expect(api.requests).toContain(`DELETE ${ROOM_URL}/calls/${CALL_ID}`);
+  expect(await screen.findByRole("button", { name: "Start call" })).toBeVisible();
+});
+
+// fails if: whoever started the call cannot end it because they are not an admin
+it("whoever started the call may end it", async () => {
+  openRoom({ [ACTIVE]: IN_CALL }, { admin: false, events: [started(1, USER.id)] });
+  expect(await screen.findByRole("button", { name: "End call" })).toBeVisible();
+});
+
+// fails if: a Room shows anything of calls on a server without LIVEKIT_* (every route of calls answers 404, and the
+// Room does not offer to start one)
+it("a Room shows nothing of calls on a server without the call media", async () => {
+  const { api } = openRoom(
+    { [ACTIVE]: NOT_FOUND(), [`${ROOM_URL}/calls`]: NOT_FOUND() },
+    { admin: false, events: [started(1, BRUNO), ended(2)] },
+  );
+  await waitFor(() => expect(api.requests).toContain(`GET ${ACTIVE}`));
+  await act(async () => undefined);
+  expect(screen.queryByRole("button", { name: "Meetings" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Call" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Start call" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Join call" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Open in Meetings/ })).toBeNull();
+});

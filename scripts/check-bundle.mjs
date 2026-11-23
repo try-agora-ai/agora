@@ -25,17 +25,8 @@ export function checkBundle(out) {
   if (![...chunks.values()].some((chunk) => chunk.isEntry)) {
     problems.push("No JavaScript entry found in .vite/manifest.json");
   }
-  for (const chunk of chunks.values()) {
-    if (chunk.source.includes("Download the React DevTools")) {
-      problems.push(`${chunk.file}: React development build detected (Download the React DevTools)`);
-    }
-    const line = `${chunk.file}: ${kb(chunk.bytes)} kB minified (limit ${kb(budget.chunkBytes)} kB)`;
-    lines.push(line);
-    if (chunk.bytes > budget.chunkBytes) problems.push(line);
-    const compressed = `${chunk.file}: ${kb(chunk.gzip)} kB gzip (limit ${kb(budget.chunkGzipBytes)} kB)`;
-    lines.push(compressed);
-    if (chunk.gzip > budget.chunkGzipBytes) problems.push(compressed);
-  }
+  // Each entry with the chunks it imports statically, transitively: what the browser loads before the first render.
+  const initialOf = new Map();
   for (const [key, entry] of chunks) {
     if (!entry.isEntry) continue;
     const initial = new Set();
@@ -45,6 +36,29 @@ export function checkBundle(out) {
       for (const imported of chunks.get(id).imports ?? []) visit(imported);
     };
     visit(key);
+    initialOf.set(key, initial);
+  }
+  for (const [key, chunk] of chunks) {
+    if (chunk.source.includes("Download the React DevTools")) {
+      problems.push(`${chunk.file}: React development build detected (Download the React DevTools)`);
+    }
+    // ADR-0074 (#1215): a chunk named in onDemandChunkBytes has its own ceiling, and only while no entry loads it.
+    const own = budget.onDemandChunkBytes?.[chunk.name];
+    const loadedBy = [...initialOf].filter(([, initial]) => initial.has(key)).map(([entry]) => entry);
+    const limit = own !== undefined && loadedBy.length === 0 ? own : budget.chunkBytes;
+    const line = `${chunk.file}: ${kb(chunk.bytes)} kB minified (limit ${kb(limit)} kB)`;
+    lines.push(line);
+    if (chunk.bytes > limit) problems.push(line);
+    if (own !== undefined && loadedBy.length > 0) {
+      problems.push(
+        `${chunk.file}: in the initial load of ${loadedBy.join(", ")}; its ceiling of ${kb(own)} kB holds only on demand`,
+      );
+    }
+    const compressed = `${chunk.file}: ${kb(chunk.gzip)} kB gzip (limit ${kb(budget.chunkGzipBytes)} kB)`;
+    lines.push(compressed);
+    if (chunk.gzip > budget.chunkGzipBytes) problems.push(compressed);
+  }
+  for (const initial of initialOf.values()) {
     const files = [...initial].map((id) => chunks.get(id));
     const size = files.reduce((sum, chunk) => sum + chunk.gzip, 0);
     const line = `initial ${files.map((chunk) => chunk.file).join(" + ")}: ${kb(size)} kB gzip (limit ${kb(budget.initialGzipBytes)} kB)`;

@@ -24,7 +24,16 @@ export default defineConfig(() => {
 
   return {
     plugins: [react(), tailwindcss(), appHtml()],
-    build: { chunkSizeWarningLimit: bundleBudget.chunkBytes / 1000 },
+    build: {
+      chunkSizeWarningLimit: bundleBudget.chunkBytes / 1000,
+      rolldownOptions: {
+        output: {
+          // #1215: the LiveKit client alone and its React components weigh more than one chunk may; it loads only when
+          // someone joins a call (call-audio.tsx), so its own chunk leaves the rest as it was.
+          codeSplitting: { groups: [{ name: "livekit-client", test: /node_modules[\\/].*livekit-client/ }] },
+        },
+      },
+    },
     resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
     server: {
       port: webPort,

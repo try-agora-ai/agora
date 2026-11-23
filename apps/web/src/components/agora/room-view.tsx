@@ -5,6 +5,7 @@ import {
   type ReactNode,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -35,6 +36,7 @@ import {
   rewriteDraft,
   uploadAttachment,
 } from "@/lib/api.ts";
+import type { CallAudioParticipant } from "@/lib/call-audio.ts";
 import { citedSources, piecesOf } from "@/lib/citations.ts";
 import { lazyArea } from "@/lib/lazy-area.tsx";
 import type { LiveRoom } from "@/lib/live-room.ts";
@@ -50,10 +52,10 @@ import {
 import { editAgentPath, runPath } from "@/lib/route.ts";
 import type { Outgoing } from "@/lib/send-queue.ts";
 import { createTypingSignal } from "@/lib/typing-signal.ts";
-import { AddAgentToCallDialog } from "./add-agent-to-call-dialog.tsx";
 import { ArchivedBar, keptWith } from "./archived-bar.tsx";
 import { Avatar, type PersonPhoto } from "./avatar.tsx";
-import { CallStrip } from "./call-strip.tsx";
+import { CallAudioContext } from "./call-audio.tsx";
+import { type CallPresence, CallStrip, type CallStripPerson } from "./call-strip.tsx";
 import { Composer, type ComposerHandle } from "./composer.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { FirstAgentButton } from "./first-agent-button.tsx";
@@ -62,6 +64,7 @@ import { ReadOnlyBar } from "./read-only-bar.tsx";
 import { ROOM_CONTEXT_SOURCES_ID, RoomContext } from "./room-context.tsx";
 import { RoomConversation } from "./room-conversation.tsx";
 import { RoomSettings } from "./room-settings.tsx";
+import { StartCallDialog } from "./start-call-dialog.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 import { WorkHeader } from "./work-header.tsx";
 
@@ -522,8 +525,8 @@ export function RoomView({
     onSignedOut,
   });
   const { archived } = archive;
-  // #1043: the Room's Google Meet call. Read only where one can be: a server with a meeting bot lets an admin start one
-  // (canStartCall), and the log shows anyone else that one happened.
+  // #1043, #1215: the Room's call. Read only where one can be: a server with the call media (LIVEKIT_*) lets an admin
+  // start one (canStartCall), and the log shows anyone else that one happened.
   const callsShown =
     !personal && (permissions.canStartCall || log.events.some((event) => event.type.startsWith("call.")));
   const roomCall = useRoomCall({
@@ -535,7 +538,7 @@ export function RoomView({
     onSignedOut,
   });
   // #1070: Meetings, and the cards of calls that open it, only where the server has calls: a member sees them once it
-  // answered the call. One without the meeting bot answers 404, and the Room shows nothing of the calls it had.
+  // answered the call. One without the call media answers 404, and the Room shows nothing of the calls it had.
   const meetingsShown = callsShown && (permissions.canStartCall || roomCall.answered);
   const [callDialog, setCallDialog] = useState(false);
   const activeCall = roomCall.call;
@@ -623,6 +626,32 @@ export function RoomView({
   }
   // #17: the current name of each agent in the Room; one removed since shows as its mention was written.
   const agentNames = new Map(people.agents.map((agent) => [agent.agentId, agent.name]));
+  // #1215: who is in the call, as the Room knows them; the token's name for whoever the Room does not list.
+  const whoIsInCall = (participant: CallAudioParticipant): CallStripPerson => {
+    const agentName = agentNames.get(participant.identity);
+    if (agentName !== undefined) return { kind: "agent", name: agentName, agentId: participant.identity };
+    if (participant.identity.startsWith("agent_"))
+      return { kind: "agent", name: participant.name, agentId: participant.identity };
+    const version = photos.get(participant.identity);
+    return {
+      kind: "person",
+      name: names.get(participant.identity) ?? participant.name,
+      photo: version === undefined ? null : { userId: participant.identity, version },
+    };
+  };
+  const CallAudioOfRoom = useContext(CallAudioContext);
+  const callStrip = (presence: CallPresence) => (
+    <CallStrip
+      presence={presence}
+      whoIs={whoIsInCall}
+      canEnd={permissions.canStartCall || startedCall}
+      ending={roomCall.ending}
+      endError={roomCall.endError}
+      onJoin={roomCall.join}
+      onLeave={roomCall.leave}
+      onEnd={() => void roomCall.end()}
+    />
+  );
   // #19: the reply of an agent taken out of the Room since keeps the name its last change of the Room recorded.
   const formerAgentNames = new Map<string, string>();
   for (const event of log.events) {
@@ -841,8 +870,8 @@ export function RoomView({
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Add agent to call"
-                title="Add agent to call"
+                aria-label="Start call"
+                title="Start call"
                 onClick={() => setCallDialog(true)}
                 className="shrink-0 text-foreground hover:text-foreground"
               >
@@ -852,15 +881,14 @@ export function RoomView({
           }
         />
         {banner}
-        {activeCall !== null && (
-          <CallStrip
-            call={activeCall}
-            canEnd={permissions.canStartCall || startedCall}
-            ending={roomCall.ending}
-            endError={roomCall.endError}
-            onEnd={() => void roomCall.end()}
-          />
-        )}
+        {activeCall !== null &&
+          (roomCall.connection === null ? (
+            callStrip(roomCall.presence)
+          ) : (
+            <CallAudioOfRoom url={roomCall.connection.url} token={roomCall.connection.token} onGone={roomCall.gone}>
+              {(session) => callStrip({ kind: "in", session })}
+            </CallAudioOfRoom>
+          ))}
         <RoomConversation
           messageNavigation={messageNavigation}
           readOnly={readOnly}
@@ -1117,7 +1145,7 @@ export function RoomView({
           onArchive={permissions.canArchive ? archive.ask : undefined}
         />
       )}
-      <AddAgentToCallDialog
+      <StartCallDialog
         open={callDialog}
         onClose={() => setCallDialog(false)}
         agents={people.agents.filter((agent) => !agent.archived)}

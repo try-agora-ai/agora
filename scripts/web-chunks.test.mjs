@@ -98,10 +98,17 @@ test("the Library, Work with the Room and Manage, and the Markdown parser are ea
   assert.equal(new Set(areas).size, areas.length);
 });
 
-// fails if: a chunk is over the 500 kB past which Vite warns
-test("no chunk is over 500 kB minified", () => {
+// fails if: a chunk is over the 500 kB past which Vite warns, or over the ceiling of its own (ADR-0074, #1215: only the
+// livekit-client chunk, and only while the first load leaves it out)
+test("no chunk is over 500 kB minified, or over its own ceiling when loaded on demand", () => {
+  const { onDemandChunkBytes } = JSON.parse(readFileSync(join(web, "bundle-budget.json"), "utf8"));
+  assert.deepEqual(onDemandChunkBytes, { "livekit-client": 560_000 });
+  const ceiling = ([key, chunk]) => (initial.has(key) ? 500_000 : (onDemandChunkBytes[chunk.name] ?? 500_000));
   assert.deepEqual(
-    [...chunks.values()].filter((chunk) => chunk.bytes > 500_000).map((chunk) => chunk.file),
+    [...chunks].filter((each) => each[1].bytes > ceiling(each)).map(([, chunk]) => chunk.file),
     [],
   );
+  const livekit = [...chunks].filter(([, chunk]) => chunk.name === "livekit-client");
+  assert.equal(livekit.length, 1);
+  assert.equal(initial.has(livekit[0][0]), false);
 });
