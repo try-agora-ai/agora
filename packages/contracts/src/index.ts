@@ -35,6 +35,9 @@ export {
   BridgeCallParam,
   BridgeCallsResponse,
   BridgeJoinResponse,
+  BridgeSpeechEndedBody,
+  BridgeSpeechParam,
+  BridgeSpeechResponse,
   BridgeUtteranceBody,
   BridgeUtteranceResponse,
 } from "./call-bridge.ts";
@@ -315,6 +318,7 @@ export {
   CALL_ENDED_SIGNAL,
   CALL_LINE_SIGNAL,
   CALL_SESSION_WORKFLOW,
+  CALL_SPEECH_ENDED_SIGNAL,
   type CallSessionStart,
   callSessionWorkflowId,
   DRAFT_REWRITE_WORKFLOW,
