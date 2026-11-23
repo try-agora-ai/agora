@@ -23,27 +23,30 @@ export function useCallPlatforms(
       unknown.add(event.payload.callId);
   }
   const [read, setRead] = useState<ReadonlyMap<string, CallPlatform>>(new Map());
-  // Each call is asked for once: a failed reading is not repeated on every new event of the Room.
+  // Each call is asked for once per Room. The readings are cut short only when the Room changes, never by the answer
+  // of another call: that answer renders again and changes `missing`.
   const asked = useRef(new Set<string>());
-  const missing = [...unknown].filter((callId) => !asked.current.has(callId)).join(",");
+  const reading = useRef<AbortController | null>(null);
   useEffect(() => {
-    if (missing === "") return;
+    void client;
+    void roomId;
     const controller = new AbortController();
-    const callIds = missing.split(",");
-    const answered = new Set<string>();
-    for (const callId of callIds) {
+    reading.current = controller;
+    asked.current = new Set();
+    return () => controller.abort();
+  }, [client, roomId]);
+  const missing = [...unknown].filter((callId) => !read.has(callId)).join(",");
+  useEffect(() => {
+    const controller = reading.current;
+    if (missing === "" || controller === null) return;
+    for (const callId of missing.split(",")) {
+      if (asked.current.has(callId)) continue;
       asked.current.add(callId);
       void fetchRoomCall(client, roomId, callId, controller.signal).then((result) => {
-        if (controller.signal.aborted) return;
-        answered.add(callId);
-        if (result.ok) setRead((known) => new Map(known).set(callId, result.value.platform));
+        if (!controller.signal.aborted && result.ok)
+          setRead((known) => new Map(known).set(callId, result.value.platform));
       });
     }
-    return () => {
-      controller.abort();
-      // A reading cut short (the Room changed, or the effect ran again) may be asked for again.
-      for (const callId of callIds) if (!answered.has(callId)) asked.current.delete(callId);
-    };
   }, [client, roomId, missing]);
   return (callId) => started.get(callId) ?? read.get(callId) ?? null;
 }

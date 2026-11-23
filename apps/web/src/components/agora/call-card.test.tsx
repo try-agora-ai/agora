@@ -113,6 +113,55 @@ it("a call whose start is not loaded yet has its card at its first loaded line, 
   expect(api.requests.filter((request) => request === `GET ${CALLS}/${CALL_1}`)).toHaveLength(1);
 });
 
+// fails if: the answer for one call whose start is not loaded cuts short the reading of another one, which is then
+// read again or never (#1293)
+it("every call whose start is not loaded is named by its own reading", async () => {
+  const callPage = (callId: string, platform: CallPlatform, title: string): RoomCallResponse => ({
+    callId,
+    state: "ended",
+    platform,
+    title,
+    startedAt: at,
+    endedAt: at,
+    scheduledFor: null,
+    agents: [{ agentId: AGENT, name: "Atlas" }],
+    lines: 1,
+    hasSummary: false,
+    transcript: [],
+    summary: null,
+    notes: null,
+  });
+  let answerTeams: (reply: { status: number; body: RoomCallResponse }) => void = () => undefined;
+  const teams = new Promise<{ status: number; body: RoomCallResponse }>((resolve) => {
+    answerTeams = resolve;
+  });
+  const { api } = openRoom(
+    [
+      utterance(8, CALL_1, USER.name, "Still here."),
+      ended(9, CALL_1),
+      utterance(10, CALL_2, USER.name, "And here."),
+      ended(11, CALL_2),
+    ],
+    {
+      [`${CALLS}/${CALL_1}`]: { status: 200, body: callPage(CALL_1, "livekit", "Room call") },
+      [`${CALLS}/${CALL_2}`]: teams,
+    },
+  );
+
+  // The first answer comes while the second call is still being read.
+  await screen.findByRole("button", { name: /^Room call/ });
+  answerTeams({ status: 200, body: callPage(CALL_2, "teams", "Microsoft Teams call") });
+  await screen.findByRole("button", { name: /^Microsoft Teams call/ });
+  expect(await cardTexts()).toEqual([
+    "Room call · 1 line · Open in Meetings",
+    "Microsoft Teams call · 1 line · Open in Meetings",
+  ]);
+  const conversation = screen.getByRole("log", { name: "Conversation" });
+  expect(within(conversation).getByText("The Room call ended")).toBeTruthy();
+  expect(within(conversation).getByText("The Microsoft Teams call ended")).toBeTruthy();
+  expect(api.requests.filter((request) => request === `GET ${CALLS}/${CALL_2}`)).toHaveLength(1);
+});
+
 // fails if: a call inside the Room reads as a Google Meet call, or an external meeting's call loses its platform (#1293)
 it("a call of the Room reads as a Room call, and an external meeting's call by its platform", async () => {
   openRoom([
