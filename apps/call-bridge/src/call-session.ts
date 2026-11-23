@@ -2,11 +2,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { type BridgeJoinResponse, fromPublicId } from "@agora/contracts";
 import { errorFields, type Logger } from "@agora/domain/logger";
 import { type HeardTurn, listenToPeople } from "./listening/people-listener.ts";
+import { mixPeople } from "./listening/people-mix.ts";
 import type { AgoraApi } from "./ports/agora-api.ts";
 import type { MediaConnection, MediaRoom } from "./ports/media-room.ts";
 import type { StreamingSpeech } from "./ports/speech-stream.ts";
 import type { SpeechTranscriber } from "./ports/speech-transcriber.ts";
+import type { SpeechToSpeech } from "./ports/voice-session.ts";
 import { createCallFloor, type Speaker } from "./speaking/call-floor.ts";
+import { createVoiceFront } from "./speaking/voice-front.ts";
 
 export type BridgeDeps = {
   api: AgoraApi;
@@ -14,6 +17,13 @@ export type BridgeDeps = {
   transcriber: SpeechTranscriber;
   /** #1217: the agents' voice. */
   speech: StreamingSpeech;
+  /**
+   * #1218 (ADR-0139): the agents' speech-to-speech voice, when it is on (`CALL_VOICE_SESSION`); off, every reply is said
+   * by `speech`, the pipeline.
+   */
+  voice?: SpeechToSpeech | null;
+  /** #1218: whether the room hears the voice session's own confirmation (`CALL_VOICE_SESSION_ACKNOWLEDGE`). */
+  acknowledge?: boolean;
   logger: Logger;
   now: () => number;
 };
@@ -33,13 +43,16 @@ export type CallSession = {
 const isPerson = (identity: string) => fromPublicId("user", identity) !== undefined;
 
 /** #1217: an agent's voice, by its place among the call's agents: two agents of a call never sound alike. */
-function voiceOf(deps: BridgeDeps, joined: BridgeJoinResponse, agentId: string): string {
+function voiceOf(voices: readonly string[], joined: BridgeJoinResponse, agentId: string): string {
   const place = Math.max(
     0,
     joined.agents.findIndex((one) => one.agentId === agentId),
   );
-  return deps.speech.voices[place % deps.speech.voices.length] ?? "";
+  return voices[place % voices.length] ?? "";
 }
+
+/** #1218: the rate of the people's audio and of the speech-to-speech voice. */
+const LIVE_RATE = 24_000;
 
 /** #1217: how long before a turn the API failed to take is sent again (the same key: it is written once). */
 const WRITE_RETRY_MS = 1_000;
@@ -73,7 +86,11 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
     try {
       const seq = await post(turn);
       const writtenAt = deps.now();
-      if (seq !== null) floor.heard(seq, turn.speechEndedAt);
+      if (seq !== null) {
+        floor.heard(seq, turn.speechEndedAt);
+        // #1218: only a line written to the Room, by a member, may give an agent's voice session the floor.
+        front?.line(seq, turn.text, turn.speechEndedAt);
+      }
       // Listening latency, hop by hop, never the text: from the end of the speech to its text, and to its line.
       deps.logger.info("call turn written", {
         ...ids,
@@ -90,11 +107,27 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
     }
   }
 
-  const floor = createCallFloor({ ...deps, ids });
+  const front =
+    deps.voice === undefined || deps.voice === null
+      ? null
+      : createVoiceFront({
+          voice: deps.voice,
+          logger: deps.logger,
+          now: deps.now,
+          ids,
+          floorBusy: () => floor.busy(),
+          acknowledge: deps.acknowledge === true,
+        });
+  const floor = createCallFloor({ ...deps, ids, front: () => front });
+  /** #1218: the people, mixed, for the voice sessions; never an agent's track (ADR-0117). */
+  const mix = front === null ? null : mixPeople((pcm) => front.hear(pcm, LIVE_RATE));
   const listener = listenToPeople(
     deps,
     (turn) => void write(turn),
-    (identity) => floor.cut(identity),
+    (identity) => {
+      floor.cut(identity);
+      front?.cut();
+    },
   );
   const connections: MediaConnection[] = [];
   /** #1217: each agent's track and voice in the room, by `agent_…`. */
@@ -154,11 +187,15 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
             ? {
                 hearing: {
                   wants: isPerson,
-                  audio: (identity, audio) => listener.hear(identity, audio),
+                  audio: (identity, audio) => {
+                    listener.hear(identity, audio);
+                    if (audio.sampleRate === LIVE_RATE) mix?.push(identity, audio.pcm);
+                  },
                   gone: (identity, reason) => {
                     // Ids only: a track that broke is told apart from a person who left.
                     if (reason === "broken") deps.logger.warn("call track not read", { ...ids, participant: identity });
                     listener.gone(identity);
+                    mix?.gone(identity);
                   },
                 },
               }
@@ -170,7 +207,16 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
           continue;
         }
         connections.push(connection);
-        speakers.set(entering.agentId, { track: connection.voice, voice: voiceOf(deps, joined, entering.agentId) });
+        speakers.set(entering.agentId, {
+          track: connection.voice,
+          voice: voiceOf(deps.speech.voices, joined, entering.agentId),
+        });
+        front?.join({
+          agentId: entering.agentId,
+          name: entering.name,
+          voice: voiceOf(deps.voice?.voices ?? [], joined, entering.agentId),
+          track: connection.voice,
+        });
         missing.delete(entering.agentId);
         void connection.closed.then(() => anyClosed.resolve());
         deps.logger.info("call agent joined", { ...ids, agentId: entering.agentId, listens });
@@ -195,6 +241,7 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
       floor.cut("bridge");
       await speaking;
       listener.close();
+      front?.close();
       await retrying;
       await Promise.all(
         connections.map((one) =>
