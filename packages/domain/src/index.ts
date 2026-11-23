@@ -58,6 +58,7 @@ export {
   claimMeeting,
   endBridgeSpeech,
   endCall,
+  endCallsWithoutGateway,
   getActiveCall,
   getRoomCall,
   giveUpCallRun,

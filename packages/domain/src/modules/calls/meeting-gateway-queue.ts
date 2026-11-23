@@ -1,10 +1,11 @@
 import { type CallEndReason, MeetingGatewayState, toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
+import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import type { MeetingGateway } from "../../ports/meeting-gateway.ts";
 import { findRoomName } from "../rooms/index.ts";
 import { starterOf } from "./call-view.ts";
-import { dangerouslyFindCallById } from "./calls.repo.ts";
+import { dangerouslyFindCallById, dangerouslyListActiveMeetingCalls } from "./calls.repo.ts";
 import { endCallBySystem } from "./end-call.ts";
 
 // #1243 (ADR-0144): our own meeting gateway (`apps/meeting-gateway`) asks for work. `attend` leaves the request in the
@@ -23,6 +24,15 @@ const pendingKey = (callId: string) => `meeting-gateway:pending:${callId}`;
 const attendingKey = (callId: string) => `meeting-gateway:attending:${callId}`;
 /** The call asked the gateway out; its next report hears it. */
 const leaveKey = (callId: string) => `meeting-gateway:leave:${callId}`;
+/** #1270: when the gateway last took or reported on the call, in ms; the sweep ends a call quiet too long. */
+const heardKey = (callId: string) => `meeting-gateway:heard:${callId}`;
+/** #1270: when a sweep first saw the call with no gateway; the call ends only if a later sweep still does. */
+const goneKey = (callId: string) => `meeting-gateway:gone:${callId}`;
+/**
+ * Far longer than a replica takes between taking a request and stamping it: a call seen gone twice this far apart is
+ * not one being taken in between, with no atomic step in the Valkey for both.
+ */
+const GONE_CONFIRM_MS = 30_000;
 
 /** A request waits as long as the token in it admits to the call's room (start-call's GATEWAY_TOKEN_TTL_SECONDS). */
 const PENDING_SECONDS = 15 * 60;
@@ -36,6 +46,14 @@ const ENDS: Partial<Record<GatewayState, CallEndReason>> = {
   failed: "meeting_failed",
   left: "meeting_left",
 };
+
+/**
+ * Kept a day (the run worker's CALL_GATEWAY_QUIET_AFTER_MS is at most that): a gateway quiet that long is gone, and
+ * the sweep counts from the call's start instead.
+ */
+async function heardNow(deps: Pick<Deps, "redis" | "clock">, callId: string) {
+  await deps.redis.putExpiring(heardKey(callId), String(deps.clock.now().getTime()), LEAVE_SECONDS);
+}
 
 function readPending(raw: string): AttendInput | undefined {
   try {
@@ -108,6 +126,9 @@ export async function claimMeeting(
   const [queued = []] = await deps.redis.readExpiringSets([QUEUE_KEY], deps.clock.now().getTime());
   for (const callId of queued) {
     const raw = await deps.redis.take(pendingKey(callId));
+    // #1270: stamped right after the take, before anything slower, so the sweep's two sightings never fall in between.
+    // A replica stalled past them anyway hands over a call that ended, and its first report hears `leave`.
+    if (raw !== null) await heardNow(deps, callId);
     await deps.redis.removeFromExpiringSet(QUEUE_KEY, callId);
     const pending = raw === null ? undefined : readPending(raw);
     if (pending === undefined) continue;
@@ -143,6 +164,7 @@ export async function reportMeetingState(
   const found = await dangerouslyFindCallById(deps.db, input.callId);
   if (found === undefined || found.platform === "livekit") return err({ code: "call_not_found" });
   await deps.redis.putExpiring(attendingKey(input.callId), input.state, ATTENDING_SECONDS);
+  await heardNow(deps, input.callId);
   if (before !== input.state) {
     // Only ids and states: who is in the meeting, and what is said there, never reach a log.
     deps.logger.info("meeting gateway state", { callId: toPublicId("call", input.callId), state: input.state });
@@ -154,4 +176,40 @@ export async function reportMeetingState(
   }
   const asked = (await deps.redis.get(leaveKey(input.callId))) !== null;
   return ok({ leave: asked || found.state !== "active" });
+}
+
+/**
+ * #1270 (ADR-0144): ends, written by the system with `meeting_failed`, each call in an external meeting whose gateway
+ * has not reported on it for `quietForMs` (counted from the call's start when it never did) and whose request no longer
+ * waits in the queue, seen so by two sweeps at least GONE_CONFIRM_MS apart: the gateway died in the meeting, or no replica took the request in time. Without it the call
+ * stays active, and the Room refuses another. Ending twice is harmless, so replicas of the worker may race here.
+ */
+export async function endCallsWithoutGateway(
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "calls" | "callMedia" | "meetingGateway" | "runLauncher">,
+  input: { quietForMs: number },
+): Promise<void> {
+  const now = deps.clock.now().getTime();
+  const calls = await dangerouslyListActiveMeetingCalls(deps.db, new Date(now - input.quietForMs));
+  for (const found of calls) {
+    const heard = Number((await deps.redis.get(heardKey(found.id))) ?? found.createdAt.getTime());
+    if ((await deps.redis.get(pendingKey(found.id))) !== null || now - heard < input.quietForMs) {
+      await deps.redis.take(goneKey(found.id));
+      continue;
+    }
+    const seen = await deps.redis.get(goneKey(found.id));
+    if (seen === null) {
+      await deps.redis.putExpiring(goneKey(found.id), String(now), LEAVE_SECONDS);
+      continue;
+    }
+    if (now - Number(seen) < GONE_CONFIRM_MS) continue;
+    try {
+      await endCallBySystem(deps, { workspaceId: found.workspaceId }, found.id, "meeting_failed");
+    } catch (error) {
+      // One call that does not end does not hold the others; the next sweep tries it again.
+      deps.logger.warn("call without gateway not ended", {
+        callId: toPublicId("call", found.id),
+        ...errorFields(error),
+      });
+    }
+  }
 }
