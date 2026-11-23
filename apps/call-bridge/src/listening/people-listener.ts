@@ -45,6 +45,8 @@ export type PeopleListener = {
 export function listenToPeople(
   deps: { transcriber: SpeechTranscriber; logger: Logger; now: () => number },
   onTurn: (turn: HeardTurn) => void,
+  /** #1217: a person began to speak (60 ms of speech on their track): an agent speaking then is cut. */
+  onSpeechStart: (identity: string) => void = () => undefined,
 ): PeopleListener {
   const people = new Map<string, Person>();
   /** Where each person's turn under way began, in ms of their own audio. */
@@ -94,6 +96,7 @@ export function listenToPeople(
         continue;
       }
       if (event.kind === "start") {
+        onSpeechStart(identity);
         // The turn's audio began with the onset carried before it, by the audio's own clock.
         turnStart.set(identity, event.atMs - Math.round((event.pcm.length / 2 / audio.sampleRate) * 1000));
       }

@@ -7,11 +7,12 @@ const valid = {
   OPENAI_API_KEY: "sk-test",
 };
 
-// fails if: the bridge starts without the API, its token or the transcription key, or reads the languages wrong
+// fails if: the bridge starts without the API, its token or the transcription key, or reads the languages or the voices wrong
 it("reads the API, the bridge's token and the transcription, with defaults for the rest", () => {
   expect(loadConfig(valid)).toEqual({
     api: { url: "http://api.railway.internal:3000", token: valid.CALL_BRIDGE_TOKEN },
     transcription: { apiKey: "sk-test", model: "gpt-live-transcribe", languages: ["pt", "en"] },
+    speech: { apiKey: "sk-test", model: "gpt-realtime-2.1-mini", voices: ["marin", "cedar"] },
     pollMs: 2_000,
     logLevel: "info",
   });
@@ -21,4 +22,7 @@ it("reads the API, the bridge's token and the transcription, with defaults for t
   }
   expect(() => loadConfig({ ...valid, CALL_BRIDGE_TOKEN: "short" })).toThrow("CALL_BRIDGE_TOKEN is invalid");
   expect(() => loadConfig({ ...valid, CALL_LANGUAGES: "portuguese" })).toThrow("CALL_LANGUAGES is invalid");
+  // #1217: each agent of a call in a voice of its own.
+  expect(loadConfig({ ...valid, CALL_SPEECH_VOICES: "ash" }).speech.voices).toEqual(["ash"]);
+  expect(() => loadConfig({ ...valid, CALL_SPEECH_VOICES: "ash, sage" })).toThrow("CALL_SPEECH_VOICES is invalid");
 });

@@ -1,14 +1,19 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { type BridgeJoinResponse, fromPublicId } from "@agora/contracts";
 import { errorFields, type Logger } from "@agora/domain/logger";
 import { type HeardTurn, listenToPeople } from "./listening/people-listener.ts";
 import type { AgoraApi } from "./ports/agora-api.ts";
 import type { MediaConnection, MediaRoom } from "./ports/media-room.ts";
+import type { StreamingSpeech } from "./ports/speech-stream.ts";
 import type { SpeechTranscriber } from "./ports/speech-transcriber.ts";
+import { createCallFloor, type Speaker } from "./speaking/call-floor.ts";
 
 export type BridgeDeps = {
   api: AgoraApi;
   media: MediaRoom;
   transcriber: SpeechTranscriber;
+  /** #1217: the agents' voice. */
+  speech: StreamingSpeech;
   logger: Logger;
   now: () => number;
 };
@@ -26,6 +31,18 @@ export type CallSession = {
  * by the text of the Room's log, and an agent's voice never calls another agent (ADR-0117).
  */
 const isPerson = (identity: string) => fromPublicId("user", identity) !== undefined;
+
+/** #1217: an agent's voice, by its place among the call's agents: two agents of a call never sound alike. */
+function voiceOf(deps: BridgeDeps, joined: BridgeJoinResponse, agentId: string): string {
+  const place = Math.max(
+    0,
+    joined.agents.findIndex((one) => one.agentId === agentId),
+  );
+  return deps.speech.voices[place % deps.speech.voices.length] ?? "";
+}
+
+/** #1217: a wait for the next reply that failed (the API restarting) is tried again after this. */
+const SPEECH_RETRY_MS = 1_000;
 
 /**
  * #1216 (ADR-0140): the bridge in one call. Each agent of the call enters its room as a participant of its own, with
@@ -47,6 +64,7 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
         durationMs: turn.durationMs,
       });
       const writtenAt = deps.now();
+      if (seq !== null) floor.heard(seq, turn.speechEndedAt);
       // Listening latency, hop by hop, never the text: from the end of the speech to its text, and to its line.
       deps.logger.info("call turn written", {
         ...ids,
@@ -63,8 +81,16 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
     }
   }
 
-  const listener = listenToPeople(deps, (turn) => void write(turn));
+  const floor = createCallFloor({ ...deps, ids });
+  const listener = listenToPeople(
+    deps,
+    (turn) => void write(turn),
+    (identity) => floor.cut(identity),
+  );
   const connections: MediaConnection[] = [];
+  /** #1217: each agent's track and voice in the room, by `agent_…`. */
+  const speakers = new Map<string, Speaker>();
+  const leaving = new AbortController();
   /** The agents of the call that are not in it: the ones that could not enter. */
   const missing = new Set<string>();
   const anyClosed = Promise.withResolvers<void>();
@@ -72,6 +98,34 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
   let retrying: Promise<void> | null = null;
   /** Set once the session is leaving: an agent that gets in after it is taken out at once. */
   let ending = false;
+  /** #1217: the loop that says the call's replies, which the session's end waits for. */
+  let speaking: Promise<void> | null = null;
+
+  /**
+   * #1217: the call's replies, one at a time: each is asked of the API as soon as the one before ended, said by its
+   * agent under the call's floor, and its end told back, so the call's workflow takes its next turn.
+   */
+  async function speak() {
+    while (!ending) {
+      let speech: Awaited<ReturnType<AgoraApi["nextSpeech"]>>;
+      try {
+        speech = await deps.api.nextSpeech(callId, { signal: leaving.signal });
+      } catch (error) {
+        if (ending) return;
+        deps.logger.warn("call speech not read", { ...ids, ...errorFields(error) });
+        await sleep(SPEECH_RETRY_MS, undefined, { signal: leaving.signal }).catch(() => undefined);
+        continue;
+      }
+      if (speech === null) continue;
+      const outcome = await floor.say(speech, speakers.get(speech.agentId), deps.now());
+      try {
+        await deps.api.speechEnded(callId, speech.runId, { outcome });
+      } catch (error) {
+        // The workflow stops waiting on its own a little later.
+        deps.logger.warn("call speech end not told", { ...ids, runId: speech.runId, ...errorFields(error) });
+      }
+    }
+  }
 
   /** Brings each agent of `agents` in; the first one in listens. */
   async function enter(joined: BridgeJoinResponse, agents: BridgeJoinResponse["agents"]) {
@@ -101,6 +155,7 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
           continue;
         }
         connections.push(connection);
+        speakers.set(entering.agentId, { track: connection.voice, voice: voiceOf(deps, joined, entering.agentId) });
         missing.delete(entering.agentId);
         void connection.closed.then(() => anyClosed.resolve());
         deps.logger.info("call agent joined", { ...ids, agentId: entering.agentId, listens });
@@ -117,9 +172,13 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
     try {
       await enter(joined, joined.agents);
       if (connections.length === 0) return;
+      speaking = speak();
       await Promise.race([stopped.promise, anyClosed.promise]);
     } finally {
       ending = true;
+      leaving.abort();
+      floor.cut("bridge");
+      await speaking;
       listener.close();
       await retrying;
       await Promise.all(
