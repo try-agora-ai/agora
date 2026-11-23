@@ -74,6 +74,7 @@ export {
   canEndCall,
   canJoinCall,
   canStartCall,
+  canStayInCall,
 } from "./can-start-call.ts";
 export { canStartDirectMessage } from "./can-start-direct-message.ts";
 export { canSteerRun } from "./can-steer-run.ts";

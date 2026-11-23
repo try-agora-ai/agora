@@ -615,12 +615,12 @@ const liveMember = (auth: WorkspaceScope, roomId: string, userId: string) =>
  * A person's membership in the Room, active or suspended (#304), read in the transaction that holds the Room's lock.
  */
 export async function findMembership(
-  tx: Tx,
+  db: Db | Tx,
   auth: WorkspaceScope,
   roomId: string,
   userId: string,
 ): Promise<Membership | null> {
-  const [row] = await tx
+  const [row] = await db
     .select({ role: roomMember.role, status: roomMember.status })
     .from(roomMember)
     .where(liveMember(auth, roomId, userId));

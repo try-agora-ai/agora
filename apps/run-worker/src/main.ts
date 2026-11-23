@@ -10,6 +10,7 @@ import {
   createOpenAiOutputChecker,
   createOpenAiProactivityClassifier,
   createRedis,
+  createTemporalCallSessions,
   createTemporalRoomCheckpointLauncher,
   createTemporalRoutineScheduler,
   createTemporalRunLauncher,
@@ -17,9 +18,11 @@ import {
   createWebPush,
   developmentVapidKeys,
   discoverRoomCheckpoints,
+  endCallsWithoutGateway,
   errorFields,
   failAbandonedRuns,
   generateDueCollectionDigests,
+  queuedMeetingGateway,
   RUN_FAILURES,
   relaunchQueuedRuns,
   reportStuckRuns,
@@ -184,6 +187,19 @@ const stopRoutineSync = every(5 * 60_000, "routine schedule sync failed", async 
   await syncRoutineSchedules(deps);
 });
 
+// #1270 (ADR-0144): a call in an external meeting whose gateway is gone is ended by the system, freeing its Room. The
+// queue the gateway reports to is in the Valkey this worker shares with the API; a gateway still alive later hears the
+// leave there. The call's workflow is told of the end, so its notes are written.
+const callSessions = createTemporalCallSessions(config.temporal);
+const gatewayDeps = {
+  ...deps,
+  meetingGateway: queuedMeetingGateway(deps),
+  calls: { ...deps.calls, sessions: callSessions },
+};
+const stopGatewaySweep = every(config.meetingGatewaySweep.checkEveryMs, "meeting gateway sweep failed", async () => {
+  await endCallsWithoutGateway(gatewayDeps, { quietForMs: config.meetingGatewaySweep.quietForMs });
+});
+
 let digestAfter: string | undefined;
 const stopDigests = every(60_000, "collection memory digest schedule failed", async () => {
   digestAfter = (await generateDueCollectionDigests(deps, digestAfter)).after;
@@ -196,6 +212,7 @@ try {
   logger.info("run worker stopped");
 } finally {
   stopDigests();
+  stopGatewaySweep();
   stopRoutineSync();
   stopCheckpoints();
   await checkpointLauncher.close();
@@ -203,7 +220,13 @@ try {
   stopRelaunch();
   stopDecisionResend();
   await connection.close();
-  await Promise.allSettled([deps.runLauncher.close(), deps.routineScheduler.close(), closeDb(db), redis.close()]);
+  await Promise.allSettled([
+    callSessions.close(),
+    deps.runLauncher.close(),
+    deps.routineScheduler.close(),
+    closeDb(db),
+    redis.close(),
+  ]);
   await shutdownTelemetry(TELEMETRY_SHUTDOWN_MS);
 }
 // #22: an export still waiting on a collector that does not answer would hold the process for the exporter's own
