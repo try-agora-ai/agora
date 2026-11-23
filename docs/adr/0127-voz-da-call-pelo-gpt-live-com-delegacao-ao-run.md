@@ -23,7 +23,7 @@ O ADR-0118 rejeitou um modelo de voz para voz porque ele passaria por fora da me
 - cuida da vez de falar, da interrupção e da confirmação curta;
 - com delegação `client`, entrega o trabalho de fato ao nosso backend. Ele avisa `session.delegation.created`, e nós devolvemos o resultado por `session.commentary.append`.
 
-**Medido no spike** (`REPORT.md` do track C e `spike/gpt-live/`; áudio pt-BR em ritmo real, sem o Meet no meio):
+**Medido no spike** (`REPORT.md` do track C e `experiments/gpt-live/`; áudio pt-BR em ritmo real, sem o Meet no meio):
 
 - small talk em 1,2 s (mediana);
 - confirmação de uma pergunta delegada em 1,6 s;

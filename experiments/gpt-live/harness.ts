@@ -6,7 +6,8 @@ import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { callsByName } from "../../packages/domain/src/modules/participation/addressing";
 
 const [scene, backend = "stub", audioDir, outDir, model = "gpt-live-1"] = process.argv.slice(2);
-if (!scene || !audioDir || !outDir) throw new Error("usage: harness.ts <scene> <stub|luna> <audioDir> <outDir> [model]");
+if (!scene || !audioDir || !outDir)
+  throw new Error("usage: harness.ts <scene> <stub|luna> <audioDir> <outDir> [model]");
 const KEY = process.env.OPENAI_API_KEY;
 if (!KEY) throw new Error("OPENAI_API_KEY missing");
 const LABELS = process.env.LABELS === "1"; // send "who is speaking" as thinking.append (per-participant audio would give this)
@@ -40,7 +41,8 @@ async function clip(name: string) {
   const buf = Buffer.from(await Bun.file(`${audioDir}/${name}.pcm`).arrayBuffer());
   // Last frame with speech: the clip's "end of user speech".
   let lastSpeech = 0;
-  for (let o = 0; o < buf.length; o += FRAME_BYTES) if (rms(buf, o, Math.min(o + FRAME_BYTES, buf.length)) > SPEECH_RMS) lastSpeech = o + FRAME_BYTES;
+  for (let o = 0; o < buf.length; o += FRAME_BYTES)
+    if (rms(buf, o, Math.min(o + FRAME_BYTES, buf.length)) > SPEECH_RMS) lastSpeech = o + FRAME_BYTES;
   let firstSpeech = 0;
   for (let o = 0; o < buf.length; o += FRAME_BYTES)
     if (rms(buf, o, Math.min(o + FRAME_BYTES, buf.length)) > SPEECH_RMS) {
@@ -148,7 +150,9 @@ Do not generate <|SpawnThinking|> when:
 Generate <|SpawnThinking|> before giving an answer that depends on the Room. Do not guess the result while waiting.
 Ao delegar, diga só uma confirmação curta, como "deixa eu ver", e espere o resultado.`;
 
-const ws = new WebSocket("wss://api.openai.com/v1/live/sessions", { headers: { Authorization: `Bearer ${KEY}` } } as never);
+const ws = new WebSocket("wss://api.openai.com/v1/live/sessions", {
+  headers: { Authorization: `Bearer ${KEY}` },
+} as never);
 const send = (o: Record<string, unknown>) => ws.send(JSON.stringify(o));
 
 // --- output tracking ------------------------------------------------------------------------------------------
@@ -158,7 +162,6 @@ let playhead = 0; // simulated FIFO player (ms since t0) — what Attendee's que
 let agentSpeaking = false;
 let agentSpeechStartWall = 0;
 let lastAgentSpeechWall = 0;
-let lastAgentSpeechPlayEnd = 0;
 const segments: { arrive: number; playStart: number; arriveEnd: number; playEnd: number }[] = [];
 let inTranscript = "";
 let outTranscript = "";
@@ -191,7 +194,8 @@ function onInputTranscript(d: string, startMs: number, endMs: number) {
     last.text += d;
     last.endMs = endMs;
   }
-  const cur = utterances[utterances.length - 1]!;
+  const cur = utterances.at(-1);
+  if (cur === undefined) throw new Error("no utterance to end");
   const open = (why: string) => {
     if (!GATE || floorOpen) return;
     floorOpen = true;
@@ -230,8 +234,8 @@ function onOutputAudio(b64: string) {
     }
     agentSpeaking = true;
     lastAgentSpeechWall = arrive;
-    lastAgentSpeechPlayEnd = playhead;
-    const s = segments[segments.length - 1]!;
+    const s = segments.at(-1);
+    if (s === undefined) throw new Error("no segment to close");
     s.arriveEnd = arrive;
     s.playEnd = playhead;
   } else if (agentSpeaking && arrive - lastAgentSpeechWall > 700) {
@@ -246,7 +250,12 @@ async function handleDelegation(id: string) {
   if (GATE && !floorOpen) {
     await Bun.sleep(300); // the transcript of the last words may still be on its way
     if (!floorOpen) {
-      send({ type: "session.thinking.append", event_id: `quiet_${id}`, delegation_id: id, content: "Ninguém falou com a Dara. Não responda; continue ouvindo." });
+      send({
+        type: "session.thinking.append",
+        event_id: `quiet_${id}`,
+        delegation_id: id,
+        content: "Ninguém falou com a Dara. Não responda; continue ouvindo.",
+      });
       log({ ev: "delegation_refused_by_gate" });
       delegations.push({ id, created: tCreated, resultSent: -1, backendMs: -1 });
       return;
@@ -255,7 +264,8 @@ async function handleDelegation(id: string) {
   let answer: string;
   if (backend === "stub") {
     await Bun.sleep(1500);
-    answer = "Ficou decidido em 3 de novembro: lançamento público em 2 de dezembro, com beta fechado de 20 a 30 de novembro.";
+    answer =
+      "Ficou decidido em 3 de novembro: lançamento público em 2 de dezembro, com beta fechado de 20 a 30 de novembro.";
   } else {
     const r = await fetch("https://api.openai.com/v1/responses", {
       method: "POST",
@@ -266,15 +276,26 @@ async function handleDelegation(id: string) {
         store: false,
         max_output_tokens: 300,
         instructions: BACKEND_INSTRUCTIONS,
-        input: `${ROOM_CONTEXT}\n\nTranscrição recente da reunião (falas de várias pessoas, sem nome):\n${utterances.slice(-12).map((u) => `- ${u.text.trim()}`).join("\n")}`,
+        input: `${ROOM_CONTEXT}\n\nTranscrição recente da reunião (falas de várias pessoas, sem nome):\n${utterances
+          .slice(-12)
+          .map((u) => `- ${u.text.trim()}`)
+          .join("\n")}`,
       }),
     });
-    const j = (await r.json()) as { output?: { type: string; content?: { type: string; text: string }[] }[]; usage?: unknown; error?: unknown };
+    const j = (await r.json()) as {
+      output?: { type: string; content?: { type: string; text: string }[] }[];
+      usage?: unknown;
+      error?: unknown;
+    };
     if (!r.ok) {
       log({ ev: "backend_error", status: r.status, error: j.error });
       answer = "Não consegui consultar a Room agora.";
     } else {
-      answer = (j.output ?? []).flatMap((o) => o.content ?? []).filter((c) => c.type === "output_text").map((c) => c.text).join(" ");
+      answer = (j.output ?? [])
+        .flatMap((o) => o.content ?? [])
+        .filter((c) => c.type === "output_text")
+        .map((c) => c.text)
+        .join(" ");
       log({ ev: "backend_usage", usage: j.usage });
     }
   }
@@ -290,7 +311,10 @@ const marks: { who: string; clip: string; sendStart: number; speechStart: number
 async function pump(buf: Buffer) {
   // Paced at real time against a monotonic schedule, so drift does not accumulate.
   for (let o = 0; o < buf.length; o += FRAME_BYTES) {
-    send({ type: "session.input_audio.append", audio: buf.subarray(o, Math.min(o + FRAME_BYTES, buf.length)).toString("base64") });
+    send({
+      type: "session.input_audio.append",
+      audio: buf.subarray(o, Math.min(o + FRAME_BYTES, buf.length)).toString("base64"),
+    });
     sentMs += FRAME_MS;
     const wait = sentMs - now();
     if (wait > 0) await Bun.sleep(wait);
@@ -308,19 +332,34 @@ async function silenceUntil(cond: () => boolean, maxWait: number) {
 
 async function play() {
   sentMs = now();
-  for (const step of SCENES[scene]!) {
+  const steps = SCENES[scene];
+  if (steps === undefined) throw new Error(`unknown scene: ${scene}`);
+  for (const step of steps) {
     if ("clip" in step) {
       const c = await clip(step.clip);
-      if (LABELS) send({ type: "session.thinking.append", event_id: `who_${now()}`, delegation_id: null, content: `${step.who} começou a falar.` });
+      if (LABELS)
+        send({
+          type: "session.thinking.append",
+          event_id: `who_${now()}`,
+          delegation_id: null,
+          content: `${step.who} começou a falar.`,
+        });
       const sendStart = now();
-      const m = { who: step.who, clip: step.clip, sendStart, speechStart: sendStart + c.speechStartMs, speechEnd: sendStart + c.speechEndMs };
+      const m = {
+        who: step.who,
+        clip: step.clip,
+        sendStart,
+        speechStart: sendStart + c.speechStartMs,
+        speechEnd: sendStart + c.speechEndMs,
+      };
       marks.push(m);
       log({ ev: "clip", ...m });
       await pump(c.buf);
     } else if ("silence" in step) await silence(step.silence);
     else if ("waitAgentSpeechMs" in step)
       await silenceUntil(() => agentSpeaking && now() - agentSpeechStartWall >= step.waitAgentSpeechMs, step.maxWait);
-    else await silenceUntil(() => !agentSpeaking && now() - lastAgentSpeechWall >= step.waitAgentSilentMs, step.maxWait);
+    else
+      await silenceUntil(() => !agentSpeaking && now() - lastAgentSpeechWall >= step.waitAgentSilentMs, step.maxWait);
   }
   send({ type: "session.close" });
 }
@@ -335,7 +374,8 @@ ws.onopen = () => {
       model,
       instructions: LIVE_INSTRUCTIONS,
       audio: { format: { type: "audio/pcm", rate: RATE }, output: { voice: process.env.VOICE ?? "bossa" } },
-      delegation: ACK_DELAY === undefined ? { type: "client" } : { type: "client", acknowledgement_delay_ms: ACK_DELAY },
+      delegation:
+        ACK_DELAY === undefined ? { type: "client" } : { type: "client", acknowledgement_delay_ms: ACK_DELAY },
     },
   });
 };
@@ -372,7 +412,7 @@ ws.onmessage = (m) => {
       break;
     case "error":
       log({ ev: "error", error: e.error });
-      console.error("error", JSON.stringify(e.error));
+      process.stderr.write(`error ${JSON.stringify(e.error)}\n`);
       break;
     default:
       log({ ev: e.type });
@@ -383,7 +423,7 @@ ws.onclose = (e) => {
   finish();
 };
 setTimeout(() => {
-  console.error("timeout");
+  process.stderr.write("timeout\n");
   finish();
 }, 120_000);
 
@@ -423,7 +463,7 @@ function finish() {
     inTranscript,
   };
   writeFileSync(`${outDir}/${run}.summary.json`, JSON.stringify(summary, null, 2));
-  console.log(JSON.stringify(summary));
+  process.stdout.write(`${JSON.stringify(summary)}\n`);
   try {
     ws.close();
   } catch {}
