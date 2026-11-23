@@ -437,3 +437,17 @@ it("reads the call bridge's token only beside the call media, and of 32 characte
   expect(() => loadConfig({ ...valid, CALL_BRIDGE_TOKEN: token })).toThrow("CALL_BRIDGE_TOKEN");
   expect(() => loadConfig({ ...valid, ...livekit, CALL_BRIDGE_TOKEN: "short" })).toThrow("CALL_BRIDGE_TOKEN");
 });
+
+// fails if: the catalog comes from a gateway configured by half, or a partial set passes in silence (#1225, ADR-0141)
+it("reads the LLM gateway from its URL and key, both or neither", () => {
+  const gateway = { LLM_GATEWAY_URL: "http://llm-gateway.railway.internal:8080", LLM_GATEWAY_API_KEY: "sk-gw" };
+
+  expect(loadConfig(valid).llmGateway).toBeUndefined();
+  expect(loadConfig({ ...valid, ...gateway }).llmGateway).toEqual({
+    url: "http://llm-gateway.railway.internal:8080",
+    apiKey: "sk-gw",
+  });
+  expect(() => loadConfig({ ...valid, LLM_GATEWAY_URL: gateway.LLM_GATEWAY_URL })).toThrow(
+    "LLM_GATEWAY_API_KEY is required (the LLM gateway needs LLM_GATEWAY_URL and LLM_GATEWAY_API_KEY, or neither)",
+  );
+});

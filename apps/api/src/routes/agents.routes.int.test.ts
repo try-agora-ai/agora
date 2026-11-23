@@ -156,7 +156,7 @@ it("lists the models of the providers", async () => {
 // fails if: the form is offered an OpenAI model the environment's key may not call (#646)
 it("lists only the OpenAI models the environment enables", async () => {
   const deps = makeTestDeps();
-  const app = createApp({ ...deps, modelProviders: [createOpenAiModels(["gpt-5-mini"])] });
+  const app = createApp({ ...deps, modelProviders: [createOpenAiModels(["gpt-6-sol"])] });
   const owner = await ownerOf(app, deps, ada, "Acme");
 
   const models = await expectJson(
@@ -166,8 +166,8 @@ it("lists only the OpenAI models the environment enables", async () => {
   );
 
   expect(models).toEqual({
-    models: [{ id: "gpt-5-mini", name: "GPT-5 mini", provider: "openai" }],
-    defaultModelId: "gpt-5-mini",
+    models: [{ id: "gpt-6-sol", name: "GPT-6 Sol", provider: "openai" }],
+    defaultModelId: "gpt-6-sol",
   });
 });
 

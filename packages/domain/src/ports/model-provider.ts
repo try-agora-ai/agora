@@ -12,7 +12,18 @@ export type SupportedModel = {
   provider: string;
 };
 
+/**
+ * #1225: whether a provider can be used: `ready`, it has models; `not_configured`, where they come from (the LLM
+ * gateway) offers none of them; `unreachable`, that place did not answer.
+ */
+export type ProviderStatus = { provider: string; status: "ready" | "not_configured" | "unreachable" };
+
 export type ModelProvider = {
   /** The models of this provider that agents may use. */
   listModels(auth?: Pick<AuthContext, "workspaceId">): Promise<SupportedModel[]>;
+  /**
+   * #1225: the providers this source knows, with whether each one is ready, so Manage shows a provider it offers no
+   * model of. Without it, the providers of `listModels` are the ready ones.
+   */
+  providerStatus?(auth?: Pick<AuthContext, "workspaceId">): Promise<ProviderStatus[]>;
 };
