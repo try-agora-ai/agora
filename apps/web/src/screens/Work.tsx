@@ -63,6 +63,7 @@ import {
   retryRun,
 } from "@/lib/api.ts";
 import { type AskableAgent, askOffer, askPrefix } from "@/lib/ask-agent.ts";
+import { composerDraftKey } from "@/lib/composer-draft.ts";
 import { lazyArea } from "@/lib/lazy-area.tsx";
 import { loadMarkdown } from "@/lib/load-markdown.ts";
 import { followLocation } from "@/lib/location.ts";
@@ -976,6 +977,7 @@ export function Work({
         {room?.kind === "loaded" && answered && !roomSuspended && (
           <RoomView
             key={`${room.room.id}:${roomReads}`}
+            draftKey={conversationOpen ? undefined : composerDraftKey(user.id, workspace.id, room.room.id)}
             client={client}
             navigate={navigate}
             realtime={realtime}

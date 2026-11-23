@@ -50,6 +50,7 @@ const ROOM: RoomResponse = {
   canRestore: false,
   canMarkMemory: false,
   canStartCall: false,
+  canBringAgentToMeeting: false,
 };
 /** A Collection of the Room, which `agentIds` brought: the list keeps its form, the Knowledge reading says who. */
 const collection = (id: string, name: string, agentIds: string[], connectionKinds: string[] = []) => ({

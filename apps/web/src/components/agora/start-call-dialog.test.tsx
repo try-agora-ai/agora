@@ -66,3 +66,53 @@ it("shows why the call did not start and keeps the dialog open", async () => {
   expect(onClose).not.toHaveBeenCalled();
   expect(screen.getByRole("checkbox", { name: "Muse" })).toBeChecked();
 });
+
+// #1244 (ADR-0143): the same dialog brings the agents to an external meeting, with its link.
+function meetingDialog(onSubmit: (ids: string[], url?: string) => Promise<string | null> = async () => null) {
+  const submit = vi.fn(onSubmit);
+  const onClose = vi.fn();
+  render(<StartCallDialog open place="meeting" onClose={onClose} agents={AGENTS} onSubmit={submit} />);
+  return { submit, onClose };
+}
+const link = () => screen.getByRole("textbox", { name: "Meeting link" });
+const bring = () => fireEvent.click(screen.getByRole("button", { name: "Bring to meeting" }));
+
+// fails if: a link of no platform we take reaches the API, or the person is not told what is taken
+it("refuses a link that is not of Google Meet, Zoom or Teams, and says what is taken", async () => {
+  const { submit } = meetingDialog();
+  expect(screen.getByRole("dialog", { name: "Bring agent to meeting" })).toBeVisible();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Atlas" }));
+  bring();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Paste the meeting link.");
+  fireEvent.change(link(), { target: { value: "https://example.com/meeting/123" } });
+  bring();
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "This is not a meeting link the agents can join. Paste a Google Meet, Zoom or Microsoft Teams meeting link.",
+  );
+  expect(link()).toHaveAttribute("aria-invalid", "true");
+  expect(submit).not.toHaveBeenCalled();
+});
+
+// fails if: the platform of the link is not recognized, or the link and the agents are not the ones sent
+it.each([
+  ["https://meet.google.com/abc-defg-hij", "Google Meet meeting."],
+  ["https://us06web.zoom.us/j/81234567890?pwd=abc123", "Zoom meeting."],
+  ["https://teams.microsoft.com/meet/123456789", "Microsoft Teams meeting."],
+])("recognizes %s and brings the agents picked to it", async (url, recognized) => {
+  const { submit, onClose } = meetingDialog();
+  fireEvent.change(link(), { target: { value: ` ${url} ` } });
+  expect(screen.getByText(recognized)).toBeVisible();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Atlas" }));
+  bring();
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(submit).toHaveBeenCalledWith(["agent_0199e5c2-7f3a-7b4c-8d5e-000000000004"], url);
+});
+
+// fails if: a meeting with no agent reaches the API
+it("asks for an agent to bring to the meeting", async () => {
+  const { submit } = meetingDialog();
+  fireEvent.change(link(), { target: { value: "https://meet.google.com/abc-defg-hij" } });
+  bring();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Choose at least one agent.");
+  expect(submit).not.toHaveBeenCalled();
+});

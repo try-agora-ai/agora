@@ -88,17 +88,24 @@ export function useRoomCall({
     };
   }, [client, roomId, enabled, callSeq, active]);
 
-  /** Starts the call and joins it; resolves with the message to show when it did not start, or `null` when it did. */
-  async function start(agentIds: string[]): Promise<string | null> {
-    const key = JSON.stringify(agentIds);
+  /**
+   * Starts the call and joins it; resolves with the message to show when it did not start, or `null` when it did.
+   * #1244 (ADR-0143): with a meeting link the call is in that external meeting, and there is no audio of the Room to join.
+   */
+  async function start(agentIds: string[], meetingUrl?: string): Promise<string | null> {
+    const key = JSON.stringify([agentIds, meetingUrl ?? null]);
     if (pendingStart.current?.key !== key) pendingStart.current = { eventId: crypto.randomUUID(), key };
     // ADR-0138: no meeting link, so the call is inside the Room.
-    const result = await startRoomCall(client, roomId, { eventId: pendingStart.current.eventId, agentIds });
+    const result = await startRoomCall(client, roomId, {
+      eventId: pendingStart.current.eventId,
+      agentIds,
+      ...(meetingUrl !== undefined && { meetingUrl }),
+    });
     if (result.ok || (result.failure !== "unreachable" && result.failure !== "unavailable"))
       pendingStart.current = null;
     if (result.ok) {
       setCall(result.value);
-      void join(result.value.callId);
+      if (meetingUrl === undefined) void join(result.value.callId);
       return null;
     }
     if (result.failure === "refused") return result.message;
@@ -149,19 +156,21 @@ export function useRoomCall({
     setPresence(reason === "failed" ? { kind: "failed", message: CONNECT_FAILED } : { kind: "out" });
   }
 
-  async function end() {
-    if (call === null) return;
+  /** Ends the call; resolves with whether it ended. */
+  async function end(): Promise<boolean> {
+    if (call === null) return false;
     setEnding(true);
     setEndError(null);
     const result = await endRoomCall(client, roomId, call.callId);
     setEnding(false);
     if (result.ok) {
       setCall(null);
-      return;
+      return true;
     }
     if (result.failure === "refused") setEndError(result.message);
     else if (result.failure === "unauthenticated") onSignedOut();
     else setEndError(failureText(result.failure));
+    return false;
   }
 
   return {

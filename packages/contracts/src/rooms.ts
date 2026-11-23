@@ -200,6 +200,9 @@ export const RoomResponse = RoomSummary.extend({
   canMarkMemory: z.boolean().default(false),
   // #1043: "Add agent to call", when a meeting bot is configured and the person may bring agents of the Room to a call.
   canStartCall: z.boolean().default(false),
+  // #1244 (ADR-0143): "Bring agent to meeting", where the meeting gateway is configured and the person may bring agents
+  // of the Room to an external meeting; false in an answer of an API from before #1244.
+  canBringAgentToMeeting: z.boolean().default(false),
 });
 export type RoomResponse = z.infer<typeof RoomResponse>;
 

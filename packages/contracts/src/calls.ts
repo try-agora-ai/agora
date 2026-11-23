@@ -59,12 +59,27 @@ export type CallJoinResponse = z.infer<typeof CallJoinResponse>;
 /** How each agent is in the call, as the meeting bot reports it and the participation gate leaves it. */
 const CallAgentState = z.enum(["joining", "waiting_room", "in_call", "left", "failed"]);
 
+/**
+ * #1244 (ADR-0143): where the meeting gateway is in an external meeting: `joining` until the meeting answers, `lobby`
+ * while it waits for the host to let it in, `in_call` once in, `denied` when the host or the platform refused it, `left`
+ * when it went out, `failed` when it could not go on.
+ */
+export const MeetingState = z.enum(["joining", "lobby", "in_call", "denied", "left", "failed"]);
+export type MeetingState = z.infer<typeof MeetingState>;
+
 /** Response of `POST /rooms/:roomId/calls` and `GET /rooms/:roomId/calls/active` (null when there is none). */
 export const CallResponse = z.strictObject({
   callId: CallId,
   roomId: RoomId,
   state: z.enum(["active", "ended"]),
   startedAt: z.iso.datetime(),
+  // #1244: where the call happens; absent from an API from before #1244, whose calls the web started in the Room.
+  platform: CallPlatform.default("livekit"),
+  /**
+   * #1244: where the meeting gateway is in the external meeting, as it answers now; null for a call inside the Room, or
+   * while the gateway has not answered.
+   */
+  meetingState: MeetingState.nullable().default(null),
   agents: z.array(
     z.strictObject({
       agentId: AgentId,
