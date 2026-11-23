@@ -207,3 +207,28 @@ it("has no failure once we close the session", async () => {
   expect(session.isOpen()).toBe(false);
   expect(session.failure()).toBeNull();
 });
+
+// fails if: the names of the call's agents do not reach the transcription as its prompt, so "Atlas" is heard as
+// "Atualus" and the call never calls the agent by name (#1219, measured on pt-BR speech); or a session with no names
+// sends an empty prompt
+it("gives the transcription the call's names as its prompt, and none when there are none", async () => {
+  const named = fakeSocket();
+  await createOpenAiLiveTranscriber({
+    apiKey: "sk-test",
+    model: "gpt-live-transcribe",
+    languages: ["pt"],
+    connect: () => named.socket,
+  }).open({ vocabulary: ["Atlas", "Iris"] });
+  expect(named.sent[0]?.body).toMatchObject({
+    session: { audio: { input: { transcription: { model: "gpt-live-transcribe", prompt: "Atlas, Iris" } } } },
+  });
+
+  const unnamed = fakeSocket();
+  await createOpenAiLiveTranscriber({
+    apiKey: "sk-test",
+    model: "gpt-live-transcribe",
+    languages: ["pt"],
+    connect: () => unnamed.socket,
+  }).open({ vocabulary: [] });
+  expect(JSON.stringify(unnamed.sent[0]?.body)).not.toContain("prompt");
+});

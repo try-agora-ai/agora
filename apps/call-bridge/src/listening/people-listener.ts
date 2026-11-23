@@ -43,7 +43,13 @@ export type PeopleListener = {
 };
 
 export function listenToPeople(
-  deps: { transcriber: SpeechTranscriber; logger: Logger; now: () => number },
+  deps: {
+    transcriber: SpeechTranscriber;
+    logger: Logger;
+    now: () => number;
+    /** #1219: the names the people are likely to say (the call's agents), read when a session opens. */
+    vocabulary?: () => readonly string[];
+  },
   onTurn: (turn: HeardTurn) => void,
   /** #1217: a person began to speak (60 ms of speech on their track): an agent speaking then is cut. */
   onSpeechStart: (identity: string) => void = () => undefined,
@@ -63,7 +69,7 @@ export function listenToPeople(
   async function open(identity: string, state: Extract<Person, { kind: "opening" }>) {
     let session: TranscriptionSession;
     try {
-      session = await deps.transcriber.open({});
+      session = await deps.transcriber.open({ vocabulary: deps.vocabulary?.() ?? [] });
     } catch (error) {
       deps.logger.warn("call listening not opened", errorFields(error));
       if (people.get(identity) === state) people.set(identity, { kind: "failed", until: deps.now() + RETRY_MS });

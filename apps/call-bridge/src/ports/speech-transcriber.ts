@@ -21,7 +21,11 @@ export type TranscriptionSession = {
 export type SpeechTranscriber = {
   /** The model, for the logs; never the text. */
   readonly model: string;
-  open(options: { signal?: AbortSignal }): Promise<TranscriptionSession>;
+  /**
+   * #1219: `vocabulary`, the names the speech is likely to hold (the call's agents): without them the model mishears a
+   * name ("Atlas" as "Atualus") and the person's call by name is lost.
+   */
+  open(options: { signal?: AbortSignal; vocabulary?: readonly string[] }): Promise<TranscriptionSession>;
 };
 
 export class SpeechTranscriberError extends Error {

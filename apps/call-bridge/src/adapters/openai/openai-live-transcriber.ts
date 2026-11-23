@@ -81,7 +81,7 @@ export function createOpenAiLiveTranscriber(options: {
   const connect = options.connect ?? nodeSocket;
   return {
     model: options.model,
-    async open({ signal }): Promise<TranscriptionSession> {
+    async open({ signal, vocabulary = [] }): Promise<TranscriptionSession> {
       const opened = Promise.withResolvers<void>();
       const socket = (() => {
         try {
@@ -166,6 +166,8 @@ export function createOpenAiLiveTranscriber(options: {
                   model: options.model,
                   delay: options.delay ?? "minimal",
                   languages: options.languages,
+                  // #1219: the names as the model's prompt; measured on pt-BR, it then hears "Atlas" every time.
+                  ...(vocabulary.length === 0 ? {} : { prompt: vocabulary.join(", ") }),
                 },
                 // gpt-live-transcribe has no server or semantic VAD: the caller commits each turn.
                 turn_detection: null,

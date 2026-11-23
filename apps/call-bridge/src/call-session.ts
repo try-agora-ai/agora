@@ -121,8 +121,10 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
   const floor = createCallFloor({ ...deps, ids, front: () => front });
   /** #1218: the people, mixed, for the voice sessions; never an agent's track (ADR-0117). */
   const mix = front === null ? null : mixPeople((pcm) => front.hear(pcm, LIVE_RATE));
+  /** #1219: the names of the call's agents, for each person's transcription. */
+  const names = new Set<string>();
   const listener = listenToPeople(
-    deps,
+    { ...deps, vocabulary: () => [...names] },
     (turn) => void write(turn),
     (identity) => {
       floor.cut(identity);
@@ -230,6 +232,7 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
   async function run() {
     const joined = await deps.api.joinCall(callId);
     if (joined === null) return;
+    for (const agent of joined.agents) names.add(agent.name);
     try {
       await enter(joined, joined.agents);
       if (connections.length === 0) return;

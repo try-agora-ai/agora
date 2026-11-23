@@ -180,3 +180,16 @@ it("takes out an agent whose retried join ends after the session ended", async (
 
   expect(media.present()).toEqual([]);
 });
+
+// fails if: a person's transcription does not know the names of the call's agents, which it mishears otherwise (#1219)
+it("opens each person's transcription with the names of the call's agents", async () => {
+  const { api, media, transcriber, bridge } = bridgeWith();
+  api.startCall(CALL, [ATLAS, NOVA]);
+  await bridge.reconcile();
+  await vi.waitFor(() => expect(media.present()).toHaveLength(2));
+
+  media.speak(ADA, { pcm: silence(100), sampleRate: RATE });
+  await vi.waitFor(() => expect(transcriber.sessions).toHaveLength(1));
+  expect(transcriber.sessions[0]?.vocabulary).toEqual(["Atlas", "Nova"]);
+  await bridge.stop();
+});

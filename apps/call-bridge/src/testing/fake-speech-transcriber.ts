@@ -10,6 +10,8 @@ type FakeSession = {
   closed: boolean;
   lost: boolean;
   failure: SpeechTranscriberError | null;
+  /** The names the session was opened with. */
+  vocabulary: readonly string[];
 };
 
 /**
@@ -28,13 +30,14 @@ export class FakeSpeechTranscriber implements SpeechTranscriber {
     return this;
   }
 
-  async open(): Promise<TranscriptionSession> {
+  async open(options: { vocabulary?: readonly string[] } = {}): Promise<TranscriptionSession> {
     const session: FakeSession = {
       appendedBytes: 0,
       commits: 0,
       closed: false,
       lost: false,
       failure: null,
+      vocabulary: options.vocabulary ?? [],
     };
     this.sessions.push(session);
     return {
