@@ -21,6 +21,9 @@ export default defineConfig(() => {
   // #998: the address the data deletion rule links to. Vite reads VITE_ keys of the process into import.meta.env, and
   // the build writes the value into the bundle, so the image takes it as a build argument (Dockerfile).
   process.env.VITE_SUPPORT_EMAIL = process.env.SUPPORT_EMAIL ?? rootEnv.SUPPORT_EMAIL ?? "support@tryagora.ai";
+  // #1232: the version each feedback carries; Railway gives the image's build its commit when the Dockerfile asks.
+  process.env.VITE_APP_VERSION =
+    process.env.APP_VERSION || rootEnv.APP_VERSION || process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 12) || "development";
 
   return {
     plugins: [react(), tailwindcss(), appHtml()],
