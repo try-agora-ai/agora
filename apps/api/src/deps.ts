@@ -1,4 +1,5 @@
 import {
+  catalogSource,
   createBetterAuthIdentity,
   createConnectorsLibrarySources,
   createCoreLibraryIndex,
@@ -26,7 +27,6 @@ import {
   developmentVapidKeys,
   errorFields,
   type Logger,
-  listSupportedModels,
   queuedMeetingGateway,
   systemClock,
   withCallExits,
@@ -76,7 +76,8 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     mailer,
     // #997 (ADR-0109): the host's DNS, asked when an Owner verifies a domain.
     domainRecords: createDnsDomainRecords(),
-    modelProviders: [{ listModels: (auth) => listSupportedModels({ modelProviders }, auth) }],
+    // #1286: one source, so the subscription's precedence holds and Manage still learns each provider's status.
+    modelProviders: [catalogSource(modelProviders)],
     runLauncher: createTemporalRunLauncher(config.temporal),
     // ADR-0123: the Routines' schedules, as Temporal Schedules.
     routineScheduler: createTemporalRoutineScheduler(config.temporal),

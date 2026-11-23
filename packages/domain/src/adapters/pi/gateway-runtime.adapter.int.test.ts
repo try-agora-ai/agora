@@ -88,6 +88,23 @@ describe("the pi agent runtime through the LLM gateway", () => {
     expect(JSON.stringify(sent?.body)).toContain('"model":"gpt-6-luna"');
   });
 
+  // fails if: an OpenAI model of the catalog, the offer of every workspace, does not run through the gateway (#1286)
+  it.each(ALL.filter((model) => model.startsWith("gpt-")))("%s runs through the gateway", async (model) => {
+    const runtime = await startRuntime();
+    gateway.willAnswer({
+      kind: "openai",
+      answer: { kind: "reply", text: "Ship Friday.", usage: { input: 1, output: 1 } },
+    });
+
+    const reply = await runtime.reply(input(model));
+
+    expect(reply).toEqual(expect.objectContaining({ kind: "finished", text: "Ship Friday." }));
+    expect([calls()[0]?.path, JSON.stringify(calls()[0]?.body).includes(`"model":"${model}"`)]).toEqual([
+      "/v1/responses",
+      true,
+    ]);
+  });
+
   // fails if: a tool call streamed through the gateway does not reach the tool, or its result not the next call
   it("a tool call streamed through the gateway runs the tool, and its result goes back through the gateway", async () => {
     const runtime = await startRuntime();

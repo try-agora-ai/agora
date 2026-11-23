@@ -35,6 +35,7 @@ export type { Deps } from "./deps.ts";
 export {
   type AgentView,
   archiveAgent,
+  catalogSource,
   connectModelSubscription,
   createAgent,
   disconnectModelSubscription,
@@ -44,7 +45,6 @@ export {
   getModelSubscription,
   listAgents,
   listAllowedModels,
-  listSupportedModels,
   type ModelSubscriptionView,
   pollModelSubscription,
   restoreAgent,
