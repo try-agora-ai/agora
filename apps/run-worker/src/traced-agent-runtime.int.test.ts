@@ -22,13 +22,20 @@ it("traces API and both configured subscription providers without credentials in
     onProgress: () => undefined,
   };
   try {
-    for (const model of ["gpt-4.1", "gpt-5.3-codex", "claude-sonnet-4-6"]) {
+    // #1292: a model the subscription covers is billed by API key when the agent chose the API key.
+    for (const [model, modelAccess] of [
+      ["gpt-4.1", undefined],
+      ["gpt-5.3-codex", undefined],
+      ["claude-sonnet-4-6", undefined],
+      ["gpt-6-luna", "api"],
+      ["gpt-6-luna", "subscription"],
+    ] as const) {
       const runtime = tracedAgentRuntime(new FakeAgentRuntime().willReply("token-canary"), {
         workspaceIds: ["internal"],
         codex: "credential-canary",
         anthropic: "credential-canary",
       });
-      await runtime.reply({ ...input, model });
+      await runtime.reply({ ...input, model, modelAccess });
     }
     const runtime = createAgentRuntime(
       loadConfig({
@@ -55,6 +62,8 @@ it("traces API and both configured subscription providers without credentials in
       { provider: "openai", billing: "api" },
       { provider: "openai-codex", billing: "subscription" },
       { provider: "anthropic", billing: "subscription" },
+      { provider: "openai", billing: "api" },
+      { provider: "openai-codex", billing: "subscription" },
     ]);
     expect(JSON.stringify(receiver.spans)).not.toContain("canary");
   } finally {

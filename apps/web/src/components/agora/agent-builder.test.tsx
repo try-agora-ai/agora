@@ -1023,3 +1023,43 @@ it("the model picker groups the models by provider, and its search narrows them"
     ["Anthropic", ["Claude Opus 5.5"]],
   ]);
 });
+
+// #1292: fails if: a model the subscription covers is offered only one way, or choosing the subscription's saves the
+// API key's
+it("the model picker offers a model both by API key and by the subscription, and saves the one chosen", async () => {
+  const created: AgentResponse = {
+    ...ATLAS,
+    model: { id: "subscription:gpt-6-luna", name: "GPT-6 Luna (subscription)" },
+  };
+  const { api } = renderEditor("/library/agents/new/scratch", {
+    "/api/agents/models": {
+      status: 200,
+      body: {
+        models: [
+          { id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" },
+          { id: "subscription:gpt-6-luna", name: "GPT-6 Luna (subscription)", provider: "openai-codex" },
+        ],
+        defaultModelId: "gpt-6-luna",
+      },
+    },
+    "POST /api/agents": { status: 201, body: created },
+  });
+  await screen.findByRole("form", { name: "Create new agent" });
+  await waitFor(() => expect(field("Model")).toHaveValue("gpt-6-luna"));
+  expect(
+    within(field("Model"))
+      .getAllByRole("group")
+      .map((group) => group.getAttribute("label")),
+  ).toEqual(["OpenAI", "OpenAI (subscription)"]);
+
+  fireEvent.change(field("Model"), { target: { value: "subscription:gpt-6-luna" } });
+  type("Name", "Atlas");
+  type("Instructions", "Be brief.");
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review configuration" }));
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "Review agent" })).getByRole("button", { name: "Create agent" }),
+  );
+
+  await waitFor(() => expect(api.bodies).toHaveLength(1));
+  expect(api.bodies[0]).toMatchObject({ model: "subscription:gpt-6-luna" });
+});

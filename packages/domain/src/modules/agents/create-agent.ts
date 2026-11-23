@@ -19,7 +19,7 @@ import {
   isAgentNameConflict,
   isAgentNameTaken,
 } from "./agents.repo.ts";
-import { allowedModelsOf, listSupportedModels } from "./models.ts";
+import { allowedModelsOf, listSupportedModels, modelOfChoice } from "./models.ts";
 
 type CreateAgentError =
   | { code: "forbidden" }
@@ -56,6 +56,8 @@ export async function createAgent(
       if (!models.some((model) => model.id === fields.model)) {
         return { ok: false, error: { code: "model_not_supported" } } as const;
       }
+      // #1292: the version keeps the provider's id and how it is reached, out of the catalog's choice.
+      const stored = { ...fields, ...modelOfChoice(fields.model) };
       // A readable answer; the unique index is what guarantees it under concurrency.
       if (await isAgentNameTaken(tx, auth, fields.name)) {
         return { ok: false, error: { code: "agent_name_taken" } } as const;
@@ -74,7 +76,7 @@ export async function createAgent(
       });
       if (!collections.ok) return collections;
       const versionId = uuidv7(now);
-      await insertAgent(tx, auth, { agentId, versionId, fields, now });
+      await insertAgent(tx, auth, { agentId, versionId, fields: stored, now });
       await deps.agentTools.giveVersionTools(tx, auth, { agentId, versionId, toolIds: tools.value, now });
       await deps.agentSkills.giveVersionSkills(tx, auth, { agentId, versionId, skillIds: skills.value, now });
       const { collectionIds } = collections.value;
