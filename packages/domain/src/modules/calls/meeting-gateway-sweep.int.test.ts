@@ -54,6 +54,10 @@ it("ends by the system an external call whose gateway stopped reporting, and fre
   expect(await ends()).toEqual([]);
 
   await endCallsWithoutGateway(later(QUIET_MS + 1_000), { quietForMs: QUIET_MS });
+  await endCallsWithoutGateway(later(QUIET_MS + 20_000), { quietForMs: QUIET_MS });
+  expect(await ends()).toEqual([]);
+
+  await endCallsWithoutGateway(later(QUIET_MS + 31_000), { quietForMs: QUIET_MS });
   expect(await ends()).toEqual([{ callId, reason: "meeting_failed" }]);
   expect(told.filter((entry) => entry.kind === "ended").map((entry) => entry.callId)).toEqual([callId]);
   expect(await getActiveCall(deps, owner, roomId)).toMatchObject({ ok: true, value: null });
@@ -71,6 +75,20 @@ it("keeps a call whose gateway reported within the limit", async () => {
   expect(await ends()).toEqual([]);
 });
 
+// fails if: a call seen without a gateway by one sweep is ended though the gateway took or reported on it before the
+// next sweep (a replica takes the request between the sweep's two reads; no atomic step covers both)
+it("keeps a call whose gateway reported between two sweeps", async () => {
+  const { deps, start, later, ends } = await setup();
+  const callId = await start(MEET);
+  await claimMeeting(deps);
+
+  await endCallsWithoutGateway(later(QUIET_MS + 1_000), { quietForMs: QUIET_MS });
+  await reportMeetingState(later(QUIET_MS + 2_000), { callId, state: "in_call" });
+  await endCallsWithoutGateway(later(QUIET_MS + 40_000), { quietForMs: QUIET_MS });
+  await endCallsWithoutGateway(later(2 * QUIET_MS + 3_000), { quietForMs: QUIET_MS });
+  expect(await ends()).toEqual([]);
+});
+
 // fails if: a call whose request still waits in the queue for a free gateway, or a call inside the Room, is ended
 it("keeps a call still waiting in the queue and a call inside the Room", async () => {
   const waiting = await setup();
@@ -78,8 +96,10 @@ it("keeps a call still waiting in the queue and a call inside the Room", async (
   const inside = await setup(BOB);
   await inside.start();
 
-  await endCallsWithoutGateway(waiting.later(QUIET_MS + 1_000), { quietForMs: QUIET_MS });
-  await endCallsWithoutGateway(inside.later(QUIET_MS + 1_000), { quietForMs: QUIET_MS });
+  for (const ms of [QUIET_MS + 1_000, QUIET_MS + 40_000]) {
+    await endCallsWithoutGateway(waiting.later(ms), { quietForMs: QUIET_MS });
+    await endCallsWithoutGateway(inside.later(ms), { quietForMs: QUIET_MS });
+  }
   expect(await waiting.ends()).toEqual([]);
   expect(await inside.ends()).toEqual([]);
 });

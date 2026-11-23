@@ -26,6 +26,13 @@ const attendingKey = (callId: string) => `meeting-gateway:attending:${callId}`;
 const leaveKey = (callId: string) => `meeting-gateway:leave:${callId}`;
 /** #1270: when the gateway last took or reported on the call, in ms; the sweep ends a call quiet too long. */
 const heardKey = (callId: string) => `meeting-gateway:heard:${callId}`;
+/** #1270: when a sweep first saw the call with no gateway; the call ends only if a later sweep still does. */
+const goneKey = (callId: string) => `meeting-gateway:gone:${callId}`;
+/**
+ * Far longer than a replica takes between taking a request and stamping it: a call seen gone twice this far apart is
+ * not one being taken in between, with no atomic step in the Valkey for both.
+ */
+const GONE_CONFIRM_MS = 30_000;
 
 /** A request waits as long as the token in it admits to the call's room (start-call's GATEWAY_TOKEN_TTL_SECONDS). */
 const PENDING_SECONDS = 15 * 60;
@@ -118,16 +125,8 @@ export async function claimMeeting(
 ): Promise<MeetingAssignment | null> {
   const [queued = []] = await deps.redis.readExpiringSets([QUEUE_KEY], deps.clock.now().getTime());
   for (const callId of queued) {
-    // #1270: heard before the request leaves the queue, so the sweep never sees a call being taken as one with neither;
-    // a request that expired meanwhile was not taken, and the stamp goes back to what it was.
-    const heardBefore = await deps.redis.get(heardKey(callId));
-    await heardNow(deps, callId);
     const raw = await deps.redis.take(pendingKey(callId));
     await deps.redis.removeFromExpiringSet(QUEUE_KEY, callId);
-    if (raw === null) {
-      if (heardBefore === null) await deps.redis.take(heardKey(callId));
-      else await deps.redis.putExpiring(heardKey(callId), heardBefore, LEAVE_SECONDS);
-    }
     const pending = raw === null ? undefined : readPending(raw);
     if (pending === undefined) continue;
     const found = await dangerouslyFindCallById(deps.db, callId);
@@ -135,6 +134,7 @@ export async function claimMeeting(
     const auth = await starterOf(deps.db, { workspaceId: found.workspaceId }, found);
     if (auth === null) continue;
     await deps.redis.putExpiring(attendingKey(callId), "joining", ATTENDING_SECONDS);
+    await heardNow(deps, callId);
     const roomName = (await findRoomName(deps.db, auth, found.roomId)) ?? "Room";
     deps.logger.info("meeting gateway claimed", { callId: toPublicId("call", callId), platform: found.platform });
     return {
@@ -179,7 +179,7 @@ export async function reportMeetingState(
 /**
  * #1270 (ADR-0144): ends, written by the system with `meeting_failed`, each call in an external meeting whose gateway
  * has not reported on it for `quietForMs` (counted from the call's start when it never did) and whose request no longer
- * waits in the queue: the gateway died in the meeting, or no replica took the request in time. Without it the call
+ * waits in the queue, seen so by two sweeps at least GONE_CONFIRM_MS apart: the gateway died in the meeting, or no replica took the request in time. Without it the call
  * stays active, and the Room refuses another. Ending twice is harmless, so replicas of the worker may race here.
  */
 export async function endCallsWithoutGateway(
@@ -189,9 +189,17 @@ export async function endCallsWithoutGateway(
   const now = deps.clock.now().getTime();
   const calls = await dangerouslyListActiveMeetingCalls(deps.db, new Date(now - input.quietForMs));
   for (const found of calls) {
-    if ((await deps.redis.get(pendingKey(found.id))) !== null) continue;
     const heard = Number((await deps.redis.get(heardKey(found.id))) ?? found.createdAt.getTime());
-    if (now - heard < input.quietForMs) continue;
+    if ((await deps.redis.get(pendingKey(found.id))) !== null || now - heard < input.quietForMs) {
+      await deps.redis.take(goneKey(found.id));
+      continue;
+    }
+    const seen = await deps.redis.get(goneKey(found.id));
+    if (seen === null) {
+      await deps.redis.putExpiring(goneKey(found.id), String(now), LEAVE_SECONDS);
+      continue;
+    }
+    if (now - Number(seen) < GONE_CONFIRM_MS) continue;
     try {
       await endCallBySystem(deps, { workspaceId: found.workspaceId }, found.id, "meeting_failed");
     } catch (error) {
