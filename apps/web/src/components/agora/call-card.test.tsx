@@ -152,3 +152,22 @@ it("an external meeting's call counts its external speakers' lines and shows the
   expect(await within(conversation).findByText("Transcription paused at someone's request")).toBeTruthy();
   expect(await cardTexts()).toEqual(["Google Meet call · 2 lines · Open in MeetingsLive"]);
 });
+
+// fails if: the Room does not show the system's line of a call that ended with no line spoken in it (#1278)
+it("a call with no line shows the system's line that there was nothing to summarize", async () => {
+  openRoom([
+    started(1, CALL_1),
+    ended(2, CALL_1),
+    {
+      seq: 3,
+      eventId: eventId(3),
+      type: "call.nothing_to_summarize",
+      author: { type: "system" },
+      payload: { callId: CALL_1 },
+      createdAt: at,
+    },
+  ]);
+
+  const conversation = await screen.findByRole("log", { name: "Conversation" });
+  expect(await within(conversation).findByText("Nothing to summarize: no one spoke in this call")).toBeTruthy();
+});

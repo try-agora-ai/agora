@@ -140,7 +140,8 @@ it("ends the call when someone tells the agent to leave, and the gateway is aske
 
   expect(await meeting.external("t1", "Carol", "Atlas, sai.")).toEqual({ ok: true, value: null });
 
-  expect((await meeting.calls()).map((event) => event.type)).toEqual(["call.ended"]);
+  // #1278: no line was written, so the system says there is nothing to summarize.
+  expect((await meeting.calls()).map((event) => event.type)).toEqual(["call.ended", "call.nothing_to_summarize"]);
   const logged = await listEvents(meeting.deps.db, meeting.owner, { roomId: meeting.roomId, after: 0, limit: 100 });
   expect(logged.find((event) => event.type === "call.ended")?.payload).toEqual({
     callId: meeting.callId,
@@ -159,7 +160,11 @@ it("still obeys '<agent>, leave' after the transcription was paused", async () =
 
   await meeting.external("t2", "Carol", "Atlas, leave.");
 
-  expect((await meeting.calls()).map((event) => event.type)).toEqual(["call.transcription_paused", "call.ended"]);
+  expect((await meeting.calls()).map((event) => event.type)).toEqual([
+    "call.transcription_paused",
+    "call.ended",
+    "call.nothing_to_summarize",
+  ]);
 });
 
 // fails if: an external speaker's turn read the call going on before an end that took the Room's lock first, and is
