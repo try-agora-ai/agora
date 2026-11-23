@@ -7,6 +7,7 @@ import { findAgentVersion, insertAgent } from "./agents.repo.ts";
 import { createAgent } from "./create-agent.ts";
 import { editAgent } from "./edit-agent.ts";
 import { getAgent } from "./get-agent.ts";
+import { getModelSettings } from "./model-settings.ts";
 import { listAllowedModels } from "./models.ts";
 
 // #1292: a workspace whose subscription covers a model the API key also offers chooses the way, per agent; an agent
@@ -26,13 +27,10 @@ const subscriptionFor = (workspaceIds: string[]): ModelProvider => ({
   },
 });
 
-async function setUp() {
+async function setUp(apiModels = [{ id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" }]) {
   const subscribed: string[] = [];
   const deps = makeTestDeps({
-    modelProviders: [
-      new FakeModelProvider([{ id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" }]),
-      subscriptionFor(subscribed),
-    ],
+    modelProviders: [new FakeModelProvider(apiModels), subscriptionFor(subscribed)],
   });
   const owner = await ownerOfNewWorkspace(deps, ada, "Acme");
   const outsider = await ownerOfNewWorkspace(deps, linus, "Globex");
@@ -129,4 +127,48 @@ it("an agent from before #1292 moved to the API key's Luna gets a version by API
   expect(saved.ok && [saved.value.version, saved.value.model.id]).toEqual([2, "gpt-6-luna"]);
   const version = await findAgentVersion(deps.db, owner.auth, agentId, 2);
   expect(version?.modelAccess).toBe("api");
+});
+
+// fails if: Manage hides the API key's Luna in a workspace with the subscription, or its automatic default is the
+// subscription's while the API key offers Luna (founder's decision of 2026-11-23)
+it("Manage shows Luna under OpenAI and under the subscription, and Automatic is the API key's Luna", async () => {
+  const { deps, owner } = await setUp();
+
+  const settings = await getModelSettings(deps, owner.auth);
+
+  expect(settings).toEqual({
+    ok: true,
+    value: {
+      providers: [
+        {
+          id: "openai",
+          name: "OpenAI",
+          enabled: true,
+          status: "ready",
+          models: [{ id: "gpt-6-luna", name: "GPT-6 Luna", enabled: true }],
+        },
+        {
+          id: "openai-codex",
+          name: "OpenAI (subscription)",
+          enabled: true,
+          status: "ready",
+          models: [{ id: "subscription:gpt-6-luna", name: "GPT-6 Luna (subscription)", enabled: true }],
+        },
+      ],
+      defaultModelId: "gpt-6-luna",
+      defaultModelChosen: false,
+    },
+  });
+});
+
+// fails if: without the API key's Luna, a new agent does not fall back to the subscription's Luna
+it("Automatic falls back to the subscription's Luna only when the API key does not offer Luna", async () => {
+  const { deps, owner } = await setUp([{ id: "gpt-6-sol", name: "GPT-6 Sol", provider: "openai" }]);
+
+  const settings = await getModelSettings(deps, owner.auth);
+
+  expect(settings.ok && [settings.value.defaultModelId, settings.value.defaultModelChosen]).toEqual([
+    "subscription:gpt-6-luna",
+    false,
+  ]);
 });
