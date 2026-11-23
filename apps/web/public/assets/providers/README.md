@@ -29,3 +29,18 @@ Google Drive is a trademark of Google Inc. Use of this trademark is subject to
 [Google Permissions](https://about.google/brand-resource-center/).
 
 When Google replaces the logo, download it again from that page and update this section.
+
+## Model providers
+
+The logos of Manage → Models (#1286) are [Simple Icons](https://simpleicons.org) files, byte for byte, downloaded on
+2026-11-23 from unpkg: `anthropic.svg` and `deepseek.svg` from `simple-icons@16.38.1`, and `openai.svg` from
+`simple-icons@13.21.0`, a release that still had it (later ones dropped it). Simple Icons releases its files under CC0; the marks
+stay the trademarks of OpenAI, Anthropic and DeepSeek, used here only to name the provider of a model.
+
+| File | SHA-256 |
+| --- | --- |
+| `openai.svg` | `2b4a04ddc2395b20d168694d3850ce2050a702c4a0cdeb4d8b31b9a970481a8c` |
+| `anthropic.svg` | `1cc599f6ebce2016dc388cf84e54a52c6b13487655c7e243554d654c7bce1882` |
+| `deepseek.svg` | `7a55a0a7391d116eba7d32807d6838478f9209f6034612941e74fbb14934e2ef` |
+
+They are monochrome, with no fill of their own, so the page shows them on a light tile in both themes.

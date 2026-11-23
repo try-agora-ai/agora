@@ -70,10 +70,16 @@ const SHOWN = { providers: ["openai", "anthropic"], models: ["gpt-5", "gpt-5-min
 
 const provider = (name: string) => screen.getByRole("region", { name });
 
+/** #1286: opens every provider's models, which the page shows as a sentence until the Owner chooses them. */
+async function openModels() {
+  for (const button of await screen.findAllByRole("button", { name: /^Choose .+ models$/ })) fireEvent.click(button);
+}
+
 // fails if: the page leaves out a provider or a model, or shows one on that is off
 it("lists each provider with its models and their switches", async () => {
   renderModels({ "/api/models": { status: 200, body: settings({ mini: false, defaultModelId: "gpt-5" }) } });
 
+  await openModels();
   expect(await screen.findByRole("switch", { name: "OpenAI" })).toBeChecked();
   expect(screen.getByRole("switch", { name: "OpenAI" })).toBeEnabled();
   expect(screen.getByRole("combobox", { name: "Default model for new agents" })).toBeEnabled();
@@ -107,6 +113,7 @@ it("switching a model off saves it and shows it off", async () => {
     "PUT /api/models": { status: 200, body: settings({ mini: false }) },
   });
 
+  await openModels();
   fireEvent.click(await screen.findByRole("switch", { name: "GPT-5 mini" }));
 
   await waitFor(() => expect(screen.getByRole("switch", { name: "GPT-5 mini" })).not.toBeChecked());
@@ -127,6 +134,7 @@ it("switching the default's provider off leaves the default to the API and greys
     },
   });
 
+  await openModels();
   fireEvent.click(await screen.findByRole("switch", { name: "Anthropic" }));
 
   await waitFor(() => expect(screen.getByRole("switch", { name: "Anthropic" })).not.toBeChecked());
@@ -182,6 +190,7 @@ it("a refused save says why and keeps the switches as they were", async () => {
     },
   });
 
+  await openModels();
   fireEvent.click(await screen.findByRole("switch", { name: "GPT-5" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent("Choose a default model that is on.");
@@ -215,6 +224,7 @@ it("the controls wait for the answer to a save", async () => {
     "PUT /api/models": answer.promise,
   });
 
+  await openModels();
   fireEvent.change(await screen.findByRole("combobox", { name: "Default model for new agents" }), {
     target: { value: "claude" },
   });
@@ -238,6 +248,7 @@ it("without the Owner's choice the default shows as Automatic, and a switch send
     },
   });
 
+  await openModels();
   const select = await screen.findByRole("combobox", { name: "Default model for new agents" });
   expect(select).toHaveValue("");
   expect(
@@ -300,6 +311,7 @@ it("a save that did not reach the API says so, and the next one that works clear
     "PUT /api/models": [new Error("offline"), { status: 200, body: settings({ mini: false }) }],
   });
 
+  await openModels();
   fireEvent.click(await screen.findByRole("switch", { name: "GPT-5 mini" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Failed: unreachable");
   fireEvent.click(screen.getByRole("switch", { name: "GPT-5 mini" }));
@@ -315,6 +327,7 @@ it("a save answered 401 signs the person out", async () => {
     "PUT /api/models": { status: 401, body: {} },
   });
 
+  await openModels();
   fireEvent.click(await screen.findByRole("switch", { name: "Claude" }));
 
   await waitFor(() => expect(api.signedOut()).toBe(1));
@@ -372,10 +385,105 @@ it("against an API of before #1225, a save sends only the choice", async () => {
   const old = { ...before, providers: before.providers.map(({ status: _status, ...provider }) => provider) };
   const api = renderModels({ "/api/models": { status: 200, body: old } });
 
+  await openModels();
   fireEvent.click(await screen.findByRole("switch", { name: "GPT-5 mini" }));
 
   await waitFor(() =>
     expect(api.bodies).toEqual([{ disabledProviders: [], disabledModels: ["gpt-5-mini"], defaultModelId: null }]),
   );
   expect(within(provider("OpenAI")).getByText("Ready")).toBeVisible();
+});
+
+// fails if: a provider's row lacks its logo, its alternative text or its models as a sentence, or a provider the
+// gateway does not serve yet loses its row (#1286)
+it("shows one row per provider with its logo, name and models in a sentence", async () => {
+  renderModels({
+    "/api/models": {
+      status: 200,
+      body: {
+        providers: [
+          {
+            id: "openai",
+            name: "OpenAI",
+            enabled: true,
+            status: "ready",
+            models: [
+              { id: "gpt-6.2-astra", name: "GPT-6.2 Astra", enabled: true },
+              { id: "gpt-6.2-sol", name: "GPT-6.2 Sol", enabled: true },
+              { id: "gpt-6-luna", name: "GPT-6 Luna", enabled: true },
+            ],
+          },
+          { id: "anthropic", name: "Anthropic", enabled: true, status: "not_configured", models: [] },
+          { id: "deepseek", name: "DeepSeek", enabled: true, status: "not_configured", models: [] },
+        ],
+        defaultModelId: "gpt-6-luna",
+        defaultModelChosen: false,
+      },
+    },
+  });
+
+  expect(await screen.findByText("GPT-6.2 Astra, GPT-6.2 Sol and GPT-6 Luna")).toBeVisible();
+  expect(within(provider("OpenAI")).getByRole("img", { name: "OpenAI logo" })).toHaveAttribute(
+    "src",
+    "/assets/providers/openai.svg",
+  );
+  for (const [name, logo] of [
+    ["Anthropic", "anthropic"],
+    ["DeepSeek", "deepseek"],
+  ]) {
+    expect(within(provider(name)).getByRole("img", { name: `${name} logo` })).toHaveAttribute(
+      "src",
+      `/assets/providers/${logo}.svg`,
+    );
+    expect(within(provider(name)).getByText("Not configured")).toBeVisible();
+    expect(within(provider(name)).getByText("Not configured in the LLM gateway")).toBeVisible();
+    expect(within(provider(name)).queryByRole("button", { name: /^Choose/ })).toBeNull();
+  }
+  // Every logo is a local file: nothing loads from elsewhere.
+  for (const image of screen.getAllByRole("img")) expect(image.getAttribute("src")).toMatch(/^\/assets\/providers\//);
+  // The models' switches are a click away, and close again.
+  expect(screen.queryByRole("switch", { name: "GPT-6 Luna" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Choose OpenAI models" }));
+  expect(screen.getByRole("button", { name: "Choose OpenAI models" })).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("switch", { name: "GPT-6 Luna" })).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "Choose OpenAI models" }));
+  expect(screen.queryByRole("switch", { name: "GPT-6 Luna" })).toBeNull();
+});
+
+// fails if: the page does not say which models run on the workspace's subscription, directly with OpenAI (#1286)
+it("the subscription's row says its models run on the subscription, directly with OpenAI", async () => {
+  renderModels({
+    "/api/models": {
+      status: 200,
+      body: {
+        providers: [
+          {
+            id: "openai-codex",
+            name: "OpenAI (subscription)",
+            enabled: true,
+            status: "ready",
+            models: [{ id: "gpt-6-luna", name: "GPT-6 Luna (subscription)", enabled: true }],
+          },
+        ],
+        defaultModelId: "gpt-6-luna",
+        defaultModelChosen: false,
+      },
+    },
+  });
+
+  const row = await screen.findByRole("region", { name: "OpenAI (subscription)" });
+  expect(within(row).getByText("GPT-6 Luna (subscription)")).toBeVisible();
+  expect(within(row).getByText("Runs on the workspace's ChatGPT subscription, directly with OpenAI.")).toBeVisible();
+  expect(within(row).getByRole("img", { name: "OpenAI logo" })).toBeVisible();
+});
+
+// fails if: a workspace whose catalog has no provider gets a blank page, or the reading is not announced (#1286)
+it("says when there is no provider, and announces the reading", async () => {
+  const answer = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderModels({ "/api/models": answer.promise });
+
+  expect(await screen.findByRole("status", { name: "Loading models" })).toBeInTheDocument();
+  answer.resolve({ status: 200, body: { providers: [], defaultModelId: null, defaultModelChosen: false } });
+
+  expect(await screen.findByText("No model providers yet.")).toBeVisible();
 });

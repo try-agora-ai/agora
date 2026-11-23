@@ -1,5 +1,5 @@
 import type { ModelSettingsBody, ModelSettingsResponse } from "@agora/contracts";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { type ReactNode, useCallback, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -8,6 +8,7 @@ import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchModelSettings, saveModelSettings } from "@/lib/api.ts";
 import { LibraryHeading } from "./library-heading.tsx";
 import { LibraryListContent } from "./library-list-content.tsx";
+import { ModelProviderLogo } from "./model-provider-logo.tsx";
 import { ModelSubscriptionSection } from "./model-subscription-section.tsx";
 
 type Props = {
@@ -72,6 +73,18 @@ function matching(providers: Settings["providers"], search: string) {
   });
 }
 
+/** #1286: the names as a sentence, as the reference has them: "A, B and C". */
+function namesSentence(names: string[]) {
+  if (names.length <= 1) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+const toggled = (set: ReadonlySet<string>, id: string) => {
+  const next = new Set(set);
+  if (!next.delete(id)) next.add(id);
+  return next;
+};
+
 /** #1155: the first option, which leaves the default to the catalog; "No default" only when no model is on. */
 function automaticLabel(settings: Settings) {
   if (settings.defaultModelId === null) return "No default";
@@ -81,8 +94,8 @@ function automaticLabel(settings: Settings) {
 }
 
 /**
- * Manage → Models (#950; reference: Dust, Admin → Models): the providers and models of the workspace's catalog, each
- * with a switch, and the default model of a new agent. Each change saves the whole choice at once. Agents that use a
+ * Manage → Models (#950, #1286; reference: Dust, Admin → Models): one row per provider of the platform's catalog, the
+ * same for every workspace, with its logo, its models in a sentence and a switch; each model's switch is a click away; and the default model of a new agent. Each change saves the whole choice at once. Agents that use a
  * model switched off keep it until someone edits them. Only Owners reach it; the API refuses anyone else.
  */
 export function WorkspaceModels({ client, workspaceName, failureText, onSignedOut, banner }: Props) {
@@ -93,6 +106,8 @@ export function WorkspaceModels({ client, workspaceName, failureText, onSignedOu
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  /** #1286: the providers whose models' switches the Owner opened. */
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
 
   const reading = useReadRetry(
     // Stryker disable next-line ArrayDeclaration: the page is given one client for its whole life, so the read never changes with it.
@@ -192,54 +207,21 @@ export function WorkspaceModels({ client, workspaceName, failureText, onSignedOu
             onChange={(event) => setSearch(event.target.value)}
             className="max-w-100"
           />
+          {settings.providers.length === 0 && <p className="text-sm text-muted-foreground">No model providers yet.</p>}
           {search.trim() !== "" && matching(settings.providers, search).length === 0 && (
             <p className="text-sm text-muted-foreground">{`No provider or model matches “${search.trim()}”.`}</p>
           )}
           {matching(settings.providers, search).map((provider) => (
-            <section
+            <ProviderRow
               key={provider.id}
-              aria-labelledby={`provider-${provider.id}`}
-              className="flex flex-col rounded-xl border border-border"
-            >
-              <div className="flex items-center justify-between gap-4 border-b border-border px-4 py-3">
-                <div className="flex min-w-0 flex-col">
-                  <div className="flex items-center gap-2">
-                    <h2 id={`provider-${provider.id}`} className="text-sm font-semibold break-words">
-                      {provider.name}
-                    </h2>
-                    {statusOf(provider) === "ready" && <Badge variant="secondary">Ready</Badge>}
-                  </div>
-                  <p className="text-13 text-muted-foreground">
-                    {provider.status !== undefined && provider.status !== "ready"
-                      ? NOT_READY[provider.status]
-                      : provider.enabled
-                        ? `${provider.models.filter((model) => model.enabled).length} of ${provider.models.length} models on`
-                        : "Off: agents can't choose its models"}
-                  </p>
-                </div>
-                <ModelSwitch
-                  label={provider.name}
-                  checked={provider.enabled}
-                  disabled={saving}
-                  onChange={(enabled) => void switchProvider(settings, provider.id, enabled)}
-                />
-              </div>
-              {statusOf(provider) === "ready" && provider.models.length > 0 && (
-                <ul className="flex flex-col py-1">
-                  {provider.models.map((model) => (
-                    <li key={model.id} className="flex items-center justify-between gap-4 px-4 py-2">
-                      <span className="min-w-0 text-sm break-words">{model.name}</span>
-                      <ModelSwitch
-                        label={model.name}
-                        checked={model.enabled}
-                        disabled={saving || !provider.enabled}
-                        onChange={(enabled) => void switchModel(settings, model.id, enabled)}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
+              provider={provider}
+              // A search that kept only some of its models shows them, so the match is seen.
+              expanded={expanded.has(provider.id) || search.trim() !== ""}
+              onExpand={() => setExpanded((current) => toggled(current, provider.id))}
+              saving={saving}
+              onSwitchProvider={(enabled) => void switchProvider(settings, provider.id, enabled)}
+              onSwitchModel={(modelId, enabled) => void switchModel(settings, modelId, enabled)}
+            />
           ))}
         </>
       )}
@@ -252,4 +234,92 @@ type SwitchProps = { label: string; checked: boolean; disabled: boolean; onChang
 /** shadcn's Switch, controlled by what the API kept: a button with `role="switch"`, so Space and Enter toggle it. */
 function ModelSwitch({ label, checked, disabled, onChange }: SwitchProps) {
   return <Switch aria-label={label} checked={checked} disabled={disabled} onCheckedChange={onChange} />;
+}
+
+type Provider = Settings["providers"][number];
+
+type ProviderRowProps = {
+  provider: Provider;
+  expanded: boolean;
+  onExpand: () => void;
+  saving: boolean;
+  onSwitchProvider: (enabled: boolean) => void;
+  onSwitchModel: (modelId: string, enabled: boolean) => void;
+};
+
+/**
+ * #1286: a provider as the reference shows one: logo, name and its models in a sentence, with the switch on the right.
+ * The subscription's row says its models go to OpenAI directly (ADR-0141), not through the platform's LLM gateway.
+ */
+function ProviderRow({ provider, expanded, onExpand, saving, onSwitchProvider, onSwitchModel }: ProviderRowProps) {
+  const ready = statusOf(provider) === "ready";
+  const modelsId = `provider-${provider.id}-models`;
+  return (
+    <section aria-labelledby={`provider-${provider.id}`} className="flex flex-col rounded-xl border border-border">
+      <div className="flex items-start gap-3 px-4 py-3">
+        <ModelProviderLogo id={provider.id} name={provider.name} />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="flex items-center gap-2">
+            <h2 id={`provider-${provider.id}`} className="text-sm font-semibold break-words">
+              {provider.name}
+            </h2>
+            {ready ? (
+              <Badge variant="secondary">Ready</Badge>
+            ) : (
+              <Badge variant="outline">{provider.status === "unreachable" ? "Unreachable" : "Not configured"}</Badge>
+            )}
+          </div>
+          {!ready && provider.status !== undefined && provider.status !== "ready" ? (
+            <p className="text-13 text-muted-foreground">{NOT_READY[provider.status]}</p>
+          ) : (
+            <>
+              {provider.models.length > 0 && (
+                <p className="text-13 break-words text-muted-foreground">
+                  {namesSentence(provider.models.map((model) => model.name))}
+                </p>
+              )}
+              {provider.id === "openai-codex" && (
+                <p className="text-13 text-muted-foreground">
+                  Runs on the workspace's ChatGPT subscription, directly with OpenAI.
+                </p>
+              )}
+              <p className="text-13 text-muted-foreground">
+                {provider.enabled
+                  ? `${provider.models.filter((model) => model.enabled).length} of ${provider.models.length} models on`
+                  : "Off: agents can't choose its models"}
+              </p>
+            </>
+          )}
+          {ready && provider.models.length > 0 && (
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-controls={modelsId}
+              onClick={onExpand}
+              className="flex w-fit items-center gap-1 rounded-sm text-13 font-medium text-foreground outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <ChevronRight aria-hidden className={`size-3.5 transition-transform ${expanded ? "rotate-90" : ""}`} />
+              {`Choose ${provider.name} models`}
+            </button>
+          )}
+        </div>
+        <ModelSwitch label={provider.name} checked={provider.enabled} disabled={saving} onChange={onSwitchProvider} />
+      </div>
+      {ready && provider.models.length > 0 && expanded && (
+        <ul id={modelsId} className="flex flex-col border-t border-border py-1">
+          {provider.models.map((model) => (
+            <li key={model.id} className="flex items-center justify-between gap-4 py-2 pr-4 pl-16">
+              <span className="min-w-0 text-sm break-words">{model.name}</span>
+              <ModelSwitch
+                label={model.name}
+                checked={model.enabled}
+                disabled={saving || !provider.enabled}
+                onChange={(enabled) => onSwitchModel(model.id, enabled)}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
 }
