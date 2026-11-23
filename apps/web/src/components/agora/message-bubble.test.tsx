@@ -426,7 +426,7 @@ it.each([
   {
     actor: "person" as const,
     side: "start" as const,
-    width: "calc(var(--spacing) * 140)",
+    width: "var(--container-2xl)",
     background: "var(--muted)",
     top: "0",
     avatar: "person",
@@ -434,7 +434,7 @@ it.each([
   {
     actor: "self" as const,
     side: "end" as const,
-    width: "calc(var(--spacing) * 140)",
+    width: "var(--container-2xl)",
     background: "var(--message-own)",
     top: "0",
     avatar: null,
@@ -442,7 +442,7 @@ it.each([
   {
     actor: "agent" as const,
     side: "start" as const,
-    width: "calc(var(--spacing) * 180)",
+    width: "var(--container-4xl)",
     background: "rgba(0, 0, 0, 0)",
     top: "calc(var(--spacing) * 2)",
     avatar: "agent",

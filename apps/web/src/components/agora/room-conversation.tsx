@@ -744,12 +744,12 @@ export function RoomConversation({
         // #468: each line off screen costs no layout nor paint (index.css).
         data-conversation=""
         data-no-scrollbar=""
-        className="flex min-h-0 flex-1 flex-col justify-end-safe gap-4 overflow-y-auto outline-none"
+        className="flex min-h-0 flex-1 flex-col justify-end-safe gap-5 overflow-y-auto outline-none"
       >
         {reactions.failed && <LoadError message="Could not load reactions." onRetry={reactions.retry} />}
         {/* #469: the loading line lies over the top and takes no room, so it does not push what is read; always there,
             with the gap it would add taken back, so it never moves the rest when it shows. */}
-        <div data-overlay="" className="sticky top-0 z-10 -mb-4 h-0 shrink-0">
+        <div data-overlay="" className="sticky top-0 z-10 -mb-5 h-0 shrink-0">
           {log.loadingOlder && <HistoryLoader kind="earlier" />}
         </div>
         {log.history.kind === "loading" && <HistoryLoader kind="opening" since={openedAt} />}

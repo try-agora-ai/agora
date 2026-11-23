@@ -120,7 +120,7 @@ function renderTable(node: Table, context: Context, key: string) {
   return (
     // #314: a wide table scrolls inside the bubble, which keeps its width.
     <div key={key} className="max-w-full overflow-x-auto">
-      <table className="w-max min-w-full border-collapse text-13 leading-normal">
+      <table className="w-max min-w-full border-collapse text-sm leading-normal">
         {head && (
           <thead className="bg-background">
             <tr>{cells(head, "th", `${key}.h`)}</tr>
@@ -150,7 +150,7 @@ function renderNode(node: Nodes, context: Context, key: string, tight = false): 
     case "heading": {
       const Heading = HEADINGS[node.depth - 1] ?? "h6";
       return (
-        <Heading key={key} className={cn("font-semibold", node.depth === 1 ? "text-base" : "text-sm")}>
+        <Heading key={key} className={cn("font-semibold", node.depth === 1 ? "text-lg" : "text-base")}>
           {children(node, context, key)}
         </Heading>
       );
@@ -165,7 +165,7 @@ function renderNode(node: Nodes, context: Context, key: string, tight = false): 
       return <del key={key}>{children(node, context, key)}</del>;
     case "inlineCode":
       return (
-        <code key={key} className="rounded-sm bg-background px-1 font-mono text-13">
+        <code key={key} className="rounded-sm bg-background px-1 font-mono text-sm">
           {asWritten(node.value, context)}
         </code>
       );
@@ -176,7 +176,7 @@ function renderNode(node: Nodes, context: Context, key: string, tight = false): 
           aria-label="Code"
           // biome-ignore lint/a11y/noNoninteractiveTabindex: ADR-0015: WCAG 2.1.1 and axe scrollable-region-focusable require keyboard access to this scrollable Code group.
           tabIndex={0}
-          className="min-w-0 overflow-x-auto rounded-md bg-background p-3 font-mono text-13 whitespace-pre"
+          className="min-w-0 overflow-x-auto rounded-md bg-background p-3 font-mono text-sm whitespace-pre"
         >
           <pre>
             <code>{asWritten(node.value, context)}</code>
