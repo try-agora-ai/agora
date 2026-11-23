@@ -125,6 +125,33 @@ it("starts a session of the agent with client delegation and translates audio an
   expect(seen.lost()).toBe(0);
 });
 
+// fails if: an agent's model is told to delegate only the team's work, so it answers a general question or a request
+// for an idea by itself and the bridge, which mutes its own answers, falls back to the pipeline (#1266); or the two
+// agents of a call are told different rules
+it("tells every agent's model to delegate whatever is asked of it, even a simple question, and never to answer alone", async () => {
+  const instructions: Record<string, string> = {};
+  for (const agentName of ["Atlas", "Iris"]) {
+    const fake = fakeSocket();
+    const voice = createOpenAiLiveVoice({
+      apiKey: "sk-test",
+      model: "gpt-live-1",
+      voices: ["marin"],
+      connect: () => fake.socket,
+    });
+    await voice.open({ agentName, voice: "marin", events: recorder().events });
+    const session = fake.sent[0]?.session;
+    if (typeof session !== "object" || session === null || !("instructions" in session)) throw new Error("no session");
+    instructions[agentName] = String(session.instructions);
+  }
+
+  const atlas = instructions.Atlas ?? "";
+  expect(atlas).toContain("Generate <|SpawnThinking|> every time someone talking to you (Atlas) asks");
+  expect(atlas).toContain("even one about the world or one whose answer seems simple");
+  expect(atlas).toContain("Never answer on your own");
+  expect(atlas).not.toContain("anything about the\nteam's work");
+  expect(instructions.Iris).toBe(atlas.replaceAll("Atlas", "Iris"));
+});
+
 // fails if: a session the vendor refuses is taken as open, or its reason (which may echo speech) reaches the error
 it("rejects with a voice session error, without the vendor's words, when the session does not start", async () => {
   const fake = fakeSocket({ refuseStart: true });
