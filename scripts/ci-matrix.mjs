@@ -6,7 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ciPlan, fullPlan } from "./ci-plan.mjs";
+import { ciPlan, fullPlan, guardSteps } from "./ci-plan.mjs";
 
 /** The groups of `scripts/smoke-images.sh`: each builds only the images its checks start. */
 export const IMAGE_GROUPS = [
@@ -57,6 +57,24 @@ export function contractConsumers(files, root, baseVersion) {
   if (contracts.length === 0) return [];
   const reached = new Set(ciPlan(contracts, root, baseVersion).map(({ name }) => name));
   return CONTRACT_CONSUMERS.filter((name) => reached.has(name));
+}
+
+/**
+ * #1280: a diff that changes a package plans its whole suite, which takes the place of the package's readers in the
+ * plan; when that suite is not among the jobs a pull request runs, the pull request runs the package's guards instead,
+ * the readers that use no database, at the pull request's budget (ADR-0130, #1280 amendment). Without them a change to
+ * packages/domain merged past its own guard, and only the next pull request, which did not touch it, failed (#1274).
+ *
+ * @param {Array<{ name: string }>} steps a plan of ci-plan.mjs
+ * @param {string} root the tree of the commit being checked
+ * @param {Set<string> | string[]} running the jobs that already run on the pull request, the consumers included
+ */
+export function packageGuards(steps, root, running = PULL_REQUEST_JOBS) {
+  const runs = new Set(running);
+  const dropped = steps
+    .map(({ name }) => name.match(/^test (.+)$/)?.[1])
+    .filter((dir) => dir && !runs.has(`test ${dir}`));
+  return guardSteps(dropped, root);
 }
 
 /**
@@ -152,6 +170,22 @@ export function planFor({ event, files, root }) {
   return event === "pull_request" ? ciPlan(files, root) : fullPlan(root);
 }
 
+/**
+ * The jobs of `ci.yml` for an event: the plan, the contracts' consumers (#1211) and the package guards (#1280).
+ *
+ * @param {{ event: string, files: string[], root: string, baseVersion?: (path: string) => string | undefined }} run
+ */
+export function matrixFor({ event, files, root, baseVersion }) {
+  if (event !== "pull_request") return forEvent(githubJobs(fullPlan(root)), event);
+  const consumers = contractConsumers(files, root, baseVersion);
+  const plan = ciPlan(files, root, baseVersion);
+  const guards = packageGuards(plan, root, [...PULL_REQUEST_JOBS, ...consumers]);
+  // Every job of guards with no database fits the pull request's budget, whichever diff brought it.
+  const light = [...plan, ...guards].filter(({ name, phase }) => name.startsWith("readers ") && phase === "checks");
+  const pullRequestJobs = new Set([...PULL_REQUEST_JOBS, ...light.map(({ name }) => name)]);
+  return forEvent(githubJobs([...plan, ...guards], pullRequestJobs), event, pullRequestJobs, consumers);
+}
+
 /** `$GITHUB_OUTPUT` takes one `name=value` per line. */
 export function outputLines({ checks, tests, images, rust, architecture }) {
   return [
@@ -176,14 +210,7 @@ if (import.meta.main) {
           .split("\n")
           .filter(Boolean)
       : [];
-  const lines = outputLines(
-    forEvent(
-      githubJobs(planFor({ event, files, root })),
-      event,
-      PULL_REQUEST_JOBS,
-      event === "pull_request" ? contractConsumers(files, root) : [],
-    ),
-  );
+  const lines = outputLines(matrixFor({ event, files, root }));
   console.log(lines.join("\n"));
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
 }
