@@ -1,0 +1,25 @@
+#!/bin/sh
+# Sourced by the image's entrypoint before it fills in the templates (#1215, ADR-0138). The browser opens the call's
+# audio straight to the media server: its socket, and an HTTPS check when a connection fails, at the address the API
+# gives in the join token's answer (the API's LIVEKIT_URL; give both services the same value). connect-src takes that
+# one host as ws(s) and http(s), or nothing without it; the check keeps a wildcard, a path, a second source or another
+# directive out. LiveKit Cloud's failover to another region's host is not let through: it would take a wildcard.
+refuse() {
+  echo "CALL_MEDIA_URL must be the media server's one address, as wss://media.example.com, without a wildcard or a path;" \
+    "got: ${CALL_MEDIA_URL:-}" >&2
+  exit 1
+}
+if [ -z "${CALL_MEDIA_URL:-}" ]; then
+  export CALL_MEDIA_CONNECT_SRC=""
+else
+  # Letters first, as grep reads line by line: a line break must not get a good first line through.
+  case "$CALL_MEDIA_URL" in
+    *[!a-zA-Z0-9.:/-]*) refuse ;;
+  esac
+  echo "$CALL_MEDIA_URL" | grep -Eq '^wss?://[a-zA-Z0-9.-]+(:[0-9]+)?$' || refuse
+  host=${CALL_MEDIA_URL#*://}
+  case "$CALL_MEDIA_URL" in
+    wss://*) export CALL_MEDIA_CONNECT_SRC=" wss://$host https://$host" ;;
+    *) export CALL_MEDIA_CONNECT_SRC=" ws://$host http://$host" ;;
+  esac
+fi

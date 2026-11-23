@@ -80,6 +80,7 @@ test("the SSE smoke accepts the real web configuration with nginx diagnostics on
     NGINX_RESOLVER: "127.0.0.11",
     LIBRARY_UPLOAD_BODY_MAX_BYTES: "52494336",
     ATTACHMENT_IMAGE_SRC: "",
+    CALL_MEDIA_CONNECT_SRC: "",
   };
   const config = readFileSync(new URL("../apps/web/nginx.conf.template", import.meta.url), "utf8").replace(
     /\$\{([A-Z_]+)\}/g,

@@ -41,6 +41,8 @@ COPY apps/web/api-proxy.conf /etc/nginx/snippets/api-proxy.conf
 COPY --chmod=755 apps/web/library-upload-limit.envsh /docker-entrypoint.d/15-library-upload-limit.envsh
 # #873: the one origin img-src takes besides this one, where a message's images are stored; none by default.
 COPY --chmod=755 apps/web/attachment-image-origin.envsh /docker-entrypoint.d/16-attachment-image-origin.envsh
+# #1215: the one host connect-src takes besides this one, the call's media server (LIVEKIT_URL of the API); none by default.
+COPY --chmod=755 apps/web/call-media-origin.envsh /docker-entrypoint.d/17-call-media-origin.envsh
 # #321: socat receives nginx's errors on a local UDP port, so they never touch the disk (entrypoint.sh). BusyBox's nc
 # answers only the first sender, and every nginx worker sends from its own port.
 USER root
