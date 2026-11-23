@@ -47,6 +47,15 @@ O [ADR-0143](0143-agent-em-reuniao-externa-pelo-gateway-de-reuniao.md) pôs a po
   `at` é o relógio do gateway, em milissegundos desde a época Unix. Os nomes são os que a reunião mostra. O bridge os usa para nomear cada turno pela linha do tempo; o Ágora não grava essas mensagens.
 - **Emenda ao ADR-0138:** o token de `kind = meeting`, e só ele, pode publicar dados (`canPublishData`). O de pessoa e o de agent continuam sem canal de dados.
 
+### Emenda (#1255): como o bridge usa o protocolo
+
+O protocolo fica como está; esta emenda registra como o bridge de voz o lê.
+
+- **Relógios.** O bridge leva o `at` do gateway ao próprio relógio somando o menor `recebido − at` já visto (a diferença dos relógios mais a entrega mais rápida). Esse valor só diminui, então uma mensagem lenta não desloca a linha do tempo.
+- **Nome de um turno.** Cada turno da trilha `meeting` (do VAD do bridge) recebe o nome de quem mais falou nele, com 500 ms de tolerância nas duas pontas. Se ninguém falava, ou se o segundo nome falou pelo menos metade do tempo do primeiro, o turno vai sem nome e a Room mostra "Participant". Quem sai da lista `participants` enquanto falava para de falar ali.
+- **O que é gravado.** A fala de falante externo só é aceita pela API em call externa, depois de o gateway relatar `in_call` (o aviso já foi dado), e não depois de alguém pedir para parar de transcrever (`call.transcription_paused`), decidido sob o lock da Room. "<agent>, sai" encerra a call pelo sistema (`meeting_left`), e o gateway sai no relato seguinte.
+- **Logs.** Só a contagem de turnos com e sem nome por call (`call session ended`); nomes e fala nunca.
+
 ## Alternativas rejeitadas
 
 - **Fila do Temporal, com uma activity longa por reunião (a proposta da análise):**

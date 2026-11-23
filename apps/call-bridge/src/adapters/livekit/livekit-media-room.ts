@@ -25,7 +25,7 @@ const QUEUE_MS = 400;
 /**
  * #1216 (ADR-0140): a participant of a call's room on a LiveKit server, through `@livekit/rtc-node` (Apache 2.0). It
  * takes no track by itself: the one that listens subscribes to the audio of whom `hearing.wants`, and reads it as
- * mono PCM at 24 kHz; the others receive nothing.
+ * mono PCM at 24 kHz, and (#1255) hears the room's data messages; the others receive nothing.
  */
 export function createLiveKitMediaRoom(): MediaRoom {
   return {
@@ -109,6 +109,10 @@ function listen(room: Room, hearing: Hearing) {
   });
   room.on(RoomEvent.TrackUnsubscribed, (_track, _publication, participant) => hearing.gone(participant.identity));
   room.on(RoomEvent.ParticipantDisconnected, (participant) => hearing.gone(participant.identity));
+  // #1255: who speaks in an external meeting, from its gateway; data of no participant (the server's) is not taken.
+  room.on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
+    if (participant !== undefined) hearing.data?.(participant.identity, topic, payload);
+  });
 }
 
 async function read(track: RemoteTrack, identity: string, hearing: Hearing) {

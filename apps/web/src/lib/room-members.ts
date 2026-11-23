@@ -67,7 +67,8 @@ export function membersAfter(opened: OpenedMember[], events: RoomEvent[]): Membe
       // #1043: a call changes no member.
       event.type === "call.started" ||
       event.type === "call.utterance" ||
-      event.type === "call.ended"
+      event.type === "call.ended" ||
+      event.type === "call.transcription_paused"
     )
       continue;
     const { userId, name } = event.payload;

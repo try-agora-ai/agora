@@ -69,6 +69,7 @@ export { canSeeRuns } from "./can-see-runs.ts";
 export { canSetUpWorkspace } from "./can-set-up-workspace.ts";
 export {
   canBeHeardInCall,
+  canBeHeardInExternalCall,
   canBringAgentToMeeting,
   canEndCall,
   canJoinCall,

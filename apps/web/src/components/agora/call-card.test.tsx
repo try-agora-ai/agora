@@ -130,3 +130,25 @@ it("the header's Meetings opens the list of the Room's calls", async () => {
   const meetings = await screen.findByRole("complementary", { name: "Meetings" });
   expect(await within(meetings).findByText("No meetings yet.")).toBeTruthy();
 });
+
+// fails if: the Room does not show that someone in an external meeting paused its transcription, or the lines of its
+// external speakers (by the name the meeting showed, or "Participant") are not counted in the call's card (#1255)
+it("an external meeting's call counts its external speakers' lines and shows the transcription paused", async () => {
+  openRoom([
+    started(1, CALL_1),
+    utterance(2, CALL_1, "Carol", "Shall we start?"),
+    utterance(3, CALL_1, "Participant", "Yes."),
+    {
+      seq: 4,
+      eventId: eventId(4),
+      type: "call.transcription_paused",
+      author: { type: "system" },
+      payload: { callId: CALL_1 },
+      createdAt: at,
+    },
+  ]);
+
+  const conversation = await screen.findByRole("log", { name: "Conversation" });
+  expect(await within(conversation).findByText("Transcription paused at someone's request")).toBeTruthy();
+  expect(await cardTexts()).toEqual(["Google Meet call · 2 lines · Open in MeetingsLive"]);
+});

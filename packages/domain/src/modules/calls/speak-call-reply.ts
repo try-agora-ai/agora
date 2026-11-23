@@ -45,7 +45,7 @@ export function readHandedSpeech(raw: string): HandedSpeech | undefined {
 }
 
 /**
- * #1043 (F4), #1217 (ADR-0140): the reply of a run of a call inside a Room, handed to the voice bridge, which says it
+ * #1043 (F4), #1217 (ADR-0140): the reply of a run of a call (inside a Room or, #1255, an external meeting), handed to the voice bridge, which says it
  * in its agent's voice: still `working`, `ended` without a reply (or the agent is not in the call), or `handed`, with
  * the most the call should wait for the bridge to say it. Handed once per run, so a retried step does not say it
  * twice. With `replyBy`, it waits for the reply until then: woken by the Room's notice of the post, so the reply is
@@ -58,7 +58,8 @@ export async function speakCallReply(
 ): Promise<{ status: "working" } | { status: "ended" } | { status: "handed"; maxMs: number }> {
   const scope = { workspaceId: input.workspaceId };
   const found = await findCall(deps.db, scope, input.callId);
-  if (found?.state !== "active" || found.platform !== "livekit") return { status: "ended" };
+  // #1255: an external meeting's call is said by the bridge too, in the call's room the gateway carries to the meeting.
+  if (found?.state !== "active") return { status: "ended" };
   const auth = await starterOf(deps.db, scope, found);
   if (auth === null) return { status: "ended" };
   const reply = await waitForReply(deps, auth, found.roomId, input, options);

@@ -398,6 +398,16 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
     // reads it: a tab on an older bundle validates this payload strictly, and would drop the event.
     return { ...header, type: event.type, author, payload: { callId: toPublicId("call", event.payload.callId) } };
   }
+  // #1255: the transcription of an external meeting's call paused at someone's request; the system writes it.
+  if (event.type === "call.transcription_paused") {
+    if (event.author.type !== "system") throw new Error("A call.transcription_paused event has no system author");
+    return {
+      ...header,
+      type: event.type,
+      author: { type: "system" },
+      payload: { callId: toPublicId("call", event.payload.callId) },
+    };
+  }
   // ADR-0122: the receipt of the messages a run read at a step; the system writes it.
   if (event.type === "run.messages_read") {
     if (event.author.type !== "system") throw new Error("A run.messages_read event has no system as its author");
