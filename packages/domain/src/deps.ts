@@ -14,7 +14,7 @@ import type { IdentityProvider } from "./ports/identity-provider.ts";
 import type { LibraryIndex } from "./ports/library-index.ts";
 import type { LibraryFileKind, LibrarySources } from "./ports/library-sources.ts";
 import type { Mailer } from "./ports/mailer.ts";
-import type { MeetingBot } from "./ports/meeting-bot.ts";
+import type { MeetingGateway } from "./ports/meeting-gateway.ts";
 import type { MeetingNotesWriter } from "./ports/meeting-notes-writer.ts";
 import type { MessageAttachments } from "./ports/message-attachments.ts";
 import type { ModelProvider } from "./ports/model-provider.ts";
@@ -89,8 +89,8 @@ export type Deps = {
   /** The readers of the Rooms followed on this instance (#517): one per process, shared by all its streams. */
   roomReaders: RoomReaders;
   /**
-   * #1043: agents in Google Meet calls, where a meeting bot is configured; absent, "Add agent to call" is not offered.
-   * The API joins and hears the bots; the Run Worker decides who speaks and speaks.
+   * #1043, #1217: the agents' turns in the calls: on the API, the calls' workflows; on the Run Worker (`CALLS=on`), the
+   * participation gate and the notes. Absent, no call's workflow runs.
    */
   calls?: CallServices;
   /**
@@ -103,14 +103,16 @@ export type Deps = {
    * answer 404.
    */
   callBridgeToken?: string;
+  /**
+   * #1230 (ADR-0143), on the API only: the meeting gateway that takes a call's agents to an external meeting (Google
+   * Meet, Zoom, Teams); absent, a call with a meeting link is not offered. It needs the call media too.
+   */
+  meetingGateway?: MeetingGateway;
 };
 
 /** #1043: what the calls need beyond the rest of the dependencies. */
 type CallServices = {
-  /** #1217: absent where only calls inside a Room are on (the Meet goes away in #1230). */
-  meetingBot?: MeetingBot;
-  /** On the API only: where the meeting bot delivers its webhooks (the API's internal route), and the calls' workflows. */
-  webhookUrl?: string;
+  /** On the API only: the calls' workflows (#1217: told of each line and of each reply the voice bridge said). */
   sessions?: CallSessions;
   /** On the Run Worker only: the classifier of the participation gate. */
   classifier?: ProactivityClassifier;

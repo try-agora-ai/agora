@@ -1,6 +1,7 @@
 import {
   AgentReactionEmoji,
   type AttachmentKind,
+  CallPlatform,
   ChangeReactionBody,
   MemoryKind,
   ReactionEmoji,
@@ -1639,14 +1640,15 @@ export function toRoomEvent(row: EventRow): RoomEvent {
       },
     };
   }
-  // #1043: a call of the Room; #1214 (ADR-0138): a `call.started` written before it has no other platform than Meet.
+  // #1043: a call of the Room; #1214 (ADR-0138): a `call.started` written before it has no platform, and was Meet.
   if (row.type === "call.started" || row.type === "call.utterance" || row.type === "call.ended") {
     const callId = field("callId");
     if (typeof callId !== "string") throw new Error(`A ${row.type} event has no call`);
     if (row.type === "call.ended") return { ...base, type: row.type, payload: { callId } };
     if (row.type === "call.started") {
       const agentIds = [field("agentIds")].flat().filter((id): id is string => typeof id === "string");
-      const platform = field("platform") === "livekit" ? "livekit" : "google_meet";
+      const written = field("platform");
+      const platform = CallPlatform.options.find((one) => one === written) ?? "google_meet";
       return { ...base, type: row.type, payload: { callId, agentIds, platform } };
     }
     const speaker = field("speaker");

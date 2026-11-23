@@ -3,6 +3,7 @@ export {
   FAKE_CALL_MEDIA_SIGNATURE,
   fakeCallMedia,
   fakeCallServices,
+  fakeMeetingGateway,
   recordingCallSessions,
 } from "./calls.ts";
 export {

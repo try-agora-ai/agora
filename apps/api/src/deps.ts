@@ -97,7 +97,12 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     // #1216 (ADR-0140): the call's voice bridge, which brings the agents into those calls.
     ...(config.callBridgeToken && { callBridgeToken: config.callBridgeToken }),
     // #1217: the workflows of the calls inside a Room, told of each line and of each reply the voice bridge said.
-    ...(config.callMedia && { calls: { sessions: createTemporalCallSessions(config.temporal) } }),
+    ...(config.callMedia && {
+      calls: {
+        sessions: createTemporalCallSessions(config.temporal),
+        ...(config.calendarInvites && { calendarInvites: config.calendarInvites }),
+      },
+    }),
     agentRequestCaps: config.agentRequestCaps,
     // ADR-0124: browser notifications with the configured keys, or the derived pair in development only.
     ...(config.vapid !== undefined && {

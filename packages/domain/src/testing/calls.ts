@@ -1,37 +1,18 @@
 import { randomUUID } from "node:crypto";
-import { listCallAgents } from "../modules/calls/calls.repo.ts";
+import { toPublicId } from "@agora/contracts";
+import { receiveBridgeUtterance } from "../modules/calls/call-bridge.ts";
 import { endCall } from "../modules/calls/end-call.ts";
-import { receiveMeetingBotEvent } from "../modules/calls/receive-bot-event.ts";
 import { startCall } from "../modules/calls/start-call.ts";
 import type { AuthContext } from "../platform/auth-context.ts";
 import type { CallMedia, CallMediaEvent } from "../ports/call-media.ts";
 import type { CallSessions } from "../ports/call-sessions.ts";
-import type { MeetingBot } from "../ports/meeting-bot.ts";
+import type { MeetingGateway } from "../ports/meeting-gateway.ts";
 import type { makeTestDeps } from "./deps.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
-/** #1043: a meeting bot that answers each join with the next bot reference (`bot_1`, `bot_2`…) and does nothing else. */
-function fakeMeetingBot(): MeetingBot {
-  let next = 0;
-  return {
-    async join() {
-      next += 1;
-      return { botRef: `bot_${next}` };
-    },
-    leave: async () => undefined,
-    forget: async () => undefined,
-    state: async () => null,
-    playAudio: async () => undefined,
-    sendChat: async () => undefined,
-    readWebhook: () => null,
-  };
-}
-
-/** #1043: the calls' services for `makeTestDeps({ calls })`, with a fake meeting bot and no workflows. */
+/** #1043, #1217: the calls' services for `makeTestDeps({ calls })`, with the workflows faked. */
 export const fakeCallServices = () => ({
-  meetingBot: fakeMeetingBot(),
-  webhookUrl: "http://api.test/hook",
   sessions: recordingCallSessions().sessions,
 });
 
@@ -53,8 +34,8 @@ export function recordingCallSessions() {
 }
 
 /**
- * #1043: a Google Meet call of `roomId` with `agentId`, its bot in the meeting, and `lines` spoken in it by Ada; ended
- * when `end` says so. Needs `makeTestDeps({ calls: fakeCallServices() })`.
+ * #1043: a call inside `roomId` with `agentId` and `lines` said in it by who started it, as the voice bridge hears them
+ * (#1230: no longer through a meeting bot); ended when `end` says so. Needs `makeTestDeps({ callMedia })`.
  */
 export async function callWithLines(
   deps: TestDeps,
@@ -63,26 +44,20 @@ export async function callWithLines(
 ): Promise<{ callId: string }> {
   const started = await startCall(deps, owner, {
     roomId: input.roomId,
-    meetingUrl: "https://meet.google.com/abc-defg-hij",
     agentIds: [input.agentId],
     eventId: randomUUID(),
   });
   if (!started.ok) throw new Error(started.error.code);
   const callId = started.value.callId;
-  const [bot] = await listCallAgents(deps.db, owner, callId);
-  if (!bot?.botRef) throw new Error("the call's bot was not sent");
-  const botRef = bot.botRef;
-  await receiveMeetingBotEvent(deps, { kind: "state", botRef, state: "in_call" });
   for (const [index, text] of input.lines.entries()) {
-    await receiveMeetingBotEvent(deps, {
-      kind: "utterance",
-      botRef,
-      key: `${botRef}:${index}`,
-      speaker: { name: "Ada", ref: "p1" },
+    const heard = await receiveBridgeUtterance(deps, {
+      callId,
+      speaker: toPublicId("user", owner.userId),
+      key: `line-${index}`,
       text,
-      startedAt: index,
       durationMs: 1000,
     });
+    if (!heard.ok || heard.value === null) throw new Error("the call's line was not written");
   }
   if (input.end) {
     const ended = await endCall(deps, owner, { roomId: input.roomId, callId });
@@ -128,6 +103,36 @@ export function fakeCallMedia(): FakeCallMedia {
       if (headers.authorization !== FAKE_CALL_MEDIA_SIGNATURE) return null;
       const event: CallMediaEvent = JSON.parse(rawBody);
       return event;
+    },
+  };
+}
+
+export type FakeMeetingGateway = MeetingGateway & {
+  /** What each attend was asked, and the calls left, in order. */
+  readonly attended: Array<Parameters<MeetingGateway["attend"]>[0]>;
+  readonly left: string[];
+};
+
+/**
+ * #1230 (ADR-0143): the meeting gateway for `makeTestDeps({ meetingGateway })`: keeps what it was asked; `failAttend`
+ * makes every attend throw, as a gateway that is down.
+ */
+export function fakeMeetingGateway(options: { failAttend?: boolean } = {}): FakeMeetingGateway {
+  const attended: FakeMeetingGateway["attended"] = [];
+  const left: string[] = [];
+  return {
+    attended,
+    left,
+    async attend(input) {
+      if (options.failAttend) throw new Error("The meeting gateway is down");
+      attended.push(input);
+    },
+    async state(callId) {
+      if (left.includes(callId)) return "left";
+      return attended.some((one) => one.callId === callId) ? "joining" : null;
+    },
+    async leave(callId) {
+      left.push(callId);
     },
   };
 }

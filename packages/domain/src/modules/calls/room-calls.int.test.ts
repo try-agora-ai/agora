@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
-import { callWithLines, fakeCallServices } from "../../testing/calls.ts";
+import { callWithLines, fakeCallMedia, fakeCallServices, fakeMeetingGateway } from "../../testing/calls.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
 import { changeRunState, postRunReply } from "../runs/index.ts";
@@ -16,7 +16,12 @@ const bea = { subject: "bea", email: "bea@globex.test", name: "Bea" };
 
 function testDeps() {
   let now = new Date("2026-11-10T12:00:00.000Z");
-  const deps = makeTestDeps({ calls: fakeCallServices(), clock: { now: () => now } });
+  const deps = makeTestDeps({
+    calls: fakeCallServices(),
+    callMedia: fakeCallMedia(),
+    meetingGateway: fakeMeetingGateway(),
+    clock: { now: () => now },
+  });
   return { deps, later: (minutes: number) => (now = new Date(now.getTime() + minutes * 60_000)) };
 }
 
