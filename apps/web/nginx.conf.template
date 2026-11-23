@@ -55,6 +55,20 @@ server {
     include /etc/nginx/snippets/api-proxy.conf;
   }
 
+  # #1272: the API's /internal routes are for the services on the private network (call-bridge, meeting-gateway),
+  # which call the API by its private address. Through the web only the media server's webhook passes, because
+  # LiveKit Cloud is outside and the API has no public domain; every other /api/internal/ address stops here with the
+  # API's own 404, so the outside cannot tell a refused route from a missing one. nginx decodes and normalises the
+  # path before it picks a location, so /api/%69nternal/ and /api//internal/ land here too.
+  location /api/internal/ {
+    include /etc/nginx/snippets/security-headers.conf;
+    default_type application/problem+json;
+    return 404 '{"type":"about:blank","title":"Not found","status":404,"code":"not_found"}';
+  }
+  location = /api/internal/call-media/webhooks {
+    include /etc/nginx/snippets/api-proxy.conf;
+  }
+
   # #326: the Library's upload takes the file the API allows and the form around it, worked out from
   # LIBRARY_UPLOAD_MAX_BYTES by library-upload-limit.envsh; every other route keeps nginx's 1 MB.
   location = /api/library/files {
