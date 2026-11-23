@@ -146,6 +146,36 @@ export const E2E_PREREQUISITES = {
   "permissoes-e-gate.spec.ts": ["library-na-room.spec.ts"],
 };
 
+/** One job for the readers of a workspace; with no database when none of them needs one. */
+function readersStep({ dir, name }, chosen) {
+  const light = chosen.every(({ onlyFiles }) => onlyFiles);
+  const config = light ? ["--config", "../../tests/vitest.files.config.ts"] : [];
+  const files = chosen.map(({ test }) => test.slice(dir.length + 1)).sort();
+  return {
+    name: `readers ${dir}`,
+    command: ["bun", "run", "--filter", name, "test", ...config, ...files],
+    phase: light ? "checks" : "tests",
+    transient: TIMEOUTS_UNDER_LOAD,
+  };
+}
+
+/**
+ * #1280: the guards of these workspaces, the readers that use no database, one job per workspace that has them. A
+ * pull request whose plan has a package's whole suite, which runs only in the full suite (ci-matrix.mjs), runs these
+ * instead, so it cannot merge past a guard of the package it changed.
+ *
+ * @param {string[]} dirs workspaces, as their folder
+ * @param {string} root
+ */
+export function guardSteps(dirs, root) {
+  return readWorkspaces(root)
+    .filter(({ dir }) => dirs.includes(dir))
+    .flatMap((workspace) => {
+      const guards = READERS.filter(({ test, onlyFiles }) => onlyFiles && test.startsWith(`${workspace.dir}/`));
+      return guards.length ? [readersStep(workspace, guards)] : [];
+    });
+}
+
 function stepsFor({ tests, readers, build, architecture, rust, images, e2e, mutationSince }, workspaces) {
   const run = (name, ...args) => ({ name, command: ["bun", "run", ...(args.length ? args : [name])] });
   const steps = [
@@ -176,15 +206,7 @@ function stepsFor({ tests, readers, build, architecture, rust, images, e2e, muta
     if (tests.has(dir)) {
       steps.push({ ...run(`test ${dir}`, "--filter", name, "test"), phase: "tests", transient: TIMEOUTS_UNDER_LOAD });
     } else if (readers.get(dir)?.size) {
-      const chosen = [...readers.get(dir)];
-      const light = chosen.every(({ onlyFiles }) => onlyFiles);
-      const config = light ? ["--config", "../../tests/vitest.files.config.ts"] : [];
-      const files = chosen.map(({ test }) => test.slice(dir.length + 1)).sort();
-      steps.push({
-        ...run(`readers ${dir}`, "--filter", name, "test", ...config, ...files),
-        phase: light ? "checks" : "tests",
-        transient: TIMEOUTS_UNDER_LOAD,
-      });
+      steps.push(readersStep({ dir, name }, [...readers.get(dir)]));
     }
   }
   if (rust) {

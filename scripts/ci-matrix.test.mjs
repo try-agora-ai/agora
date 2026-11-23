@@ -7,11 +7,13 @@ import {
   forEvent,
   githubJobs,
   IMAGE_GROUPS,
+  matrixFor,
   outputLines,
+  packageGuards,
   planFor,
   shellJoin,
 } from "./ci-matrix.mjs";
-import { ciPlan } from "./ci-plan.mjs";
+import { ciPlan, READERS } from "./ci-plan.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const jobsFor = (files) => githubJobs(ciPlan(files, root, () => undefined));
@@ -174,6 +176,54 @@ test("a pull request that changes the contracts also runs the web and API suites
   assert.deepEqual(named(prFor(contractTest)), ["test packages/contracts"]);
   assert.deepEqual(named(prFor([...contractTest, "apps/web/src/App.tsx"])), ["test packages/contracts"]);
   assert.deepEqual(contractConsumers([], root), []);
+});
+
+// fails if: a pull request that changes a package merges without that package's guards, as #1274 and #1277 did: the
+// diff planned the package's whole suite, which runs only in the full suite, in the place of its readers (#1280)
+test("a pull request that changes a package runs that package's guards, at the pull request's budget", () => {
+  const prFor = (files) => matrixFor({ event: "pull_request", files, root, baseVersion: () => undefined });
+  const guardsOf = (dir) =>
+    READERS.filter(({ test, onlyFiles }) => onlyFiles && test.startsWith(`${dir}/`))
+      .map(({ test }) => test.slice(dir.length + 1))
+      .sort();
+  const packages = [
+    ...new Set(READERS.filter(({ onlyFiles }) => onlyFiles).map(({ test }) => test.split("/").slice(0, 2).join("/"))),
+  ];
+  assert.deepEqual(packages, ["packages/domain"]);
+  for (const dir of packages) {
+    for (const file of [`${dir}/src/new-file.ts`, `${dir}/src/new-file.unit.test.ts`]) {
+      const { checks, tests } = prFor([file]);
+      const guard = checks.find(({ name }) => name === `readers ${dir}`);
+      assert.ok(guard, `${file}: ${named(checks)}`);
+      assert.deepEqual({ budget: guard.budget, timeout: guard.timeout }, { budget: 2, timeout: 4 });
+      assert.match(guard.command, /--config \.\.\/\.\.\/tests\/vitest\.files\.config\.ts/);
+      for (const test of guardsOf(dir)) assert.ok(guard.command.includes(test), `${test} missing in ${guard.command}`);
+      assert.ok(!named(tests).includes(`test ${dir}`), named(tests));
+    }
+  }
+  // The diffs of #1274 and #1277, and of #1275, which already ran them.
+  const pr1274 = [
+    "apps/call-bridge/src/adapters/openai/openai-live-voice.ts",
+    "packages/domain/src/modules/calls/end-call.ts",
+  ];
+  const pr1277 = [
+    "packages/domain/src/modules/runs/run-context.ts",
+    "packages/domain/src/modules/runs/colleague-tone.ts",
+  ];
+  const pr1275 = ["apps/call-bridge/src/adapters/openai/openai-live-voice.ts"];
+  for (const files of [pr1274, pr1277, pr1275, ["packages/contracts/src/tools.ts"]]) {
+    assert.equal(named(prFor(files).checks).filter((name) => name === "readers packages/domain").length, 1, files);
+  }
+  // The readers with a database stay in the full suite (#1090), and a diff that reaches no package runs no guard.
+  assert.deepEqual(packageGuards([{ name: "test apps/run-worker" }], root), []);
+  assert.ok(!named(prFor(["apps/run-worker/src/main.ts"]).tests).includes("readers apps/run-worker"));
+  assert.ok(!named(prFor(["docs/README.md"]).checks).some((name) => name.startsWith("readers ")));
+  // A suite that already runs on the pull request takes its guards along.
+  assert.deepEqual(packageGuards([{ name: "test packages/domain" }], root, ["test packages/domain"]), []);
+  // A push runs the whole suite, guards inside, and no job of its own for them.
+  const push = matrixFor({ event: "push", files: [], root });
+  assert.deepEqual(push, githubJobs(planFor({ event: "push", files: [], root })));
+  assert.ok(!named(push.checks).some((name) => name.startsWith("readers ")));
 });
 
 // fails if: a push to development runs only what its diff reaches: the whole suite runs before anything reaches main
