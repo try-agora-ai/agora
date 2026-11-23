@@ -287,3 +287,25 @@ it("still tells a reply said by the voice session as interrupted when a person s
   await vi.waitFor(() => expect(api.ended).toEqual([{ callId: CALL, runId: RUN_1, outcome: "interrupted" }]));
   await bridge.stop();
 });
+
+// #1264. fails if: a quiet stretch of the reply, longer than the pause that ends it, is taken for its end and what the
+// model says after it is dropped
+it("keeps a reply said by the voice session open through a quiet stretch of it", async () => {
+  const scene = await inCall(["Atlas, when is the launch?"], false, true);
+  const { api, media, voice, bridge } = scene;
+  // Loud, then 1.2 s quiet but not silent (RMS about 85), then loud again.
+  voice.replyAudio = [tone(20, 1_000), ...Array.from({ length: 60 }, () => tone(20, 120)), tone(20, 1_000)];
+  await ask(scene, ADA, 1);
+  voice.delegate("Atlas", "del_a");
+  api.handSpeech(CALL, { runId: RUN_1, agentId: ATLAS.agentId, text: "On December 2.", triggerSeq: 1 });
+
+  await vi.waitFor(
+    () => {
+      media.heardToEnd(atlas);
+      expect(api.ended).toEqual([{ callId: CALL, runId: RUN_1, outcome: "spoken" }]);
+    },
+    { timeout: 5_000 },
+  );
+  expect(sounded(media.voices, atlas)).toBe(62);
+  await bridge.stop();
+}, 10_000);

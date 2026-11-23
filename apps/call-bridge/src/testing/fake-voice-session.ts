@@ -27,6 +27,8 @@ export class FakeSpeechToSpeech implements SpeechToSpeech {
   /** The next answer loses its session instead of being said, as a vendor connection that drops. */
   loseOnAnswer = false;
   duplex = false;
+  /** #1264: what an answered delegation says, chunk by chunk; 100 ms of voice unless a test sets it. */
+  replyAudio: Uint8Array[] = [tone(100)];
 
   async open(options: { agentName: string; voice: string; events: VoiceSessionEvents }): Promise<VoiceSession> {
     if (this.refuseOpen) throw new VoiceSessionError();
@@ -50,16 +52,20 @@ export class FakeSpeechToSpeech implements SpeechToSpeech {
           setTimeout(() => session.events.lost(new VoiceSessionError("SESSION_CLOSED")), 1);
           return;
         }
-        setTimeout(() => {
-          if (session.closed) return;
-          session.events.audio({ pcm: tone(100), sampleRate: 24_000 });
-          if (!this.duplex || session.streaming) return;
-          session.streaming = true;
-          const stream = setInterval(() => {
-            if (session.closed) clearInterval(stream);
-            else session.events.audio({ pcm: silence(20), sampleRate: 24_000 });
-          }, 20);
-        }, 1);
+        // The reply's audio a chunk each 20 ms, then, with `duplex`, silence until the session closes.
+        const reply = [...this.replyAudio];
+        let silencing = false;
+        const stream = setInterval(() => {
+          const pcm = reply.shift();
+          if (session.closed) clearInterval(stream);
+          else if (pcm !== undefined) session.events.audio({ pcm, sampleRate: 24_000 });
+          else if (!this.duplex || (session.streaming && !silencing)) clearInterval(stream);
+          else {
+            silencing = true;
+            session.streaming = true;
+            session.events.audio({ pcm: silence(20), sampleRate: 24_000 });
+          }
+        }, 20);
       },
       refuse: (delegationId) => {
         session.refused.push(delegationId);
