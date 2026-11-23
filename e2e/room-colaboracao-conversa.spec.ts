@@ -264,8 +264,10 @@ test("the composer preserves keyboard edits and pasted text and enforces empty a
 }) => {
   const { igor, julia } = room;
   const box = composer(igor.page);
+  // #1295: with nothing to send, Send is disabled and Enter does nothing, without an error.
+  await expect(igor.page.getByRole("button", { name: "Send message" })).toBeDisabled();
   await box.press("Enter");
-  await expect(igor.page.getByRole("alert")).toContainText("Write a message before sending it.");
+  await expect(igor.page.getByRole("alert")).toHaveCount(0);
   await expect(messages(julia.page)).toHaveCount(0);
   await box.fill("  \n  ");
   await box.press("Enter");
