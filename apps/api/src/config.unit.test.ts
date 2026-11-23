@@ -437,3 +437,11 @@ it("reads the call bridge's token only beside the call media, and of 32 characte
   expect(() => loadConfig({ ...valid, CALL_BRIDGE_TOKEN: token })).toThrow("CALL_BRIDGE_TOKEN");
   expect(() => loadConfig({ ...valid, ...livekit, CALL_BRIDGE_TOKEN: "short" })).toThrow("CALL_BRIDGE_TOKEN");
 });
+
+// fails if: the team's feedback address is not read, an invalid one is taken, or an empty one turns feedback on (#1232)
+it("reads the team's feedback address, optional and checked as an email", () => {
+  expect(loadConfig(valid).feedbackEmailTo).toBeUndefined();
+  expect(loadConfig({ ...valid, FEEDBACK_EMAIL_TO: "" }).feedbackEmailTo).toBeUndefined();
+  expect(loadConfig({ ...valid, FEEDBACK_EMAIL_TO: "team@tryagora.ai" }).feedbackEmailTo).toBe("team@tryagora.ai");
+  expect(() => loadConfig({ ...valid, FEEDBACK_EMAIL_TO: "not-an-address" })).toThrow("FEEDBACK_EMAIL_TO");
+});

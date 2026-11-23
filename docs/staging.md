@@ -71,6 +71,7 @@ Só os nomes. Os valores ficam nas variáveis do Railway e em lugar nenhum do re
 | `api` | `NODE_ENV` | `production` (a imagem já define; `staging` impede a partida) |
 | `api` | `RESEND_API_KEY` | Chave do Resend só de envio ("Sending access"), restrita ao domínio `tryagora.ai`. Sem ela a API não sobe (ADR-0032) |
 | `api` | `RESEND_FROM` | `Ágora <no-reply@tryagora.ai>` |
+| `api` | `FEEDBACK_EMAIL_TO` | Endereço do time que recebe o feedback do menu de perfil (#1232). Sem ele, "Send feedback" não aparece |
 | `api`, `run-worker` | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Par VAPID das notificações do navegador (ADR-0124), o mesmo nos dois serviços: `bunx web-push generate-vapid-keys`; contato `mailto:support@tryagora.ai`. Sem o par, nenhuma notificação sai |
 | `api` | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | A call interna na Room ([ADR-0138](adr/0138-call-interna-na-room-por-livekit.md)): o endereço `wss://…` do projeto `agora-staging` do LiveKit Cloud e uma chave de API dele. As três ou nenhuma; sem elas, as rotas de call respondem 404. O webhook do LiveKit vai para a `api` em `/internal/call-media/webhooks` e é assinado com a mesma chave, sem segredo próprio |
 | `api`, `call-bridge` | `CALL_BRIDGE_TOKEN` | O bridge de voz da call ([ADR-0140](adr/0140-bridge-de-voz-da-call.md)): o mesmo valor, de 32 caracteres ou mais, nos dois serviços. Na `api`, só junto com as `LIVEKIT_*`; sem ele, as rotas `/internal/call-bridge/…` respondem 404 e os agents de uma call interna ficam fora dela |

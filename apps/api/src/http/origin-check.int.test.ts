@@ -302,6 +302,8 @@ const WRITE_ROUTES = [
   "POST /library/tools/oauth/start",
   "POST /library/tools/:toolId/reconnect",
   "POST /me/waitlist",
+  // #1232: Send feedback to the Agora team.
+  "POST /feedback",
   "POST /me/tools/:toolId/connect",
   "DELETE /me/tools/:toolId/account",
   "DELETE /library/tools/:toolId",

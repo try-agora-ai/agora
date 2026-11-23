@@ -49,6 +49,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import type { Pins } from "@/hooks/use-pinned-rooms.ts";
 import type { ListedRoom } from "@/lib/api.ts";
 import { initialsOf } from "@/lib/initials.ts";
 import {
@@ -92,6 +93,8 @@ type Common = {
   onOpenAccounts?: () => void;
   /** ADR-0124: Notifications, this browser's notifications on or off. */
   onOpenNotifications?: () => void;
+  /** #1232: Send feedback to the Agora team, where the API takes it. */
+  onOpenFeedback?: (() => void) | undefined;
 };
 
 /**
@@ -112,6 +115,10 @@ type RoomsArea = {
   archivedRooms?: { shown: boolean; onToggle: () => void };
   /** ADR-0086, #801: the personal chat in Work: where a new conversation starts, above the Rooms, and its history, under them. */
   personalChat?: { start: ReactNode; history: ReactNode };
+  /** #1234: "Pinned", the Rooms and direct messages the person pinned, above the Rooms. */
+  pinned?: ReactNode;
+  /** #1234: pinning in the Rooms' rows; left out while the list shows the archived ones. */
+  roomPins?: Pins;
   /** ADR-0135: the person's direct messages in Work, under the Rooms. */
   directMessages?: ReactNode;
   /** ADR-0126: "Waiting on you", with the count of what was not seen. */
@@ -168,6 +175,7 @@ export function AppSidebar(props: Props) {
     signOutError,
     onOpenAccounts,
     onOpenNotifications,
+    onOpenFeedback,
   } = props;
   const current = props.area;
   const { isMobile, openMobile, setOpenMobile, open, setOpen } = useSidebar();
@@ -480,6 +488,7 @@ export function AppSidebar(props: Props) {
               </SidebarMenu>
             )}
             {props.personalChat?.start}
+            {props.pinned}
             <RoomList
               rooms={props.rooms}
               error={props.roomsError}
@@ -489,6 +498,7 @@ export function AppSidebar(props: Props) {
               onOpenRoom={props.onOpenRoom}
               onNewRoom={props.onNewRoom}
               archived={props.archivedRooms}
+              pins={props.roomPins}
             />
             {props.directMessages}
             {props.personalChat?.history}
@@ -583,6 +593,7 @@ export function AppSidebar(props: Props) {
           signingOut={signingOut}
           {...(onOpenAccounts === undefined ? {} : { onOpenAccounts })}
           {...(onOpenNotifications === undefined ? {} : { onOpenNotifications })}
+          onOpenFeedback={onOpenFeedback}
         />
       </SidebarFooter>
     </Sidebar>

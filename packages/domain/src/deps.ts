@@ -104,6 +104,11 @@ export type Deps = {
    */
   callBridgeToken?: string;
   /**
+   * #1232, on the API only: the Agora team's address the people's feedback is emailed to; absent, the feedback routes
+   * answer 404 and the web offers no "Send feedback".
+   */
+  feedbackEmailTo?: string;
+  /**
    * #1230 (ADR-0143), on the API only: the meeting gateway that takes a call's agents to an external meeting (Google
    * Meet, Zoom, Teams); absent, a call with a meeting link is not offered. It needs the call media too.
    */

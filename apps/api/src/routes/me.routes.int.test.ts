@@ -10,6 +10,8 @@ const WORKSPACE_ID = "workspace_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4";
 const AUTHENTICATED_ROUTES = [
   { method: "GET", path: "/me" },
   { method: "POST", path: "/me/waitlist" },
+  { method: "GET", path: "/feedback" },
+  { method: "POST", path: "/feedback", body: { kind: "idea", text: "Hi", screen: "/", appVersion: "dev" } },
   { method: "POST", path: "/workspaces", body: { name: "Acme" } },
   { method: "GET", path: `/workspaces/${WORKSPACE_ID}` },
   { method: "POST", path: "/rooms", body: { name: "General" } },

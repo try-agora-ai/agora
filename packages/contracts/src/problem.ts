@@ -63,6 +63,8 @@ export const ProblemCode = z.enum([
   // #1043: a Room has one call at a time; and calls need a meeting bot configured.
   "call_in_progress",
   "calls_unavailable",
+  // #1232: the email with a person's feedback did not leave; the web keeps the text so they can send it again.
+  "feedback_not_sent",
   // #709 (d): too many rewrites asked by the person in a minute; `retryAfterSeconds` says when to ask again.
   "rate_limited",
   // #383: an agent the message mentions already has the most requests waiting in the Room (5 by default); `mention`

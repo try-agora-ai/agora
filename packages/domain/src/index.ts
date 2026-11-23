@@ -92,6 +92,8 @@ export {
   resolveViewer,
   revokeInvite,
   revokeSignupInvite,
+  type SendFeedbackError,
+  sendFeedback,
   setAgentPermission,
   signUpStateOf,
   type Viewer,

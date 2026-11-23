@@ -59,7 +59,7 @@ model {
 
   email = externo 'Provedor de email' {
     technology 'Resend, pela API HTTP (#134)'
-    description 'Entrega o link de entrada por email, o convite para o workspace e o pedido de acesso aos Owners (#303), do domínio tryagora.ai. Fica atrás da porta Mailer: em produção a API não sobe sem a chave do Resend; em desenvolvimento e nos testes, sem a chave, a implementação só registra no log que um email não saiu, sem destinatário, texto nem token.'
+    description 'Entrega o link de entrada por email, o convite para o workspace, o pedido de acesso aos Owners (#303) e o feedback que a pessoa manda ao time do Ágora pelo menu de perfil (#1232), do domínio tryagora.ai. Fica atrás da porta Mailer: em produção a API não sobe sem a chave do Resend; em desenvolvimento e nos testes, sem a chave, a implementação só registra no log que um email não saiu, sem destinatário, texto nem token.'
   }
 
   dns = externo 'DNS' {
@@ -1104,7 +1104,7 @@ model {
   agora.api.identity -> microsoft 'baixa a foto do perfil pelo Microsoft Graph ao fim do login (ADR-0137)'
   agora.api.identity -[dados]-> agora.postgres 'pessoas, sessões, contas, workspaces, workspace_member, convites de cadastro e lista de espera'
   agora.api.identity -[dados]-> agora.redis 'contador do rate limit do login'
-  agora.api.identity -> email 'link de entrada, convite e convite de cadastro (porta Mailer, HTTPS)'
+  agora.api.identity -> email 'link de entrada, convite, convite de cadastro e feedback ao time (porta Mailer, HTTPS, #1232)'
   agora.api.authz -> email 'pedido de acesso aos Owners (porta Mailer, HTTPS, #303)'
   agora.api.identity -> dns 'TXT do domínio que o Owner verifica (porta DomainRecords, ADR-0109)'
   agora.api.gateway -> agora.api.identity 'login, logout; lê a sessão: pessoa, workspace e papel'
