@@ -11,6 +11,7 @@ import { listRunSkills, type RunSkill } from "../library/index.ts";
 import { type RecalledMemory, readRoomCheckpoint, renderMemory } from "../memory/index.ts";
 import { METIS_PLATFORM_SKILLS } from "../metis/index.ts";
 import {
+  findCallPlatform,
   findEventByEventId,
   findEventBySeq,
   findRoomRoster,
@@ -241,9 +242,20 @@ export async function buildRunContext(
   // #1043: a run a line of a call asked for answers aloud in the call.
   const trigger = await findEventBySeq(deps.db, auth, run.roomId, run.triggerSeq);
   const spoken = trigger?.type === "call.utterance";
-  const callEnded = trigger?.type === "call.ended";
-  const extra = spoken ? [spokenReplySection()] : callEnded ? [callSummarySection()] : [];
+  const extra = spoken ? [spokenReplySection()] : [];
   const tone: ContextItem = { origin: section.origin, text: [colleagueToneSection(), ...extra].join("\n\n") };
+  // #1265: the summary asked for by a call's end names where the call was, and goes after the call's lines, last.
+  const summaryRequest: ContextItem[] =
+    trigger?.type === "call.ended"
+      ? [
+          {
+            origin: section.origin,
+            text: callSummarySection(
+              (await findCallPlatform(deps.db, auth, run.roomId, trigger.payload.callId)) ?? "livekit",
+            ),
+          },
+        ]
+      : [];
 
   // A person's name and an agent's (#19: the agents' replies) by id; uuids of both kinds never collide.
   const names = new Map<string, string>();
@@ -324,7 +336,8 @@ export async function buildRunContext(
         },
       ]
     : [];
-  const fixedTokens = tokensOf(fixed.join("\n\n")) + (input.reservedTokens ?? 0);
+  const fixedTokens =
+    tokensOf([...fixed, ...summaryRequest.map((item) => item.text)].join("\n\n")) + (input.reservedTokens ?? 0);
   // D stays whole: reserve its possible cut and attachment notices before choosing C.
   const dynamicTokens = tokensOf(
     [
@@ -443,6 +456,7 @@ export async function buildRunContext(
       ...coverage,
       ...cutLine,
       ...lines,
+      ...summaryRequest,
     ],
     recalled.myRoomIds,
   );
@@ -484,7 +498,7 @@ export async function buildRunContext(
     model: version.model,
     // ADR-0122: the steers the run read come after its request, as it read them; a generation that starts again (a
     // retried attempt, a redo, a Try again) reads them again.
-    messages: [...lines.reverse().map((line) => line.text), ...steered],
+    messages: [...lines.reverse().map((line) => line.text), ...summaryRequest.map((item) => item.text), ...steered],
     contextSectionTokens: tokensOf(section.text),
     contextCut,
     ...(images.length > 0 && { images }),
