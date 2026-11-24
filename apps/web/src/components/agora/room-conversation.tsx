@@ -38,7 +38,7 @@ import { HistoryLoader } from "./history-loader.tsx";
 import { LoadError } from "./load-error.tsx";
 import { MemoryUpdateCard } from "./memory-update-card.tsx";
 import { MessageBubble } from "./message-bubble.tsx";
-import { MessageReactions } from "./message-reactions.tsx";
+import { AddReaction, MessageReactions } from "./message-reactions.tsx";
 import { ReadReceipt } from "./read-receipt.tsx";
 import { ReplyQuote } from "./reply-quote.tsx";
 import { ReplyRating } from "./reply-rating.tsx";
@@ -186,16 +186,24 @@ export function RoomConversation({
   const log = { ...roomLog, typing: useLiveAgents(roomLog.live) };
   const start = personal?.start ?? ownStart;
   const reactions = useMessageReactions(client, roomId, log.events, onSignedOut);
+  const canReact = viewer === "member" && !readOnly;
   const reactionControls = (seq: number) => (
     <MessageReactions
       reactions={reactionsFor(reactions.current, seq)}
       userId={user.id}
       nameOf={(id) => (id.startsWith("agent_") ? agentName(id) : (names.get(id) ?? "Unknown person"))}
-      onChange={
-        viewer === "member" && !readOnly ? (emoji, eventId) => reactions.change(seq, emoji, eventId) : undefined
-      }
+      onChange={canReact ? (emoji, eventId) => reactions.change(seq, emoji, eventId) : undefined}
     />
   );
+  // #1304: the first reaction comes from the message's action bar.
+  const addReaction = (seq: number) =>
+    canReact ? (
+      <AddReaction
+        reactions={reactionsFor(reactions.current, seq)}
+        userId={user.id}
+        onChange={(emoji, eventId) => reactions.change(seq, emoji, eventId)}
+      />
+    ) : undefined;
   // Launch pack: a member's private rating of each agent's reply; never in a personal conversation's Metis replies.
   const canRate = viewer === "member" && !readOnly;
   // Read only once a reply is loaded: a Room of people alone never asks.
@@ -594,6 +602,7 @@ export function RoomConversation({
         <MessageBubble
           seq={event.seq}
           reactions={replyControls(event.seq, event.author.id)}
+          addReaction={addReaction(event.seq)}
           side="start"
           actor="agent"
           agentId={personal ? undefined : event.author.id}
@@ -653,6 +662,7 @@ export function RoomConversation({
         <MessageBubble
           seq={event.seq}
           reactions={reactionControls(event.seq)}
+          addReaction={addReaction(event.seq)}
           at={event.createdAt}
           // ADR-0123: a Routine's request always shows its author line, where its mark is.
           continuation={event.payload.routine === undefined && continuesPerson(event)}

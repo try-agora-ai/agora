@@ -1,15 +1,26 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { expect, it } from "vitest";
-import { MessageReactions } from "./message-reactions.tsx";
+import { beforeEach, expect, it, vi } from "vitest";
+import { AddReaction, MessageReactions } from "./message-reactions.tsx";
+
+// #1304: closing the picker brings the focus back to "Add reaction", whose tip Radix places by watching its size.
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe = () => undefined;
+      unobserve = () => undefined;
+      disconnect = () => undefined;
+    },
+  );
+});
 
 // fails if: the picker cannot be opened and a curated shortcut cannot be selected
 it("a person opens the reaction picker and chooses a shortcut", async () => {
   const choices: unknown[] = [];
   render(
-    <MessageReactions
+    <AddReaction
       reactions={[]}
       userId="ada"
-      nameOf={(id) => id}
       onChange={async (emoji, eventId) => {
         choices.push({ emoji, eventId });
       }}
@@ -26,10 +37,9 @@ it("a person opens the reaction picker and chooses a shortcut", async () => {
 it("the plus offers exactly the ten additional reactions", async () => {
   const chosen: unknown[] = [];
   render(
-    <MessageReactions
+    <AddReaction
       reactions={[]}
       userId="ada"
-      nameOf={(id) => id}
       onChange={async (emoji) => {
         chosen.push(emoji);
       }}
@@ -73,10 +83,9 @@ it("a failed choice shows a retry that preserves its idempotency key", async () 
   const sent: unknown[] = [];
   let attempts = 0;
   render(
-    <MessageReactions
+    <AddReaction
       reactions={[]}
       userId="ada"
-      nameOf={(id) => id}
       onChange={async (emoji, eventId) => {
         sent.push({ emoji, eventId });
         attempts++;
@@ -203,6 +212,24 @@ it("an own extended choice is pressed, withdraws, and the palette reopens collap
   expect(screen.queryByRole("button", { name: "🎉 Congratulations" })).toBeNull();
 });
 
+// fails if: a message without reactions keeps an add button under it, beside the one of its action bar (#1304)
+it("with no reaction yet, the reactions row shows nothing, even to whoever can react", () => {
+  const { rerender } = render(
+    <MessageReactions reactions={[]} userId="ada" nameOf={() => "Ada"} onChange={async () => undefined} />,
+  );
+  expect(screen.queryByRole("group", { name: "Reactions" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Add reaction" })).toBeNull();
+  rerender(
+    <MessageReactions
+      reactions={[{ userId: "bea", emoji: "👍" }]}
+      userId="ada"
+      nameOf={() => "Bea"}
+      onChange={async () => undefined}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Add reaction" })).toBeInTheDocument();
+});
+
 // fails if: a reader with no reactions is offered any control or an empty reaction group
 it("a reader sees no reaction area until someone has reacted", () => {
   render(<MessageReactions reactions={[]} userId="ada" nameOf={() => "Ada"} />);
@@ -212,7 +239,7 @@ it("a reader sees no reaction area until someone has reacted", () => {
 
 // fails if: dismissing the extended picker with Escape keeps the extra choices expanded when reopened
 it("Escape closes an expanded picker and reopening starts with only shortcuts", async () => {
-  render(<MessageReactions reactions={[]} userId="ada" nameOf={(id) => id} onChange={async () => undefined} />);
+  render(<AddReaction reactions={[]} userId="ada" onChange={async () => undefined} />);
   fireEvent.click(screen.getByRole("button", { name: "Add reaction" }));
   fireEvent.click(await screen.findByRole("button", { name: "More reactions" }));
   expect(screen.getByRole("button", { name: "🎉 Congratulations" })).toBeVisible();

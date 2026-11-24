@@ -438,13 +438,15 @@ test("an agent mention delivers one formatted cited answer to all three people",
     for (const page of [igor.page, julia.page, helena.page]) {
       const answer = conversation(page).locator('article[data-actor="agent"]');
       await expect(answer).toHaveCount(1);
-      // #851: agents keep their identity in the open response, with Copy reachable by keyboard.
+      // #851: agents keep their identity in the open response, with Copy reachable by keyboard; #1304: in the
+      // message's one action bar, which the focus shows.
       const identity = answer.locator("p").filter({ has: page.getByText("Agent", { exact: true }) });
       await expect(identity).toBeVisible();
       await expect(identity).toHaveText(/^Archivist\s*Agent\s*v1/);
       await expect(answer.getByText("Agent", { exact: true })).toBeVisible();
       await answer.getByRole("button", { name: "Copy message" }).focus();
-      await expect(answer.getByRole("button", { name: "Copy message" })).toHaveCSS("opacity", "1");
+      await expect(answer.getByRole("group", { name: "Message actions" })).toBeVisible();
+      await expect(answer.locator("[data-message-actions]")).toHaveCSS("opacity", "1");
       // #1297: the conversation column is max-w-5xl, 1024 px.
       expect(await conversation(page).evaluate((log) => log.getBoundingClientRect().width)).toBeLessThanOrEqual(1024);
       await expect(answer.getByRole("heading", { name: "Shared plan" })).toBeVisible();
