@@ -208,7 +208,7 @@ test("the fake model gives the Output Checker the verdict the test chose, apart 
   try {
     model.willCheck((reply) => (reply.includes("10%") ? "unsupported" : "supported"));
     model.willAnswer({ kind: "reply", text: "The next reply of the script." });
-    const checker = createOpenAiOutputChecker({ apiKey: "fake", baseUrl: url, model: "gpt-4.1-mini" });
+    const checker = createOpenAiOutputChecker({ apiKey: "fake", baseUrl: url, model: "gpt-4.1" });
     const signal = AbortSignal.timeout(5_000);
 
     const flagged = await checker.check({ reply: "Partners get a 10% discount.", sources: ["a"] }, { signal });

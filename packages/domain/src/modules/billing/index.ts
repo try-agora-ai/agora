@@ -3,7 +3,6 @@ export { checkCreditBalances, expireDueCredits, findCreditBalance } from "./cred
 export { adjustCredits, grantCredits } from "./credit-ledger.ts";
 export {
   judgeWithCredits,
-  type ModelCallUsage,
   recordAssistUsage,
   recordModelUsage,
   usageCostBySource,
