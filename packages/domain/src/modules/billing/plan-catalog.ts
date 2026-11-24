@@ -9,7 +9,7 @@ export const PLANS = ["trial", "starter", "growth", "scale", "enterprise", "inte
 export type PlanId = (typeof PLANS)[number];
 
 /** Where a workspace's plan stands (ADR-0149); the closed list the `workspace_plan_status_check` repeats. */
-export const PLAN_STATUSES = ["trial", "active", "past_due", "held", "canceled"] as const;
+const PLAN_STATUSES = ["trial", "active", "past_due", "held", "canceled"] as const;
 export type PlanStatus = (typeof PLAN_STATUSES)[number];
 
 export type PlanTerms = {
