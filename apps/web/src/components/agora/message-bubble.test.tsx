@@ -167,6 +167,8 @@ it("an agent's reply has its action bar at the end of its author line", () => {
   expect(getComputedStyle(screen.getByText("Atlas").closest("div") ?? column).paddingRight).toBe(
     "calc(var(--spacing) * 25)",
   );
+  // Even a name without spaces.
+  expect(getComputedStyle(screen.getByText("Atlas").closest("p") ?? column).overflowWrap).toBe("anywhere");
 });
 
 // fails if: the actions leave their one bar, or Tab reaches them in another order than the bar shows (#1304)

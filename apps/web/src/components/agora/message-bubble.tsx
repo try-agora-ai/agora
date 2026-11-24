@@ -367,7 +367,8 @@ function MessageContent(props: Props) {
             agent && "pr-25 pointer-coarse:pr-0 max-sm:pr-0",
           )}
         >
-          <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm leading-5 font-medium">
+          {/* #1304: a long name without spaces breaks too, so the bar beside it never covers it. */}
+          <p className="flex min-w-0 flex-wrap items-center wrap-anywhere gap-x-2 gap-y-1 text-sm leading-5 font-medium">
             {own ? (
               // #873: no name on sight, as the side already says who wrote it; a screen reader still hears the author.
               <>
