@@ -1,4 +1,5 @@
 import {
+  checkCreditBalances,
   checkSubscriptionAuth,
   closeDb,
   createConnectorsLibrarySources,
@@ -20,6 +21,7 @@ import {
   discoverRoomCheckpoints,
   endCallsWithoutGateway,
   errorFields,
+  expireDueCredits,
   failAbandonedRuns,
   generateDueCollectionDigests,
   queuedMeetingGateway,
@@ -205,12 +207,25 @@ const stopDigests = every(60_000, "collection memory digest schedule failed", as
   digestAfter = (await generateDueCollectionDigests(deps, digestAfter)).after;
 });
 
+// #1318 (ADR-0146): what is left of a grant past its expiry leaves the balance within the hour (a movement on the
+// workspace expires it at once), and each balance is checked against the sum of its ledger once per UTC day, at the
+// first sweep of the day, so a worker restarted more often than daily still checks.
+let creditsCheckedOn: string | undefined;
+const stopCreditSweep = every(60 * 60_000, "credit sweep failed", async () => {
+  await expireDueCredits(deps);
+  const today = deps.clock.now().toISOString().slice(0, 10);
+  if (creditsCheckedOn === today) return;
+  await checkCreditBalances(deps);
+  creditsCheckedOn = today;
+});
+
 logger.info("run worker started", { namespace: config.temporal.namespace });
 try {
   // The SDK stops the worker on SIGTERM and SIGINT: run() resolves once activities in flight were handed back.
   await worker.run();
   logger.info("run worker stopped");
 } finally {
+  stopCreditSweep();
   stopDigests();
   stopGatewaySweep();
   stopRoutineSync();
