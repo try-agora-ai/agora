@@ -142,7 +142,7 @@ it("a run keeps the path its calls took to the model: by Agora's key or by the s
     if (!later.ok) throw new Error(later.error.code);
     seqs.push(later.value.event.seq);
   }
-  const runs = [];
+  const runs: Awaited<ReturnType<typeof queueRuns>> = [];
   for (const triggerSeq of seqs)
     runs.push(...(await queueRuns(deps, owner, { roomId, triggerSeq, agentIds: [agentId] })));
   const generate = (runId: string, agentRuntime: FakeAgentRuntime) =>

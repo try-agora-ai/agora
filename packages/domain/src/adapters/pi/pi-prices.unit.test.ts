@@ -46,25 +46,30 @@ const piModel = (id: string) => {
   const provider = catalogModel(id)?.provider ?? subscriptionModel(id)?.provider ?? "openai";
   return models.getModel(provider === "openai-codex" ? "openai" : provider, id);
 };
+/** pi's model and our price of `id`, which the test expects both to have. */
+const both = (id: string) => {
+  const pi = piModel(id);
+  const price = modelPrice(id);
+  if (pi === undefined || price === undefined) throw new Error(`${id} is missing from pi or from our table`);
+  return { pi, price };
+};
 const known = ids.filter((id) => piModel(id) !== undefined && DIVERGES[id] === undefined);
 
 describe("our model prices against pi's", () => {
   // fails if: the table pi carries stops pricing like ours, so a pi update would have changed what a run costs
   it.each(known)("%s costs what pi says, within a millionth of a dollar", (id) => {
-    const price = modelPrice(id);
-    expect(price).toBeDefined();
+    const { pi, price } = both(id);
     for (const call of CALLS) {
       expect(
-        Math.abs(costOfCall(price!, call) - calculateCost(piModel(id)!, { ...call, cost: { ...call.cost } }).total),
+        Math.abs(costOfCall(price, call) - calculateCost(pi, { ...call, cost: { ...call.cost } }).total),
       ).toBeLessThan(0.000001);
     }
   });
 
   // fails if: pi came to agree with a model listed as diverging, so the exception no longer has a reason
   it.each(Object.entries(DIVERGES))("%s still differs from pi in its %s", (id, rate) => {
-    const pi = piModel(id);
-    expect(pi).toBeDefined();
-    expect(Reflect.get(modelPrice(id)!, rate)).not.toBe(Reflect.get(pi!.cost, rate));
+    const { pi, price } = both(id);
+    expect(Reflect.get(price, rate)).not.toBe(Reflect.get(pi.cost, rate));
   });
 
   it("compares most of the catalog", () => {

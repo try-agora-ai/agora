@@ -3,6 +3,13 @@ import { subscriptionModelIds } from "../pi/subscription-models.ts";
 import { catalogModels } from "./model-catalog.ts";
 import { assertModelPrices, costOfCall, MODEL_PRICES_VERSION, missingModelPrices, modelPrice } from "./model-prices.ts";
 
+/** The price of `id`, which the test expects the table to have. */
+const priceOf = (id: string) => {
+  const price = modelPrice(id);
+  if (price === undefined) throw new Error(`no price for ${id}`);
+  return price;
+};
+
 const tokens = (input: number, output: number, cacheRead = 0, cacheWrite = 0) => ({
   input,
   output,
@@ -37,9 +44,7 @@ describe("model prices", () => {
     ["claude-fable-5-2", 0.8 + 4 + 0.01 + 0.5],
     ["claude-sonnet-5-5", 0.2 + 1 + 0.005 + 0.125],
   ])("prices %s by its own provider's table", (model, usd) => {
-    const price = modelPrice(model);
-    expect(price).toBeDefined();
-    expect(costOfCall(price!, tokens(100_000, 100_000, 50_000, 50_000))).toBeCloseTo(usd, 9);
+    expect(costOfCall(priceOf(model), tokens(100_000, 100_000, 50_000, 50_000))).toBeCloseTo(usd, 9);
   });
 
   // fails if: the long-prompt band is missed, or applied below its threshold or to the extra tokens only
@@ -52,14 +57,14 @@ describe("model prices", () => {
     ["claude-haiku-5-5", tokens(100_000, 1_000_000), 0.01 + 0.5],
     ["claude-haiku-5-5", tokens(50_000, 1_000_000, 0, 50_001), 0.025 + 2.5 + 0.031250625],
   ])("prices %s by the band of its whole prompt (%o)", (model, usage, usd) => {
-    expect(costOfCall(modelPrice(model)!, usage)).toBeCloseTo(usd, 9);
+    expect(costOfCall(priceOf(model), usage)).toBeCloseTo(usd, 9);
   });
 
   // fails if: a write to the one-hour cache is priced as a five-minute one
   it("prices writes to the one-hour cache at twice the input", () => {
     // Claude Sonnet 5.5: 1M written, a quarter of it for an hour: 750k × 2.50 + 250k × 4.
     expect(
-      costOfCall(modelPrice("claude-sonnet-5-5")!, { ...tokens(0, 0, 0, 1_000_000), cacheWrite1h: 250_000 }),
+      costOfCall(priceOf("claude-sonnet-5-5"), { ...tokens(0, 0, 0, 1_000_000), cacheWrite1h: 250_000 }),
     ).toBeCloseTo(1.875 + 1, 9);
   });
 
