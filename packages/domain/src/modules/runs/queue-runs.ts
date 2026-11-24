@@ -6,6 +6,7 @@ import { uuidv7 } from "../../platform/ids.ts";
 import type { Logger } from "../../platform/logger.ts";
 import { err, ok } from "../../platform/result.ts";
 import { findAgentRecord } from "../agents/index.ts";
+import type { RunRefusal } from "../billing/index.ts";
 import { canAgentAnswer, canPostMessage, type RoomKind } from "../policy/index.ts";
 import {
   announceRoomEvent,
@@ -27,8 +28,11 @@ export type QueuedRun = {
   agentId: string;
   created: boolean;
   status: RunStatus;
-  /** ADR-0151: the seq of the line that refused it for lack of credits, which the caller announces after the commit. */
-  refusedSeq?: number | undefined;
+  /**
+   * ADR-0151: the seq of the line that refused it at its admission, which the caller announces after the commit, and
+   * why (#1349: out of credits, or a held plan).
+   */
+  refused?: { seq: number; reason: RunRefusal } | undefined;
 };
 
 type QueueInput = {
@@ -60,7 +64,7 @@ function queuedRun(
     payload: { runId, agentId, status: "queued", triggerSeq: input.triggerSeq },
   };
   let kind: RoomKind;
-  const admission: { refusedSeq?: number | undefined } = {};
+  const admission: { refused?: { seq: number; reason: RunRefusal } | undefined } = {};
   const steps = {
     // Asked by a message of the person, who may still write in the Room when the run is written (ADR-0030).
     // #440: nor while the Room is archived: an archive between the message and this queues nothing, so every run of an
@@ -96,7 +100,7 @@ function queuedRun(
     },
     // ADR-0151: admitted with its reservation of credits, or refused, after its queued event and under the same lock.
     after: async (tx: Tx) => {
-      admission.refusedSeq = await admitQueuedRunIn(tx, deps, auth, {
+      admission.refused = await admitQueuedRunIn(tx, deps, auth, {
         runId,
         roomId: input.roomId,
         agentId,
@@ -133,8 +137,8 @@ export function logRunCreated(logger: Logger, roomId: string, run: QueuedRun): v
     agentId: toPublicId("agent", run.agentId),
     status: "queued",
   });
-  // ADR-0151: refused for lack of credits in the same transaction.
-  if (run.refusedSeq !== undefined) logRunRefused(logger, { ...run, roomId });
+  // ADR-0151: refused at its admission in the same transaction.
+  if (run.refused !== undefined) logRunRefused(logger, { ...run, roomId }, run.refused.reason);
 }
 
 /**
@@ -162,17 +166,17 @@ export async function queueRuns(
     if (event.type !== "run.state_changed") throw new Error("The queued event of a run has another type");
     // A run asked for before may have moved on since; its state is read back for the caller.
     const status = resent ? ((await findRun(deps.db, auth, event.payload.runId))?.status ?? "queued") : "queued";
-    const { refusedSeq } = admission;
+    const { refused } = admission;
     const run: QueuedRun = {
       runId: event.payload.runId,
       agentId,
       created: !resent,
-      status: refusedSeq === undefined ? status : "limit_reached",
-      refusedSeq,
+      status: refused === undefined ? status : "limit_reached",
+      refused,
     };
     queued.push(run);
     if (!resent) logRunCreated(deps.logger, input.roomId, run);
-    if (refusedSeq !== undefined) await announceRoomEvent(deps, { roomId: input.roomId, seq: refusedSeq });
+    if (refused !== undefined) await announceRoomEvent(deps, { roomId: input.roomId, seq: refused.seq });
   }
   return queued;
 }
@@ -199,9 +203,9 @@ export async function queueRunsIn(
     if (!outcome.ok) continue;
     const { event, resent } = outcome.value;
     if (event.type !== "run.state_changed" || resent) throw new Error("The queued event of a new message's run exists");
-    const { refusedSeq } = admission;
-    const status = refusedSeq === undefined ? "queued" : "limit_reached";
-    queued.push({ runId: event.payload.runId, agentId, created: true, status, seq: event.seq, refusedSeq });
+    const { refused } = admission;
+    const status = refused === undefined ? "queued" : "limit_reached";
+    queued.push({ runId: event.payload.runId, agentId, created: true, status, seq: event.seq, refused });
   }
   return queued;
 }
