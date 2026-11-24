@@ -1,5 +1,4 @@
 import { spawn } from "node:child_process";
-import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { applyMigrations, closeDb, createDb } from "@agora/domain";
@@ -40,9 +39,13 @@ function operatorCommands(): Map<string, string> {
 /** Runs `file` with only the variables of `env`; `null` when it is still running at the deadline, then killed. */
 async function exitCodeWithin(file: string, args: string[], env: Record<string, string>): Promise<number | null> {
   const child = spawn(process.execPath, [file, ...args], { cwd: API_DIR, env, stdio: "ignore" });
-  const exited = once(child, "exit").then(([code]) => code as number | null);
-  const deadline = new Promise<"running">((resolve) => setTimeout(() => resolve("running"), EXIT_DEADLINE_MS));
+  const exited = new Promise<number | null>((resolve) => child.once("exit", (code) => resolve(code)));
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<"running">((resolve) => {
+    timer = setTimeout(() => resolve("running"), EXIT_DEADLINE_MS);
+  });
   const outcome = await Promise.race([exited, deadline]);
+  clearTimeout(timer);
   if (outcome !== "running") return outcome;
   child.kill("SIGKILL");
   await exited;
