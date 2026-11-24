@@ -79,29 +79,97 @@ export async function setWorkspacePlan(
     });
   }
 
-  const granted = await grantCycle(deps, scope, outcome.current, input.actor);
+  const cycle = outcome.current;
+  const granted = await grantOnce(deps, scope, {
+    plan: cycle.plan,
+    idempotencyKey: cycleKey(cycle.plan, cycle.cycleStartedAt),
+    source: "plan",
+    expiresAt: cycle.cycleEndsAt,
+    actor: input.actor,
+  });
   if (!granted.ok) return granted;
   return ok({ changed: outcome.changed, plan: outcome.current, ...granted.value });
 }
 
+/** The key of a plan's cycle grant, whoever started the cycle: the operator or a paid invoice. */
+const cycleKey = (plan: PlanId, start: Date) => `plan_cycle:${plan}:${start.toISOString()}`;
+
 /**
- * The cycle's grant, keyed by the plan and the cycle's start: granted once however often it is asked. A cycle already
- * granted is not granted again, nor checked against today's catalog or the balance's limit: its terms were those of
- * the day it was granted.
+ * ADR-0150: an invoice the payment provider says is paid puts the workspace on its plan, with the invoice's period as
+ * the cycle, and grants the cycle's credits once, keyed by the plan and the invoice's period as the operator's cycle is: the same
+ * invoice told twice, or by two events, grants once, and so does the operator setting the same plan in that cycle. An invoice whose period starts no later than the current cycle's (repeated, or older and arriving
+ * late) does not move the plan; its credits are still granted once while its period lasts.
  */
-async function grantCycle(deps: PlanDeps, scope: WorkspaceScope, cycle: PlanRow, actor: string) {
-  const grant = PLAN_CATALOG[cycle.plan].cycleGrant;
+export async function applyPaidInvoice(
+  deps: PlanDeps,
+  scope: WorkspaceScope,
+  input: { plan: PlanId; invoiceId: string; periodStart: Date; periodEnd: Date; actor: string },
+): Promise<
+  Result<
+    { changed: boolean; grantedMillicredits: number; entries: CreditEntryCounts },
+    { code: "workspace_not_found" } | LedgerError
+  >
+> {
+  const now = deps.clock.now();
+  const next: PlanRow = {
+    plan: input.plan,
+    status: "active",
+    cycleStartedAt: input.periodStart,
+    cycleEndsAt: input.periodEnd,
+  };
+  const outcome = await deps.db.transaction(async (tx) => {
+    if (!(await holdWorkspaceRow(tx, scope))) return null;
+    const { created, row } = await insertOrLockWorkspacePlan(tx, scope, next, now);
+    if (!created && row.cycleStartedAt >= input.periodStart) return { changed: false, previousPlan: row.plan };
+    if (!created) await updateWorkspacePlan(tx, scope, next, now);
+    const previousPlan = created ? null : row.plan;
+    await insertPlanChange(tx, scope, { ...next, previousPlan, changedBy: input.actor, changedAt: now });
+    return { changed: true, previousPlan };
+  });
+  if (!outcome) return err({ code: "workspace_not_found" });
+  if (outcome.changed) {
+    deps.logger.info("workspace plan changed", {
+      workspaceId: toPublicId("workspace", scope.workspaceId),
+      previousPlan: outcome.previousPlan,
+      plan: next.plan,
+      status: next.status,
+    });
+  }
+  // A period already over grants nothing: its credits would expire as they enter.
+  if (input.periodEnd <= now) return ok({ changed: outcome.changed, grantedMillicredits: 0, entries: {} });
+  const granted = await grantOnce(deps, scope, {
+    plan: input.plan,
+    // The same key as the operator's for this cycle (ADR-0149): `ops:plan set` on the plan the invoice started grants
+    // nothing more, and the invoice's two events, or one repeated, grant once.
+    idempotencyKey: cycleKey(input.plan, input.periodStart),
+    source: input.invoiceId,
+    expiresAt: input.periodEnd,
+    actor: input.actor,
+  });
+  if (!granted.ok) return granted;
+  return ok({ changed: outcome.changed, ...granted.value });
+}
+
+/**
+ * The plan's cycle grant under `idempotencyKey`: granted once however often it is asked. A grant already made is not
+ * made again, nor checked against today's catalog or the balance's limit: its terms were those of the day it was made.
+ */
+async function grantOnce(
+  deps: PlanDeps,
+  scope: WorkspaceScope,
+  input: { plan: PlanId; idempotencyKey: string; source: string; expiresAt: Date; actor: string },
+) {
+  const grant = PLAN_CATALOG[input.plan].cycleGrant;
   if (!grant) return ok({ grantedMillicredits: 0, entries: {} });
-  const idempotencyKey = `plan_cycle:${cycle.plan}:${cycle.cycleStartedAt.toISOString()}`;
-  if (await hasCreditGrant(deps.db, scope, idempotencyKey)) return ok({ grantedMillicredits: 0, entries: {} });
+  if (await hasCreditGrant(deps.db, scope, input.idempotencyKey)) return ok({ grantedMillicredits: 0, entries: {} });
   const amountMillicredits = grant.credits * MILLICREDITS_PER_CREDIT;
   const granted = await grantCredits(deps, scope, {
     kind: grant.kind,
     amountMillicredits,
-    expiresAt: cycle.cycleEndsAt,
-    source: "plan",
-    actor,
-    idempotencyKey,
+    expiresAt: input.expiresAt,
+    source: input.source,
+    actor: input.actor,
+    idempotencyKey: input.idempotencyKey,
   });
   if (!granted.ok) return granted;
   const entries = granted.value.entries;

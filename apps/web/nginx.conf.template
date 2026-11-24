@@ -56,8 +56,8 @@ server {
   }
 
   # #1272: the API's /internal routes are for the services on the private network (call-bridge, meeting-gateway),
-  # which call the API by its private address. Through the web only the media server's webhook passes, because
-  # LiveKit Cloud is outside and the API has no public domain; every other /api/internal/ address stops here with the
+  # which call the API by its private address. Through the web only the webhooks of the media server and (ADR-0150)
+  # of the payment provider pass, because LiveKit Cloud and Stripe are outside and the API has no public domain; every other /api/internal/ address stops here with the
   # API's own 404, so the outside cannot tell a refused route from a missing one. nginx decodes and normalises the
   # path before it picks a location, so /api/%69nternal/ and /api//internal/ land here too.
   location /api/internal/ {
@@ -66,6 +66,9 @@ server {
     return 404 '{"type":"about:blank","title":"Not found","status":404,"code":"not_found"}';
   }
   location = /api/internal/call-media/webhooks {
+    include /etc/nginx/snippets/api-proxy.conf;
+  }
+  location = /api/internal/payments/webhooks {
     include /etc/nginx/snippets/api-proxy.conf;
   }
 

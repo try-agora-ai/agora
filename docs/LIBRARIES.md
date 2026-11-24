@@ -22,6 +22,7 @@ Leia a página da biblioteca antes de usar uma API que você não viu neste repo
 - Google Drive: página de https://developers.google.com/workspace/drive/api + `.md.txt`
 - MCP TypeScript SDK **2.4** (`@modelcontextprotocol/client`, e o `server` só no fake dos testes), spec 2026-07-28, não o `@modelcontextprotocol/sdk` 1.x; só no adaptador (ADR-0063) https://ts.sdk.modelcontextprotocol.io/v2/ e a spec https://modelcontextprotocol.io/specification/2026-07-28
 - Linear MCP https://linear.app/docs/mcp
+- Stripe, pela API REST com `fetch` e sem SDK, versão `2025-03-31.basil` fixa no adaptador (ADR-0150) https://docs.stripe.com/llms.txt; webhooks e assinatura em https://docs.stripe.com/webhooks
 
 ## Núcleo em Rust (`rust/`)
 

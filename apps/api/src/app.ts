@@ -11,6 +11,7 @@ import { agentRoutes } from "./routes/agents.routes.ts";
 import { approvalRuleRoutes } from "./routes/approval-rules.routes.ts";
 import { pushRoutes, searchRoutes, waitingRoutes } from "./routes/attention.routes.ts";
 import { authRoutes } from "./routes/auth.routes.ts";
+import { billingRoutes } from "./routes/billing.routes.ts";
 import { calendarInviteRoutes } from "./routes/calendar-invites.routes.ts";
 import { callBridgeRoutes } from "./routes/call-bridge.routes.ts";
 import { callMediaWebhookRoutes } from "./routes/call-media-webhooks.routes.ts";
@@ -31,6 +32,7 @@ import { memoryPropagationRoutes } from "./routes/memory-propagation.routes.ts";
 import { modelRoutes } from "./routes/models.routes.ts";
 import { onboardingRoutes, teamTemplateRoutes } from "./routes/onboarding.routes.ts";
 import { ownToolRoutes } from "./routes/own-tools.routes.ts";
+import { paymentWebhookRoutes } from "./routes/payment-webhooks.routes.ts";
 import { peopleRoutes } from "./routes/people.routes.ts";
 import { defaultRealtimeOptions, type RealtimeOptions, realtimeRoutes } from "./routes/realtime.routes.ts";
 import { roomRoutes } from "./routes/rooms.routes.ts";
@@ -90,6 +92,8 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       .route("/internal/call-bridge", callBridgeRoutes(deps))
       .route("/internal/meeting-gateway", meetingGatewayRoutes(deps))
       .route("/internal/calendar", calendarInviteRoutes(deps))
+      // ADR-0150: the payment provider's webhooks, which carry no session.
+      .route("/internal/payments", paymentWebhookRoutes(deps))
       .route("/example", exampleRoutes(deps))
       .route("/auth", authRoutes(deps))
       // #624: before "/me", whose sub-app answers only its own paths.
@@ -120,6 +124,7 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       .route("/approval-rules", approvalRuleRoutes(deps))
       .route("/models", modelRoutes(deps))
       .route("/usage", usageRoutes(deps))
+      .route("/billing", billingRoutes(deps))
       // ADR-0123: the Routines, and their webhooks, which carry no session.
       .route("/routines", routineRoutes(deps))
       .route("/hooks/routines", routineHookRoutes(deps))

@@ -524,3 +524,9 @@ export const ATTR_AGORA_CREDIT_ENTRY_KIND = "agora.credit.entry.kind";
 export const METRIC_BILLING_USAGE_EVENTS = "agora.billing.usage_events";
 export const ATTR_AGORA_USAGE_SOURCE = "agora.usage.source";
 export const ATTR_AGORA_USAGE_KNOWN = "agora.usage.known";
+
+// ADR-0150: the payment provider's webhooks, counted by the event's kind and what became of it; never the workspace,
+// the customer or an amount.
+export const METRIC_PAYMENT_WEBHOOK_COUNT = "agora.payment.webhook.count";
+export const ATTR_AGORA_PAYMENT_EVENT_KIND = "agora.payment.event.kind";
+export const ATTR_AGORA_PAYMENT_WEBHOOK_RESULT = "agora.payment.webhook.result";

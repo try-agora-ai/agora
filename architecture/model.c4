@@ -79,6 +79,12 @@ model {
     description 'Um canal de áudio por call interna da Room, com o nome público da call. Os membros ativos da Room entram com um token curto que a API emite; os agents entram pelo bridge de voz da call. Assina os webhooks (entrada, saída, canal fechado) com a chave da API. Não grava nada. Fica atrás da porta CallMedia; sem as variáveis LIVEKIT_* as rotas de call respondem 404.'
   }
 
+  stripe = externo 'Stripe' {
+    #construindo
+    technology 'API REST da Stripe por fetch, sem SDK, com a versão da API fixa no adaptador (#1333, ADR-0150)'
+    description 'Cobra os planos pagos: um cliente por workspace, checkout hospedado (o cartão nunca passa pelo Ágora) e a assinatura mensal. O saldo de créditos fica no nosso razão; a Stripe só avisa por webhook assinado que uma fatura foi paga. Fica atrás da porta PaymentProvider; sem as variáveis STRIPE_* o checkout e o webhook respondem 404. Só o modo de teste nesta fatia.'
+  }
+
   cloudflareEmail = externo 'Cloudflare Email Routing' {
     #construindo #desligado
     technology 'Email Routing e um Email Worker (infra/cloudflare/calendar-invites, #1043)'
@@ -604,6 +610,11 @@ model {
           (workspace_plan_change) e a concessão de cada ciclo pelo razão, uma
           vez; o operador troca por ops:plan. O policy decide modelo, arquivos e
           conhecimento pelo plano e pelo último retrato de armazenamento.
+          ADR-0150 (#1333): o Owner compra um plano pago no checkout da Stripe,
+          atrás da porta PaymentProvider; um cliente por workspace
+          (billing_customer). O webhook assinado de fatura paga ativa o plano
+          com o período da fatura e concede o ciclo pelo razão, uma vez por
+          fatura.
         '''
       }
 
@@ -1225,6 +1236,8 @@ model {
   agora.meetingGateway -> observability 'OTLP/HTTP'
   cloudflareEmail -> agora.api.calls 'convite da agenda, assinado com carimbo de tempo (#1043, F8)'
   agora.runWorker -> agora.api.calls 'workflow da call: a vez de cada agent e a fala da resposta (#1043)'
+  agora.api.billing -> stripe 'cria o cliente do workspace, abre o checkout do plano e relê a fatura de cada evento (HTTP, porta PaymentProvider, #1333, ADR-0150)'
+  stripe -> agora.api.billing 'webhooks assinados: checkout concluído e fatura paga, pelo proxy da web (#1333, ADR-0150)'
   agora.runWorker -> agora.api.billing 'varredura de hora em hora: vence o resto das concessões vencidas e, uma vez por dia, confere o saldo contra a soma do razão (#1318, ADR-0146)'
   agora.runWorker -> agora.api.calls 'varredor: encerra pelo sistema, com meeting_failed, a call externa cujo gateway parou de relatar e cujo pedido saiu da fila no Valkey (#1270, ADR-0144)'
   agora.api.calls -> llm 'voz do agent (OpenAI TTS, porta SpeechSynthesizer, #1043)'
