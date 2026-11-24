@@ -4,8 +4,8 @@ import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
-import { findCreditEntries, readCreditBalance, readWorkspacePlan } from "./billing.repo.ts";
-import { debitUsage, refundCredits, releaseCredits, reserveCreditsIn } from "./credit-ledger.ts";
+import { findCreditEntries, lockCreditBalance, readCreditBalance, readWorkspacePlan } from "./billing.repo.ts";
+import { debitUsage, refundCredits, releaseCredits, releaseCreditsIn, reserveCreditsIn } from "./credit-ledger.ts";
 import { insertUsageDebit, selectRunUsageDebits } from "./usage-debit.repo.ts";
 import type { UsageDebitReason } from "./usage-event.schema.ts";
 import { type RunCallUsage, runCallKey } from "./usage-events.ts";
@@ -66,22 +66,9 @@ export async function debitRunCall(
     : usage.billingPath === "subscription"
       ? "subscription"
       : await shadowReason(deps, deps.db, scope);
-  let available: number | null = null;
-  if (reason === null && amount > 0) {
-    const debited = await debitUsage(deps, scope, {
-      idempotencyKey: usageKey,
-      amountMillicredits: amount,
-      actor: "system",
-    });
-    if (!debited.ok && debited.error.code === "no_grant") {
-      // A plan was set while the Run worked, before any grant: there is nothing to take the credits from.
-      deps.logger.warn("usage debit without a grant", { runId: toPublicId("run", input.runId), call: input.call });
-      return { available: null };
-    }
-    if (!debited.ok) throw new Error(`A usage debit was refused: ${debited.error.code}`);
-    available = debited.value.available;
-  }
-  await insertUsageDebit(deps.db, scope, {
+  // The decision is written first, and the ledger follows the row stored: a call written again after the switch
+  // changed keeps the decision of its first write, so its refund finds what was really taken.
+  const stored = await insertUsageDebit(deps.db, scope, {
     id: uuidv7(deps.clock.now()),
     kind: "debit",
     usageKey,
@@ -91,13 +78,29 @@ export async function debitRunCall(
     reason,
     createdAt: deps.clock.now(),
   });
+  let available: number | null = null;
+  if (stored.applied && stored.amountMillicredits > 0) {
+    const debited = await debitUsage(deps, scope, {
+      idempotencyKey: usageKey,
+      amountMillicredits: stored.amountMillicredits,
+      actor: "system",
+    });
+    if (!debited.ok && debited.error.code === "no_grant") {
+      // A plan was set while the Run worked, before any grant: there is nothing to take the credits from.
+      deps.logger.warn("usage debit without a grant", { runId: toPublicId("run", input.runId), call: input.call });
+    } else if (!debited.ok) {
+      throw new Error(`A usage debit was refused: ${debited.error.code}`);
+    } else {
+      available = debited.value.available;
+    }
+  }
   // ADR-0014: ids and amounts only. The source of the counter of debits by outcome.
   deps.logger.info("usage debit recorded", {
     runId: toPublicId("run", input.runId),
     call: input.call,
-    applied: reason === null,
-    reason,
-    amountMillicredits: amount,
+    applied: stored.applied,
+    reason: stored.reason,
+    amountMillicredits: stored.amountMillicredits,
   });
   return { available };
 }
@@ -145,6 +148,37 @@ export async function admitRunIn(
   if (reserved.ok) return true;
   if (reserved.error.code === "insufficient_credits") return false;
   throw new Error(`A Run's reservation was refused: ${reserved.error.code}`);
+}
+
+/**
+ * ADR-0151: a Run that never started gives its reservation back in the transaction that ends it (removed from its
+ * queue, or by its Room's archive), under the Room's lock: the balance's comes after it. Nothing for a Run that held
+ * none.
+ */
+export async function releaseRunIn(
+  tx: Tx,
+  deps: Pick<Deps, "clock" | "logger">,
+  scope: WorkspaceScope,
+  input: { runId: string },
+): Promise<void> {
+  const key = reservationKey(input.runId);
+  if ((await findCreditEntries(tx, scope, "reserve", key)).length === 0) return;
+  const released = await releaseCreditsIn(tx, deps, scope, { idempotencyKey: key, actor: "system" });
+  if (!released.ok) throw new Error(`A Run's reservation could not be released: ${released.error.code}`);
+}
+
+/**
+ * ADR-0151: whether the workspace has the credits of a Run's reservation, holding the balance's lock until the caller's
+ * transaction ends, after the Room's, so the Run that transaction asks for is admitted on them. Always true in shadow.
+ */
+export async function holdCreditsForRunIn(
+  tx: Tx,
+  deps: Pick<Deps, "clock" | "billing">,
+  scope: WorkspaceScope,
+): Promise<boolean> {
+  if (!deps.billing || (await shadowReason(deps, tx, scope)) !== null) return true;
+  const balance = await lockCreditBalance(tx, scope, deps.clock.now());
+  return balance.availableMillicredits >= deps.billing.runReserveMillicredits;
 }
 
 /**

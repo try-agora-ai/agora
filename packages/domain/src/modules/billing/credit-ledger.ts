@@ -350,6 +350,24 @@ export async function releaseCredits(
   return inLedger(deps, scope, (ledger) => giveBackIn(ledger, "reserve", "release", input));
 }
 
+/**
+ * ADR-0151: `releaseCredits` inside the caller's transaction, which holds the Room's lock: a Run removed from its queue
+ * gives its reservation back with its removal.
+ */
+export async function releaseCreditsIn(
+  tx: Tx,
+  deps: Pick<Deps, "clock" | "logger">,
+  scope: WorkspaceScope,
+  input: { idempotencyKey: string } & Mover,
+) {
+  const outcome = await moveIn(tx, scope, deps.clock.now(), (ledger) =>
+    giveBackIn(ledger, "reserve", "release", input),
+  );
+  // Logged before the caller's commit, as `reserveCreditsIn`.
+  logEntries(deps, scope, outcome.written);
+  return outcome.result;
+}
+
 /** Gives back the whole debit `idempotencyKey`, as a `refund`; a second refund changes nothing. */
 export async function refundCredits(
   deps: LedgerDeps,

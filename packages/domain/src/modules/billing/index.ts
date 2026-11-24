@@ -9,6 +9,8 @@ export {
   creditsOf,
   debitRunCall,
   hasCreditsForRun,
+  holdCreditsForRunIn,
+  releaseRunIn,
   runCreditsOf,
   settleRunCredits,
 } from "./usage-debits.ts";

@@ -116,15 +116,22 @@ async function send(
   }
   const { text, end } = requestText(agent.name, routine.instructions, input.payload);
   const mention = { type: "agent" as const, id: routine.agentId };
-  const posted = await postMessageAndRequestRuns(deps, creator, {
-    roomId: routine.roomId,
-    // A firing retried, or a webhook called again with its key, finds the message it already sent (ADR-0010).
-    eventId: firingEventId(routine.id, input.dedupeKey),
-    text,
-    mentions: [mention],
-    mentionSpans: [{ ...mention, start: 0, end }],
-    routine: { id: routine.id, name: routine.name },
-  });
+  const posted = await postMessageAndRequestRuns(
+    deps,
+    creator,
+    {
+      roomId: routine.roomId,
+      // A firing retried, or a webhook called again with its key, finds the message it already sent (ADR-0010).
+      eventId: firingEventId(routine.id, input.dedupeKey),
+      text,
+      mentions: [mention],
+      mentionSpans: [{ ...mention, start: 0, end }],
+      routine: { id: routine.id, name: routine.name },
+    },
+    // ADR-0151: decided again under the locks, in the message's transaction: the check above may race another Run.
+    { requireCredits: input.trigger === "schedule" },
+  );
+  // ADR-0151: `out_of_credits` is the reason the check above records too.
   if (!posted.ok) return record({ status: "refused", reason: posted.error.code });
   return record({ status: "requested", roomSeq: posted.value.event.seq });
 }

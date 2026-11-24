@@ -176,3 +176,24 @@ it("a debit of one workspace leaves another's balance and debits untouched", asy
   expect(await available(deps, globex.owner)).toBe(10_000_000);
   expect(await listRunUsageDebits(deps, globex.owner, { runId: acme.call.runId })).toEqual([]);
 });
+
+// fails if: a call written again after the switch changed moves the ledger while its stored debit says shadow, so its
+// refund misses what was taken (review of #1332, round 1)
+it("a call debited in shadow and written again after the switch is turned on keeps its first decision", async () => {
+  const off = makeTestDeps();
+  const { owner, call } = await runOf(off);
+  await setWorkspacePlan(off, owner, { plan: "starter", actor: "operator:test" });
+  await debitRunCall(off, owner, call);
+  const on = makeTestDeps({ billing: ON });
+
+  expect(await debitRunCall(on, owner, call)).toEqual({ available: null });
+  await settleRunCredits(on, owner, { runId: call.runId, refund: true });
+
+  expect(await available(on, owner)).toBe(10_000_000);
+  expect(
+    (await listRunUsageDebits(on, owner, { runId: call.runId })).map((d) => [d.kind, d.applied, d.reason]),
+  ).toEqual([
+    ["debit", false, "enforcement_off"],
+    ["refund", false, "enforcement_off"],
+  ]);
+});

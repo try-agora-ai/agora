@@ -7,6 +7,7 @@ import { checkCreditBalances, findCreditBalance, grantCredits, setWorkspacePlan 
 import { addRoomAgent, createRoom, listRoomEvents } from "../rooms/index.ts";
 import { postMessageAndRequestRuns } from "./request-runs.ts";
 import { retryRun } from "./retry-run.ts";
+import { stopRun } from "./stop-run.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
@@ -182,5 +183,46 @@ it("trying a refused Run again is refused again while the workspace has no credi
     { author: "system", status: "queued" },
     { author: "system", status: "limit_reached", reason: "credit_limit" },
   ]);
+  expect(deps.runLauncher.launched).toEqual([]);
+});
+
+// fails if: a Run removed from its queue keeps its reservation, which no end in the run worker gives back, so the
+// workspace refuses Runs it has credits for (review of #1332, round 1)
+it("a Run removed from its queue gives its reservation back with its removal", async () => {
+  const deps = makeTestDeps({ billing: ON });
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada, "hello");
+  await withCredits(deps, owner, RESERVE);
+  await askAtlas(deps, owner, roomId, agentId);
+  const [launched] = deps.runLauncher.launched;
+  if (!launched) throw new Error("no run was launched");
+
+  const removed = await stopRun(deps, owner, { roomId, runId: launched.runId, eventId: randomUUID() });
+
+  expect(removed).toMatchObject({ ok: true, value: { outcome: "removed_from_queue" } });
+  expect(await findCreditBalance(deps, owner)).toMatchObject({
+    availableMillicredits: RESERVE,
+    reservedMillicredits: 0,
+  });
+  await askAtlas(deps, owner, roomId, agentId);
+  expect(deps.runLauncher.launched).toHaveLength(2);
+});
+
+// fails if: a Routine's firing that asks for credits posts its message while the workspace cannot admit its Run, the
+// decision taken outside the message's transaction (review of #1332, round 1)
+it("a message that requires credits is refused whole, under the locks, when the workspace has none for a Run", async () => {
+  const deps = makeTestDeps({ billing: ON });
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada, "hello");
+  await withCredits(deps, owner, RESERVE - 1);
+  const text = "@Atlas sum it up";
+
+  const posted = await postMessageAndRequestRuns(
+    deps,
+    owner,
+    { roomId, eventId: randomUUID(), text, ...mentionOf(text, agentId) },
+    { requireCredits: true },
+  );
+
+  expect(posted).toEqual({ ok: false, error: { code: "out_of_credits" } });
+  expect((await eventsOf(deps, owner, roomId)).filter((event) => event.type === "message.posted")).toHaveLength(1);
   expect(deps.runLauncher.launched).toEqual([]);
 });

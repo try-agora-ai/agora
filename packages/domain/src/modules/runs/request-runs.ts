@@ -4,6 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { ensureMetis, findAgentSummaries } from "../agents/index.ts";
+import { holdCreditsForRunIn } from "../billing/index.ts";
 import { listRoomAgentIds, type Mention, postMessage, type RoomEvent, requireRoomAccess } from "../rooms/index.ts";
 import { logRunCreated, type QueuedRun, queueRuns, queueRunsIn } from "./queue-runs.ts";
 import { findSteeredAgentIds } from "./run-steer.repo.ts";
@@ -13,7 +14,15 @@ import { refuseAgentRequests, selectAgentsToRun } from "./select-agents.ts";
 
 type PostMessageDeps = Pick<
   Deps,
-  "db" | "redis" | "clock" | "logger" | "runLauncher" | "agentRequestCaps" | "messageAttachments" | "modelProviders"
+  | "db"
+  | "redis"
+  | "clock"
+  | "logger"
+  | "runLauncher"
+  | "agentRequestCaps"
+  | "messageAttachments"
+  | "modelProviders"
+  | "billing"
 >;
 
 /**
@@ -87,6 +96,11 @@ export async function postMessageAndRequestRuns(
   deps: PostMessageDeps,
   auth: AuthContext,
   input: Parameters<typeof postMessage>[2],
+  /**
+   * ADR-0151: a Routine's scheduled firing posts nothing when the workspace has no credits for a Run, decided under the
+   * Room's lock and the balance's, in the message's transaction, so the Run it asks for is the one admitted.
+   */
+  options: { requireCredits?: boolean } = {},
 ): Promise<Awaited<ReturnType<typeof postMessage>> | { ok: false; error: { code: "agent_assist_unavailable" } }> {
   const { roomId } = input;
   const access = await requireRoomAccess(deps, auth, roomId);
@@ -101,7 +115,10 @@ export async function postMessageAndRequestRuns(
     onCommitted: (at) => {
       committedAt = at;
     },
-    admit: (tx, mentions) => admitAgentRequests(deps, auth, roomId, tx, mentions),
+    admit: async (tx, mentions) => {
+      if (options.requireCredits && !(await holdCreditsForRunIn(tx, deps, auth))) return { code: "out_of_credits" };
+      return admitAgentRequests(deps, auth, roomId, tx, mentions);
+    },
     queue: async (tx, event) => {
       if (event.type !== "message.posted") return [];
       const agentIds = mentionedAgents(event.payload.mentions ?? []);
