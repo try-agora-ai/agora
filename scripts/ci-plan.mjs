@@ -26,7 +26,8 @@ const NO_RUNTIME_EFFECT = [
  * Tests that read the repository from disk instead of importing it, and what they read (#1093). No package depends on
  * what they read, so the dependency graph alone would let a change there pass untested; when one does, only these test
  * files of the package run, unless its whole suite already does. `onlyFiles`: it uses no database, so it skips the minute
- * the package's configuration spends preparing them. ci-plan.test.mjs fails on a test that reads outside its workspace
+ * the package's configuration spends preparing them. `readsScripts`: it runs a package.json's scripts, so a change to
+ * them alone, which runs nothing else, runs it. ci-plan.test.mjs fails on a test that reads outside its workspace
  * without being here.
  */
 /**
@@ -75,8 +76,8 @@ export const READERS = [
     test: "apps/api/src/routes/agents.routes.int.test.ts",
     reads: /^packages\/domain\/migrations\/0099_retired_models_move\.sql$/,
   },
-  // #1356: it runs each `ops:*` command of the root package as the operator does.
-  { test: "apps/api/src/operator-commands.int.test.ts", reads: /^package\.json$/ },
+  // #1356: it runs each `ops:*` script of the root package, through the API package's script, as the operator does.
+  { test: "apps/api/src/operator-commands.int.test.ts", reads: /^(apps\/api\/)?package\.json$/, readsScripts: true },
   // #173: it starts the API as its image runs it.
   { test: "apps/run-worker/src/telemetry.int.test.ts", reads: /^apps\/api\// },
   // It lints probe workflows with the rules of biome.json. #1280: it runs Biome, no database.
@@ -145,6 +146,12 @@ export function packageChange(before, after) {
   return without(before, "scripts", "devDependencies") === without(after, "scripts", "devDependencies")
     ? "dev"
     : "production";
+}
+
+/** Whether the `scripts` of a package.json differ between two versions of it. */
+function scriptsChanged(before, after) {
+  if (before === undefined) return true;
+  return JSON.stringify(JSON.parse(before).scripts) !== JSON.stringify(JSON.parse(after).scripts);
 }
 
 /** How many steps of a phase run at once. Steps with no phase, or in different ones, never overlap. */
@@ -343,18 +350,17 @@ export function ciPlan(files, root, baseVersion = committedVersion(root)) {
   };
   for (const file of files) {
     const packageFile = file.match(PACKAGE_FILE);
-    const change =
-      packageFile && existsSync(join(root, file))
-        ? packageChange(baseVersion(file), readFileSync(join(root, file), "utf8"))
-        : undefined;
-    // Its scripts are not what a reader reads.
-    if (change === "none") continue;
+    const current = packageFile && existsSync(join(root, file)) ? readFileSync(join(root, file), "utf8") : undefined;
+    const change = current === undefined ? undefined : packageChange(baseVersion(file), current);
     for (const reader of READERS) {
       if (!reader.reads.test(file)) continue;
+      // Its scripts are not what a reader reads, but for the one that says it runs them and only when they changed.
+      if (change === "none" && !(reader.readsScripts && scriptsChanged(baseVersion(file), current))) continue;
       // A tree without the reader's package has no reader to run.
       const owner = workspaces.find((workspace) => reader.test.startsWith(`${workspace.dir}/`));
       if (owner) need.readers.set(owner.dir, (need.readers.get(owner.dir) ?? new Set()).add(reader));
     }
+    if (change === "none") continue;
     if (NO_RUNTIME_EFFECT.some((rule) => rule.test(file))) continue;
     if (file === "bun.lock") {
       allTests();
