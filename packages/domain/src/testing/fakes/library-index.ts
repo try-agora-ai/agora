@@ -3,11 +3,13 @@ import type {
   DataSourceKind,
   IndexedDataSource,
   IndexedNode,
+  IndexedStorage,
   LibraryIndex,
   NodePage,
   SearchHit,
   SearchSlice,
 } from "../../ports/library-index.ts";
+import { ServiceUnavailableError } from "../../ports/service-unavailable.ts";
 
 type StoredNode = { id: string; title: string; kind: string; parentId: string | null };
 /**
@@ -50,6 +52,8 @@ export class FakeLibraryIndex implements LibraryIndex {
   private readonly dataSources: StoredDataSource[] = [];
   private readonly leaked: Array<{ dataSourceId: string; documentId: string }> = [];
   private readonly pageSize: number;
+  /** #1319: the storage sums reject, as a Core that does not answer. */
+  private storageDown = false;
 
   constructor(pageSize = 200) {
     this.pageSize = pageSize;
@@ -151,6 +155,25 @@ export class FakeLibraryIndex implements LibraryIndex {
       .filter((source) => source.workspaceId === workspaceId)
       .map(({ id, name, kind }) => ({ id, name, kind }))
       .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  }
+
+  /** #1319: from now on `storageUsage` rejects as a Core that is down; `true` brings it back. */
+  setStorageAnswering(answering: boolean): void {
+    this.storageDown = !answering;
+  }
+
+  /** #1319: each document is one chunk here, and its bytes of text are those of its text in UTF-8. */
+  async storageUsage(workspaceId: string): Promise<IndexedStorage[]> {
+    if (this.storageDown) throw new ServiceUnavailableError("core", "The Core did not answer");
+    return this.dataSources
+      .filter((source) => source.workspaceId === workspaceId)
+      .map((source) => ({
+        dataSourceId: source.id,
+        documents: source.documents.length,
+        textBytes: source.documents.reduce((sum, document) => sum + Buffer.byteLength(document.text), 0),
+        chunks: source.documents.length,
+      }))
+      .sort((a, b) => a.dataSourceId.localeCompare(b.dataSourceId));
   }
 
   async listNodes(

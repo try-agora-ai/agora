@@ -11,6 +11,9 @@ export type IndexedNode = { id: string; title: string; kind: string; hasChildren
 
 export type NodePage = { nodes: IndexedNode[]; nextCursor: string | null };
 
+/** #1319: what a data source keeps in the Core: its active documents, their bytes of text and their chunks. */
+export type IndexedStorage = { dataSourceId: string; documents: number; textBytes: number; chunks: number };
+
 export type LibraryIndex = {
   /**
    * The data source of a Connection (#246), created the first time: the same `connectionId` gives the same data
@@ -36,6 +39,8 @@ export type LibraryIndex = {
    * out. `undefined` when the workspace has no such data source.
    */
   findNodes(workspaceId: string, dataSourceId: string, nodeIds: string[]): Promise<IndexedNode[] | undefined>;
+  /** #1319: every data source of the workspace, the empty ones with zeros, with what it keeps in the Core. */
+  storageUsage(workspaceId: string): Promise<IndexedStorage[]>;
   /**
    * #250: the chunks closest to `query`, the best first, only from `slices` (ADR-0042): at least one, which the type
    * requires, so no search goes out without a filter. #319: with `updatedAfter`, only from documents changed at their

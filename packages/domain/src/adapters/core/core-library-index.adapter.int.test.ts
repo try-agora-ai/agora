@@ -339,3 +339,21 @@ it("sends with every call the trace headers the caller gives at that moment", as
     ],
   ]);
 });
+
+// fails if: #1319's storage sums are asked without the token or the prefixed workspace, or keep the Core's prefixes
+it("reads the storage of the workspace's data sources, in the ids of the domain", async () => {
+  const core = await fakeCore({
+    "/v1/storage": {
+      status: 200,
+      body: { data_sources: [{ data_source_id: `datasource_${SOURCE}`, documents: 2, text_bytes: 900, chunks: 5 }] },
+    },
+  });
+  const index = createCoreLibraryIndex({ url: core.url, token: TOKEN });
+
+  expect(await index.storageUsage(WORKSPACE)).toEqual([
+    { dataSourceId: SOURCE, documents: 2, textBytes: 900, chunks: 5 },
+  ]);
+  expect(core.received.map((request) => [request.url, request.headers.authorization, request.body])).toEqual([
+    ["/v1/storage", `Bearer ${TOKEN}`, { workspace_id: `workspace_${WORKSPACE}` }],
+  ]);
+});

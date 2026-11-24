@@ -185,6 +185,21 @@ export function createConnectorsLibrarySources(
       return answer.files.map(toLibraryFile);
     },
 
+    async storageUsage(workspaceId) {
+      const query = new URLSearchParams({ workspace_id: toPublicId("workspace", workspaceId) });
+      const answer = await call(`/v1/storage?${query}`, { method: "GET" }, ConnectorsContract.StorageUsageResponse);
+      return {
+        dataSources: answer.data_sources.map((source) => {
+          const dataSourceId = fromPublicId("dataSource", source.data_source_id);
+          // The contract's schema checked the prefix already; a mismatch is a broken service.
+          if (dataSourceId === undefined)
+            throw new ConnectorsError("The Connectors answered an id that is not a data source");
+          return { dataSourceId, files: source.files, fileBytes: source.file_bytes };
+        }),
+        attachments: answer.attachments,
+      };
+    },
+
     // #316: asked by a removal, which answers source_unavailable rather than a 500 when the Connectors are down.
     async isFileListed(workspaceId, connectionId, fileId) {
       const query = connectorQuery(workspaceId, connectionId);

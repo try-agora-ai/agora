@@ -11,6 +11,7 @@ export { changeWorkspaceRole } from "./change-workspace-role.ts";
 export { classifyToolOperations } from "./classify-tool-operations.ts";
 export { listCollectionPeople } from "./collection-people.ts";
 export { listCollectionRooms } from "./collection-rooms.ts";
+export { listCollectionSources } from "./collection-sources.ts";
 export type { CollectionView } from "./collection-view.ts";
 export { type CompleteConnectionError, completeConnection } from "./complete-connection.ts";
 export { type CompleteToolOAuthError, completeToolOAuth } from "./complete-tool-oauth.ts";

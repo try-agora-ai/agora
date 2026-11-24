@@ -112,6 +112,17 @@ export function createCoreLibraryIndex(
       }));
     },
 
+    async storageUsage(workspaceId) {
+      const body = { workspace_id: toPublicId("workspace", workspaceId) };
+      const answer = answered(await post("/v1/storage", body, CoreContract.StorageUsageResponse));
+      return answer.data_sources.map((source) => ({
+        dataSourceId: bare("dataSource", source.data_source_id),
+        documents: source.documents,
+        textBytes: source.text_bytes,
+        chunks: source.chunks,
+      }));
+    },
+
     async listNodes(workspaceId, dataSourceId, page) {
       const body = {
         workspace_id: toPublicId("workspace", workspaceId),
