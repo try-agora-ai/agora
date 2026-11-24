@@ -135,6 +135,36 @@ it("the credits spent from the plan's grant show as used of the cycle, and a top
   ]);
 });
 
+// fails if: a promotion the operator granted counts in the cycle's pool, whether it expires with the cycle or never,
+// or a workspace without a cycle shows a pool
+it("a promotion granted apart stays out of the cycle's pool, with a cycle or without one", async () => {
+  const deps = makeTestDeps({ clock: { now: () => NOW } });
+  const acme = await ownerOfNewWorkspace(deps, ada, "Acme");
+  const globex = await ownerOfNewWorkspace(deps, linus, "Globex");
+  await setWorkspacePlan(deps, acme.auth, { plan: "starter", ...byOperator });
+  const promotion = (expiresAt: Date | null) => ({
+    kind: "promotional" as const,
+    amountMillicredits: 700_000,
+    expiresAt,
+    source: "operator",
+    actor: "operator:test",
+    idempotencyKey: "promotion",
+  });
+  await grantCredits(deps, acme.auth, promotion(new Date("2027-02-10T09:00:00.000Z")));
+  await grantCredits(deps, globex.auth, promotion(null));
+
+  const withCycle = await getBillingOverview(deps, acme.auth);
+  const withoutCycle = await getBillingOverview(deps, globex.auth);
+
+  expect(withCycle.ok && withCycle.value.credits.cycleGrantedMillicredits).toBe(10_000_000);
+  expect(withoutCycle.ok && withoutCycle.value.credits).toEqual({
+    availableMillicredits: 700_000,
+    reservedMillicredits: 0,
+    cycleGrantedMillicredits: 0,
+    cycleUsedMillicredits: 0,
+  });
+});
+
 // fails if: with a payment provider, the plans it sells, whether the workspace has a customer, or the plan of its live
 // subscription are not told; a customer kept from a checkout left halfway must not read as a subscription
 it("with a payment provider, the Owner is told the plans sold, the customer and the live subscription's plan", async () => {

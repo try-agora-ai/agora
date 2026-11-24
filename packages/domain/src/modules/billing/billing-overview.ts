@@ -5,6 +5,7 @@ import type { PaidPlan } from "../../ports/payment-provider.ts";
 import { canSeeBilling } from "../policy/index.ts";
 import { findStoredTotals } from "../storage/index.ts";
 import { findBillingCustomer, type GrantView, listCreditGrants, readCreditBalance } from "./billing.repo.ts";
+import { selectPlanGrantIds } from "./billing-overview.repo.ts";
 import { PLAN_CATALOG } from "./plan-catalog.ts";
 import { findWorkspacePlan, type WorkspacePlanView } from "./workspace-plan.ts";
 
@@ -55,6 +56,7 @@ export async function getBillingOverview(
     async (tx) => ({
       balance: await readCreditBalance(tx, auth),
       grants: await listCreditGrants(tx, auth, { spendableAt: now }),
+      planGrantIds: await selectPlanGrantIds(tx, auth),
     }),
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
@@ -70,12 +72,13 @@ export async function getBillingOverview(
   // The workspace of a session exists: its row is never deleted (ADR-0024).
   if (plan === null) return err({ code: "not_found" });
   const terms = PLAN_CATALOG[plan.plan];
-  // The cycle's grants expire with it (ADR-0149): the cycle's own and a paid upgrade's (ADR-0152).
+  // The cycle's pool: the grants the plan's cycle made, by their keys, which expire with it (ADR-0149, ADR-0152). A
+  // workspace without a cycle (the internal plan) has none.
   const cycleEnd = plan.cycleEndsAt?.getTime();
-  const pool = ledger.grants.filter(
-    (grant) =>
-      (grant.kind === "plan_monthly" || grant.kind === "promotional") && grant.expiresAt?.getTime() === cycleEnd,
-  );
+  const pool =
+    cycleEnd === undefined
+      ? []
+      : ledger.grants.filter((grant) => ledger.planGrantIds.has(grant.id) && grant.expiresAt?.getTime() === cycleEnd);
   const granted = pool.reduce((sum, grant) => sum + grant.amountMillicredits, 0);
   const remaining = pool.reduce((sum, grant) => sum + grant.remainingMillicredits, 0);
   return ok({
