@@ -495,6 +495,14 @@ it("a movement or a balance past the limit is refused", async () => {
     ok: true,
   });
   expect(await balanceOf(deps, acme)).toMatchObject({ availableMillicredits: 999_999_999_999_999 });
+  expect(await grantCredits(deps, acme, grant({ idempotencyKey: "refill", amountMillicredits: 1 }))).toMatchObject({
+    ok: true,
+  });
+  expect(await refundCredits(deps, acme, { idempotencyKey: "one", actor: "system" })).toEqual({
+    ok: false,
+    error: { code: "balance_limit_reached" },
+  });
+  expect(await balanceOf(deps, acme)).toMatchObject({ availableMillicredits: 1_000_000_000_000_000 });
   expect(await checkCreditBalances(deps)).toEqual({ checked: 1, diverged: 0 });
 });
 

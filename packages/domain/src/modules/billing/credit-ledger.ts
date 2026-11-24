@@ -119,6 +119,10 @@ async function expireDue(ledger: Scoped) {
   }
 }
 
+/** Whether adding `amount` keeps the workspace's credits, available and reserved, within the exact range. */
+const withinBalanceLimit = (ledger: Scoped, amount: number) =>
+  ledger.balance.availableMillicredits + ledger.balance.reservedMillicredits + amount <= MAX_BALANCE_MILLICREDITS;
+
 const isAmount = (amount: number) => Number.isSafeInteger(amount) && amount > 0 && amount <= MAX_MOVEMENT_MILLICREDITS;
 
 /**
@@ -217,10 +221,7 @@ async function grantIn(
   entryKind: "grant" | "adjust",
 ): Promise<Result<{ amountMillicredits: number }, LedgerError>> {
   if (!isAmount(input.amountMillicredits)) return err({ code: "invalid_amount" });
-  const { availableMillicredits, reservedMillicredits } = ledger.balance;
-  if (availableMillicredits + reservedMillicredits + input.amountMillicredits > MAX_BALANCE_MILLICREDITS) {
-    return err({ code: "balance_limit_reached" });
-  }
+  if (!withinBalanceLimit(ledger, input.amountMillicredits)) return err({ code: "balance_limit_reached" });
   const grant = await insertCreditGrant(
     ledger.tx,
     ledger.scope,
@@ -293,12 +294,15 @@ async function giveBackIn(
   from: "reserve" | "debit",
   kind: "release" | "refund",
   input: { idempotencyKey: string } & Mover,
-): Promise<Result<{ amountMillicredits: number }, GiveBackError>> {
+): Promise<Result<{ amountMillicredits: number }, GiveBackError | { code: "balance_limit_reached" }>> {
   const taken = await findCreditEntries(ledger.tx, ledger.scope, from, input.idempotencyKey);
   if (taken.length === 0) return err({ code: from === "reserve" ? "reservation_not_found" : "debit_not_found" });
   const amount = -total(taken);
   const given = await findCreditEntries(ledger.tx, ledger.scope, kind, input.idempotencyKey);
-  if (given.length === 0) giveBack(ledger, kind, input.idempotencyKey, taken, input);
+  if (given.length > 0) return ok({ amountMillicredits: amount });
+  // A release moves credits from reserved to available; a refund adds them back, so it keeps to the balance's limit.
+  if (kind === "refund" && !withinBalanceLimit(ledger, amount)) return err({ code: "balance_limit_reached" });
+  giveBack(ledger, kind, input.idempotencyKey, taken, input);
   return ok({ amountMillicredits: amount });
 }
 
