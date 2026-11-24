@@ -10,6 +10,7 @@ export {
 } from "./call-usage.ts";
 export { checkCreditBalances, expireDueCredits, findCreditBalance } from "./credit-balance.ts";
 export { adjustCredits, grantCredits } from "./credit-ledger.ts";
+export { runHasUsageEvents } from "./credit-usage.repo.ts";
 export { creditUsageOf } from "./credit-usage.ts";
 export {
   judgeWithCredits,
@@ -20,6 +21,7 @@ export {
 export { changeWorkspacePlan, openBillingPortal, receivePaymentEvent, startPlanCheckout } from "./payments.ts";
 export { isPlanId, PLAN_CATALOG, PLANS } from "./plan-catalog.ts";
 export { allowsKnowledgeIndexing } from "./storage-limits.ts";
+export { startTrialIn, type TrialStarted } from "./trial.ts";
 export {
   uploadAttachmentWithinPlan,
   uploadCollectionFileWithinPlan,

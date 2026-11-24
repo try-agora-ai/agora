@@ -22,6 +22,15 @@ const creditSum = {
     ),
 };
 
+/**
+ * #1348 (ADR-0156): whether the Run of the row `runId` names has any usage event, as a condition for another module's
+ * query: the Runs module counts a Run without one by what the Run spent. Served by `(workspace_id, run_id)`.
+ */
+export function runHasUsageEvents(workspaceId: PgColumn, runId: PgColumn): SQL {
+  return sql`exists (select 1 from ${usageEvent} where ${usageEvent.workspaceId} = ${workspaceId}
+    and ${usageEvent.runId} = ${runId})`;
+}
+
 /** The workspace's usage events of the period, each with its debit and refund, ready to be grouped. */
 function eventsOf<Columns extends Record<string, SQL.Aliased | SQL | PgColumn>>(
   db: Db,
@@ -61,31 +70,46 @@ function eventsOf<Columns extends Record<string, SQL.Aliased | SQL | PgColumn>>(
 
 /**
  * #1340: the period's credits, in all, by day (cut at midnight in `timeZone`), by the `top` agents and people that spent
- * the most, and by source; and what the uses cost the provider, in micro-dollars. Ids and sums only (ADR-0014).
+ * the most (#1348: all of them with `top` null), and by source; and what the uses cost the provider, in micro-dollars.
+ * Ids and sums only (ADR-0014).
  */
 export async function sumCreditUsage(
   db: Db,
   scope: WorkspaceScope,
   period: CreditPeriod,
   timeZone: string,
-  top: number,
+  top: number | null,
 ) {
   const day = sql<string>`to_char(${usageEvent.occurredAt} at time zone ${timeZone}, 'YYYY-MM-DD')`;
   const cost = sql<number>`coalesce(sum(${usageEvent.costMicroUsd}), 0)::bigint`.mapWith(Number);
+  // #1338: a use outside a Run may have no agent (the memory, an assist) or no person (the memory): it counts in the
+  // total, the days and its source, not among the agents or the people.
+  const byAgent = eventsOf(
+    db,
+    scope,
+    period,
+    { agentId: sql<string>`${usageEvent.agentId}` },
+    isNotNull(usageEvent.agentId),
+  )
+    .groupBy(usageEvent.agentId)
+    .orderBy(desc(creditSum.millicredits), desc(creditSum.count), usageEvent.agentId)
+    .$dynamic();
+  const byPerson = eventsOf(
+    db,
+    scope,
+    period,
+    { userId: sql<string>`${usageEvent.requestedBy}` },
+    isNotNull(usageEvent.requestedBy),
+  )
+    .groupBy(usageEvent.requestedBy)
+    .orderBy(desc(creditSum.millicredits), desc(creditSum.count), usageEvent.requestedBy)
+    .$dynamic();
   const [[total], days, agents, people, sources] = await Promise.all([
     eventsOf(db, scope, period, { costMicroUsd: cost }),
     // By position: the time zone is a parameter, and two placeholders would not be the same expression to Postgres.
     eventsOf(db, scope, period, { day }).groupBy(sql`1`).orderBy(sql`1`),
-    // #1338: a use outside a Run may have no agent (the memory, an assist) or no person (the memory): it counts in the
-    // total, the days and its source, not among the agents or the people.
-    eventsOf(db, scope, period, { agentId: sql<string>`${usageEvent.agentId}` }, isNotNull(usageEvent.agentId))
-      .groupBy(usageEvent.agentId)
-      .orderBy(desc(creditSum.millicredits), desc(creditSum.count), usageEvent.agentId)
-      .limit(top),
-    eventsOf(db, scope, period, { userId: sql<string>`${usageEvent.requestedBy}` }, isNotNull(usageEvent.requestedBy))
-      .groupBy(usageEvent.requestedBy)
-      .orderBy(desc(creditSum.millicredits), desc(creditSum.count), usageEvent.requestedBy)
-      .limit(top),
+    top === null ? byAgent : byAgent.limit(top),
+    top === null ? byPerson : byPerson.limit(top),
     eventsOf(db, scope, period, { source: usageEvent.source }).groupBy(usageEvent.source).orderBy(usageEvent.source),
   ]);
   // An aggregate without group by always answers one row.

@@ -225,6 +225,22 @@ export async function grantCredits(deps: LedgerDeps, scope: WorkspaceScope, inpu
   return inLedger(deps, scope, (ledger) => grantIn(ledger, input, "grant"));
 }
 
+/**
+ * ADR-0157: a grant inside the caller's transaction, which wrote the workspace's row in it (its creation): the row is
+ * not held again. Logged before the caller's commit, as `reserveCreditsIn` is.
+ */
+export async function grantCreditsIn(
+  tx: Tx,
+  deps: Pick<Deps, "clock" | "logger">,
+  scope: WorkspaceScope,
+  input: GrantInput,
+): Promise<Result<{ amountMillicredits: number; entries: CreditEntryCounts }, LedgerError>> {
+  const outcome = await moveIn(tx, scope, deps.clock.now(), (ledger) => grantIn(ledger, input, "grant"));
+  logEntries(deps, scope, outcome.written);
+  if (!outcome.result.ok) return outcome.result;
+  return ok({ ...outcome.result.value, entries: countByKind(outcome.written) });
+}
+
 async function grantIn(
   ledger: Scoped,
   input: GrantInput,

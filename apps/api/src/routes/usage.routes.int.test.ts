@@ -132,7 +132,7 @@ it.each([
 });
 
 // fails if: the credits route does not answer in the contract's shape, gives a Manager money, or a member learns it
-// exists (#1340)
+// exists (#1340); or leaves out the part estimated from a Run from before the usage events (#1348)
 it("Usage in credits: the Owner gets the dollars and the profile by model, a Manager only credits, a member 404", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
@@ -147,9 +147,17 @@ it("Usage in credits: the Owner gets the dollars and the profile by model, a Man
   const owner = await expectJson(await app.request(credits, { headers: acme.session }), 200, CreditUsageResponse);
   const manager = await expectJson(await app.request(credits, { headers: beaSession }), 200, CreditUsageResponse);
 
-  const none = { total: { count: 0, millicredits: 0 }, days: [], agents: [], people: [], sources: [] };
-  expect(owner).toEqual({ ...none, costMicroUsd: 0, models: [] });
-  expect(manager).toEqual(none);
+  // #1348 (ADR-0156): the Run has no usage event, so it counts by what it spent: 120,000 micro-dollars at 3.
+  const run = { count: 1, millicredits: 36_000 };
+  const seen = {
+    total: run,
+    days: [{ day: "2026-01-01", ...run }],
+    agents: [{ agentId: acme.atlasId, agentName: "Atlas", ...run }],
+    people: [{ userId: acme.userId, name: "Ada", ...run }],
+    sources: [{ source: "run_estimated", ...run }],
+  };
+  expect(owner).toEqual({ ...seen, costMicroUsd: 120_000, models: [] });
+  expect(manager).toEqual(seen);
   expect((await expectJson(await app.request(`/usage${JANUARY}`, { headers: beaSession }), 404, Problem)).code).toBe(
     "not_found",
   );

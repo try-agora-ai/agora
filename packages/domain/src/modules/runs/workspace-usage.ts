@@ -5,6 +5,7 @@ import { findAgentRecord, seesAgent, type WithAgentCollections } from "../agents
 import { creditUsageOf, runUsageProfile } from "../billing/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { canSeeBilling, canSeeUsage } from "../policy/index.ts";
+import { sumRunsWithoutUsageEvents } from "./pre-usage-runs.repo.ts";
 import {
   sumWorkspaceRuns,
   sumWorkspaceRunsByAgent,
@@ -102,14 +103,47 @@ async function nameAgents<Row extends { agentId: string }>(
 
 type CreditSum = { count: number; millicredits: number };
 
+/** #1348 (ADR-0156): the source Usage gives the Runs from before the usage events, counted by what each spent. */
+const ESTIMATED_SOURCE = "run_estimated";
+
+/** The multiplier of the founder's decision (ADR-0145), when the service set none, as the Run Worker's. */
+const DEFAULT_MULTIPLIER = 3;
+
+/**
+ * #1348 (ADR-0156): the sums of the usage events and of the Runs without any, added by `key`, the ones that spent the
+ * most first; `top` of them, or all with `top` null. A Run is in one of the two, never both.
+ */
+function addUp<Row extends CreditSum>(rows: Row[], more: Row[], key: (row: Row) => string, top: number | null): Row[] {
+  const byKey = new Map<string, Row>();
+  for (const row of [...rows, ...more]) {
+    const seen = byKey.get(key(row));
+    byKey.set(
+      key(row),
+      seen === undefined
+        ? row
+        : { ...seen, count: seen.count + row.count, millicredits: seen.millicredits + row.millicredits },
+    );
+  }
+  const sorted = [...byKey.values()].sort(
+    (a, b) => b.millicredits - a.millicredits || b.count - a.count || (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0),
+  );
+  return top === null ? sorted : sorted.slice(0, top);
+}
+
+const add = (a: CreditSum, b: CreditSum): CreditSum => ({
+  count: a.count + b.count,
+  millicredits: a.millicredits + b.millicredits,
+});
+
 /**
  * #1340: Manage → Usage in credits: what the workspace's uses of a period cost in credits (ADR-0151), in all, by day,
  * by the agents and people that spent the most and by source. An Owner or a Manager sees it (ADR-0107), with the same
  * names as Usage gives; what it cost in dollars and the profile of each model only whoever sees billing (an Owner):
- * whoever does not manage billing sees credits, never money.
+ * whoever does not manage billing sees credits, never money. #1348 (ADR-0156): a Run from before the usage events
+ * counts by what it spent, at the text multiplier in force, as a use of its own source, `run_estimated`.
  */
 export async function getCreditUsage(
-  deps: Pick<Deps, "db"> & WithAgentCollections,
+  deps: Pick<Deps, "db" | "billing"> & WithAgentCollections,
   auth: AuthContext,
   query: { from: Date; to: Date; timeZone: string },
 ): Promise<
@@ -128,20 +162,36 @@ export async function getCreditUsage(
 > {
   if (!canSeeUsage(auth)) return err({ code: "forbidden" });
   const billing = canSeeBilling(auth);
-  const [usage, models] = await Promise.all([
-    creditUsageOf(deps, auth, { ...query, top: TOP }),
+  const runs = await sumRunsWithoutUsageEvents(deps.db, auth, {
+    ...query,
+    multiplier: deps.billing?.multiplier ?? DEFAULT_MULTIPLIER,
+  });
+  // Without Runs to add, the events' own top is the answer; with them, every agent and person, to add up and cut.
+  const top = runs.total.count === 0 ? TOP : null;
+  const [events, models] = await Promise.all([
+    creditUsageOf(deps, auth, { ...query, top }),
     billing ? runUsageProfile(deps, auth, { since: query.from, until: query.to }) : null,
   ]);
   const [people, agents] = await Promise.all([
-    namePeople(deps, auth, usage.people),
-    nameAgents(deps, auth, usage.agents),
+    namePeople(
+      deps,
+      auth,
+      addUp(events.people, runs.people, (row) => row.userId, TOP),
+    ),
+    nameAgents(
+      deps,
+      auth,
+      addUp(events.agents, runs.agents, (row) => row.agentId, TOP),
+    ),
   ]);
+  // ADR-0156: a source of its own, not a field, so a screen of either side of a deploy reads the answer.
+  const estimated = runs.total.count === 0 ? [] : [{ source: ESTIMATED_SOURCE, ...runs.total }];
   return ok({
-    total: usage.total,
-    days: usage.days,
+    total: add(events.total, runs.total),
+    days: addUp(events.days, runs.days, (row) => row.day, null).sort((a, b) => (a.day < b.day ? -1 : 1)),
     agents,
     people,
-    sources: usage.sources,
-    money: models === null ? null : { costMicroUsd: usage.costMicroUsd, models },
+    sources: [...events.sources, ...estimated],
+    money: models === null ? null : { costMicroUsd: events.costMicroUsd + runs.costMicroUsd, models },
   });
 }

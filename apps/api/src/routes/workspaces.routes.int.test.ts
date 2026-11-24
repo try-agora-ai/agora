@@ -1,5 +1,6 @@
 import { MeResponse, Problem, WorkspaceResponse } from "@agora/contracts";
 import { makeTestDeps, signIn } from "@agora/domain/testing";
+import { recordMetricsInMemory } from "@agora/telemetry/testing/metrics";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
@@ -150,4 +151,23 @@ it("a workspace id with the wrong prefix is refused with 400", async () => {
   const res = await app.request(`/workspaces/${a.workspace.id.replace("workspace_", "user_")}`, { headers: a.session });
 
   expect((await expectJson(res, 400, Problem)).code).toBe("validation_failed");
+});
+
+// fails if: the Trial a workspace created on the web starts with is not counted as a plan transition by the system and
+// as one grant in the ledger's counter (#1352, ADR-0157)
+it("creating a workspace counts its Trial: one plan transition by the system and one grant", async () => {
+  const counted = recordMetricsInMemory();
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  await personWithWorkspace(app, deps, alice, "Acme");
+
+  expect((await counted("agora.billing.plan.transition.count")).flatMap((metric) => metric.points)).toEqual([
+    {
+      attributes: { "agora.billing.plan.transition.source": "system", "agora.billing.plan.status": "trial" },
+      value: 1,
+    },
+  ]);
+  expect((await counted("agora.credit.entry.count")).flatMap((metric) => metric.points)).toEqual([
+    { attributes: { "agora.credit.entry.kind": "grant" }, value: 1 },
+  ]);
 });

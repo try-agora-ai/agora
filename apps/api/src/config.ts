@@ -135,6 +135,8 @@ const ApiEnv = DatabaseEnv.extend({
    * Worker's; the voice one counts the call's transcription, voice and sessions, the meeting one the meeting gateway.
    */
   BILLING_MULTIPLIER: billingMultiplier.default(3),
+  /** #1348 (ADR-0156): the text uses' multiplier, as the Run Worker's, that estimates a Run from before the usage events. */
+  BILLING_MULTIPLIER_TEXT: billingMultiplier.optional(),
   BILLING_MULTIPLIER_VOICE: billingMultiplier.optional(),
   BILLING_MULTIPLIER_MEETING: billingMultiplier.optional(),
   /** #383 (P1 of epic #4): a message that mentions more agents than this is refused whole (`too_many_agents`). */
@@ -415,6 +417,7 @@ export function loadConfig(env: Env = process.env) {
     billingEnforcement: {
       enforcement: parsed.BILLING_ENFORCEMENT,
       runReserveMillicredits: parsed.BILLING_RUN_RESERVE_CREDITS * 1_000,
+      multiplier: parsed.BILLING_MULTIPLIER_TEXT ?? parsed.BILLING_MULTIPLIER,
       multipliers: {
         voice: parsed.BILLING_MULTIPLIER_VOICE ?? parsed.BILLING_MULTIPLIER,
         meeting: parsed.BILLING_MULTIPLIER_MEETING ?? parsed.BILLING_MULTIPLIER,

@@ -23,6 +23,8 @@ export type PlanState = {
 export type PlanFact =
   /** The operator set the plan (`ops:plan set`, ADR-0149). */
   | { kind: "operator_set"; plan: PlanId; at: Date }
+  /** A workspace created on the web starts on the Trial (#1352, ADR-0157); one that has a plan already keeps it. */
+  | { kind: "trial_started"; at: Date }
   /** A subscription invoice for a period of the plan was paid: the first one, a renewal, or one late. */
   | { kind: "cycle_paid"; plan: PlanId; periodStart: Date; periodEnd: Date; invoiceId?: string; at: Date }
   /**
@@ -58,8 +60,13 @@ export type PlanTransition = {
 const MILLICREDITS_PER_CREDIT = 1_000;
 const PAID_STATUSES: readonly PlanStatus[] = ["active", "past_due", "held"];
 
-/** The key of a plan's cycle grant, whoever started the cycle: the operator or a paid invoice (ADR-0149, ADR-0150). */
-const cycleKey = (plan: PlanId, start: Date) => `plan_cycle:${plan}:${start.toISOString()}`;
+/**
+ * The key of a plan's cycle grant, whoever started the cycle: the operator or a paid invoice (ADR-0149, ADR-0150).
+ * ADR-0157: the Trial's promotional credits have one key per workspace, so a workspace is granted them once, however
+ * often its plan is set to the Trial.
+ */
+const cycleKey = (plan: PlanId, start: Date) =>
+  plan === "trial" ? "trial_promotional" : `plan_cycle:${plan}:${start.toISOString()}`;
 
 const unchanged: PlanTransition = { next: null, tooEarly: false, grant: null };
 
@@ -102,6 +109,19 @@ export function nextPlanState(state: PlanState | null, fact: PlanFact): PlanTran
           : cycleGrant(next.plan, next.cycleStartedAt, next.cycleEndsAt, fact.at);
       // The same plan within its cycle changes nothing, unless it lifts a hold, a delay or a cancellation.
       return { next: sameCycle && state.status === terms.startsAs ? null : next, tooEarly: false, grant };
+    }
+    case "trial_started": {
+      if (state !== null) return unchanged;
+      const terms = PLAN_CATALOG.trial;
+      const next: PlanState = {
+        plan: "trial",
+        status: terms.startsAs,
+        cycleStartedAt: fact.at,
+        cycleEndsAt: terms.cycleEnd(fact.at),
+        pastDueSince: null,
+        planChangedAt: null,
+      };
+      return { next, tooEarly: false, grant: cycleGrant("trial", next.cycleStartedAt, next.cycleEndsAt, fact.at) };
     }
     case "cycle_paid": {
       const grant = cycleGrant(fact.plan, fact.periodStart, fact.periodEnd, fact.at);
