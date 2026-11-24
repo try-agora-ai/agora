@@ -2,8 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
-import { readCreditBalance } from "./billing.repo.ts";
-import { debitUsage, shadowReason } from "./usage-debits.ts";
+import { debitUsage, hasModelCredits } from "./usage-debits.ts";
 import {
   insertUsageEvent,
   selectCallHasUsage,
@@ -170,12 +169,11 @@ function multiplierOf(deps: Pick<Deps, "billing">, source: CallUsageSource): num
 
 /**
  * ADR-0155: whether the workspace's calls may keep their agents: always in shadow (the switch off, the `internal`
- * plan), else only with credits left to spend.
+ * plan), else only with credits left to spend and, #1349 (ADR-0152), not on a held plan: the rule of the calls to the
+ * model outside a Run.
  */
 export async function hasCreditsForCall(deps: Pick<Deps, "db" | "billing">, scope: WorkspaceScope): Promise<boolean> {
-  if ((await shadowReason(deps, deps.db, scope)) !== null) return true;
-  const balance = await readCreditBalance(deps.db, scope);
-  return (balance?.availableMillicredits ?? 0) > 0;
+  return hasModelCredits(deps, scope);
 }
 
 /** ADR-0155: whether any minute of the call was recorded: a call with none has not begun to use. */

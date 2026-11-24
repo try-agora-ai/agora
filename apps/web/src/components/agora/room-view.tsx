@@ -817,7 +817,7 @@ export function RoomView({
           ? { href: editAgentPath(run.agentId), open: () => onEditAgent(run.agentId) }
           : undefined,
       seeBilling:
-        run.status === "limit_reached" && run.reason === "credit_limit" && onOpenBilling
+        run.status === "limit_reached" && (run.reason === "credit_limit" || run.reason === "plan_held") && onOpenBilling
           ? { href: BILLING_PATH, open: onOpenBilling }
           : undefined,
     }));
