@@ -2,8 +2,10 @@ import { randomUUID } from "node:crypto";
 import { toPublicId } from "@agora/contracts";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import { heldPlanWithCredits } from "../../testing/billing.ts";
 import { fakeCallMedia } from "../../testing/calls.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { FakePaymentProvider } from "../../testing/fakes/payment-provider.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
 import { findCreditBalance, grantCredits, listCallUsageEvents, setWorkspacePlan } from "../billing/index.ts";
 import { listEvents } from "../rooms/index.ts";
@@ -257,5 +259,23 @@ it("a call under way with nothing billed yet keeps its agents for the grace when
     value: { leave: true },
   });
   const lines = await listEvents(deps.db, owner, { roomId, after: 0, limit: 100 });
+  expect(lines.filter((event) => event.type === "call.out_of_credits")).toHaveLength(1);
+});
+
+// fails if: with the switch on, a new call of a workspace whose plan is held takes its agents in because it has
+// credits left (#1349, ADR-0152: the rule of the calls is the one of the credits)
+it("a new call of a held plan gets no agents with the switch on, though it has credits", async () => {
+  const deps = makeTestDeps({
+    callMedia: fakeCallMedia(),
+    clock: { now: () => new Date(T0) },
+    billing: ON,
+    payments: new FakePaymentProvider(),
+  });
+  const started = await callOf(deps);
+  await heldPlanWithCredits(deps, started.owner);
+
+  expect(await joinCallAsBridge(deps, started.callId)).toMatchObject({ ok: true, value: { agents: [] } });
+  expect((await findCreditBalance(deps, started.owner))?.availableMillicredits).toBe(10_000_000);
+  const lines = await listEvents(deps.db, started.owner, { roomId: started.roomId, after: 0, limit: 100 });
   expect(lines.filter((event) => event.type === "call.out_of_credits")).toHaveLength(1);
 });

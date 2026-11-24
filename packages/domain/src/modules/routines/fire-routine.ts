@@ -4,13 +4,13 @@ import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
-import { hasCreditsForRun } from "../billing/index.ts";
+import { runRefusalNow } from "../billing/index.ts";
 import { findActiveRole } from "../identity/index.ts";
 import { canEditRoutine } from "../policy/index.ts";
 import { postMessageAndRequestRuns } from "../runs/index.ts";
 import { saveSchedule } from "./create-routine.ts";
 import { type RoutineNotFound, requireRoutine } from "./manage-routine.ts";
-import { failuresOf, MAX_CONSECUTIVE_FAILURES, OUT_OF_CREDITS, recentFirings } from "./routine-view.ts";
+import { failuresOf, MAX_CONSECUTIVE_FAILURES, OUT_OF_CREDITS, PLAN_HELD, recentFirings } from "./routine-view.ts";
 import {
   dangerouslyFindRoutineByTokenHash,
   type FiringRecord,
@@ -110,10 +110,11 @@ async function send(
   const creator: AuthContext = { workspaceId: scope.workspaceId, userId: routine.createdBy, role };
   const agent = (await findAgentSummaries(deps.db, creator, [routine.agentId])).get(routine.agentId);
   if (!agent || agent.archived) return record({ status: "refused", reason: "agent_archived" });
-  // ADR-0151: a scheduled firing of a workspace out of credits is skipped, recorded, with nothing posted in the Room.
-  if (input.trigger === "schedule" && !(await hasCreditsForRun(deps, scope))) {
-    return record({ status: "refused", reason: OUT_OF_CREDITS });
-  }
+  // ADR-0151: a scheduled firing of a workspace out of credits (#1349: or whose plan is held) is skipped, recorded,
+  // with nothing posted in the Room.
+  const refusal = input.trigger === "schedule" ? await runRefusalNow(deps, scope) : null;
+  if (refusal !== null)
+    return record({ status: "refused", reason: refusal === "plan_held" ? PLAN_HELD : OUT_OF_CREDITS });
   const { text, end } = requestText(agent.name, routine.instructions, input.payload);
   const mention = { type: "agent" as const, id: routine.agentId };
   const posted = await postMessageAndRequestRuns(
@@ -131,7 +132,7 @@ async function send(
     // ADR-0151: decided again under the locks, in the message's transaction: the check above may race another Run.
     { requireCredits: input.trigger === "schedule" },
   );
-  // ADR-0151: `out_of_credits` is the reason the check above records too.
+  // ADR-0151: `out_of_credits` (#1349: or `plan_held`) is the reason the check above records too.
   if (!posted.ok) return record({ status: "refused", reason: posted.error.code });
   return record({ status: "requested", roomSeq: posted.value.event.seq });
 }

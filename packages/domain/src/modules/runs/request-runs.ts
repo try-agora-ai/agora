@@ -121,7 +121,11 @@ export async function postMessageAndRequestRuns(
       committedAt = at;
     },
     admit: async (tx, mentions) => {
-      if (options.requireCredits && !(await holdCreditsForRunIn(tx, inTx, auth))) return { code: "out_of_credits" };
+      if (options.requireCredits) {
+        const refusal = await holdCreditsForRunIn(tx, inTx, auth);
+        // #1349 (ADR-0152): a held plan says so; too few credits, `out_of_credits`, as a Routine records it.
+        if (refusal !== null) return { code: refusal === "plan_held" ? "plan_held" : "out_of_credits" };
+      }
       return admitAgentRequests(inTx, auth, roomId, tx, mentions);
     },
     queue: async (tx, event) => {
@@ -141,7 +145,7 @@ export async function postMessageAndRequestRuns(
       const queued = await queueRunsIn(tx, inTx, auth, { roomId, triggerSeq: event.seq, agentIds: rest });
       created = queued;
       // ADR-0151: a Run refused for lack of credits wrote its line too, announced with the rest.
-      return queued.flatMap((run) => (run.refusedSeq === undefined ? [run.seq] : [run.seq, run.refusedSeq]));
+      return queued.flatMap((run) => (run.refused === undefined ? [run.seq] : [run.seq, run.refused.seq]));
     },
   });
   if (!posted.ok) return posted;

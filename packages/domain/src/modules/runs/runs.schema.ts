@@ -142,10 +142,10 @@ export const run = pgTable(
       sql`${table.status} in ('queued', 'working', 'awaiting_approval', 'done', 'limit_reached', 'failed', 'cancelled')`,
     ),
     // #387: a run removed from the queue ended without ever starting. ADR-0151: one out of credits may have ended at its
-    // admission, never started, or before a call to the model.
+    // admission, never started, or before a call to the model. #1349: one refused for a held plan never started.
     check(
       "run_started_at_check",
-      sql`case when ${table.status} = 'queued' or ${table.outcome} = 'removed_from_queue' then ${table.startedAt} is null when ${table.outcome} = 'credit_limit' then true else ${table.startedAt} is not null end`,
+      sql`case when ${table.status} = 'queued' or ${table.outcome} = 'removed_from_queue' then ${table.startedAt} is null when ${table.outcome} in ('credit_limit', 'plan_held') then true else ${table.startedAt} is not null end`,
     ),
     check(
       "run_finished_at_check",
@@ -153,7 +153,7 @@ export const run = pgTable(
     ),
     check(
       "run_outcome_check",
-      sql`${table.outcome} is null or (${table.status} = 'done' and ${table.outcome} in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held')) or (${table.status} = 'limit_reached' and ${table.outcome} in ('step_limit', 'active_time_limit', 'cost_limit', 'credit_limit')) or (${table.status} = 'failed' and ${table.outcome} in ('model_unavailable', 'model_refused', 'timeout', 'unexpected_error', 'permissions_changed', 'held_by_gate')) or (${table.status} = 'cancelled' and ${table.outcome} in ('partial_posted', 'nothing_posted', 'stopped', 'removed_from_queue'))`,
+      sql`${table.outcome} is null or (${table.status} = 'done' and ${table.outcome} in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held')) or (${table.status} = 'limit_reached' and ${table.outcome} in ('step_limit', 'active_time_limit', 'cost_limit', 'credit_limit', 'plan_held')) or (${table.status} = 'failed' and ${table.outcome} in ('model_unavailable', 'model_refused', 'timeout', 'unexpected_error', 'permissions_changed', 'held_by_gate')) or (${table.status} = 'cancelled' and ${table.outcome} in ('partial_posted', 'nothing_posted', 'stopped', 'removed_from_queue'))`,
     ),
     // #20: a run that stopped or failed always says why; only a done run from before #19 has no outcome. #37: and a
     // cancelled one says what it left in the Room.

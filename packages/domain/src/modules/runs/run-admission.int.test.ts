@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import { heldPlanWithCredits } from "../../testing/billing.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { FakePaymentProvider } from "../../testing/fakes/payment-provider.ts";
 import { mentionOf, roomWithAgent } from "../../testing/runs.ts";
 import { checkCreditBalances, findCreditBalance, grantCredits, setWorkspacePlan } from "../billing/index.ts";
 import { addRoomAgent, createRoom, listRoomEvents } from "../rooms/index.ts";
@@ -296,4 +298,74 @@ it("a message that requires credits decides and reserves at one instant, whateve
   expect(posted.ok).toBe(true);
   expect(await runStates(deps, owner, roomId)).toEqual([{ author: "system", status: "queued" }]);
   expect(deps.runLauncher.launched).toHaveLength(1);
+});
+
+// fails if: a workspace whose plan is held starts a Run while it still has credits, the refusal says credits, or the
+// person's message is lost (#1349, ADR-0152)
+it("with the switch on, a held plan refuses a new Run with plan_held, though it has credits, the message kept", async () => {
+  const deps = makeTestDeps({ billing: ON, payments: new FakePaymentProvider() });
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada, "hello");
+  await heldPlanWithCredits(deps, owner);
+
+  const seq = await askAtlas(deps, owner, roomId, agentId);
+
+  expect((await eventsOf(deps, owner, roomId)).find((event) => event.seq === seq)?.type).toBe("message.posted");
+  expect(await runStates(deps, owner, roomId)).toEqual([
+    { author: "system", status: "queued" },
+    { author: "system", status: "limit_reached", reason: "plan_held" },
+  ]);
+  expect(deps.runLauncher.launched).toEqual([]);
+  expect(await findCreditBalance(deps, owner)).toMatchObject({
+    availableMillicredits: 10_000_000,
+    reservedMillicredits: 0,
+  });
+  expect(deps.logger.lines.filter((line) => line.msg === "run admission refused").map((line) => line.reason)).toEqual([
+    "plan_held",
+  ]);
+});
+
+// fails if: with the switch off a held plan stops a Run, which ADR-0152 says it only records
+it("with the switch off, a held plan's Run is queued and launched", async () => {
+  const deps = makeTestDeps({ payments: new FakePaymentProvider() });
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada, "hello");
+  await heldPlanWithCredits(deps, owner);
+
+  await askAtlas(deps, owner, roomId, agentId);
+
+  expect(await runStates(deps, owner, roomId)).toEqual([{ author: "system", status: "queued" }]);
+  expect(deps.runLauncher.launched).toHaveLength(1);
+});
+
+// fails if: one workspace's held plan refuses another workspace's Runs
+it("a held plan leaves another workspace's Runs as they are", async () => {
+  const deps = makeTestDeps({ billing: ON, payments: new FakePaymentProvider() });
+  const acme = await roomWithAgent(deps, ada, "hello");
+  const globex = await roomWithAgent(deps, linus, "hello");
+  await heldPlanWithCredits(deps, acme.owner);
+  await withCredits(deps, globex.owner, RESERVE);
+
+  await askAtlas(deps, acme.owner, acme.roomId, acme.agentId);
+  await askAtlas(deps, globex.owner, globex.roomId, globex.agentId);
+
+  expect(await runStates(deps, globex.owner, globex.roomId)).toEqual([{ author: "system", status: "queued" }]);
+  expect(deps.runLauncher.launched).toHaveLength(1);
+});
+
+// fails if: a Routine's firing that requires credits posts its message in a workspace whose plan is held
+it("a message that requires credits is refused whole with plan_held when the plan is held", async () => {
+  const deps = makeTestDeps({ billing: ON, payments: new FakePaymentProvider() });
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada, "hello");
+  await heldPlanWithCredits(deps, owner);
+  const text = "@Atlas sum it up";
+
+  const posted = await postMessageAndRequestRuns(
+    deps,
+    owner,
+    { roomId, eventId: randomUUID(), text, ...mentionOf(text, agentId) },
+    { requireCredits: true },
+  );
+
+  expect(posted).toEqual({ ok: false, error: { code: "plan_held" } });
+  expect((await eventsOf(deps, owner, roomId)).filter((event) => event.type === "message.posted")).toHaveLength(1);
+  expect(deps.runLauncher.launched).toEqual([]);
 });
