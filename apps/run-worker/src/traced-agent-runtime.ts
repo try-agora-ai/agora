@@ -39,10 +39,10 @@ export function tracedAgentRuntime(
       // #984: counted by the model alone; the reply's attempt that sent a cut conversation, never what was cut.
       if (input.contextCut === true) recordContextCut(input.model);
       const subscription = configuredSubscriptionModel(input, subscriptions);
-      // #1225: the runtime's own rule: a retired model goes to OpenAI directly, the rest of the catalog through the
-      // gateway when there is one.
+      // #1225: the runtime's own rule: the catalog goes through the gateway when there is one; a model outside it, as
+      // a Run that began on a model since retired (#1309), goes to OpenAI directly.
       const catalog = catalogModel(input.model);
-      const throughGateway = !subscription && routing.gateway && catalog !== undefined && !catalog.retired;
+      const throughGateway = !subscription && routing.gateway && catalog !== undefined;
       return traceModelCall(
         input.model,
         (timing) =>

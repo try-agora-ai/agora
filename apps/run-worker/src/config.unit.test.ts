@@ -143,7 +143,7 @@ it("reads how many chunks a search asks for, by model and for any other, from th
   }
 });
 
-// fails if: a model an agent may run on, offered, retired or by subscription, falls to the fallback of a model nobody
+// fails if: a model an agent may run on, offered or by subscription, falls to the fallback of a model nobody
 // named, so a catalog change leaves its searches with half the chunks unnoticed (#1254)
 it("names every model of the catalog in the default chunks of a search", () => {
   const { byModel } = loadConfig(required).run.searchTopK;

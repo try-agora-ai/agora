@@ -20,33 +20,23 @@ const MODELS: SupportedModel[] = [
   { id: "deepseek-flash", name: "DeepSeek V4.1 Flash", provider: "deepseek" },
 ];
 
-/**
- * #1225: models no longer offered to a new or edited agent, which the agents that already use one keep running on,
- * by OpenAI directly. Named here so those agents still show the model's name.
- */
-const RETIRED: SupportedModel[] = [
-  { id: "gpt-5", name: "GPT-5", provider: "openai" },
-  { id: "gpt-5-mini", name: "GPT-5 mini", provider: "openai" },
-  { id: "gpt-4.1", name: "GPT-4.1", provider: "openai" },
-  { id: "gpt-5.6-luna", name: "GPT-5.6 Luna", provider: "openai" },
-];
-
 /** The providers of the catalog, in the order Manage shows them. */
 export const CATALOG_PROVIDERS = ["openai", "anthropic", "deepseek"] as const;
 
 /** The catalog's models, each a copy, in the order the form shows them. */
 export const catalogModels = (): SupportedModel[] => MODELS.map((model) => ({ ...model }));
 
-/** #1254: the ids of every model an agent may run on by API key, offered or retired, for settings kept per model. */
-export const catalogModelIds = (): string[] => [...MODELS, ...RETIRED].map((model) => model.id);
+/**
+ * #1254: the ids of every model an agent may run on by API key, for settings kept per model. #1309: the models retired
+ * in #1225 are gone: migration 0099 moved the agents that used one to GPT-6 Luna.
+ */
+export const catalogModelIds = (): string[] => MODELS.map((model) => model.id);
 
-/** The catalog's model with this id, offered or `retired`; `undefined` for any other id. */
-export const catalogModel = (id: string): (SupportedModel & { retired: boolean }) | undefined => {
+/** The catalog's model with this id; `undefined` for any other id. */
+export const catalogModel = (id: string): SupportedModel | undefined => {
   const offered = MODELS.find((model) => model.id === id);
-  if (offered) return { ...offered, retired: false };
-  const retired = RETIRED.find((model) => model.id === id);
-  return retired && { ...retired, retired: true };
+  return offered && { ...offered };
 };
 
-/** Whether the model is offered by API key: retired ones and others are not. */
+/** Whether the model is offered by API key. */
 export const isOfferedModel = (id: string) => MODELS.some((model) => model.id === id);
