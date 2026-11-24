@@ -29,7 +29,7 @@ export type CallTurnInput = Pick<
   questionWaitMs: number;
 };
 
-export type CallTurnReason =
+type CallTurnReason =
   | "addressed"
   | "asked_to_be_quiet"
   | "agent_author"
