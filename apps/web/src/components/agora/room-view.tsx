@@ -57,7 +57,7 @@ import { ArchivedBar, keptWith } from "./archived-bar.tsx";
 import type { AuthorCardSubject } from "./author-card.tsx";
 import { Avatar, type PersonPhoto } from "./avatar.tsx";
 import { CallAudioContext } from "./call-audio.tsx";
-import { CallControl, type CallControlState } from "./call-control.tsx";
+import { CallControl, type CallControlState, CallPeopleReport } from "./call-control.tsx";
 import { CALL_BAND_ID, type CallPresence, CallStrip, type CallStripPerson } from "./call-strip.tsx";
 import { Composer, type ComposerHandle } from "./composer.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
@@ -641,6 +641,8 @@ export function RoomView({
     };
   };
   const CallAudioOfRoom = useContext(CallAudioContext);
+  // #1294: who is connected to the call, told from inside its audio, for the header's call control.
+  const [connectedToCall, setConnectedToCall] = useState<CallAudioParticipant[]>([]);
   const callStrip = (presence: CallPresence) => (
     <CallStrip
       presence={presence}
@@ -683,6 +685,10 @@ export function RoomView({
       canEndCall ||
       roomCall.endError !== null);
   const showCallBand = () => document.getElementById(CALL_BAND_ID)?.focus();
+  // The agents the API says are in the call now; one that left or failed is not shown as in it.
+  const agentsInCall: CallStripPerson[] = (activeCall?.agents ?? [])
+    .filter((agent) => agent.state === "in_call")
+    .map((agent) => ({ kind: "agent", name: agent.name, agentId: agent.agentId }));
   // #1294: the Room header's one call control: the ways to start a call while none goes on, the call while one does.
   const callControl: CallControlState | undefined =
     personal || !callsShown
@@ -701,11 +707,14 @@ export function RoomView({
           ? {
               kind: "room",
               presence: roomCall.connection !== null ? "in" : roomCall.presence.kind === "joining" ? "joining" : "out",
-              agents: activeCall.agents,
+              who:
+                roomCall.connection === null
+                  ? agentsInCall
+                  : connectedToCall.filter((participant) => !participant.self).map(whoIsInCall),
               onJoin: roomCall.join,
               onShow: showCallBand,
             }
-          : { kind: "meeting", platform: activeCall.platform, agents: activeCall.agents, onShow: showCallBand };
+          : { kind: "meeting", platform: activeCall.platform, who: agentsInCall, onShow: showCallBand };
   // #19: the reply of an agent taken out of the Room since keeps the name its last change of the Room recorded.
   const formerAgentNames = new Map<string, string>();
   for (const event of log.events) {
@@ -955,7 +964,12 @@ export function RoomView({
             callStrip(roomCall.presence)
           ) : (
             <CallAudioOfRoom url={roomCall.connection.url} token={roomCall.connection.token} onGone={roomCall.gone}>
-              {(session) => callStrip({ kind: "in", session })}
+              {(session) => (
+                <>
+                  {callStrip({ kind: "in", session })}
+                  <CallPeopleReport participants={session.participants} onChange={setConnectedToCall} />
+                </>
+              )}
             </CallAudioOfRoom>
           ))}
         <RoomConversation

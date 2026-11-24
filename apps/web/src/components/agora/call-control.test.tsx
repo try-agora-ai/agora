@@ -5,7 +5,7 @@ import { CallControl, type CallControlState } from "./call-control.tsx";
 // #1294: the Room header's one call control: the two ways to start a call while none goes on, and the live call, with
 // Join call for whoever is out, once one does.
 
-const SCOUT = { agentId: "agent_0198c0de00007000800000000000000a", name: "Scout" };
+const SCOUT = { kind: "agent" as const, agentId: "agent_0198c0de00007000800000000000000a", name: "Scout" };
 
 function control(state: CallControlState) {
   render(<CallControl state={state} />);
@@ -40,7 +40,7 @@ it("offers only the ways the person may use", async () => {
 
 it("shows a call in progress, with its agents, and joins it for whoever is out", () => {
   const onJoin = vi.fn();
-  control({ kind: "room", presence: "out", agents: [SCOUT], onJoin, onShow: vi.fn() });
+  control({ kind: "room", presence: "out", who: [SCOUT], onJoin, onShow: vi.fn() });
   const join = screen.getByRole("button", { name: "Join call" });
   expect(join).toHaveAccessibleDescription("Call in progress with Scout");
   expect(screen.queryByRole("button", { name: "Call" })).toBeNull();
@@ -50,7 +50,7 @@ it("shows a call in progress, with its agents, and joins it for whoever is out",
 
 it("says the person is joining, and does not join twice", () => {
   const onJoin = vi.fn();
-  control({ kind: "room", presence: "joining", agents: [], onJoin, onShow: vi.fn() });
+  control({ kind: "room", presence: "joining", who: [], onJoin, onShow: vi.fn() });
   const joining = screen.getByRole("button", { name: "Joining call…" });
   expect(joining).toBeDisabled();
   expect(joining).toHaveAccessibleDescription("Call in progress");
@@ -58,7 +58,7 @@ it("says the person is joining, and does not join twice", () => {
 
 it("takes whoever is in the call to its controls", () => {
   const onShow = vi.fn();
-  control({ kind: "room", presence: "in", agents: [SCOUT], onJoin: vi.fn(), onShow });
+  control({ kind: "room", presence: "in", who: [SCOUT], onJoin: vi.fn(), onShow });
   expect(screen.queryByRole("button", { name: "Join call" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "In call" }));
   expect(onShow).toHaveBeenCalledOnce();
@@ -66,7 +66,7 @@ it("takes whoever is in the call to its controls", () => {
 
 it("names the external meeting a call is in, and takes the person to it", () => {
   const onShow = vi.fn();
-  control({ kind: "meeting", platform: "google_meet", agents: [SCOUT], onShow });
+  control({ kind: "meeting", platform: "google_meet", who: [SCOUT], onShow });
   const meeting = screen.getByRole("button", { name: "Call in Google Meet" });
   expect(meeting).toHaveAccessibleDescription("Scout is in the call");
   fireEvent.click(meeting);

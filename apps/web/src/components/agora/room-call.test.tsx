@@ -37,6 +37,11 @@ const JOIN_URL = `POST ${ROOM_URL}/call/join`;
 type Answer = { status: number; body: unknown };
 const NO_CALL: Answer = { status: 200, body: { call: null } };
 const IN_CALL: Answer = { status: 200, body: { call: CALL } };
+/** The call with Scout in it, or (#1294) gone from it while the call goes on. */
+const WITH_SCOUT = (state: CallResponse["agents"][number]["state"]): Answer => ({
+  status: 200,
+  body: { call: { ...CALL, agents: [{ ...CALL.agents[0], state }] } },
+});
 const NOT_FOUND = (detail?: string) => ({
   status: 404,
   body: { type: "about:blank", title: "Not found", status: 404, code: "not_found", ...(detail && { detail }) },
@@ -143,7 +148,7 @@ it("an admin starts a call inside the Room from the header, and is taken into it
 // the audio connected
 it("a member joins the call in progress, sees who is in it, and leaves", async () => {
   const { api, call } = openRoom(
-    { [ACTIVE]: always(IN_CALL), [JOIN_URL]: { status: 200, body: JOIN } },
+    { [ACTIVE]: always(WITH_SCOUT("in_call")), [JOIN_URL]: { status: 200, body: JOIN } },
     { admin: false, events: [started(1, BRUNO)] },
   );
   // #1294: whoever comes into the Room sees the call in its header, with its agents, and joins it there.
@@ -172,6 +177,10 @@ it("a member joins the call in progress, sees who is in it, and leaves", async (
       return read.textContent;
     });
   expect(people).toEqual(["Ada Lovelace (you)", "Bruno SouzaSpeaking", "ScoutMuted"]);
+  // #1294: once in, the header shows everyone else connected, people included.
+  expect(within(await header()).getByRole("button", { name: "In call" })).toHaveAccessibleDescription(
+    "Call in progress with Bruno Souza and Scout",
+  );
   fireEvent.click(screen.getByRole("button", { name: "Mute" }));
   expect(screen.getByRole("button", { name: "Unmute" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.queryByRole("button", { name: "End call" })).toBeNull();
@@ -180,6 +189,13 @@ it("a member joins the call in progress, sees who is in it, and leaves", async (
   expect(call.open()).toBe(0);
   expect(screen.queryByRole("region", { name: "Call" })).toBeNull();
   within(await header()).getByRole("button", { name: "Join call" });
+});
+
+// fails if: the header shows an agent that left the call as still in it (#1294)
+it("the header does not show an agent that left the call as in it", async () => {
+  openRoom({ [ACTIVE]: always(WITH_SCOUT("left")) }, { admin: false, events: [started(1, BRUNO)] });
+  const join = await within(await header()).findByRole("button", { name: "Join call" });
+  expect(join).toHaveAccessibleDescription("Call in progress");
 });
 
 // fails if: the API's refusal to let the person in is not shown, or the audio connects anyway
@@ -197,7 +213,7 @@ it("says why the person could not join", async () => {
 // fails if: a failure of the media server to take the person in leaves them shown in the call
 it("says the audio could not connect, and lets the person try again", async () => {
   const { call } = openRoom(
-    { [ACTIVE]: always(IN_CALL), [JOIN_URL]: always({ status: 200, body: JOIN }) },
+    { [ACTIVE]: always(WITH_SCOUT("in_call")), [JOIN_URL]: always({ status: 200, body: JOIN }) },
     { admin: false, events: [started(1, BRUNO)] },
   );
   // #1294: whoever comes into the Room sees the call in its header, with its agents, and joins it there.
