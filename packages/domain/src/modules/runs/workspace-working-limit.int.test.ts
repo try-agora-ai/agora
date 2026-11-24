@@ -55,6 +55,17 @@ async function startAll(deps: TestDeps, owner: AuthContext, runIds: string[]) {
   });
 }
 
+/**
+ * Starts the Runs in order, each after the one before answered. Started at once, which of them takes the last place is
+ * a race (ADR-0164: across Rooms, who passes is not who came first; within a Room, whoever takes its lock first), so a
+ * test that needs to know which Run waits starts them this way.
+ */
+async function startOneByOne(deps: TestDeps, owner: AuthContext, runIds: string[]) {
+  const outcomes: string[] = [];
+  for (const runId of runIds) outcomes.push(...(await startAll(deps, owner, [runId])));
+  return outcomes;
+}
+
 // fails if: two starts at once both see a free place and more Runs than the limit work in the workspace
 it("four Runs starting at once with room for two: exactly two work, the other two wait queued", async () => {
   const deps = makeTestDeps({ billing: LIMITED });
@@ -108,7 +119,7 @@ it("a waiting Run removed from the queue is answered removed, even with the work
   const deps = makeTestDeps({ billing: { ...LIMITED, workspaceMaxWorkingRuns: 1 } });
   const { owner, roomId, runIds } = await fourQueuedRuns(deps, ada);
   const [first = "", second = ""] = runIds;
-  expect(await startAll(deps, owner, [first, second])).toEqual(["working", "waiting"]);
+  expect(await startOneByOne(deps, owner, [first, second])).toEqual(["working", "waiting"]);
 
   const stopped = await stopRun(deps, owner, { roomId, runId: second, eventId: randomUUID() });
   if (!stopped.ok) throw new Error(stopped.error.code);
@@ -122,7 +133,7 @@ it("a waiting Run whose agent left the Room starts at once, even with the worksp
   const deps = makeTestDeps({ billing: { ...LIMITED, workspaceMaxWorkingRuns: 1 } });
   const { owner, roomId, agentIds, runIds } = await fourQueuedRuns(deps, ada);
   const [first = "", second = ""] = runIds;
-  expect(await startAll(deps, owner, [first, second])).toEqual(["working", "waiting"]);
+  expect(await startOneByOne(deps, owner, [first, second])).toEqual(["working", "waiting"]);
 
   const removed = await removeRoomAgent(deps, owner, { roomId, eventId: randomUUID(), agentId: agentIds[1] ?? "" });
   if (!removed.ok) throw new Error(removed.error.code);
@@ -143,7 +154,7 @@ it("a waiting Run of a Room archived meanwhile is answered removed, even with th
   const asked = await postMessage(deps, owner, { roomId, eventId: randomUUID(), text: "the quarter, please" });
   if (!asked.ok) throw new Error(asked.error.code);
   const [waiting] = await queueRuns(deps, owner, { roomId, triggerSeq: asked.value.event.seq, agentIds: [iris] });
-  expect(await startAll(deps, owner, [runIds[0] ?? "", waiting?.runId ?? ""])).toEqual(["working", "waiting"]);
+  expect(await startOneByOne(deps, owner, [runIds[0] ?? "", waiting?.runId ?? ""])).toEqual(["working", "waiting"]);
 
   const archived = await archiveRoomStoppingRuns(deps, owner, { roomId, eventId: randomUUID() });
   if (!archived.ok) throw new Error(archived.error.code);
@@ -156,7 +167,7 @@ it("a waiting Run starts on its next ask once its workspace's plan no longer hol
   const deps = makeTestDeps({ billing: { ...LIMITED, workspaceMaxWorkingRuns: 1 } });
   const { owner, runIds } = await fourQueuedRuns(deps, ada);
   const [first = "", second = ""] = runIds;
-  expect(await startAll(deps, owner, [first, second])).toEqual(["working", "waiting"]);
+  expect(await startOneByOne(deps, owner, [first, second])).toEqual(["working", "waiting"]);
 
   await setWorkspacePlan(deps, owner, { plan: "internal", actor: "operator:test" });
 
