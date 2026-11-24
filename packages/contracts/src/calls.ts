@@ -80,6 +80,12 @@ export const CallResponse = z.strictObject({
    * while the gateway has not answered.
    */
   meetingState: MeetingState.nullable().default(null),
+  /**
+   * #1294: the people in a call inside the Room now, as its media server lists them, for whoever has not joined it yet;
+   * empty for an external meeting, a reading that could not list them, and an API from before #1294. Ids only: the
+   * Room names its own people.
+   */
+  people: z.array(z.strictObject({ userId: UserId })).default([]),
   agents: z.array(
     z.strictObject({
       agentId: AgentId,

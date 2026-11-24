@@ -18,6 +18,7 @@ const CALL: CallResponse = {
   startedAt: "2026-11-22T10:00:00.000Z",
   platform: "livekit",
   meetingState: null,
+  people: [],
   agents: [{ agentId: SCOUT, name: "Scout", state: "joining", silencedUntil: null, handRaised: false }],
 };
 const JOIN: CallJoinResponse = {
@@ -38,9 +39,11 @@ type Answer = { status: number; body: unknown };
 const NO_CALL: Answer = { status: 200, body: { call: null } };
 const IN_CALL: Answer = { status: 200, body: { call: CALL } };
 /** The call with Scout in it, or (#1294) gone from it while the call goes on. */
-const WITH_SCOUT = (state: CallResponse["agents"][number]["state"]): Answer => ({
+const WITH_SCOUT = (state: CallResponse["agents"][number]["state"], people: string[] = []): Answer => ({
   status: 200,
-  body: { call: { ...CALL, agents: [{ ...CALL.agents[0], state }] } },
+  body: {
+    call: { ...CALL, people: people.map((userId) => ({ userId })), agents: [{ ...CALL.agents[0], state }] },
+  },
 });
 const NOT_FOUND = (detail?: string) => ({
   status: 404,
@@ -196,6 +199,16 @@ it("the header does not show an agent that left the call as in it", async () => 
   openRoom({ [ACTIVE]: always(WITH_SCOUT("left")) }, { admin: false, events: [started(1, BRUNO)] });
   const join = await within(await header()).findByRole("button", { name: "Join call" });
   expect(join).toHaveAccessibleDescription("Call in progress");
+});
+
+// fails if: whoever has not joined does not see the people in the call, by the Room's names, or sees themselves (#1294)
+it("before joining, the header shows the people in the call by the Room's names, then its agents", async () => {
+  openRoom(
+    { [ACTIVE]: always(WITH_SCOUT("in_call", [BRUNO, USER.id])) },
+    { admin: false, events: [started(1, BRUNO)] },
+  );
+  const join = await within(await header()).findByRole("button", { name: "Join call" });
+  await waitFor(() => expect(join).toHaveAccessibleDescription("Call in progress with Bruno Souza and Scout"));
 });
 
 // fails if: the API's refusal to let the person in is not shown, or the audio connects anyway

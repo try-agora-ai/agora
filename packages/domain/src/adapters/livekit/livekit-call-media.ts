@@ -57,6 +57,15 @@ export function createLiveKitCallMedia(options: { url: string; apiKey: string; a
         throw new CallMediaError("remove_participant", statusOf(error));
       }
     },
+    async listParticipants(room) {
+      try {
+        return (await rooms.listParticipants(room)).map((participant) => participant.identity);
+      } catch (error) {
+        // The room is gone, or not open yet: nobody is in it.
+        if (error instanceof TwirpError && error.code === "not_found") return [];
+        throw new CallMediaError("list_participants", statusOf(error));
+      }
+    },
     async closeRoom(room) {
       try {
         await rooms.deleteRoom(room);

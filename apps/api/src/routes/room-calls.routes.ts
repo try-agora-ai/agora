@@ -36,6 +36,7 @@ const toCallDto = (call: CallView): CallResponse => ({
   startedAt: call.startedAt.toISOString(),
   platform: call.platform,
   meetingState: call.meetingState,
+  people: call.people.map((userId) => ({ userId: toPublicId("user", userId) })),
   agents: call.agents.map((agent) => ({
     agentId: toPublicId("agent", agent.agentId),
     name: agent.name,

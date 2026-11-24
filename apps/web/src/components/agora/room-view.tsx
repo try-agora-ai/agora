@@ -689,6 +689,21 @@ export function RoomView({
   const agentsInCall: CallStripPerson[] = (activeCall?.agents ?? [])
     .filter((agent) => agent.state === "in_call")
     .map((agent) => ({ kind: "agent", name: agent.name, agentId: agent.agentId }));
+  // For whoever has not joined: the other people the media server has in the call, as the Room names them, then the
+  // agents.
+  const inCallBeforeJoining: CallStripPerson[] = [
+    ...(activeCall?.people ?? [])
+      .filter((person) => person.userId !== user.id)
+      .map((person): CallStripPerson => {
+        const version = photos.get(person.userId);
+        return {
+          kind: "person",
+          name: names.get(person.userId) ?? "Someone",
+          photo: version === undefined ? null : { userId: person.userId, version },
+        };
+      }),
+    ...agentsInCall,
+  ];
   // #1294: the Room header's one call control: the ways to start a call while none goes on, the call while one does.
   const callControl: CallControlState | undefined =
     personal || !callsShown
@@ -709,7 +724,7 @@ export function RoomView({
               presence: roomCall.connection !== null ? "in" : roomCall.presence.kind === "joining" ? "joining" : "out",
               who:
                 roomCall.connection === null
-                  ? agentsInCall
+                  ? inCallBeforeJoining
                   : connectedToCall.filter((participant) => !participant.self).map(whoIsInCall),
               onJoin: roomCall.join,
               onShow: showCallBand,

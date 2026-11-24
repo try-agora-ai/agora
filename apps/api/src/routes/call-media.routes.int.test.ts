@@ -112,3 +112,24 @@ it("reads only a signed webhook, and the room closing ends the call", async () =
   );
   expect(after.call).toBeNull();
 });
+
+// fails if: the call in progress does not list its people by public id, lists an agent as a person, or answers someone
+// of another workspace with anything but 404 (#1294)
+it("the call in progress lists the people in its room by public id, and is 404 to another workspace", async () => {
+  const { deps, app, media, mine, headers, room, callId } = await roomInACall();
+  const ada = toPublicId("user", mine.owner.userId);
+  media.participants.set(callId, [ada, toPublicId("agent", mine.agentId)]);
+
+  const active = await expectJson(
+    await app.request(`/rooms/${room}/calls/active`, { headers }),
+    200,
+    ActiveCallResponse,
+  );
+  expect(active.call?.people).toEqual([{ userId: ada }]);
+
+  await roomWithAgent(deps, zed);
+  const theirs = await signIn(deps, "google", zed);
+  const outside = await app.request(`/rooms/${room}/calls/active`, { headers: theirs });
+  expect(outside.status).toBe(404);
+  Problem.parse(await outside.json());
+});
