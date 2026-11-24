@@ -42,26 +42,46 @@ const input = (model: string, reasoningLevel?: AgentRuntimeInput["reasoningLevel
   onProgress: () => undefined,
 });
 
+/** The fields of a call to a model that carry its reasoning, in each provider's format, read from its JSON body. */
+type SentBody = {
+  reasoning?: unknown;
+  reasoning_effort?: unknown;
+  thinking?: unknown;
+  output_config?: unknown;
+  messages?: unknown[];
+};
+function bodyOf(body: unknown): SentBody {
+  if (typeof body !== "object" || body === null) throw new Error("the call to the model had no JSON body");
+  const field = (name: string): unknown => Reflect.get(body, name);
+  const messages = field("messages");
+  return {
+    reasoning: field("reasoning"),
+    reasoning_effort: field("reasoning_effort"),
+    thinking: field("thinking"),
+    output_config: field("output_config"),
+    ...(Array.isArray(messages) && { messages }),
+  };
+}
+
 async function throughGateway() {
   gateway = new FakeLlmGateway();
   gateway.models = ["gpt-6-luna", "claude-sonnet-5-5", "deepseek-flash"];
   const url = await gateway.start();
   const runtime = createPiAgentRuntime({ apiKey: "sk-openai-direct", gateway: { url, apiKey: "sk-gateway-test" } });
-  const sent = () =>
-    gateway?.requests.filter((each) => each.path !== "/v1/models").at(-1)?.body as Record<string, unknown>;
+  const sent = () => bodyOf(gateway?.requests.filter((each) => each.path !== "/v1/models").at(-1)?.body);
   return { runtime, gateway, sent };
 }
 
 async function direct() {
   openai = new FakeOpenAiResponses();
   const runtime = createPiAgentRuntime({ apiKey: "sk-openai-direct", baseUrl: await openai.start() });
-  const sent = () => openai?.requests.at(-1)?.body as Record<string, unknown>;
+  const sent = () => bodyOf(openai?.requests.at(-1)?.body);
   return { runtime, openai, sent };
 }
 
 /** A subscription's provider faked on the network: it keeps each body and answers a short text. */
 async function bySubscription(provider: "openai-codex" | "anthropic") {
-  const bodies: Record<string, unknown>[] = [];
+  const bodies: unknown[] = [];
   const server = createServer(async (request, response) => {
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(Buffer.from(chunk));
@@ -144,7 +164,7 @@ async function bySubscription(provider: "openai-codex" | "anthropic") {
       }),
     },
   });
-  return { runtime, sent: () => bodies.at(-1) };
+  return { runtime, sent: () => bodyOf(bodies.at(-1)) };
 }
 
 describe("the agent's reasoning level", () => {
@@ -185,7 +205,7 @@ describe("the agent's reasoning level", () => {
 
     await runtime.reply(input("claude-sonnet-5-5", level));
 
-    expect((sent().messages as unknown[]).at(-1)).toEqual({ role: "system", content: [], output_config: { effort } });
+    expect(sent().messages?.at(-1)).toEqual({ role: "system", content: [], output_config: { effort } });
   });
 
   // fails if: an OpenAI model that goes to OpenAI directly (a retired one) does not get the effort
@@ -204,7 +224,7 @@ describe("the agent's reasoning level", () => {
 
     await runtime.reply(input("gpt-5.3-codex", "medium"));
 
-    expect((sent()?.reasoning as { effort: string }).effort).toBe("medium");
+    expect(sent().reasoning).toMatchObject({ effort: "medium" });
   });
 
   // fails if: the subscription's Anthropic transport drops the level
@@ -213,8 +233,8 @@ describe("the agent's reasoning level", () => {
 
     await runtime.reply(input("claude-sonnet-4-6", "low"));
 
-    expect((sent()?.thinking as { type: string }).type).toBe("adaptive");
-    expect(sent()?.output_config).toEqual({ effort: "low" });
+    expect(sent().thinking).toMatchObject({ type: "adaptive" });
+    expect(sent().output_config).toEqual({ effort: "low" });
   });
 
   // fails if: `off` still asks DeepSeek to think, or the default of the port turns reasoning on for Agora's own calls
