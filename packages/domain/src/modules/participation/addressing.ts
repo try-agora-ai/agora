@@ -37,7 +37,8 @@ function sameWords(found: string[], target: string[], exact = false): boolean {
 export function callsByName(text: string, name: string, { exact = false } = {}): boolean {
   const target = words(name);
   if (target.length === 0) return false;
-  const all = words(text);
+  // #1328: a possessive is about someone, not to them ("Lumi's dashboard saved me"): it is not read as a name.
+  const all = words(text.replace(/\p{L}+['’]s\b/gu, " "));
   let start = 0;
   while (start < all.length && GREETINGS.has(all[start] ?? "")) start += 1;
   if (sameWords(all.slice(start, start + target.length), target, exact)) return true;
@@ -65,9 +66,7 @@ const QUESTION_STARTS = [
   "porque",
   "o que",
   "sera que",
-  "alguem sabe",
-  "alguem lembra",
-  "alguem tem",
+  "alguem",
   "voces sabem",
   "voces lembram",
   "sabe se",
@@ -81,6 +80,13 @@ const QUESTION_STARTS = [
   "why",
   "which",
   "does anyone",
+  "is anyone",
+  "is anybody",
+  "can anyone",
+  "can someone",
+  "could anyone",
+  "could someone",
+  "has anyone",
   "do we",
   "did we",
   "is there",
@@ -248,4 +254,43 @@ export function isAcknowledgement(text: string, names: string[]): boolean {
   const named = new Set(names.flatMap((name) => words(name)));
   const said = words(text).filter((word) => !named.has(word));
   return said.every((word) => ACKNOWLEDGEMENTS.has(word));
+}
+
+/**
+ * #1328: the names of `names` said together as the line's opening, joined by "e", "and" or commas ("Atlas e Lumi, …",
+ * "lumi and nina i want…"): a call to all of them, where `callsByName` only sees the first.
+ */
+export function namesJoined(text: string, names: string[]): string[] {
+  const all = words(text);
+  const byWord = new Map(names.map((name) => [words(name).join(" "), name]));
+  const found: string[] = [];
+  let at = 0;
+  while (at < all.length && GREETINGS.has(all[at] ?? "")) at += 1;
+  for (;;) {
+    const name = byWord.get(all[at] ?? "");
+    if (name === undefined) break;
+    found.push(name);
+    at += 1;
+    if (all[at] === "e" || all[at] === "and") at += 1;
+  }
+  return found;
+}
+
+/** #1328: words of a check that someone hears or is there, in a call: "alguém me ouve?", "can you hear me?". */
+const PRESENCE_CHECK = [
+  /\b(me|nos|a gente) (ouv|escut)\w*/,
+  /\b(ouv|escut)\w* (me|a gente|bem)\b/,
+  /\b(hear|hearing) (me|us)\b/,
+  /\b(anyone|anybody|someone|somebody) (there|here|around)\b/,
+];
+
+/** #1328: whether the line checks that someone hears the speaker or is there; in a call an agent answers it. */
+export function isPresenceCheck(text: string): boolean {
+  const plain = words(text).join(" ");
+  return PRESENCE_CHECK.some((pattern) => pattern.test(plain));
+}
+
+/** #1328: whether the line is only a greeting ("oi gente, bom dia"), not one that opens a request ("hey Nina, can you…"). */
+export function isOnlyGreeting(text: string): boolean {
+  return isGreeting(text) && words(text).length <= 5 && !isQuestion(text);
 }

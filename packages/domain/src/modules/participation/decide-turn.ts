@@ -1,6 +1,15 @@
 import { err, ok, type Result } from "../../platform/result.ts";
 import type { TurnJudge, TurnJudgement, TurnJudgeReason } from "../../ports/turn-judge.ts";
-import { asksToBeQuiet, callsByName, isAcknowledgement, isGreeting, isGroupQuestion, isQuestion } from "./addressing.ts";
+import {
+  asksToBeQuiet,
+  callsByName,
+  isAcknowledgement,
+  isGroupQuestion,
+  isOnlyGreeting,
+  isPresenceCheck,
+  isQuestion,
+  namesJoined,
+} from "./addressing.ts";
 import type { AgentGateState, RulesRefusal } from "./decide-by-rules.ts";
 import { refuseSnapshot } from "./decide-by-rules.ts";
 import { EMPTY_GATE_STATE } from "./gate-state.ts";
@@ -146,16 +155,19 @@ export function decideTurnByRules(input: TurnInput): Result<RulesOutcome, RulesR
     if (free.length === 1 || lastAgent !== undefined) return final([lastAgent ?? (free[0] as Agent)], "one_to_one");
     return ok({ kind: "judge", mustAnswer: true, candidates: free, reasonIfChosen: "one_to_one" });
   }
-  if (input.channel === "voice" && isGreeting(line.text)) return final([lastAgent ?? (free[0] as Agent)], "greeting");
+  // In a call, a greeting to everyone or a check that someone hears gets an answer (#1307); the chat greets in silence.
+  if (input.channel === "voice" && (isOnlyGreeting(line.text) || isPresenceCheck(line.text))) {
+    return final([lastAgent ?? (free[0] as Agent)], "greeting");
+  }
   if (isQuestion(line.text)) {
     // In a call, a question to the group is the people's to answer first; the time rule, not a model, says it went
     // unanswered (#1307). The chat is read at its own pace: it does not wait.
     if (input.channel === "voice" && !unanswered) {
       return ok({ kind: "final", speak: [], reason: "question_pending", silentReason: "question_pending", waitQuestion: line });
     }
+    // Even a question plainly to the group may be the people's alone ("anyone up for lunch?"): the judge says.
     if (isGroupQuestion(line.text)) {
-      if (free.length === 1) return final(free, "group_question");
-      return ok({ kind: "judge", mustAnswer: true, candidates: free, reasonIfChosen: "group_question" });
+      return ok({ kind: "judge", mustAnswer: false, candidates: free, reasonIfChosen: "group_question" });
     }
     return ok({ kind: "judge", mustAnswer: false, candidates: free });
   }
@@ -247,12 +259,27 @@ function namedAgents(input: TurnInput, line: Line): Agent[] {
   const exact = input.agents.filter(
     (agent) => input.mentions.includes(agent.id) || callsByName(line.text, agent.name, { exact: true }),
   );
-  if (exact.length > 0) return exact;
+  if (exact.length > 0) return withJoined(input, line, exact);
   // A person present named exactly wins over an agent's name a letter off ("Alice" calls Alice, not Alise).
   if (input.people.some((name) => name !== line.speaker.name && callsByName(line.text, name, { exact: true }))) {
     return [];
   }
-  return input.agents.filter((agent) => callsByName(line.text, agent.name));
+  return withJoined(
+    input,
+    line,
+    input.agents.filter((agent) => callsByName(line.text, agent.name)),
+  );
+}
+
+/** The called agents and those named with them in one call: "Atlas e Lumi, …", "lumi and nina i want each…". */
+function withJoined(input: TurnInput, line: Line, called: Agent[]): Agent[] {
+  if (called.length === 0) return called;
+  const joined = namesJoined(
+    line.text,
+    input.agents.map((agent) => agent.name),
+  );
+  if (joined.length < 2) return called;
+  return input.agents.filter((agent) => called.includes(agent) || joined.includes(agent.name));
 }
 
 /**

@@ -95,13 +95,20 @@ export function summarize(results) {
     confusion: total,
     byCategory: groups("category"),
     byChannel: groups("channel"),
-    failed: failed.map((r) => `${r.id}:${r.score.fp > 0 ? "fp" : ""}${r.score.fn > 0 ? "fn" : ""}`),
+    failed: tally(failed.map((r) => `${r.id}:${r.score.fp > 0 ? "fp" : ""}${r.score.fn > 0 ? "fn" : ""}`)),
     p95RulesMs: p95(results.filter((r) => r.via === "rules").map((r) => r.ms)),
     p95JudgeMs: p95(results.filter((r) => r.via === "judge").map((r) => r.ms)),
     judgeCalls: results.filter((r) => r.via === "judge").length,
     tokens,
     costUsd: (tokens.input * PRICE.input + tokens.output * PRICE.output) / 1_000_000,
   };
+}
+
+/** Each failure once, with how many passes it failed in when more than one: "case:fp×3". */
+function tally(failures) {
+  const counts = new Map();
+  for (const failure of failures) counts.set(failure, (counts.get(failure) ?? 0) + 1);
+  return [...counts].map(([failure, count]) => (count > 1 ? `${failure}×${count}` : failure));
 }
 
 export function p95(values) {
