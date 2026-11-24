@@ -158,9 +158,12 @@ function decideTurnByRules(input: TurnInput): Result<RulesOutcome, SnapshotRefus
   // answer asked something back). A remark after it may be to the group, so that is the judge's.
   if (previous !== undefined && previous.speaker.kind === "agent" && lastAgent !== undefined) {
     const talkingWith = before.at(-2)?.speaker.name === line.speaker.name;
-    // A question to the group is not one: "anyone up for pizza?" right after the agent answered is the people's.
-    const asksOn = isQuestion(line.text) && !isGroupQuestion(line.text);
-    if (talkingWith && (asksOn || isQuestion(previous.text))) return final([lastAgent], "follow_up");
+    // A question to the group is not one, even after the agent asked something back: "anyone up for pizza?" right
+    // after the agent answered is the people's, or the judge's to say.
+    const toGroup = isGroupQuestion(line.text);
+    if (talkingWith && !toGroup && (isQuestion(line.text) || isQuestion(previous.text))) {
+      return final([lastAgent], "follow_up");
+    }
   }
   if (input.people.length <= 1) {
     // Alone with the agents, every line of the person is to them; which one is the judge's when it is not plain.

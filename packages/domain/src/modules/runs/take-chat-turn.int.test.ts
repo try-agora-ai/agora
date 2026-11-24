@@ -7,7 +7,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeTurnJudge } from "../../testing/fakes/turn-judge.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { memberOfRoom, roomWithAgents } from "../../testing/runs.ts";
-import { changeRoomTurnTaking, removeRoomAgent } from "../rooms/index.ts";
+import { changeRoomTurnTaking, postMessage, removeRoomAgent } from "../rooms/index.ts";
 import { postMessageAndRequestRuns } from "./request-runs.ts";
 import { takeChatTurn } from "./take-chat-turn.ts";
 
@@ -221,14 +221,34 @@ it("queues nothing for an agent that already has as many requests waiting as a m
   expect(await scene.turn(seq)).toEqual({ status: "decided", runs: 0 });
 });
 
-// fails if: a request to be quiet falls out of what the chat's turn reads after 20 messages, within its hour
-it("keeps an agent asked to be quiet out after more than 20 messages, within the hour", async () => {
+// fails if: a request to be quiet falls out of what the chat's turn reads in a busy Room, within its hour
+it("keeps an agent asked to be quiet out after more than a page of messages, within the hour", async () => {
   const scene = await chatWithTwoAgents(new FakeTurnJudge().willJudge({ agents: ["Nova"], reason: "to_the_group" }));
   await scene.say("Nova, be quiet for now please", scene.person);
-  for (let index = 0; index < 25; index += 1) await scene.say(`note ${index}`, index % 2 ? scene.person : scene.owner);
+  // More than the 200 messages of a page, all within the hour.
+  for (let index = 0; index < 210; index += 1) {
+    const posted = await postMessage(scene.deps, scene.owner, {
+      roomId: scene.roomId,
+      eventId: randomUUID(),
+      text: `note ${index}`,
+    });
+    if (!posted.ok) throw new Error(posted.error.code);
+  }
   const seq = await scene.say("does anyone know the churn of October?", scene.person);
 
   expect(await scene.turn(seq)).toEqual({ status: "decided", runs: 0 });
   const decided = scene.deps.logger.lines.filter((line) => line.msg === "turn decided");
   expect(decided.map(({ reason }) => reason).toSorted()).toEqual(["silenced", "to_the_group"]);
+});
+
+// fails if: in "only when called", an agent called by name in the chat (without an @mention) gets no run
+it("in a Room switched to 'called_only', still queues the run of an agent called by name", async () => {
+  const scene = await chatWithTwoAgents(new FakeTurnJudge());
+  await changeRoomTurnTaking(scene.deps, scene.owner, { roomId: scene.roomId, turnTaking: "called_only" });
+  const seq = await scene.say("Nova, when does the campaign go out?", scene.person);
+  const launchedBefore = scene.deps.runLauncher.launched.length;
+
+  expect(await scene.turn(seq)).toEqual({ status: "decided", runs: 1 });
+  expect(scene.deps.runLauncher.launched.slice(launchedBefore).map(({ agentId }) => agentId)).toEqual([scene.nova]);
+  expect(scene.judge.calls).toEqual([]);
 });

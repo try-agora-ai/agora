@@ -429,3 +429,30 @@ describe("review of #1328", () => {
     expect(decided.agents[0]).toBe("Atlas:silent:silenced");
   });
 });
+
+describe("review of #1328, round 2", () => {
+  // fails if: "both" about something other than the agents lets two agents answer
+  it("lets one agent answer when 'both' is about the subject, not the agents", async () => {
+    const judge = new FakeTurnJudge().willJudge({ agents: ["Lumi", "Atlas"], reason: "to_the_group" });
+
+    const decided = await decide(judge, input([["Ana", "Can someone check churn across both channels?"]]));
+
+    expect(decided.agents).toEqual(["Atlas:silent:floor_taken", "Lumi:speak:group_question"]);
+  });
+
+  // fails if: a question to the group after the agent asked something back is taken as a follow-up
+  it("puts a question to the group to the judge even when the agent's answer asked something back", async () => {
+    const judge = new FakeTurnJudge().willJudge({ agents: [], reason: "between_people" });
+
+    const decided = await decide(
+      judge,
+      input([
+        ["Ana", "Atlas, quando sai a campanha?"],
+        ["Atlas", "Na sexta. Quer os detalhes?"],
+        ["Ana", "Alguém quer pedir pizza?"],
+      ]),
+    );
+
+    expect(decided.agents).toEqual(["Atlas:silent:between_people", "Lumi:silent:between_people"]);
+  });
+});

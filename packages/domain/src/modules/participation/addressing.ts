@@ -300,7 +300,7 @@ const SEVERAL = [
   /\bcada (um|uma)\b/,
   /\b(todos|todas) (voces|os agents)\b/,
   /\b(voces dois|voces duas|os dois|as duas|ambos|ambas)\b/,
-  /\b(each of you|each one|all of you|both of you|both|every agent|all the agents|all agents)\b/,
+  /\b(each of you|each one of you|all of you|both of you|you both|you two|every agent|all the agents|all agents)\b/,
 ];
 
 /** #1328: whether the line asks more than one agent to answer; without it, a line no name called gets one answer. */

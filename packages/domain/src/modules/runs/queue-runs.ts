@@ -36,11 +36,11 @@ type QueueInput = {
   triggerSeq: number;
   agentIds: string[];
   /**
-   * #1328: a run nobody called for (the chat's turn, decided outside the Room's lock while the judge answered). Under
-   * the lock, the agent must still be active in the Room, the Room still in `natural` turn-taking, and the agent under
-   * `maxQueued` requests waiting, as a mention is (#383); otherwise no run.
+   * #1328: a run of the chat's turn, decided outside the Room's lock while the judge answered. Under the lock, the
+   * agent must still be active in the Room and under `maxQueued` requests waiting, as a mention is (#383); and, for an
+   * entry nobody called for (`uncalled`), the Room still in `natural` turn-taking. Otherwise no run.
    */
-  uncalled?: { maxQueued: number };
+  chatTurn?: { maxQueued: number; uncalled: boolean };
 };
 
 /** The queued event of the agent's run, and the steps that write the run row with it under the Room's lock. */
@@ -73,7 +73,7 @@ function queuedRun(
       kind = access.value.kind;
       // Stryker disable next-line ObjectLiteral: queueRuns and queueRunsIn only compare the code to event_id_conflict and answer [] for any other refusal, so err({}) writes and returns the same.
       if (access.value.archived) return err({ code: "room_archived" as const });
-      if (input.uncalled !== undefined) return admitUncalled(tx, auth, input, agentId, input.uncalled.maxQueued);
+      if (input.chatTurn !== undefined) return admitChatTurn(tx, auth, input, agentId, input.chatTurn);
       return ok(undefined);
     },
     change: async (tx: Tx) => {
@@ -108,9 +108,15 @@ function queuedRun(
   return { event, steps, admission };
 }
 
-/** #1328: under the Room's lock, whether a run nobody called for may still be queued for the agent. */
-async function admitUncalled(tx: Tx, auth: AuthContext, input: QueueInput, agentId: string, maxQueued: number) {
-  if ((await findRoomTurnFacts(tx, auth, input.roomId))?.turnTaking !== "natural") {
+/** #1328: under the Room's lock, whether a run of the chat's turn may still be queued for the agent. */
+async function admitChatTurn(
+  tx: Tx,
+  auth: AuthContext,
+  input: QueueInput,
+  agentId: string,
+  { maxQueued, uncalled }: { maxQueued: number; uncalled: boolean },
+) {
+  if (uncalled && (await findRoomTurnFacts(tx, auth, input.roomId))?.turnTaking !== "natural") {
     return err({ code: "called_only" as const });
   }
   if (!(await listRoomAgentIds(tx, auth, input.roomId)).includes(agentId))

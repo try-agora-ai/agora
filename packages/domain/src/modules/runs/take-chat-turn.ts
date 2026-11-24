@@ -18,11 +18,10 @@ import { hasRunForTrigger } from "./runs.repo.ts";
 
 type ChatTurnDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher" | "turnJudge" | "agentRequestCaps">;
 
-/**
- * How many lines of the conversation the turn reads. The judge reads only the last ones; the rest is there so a request
- * to be quiet within its hour is still seen in a busy Room (the chat keeps no state of its own).
- */
-const RECENT_LINES = 200;
+/** Messages read per page while looking back over the hour a request to be quiet lasts. */
+const PAGE = 200;
+/** How far back the turn reads: the hour a request to be quiet lasts in the chat (ADR-0117). */
+const QUIET_HOUR_MS = 60 * 60_000;
 /** The judge answers within this or the message stays between the people: a reply much later reads as out of place. */
 const JUDGE_TIMEOUT_MS = 5_000;
 
@@ -70,12 +69,7 @@ export async function takeChatTurn(
   const descriptions = await findAgentDescriptions(deps.db, auth, agentIds);
   const memberIds = (await listActiveRoomMembers(deps.db, auth, input.roomId)).map((member) => member.userId);
   const names = await findPeopleNames(deps.db, auth, memberIds);
-  const messages = await listMessagesUpTo(deps.db, auth, {
-    roomId: input.roomId,
-    upTo: input.seq,
-    after: 0,
-    limit: RECENT_LINES,
-  });
+  const messages = await messagesOfTheHour(deps, auth, input.roomId, input.seq);
   const lines = await toConversationLines(deps, auth, input.roomId, messages.reverse());
   const line = lines.find((one) => one.seq === input.seq);
   if (line === undefined) return { status: "skipped", reason: "not_a_person" };
@@ -120,16 +114,18 @@ export async function takeChatTurn(
       decideMs,
     });
   }
-  const speakers = decision.value.agents.flatMap((one) => (one.action === "silent" ? [] : [one.agentId]));
-  if (speakers.length === 0) return { status: "decided", runs: 0 };
+  const speaking = decision.value.agents.filter((one) => one.action !== "silent");
+  if (speaking.length === 0) return { status: "decided", runs: 0 };
   // Decided outside the Room's lock while the judge answered: queueing checks again, under it, that each agent is still
-  // in the Room, the Room still natural, and the agent's requests under the cap a mention has (#383).
-  const queued = await queueRuns(deps, auth, {
-    roomId: input.roomId,
-    triggerSeq: input.seq,
-    agentIds: speakers,
-    uncalled: { maxQueued: deps.agentRequestCaps.agentMaxQueuedRuns },
-  });
+  // in the Room and under the cap of requests a mention has (#383), and, for an entry nobody called for, that the Room
+  // is still natural. One called by name is answered in "only when called" too.
+  const queued = [];
+  for (const uncalled of [false, true]) {
+    const agentIds = speaking.filter((one) => (one.reason !== "addressed") === uncalled).map((one) => one.agentId);
+    if (agentIds.length === 0) continue;
+    const chatTurn = { maxQueued: deps.agentRequestCaps.agentMaxQueuedRuns, uncalled };
+    queued.push(...(await queueRuns(deps, auth, { roomId: input.roomId, triggerSeq: input.seq, agentIds, chatTurn })));
+  }
   for (const run of queued) {
     if (run.status !== "queued") continue;
     try {
@@ -147,4 +143,23 @@ export async function takeChatTurn(
     }
   }
   return { status: "decided", runs: queued.length };
+}
+
+/**
+ * #1328: the messages up to `seq`, the newest first, back to an hour before it (and the first one older, so the turn
+ * still sees what came just before): the chat keeps no state, so a request to be quiet is read from them, however busy
+ * the Room was. The judge reads only the last ones.
+ */
+async function messagesOfTheHour(deps: Pick<Deps, "db">, auth: AuthContext, roomId: string, seq: number) {
+  const all: Awaited<ReturnType<typeof listMessagesUpTo>> = [];
+  let upTo = seq;
+  for (;;) {
+    const page = await listMessagesUpTo(deps.db, auth, { roomId, upTo, after: 0, limit: PAGE });
+    all.push(...page);
+    const oldest = page.at(-1);
+    const newest = all[0];
+    if (page.length < PAGE || oldest === undefined || newest === undefined) return all;
+    if (newest.createdAt.getTime() - oldest.createdAt.getTime() > QUIET_HOUR_MS) return all;
+    upTo = oldest.seq - 1;
+  }
 }
