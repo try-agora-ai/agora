@@ -16,10 +16,13 @@ import {
 import { queueRuns } from "./queue-runs.ts";
 import { hasRunForTrigger } from "./runs.repo.ts";
 
-type ChatTurnDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher" | "turnJudge">;
+type ChatTurnDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher" | "turnJudge" | "agentRequestCaps">;
 
-/** How many lines of the conversation the turn reads; the Room's memory holds what is older. */
-const RECENT_LINES = 20;
+/**
+ * How many lines of the conversation the turn reads. The judge reads only the last ones; the rest is there so a request
+ * to be quiet within its hour is still seen in a busy Room (the chat keeps no state of its own).
+ */
+const RECENT_LINES = 200;
 /** The judge answers within this or the message stays between the people: a reply much later reads as out of place. */
 const JUDGE_TIMEOUT_MS = 5_000;
 
@@ -119,7 +122,14 @@ export async function takeChatTurn(
   }
   const speakers = decision.value.agents.flatMap((one) => (one.action === "silent" ? [] : [one.agentId]));
   if (speakers.length === 0) return { status: "decided", runs: 0 };
-  const queued = await queueRuns(deps, auth, { roomId: input.roomId, triggerSeq: input.seq, agentIds: speakers });
+  // Decided outside the Room's lock while the judge answered: queueing checks again, under it, that each agent is still
+  // in the Room, the Room still natural, and the agent's requests under the cap a mention has (#383).
+  const queued = await queueRuns(deps, auth, {
+    roomId: input.roomId,
+    triggerSeq: input.seq,
+    agentIds: speakers,
+    uncalled: { maxQueued: deps.agentRequestCaps.agentMaxQueuedRuns },
+  });
   for (const run of queued) {
     if (run.status !== "queued") continue;
     try {

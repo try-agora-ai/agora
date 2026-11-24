@@ -353,3 +353,79 @@ it("refuses a snapshot that mixes Rooms or holds a later line", async () => {
     error: { code: "future_line" },
   });
 });
+
+describe("review of #1328", () => {
+  // fails if: a question nobody named anyone in gets two agents' runs because the judge named two
+  it("lets one agent answer a line that does not ask several, even when the judge names two", async () => {
+    const judge = new FakeTurnJudge().willJudge({ agents: ["Lumi", "Atlas"], reason: "to_the_group" });
+
+    const decided = await decide(judge, input([["Ana", "alguém sabe o churn de outubro?"]]));
+
+    expect(decided.agents).toEqual(["Atlas:silent:floor_taken", "Lumi:speak:group_question"]);
+  });
+
+  // fails if: a line that asks each agent loses all but one
+  it("lets every agent the judge names answer a line that asks each of them", async () => {
+    const judge = new FakeTurnJudge().willJudge({ agents: ["Atlas", "Lumi"], reason: "to_an_agent" });
+
+    const decided = await decide(judge, input([["Ana", "quero a opinião de cada um: vale adiar o lançamento?"]]));
+
+    expect(decided.agents).toEqual(["Atlas:speak:to_an_agent", "Lumi:speak:to_an_agent"]);
+  });
+
+  // fails if: a question to the group right after an agent answered the same person is taken as a follow-up
+  it("puts a question to the group right after an agent's answer to the judge, not to that agent", async () => {
+    const judge = new FakeTurnJudge().willJudge({ agents: [], reason: "between_people" });
+
+    const decided = await decide(
+      judge,
+      input([
+        ["Ana", "Atlas, quando sai a campanha?"],
+        ["Atlas", "Na sexta."],
+        ["Ana", "alguém quer pedir pizza?"],
+      ]),
+    );
+
+    expect(decided.agents).toEqual(["Atlas:silent:between_people", "Lumi:silent:between_people"]);
+    expect(judge.calls).toHaveLength(1);
+  });
+
+  // fails if: in the chat, an agent that wrote five lines in ten minutes keeps entering uncalled, or the cap stops it
+  // answering a call by name
+  it("in the chat, caps an agent's uncalled entries at five lines in ten minutes, but not a call by name", async () => {
+    const busy: Array<[string, string]> = [];
+    for (let index = 0; index < 5; index += 1) busy.push(["Ana", `pergunta ${index}`], ["Lumi", `resposta ${index}`]);
+    const near = (said: Array<[string, string]>) => {
+      const turn = input(said);
+      const close = (line: Line, index: number) => ({ ...line, at: T0 + index * 10_000 });
+      const recent = turn.recent.map(close);
+      const last = turn.trigger.kind === "line" ? close(turn.trigger.line, recent.length) : undefined;
+      if (last === undefined) throw new Error("no line");
+      return { ...turn, recent, trigger: { kind: "line" as const, line: last }, now: last.at };
+    };
+    const judge = new FakeTurnJudge().willJudge({ agents: ["Lumi"], reason: "agent_expertise" });
+
+    const uncalled = await decide(judge, near([...busy, ["Bruno", "preciso de uma query de churn por mês"]]));
+    const called = await decide(new FakeTurnJudge(), near([...busy, ["Bruno", "Lumi, e o churn de setembro?"]]));
+
+    expect(uncalled.agents).toEqual(["Atlas:silent:floor_taken", "Lumi:silent:cap_reached"]);
+    expect(called.agents).toEqual(["Atlas:silent:addressed_to_someone_else", "Lumi:speak:addressed"]);
+  });
+
+  // fails if: a request to be quiet many lines back is forgotten while its hour has not passed
+  it("keeps an agent asked to be quiet out for its hour, however many lines came after", async () => {
+    const said: Array<[string, string]> = [["Ana", "Atlas, fica quieto um pouco"]];
+    for (let index = 0; index < 30; index += 1) said.push([index % 2 ? "Ana" : "Bruno", `linha ${index}`]);
+    said.push(["Ana", "alguém sabe quando é o lançamento?"]);
+    const turn = input(said);
+    const compact = (line: Line, index: number) => ({ ...line, at: T0 + index * 1_000 });
+    const recent = turn.recent.map(compact);
+    const last = turn.trigger.kind === "line" ? compact(turn.trigger.line, recent.length) : undefined;
+    if (last === undefined) throw new Error("no line");
+    const judge = new FakeTurnJudge().willJudge({ agents: ["Atlas"], reason: "to_the_group" });
+
+    const decided = await decide(judge, { ...turn, recent, trigger: { kind: "line", line: last }, now: last.at });
+
+    expect(decided.agents[0]).toBe("Atlas:silent:silenced");
+  });
+});

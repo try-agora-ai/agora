@@ -1,6 +1,7 @@
 import { err, ok, type Result } from "../../platform/result.ts";
 import type { TurnJudge, TurnJudgement, TurnJudgeReason } from "../../ports/turn-judge.ts";
 import {
+  asksSeveral,
   asksToBeQuiet,
   callsByName,
   isAcknowledgement,
@@ -67,6 +68,7 @@ type TurnReason =
   | "nothing_pending"
   | "judge_failed"
   | "floor_taken"
+  | "cap_reached"
   | TurnJudgeReason;
 
 type AgentTurn = {
@@ -89,6 +91,13 @@ export type TurnDecision = {
 
 /** Asked to be quiet, an agent keeps out on its own for this long; called by name, it answers (2026-11-12, ADR-0117). */
 const QUIET_FOR_MS = { text: 60 * 60_000, voice: 10 * 60_000 };
+/**
+ * #1328: in the chat, an agent that already wrote this many lines in the window enters no more uncalled (it still
+ * answers a call by name, a follow-up, or one person alone): a busy agent does not take over the Room.
+ */
+const TEXT_UNCALLED_CAP = { lines: 5, windowMs: 10 * 60_000 };
+/** The reasons of an entry nobody called for; the cap of the chat counts only these. */
+const CALLED: ReadonlySet<TurnReason> = new Set(["addressed", "follow_up", "one_to_one"]);
 /** How many of the last lines the judge reads; older ones are the Room memory's job. */
 const JUDGE_LINES = 10;
 
@@ -149,7 +158,9 @@ function decideTurnByRules(input: TurnInput): Result<RulesOutcome, SnapshotRefus
   // answer asked something back). A remark after it may be to the group, so that is the judge's.
   if (previous !== undefined && previous.speaker.kind === "agent" && lastAgent !== undefined) {
     const talkingWith = before.at(-2)?.speaker.name === line.speaker.name;
-    if (talkingWith && (isQuestion(line.text) || isQuestion(previous.text))) return final([lastAgent], "follow_up");
+    // A question to the group is not one: "anyone up for pizza?" right after the agent answered is the people's.
+    const asksOn = isQuestion(line.text) && !isGroupQuestion(line.text);
+    if (talkingWith && (asksOn || isQuestion(previous.text))) return final([lastAgent], "follow_up");
   }
   if (input.people.length <= 1) {
     // Alone with the agents, every line of the person is to them; which one is the judge's when it is not plain.
@@ -222,7 +233,10 @@ export async function decideTurn(
   }
   const via = { via: "judge" as const, model: judge.model };
   if (judged === "failed") return ok({ ...settle(input, [], "judge_failed", "judge_failed"), ...via });
-  let chosen = outcome.candidates.filter((agent) => judged.agents.includes(agent.name));
+  let chosen = judged.agents.flatMap((name) => outcome.candidates.filter((agent) => agent.name === name));
+  // Several answer only when the line asks several ("cada um", "each of you"); else the judge's first choice alone.
+  const asked = input.trigger.kind === "line" ? input.trigger.line.text : (dueQuestion(input)?.text ?? "");
+  if (chosen.length > 1 && !asksSeveral(asked)) chosen = chosen.slice(0, 1);
   // A judge that names no one where an agent must answer: the one of the candidates first brought.
   if (chosen.length === 0 && outcome.mustAnswer) chosen = outcome.candidates.slice(0, 1);
   const reason = outcome.reasonIfChosen ?? judged.reason;
@@ -253,6 +267,9 @@ function settle(
     if (!speaks) {
       const own = quietAsked && calledNow(agent) ? "asked_to_be_quiet" : silentFor(input, agent, silentReason);
       return { agentId: agent.id, action: "silent", reason: own, state };
+    }
+    if (input.channel === "text" && !CALLED.has(reason) && overCap(input, agent)) {
+      return { agentId: agent.id, action: "silent", reason: "cap_reached", state };
     }
     const uncalled = reason !== "addressed" && reason !== "follow_up";
     if (uncalled && input.mode === "raise_hand") {
@@ -315,6 +332,13 @@ function silenced(input: TurnInput, agent: Agent): boolean {
     return asksToBeQuiet(line.text) && input.now - line.at < QUIET_FOR_MS[input.channel];
   }
   return false;
+}
+
+/** Whether the agent wrote the chat's cap of lines within its window, before this decision. */
+function overCap(input: TurnInput, agent: Agent): boolean {
+  const since = input.now - TEXT_UNCALLED_CAP.windowMs;
+  const own = input.recent.filter((line) => line.speaker.kind === "agent" && line.speaker.id === agent.id);
+  return own.filter((line) => line.at >= since).length >= TEXT_UNCALLED_CAP.lines;
 }
 
 /** The agent, of `agents`, that spoke last in the lines: the people are already talking with it. */

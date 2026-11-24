@@ -2,11 +2,12 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { ChatTurnLauncher } from "../../ports/chat-turn-launcher.ts";
+import type { TurnJudge } from "../../ports/turn-judge.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeTurnJudge } from "../../testing/fakes/turn-judge.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { memberOfRoom, roomWithAgents } from "../../testing/runs.ts";
-import { changeRoomTurnTaking } from "../rooms/index.ts";
+import { changeRoomTurnTaking, removeRoomAgent } from "../rooms/index.ts";
 import { postMessageAndRequestRuns } from "./request-runs.ts";
 import { takeChatTurn } from "./take-chat-turn.ts";
 
@@ -32,9 +33,13 @@ function recordingChatTurns() {
 }
 
 /** A Room with Atlas and Nova, Ada its Owner and admin, and Bea a member: two people. */
-async function chatWithTwoAgents(judge = new FakeTurnJudge()) {
+async function chatWithTwoAgents<J extends TurnJudge>(judge: J, maxQueued = 5) {
   const chatTurns = recordingChatTurns();
-  const deps = makeTestDeps({ turnJudge: judge, chatTurns: chatTurns.launcher });
+  const deps = makeTestDeps({
+    turnJudge: judge,
+    chatTurns: chatTurns.launcher,
+    agentRequestCaps: { messageMaxAgents: 3, agentMaxQueuedRuns: maxQueued },
+  });
   const { owner, roomId, agentIds } = await roomWithAgents(deps, ada, ["Atlas", "Nova"]);
   const person = await memberOfRoom(deps, owner, roomId, bea);
   const [atlas, nova] = agentIds;
@@ -57,7 +62,7 @@ async function chatWithTwoAgents(judge = new FakeTurnJudge()) {
 // fails if: a message with no mention does not ask for the turn, or one that mentions an agent asks for it too (its
 // mention already called the agent, at no delay)
 it("asks for the turn of a person's message that mentions no agent, and only of such a message", async () => {
-  const scene = await chatWithTwoAgents();
+  const scene = await chatWithTwoAgents(new FakeTurnJudge());
   const before = scene.launched.length;
 
   const plain = await scene.say("does anyone know when the launch is?", scene.person);
@@ -124,7 +129,7 @@ it("queues nothing for a message the judge says is between people", async () => 
 
 // fails if: the Room's switch "called_only" lets an agent in uncalled, or asks the judge for nothing
 it("with the Room switched to 'called_only', no agent enters uncalled and the judge is not asked", async () => {
-  const scene = await chatWithTwoAgents();
+  const scene = await chatWithTwoAgents(new FakeTurnJudge());
   const switched = await changeRoomTurnTaking(scene.deps, scene.owner, {
     roomId: scene.roomId,
     turnTaking: "called_only",
@@ -138,7 +143,7 @@ it("with the Room switched to 'called_only', no agent enters uncalled and the ju
 
 // fails if: a member who is not an admin switches the Room, or one outside the Room learns it exists
 it("only an admin of the Room switches it; a person of another workspace gets not found", async () => {
-  const scene = await chatWithTwoAgents();
+  const scene = await chatWithTwoAgents(new FakeTurnJudge());
   const { auth: outsider } = await ownerOfNewWorkspace(scene.deps, eve);
 
   const byMember = await changeRoomTurnTaking(scene.deps, scene.person, {
@@ -156,10 +161,74 @@ it("only an admin of the Room switches it; a person of another workspace gets no
 
 // fails if: a turn asked with another workspace's id reads this Room's message
 it("decides nothing for a Room of another workspace", async () => {
-  const scene = await chatWithTwoAgents();
+  const scene = await chatWithTwoAgents(new FakeTurnJudge());
   const { auth: outsider } = await ownerOfNewWorkspace(scene.deps, eve);
   const seq = await scene.say("does anyone know when the launch is?", scene.person);
 
   expect(await scene.turn(seq, outsider.workspaceId)).toEqual({ status: "skipped", reason: "not_a_room" });
   expect(scene.judge.calls).toEqual([]);
+});
+
+/** A judge that names `agent`, after doing `meanwhile` while it "thinks": what a person does during its seconds. */
+function judgeThatWaits(agent: string) {
+  let meanwhile: () => Promise<void> = async () => undefined;
+  const judge: TurnJudge = {
+    model: "fake-slow-judge",
+    async judge() {
+      await meanwhile();
+      return { agents: [agent], reason: "to_the_group" };
+    },
+  };
+  return { judge, whileJudging: (act: () => Promise<void>) => (meanwhile = act) };
+}
+
+// fails if: an agent removed from the Room while the judge answered still gets a run (review of #1328)
+it("queues nothing for an agent removed from the Room while the judge was deciding", async () => {
+  const slow = judgeThatWaits("Nova");
+  const scene = await chatWithTwoAgents(slow.judge);
+  const seq = await scene.say("does anyone know the churn of October?", scene.person);
+  slow.whileJudging(async () => {
+    const removed = await removeRoomAgent(scene.deps, scene.owner, {
+      roomId: scene.roomId,
+      eventId: randomUUID(),
+      agentId: scene.nova,
+    });
+    if (!removed.ok) throw new Error(removed.error.code);
+  });
+
+  expect(await scene.turn(seq)).toEqual({ status: "decided", runs: 0 });
+});
+
+// fails if: a Room switched to "only when called" while the judge answered still gets an uncalled run
+it("queues nothing when the Room was switched to 'called_only' while the judge was deciding", async () => {
+  const slow = judgeThatWaits("Nova");
+  const scene = await chatWithTwoAgents(slow.judge);
+  const seq = await scene.say("does anyone know the churn of October?", scene.person);
+  slow.whileJudging(async () => {
+    await changeRoomTurnTaking(scene.deps, scene.owner, { roomId: scene.roomId, turnTaking: "called_only" });
+  });
+
+  expect(await scene.turn(seq)).toEqual({ status: "decided", runs: 0 });
+});
+
+// fails if: the chat's turn queues past the cap of requests waiting that a mention has (#383)
+it("queues nothing for an agent that already has as many requests waiting as a mention may", async () => {
+  const scene = await chatWithTwoAgents(new FakeTurnJudge().willJudge({ agents: ["Nova"], reason: "to_the_group" }), 1);
+  // Nova already has one request waiting, the cap here.
+  await scene.say("please pull the leads of October", scene.person, [scene.nova]);
+  const seq = await scene.say("does anyone know the churn of October?", scene.person);
+
+  expect(await scene.turn(seq)).toEqual({ status: "decided", runs: 0 });
+});
+
+// fails if: a request to be quiet falls out of what the chat's turn reads after 20 messages, within its hour
+it("keeps an agent asked to be quiet out after more than 20 messages, within the hour", async () => {
+  const scene = await chatWithTwoAgents(new FakeTurnJudge().willJudge({ agents: ["Nova"], reason: "to_the_group" }));
+  await scene.say("Nova, be quiet for now please", scene.person);
+  for (let index = 0; index < 25; index += 1) await scene.say(`note ${index}`, index % 2 ? scene.person : scene.owner);
+  const seq = await scene.say("does anyone know the churn of October?", scene.person);
+
+  expect(await scene.turn(seq)).toEqual({ status: "decided", runs: 0 });
+  const decided = scene.deps.logger.lines.filter((line) => line.msg === "turn decided");
+  expect(decided.map(({ reason }) => reason).toSorted()).toEqual(["silenced", "to_the_group"]);
 });

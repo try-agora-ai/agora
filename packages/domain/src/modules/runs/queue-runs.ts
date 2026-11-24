@@ -10,17 +10,29 @@ import { canAgentAnswer, canPostMessage, type RoomKind } from "../policy/index.t
 import {
   appendEvent,
   appendEventIn,
+  findRoomTurnFacts,
+  listRoomAgentIds,
   type NewRoomEvent,
   type RoomNotFound,
   type RunStatus,
   requireRoomAccess,
 } from "../rooms/index.ts";
 import { queuedEventId } from "./run-event-id.ts";
-import { findRun, insertQueuedRun } from "./runs.repo.ts";
+import { countQueuedRuns, findRun, insertQueuedRun } from "./runs.repo.ts";
 
 export type QueuedRun = { runId: string; agentId: string; created: boolean; status: RunStatus };
 
-type QueueInput = { roomId: string; triggerSeq: number; agentIds: string[] };
+type QueueInput = {
+  roomId: string;
+  triggerSeq: number;
+  agentIds: string[];
+  /**
+   * #1328: a run nobody called for (the chat's turn, decided outside the Room's lock while the judge answered). Under
+   * the lock, the agent must still be active in the Room, the Room still in `natural` turn-taking, and the agent under
+   * `maxQueued` requests waiting, as a mention is (#383); otherwise no run.
+   */
+  uncalled?: { maxQueued: number };
+};
 
 /** The queued event of the agent's run, and the steps that write the run row with it under the Room's lock. */
 function queuedRun(deps: Pick<Deps, "clock" | "logger">, auth: AuthContext, input: QueueInput, agentId: string) {
@@ -45,7 +57,9 @@ function queuedRun(deps: Pick<Deps, "clock" | "logger">, auth: AuthContext, inpu
       if (!canPostMessage(auth, access.value)) return err({ code: "not_room_admin" as const });
       kind = access.value.kind;
       // Stryker disable next-line ObjectLiteral: queueRuns and queueRunsIn only compare the code to event_id_conflict and answer [] for any other refusal, so err({}) writes and returns the same.
-      return access.value.archived ? err({ code: "room_archived" as const }) : ok(undefined);
+      if (access.value.archived) return err({ code: "room_archived" as const });
+      if (input.uncalled !== undefined) return admitUncalled(tx, auth, input, agentId, input.uncalled.maxQueued);
+      return ok(undefined);
     },
     change: async (tx: Tx) => {
       const agent = await findAgentRecord(tx, auth, agentId);
@@ -67,6 +81,17 @@ function queuedRun(deps: Pick<Deps, "clock" | "logger">, auth: AuthContext, inpu
     },
   };
   return { event, steps };
+}
+
+/** #1328: under the Room's lock, whether a run nobody called for may still be queued for the agent. */
+async function admitUncalled(tx: Tx, auth: AuthContext, input: QueueInput, agentId: string, maxQueued: number) {
+  if ((await findRoomTurnFacts(tx, auth, input.roomId))?.turnTaking !== "natural") {
+    return err({ code: "called_only" as const });
+  }
+  if (!(await listRoomAgentIds(tx, auth, input.roomId)).includes(agentId))
+    return err({ code: "agent_not_found" as const });
+  const queued = (await countQueuedRuns(tx, auth, input.roomId, [agentId])).get(agentId) ?? 0;
+  return queued >= maxQueued ? err({ code: "agent_queue_full" as const }) : ok(undefined);
 }
 
 /** ADR-0014: ids and state only. The source of the counter of runs created. */
@@ -93,12 +118,10 @@ export async function queueRuns(
   const queued: QueuedRun[] = [];
   for (const agentId of input.agentIds) {
     const { event: queuedEvent, steps } = queuedRun(deps, auth, input, agentId);
-    const outcome = await appendEvent<{ code: "agent_not_found" | "not_room_admin" | "room_archived" } | RoomNotFound>(
-      deps,
-      auth,
-      queuedEvent,
-      steps,
-    );
+    const outcome = await appendEvent<
+      | { code: "agent_not_found" | "not_room_admin" | "room_archived" | "called_only" | "agent_queue_full" }
+      | RoomNotFound
+    >(deps, auth, queuedEvent, steps);
     // The event id comes from the run's own key (message and agent): another event cannot hold it.
     if (!outcome.ok && outcome.error.code === "event_id_conflict") throw new Error("A run's queued event id is taken");
     if (!outcome.ok) continue;
@@ -128,7 +151,8 @@ export async function queueRunsIn(
   for (const agentId of input.agentIds) {
     const { event: queuedEvent, steps } = queuedRun(deps, auth, input, agentId);
     const outcome = await appendEventIn<
-      { code: "agent_not_found" | "not_room_admin" | "room_archived" } | RoomNotFound
+      | { code: "agent_not_found" | "not_room_admin" | "room_archived" | "called_only" | "agent_queue_full" }
+      | RoomNotFound
     >(tx, deps, auth, queuedEvent, steps);
     if (!outcome.ok && outcome.error.code === "event_id_conflict") throw new Error("A run's queued event id is taken");
     if (!outcome.ok) continue;

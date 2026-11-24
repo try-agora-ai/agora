@@ -294,3 +294,17 @@ export function isPresenceCheck(text: string): boolean {
 export function isOnlyGreeting(text: string): boolean {
   return isGreeting(text) && words(text).length <= 5 && !isQuestion(text);
 }
+
+/** #1328: words that ask several agents at once: "cada um", "each of you", "both", "os dois". */
+const SEVERAL = [
+  /\bcada (um|uma)\b/,
+  /\b(todos|todas) (voces|os agents)\b/,
+  /\b(voces dois|voces duas|os dois|as duas|ambos|ambas)\b/,
+  /\b(each of you|each one|all of you|both of you|both|every agent|all the agents|all agents)\b/,
+];
+
+/** #1328: whether the line asks more than one agent to answer; without it, a line no name called gets one answer. */
+export function asksSeveral(text: string): boolean {
+  const plain = words(text).join(" ");
+  return SEVERAL.some((pattern) => pattern.test(plain));
+}
