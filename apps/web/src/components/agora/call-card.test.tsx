@@ -3,7 +3,7 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { NO_ROOMS, ROOM_A, renderApp, roomDetail, SIGNED_IN, USER } from "@/testing/render-app.tsx";
 
-// #1043: a call reads in the chat as one card where it started; its lines are read in Meetings.
+// #1043: a call reads in the chat as one card where it started; its lines are read in Calls, in Room details.
 
 const CALL_1 = "call_0199e5c2-7f3a-7b4c-8d5e-000000000001";
 const CALL_2 = "call_0199e5c2-7f3a-7b4c-8d5e-000000000002";
@@ -52,7 +52,7 @@ function openRoom(events: RoomEvent[], routes: Parameters<typeof renderApp>[0] =
       "/api/rooms": NO_ROOMS,
       [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
       [`/api/rooms/${ROOM_A.id}/events`]: { status: 200, body: { events, lastSeq: events.at(-1)?.seq ?? 0 } },
-      [`${CALLS}/active`]: { status: 200, body: { call: null } },
+      [`${CALLS}/active?include=people`]: { status: 200, body: { call: null } },
       ...routes,
     },
     `/rooms/${ROOM_A.id}`,
@@ -60,7 +60,7 @@ function openRoom(events: RoomEvent[], routes: Parameters<typeof renderApp>[0] =
 }
 
 const cardTexts = async () =>
-  (await screen.findAllByRole("button", { name: / · Open in Meetings/ })).map((card) => card.textContent);
+  (await screen.findAllByRole("button", { name: / · Open in Calls/ })).map((card) => card.textContent);
 
 // fails if: the chat still shows each line spoken, a call gets more than one card, or an agent's reply is folded away
 it("each call is one card with its number of lines, the lines out of the chat and the replies in it", async () => {
@@ -77,8 +77,8 @@ it("each call is one card with its number of lines, the lines out of the chat an
   const conversation = await screen.findByRole("log", { name: "Conversation" });
   await within(conversation).findByText("The launch is on Friday.");
   expect(await cardTexts()).toEqual([
-    "Google Meet call · 2 lines · Open in Meetings",
-    "Google Meet call · 1 line · Open in MeetingsLive",
+    "Google Meet call · 2 lines · Open in Calls",
+    "Google Meet call · 1 line · Open in CallsLive",
   ]);
   expect(within(conversation).queryByText(/What is the deadline\?/)).toBeNull();
   expect(within(conversation).queryByText(/New call here\./)).toBeNull();
@@ -109,7 +109,7 @@ it("a call whose start is not loaded yet has its card at its first loaded line, 
   );
 
   await screen.findByRole("button", { name: /^Zoom call/ });
-  expect(await cardTexts()).toEqual(["Zoom call · 2 lines · Open in MeetingsLive"]);
+  expect(await cardTexts()).toEqual(["Zoom call · 2 lines · Open in CallsLive"]);
   expect(api.requests.filter((request) => request === `GET ${CALLS}/${CALL_1}`)).toHaveLength(1);
 });
 
@@ -153,8 +153,8 @@ it("every call whose start is not loaded is named by its own reading", async () 
   answerTeams({ status: 200, body: callPage(CALL_2, "teams", "Microsoft Teams call") });
   await screen.findByRole("button", { name: /^Microsoft Teams call/ });
   expect(await cardTexts()).toEqual([
-    "Room call · 1 line · Open in Meetings",
-    "Microsoft Teams call · 1 line · Open in Meetings",
+    "Room call · 1 line · Open in Calls",
+    "Microsoft Teams call · 1 line · Open in Calls",
   ]);
   const conversation = screen.getByRole("log", { name: "Conversation" });
   expect(within(conversation).getByText("The Room call ended")).toBeTruthy();
@@ -171,17 +171,14 @@ it("a call of the Room reads as a Room call, and an external meeting's call by i
     started(4, CALL_2, "zoom"),
   ]);
 
-  expect(await cardTexts()).toEqual([
-    "Room call · 1 line · Open in Meetings",
-    "Zoom call · 0 lines · Open in MeetingsLive",
-  ]);
+  expect(await cardTexts()).toEqual(["Room call · 1 line · Open in Calls", "Zoom call · 0 lines · Open in CallsLive"]);
   const conversation = screen.getByRole("log", { name: "Conversation" });
   expect(within(conversation).getByText("The Room call ended")).toBeTruthy();
   expect(conversation.textContent).not.toContain("Google Meet");
 });
 
-// fails if: the card does not open Meetings at its own call
-it("the card opens the call in Meetings", async () => {
+// fails if: the card does not open its own call in the Calls section of Room details (#1294)
+it("the card opens the call in the Calls section of Room details", async () => {
   const page: RoomCallResponse = {
     callId: CALL_1,
     state: "ended",
@@ -204,20 +201,25 @@ it("the card opens the call in Meetings", async () => {
 
   fireEvent.click(await screen.findByRole("button", { name: /^Google Meet call/ }));
 
-  const meetings = await screen.findByRole("complementary", { name: "Meetings" });
-  fireEvent.mouseDown(await within(meetings).findByRole("tab", { name: "Transcript · 1" }));
-  expect(await within(meetings).findByText("What is the deadline?")).toBeTruthy();
+  const details = await screen.findByRole("complementary", { name: "Room details" });
+  expect(within(details).getByRole("button", { name: "Calls" })).toHaveAttribute("aria-current", "location");
+  fireEvent.mouseDown(await within(details).findByRole("tab", { name: "Transcript · 1" }));
+  expect(await within(details).findByText("What is the deadline?")).toBeTruthy();
+  fireEvent.click(within(details).getByRole("button", { name: "All calls" }));
+  expect(await within(details).findByRole("heading", { name: "Calls" })).toBeVisible();
   expect(api.requests).toContain(`GET ${CALLS}/${CALL_1}`);
 });
 
-// fails if: the Room's header does not open Meetings at the list
-it("the header's Meetings opens the list of the Room's calls", async () => {
+// fails if: the call history is still a button of the Room's header, or Calls in Room details does not list the calls
+it("the Room's calls are a section of Room details, not a button of the header", async () => {
   openRoom([started(1, CALL_1), ended(2, CALL_1)], { [CALLS]: { status: 200, body: { calls: [] } } });
 
-  fireEvent.click(await screen.findByRole("button", { name: "Meetings" }));
-
-  const meetings = await screen.findByRole("complementary", { name: "Meetings" });
-  expect(await within(meetings).findByText("No meetings yet.")).toBeTruthy();
+  await screen.findByRole("button", { name: /^Google Meet call/ });
+  expect(screen.queryByRole("button", { name: "Meetings" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Room details" }));
+  const details = await screen.findByRole("complementary", { name: "Room details" });
+  fireEvent.click(within(details).getByRole("button", { name: "Calls" }));
+  expect(await within(details).findByText("No calls yet.")).toBeTruthy();
 });
 
 // fails if: the Room does not show that someone in an external meeting paused its transcription, or the lines of its
@@ -239,7 +241,7 @@ it("an external meeting's call counts its external speakers' lines and shows the
 
   const conversation = await screen.findByRole("log", { name: "Conversation" });
   expect(await within(conversation).findByText("Transcription paused at someone's request")).toBeTruthy();
-  expect(await cardTexts()).toEqual(["Google Meet call · 2 lines · Open in MeetingsLive"]);
+  expect(await cardTexts()).toEqual(["Google Meet call · 2 lines · Open in CallsLive"]);
 });
 
 // fails if: the Room does not show the system's line of a call that ended with no line spoken in it (#1278)

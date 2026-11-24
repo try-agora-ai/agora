@@ -4,9 +4,9 @@ import { useState } from "react";
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
-import { RoomMeetingsPanel } from "./room-meetings-panel.tsx";
+import { RoomCalls } from "./room-calls.tsx";
 
-// #1043: Meetings, the Room's calls with each one's summary and transcript.
+// #1043, #1294: Calls, the Room's calls with each one's summary and transcript.
 
 const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const CALL_1 = "call_0199e5c2-7f3a-7b4c-8d5e-000000000001";
@@ -52,13 +52,12 @@ function renderPanel(routes: Parameters<typeof fakeApiFetch>[0], callId: string 
   function Panel() {
     const [open, setOpen] = useState(callId);
     return (
-      <RoomMeetingsPanel
+      <RoomCalls
         client={client}
         roomId={ROOM_ID}
         events={[]}
         callId={open}
         onOpenCall={setOpen}
-        onClose={() => undefined}
         onSignedOut={() => undefined}
         now={NOW}
       />
@@ -68,13 +67,13 @@ function renderPanel(routes: Parameters<typeof fakeApiFetch>[0], callId: string 
   return api;
 }
 
-const meetingRows = () =>
-  within(screen.getByRole("list", { name: "Meetings of the Room" }))
+const callRows = () =>
+  within(screen.getByRole("list", { name: "Calls of the Room" }))
     .getAllByRole("button")
     .map((row) => row.textContent);
 
 // fails if: a call loses its state, its length, its lines or its agents in the list
-it("lists the Room's meetings with when, how long, how many lines and which agents, live and scheduled marked", async () => {
+it("lists the Room's calls with when, how long, how many lines and which agents, live and scheduled marked", async () => {
   renderPanel({
     [CALLS]: {
       status: 200,
@@ -95,8 +94,9 @@ it("lists the Room's meetings with when, how long, how many lines and which agen
     },
   });
 
-  await screen.findByRole("list", { name: "Meetings of the Room" });
-  const rows = meetingRows();
+  await screen.findByRole("list", { name: "Calls of the Room" });
+  expect(screen.getByRole("heading", { name: "Calls" })).toBeVisible();
+  const rows = callRows();
   expect(rows).toHaveLength(2);
   expect(rows[0]).toContain("Scheduled");
   expect(rows[0]).toContain("0 lines · Atlas");
@@ -104,8 +104,8 @@ it("lists the Room's meetings with when, how long, how many lines and which agen
   expect(rows[1]).toContain("25 min · 3 lines · Atlas");
 });
 
-// fails if: opening a meeting does not show its summary before the transcript, or Back loses the list
-it("opens a meeting at its summary, rendered as Markdown, then its whole transcript, and goes back to the list", async () => {
+// fails if: opening a call does not show its summary before the transcript, or Back loses the list
+it("opens a call at its summary, rendered as Markdown, then its whole transcript, and goes back to the list", async () => {
   const api = renderPanel({
     [CALLS]: [
       { status: 200, body: { calls: [listing()] } },
@@ -129,8 +129,8 @@ it("opens a meeting at its summary, rendered as Markdown, then its whole transcr
   ]);
   expect(api.requests).toContain(`GET ${CALLS}/${CALL_1}`);
 
-  fireEvent.click(screen.getByRole("button", { name: "All meetings" }));
-  expect(await screen.findByRole("list", { name: "Meetings of the Room" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "All calls" }));
+  expect(await screen.findByRole("list", { name: "Calls of the Room" })).toBeTruthy();
 });
 
 // fails if: the search does not narrow the transcript, or matches only the text and not who spoke
@@ -188,8 +188,8 @@ it("tells a call of the Room from an external meeting's call by its icon, in the
     [`${CALLS}/${CALL_2}`]: { status: 200, body: page({ callId: CALL_2, platform: "livekit", title: "Room call" }) },
   });
 
-  await screen.findByRole("list", { name: "Meetings of the Room" });
-  const rows = within(screen.getByRole("list", { name: "Meetings of the Room" })).getAllByRole("button");
+  await screen.findByRole("list", { name: "Calls of the Room" });
+  const rows = within(screen.getByRole("list", { name: "Calls of the Room" })).getAllByRole("button");
   expect(rows.map((row) => row.querySelector("svg")?.dataset.platform)).toEqual(["livekit", "zoom"]);
   expect(rows[0]).toHaveTextContent(/^Room call/);
   expect(rows[1]).toHaveTextContent(/^Zoom call/);
@@ -199,14 +199,14 @@ it("tells a call of the Room from an external meeting's call by its icon, in the
   expect(heading.querySelector("svg")?.dataset.platform).toBe("livekit");
 });
 
-// fails if: a Room with no calls shows an empty list instead of saying what Meetings holds, or speaks of Google Meet
+// fails if: a Room with no calls shows an empty list instead of saying what Calls holds, or speaks of Google Meet
 // only, when a call of the Room is kept here too (#1293)
-it("a Room without calls says that meetings are kept here", async () => {
+it("a Room without calls says that they are kept here", async () => {
   renderPanel({ [CALLS]: { status: 200, body: { calls: [] } } });
 
-  expect(await screen.findByText("No meetings yet.")).toBeTruthy();
+  expect(await screen.findByText("No calls yet.")).toBeTruthy();
   expect(screen.getByText("When a call of this Room ends, its summary and transcript are kept here.")).toBeTruthy();
-  expect(screen.queryByRole("list", { name: "Meetings of the Room" })).toBeNull();
+  expect(screen.queryByRole("list", { name: "Calls of the Room" })).toBeNull();
 });
 
 // fails if: a failed reading leaves the panel loading forever, or Try again does not read again
@@ -219,16 +219,16 @@ it("a failed reading says so and reads again on Try again", async () => {
   });
 
   const failed = await screen.findByRole("alert");
-  expect(failed).toHaveTextContent("Could not load meetings.");
+  expect(failed).toHaveTextContent("Could not load calls.");
   fireEvent.click(within(failed).getByRole("button"));
 
-  expect(await screen.findByRole("list", { name: "Meetings of the Room" })).toBeTruthy();
+  expect(await screen.findByRole("list", { name: "Calls of the Room" })).toBeTruthy();
   expect(api.requests.filter((request) => request === `GET ${CALLS}`)).toHaveLength(2);
 });
 
-// fails if: the meeting's notes (decisions, tasks with owner and deadline, open questions) are not on its Summary, or
+// fails if: the call's notes (decisions, tasks with owner and deadline, open questions) are not on its Summary, or
 // the transcript is not on its own tab
-it("a meeting's Summary shows its notes with the tasks, and the transcript has a tab of its own", async () => {
+it("a call's Summary shows its notes with the tasks, and the transcript has a tab of its own", async () => {
   renderPanel(
     {
       [`GET ${CALLS}/${CALL_1}`]: {

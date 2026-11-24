@@ -1004,7 +1004,12 @@ const noContent = async (res: Response): Promise<ApiResult<null>> => {
 /** #1043: the Room's call in progress, inside it or in an external meeting, `null` when there is none. */
 export const fetchActiveCall = (client: ApiClient, roomId: string, signal?: AbortSignal) =>
   read(
-    () => client.rooms[":roomId"].calls.active.$get({ param: { roomId } }, { init: { signal } }),
+    // #1294: with the people in the call, which a tab with an earlier bundle does not ask for.
+    () =>
+      client.rooms[":roomId"].calls.active.$get(
+        { param: { roomId }, query: { include: "people" } },
+        { init: { signal } },
+      ),
     200,
     ActiveCallResponse,
   );

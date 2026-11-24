@@ -41,7 +41,7 @@ function session(more: Partial<CallAudioSession> = {}): CallAudioSession {
 }
 
 function strip(presence: Parameters<typeof CallStrip>[0]["presence"], canEnd = false) {
-  const handlers = { onJoin: vi.fn(), onLeave: vi.fn(), onEnd: vi.fn() };
+  const handlers = { onLeave: vi.fn(), onEnd: vi.fn() };
   render(<CallStrip presence={presence} whoIs={whoIs} canEnd={canEnd} ending={false} endError={null} {...handlers} />);
   return handlers;
 }
@@ -58,12 +58,12 @@ const people = () =>
       return read.textContent;
     });
 
-// fails if: a person outside the call cannot join it, or is offered what only someone in it has
-it("out of the call: says one is going on and offers Join call", () => {
-  const { onJoin } = strip({ kind: "out" });
+// fails if: a person outside the call is offered what only someone in it has, or a second Join call (#1294: the
+// header's call control is where one joins)
+it("out of the call: says one is going on, and leaves Join call to the header", () => {
+  strip({ kind: "out" });
   expect(band()).toHaveTextContent("Call in progress");
-  fireEvent.click(screen.getByRole("button", { name: "Join call" }));
-  expect(onJoin).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", { name: "Join call" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Leave" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Mute" })).toBeNull();
   expect(screen.queryByRole("list", { name: "People in the call" })).toBeNull();
@@ -155,17 +155,16 @@ it("with the audio held by the browser: offers to turn the sound on", () => {
   expect(current.startAudio).toHaveBeenCalledTimes(1);
 });
 
-// fails if: a failure to get in is not said, or the person cannot try again
-it("error: says why the person is not in the call and offers to join again", () => {
-  const { onJoin } = strip({ kind: "failed", message: "Couldn't connect to the call. Try again." });
+// fails if: a failure to get in is not said (#1294: trying again is the header's Join call)
+it("error: says why the person is not in the call", () => {
+  strip({ kind: "failed", message: "Couldn't connect to the call. Try again." });
   expect(screen.getByRole("alert")).toHaveTextContent("Couldn't connect to the call. Try again.");
-  fireEvent.click(screen.getByRole("button", { name: "Join call" }));
-  expect(onJoin).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", { name: "Join call" })).toBeNull();
 });
 
 // fails if: End call shows to whoever may not end it, or does nothing
 it("offers End call only to whoever may end it, and says why it did not end", () => {
-  const handlers = { onJoin: vi.fn(), onLeave: vi.fn(), onEnd: vi.fn() };
+  const handlers = { onLeave: vi.fn(), onEnd: vi.fn() };
   const { rerender } = render(
     <CallStrip presence={{ kind: "out" }} whoIs={whoIs} canEnd={false} ending={false} endError={null} {...handlers} />,
   );

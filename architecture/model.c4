@@ -1188,7 +1188,7 @@ model {
   agora.api.library -[dados]-> agora.postgres 'conexões (quem conectou, quando, a conta), state OAuth só pelo hash, Collections e Views (versão e auditoria); o estado do sync fica nos Connectors (ADR-0049)'
   agora.api.library -> agora.api.attention 'avisa o Owner'
   agora.api.gateway -> agora.api.memory 'ler prontuário, contestar, retirar, apagar e desligar; pessoal conserva cartão (ADR-0116, ADR-0111)'
-  agora.api.calls -> livekit 'abre e fecha o canal de áudio da call e assina os tokens de entrada (HTTP, porta CallMedia, #1214)'
+  agora.api.calls -> livekit 'abre e fecha o canal de áudio da call, assina os tokens de entrada e lista quem está nele, só por identidade (HTTP, porta CallMedia, #1214, #1294)'
   livekit -> agora.api.calls 'webhooks assinados com a chave da API: entrada, saída e canal fechado (#1214)'
   agora.web -> livekit 'áudio da call por WebRTC, com o token que a API deu (#1215)'
   agora.callBridge -> agora.api.calls 'lista as calls (internas e, #1255, de reunião externa), pede um token por agent, grava a fala de cada pessoa e de cada falante externo, espera a resposta a dizer e avisa o fim dela (HTTP interno, com token; #1216, #1217, ADR-0140)'
