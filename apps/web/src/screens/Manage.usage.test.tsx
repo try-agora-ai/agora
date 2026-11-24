@@ -101,6 +101,7 @@ it("Manage leads an Owner to Usage in credits, with each day, the top agents, pe
   expect(used).toHaveTextContent("Credits used4,500October 2026");
   expect(screen.getByRole("region", { name: "Model calls this month" })).toHaveTextContent("Model calls3");
   expect(screen.getByRole("region", { name: "Model cost" })).toHaveTextContent("Model cost$1.50");
+  expect(screen.queryByRole("note", { name: "Estimated usage" })).toBeNull();
   expect(items("Top agents")).toEqual([
     "Echo: 3,000 credits, 1 model call, 67%",
     "Atlas: 1,500 credits, 2 model calls, 33%",
@@ -144,6 +145,24 @@ it("a day that used little still shows a sliver of a bar, to the hundredth of a 
   expect(items("Credits by day").slice(0, 2)).toEqual([
     "Oct 1: 1,000 credits, 1 model call",
     "Oct 2: 1.83 credits, 1 model call",
+  ]);
+});
+
+// fails if: Usage does not say which part of the month was estimated from the Runs from before the usage events
+// (#1348, ADR-0156), or says so of a month all of whose use was recorded call by call
+it("Usage says how much of the month was estimated from the Runs from before each call was recorded", async () => {
+  const sources = [
+    { source: "run", count: 1, millicredits: 3_000_000 },
+    { source: "run_estimated", count: 2, millicredits: 1_500_000 },
+  ];
+  renderApp({ "/api/me": SIGNED_IN, [OCTOBER]: { status: 200, body: { ...USAGE.body, sources } } }, "/manage/usage");
+
+  expect(await screen.findByRole("note", { name: "Estimated usage" })).toHaveTextContent(
+    "1,500 credits of this month, from 2 runs, are estimated from what each run spent: they ran before Agora recorded each model call. A run counts as one model call.",
+  );
+  expect(items("By source")).toEqual([
+    "Agent runs: 3,000 credits, 1 model call, 67%",
+    "Agent runs, estimated: 1,500 credits, 2 model calls, 33%",
   ]);
 });
 

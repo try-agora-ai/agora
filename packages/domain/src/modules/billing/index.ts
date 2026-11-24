@@ -10,6 +10,7 @@ export {
 } from "./call-usage.ts";
 export { checkCreditBalances, expireDueCredits, findCreditBalance } from "./credit-balance.ts";
 export { adjustCredits, grantCredits } from "./credit-ledger.ts";
+export { runHasUsageEvents } from "./credit-usage.repo.ts";
 export { creditUsageOf } from "./credit-usage.ts";
 export {
   judgeWithCredits,

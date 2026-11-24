@@ -41,7 +41,7 @@ const pad = (value: number) => String(value).padStart(2, "0");
 const tokens = (count: number) => count.toLocaleString("en-US");
 
 /** #1340: the names of the sources of use; a source the screen does not know yet is shown as the API names it. */
-const SOURCE_NAME: Record<string, string> = { run: "Agent runs" };
+const SOURCE_NAME: Record<string, string> = { run: "Agent runs", run_estimated: "Agent runs, estimated" };
 
 /** A share of the period's total, the way whoever does not manage billing reads it: "42%". */
 const shareText = (millicredits: number, total: number) =>
@@ -185,6 +185,8 @@ function UsageContent({ usage, month }: { usage: CreditUsageResponse; month: Ret
   const days = month.days.map((day) => ({ ...day, ...(byDay.get(day.key) ?? { count: 0, millicredits: 0 }) }));
   const largestDay = Math.max(0, ...days.map((day) => day.millicredits));
   const total = usage.total.millicredits;
+  // #1348 (ADR-0156): the Runs from before Agora recorded each call, counted by what each spent.
+  const estimated = usage.sources.find((source) => source.source === "run_estimated");
   return (
     <>
       <div
@@ -210,6 +212,13 @@ function UsageContent({ usage, month }: { usage: CreditUsageResponse; month: Ret
           </section>
         )}
       </div>
+      {estimated !== undefined && (
+        <p role="note" aria-label="Estimated usage" className="text-xs text-muted-foreground">
+          {creditsText(estimated.millicredits)} of this month, from {estimated.count.toLocaleString("en-US")}{" "}
+          {estimated.count === 1 ? "run" : "runs"}, are estimated from what each run spent: they ran before Agora
+          recorded each model call. A run counts as one model call.
+        </p>
+      )}
       {usage.total.count === 0 ? (
         <div className="flex h-50 flex-col items-center justify-center gap-2 rounded-xl border border-border text-sm text-muted-foreground">
           <ChartColumn aria-hidden className="size-5" />
