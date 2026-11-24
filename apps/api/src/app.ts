@@ -16,6 +16,7 @@ import { calendarInviteRoutes } from "./routes/calendar-invites.routes.ts";
 import { callBridgeRoutes } from "./routes/call-bridge.routes.ts";
 import { callMediaWebhookRoutes } from "./routes/call-media-webhooks.routes.ts";
 import { collectionRoutes } from "./routes/collections.routes.ts";
+import { connectorsIndexingRoutes } from "./routes/connectors-indexing.routes.ts";
 import { conversationRoutes } from "./routes/conversations.routes.ts";
 import { directMessageRoutes } from "./routes/direct-messages.routes.ts";
 import { exampleRoutes } from "./routes/example.routes.ts";
@@ -92,6 +93,7 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       .route("/internal/call-bridge", callBridgeRoutes(deps))
       .route("/internal/meeting-gateway", meetingGatewayRoutes(deps))
       .route("/internal/calendar", calendarInviteRoutes(deps))
+      .route("/internal/connectors", connectorsIndexingRoutes(deps))
       // ADR-0150: the payment provider's webhooks, which carry no session.
       .route("/internal/payments", paymentWebhookRoutes(deps))
       .route("/example", exampleRoutes(deps))

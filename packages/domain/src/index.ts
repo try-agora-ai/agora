@@ -55,6 +55,7 @@ export {
 } from "./modules/agents/index.ts";
 export {
   adjustCredits,
+  allowsKnowledgeIndexing,
   type CallParticipant,
   CREDIT_GRANT_KINDS,
   type CreditGrantKind,

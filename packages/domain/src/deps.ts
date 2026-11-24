@@ -127,6 +127,11 @@ export type Deps = {
    */
   callBridgeToken?: string;
   /**
+   * ADR-0159 (#1350), on the API only: the token the API sends the Connectors (`CONNECTORS_API_TOKEN`), which they send
+   * back on the one internal route they call; absent, it answers 404.
+   */
+  connectorsToken?: string;
+  /**
    * #1232, on the API only: the Agora team's address the people's feedback is emailed to; absent, the feedback routes
    * answer 404 and the web offers no "Send feedback".
    */
