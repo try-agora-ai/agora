@@ -279,3 +279,68 @@ it("a new call of a held plan gets no agents with the switch on, though it has c
   const lines = await listEvents(deps.db, started.owner, { roomId: started.roomId, after: 0, limit: 100 });
   expect(lines.filter((event) => event.type === "call.out_of_credits")).toHaveLength(1);
 });
+
+/** A workspace on Starter, with credits to spare: only the silence makes its agents leave. */
+async function enforcedCallOf(deps: ReturnType<typeof makeTestDeps>, account = ADA) {
+  const started = await callOf(deps, account);
+  await setWorkspacePlan(deps, started.owner, { plan: "starter", actor: "operator:test" });
+  return started;
+}
+
+// fails if: the agents leave a call someone spoke in within 10 minutes, stay past 10 silent minutes, the Room is not
+// told (or told twice), the next join still brings them in, or another workspace's call is touched (#1370, ADR-0165)
+it("with billing enforced, the agents leave a call no one spoke in for 10 minutes, and the Room says why once", async () => {
+  const { deps, at } = depsAt(ON);
+  const { owner, roomId, agentId, callId } = await enforcedCallOf(deps);
+  const other = await enforcedCallOf(deps, ZED);
+  const report = (windows: CallUsageWindow[], id = callId) =>
+    receiveCallUsage(deps, { callId: id, reporter: "bridge", windows });
+
+  at.now = minute(3).getTime();
+  expect(await report([transcribed(owner, 2, 5_000), session(agentId, 2)])).toEqual({
+    ok: true,
+    value: { leave: false },
+  });
+  at.now = minute(12).getTime();
+  expect(await report([session(agentId, 11)])).toEqual({ ok: true, value: { leave: false } });
+  expect(await report([transcribed(other.owner, 11, 4_000)], other.callId)).toEqual({
+    ok: true,
+    value: { leave: false },
+  });
+
+  at.now = minute(13).getTime();
+  expect(await report([session(agentId, 12)])).toEqual({ ok: true, value: { leave: true } });
+  expect(await report([])).toEqual({ ok: true, value: { leave: true } });
+  expect(await joinCallAsBridge(deps, callId)).toMatchObject({ ok: true, value: { agents: [] } });
+  expect(await report([], other.callId)).toEqual({ ok: true, value: { leave: false } });
+  expect(await joinCallAsBridge(deps, other.callId)).toMatchObject({
+    ok: true,
+    value: { agents: [{ name: "Atlas" }] },
+  });
+
+  const lines = await listEvents(deps.db, owner, { roomId, after: 0, limit: 100 });
+  expect(
+    lines.filter((event) => event.type === "call.agents_idle").map((event) => [event.author, event.payload]),
+  ).toEqual([[{ type: "system" }, { callId }]]);
+  const otherLines = await listEvents(deps.db, other.owner, { roomId: other.roomId, after: 0, limit: 100 });
+  expect(otherLines.filter((event) => event.type === "call.agents_idle")).toEqual([]);
+});
+
+// fails if: a silent call loses its agents with the switch off or on the internal plan
+it("with the switch off, or on the internal plan, a silent call keeps its agents", async () => {
+  for (const [{ deps, at }, account] of [
+    [depsAt(), ADA],
+    [depsAt(ON), ZED],
+  ] as const) {
+    const { roomId, owner, agentId, callId } = await callOf(deps, account);
+    if (deps.billing === undefined) await setWorkspacePlan(deps, owner, { plan: "starter", actor: "operator:test" });
+    at.now = minute(30).getTime();
+    expect(await receiveCallUsage(deps, { callId, reporter: "bridge", windows: [session(agentId, 29)] })).toEqual({
+      ok: true,
+      value: { leave: false },
+    });
+    expect(await joinCallAsBridge(deps, callId)).toMatchObject({ ok: true, value: { agents: [{ name: "Atlas" }] } });
+    const lines = await listEvents(deps.db, owner, { roomId, after: 0, limit: 100 });
+    expect(lines.filter((event) => event.type === "call.agents_idle")).toEqual([]);
+  }
+});

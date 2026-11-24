@@ -1,5 +1,5 @@
 {
-  "id": "21ff7283-c784-4e94-86e8-59278a1e545b",
+  "id": "9c4fbf71-a9ab-4e9d-b83f-26ea672c734e",
   "prevId": "bfbe8d50-5c95-4baf-ae2e-6a8c823fc744",
   "version": "7",
   "dialect": "postgresql",
@@ -9696,7 +9696,7 @@
         },
         "room_event_type_check": {
           "name": "room_event_type_check",
-          "value": "\"room_event\".\"type\" in ('message.posted', 'reaction.changed', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed', 'member.suspended', 'member.reinstated', 'approval.requested', 'approval.approved', 'approval.declined', 'approval.expired', 'action.finished', 'approval.cancelled', 'room.archived', 'room.restored', 'agent.suspended', 'agent.reinstated', 'creation.proposed', 'creation.completed', 'creation.declined', 'memory.confirmed', 'memory.admitted', 'memory.contested', 'memory.conflicted', 'memory.superseded', 'memory.retracted', 'memory.erased', 'run.messages_read', 'call.started', 'call.utterance', 'call.ended', 'call.transcription_paused', 'call.nothing_to_summarize', 'call.out_of_credits')"
+          "value": "\"room_event\".\"type\" in ('message.posted', 'reaction.changed', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed', 'member.suspended', 'member.reinstated', 'approval.requested', 'approval.approved', 'approval.declined', 'approval.expired', 'action.finished', 'approval.cancelled', 'room.archived', 'room.restored', 'agent.suspended', 'agent.reinstated', 'creation.proposed', 'creation.completed', 'creation.declined', 'memory.confirmed', 'memory.admitted', 'memory.contested', 'memory.conflicted', 'memory.superseded', 'memory.retracted', 'memory.erased', 'run.messages_read', 'call.started', 'call.utterance', 'call.ended', 'call.transcription_paused', 'call.nothing_to_summarize', 'call.out_of_credits', 'call.agents_idle')"
         },
         "room_event_author_type_check": {
           "name": "room_event_author_type_check",

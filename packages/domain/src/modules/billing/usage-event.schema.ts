@@ -191,6 +191,8 @@ export const usageDebit = pgTable(
   (table) => [
     uniqueIndex("usage_debit_workspace_id_kind_usage_key_key").on(table.workspaceId, table.kind, table.usageKey),
     index("usage_debit_workspace_id_run_id_idx").on(table.workspaceId, table.runId),
+    // #1370 (ADR-0165): the spend-velocity sweep reads each workspace's debits of the last hour.
+    index("usage_debit_workspace_id_created_at_idx").on(table.workspaceId, table.createdAt),
     check("usage_debit_kind_check", sql`${table.kind} in ('debit', 'refund')`),
     check("usage_debit_amount_check", sql`${table.amountMillicredits} >= 0`),
     check(

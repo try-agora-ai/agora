@@ -6,6 +6,7 @@ export {
   type CallUsageSource,
   callHasUsage,
   hasCreditsForCall,
+  lastHeardInCall,
   listCallUsageEvents,
   recordCallWindowUsage,
 } from "./call-usage.ts";
@@ -48,6 +49,7 @@ export {
 export {
   admitRunIn,
   type BillingEnforcement,
+  billingEnforcedOn,
   creditsOf,
   debitRunCall,
   hasModelCredits,

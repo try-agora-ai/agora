@@ -171,6 +171,9 @@ function lineOf(
         icon: PhoneOff,
         text: "This workspace is out of credits: agents leave this call within 5 minutes, and new calls start without them",
       };
+    // #1370 (ADR-0165): no one spoke for 10 minutes with billing enforced; the agents left, the people's call goes on.
+    case "call.agents_idle":
+      return { icon: PhoneOff, text: "No one spoke for 10 minutes: agents left this call" };
   }
   const person = event.payload.name;
   switch (event.type) {

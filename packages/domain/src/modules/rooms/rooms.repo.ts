@@ -1680,14 +1680,16 @@ export function toRoomEvent(row: EventRow): RoomEvent {
     row.type === "call.ended" ||
     row.type === "call.transcription_paused" ||
     row.type === "call.nothing_to_summarize" ||
-    row.type === "call.out_of_credits"
+    row.type === "call.out_of_credits" ||
+    row.type === "call.agents_idle"
   ) {
     const callId = field("callId");
     if (typeof callId !== "string") throw new Error(`A ${row.type} event has no call`);
     if (
       row.type === "call.transcription_paused" ||
       row.type === "call.nothing_to_summarize" ||
-      row.type === "call.out_of_credits"
+      row.type === "call.out_of_credits" ||
+      row.type === "call.agents_idle"
     )
       return { ...base, type: row.type, payload: { callId } };
     if (row.type === "call.ended") {

@@ -7,6 +7,7 @@ import {
   insertUsageEvent,
   selectCallHasUsage,
   selectCallUsageEvents,
+  selectLastSpokenCallMinute,
   selectLatestCallWindowBefore,
 } from "./usage-event.repo.ts";
 
@@ -183,6 +184,19 @@ export async function callHasUsage(
   input: { callId: string },
 ): Promise<boolean> {
   return selectCallHasUsage(deps.db, scope, input.callId);
+}
+
+/**
+ * #1370 (ADR-0165): when anyone was last heard in the call: the end of the last minute a person was transcribed or an
+ * agent spoke in, or null when no one spoke yet.
+ */
+export async function lastHeardInCall(
+  deps: Pick<Deps, "db">,
+  scope: WorkspaceScope,
+  input: { callId: string },
+): Promise<Date | null> {
+  const minute = await selectLastSpokenCallMinute(deps.db, scope, input.callId);
+  return minute === null ? null : new Date(minute.getTime() + MINUTE_MS);
 }
 
 /** #1339: the minutes of a call of the workspace as the domain reads them; none for a call of another. */
