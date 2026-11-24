@@ -113,6 +113,12 @@
       ]
     },
     {
+      "area": "the shell's reads in the fake-API journeys",
+      "why": "#1366: library-reflow and web-chunks answer the API themselves and fail on any read they do not script; #1351 added one in Work's shell and only the night caught it",
+      "paths": ["^apps/web/src/screens/Work\\.tsx$", "^apps/web/src/lib/api\\.ts$", "^apps/web/src/hooks/"],
+      "specs": ["library-reflow.spec.ts", "web-chunks.spec.ts"]
+    },
+    {
       "area": "loading",
       "why": "The bundle's split decides what each page downloads",
       "paths": ["^apps/web/(vite\\.config|index\\.html)", "^apps/web/src/(main|App)"],
