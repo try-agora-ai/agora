@@ -757,6 +757,13 @@
       "when": 1795501817127,
       "tag": "0107_workspace_plan_past_due",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1795503302952,
+      "tag": "0108_usage_event_outside_run",
+      "breakpoints": true
     }
   ]
 }

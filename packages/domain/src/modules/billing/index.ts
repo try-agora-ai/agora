@@ -9,10 +9,12 @@ export {
   creditsOf,
   debitRunCall,
   hasCreditsForRun,
+  hasModelCredits,
   holdCreditsForRunIn,
   releaseRunIn,
   runCreditsOf,
   settleRunCredits,
 } from "./usage-debits.ts";
+export { type ModelCallUsage, recordModelUsage, usageCostBySource } from "./model-usage.ts";
 export { listRunUsageEvents, recordRunCallUsage, runUsageProfile } from "./usage-events.ts";
 export { findWorkspacePlan, holdOverduePlans, setWorkspacePlan } from "./workspace-plan.ts";
