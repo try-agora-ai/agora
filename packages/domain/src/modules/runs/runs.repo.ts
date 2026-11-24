@@ -598,6 +598,20 @@ export async function countWorkingRuns(db: Db | Tx, auth: AuthContext, roomId: s
   return row?.working ?? 0;
 }
 
+/**
+ * #1369 (ADR-0164): how many runs of the workspace work now, holding until the transaction ends the workspace's lock of
+ * its working places, so two runs starting at once count one after the other. A transaction-scoped advisory lock, taken
+ * only here and always after the Room's: no path that holds it waits for a Room.
+ */
+export async function countWorkspaceWorkingRunsLocked(tx: Tx, auth: AuthContext): Promise<number> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`run_working:${auth.workspaceId}`}, 0))`);
+  const [row] = await tx
+    .select({ working: sql<number>`count(*)::int` })
+    .from(run)
+    .where(and(inWorkspace(run.workspaceId, auth), eq(run.status, "working")));
+  return row?.working ?? 0;
+}
+
 /** #417: read the working marks for the caller's active Rooms in one query. */
 export async function findWorkingRoomIds(db: Db | Tx, auth: AuthContext, roomIds: string[]): Promise<Set<string>> {
   if (roomIds.length === 0) return new Set();

@@ -69,6 +69,7 @@ export { canSeeEntryRequirement } from "./can-see-entry-requirement.ts";
 export { canSeePersonPhoto } from "./can-see-person-photo.ts";
 export { canSeeRuns } from "./can-see-runs.ts";
 export { canSetUpWorkspace } from "./can-set-up-workspace.ts";
+export { agentCapDecision, canStartWorking } from "./can-spend-on-run.ts";
 export {
   canBeHeardInCall,
   canBeHeardInExternalCall,

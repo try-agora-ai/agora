@@ -91,7 +91,12 @@ it("with only the required variables, a run uses the starting values of #18, #20
     stripeSecretKey: null,
     meetingGatewaySweep: { quietForMs: 300_000, checkEveryMs: 60_000 },
     agentRequestCaps: { messageMaxAgents: 3, agentMaxQueuedRuns: 5 },
-    billingEnforcement: { enforcement: "off", runReserveMillicredits: 5_000, multiplier: 3 },
+    billingEnforcement: {
+      enforcement: "off",
+      runReserveMillicredits: 5_000,
+      workspaceMaxWorkingRuns: 5,
+      multiplier: 3,
+    },
     toolServerAllowedHosts: [],
     run: {
       heartbeatIntervalMs: 2_000,
@@ -491,9 +496,18 @@ it("BILLING_ENFORCEMENT is off or on, and the reservation of a Run is read in cr
   ).toEqual({
     enforcement: "on",
     runReserveMillicredits: 12_000,
+    workspaceMaxWorkingRuns: 5,
     // #1338: the calls to the model outside a Run are billed at the text multiplier.
     multiplier: 2,
   });
   expect(() => loadConfig({ ...required, BILLING_ENFORCEMENT: "yes" })).toThrow(ConfigError);
   expect(() => loadConfig({ ...required, BILLING_RUN_RESERVE_CREDITS: "0" })).toThrow(ConfigError);
+});
+
+// fails if: the limit of Runs working at once per workspace is not read, or a limit of none is accepted (ADR-0164)
+it("BILLING_WORKSPACE_MAX_WORKING_RUNS sets how many Runs of a workspace work at once, at least one", () => {
+  const limit = (value: string) =>
+    loadConfig({ ...required, BILLING_WORKSPACE_MAX_WORKING_RUNS: value }).billingEnforcement.workspaceMaxWorkingRuns;
+  expect(limit("8")).toBe(8);
+  expect(() => limit("0")).toThrow(ConfigError);
 });

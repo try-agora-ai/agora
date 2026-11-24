@@ -3,6 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import type { AgentRuntimeFailureReason } from "../../ports/agent-runtime.ts";
+import { canStartWorking } from "../policy/index.ts";
 import {
   announceAttention,
   announceRunEndTo,
@@ -19,13 +20,23 @@ import { recordGateDecision } from "./gate-audit.ts";
 import { queueNextPersonalRun } from "./next-personal-run.ts";
 import { stateEventId } from "./run-event-id.ts";
 import { queueUnreadSteersIn } from "./run-steering.ts";
-import { type DoneOutcome, findRun, type RunRecord, transitionRun } from "./runs.repo.ts";
+import {
+  countWorkspaceWorkingRunsLocked,
+  type DoneOutcome,
+  findRun,
+  type RunRecord,
+  transitionRun,
+} from "./runs.repo.ts";
 
-type ChangeRunStateError = { code: "run_not_found" } | { code: "run_not_in_state" };
+type ChangeRunStateError = { code: "run_not_found" } | { code: "run_not_in_state" } | { code: "workspace_at_limit" };
 
 /** Where the run goes, and how it ended once it finished. */
 type RunChange =
-  | { runId: string; status: "working" }
+  /**
+   * #1369 (ADR-0164): `workingLimit`, how many runs of the workspace may work at once; with one, a run past it stays
+   * queued (`workspace_at_limit`) and nothing is written.
+   */
+  | { runId: string; status: "working"; workingLimit?: number | null | undefined }
   | { runId: string; status: "done"; outcome: Exclude<DoneOutcome, "posted"> }
   | { runId: string; status: "limit_reached"; outcome: RunLimit }
   /** #1157: `modelFailureReason`, why the model could not be reached before any answer of the provider. */
@@ -91,6 +102,10 @@ export async function changeRunState(
       // enters the Room is decided when it is posted (#19).
       authorize: async () => ok(undefined),
       change: async (tx) => {
+        if (input.status === "working" && input.workingLimit != null) {
+          const working = await countWorkspaceWorkingRunsLocked(tx, auth);
+          if (!canStartWorking({ working, limit: input.workingLimit })) return err({ code: "workspace_at_limit" });
+        }
         const at = deps.clock.now();
         const moved = await transitionRun(
           tx,

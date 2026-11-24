@@ -112,6 +112,11 @@ const WorkerEnv = z.object({
   BILLING_ENFORCEMENT: z.enum(["off", "on"]).default("off"),
   /** #1332 (ADR-0151): the credits a Run holds from its admission to its end: about a typical call (discovery §3.3). */
   BILLING_RUN_RESERVE_CREDITS: z.coerce.number().int().min(1).max(1_000).default(5),
+  /**
+   * #1369 (ADR-0164): how many Runs of a workspace with a plan of its own work at once, with the switch on; the others
+   * wait queued. It bounds how far below zero the balance goes (ADR-0151): this many Runs, one call each.
+   */
+  BILLING_WORKSPACE_MAX_WORKING_RUNS: z.coerce.number().int().min(1).max(100).default(5),
   BILLING_MULTIPLIER_TEXT: multiplier.optional(),
   BILLING_MULTIPLIER_VOICE: multiplier.optional(),
   BILLING_MULTIPLIER_MEETING: multiplier.optional(),
@@ -459,6 +464,7 @@ export function loadConfig(env: Env = process.env) {
     billingEnforcement: {
       enforcement: parsed.BILLING_ENFORCEMENT,
       runReserveMillicredits: parsed.BILLING_RUN_RESERVE_CREDITS * 1_000,
+      workspaceMaxWorkingRuns: parsed.BILLING_WORKSPACE_MAX_WORKING_RUNS,
       // #1338: the calls to the model outside a Run are text uses, billed at the text multiplier.
       multiplier: parsed.BILLING_MULTIPLIER_TEXT ?? parsed.BILLING_MULTIPLIER,
     },
