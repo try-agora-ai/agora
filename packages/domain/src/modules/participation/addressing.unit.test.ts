@@ -105,3 +105,30 @@ it.each<[string, boolean]>([
 ])("calls by name: %s → %s", (text, expected) => {
   expect(callsByName(text, "Atlas")).toBe(expected);
 });
+
+// fails if: what counts as a call by name drifts from the table of #1328 (ADR-0117): only a name set apart by
+// punctuation, after a greeting, or opening a question calls the agent; any other name is the judge's to read
+it.each<[string, boolean]>([
+  ["Atlas, check the churn", true],
+  ["Atlas! Please check the churn numbers.", true],
+  ["Atlas: check the churn", true],
+  ["Atlas — check the churn", true],
+  ["Atlas - check the churn", true],
+  ["oi Atlas, tudo bem?", true],
+  ["hey Atlas check the churn", true],
+  ["Atlas, qual o churn?", true],
+  ["atlas qual foi o valor", true],
+  ["Atlas is the launch on Friday?", true],
+  ["consegue puxar isso, Atlas?", true],
+  ["Did Bruno ask you, Atlas?", true],
+  ["consegue puxar isso Atlas?", false],
+  ["what was the churn last month atlas", false],
+  ["Did Bruno ask Atlas?", false],
+  ["Did Bruno ask Atlas! Unbelievable.", false],
+  ["Atlas said the campaign goes out Friday.", false],
+  ["Atlas me manda o resumo", false],
+  ["o Atlas disse que sai sexta", false],
+  ["Bruno — Atlas said it ships Friday", false],
+])("the table of a call by name: %s → %s", (text, expected) => {
+  expect(callsByName(text, "Atlas")).toBe(expected);
+});
