@@ -168,7 +168,8 @@ it("a debit of one workspace leaves another's balance and debits untouched", asy
   const deps = makeTestDeps({ billing: ON });
   const acme = await runOf(deps, ada);
   const globex = await runOf(deps, linus);
-  for (const { owner } of [acme, globex]) await setWorkspacePlan(deps, owner, { plan: "starter", actor: "operator:test" });
+  for (const { owner } of [acme, globex])
+    await setWorkspacePlan(deps, owner, { plan: "starter", actor: "operator:test" });
 
   await debitRunCall(deps, acme.owner, acme.call);
 

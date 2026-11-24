@@ -22,5 +22,3 @@ export function runCreditGuard(start: { available: number; held: number } | null
     overdrawn: (): boolean => left < 0,
   };
 }
-
-export type RunCreditGuard = NonNullable<ReturnType<typeof runCreditGuard>>;

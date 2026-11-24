@@ -284,10 +284,11 @@ it("a deleted Routine leaves the list, loses its schedule and fires nothing", as
 // counts toward pausing the Routine as failing (ADR-0151)
 it("with the switch on, a scheduled firing without credits is skipped and recorded, and pauses nothing", async () => {
   let at = Date.parse("2026-01-01T00:00:00.000Z");
-  const deps = makeTestDeps({
-    clock: { now: () => new Date((at += 1_000)) },
-    billing: { enforcement: "on", runReserveMillicredits: 5_000 },
-  });
+  const now = () => {
+    at += 1_000;
+    return new Date(at);
+  };
+  const deps = makeTestDeps({ clock: { now }, billing: { enforcement: "on", runReserveMillicredits: 5_000 } });
   const { owner, roomId, routine } = await routineIn(deps);
   await setWorkspacePlan(deps, owner, { plan: "enterprise", actor: "operator:test" });
 
