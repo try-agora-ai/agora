@@ -125,7 +125,7 @@ export function createOpenAiMeetingNotesWriter(options: {
       if (text === null) throw refused();
       try {
         const notes = toNotes(JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")));
-        return { ...notes, usage };
+        return { ...notes, ...(usage && { usage }) };
       } catch {
         throw refused();
       }

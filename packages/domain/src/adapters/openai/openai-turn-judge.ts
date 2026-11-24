@@ -121,7 +121,7 @@ export function createOpenAiTurnJudge(options: OpenAiTurnJudgeOptions): TurnJudg
             body,
             input.agents.map((agent) => agent.name),
           ),
-          usage,
+          ...(usage && { usage }),
         };
       } catch (error) {
         if (error instanceof TurnJudgeError) error.usage = usage;

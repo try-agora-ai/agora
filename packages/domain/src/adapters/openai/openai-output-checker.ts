@@ -73,7 +73,7 @@ export function createOpenAiOutputChecker(options: OpenAiOutputCheckerOptions): 
       // #1338: the provider charged the call whatever its answer: a refused one still carries its usage.
       const usage = usageOfResponse(body, options.model);
       try {
-        return { ...verdictOf(body), usage };
+        return { ...verdictOf(body), ...(usage && { usage }) };
       } catch (error) {
         if (error instanceof OutputCheckerError) error.usage = usage;
         throw error;
