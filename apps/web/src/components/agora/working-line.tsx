@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils.ts";
 import { Avatar } from "./avatar.tsx";
 import { WorkingDots } from "./working-dots.tsx";
 
-type Limit = "step_limit" | "active_time_limit" | "cost_limit" | "credit_limit";
+type Limit = "step_limit" | "active_time_limit" | "cost_limit" | "credit_limit" | "plan_held";
 
 /** #648: a place the line leads to, at its own address, opened in the app without reloading it. */
 type Destination = { href: string; open: () => void };
@@ -88,7 +88,7 @@ const TEXT: Record<RunNotice["kind"], string> = {
  * for each limit, in words for who reads the Room; a failure of the provider or an unexpected error says none. #1157
  * (ADR-0040, amended): a failure of Agora's own auth with the model's provider says so, not to blame the model.
  */
-const LIMIT_SENTENCE: Record<Exclude<Limit, "credit_limit">, string> = {
+const LIMIT_SENTENCE: Record<Exclude<Limit, BillingLimit>, string> = {
   cost_limit: "This message used too many resources.",
   step_limit: "Too many steps, try narrowing down the question.",
   active_time_limit: "It took too long.",
@@ -99,6 +99,15 @@ const LIMIT_SENTENCE: Record<Exclude<Limit, "credit_limit">, string> = {
  * line says so in place of "couldn't respond", and nothing was posted.
  */
 const OUT_OF_CREDITS = "can't start: this workspace is out of credits";
+
+/** #1349 (ADR-0152): the workspace's plan is held, its payment not made after the grace; nothing was posted. */
+const PLAN_HELD = "can't start: this workspace's plan is on hold, pending payment";
+
+/** The limits of billing, which say their own sentence in place of "couldn't respond", and none under it. */
+type BillingLimit = "credit_limit" | "plan_held";
+const BILLING_SENTENCE: Record<BillingLimit, string> = { credit_limit: OUT_OF_CREDITS, plan_held: PLAN_HELD };
+const isBillingLimit = (limit: Limit | undefined): limit is BillingLimit =>
+  limit === "credit_limit" || limit === "plan_held";
 
 /**
  * #320: what the line says of each step, in place of "is writing…". Never what the tool was asked. #522 (ADR-0079, as
@@ -186,10 +195,10 @@ function NoticeLine({ notice, placement }: { notice: RunNotice; placement: Props
         <p className="flex min-w-0 items-center gap-1">
           <span className="truncate font-medium text-foreground">{notice.agent}</span>{" "}
           <span className="text-muted-foreground">
-            {notice.limit === "credit_limit" ? OUT_OF_CREDITS : TEXT[notice.kind]}
+            {isBillingLimit(notice.limit) ? BILLING_SENTENCE[notice.limit] : TEXT[notice.kind]}
           </span>
         </p>
-        {notice.limit && notice.limit !== "credit_limit" && (
+        {notice.limit && !isBillingLimit(notice.limit) && (
           <p className="text-muted-foreground">{LIMIT_SENTENCE[notice.limit]}</p>
         )}
         {notice.cause === "provider_auth" && <p className="text-muted-foreground">{`${PROVIDER_AUTH_FAILURE}.`}</p>}

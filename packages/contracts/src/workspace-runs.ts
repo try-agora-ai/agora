@@ -17,6 +17,8 @@ const RunOutcome = z.enum([
   "cost_limit",
   // ADR-0151: the workspace ran out of credits.
   "credit_limit",
+  // #1349 (ADR-0152): the workspace's plan is held.
+  "plan_held",
   "model_unavailable",
   "model_refused",
   "timeout",

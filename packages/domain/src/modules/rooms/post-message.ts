@@ -24,7 +24,9 @@ export type AgentRequestRefusal =
   | { code: "too_many_agents" }
   | { code: "agent_queue_full"; agentId: string }
   /** ADR-0151: only for a Routine's scheduled firing, which asks it: the workspace has no credits for a Run. */
-  | { code: "out_of_credits" };
+  | { code: "out_of_credits" }
+  /** #1349 (ADR-0152): the same, the workspace's plan held. */
+  | { code: "plan_held" };
 
 type PostMessageError =
   | RoomNotFound

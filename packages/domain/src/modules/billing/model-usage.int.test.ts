@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import { heldPlanWithCredits } from "../../testing/billing.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { FakePaymentProvider } from "../../testing/fakes/payment-provider.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { listRooms } from "../rooms/index.ts";
 import { findCreditBalance } from "./credit-balance.ts";
@@ -117,4 +119,19 @@ it("only a workspace with the switch on, a plan of its own and no credits left m
   const off = await hasModelCredits(makeTestDeps(), owner);
 
   expect({ before, after, internal, off }).toEqual({ before: false, after: true, internal: true, off: true });
+});
+
+// fails if: with the switch on, a workspace whose plan is held still spends outside a Run (the memory, the judges, the
+// notes, an assist) because it has credits left, or the switch off stops it (#1349, ADR-0152)
+it("a held plan may not spend outside a Run with the switch on, though it has credits, and may with it off", async () => {
+  const payments = new FakePaymentProvider();
+  const on = makeTestDeps({ billing: ON, payments });
+  const owner = await workspaceOf(on);
+  await heldPlanWithCredits(on, owner);
+
+  const held = await hasModelCredits(on, owner);
+  const off = await hasModelCredits(makeTestDeps({ payments }), owner);
+
+  expect((await findCreditBalance(on, owner))?.availableMillicredits).toBe(10_000_000);
+  expect({ held, off }).toEqual({ held: false, off: true });
 });

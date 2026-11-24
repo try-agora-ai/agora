@@ -30,11 +30,12 @@ export {
   type BillingEnforcement,
   creditsOf,
   debitRunCall,
-  hasCreditsForRun,
   hasModelCredits,
   holdCreditsForRunIn,
+  type RunRefusal,
   releaseRunIn,
   runCreditsOf,
+  runRefusalNow,
   settleRunCredits,
 } from "./usage-debits.ts";
 export { listRunUsageEvents, recordRunCallUsage, runUsageProfile } from "./usage-events.ts";
