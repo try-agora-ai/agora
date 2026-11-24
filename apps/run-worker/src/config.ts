@@ -124,7 +124,10 @@ const WorkerEnv = z.object({
    * The agents' voice is the voice bridge's, not the worker's.
    */
   CALLS: z.enum(["on", "off"]).default("off"),
-  /** #1045 (ADR-0117): the participation gate's classifier; unset, an agent enters a call only when called. */
+  /**
+   * #1045 (ADR-0117), #1307: the model of the call's judge, which tells whether a line nobody named an agent in is to
+   * the agents or between people; unset, such a line is left to the people.
+   */
   PROACTIVITY_CLASSIFIER_MODEL: z
     .string()
     .regex(/^[\w.\-:/]+$/)
@@ -136,6 +139,8 @@ const WorkerEnv = z.object({
     .default("gpt-6-luna"),
   /** ADR-0117: how the agents enter a call uncalled. */
   CALL_PROACTIVITY: z.enum(["speak", "raise_hand", "off"]).default("speak"),
+  /** #1307 (ADR-0117): how long a question to the group in a call waits for a person to answer before an agent does. */
+  CALL_QUESTION_WAIT_MS: z.coerce.number().int().min(0).max(60_000).default(2_000),
   /**
    * #302: how long one call to the Output Checker may take; past it the call is aborted, and on the second attempt
    * recorded as failed with `timeout`. Under the 10 s of its activity (`OUTPUT_CHECK_TIMEOUT` of the workflow), so the
@@ -391,6 +396,7 @@ export function loadConfig(env: Env = process.env) {
             classifierModel: parsed.PROACTIVITY_CLASSIFIER_MODEL,
             notesModel: parsed.CALL_NOTES_MODEL,
             proactivity: parsed.CALL_PROACTIVITY,
+            questionWaitMs: parsed.CALL_QUESTION_WAIT_MS,
           }
         : undefined,
     agentRequestCaps: { messageMaxAgents: parsed.MESSAGE_MAX_AGENTS, agentMaxQueuedRuns: parsed.AGENT_MAX_QUEUED_RUNS },

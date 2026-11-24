@@ -11,6 +11,7 @@ export { createGatewayModels } from "./adapters/llm-gateway/gateway-models.ts";
 export { catalogModel, catalogModelIds } from "./adapters/llm-gateway/model-catalog.ts";
 export { createLogMailer } from "./adapters/log-mailer/log-mailer.ts";
 export { createMcpToolServer } from "./adapters/mcp/mcp-tool-server.ts";
+export { createOpenAiCallTurnJudge } from "./adapters/openai/openai-call-turn-judge.ts";
 export { createOpenAiMeetingNotesWriter } from "./adapters/openai/openai-meeting-notes.ts";
 export { createOpenAiModels } from "./adapters/openai/openai-models.ts";
 export { createOpenAiOutputChecker } from "./adapters/openai/openai-output-checker.ts";

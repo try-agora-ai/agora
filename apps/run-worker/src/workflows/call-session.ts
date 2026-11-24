@@ -36,7 +36,7 @@ const endedSignal = defineSignal<[]>(CALL_ENDED_SIGNAL);
 const REPLY_WAIT_MS = 90_000;
 /** How long one step waits for the reply; the call's end is seen between steps. */
 const REPLY_STEP_MS = 20_000;
-/** The gate's wait for an unanswered question in a call (ADR-0117) is 10 s; a tick a little after it. */
+/** The tick of a question waiting for an answer when the turn did not say when it falls due (#1307: it does). */
 const QUESTION_TICK_MS = 11_000;
 /** The most lines taken at once after the agent spoke; each costs the gate a turn. */
 const MAX_BATCH = 6;
@@ -72,10 +72,11 @@ async function session(start: CallSessionStart, carried: number[]): Promise<void
     ended = true;
   });
   let questionPending = false;
+  let tickMs = QUESTION_TICK_MS;
   while (!ended) {
     const woken = () => pending.length > 0 || ended;
     let arrived = true;
-    if (questionPending) arrived = await condition(woken, QUESTION_TICK_MS);
+    if (questionPending) arrived = await condition(woken, tickMs);
     else await condition(woken);
     if (ended) return;
     if (!arrived && !questionPending) continue;
@@ -93,6 +94,7 @@ async function session(start: CallSessionStart, carried: number[]): Promise<void
       return last;
     });
     questionPending = turn?.kind === "listen" && turn.questionPending;
+    tickMs = (turn?.kind === "listen" && turn.waitMs) || QUESTION_TICK_MS;
     if (turn?.kind === "speak") await speak(start, turn, said, () => ended);
     if (workflowInfo().continueAsNewSuggested || workflowInfo().historyLength > 3000) {
       await continueAsNew<typeof callSessionWorkflow>(start, pending.splice(0));

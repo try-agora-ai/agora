@@ -3,10 +3,8 @@ import { toPublicId } from "@agora/contracts";
 import { expect, it } from "vitest";
 import { fakeCallMedia, recordingCallSessions } from "../../testing/calls.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
-import { FakeProactivityClassifier } from "../../testing/fakes/proactivity-classifier.ts";
-import { roomWithAgents } from "../../testing/runs.ts";
-import { admitRoomMemory } from "../memory/index.ts";
-import { postMessage } from "../rooms/index.ts";
+import { FakeCallTurnJudge } from "../../testing/fakes/call-turn-judge.ts";
+import { memberOfRoom, roomWithAgents } from "../../testing/runs.ts";
 import { postRunReply, startRunWorking } from "../runs/index.ts";
 import { endBridgeSpeech, receiveBridgeUtterance, takeBridgeSpeech } from "./call-bridge.ts";
 import { listCallAgents, setCallAgentPresence } from "./calls.repo.ts";
@@ -15,20 +13,21 @@ import { speakCallReply } from "./speak-call-reply.ts";
 import { startCall } from "./start-call.ts";
 import { takeCallTurn } from "./take-call-turn.ts";
 
-// #1217 (ADR-0117, ADR-0140): the agents speak in a call inside a Room. Each line a person says is told to the call's
-// workflow; the gate lets at most one agent answer it (called by name wins, the others raise their hand); an agent's
-// own reply never sets another agent off; and the winner's reply is handed to the voice bridge once, as it sounds.
+// #1217 (ADR-0117, ADR-0140), #1307: the agents speak in a call inside a Room. Each line a person says is told to the
+// call's workflow; the turn lets at most one agent answer it, as in a natural conversation (called by name wins, the
+// others stay silent); an agent's own reply never sets another agent off; and the winner's reply is handed to the voice
+// bridge once, as it sounds.
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const bea = { subject: "google-bea", email: "bea@globex.test", name: "Bea" };
 
-async function callWithTwoAgents(account = ada, classifier?: FakeProactivityClassifier) {
+async function callWithTwoAgents(account = ada, judge?: FakeCallTurnJudge) {
   const recorded = recordingCallSessions();
   let now = Date.parse("2026-11-23T12:00:00.000Z");
   const deps = makeTestDeps({
     clock: { now: () => new Date(now) },
     callMedia: fakeCallMedia(),
-    calls: { sessions: recorded.sessions, ...(classifier && { classifier }) },
+    calls: { sessions: recorded.sessions, questionWaitMs: 2_000, ...(judge && { judge }) },
   });
   const { owner, roomId, agentIds } = await roomWithAgents(deps, account, ["Atlas", "Nova"]);
   const started = await startCall(deps, owner, { roomId, agentIds, eventId: randomUUID() });
@@ -41,11 +40,11 @@ async function callWithTwoAgents(account = ada, classifier?: FakeProactivityClas
   const [atlas, nova] = agentIds;
   if (atlas === undefined || nova === undefined) throw new Error("no agents");
   let turns = 0;
-  const say = async (text: string) => {
+  const say = async (text: string, by = owner) => {
     turns += 1;
     const heard = await receiveBridgeUtterance(deps, {
       callId,
-      speaker: toPublicId("user", owner.userId),
+      speaker: toPublicId("user", by.userId),
       key: `ada:${turns}`,
       text,
       durationMs: 1_200,
@@ -59,33 +58,6 @@ async function callWithTwoAgents(account = ada, classifier?: FakeProactivityClas
     now += ms;
   };
   return { deps, owner, roomId, callId, atlas, nova, say, turn, tick, advance, told: recorded.told };
-}
-
-/** The Room remembers `statement`, said there: an uncalled entry needs evidence (ADR-0117, `no_evidence`). */
-async function rememberInRoom(scene: Awaited<ReturnType<typeof callWithTwoAgents>>, statement: string) {
-  const { deps, owner, roomId } = scene;
-  const posted = await postMessage(deps, owner, { roomId, eventId: randomUUID(), text: statement });
-  if (!posted.ok) throw new Error(posted.error.code);
-  const seq = posted.value.event.seq;
-  const admitted = await admitRoomMemory(
-    deps,
-    { type: "room_memory", workspaceId: owner.workspaceId, roomId },
-    {
-      roomId,
-      eventId: randomUUID(),
-      kind: "decision",
-      statement,
-      validFrom: deps.clock.now(),
-      processedFromSeq: seq,
-      processedThroughSeq: seq,
-      evidence: [{ seq, start: 0, end: statement.length, quote: statement }],
-      extractor: { model: "extractor", version: "1", configuration: "extract-v1" },
-      verifier: { model: "verifier", version: "1", configuration: "verify-v1" },
-      verdict: "supported",
-      validatedAt: deps.clock.now(),
-    },
-  );
-  if (!admitted.ok) throw new Error(admitted.error.code);
 }
 
 /** The run of `turn` replies `text`, as the run's workflow posts it. */
@@ -162,31 +134,84 @@ it("lets only the agent called by name answer; the other one stays quiet", async
   expect(atlas?.gate.handRaised ?? false).toBe(false);
 });
 
-// fails if: a question to "anyone" sets off both agents instead of the surest one, with the other raising its hand
-it("lets one agent answer a question to anyone, and the other raises its hand", async () => {
-  const classifier = new FakeProactivityClassifier()
-    .willPropose({ reason: "unanswered_question", score: 0.96 })
-    .willPropose({ reason: "unanswered_question", score: 0.98 });
-  const scene = await callWithTwoAgents(ada, classifier);
-  await rememberInRoom(scene, "The contract renews on 1 March");
+/** Bea joins the Room, and she and Ada greet each other in the call: two people in it, and no agent answers. */
+async function withBea(scene: Awaited<ReturnType<typeof callWithTwoAgents>>) {
+  const person = await memberOfRoom(scene.deps, scene.owner, scene.roomId, bea);
+  expect(await scene.turn(await scene.say("Hi Bea"))).toMatchObject({ kind: "listen" });
+  expect(await scene.turn(await scene.say("Hi Ada", person))).toMatchObject({ kind: "listen" });
+  return person;
+}
 
-  // ADR-0117: a question to nobody waits 10 s for a person to answer it; then the gate asks the classifier.
+// fails if: alone with one person, a check that the agents hear goes unanswered (the call of 2026-11-23), or both agents
+// answer it at once
+it("answers one person's 'is anyone hearing me?' at once, with one agent only", async () => {
+  const scene = await callWithTwoAgents();
+
+  const taken = await scene.turn(await scene.say("is anyone hearing me?"));
+
+  const gates = await listCallAgents(scene.deps.db, scene.owner, scene.callId);
+  expect(taken).toEqual({ kind: "speak", callAgentId: expect.any(String), runId: expect.any(String) });
+  expect(gates.filter((one) => one.gate.lastSpokeAt !== null).map((one) => one.id)).toEqual([
+    taken.kind === "speak" ? taken.callAgentId : "",
+  ]);
+  expect(gates.map((one) => one.gate.handRaised)).toEqual([false, false]);
+  const decided = scene.deps.logger.lines.filter((line) => line.msg === "call turn decided");
+  expect(decided.map(({ action, reason, via }) => `${action}:${reason}:${via}`).toSorted()).toEqual([
+    "silent:floor_taken:rules",
+    "speak:one_to_one:rules",
+  ]);
+  expect(JSON.stringify(decided)).not.toMatch(/hearing|Atlas|Nova|Ada/);
+});
+
+// fails if: with two people, a question to the group is answered before the people had their wait, or not after it
+it("with two people, answers a question to the group no person answered once the wait passed", async () => {
+  const scene = await callWithTwoAgents();
+  await withBea(scene);
+
   expect(await scene.turn(await scene.say("Does anyone know when the contract renews?"))).toEqual({
     kind: "listen",
     questionPending: true,
+    waitMs: 2_250,
   });
-  scene.advance(11_000);
+  scene.advance(2_000);
   const taken = await scene.tick();
 
-  // The surer proposal (0.98, the second one asked) wins; the other agent raises its hand instead of talking over it.
-  const surer = classifier.calls[1]?.agent.name === "Atlas" ? scene.atlas : scene.nova;
-  const gates = await listCallAgents(scene.deps.db, scene.owner, scene.callId);
-  const winner = gates.find((one) => one.agentId === surer);
-  const other = gates.find((one) => one.agentId !== surer);
-  expect(classifier.calls).toHaveLength(2);
-  expect(taken).toEqual({ kind: "speak", callAgentId: winner?.id, runId: expect.any(String) });
-  expect(other?.gate.handRaised).toBe(true);
-  expect(winner?.gate.handRaised ?? false).toBe(false);
+  expect(taken).toMatchObject({ kind: "speak" });
+});
+
+// fails if: with two people, a line the rules leave open is not put to the judge, or its choice is not followed
+it("with two people, lets the judge tell a line to the agents from one between people", async () => {
+  const judge = new FakeCallTurnJudge().willJudge({ agent: null }).willJudge({ agent: "Nova" });
+  const scene = await callWithTwoAgents(ada, judge);
+  const person = await withBea(scene);
+
+  expect(await scene.turn(await scene.say("I liked your deck", person))).toEqual({
+    kind: "listen",
+    questionPending: false,
+  });
+  const taken = await scene.turn(await scene.say("let's get the launch date pinned down"));
+
+  const nova = (await listCallAgents(scene.deps.db, scene.owner, scene.callId)).find(
+    (one) => one.agentId === scene.nova,
+  );
+  expect(taken).toEqual({ kind: "speak", callAgentId: nova?.id, runId: expect.any(String) });
+  expect(judge.calls.map((call) => call.agents.toSorted())).toEqual([
+    ["Atlas", "Nova"],
+    ["Atlas", "Nova"],
+  ]);
+  expect(judge.calls[1]?.lines.at(-1)).toEqual({ speaker: "Ada", text: "let's get the launch date pinned down" });
+});
+
+// fails if: a judge that fails lets an agent talk, or takes the call down with it
+it("keeps every agent silent on a line whose judge failed", async () => {
+  const scene = await callWithTwoAgents(ada, new FakeCallTurnJudge().willFail());
+  const person = await withBea(scene);
+
+  expect(await scene.turn(await scene.say("I liked your deck", person))).toEqual({
+    kind: "listen",
+    questionPending: false,
+  });
+  expect(scene.deps.logger.lines.filter((line) => line.reason === "judge_failed")).toHaveLength(2);
 });
 
 // fails if: an agent's reply sets another agent off, an agent answering an agent ("zero entrada indevida")

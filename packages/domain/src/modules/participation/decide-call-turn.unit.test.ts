@@ -86,7 +86,11 @@ it.each<Case>([
   {
     rule: "a question to the group is watched first: the people may answer it",
     overrides: said("Does anyone know when the contract renews?"),
-    expected: { action: "silent", reason: "question_pending", effects: { pendingQuestion: { seq: 9, askedAt: NOW - 100 } } },
+    expected: {
+      action: "silent",
+      reason: "question_pending",
+      effects: { pendingQuestion: { seq: 9, askedAt: NOW - 100 } },
+    },
   },
   {
     rule: "a person answering the question takes it off the agent; whether the line is to the agents is the judge's",
