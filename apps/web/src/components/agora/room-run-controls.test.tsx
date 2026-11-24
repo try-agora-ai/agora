@@ -139,7 +139,7 @@ it("the working line takes the place the conversation already holds for it", asy
   await screen.findByTestId("message-text");
   const slot = document.querySelector("[data-working-slot]");
   expect(slot).toBeInTheDocument();
-  expect(getComputedStyle(slot ?? document.body).minHeight).toBe("calc(var(--spacing) * 7)");
+  expect(getComputedStyle(slot ?? document.body).minHeight).toBe("calc(var(--spacing) * 8)");
   expect(getComputedStyle(slot ?? document.body).flexShrink).toBe("0");
   expect(slot).toBeEmptyDOMElement();
 

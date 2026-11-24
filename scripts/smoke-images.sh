@@ -302,7 +302,7 @@ asset=${asset#/usr/share/nginx/html}
 for path in / "$asset"; do
   check_security_headers "$web$path"
   headers=$(curl -fsSI "$web$path" | tr -d '\r')
-  expect_header "$headers" "Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+  expect_header "$headers" "Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
 done
 check_security_headers "$api/health"
 # fails if: the image takes a wildcard into img-src, or the one origin it is given does not reach the header

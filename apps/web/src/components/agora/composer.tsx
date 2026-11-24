@@ -1,5 +1,5 @@
 import type { AttachmentResponse } from "@agora/contracts";
-import { ArrowUp, AtSign, Loader2, Mic, Paperclip, X } from "lucide-react";
+import { ArrowUp, AtSign, Mic, Paperclip } from "lucide-react";
 import {
   type ClipboardEvent,
   type DragEvent,
@@ -14,12 +14,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { MessageParts } from "@/lib/api.ts";
-import { ATTACHMENT_ACCEPT, attachmentProblem, MAX_ATTACHMENTS } from "@/lib/attachments.ts";
+import { ATTACHMENT_ACCEPT, attachmentProblem, isImageFile, MAX_ATTACHMENTS } from "@/lib/attachments.ts";
 import { keepComposerDraft, readComposerDraft } from "@/lib/composer-draft.ts";
 import { useDictation } from "@/lib/dictation.ts";
 import {
@@ -36,6 +35,7 @@ import {
 } from "@/lib/mentions.ts";
 import { cn } from "@/lib/utils.ts";
 import { ComposerAction } from "./composer-action.tsx";
+import { ComposerFiles, type DraftFile } from "./composer-files.tsx";
 import { type ComposerRewrite, RewriteAction, RewriteNote, useDraftRewrite } from "./composer-rewrite.tsx";
 import { Mention } from "./mention.tsx";
 import { MentionList } from "./mention-list.tsx";
@@ -62,9 +62,6 @@ export type ComposerHandle = {
 export type ComposerAttach = (
   file: File,
 ) => Promise<{ ok: true; attachment: AttachmentResponse } | { ok: false; message: string }>;
-
-/** A file of the message being written: on its way to the Room until `attachment` is there. */
-type DraftFile = { key: string; name: string; attachment: AttachmentResponse | null };
 
 type Props = {
   roomName: string;
@@ -188,7 +185,7 @@ function MentionHighlights({ draft, scrollTop }: { draft: Draft; scrollTop: numb
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute inset-0 overflow-hidden text-sm leading-normal break-words whitespace-pre-wrap text-transparent"
+      className="pointer-events-none absolute inset-0 overflow-hidden text-base leading-normal break-words whitespace-pre-wrap text-transparent"
     >
       <div style={{ transform: `translateY(${-scrollTop}px)` }}>{parts}</div>
     </div>
@@ -305,7 +302,13 @@ export function Composer({
 
   useEffect(() => {
     if (filesBack === undefined || filesNow.current.length > 0) return;
-    const next = filesBack.map((attachment) => ({ key: attachment.id, name: attachment.name, attachment }));
+    const next = filesBack.map((attachment) => ({
+      key: attachment.id,
+      name: attachment.name,
+      attachment,
+      preview: null,
+      failed: false,
+    }));
     filesNow.current = next;
     setFiles(next);
   }, [filesBack]);
@@ -447,9 +450,21 @@ export function Composer({
   }
 
   function updateFiles(next: DraftFile[]) {
+    // #1297: a thumbnail that leaves the composer (removed, sent) gives its object URL back to the browser.
+    for (const file of filesNow.current) {
+      if (file.preview !== null && !next.some((each) => each.key === file.key)) URL.revokeObjectURL(file.preview);
+    }
     filesNow.current = next;
     setFiles(next);
   }
+
+  // #1297: and so do the thumbnails still there when the composer goes (the Room left, the message given up).
+  useEffect(
+    () => () => {
+      for (const file of filesNow.current) if (file.preview !== null) URL.revokeObjectURL(file.preview);
+    },
+    [],
+  );
 
   /** #709: each file goes to the Room at once, and shows as a chip until the message is sent or it is removed. */
   function attach(send: ComposerAttach, chosen: File[]) {
@@ -464,13 +479,19 @@ export function Composer({
         continue;
       }
       const key = `${Date.now()}-${index}-${file.name}`;
-      updateFiles([...filesNow.current, { key, name: file.name, attachment: null }]);
+      const preview = isImageFile(file.name) ? URL.createObjectURL(file) : null;
+      updateFiles([...filesNow.current, { key, name: file.name, attachment: null, preview, failed: false }]);
       void send(file).then((result) => {
         const others = filesNow.current.filter((each) => each.key !== key);
         // Removed while it was on its way: it is not part of the message anymore.
         if (others.length === filesNow.current.length) return;
         if (!result.ok) {
-          updateFiles(others);
+          // #1297: a refused image stays, marked over its thumbnail, until the person removes it; it is not sent.
+          updateFiles(
+            preview === null
+              ? others
+              : filesNow.current.map((each) => (each.key === key ? { ...each, failed: true } : each)),
+          );
           setRefusal(`${file.name} was not attached. ${result.message}`);
           return;
         }
@@ -498,6 +519,7 @@ export function Composer({
     if (!hasSomethingToSend(draft.text, files)) return;
     const attachments: AttachmentResponse[] = [];
     for (const file of files) {
+      if (file.failed) continue;
       if (file.attachment === null) {
         setRefusal(ATTACHING_TEXT);
         return;
@@ -550,20 +572,20 @@ export function Composer({
   }
 
   return (
-    <div data-state={stateOf(draft.text, refusal)} className="relative flex shrink-0 flex-col gap-2">
+    <div
+      data-state={stateOf(draft.text, refusal)}
+      data-composer-area=""
+      className="relative flex shrink-0 flex-col gap-2"
+    >
       {/* ARIA 1.2 textbox does not support aria-expanded; status announces the popup without changing textarea semantics. */}
       {mentionable && (
         <p role="status" aria-label="Mention suggestions" className="sr-only">
           {listOpen ? "Mention suggestions open." : "Mention suggestions closed."}
         </p>
       )}
-      {/* #434: keep a typing row and room for feedback without painting over the scrollable conversation. */}
-      <div className={cn("flex shrink-0 flex-col justify-end gap-2 bg-background", !compact && "min-h-24")}>
-        {!compact && (
-          <div className="h-7 shrink-0 bg-background">
-            <TypingLine names={typingNames} />
-          </div>
-        )}
+      {/* #1297: what to fix and what sending does take room only while they show; the conversation, kept at its end
+          (#469), makes way for them, so no empty band is kept between it and the message box. */}
+      <div className="flex shrink-0 flex-col justify-end gap-2 bg-background empty:hidden">
         {note === null && steered.length > 0 && (
           // ADR-0122: what sending does now, and the other way: stop the work and ask again.
           <div className="flex items-center justify-between gap-3 text-xs leading-normal">
@@ -629,29 +651,10 @@ export function Composer({
           )}
         </p>
       )}
-      {files.length > 0 && (
-        // #709: the files of the message, as the prototype's chips; each one leaves it by its own button.
-        <ul aria-label="Attachments" className="flex flex-wrap gap-1.5">
-          {files.map((file) => (
-            <li key={file.key} aria-busy={file.attachment === null}>
-              <Badge variant="secondary" className="max-w-full gap-1.5 break-all whitespace-normal">
-                {file.attachment === null && (
-                  <Loader2 aria-hidden data-slot="attaching" className="size-3 animate-spin" />
-                )}
-                {file.name}
-                <button
-                  type="button"
-                  aria-label={`Remove ${file.name}`}
-                  onClick={() => updateFiles(filesNow.current.filter((each) => each.key !== file.key))}
-                  className="rounded-sm text-muted-foreground hover:text-foreground"
-                >
-                  <X aria-hidden className="size-3" />
-                </button>
-              </Badge>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ComposerFiles
+        files={files}
+        onRemove={(key) => updateFiles(filesNow.current.filter((each) => each.key !== key))}
+      />
       <RewriteNote rewrite={rewrite.current} onReplace={replaceWith} onDiscard={rewrite.clear} />
       <form
         // #471: the box the Room's shell holds in place while the Room is read.
@@ -663,6 +666,9 @@ export function Composer({
         onDrop={onDrop}
         className={cn(
           "relative flex min-h-28 shrink-0 flex-col gap-4 rounded-composer border border-border p-4 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring",
+          // #1297: the open list and the box are one piece: no corners on the side the list opens on, and no ring
+          // around the box alone; the list's border takes the box's color.
+          "has-[>[data-side=top]]:rounded-t-none has-[>[data-side=bottom]]:rounded-b-none has-[>[data-side]]:ring-0",
           note?.error &&
             "border-destructive ring-1 ring-destructive focus-within:border-destructive focus-within:ring-destructive",
         )}
@@ -708,7 +714,7 @@ export function Composer({
             // Founder's decision (#108): opening a Room puts the cursor in the composer, ready to write. #762: Metis's tab
             // gives its composer the focus itself, once the editor gave its title the focus as it opened.
             autoFocus={autoFocus}
-            className="relative max-h-60 min-h-0 resize-none overflow-y-auto rounded-none border-0 bg-transparent p-0 text-sm leading-normal shadow-none focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
+            className="relative max-h-60 min-h-0 resize-none overflow-y-auto rounded-none border-0 bg-transparent p-0 text-base leading-normal shadow-none focus-visible:ring-0 aria-invalid:ring-0 md:text-base dark:bg-transparent"
           />
         </div>
         <div className="flex h-9 items-center justify-between gap-3">
@@ -774,6 +780,13 @@ export function Composer({
           </Button>
         </div>
       </form>
+      {!compact && (
+        // #434, #1297: who is writing, under the box, in the Room's bottom margin: out of the flow, it moves neither the
+        // conversation nor the composer, and paints over no message.
+        <div className="absolute inset-x-0 top-full h-5 bg-background">
+          <TypingLine names={typingNames} className="py-0" />
+        </div>
+      )}
     </div>
   );
 }

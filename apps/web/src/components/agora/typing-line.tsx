@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
+import { cn } from "@/lib/utils.ts";
 import { WorkingDots } from "./working-dots.tsx";
 
 type Props = {
   /** The names of who is writing, never the person who sees the line. */
   names: string[];
+  className?: string;
 };
 
 const Name = ({ children }: { children: ReactNode }) => <span className="font-medium text-foreground">{children}</span>;
@@ -43,10 +45,10 @@ function wordsOf(names: string[]): ReactNode {
  * Conversation / Working line (Placement=Inline): the dots, the names in medium and the rest muted, 13 px. Nothing is
  * shown while nobody writes.
  */
-export function TypingLine({ names }: Props) {
+export function TypingLine({ names, className }: Props) {
   if (names.length === 0) return null;
   return (
-    <div role="status" aria-label="Typing" className="flex items-center gap-2 py-1 text-13 leading-5">
+    <div role="status" aria-label="Typing" className={cn("flex items-center gap-2 py-1 text-13 leading-5", className)}>
       <WorkingDots />
       <p className="truncate">{wordsOf(names)}</p>
     </div>

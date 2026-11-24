@@ -25,6 +25,14 @@ export const MAX_ATTACHMENTS = 5;
 /** What the file chooser offers. */
 export const ATTACHMENT_ACCEPT = ".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.markdown,.csv,.docx,.pptx,.xlsx";
 
+// #1297: the types the composer shows as a thumbnail, the images the message shows as one too (attachment-card.tsx).
+const IMAGES = new Set<string | undefined>(["png", "jpg", "jpeg", "gif", "webp"]);
+
+/** #1297: whether the file, told by its name as the API tells it, is an image the composer shows as a thumbnail. */
+export function isImageFile(name: string): boolean {
+  return IMAGES.has(/\.([^.]+)$/.exec(name.toLowerCase())?.[1]);
+}
+
 /** Why this file cannot go with a message, or null when it can. */
 export function attachmentProblem(file: File): string | null {
   if (file.size > MAX_BYTES) return "Send a file of at most 10 MB.";

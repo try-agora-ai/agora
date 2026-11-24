@@ -44,8 +44,8 @@ it("the own message has the color of its token, and the bubble's width comes fro
   expect(style(own).backgroundColor).toBe("var(--message-own)");
   expect(style(other).backgroundColor).toBe("var(--muted)");
   if (!own.parentElement || !other.parentElement) throw new Error("A bubble has no column");
-  expect(style(own.parentElement).maxWidth).toBe("calc(var(--spacing) * 140)");
-  expect(style(other.parentElement).maxWidth).toBe("calc(var(--spacing) * 140)");
+  expect(style(own.parentElement).maxWidth).toBe("var(--container-2xl)");
+  expect(style(other.parentElement).maxWidth).toBe("var(--container-2xl)");
   // #873: the current person's messages go to the end; everyone else keeps the left reading axis.
   expect(style(own.parentElement).alignItems).toBe("flex-end");
   expect(style(other.parentElement).alignItems).not.toBe("flex-end");

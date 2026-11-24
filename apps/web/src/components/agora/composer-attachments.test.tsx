@@ -1,6 +1,7 @@
 import type { AttachmentResponse } from "@agora/contracts";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { applyAppStyles } from "@/testing/styles.ts";
 import { Composer, type ComposerAttach } from "./composer.tsx";
 
 // #709 (c): files sent with a message. Only what the Room does with a file is faked: the composer's `onAttach`.
@@ -327,4 +328,101 @@ it("a message of files only is sent with no text; with neither, Send is disabled
   fireEvent.click(send);
 
   expect(onSend).toHaveBeenCalledWith("", { mentions: [], mentionSpans: [], attachments: [PLAN] });
+});
+
+const imageOf = (name: string) => new File([new Uint8Array(6)], name, { type: "image/png" });
+const PICTURE: AttachmentResponse = { ...PLAN, name: "photo.png", kind: "png" };
+
+/** URL.createObjectURL and revokeObjectURL, which jsdom does not have, as spies that name each file's URL. */
+function objectUrls() {
+  let next = 0;
+  const create = vi.fn((_file: Blob) => `blob:thumbnail-${++next}`);
+  const revoke = vi.fn((_url: string) => undefined);
+  Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
+  return { create, revoke };
+}
+
+// fails if: an attached image shows only its name, has no fixed box, or a png/jpeg/gif/webp is told apart (#1297)
+it.each(["photo.png", "photo.jpeg", "photo.JPG", "photo.gif", "photo.webp"])(
+  "#1297: %s shows as a thumbnail of fixed size, with its name and Remove",
+  (name) => {
+    applyAppStyles();
+    const urls = objectUrls();
+    renderComposer(attachments().onAttach);
+    choose(imageOf(name));
+
+    const item = within(chips() ?? document.body).getByRole("listitem");
+    const thumbnail = within(item).getByRole("img", { name });
+    expect(thumbnail).toHaveAttribute("src", "blob:thumbnail-1");
+    // A fixed box, cropped to it rather than stretched.
+    expect(getComputedStyle(thumbnail)).toMatchObject({
+      width: "calc(var(--spacing) * 16)",
+      height: "calc(var(--spacing) * 16)",
+      objectFit: "cover",
+    });
+    expect(urls.create).toHaveBeenCalledTimes(1);
+    expect(within(item).getByRole("button", { name: `Remove ${name}` })).toBeInTheDocument();
+  },
+);
+
+// fails if: a file that is not an image gets a thumbnail instead of its chip
+it("#1297: a file that is not an image stays a chip, with no object URL", () => {
+  const urls = objectUrls();
+  renderComposer(attachments().onAttach);
+  choose(fileOf("Plan.md"));
+
+  expect(within(chips() ?? document.body).queryByRole("img")).toBeNull();
+  expect(urls.create).not.toHaveBeenCalled();
+});
+
+// fails if: the thumbnail does not show that the image is still on its way, nor that the Room refused it
+it("#1297: sending and refused show over the thumbnail; a refused image is not sent", async () => {
+  objectUrls();
+  const files = attachments();
+  const onSend = renderComposer(files.onAttach);
+  choose(imageOf("photo.png"), imageOf("chart.png"));
+  const items = () => within(chips() ?? document.body).getAllByRole("listitem");
+
+  expect(items().map((item) => item.querySelector("[data-slot=attaching]") !== null)).toEqual([true, true]);
+  await files.answer({ ok: true, attachment: PICTURE });
+  await files.answer({ ok: false, message: "Send a file of at most 10 MB." });
+
+  expect(items().map((item) => item.querySelector("[data-slot=attaching]") !== null)).toEqual([false, false]);
+  expect(items().map((item) => item.getAttribute("data-state"))).toEqual(["attached", "failed"]);
+  expect(within(items()[1] ?? document.body).getByText("Not attached")).toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent("chart.png was not attached. Send a file of at most 10 MB.");
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+  expect(onSend).toHaveBeenCalledWith("", { mentions: [], mentionSpans: [], attachments: [PICTURE] });
+});
+
+// fails if: a thumbnail's object URL is kept after it leaves the composer (removed, sent, or the composer gone)
+it("#1297: the object URL is released when the image is removed, sent, or the composer goes", async () => {
+  const urls = objectUrls();
+  const files = attachments();
+  const { unmount } = render(
+    <Composer
+      roomName="launch-plan"
+      onSend={noop}
+      onDraftChange={noop}
+      typingNames={[]}
+      candidates={[]}
+      onViewMembers={noop}
+      onAttach={files.onAttach}
+    />,
+  );
+  choose(imageOf("one.png"));
+  fireEvent.click(screen.getByRole("button", { name: "Remove one.png" }));
+  expect(urls.revoke.mock.calls).toEqual([["blob:thumbnail-1"]]);
+
+  choose(imageOf("two.png"));
+  // one.png's answer comes first, and is dropped: it was removed while on its way.
+  await files.answer({ ok: true, attachment: PICTURE });
+  await files.answer({ ok: true, attachment: PICTURE });
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  expect(urls.revoke.mock.calls).toEqual([["blob:thumbnail-1"], ["blob:thumbnail-2"]]);
+
+  choose(imageOf("three.png"));
+  unmount();
+  expect(urls.revoke.mock.calls).toEqual([["blob:thumbnail-1"], ["blob:thumbnail-2"], ["blob:thumbnail-3"]]);
 });

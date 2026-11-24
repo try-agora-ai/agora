@@ -244,13 +244,13 @@ function MessageContent(props: Props) {
         "group/message flex gap-3 rounded-lg transition-colors motion-reduce:transition-none",
         own && "justify-end",
         // The line clips its paint: the padding keeps the focus ring of Copy whole.
-        continuation && "-mt-4 pt-1",
+        continuation && "-mt-5 pt-1",
         agent && "mt-2",
         highlighted && "bg-accent",
       )}
     >
       {!own && (
-        <div className="w-7 shrink-0">
+        <div className="w-8 shrink-0">
           {!continuation &&
             (() => {
               const face = (
@@ -259,7 +259,7 @@ function MessageContent(props: Props) {
                   kind={agent ? "agent" : "person"}
                   name={authorName}
                   photo={agent ? undefined : props.authorPhoto}
-                  className="size-7 text-foreground"
+                  className="size-8 text-foreground"
                 />
               );
               // #1235: the face opens the card for the pointer; Tab reaches it once, by the name, which gets the focus back.
@@ -287,11 +287,11 @@ function MessageContent(props: Props) {
           // The gutter holds Copy, 44px with its hit area, so it never lies over the text. The conversation clips at its
           // edge, and an own message ends there: the inset keeps a time's last glyph and a focus ring whole.
           own ? "items-end pr-1 pl-11" : "pr-11",
-          agent ? "max-w-180" : "max-w-140",
+          agent ? "max-w-4xl" : "max-w-2xl",
         )}
       >
         <div className={cn("flex flex-col gap-0.5", continuation && "sr-only")}>
-          <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-13 leading-5 font-medium">
+          <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm leading-5 font-medium">
             {own ? (
               // #873: no name on sight, as the side already says who wrote it; a screen reader still hears the author.
               <>
@@ -344,12 +344,12 @@ function MessageContent(props: Props) {
             // #314: an agent's reply reads as Markdown; a line break the model wrote still breaks the line.
             <div
               data-testid="message-text"
-              className="flex min-w-0 flex-col gap-2 text-sm leading-normal break-words whitespace-pre-line"
+              className="flex min-w-0 flex-col gap-2 text-base leading-normal break-words whitespace-pre-line"
             >
               <MessageMarkdown text={text} citations={citations} />
             </div>
           ) : text === "" ? null /* #709: a message of files only has no text to show. */ : (
-            <p data-testid="message-text" className="text-sm leading-normal break-words whitespace-pre-wrap">
+            <p data-testid="message-text" className="text-base leading-normal break-words whitespace-pre-wrap">
               {withMentions(text, mentionSpans, nameOf)}
             </p>
           )}

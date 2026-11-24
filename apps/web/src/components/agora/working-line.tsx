@@ -149,7 +149,7 @@ const frame = (placement: Props["placement"]) =>
   cn(
     "flex items-center gap-2 text-13 leading-5",
     placement === "inline"
-      ? "py-1 pl-10"
+      ? "py-1 pl-11"
       : "self-center rounded-lg border border-border bg-background px-3 py-2 shadow-pinned",
   );
 
@@ -204,7 +204,7 @@ function AgentRow({ agent, placement }: { agent: WorkingAgent; placement: Props[
   return (
     <div data-run="" className="flex min-w-0 items-center gap-2 text-13 leading-5">
       {placement === "inline" && (
-        <Avatar kind="agent" agentId={agent.agentId} name={agent.name} className="mr-1 size-7 shrink-0" />
+        <Avatar kind="agent" agentId={agent.agentId} name={agent.name} className="mr-1 size-8 shrink-0" />
       )}
       <WorkingDots />
       {/* #873: one line tall at any width: a line that grew would move the messages above it. */}
