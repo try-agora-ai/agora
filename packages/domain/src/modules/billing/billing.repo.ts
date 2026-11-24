@@ -11,7 +11,10 @@ import {
   creditBalance,
   creditEntry,
   creditGrant,
+  workspacePlan,
+  workspacePlanChange,
 } from "./billing.schema.ts";
+import type { PlanId, PlanStatus } from "./plan-catalog.ts";
 
 export type BalanceRow = { availableMillicredits: number; reservedMillicredits: number };
 
@@ -233,3 +236,76 @@ export async function dangerouslyListWorkspacesWithDueGrants(db: Db, now: Date):
     );
   return rows.map((row) => row.workspaceId);
 }
+
+export type PlanRow = { plan: PlanId; status: PlanStatus; cycleStartedAt: Date; cycleEndsAt: Date };
+
+/**
+ * ADR-0149: writes `plan` as the workspace's first, or locks the row it already has (`FOR UPDATE`) until the
+ * transaction ends. `created` says which: a concurrent first insert waits for the other's commit and then locks it.
+ */
+export async function insertOrLockWorkspacePlan(
+  tx: Tx,
+  scope: WorkspaceScope,
+  plan: PlanRow,
+  now: Date,
+): Promise<{ created: boolean; row: PlanRow }> {
+  const [inserted] = await tx
+    .insert(workspacePlan)
+    .values({ id: uuidv7(now), workspaceId: scope.workspaceId, ...plan, createdAt: now, updatedAt: now })
+    .onConflictDoNothing({ target: workspacePlan.workspaceId })
+    .returning({ id: workspacePlan.id });
+  if (inserted) return { created: true, row: plan };
+  const [row] = await tx
+    .select(planColumns)
+    .from(workspacePlan)
+    .where(inWorkspace(workspacePlan.workspaceId, scope))
+    .for("update");
+  if (!row) throw new Error("workspace plan row missing after insert");
+  return { created: false, row };
+}
+
+export async function updateWorkspacePlan(tx: Tx, scope: WorkspaceScope, plan: PlanRow, now: Date) {
+  await tx
+    .update(workspacePlan)
+    .set({ ...plan, updatedAt: now })
+    .where(inWorkspace(workspacePlan.workspaceId, scope));
+}
+
+/** The workspace's plan row, or `null` when the operator never set one. */
+export async function readWorkspacePlan(db: Db | Tx, scope: WorkspaceScope): Promise<PlanRow | null> {
+  const [row] = await db.select(planColumns).from(workspacePlan).where(inWorkspace(workspacePlan.workspaceId, scope));
+  return row ?? null;
+}
+
+export type PlanChangeRow = PlanRow & { previousPlan: PlanId | null; changedBy: string; changedAt: Date };
+
+export async function insertPlanChange(tx: Tx, scope: WorkspaceScope, change: PlanChangeRow) {
+  const { changedAt, ...rest } = change;
+  await tx
+    .insert(workspacePlanChange)
+    .values({ id: uuidv7(changedAt), workspaceId: scope.workspaceId, ...rest, createdAt: changedAt });
+}
+
+/** The workspace's plan changes, oldest first. */
+export async function listPlanChanges(db: Db | Tx, scope: WorkspaceScope): Promise<PlanChangeRow[]> {
+  return db
+    .select({
+      previousPlan: workspacePlanChange.previousPlan,
+      plan: workspacePlanChange.plan,
+      status: workspacePlanChange.status,
+      cycleStartedAt: workspacePlanChange.cycleStartedAt,
+      cycleEndsAt: workspacePlanChange.cycleEndsAt,
+      changedBy: workspacePlanChange.changedBy,
+      changedAt: workspacePlanChange.createdAt,
+    })
+    .from(workspacePlanChange)
+    .where(inWorkspace(workspacePlanChange.workspaceId, scope))
+    .orderBy(asc(workspacePlanChange.createdAt), asc(workspacePlanChange.id));
+}
+
+const planColumns = {
+  plan: workspacePlan.plan,
+  status: workspacePlan.status,
+  cycleStartedAt: workspacePlan.cycleStartedAt,
+  cycleEndsAt: workspacePlan.cycleEndsAt,
+};

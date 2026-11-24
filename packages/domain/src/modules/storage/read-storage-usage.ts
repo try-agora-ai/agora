@@ -1,5 +1,5 @@
 import type { Deps } from "../../deps.ts";
-import type { AuthContext } from "../../platform/auth-context.ts";
+import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { listCollections } from "../library/index.ts";
 import { canSeeUsage } from "../policy/index.ts";
@@ -56,4 +56,19 @@ export async function readStorageUsage(
     knowledge: { documents: snapshot.documents, textBytes: snapshot.textBytes, chunks: snapshot.chunks },
     collections,
   });
+}
+
+/**
+ * ADR-0149: what the plan's limits count, from the latest snapshot: the bytes of files kept (the Library's and the
+ * messages' attachments) and the chunks indexed; zero before the first snapshot. Numbers only, for the policy's facts.
+ */
+export async function findStoredTotals(
+  deps: Pick<Deps, "db">,
+  scope: WorkspaceScope,
+): Promise<{ storedFileBytes: number; indexedChunks: number }> {
+  const snapshot = await findLatestSnapshot(deps.db, scope);
+  return {
+    storedFileBytes: (snapshot?.fileBytes ?? 0) + (snapshot?.attachmentBytes ?? 0),
+    indexedChunks: snapshot?.chunks ?? 0,
+  };
 }
