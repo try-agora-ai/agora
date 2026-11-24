@@ -99,7 +99,7 @@ export class FakeLibrarySources implements LibrarySources {
     this.storageDown = !answering;
   }
 
-  async storageUsage(workspaceId: string): Promise<SourceStorage> {
+  async storageUsage(workspaceId: string, fileIds: string[]): Promise<SourceStorage> {
     if (this.storageDown) throw new ServiceUnavailableError("connectors", "The Connectors did not answer");
     const bySource = new Map<string, { files: number; fileBytes: number }>();
     for (const file of this.files) {
@@ -113,6 +113,11 @@ export class FakeLibrarySources implements LibrarySources {
         .map(([dataSourceId, sum]) => ({ dataSourceId, ...sum }))
         .sort((a, b) => a.dataSourceId.localeCompare(b.dataSourceId)),
       attachments: { files: attachments.length, bytes: attachments.reduce((sum, bytes) => sum + bytes, 0) },
+      files: this.files
+        .filter(
+          (file) => file.workspaceId === workspaceId && fileIds.includes(file.id) && !this.removedFiles.has(file.id),
+        )
+        .map((file) => ({ fileId: file.id, sizeBytes: file.sizeBytes })),
     };
   }
 

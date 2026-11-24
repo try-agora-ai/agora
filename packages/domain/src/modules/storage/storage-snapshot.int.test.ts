@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
-import { createCollection } from "../library/index.ts";
+import { createCollection, grantAccess } from "../library/index.ts";
 import { readStorageUsage, takeStorageSnapshots } from "./index.ts";
 
 // #1319: a daily snapshot of what each workspace keeps (files, attachments, indexed text and chunks), taken by asking
@@ -16,15 +16,24 @@ type TestDeps = ReturnType<typeof makeTestDeps>;
 
 const at = (iso: string) => ({ now: () => new Date(iso) });
 
-/** A workspace with a Notion data source of two documents, a data source of files, and an attachment. */
+/**
+ * A workspace with a Notion data source of two documents, the second under the first, a data source of one file, and
+ * an attachment.
+ */
 async function workspaceWithContent(deps: TestDeps, person = ada) {
   const { auth } = await ownerOfNewWorkspace(deps, person);
   const notion = deps.libraryIndex.addDataSource(auth.workspaceId, { name: "Handbook", kind: "notion" });
   deps.libraryIndex.addNode(notion, { id: "page-1", title: "Secret plan", kind: "notion_page" });
   deps.libraryIndex.addDocument(notion, { documentId: "page-1", title: "Secret plan", text: "abcde" });
-  deps.libraryIndex.addDocument(notion, { documentId: "page-2", title: "Other", text: "αβ" });
+  deps.libraryIndex.addNode(notion, { id: "page-2", title: "Other", kind: "notion_page", parentId: "page-1" });
+  deps.libraryIndex.addDocument(notion, {
+    documentId: "page-2",
+    title: "Other",
+    text: "αβ",
+    parents: ["page-2", "page-1"],
+  });
   const files = deps.libraryIndex.addDataSource(auth.workspaceId, { name: "Files", kind: "upload" });
-  await deps.librarySources.storeFile({
+  const file = await deps.librarySources.storeFile({
     workspaceId: auth.workspaceId,
     connectionId: files,
     dataSourceId: files,
@@ -33,9 +42,11 @@ async function workspaceWithContent(deps: TestDeps, person = ada) {
     content: new TextEncoder().encode("0123456789"),
     uploadedBy: auth.userId,
   });
-  deps.libraryIndex.addDocument(files, { documentId: "file-1", title: "Salaries.md", text: "0123456789" });
+  const fileNode = `file_${file.id}`;
+  deps.libraryIndex.addNode(files, { id: fileNode, title: "Salaries.md", kind: "file" });
+  deps.libraryIndex.addDocument(files, { documentId: fileNode, title: "Salaries.md", text: "0123456789" });
   deps.librarySources.addAttachment(auth.workspaceId, 7);
-  return { auth, notion, files };
+  return { auth, notion, files, fileNode };
 }
 
 async function usageOf(deps: TestDeps, auth: AuthContext) {
@@ -45,16 +56,24 @@ async function usageOf(deps: TestDeps, auth: AuthContext) {
   return read.value;
 }
 
-// fails if: the snapshot does not match the sums the services hold, or a Collection's sums are wrong
-it("the snapshot holds the services' sums, in all and by Collection", async () => {
+// fails if: the snapshot does not match the sums the services hold, or a Collection's sums leave out what it chose by
+// node, or count twice a document under two chosen nodes
+it("the snapshot holds the services' sums, in all and by Collection, whole or by node", async () => {
   const deps = makeTestDeps({ clock: at("2026-11-24T03:00:00.000Z") });
-  const { auth, notion } = await workspaceWithContent(deps);
+  const { auth, notion, files, fileNode } = await workspaceWithContent(deps);
   const whole = await createCollection(deps, auth, { name: "Handbook", items: [{ dataSourceId: notion }] });
   const part = await createCollection(deps, auth, {
     name: "Plans",
-    items: [{ dataSourceId: notion, nodeId: "page-1" }],
+    items: [
+      { dataSourceId: notion, nodeId: "page-1" },
+      { dataSourceId: notion, nodeId: "page-2" },
+    ],
   });
-  if (!whole.ok || !part.ok) throw new Error("Collection creation failed");
+  const chosenFile = await createCollection(deps, auth, {
+    name: "Salaries",
+    items: [{ dataSourceId: files, nodeId: fileNode }],
+  });
+  if (!whole.ok || !part.ok || !chosenFile.ok) throw new Error("Collection creation failed");
 
   const run = await takeStorageSnapshots(deps);
   const usage = await usageOf(deps, auth);
@@ -73,24 +92,50 @@ it("the snapshot holds the services' sums, in all and by Collection", async () =
         name: "Company",
         files: { count: 0, bytes: 0 },
         knowledge: { documents: 0, textBytes: 0, chunks: 0 },
-        partial: false,
       },
       {
         collectionId: whole.value.id,
         name: "Handbook",
         files: { count: 0, bytes: 0 },
         knowledge: { documents: 2, textBytes: 9, chunks: 2 },
-        partial: false,
       },
       {
         collectionId: part.value.id,
         name: "Plans",
         files: { count: 0, bytes: 0 },
-        knowledge: { documents: 0, textBytes: 0, chunks: 0 },
-        partial: true,
+        knowledge: { documents: 2, textBytes: 9, chunks: 2 },
+      },
+      {
+        collectionId: chosenFile.value.id,
+        name: "Salaries",
+        files: { count: 1, bytes: 10 },
+        knowledge: { documents: 1, textBytes: 10, chunks: 1 },
       },
     ],
   });
+});
+
+// fails if: a Manager reads the sums, the name or the id of a restricted Collection they have no grant to, or loses the
+// workspace's totals
+it("a Manager reads the workspace's totals, and a restricted Collection only with a grant", async () => {
+  const deps = makeTestDeps({ clock: at("2026-11-24T03:00:00.000Z") });
+  const { auth: owner, notion } = await workspaceWithContent(deps);
+  const restricted = await createCollection(deps, owner, { name: "Board", items: [{ dataSourceId: notion }] });
+  if (!restricted.ok) throw new Error("Collection creation failed");
+  const { auth: manager } = await personIn(deps, owner.workspaceId, grace, "manager");
+  await takeStorageSnapshots(deps);
+
+  const withoutGrant = await usageOf(deps, manager);
+  const granted = await grantAccess(deps, owner, { collectionId: restricted.value.id, userId: manager.userId });
+  const withGrant = await usageOf(deps, manager);
+
+  expect(granted.ok).toBe(true);
+  expect(withoutGrant.knowledge).toEqual({ documents: 3, textBytes: 19, chunks: 3 });
+  expect(withoutGrant.collections.map((entry) => entry.name)).toEqual(["Company"]);
+  expect(withGrant.collections.map((entry) => [entry.name, entry.knowledge.documents])).toEqual([
+    ["Board", 2],
+    ["Company", 0],
+  ]);
 });
 
 // fails if: a workspace's snapshot counts another's content, or someone who does not see Usage reads it
@@ -116,7 +161,6 @@ it("each workspace's snapshot is its own, and only who sees Usage reads it", asy
         name: "Company",
         files: { count: 0, bytes: 0 },
         knowledge: { documents: 0, textBytes: 0, chunks: 0 },
-        partial: false,
       },
     ],
   });
@@ -183,7 +227,7 @@ it("each run is logged with its duration and outcome, with ids and numbers only"
   expect(run).toMatchObject({ taken: 1, failed: 0 });
   expect(typeof run?.durationMs).toBe("number");
   const logged = JSON.stringify(deps.logger.lines);
-  for (const secret of ["Secret plan", "Salaries.md", "abcde", "0123456789", "Handbook"]) {
+  for (const secret of ["Secret plan", "Salaries.md", "abcde", "0123456789", "Handbook", "Other"]) {
     expect(logged).not.toContain(secret);
   }
 });

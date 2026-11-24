@@ -78,10 +78,19 @@ async function sendAttachment(app: App, workspaceId: string, body: string) {
   expect(response.status).toBe(201);
 }
 
-const usageOf = (workspaceId: string) => `/v1/storage?workspace_id=${toPublicId("workspace", workspaceId)}`;
+function usageRequest(workspaceId: string, fileIds?: string[], headers: Record<string, string> = auth) {
+  return {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({
+      workspace_id: toPublicId("workspace", workspaceId),
+      ...(fileIds === undefined ? {} : { file_ids: fileIds }),
+    }),
+  };
+}
 
-async function readUsage(app: App, workspaceId: string) {
-  const response = await app.request(usageOf(workspaceId), { headers: auth });
+async function readUsage(app: App, workspaceId: string, fileIds?: string[]) {
+  const response = await app.request("/v1/storage", usageRequest(workspaceId, fileIds));
   expect(response.status).toBe(200);
   return ConnectorsContract.StorageUsageResponse.parse(await response.json());
 }
@@ -108,6 +117,7 @@ it("the usage sums the files by data source, without the removed ones, and the a
       { data_source_id: dataSourceTwo, files: 1, file_bytes: 3 },
     ],
     attachments: { files: 2, bytes: 12 },
+    files: [],
   });
 });
 
@@ -121,6 +131,7 @@ it("the usage is the workspace's own", async () => {
   expect(await readUsage(app, workspaceB)).toEqual({
     data_sources: [{ data_source_id: dataSourceTwo, files: 1, file_bytes: 2 }],
     attachments: { files: 0, bytes: 0 },
+    files: [],
   });
 });
 
@@ -128,8 +139,25 @@ it("the usage is the workspace's own", async () => {
 it("the usage needs the API's token and a workspace", async () => {
   const app = appWith();
 
-  const missing = await app.request(usageOf(workspaceA));
-  const invalid = await app.request("/v1/storage", { headers: auth });
+  const missing = await app.request("/v1/storage", usageRequest(workspaceA, undefined, {}));
+  const invalid = await app.request("/v1/storage", { ...usageRequest(workspaceA), body: "{}" });
 
   expect([missing.status, invalid.status]).toEqual([401, 400]);
+});
+
+// fails if: the bytes of a file chosen one by one leave out a file, give one removed or of another workspace
+it("the usage gives the bytes of each file asked that is the workspace's and active", async () => {
+  const app = appWith();
+  const kept = await sendFile(app, workspaceA, dataSourceOne, "1234567890");
+  const removed = await sendFile(app, workspaceA, dataSourceOne, "12345");
+  const theirs = await sendFile(app, workspaceB, dataSourceOne, "123");
+  await app.request(`/v1/files/${removed}/remove`, {
+    method: "POST",
+    headers: { ...auth, "content-type": "application/json" },
+    body: JSON.stringify({ workspace_id: toPublicId("workspace", workspaceA) }),
+  });
+
+  const usage = await readUsage(app, workspaceA, [kept, removed, theirs]);
+
+  expect(usage.files).toEqual([{ file_id: kept, size_bytes: 10 }]);
 });

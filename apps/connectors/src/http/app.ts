@@ -427,12 +427,15 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
       if (!removed.ok) return problem(c, 503, "unavailable", "The Core is unavailable");
       return c.json(removed.value satisfies z.infer<typeof ConnectorsContract.RemovalResponse>);
     })
-    // #1319: the sums of a workspace's files and attachments, for the API's daily storage snapshot.
-    .get("/storage", async (c) => {
-      const query = ConnectorsContract.StorageUsageQuery.safeParse(c.req.query());
-      const workspaceId = query.success ? fromPublicId("workspace", query.data.workspace_id) : undefined;
-      if (workspaceId === undefined) return problem(c, 400, "invalid_request", "Invalid query");
-      const usage = await readStorageUsage(deps.db, workspaceId);
+    // #1319: the sums of a workspace's files and attachments, for the API's daily storage snapshot; a POST, because the
+    // files chosen one by one may be many.
+    .post("/storage", async (c) => {
+      const body = ConnectorsContract.StorageUsageRequest.safeParse(await c.req.json().catch(() => undefined));
+      const workspaceId = body.success ? fromPublicId("workspace", body.data.workspace_id) : undefined;
+      if (!body.success || workspaceId === undefined) return problem(c, 400, "invalid_request", "Invalid query");
+      // The schema checked each prefix: what follows it is the bare id (ADR-0013).
+      const fileIds = body.data.file_ids.map((id) => id.slice("file_".length));
+      const usage = await readStorageUsage(deps.db, workspaceId, fileIds);
       return c.json({
         data_sources: usage.dataSources.map((entry) => ({
           data_source_id: toPublicId("dataSource", entry.dataSourceId),
@@ -440,6 +443,7 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
           file_bytes: entry.fileBytes,
         })),
         attachments: usage.attachments,
+        files: usage.files.map((file) => ({ file_id: toPublicId("file", file.id), size_bytes: file.sizeBytes })),
       } satisfies z.infer<typeof ConnectorsContract.StorageUsageResponse>);
     })
     // #250: an address that downloads a file sent, for a few minutes: the API redirects to it whoever may open the

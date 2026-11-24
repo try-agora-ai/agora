@@ -112,15 +112,30 @@ export function createCoreLibraryIndex(
       }));
     },
 
-    async storageUsage(workspaceId) {
-      const body = { workspace_id: toPublicId("workspace", workspaceId) };
+    async storageUsage(workspaceId, selections) {
+      const body = {
+        workspace_id: toPublicId("workspace", workspaceId),
+        selections: selections.map((selection) => ({
+          selection_id: selection.id,
+          data_source_id: toPublicId("dataSource", selection.dataSourceId),
+          node_ids: selection.nodeIds,
+        })),
+      };
       const answer = answered(await post("/v1/storage", body, CoreContract.StorageUsageResponse));
-      return answer.data_sources.map((source) => ({
-        dataSourceId: bare("dataSource", source.data_source_id),
-        documents: source.documents,
-        textBytes: source.text_bytes,
-        chunks: source.chunks,
-      }));
+      return {
+        dataSources: answer.data_sources.map((source) => ({
+          dataSourceId: bare("dataSource", source.data_source_id),
+          documents: source.documents,
+          textBytes: source.text_bytes,
+          chunks: source.chunks,
+        })),
+        selections: answer.selections.map((selection) => ({
+          id: selection.selection_id,
+          documents: selection.documents,
+          textBytes: selection.text_bytes,
+          chunks: selection.chunks,
+        })),
+      };
     },
 
     async listNodes(workspaceId, dataSourceId, page) {

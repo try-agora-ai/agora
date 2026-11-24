@@ -12,7 +12,15 @@ export type IndexedNode = { id: string; title: string; kind: string; hasChildren
 export type NodePage = { nodes: IndexedNode[]; nextCursor: string | null };
 
 /** #1319: what a data source keeps in the Core: its active documents, their bytes of text and their chunks. */
-export type IndexedStorage = { dataSourceId: string; documents: number; textBytes: number; chunks: number };
+type IndexedStorage = { dataSourceId: string; documents: number; textBytes: number; chunks: number };
+
+/** #1319: nodes of one data source chosen together, summed over the distinct documents that are or descend from them. */
+export type StorageSelection = { id: string; dataSourceId: string; nodeIds: [string, ...string[]] };
+
+export type IndexStorage = {
+  dataSources: IndexedStorage[];
+  selections: Array<{ id: string; documents: number; textBytes: number; chunks: number }>;
+};
 
 export type LibraryIndex = {
   /**
@@ -39,8 +47,11 @@ export type LibraryIndex = {
    * out. `undefined` when the workspace has no such data source.
    */
   findNodes(workspaceId: string, dataSourceId: string, nodeIds: string[]): Promise<IndexedNode[] | undefined>;
-  /** #1319: every data source of the workspace, the empty ones with zeros, with what it keeps in the Core. */
-  storageUsage(workspaceId: string): Promise<IndexedStorage[]>;
+  /**
+   * #1319: every data source of the workspace, the empty ones with zeros, with what it keeps in the Core, and the sums
+   * of each selection, in the order given.
+   */
+  storageUsage(workspaceId: string, selections: StorageSelection[]): Promise<IndexStorage>;
   /**
    * #250: the chunks closest to `query`, the best first, only from `slices` (ADR-0042): at least one, which the type
    * requires, so no search goes out without a filter. #319: with `updatedAfter`, only from documents changed at their

@@ -13,6 +13,19 @@ export type SnapshotDataSource = {
 };
 
 /**
+ * #1319: what one Collection kept that day: the data sources it chose whole, and the documents and files under the
+ * nodes it chose one by one, each document and each file once.
+ */
+export type SnapshotCollection = {
+  collectionId: string;
+  files: number;
+  fileBytes: number;
+  documents: number;
+  textBytes: number;
+  chunks: number;
+};
+
+/**
  * #1319: what a workspace keeps, measured once a day (UTC) by asking the Connectors and the Core (ADR-0147). Only ids
  * and numbers: never a name nor a text. One row per workspace and day; a day whose services did not answer has none,
  * and the day before stays the latest.
@@ -38,6 +51,8 @@ export const storageSnapshot = pgTable(
     chunks: integer().notNull(),
     /** The same sums by data source, for the reading by Collection. */
     dataSources: jsonb("data_sources").$type<SnapshotDataSource[]>().notNull(),
+    /** The sums of each active Collection of the day, by its items then. */
+    collections: jsonb().$type<SnapshotCollection[]>().notNull(),
     /** When the services were asked; set from deps.clock. */
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },

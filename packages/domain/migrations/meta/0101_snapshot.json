@@ -1,5 +1,5 @@
 {
-  "id": "f3cce58c-4f7a-4cee-b4f2-a585b4dd7717",
+  "id": "99327a9f-98f1-4ecb-9e6b-91665a302a1a",
   "prevId": "3f80b7bb-0bd5-485b-af98-46e022c0b4da",
   "version": "7",
   "dialect": "postgresql",
@@ -10093,6 +10093,12 @@
         },
         "data_sources": {
           "name": "data_sources",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "collections": {
+          "name": "collections",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true

@@ -1,4 +1,4 @@
-import { and, asc, count, eq, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "../db/db.ts";
 import { messageAttachment, uploadedFile } from "../db/schema.ts";
 
@@ -7,14 +7,16 @@ import { messageAttachment, uploadedFile } from "../db/schema.ts";
 export type StorageUsage = {
   dataSources: { dataSourceId: string; files: number; fileBytes: number }[];
   attachments: { files: number; bytes: number };
+  files: { id: string; sizeBytes: number }[];
 };
 
 // `sum` of a bigint is a numeric, which the driver hands as a string; a workspace stays far below 2^53 bytes.
 const byteSum = (column: typeof uploadedFile.sizeBytes | typeof messageAttachment.sizeBytes) =>
   sql<number>`coalesce(sum(${column}), 0)::bigint`.mapWith(Number);
 
-export async function readStorageUsage(db: Db, workspaceId: string): Promise<StorageUsage> {
-  const [dataSources, [attachments]] = await Promise.all([
+/** The sums of the workspace, and the bytes of each of `fileIds` that is its own and active. */
+export async function readStorageUsage(db: Db, workspaceId: string, fileIds: string[]): Promise<StorageUsage> {
+  const [dataSources, [attachments], files] = await Promise.all([
     db
       .select({ dataSourceId: uploadedFile.dataSourceId, files: count(), fileBytes: byteSum(uploadedFile.sizeBytes) })
       .from(uploadedFile)
@@ -26,6 +28,19 @@ export async function readStorageUsage(db: Db, workspaceId: string): Promise<Sto
       .select({ files: count(), bytes: byteSum(messageAttachment.sizeBytes) })
       .from(messageAttachment)
       .where(eq(messageAttachment.workspaceId, workspaceId)),
+    fileIds.length === 0
+      ? []
+      : db
+          .select({ id: uploadedFile.id, sizeBytes: uploadedFile.sizeBytes })
+          .from(uploadedFile)
+          .where(
+            and(
+              eq(uploadedFile.workspaceId, workspaceId),
+              eq(uploadedFile.status, "active"),
+              inArray(uploadedFile.id, fileIds),
+            ),
+          )
+          .orderBy(asc(uploadedFile.id)),
   ]);
-  return { dataSources, attachments: attachments ?? { files: 0, bytes: 0 } };
+  return { dataSources, attachments: attachments ?? { files: 0, bytes: 0 }, files };
 }

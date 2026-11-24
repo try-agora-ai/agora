@@ -66,6 +66,30 @@ pub struct ListDataSourcesResponse {
 #[serde(deny_unknown_fields)]
 pub struct StorageUsageRequest {
     pub workspace_id: WorkspaceId,
+    /// Nodes chosen together (a Collection's nodes of one data source), each summed over the distinct active documents
+    /// that are, or descend from, any of them: a document under two chosen nodes counts once.
+    #[serde(default)]
+    #[schemars(length(max = 1000))]
+    pub selections: Vec<StorageSelection>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StorageSelection {
+    /// The caller's key of the selection, given back with its sums.
+    #[schemars(length(min = 1, max = 128))]
+    pub selection_id: String,
+    pub data_source_id: DataSourceId,
+    #[schemars(length(min = 1, max = 1000))]
+    pub node_ids: Vec<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct SelectionStorage {
+    pub selection_id: String,
+    pub documents: u64,
+    pub text_bytes: u64,
+    pub chunks: u64,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -83,6 +107,8 @@ pub struct DataSourceStorage {
 pub struct StorageUsageResponse {
     /// Every active data source of the workspace, the empty ones with zeros, ordered by id.
     pub data_sources: Vec<DataSourceStorage>,
+    /// Each selection asked, in the order asked.
+    pub selections: Vec<SelectionStorage>,
 }
 
 /// #316: removes the data source of a Connection an Owner removed, with every document of it. From then on the data

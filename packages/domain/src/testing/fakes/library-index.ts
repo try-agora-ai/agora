@@ -3,11 +3,12 @@ import type {
   DataSourceKind,
   IndexedDataSource,
   IndexedNode,
-  IndexedStorage,
+  IndexStorage,
   LibraryIndex,
   NodePage,
   SearchHit,
   SearchSlice,
+  StorageSelection,
 } from "../../ports/library-index.ts";
 import { ServiceUnavailableError } from "../../ports/service-unavailable.ts";
 
@@ -163,17 +164,26 @@ export class FakeLibraryIndex implements LibraryIndex {
   }
 
   /** #1319: each document is one chunk here, and its bytes of text are those of its text in UTF-8. */
-  async storageUsage(workspaceId: string): Promise<IndexedStorage[]> {
+  async storageUsage(workspaceId: string, selections: StorageSelection[]): Promise<IndexStorage> {
     if (this.storageDown) throw new ServiceUnavailableError("core", "The Core did not answer");
-    return this.dataSources
-      .filter((source) => source.workspaceId === workspaceId)
-      .map((source) => ({
-        dataSourceId: source.id,
-        documents: source.documents.length,
-        textBytes: source.documents.reduce((sum, document) => sum + Buffer.byteLength(document.text), 0),
-        chunks: source.documents.length,
-      }))
-      .sort((a, b) => a.dataSourceId.localeCompare(b.dataSourceId));
+    const sums = (documents: StoredDocument[]) => ({
+      documents: documents.length,
+      textBytes: documents.reduce((sum, document) => sum + Buffer.byteLength(document.text), 0),
+      chunks: documents.length,
+    });
+    const own = this.dataSources.filter((source) => source.workspaceId === workspaceId);
+    return {
+      dataSources: own
+        .map((source) => ({ dataSourceId: source.id, ...sums(source.documents) }))
+        .sort((a, b) => a.dataSourceId.localeCompare(b.dataSourceId)),
+      selections: selections.map((selection) => {
+        const source = own.find((candidate) => candidate.id === selection.dataSourceId);
+        const chosen = (source?.documents ?? []).filter((document) =>
+          document.parents.some((parent) => selection.nodeIds.includes(parent)),
+        );
+        return { id: selection.id, ...sums(chosen) };
+      }),
+    };
   }
 
   async listNodes(

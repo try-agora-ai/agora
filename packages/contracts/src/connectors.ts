@@ -270,8 +270,14 @@ const AttachmentContentResponse = z.union([
   }),
 ]);
 
-/** #1319: query of `GET /v1/storage`: whose storage to sum. */
-const StorageUsageQuery = z.object({ workspace_id: CoreContract.WorkspaceId });
+/**
+ * #1319: body of `POST /v1/storage`: whose storage to sum and, with `file_ids`, the files the Collections chose one by
+ * one, whose bytes come back each.
+ */
+const StorageUsageRequest = z.strictObject({
+  workspace_id: CoreContract.WorkspaceId,
+  file_ids: z.array(FileId).max(10_000).default([]),
+});
 
 const ByteCount = z.number().int().nonnegative();
 
@@ -284,6 +290,8 @@ const StorageUsageResponse = z.strictObject({
     z.strictObject({ data_source_id: CoreContract.DataSourceId, files: ByteCount, file_bytes: ByteCount }),
   ),
   attachments: z.strictObject({ files: ByteCount, bytes: ByteCount }),
+  /** The files among `file_ids` that are the workspace's and were not removed. */
+  files: z.array(z.strictObject({ file_id: FileId, size_bytes: ByteCount })),
 });
 
 /** The requests and responses of the Connectors' internal HTTP API, by route. */
@@ -317,6 +325,6 @@ export const ConnectorsContract = {
   AttachmentListResponse,
   AttachmentUrlQuery,
   AttachmentContentResponse,
-  StorageUsageQuery,
+  StorageUsageRequest,
   StorageUsageResponse,
 } as const;

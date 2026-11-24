@@ -1,4 +1,4 @@
-import type { AuthContext } from "../../platform/auth-context.ts";
+import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { listCollectionRecords, listItemRecords } from "./library.repo.ts";
 
@@ -8,7 +8,7 @@ import { listCollectionRecords, listItemRecords } from "./library.repo.ts";
  */
 export async function listCollectionSources(
   db: Db,
-  auth: AuthContext,
+  auth: WorkspaceScope,
 ): Promise<
   Array<{ collectionId: string; name: string; items: Array<{ dataSourceId: string; nodeId: string | null }> }>
 > {

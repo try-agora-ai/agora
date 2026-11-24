@@ -2,7 +2,7 @@ use super::text::check_length;
 use super::{Core, CoreError};
 use crate::contract::{
     CreateDataSourceRequest, DataSourceResponse, DataSourceStorage, DataSourceSummary, ListDataSourcesRequest,
-    ListDataSourcesResponse, RemoveDataSourceRequest, RemoveDataSourceResponse, StorageUsageRequest,
+    ListDataSourcesResponse, RemoveDataSourceRequest, RemoveDataSourceResponse, SelectionStorage, StorageUsageRequest,
     StorageUsageResponse,
 };
 use crate::store;
@@ -69,8 +69,38 @@ impl Core {
 
     /// #1319: the sums of the workspace's data sources, for the API's daily storage snapshot.
     pub async fn storage_usage(&self, request: StorageUsageRequest) -> Result<StorageUsageResponse, CoreError> {
+        if request.selections.len() > 1000 {
+            return Err(CoreError::InvalidRequest(
+                "selections must have at most 1000 items".to_string(),
+            ));
+        }
+        for selection in &request.selections {
+            check_length("selection_id", &selection.selection_id, 1, 128)?;
+            if selection.node_ids.is_empty() || selection.node_ids.len() > 1000 {
+                return Err(CoreError::InvalidRequest(
+                    "node_ids must have between 1 and 1000 items".to_string(),
+                ));
+            }
+        }
         let rows = store::storage_usage(&self.pool, request.workspace_id).await?;
+        let mut selections = Vec::with_capacity(request.selections.len());
+        for selection in request.selections {
+            let (documents, text_bytes, chunks) = store::selection_storage(
+                &self.pool,
+                request.workspace_id,
+                selection.data_source_id,
+                &selection.node_ids,
+            )
+            .await?;
+            selections.push(SelectionStorage {
+                selection_id: selection.selection_id,
+                documents,
+                text_bytes,
+                chunks,
+            });
+        }
         Ok(StorageUsageResponse {
+            selections,
             data_sources: rows
                 .into_iter()
                 .map(|row| DataSourceStorage {
