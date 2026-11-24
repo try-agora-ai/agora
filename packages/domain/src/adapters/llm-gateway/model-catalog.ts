@@ -2,8 +2,8 @@ import type { SupportedModel } from "../../ports/model-provider.ts";
 
 // #1225: the models agents may use by API key, ours and not read from a provider: which ones is a product and cost
 // choice. Ids and names checked on 2026-11-23 against each provider's documentation (developers.openai.com models,
-// platform.claude.com models overview, api-docs.deepseek.com pricing). In the LLM gateway (ADR-0141) each one is a
-// Model named with this id; the gateway decides which of them a deployment really offers.
+// platform.claude.com models overview, api-docs.deepseek.com pricing). The LLM gateway (ADR-0141) knows each one by
+// its own id (`gateway-models.ts`) and decides which of them the founder's provider keys can call.
 const MODELS: SupportedModel[] = [
   { id: "gpt-6.2-astra", name: "GPT-6.2 Astra", provider: "openai" },
   { id: "gpt-6.2-sol", name: "GPT-6.2 Sol", provider: "openai" },

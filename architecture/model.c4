@@ -1076,14 +1076,15 @@ model {
 
     llmGateway = servico 'Gateway de LLM' {
       #adotado #construindo
-      technology 'Antirion v0.1.1 (Rust, Apache 2.0), imagem fixada por digest, armazenamento embutido num volume (#1225, ADR-0141)'
+      technology 'Vercel AI Gateway, gerenciado, com as chaves do fundador (BYOK, sem fallback para as do Vercel) (#1300, ADR-0141)'
       description '''
-        O serviço llm-gateway: recebe os Runs por chave de API e a listagem de
-        modelos, e fala com OpenAI, Anthropic e DeepSeek com as chaves que o
-        fundador cadastra no console dele. Não guarda o conteúdo das conversas
-        (captura desligada e travada, zero data retention, e o cabeçalho
-        x-antirion-log-content: false em cada chamada). A assinatura não passa
-        por ele. Sem LLM_GATEWAY_URL e LLM_GATEWAY_API_KEY, o caminho é o direto.
+        Externo, sem serviço nosso: recebe os Runs por chave de API e a listagem
+        de modelos (GET /v1/models?include_availability), e fala com OpenAI,
+        Anthropic e DeepSeek com as chaves que o fundador cadastra no painel do
+        Vercel. Apaga o prompt e a resposta ao fim de cada requisição e guarda
+        só metadados. O adaptador traduz os ids do catálogo para os do Vercel
+        (provedor/modelo). A assinatura não passa por ele. Sem LLM_GATEWAY_URL e
+        LLM_GATEWAY_API_KEY, o caminho é o direto.
       '''
     }
 

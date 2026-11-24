@@ -11,23 +11,27 @@ export type FakeGatewayAnswer =
   /** DeepSeek's Chat Completions, streamed: a text reply. */
   | { kind: "deepseek"; text: string }
   /**
-   * An error. With `upstreamStatus`, the provider's, which the gateway passes on with `x-antirion-upstream-status`;
-   * without it, the gateway's own refusal (a key it does not know, a model it has no deployment of). `said` is the
-   * text of the error, which may echo the conversation.
+   * The gateway's own refusal, in Vercel's shape (`{ error: { message, type } }`): a key it does not know, no credit, a
+   * model it will not serve. `said` is the text of the error, which may echo the conversation.
    */
-  | { kind: "error"; status: number; upstreamStatus?: number; said: string };
+  | { kind: "gateway_error"; status: number; type: string; said: string }
+  /** The provider's error, passed on by the gateway with the provider's own body and status. */
+  | { kind: "provider_error"; status: number; provider: "openai" | "anthropic"; said: string };
 
 type ReceivedRequest = { path: string; headers: IncomingMessage["headers"]; body: unknown };
 
 /**
- * #1225: the LLM gateway (Antirion, ADR-0141) faked at the network edge: `GET /v1/models` lists the Models the key may
- * use, and each call to a model is answered as the provider's API would through the gateway. The OpenAI answers are
- * those of `FakeOpenAiResponses`, behind it. It fails loudly on a call it was not told to expect.
+ * #1300: the LLM gateway (Vercel AI Gateway, ADR-0141) faked at the network edge. `GET /v1/models?include_availability`
+ * lists models by the gateway's ids (`provider/model`), each with `model_eligibility`, and asks for the key as Vercel
+ * does; each call to a model is answered as the provider's API would through the gateway. The OpenAI answers are those
+ * of `FakeOpenAiResponses`, behind it. It fails loudly on a call it was not told to expect.
  */
 export class FakeLlmGateway {
   readonly requests: ReceivedRequest[] = [];
-  /** The Models the gateway has, as `GET /v1/models` lists them; `null` answers that listing with a 503. */
+  /** The models the key may call, by the gateway's ids; `null` answers the listing with a 503. */
   models: string[] | null = [];
+  /** Models the gateway lists but the key may not call (no provider key for them): `ineligible`. */
+  ineligible: string[] = [];
   private readonly answers: FakeGatewayAnswer[] = [];
   private readonly openai = new FakeOpenAiResponses();
   private openaiUrl = "";
@@ -60,23 +64,41 @@ export class FakeLlmGateway {
     const raw = request.headers["content-encoding"] === "zstd" ? zstdDecompressSync(payload) : payload;
     const path = request.url ?? "";
     this.requests.push({ path, headers: request.headers, body: raw.length > 0 ? JSON.parse(raw.toString()) : null });
-    const json = (status: number, body: unknown, headers: Record<string, string> = {}) => {
-      response.writeHead(status, { "content-type": "application/json", ...headers });
+    const json = (status: number, body: unknown) => {
+      response.writeHead(status, { "content-type": "application/json" });
       response.end(JSON.stringify(body));
     };
-    if (request.method === "GET" && path === "/v1/models") {
+    if (request.method === "GET" && path.split("?")[0] === "/v1/models") {
       if (this.models === null) return json(503, { error: { message: "unavailable", type: "test" } });
+      // Vercel answers eligibility only to a known key; without it, a 401.
+      if (!path.includes("include_availability") || !request.headers.authorization?.startsWith("Bearer ")) {
+        return json(401, { error: { message: "Missing Authorization header", type: "authentication_error" } });
+      }
+      const row = (id: string, status: string) => ({
+        id,
+        object: "model",
+        created: 0,
+        owned_by: id.split("/")[0],
+        type: "language",
+        model_eligibility: { status },
+      });
       return json(200, {
         object: "list",
-        data: this.models.map((id) => ({ id, object: "model", created: 0, owned_by: "antirion" })),
+        data: [...this.models.map((id) => row(id, "eligible")), ...this.ineligible.map((id) => row(id, "ineligible"))],
       });
     }
     const answer = this.answers.shift();
     if (!answer) return json(500, { error: { message: "FakeLlmGateway: unscripted request", type: "test" } });
-    if (answer.kind === "error") {
-      const headers: Record<string, string> =
-        answer.upstreamStatus === undefined ? {} : { "x-antirion-upstream-status": String(answer.upstreamStatus) };
-      return json(answer.status, { error: { message: answer.said, type: "test", code: null } }, headers);
+    if (answer.kind === "gateway_error") {
+      return json(answer.status, { error: { message: answer.said, type: answer.type } });
+    }
+    if (answer.kind === "provider_error") {
+      return json(
+        answer.status,
+        answer.provider === "anthropic"
+          ? { type: "error", error: { type: "overloaded_error", message: answer.said } }
+          : { error: { message: answer.said, type: "server_error", param: null, code: null } },
+      );
     }
     if (answer.kind === "openai") return this.throughOpenAi(request, path, raw, answer.answer, response);
     response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });

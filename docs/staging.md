@@ -18,7 +18,7 @@ O código não sabe que roda no Railway (ADR-0021): nada em `apps/`, `packages/`
 | `meeting-gateway` *(a criar; fora da #1243)* | `apps/meeting-gateway/Dockerfile`; sem porta, sem banco ([ADR-0144](adr/0144-gateway-de-reuniao-pede-trabalho-a-api.md)); uma reunião por réplica, cada réplica com 1 a 2 vCPU e cerca de 2 GB (um Chrome com janela sob Xvfb) | Não | Não: réplica livre pergunta à `api` por uma reunião a cada 2 s |
 | `Postgres` | PostgreSQL 18 com a extensão pgvector (os vetores do Core, [ADR-0128](adr/0128-busca-vetorial-do-core-em-pgvector.md)): imagem do template oficial do Railway (`ghcr.io/railwayapp-templates/postgres-ssl:18`, com `vector` 0.8.7 em 2026-11-17), com o volume dele | Não | Não |
 | `valkey` | Imagem `valkey/valkey:9.1` com volume em `/data` (ADR-0017) | Não | Não |
-| `llm-gateway` *(a criar, #1225)* | Imagem `ghcr.io/eliasbiondo/antirion@sha256:d4617950bd053770b93892f733932924f61d56a92acd67012dbeb0d36994db90` (Antirion v0.1.1, [ADR-0141](adr/0141-gateway-de-llm-auto-hospedado.md)), com volume em `/var/lib/antirion`; dados na porta 8080, console e Admin API na 8081 | Só o console (8081), para o fundador; os dados (8080) só pela rede privada | Não |
+| `llm-gateway` *(desligado, #1300)* | O Antirion da primeira versão do [ADR-0141](adr/0141-gateway-de-llm.md), fora do caminho desde a troca pelo Vercel AI Gateway; desligado com `railway down`, serviço e volume mantidos até o fundador decidir | Não | Desligado |
 
 O bucket `connectors` é do Railway e usa seu endpoint S3 e as variáveis `CONNECTORS_S3_*`; não participa da rede privada dos containers (ADR-0021). O Temporal Cloud é externo ao Railway: os workers `upsert-queue` e `connectors` executam no serviço `connectors`, e os de runs no `run-worker`. Só a `web` tem domínio público; API, Core, cofre e Connectors se comunicam pela rede privada.
 
@@ -93,9 +93,7 @@ Só os nomes. Os valores ficam nas variáveis do Railway e em lugar nenhum do re
 | `web` | `ATTACHMENT_IMAGE_ORIGIN` | Origem das URLs assinadas do bucket `connectors`: esquema e host de uma delas, sem caminho. Conforme `CONNECTORS_S3_FORCE_PATH_STYLE`, é a de `CONNECTORS_S3_ENDPOINT` ou a mesma com o bucket no início do host. Sem ela, imagem de mensagem aparece como cartão de arquivo. |
 | `web` | `RAILWAY_DOCKERFILE_PATH` | `apps/web/Dockerfile` |
 | `valkey` | `VALKEY_PASSWORD` | Gerada só para o staging |
-| `api`, `run-worker` | `LLM_GATEWAY_URL`, `LLM_GATEWAY_API_KEY` | O gateway de LLM ([ADR-0141](adr/0141-gateway-de-llm-auto-hospedado.md)): `http://${{llm-gateway.RAILWAY_PRIVATE_DOMAIN}}:8080` e a chave `agora` criada no gateway, o mesmo par nos dois serviços. As duas ou nenhuma; sem elas, OpenAI direta com `OPENAI_API_KEY` |
-| `llm-gateway` | `ANTIRION_BOOTSTRAP_TOKEN`, `ANTIRION_ENCRYPTION_KEY` | Gerados só para o staging (`openssl rand -hex 32` e `openssl rand -base64 32`), sem imprimir. O token entra no console; a chave cifra as chaves dos provedores guardadas no volume e não pode mudar depois |
-| `llm-gateway` | `ANTIRION_HOST`, `ANTIRION_PUBLIC_ORIGIN`, `ANTIRION_DATA_PLANE_URL` | `::` (a rede privada é IPv6), `https://<domínio do console>` e `http://${{llm-gateway.RAILWAY_PRIVATE_DOMAIN}}:8080` |
+| `api`, `run-worker` | `LLM_GATEWAY_URL`, `LLM_GATEWAY_API_KEY` | O gateway de LLM ([ADR-0141](adr/0141-gateway-de-llm.md)): `https://ai-gateway.vercel.sh` e a chave do Ágora criada no Vercel AI Gateway, o mesmo par nos dois serviços. As duas ou nenhuma; sem elas, OpenAI direta com `OPENAI_API_KEY` |
 
 ### Library e workers
 
@@ -159,28 +157,24 @@ O cache do resolver é de cada worker, e só é renovado no próximo pedido depo
 
 ## Gateway de LLM
 
-O serviço `llm-gateway` ([ADR-0141](adr/0141-gateway-de-llm-auto-hospedado.md), #1225) leva os Runs por chave de API à OpenAI, à Anthropic e ao DeepSeek. As chaves dos provedores ficam só nele, cadastradas pelo fundador no console; nenhum serviço nosso as vê. Sobe sem arquivo de configuração: o que ele guarda (provedores, Models, chaves, a política) fica no volume.
+O [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) ([ADR-0141](adr/0141-gateway-de-llm.md), #1300) leva os Runs por chave de API à OpenAI, à Anthropic e ao DeepSeek. Não é um serviço nosso: nada roda no Railway para ele. As chaves dos provedores ficam só no Vercel, cadastradas pelo fundador (BYOK); nenhum serviço nosso as vê. O Vercel apaga o prompt e a resposta ao fim de cada requisição e guarda só metadados (modelo, provedor, tokens, custo, duração).
 
-**O que ele não guarda.** A política de observabilidade fica com a captura de conteúdo desligada e travada e com zero data retention:
+**Fundador, no painel do Vercel** (AI Gateway):
 
-```json
-{"spec":{"observability":{"content":{"enabled":false},"zero_data_retention":true,"locked":["content.enabled","zero_data_retention"]}}}
-```
+1. Em **Bring Your Own Key**, cadastre as chaves da OpenAI, da Anthropic e do DeepSeek ("Test API Key" precisa passar). Um provedor sem chave fica como não configurado em Manage → Models.
+2. Compre um crédito mínimo: o BYOK só funciona com saldo positivo, e sem ele toda chamada recebe 402 (falha do gateway).
+3. Em **Settings**, desligue "Fallback to Vercel Keys". Ligado, uma chave sua que falhe passa a usar as do Vercel, cobradas dos créditos.
+4. Em **API Keys**, crie a chave do Ágora e ponha no `.env` do checkout principal.
 
-Ela é aplicada por `PUT /admin/v1/settings/policies`, com o `If-Match` do `GET` anterior e o token de administração, e conferida por `GET` (testado em 2026-11-23 na mesma imagem). O runtime ainda manda `x-antirion-log-content: false` em cada chamada.
+**Worker** (todo comando com `--environment staging` e `--service` literal), lendo a chave do `.env` para uma variável do shell, sem imprimir: `railway variables --service api --environment staging --skip-deploys --set "LLM_GATEWAY_URL=https://ai-gateway.vercel.sh" --set "LLM_GATEWAY_API_KEY=$CHAVE"`, o mesmo no `run-worker`, e o redeploy dos dois.
 
-**Nome do Model.** Cada Model leva como nome o id do catálogo, senão não aparece no Ágora: `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `deepseek-v4-pro`, `deepseek-flash`. O deployment de cada um aponta para o mesmo id no provedor.
+**Ids.** O catálogo continua com os nossos ids; o adaptador os traduz para os do Vercel (`provedor/modelo`, como `openai/gpt-6-luna`, `anthropic/claude-opus-5.5`, `deepseek/deepseek-v4.1-flash`). Nada se configura por modelo no Vercel: um modelo aparece no Ágora quando o Vercel diz que a conta pode chamá-lo (`model_eligibility` em `GET /v1/models?include_availability`).
 
-**Montagem** (todo comando com `--environment staging`):
-
-1. **Fundador, no painel:** crie o serviço vazio `llm-gateway` no ambiente `staging`, com a imagem acima (por digest), um volume em `/var/lib/antirion` e um domínio público só para a porta 8081. Se o volume não for gravável pelo usuário da imagem (65532), defina `RAILWAY_RUN_UID=0`. O `railway add` não aceita `--environment`, e a guarda do repo o recusa.
-2. **Worker:** as variáveis do serviço, geradas sem imprimir: `railway variables --service llm-gateway --environment staging --skip-deploys --set "ANTIRION_BOOTSTRAP_TOKEN=$(openssl rand -hex 32)" --set "ANTIRION_ENCRYPTION_KEY=$(openssl rand -base64 32)" --set "ANTIRION_HOST=::" --set "ANTIRION_PUBLIC_ORIGIN=https://<domínio>" --set 'ANTIRION_DATA_PLANE_URL=http://${{llm-gateway.RAILWAY_PRIVATE_DOMAIN}}:8080'`; depois `railway redeploy --service llm-gateway --environment staging`.
-3. **Worker:** aplica a política acima e cria a chave `agora` (`POST /admin/v1/keys`, `{"name":"agora","spec":{}}`), lendo o token do Railway para uma variável do shell e a chave criada direto para `railway variables --set` na `api` e no `run-worker`, sem imprimir. `LLM_GATEWAY_URL` ainda não.
-4. **Fundador, no console** (`https://<domínio>/ui/`, entrando com o token do passo 2, que está nas variáveis do serviço no painel): crie a sua conta, com segundo fator, e deixe de usar o token. Em **Providers**, cadastre OpenAI, Anthropic e DeepSeek com as chaves dele (o teste da conexão precisa passar). Em **Models**, crie os Models com os nomes acima.
-5. **Worker:** com os Models criados, define `LLM_GATEWAY_URL` na `api` e no `run-worker` e faz o redeploy dos dois. Antes disso, nenhum Run muda de caminho.
-6. **Prova:** um Run por provedor numa Room do staging; no console, o Request log mostra cada chamada com modelo, tokens e custo e sem corpo. Manage → Models mostra os três provedores como prontos.
+**Prova:** um Run por provedor numa Room do staging, com streaming e tool; nos **Logs** do Vercel, cada chamada aparece com modelo, provedor, tokens e custo, e a credencial `byok`. Manage → Models mostra como prontos os provedores com chave.
 
 **Voltar ao caminho direto:** remova `LLM_GATEWAY_URL` e `LLM_GATEWAY_API_KEY` da `api` e do `run-worker` e faça o redeploy. Os agents com modelo da Anthropic ou do DeepSeek ficam sem rodar (indisponível) até voltarem ao gateway ou serem editados.
+
+**O Antirion** (a primeira versão do ADR-0141, #1225) saiu do caminho: o serviço `llm-gateway` foi desligado com `railway down` na #1246, e as variáveis dele saíram da `api` e do `run-worker`. Apagar o serviço e o volume é decisão do fundador.
 
 ## Valkey
 

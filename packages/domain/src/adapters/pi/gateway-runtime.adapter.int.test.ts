@@ -7,16 +7,18 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AgentRuntimeError } from "../../ports/agent-runtime.ts";
 import { FakeLlmGateway } from "../../testing/fakes/llm-gateway.ts";
 import { FakeOpenAiResponses } from "../../testing/fakes/openai-responses.ts";
+import { gatewayModelId } from "../llm-gateway/gateway-models.ts";
 import { createPiAgentRuntime } from "./pi-agent-runtime.ts";
 
-// #1225 (ADR-0141): the runs by API key through the LLM gateway, with the gateway and OpenAI faked at the network edge.
+// #1225, #1300 (ADR-0141): the runs by API key through the LLM gateway (Vercel AI Gateway), with the gateway and OpenAI
+// faked at the network edge.
 
 let gateway: FakeLlmGateway;
 let openai: FakeOpenAiResponses | undefined;
 const closers: Array<() => Promise<void>> = [];
 
-/** Every model of the catalog, as the gateway lists them once the founder created them all. */
-const ALL = [
+/** Every model of the catalog, by the catalog's ids. */
+const CATALOG = [
   "gpt-6.2-astra",
   "gpt-6.2-sol",
   "gpt-6.1-terra",
@@ -31,6 +33,9 @@ const ALL = [
   "deepseek-v4-pro",
   "deepseek-flash",
 ];
+
+/** Every model of the catalog by the gateway's ids, as the gateway lists them once the founder's keys cover them. */
+const ALL = CATALOG.flatMap((id) => gatewayModelId(id) ?? []);
 
 async function startRuntime() {
   gateway = new FakeLlmGateway();
@@ -57,7 +62,7 @@ const input = (model: string) => ({
 });
 
 /** The calls to a model the gateway got, without its listings of Models. */
-const calls = () => gateway.requests.filter((each) => each.path !== "/v1/models");
+const calls = () => gateway.requests.filter((each) => !each.path.startsWith("/v1/models"));
 
 /** The runtime's error the reply failed with; anything else fails the test. */
 async function failureOf(promise: Promise<unknown>): Promise<AgentRuntimeError> {
@@ -71,9 +76,9 @@ async function failureOf(promise: Promise<unknown>): Promise<AgentRuntimeError> 
 }
 
 describe("the pi agent runtime through the LLM gateway", () => {
-  // fails if: an OpenAI model by API key skips the gateway, goes with the provider's key, or lets the gateway keep the
-  // conversation in its request log
-  it("an OpenAI model goes to the gateway's Responses API with the gateway's key and without content logging", async () => {
+  // fails if: an OpenAI model by API key skips the gateway, goes with the provider's key, or by an id the gateway does
+  // not know (#1300: Vercel names it `openai/<model>`)
+  it("an OpenAI model goes to the gateway's Responses API with the gateway's key and the gateway's id", async () => {
     const runtime = await startRuntime();
     gateway.willAnswer({
       kind: "openai",
@@ -84,16 +89,12 @@ describe("the pi agent runtime through the LLM gateway", () => {
 
     expect(reply).toEqual(expect.objectContaining({ kind: "finished", text: "Ship Friday." }));
     const sent = calls()[0];
-    expect([sent?.path, sent?.headers.authorization, sent?.headers["x-antirion-log-content"]]).toEqual([
-      "/v1/responses",
-      "Bearer sk-gateway-test",
-      "false",
-    ]);
-    expect(JSON.stringify(sent?.body)).toContain('"model":"gpt-6-luna"');
+    expect([sent?.path, sent?.headers.authorization]).toEqual(["/v1/responses", "Bearer sk-gateway-test"]);
+    expect(JSON.stringify(sent?.body)).toContain('"model":"openai/gpt-6-luna"');
   });
 
   // fails if: an OpenAI model of the catalog, the offer of every workspace, does not run through the gateway (#1286)
-  it.each(ALL.filter((model) => model.startsWith("gpt-")))("%s runs through the gateway", async (model) => {
+  it.each(CATALOG.filter((model) => model.startsWith("gpt-")))("%s runs through the gateway", async (model) => {
     const runtime = await startRuntime();
     gateway.willAnswer({
       kind: "openai",
@@ -103,7 +104,7 @@ describe("the pi agent runtime through the LLM gateway", () => {
     const reply = await runtime.reply(input(model));
 
     expect(reply).toEqual(expect.objectContaining({ kind: "finished", text: "Ship Friday." }));
-    expect([calls()[0]?.path, JSON.stringify(calls()[0]?.body).includes(`"model":"${model}"`)]).toEqual([
+    expect([calls()[0]?.path, JSON.stringify(calls()[0]?.body).includes(`"model":"openai/${model}"`)]).toEqual([
       "/v1/responses",
       true,
     ]);
@@ -147,13 +148,13 @@ describe("the pi agent runtime through the LLM gateway", () => {
   });
 
   // fails if: a model pi 1.1.0 does not list (newer than it) cannot run, or runs with another model's id
-  it("a catalog model newer than pi runs with its own id", async () => {
+  it("a catalog model newer than pi runs with its own id, in the gateway's form", async () => {
     const runtime = await startRuntime();
     gateway.willAnswer({ kind: "openai", answer: { kind: "reply", text: "Ok.", usage: { input: 1, output: 1 } } });
 
     await runtime.reply(input("gpt-6.2-sol"));
 
-    expect(JSON.stringify(calls()[0]?.body)).toContain('"model":"gpt-6.2-sol"');
+    expect(JSON.stringify(calls()[0]?.body)).toContain('"model":"openai/gpt-6.2-sol"');
     expect(runtime.contextWindow("gpt-6.2-sol")).toBe(272000);
     expect(runtime.readsImages("claude-fable-5-2")).toBe(true);
   });
@@ -168,11 +169,8 @@ describe("the pi agent runtime through the LLM gateway", () => {
     expect(reply).toEqual(expect.objectContaining({ kind: "finished", text: "Ship Friday." }));
     const sent = calls()[0];
     // Anthropic's SDK asks for its beta features in the query (`?beta=true`); the gateway routes by the path.
-    expect([sent?.path.split("?")[0], sent?.headers["x-api-key"], sent?.headers["x-antirion-log-content"]]).toEqual([
-      "/v1/messages",
-      "sk-gateway-test",
-      "false",
-    ]);
+    expect([sent?.path.split("?")[0], sent?.headers["x-api-key"]]).toEqual(["/v1/messages", "sk-gateway-test"]);
+    expect(JSON.stringify(sent?.body)).toContain('"model":"anthropic/claude-sonnet-5.5"');
   });
 
   // fails if: a DeepSeek model does not go to the gateway's Chat Completions with the gateway's key
@@ -185,16 +183,18 @@ describe("the pi agent runtime through the LLM gateway", () => {
     expect(reply).toEqual(expect.objectContaining({ kind: "finished", text: "Ship Friday." }));
     const sent = calls()[0];
     expect([sent?.path, sent?.headers.authorization]).toEqual(["/v1/chat/completions", "Bearer sk-gateway-test"]);
+    expect(JSON.stringify(sent?.body)).toContain('"model":"deepseek/deepseek-v4.1-flash"');
   });
 
-  // fails if: the gateway's own refusal (a model it has no deployment of) reads as the provider's, is tried again, or
+  // fails if: the gateway's own refusal (a model it will not serve) reads as the provider's, is tried again, or
   // carries the text of the answer, which may echo the conversation (ADR-0014)
-  it("a model the gateway does not have fails as the gateway's refusal, not retried, without its text", async () => {
+  it("a model the gateway does not serve fails as the gateway's refusal, not retried, without its text", async () => {
     const runtime = await startRuntime();
     gateway.willAnswer({
-      kind: "error",
+      kind: "gateway_error",
       status: 404,
-      said: "The model `gpt-6-astra` does not exist [Maya]: sum it up",
+      type: "model_not_found",
+      said: "Model 'openai/gpt-6-astra' not found [Maya]: sum it up",
     });
 
     const failure = await failureOf(runtime.reply(input("gpt-6-astra")));
@@ -203,21 +203,35 @@ describe("the pi agent runtime through the LLM gateway", () => {
     expect(failure.message).toBe("The call to the model failed at the LLM gateway with status 404");
   });
 
-  // fails if: the provider's failure passed on by the gateway reads as the gateway's, or loses the provider's status
-  it("a provider's failure through the gateway fails as the provider's, with the provider's status", async () => {
+  // fails if: the gateway refusing for lack of credit (BYOK needs a positive balance), of a key, or of a provider key
+  // reads as the provider's, which would send the founder to the wrong console
+  it.each([
+    [402, "insufficient_funds"],
+    [403, "permission_denied"],
+    [401, "authentication_error"],
+  ])("a gateway refusal %i %s fails as the gateway's", async (status, type) => {
     const runtime = await startRuntime();
-    gateway.willAnswer(
-      { kind: "error", status: 502, upstreamStatus: 503, said: "overloaded [Maya]: sum it up" },
-      { kind: "error", status: 502, upstreamStatus: 503, said: "overloaded" },
-      { kind: "error", status: 502, upstreamStatus: 503, said: "overloaded" },
-      { kind: "error", status: 502, upstreamStatus: 503, said: "overloaded" },
-    );
+    gateway.willAnswer({ kind: "gateway_error", status, type, said: "refused" });
 
     const failure = await failureOf(runtime.reply(input("gpt-6-luna")));
 
-    expect([failure.failedAt, failure.status, failure.retryable]).toEqual(["provider", 503, true]);
-    expect(failure.message).toBe("The call to the model failed with status 503");
+    expect([failure.failedAt, failure.status, failure.retryable]).toEqual(["gateway", status, false]);
   });
+
+  // fails if: the provider's failure passed on by the gateway reads as the gateway's, or loses the provider's status
+  it.each(["openai", "anthropic"] as const)(
+    "a %s failure through the gateway fails as the provider's, with the provider's status",
+    async (provider) => {
+      const runtime = await startRuntime();
+      const error = { kind: "provider_error", status: 503, provider, said: "overloaded" } as const;
+      gateway.willAnswer({ ...error, said: "overloaded [Maya]: sum it up" }, error, error, error);
+
+      const failure = await failureOf(runtime.reply(input(provider === "openai" ? "gpt-6-luna" : "claude-opus-5-5")));
+
+      expect([failure.failedAt, failure.status, failure.retryable]).toEqual(["provider", 503, true]);
+      expect(failure.message).toBe("The call to the model failed with status 503");
+    },
+  );
 
   // fails if: a gateway that is down fails as the provider, or as something trying again cannot help
   it("a gateway that is down fails as the gateway, without a status, and may be tried again", async () => {
@@ -260,7 +274,7 @@ describe("the pi agent runtime through the LLM gateway", () => {
     openai = new FakeOpenAiResponses();
     const baseUrl = await openai.start();
     gateway = new FakeLlmGateway();
-    gateway.models = ["claude-opus-5-5"];
+    gateway.models = ["anthropic/claude-opus-5.5"];
     const url = await gateway.start();
     const runtime = createPiAgentRuntime({ apiKey: "sk-openai-direct", baseUrl, gateway: { url, apiKey: "sk-gw" } });
     openai.willAnswer({ kind: "reply", text: "Ok.", usage: { input: 1, output: 1 } });
@@ -268,20 +282,21 @@ describe("the pi agent runtime through the LLM gateway", () => {
     await runtime.reply(input("gpt-6-luna"));
 
     expect(openai.requests.map((each) => each.authorization)).toEqual(["Bearer sk-openai-direct"]);
-    expect(gateway.requests.map((each) => each.path)).toEqual(["/v1/models"]);
+    expect(gateway.requests.map((each) => each.path)).toEqual(["/v1/models?include_availability"]);
   });
 
-  // fails if: a model of another provider the gateway does not list is sent to it anyway, or to OpenAI
-  it("a model of another provider the gateway does not list is unavailable", async () => {
+  // fails if: a model of another provider the key may not call is sent to the gateway anyway, or to OpenAI
+  it("a model of another provider the gateway does not serve the key is unavailable", async () => {
     gateway = new FakeLlmGateway();
-    gateway.models = ["gpt-6-luna"];
+    gateway.models = ["openai/gpt-6-luna"];
+    gateway.ineligible = ["deepseek/deepseek-v4.1-flash"];
     const url = await gateway.start();
     const runtime = createPiAgentRuntime({ apiKey: "sk-openai-direct", gateway: { url, apiKey: "sk-gw" } });
 
     const failure = await failureOf(runtime.reply(input("deepseek-flash")));
 
     expect([failure.unavailable, failure.retryable]).toEqual([true, false]);
-    expect(gateway.requests.map((each) => each.path)).toEqual(["/v1/models"]);
+    expect(gateway.requests.map((each) => each.path)).toEqual(["/v1/models?include_availability"]);
   });
 
   // fails if: without the gateway an Anthropic model goes to Anthropic with OpenAI's key instead of failing as

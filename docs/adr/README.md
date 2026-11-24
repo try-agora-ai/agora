@@ -158,6 +158,6 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0138](0138-call-interna-na-room-por-livekit.md) | A call acontece dentro da própria Room, num canal de áudio do LiveKit atrás da porta CallMedia | proposta (#1214) | 2026-11-22 |
 | [0139](0139-voz-fala-a-fala-da-call-com-delegacao-ao-run.md) | A voz do agent na call pode ser uma sessão fala-a-fala, atrás da porta VoiceSession, que só conversa e delega o trabalho ao Run | proposta (#1218) | 2026-11-23 |
 | [0140](0140-bridge-de-voz-da-call.md) | Os agents entram na call interna por um bridge de voz, um processo para todas as calls, que ouve cada pessoa na própria trilha | proposta (#1216) | 2026-11-22 |
-| [0141](0141-gateway-de-llm-auto-hospedado.md) | Os Runs por chave de API chegam aos provedores por um gateway de LLM auto-hospedado, o Antirion, atrás das nossas portas | proposta (#1225) | 2026-11-23 |
+| [0141](0141-gateway-de-llm.md) | Os Runs por chave de API chegam aos provedores pelo Vercel AI Gateway, gerenciado, atrás das nossas portas | proposta (#1225, #1300) | 2026-11-23 |
 | [0143](0143-agent-em-reuniao-externa-pelo-gateway-de-reuniao.md) | O agent vai a uma reunião externa (Meet, Zoom, Teams) pelo gateway de reunião, que leva o áudio da reunião para o canal de áudio da call | proposta (#1230) | 2026-11-23 |
 | [0144](0144-gateway-de-reuniao-pede-trabalho-a-api.md) | O gateway de reunião pede trabalho à API por HTTP interno, uma reunião por processo, e diz ao canal da call quem fala na reunião | proposta (#1243); emenda ADR-0143 e ADR-0138 | 2026-11-23 |

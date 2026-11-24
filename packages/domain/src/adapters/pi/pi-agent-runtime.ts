@@ -12,7 +12,7 @@ import {
   type AgentTranscript,
   type AgentUsage,
 } from "../../ports/agent-runtime.ts";
-import { type GatewayOptions, gatewayModelNames } from "../llm-gateway/gateway-models.ts";
+import { type GatewayOptions, gatewayModelId, gatewayModelNames } from "../llm-gateway/gateway-models.ts";
 import { catalogModel, isOfferedModel } from "../llm-gateway/model-catalog.ts";
 import { SubscriptionCredentials, type SubscriptionCredentialsOptions } from "./subscription-credentials.ts";
 import { configuredSubscriptionModel, subscriptionModel } from "./subscription-models.ts";
@@ -56,18 +56,43 @@ const GATEWAY_PATH: Partial<Record<string, string>> = {
   "anthropic-messages": "",
 };
 
-/**
- * #1225 (ADR-0141, ADR-0014): sent with every call through the gateway. The gateway's own policy already keeps no
- * content; `false` always applies there (Antirion's `x-antirion-log-content`), so a policy changed by mistake does not
- * start logging the conversation.
- */
-const NO_CONTENT_LOG = { "x-antirion-log-content": "false" };
-
 /** #1225: how long the runtime trusts the gateway's list of Models before asking again. */
 const GATEWAY_LIST_TTL_MS = 30_000;
 
-/** #1225: the header with which the gateway says an error is the provider's, with the provider's status. */
-const UPSTREAM_STATUS = "x-antirion-upstream-status";
+/**
+ * #1300 (ADR-0141): the `error.type` values of Vercel AI Gateway's own refusals (its FAQ, "Why did my AI Gateway request
+ * fail?", and its model and rate-limit pages, 2026-11-23): a key it does not know, no credit, a budget, a model or
+ * provider it will not serve, its own rate limit. The gateway marks no error as the provider's; the provider's comes
+ * with the provider's own body, so a refusal of any other type is the provider's.
+ */
+const GATEWAY_ERROR_TYPES = new Set([
+  "authentication_error",
+  "insufficient_funds",
+  "quota_for_entity_exceeded",
+  "customer_verification_required",
+  "permission_denied",
+  "rate_limit_exceeded",
+  "model_not_found",
+  "no_providers_available",
+  "no_zdr_providers_available",
+]);
+
+/**
+ * #1300 (ADR-0014): whether the body of a refusal is the gateway's own. Only `error.type` is read, never the message,
+ * which may echo the conversation. Anthropic's errors put `type: "error"` at the top, which Vercel's never do.
+ */
+function isGatewayRefusal(body: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (typeof parsed !== "object" || parsed === null || "type" in parsed || !("error" in parsed)) return false;
+    const error = parsed.error;
+    return (
+      typeof error === "object" && error !== null && "type" in error && GATEWAY_ERROR_TYPES.has(String(error.type))
+    );
+  } catch {
+    return false;
+  }
+}
 
 /** The status pi writes into the message of a failed call: "OpenAI API error (401): …". */
 const STATUS_IN_MESSAGE = /API error \((\d{3})\)/;
@@ -94,10 +119,10 @@ const AUTH_FAILURES: Array<[RegExp, AgentRuntimeFailureReason]> = [
 ];
 
 /**
- * #1225 (ADR-0141): what the last answer of the gateway said of a failed call: its status, and whether the error is the
- * provider's (with the provider's status) or the gateway's own. No answer at all is the gateway being down.
+ * #1225 (ADR-0141): what the last answer of the gateway said of a failed call: its status, and whether a refusal is the
+ * gateway's own or the provider's passed on. No answer at all is the gateway being down.
  */
-type GatewayAnswer = { status: number; upstreamStatus: number | undefined } | "no_answer";
+type GatewayAnswer = { status: number; gatewayRefusal: boolean } | "no_answer";
 
 function gatewayFailureOf(answer: GatewayAnswer | undefined): AgentRuntimeError {
   if (answer === undefined || answer === "no_answer") {
@@ -106,10 +131,10 @@ function gatewayFailureOf(answer: GatewayAnswer | undefined): AgentRuntimeError 
       failedAt: "gateway",
     });
   }
-  if (answer.upstreamStatus !== undefined) {
-    return new AgentRuntimeError(`The call to the model failed with status ${answer.upstreamStatus}`, {
-      retryable: isRetryable(answer.upstreamStatus),
-      status: answer.upstreamStatus,
+  if (!answer.gatewayRefusal) {
+    return new AgentRuntimeError(`The call to the model failed with status ${answer.status}`, {
+      retryable: isRetryable(answer.status),
+      status: answer.status,
       failedAt: "provider",
     });
   }
@@ -466,10 +491,11 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       const names = offered && (await gatewayNames(offered));
       const gateway = offered && (names === null || names?.has(input.model)) ? offered : undefined;
       const gatewayPath = GATEWAY_PATH[listed.api];
+      const gatewayId = gatewayModelId(input.model);
       if (!subscription && !gateway && listed.provider !== "openai") {
         throw new AgentRuntimeError("The model is unavailable", { retryable: false, unavailable: true });
       }
-      if (gateway && gatewayPath === undefined) {
+      if (gateway && (gatewayPath === undefined || gatewayId === undefined)) {
         throw new AgentRuntimeError("The model is unavailable", { retryable: false, unavailable: true });
       }
       // ADR-0076: pi lists standard Codex under OpenAI; only its transport and endpoint change for OAuth.
@@ -481,10 +507,7 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
           baseUrl: codexProvider.baseUrl ?? listed.baseUrl,
         }),
         ...(!gateway && options.baseUrl && { baseUrl: options.baseUrl }),
-        ...(gateway && {
-          baseUrl: `${gateway.url.replace(/\/+$/, "")}${gatewayPath}`,
-          headers: { ...listed.headers, ...NO_CONTENT_LOG },
-        }),
+        ...(gateway && { baseUrl: `${gateway.url.replace(/\/+$/, "")}${gatewayPath}` }),
       };
 
       let responseStatus: number | undefined;
@@ -592,16 +615,23 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
             ...settingsWithChoice,
             // #761: a ceiling, never above the model's own limit.
             maxTokens: Math.min(input.maxOutputTokens ?? model.maxTokens, model.maxTokens),
+            // #1300 (ADR-0141): the gateway knows the model by its own id; pi keeps the catalog's, which its own
+            // choices (transport, limits) are made by.
+            ...(gateway && {
+              onPayload: (payload: unknown) =>
+                typeof payload === "object" && payload !== null && "model" in payload
+                  ? { ...payload, model: gatewayId }
+                  : undefined,
+            }),
             // #1225: what the gateway answered, read before pi turns it into words; the last answer is the one that
             // ended the call.
             ...(gateway && {
               fetch: async (url: string | URL | Request, init?: RequestInit) => {
                 try {
                   const response = await globalThis.fetch(url, init);
-                  const upstream = response.headers.get(UPSTREAM_STATUS);
                   gatewayAnswer = {
                     status: response.status,
-                    upstreamStatus: upstream === null ? undefined : Number(upstream),
+                    gatewayRefusal: !response.ok && isGatewayRefusal(await response.clone().text()),
                   };
                   return response;
                 } catch (error) {
