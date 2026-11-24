@@ -49,7 +49,7 @@ async function customerOf(deps: Pick<Deps, "db" | "clock">, payments: PaymentPro
 }
 
 /** What became of a webhook's event; the counter of the webhooks counts by it. */
-export type PaymentEventResult =
+type PaymentEventResult =
   | "applied"
   | "duplicate"
   | "ignored"
@@ -126,7 +126,12 @@ export async function receivePaymentEvent(
         event.kind === "payment_failed"
           ? { kind: "payment_failed", periodStart: invoice.periodStart }
           : invoice.reason === "plan_change"
-            ? { kind: "plan_change_paid", plan: invoice.plan, changedAt: invoice.periodStart, invoiceId: invoice.invoiceId }
+            ? {
+                kind: "plan_change_paid",
+                plan: invoice.plan,
+                changedAt: invoice.periodStart,
+                invoiceId: invoice.invoiceId,
+              }
             : {
                 kind: "cycle_paid",
                 plan: invoice.plan,

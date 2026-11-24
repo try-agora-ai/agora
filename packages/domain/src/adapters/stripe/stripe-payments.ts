@@ -154,6 +154,18 @@ function readInvoice(prices: Record<PaidPlan, string>, invoice: unknown): Paymen
   };
 }
 
+/**
+ * ADR-0152: an upgrade charges the proration at once and changes only if it is paid; a downgrade changes the price
+ * with no proration, so the next renewal charges the smaller plan.
+ */
+function proration(when: "now" | "period_end"): Form {
+  if (when === "period_end") return [["proration_behavior", "none"]];
+  return [
+    ["proration_behavior", "always_invoice"],
+    ["payment_behavior", "pending_if_incomplete"],
+  ];
+}
+
 /** Stripe's statuses of a subscription that still charges. */
 const LIVE = ["active", "past_due", "trialing"];
 
@@ -281,18 +293,7 @@ export function createStripePayments(options: StripePaymentsOptions): PaymentPro
       const { status } = await call(options, "change_plan", {
         method: "POST",
         path: `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`,
-        form: [
-          ["items[0][id]", subscription.itemId],
-          ["items[0][price]", options.prices[plan]],
-          // ADR-0152: an upgrade charges the proration at once and changes only if it is paid; a downgrade changes
-          // the price with no proration, so the next renewal charges the smaller plan.
-          ...(when === "now"
-            ? ([
-                ["proration_behavior", "always_invoice"],
-                ["payment_behavior", "pending_if_incomplete"],
-              ] as Form)
-            : ([["proration_behavior", "none"]] as Form)),
-        ],
+        form: [["items[0][id]", subscription.itemId], ["items[0][price]", options.prices[plan]], ...proration(when)],
         idempotencyKey,
       });
       if (status !== 200) throw new PaymentProviderError("change_plan", status);

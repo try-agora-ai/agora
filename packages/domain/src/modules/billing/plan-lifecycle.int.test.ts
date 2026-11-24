@@ -299,11 +299,9 @@ function shuffled<T>(items: readonly T[], seed: number): T[] {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  const out = [...items];
-  for (let i = out.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(random() * (i + 1));
-    [out[i], out[j]] = [out[j] as T, out[i] as T];
-  }
+  const left = [...items];
+  const out: T[] = [];
+  while (left.length > 0) out.push(...left.splice(Math.floor(random() * left.length), 1));
   return out;
 }
 
@@ -312,7 +310,8 @@ async function deliverShuffled(s: Setup, events: PaymentEvent[], seed: number) {
   const queue = shuffled([...events, ...events], seed);
   for (let told = 0; queue.length > 0; told += 1) {
     if (told > 50) throw new Error(`seed ${seed}: the events never settled`);
-    const event = queue.shift() as PaymentEvent;
+    const event = queue.shift();
+    if (event === undefined) break;
     if ((await receivePaymentEvent(s.deps, event)).result === "too_early") queue.push(event);
   }
 }
@@ -405,7 +404,13 @@ it("a plan change and a failed payment reach only their own workspace", async ()
 
   await changeWorkspacePlan(s.deps, globex.auth, { plan: "scale" });
   s.moveTo(FEB10);
-  invoice(s, { invoiceId: "in_globex_feb", customerId: "cus_fake_2", periodStart: FEB10, periodEnd: MAR10, paid: false });
+  invoice(s, {
+    invoiceId: "in_globex_feb",
+    customerId: "cus_fake_2",
+    periodStart: FEB10,
+    periodEnd: MAR10,
+    paid: false,
+  });
   await receivePaymentEvent(s.deps, failed("in_globex_feb"));
 
   expect(s.payments.planChanges.map((change) => change.subscriptionId)).toEqual(["sub_globex"]);

@@ -20,8 +20,12 @@ export class FakePaymentProvider implements PaymentProvider {
   readonly invoices = new Map<string, PaymentInvoice>();
   readonly subscriptions = new Map<string, PaymentSubscription>();
   readonly portals: Array<{ customerId: string; returnUrl: string }> = [];
-  readonly planChanges: Array<{ subscriptionId: string; plan: PaidPlan; when: "now" | "period_end"; idempotencyKey: string }> =
-    [];
+  readonly planChanges: Array<{
+    subscriptionId: string;
+    plan: PaidPlan;
+    when: "now" | "period_end";
+    idempotencyKey: string;
+  }> = [];
 
   async createCustomer(input: { workspaceRef: string; idempotencyKey: string }) {
     const known = this.customers.find((customer) => customer.idempotencyKey === input.idempotencyKey);
