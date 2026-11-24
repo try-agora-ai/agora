@@ -235,6 +235,10 @@ const WRITE_ROUTES = [
   "POST /billing/checkout",
   "POST /billing/portal",
   "POST /billing/plan",
+  // ADR-0161: an Owner's top-up checkout and automatic top-up.
+  "POST /billing/top-ups/checkout",
+  "PUT /billing/auto-top-up",
+  "DELETE /billing/auto-top-up",
   "POST /internal/payments/webhooks",
   // #1216: the call's voice bridge, with its own token and no session.
   "POST /internal/call-bridge/calls/:callId/join",

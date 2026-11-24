@@ -238,6 +238,103 @@ export const billingCustomer = pgTable(
   ],
 );
 
+/**
+ * ADR-0161: where an automatic top-up's charge stands; the closed list the `auto_top_up_charge_status_check` repeats.
+ * `pending` and `abandoned` are open: at most one per workspace, and while one is open no other charge is made.
+ * `abandoned` is a charge whose fate the provider never told: it stays open until its paid invoice, or the operator
+ * asking the provider, settles it. `paid` is settled with its credits granted; `failed` is settled as charging nothing.
+ */
+export type AutoTopUpChargeStatus = "pending" | "paid" | "failed" | "abandoned";
+
+/**
+ * ADR-0161: the workspace's automatic top-up, set by its Owner: when the available balance falls below
+ * `threshold_credits`, a pack of `pack_credits` is charged to the saved card, up to `monthly_limit_credits` charged in
+ * a calendar month (UTC). A failed charge pauses it (`paused_reason`) until the Owner saves it again. Turned off, it is
+ * marked (`turned_off_at`), never deleted (ADR-0024); saving it again turns it on.
+ */
+export const autoTopUp = pgTable(
+  "auto_top_up",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id),
+    thresholdCredits: integer("threshold_credits").notNull(),
+    packCredits: integer("pack_credits").notNull(),
+    monthlyLimitCredits: integer("monthly_limit_credits").notNull(),
+    /** `null` while it charges; `payment_failed` or `no_payment_method` once a charge could not be made. */
+    pausedReason: text("paused_reason").$type<"payment_failed" | "no_payment_method">(),
+    /** When the Owner turned it off; `null` while it is on. */
+    turnedOffAt: timestamp("turned_off_at", { withTimezone: true }),
+    /** Who saved it last: `user_…`. */
+    updatedBy: text("updated_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("auto_top_up_workspace_id_key").on(table.workspaceId),
+    check("auto_top_up_threshold_check", sql`${table.thresholdCredits} > 0`),
+    check("auto_top_up_limit_check", sql`${table.monthlyLimitCredits} >= ${table.packCredits}`),
+    check(
+      "auto_top_up_paused_reason_check",
+      sql`${table.pausedReason} is null or ${table.pausedReason} in ('payment_failed', 'no_payment_method')`,
+    ),
+  ],
+);
+
+/**
+ * ADR-0161: each charge an automatic top-up made. Written under the lock of the workspace's `auto_top_up` row before
+ * the provider is asked, and at most one open (`pending` or `abandoned`) per workspace, by a partial unique index: no
+ * second charge exists while one is unsettled. A paid charge counts toward the monthly limit of the month it was
+ * settled in (`settled_at`). The provider's calls carry a key derived from `period` and `sequence`, so a charge asked
+ * again is the same charge.
+ */
+export const autoTopUpCharge = pgTable(
+  "auto_top_up_charge",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id),
+    /** The calendar month (UTC) the charge was made in, as `YYYY-MM`: with `sequence`, its reference at the provider. */
+    period: text("period").notNull(),
+    sequence: integer("sequence").notNull(),
+    credits: integer("credits").notNull(),
+    amountUsdCents: integer("amount_usd_cents").notNull(),
+    status: text("status").$type<AutoTopUpChargeStatus>().notNull(),
+    /** The provider's invoice of the charge, once it made one. */
+    invoiceId: text("invoice_id"),
+    /**
+     * How many times the charge was asked of the provider, and when last: a retry waits for the last try's time, and a
+     * try that finds no card frees the limit only when no other try started (ADR-0161).
+     */
+    attempts: integer("attempts").notNull(),
+    attemptedAt: timestamp("attempted_at", { withTimezone: true }).notNull(),
+    /** When it was settled as paid or failed; a paid charge counts toward the limit of this month (UTC). */
+    settledAt: timestamp("settled_at", { withTimezone: true }),
+    /** Who settled it: `system`, `provider:stripe` (its paid invoice) or `operator:<handle>` (never an email). */
+    settledBy: text("settled_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("auto_top_up_charge_workspace_id_period_sequence_key").on(
+      table.workspaceId,
+      table.period,
+      table.sequence,
+    ),
+    uniqueIndex("auto_top_up_charge_open_key")
+      .on(table.workspaceId)
+      .where(sql`${table.status} in ('pending', 'abandoned')`),
+    check(
+      "auto_top_up_charge_settled_at_check",
+      sql`(${table.settledAt} is null) = (${table.status} in ('pending', 'abandoned')) and (${table.settledBy} is null) = (${table.settledAt} is null)`,
+    ),
+    check("auto_top_up_charge_credits_check", sql`${table.credits} > 0`),
+    check("auto_top_up_charge_status_check", sql`${table.status} in ('pending', 'paid', 'failed', 'abandoned')`),
+  ],
+);
+
 /** ADR-0160: the shares of the cycle's pool a warning goes out at; the closed list `credit_warning_threshold_check` repeats. */
 export const CREDIT_WARNING_THRESHOLDS = [50, 80, 100] as const;
 export type CreditWarningThreshold = (typeof CREDIT_WARNING_THRESHOLDS)[number];

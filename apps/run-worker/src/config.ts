@@ -327,6 +327,15 @@ const WorkerEnv = z.object({
    * credit sweep, hourly. 7 to start (issue #1335), up to 90.
    */
   BILLING_GRACE_DAYS: z.coerce.number().int().min(0).max(90).default(7),
+  /**
+   * ADR-0161: Stripe's secret key, with which the automatic top-up's sweep charges the saved card; without it the sweep
+   * does not run. Only a test key (`sk_test_…` or `rk_test_…`), as in the API (ADR-0150): live mode is the founder's
+   * decision.
+   */
+  STRIPE_SECRET_KEY: z
+    .string()
+    .regex(/^(sk|rk)_test_/, { error: "only a Stripe test key (sk_test_… or rk_test_…) for now" })
+    .optional(),
   /** How long a shutdown waits for activities in flight before cancelling them; 0 hands them to another worker. */
   SHUTDOWN_GRACE_MS: z.coerce.number().int().min(0).max(2_147_483_647).default(0),
 });
@@ -489,6 +498,7 @@ export function loadConfig(env: Env = process.env) {
       checkEveryMs: parsed.APPROVAL_RESEND_CHECK_INTERVAL_MS,
     },
     billingGraceMs: parsed.BILLING_GRACE_DAYS * 24 * 60 * 60 * 1000,
+    stripeSecretKey: parsed.STRIPE_SECRET_KEY ?? null,
     meetingGatewaySweep: {
       quietForMs: parsed.CALL_GATEWAY_QUIET_AFTER_MS,
       checkEveryMs: parsed.CALL_GATEWAY_CHECK_INTERVAL_MS,

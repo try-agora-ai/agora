@@ -13,6 +13,7 @@ import {
   createOpenAiTurnJudge,
   createRedis,
   createResendMailer,
+  createStripeTopUpCharges,
   createTemporalCallSessions,
   createTemporalRoomCheckpointLauncher,
   createTemporalRoutineScheduler,
@@ -36,6 +37,7 @@ import {
   syncRoutineSchedules,
   systemClock,
   takeStorageSnapshots,
+  topUpLowBalances,
 } from "@agora/domain";
 import {
   exportLog,
@@ -248,6 +250,15 @@ const stopCreditSweep = every(60 * 60_000, "credit sweep failed", async () => {
   creditsCheckedOn = today;
 });
 
+// ADR-0161: the automatic top-ups, each minute: a workspace below its Owner's threshold is charged a pack on its saved
+// card, once at a time and within its monthly limit. Without Stripe's key it does not run.
+const topUpCharges = config.stripeSecretKey && createStripeTopUpCharges({ secretKey: config.stripeSecretKey });
+const stopTopUpSweep = topUpCharges
+  ? every(60_000, "automatic top-up sweep failed", async () => {
+      const swept = await topUpLowBalances({ ...deps, payments: topUpCharges });
+      for (const entries of swept.entries) recordCreditEntries(entries);
+    })
+  : undefined;
 // #1351 (ADR-0160): each share of the cycle's pool a workspace reached is warned of within the minute. The window is
 // longer than the period, so a sweep that failed or a worker restarted still reads a balance that moved meanwhile; a
 // share already warned of is not warned of again.
@@ -269,6 +280,7 @@ try {
   logger.info("run worker stopped");
 } finally {
   stopCreditSweep();
+  stopTopUpSweep?.();
   stopCreditWarnings();
   stopStorageSnapshots();
   stopDigests();

@@ -273,6 +273,14 @@ function Credits({ overview }: { overview: Overview }) {
           </span>
         )}
       </div>
+      {overview.payments?.autoTopUpHeld && (
+        // ADR-0161: a charge whose fate the payment provider never told holds the automatic top-up until Agora's team
+        // settles it with the provider; no other charge is made meanwhile.
+        <p role="status" className="text-13 text-muted-foreground">
+          Automatic top-up is on hold while a charge is checked with the payment provider. No new charge is made until
+          it's settled.
+        </p>
+      )}
       {credits.cycleGrantedMillicredits > 0 && (
         <Meter
           label="Used of this cycle's credits"

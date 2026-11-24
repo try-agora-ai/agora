@@ -182,6 +182,8 @@ export const ProblemCode = z.enum([
   "subscription_required",
   // ADR-0152: a payment provider's event of a cycle the workspace has not opened yet; the provider tells it again.
   "payment_event_too_early",
+  // ADR-0161: the workspace's plan sells no extra credit (the Trial, Enterprise, the internal plan): no top-up.
+  "top_up_unavailable",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 

@@ -88,6 +88,7 @@ it("with only the required variables, a run uses the starting values of #18, #20
     relaunch: { afterMs: 5_000, checkEveryMs: 5_000 },
     approvalResend: { afterMs: 10_000, checkEveryMs: 10_000 },
     billingGraceMs: 604_800_000,
+    stripeSecretKey: null,
     meetingGatewaySweep: { quietForMs: 300_000, checkEveryMs: 60_000 },
     agentRequestCaps: { messageMaxAgents: 3, agentMaxQueuedRuns: 5 },
     billingEnforcement: { enforcement: "off", runReserveMillicredits: 5_000, multiplier: 3 },
@@ -252,6 +253,12 @@ it("reads the days of grace before a plan past due is held", () => {
   expect(loadConfig({ ...required, BILLING_GRACE_DAYS: "3" }).billingGraceMs).toBe(259_200_000);
   expect(() => loadConfig({ ...required, BILLING_GRACE_DAYS: "-1" })).toThrow(ConfigError);
   expect(() => loadConfig({ ...required, BILLING_GRACE_DAYS: "91" })).toThrow(ConfigError);
+});
+
+// fails if: the automatic top-up's sweep takes a live Stripe key, or does not get the test one (ADR-0161)
+it("reads only a test Stripe key for the automatic top-up", () => {
+  expect(loadConfig({ ...required, STRIPE_SECRET_KEY: "sk_test_abc" }).stripeSecretKey).toBe("sk_test_abc");
+  expect(() => loadConfig({ ...required, STRIPE_SECRET_KEY: "sk_live_abc" })).toThrow(ConfigError);
 });
 
 // fails if: the limit of cost is kept in dollars, as a fraction, or is not a whole number of millionths of a dollar:

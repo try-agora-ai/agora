@@ -22,6 +22,15 @@ export {
 export { changeWorkspacePlan, openBillingPortal, receivePaymentEvent, startPlanCheckout } from "./payments.ts";
 export { isPlanId, PLAN_CATALOG, PLANS } from "./plan-catalog.ts";
 export { allowsKnowledgeIndexing } from "./storage-limits.ts";
+export {
+  findAutoTopUp,
+  inspectAutoTopUp,
+  removeAutoTopUp,
+  setAutoTopUp,
+  settleAbandonedTopUp,
+  startTopUpCheckout,
+  topUpLowBalances,
+} from "./top-ups.ts";
 export { startTrialIn, type TrialStarted } from "./trial.ts";
 export {
   uploadAttachmentWithinPlan,

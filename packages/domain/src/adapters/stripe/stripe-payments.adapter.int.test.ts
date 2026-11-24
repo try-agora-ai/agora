@@ -402,3 +402,249 @@ it("an upgrade is prorated at once if paid, a downgrade changes the price withou
     ],
   ]);
 });
+
+// ADR-0161: top-ups.
+
+const charge = {
+  customerId: "cus_1",
+  workspaceRef: "workspace_abc",
+  chargeId: "2027-01:2",
+  credits: 2_500,
+  amountUsdCents: 2_187,
+  idempotencyKey: "auto_top_up:workspace_abc:2027-01:2",
+  onTime: () => true,
+};
+
+// fails if: the pack's checkout is not a one-time payment of its price whose invoice names the pack's credits (what
+// grants it), or the page's address is lost
+it("opens a one-time checkout of the pack whose invoice names its credits", async () => {
+  const api = await fakeStripe({ status: 200, body: { id: "cs_2", url: "https://checkout.stripe.test/c/cs_2" } });
+
+  const opened = await stripe(api.baseUrl).startTopUpCheckout({
+    customerId: "cus_1",
+    workspaceRef: "workspace_abc",
+    credits: 10_000,
+    amountUsdCents: 8_750,
+    successUrl: "http://web.test/ok",
+    cancelUrl: "http://web.test/cancel",
+  });
+
+  expect(opened).toEqual({ url: "https://checkout.stripe.test/c/cs_2" });
+  expect(api.received.map((r) => [r.method, r.url, r.form])).toEqual([
+    [
+      "POST",
+      "/v1/checkout/sessions",
+      {
+        mode: "payment",
+        customer: "cus_1",
+        "line_items[0][price_data][currency]": "usd",
+        "line_items[0][price_data][unit_amount]": "8750",
+        "line_items[0][price_data][product_data][name]": "Agora (test) top-up, 10000 credits",
+        "line_items[0][quantity]": "1",
+        "invoice_creation[enabled]": "true",
+        "invoice_creation[invoice_data][metadata][agora_top_up_credits]": "10000",
+        "invoice_creation[invoice_data][metadata][workspace_id]": "workspace_abc",
+        client_reference_id: "workspace_abc",
+        success_url: "http://web.test/ok",
+        cancel_url: "http://web.test/cancel",
+      },
+    ],
+  ]);
+});
+
+// fails if: the automatic top-up charges anything but the saved card, off session, with an invoice naming the pack
+// and the charge, or any step goes without its own key derived from the charge's (a retry would charge twice)
+it("charges the saved card with an invoice of the pack, each step under a key of the charge", async () => {
+  const api = await fakeStripe(
+    { status: 200, body: { id: "cus_1", invoice_settings: { default_payment_method: null } } },
+    { status: 200, body: { data: [{ id: "sub_1", default_payment_method: "pm_card" }] } },
+    { status: 200, body: { id: "in_7", status: "draft" } },
+    { status: 200, body: { id: "ii_1" } },
+    { status: 200, body: { id: "in_7", status: "open" } },
+    { status: 200, body: { id: "in_7", status: "paid" } },
+  );
+
+  expect(await stripe(api.baseUrl).chargeTopUp(charge)).toEqual({ outcome: "paid", invoiceId: "in_7" });
+
+  const description = "Agora (test) automatic top-up, 2500 credits";
+  expect(api.received.map((r) => [r.method, r.url, r.headers["idempotency-key"], r.form])).toEqual([
+    ["GET", "/v1/customers/cus_1", undefined, {}],
+    ["GET", "/v1/subscriptions?customer=cus_1&status=active&limit=1", undefined, {}],
+    [
+      "POST",
+      "/v1/invoices",
+      "auto_top_up:workspace_abc:2027-01:2:invoice",
+      {
+        customer: "cus_1",
+        collection_method: "charge_automatically",
+        auto_advance: "false",
+        pending_invoice_items_behavior: "exclude",
+        default_payment_method: "pm_card",
+        description,
+        "metadata[agora_top_up_credits]": "2500",
+        "metadata[agora_top_up_charge]": "2027-01:2",
+        "metadata[workspace_id]": "workspace_abc",
+      },
+    ],
+    [
+      "POST",
+      "/v1/invoiceitems",
+      "auto_top_up:workspace_abc:2027-01:2:item",
+      { customer: "cus_1", invoice: "in_7", amount: "2187", currency: "usd", description },
+    ],
+    ["POST", "/v1/invoices/in_7/finalize", "auto_top_up:workspace_abc:2027-01:2:finalize", {}],
+    ["POST", "/v1/invoices/in_7/pay", "auto_top_up:workspace_abc:2027-01:2:pay", { off_session: "true" }],
+  ]);
+});
+
+// fails if: a declined card is taken for a payment, its open invoice is left payable (it could be paid later, past the
+// monthly limit), a void that did not happen is taken for a decline, or a customer without a saved card is charged
+it("voids a declined charge's invoice before telling it declined, and tells a customer without a card apart", async () => {
+  const declineReplies = () => [
+    { status: 200, body: { id: "cus_1", invoice_settings: { default_payment_method: { id: "pm_own" } } } },
+    { status: 200, body: { id: "in_8" } },
+    { status: 200, body: { id: "ii_2" } },
+    { status: 200, body: { id: "in_8", status: "open" } },
+    { status: 402, body: { error: { code: "card_declined" } } },
+  ];
+  const declined = await fakeStripe(...declineReplies(), { status: 200, body: { id: "in_8", status: "void" } });
+  const notVoided = await fakeStripe(...declineReplies(), { status: 500, body: { error: { message: "down" } } });
+  const none = await fakeStripe(
+    { status: 200, body: { id: "cus_1", invoice_settings: {} } },
+    { status: 200, body: { data: [] } },
+  );
+
+  expect(await stripe(declined.baseUrl).chargeTopUp(charge)).toEqual({ outcome: "declined", invoiceId: "in_8" });
+  expect(declined.received[1]?.form.default_payment_method).toBe("pm_own");
+  expect(declined.received.slice(-1).map((r) => [r.url, r.headers["idempotency-key"]])).toEqual([
+    ["/v1/invoices/in_8/void", "auto_top_up:workspace_abc:2027-01:2:void"],
+  ]);
+  await expect(stripe(notVoided.baseUrl).chargeTopUp(charge)).rejects.toBeInstanceOf(PaymentProviderError);
+  expect(await stripe(none.baseUrl).chargeTopUp(charge)).toEqual({ outcome: "no_payment_method" });
+  expect(none.received).toHaveLength(2);
+});
+
+// fails if: a top-up invoice is not read as one, with its credits and its charge, or Stripe down is taken for an
+// answer
+it("reads a top-up invoice's credits and charge, and fails loudly when Stripe is down", async () => {
+  const api = await fakeStripe(
+    {
+      status: 200,
+      body: {
+        id: "in_7",
+        customer: "cus_1",
+        status: "paid",
+        billing_reason: "manual",
+        period_start: 1_799_000_000,
+        period_end: 1_799_000_000,
+        metadata: { agora_top_up_credits: "2500", agora_top_up_charge: "2027-01:2" },
+        lines: { data: [] },
+      },
+    },
+    { status: 500, body: { error: { message: "down" } } },
+  );
+
+  expect(await stripe(api.baseUrl).findInvoice("in_7")).toEqual({
+    invoiceId: "in_7",
+    customerId: "cus_1",
+    paid: true,
+    reason: "top_up",
+    plan: null,
+    fromPlan: null,
+    periodStart: new Date(1_799_000_000_000),
+    periodEnd: new Date(1_799_000_000_000),
+    topUpCredits: 2_500,
+    topUpChargeId: "2027-01:2",
+  });
+  await expect(stripe(api.baseUrl).chargeTopUp(charge)).rejects.toBeInstanceOf(PaymentProviderError);
+});
+
+// fails if: the operator's question for a charge's invoice is not by its customer and reference, a paid, void or open
+// invoice is told as another, or none is taken for an error
+it("finds a charge's invoice by its reference and tells paid, void and open apart", async () => {
+  const invoice = (status: string) => ({ status: 200, body: { data: [{ id: "in_9", status }] } });
+  const api = await fakeStripe(
+    invoice("paid"),
+    invoice("void"),
+    invoice("open"),
+    invoice("uncollectible"),
+    invoice("draft"),
+    { status: 200, body: { data: [] } },
+  );
+  const find = () => stripe(api.baseUrl).findTopUpInvoice({ customerId: "cus_1", chargeId: "2027-01:2" });
+
+  const found = [await find(), await find(), await find(), await find(), await find(), await find()];
+
+  expect(found).toEqual([
+    { invoiceId: "in_9", state: "paid" },
+    { invoiceId: "in_9", state: "void" },
+    { invoiceId: "in_9", state: "open" },
+    { invoiceId: "in_9", state: "open" },
+    { invoiceId: "in_9", state: "draft" },
+    null,
+  ]);
+  expect(api.received[0]?.url).toBe(
+    `/v1/invoices/search?${new URLSearchParams([["query", "customer:'cus_1' AND metadata['agora_top_up_charge']:'2027-01:2'"]])}`,
+  );
+});
+
+// fails if: a void the provider did not confirm is taken as done, or goes without the key
+it("voids an invoice under the key, and fails when the provider does not confirm the void", async () => {
+  const api = await fakeStripe(
+    { status: 200, body: { id: "in_9", status: "void" } },
+    { status: 400, body: { error: { message: "paid" } } },
+  );
+  const voidIt = () => stripe(api.baseUrl).voidTopUpInvoice({ invoiceId: "in_9", idempotencyKey: "k:void" });
+
+  await voidIt();
+  await expect(voidIt()).rejects.toBeInstanceOf(PaymentProviderError);
+  expect(api.received[0]?.url).toBe("/v1/invoices/in_9/void");
+  expect(api.received[0]?.headers["idempotency-key"]).toBe("k:void");
+});
+
+// fails if: a try past its deadline creates an invoice, or pays one it finalized before the deadline passed (ADR-0161:
+// the operator may have settled the charge meanwhile)
+it("a try past its deadline creates no invoice, and one that passes it before paying does not pay", async () => {
+  const lateFromStart = await fakeStripe({
+    status: 200,
+    body: { id: "cus_1", invoice_settings: { default_payment_method: "pm_card" } },
+  });
+  const lateBeforePay = await fakeStripe(
+    { status: 200, body: { id: "cus_1", invoice_settings: { default_payment_method: "pm_card" } } },
+    { status: 200, body: { id: "in_7", status: "draft" } },
+    { status: 200, body: { id: "ii_1" } },
+    { status: 200, body: { id: "in_7", status: "open" } },
+  );
+  let checks = 0;
+
+  const fromStart = await stripe(lateFromStart.baseUrl).chargeTopUp({ ...charge, onTime: () => false });
+  const beforePay = await stripe(lateBeforePay.baseUrl).chargeTopUp({ ...charge, onTime: () => ++checks === 1 });
+
+  expect([fromStart, beforePay]).toEqual([{ outcome: "expired" }, { outcome: "expired" }]);
+  expect(lateFromStart.received.map((r) => r.url)).toEqual(["/v1/customers/cus_1"]);
+  expect(lateBeforePay.received.map((r) => r.url)).toEqual([
+    "/v1/customers/cus_1",
+    "/v1/invoices",
+    "/v1/invoiceitems",
+    "/v1/invoices/in_7/finalize",
+  ]);
+});
+
+// fails if: a draft is not deleted, a delete the provider refused is taken as done, or a draft already gone fails
+it("deletes a draft invoice, takes one already gone as deleted, and fails when the provider refuses", async () => {
+  const api = await fakeStripe(
+    { status: 200, body: { id: "in_9", deleted: true } },
+    { status: 404, body: { error: { message: "No such invoice" } } },
+    { status: 400, body: { error: { message: "only drafts" } } },
+  );
+  const remove = () => stripe(api.baseUrl).deleteTopUpDraft({ invoiceId: "in_9" });
+
+  await remove();
+  await remove();
+  await expect(remove()).rejects.toBeInstanceOf(PaymentProviderError);
+  expect(api.received.map((r) => [r.method, r.url])).toEqual([
+    ["DELETE", "/v1/invoices/in_9"],
+    ["DELETE", "/v1/invoices/in_9"],
+    ["DELETE", "/v1/invoices/in_9"],
+  ]);
+});

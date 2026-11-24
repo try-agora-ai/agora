@@ -24,7 +24,11 @@ export {
   subscriptionModelIds,
 } from "./adapters/pi/subscription-models.ts";
 export { createResendMailer } from "./adapters/resend/resend-mailer.ts";
-export { createStripePayments, ensureStripePlanPrices } from "./adapters/stripe/stripe-payments.ts";
+export {
+  createStripePayments,
+  createStripeTopUpCharges,
+  ensureStripePlanPrices,
+} from "./adapters/stripe/stripe-payments.ts";
 export { createTemporalAgentAssistant } from "./adapters/temporal/temporal-agent-assistant.ts";
 export { createTemporalCallSessions } from "./adapters/temporal/temporal-call-sessions.ts";
 export { createTemporalChatTurnLauncher } from "./adapters/temporal/temporal-chat-turn-launcher.ts";
@@ -62,12 +66,14 @@ export {
   changeWorkspacePlan,
   checkCreditBalances,
   expireDueCredits,
+  findAutoTopUp,
   findCreditBalance,
   findCreditWarning,
   findWorkspacePlan,
   getBillingOverview,
   grantCredits,
   holdOverduePlans,
+  inspectAutoTopUp,
   isPlanId,
   listCallUsageEvents,
   listRunUsageEvents,
@@ -76,10 +82,15 @@ export {
   PLANS,
   receivePaymentEvent,
   recordAssistUsage,
+  removeAutoTopUp,
   runUsageProfile,
   sendCreditWarnings,
+  setAutoTopUp,
+  settleAbandonedTopUp,
   setWorkspacePlan,
   startPlanCheckout,
+  startTopUpCheckout,
+  topUpLowBalances,
   uploadAttachmentWithinPlan,
   uploadCollectionFileWithinPlan,
   uploadLibraryFileWithinPlan,

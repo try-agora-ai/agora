@@ -83,6 +83,8 @@ export const BillingOverviewResponse = z.strictObject({
     .strictObject({
       customer: z.boolean(),
       subscribedPlan: PaidPlanName.nullable(),
+      /** ADR-0161: a charge whose fate the provider never told holds the automatic top-up until Agora settles it. */
+      autoTopUpHeld: z.boolean(),
       plans: z.array(
         z.strictObject({
           plan: PaidPlanName,
@@ -95,6 +97,50 @@ export const BillingOverviewResponse = z.strictObject({
 });
 export type BillingOverviewResponse = z.infer<typeof BillingOverviewResponse>;
 
+// ADR-0161: top-ups. An Owner buys a pack at the provider's checkout, granted by its paid invoice, and sets the automatic
+// top-up, which charges the saved card when the balance falls below a threshold, within a monthly limit. Amounts in
+// credits; which packs a plan sells is the domain's (the catalog's), so a size it does not sell is refused there.
+
+const Credits = z.number().int().positive();
+
+/** Body of `POST /billing/top-ups/checkout`: the pack's credits. */
+export const TopUpCheckoutBody = z.strictObject({ credits: Credits });
+export type TopUpCheckoutBody = z.infer<typeof TopUpCheckoutBody>;
+
+/** Response of `POST /billing/top-ups/checkout`: the provider's page, where the browser goes next. */
+export const TopUpCheckoutResponse = z.strictObject({ url: z.url() });
+export type TopUpCheckoutResponse = z.infer<typeof TopUpCheckoutResponse>;
+
+/** Body of `PUT /billing/auto-top-up`; saving it again resumes one a failed charge paused. */
+export const AutoTopUpBody = z.strictObject({
+  thresholdCredits: Credits,
+  packCredits: Credits,
+  monthlyLimitCredits: Credits,
+});
+export type AutoTopUpBody = z.infer<typeof AutoTopUpBody>;
+
+/** Response of `GET` and `PUT /billing/auto-top-up`; `autoTopUp` is `null` when the Owner set none. */
+export const AutoTopUpResponse = z.strictObject({
+  autoTopUp: z
+    .strictObject({
+      thresholdCredits: Credits,
+      packCredits: Credits,
+      monthlyLimitCredits: Credits,
+      /**
+       * Why it stopped charging; `null` while it charges. `payment_failed` and `no_payment_method` last until the Owner
+       * saves it again; `charge_unsettled` while a charge whose fate the payment provider never told is checked by
+       * Agora's team (ADR-0161).
+       */
+      pausedReason: z.enum(["payment_failed", "no_payment_method", "charge_unsettled"]).nullable(),
+      /**
+       * What it charged this calendar month (UTC), counted against the monthly limit: the charges settled as paid in it,
+       * and the open one.
+       */
+      chargedThisMonthCredits: z.number().int().nonnegative(),
+    })
+    .nullable(),
+});
+export type AutoTopUpResponse = z.infer<typeof AutoTopUpResponse>;
 /**
  * #1351 (ADR-0160): response of `GET /billing/warning`, the band of the web: the share of the cycle's pool the workspace
  * reached now, 50, 80 or 100 (%), or `null` below 50% and without a pool. An Owner or a Manager reads it (a share, never
