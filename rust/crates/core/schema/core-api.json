@@ -1,5 +1,5 @@
 {
-  "x-agora-source-sha256": "7aeaaea5895960a8977d41b80f8b56e6f5dfba1bc610e65d160a6b72adf220ab",
+  "x-agora-source-sha256": "077ee6cbb717d55c931d0b6701ddafb5b38b7b1fea0a054de2e51ffe674059bc",
   "$defs": {
     "ChunkHit": {
       "properties": {
@@ -587,7 +587,6 @@
           "items": {
             "type": "string"
           },
-          "maxItems": 1000,
           "minItems": 1,
           "type": "array"
         },
@@ -606,11 +605,10 @@
       "description": "numbers: never a title nor text.",
       "properties": {
         "selections": {
-          "description": "Nodes chosen together (a Collection's nodes of one data source), each summed over the distinct active documents\nthat are, or descend from, any of them: a document under two chosen nodes counts once.",
+          "description": "Nodes chosen together (a Collection's nodes of one data source), each summed over the distinct active documents\nthat are, or descend from, any of them: a document under two chosen nodes counts once.\nNo cap on the count: the body's limit bounds it.",
           "items": {
             "$ref": "#/$defs/StorageSelection"
           },
-          "maxItems": 1000,
           "type": "array"
         },
         "workspace_id": {

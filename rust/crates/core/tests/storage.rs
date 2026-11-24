@@ -157,7 +157,7 @@ async fn a_selection_sums_each_document_under_its_nodes_once() {
     );
 }
 
-// fails if: a selection without nodes, or with more than the limit, is taken instead of refused
+// fails if: a selection without nodes is taken instead of refused
 #[tokio::test]
 async fn a_selection_without_nodes_is_refused() {
     let core = TestCore::start().await;
@@ -175,4 +175,40 @@ async fn a_selection_without_nodes_is_refused() {
         .await;
 
     assert_eq!((status, problem["code"].as_str()), (400, Some("invalid_request")));
+}
+
+// fails if: a Collection with more chosen nodes than a fixed count (one upload is one node) loses the whole day's
+// snapshot of its workspace, instead of being summed
+#[tokio::test]
+async fn a_selection_of_thousands_of_nodes_is_summed() {
+    let core = TestCore::start().await;
+    let ws = workspace();
+    let ds = core.data_source(&ws, "files").await;
+    let file = core
+        .upsert(&ws, &ds, "file_last", &["file_last"], "The last file.")
+        .await;
+    let mut node_ids: Vec<String> = (0..5000).map(|n| format!("file_{n:05}")).collect();
+    node_ids.push("file_last".to_string());
+    let selections: Vec<Value> = (0..1500)
+        .map(|n| json!({ "selection_id": format!("s{n}"), "data_source_id": ds, "node_ids": ["file_last"] }))
+        .chain(std::iter::once(
+            json!({ "selection_id": "many", "data_source_id": ds, "node_ids": node_ids }),
+        ))
+        .collect();
+
+    let (status, body) = core
+        .post("/v1/storage", &json!({ "workspace_id": ws, "selections": selections }))
+        .await;
+
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["selections"].as_array().map(Vec::len), Some(1501));
+    assert_eq!(
+        body["selections"][1500],
+        json!({
+            "selection_id": "many",
+            "documents": 1,
+            "text_bytes": number(&file, "text_bytes"),
+            "chunks": number(&file, "chunk_count"),
+        })
+    );
 }

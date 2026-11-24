@@ -429,7 +429,7 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
     })
     // #1319: the sums of a workspace's files and attachments, for the API's daily storage snapshot; a POST, because the
     // files chosen one by one may be many.
-    .post("/storage", async (c) => {
+    .post("/storage", bodyLimit({ maxSize: MAX_BODY_BYTES }), async (c) => {
       const body = ConnectorsContract.StorageUsageRequest.safeParse(await c.req.json().catch(() => undefined));
       const workspaceId = body.success ? fromPublicId("workspace", body.data.workspace_id) : undefined;
       if (!body.success || workspaceId === undefined) return problem(c, 400, "invalid_request", "Invalid query");

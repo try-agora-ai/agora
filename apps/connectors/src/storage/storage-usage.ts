@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/db.ts";
 import { messageAttachment, uploadedFile } from "../db/schema.ts";
 
@@ -37,7 +37,9 @@ export async function readStorageUsage(db: Db, workspaceId: string, fileIds: str
             and(
               eq(uploadedFile.workspaceId, workspaceId),
               eq(uploadedFile.status, "active"),
-              inArray(uploadedFile.id, fileIds),
+              // One parameter in Postgres' array form, not one per id: the list may pass the database's 65,535
+              // parameters. The contract checked each id is a UUID.
+              sql`${uploadedFile.id} = any(${`{${fileIds.join(",")}}`}::uuid[])`,
             ),
           )
           .orderBy(asc(uploadedFile.id)),

@@ -161,3 +161,18 @@ it("the usage gives the bytes of each file asked that is the workspace's and act
 
   expect(usage.files).toEqual([{ file_id: kept, size_bytes: 10 }]);
 });
+
+// fails if: a workspace with more files chosen one by one than a fixed count (or than the database's parameters) loses
+// its snapshot, instead of having each one summed
+it("the usage gives the bytes of tens of thousands of files asked", async () => {
+  const app = appWith();
+  const kept = await sendFile(app, workspaceA, dataSourceOne, "1234567890");
+  const unknown = Array.from(
+    { length: 70_000 },
+    (_, n) => `file_0199e5c2-0000-7000-8000-${n.toString(16).padStart(12, "0")}`,
+  );
+
+  const usage = await readUsage(app, workspaceA, [...unknown, kept]);
+
+  expect(usage.files).toEqual([{ file_id: kept, size_bytes: 10 }]);
+});

@@ -68,8 +68,8 @@ pub struct StorageUsageRequest {
     pub workspace_id: WorkspaceId,
     /// Nodes chosen together (a Collection's nodes of one data source), each summed over the distinct active documents
     /// that are, or descend from, any of them: a document under two chosen nodes counts once.
+    /// No cap on the count: the body's limit bounds it.
     #[serde(default)]
-    #[schemars(length(max = 1000))]
     pub selections: Vec<StorageSelection>,
 }
 
@@ -80,7 +80,7 @@ pub struct StorageSelection {
     #[schemars(length(min = 1, max = 128))]
     pub selection_id: String,
     pub data_source_id: DataSourceId,
-    #[schemars(length(min = 1, max = 1000))]
+    #[schemars(length(min = 1))]
     pub node_ids: Vec<String>,
 }
 

@@ -69,16 +69,13 @@ impl Core {
 
     /// #1319: the sums of the workspace's data sources, for the API's daily storage snapshot.
     pub async fn storage_usage(&self, request: StorageUsageRequest) -> Result<StorageUsageResponse, CoreError> {
-        if request.selections.len() > 1000 {
-            return Err(CoreError::InvalidRequest(
-                "selections must have at most 1000 items".to_string(),
-            ));
-        }
+        // No cap on how many selections or nodes: one upload is one node of its Collection, and a cap would cost the
+        // workspace its whole snapshot (#1319). The body's own limit bounds them.
         for selection in &request.selections {
             check_length("selection_id", &selection.selection_id, 1, 128)?;
-            if selection.node_ids.is_empty() || selection.node_ids.len() > 1000 {
+            if selection.node_ids.is_empty() {
                 return Err(CoreError::InvalidRequest(
-                    "node_ids must have between 1 and 1000 items".to_string(),
+                    "node_ids must have at least 1 item".to_string(),
                 ));
             }
         }

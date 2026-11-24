@@ -276,7 +276,8 @@ const AttachmentContentResponse = z.union([
  */
 const StorageUsageRequest = z.strictObject({
   workspace_id: CoreContract.WorkspaceId,
-  file_ids: z.array(FileId).max(10_000).default([]),
+  // No cap on the count: one upload is one node of its Collection, and the body's limit bounds the list.
+  file_ids: z.array(FileId).default([]),
 });
 
 const ByteCount = z.number().int().nonnegative();
