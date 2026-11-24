@@ -673,6 +673,13 @@
       "when": 1795413655624,
       "tag": "0095_curly_epoch",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1795437808419,
+      "tag": "0096_amazing_tyrannus",
+      "breakpoints": true
     }
   ]
 }

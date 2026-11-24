@@ -18,7 +18,8 @@ const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const bob = { subject: "google-bob", email: "bob@acme.test", name: "Bob" };
 const zed = { subject: "google-zed", email: "zed@globex.test", name: "Zed" };
 
-// fails if: the routes answer outside the contract, or leave out a call's lines
+// fails if: the routes answer outside the contract, leave out a call's lines, or name a call of the Room as an external
+// meeting (#1293)
 it("answers the Room's reader with its calls and a call's transcript, within the contract", async () => {
   const deps = makeTestDeps({ calls: fakeCallServices(), callMedia: fakeCallMedia() });
   const app = createApp(deps);
@@ -32,16 +33,17 @@ it("answers the Room's reader with its calls and a call's transcript, within the
   const page = await expectJson(await app.request(`/rooms/${room}/calls/${call}`, { headers }), 200, RoomCallResponse);
 
   expect(
-    list.calls.map(({ callId: id, state, title, lines, hasSummary, agents }) => [
+    list.calls.map(({ callId: id, state, platform, title, lines, hasSummary, agents }) => [
       id,
       state,
+      platform,
       title,
       lines,
       hasSummary,
       agents,
     ]),
   ).toEqual([
-    [call, "ended", "Google Meet call", 2, false, [{ agentId: toPublicId("agent", agentId), name: "Atlas" }]],
+    [call, "ended", "livekit", "Room call", 2, false, [{ agentId: toPublicId("agent", agentId), name: "Atlas" }]],
   ]);
   expect(page.transcript.map((line) => `${line.speaker.name}: ${line.text}`)).toEqual(["Ada: Hello.", "Ada: Bye."]);
   expect(page.summary).toBeNull();

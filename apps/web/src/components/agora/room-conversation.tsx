@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { useCallPlatforms } from "@/hooks/use-call-platforms.ts";
 import { useLiveAgents } from "@/hooks/use-live-room.ts";
 import { useMessageLink } from "@/hooks/use-message-link.ts";
 import { useMessageReactions } from "@/hooks/use-message-reactions.ts";
@@ -435,6 +436,7 @@ export function RoomConversation({
   );
   // #1043: a call reads as one card where it started; its lines are read in Meetings.
   const cards = callCards(listed);
+  const platformOf = useCallPlatforms(client, roomId, listed);
   const shown = listed.filter((event) => event.type !== "call.utterance" || cards.has(event.seq));
   const needsReactionHistory = shouldReadReactionHistory(log);
   // #905: hidden reaction pages cannot produce scroll events; continue until a message or the log's start.
@@ -540,8 +542,12 @@ export function RoomConversation({
         return [Boolean(retry), retry?.failed, agentName(event.payload.agentId), ...names.values()];
       }
       case "call.started":
-      case "call.utterance":
-        return [cards.get(event.seq)?.lines, cards.get(event.seq)?.live, Boolean(onOpenCall), ...names.values()];
+      case "call.utterance": {
+        const card = cards.get(event.seq);
+        return [card?.lines, card?.live, card && platformOf(card.callId), Boolean(onOpenCall), ...names.values()];
+      }
+      case "call.ended":
+        return [platformOf(event.payload.callId), ...names.values()];
       default:
         return [...names.values()];
     }
@@ -705,7 +711,9 @@ export function RoomConversation({
     if (event.type === "run.dismissed" || event.type === "run.messages_read" || event.type === "action.finished")
       return null;
     const card = cards.get(event.seq);
-    const callCard = card && onOpenCall && <CallCard card={card} onOpen={onOpenCall} />;
+    const callCard = card && onOpenCall && (
+      <CallCard card={{ ...card, platform: platformOf(card.callId) }} onOpen={onOpenCall} />
+    );
     if (event.type === "call.utterance") return callCard ?? null;
     if (
       event.type === "approval.approved" ||
@@ -716,7 +724,14 @@ export function RoomConversation({
       return null;
     // #304: the system writes a suspension the reconciliation found; no line names it.
     const authorName = event.author.type === "system" ? "Someone" : (names.get(event.author.id) ?? "Someone");
-    const line = <SystemLine event={event} authorName={authorName} nameOfAgent={agentName} />;
+    const line = (
+      <SystemLine
+        event={event}
+        authorName={authorName}
+        nameOfAgent={agentName}
+        callPlatform={event.type === "call.ended" ? platformOf(event.payload.callId) : null}
+      />
+    );
     return callCard ? (
       <div className="flex flex-col gap-2">
         {line}

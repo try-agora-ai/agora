@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { type ApiClient, fetchRoomCall, fetchRoomCalls } from "@/lib/api.ts";
 import { formatDateTime, formatTime } from "@/lib/date-format.ts";
+import { CallPlatformIcon } from "./call-platform-icon.tsx";
 import { LoadError } from "./load-error.tsx";
 import { MessageMarkdown } from "./message-markdown.tsx";
 import { SidePanelHeader } from "./side-panel-header.tsx";
@@ -63,7 +64,7 @@ function CallFacts({ call, now }: { call: RoomCallListing; now: Date }) {
 }
 
 /**
- * #1043: the Room's Meetings: each Google Meet call of the Room, and a call's page with its summary (the agent's reply
+ * #1043: the Room's Meetings: each call of the Room, inside it or in an external meeting (#1293), and a call's page with its summary (the agent's reply
  * to the call's end) and its whole transcript, which a search narrows. The chat shows a call as one card that opens it
  * here.
  */
@@ -168,9 +169,7 @@ function MeetingList({
             <Video aria-hidden />
           </EmptyMedia>
           <EmptyTitle>No meetings yet.</EmptyTitle>
-          <EmptyDescription>
-            When agents join a Google Meet call of this Room, its summary and transcript are kept here.
-          </EmptyDescription>
+          <EmptyDescription>When a call of this Room ends, its summary and transcript are kept here.</EmptyDescription>
         </EmptyHeader>
       </Empty>
     );
@@ -184,6 +183,7 @@ function MeetingList({
             className="flex w-full flex-col gap-1 rounded-lg border border-border bg-background px-3 py-2 text-left outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             <span className="flex items-center gap-2">
+              <CallPlatformIcon platform={call.platform} />
               <span className="min-w-0 flex-1 truncate text-sm font-medium">{call.title}</span>
               <CallState call={call} />
             </span>
@@ -260,6 +260,7 @@ function MeetingPage({
       {back}
       <section aria-label={call.title} className="flex flex-col gap-1">
         <h3 className="flex items-center gap-2 text-base leading-6 font-semibold">
+          <CallPlatformIcon platform={call.platform} />
           <span className="min-w-0 flex-1 truncate">{call.title}</span>
           <CallState call={call} />
         </h3>

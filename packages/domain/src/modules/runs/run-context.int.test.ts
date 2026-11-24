@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
 import { personIn } from "../../testing/people.ts";
 import { ATLAS, roomWithAgent, roomWithAgents } from "../../testing/runs.ts";
 import { testWorker } from "../../testing/worker.ts";
@@ -113,6 +114,7 @@ it("the context has the instructions, then the date, the Room and its members, a
         dynamic: [CONTEXT_OF_ADA_AND_BEA],
       },
       model: "test-small",
+      modelAccess: "api",
       messages: [
         "[Thu 2026-01-01 00:00] [Ada]: we ship on Friday",
         "[Thu 2026-01-01 00:00] [Bea]: and the release notes?",
@@ -136,6 +138,28 @@ it("the context uses the agent's version of when the run was asked for, not a la
 
   expect(context.ok && context.value.prompt.fixed[1]).toBe("Answer in one sentence.");
   expect(context.ok && context.value.systemPrompt).not.toContain("Answer in French.");
+});
+
+// #1292: fails if: the run loses how its agent reaches the model, so an agent of the subscription runs by API key or the
+// other way
+it.each([
+  ["gpt-6-luna", "api"],
+  ["subscription:gpt-6-luna", "subscription"],
+])("the run of an agent with the model %s goes with access %s", async (choice, access) => {
+  const deps = makeTestDeps({
+    modelProviders: [
+      new FakeModelProvider([
+        { id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" },
+        { id: "gpt-6-luna", name: "GPT-6 Luna (subscription)", provider: "openai-codex", access: "subscription" },
+      ]),
+    ],
+  });
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada, "@Atlas sum it up", { model: choice });
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+
+  const context = await buildRunContext(deps, owner, { runId: run?.runId ?? "", contextTokens: LARGE_BUDGET });
+
+  expect(context.ok && [context.value.model, context.value.modelAccess]).toEqual(["gpt-6-luna", access]);
 });
 
 // fails if: a long conversation is sent whole, the oldest messages are kept instead of the newest, the request is

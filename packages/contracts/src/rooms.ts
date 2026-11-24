@@ -259,9 +259,9 @@ export const RoomEventType = z.enum([
   "memory.erased",
   // ADR-0122: a working run read messages sent to it while it worked (steers), at its next step.
   "run.messages_read",
-  // #1043: a Google Meet call of the Room: started by a person with the agents it brings, each line spoken in it as the
-  // meeting's captions gave it (the speaker by name, a person of the workspace by id when the name is theirs), and its
-  // end.
+  // #1043: a call of the Room, inside it or in an external meeting (#1293): started by a person with the agents it
+  // brings, each line spoken in it (the speaker by name, a person of the workspace by id when the name is theirs), and
+  // its end.
   "call.started",
   "call.utterance",
   "call.ended",

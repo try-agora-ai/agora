@@ -1,28 +1,55 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { ModelProvider, ProviderStatus, SupportedModel } from "../../ports/model-provider.ts";
-import { findModelChoice, type ModelChoice } from "./agents.repo.ts";
+import { findModelChoice, type ModelAccess, type ModelChoice } from "./agents.repo.ts";
+
+/** #1292: how the catalog names the subscription's way to a model, which the API key may offer too. */
+const SUBSCRIPTION_PREFIX = "subscription:";
+
+/**
+ * #1292: the model and how it is reached, out of a choice of the catalog: `subscription:<id>` is the subscription's,
+ * any other id the API key's.
+ */
+export function modelOfChoice(choice: string): { model: string; modelAccess: ModelAccess } {
+  return choice.startsWith(SUBSCRIPTION_PREFIX)
+    ? { model: choice.slice(SUBSCRIPTION_PREFIX.length), modelAccess: "subscription" }
+    : { model: choice, modelAccess: "api" };
+}
+
+/**
+ * #1292: the choice of the catalog a version runs as. Only one by API key never runs by the subscription; one by the
+ * subscription, or from before #1292 (no access), runs by it while the workspace has one for the model, which is when
+ * the catalog lists the subscription's way to it, and by the API key otherwise (`configuredSubscriptionModel`).
+ */
+export function choiceOfVersion(
+  version: { model: string; modelAccess: ModelAccess | null },
+  catalog: readonly Pick<SupportedModel, "id">[],
+): string {
+  const subscription = `${SUBSCRIPTION_PREFIX}${version.model}`;
+  if (version.modelAccess === "api") return version.model;
+  return catalog.some((model) => model.id === subscription) ? subscription : version.model;
+}
 
 /**
  * The models an agent can use: those of every provider (#16). The one place the catalog learns them, so adding a
- * provider changes nothing here.
+ * provider changes nothing here. #1292: a model a subscription runs is named `subscription:<id>`, so one the API key
+ * also offers is two choices, and each keeps its own switch in Manage.
  */
 export async function listSupportedModels(
   deps: Pick<Deps, "modelProviders">,
   auth?: Pick<AuthContext, "workspaceId">,
 ): Promise<SupportedModel[]> {
   const lists = await Promise.all(deps.modelProviders.map((provider) => provider.listModels(auth)));
-  const catalog = lists.flat();
-  // ADR-0076: a workspace's configured subscription takes precedence for the same OpenAI model id.
-  const subscriptionIds = new Set(
-    catalog.filter((model) => model.provider === "openai-codex").map((model) => model.id),
-  );
-  return catalog.filter((model) => model.provider !== "openai" || !subscriptionIds.has(model.id));
+  return lists
+    .flat()
+    .map(({ access, ...model }) =>
+      access === "subscription" ? { ...model, id: `${SUBSCRIPTION_PREFIX}${model.id}` } : model,
+    );
 }
 
 /**
  * #1286: every source of models as one, the platform's catalog (the LLM gateway's or OpenAI's) and the subscriptions,
- * with the subscription's precedence of `listSupportedModels` and the statuses of the providers each source knows, so
+ * named as `listSupportedModels` names them, and the statuses of the providers each source knows, so
  * Manage still shows a provider the gateway serves no model of as not configured.
  */
 export function catalogSource(sources: ModelProvider[]): ModelProvider {
@@ -43,8 +70,14 @@ const isAllowed = (model: SupportedModel, choice: ModelChoice) =>
 export const chosenDefaultOf = (catalog: SupportedModel[], choice: ModelChoice) =>
   catalog.some((model) => model.id === choice.defaultModel && isAllowed(model, choice)) ? choice.defaultModel : null;
 
-/** #1155: the model new agents start with when the Owner chose none and the workspace leaves it on. */
-const PREFERRED_DEFAULT_MODEL = "gpt-6-luna";
+/**
+ * #1155: the model new agents start with when the Owner chose none and the workspace leaves it on. #1292: by API key
+ * (the LLM gateway) before the subscription, which hangs on one person's account staying signed in.
+ */
+const PREFERRED_DEFAULT_MODELS = ["gpt-6-luna", `${SUBSCRIPTION_PREFIX}gpt-6-luna`];
+
+const preferredOf = (allowed: SupportedModel[]) =>
+  PREFERRED_DEFAULT_MODELS.map((id) => allowed.find((model) => model.id === id)).find((model) => model !== undefined);
 
 /**
  * #1155: the workspace's default for a new agent. Every workspace has one while any model is on: the one the Owner
@@ -53,12 +86,7 @@ const PREFERRED_DEFAULT_MODEL = "gpt-6-luna";
  */
 export function defaultOf(catalog: SupportedModel[], choice: ModelChoice): string | null {
   const allowed = catalog.filter((model) => isAllowed(model, choice));
-  return (
-    chosenDefaultOf(catalog, choice) ??
-    allowed.find((model) => model.id === PREFERRED_DEFAULT_MODEL)?.id ??
-    allowed[0]?.id ??
-    null
-  );
+  return chosenDefaultOf(catalog, choice) ?? preferredOf(allowed)?.id ?? allowed[0]?.id ?? null;
 }
 
 /** Applies a choice read under the caller's lock without discovering providers inside a transaction. */
@@ -92,7 +120,9 @@ export async function findAssistantModel(
   auth: AuthContext,
 ): Promise<string | undefined> {
   const [catalog, choice] = await Promise.all([listSupportedModels(deps, auth), findModelChoice(deps.db, auth)]);
-  return assistantModelOf(catalog, choice);
+  const chosen = assistantModelOf(catalog, choice);
+  // #1292: the assistance runs as before #1292, by the subscription when the workspace has one for the model.
+  return chosen === undefined ? undefined : modelOfChoice(chosen).model;
 }
 
 /**
@@ -104,6 +134,6 @@ export async function findTemplateModel(
   auth: AuthContext,
 ): Promise<string | null> {
   const [catalog, choice] = await Promise.all([listSupportedModels(deps, auth), findModelChoice(deps.db, auth)]);
-  const preferred = catalog.find((model) => model.id === PREFERRED_DEFAULT_MODEL && isAllowed(model, choice));
+  const preferred = preferredOf(catalog.filter((model) => isAllowed(model, choice)));
   return chosenDefaultOf(catalog, choice) ?? preferred?.id ?? null;
 }

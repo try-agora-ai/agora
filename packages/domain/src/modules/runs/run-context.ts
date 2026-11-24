@@ -50,6 +50,8 @@ export type RunContext = {
   contextBandTokens: { fixed: number; snapshot: number; conversation: number; dynamic: number };
   prompt: RunPrompt;
   model: string;
+  /** #1292: how the version reaches its model; `null` for one written before #1292 (`agent_version.model_access`). */
+  modelAccess: "api" | "subscription" | null;
   messages: string[];
   contextSectionTokens: number;
   contextCut: boolean;
@@ -510,6 +512,7 @@ export async function buildRunContext(
     },
     prompt,
     model: version.model,
+    modelAccess: version.modelAccess,
     // ADR-0122: the steers the run read come after its request, as it read them; a generation that starts again (a
     // retried attempt, a redo, a Try again) reads them again.
     messages: [...lines.reverse().map((line) => line.text), ...summaryRequest.map((item) => item.text), ...steered],

@@ -48,8 +48,10 @@ it("lists the Room's calls newest first, with their lines, agents and whether a 
     [second.callId, "active", 1, false],
     [first.callId, "ended", 2, true],
   ]);
+  // fails if: a call inside the Room is named as a Google Meet call (#1293)
   expect(listed.ok && listed.value[1]).toMatchObject({
-    title: "Google Meet call",
+    platform: "livekit",
+    title: "Room call",
     startedAt: new Date("2026-11-10T12:00:00.000Z"),
     endedAt: new Date("2026-11-10T12:30:00.000Z"),
     scheduledFor: null,

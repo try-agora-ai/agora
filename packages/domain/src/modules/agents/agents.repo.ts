@@ -8,6 +8,15 @@ import { agent, agentVersion, modelSetting } from "./agents.schema.ts";
 
 type AgentStatus = "active" | "archived";
 
+/** #1292: how an agent reaches its model: by API key (the LLM gateway, ADR-0141) or by the workspace's subscription. */
+export type ModelAccess = "api" | "subscription";
+
+const asModelAccess = (access: string | null): ModelAccess | null => {
+  // The check constraint on agent_version.model_access allows only these two.
+  if (access === null || access === "api" || access === "subscription") return access;
+  throw new Error(`agent_version.model_access has an unknown value: ${access}`);
+};
+
 /** The configuration an agent had at one version (glossary: agent version). */
 export type AgentVersionRecord = {
   id: string;
@@ -16,6 +25,8 @@ export type AgentVersionRecord = {
   description: string;
   instructions: string;
   model: string;
+  /** #1292: by API key or by the subscription; `null` before #1292 (`agent_version.model_access`). */
+  modelAccess: ModelAccess | null;
   createdBy: string;
 };
 
@@ -33,7 +44,10 @@ export type AgentFields = {
   name: string;
   description: string;
   instructions: string;
+  /** The model's id as the provider has it, without the `subscription:` of the listing (#1292). */
   model: string;
+  /** #1292: how the model is reached; left out, `null`, the rule of the versions written before #1292. */
+  modelAccess?: ModelAccess | null | undefined;
   /**
    * #384: the Tools of the workspace the agent may use (P8). Left out, a new agent has none and an edit keeps the ones
    * the agent has; an empty list takes them all away. Written by `AgentTools`, not with the version's row.
@@ -58,6 +72,7 @@ const versionColumns = {
   description: agentVersion.description,
   instructions: agentVersion.instructions,
   model: agentVersion.model,
+  modelAccess: agentVersion.modelAccess,
   createdBy: agentVersion.createdBy,
 };
 
@@ -76,8 +91,13 @@ const toRecord = (row: {
   name: string;
   status: string;
   createdBy: string;
-  current: AgentVersionRecord;
-}) => ({ ...row, status: asStatus(row.status) }) satisfies AgentRecord;
+  current: Omit<AgentVersionRecord, "modelAccess"> & { modelAccess: string | null };
+}) =>
+  ({
+    ...row,
+    status: asStatus(row.status),
+    current: { ...row.current, modelAccess: asModelAccess(row.current.modelAccess) },
+  }) satisfies AgentRecord;
 
 const withCurrentVersion = (db: Db | Tx) =>
   db
@@ -208,7 +228,7 @@ export async function findAgentVersion(
       ),
     )
     .limit(1);
-  return row;
+  return row && { ...row, modelAccess: asModelAccess(row.modelAccess) };
 }
 
 /** Whether an active agent of the caller's workspace, other than `exceptAgentId`, has this name in any case. */
@@ -326,7 +346,7 @@ export async function findAgentVersionById(
     .from(agentVersion)
     .where(and(inWorkspace(agentVersion.workspaceId, auth), eq(agentVersion.id, versionId)))
     .limit(1);
-  return row;
+  return row && { ...row, modelAccess: asModelAccess(row.modelAccess) };
 }
 
 /** ADR-0086: database uniqueness serializes the first Metis requests from different conversations. */
@@ -370,7 +390,9 @@ export async function ensureMetisRecord(
     current.current.name === fields.name &&
     current.current.description === fields.description &&
     current.current.instructions === fields.instructions &&
-    current.current.model === fields.model
+    current.current.model === fields.model &&
+    // #1292: a Metis from before #1292 keeps the way it runs on until its model changes.
+    (current.current.modelAccess === null || current.current.modelAccess === (fields.modelAccess ?? null))
   )
     return current;
   await insertVersion(tx, auth, { ...input, agentId: current.id, number: current.current.number + 1 });
