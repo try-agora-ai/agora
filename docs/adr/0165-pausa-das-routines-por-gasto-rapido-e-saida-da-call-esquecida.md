@@ -26,7 +26,7 @@ O [ADR-0164](0164-runs-simultaneos-por-workspace-e-orcamento-por-agent.md) limit
 - **Pausar todos os Runs novos:** pararia as pessoas trabalhando por causa de um loop; o discovery e a issue pedem só as Routines, que é onde o loop mora.
 - **Janela de uma hora presa ao relógio (das 9h às 10h):** um gasto que cruza a virada escaparia; a janela é móvel.
 - **Marca da call esquecida numa coluna de `call`:** pediria migration e a limpeza; o evento da Room já é único por id e diz o motivo a quem lê.
-- **Encerrar a call esquecida:** fecharia a sala do LiveKit e tiraria as pessoas; só o que custa sai.
+- **Encerrar a call esquecida:** fecharia a call no LiveKit e tiraria as pessoas; só o que custa sai.
 
 ## Consequências e riscos
 

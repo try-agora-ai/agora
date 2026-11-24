@@ -241,6 +241,8 @@ const WRITE_ROUTES = [
   "DELETE /billing/auto-top-up",
   // ADR-0164: an Owner sets an agent's usage limits.
   "PUT /billing/agent-caps/:agentId",
+  // ADR-0165: an Owner resumes the Routines paused for spending fast.
+  "POST /billing/spend-pause/release",
   "POST /internal/payments/webhooks",
   // #1216: the call's voice bridge, with its own token and no session.
   "POST /internal/call-bridge/calls/:callId/join",
