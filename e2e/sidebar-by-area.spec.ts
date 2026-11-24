@@ -8,11 +8,12 @@ test("the compact sidebar widths and named areas apply in every area", async ({ 
   await page.getByRole("button", { name: /^Ana Lima Acme/ }).click();
   const sidebar = page.getByRole("navigation", { name: "Sidebar" });
   await expect(sidebar).toBeVisible();
+  // #1310: the sidebar reads the interface role, whose spacing unit is 4.5 px: w-64 is 288 px, w-14 63, gap-3 13.5.
   for (const [viewport, width] of [
-    [1440, 256],
-    [1180, 256],
-    [1179, 256],
-    [1100, 256],
+    [1440, 288],
+    [1180, 288],
+    [1179, 288],
+    [1100, 288],
   ] as const) {
     await page.setViewportSize({ width: viewport, height: 900 });
     for (const area of ["Work", "Library", "Manage"] as const) {
@@ -57,14 +58,14 @@ test("the compact sidebar widths and named areas apply in every area", async ({ 
       await expect(sidebar.locator('[data-slot="sidebar-separator"]')).toHaveCount(area === "Library" ? 1 : 0);
       for (const link of await sidebar.locator('[data-slot="sidebar-content"] a').all()) {
         // The gap spaces an icon from its label; a Collection's link under Library (e15f061c) is its name alone.
-        if ((await link.locator("svg").count()) > 0) await expect(link).toHaveCSS("gap", "12px");
+        if ((await link.locator("svg").count()) > 0) await expect(link).toHaveCSS("gap", "13.5px");
         await expect(link).toHaveCSS(
           "font-weight",
           (await link.getAttribute("aria-current")) === "page" ? "500" : "400",
         );
       }
       await sidebar.getByRole("button", { name: "Collapse sidebar" }).click();
-      await expect(sidebar).toHaveCSS("width", "56px");
+      await expect(sidebar).toHaveCSS("width", "63px");
       await expect(sidebar.getByRole("button", { name: area, exact: true })).toHaveText("");
       await sidebar.getByRole("button", { name: "Expand sidebar" }).click();
       await expect(sidebar).toHaveCSS("width", `${width}px`);

@@ -251,7 +251,7 @@ test("the seven steps of the demo", async ({ browser }) => {
     }
 
     // #311 (design/300-gate-audit/, Decision filter open): at 1440 × 900, the chosen option's mark sits left of its
-    // name, as in every filter of the approved screens, on rows 35 high.
+    // name, as in every filter of the approved screens, on rows 35 high in the base scale; 39 in the interface role (#1310).
     await helena.page.setViewportSize({ width: 1440, height: 900 });
     await helena.page.getByRole("button", { name: "Decision: All decisions" }).click();
     const chosen = helena.page.getByRole("menuitemradio", { name: "All decisions", checked: true });
@@ -265,7 +265,7 @@ test("the seven steps of the demo", async ({ browser }) => {
     });
     expect(mark?.x ?? Number.POSITIVE_INFINITY).toBeLessThan(nameX);
     // Its layout height: the menu opens with a zoom, which a bounding box measures midway.
-    expect(await chosen.evaluate((item) => item.clientHeight)).toBe(35);
+    expect(await chosen.evaluate((item) => item.clientHeight)).toBe(39);
     await helena.page.keyboard.press("Escape");
     await helena.context.close();
   });

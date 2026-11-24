@@ -6,15 +6,19 @@
 
 @custom-variant dark (&:is([data-theme="dark"] *));
 
+/* #225: the steps of the type scale Tailwind does not have; no --line-height pair, so a size sets only the size,
+   as the literal it replaced. #1310: outside `inline`, so `text-11` and `text-13` read the variable, as Tailwind's own
+   steps do, and the interface role below can move them a step up. */
+@theme {
+  --text-11: 11px;
+  --text-13: 13px;
+}
+
 @theme inline {
   --font-heading: var(--font-sans);
   --font-sans: "Figtree Variable", sans-serif;
   /* #170: pen.dev font/serif, the wordmark and the brand titles of the Branding file. */
   --font-serif: "Instrument Serif", serif;
-  /* #225: the steps of the type scale Tailwind does not have; no --line-height pair, so a size sets only the size,
-     as the literal it replaced. */
-  --text-11: 11px;
-  --text-13: 13px;
   --text-26: 26px;
   --text-38: 38px;
   --text-40: 40px;
@@ -72,6 +76,34 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+
+/* #1310: the interface role (docs/DESIGN.md, "Papéis da escala"). Navigation, panels, menus and dialogs read one step
+   above the scale the conversation left behind: each small step becomes the next one of the scale, and a step whose
+   class sets a line height takes the one of its new step (`initial` when that step has none: `text-xs` at 13 px reads
+   its line height from a leading-* or the parent, as `text-13` does); the spacing unit goes from 4 to 4.5 px, so icons (`size-4`), heights and click targets follow the
+   text. Reading (the conversation, the composer, pages) and the dense tables of Manage keep the base scale. The
+   values are literal on purpose: a var() of another step would read the remapped one of this same element. */
+:is(
+    [data-slot="sidebar"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="popover-content"],
+    [data-slot="hover-card-content"],
+    [data-slot="dialog-content"],
+    [data-slot="sheet-content"],
+    [data-scale="interface"]
+  ) {
+  --spacing: 4.5px;
+  --text-11: 12px;
+  --text-xs: 13px;
+  --text-xs--line-height: initial;
+  --text-13: 14px;
+  --text-sm: 16px;
+  --text-sm--line-height: calc(1.5 / 1);
+  --text-base: 18px;
+  --text-base--line-height: calc(1.75 / 1.125);
 }
 
 @layer base {

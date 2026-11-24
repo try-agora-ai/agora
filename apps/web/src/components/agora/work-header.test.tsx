@@ -46,6 +46,27 @@ it("with Room details open, the name says it closes them", () => {
   expect(name).toHaveAttribute("title", "Close Room details");
 });
 
+// fails if: a Room name cut by the narrower column (#1310: 1280 px with Room details open) hides the rest of it, or a
+// name that fits loses the button's "Open Room details" hint to a tooltip of the name
+it("a cut Room name shows the whole of it on hover, and a whole one keeps the action's hint", () => {
+  const title = "Product planning and launch readiness across teams";
+  render(<WorkHeader context="Room" title={title} online={[]} {...closedSettings} />);
+  const text = screen.getByText(title);
+  const widths = (scroll: number, client: number) => {
+    Object.defineProperty(text, "scrollWidth", { configurable: true, value: scroll });
+    Object.defineProperty(text, "clientWidth", { configurable: true, value: client });
+  };
+
+  widths(423, 404);
+  fireEvent.pointerEnter(text);
+  expect(text).toHaveAttribute("title", title);
+
+  widths(404, 404);
+  fireEvent.pointerEnter(text);
+  expect(text).not.toHaveAttribute("title");
+  expect(screen.getByRole("button", { name: title })).toHaveAttribute("title", "Open Room details");
+});
+
 // fails if: the panel control is not the last thing on the right, has no name, or does not show the open state
 it("the panel icon on the right names Room details and shows whether they are open", () => {
   const toggleSettings = vi.fn();

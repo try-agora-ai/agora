@@ -10,7 +10,7 @@ const topK = z.coerce.number().int().min(1).max(100);
 /**
  * #319, ADR-0048: how many chunks a search asks for on each model, as `model=k` separated by commas: Dust's
  * `recommendedTopK` for its large-context models, 32 chunks of up to 512 tokens, 16 384 tokens a search.
- * #1254: every model an agent may run on is named, offered, retired or by subscription. Each has a window of at least
+ * #1254: every model an agent may run on is named, offered or by subscription. Each has a window of at least
  * 272 000 tokens (pi 1.1.0's listing, 2026-11-23), so 32 is about 6 % of it at most; a model added with a smaller window
  * gets its own value. config.unit.test.ts fails when a model of the catalog is missing here.
  */
@@ -29,13 +29,10 @@ const SEARCH_TOP_K_MODELS = [
   "claude-haiku-5-5",
   "deepseek-v4-pro",
   "deepseek-flash",
-  // Retired (#1225), still run by the agents that use them: 400 000 tokens, 1 047 576 for gpt-4.1, 272 000 for Luna.
-  "gpt-5",
-  "gpt-5-mini",
-  "gpt-4.1",
-  "gpt-5.6-luna",
-  // By subscription only (ADR-0076): 272 000 tokens, 400 000 for Codex, 1 000 000 for Sonnet 4.6.
+  // By subscription only (ADR-0076): 272 000 tokens, 400 000 for Codex, 1 000 000 for Sonnet 4.6. #1309: GPT-5.6 Luna
+  // left the API key's catalog, not the subscription.
   "gpt-5.6-sol",
+  "gpt-5.6-luna",
   "gpt-5.6-terra",
   "gpt-5.5",
   "gpt-5.3-codex",

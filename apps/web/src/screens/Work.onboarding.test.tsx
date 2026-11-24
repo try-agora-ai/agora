@@ -236,6 +236,7 @@ it("after the team is created, the home no longer offers Create your first agent
               archived: false,
               createdBy: { id: USER.id, name: USER.name },
               editedBy: { id: USER.id, name: USER.name },
+              editReason: null,
               canManage: true,
               tools: [],
               skills: [],

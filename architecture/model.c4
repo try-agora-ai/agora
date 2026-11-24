@@ -1238,7 +1238,7 @@ model {
   agora.runWorker.toolGateway -> agora.runWorker.retrievalTools 'busca na Library com a credencial do run'
   agora.runWorker.gate.g3 -> agora.runWorker.agentRuntime 'gera com contexto aprovado'
   agora.runWorker.agentRuntime -> agora.llmGateway 'modelos do catálogo por chave de API: streaming e tool calls (Responses, Messages, Chat Completions; #1225, ADR-0141)'
-  agora.runWorker.agentRuntime -> llm 'assinatura e modelos aposentados, direto; e tudo, sem o gateway configurado'
+  agora.runWorker.agentRuntime -> llm 'assinatura e modelo fora do catálogo (Run começado antes da #1309), direto; e tudo, sem o gateway configurado'
   agora.llmGateway -> llm 'repassa a chamada com a chave do provedor, sem guardar o conteúdo'
   agora.api -> agora.llmGateway 'lista os modelos que o gateway tem (GET /v1/models) para o catálogo do workspace'
   agora.runWorker.agentRuntime -> agora.redis 'tira o rascunho e deixa a reescrita, para "Write with AI" (#709, ADR-0084)'

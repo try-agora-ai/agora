@@ -18,6 +18,7 @@ const agent = (id: string, name: string, overrides: Partial<AgentResponse> = {})
   archived: false,
   createdBy: ADA,
   editedBy: ADA,
+  editReason: null,
   canManage: true,
   tools: [],
   skills: [],

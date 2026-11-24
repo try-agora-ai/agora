@@ -25,6 +25,7 @@ const agent: AgentResponse = {
   archived: false,
   createdBy: { id: USER.id, name: USER.name },
   editedBy: { id: USER.id, name: USER.name },
+  editReason: null,
   canManage: true,
   tools: [],
   skills: [],

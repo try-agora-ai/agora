@@ -687,6 +687,20 @@
       "when": 1795481507666,
       "tag": "0097_easy_colonel_america",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1795488478920,
+      "tag": "0098_agent_version_system_change",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1795488480295,
+      "tag": "0099_retired_models_move",
+      "breakpoints": true
     }
   ]
 }

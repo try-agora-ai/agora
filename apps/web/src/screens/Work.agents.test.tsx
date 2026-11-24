@@ -30,6 +30,7 @@ const ATLAS: AgentResponse = {
   archived: false,
   createdBy: ADA,
   editedBy: { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9", name: "Grace Hopper" },
+  editReason: null,
   canManage: true,
   tools: [],
   skills: [],
@@ -43,6 +44,7 @@ const SCOUT: AgentResponse = {
   description: "Finds sources",
   version: 1,
   editedBy: ADA,
+  editReason: null,
 };
 const ARCHIVED: AgentResponse = {
   ...ATLAS,

@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import { cn } from "./utils.ts";
 
 const css = readFileSync(`${import.meta.dirname}/../index.css`, "utf8");
+// #1310: only the @theme blocks add steps; the interface role redefines some of them, and adds none.
+const theme = [...css.matchAll(/@theme(?:\s+inline)?\s*{([^}]*)}/g)].map((m) => m[1] ?? "").join("\n");
 
 // #225: the steps of the type scale that index.css adds to Tailwind's theme.
 const steps = (group: "text" | "leading") =>
-  [...css.matchAll(new RegExp(`--${group}-([\\w-]+):`, "g"))]
+  [...theme.matchAll(new RegExp(`--${group}-([\\w-]+):`, "g"))]
     .map((m) => m[1] ?? "")
     .filter((step) => !step.includes("--"));
 

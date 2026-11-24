@@ -239,8 +239,9 @@ describe("the pi agent runtime through the LLM gateway", () => {
     expect(failure.message).toBe("The call to the model failed at the LLM gateway without an HTTP status");
   });
 
-  // fails if: an agent that kept a retired model stops running once the gateway is on (#1225: it keeps running)
-  it("a retired model goes to OpenAI directly, with OpenAI's key, even with the gateway on", async () => {
+  // fails if: a Run that began on a model retired since (#1309: its agent moved to GPT-6 Luna) breaks once the model
+  // leaves the catalog, instead of finishing on OpenAI directly
+  it("an OpenAI model outside the catalog goes to OpenAI directly, with OpenAI's key, even with the gateway on", async () => {
     openai = new FakeOpenAiResponses();
     const baseUrl = await openai.start();
     gateway = new FakeLlmGateway();
