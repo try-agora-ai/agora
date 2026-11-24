@@ -64,6 +64,11 @@ export const READERS = [
     reads: sources(["apps", "packages", "scripts"], [...CODE, "sql"], { tests: false }),
     onlyFiles: true,
   },
+  // #1309: it runs the migration that moved agents off the retired models against the API's database.
+  {
+    test: "apps/api/src/routes/agents.routes.int.test.ts",
+    reads: /^packages\/domain\/migrations\/0099_retired_models_move\.sql$/,
+  },
   // #173: it starts the API as its image runs it.
   { test: "apps/run-worker/src/telemetry.int.test.ts", reads: /^apps\/api\// },
   // It lints probe workflows with the rules of biome.json. #1280: it runs Biome, no database.
