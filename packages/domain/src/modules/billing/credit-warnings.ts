@@ -31,7 +31,7 @@ export function cyclePoolOf(grants: GrantView[], planGrantIds: Set<string>, cycl
 }
 
 /** The highest share of the pool the use reached, or `null` below the first; in integers, so 50% is exact. */
-export function thresholdReached(pool: CyclePool): CreditWarningThreshold | null {
+function thresholdReached(pool: CyclePool): CreditWarningThreshold | null {
   if (pool.grantedMillicredits <= 0) return null;
   const reached = CREDIT_WARNING_THRESHOLDS.filter(
     (threshold) => pool.usedMillicredits * 100 >= pool.grantedMillicredits * threshold,
