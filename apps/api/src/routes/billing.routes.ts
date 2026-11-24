@@ -1,4 +1,6 @@
 import {
+  AutoTopUpBody,
+  type AutoTopUpResponse,
   type BillingOverviewResponse,
   type BillingPortalResponse,
   CheckoutReturnQuery,
@@ -6,13 +8,19 @@ import {
   type PlanChangeResponse,
   PlanCheckoutBody,
   type PlanCheckoutResponse,
+  TopUpCheckoutBody,
+  type TopUpCheckoutResponse,
 } from "@agora/contracts";
 import {
   changeWorkspacePlan,
   type Deps,
+  findAutoTopUp,
   getBillingOverview,
   openBillingPortal,
+  removeAutoTopUp,
+  setAutoTopUp,
   startPlanCheckout,
+  startTopUpCheckout,
 } from "@agora/domain";
 import type { Context } from "hono";
 import { factory } from "../http/factory.ts";
@@ -33,11 +41,46 @@ const managed = (c: Context, code: "not_found" | "subscription_required") =>
     ? problem(c, { status: 404, code: "not_found", title: "Not found" })
     : problem(c, { status: 409, code: "subscription_required", title: "No subscription to manage" });
 
+/** ADR-0161: why a top-up was refused. */
+const topUpRefused = (
+  c: Context,
+  code: "not_found" | "invalid_top_up" | "top_up_unavailable" | "subscription_required",
+) => {
+  switch (code) {
+    case "not_found":
+    case "subscription_required":
+      return managed(c, code);
+    case "invalid_top_up":
+      return problem(c, { status: 400, code: "validation_failed", title: "Not a top-up this plan sells" });
+    case "top_up_unavailable":
+      return problem(c, { status: 409, code: "top_up_unavailable", title: "This plan sells no extra credits" });
+    default:
+      return assertNever(code);
+  }
+};
+
+function assertNever(value: never): never {
+  throw new Error(`unhandled top-up refusal: ${String(value)}`);
+}
+
+type AutoTopUpView = Extract<Awaited<ReturnType<typeof findAutoTopUp>>, { ok: true }>["value"];
+
+const autoTopUpBody = (view: AutoTopUpView): AutoTopUpResponse => ({
+  autoTopUp: view && {
+    thresholdCredits: view.thresholdCredits,
+    packCredits: view.packCredits,
+    monthlyLimitCredits: view.monthlyLimitCredits,
+    pausedReason: view.pausedReason,
+    chargedThisMonthCredits: view.chargedThisMonthCredits,
+  },
+});
+
 /**
  * ADR-0150: an Owner buys a paid plan on the payment provider's hosted checkout. Whoever is not the Owner, or a server
  * without a payment provider, gets 404, as for a route that does not exist. The plan is applied by the provider's
  * webhook, never by the browser's return. ADR-0152: the Owner opens the provider's portal and changes the paid plan.
- * #1340: the Owner reads the workspace's plan, credits and storage.
+ * #1340: the Owner reads the workspace's plan, credits and storage. ADR-0161: the Owner buys a top-up pack and sets
+ * the automatic top-up.
  */
 export const billingRoutes = (deps: Deps) =>
   factory
@@ -94,6 +137,31 @@ export const billingRoutes = (deps: Deps) =>
       if (!changed.ok) return managed(c, changed.error.code);
       const body: PlanChangeResponse = { when: changed.value.when };
       return c.json(body, 200);
+    })
+    .post("/top-ups/checkout", validate("json", TopUpCheckoutBody), async (c) => {
+      const started = await startTopUpCheckout(deps, c.get("auth"), {
+        credits: c.req.valid("json").credits,
+        successUrl: returnUrl(deps, "success"),
+        cancelUrl: returnUrl(deps, "canceled"),
+      });
+      if (!started.ok) return topUpRefused(c, started.error.code);
+      const body: TopUpCheckoutResponse = { url: started.value.url };
+      return c.json(body, 200);
+    })
+    .get("/auto-top-up", async (c) => {
+      const found = await findAutoTopUp(deps, c.get("auth"));
+      if (!found.ok) return managed(c, found.error.code);
+      return c.json(autoTopUpBody(found.value), 200);
+    })
+    .put("/auto-top-up", validate("json", AutoTopUpBody), async (c) => {
+      const saved = await setAutoTopUp(deps, c.get("auth"), c.req.valid("json"));
+      if (!saved.ok) return topUpRefused(c, saved.error.code);
+      return c.json(autoTopUpBody(saved.value), 200);
+    })
+    .delete("/auto-top-up", async (c) => {
+      const removed = await removeAutoTopUp(deps, c.get("auth"));
+      if (!removed.ok) return managed(c, removed.error.code);
+      return c.body(null, 204);
     })
     // The browser coming back from the provider goes to the web; what it paid for arrives by the webhook.
     .get("/checkout/return", validate("query", CheckoutReturnQuery), (c) =>

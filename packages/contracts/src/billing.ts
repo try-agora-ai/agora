@@ -94,3 +94,41 @@ export const BillingOverviewResponse = z.strictObject({
     .nullable(),
 });
 export type BillingOverviewResponse = z.infer<typeof BillingOverviewResponse>;
+
+// ADR-0161: top-ups. An Owner buys a pack at the provider's checkout, granted by its paid invoice, and sets the automatic
+// top-up, which charges the saved card when the balance falls below a threshold, within a monthly limit. Amounts in
+// credits; which packs a plan sells is the domain's (the catalog's), so a size it does not sell is refused there.
+
+const Credits = z.number().int().positive();
+
+/** Body of `POST /billing/top-ups/checkout`: the pack's credits. */
+export const TopUpCheckoutBody = z.strictObject({ credits: Credits });
+export type TopUpCheckoutBody = z.infer<typeof TopUpCheckoutBody>;
+
+/** Response of `POST /billing/top-ups/checkout`: the provider's page, where the browser goes next. */
+export const TopUpCheckoutResponse = z.strictObject({ url: z.url() });
+export type TopUpCheckoutResponse = z.infer<typeof TopUpCheckoutResponse>;
+
+/** Body of `PUT /billing/auto-top-up`; saving it again resumes one a failed charge paused. */
+export const AutoTopUpBody = z.strictObject({
+  thresholdCredits: Credits,
+  packCredits: Credits,
+  monthlyLimitCredits: Credits,
+});
+export type AutoTopUpBody = z.infer<typeof AutoTopUpBody>;
+
+/** Response of `GET` and `PUT /billing/auto-top-up`; `autoTopUp` is `null` when the Owner set none. */
+export const AutoTopUpResponse = z.strictObject({
+  autoTopUp: z
+    .strictObject({
+      thresholdCredits: Credits,
+      packCredits: Credits,
+      monthlyLimitCredits: Credits,
+      /** Why it stopped charging, until the Owner saves it again; `null` while it charges. */
+      pausedReason: z.enum(["payment_failed", "no_payment_method"]).nullable(),
+      /** What it charged this calendar month (UTC), counted against the monthly limit. */
+      chargedThisMonthCredits: z.number().int().nonnegative(),
+    })
+    .nullable(),
+});
+export type AutoTopUpResponse = z.infer<typeof AutoTopUpResponse>;

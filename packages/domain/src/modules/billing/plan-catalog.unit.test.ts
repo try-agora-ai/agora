@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
-import { PLAN_CATALOG, PLANS, type PlanId, planFactsOf } from "./plan-catalog.ts";
+import { PLAN_CATALOG, PLANS, type PlanId, planFactsOf, topUpExpiry, topUpPriceUsdCents } from "./plan-catalog.ts";
 
 const GB = 1_000_000_000;
 
@@ -73,6 +73,32 @@ it("the Trial lasts 30 days and a paid plan's cycle a month", () => {
 });
 
 // fails if: the facts the policy decides on do not carry the plan's limits and the measured storage (ADR-0149)
+// fails if: a pack costs other than its credits at the plan's rate of the extra credit (rounded down, never above the
+// catalog), a plan that sells no extra credit sells a pack, or a size we do not sell gets a price (ADR-0161)
+it.each<{ plan: PlanId; credits: number; cents: number | null }>([
+  { plan: "starter", credits: 2_500, cents: 2_500 },
+  { plan: "starter", credits: 50_000, cents: 50_000 },
+  { plan: "growth", credits: 2_500, cents: 2_187 },
+  { plan: "growth", credits: 10_000, cents: 8_750 },
+  { plan: "scale", credits: 50_000, cents: 40_000 },
+  { plan: "starter", credits: 3_000, cents: null },
+  { plan: "trial", credits: 2_500, cents: null },
+  { plan: "enterprise", credits: 2_500, cents: null },
+  { plan: "internal", credits: 2_500, cents: null },
+])("a pack of $credits on $plan costs $cents cents", ({ plan, credits, cents }) => {
+  expect(topUpPriceUsdCents(plan, credits)).toBe(cents);
+});
+
+// fails if: a top-up expires other than 12 calendar months after it is granted, on the month's last day when the day
+// does not exist (ADR-0161)
+it.each([
+  ["2027-01-10T09:00:00.000Z", "2028-01-10T09:00:00.000Z"],
+  ["2028-02-29T12:00:00.000Z", "2029-02-28T12:00:00.000Z"],
+  ["2027-12-31T23:59:00.000Z", "2028-12-31T23:59:00.000Z"],
+])("a top-up granted at %s expires at %s", (granted, expires) => {
+  expect(topUpExpiry(new Date(granted)).toISOString()).toBe(expires);
+});
+
 it("the policy's facts join the plan's limits with what the snapshot measured", () => {
   expect(planFactsOf("growth", { storedFileBytes: 7, indexedChunks: 3 })).toEqual({
     allowedModels: null,

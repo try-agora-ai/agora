@@ -2,7 +2,7 @@
 
 Status: proposta
 Data: 2026-11-24
-Origem: #1333, fatia 12a do épico #1317 (cobrança por créditos). Discovery em `~/brain/20-agora/agora/raw/2026-11-24-discovery-billing-mercado.md`, §B.3 e fatia 8a. Usa o razão (ADR-0146) e o catálogo e o estado do plano (ADR-0149). Emendado pelo [ADR-0152](0152-transicoes-do-plano-portal-troca-de-plano-e-inadimplencia.md) (#1335): portal, troca de plano, renovação, pagamento que falha, carência e cancelamento; a fatura paga passa por `applyPlanFact`, que substitui `applyPaidInvoice`.
+Origem: #1333, fatia 12a do épico #1317 (cobrança por créditos). Discovery em `~/brain/20-agora/agora/raw/2026-11-24-discovery-billing-mercado.md`, §B.3 e fatia 8a. Usa o razão (ADR-0146) e o catálogo e o estado do plano (ADR-0149). Emendado pelo [ADR-0152](0152-transicoes-do-plano-portal-troca-de-plano-e-inadimplencia.md) (#1335): portal, troca de plano, renovação, pagamento que falha, carência e cancelamento; a fatura paga passa por `applyPlanFact`, que substitui `applyPaidInvoice`. Emendado pelo [ADR-0161](0161-recarga-por-pacote-e-recarga-automatica-pela-stripe.md) (#1353): pacotes de recarga pelo checkout e recarga automática no cartão salvo.
 
 ## Contexto
 

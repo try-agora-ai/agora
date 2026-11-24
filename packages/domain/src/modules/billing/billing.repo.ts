@@ -6,6 +6,9 @@ import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import {
+  type AutoTopUpChargeStatus,
+  autoTopUp,
+  autoTopUpCharge,
   billingCustomer,
   type CreditEntryKind,
   type CreditGrantKind,
@@ -395,5 +398,229 @@ export async function dangerouslyListPlansPastDueSince(db: Db, since: Date): Pro
     .select({ workspaceId: workspacePlan.workspaceId })
     .from(workspacePlan)
     .where(and(eq(workspacePlan.status, "past_due"), lte(workspacePlan.pastDueSince, since)));
+  return rows.map((row) => row.workspaceId);
+}
+
+/** ADR-0161: the workspace's automatic top-up as its Owner saved it. */
+export type AutoTopUpRow = {
+  thresholdCredits: number;
+  packCredits: number;
+  monthlyLimitCredits: number;
+  pausedReason: "payment_failed" | "no_payment_method" | null;
+};
+
+const autoTopUpColumns = {
+  thresholdCredits: autoTopUp.thresholdCredits,
+  packCredits: autoTopUp.packCredits,
+  monthlyLimitCredits: autoTopUp.monthlyLimitCredits,
+  pausedReason: autoTopUp.pausedReason,
+};
+
+/** The rule while it is on; `null` when the Owner never set one or turned it off. */
+export async function readAutoTopUp(db: Db | Tx, scope: WorkspaceScope): Promise<AutoTopUpRow | null> {
+  const [row] = await db
+    .select(autoTopUpColumns)
+    .from(autoTopUp)
+    .where(and(inWorkspace(autoTopUp.workspaceId, scope), isNull(autoTopUp.turnedOffAt)));
+  return row ?? null;
+}
+
+/**
+ * ADR-0161: the rule locked (`FOR UPDATE`) until the transaction ends: two triggers at once decide one after the other.
+ * `null` when there is none or it is turned off.
+ */
+export async function lockAutoTopUp(tx: Tx, scope: WorkspaceScope): Promise<AutoTopUpRow | null> {
+  const [row] = await tx
+    .select({ ...autoTopUpColumns, turnedOffAt: autoTopUp.turnedOffAt })
+    .from(autoTopUp)
+    .where(inWorkspace(autoTopUp.workspaceId, scope))
+    .for("update");
+  if (row === undefined || row.turnedOffAt !== null) return null;
+  const { turnedOffAt: _, ...rule } = row;
+  return rule;
+}
+
+/** Saves the rule, on and unpaused: saving it again is how the Owner resumes a paused or turned off one. */
+export async function upsertAutoTopUp(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  rule: Omit<AutoTopUpRow, "pausedReason">,
+  updatedBy: string,
+  now: Date,
+) {
+  await db
+    .insert(autoTopUp)
+    .values({ id: uuidv7(now), workspaceId: scope.workspaceId, ...rule, updatedBy, createdAt: now, updatedAt: now })
+    .onConflictDoUpdate({
+      target: autoTopUp.workspaceId,
+      set: { ...rule, pausedReason: null, turnedOffAt: null, updatedBy, updatedAt: now },
+    });
+}
+
+/** ADR-0024: turned off by a mark, never deleted. */
+export async function turnOffAutoTopUp(db: Db | Tx, scope: WorkspaceScope, updatedBy: string, now: Date) {
+  await db
+    .update(autoTopUp)
+    .set({ turnedOffAt: now, updatedBy, updatedAt: now })
+    .where(and(inWorkspace(autoTopUp.workspaceId, scope), isNull(autoTopUp.turnedOffAt)));
+}
+
+export async function pauseAutoTopUp(
+  tx: Tx,
+  scope: WorkspaceScope,
+  reason: "payment_failed" | "no_payment_method",
+  now: Date,
+) {
+  await tx
+    .update(autoTopUp)
+    .set({ pausedReason: reason, updatedAt: now })
+    .where(inWorkspace(autoTopUp.workspaceId, scope));
+}
+
+export type AutoTopUpChargeRow = {
+  id: string;
+  period: string;
+  sequence: number;
+  credits: number;
+  amountUsdCents: number;
+  status: AutoTopUpChargeStatus;
+  attempts: number;
+  attemptedAt: Date;
+  createdAt: Date;
+};
+
+const chargeColumns = {
+  id: autoTopUpCharge.id,
+  period: autoTopUpCharge.period,
+  sequence: autoTopUpCharge.sequence,
+  credits: autoTopUpCharge.credits,
+  amountUsdCents: autoTopUpCharge.amountUsdCents,
+  status: autoTopUpCharge.status,
+  attempts: autoTopUpCharge.attempts,
+  attemptedAt: autoTopUpCharge.attemptedAt,
+  createdAt: autoTopUpCharge.createdAt,
+};
+
+/** ADR-0161: the workspace's charges of `period`, oldest first. */
+export async function listAutoTopUpCharges(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  period: string,
+): Promise<AutoTopUpChargeRow[]> {
+  return db
+    .select(chargeColumns)
+    .from(autoTopUpCharge)
+    .where(and(inWorkspace(autoTopUpCharge.workspaceId, scope), eq(autoTopUpCharge.period, period)))
+    .orderBy(asc(autoTopUpCharge.sequence));
+}
+
+/** The charge the provider has not answered yet, if any: at most one, as a charge opens only without one. */
+export async function findPendingAutoTopUpCharge(tx: Tx, scope: WorkspaceScope): Promise<AutoTopUpChargeRow | null> {
+  const [row] = await tx
+    .select(chargeColumns)
+    .from(autoTopUpCharge)
+    .where(and(inWorkspace(autoTopUpCharge.workspaceId, scope), eq(autoTopUpCharge.status, "pending")));
+  return row ?? null;
+}
+
+export async function insertAutoTopUpCharge(
+  tx: Tx,
+  scope: WorkspaceScope,
+  charge: Omit<AutoTopUpChargeRow, "id" | "status" | "attempts" | "attemptedAt" | "createdAt">,
+  now: Date,
+): Promise<AutoTopUpChargeRow> {
+  const row = { id: uuidv7(now), status: "pending" as const, attempts: 1, attemptedAt: now, createdAt: now, ...charge };
+  await tx.insert(autoTopUpCharge).values({ ...row, workspaceId: scope.workspaceId, updatedAt: now });
+  return row;
+}
+
+type ChargeRef = { period: string; sequence: number };
+
+const chargeIs = (scope: WorkspaceScope, charge: ChargeRef) =>
+  and(
+    inWorkspace(autoTopUpCharge.workspaceId, scope),
+    eq(autoTopUpCharge.period, charge.period),
+    eq(autoTopUpCharge.sequence, charge.sequence),
+  );
+
+/** ADR-0161: one more try of a pending charge, under the rule's lock; returns which try it is. */
+export async function startAutoTopUpAttempt(tx: Tx, scope: WorkspaceScope, charge: ChargeRef, now: Date) {
+  const [row] = await tx
+    .update(autoTopUpCharge)
+    .set({ attempts: sql`${autoTopUpCharge.attempts} + 1`, attemptedAt: now, updatedAt: now })
+    .where(and(chargeIs(scope, charge), eq(autoTopUpCharge.status, "pending")))
+    .returning({ attempts: autoTopUpCharge.attempts });
+  if (row === undefined) throw new Error("a retried automatic top-up charge was not pending");
+  return row.attempts;
+}
+
+/** The charge was paid: from any state, as its paid invoice is the provider's final word. */
+export async function settleAutoTopUpChargePaid(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  charge: ChargeRef,
+  invoiceId: string,
+  now: Date,
+) {
+  await db
+    .update(autoTopUpCharge)
+    .set({ status: "paid", invoiceId, updatedAt: now })
+    .where(and(chargeIs(scope, charge), sql`${autoTopUpCharge.status} <> 'paid'`));
+}
+
+/**
+ * ADR-0161: a pending charge that did not charge, or whose fate is unknown. It leaves the monthly limit (`failed`) only
+ * on `final`, the provider's final word that it charges nothing, and only while it is still pending; otherwise it is
+ * `abandoned`, still counted, until its paid invoice, if any, settles it.
+ */
+export async function settleAutoTopUpChargeUnpaid(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  charge: ChargeRef,
+  settled: { final: boolean; invoiceId: string | null },
+  now: Date,
+) {
+  await db
+    .update(autoTopUpCharge)
+    .set({ status: settled.final ? "failed" : "abandoned", invoiceId: settled.invoiceId, updatedAt: now })
+    .where(and(chargeIs(scope, charge), eq(autoTopUpCharge.status, "pending")));
+}
+
+/** The charge locked (`FOR UPDATE`): its state and how many tries started. */
+export async function lockAutoTopUpCharge(
+  tx: Tx,
+  scope: WorkspaceScope,
+  charge: ChargeRef,
+): Promise<{ status: AutoTopUpChargeStatus; attempts: number } | null> {
+  const [row] = await tx
+    .select({ status: autoTopUpCharge.status, attempts: autoTopUpCharge.attempts })
+    .from(autoTopUpCharge)
+    .where(chargeIs(scope, charge))
+    .for("update");
+  return row ?? null;
+}
+
+/**
+ * ADR-0161: crosses workspaces on purpose, for the automatic top-up's sweep: the workspaces whose rule is on and
+ * unpaused with a threshold above their available balance (a workspace without a balance row has none), or that have a
+ * charge the provider has not answered.
+ */
+export async function dangerouslyListWorkspacesToTopUp(db: Db): Promise<string[]> {
+  const below = db
+    .select({ workspaceId: autoTopUp.workspaceId })
+    .from(autoTopUp)
+    .leftJoin(creditBalance, eq(creditBalance.workspaceId, autoTopUp.workspaceId))
+    .where(
+      and(
+        isNull(autoTopUp.pausedReason),
+        isNull(autoTopUp.turnedOffAt),
+        sql`coalesce(${creditBalance.availableMillicredits}, 0) < ${autoTopUp.thresholdCredits}::bigint * 1000`,
+      ),
+    );
+  const pending = db
+    .select({ workspaceId: autoTopUpCharge.workspaceId })
+    .from(autoTopUpCharge)
+    .where(eq(autoTopUpCharge.status, "pending"));
+  const rows = await union(below, pending);
   return rows.map((row) => row.workspaceId);
 }

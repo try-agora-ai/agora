@@ -4,6 +4,7 @@ import type {
   PaymentInvoice,
   PaymentProvider,
   PaymentSubscription,
+  TopUpCharge,
 } from "../../ports/payment-provider.ts";
 
 /** The signature the fake accepts on a webhook; any other is refused, as a forged one at the provider. */
@@ -12,7 +13,9 @@ export const FAKE_PAYMENT_SIGNATURE = "fake-payment-signature";
 /**
  * The payment provider in memory: it keeps the customers, checkouts, portals and plan changes it was asked for, answers
  * the invoices and subscriptions a test wrote, and reads the webhooks it wrote (`webhookBody`), signed with
- * `FAKE_PAYMENT_SIGNATURE`. A plan change moves the subscription's plan, as the provider would.
+ * `FAKE_PAYMENT_SIGNATURE`. A plan change moves the subscription's plan, as the provider would. ADR-0161: a top-up
+ * charge is kept once per idempotency key, as the provider does, and answers what `card` says; a paid one writes its
+ * paid invoice, a declined one its open invoice.
  */
 export class FakePaymentProvider implements PaymentProvider {
   readonly customers: Array<{ customerId: string; workspaceRef: string; idempotencyKey: string }> = [];
@@ -26,6 +29,94 @@ export class FakePaymentProvider implements PaymentProvider {
     when: "now" | "period_end";
     idempotencyKey: string;
   }> = [];
+
+  readonly topUpCheckouts: Array<{ customerId: string; credits: number; amountUsdCents: number }> = [];
+  /** ADR-0161: each charge the provider made, once per idempotency key. */
+  readonly topUpCharges: Array<{
+    customerId: string;
+    chargeId: string;
+    credits: number;
+    amountUsdCents: number;
+    idempotencyKey: string;
+    result: TopUpCharge;
+  }> = [];
+  /**
+   * What the saved card does with the next charges; `unreachable` throws, as the provider being down; `paid_unanswered`
+   * pays and then throws, as an answer lost on the way back.
+   */
+  card: "pays" | "declines" | "missing" | "unreachable" | "paid_unanswered" = "pays";
+
+  async startTopUpCheckout(input: {
+    customerId: string;
+    workspaceRef: string;
+    credits: number;
+    amountUsdCents: number;
+    successUrl: string;
+    cancelUrl: string;
+  }) {
+    this.topUpCheckouts.push({
+      customerId: input.customerId,
+      credits: input.credits,
+      amountUsdCents: input.amountUsdCents,
+    });
+    return { url: `https://checkout.fake/t/${this.topUpCheckouts.length}` };
+  }
+
+  private gate: Promise<void> | null = null;
+  /** How many charges wait at the gate now. */
+  waitingCharges = 0;
+
+  /**
+   * Holds the next charge at its start, before the card is read, until `release`: a slow first try that another one
+   * overtakes. One charge takes the gate; the others pass.
+   */
+  holdNextCharge(): { release: () => void } {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    this.gate = promise;
+    return { release: resolve };
+  }
+
+  async chargeTopUp(input: {
+    customerId: string;
+    workspaceRef: string;
+    chargeId: string;
+    credits: number;
+    amountUsdCents: number;
+    idempotencyKey: string;
+  }): Promise<TopUpCharge> {
+    const gate = this.gate;
+    this.gate = null;
+    if (gate !== null) {
+      this.waitingCharges++;
+      await gate;
+      this.waitingCharges--;
+    }
+    // As the adapter, the saved card is looked up before the charge's own calls are replayed.
+    if (this.card === "missing") return { outcome: "no_payment_method" };
+    const known = this.topUpCharges.find((charge) => charge.idempotencyKey === input.idempotencyKey);
+    if (known) return known.result;
+    if (this.card === "unreachable") throw new Error("FakePaymentProvider: the provider is down");
+    const invoiceId = `in_top_up_${this.topUpCharges.length + 1}`;
+    const paid = this.card === "pays" || this.card === "paid_unanswered";
+    const result: TopUpCharge = { outcome: paid ? "paid" : "declined", invoiceId };
+    const { workspaceRef: _, ...charge } = input;
+    this.topUpCharges.push({ ...charge, result });
+    const now = new Date();
+    this.invoices.set(invoiceId, {
+      invoiceId,
+      customerId: input.customerId,
+      paid,
+      reason: "top_up",
+      plan: null,
+      fromPlan: null,
+      periodStart: now,
+      periodEnd: now,
+      topUpCredits: input.credits,
+      topUpChargeId: input.chargeId,
+    });
+    if (this.card === "paid_unanswered") throw new Error("FakePaymentProvider: the answer was lost");
+    return result;
+  }
 
   async createCustomer(input: { workspaceRef: string; idempotencyKey: string }) {
     const known = this.customers.find((customer) => customer.idempotencyKey === input.idempotencyKey);

@@ -7,6 +7,7 @@ import {
   type PaymentProvider,
   PaymentProviderError,
   type PaymentSubscription,
+  type TopUpCharge,
 } from "../../ports/payment-provider.ts";
 
 // ADR-0150: Stripe through its REST API with fetch, so no SDK enters the dependencies; only this file knows Stripe.
@@ -114,6 +115,22 @@ function translate(event: unknown): PaymentEvent | null {
   return { kind: "ignored", eventId, type };
 }
 
+/** ADR-0161: the metadata our top-up invoices carry; written by our server with the secret key, never by the customer. */
+const TOP_UP_CREDITS = "agora_top_up_credits";
+const TOP_UP_CHARGE = "agora_top_up_charge";
+
+/** A top-up invoice's credits and, for an automatic top-up, its charge; `null` on any other invoice. */
+function readTopUp(metadata: unknown): { topUpCredits: number; topUpChargeId?: string } | null {
+  if (!isObject(metadata)) return null;
+  const credits = text(metadata[TOP_UP_CREDITS]);
+  if (credits === null || !/^[1-9]\d{0,8}$/.test(credits)) return null;
+  const charge = text(metadata[TOP_UP_CHARGE]);
+  return { topUpCredits: Number(credits), ...(charge !== null && { topUpChargeId: charge }) };
+}
+
+/** The id of a payment method, expanded or not. */
+const paymentMethodId = (value: unknown) => (isObject(value) ? text(value.id) : text(value));
+
 /**
  * The invoice's subscription line: its price and its period (with this API version, `pricing.price_details`). A
  * proration (`billing_reason` `subscription_update`, ADR-0152) has a negative line for the time left on the old price
@@ -123,6 +140,23 @@ function readInvoice(prices: Record<PaidPlan, string>, invoice: unknown): Paymen
   if (!isObject(invoice)) return null;
   const invoiceId = text(invoice.id);
   const customerId = text(invoice.customer);
+  const topUp = readTopUp(invoice.metadata);
+  if (topUp !== null) {
+    const periodStart = seconds(invoice.period_start);
+    const periodEnd = seconds(invoice.period_end);
+    if (invoiceId === null || customerId === null || periodStart === null || periodEnd === null) return null;
+    return {
+      invoiceId,
+      customerId,
+      paid: invoice.status === "paid",
+      reason: "top_up",
+      plan: null,
+      fromPlan: null,
+      periodStart,
+      periodEnd,
+      ...topUp,
+    };
+  }
   const reason = invoice.billing_reason === "subscription_update" ? "plan_change" : "cycle";
   const lines = isObject(invoice.lines) && Array.isArray(invoice.lines.data) ? invoice.lines.data : [];
   const read = lines.filter(isObject).map((line) => {
@@ -192,6 +226,124 @@ function readSubscription(
   };
 }
 
+/** ADR-0161: the card the customer's invoices are charged to: the customer's default, or the live subscription's. */
+async function savedPaymentMethod(options: StripeOptions, customerId: string): Promise<string | null> {
+  const customer = await call(options, "charge_top_up", {
+    method: "GET",
+    path: `/v1/customers/${encodeURIComponent(customerId)}`,
+  });
+  if (customer.status !== 200 || !isObject(customer.body)) {
+    throw new PaymentProviderError("charge_top_up", customer.status);
+  }
+  const settings = isObject(customer.body.invoice_settings) ? customer.body.invoice_settings : {};
+  const own = paymentMethodId(settings.default_payment_method);
+  if (own !== null) return own;
+  const subscriptions = await call(options, "charge_top_up", {
+    method: "GET",
+    path: "/v1/subscriptions",
+    form: [
+      ["customer", customerId],
+      ["status", "active"],
+      ["limit", "1"],
+    ],
+  });
+  const list = isObject(subscriptions.body) && Array.isArray(subscriptions.body.data) ? subscriptions.body.data : null;
+  if (subscriptions.status !== 200 || list === null) {
+    throw new PaymentProviderError("charge_top_up", subscriptions.status);
+  }
+  const [subscription] = list.filter(isObject);
+  return subscription ? paymentMethodId(subscription.default_payment_method) : null;
+}
+
+/**
+ * ADR-0161: an invoice of the pack, charged to the saved card off session. Each step carries its own key derived from
+ * the charge's, so the same charge asked again replays each step at Stripe instead of making a second invoice.
+ */
+async function chargeSavedCard(
+  options: StripeOptions,
+  input: {
+    customerId: string;
+    workspaceRef: string;
+    chargeId: string;
+    credits: number;
+    amountUsdCents: number;
+    idempotencyKey: string;
+  },
+): Promise<TopUpCharge> {
+  const paymentMethod = await savedPaymentMethod(options, input.customerId);
+  if (paymentMethod === null) return { outcome: "no_payment_method" };
+  const description = `Agora (test) automatic top-up, ${input.credits} credits`;
+  const created = await call(options, "charge_top_up", {
+    method: "POST",
+    path: "/v1/invoices",
+    form: [
+      ["customer", input.customerId],
+      ["collection_method", "charge_automatically"],
+      ["auto_advance", "false"],
+      ["pending_invoice_items_behavior", "exclude"],
+      ["default_payment_method", paymentMethod],
+      ["description", description],
+      [`metadata[${TOP_UP_CREDITS}]`, String(input.credits)],
+      [`metadata[${TOP_UP_CHARGE}]`, input.chargeId],
+      ["metadata[workspace_id]", input.workspaceRef],
+    ],
+    idempotencyKey: `${input.idempotencyKey}:invoice`,
+  });
+  const invoiceId = isObject(created.body) ? text(created.body.id) : null;
+  if (created.status !== 200 || invoiceId === null) throw new PaymentProviderError("charge_top_up", created.status);
+  const path = `/v1/invoices/${encodeURIComponent(invoiceId)}`;
+  const item = await call(options, "charge_top_up", {
+    method: "POST",
+    path: "/v1/invoiceitems",
+    form: [
+      ["customer", input.customerId],
+      ["invoice", invoiceId],
+      ["amount", String(input.amountUsdCents)],
+      ["currency", "usd"],
+      ["description", description],
+    ],
+    idempotencyKey: `${input.idempotencyKey}:item`,
+  });
+  if (item.status !== 200) throw new PaymentProviderError("charge_top_up", item.status);
+  const finalized = await call(options, "charge_top_up", {
+    method: "POST",
+    path: `${path}/finalize`,
+    idempotencyKey: `${input.idempotencyKey}:finalize`,
+  });
+  if (finalized.status !== 200) throw new PaymentProviderError("charge_top_up", finalized.status);
+  const paid = await call(options, "charge_top_up", {
+    method: "POST",
+    path: `${path}/pay`,
+    form: [["off_session", "true"]],
+    idempotencyKey: `${input.idempotencyKey}:pay`,
+  });
+  // 402: the card was declined or needs the customer. The open invoice could still be paid later (in the portal), so it
+  // is voided first: only a voided invoice is Stripe's final word that this charge charges nothing (ADR-0161).
+  if (paid.status === 402) {
+    const voided = await call(options, "charge_top_up", {
+      method: "POST",
+      path: `${path}/void`,
+      idempotencyKey: `${input.idempotencyKey}:void`,
+    });
+    if (voided.status !== 200 || !isObject(voided.body) || voided.body.status !== "void") {
+      throw new PaymentProviderError("charge_top_up", voided.status);
+    }
+    return { outcome: "declined", invoiceId };
+  }
+  if (paid.status !== 200 || !isObject(paid.body) || paid.body.status !== "paid") {
+    throw new PaymentProviderError("charge_top_up", paid.status);
+  }
+  return { outcome: "paid", invoiceId };
+}
+
+/**
+ * ADR-0161: only the charge of the automatic top-up, for the run worker's sweep: it needs the secret key, not the
+ * webhooks' secret nor the plans' prices.
+ */
+export function createStripeTopUpCharges(options: StripeOptions): Pick<PaymentProvider, "chargeTopUp"> {
+  return { chargeTopUp: (input) => chargeSavedCard(options, input) };
+}
+
 export function createStripePayments(options: StripePaymentsOptions): PaymentProvider {
   return {
     async createCustomer({ workspaceRef, idempotencyKey }) {
@@ -228,6 +380,33 @@ export function createStripePayments(options: StripePaymentsOptions): PaymentPro
       if (status !== 200 || url === null) throw new PaymentProviderError("start_checkout", status);
       return { url };
     },
+
+    async startTopUpCheckout({ customerId, workspaceRef, credits, amountUsdCents, successUrl, cancelUrl }) {
+      // ADR-0161: a one-time payment whose invoice names the pack, so the paid invoice is what grants it.
+      const { status, body } = await call(options, "start_checkout", {
+        method: "POST",
+        path: "/v1/checkout/sessions",
+        form: [
+          ["mode", "payment"],
+          ["customer", customerId],
+          ["line_items[0][price_data][currency]", "usd"],
+          ["line_items[0][price_data][unit_amount]", String(amountUsdCents)],
+          ["line_items[0][price_data][product_data][name]", `Agora (test) top-up, ${credits} credits`],
+          ["line_items[0][quantity]", "1"],
+          ["invoice_creation[enabled]", "true"],
+          [`invoice_creation[invoice_data][metadata][${TOP_UP_CREDITS}]`, String(credits)],
+          ["invoice_creation[invoice_data][metadata][workspace_id]", workspaceRef],
+          ["client_reference_id", workspaceRef],
+          ["success_url", successUrl],
+          ["cancel_url", cancelUrl],
+        ],
+      });
+      const url = isObject(body) ? text(body.url) : null;
+      if (status !== 200 || url === null) throw new PaymentProviderError("start_checkout", status);
+      return { url };
+    },
+
+    chargeTopUp: (input) => chargeSavedCard(options, input),
 
     async readWebhook(rawBody, headers) {
       if (!signatureHolds(options.webhookSecret, rawBody, headers.signature, options.now())) return null;

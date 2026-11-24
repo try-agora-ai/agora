@@ -2,21 +2,19 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import type { PaidPlan, PaymentEvent, PaymentProvider } from "../../ports/payment-provider.ts";
+import type { PaidPlan, PaymentEvent, PaymentInvoice } from "../../ports/payment-provider.ts";
 import { canManageBilling } from "../policy/index.ts";
-import { dangerouslyFindWorkspaceOfCustomer, findBillingCustomer, insertBillingCustomer } from "./billing.repo.ts";
+import { dangerouslyFindWorkspaceOfCustomer, findBillingCustomer } from "./billing.repo.ts";
 import type { CreditEntryCounts } from "./credit-ledger.ts";
-import { PLAN_CATALOG } from "./plan-catalog.ts";
+import { PAYMENT_PROVIDER as PROVIDER, PROVIDER_ACTOR, workspaceCustomer } from "./payment-customer.ts";
+import { PLAN_CATALOG, TOP_UP_PACKS } from "./plan-catalog.ts";
 import type { PlanFact } from "./plan-transitions.ts";
+import { grantPaidTopUp, parseChargeRef } from "./top-ups.ts";
 import { applyPlanFact, type PlanStatusChange } from "./workspace-plan.ts";
 
 // ADR-0150: the payment provider charges and our ledger keeps the balance (ADR-0146). A workspace gets the provider's
 // customer at its first checkout; a paid invoice reaches the workspace through that link, puts it on the plan and
 // grants the cycle's credits once.
-
-const PROVIDER = "stripe" as const;
-/** Who changed the plan and granted the credits, in the plan's history and the ledger. */
-const PROVIDER_ACTOR = `provider:${PROVIDER}`;
 
 /**
  * Opens the provider's hosted checkout of a paid plan for the workspace, creating its customer the first time. Only
@@ -29,23 +27,9 @@ export async function startPlanCheckout(
 ): Promise<Result<{ url: string }, { code: "not_found" }>> {
   const payments = deps.payments;
   if (payments === undefined || !canManageBilling(auth)) return err({ code: "not_found" });
-  const customerId = await customerOf(deps, payments, auth);
+  const customerId = await workspaceCustomer(deps, payments, auth);
   const workspaceRef = toPublicId("workspace", auth.workspaceId);
   return ok(await payments.startCheckout({ customerId, workspaceRef, ...input }));
-}
-
-/**
- * The workspace's customer, created at the provider when it has none. The provider's call is outside any transaction;
- * two first checkouts at once send the same idempotency key, get the same customer, and the link is written once.
- */
-async function customerOf(deps: Pick<Deps, "db" | "clock">, payments: PaymentProvider, auth: AuthContext) {
-  const known = await findBillingCustomer(deps.db, auth, PROVIDER);
-  if (known !== null) return known;
-  const workspaceRef = toPublicId("workspace", auth.workspaceId);
-  const created = await payments.createCustomer({ workspaceRef, idempotencyKey: `customer:${workspaceRef}` });
-  await insertBillingCustomer(deps.db, auth, { provider: PROVIDER, customerId: created.customerId }, deps.clock.now());
-  // Read back: a workspace linked meanwhile keeps the customer it got first.
-  return (await findBillingCustomer(deps.db, auth, PROVIDER)) ?? created.customerId;
 }
 
 /** What became of a webhook's event; the counter of the webhooks counts by it. */
@@ -119,6 +103,11 @@ export async function receivePaymentEvent(
       } else if (!invoice.paid) {
         return nothing("not_paid", ids);
       }
+      if (invoice.reason === "top_up") {
+        const workspaceId = await workspaceOf(invoice.customerId);
+        if (workspaceId === null) return nothing("unknown_customer", ids);
+        return topUpApplied(deps, workspaceId, invoice, nothing);
+      }
       if (invoice.plan === null) return nothing("unknown_price", ids);
       const workspaceId = await workspaceOf(invoice.customerId);
       if (workspaceId === null) return nothing("unknown_customer", ids);
@@ -145,6 +134,31 @@ export async function receivePaymentEvent(
     default:
       return assertNever(event);
   }
+}
+
+/**
+ * ADR-0161: a paid top-up invoice grants its pack's credits once, by the invoice, and settles the automatic top-up's
+ * charge it paid. An invoice naming no pack of ours grants nothing.
+ */
+async function topUpApplied(
+  deps: Pick<Deps, "db" | "clock" | "logger">,
+  workspaceId: string,
+  invoice: PaymentInvoice,
+  nothing: (result: PaymentEventResult, fields?: Record<string, string>) => ReceivedPaymentEvent,
+): Promise<ReceivedPaymentEvent> {
+  const ids = { invoiceId: invoice.invoiceId };
+  const credits = invoice.topUpCredits;
+  if (credits === undefined || !TOP_UP_PACKS.some((pack) => pack === credits)) return nothing("unknown_price", ids);
+  const charge = invoice.topUpChargeId === undefined ? null : parseChargeRef(invoice.topUpChargeId);
+  const { entries } = await grantPaidTopUp(deps, { workspaceId }, { invoiceId: invoice.invoiceId, credits, charge });
+  if (!entries.grant) return { result: "duplicate", entries, statusChange: null };
+  deps.logger.info("payment event applied", {
+    workspaceId: toPublicId("workspace", workspaceId),
+    fact: "top_up_paid",
+    ...ids,
+    grantedMillicredits: credits * 1000,
+  });
+  return { result: "applied", entries, statusChange: null };
 }
 
 type PlanFactWithoutTime = DistributiveOmit<PlanFact, "at">;

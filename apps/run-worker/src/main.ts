@@ -11,6 +11,7 @@ import {
   createOpenAiOutputChecker,
   createOpenAiTurnJudge,
   createRedis,
+  createStripeTopUpCharges,
   createTemporalCallSessions,
   createTemporalRoomCheckpointLauncher,
   createTemporalRoutineScheduler,
@@ -33,6 +34,7 @@ import {
   syncRoutineSchedules,
   systemClock,
   takeStorageSnapshots,
+  topUpLowBalances,
 } from "@agora/domain";
 import {
   exportLog,
@@ -243,6 +245,16 @@ const stopCreditSweep = every(60 * 60_000, "credit sweep failed", async () => {
   creditsCheckedOn = today;
 });
 
+// ADR-0161: the automatic top-ups, each minute: a workspace below its Owner's threshold is charged a pack on its saved
+// card, once at a time and within its monthly limit. Without Stripe's key it does not run.
+const topUpCharges = config.stripeSecretKey && createStripeTopUpCharges({ secretKey: config.stripeSecretKey });
+const stopTopUpSweep = topUpCharges
+  ? every(60_000, "automatic top-up sweep failed", async () => {
+      const swept = await topUpLowBalances({ ...deps, payments: topUpCharges });
+      for (const entries of swept.entries) recordCreditEntries(entries);
+    })
+  : undefined;
+
 // #1319 (ADR-0147): the daily storage snapshot of each workspace, asked of the Connectors and the Core. A workspace
 // whose services did not answer keeps the snapshot before and is tried again at the next sweep of the day.
 let storageAfter: string | undefined;
@@ -257,6 +269,7 @@ try {
   logger.info("run worker stopped");
 } finally {
   stopCreditSweep();
+  stopTopUpSweep?.();
   stopStorageSnapshots();
   stopDigests();
   stopGatewaySweep();

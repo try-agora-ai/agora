@@ -33,6 +33,8 @@ export {
   WaitingOnYouResponse,
 } from "./attention.ts";
 export {
+  AutoTopUpBody,
+  AutoTopUpResponse,
   BillingOverviewResponse,
   BillingPortalResponse,
   CheckoutReturnQuery,
@@ -40,6 +42,8 @@ export {
   PlanChangeResponse,
   PlanCheckoutBody,
   PlanCheckoutResponse,
+  TopUpCheckoutBody,
+  TopUpCheckoutResponse,
 } from "./billing.ts";
 export {
   BridgeCallParam,

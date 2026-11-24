@@ -402,3 +402,158 @@ it("an upgrade is prorated at once if paid, a downgrade changes the price withou
     ],
   ]);
 });
+
+// ADR-0161: top-ups.
+
+const charge = {
+  customerId: "cus_1",
+  workspaceRef: "workspace_abc",
+  chargeId: "2027-01:2",
+  credits: 2_500,
+  amountUsdCents: 2_187,
+  idempotencyKey: "auto_top_up:workspace_abc:2027-01:2",
+};
+
+// fails if: the pack's checkout is not a one-time payment of its price whose invoice names the pack's credits (what
+// grants it), or the page's address is lost
+it("opens a one-time checkout of the pack whose invoice names its credits", async () => {
+  const api = await fakeStripe({ status: 200, body: { id: "cs_2", url: "https://checkout.stripe.test/c/cs_2" } });
+
+  const opened = await stripe(api.baseUrl).startTopUpCheckout({
+    customerId: "cus_1",
+    workspaceRef: "workspace_abc",
+    credits: 10_000,
+    amountUsdCents: 8_750,
+    successUrl: "http://web.test/ok",
+    cancelUrl: "http://web.test/cancel",
+  });
+
+  expect(opened).toEqual({ url: "https://checkout.stripe.test/c/cs_2" });
+  expect(api.received.map((r) => [r.method, r.url, r.form])).toEqual([
+    [
+      "POST",
+      "/v1/checkout/sessions",
+      {
+        mode: "payment",
+        customer: "cus_1",
+        "line_items[0][price_data][currency]": "usd",
+        "line_items[0][price_data][unit_amount]": "8750",
+        "line_items[0][price_data][product_data][name]": "Agora (test) top-up, 10000 credits",
+        "line_items[0][quantity]": "1",
+        "invoice_creation[enabled]": "true",
+        "invoice_creation[invoice_data][metadata][agora_top_up_credits]": "10000",
+        "invoice_creation[invoice_data][metadata][workspace_id]": "workspace_abc",
+        client_reference_id: "workspace_abc",
+        success_url: "http://web.test/ok",
+        cancel_url: "http://web.test/cancel",
+      },
+    ],
+  ]);
+});
+
+// fails if: the automatic top-up charges anything but the saved card, off session, with an invoice naming the pack
+// and the charge, or any step goes without its own key derived from the charge's (a retry would charge twice)
+it("charges the saved card with an invoice of the pack, each step under a key of the charge", async () => {
+  const api = await fakeStripe(
+    { status: 200, body: { id: "cus_1", invoice_settings: { default_payment_method: null } } },
+    { status: 200, body: { data: [{ id: "sub_1", default_payment_method: "pm_card" }] } },
+    { status: 200, body: { id: "in_7", status: "draft" } },
+    { status: 200, body: { id: "ii_1" } },
+    { status: 200, body: { id: "in_7", status: "open" } },
+    { status: 200, body: { id: "in_7", status: "paid" } },
+  );
+
+  expect(await stripe(api.baseUrl).chargeTopUp(charge)).toEqual({ outcome: "paid", invoiceId: "in_7" });
+
+  const description = "Agora (test) automatic top-up, 2500 credits";
+  expect(api.received.map((r) => [r.method, r.url, r.headers["idempotency-key"], r.form])).toEqual([
+    ["GET", "/v1/customers/cus_1", undefined, {}],
+    ["GET", "/v1/subscriptions?customer=cus_1&status=active&limit=1", undefined, {}],
+    [
+      "POST",
+      "/v1/invoices",
+      "auto_top_up:workspace_abc:2027-01:2:invoice",
+      {
+        customer: "cus_1",
+        collection_method: "charge_automatically",
+        auto_advance: "false",
+        pending_invoice_items_behavior: "exclude",
+        default_payment_method: "pm_card",
+        description,
+        "metadata[agora_top_up_credits]": "2500",
+        "metadata[agora_top_up_charge]": "2027-01:2",
+        "metadata[workspace_id]": "workspace_abc",
+      },
+    ],
+    [
+      "POST",
+      "/v1/invoiceitems",
+      "auto_top_up:workspace_abc:2027-01:2:item",
+      { customer: "cus_1", invoice: "in_7", amount: "2187", currency: "usd", description },
+    ],
+    ["POST", "/v1/invoices/in_7/finalize", "auto_top_up:workspace_abc:2027-01:2:finalize", {}],
+    ["POST", "/v1/invoices/in_7/pay", "auto_top_up:workspace_abc:2027-01:2:pay", { off_session: "true" }],
+  ]);
+});
+
+// fails if: a declined card is taken for a payment, its open invoice is left payable (it could be paid later, past the
+// monthly limit), a void that did not happen is taken for a decline, or a customer without a saved card is charged
+it("voids a declined charge's invoice before telling it declined, and tells a customer without a card apart", async () => {
+  const declineReplies = () => [
+    { status: 200, body: { id: "cus_1", invoice_settings: { default_payment_method: { id: "pm_own" } } } },
+    { status: 200, body: { id: "in_8" } },
+    { status: 200, body: { id: "ii_2" } },
+    { status: 200, body: { id: "in_8", status: "open" } },
+    { status: 402, body: { error: { code: "card_declined" } } },
+  ];
+  const declined = await fakeStripe(...declineReplies(), { status: 200, body: { id: "in_8", status: "void" } });
+  const notVoided = await fakeStripe(...declineReplies(), { status: 500, body: { error: { message: "down" } } });
+  const none = await fakeStripe(
+    { status: 200, body: { id: "cus_1", invoice_settings: {} } },
+    { status: 200, body: { data: [] } },
+  );
+
+  expect(await stripe(declined.baseUrl).chargeTopUp(charge)).toEqual({ outcome: "declined", invoiceId: "in_8" });
+  expect(declined.received[1]?.form.default_payment_method).toBe("pm_own");
+  expect(declined.received.slice(-1).map((r) => [r.url, r.headers["idempotency-key"]])).toEqual([
+    ["/v1/invoices/in_8/void", "auto_top_up:workspace_abc:2027-01:2:void"],
+  ]);
+  await expect(stripe(notVoided.baseUrl).chargeTopUp(charge)).rejects.toBeInstanceOf(PaymentProviderError);
+  expect(await stripe(none.baseUrl).chargeTopUp(charge)).toEqual({ outcome: "no_payment_method" });
+  expect(none.received).toHaveLength(2);
+});
+
+// fails if: a top-up invoice is not read as one, with its credits and its charge, or Stripe down is taken for an
+// answer
+it("reads a top-up invoice's credits and charge, and fails loudly when Stripe is down", async () => {
+  const api = await fakeStripe(
+    {
+      status: 200,
+      body: {
+        id: "in_7",
+        customer: "cus_1",
+        status: "paid",
+        billing_reason: "manual",
+        period_start: 1_799_000_000,
+        period_end: 1_799_000_000,
+        metadata: { agora_top_up_credits: "2500", agora_top_up_charge: "2027-01:2" },
+        lines: { data: [] },
+      },
+    },
+    { status: 500, body: { error: { message: "down" } } },
+  );
+
+  expect(await stripe(api.baseUrl).findInvoice("in_7")).toEqual({
+    invoiceId: "in_7",
+    customerId: "cus_1",
+    paid: true,
+    reason: "top_up",
+    plan: null,
+    fromPlan: null,
+    periodStart: new Date(1_799_000_000_000),
+    periodEnd: new Date(1_799_000_000_000),
+    topUpCredits: 2_500,
+    topUpChargeId: "2027-01:2",
+  });
+  await expect(stripe(api.baseUrl).chargeTopUp(charge)).rejects.toBeInstanceOf(PaymentProviderError);
+});
