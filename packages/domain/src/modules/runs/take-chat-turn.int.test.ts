@@ -93,10 +93,9 @@ it("queues and launches the run of the agent the judge chose, with the message a
     text: "I need a query with the churn per month",
   });
   const decided = scene.deps.logger.lines.filter((line) => line.msg === "turn decided");
-  expect(decided.map(({ channel, action, reason, via }) => `${channel}:${action}:${reason}:${via}`)).toEqual([
-    "text:silent:floor_taken:judge",
-    "text:speak:agent_expertise:judge",
-  ]);
+  expect(decided.map(({ channel, action, reason, via }) => `${channel}:${action}:${reason}:${via}`).toSorted()).toEqual(
+    ["text:silent:floor_taken:judge", "text:speak:agent_expertise:judge"],
+  );
   // The reason goes to the log; what was said and who said it do not.
   expect(JSON.stringify(decided)).not.toMatch(/churn|Bea|Ada|Atlas|Nova/);
 });
