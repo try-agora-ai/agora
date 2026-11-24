@@ -604,6 +604,11 @@ model {
           (workspace_plan_change) e a concessão de cada ciclo pelo razão, uma
           vez; o operador troca por ops:plan. O policy decide modelo, arquivos e
           conhecimento pelo plano e pelo último retrato de armazenamento.
+          ADR-0151 (#1332): atrás de BILLING_ENFORCEMENT, cada evento de uso do
+          Run vira um débito (usage_debit; em sombra com a chave desligada ou no
+          plano interno); a admissão do Run reserva créditos sob a trava da
+          Room, o Run sem crédito para antes da chamada seguinte (credit_limit)
+          e o fim do Run libera a reserva e estorna a falha do provedor.
         '''
       }
 
@@ -1226,6 +1231,7 @@ model {
   cloudflareEmail -> agora.api.calls 'convite da agenda, assinado com carimbo de tempo (#1043, F8)'
   agora.runWorker -> agora.api.calls 'workflow da call: a vez de cada agent e a fala da resposta (#1043)'
   agora.runWorker -> agora.api.billing 'varredura de hora em hora: vence o resto das concessões vencidas e, uma vez por dia, confere o saldo contra a soma do razão (#1318, ADR-0146)'
+  agora.runWorker -> agora.api.billing 'debita cada chamada ao modelo do Run, confere o saldo antes da seguinte e libera a reserva no fim (#1332, ADR-0151)'
   agora.runWorker -> agora.api.calls 'varredor: encerra pelo sistema, com meeting_failed, a call externa cujo gateway parou de relatar e cujo pedido saiu da fila no Valkey (#1270, ADR-0144)'
   agora.api.calls -> llm 'voz do agent (OpenAI TTS, porta SpeechSynthesizer, #1043)'
   agora.api.participation -> llm 'proposta de entrada sem chamado: motivo de lista fechada e nota, saída estruturada, nada guardado no provedor (porta ProactivityClassifier, #1045)'
