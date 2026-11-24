@@ -557,3 +557,41 @@ it("reads a top-up invoice's credits and charge, and fails loudly when Stripe is
   });
   await expect(stripe(api.baseUrl).chargeTopUp(charge)).rejects.toBeInstanceOf(PaymentProviderError);
 });
+
+// fails if: the operator's question for a charge's invoice is not by its customer and reference, a paid, void or open
+// invoice is told as another, or none is taken for an error
+it("finds a charge's invoice by its reference and tells paid, void and open apart", async () => {
+  const invoice = (status: string) => ({ status: 200, body: { data: [{ id: "in_9", status }] } });
+  const api = await fakeStripe(invoice("paid"), invoice("void"), invoice("open"), invoice("uncollectible"), {
+    status: 200,
+    body: { data: [] },
+  });
+  const find = () => stripe(api.baseUrl).findTopUpInvoice({ customerId: "cus_1", chargeId: "2027-01:2" });
+
+  const found = [await find(), await find(), await find(), await find(), await find()];
+
+  expect(found).toEqual([
+    { invoiceId: "in_9", state: "paid" },
+    { invoiceId: "in_9", state: "void" },
+    { invoiceId: "in_9", state: "open" },
+    { invoiceId: "in_9", state: "open" },
+    null,
+  ]);
+  expect(api.received[0]?.url).toBe(
+    `/v1/invoices/search?${new URLSearchParams([["query", "customer:'cus_1' AND metadata['agora_top_up_charge']:'2027-01:2'"]])}`,
+  );
+});
+
+// fails if: a void the provider did not confirm is taken as done, or goes without the key
+it("voids an invoice under the key, and fails when the provider does not confirm the void", async () => {
+  const api = await fakeStripe(
+    { status: 200, body: { id: "in_9", status: "void" } },
+    { status: 400, body: { error: { message: "paid" } } },
+  );
+  const voidIt = () => stripe(api.baseUrl).voidTopUpInvoice({ invoiceId: "in_9", idempotencyKey: "k:void" });
+
+  await voidIt();
+  await expect(voidIt()).rejects.toBeInstanceOf(PaymentProviderError);
+  expect(api.received[0]?.url).toBe("/v1/invoices/in_9/void");
+  expect(api.received[0]?.headers["idempotency-key"]).toBe("k:void");
+});

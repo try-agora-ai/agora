@@ -4,6 +4,7 @@ import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakePaymentProvider } from "../../testing/fakes/payment-provider.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { getBillingOverview } from "./billing-overview.ts";
 import { findCreditBalance } from "./credit-balance.ts";
 import { receivePaymentEvent, startPlanCheckout } from "./payments.ts";
 import {
@@ -315,6 +316,7 @@ it("a charge given up unanswered holds the automatic top-up until its late paid 
   const givenUp = await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth);
   const held = await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth);
   const whileHeld = await findAutoTopUp(s.deps, owner.auth);
+  const heldOverview = await getBillingOverview(s.deps, owner.auth);
   const charged = s.payments.topUpCharges[0]?.result;
   if (charged?.outcome !== "paid") throw new Error("the lost charge was paid");
   const late = await receivePaymentEvent(s.deps, {
@@ -331,10 +333,13 @@ it("a charge given up unanswered holds the automatic top-up until its late paid 
     "monthly_limit",
   ]);
   expect(whileHeld.ok && whileHeld.value?.pausedReason).toBe("charge_unsettled");
+  expect(heldOverview.ok && heldOverview.value.payments?.autoTopUpHeld).toBe(true);
   expect(s.payments.topUpCharges).toHaveLength(1);
   expect(await available(s, owner.auth)).toBe(before + 2_500_000);
   const view = await findAutoTopUp(s.deps, owner.auth);
   expect(view.ok && [view.value?.pausedReason, view.value?.chargedThisMonthCredits]).toEqual([null, 2_500]);
+  const overview = await getBillingOverview(s.deps, owner.auth);
+  expect(overview.ok && overview.value.payments?.autoTopUpHeld).toBe(false);
 });
 
 // fails if: a charge asked again that finds no saved card is settled as charging nothing, so another charge is made,

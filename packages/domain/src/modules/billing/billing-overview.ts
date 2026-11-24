@@ -4,7 +4,13 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import type { PaidPlan } from "../../ports/payment-provider.ts";
 import { canSeeBilling } from "../policy/index.ts";
 import { findStoredTotals } from "../storage/index.ts";
-import { findBillingCustomer, type GrantView, listCreditGrants, readCreditBalance } from "./billing.repo.ts";
+import {
+  findBillingCustomer,
+  findOpenAutoTopUpCharge,
+  type GrantView,
+  listCreditGrants,
+  readCreditBalance,
+} from "./billing.repo.ts";
 import { selectPlanGrantIds } from "./billing-overview.repo.ts";
 import { cyclePoolOf } from "./credit-warnings.ts";
 import { PLAN_CATALOG } from "./plan-catalog.ts";
@@ -40,6 +46,8 @@ export type BillingOverview = Omit<WorkspacePlanView, "planChangedAt"> & {
     customer: boolean;
     /** The paid plan of the workspace's live subscription at the provider; `null` without one (ADR-0152). */
     subscribedPlan: PaidPlan | null;
+    /** ADR-0161: a charge whose fate the provider never told holds the automatic top-up until it is settled. */
+    autoTopUpHeld: boolean;
     plans: Array<{ plan: PaidPlan; monthlyPriceUsdCents: number; credits: number }>;
   } | null;
 };
@@ -64,11 +72,12 @@ export async function getBillingOverview(
     }),
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
-  const [plan, stored, customer, covers] = await Promise.all([
+  const [plan, stored, customer, covers, openTopUp] = await Promise.all([
     findWorkspacePlan(deps, auth),
     findStoredTotals(deps, auth),
     deps.payments === undefined ? null : findBillingCustomer(deps.db, auth, "stripe"),
     coversNewRun(deps, auth),
+    findOpenAutoTopUpCharge(deps.db, auth),
   ]);
   // ADR-0152: whether the Owner subscribes or switches is the provider's subscription, never the local plan: a customer
   // is kept from a checkout left halfway, and the operator may set a paid plan without one. Outside any transaction.
@@ -108,6 +117,7 @@ export async function getBillingOverview(
         : {
             customer: customer !== null,
             subscribedPlan: subscription?.plan ?? null,
+            autoTopUpHeld: openTopUp?.status === "abandoned",
             plans: PAID_PLANS.map((paid) => {
               const { monthlyPriceUsdCents, cycleGrant } = PLAN_CATALOG[paid];
               // The paid plans of the catalog all have a price and a cycle grant (plan-catalog.unit.test.ts).

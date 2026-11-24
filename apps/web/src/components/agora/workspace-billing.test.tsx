@@ -46,7 +46,7 @@ const ACTIVE: BillingOverviewResponse = {
     indexedChunks: 4_210,
     indexedChunksLimit: 100_000,
   },
-  payments: { customer: true, subscribedPlan: "starter", plans: [...PLANS] },
+  payments: { customer: true, subscribedPlan: "starter", autoTopUpHeld: false, plans: [...PLANS] },
 };
 
 const INTERNAL: BillingOverviewResponse = {
@@ -135,7 +135,7 @@ it("a workspace on Trial subscribes to a plan through the checkout", async () =>
     ...ACTIVE,
     plan: "trial",
     status: "trial",
-    payments: { customer: false, subscribedPlan: null, plans: [...PLANS] },
+    payments: { customer: false, subscribedPlan: null, autoTopUpHeld: false, plans: [...PLANS] },
   };
   const { visited } = renderBilling({
     "/api/billing": ok(trial),
@@ -154,7 +154,10 @@ it("a workspace on Trial subscribes to a plan through the checkout", async () =>
 // operator set, is offered only a plan change the API refuses instead of the checkout
 it("a paid plan without a live subscription offers the checkout, and the portal for the customer", async () => {
   renderBilling({
-    "/api/billing": ok({ ...ACTIVE, payments: { customer: true, subscribedPlan: null, plans: [...PLANS] } }),
+    "/api/billing": ok({
+      ...ACTIVE,
+      payments: { customer: true, subscribedPlan: null, autoTopUpHeld: false, plans: [...PLANS] },
+    }),
   });
 
   expect(await screen.findByRole("heading", { name: "Subscribe to a plan" })).toBeVisible();
@@ -224,7 +227,7 @@ const TRIAL: BillingOverviewResponse = {
   status: "trial",
   cycle: { startedAt: "2027-01-10T09:00:00.000Z", endsAt: "2027-02-09T09:00:00.000Z" },
   credits: { ...ACTIVE.credits, availableMillicredits: 1_500_000, cycleGrantedMillicredits: 2_000_000 },
-  payments: { customer: false, subscribedPlan: null, plans: [...PLANS] },
+  payments: { customer: false, subscribedPlan: null, autoTopUpHeld: false, plans: [...PLANS] },
 };
 
 // fails if: an Owner on a running Trial is not told when it ends and that subscribing keeps the agents working (#1352)
@@ -275,4 +278,25 @@ it("a Trial past its days whose credits still cover a Run, in shadow, warns of n
   expect(await screen.findByRole("heading", { name: "Subscribe to a plan" })).toBeVisible();
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByText(/^The trial/)).toBeNull();
+});
+
+// fails if: the Owner is not told that a charge whose fate the provider never told holds the automatic top-up, or is
+// told so while nothing holds it (ADR-0161)
+it.each([
+  [
+    true,
+    "Automatic top-up is on hold while a charge is checked with the payment provider. No new charge is made until it's settled.",
+  ],
+  [false, null],
+] as const)("an automatic top-up held by an unsettled charge is shown: %s", async (held, line) => {
+  renderBilling({
+    "/api/billing": ok({ ...ACTIVE, payments: { ...ACTIVE.payments, autoTopUpHeld: held } }),
+  });
+
+  const credits = await screen.findByRole("region", { name: "Credits available" });
+  if (line === null) {
+    expect(within(credits).queryByRole("status")).toBeNull();
+  } else {
+    expect(within(credits).getByRole("status")).toHaveTextContent(line);
+  }
 });

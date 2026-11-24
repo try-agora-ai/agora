@@ -83,6 +83,8 @@ export const BillingOverviewResponse = z.strictObject({
     .strictObject({
       customer: z.boolean(),
       subscribedPlan: PaidPlanName.nullable(),
+      /** ADR-0161: a charge whose fate the provider never told holds the automatic top-up until Agora settles it. */
+      autoTopUpHeld: z.boolean(),
       plans: z.array(
         z.strictObject({
           plan: PaidPlanName,
@@ -124,9 +126,16 @@ export const AutoTopUpResponse = z.strictObject({
       thresholdCredits: Credits,
       packCredits: Credits,
       monthlyLimitCredits: Credits,
-      /** Why it stopped charging, until the Owner saves it again; `null` while it charges. */
-      pausedReason: z.enum(["payment_failed", "no_payment_method"]).nullable(),
-      /** What it charged this calendar month (UTC), counted against the monthly limit. */
+      /**
+       * Why it stopped charging; `null` while it charges. `payment_failed` and `no_payment_method` last until the Owner
+       * saves it again; `charge_unsettled` while a charge whose fate the payment provider never told is checked by
+       * Agora's team (ADR-0161).
+       */
+      pausedReason: z.enum(["payment_failed", "no_payment_method", "charge_unsettled"]).nullable(),
+      /**
+       * What it charged this calendar month (UTC), counted against the monthly limit: the charges settled as paid in it,
+       * and the open one.
+       */
       chargedThisMonthCredits: z.number().int().nonnegative(),
     })
     .nullable(),

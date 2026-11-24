@@ -331,6 +331,28 @@ export async function topUpIfLow(
   return { outcome: "declined", entries: {} };
 }
 
+/**
+ * ADR-0161: what the operator reads of a workspace's automatic top-up: the rule (`null` when none is on), its open
+ * charge, and the credits of the charges settled as paid this month.
+ */
+export async function inspectAutoTopUp(deps: Pick<Deps, "db" | "clock">, scope: WorkspaceScope) {
+  const rule = await readAutoTopUp(deps.db, scope);
+  const open = await findOpenAutoTopUpCharge(deps.db, scope);
+  const paidThisMonthCredits = await sumPaidAutoTopUpCredits(deps.db, scope, monthOf(deps.clock.now()));
+  return {
+    rule,
+    open: open && {
+      charge: chargeRef(open),
+      status: open.status,
+      credits: open.credits,
+      attempts: open.attempts,
+      createdAt: open.createdAt,
+      attemptedAt: open.attemptedAt,
+    },
+    paidThisMonthCredits,
+  };
+}
+
 type SettledByOperator = "paid" | "voided" | "void" | "no_invoice";
 
 /**

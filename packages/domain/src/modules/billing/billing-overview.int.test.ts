@@ -198,9 +198,24 @@ it("with a payment provider, the Owner is told the plans sold, the customer and 
   });
   const subscribed = await getBillingOverview(deps, auth);
 
-  expect(before.ok && before.value.payments).toEqual({ customer: false, subscribedPlan: null, plans });
-  expect(abandoned.ok && abandoned.value.payments).toEqual({ customer: true, subscribedPlan: null, plans });
-  expect(subscribed.ok && subscribed.value.payments).toEqual({ customer: true, subscribedPlan: "growth", plans });
+  expect(before.ok && before.value.payments).toEqual({
+    customer: false,
+    subscribedPlan: null,
+    autoTopUpHeld: false,
+    plans,
+  });
+  expect(abandoned.ok && abandoned.value.payments).toEqual({
+    customer: true,
+    subscribedPlan: null,
+    autoTopUpHeld: false,
+    plans,
+  });
+  expect(subscribed.ok && subscribed.value.payments).toEqual({
+    customer: true,
+    subscribedPlan: "growth",
+    autoTopUpHeld: false,
+    plans,
+  });
 });
 
 // fails if: a Manager or a member reads billing, or a workspace reads another's balance

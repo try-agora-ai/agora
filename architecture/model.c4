@@ -648,8 +648,10 @@ model {
           Stripe, concedido pela fatura paga, uma vez; e define a recarga
           automática (auto_top_up: piso, pacote e teto mensal). Cada cobrança é
           uma linha de auto_top_up_charge escrita sob a trava da regra antes de
-          a Stripe cobrar o cartão salvo: uma de cada vez, dentro do teto do
-          mês; recusada, não concede e pausa a regra.
+          a Stripe cobrar o cartão salvo: no máximo uma em aberto por workspace,
+          e o teto conta a paga no mês do acerto; recusada, a fatura é anulada e
+          nada é concedido. A abandonada trava a recarga até o operador acertá-la
+          pela Stripe (ops:top-up).
           ADR-0160 (#1351): a varredura de minuto em minuto do run-worker avisa,
           por e-mail aos Owners e Managers, uma vez por limiar e ciclo
           (credit_warning), quando o workspace usa 50, 80 e 100% do pool do
