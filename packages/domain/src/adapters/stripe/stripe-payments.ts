@@ -6,6 +6,7 @@ import {
   type PaymentInvoice,
   type PaymentProvider,
   PaymentProviderError,
+  type PaymentSubscription,
 } from "../../ports/payment-provider.ts";
 
 // ADR-0150: Stripe through its REST API with fetch, so no SDK enters the dependencies; only this file knows Stripe.
@@ -89,7 +90,10 @@ function signatureHolds(secret: string, rawBody: string, header: string | null, 
   });
 }
 
-/** Translates a verified event; anything that is not a completed checkout or a paid invoice is `ignored`. */
+/**
+ * Translates a verified event; anything that is not a completed checkout, an invoice paid or failed, or a subscription
+ * deleted is `ignored`.
+ */
 function translate(event: unknown): PaymentEvent | null {
   if (!isObject(event)) return null;
   const eventId = text(event.id);
@@ -99,31 +103,43 @@ function translate(event: unknown): PaymentEvent | null {
   if (type === "checkout.session.completed") {
     return { kind: "checkout_completed", eventId, invoiceId: text(object.invoice) };
   }
-  if (type === "invoice.paid") {
-    const invoiceId = text(object.id);
-    if (invoiceId !== null) return { kind: "invoice_paid", eventId, invoiceId };
+  const objectId = text(object.id);
+  if (objectId !== null) {
+    if (type === "invoice.paid") return { kind: "invoice_paid", eventId, invoiceId: objectId };
+    if (type === "invoice.payment_failed") return { kind: "payment_failed", eventId, invoiceId: objectId };
+    if (type === "customer.subscription.deleted") {
+      return { kind: "subscription_ended", eventId, subscriptionId: objectId };
+    }
   }
   return { kind: "ignored", eventId, type };
 }
 
-/** The invoice's subscription line: its price and its period (with this API version, `pricing.price_details`). */
+/**
+ * The invoice's subscription line: its price and its period (with this API version, `pricing.price_details`). A
+ * proration (`billing_reason` `subscription_update`, ADR-0152) has a negative line for the time left on the old price
+ * and a positive one for the new: the positive one is the plan changed to, and its period starts at the change.
+ */
 function readInvoice(prices: Record<PaidPlan, string>, invoice: unknown): PaymentInvoice | null {
   if (!isObject(invoice)) return null;
   const invoiceId = text(invoice.id);
   const customerId = text(invoice.customer);
+  const reason = invoice.billing_reason === "subscription_update" ? "plan_change" : "cycle";
   const lines = isObject(invoice.lines) && Array.isArray(invoice.lines.data) ? invoice.lines.data : [];
-  const ours = lines
-    .filter(isObject)
-    .map((line) => {
-      const details = isObject(line.pricing) && isObject(line.pricing.price_details) ? line.pricing.price_details : {};
-      const period = isObject(line.period) ? line.period : {};
-      return {
-        plan: planOfPrice(prices, text(details.price)),
-        start: seconds(period.start),
-        end: seconds(period.end),
-      };
-    })
-    .find((line) => line.plan !== null && line.start !== null && line.end !== null);
+  const read = lines.filter(isObject).map((line) => {
+    const details = isObject(line.pricing) && isObject(line.pricing.price_details) ? line.pricing.price_details : {};
+    const period = isObject(line.period) ? line.period : {};
+    return {
+      plan: planOfPrice(prices, text(details.price)),
+      start: seconds(period.start),
+      end: seconds(period.end),
+      charged: typeof line.amount !== "number" || line.amount > 0,
+    };
+  });
+  const ours = read.find(
+    (line) => line.plan !== null && line.start !== null && line.end !== null && (reason === "cycle" || line.charged),
+  );
+  // The credited line of a proration: the plan changed from.
+  const credited = reason === "plan_change" ? read.find((line) => line.plan !== null && !line.charged) : undefined;
   const periodStart = ours?.start ?? seconds(invoice.period_start);
   const periodEnd = ours?.end ?? seconds(invoice.period_end);
   if (invoiceId === null || customerId === null || periodStart === null || periodEnd === null) return null;
@@ -131,9 +147,48 @@ function readInvoice(prices: Record<PaidPlan, string>, invoice: unknown): Paymen
     invoiceId,
     customerId,
     paid: invoice.status === "paid",
+    reason,
     plan: ours?.plan ?? null,
+    fromPlan: credited?.plan ?? null,
     periodStart,
     periodEnd,
+  };
+}
+
+/**
+ * ADR-0152: an upgrade charges the proration at once and changes only if it is paid; a downgrade changes the price
+ * with no proration, so the next renewal charges the smaller plan.
+ */
+function proration(when: "now" | "period_end"): Form {
+  if (when === "period_end") return [["proration_behavior", "none"]];
+  return [
+    ["proration_behavior", "always_invoice"],
+    ["payment_behavior", "pending_if_incomplete"],
+  ];
+}
+
+/** Stripe's statuses of a subscription that still charges. */
+const LIVE = ["active", "past_due", "trialing"];
+
+/** A subscription with its first item's price; `itemId` is what a plan change moves. */
+function readSubscription(
+  prices: Record<PaidPlan, string>,
+  subscription: unknown,
+): (PaymentSubscription & { itemId: string | null }) | null {
+  if (!isObject(subscription)) return null;
+  const subscriptionId = text(subscription.id);
+  const customerId = text(subscription.customer);
+  if (subscriptionId === null || customerId === null) return null;
+  const items = isObject(subscription.items) && Array.isArray(subscription.items.data) ? subscription.items.data : [];
+  const item = items.find(isObject);
+  const price = item && isObject(item.price) ? text(item.price.id) : null;
+  return {
+    subscriptionId,
+    customerId,
+    plan: planOfPrice(prices, price),
+    live: typeof subscription.status === "string" && LIVE.includes(subscription.status),
+    endedAt: seconds(subscription.ended_at),
+    itemId: item ? text(item.id) : null,
   };
 }
 
@@ -193,7 +248,69 @@ export function createStripePayments(options: StripePaymentsOptions): PaymentPro
       if (invoice === null) throw new PaymentProviderError("find_invoice", status);
       return invoice;
     },
+
+    async openPortal({ customerId, returnUrl }) {
+      const { status, body } = await call(options, "open_portal", {
+        method: "POST",
+        path: "/v1/billing_portal/sessions",
+        form: [
+          ["customer", customerId],
+          ["return_url", returnUrl],
+        ],
+      });
+      const url = isObject(body) ? text(body.url) : null;
+      if (status !== 200 || url === null) throw new PaymentProviderError("open_portal", status);
+      return { url };
+    },
+
+    async findLiveSubscription(customerId) {
+      const { status, body } = await call(options, "find_subscription", {
+        method: "GET",
+        path: "/v1/subscriptions",
+        form: [
+          ["customer", customerId],
+          ["status", "all"],
+          ["limit", "10"],
+        ],
+      });
+      const list = isObject(body) && Array.isArray(body.data) ? body.data : null;
+      if (status !== 200 || list === null) throw new PaymentProviderError("find_subscription", status);
+      const live = list.map((sub) => readSubscription(options.prices, sub)).find((sub) => sub?.live);
+      if (!live) return null;
+      const { itemId: _, ...subscription } = live;
+      return subscription;
+    },
+
+    async findSubscription(subscriptionId) {
+      const found = await subscriptionOf(subscriptionId);
+      if (found === null) return null;
+      const { itemId: _, ...subscription } = found;
+      return subscription;
+    },
+
+    async changeSubscriptionPlan({ subscriptionId, plan, when, idempotencyKey }) {
+      const subscription = await subscriptionOf(subscriptionId);
+      if (subscription === null || subscription.itemId === null) throw new PaymentProviderError("change_plan", 404);
+      const { status } = await call(options, "change_plan", {
+        method: "POST",
+        path: `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`,
+        form: [["items[0][id]", subscription.itemId], ["items[0][price]", options.prices[plan]], ...proration(when)],
+        idempotencyKey,
+      });
+      if (status !== 200) throw new PaymentProviderError("change_plan", status);
+    },
   };
+
+  async function subscriptionOf(subscriptionId: string) {
+    const { status, body } = await call(options, "find_subscription", {
+      method: "GET",
+      path: `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`,
+    });
+    if (status === 404) return null;
+    const subscription = status === 200 ? readSubscription(options.prices, body) : null;
+    if (subscription === null) throw new PaymentProviderError("find_subscription", status);
+    return subscription;
+  }
 }
 
 export type PlanPrice = { plan: PaidPlan; name: string; monthlyUsdCents: number };

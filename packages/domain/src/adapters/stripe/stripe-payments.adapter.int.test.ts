@@ -153,6 +153,24 @@ it("translates a signed checkout, a signed invoice and any other event", async (
   });
 });
 
+// fails if: a failed payment or a deleted subscription is not translated to what it names (ADR-0152)
+it("translates a failed payment and a deleted subscription", async () => {
+  const provider = stripe("http://127.0.0.1:9");
+  const failed = event("invoice.payment_failed", { id: "in_3", object: "invoice" });
+  const deleted = event("customer.subscription.deleted", { id: "sub_1", object: "subscription" });
+
+  expect(await provider.readWebhook(failed, { signature: signature(failed) })).toEqual({
+    kind: "payment_failed",
+    eventId: "evt_1",
+    invoiceId: "in_3",
+  });
+  expect(await provider.readWebhook(deleted, { signature: signature(deleted) })).toEqual({
+    kind: "subscription_ended",
+    eventId: "evt_1",
+    subscriptionId: "sub_1",
+  });
+});
+
 // fails if: a webhook without a signature, with another secret's, older than five minutes or with a changed body is
 // read
 it("refuses a webhook without a valid, recent signature of the exact body", async () => {
@@ -202,7 +220,9 @@ it("reads an invoice's plan from its line's price and its cycle from the line's 
     invoiceId: "in_1",
     customerId: "cus_1",
     paid: true,
+    reason: "cycle",
     plan: "scale",
+    fromPlan: null,
     periodStart: new Date("2027-01-10T08:59:00.000Z"),
     periodEnd: new Date("2027-02-10T08:59:00.000Z"),
   });
@@ -255,4 +275,130 @@ it("finds each plan's price by its lookup key, creates the missing one and repor
     "recurring[interval]": "month",
     lookup_key: "agora_test_growth_monthly",
   });
+});
+
+// fails if: a proration's plan is read from the credited line of the old plan, the plan it changed from is not the
+// credited one, or its period does not start at the change (ADR-0152)
+it("reads a proration's plan from its charged line, with the period from the change", async () => {
+  const proration = {
+    ...invoiceBody("price_starter"),
+    billing_reason: "subscription_update",
+    lines: {
+      data: [
+        {
+          amount: -4_838,
+          period: { start: 1_800_900_000, end: 1_802_249_940 },
+          pricing: { type: "price_details", price_details: { price: "price_starter", product: "prod_1" } },
+        },
+        {
+          amount: 16_935,
+          period: { start: 1_800_900_000, end: 1_802_249_940 },
+          pricing: { type: "price_details", price_details: { price: "price_growth", product: "prod_2" } },
+        },
+      ],
+    },
+  };
+  const api = await fakeStripe({ status: 200, body: proration });
+
+  expect(await stripe(api.baseUrl).findInvoice("in_1")).toEqual({
+    invoiceId: "in_1",
+    customerId: "cus_1",
+    paid: true,
+    reason: "plan_change",
+    plan: "growth",
+    fromPlan: "starter",
+    periodStart: new Date(1_800_900_000 * 1000),
+    periodEnd: new Date("2027-02-10T08:59:00.000Z"),
+  });
+});
+
+const subscriptionBody = (status: string, endedAt: number | null = null) => ({
+  id: "sub_1",
+  object: "subscription",
+  customer: "cus_1",
+  status,
+  ended_at: endedAt,
+  items: { data: [{ id: "si_1", price: { id: "price_starter" } }] },
+});
+
+// fails if: the portal is not opened for the customer with the way back, or its page is lost (ADR-0152)
+it("opens the portal of the customer with the way back", async () => {
+  const api = await fakeStripe({ status: 200, body: { id: "bps_1", url: "https://billing.stripe.test/p/bps_1" } });
+
+  expect(
+    await stripe(api.baseUrl).openPortal({ customerId: "cus_1", returnUrl: "http://web.test/manage/usage" }),
+  ).toEqual({ url: "https://billing.stripe.test/p/bps_1" });
+  expect(api.received.map(({ method, url, form }) => [method, url, form])).toEqual([
+    ["POST", "/v1/billing_portal/sessions", { customer: "cus_1", return_url: "http://web.test/manage/usage" }],
+  ]);
+});
+
+// fails if: an ended subscription is taken for the live one, or the subscription's plan or end is read wrong
+it("finds the customer's live subscription and reads one that ended", async () => {
+  const api = await fakeStripe(
+    { status: 200, body: { data: [subscriptionBody("canceled", 1_799_571_540), subscriptionBody("past_due")] } },
+    { status: 200, body: subscriptionBody("canceled", 1_799_571_540) },
+    { status: 404, body: { error: { type: "invalid_request_error" } } },
+  );
+  const provider = stripe(api.baseUrl);
+
+  expect(await provider.findLiveSubscription("cus_1")).toEqual({
+    subscriptionId: "sub_1",
+    customerId: "cus_1",
+    plan: "starter",
+    live: true,
+    endedAt: null,
+  });
+  expect(await provider.findSubscription("sub_1")).toEqual({
+    subscriptionId: "sub_1",
+    customerId: "cus_1",
+    plan: "starter",
+    live: false,
+    endedAt: new Date("2027-01-10T08:59:00.000Z"),
+  });
+  expect(await provider.findSubscription("sub_missing")).toBeNull();
+  expect(api.received.map(({ method, url }) => [method, url])).toEqual([
+    ["GET", "/v1/subscriptions?customer=cus_1&status=all&limit=10"],
+    ["GET", "/v1/subscriptions/sub_1"],
+    ["GET", "/v1/subscriptions/sub_missing"],
+  ]);
+});
+
+// fails if: an upgrade is not prorated at once and only if paid, or a downgrade is prorated, or the item or the
+// idempotency key is not the one asked (ADR-0152)
+it("an upgrade is prorated at once if paid, a downgrade changes the price without proration", async () => {
+  const api = await fakeStripe(
+    { status: 200, body: subscriptionBody("active") },
+    { status: 200, body: subscriptionBody("active") },
+    { status: 200, body: subscriptionBody("active") },
+    { status: 200, body: subscriptionBody("active") },
+  );
+  const provider = stripe(api.baseUrl);
+
+  await provider.changeSubscriptionPlan({ subscriptionId: "sub_1", plan: "growth", when: "now", idempotencyKey: "k1" });
+  await provider.changeSubscriptionPlan({
+    subscriptionId: "sub_1",
+    plan: "starter",
+    when: "period_end",
+    idempotencyKey: "k2",
+  });
+
+  const posts = api.received.filter((request) => request.method === "POST");
+  expect(posts.map(({ url, form, headers }) => [url, form, headers["idempotency-key"]])).toEqual([
+    [
+      "/v1/subscriptions/sub_1",
+      {
+        "items[0][id]": "si_1",
+        "items[0][price]": "price_growth",
+        proration_behavior: "always_invoice",
+        payment_behavior: "pending_if_incomplete",
+      },
+      "k1",
+    ],
+    [
+      "/v1/subscriptions/sub_1",
+      { "items[0][id]": "si_1", "items[0][price]": "price_starter", proration_behavior: "none" },
+      "k2",
+    ],
+  ]);
 });

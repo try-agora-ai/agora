@@ -1,0 +1,3 @@
+ALTER TABLE "workspace_plan" ADD COLUMN "past_due_since" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "workspace_plan" ADD COLUMN "plan_changed_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "workspace_plan" ADD CONSTRAINT "workspace_plan_past_due_since_check" CHECK (("workspace_plan"."past_due_since" is null) = ("workspace_plan"."status" not in ('past_due', 'held')));

@@ -45,6 +45,8 @@ function paidInvoice(
   const written = {
     customerId,
     paid: true,
+    reason: "cycle" as const,
+    fromPlan: null,
     plan: "starter" as const,
     periodStart: PERIOD_START,
     periodEnd: PERIOD_END,
@@ -135,7 +137,11 @@ it("a paid invoice puts the workspace on its plan for the invoice's period and g
   const owner = await checkedOut(s);
   paidInvoice(s, "cus_fake_1", { invoiceId: "in_1", plan: "growth" });
 
-  expect(await receivePaymentEvent(s.deps, paid("in_1"))).toEqual({ result: "applied", entries: { grant: 1 } });
+  expect(await receivePaymentEvent(s.deps, paid("in_1"))).toEqual({
+    result: "applied",
+    entries: { grant: 1 },
+    statusChange: { from: null, to: "active" },
+  });
 
   expect(await stateOf(s, owner.auth)).toEqual({
     plan: ["growth", "active", "2027-01-10T08:59:00.000Z", "2027-02-10T08:59:00.000Z"],
@@ -158,7 +164,7 @@ it("the same invoice told twice, or by the checkout and the invoice at once, gra
   const again = await receivePaymentEvent(s.deps, paid("in_1", "evt_retry"));
 
   expect(results.map((r) => r.result).sort()).toEqual(["applied", "duplicate"]);
-  expect(again).toEqual({ result: "duplicate", entries: {} });
+  expect(again).toEqual({ result: "duplicate", entries: {}, statusChange: null });
   expect(await stateOf(s, owner.auth)).toMatchObject({
     changedBy: ["provider:stripe"],
     available: 10_000_000,
@@ -193,7 +199,11 @@ it("an older invoice arriving late does not move the plan back", async () => {
   });
 
   await receivePaymentEvent(s.deps, paid("in_new"));
-  expect(await receivePaymentEvent(s.deps, paid("in_old"))).toEqual({ result: "applied", entries: { grant: 1 } });
+  expect(await receivePaymentEvent(s.deps, paid("in_old"))).toEqual({
+    result: "applied",
+    entries: { grant: 1 },
+    statusChange: null,
+  });
   await receivePaymentEvent(s.deps, paid("in_old", "evt_again"));
 
   expect(await stateOf(s, owner.auth)).toMatchObject({
