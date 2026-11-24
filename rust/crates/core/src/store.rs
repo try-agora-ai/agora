@@ -112,6 +112,71 @@ pub async fn list_data_sources(pool: &PgPool, workspace: WorkspaceId) -> Result<
     records.into_iter().map(DataSourceRecord::into_row).collect()
 }
 
+pub struct DataSourceStorageRow {
+    pub id: DataSourceId,
+    pub documents: u64,
+    pub text_bytes: u64,
+    pub chunks: u64,
+}
+
+/// #1319: the active data sources of the workspace, by id, with the sums of their active documents and the count of
+/// their chunks. A removed document's chunks were deleted with its removal, so every chunk counted is a published one.
+pub async fn storage_usage(pool: &PgPool, workspace: WorkspaceId) -> Result<Vec<DataSourceStorageRow>, StoreError> {
+    let records: Vec<(Uuid, i64, i64, i64)> = sqlx::query_as(
+        "SELECT ds.id,
+           (SELECT count(*) FROM document d
+             WHERE d.workspace_id = ds.workspace_id AND d.data_source_id = ds.id AND d.status = 'active'),
+           (SELECT coalesce(sum(d.text_bytes), 0)::bigint FROM document d
+             WHERE d.workspace_id = ds.workspace_id AND d.data_source_id = ds.id AND d.status = 'active'),
+           (SELECT count(*) FROM chunk c WHERE c.workspace_id = ds.workspace_id AND c.data_source_id = ds.id)
+         FROM data_source ds WHERE ds.workspace_id = $1 AND ds.status = 'active'
+         ORDER BY ds.id",
+    )
+    .bind(workspace.uuid())
+    .fetch_all(pool)
+    .await?;
+    records
+        .into_iter()
+        .map(|(id, documents, text_bytes, chunks)| {
+            let count = |value: i64| u64::try_from(value).map_err(|_| sqlx::Error::Decode("negative sum".into()));
+            Ok(DataSourceStorageRow {
+                id: DataSourceId::from_uuid(id),
+                documents: count(documents)?,
+                text_bytes: count(text_bytes)?,
+                chunks: count(chunks)?,
+            })
+        })
+        .collect()
+}
+
+/// #1319: the active documents of the active data source that are, or descend from, any of `node_ids` (a document's
+/// `parents` starts with its own id), each once, with their bytes of text and their chunks.
+pub async fn selection_storage(
+    pool: &PgPool,
+    workspace: WorkspaceId,
+    data_source: DataSourceId,
+    node_ids: &[String],
+) -> Result<(u64, u64, u64), StoreError> {
+    let (documents, text_bytes, chunks): (i64, i64, i64) = sqlx::query_as(
+        "WITH chosen AS (
+           SELECT d.id, d.text_bytes FROM document d
+           JOIN data_source ds ON ds.workspace_id = d.workspace_id AND ds.id = d.data_source_id AND ds.status = 'active'
+           WHERE d.workspace_id = $1 AND d.data_source_id = $2 AND d.status = 'active' AND d.parents && $3::text[]
+         )
+         SELECT (SELECT count(*) FROM chosen),
+                (SELECT coalesce(sum(text_bytes), 0)::bigint FROM chosen),
+                (SELECT count(*) FROM chunk c WHERE c.workspace_id = $1 AND c.data_source_id = $2
+                   AND c.document_id IN (SELECT id FROM chosen))",
+    )
+    .bind(workspace.uuid())
+    .bind(data_source.uuid())
+    .bind(node_ids)
+    .fetch_one(pool)
+    .await?;
+    let count = |value: i64| u64::try_from(value).map_err(|_| sqlx::Error::Decode("negative sum".into()));
+    Ok((count(documents)?, count(text_bytes)?, count(chunks)?))
+}
+
 /// Holds, on this connection, the lock of one document until the connection closes: two writes of the same document
 /// run one after the other, so neither reads the version (#288) or the chunks to reuse while the other writes.
 pub async fn lock_document(

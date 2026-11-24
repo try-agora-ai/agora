@@ -270,6 +270,31 @@ const AttachmentContentResponse = z.union([
   }),
 ]);
 
+/**
+ * #1319: body of `POST /v1/storage`: whose storage to sum and, with `file_ids`, the files the Collections chose one by
+ * one, whose bytes come back each.
+ */
+const StorageUsageRequest = z.strictObject({
+  workspace_id: CoreContract.WorkspaceId,
+  // No cap on the count: one upload is one node of its Collection, and the body's limit bounds the list.
+  file_ids: z.array(FileId).default([]),
+});
+
+const ByteCount = z.number().int().nonnegative();
+
+/**
+ * #1319: what a workspace keeps in the Connectors, for the API's daily storage snapshot: the files sent to the Library
+ * that were not removed, by data source, and the attachments of messages. Only ids and numbers.
+ */
+const StorageUsageResponse = z.strictObject({
+  data_sources: z.array(
+    z.strictObject({ data_source_id: CoreContract.DataSourceId, files: ByteCount, file_bytes: ByteCount }),
+  ),
+  attachments: z.strictObject({ files: ByteCount, bytes: ByteCount }),
+  /** The files among `file_ids` that are the workspace's and were not removed. */
+  files: z.array(z.strictObject({ file_id: FileId, size_bytes: ByteCount })),
+});
+
 /** The requests and responses of the Connectors' internal HTTP API, by route. */
 export const ConnectorsContract = {
   FileKind,
@@ -301,4 +326,6 @@ export const ConnectorsContract = {
   AttachmentListResponse,
   AttachmentUrlQuery,
   AttachmentContentResponse,
+  StorageUsageRequest,
+  StorageUsageResponse,
 } as const;

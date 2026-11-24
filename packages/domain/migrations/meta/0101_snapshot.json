@@ -1,5 +1,5 @@
 {
-  "id": "59d4b65a-8d8c-4394-b376-56916dcc1302",
+  "id": "99327a9f-98f1-4ecb-9e6b-91665a302a1a",
   "prevId": "3f80b7bb-0bd5-485b-af98-46e022c0b4da",
   "version": "7",
   "dialect": "postgresql",
@@ -584,406 +584,6 @@
         "model_subscription_connected_check": {
           "name": "model_subscription_connected_check",
           "value": "(\"model_subscription\".\"credential_id\" is not null) = (\"model_subscription\".\"connected_at\" is not null and \"model_subscription\".\"account_id\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.credit_balance": {
-      "name": "credit_balance",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "available_millicredits": {
-          "name": "available_millicredits",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reserved_millicredits": {
-          "name": "reserved_millicredits",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "credit_balance_workspace_id_key": {
-          "name": "credit_balance_workspace_id_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "credit_balance_workspace_id_workspace_id_fk": {
-          "name": "credit_balance_workspace_id_workspace_id_fk",
-          "tableFrom": "credit_balance",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "credit_balance_available_check": {
-          "name": "credit_balance_available_check",
-          "value": "\"credit_balance\".\"available_millicredits\" >= 0"
-        },
-        "credit_balance_reserved_check": {
-          "name": "credit_balance_reserved_check",
-          "value": "\"credit_balance\".\"reserved_millicredits\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.credit_entry": {
-      "name": "credit_entry",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "grant_id": {
-          "name": "grant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount_millicredits": {
-          "name": "amount_millicredits",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "idempotency_key": {
-          "name": "idempotency_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor": {
-          "name": "actor",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "credit_entry_workspace_id_kind_idempotency_key_grant_id_key": {
-          "name": "credit_entry_workspace_id_kind_idempotency_key_grant_id_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "kind",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "idempotency_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "grant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "credit_entry_workspace_id_grant_id_idx": {
-          "name": "credit_entry_workspace_id_grant_id_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "grant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "credit_entry_workspace_id_workspace_id_fk": {
-          "name": "credit_entry_workspace_id_workspace_id_fk",
-          "tableFrom": "credit_entry",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "credit_entry_grant_fk": {
-          "name": "credit_entry_grant_fk",
-          "tableFrom": "credit_entry",
-          "tableTo": "credit_grant",
-          "columnsFrom": [
-            "workspace_id",
-            "grant_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "credit_entry_amount_check": {
-          "name": "credit_entry_amount_check",
-          "value": "\"credit_entry\".\"amount_millicredits\" <> 0"
-        },
-        "credit_entry_kind_check": {
-          "name": "credit_entry_kind_check",
-          "value": "\"credit_entry\".\"kind\" in ('grant', 'reserve', 'release', 'debit', 'refund', 'expire', 'adjust')"
-        },
-        "credit_entry_sign_check": {
-          "name": "credit_entry_sign_check",
-          "value": "(\"credit_entry\".\"kind\" in ('grant', 'release', 'refund') and \"credit_entry\".\"amount_millicredits\" > 0) or (\"credit_entry\".\"kind\" in ('reserve', 'debit', 'expire') and \"credit_entry\".\"amount_millicredits\" < 0) or \"credit_entry\".\"kind\" = 'adjust'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.credit_grant": {
-      "name": "credit_grant",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount_millicredits": {
-          "name": "amount_millicredits",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "priority": {
-          "name": "priority",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "granted_by": {
-          "name": "granted_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "idempotency_key": {
-          "name": "idempotency_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "credit_grant_workspace_id_idempotency_key_key": {
-          "name": "credit_grant_workspace_id_idempotency_key_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "idempotency_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "credit_grant_workspace_id_expires_at_idx": {
-          "name": "credit_grant_workspace_id_expires_at_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "credit_grant_workspace_id_workspace_id_fk": {
-          "name": "credit_grant_workspace_id_workspace_id_fk",
-          "tableFrom": "credit_grant",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "credit_grant_workspace_id_id_key": {
-          "name": "credit_grant_workspace_id_id_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "workspace_id",
-            "id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "credit_grant_amount_check": {
-          "name": "credit_grant_amount_check",
-          "value": "\"credit_grant\".\"amount_millicredits\" > 0"
-        },
-        "credit_grant_kind_check": {
-          "name": "credit_grant_kind_check",
-          "value": "\"credit_grant\".\"kind\" in ('plan_monthly', 'promotional', 'top_up', 'operator_adjustment')"
         }
       },
       "isRLSEnabled": false
@@ -10423,6 +10023,125 @@
         "workspace_domain_removed_at_check": {
           "name": "workspace_domain_removed_at_check",
           "value": "(\"workspace_domain\".\"status\" = 'removed') = (\"workspace_domain\".\"removed_at\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.storage_snapshot": {
+      "name": "storage_snapshot",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "files": {
+          "name": "files",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "file_bytes": {
+          "name": "file_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attachments": {
+          "name": "attachments",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attachment_bytes": {
+          "name": "attachment_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "documents": {
+          "name": "documents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "text_bytes": {
+          "name": "text_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "chunks": {
+          "name": "chunks",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "data_sources": {
+          "name": "data_sources",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "collections": {
+          "name": "collections",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "storage_snapshot_workspace_id_workspace_id_fk": {
+          "name": "storage_snapshot_workspace_id_workspace_id_fk",
+          "tableFrom": "storage_snapshot",
+          "tableTo": "workspace",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "storage_snapshot_workspace_id_day_key": {
+          "name": "storage_snapshot_workspace_id_day_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id",
+            "day"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "storage_snapshot_counts_check": {
+          "name": "storage_snapshot_counts_check",
+          "value": "\"storage_snapshot\".\"files\" >= 0 and \"storage_snapshot\".\"file_bytes\" >= 0 and \"storage_snapshot\".\"attachments\" >= 0 and \"storage_snapshot\".\"attachment_bytes\" >= 0 and \"storage_snapshot\".\"documents\" >= 0 and \"storage_snapshot\".\"text_bytes\" >= 0 and \"storage_snapshot\".\"chunks\" >= 0"
         }
       },
       "isRLSEnabled": false

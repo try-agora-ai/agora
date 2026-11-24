@@ -31,6 +31,7 @@ import {
   resendUnheardDecisions,
   syncRoutineSchedules,
   systemClock,
+  takeStorageSnapshots,
 } from "@agora/domain";
 import {
   exportLog,
@@ -79,6 +80,8 @@ const redis = createRedis({
   url: config.redisUrl,
   onError: (error) => logger.warn("redis connection error", errorFields(error)),
 });
+// #709 (c2b), #1319: one client of the Connectors, for the run's attachments and the storage snapshot's sums.
+const connectors = createConnectorsLibrarySources(config.connectors);
 const deps = {
   db,
   redis,
@@ -89,7 +92,9 @@ const deps = {
   // #250: the agent's search in the Room's Collections; #332: in the run's trace, with its id.
   libraryIndex: createCoreLibraryIndex(config.core && { ...config.core, traceHeaders }),
   // #709 (c2b): the files of the message that called the agent, read from the Connectors at the time of the run.
-  messageAttachments: createConnectorsLibrarySources(config.connectors),
+  messageAttachments: connectors,
+  // #1319: the files and attachments a workspace keeps, for the daily storage snapshot.
+  librarySources: connectors,
   // #384: the Tools' MCP servers, and the vault where their tokens are read (ADR-0063, ADR-0064).
   toolServer: createMcpToolServer({ allowedHosts: config.toolServerAllowedHosts }),
   toolTokens: createVaultToolTokens(config.credentials),
@@ -226,6 +231,13 @@ const stopCreditSweep = every(60 * 60_000, "credit sweep failed", async () => {
   creditsCheckedOn = today;
 });
 
+// #1319 (ADR-0147): the daily storage snapshot of each workspace, asked of the Connectors and the Core. A workspace
+// whose services did not answer keeps the snapshot before and is tried again at the next sweep of the day.
+let storageAfter: string | undefined;
+const stopStorageSnapshots = every(10 * 60_000, "storage snapshot sweep failed", async () => {
+  storageAfter = (await takeStorageSnapshots(deps, storageAfter)).after;
+});
+
 logger.info("run worker started", { namespace: config.temporal.namespace });
 try {
   // The SDK stops the worker on SIGTERM and SIGINT: run() resolves once activities in flight were handed back.
@@ -233,6 +245,7 @@ try {
   logger.info("run worker stopped");
 } finally {
   stopCreditSweep();
+  stopStorageSnapshots();
   stopDigests();
   stopGatewaySweep();
   stopRoutineSync();

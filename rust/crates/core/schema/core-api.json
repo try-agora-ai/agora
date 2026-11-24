@@ -1,5 +1,5 @@
 {
-  "x-agora-source-sha256": "139a911119d35a0581b77b4ea6b0a999f960be47fe8dc3ba9efb69c5d0eb8815",
+  "x-agora-source-sha256": "077ee6cbb717d55c931d0b6701ddafb5b38b7b1fea0a054de2e51ffe674059bc",
   "$defs": {
     "ChunkHit": {
       "properties": {
@@ -121,6 +121,33 @@
         }
       },
       "required": ["data_source_id", "external_id", "name", "kind", "created"],
+      "type": "object"
+    },
+    "DataSourceStorage": {
+      "properties": {
+        "chunks": {
+          "description": "The chunks in the index, each with its vector: what weighs in pgvector (ADR-0128).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "data_source_id": {
+          "$ref": "#/$defs/DataSourceId"
+        },
+        "documents": {
+          "description": "The active documents.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text_bytes": {
+          "description": "The bytes of text the active documents keep, after the limit per document.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": ["data_source_id", "documents", "text_bytes", "chunks"],
       "type": "object"
     },
     "DataSourceSummary": {
@@ -524,6 +551,92 @@
         }
       },
       "required": ["level"],
+      "type": "object"
+    },
+    "SelectionStorage": {
+      "properties": {
+        "chunks": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "documents": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "selection_id": {
+          "type": "string"
+        },
+        "text_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": ["selection_id", "documents", "text_bytes", "chunks"],
+      "type": "object"
+    },
+    "StorageSelection": {
+      "additionalProperties": false,
+      "properties": {
+        "data_source_id": {
+          "$ref": "#/$defs/DataSourceId"
+        },
+        "node_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "selection_id": {
+          "description": "The caller's key of the selection, given back with its sums.",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": ["selection_id", "data_source_id", "node_ids"],
+      "type": "object"
+    },
+    "StorageUsageRequest": {
+      "additionalProperties": false,
+      "description": "numbers: never a title nor text.",
+      "properties": {
+        "selections": {
+          "description": "Nodes chosen together (a Collection's nodes of one data source), each summed over the distinct active documents\nthat are, or descend from, any of them: a document under two chosen nodes counts once.\nNo cap on the count: the body's limit bounds it.",
+          "items": {
+            "$ref": "#/$defs/StorageSelection"
+          },
+          "type": "array"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/WorkspaceId"
+        }
+      },
+      "required": ["workspace_id"],
+      "title": "1319: what a workspace keeps in the Core, by data source, for the daily storage snapshot of the API. Only ids and",
+      "type": "object"
+    },
+    "StorageUsageResponse": {
+      "properties": {
+        "data_sources": {
+          "description": "Every active data source of the workspace, the empty ones with zeros, ordered by id.",
+          "items": {
+            "$ref": "#/$defs/DataSourceStorage"
+          },
+          "type": "array"
+        },
+        "selections": {
+          "description": "Each selection asked, in the order asked.",
+          "items": {
+            "$ref": "#/$defs/SelectionStorage"
+          },
+          "type": "array"
+        }
+      },
+      "required": ["data_sources", "selections"],
       "type": "object"
     },
     "UpsertDocumentRequest": {

@@ -228,6 +228,10 @@ it("a member changing the items is refused before the Core is asked, whether the
         asked.push("search");
         return index.search(...args);
       },
+      storageUsage: (...args: Parameters<typeof index.storageUsage>) => {
+        asked.push("storageUsage");
+        return index.storageUsage(...args);
+      },
     },
   };
   const existing = [{ dataSourceId: drive, nodeId: "folder-sales" }];
