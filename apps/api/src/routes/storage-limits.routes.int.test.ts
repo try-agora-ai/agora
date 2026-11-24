@@ -114,6 +114,8 @@ it("the internal plan and the switch off never refuse an upload", async () => {
   const internalApp = createApp(internal);
   const acme = await workspaceOf(internalApp, internal, ada, "Acme", 5 * GB);
   await takeStorageSnapshots(internal);
+  // ADR-0157: a workspace created on the web starts on the Trial; the operator puts it on the internal plan.
+  await setWorkspacePlan(internal, acme, { plan: "internal", ...byGabriel });
   const sendInternal = uploads(internalApp, acme);
   await expectJson(await sendInternal.library(), 202, LibraryFileResponse);
   await expectJson(await sendInternal.collection(), 202, LibraryFileResponse);
