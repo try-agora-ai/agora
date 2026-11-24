@@ -35,3 +35,46 @@ export const WorkspaceUsageResponse = z.strictObject({
   days: z.array(z.strictObject({ day: z.iso.date(), ...UsageSum })),
 });
 export type WorkspaceUsageResponse = z.infer<typeof WorkspaceUsageResponse>;
+
+// #1340: Manage → Usage in credits, from the usage events (ADR-0148) and what each one cost in credits (ADR-0151).
+
+const CreditSum = {
+  /** The uses (today, calls to the model) of the period. */
+  count: z.number().int().nonnegative(),
+  /** What they cost in millicredits, refunds taken out (1 credit = 1,000, ADR-0146). */
+  millicredits: z.number().int().nonnegative(),
+};
+
+/**
+ * Response of `GET /usage/credits` (the query of `GET /usage`): the period's total, each day with use, the five agents
+ * and people that spent the most and each source of use. What it cost in dollars, and the profile of each model, only
+ * for whoever sees billing (an Owner); a Manager sees credits, never money.
+ */
+export const CreditUsageResponse = z.strictObject({
+  total: z.strictObject(CreditSum),
+  /** `YYYY-MM-DD` in the query's time zone, oldest first; a day without use is left out. */
+  days: z.array(z.strictObject({ day: z.iso.date(), ...CreditSum })),
+  agents: z.array(z.strictObject({ agentId: AgentId, agentName: z.string(), ...CreditSum })),
+  people: z.array(z.strictObject({ userId: UserId, name: z.string(), ...CreditSum })),
+  /** `run` today; the uses outside a Run (#1338, #1339) come with their own sources. */
+  sources: z.array(z.strictObject({ source: z.string(), ...CreditSum })),
+  /** The provider's cost of the period's uses, by Agora's price table (ADR-0145). Only for an Owner. */
+  costMicroUsd: z.number().int().nonnegative().optional(),
+  /** The "typical Run" by model (ADR-0148): Runs, calls and each call's average of tokens. Only for an Owner. */
+  models: z
+    .array(
+      z.strictObject({
+        model: z.string(),
+        runs: z.number().int().nonnegative(),
+        calls: z.number().int().nonnegative(),
+        unknownCalls: z.number().int().nonnegative(),
+        avgInputTokens: z.number().int().nonnegative(),
+        avgCacheReadTokens: z.number().int().nonnegative(),
+        avgCacheWriteTokens: z.number().int().nonnegative(),
+        avgOutputTokens: z.number().int().nonnegative(),
+        avgReasoningTokens: z.number().int().nonnegative(),
+      }),
+    )
+    .optional(),
+});
+export type CreditUsageResponse = z.infer<typeof CreditUsageResponse>;

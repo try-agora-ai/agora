@@ -51,7 +51,7 @@ import {
   settingsSectionOf,
   showSettingsSection,
 } from "@/lib/room-settings.ts";
-import { editAgentPath, runPath } from "@/lib/route.ts";
+import { BILLING_PATH, editAgentPath, runPath } from "@/lib/route.ts";
 import type { Outgoing } from "@/lib/send-queue.ts";
 import { createTypingSignal } from "@/lib/typing-signal.ts";
 import { ArchivedBar, keptWith } from "./archived-bar.tsx";
@@ -190,6 +190,8 @@ type Props = {
   /** #648: where the line of a run that did not respond leads, for who the API says may go: the run in Runs, the agent's editor. */
   onOpenRun?: (runId: string) => void;
   onEditAgent?: (agentId: string) => void;
+  /** #1340: where the line of a Run out of credits leads, for who manages billing (an Owner): Manage → Billing. */
+  onOpenBilling?: (() => void) | undefined;
   /** #1235: "Open agent" of an agent's card, to its page in Library. */
   onOpenAgent?: ((agentId: string) => void) | undefined;
   /** ADR-0135: opens the direct message with a person of the Room, from "Message" in People. */
@@ -266,6 +268,7 @@ export function RoomView({
   onOpenTools,
   onOpenRun,
   onEditAgent,
+  onOpenBilling,
   onOpenAgent,
   onMessage,
   personal,
@@ -812,6 +815,10 @@ export function RoomView({
       editAgent:
         run.canEditAgent && onEditAgent
           ? { href: editAgentPath(run.agentId), open: () => onEditAgent(run.agentId) }
+          : undefined,
+      seeBilling:
+        run.status === "limit_reached" && run.reason === "credit_limit" && onOpenBilling
+          ? { href: BILLING_PATH, open: onOpenBilling }
           : undefined,
     }));
   const nameOf = (mention: { type: "agent" | "user"; id: string }) =>

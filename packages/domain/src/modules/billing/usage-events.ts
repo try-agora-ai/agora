@@ -104,14 +104,17 @@ export async function listRunUsageEvents(
   return rows.map(({ workspaceId: _workspace, createdAt: _created, ...event }) => event);
 }
 
+type RunUsageProfile = Awaited<ReturnType<typeof selectRunUsageProfile>>;
+
 /**
  * #1321: the "typical Run" of the workspace since `since`, by model: how many Runs and calls, and each call's average of
- * input, cache read, cache written, output and reasoning tokens, over the calls whose usage is known.
+ * input, cache read, cache written, output and reasoning tokens, over the calls whose usage is known. #1340: Manage →
+ * Usage reads it for a period, up to `until`.
  */
 export async function runUsageProfile(
   deps: Pick<Deps, "db">,
   scope: WorkspaceScope,
-  input: { since: Date },
-): Promise<Awaited<ReturnType<typeof selectRunUsageProfile>>> {
-  return selectRunUsageProfile(deps.db, scope, input.since);
+  input: { since: Date; until?: Date },
+): Promise<RunUsageProfile> {
+  return selectRunUsageProfile(deps.db, scope, input.since, input.until);
 }

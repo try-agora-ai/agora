@@ -1,0 +1,97 @@
+import { and, desc, eq, gte, lt, type SQL, sql } from "drizzle-orm";
+import { alias, type PgColumn } from "drizzle-orm/pg-core";
+import type { WorkspaceScope } from "../../platform/auth-context.ts";
+import type { Db } from "../../platform/db/create-db.ts";
+import { inWorkspace } from "../../platform/db/in-workspace.ts";
+import { usageDebit, usageEvent } from "./usage-event.schema.ts";
+
+export type CreditPeriod = { from: Date; to: Date };
+
+const refund = alias(usageDebit, "usage_refund");
+
+/**
+ * ADR-0151: what a use cost in credits is its debit, the shadow one included, less its refund. A use without a debit
+ * (written before the debits existed) cost none. Bigint sums come back as text through pg, read as numbers: a workspace
+ * spends far below 2^53 millicredits.
+ */
+const creditSum = {
+  count: sql<number>`count(*)::integer`,
+  millicredits:
+    sql<number>`coalesce(sum(coalesce(${usageDebit.amountMillicredits}, 0) - coalesce(${refund.amountMillicredits}, 0)), 0)::bigint`.mapWith(
+      Number,
+    ),
+};
+
+/** The workspace's usage events of the period, each with its debit and refund, ready to be grouped. */
+function eventsOf<Columns extends Record<string, SQL.Aliased | SQL | PgColumn>>(
+  db: Db,
+  scope: WorkspaceScope,
+  period: CreditPeriod,
+  columns: Columns,
+) {
+  return db
+    .select({ ...columns, ...creditSum })
+    .from(usageEvent)
+    .leftJoin(
+      usageDebit,
+      and(
+        eq(usageDebit.workspaceId, usageEvent.workspaceId),
+        eq(usageDebit.kind, "debit"),
+        eq(usageDebit.usageKey, usageEvent.idempotencyKey),
+      ),
+    )
+    .leftJoin(
+      refund,
+      and(
+        eq(refund.workspaceId, usageEvent.workspaceId),
+        eq(refund.kind, "refund"),
+        eq(refund.usageKey, usageEvent.idempotencyKey),
+      ),
+    )
+    .where(
+      and(
+        inWorkspace(usageEvent.workspaceId, scope),
+        gte(usageEvent.occurredAt, period.from),
+        lt(usageEvent.occurredAt, period.to),
+      ),
+    );
+}
+
+/**
+ * #1340: the period's credits, in all, by day (cut at midnight in `timeZone`), by the `top` agents and people that spent
+ * the most, and by source; and what the uses cost the provider, in micro-dollars. Ids and sums only (ADR-0014).
+ */
+export async function sumCreditUsage(
+  db: Db,
+  scope: WorkspaceScope,
+  period: CreditPeriod,
+  timeZone: string,
+  top: number,
+) {
+  const day = sql<string>`to_char(${usageEvent.occurredAt} at time zone ${timeZone}, 'YYYY-MM-DD')`;
+  const cost = sql<number>`coalesce(sum(${usageEvent.costMicroUsd}), 0)::bigint`.mapWith(Number);
+  const [[total], days, agents, people, sources] = await Promise.all([
+    eventsOf(db, scope, period, { costMicroUsd: cost }),
+    // By position: the time zone is a parameter, and two placeholders would not be the same expression to Postgres.
+    eventsOf(db, scope, period, { day }).groupBy(sql`1`).orderBy(sql`1`),
+    eventsOf(db, scope, period, { agentId: usageEvent.agentId })
+      .groupBy(usageEvent.agentId)
+      .orderBy(desc(creditSum.millicredits), desc(creditSum.count), usageEvent.agentId)
+      .limit(top),
+    eventsOf(db, scope, period, { userId: usageEvent.requestedBy })
+      .groupBy(usageEvent.requestedBy)
+      .orderBy(desc(creditSum.millicredits), desc(creditSum.count), usageEvent.requestedBy)
+      .limit(top),
+    eventsOf(db, scope, period, { source: usageEvent.source }).groupBy(usageEvent.source).orderBy(usageEvent.source),
+  ]);
+  // An aggregate without group by always answers one row.
+  if (!total) throw new Error("the sum of the usage events answered no row");
+  return {
+    total: { count: total.count, millicredits: total.millicredits },
+    costMicroUsd: total.costMicroUsd,
+    days,
+    agents,
+    people,
+    sources,
+  };
+}

@@ -267,8 +267,11 @@ export const MODELS_PATH = "/manage/models";
 /** Manage → Runs, only for Owners (#22). */
 export const RUNS_PATH = "/manage/runs";
 
-/** Manage → Usage, only for Owners (#949). */
+/** Manage → Usage, for Owners and Managers (#949, ADR-0107), in credits (#1340). */
 export const USAGE_PATH = "/manage/usage";
+
+/** #1340: Manage → Billing, only for Owners: the plan, the credits and the storage. */
+export const BILLING_PATH = "/manage/billing";
 
 const RUN_PATH = /^\/manage\/runs\/([^/]+)\/?$/;
 
@@ -282,7 +285,7 @@ function runsRouteOf(pathname: string): { runId: string | null } | null {
   return run?.[1] ? { runId: safeDecode(run[1]) ?? run[1] } : null;
 }
 
-/** Manage is for Owners only; All rooms, Governance, Runs, Models, Usage and Security have their addresses, and any other address under Manage opens People. */
+/** Manage is for Owners only; All rooms, Governance, Runs, Models, Usage, Billing and Security have their addresses, and any other address under Manage opens People. */
 const isManagePath = (pathname: string) => pathname === "/manage" || pathname.startsWith("/manage/");
 
 /** #474: the page of Manage an address under Manage is on, in Work's shell; People when it names no other. */
@@ -293,7 +296,8 @@ export type ManagePage =
   | { page: "security" }
   | { page: "models" }
   | { page: "runs"; runId: string | null }
-  | { page: "usage" };
+  | { page: "usage" }
+  | { page: "billing" };
 
 export function managePageOf(pathname: string): ManagePage {
   if (pathname.replace(/\/$/, "") === ALL_ROOMS_PATH) return { page: "all-rooms" };
@@ -301,6 +305,7 @@ export function managePageOf(pathname: string): ManagePage {
   if (pathname.replace(/\/$/, "") === SECURITY_PATH) return { page: "security" };
   if (pathname.replace(/\/$/, "") === MODELS_PATH) return { page: "models" };
   if (pathname.replace(/\/$/, "") === USAGE_PATH) return { page: "usage" };
+  if (pathname.replace(/\/$/, "") === BILLING_PATH) return { page: "billing" };
   const runs = runsRouteOf(pathname);
   if (runs) return { page: "runs", runId: runs.runId };
   return { page: "members" };

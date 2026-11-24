@@ -79,6 +79,7 @@ import {
   AGENTS_PATH,
   ALL_ROOMS_PATH,
   agentPath,
+  BILLING_PATH,
   COLLECTIONS_PATH,
   CONNECTIONS_PATH,
   collectionPath,
@@ -882,6 +883,7 @@ export function Work({
               onOpenRuns: () => go(RUNS_PATH),
               onOpenModels: () => go(MODELS_PATH),
               onOpenUsage: () => go(USAGE_PATH),
+              onOpenBilling: () => go(BILLING_PATH),
             })}
         search={{
           field: <WorkSearchField value={search.query} onChange={search.setQuery} />,
@@ -1034,6 +1036,8 @@ export function Work({
             onOpenTools={() => go(TOOLS_PATH)}
             onOpenRun={(runId) => go(runPath(runId))}
             onEditAgent={(agentId) => go(editAgentPath(agentId))}
+            // #1340: what the screen offers only; Billing itself is decided by the API (`canSeeBilling`).
+            onOpenBilling={workspace.role === "owner" ? () => go(BILLING_PATH) : undefined}
             onOpenAgent={(agentId) => go(agentPath(agentId))}
             onMessage={
               conversationOpen || directShown

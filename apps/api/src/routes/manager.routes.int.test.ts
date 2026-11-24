@@ -1,10 +1,10 @@
 import {
+  CreditUsageResponse,
   InviteSentResponse,
   MemberResponse,
   MembersResponse,
   MeResponse,
   Problem,
-  WorkspaceUsageResponse,
 } from "@agora/contracts";
 import { makeTestDeps, ownerOfNewWorkspace, personIn } from "@agora/domain/testing";
 import { expect, it } from "vitest";
@@ -148,16 +148,18 @@ it("a Manager gets 404 for a person of another workspace and sees only their own
   expect(await peopleSeenBy(app, globex.headers)).toEqual({ members: ["Linus:owner", "Max:member"], invites: [] });
 });
 
-// fails if: a Manager does not see Usage, which the founder gave them (ADR-0107), or a member does
-it("a Manager sees the workspace's Usage, and a member still finds none", async () => {
+// fails if: a Manager does not see Usage, which the founder gave them (ADR-0107), or a member does; #1340: or a Manager
+// sees it in dollars
+it("a Manager sees the workspace's Usage in credits, and a member still finds none", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
   const { manager, member } = await acme(app, deps);
-  const january = "/usage?from=2026-01-01T00:00:00.000Z&to=2026-02-01T00:00:00.000Z&timeZone=UTC";
+  const january = "/usage/credits?from=2026-01-01T00:00:00.000Z&to=2026-02-01T00:00:00.000Z&timeZone=UTC";
 
-  const usage = await expectJson(await app.request(january, { headers: manager.headers }), 200, WorkspaceUsageResponse);
+  const usage = await expectJson(await app.request(january, { headers: manager.headers }), 200, CreditUsageResponse);
 
-  expect(usage).toMatchObject({ agents: [], people: [], days: [] });
+  expect(usage).toMatchObject({ agents: [], people: [], days: [], sources: [] });
+  expect(usage.costMicroUsd).toBeUndefined();
   expect((await expectJson(await app.request(january, { headers: member.headers }), 404, Problem)).code).toBe(
     "not_found",
   );

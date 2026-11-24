@@ -3,7 +3,6 @@ import { type ReactNode, Suspense } from "react";
 import { AllRooms } from "@/components/agora/all-rooms.tsx";
 import { AreaLoading } from "@/components/agora/area-loading.tsx";
 import { WorkspaceRuns } from "@/components/agora/workspace-runs.tsx";
-import { WorkspaceUsage } from "@/components/agora/workspace-usage.tsx";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import { lazyArea } from "@/lib/lazy-area.tsx";
 import { type ManagePage, RUNS_PATH, roomPath } from "@/lib/route.ts";
@@ -15,6 +14,15 @@ import { Security } from "./Security.tsx";
 // stays under its budget (check:bundle).
 const { Area: WorkspaceModels } = lazyArea("workspace-models", () =>
   import("@/components/agora/workspace-models.tsx").then((module) => module.WorkspaceModels),
+);
+
+// #1340: Usage, now in credits, and Billing download the first time they open, as Models: Work's chunk stays under its
+// budget (check:bundle).
+const { Area: WorkspaceUsage } = lazyArea("workspace-usage", () =>
+  import("@/components/agora/workspace-usage.tsx").then((module) => module.WorkspaceUsage),
+);
+const { Area: WorkspaceBilling } = lazyArea("workspace-billing", () =>
+  import("@/components/agora/workspace-billing.tsx").then((module) => module.WorkspaceBilling),
 );
 
 type Props = {
@@ -35,7 +43,7 @@ type Props = {
 };
 
 /**
- * #474: Manage's pages (People, All rooms, Governance, Runs, #950 Models, #949 Usage, #997 Security) in Work's shell, beside its sidebar, as Library's are. Only Owners
+ * #474: Manage's pages (People, All rooms, Governance, Runs, #950 Models, #949 Usage, #1340 Billing, #997 Security) in Work's shell, beside its sidebar, as Library's are. Only Owners
  * reach it: Work decides by the session's role, and the API refuses the rest.
  */
 export function ManageArea({
@@ -111,16 +119,32 @@ export function ManageArea({
       </Suspense>
     );
   }
+  if (page.page === "billing") {
+    return (
+      <Suspense fallback={<AreaLoading className="m-7 h-13 animate-pulse rounded-md bg-muted" />}>
+        <WorkspaceBilling
+          client={client}
+          workspaceName={workspace.name}
+          onSignedOut={onSignedOut}
+          banner={banner}
+          // ADR-0150: the payment provider's checkout sends the browser back here with its outcome.
+          checkoutOutcome={new URLSearchParams(window.location.search).get("checkout")}
+        />
+      </Suspense>
+    );
+  }
   if (page.page === "usage") {
     return (
-      <WorkspaceUsage
-        client={client}
-        workspaceName={workspace.name}
-        onSignedOut={onSignedOut}
-        banner={banner}
-        // ADR-0107: Runs read the Rooms; a Manager sees Usage without the way on to them.
-        {...(workspace.role === "owner" ? { onOpenRuns: () => go(RUNS_PATH) } : {})}
-      />
+      <Suspense fallback={<AreaLoading className="m-7 h-13 animate-pulse rounded-md bg-muted" />}>
+        <WorkspaceUsage
+          client={client}
+          workspaceName={workspace.name}
+          onSignedOut={onSignedOut}
+          banner={banner}
+          // ADR-0107: Runs read the Rooms; a Manager sees Usage without the way on to them.
+          {...(workspace.role === "owner" ? { onOpenRuns: () => go(RUNS_PATH) } : {})}
+        />
+      </Suspense>
     );
   }
   return (

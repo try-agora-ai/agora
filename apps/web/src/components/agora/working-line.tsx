@@ -32,6 +32,8 @@ export type RunNotice = {
   seeRun?: Destination | undefined;
   /** #648: the agent's editor, for who manages the agent. */
   editAgent?: Destination | undefined;
+  /** #1340: Manage → Billing, on a Run out of credits, for who manages billing (an Owner). */
+  seeBilling?: Destination | undefined;
   /** #485: the Dismiss or Try again that did not go through, so the line that comes back says so. */
   failed?: "dismiss" | "retry" | undefined;
 };
@@ -195,6 +197,7 @@ function NoticeLine({ notice, placement }: { notice: RunNotice; placement: Props
       </div>
       {notice.seeRun && <LineLink to={notice.seeRun}>See why in Runs</LineLink>}
       {notice.editAgent && <LineLink to={notice.editAgent}>Edit agent</LineLink>}
+      {notice.seeBilling && <LineLink to={notice.seeBilling}>Go to Billing</LineLink>}
       {notice.onRetry && (
         <button type="button" onClick={notice.onRetry} className={action}>
           Try again
