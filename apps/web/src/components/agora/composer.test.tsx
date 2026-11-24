@@ -836,7 +836,7 @@ it("#1303: the list has an Agents and a People section only when it shows both",
   const expectOrder = (names: string[]) => {
     const options = screen.getAllByRole("option");
     expect(options).toHaveLength(names.length);
-    names.forEach((name, index) => expect(options[index]).toHaveTextContent(name));
+    for (const [index, name] of names.entries()) expect(options[index]).toHaveTextContent(name);
   };
   expectOrder(["Nova", "Atlas", "Julia Reis", "Bruno Lima"]);
   press("ArrowDown");

@@ -129,7 +129,8 @@ export function MentionList({ id, options, activeIndex, hasAgents, onChoose, onV
           if (title === null) return rows;
           const titleId = `${id}-${type}`;
           return (
-            <div key={type} role="group" aria-labelledby={titleId} className="flex flex-col">
+            // A fieldset is a group: the listbox's options under a title (ARIA group in a listbox).
+            <fieldset key={type} aria-labelledby={titleId} className="m-0 flex min-w-0 flex-col border-0 p-0">
               <p
                 id={titleId}
                 role="presentation"
@@ -138,7 +139,7 @@ export function MentionList({ id, options, activeIndex, hasAgents, onChoose, onV
                 {title}
               </p>
               {rows}
-            </div>
+            </fieldset>
           );
         })}
       </div>
