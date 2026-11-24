@@ -334,6 +334,9 @@ export const roomRoutes = (deps: Deps) =>
               title: "Attachment not found",
               detail: "A file of this message was not sent to this Room. Attach it again.",
             });
+          // ADR-0151: only a Routine's scheduled firing asks for credits before its message; a person's never does.
+          case "out_of_credits":
+            throw new Error("A person's message was refused for credits");
           default:
             return assertNever(result.error);
         }

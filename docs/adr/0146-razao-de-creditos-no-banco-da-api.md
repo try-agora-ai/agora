@@ -1,6 +1,6 @@
 # ADR-0146: O saldo de créditos é um razão só-acrescenta no banco da API, com a projeção travada por workspace; o provedor de pagamento só cobra
 
-Status: proposta
+Status: proposta; emendada pelo [ADR-0151](0151-debito-admissao-e-parada-por-falta-de-creditos.md) (o débito do uso deixa o saldo abaixo de zero por no máximo uma chamada; a admissão do Run reserva créditos)
 Data: 2026-11-24
 Origem: #1318, fatia 2 do épico #1317 (cobrança por créditos). Discovery em `~/brain/20-agora/agora/raw/2026-11-24-discovery-billing.md`, §3, §5 e fatias 0 e 4 da §9; decisões do fundador no épico.
 

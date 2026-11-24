@@ -614,6 +614,11 @@ model {
           (billing_customer). O webhook assinado de fatura paga ativa o plano
           com o período da fatura e concede o ciclo pelo razão, uma vez por
           fatura.
+          ADR-0151 (#1332): atrás de BILLING_ENFORCEMENT, cada evento de uso do
+          Run vira um débito (usage_debit; em sombra com a chave desligada ou no
+          plano interno); a admissão do Run reserva créditos sob a trava da
+          Room, o Run sem crédito para antes da chamada seguinte (credit_limit)
+          e o fim do Run libera a reserva e estorna a falha do provedor.
         '''
       }
 
@@ -1238,6 +1243,7 @@ model {
   agora.api.billing -> stripe 'cria o cliente do workspace, abre o checkout do plano e relê a fatura de cada evento (HTTP, porta PaymentProvider, #1333, ADR-0150)'
   stripe -> agora.api.billing 'webhooks assinados: checkout concluído e fatura paga, pelo proxy da web (#1333, ADR-0150)'
   agora.runWorker -> agora.api.billing 'varredura de hora em hora: vence o resto das concessões vencidas e, uma vez por dia, confere o saldo contra a soma do razão (#1318, ADR-0146)'
+  agora.runWorker -> agora.api.billing 'debita cada chamada ao modelo do Run, confere o saldo antes da seguinte e libera a reserva no fim (#1332, ADR-0151)'
   agora.runWorker -> agora.api.calls 'varredor: encerra pelo sistema, com meeting_failed, a call externa cujo gateway parou de relatar e cujo pedido saiu da fila no Valkey (#1270, ADR-0144)'
   agora.api.calls -> llm 'voz do agent (OpenAI TTS, porta SpeechSynthesizer, #1043)'
   agora.api.participation -> llm 'juiz do turno: quem responde a uma fala sem nome, no chat e na call, saída estruturada, nada guardado no provedor (porta TurnJudge, #1328)'

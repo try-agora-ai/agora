@@ -1,3 +1,4 @@
+import type { BillingEnforcement } from "./modules/billing/index.ts";
 import type { SignUpMode } from "./modules/policy/index.ts";
 import type { CallExits, RoomReaders } from "./modules/rooms/index.ts";
 import type { Clock } from "./platform/clock.ts";
@@ -48,6 +49,11 @@ export type Deps = {
    * in a Room; past either, the whole message is refused.
    */
   agentRequestCaps: { messageMaxAgents: number; agentMaxQueuedRuns: number };
+  /**
+   * #1332 (ADR-0151): whether running out of credits stops a Run (`BILLING_ENFORCEMENT`), and how many millicredits a
+   * Run holds from its admission to its end. Absent, as `off`: every use is debited in shadow and nothing is refused.
+   */
+  billing?: BillingEnforcement | undefined;
   /** The data sources and the tree of nodes the Core indexed (#245): what a Collection is chosen from. */
   libraryIndex: LibraryIndex;
   /** The sources the Connectors keep (#246): the files an Owner sends, on their way to the Core. */

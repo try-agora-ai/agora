@@ -110,6 +110,35 @@ it("who asked sees that Atlas couldn't respond, with Try again and Dismiss, and 
   expect(api.bodies).toEqual([expect.objectContaining({ eventId: expect.any(String) })]);
 });
 
+// fails if: a Run stopped for lack of credits reads "couldn't respond" with a sentence of a limit of its own, instead of
+// saying the workspace is out of credits (ADR-0151)
+it("a Run stopped for lack of credits says the workspace is out of credits, with Try again and Dismiss", async () => {
+  const refused = {
+    ...failed,
+    payload: {
+      runId: RUN,
+      agentId: ATLAS,
+      triggerSeq: 1,
+      status: "limit_reached",
+      reason: "credit_limit",
+      requestedBy: BEA.id,
+    },
+  };
+  roomOf(BEA, {
+    [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, refused], lastSeq: 2 } },
+    [`/api/rooms/${ROOM_ID}/runs/attention`]: {
+      status: 200,
+      body: {
+        runs: [{ ...refused.payload, canDismiss: true, canRetry: true, canSeeRun: false, canEditAgent: false }],
+      },
+    },
+  });
+
+  const line = await noticeLine();
+
+  expect(line).toHaveTextContent(/^Atlas can't start: this workspace is out of creditsTry againDismiss$/);
+});
+
 // fails if: a run that stopped at a limit does not say, under "couldn't respond", the founder's sentence for that
 // limit (#233, approved on 2026-10-17 after the research on Dust), or says it in other words
 it.each([

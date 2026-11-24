@@ -37,6 +37,7 @@ import {
   requestApproval,
   resumeAfterDecision,
   runSpentSoFar,
+  settleEndedRun,
   startRunWorking,
   storePersonalRunReply,
   type ToolTokens,
@@ -163,6 +164,7 @@ export type ActivityDeps = Pick<
   | "runLauncher"
   | "calls"
   | "turnJudge"
+  | "billing"
 > & {
   agentRuntime: AgentRuntime;
   memoryMaintenanceModel?: string;
@@ -249,6 +251,8 @@ function heldByOf(outcome: RunOutcome): RedoReason | undefined {
 const reportEndOf =
   (deps: ActivityDeps, settings: RunSettings) =>
   async (request: RunRequest): Promise<void> => {
+    // ADR-0151: the reservation goes back and a provider's failure is refunded before the metrics; once, if repeated.
+    await settleEndedRun(deps, authOf(request), { runId: request.runId });
     const report = await reportFinishedRun(deps, authOf(request), {
       runId: request.runId,
       dailyCostAlertMicroUsd: settings.dailyCostAlertMicroUsd,

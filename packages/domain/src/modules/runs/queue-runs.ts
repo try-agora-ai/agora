@@ -8,6 +8,7 @@ import { err, ok } from "../../platform/result.ts";
 import { findAgentRecord } from "../agents/index.ts";
 import { canAgentAnswer, canPostMessage, type RoomKind } from "../policy/index.ts";
 import {
+  announceRoomEvent,
   appendEvent,
   appendEventIn,
   findRoomTurnFacts,
@@ -17,10 +18,18 @@ import {
   type RunStatus,
   requireRoomAccess,
 } from "../rooms/index.ts";
+import { admitQueuedRunIn, logRunRefused } from "./run-admission.ts";
 import { queuedEventId } from "./run-event-id.ts";
 import { countQueuedRuns, findRun, insertQueuedRun } from "./runs.repo.ts";
 
-export type QueuedRun = { runId: string; agentId: string; created: boolean; status: RunStatus };
+export type QueuedRun = {
+  runId: string;
+  agentId: string;
+  created: boolean;
+  status: RunStatus;
+  /** ADR-0151: the seq of the line that refused it for lack of credits, which the caller announces after the commit. */
+  refusedSeq?: number | undefined;
+};
 
 type QueueInput = {
   roomId: string;
@@ -35,7 +44,12 @@ type QueueInput = {
 };
 
 /** The queued event of the agent's run, and the steps that write the run row with it under the Room's lock. */
-function queuedRun(deps: Pick<Deps, "clock" | "logger">, auth: AuthContext, input: QueueInput, agentId: string) {
+function queuedRun(
+  deps: Pick<Deps, "clock" | "logger" | "billing">,
+  auth: AuthContext,
+  input: QueueInput,
+  agentId: string,
+) {
   const now = deps.clock.now();
   const runId = uuidv7(now);
   const event: NewRoomEvent = {
@@ -46,6 +60,7 @@ function queuedRun(deps: Pick<Deps, "clock" | "logger">, auth: AuthContext, inpu
     payload: { runId, agentId, status: "queued", triggerSeq: input.triggerSeq },
   };
   let kind: RoomKind;
+  const admission: { refusedSeq?: number | undefined } = {};
   const steps = {
     // Asked by a message of the person, who may still write in the Room when the run is written (ADR-0030).
     // #440: nor while the Room is archived: an archive between the message and this queues nothing, so every run of an
@@ -79,8 +94,18 @@ function queuedRun(deps: Pick<Deps, "clock" | "logger">, auth: AuthContext, inpu
       if (!inserted) throw new Error("A run exists for this message and agent without its queued event");
       return ok(undefined);
     },
+    // ADR-0151: admitted with its reservation of credits, or refused, after its queued event and under the same lock.
+    after: async (tx: Tx) => {
+      admission.refusedSeq = await admitQueuedRunIn(tx, deps, auth, {
+        runId,
+        roomId: input.roomId,
+        agentId,
+        triggerSeq: input.triggerSeq,
+        requestedBy: auth.userId,
+      });
+    },
   };
-  return { event, steps };
+  return { event, steps, admission };
 }
 
 /** #1328: under the Room's lock, whether a run nobody called for may still be queued for the agent. */
@@ -102,6 +127,8 @@ export function logRunCreated(logger: Logger, roomId: string, run: QueuedRun): v
     agentId: toPublicId("agent", run.agentId),
     status: "queued",
   });
+  // ADR-0151: refused for lack of credits in the same transaction.
+  if (run.refusedSeq !== undefined) logRunRefused(logger, { ...run, roomId });
 }
 
 /**
@@ -111,13 +138,13 @@ export function logRunCreated(logger: Logger, roomId: string, run: QueuedRun): v
  * race. An agent that is not in the workspace gets no run.
  */
 export async function queueRuns(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "billing">,
   auth: AuthContext,
   input: QueueInput,
 ): Promise<QueuedRun[]> {
   const queued: QueuedRun[] = [];
   for (const agentId of input.agentIds) {
-    const { event: queuedEvent, steps } = queuedRun(deps, auth, input, agentId);
+    const { event: queuedEvent, steps, admission } = queuedRun(deps, auth, input, agentId);
     const outcome = await appendEvent<
       | { code: "agent_not_found" | "not_room_admin" | "room_archived" | "called_only" | "agent_queue_full" }
       | RoomNotFound
@@ -129,9 +156,17 @@ export async function queueRuns(
     if (event.type !== "run.state_changed") throw new Error("The queued event of a run has another type");
     // A run asked for before may have moved on since; its state is read back for the caller.
     const status = resent ? ((await findRun(deps.db, auth, event.payload.runId))?.status ?? "queued") : "queued";
-    const run = { runId: event.payload.runId, agentId, created: !resent, status };
+    const { refusedSeq } = admission;
+    const run: QueuedRun = {
+      runId: event.payload.runId,
+      agentId,
+      created: !resent,
+      status: refusedSeq === undefined ? status : "limit_reached",
+      refusedSeq,
+    };
     queued.push(run);
     if (!resent) logRunCreated(deps.logger, input.roomId, run);
+    if (refusedSeq !== undefined) await announceRoomEvent(deps, { roomId: input.roomId, seq: refusedSeq });
   }
   return queued;
 }
@@ -143,13 +178,13 @@ export async function queueRuns(
  */
 export async function queueRunsIn(
   tx: Tx,
-  deps: Pick<Deps, "clock" | "logger">,
+  deps: Pick<Deps, "clock" | "logger" | "billing">,
   auth: AuthContext,
   input: QueueInput,
 ): Promise<Array<QueuedRun & { seq: number }>> {
   const queued: Array<QueuedRun & { seq: number }> = [];
   for (const agentId of input.agentIds) {
-    const { event: queuedEvent, steps } = queuedRun(deps, auth, input, agentId);
+    const { event: queuedEvent, steps, admission } = queuedRun(deps, auth, input, agentId);
     const outcome = await appendEventIn<
       | { code: "agent_not_found" | "not_room_admin" | "room_archived" | "called_only" | "agent_queue_full" }
       | RoomNotFound
@@ -158,7 +193,9 @@ export async function queueRunsIn(
     if (!outcome.ok) continue;
     const { event, resent } = outcome.value;
     if (event.type !== "run.state_changed" || resent) throw new Error("The queued event of a new message's run exists");
-    queued.push({ runId: event.payload.runId, agentId, created: true, status: "queued", seq: event.seq });
+    const { refusedSeq } = admission;
+    const status = refusedSeq === undefined ? "queued" : "limit_reached";
+    queued.push({ runId: event.payload.runId, agentId, created: true, status, seq: event.seq, refusedSeq });
   }
   return queued;
 }

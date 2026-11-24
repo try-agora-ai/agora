@@ -4,6 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { ensureMetis, findAgentSummaries } from "../agents/index.ts";
+import { holdCreditsForRunIn } from "../billing/index.ts";
 import { listRoomAgentIds, type Mention, postMessage, type RoomEvent, requireRoomAccess } from "../rooms/index.ts";
 import { logRunCreated, type QueuedRun, queueRuns, queueRunsIn } from "./queue-runs.ts";
 import { findSteeredAgentIds } from "./run-steer.repo.ts";
@@ -13,7 +14,15 @@ import { refuseAgentRequests, selectAgentsToRun } from "./select-agents.ts";
 
 type PostMessageDeps = Pick<
   Deps,
-  "db" | "redis" | "clock" | "logger" | "runLauncher" | "agentRequestCaps" | "messageAttachments" | "modelProviders"
+  | "db"
+  | "redis"
+  | "clock"
+  | "logger"
+  | "runLauncher"
+  | "agentRequestCaps"
+  | "messageAttachments"
+  | "modelProviders"
+  | "billing"
 > &
   Partial<Pick<Deps, "chatTurns">>;
 
@@ -88,6 +97,11 @@ export async function postMessageAndRequestRuns(
   deps: PostMessageDeps,
   auth: AuthContext,
   input: Parameters<typeof postMessage>[2],
+  /**
+   * ADR-0151: a Routine's scheduled firing posts nothing when the workspace has no credits for a Run, decided under the
+   * Room's lock and the balance's, in the message's transaction, so the Run it asks for is the one admitted.
+   */
+  options: { requireCredits?: boolean } = {},
 ): Promise<Awaited<ReturnType<typeof postMessage>> | { ok: false; error: { code: "agent_assist_unavailable" } }> {
   const { roomId } = input;
   const access = await requireRoomAccess(deps, auth, roomId);
@@ -98,11 +112,18 @@ export async function postMessageAndRequestRuns(
   const metis = identity?.ok ? identity.value : undefined;
   let created: QueuedRun[] = [];
   let committedAt: number | undefined;
-  const posted = await postMessage(deps, auth, input, {
+  // ADR-0151: a message that requires credits decides on them and reserves them at one instant: the decision and the
+  // Run's reservation, later in the same transaction, both expire grants by the clock, and must agree.
+  const at = options.requireCredits ? deps.clock.now() : undefined;
+  const inTx = at === undefined ? deps : { ...deps, clock: { now: () => at } };
+  const posted = await postMessage(inTx, auth, input, {
     onCommitted: (at) => {
       committedAt = at;
     },
-    admit: (tx, mentions) => admitAgentRequests(deps, auth, roomId, tx, mentions),
+    admit: async (tx, mentions) => {
+      if (options.requireCredits && !(await holdCreditsForRunIn(tx, inTx, auth))) return { code: "out_of_credits" };
+      return admitAgentRequests(inTx, auth, roomId, tx, mentions);
+    },
     queue: async (tx, event) => {
       if (event.type !== "message.posted") return [];
       const agentIds = mentionedAgents(event.payload.mentions ?? []);
@@ -111,15 +132,16 @@ export async function postMessageAndRequestRuns(
       // ADR-0122: an agent at work in the Room reads the message at its next step instead of queueing another run.
       const { rest } = metis
         ? { rest: metisIds }
-        : await steerRunsIn(tx, deps, auth, {
+        : await steerRunsIn(tx, inTx, auth, {
             roomId,
             messageSeq: event.seq,
             agentIds,
             facts: access.value,
           });
-      const queued = await queueRunsIn(tx, deps, auth, { roomId, triggerSeq: event.seq, agentIds: rest });
+      const queued = await queueRunsIn(tx, inTx, auth, { roomId, triggerSeq: event.seq, agentIds: rest });
       created = queued;
-      return queued.map((run) => run.seq);
+      // ADR-0151: a Run refused for lack of credits wrote its line too, announced with the rest.
+      return queued.flatMap((run) => (run.refusedSeq === undefined ? [run.seq] : [run.seq, run.refusedSeq]));
     },
   });
   if (!posted.ok) return posted;
