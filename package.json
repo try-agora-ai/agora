@@ -69,7 +69,7 @@
     "evals:memory": "bun run check:node && node experiments/agent-evals/run.mjs",
     "evals:long-text": "bun run check:node && node experiments/agent-evals/long-text.mjs",
     "evals:colleague-tone": "bun run check:node && node experiments/agent-evals/colleague-tone.mjs",
-    "evals:participation": "bun run check:node && node scripts/participation-eval.mjs"
+    "evals:turn-taking": "bun run check:node && node scripts/turn-taking-eval.mjs"
   },
   "devDependencies": {
     "@agora/domain": "workspace:*",

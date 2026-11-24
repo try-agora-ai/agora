@@ -1065,6 +1065,38 @@ export async function setRoomMemoryEnabled(tx: Tx, auth: AuthContext, roomId: st
     .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)));
 }
 
+/** #1328: how the Room's agents take a turn uncalled (ADR-0117). */
+export type TurnTaking = "natural" | "called_only";
+
+/**
+ * #1328: what the turn of the Room's agents reads of the Room: its kind, whether it is archived, and its turn-taking;
+ * none for a Room the workspace does not have.
+ */
+export async function findRoomTurnFacts(
+  db: Db | Tx,
+  auth: WorkspaceScope,
+  roomId: string,
+): Promise<{ kind: string; archived: boolean; turnTaking: TurnTaking } | undefined> {
+  const [row] = await db
+    .select({ kind: room.kind, archivedAt: room.archivedAt, turnTaking: room.turnTaking })
+    .from(room)
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)));
+  if (row === undefined) return undefined;
+  return {
+    kind: row.kind,
+    archived: row.archivedAt !== null,
+    turnTaking: row.turnTaking === "called_only" ? "called_only" : "natural",
+  };
+}
+
+/** #1328: sets how the Room's agents take a turn uncalled. */
+export async function setRoomTurnTaking(tx: Tx, auth: AuthContext, roomId: string, turnTaking: TurnTaking) {
+  await tx
+    .update(room)
+    .set({ turnTaking })
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)));
+}
+
 /** `SELECT ... FOR UPDATE` on the Room row (ADR-0010): appendEvent holds it until the commit. */
 export async function lockRoom(tx: Tx, auth: WorkspaceScope, roomId: string): Promise<boolean> {
   const rows = await tx

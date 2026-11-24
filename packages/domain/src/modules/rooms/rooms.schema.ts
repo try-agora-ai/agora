@@ -71,6 +71,11 @@ export const room = pgTable(
      * its items stay, read-only.
      */
     memoryEnabled: boolean("memory_enabled").notNull().default(true),
+    /**
+     * #1328 (ADR-0117): how the Room's agents take a turn uncalled. `natural`: they answer what is said to them or to
+     * the group, in the chat and in its calls; `called_only`: only when called by name or @mention.
+     */
+    turnTaking: text("turn_taking").notNull().default("natural"),
   },
   (table) => [
     // The target of room_member's composite foreign key: a member row always sits in its Room's workspace.
@@ -80,6 +85,7 @@ export const room = pgTable(
     // #439 (decision 4 of epic #437): the default Room is never archived.
     check("room_default_not_archived_check", sql`not (${table.isDefault} and ${table.archivedAt} is not null)`),
     check("room_kind_check", sql`${table.kind} in ('room', 'personal', 'direct')`),
+    check("room_turn_taking_check", sql`${table.turnTaking} in ('natural', 'called_only')`),
     // ADR-0135: one direct message per pair in a workspace; only a direct message has a pair, and it always has one.
     uniqueIndex("room_workspace_id_direct_key_key").on(table.workspaceId, table.directKey),
     check("room_direct_key_check", sql`(${table.kind} = 'direct') = (${table.directKey} is not null)`),

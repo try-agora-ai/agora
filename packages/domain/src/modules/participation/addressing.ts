@@ -34,21 +34,34 @@ function sameWords(found: string[], target: string[], exact = false): boolean {
 }
 
 /** Whether the line calls the agent named `name`; `exact` (#1307) takes no caption error, only accents and case. */
-export function callsByName(text: string, name: string, { exact = false } = {}): boolean {
+export function callsByName(text: string, name: string, { exact = false, loose = false } = {}): boolean {
   const target = words(name);
   if (target.length === 0) return false;
-  const all = words(text);
+  // #1328: a possessive is about someone, not to them ("Lumi's dashboard saved me"): it is not read as a name.
+  const plain = text.replace(/\p{L}+['’]s\b/gu, " ");
+  const all = words(plain);
   let start = 0;
   while (start < all.length && GREETINGS.has(all[start] ?? "")) start += 1;
-  if (sameWords(all.slice(start, start + target.length), target, exact)) return true;
-  if (all.length >= target.length && sameWords(all.slice(-target.length), target, exact)) return true;
-  return text
-    .split(",")
-    .slice(0, -1)
-    .some((part) => {
-      const before = words(part);
-      return before.length >= target.length && sameWords(before.slice(-target.length), target, exact);
-    });
+  const atStart = sameWords(all.slice(start, start + target.length), target, exact);
+  const atEnd = all.length >= target.length && sameWords(all.slice(-target.length), target, exact);
+  // `loose` (a request to be quiet): the name at the start or the end is enough.
+  if (loose) return atStart || atEnd;
+  // #1328 (ADR-0117): only the plain call. The name after a greeting ("oi Atlas"), or opening a question ("atlas qual
+  // foi o valor"); else the name set apart by punctuation ("Atlas, …", "…, Lumi?").
+  // A question may open after the name: "atlas qual foi o valor", "Lumi, how many leads?".
+  const asks = isQuestion(text) || (atStart && opensQuestion(all.slice(start + target.length)));
+  // At the end only set apart by a comma ("…, Lumi?"): "did Bruno ask Atlas?" is about Atlas, not to it.
+  if ((atStart && start > 0) || (atStart && asks)) return true;
+  // Set apart by a comma, a colon, an exclamation or a dash ("Atlas! …", "Atlas — …"), the part is the name alone, or names joined ("Atlas e
+  // Lumi, …"): a part that only ends with it ("did Bruno ask Atlas, …") is a sentence about it.
+  const parts = plain.split(/[,:;!—–]|\s-\s/).map((part) => words(part));
+  const alone = (part: string[]) =>
+    part.length >= target.length &&
+    part.length <= target.length + 2 &&
+    sameWords(part.slice(-target.length), target, exact);
+  const last = parts.at(-1) ?? [];
+  if (parts.length > 1 && last.length === target.length && sameWords(last, target, exact)) return true;
+  return parts.slice(0, -1).some(alone);
 }
 
 const QUESTION_STARTS = [
@@ -65,9 +78,7 @@ const QUESTION_STARTS = [
   "porque",
   "o que",
   "sera que",
-  "alguem sabe",
-  "alguem lembra",
-  "alguem tem",
+  "alguem",
   "voces sabem",
   "voces lembram",
   "sabe se",
@@ -81,6 +92,13 @@ const QUESTION_STARTS = [
   "why",
   "which",
   "does anyone",
+  "is anyone",
+  "is anybody",
+  "can anyone",
+  "can someone",
+  "could anyone",
+  "could someone",
+  "has anyone",
   "do we",
   "did we",
   "is there",
@@ -89,75 +107,13 @@ const QUESTION_STARTS = [
 
 /** Whether the line is a question: a question mark, or, since captions often drop it, a question word first. */
 export function isQuestion(text: string): boolean {
-  if (text.trim().endsWith("?")) return true;
-  const start = words(text).slice(0, 2).join(" ");
+  return text.trim().endsWith("?") || opensQuestion(words(text));
+}
+
+/** Whether these words open with a question word ("qual", "how", "does anyone"…). */
+function opensQuestion(all: string[]): boolean {
+  const start = all.slice(0, 2).join(" ");
   return QUESTION_STARTS.some((opening) => start === opening || start.startsWith(`${opening} `));
-}
-
-const GREETING_STARTS = [
-  "oi",
-  "ola",
-  "ei",
-  "e ai",
-  "salve",
-  "bom dia",
-  "boa tarde",
-  "boa noite",
-  "hey",
-  "hi",
-  "hello",
-  "good morning",
-  "good afternoon",
-  "good evening",
-];
-
-/** #1307: whether the line opens with a greeting; the caller has already ruled out one addressed to someone. */
-export function isGreeting(text: string): boolean {
-  const start = words(text).slice(0, 2).join(" ");
-  return GREETING_STARTS.some((opening) => start === opening || start.startsWith(`${opening} `));
-}
-
-/** Words that put a question to everyone present, not to one person: "does anyone…", "alguém sabe…", "vocês…". */
-const TO_THE_GROUP = new Set([
-  "anyone",
-  "anybody",
-  "someone",
-  "somebody",
-  "everyone",
-  "everybody",
-  "guys",
-  "folks",
-  "alguem",
-  "voces",
-  "pessoal",
-  "galera",
-  "gente",
-]);
-
-/** Words that call on everyone at a question's end, after a comma: "…, guys?", "…, pessoal?". */
-const VOCATIVES = new Set(["guys", "folks", "everyone", "everybody", "all", "pessoal", "galera", "gente", "voces"]);
-
-/** Words that may open a question before its subject: "does anyone…", "can someone…". */
-const AUXILIARIES = new Set(["does", "do", "is", "are", "can", "could", "will", "would", "has", "have", "did"]);
-
-/**
- * #1307: whether the line is a question plainly put to everyone present, not one a "you" may aim at one person. The
- * group word must be its subject ("anyone know…", "does anyone…", "alguém sabe…") or call on the group at its end
- * ("…, guys?"); one elsewhere is an object ("did you tell anyone?") and leaves the question to the judge.
- */
-export function isGroupQuestion(text: string): boolean {
-  if (!isQuestion(text)) return false;
-  const all = words(text);
-  const [first = "", second = ""] = all;
-  return TO_THE_GROUP.has(first) || (AUXILIARIES.has(first) && TO_THE_GROUP.has(second)) || calledAtEnd(text);
-}
-
-/** Whether the question ends calling on everyone, set apart by a comma ("…, guys?"), not with an object ("tell anyone?"). */
-function calledAtEnd(text: string): boolean {
-  const comma = text.lastIndexOf(",");
-  if (comma < 0) return false;
-  const after = words(text.slice(comma + 1));
-  return after.length > 0 && after.length <= 2 && VOCATIVES.has(after.at(-1) ?? "");
 }
 
 /** Whether the line asks to be quiet, in Portuguese or English. */
@@ -179,4 +135,93 @@ function editDistance(a: string, b: string): number {
     }
   }
   return previous[b.length] ?? 0;
+}
+
+/** #1328: words that only thank, agree or acknowledge, in Portuguese and English. */
+const ACKNOWLEDGEMENTS = new Set([
+  "obrigado",
+  "obrigada",
+  "obg",
+  "valeu",
+  "vlw",
+  "brigado",
+  "brigada",
+  "ok",
+  "okay",
+  "okk",
+  "beleza",
+  "blz",
+  "perfeito",
+  "perfeita",
+  "otimo",
+  "otima",
+  "show",
+  "top",
+  "massa",
+  "combinado",
+  "fechado",
+  "entendi",
+  "certo",
+  "isso",
+  "sim",
+  "boa",
+  "legal",
+  "thanks",
+  "thank",
+  "you",
+  "thx",
+  "ty",
+  "cheers",
+  "great",
+  "perfect",
+  "cool",
+  "awesome",
+  "nice",
+  "got",
+  "it",
+  "sounds",
+  "good",
+  "sure",
+  "yes",
+  "yep",
+  "alright",
+  "noted",
+  "muito",
+  "much",
+  "so",
+  "a",
+  "e",
+  "and",
+  "entao",
+  "mesmo",
+]);
+
+/**
+ * #1328: whether the line only thanks, agrees or acknowledges ("valeu!", "perfect, thank you Atlas", "👍"), counting the
+ * names of who is present as part of it. Such a line asks nothing: no agent answers it, called by name or not.
+ */
+export function isAcknowledgement(text: string, names: string[]): boolean {
+  const named = new Set(names.flatMap((name) => words(name)));
+  const said = words(text).filter((word) => !named.has(word));
+  return said.every((word) => ACKNOWLEDGEMENTS.has(word));
+}
+
+/**
+ * #1328: the names of `names` said together as the line's opening, joined by "e", "and" or commas ("Atlas e Lumi, …",
+ * "lumi and nina i want…"): a call to all of them, where `callsByName` only sees the first.
+ */
+export function namesJoined(text: string, names: string[]): string[] {
+  const all = words(text);
+  const byWord = new Map(names.map((name) => [words(name).join(" "), name]));
+  const found: string[] = [];
+  let at = 0;
+  while (at < all.length && GREETINGS.has(all[at] ?? "")) at += 1;
+  for (;;) {
+    const name = byWord.get(all[at] ?? "");
+    if (name === undefined) break;
+    found.push(name);
+    at += 1;
+    if (all[at] === "e" || all[at] === "and") at += 1;
+  }
+  return found;
 }

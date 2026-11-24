@@ -8,6 +8,12 @@ const required = {
   OPENAI_API_KEY: "sk-test",
 };
 
+// fails if: the turn's judge of the chat and the call does not default to the cheap model, or cannot be chosen (#1328)
+it("configures the turn's judge model and defaults to Luna", () => {
+  expect(loadConfig(required).turnJudgeModel).toBe("gpt-6-luna");
+  expect(loadConfig({ ...required, TURN_JUDGE_MODEL: "gpt-6.1-sol" }).turnJudgeModel).toBe("gpt-6.1-sol");
+});
+
 // fails if: deployment configuration cannot choose the memory model or the default changes silently
 it("configures the maintenance model and defaults to Luna", () => {
   expect(loadConfig(required).memoryMaintenanceModel).toBe("gpt-6-luna");
@@ -64,6 +70,7 @@ it("with only the required variables, a run uses the starting values of #18, #20
     openai: { apiKey: "sk-test" },
     billing: { multipliers: { text: 3, voice: 3, meeting: 3 } },
     memoryMaintenanceModel: "gpt-6-luna",
+    turnJudgeModel: "gpt-6-luna",
     logLevel: "info",
     maxHeartbeatThrottleMs: 2_000,
     shutdownGraceMs: 0,
@@ -417,7 +424,6 @@ it("calls are on only with CALLS=on", () => {
   expect(loadConfig(required).calls).toBeUndefined();
   expect(loadConfig({ ...required, CALLS: "off" }).calls).toBeUndefined();
   expect(loadConfig({ ...required, CALLS: "on" }).calls).toEqual({
-    judgeModel: "gpt-6-luna",
     notesModel: "gpt-6-luna",
     proactivity: "speak",
     questionWaitMs: 2_000,

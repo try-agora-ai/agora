@@ -82,6 +82,8 @@ type Props = {
   onJoin?: () => void;
   /** #441: the Room is archived, read-only (#439). */
   archived?: boolean;
+  /** #1328: in Settings, how the Room's agents join the conversation; absent, the section is not shown. */
+  turnTaking?: ReactNode;
   /** #1294: the Calls section, the Room's calls and each one's page; absent, the panel has no Calls. */
   calls?: ReactNode;
   /** "Archive Room", for who the API lets archive it: never in the General. Opens its confirmation. */
@@ -571,6 +573,7 @@ export function RoomSettings(props: Props) {
                     )}
                   </section>
                 )}
+                {known === "settings" && props.turnTaking}
                 {known === "settings" && (
                   <section aria-label="Leave and archive" className="flex flex-col gap-3 border-t border-border pt-5">
                     <SectionHeading title="Leave and archive" />

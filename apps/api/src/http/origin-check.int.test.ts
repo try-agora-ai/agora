@@ -216,6 +216,8 @@ const WRITE_ROUTES = [
   "POST /rooms/:roomId/memory/:memoryId/erase",
   "PUT /rooms/:roomId/memory/settings",
   "PUT /rooms/:roomId/memory/workspace-settings",
+  // #1328: an admin switches how the Room's agents join the conversation.
+  "PUT /rooms/:roomId/turn-taking",
   "PUT /room-memory/settings",
   "POST /memory-propagation/routes",
   "POST /rooms/:roomId/read",

@@ -36,6 +36,16 @@ export type CreateRoomBody = z.infer<typeof CreateRoomBody>;
 export const RenameRoomBody = z.strictObject({ eventId: EventId, name: RoomName });
 export type RenameRoomBody = z.infer<typeof RenameRoomBody>;
 
+/**
+ * #1328 (ADR-0117): how the Room's agents take a turn uncalled, in its chat and in its calls. `natural`: they answer
+ * what is said to them or to the group, as colleagues do; `called_only`: only a mention or their name calls them.
+ */
+const TurnTaking = z.enum(["natural", "called_only"]);
+
+/** Body and answer of `PUT /rooms/:roomId/turn-taking`: an admin of the Room switches it (#1328). */
+export const RoomTurnTakingBody = z.strictObject({ turnTaking: TurnTaking });
+export type RoomTurnTakingBody = z.infer<typeof RoomTurnTakingBody>;
+
 export const RoomParam = z.strictObject({ roomId: RoomId });
 
 /** #439: body of `POST /rooms/:roomId/archive` and `…/restore`; `eventId` as in a message, a resend changes nothing. */
@@ -203,6 +213,10 @@ export const RoomResponse = RoomSummary.extend({
   // #1244 (ADR-0143): "Bring agent to meeting", where the meeting gateway is configured and the person may bring agents
   // of the Room to an external meeting; false in an answer of an API from before #1244.
   canBringAgentToMeeting: z.boolean().default(false),
+  // #1328: how the Room's agents take a turn uncalled, and whether the person switches it; "natural" and false in an
+  // answer of an API from before #1328.
+  turnTaking: TurnTaking.default("natural"),
+  canChangeTurnTaking: z.boolean().default(false),
 });
 export type RoomResponse = z.infer<typeof RoomResponse>;
 

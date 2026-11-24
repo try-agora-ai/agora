@@ -12,6 +12,7 @@ import type { ActivityExecuteInput, ActivityInboundCallsInterceptor, Next } from
 import { type NativeConnection, Worker } from "@temporalio/worker";
 import { createAgentAssistActivities } from "./activities/agent-assists.ts";
 import { createCallActivitiesIfConfigured } from "./activities/calls.ts";
+import { createChatTurnActivities } from "./activities/chat-turns.ts";
 import { createDraftActivities } from "./activities/draft-rewrites.ts";
 import { createActivities, createApprovalActivities } from "./activities/index.ts";
 import { createCheckpointActivities } from "./activities/room-checkpoint.ts";
@@ -117,6 +118,8 @@ export function createRunWorker(options: RunWorkerOptions): Promise<Worker> {
       ...createCheckpointActivities(options.deps),
       // #1043: the turns of the agents in a call, and their voice; #1070, only when calls are configured.
       ...createCallActivitiesIfConfigured(options.deps),
+      // #1328: the turn of a Room's agents after a message that @mentions none.
+      ...createChatTurnActivities(options.deps),
       // ADR-0123: a Routine's firing, started by its Temporal Schedule.
       ...createRoutineActivities(options.deps),
       // #709 (d): a draft rewritten by the workspace's model.

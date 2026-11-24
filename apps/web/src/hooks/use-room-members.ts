@@ -48,9 +48,16 @@ type Agent = RoomResponse["agents"][number];
  */
 type OpenedRoom = Omit<
   RoomResponse,
-  "agents" | "members" | keyof RoomPermissions | "archived" | "canArchive" | "canRestore"
+  | "agents"
+  | "members"
+  | keyof RoomPermissions
+  | "archived"
+  | "canArchive"
+  | "canRestore"
+  | "turnTaking"
+  | "canChangeTurnTaking"
 > &
-  Partial<Pick<RoomResponse, "archived" | "canArchive" | "canRestore">> & {
+  Partial<Pick<RoomResponse, "archived" | "canArchive" | "canRestore" | "turnTaking" | "canChangeTurnTaking">> & {
     agents?: Agent[];
     members: OpenedMember[];
   };
