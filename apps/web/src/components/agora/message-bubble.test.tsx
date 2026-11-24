@@ -163,6 +163,10 @@ it("an agent's reply has its action bar at the end of its author line", () => {
   expect(getComputedStyle(screen.getByTestId("message-text").closest("[data-message-body]") ?? column).position).toBe(
     "static",
   );
+  // A long name wraps before the bar instead of going under it.
+  expect(getComputedStyle(screen.getByText("Atlas").closest("div") ?? column).paddingRight).toBe(
+    "calc(var(--spacing) * 25)",
+  );
 });
 
 // fails if: the actions leave their one bar, or Tab reaches them in another order than the bar shows (#1304)
@@ -199,6 +203,21 @@ it("the bar shows on focus, and Escape hides it and brings the focus back to the
   expect(getComputedStyle(rail()).opacity).toBe("0%");
   act(() => screen.getByRole("button", { name: "Copy link" }).focus());
   expect(getComputedStyle(rail()).opacity).toBe("100%");
+});
+
+// fails if: the words after a copy keep the bar in view after Escape, or Escape silences them (#1304)
+it("Escape hides the bar while it says Copied, and the status keeps it", async () => {
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
+  applyAppStyles();
+  render(<MessageBubble side="start" actor="person" state="default" authorName="Bea" text="oi" />);
+  const copy = screen.getByRole("button", { name: "Copy message" });
+  act(() => copy.focus());
+  fireEvent.click(copy);
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Copied"));
+  expect(getComputedStyle(rail()).opacity).toBe("100%");
+  fireEvent.keyDown(copy, { key: "Escape" });
+  expect(getComputedStyle(rail()).opacity).toBe("0%");
+  expect(screen.getByRole("status")).toHaveTextContent("Copied");
 });
 
 // fails if: touch has no way to open the bar without hover, or Escape does not close it back to its button (#1304)

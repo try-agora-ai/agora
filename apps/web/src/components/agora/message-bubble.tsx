@@ -235,10 +235,11 @@ function MessageContent(props: Props) {
       className={cn(
         "absolute z-10 flex items-center gap-2 transition-opacity motion-reduce:transition-none pointer-coarse:static pointer-coarse:opacity-100 max-sm:static max-sm:opacity-100",
         place,
-        copyState !== undefined
-          ? "opacity-100"
-          : dismissed
-            ? "opacity-0"
+        // Escape wins over the words after a copy, which the status has already said.
+        dismissed
+          ? "opacity-0"
+          : copyState !== undefined
+            ? "opacity-100"
             : "opacity-0 group-focus-within/message:opacity-100 group-hover/message:opacity-100",
         !barOpen && "pointer-coarse:hidden max-sm:hidden",
         agent && "pointer-coarse:self-start max-sm:self-start",
@@ -358,7 +359,14 @@ function MessageContent(props: Props) {
           agent ? "max-w-4xl" : "max-w-[calc(var(--container-2xl)+(--spacing(25)))]",
         )}
       >
-        <div className={cn("flex flex-col gap-0.5", continuation && "sr-only")}>
+        <div
+          className={cn(
+            "flex flex-col gap-0.5",
+            continuation && "sr-only",
+            // #1304: an agent's author line keeps the bar's width, so a long name wraps before the bar covers it.
+            agent && "pr-25 pointer-coarse:pr-0 max-sm:pr-0",
+          )}
+        >
           <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm leading-5 font-medium">
             {own ? (
               // #873: no name on sight, as the side already says who wrote it; a screen reader still hears the author.
