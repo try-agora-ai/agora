@@ -73,6 +73,7 @@ it("with only the required variables, a run uses the starting values of #18, #20
     billingGraceMs: 604_800_000,
     meetingGatewaySweep: { quietForMs: 300_000, checkEveryMs: 60_000 },
     agentRequestCaps: { messageMaxAgents: 3, agentMaxQueuedRuns: 5 },
+    billingEnforcement: { enforcement: "off", runReserveMillicredits: 5_000 },
     toolServerAllowedHosts: [],
     run: {
       heartbeatIntervalMs: 2_000,
@@ -452,4 +453,17 @@ it("reads the billing multiplier, 3 by default, with an optional override by kin
     expect(() => loadConfig({ ...required, BILLING_MULTIPLIER: wrong })).toThrow(ConfigError);
     expect(() => loadConfig({ ...required, BILLING_MULTIPLIER_MEETING: wrong })).toThrow(ConfigError);
   }
+});
+
+// fails if: the switch of credits is read as anything but off or on, or the reservation is not in millicredits
+// (ADR-0151)
+it("BILLING_ENFORCEMENT is off or on, and the reservation of a Run is read in credits", () => {
+  expect(
+    loadConfig({ ...required, BILLING_ENFORCEMENT: "on", BILLING_RUN_RESERVE_CREDITS: "12" }).billingEnforcement,
+  ).toEqual({
+    enforcement: "on",
+    runReserveMillicredits: 12_000,
+  });
+  expect(() => loadConfig({ ...required, BILLING_ENFORCEMENT: "yes" })).toThrow(ConfigError);
+  expect(() => loadConfig({ ...required, BILLING_RUN_RESERVE_CREDITS: "0" })).toThrow(ConfigError);
 });

@@ -2,6 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { errorFields } from "../../platform/logger.ts";
+import { releaseRunIn } from "../billing/index.ts";
 import { type ArchiveCancelled, appendEventIn, archiveRoom } from "../rooms/index.ts";
 import { findRunApprovals } from "./approvals.repo.ts";
 import { findOpenRuns, markRunStopped, transitionRun } from "./runs.repo.ts";
@@ -37,6 +38,8 @@ export async function archiveRoomStoppingRuns(
           outcome: "removed_from_queue",
           stoppedBy: auth.userId,
         });
+        // ADR-0151: a queued run never starts now, so it gives its reservation of credits back here.
+        await releaseRunIn(tx, deps, auth, { runId: run.id });
         await appendEventIn(tx, deps, auth, removedEvent(run, auth), {
           // The system records a change already made, under this same lock (ADR-0030).
           authorize: async () => ({ ok: true, value: undefined }),

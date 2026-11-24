@@ -105,6 +105,13 @@ const WorkerEnv = z.object({
    * Each kind of use may override it. Read and validated only: no credit is debited yet.
    */
   BILLING_MULTIPLIER: multiplier.default(3),
+  /**
+   * #1332 (ADR-0151): `on`, a Run is refused or stopped when its workspace runs out of credits; `off` (the default), every
+   * use is still debited, in shadow, and nothing is refused. Turning it on in staging is the founder's decision.
+   */
+  BILLING_ENFORCEMENT: z.enum(["off", "on"]).default("off"),
+  /** #1332 (ADR-0151): the credits a Run holds from its admission to its end: about a typical call (discovery §3.3). */
+  BILLING_RUN_RESERVE_CREDITS: z.coerce.number().int().min(1).max(1_000).default(5),
   BILLING_MULTIPLIER_TEXT: multiplier.optional(),
   BILLING_MULTIPLIER_VOICE: multiplier.optional(),
   BILLING_MULTIPLIER_MEETING: multiplier.optional(),
@@ -426,6 +433,11 @@ export function loadConfig(env: Env = process.env) {
             questionWaitMs: parsed.CALL_QUESTION_WAIT_MS,
           }
         : undefined,
+    // ADR-0151: 1 credit is 1,000 millicredits (ADR-0146).
+    billingEnforcement: {
+      enforcement: parsed.BILLING_ENFORCEMENT,
+      runReserveMillicredits: parsed.BILLING_RUN_RESERVE_CREDITS * 1_000,
+    },
     agentRequestCaps: { messageMaxAgents: parsed.MESSAGE_MAX_AGENTS, agentMaxQueuedRuns: parsed.AGENT_MAX_QUEUED_RUNS },
     // ADR-0124: "development" asks for the derived pair, only there.
     vapid:

@@ -125,6 +125,7 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
       },
     }),
     agentRequestCaps: config.agentRequestCaps,
+    billing: config.billingEnforcement,
     // ADR-0124: browser notifications with the configured keys, or the derived pair in development only.
     ...(config.vapid !== undefined && {
       webPush: createWebPush(config.vapid === "development" ? developmentVapidKeys() : config.vapid),

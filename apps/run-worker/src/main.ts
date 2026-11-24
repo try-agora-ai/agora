@@ -89,6 +89,8 @@ const deps = {
   redis,
   clock: systemClock,
   logger,
+  // ADR-0151: the switch of credits, for the admission of a Routine's Run and the check before each call.
+  billing: config.billingEnforcement,
   agentRuntime: createAgentRuntime(config),
   memoryMaintenanceModel: config.memoryMaintenanceModel,
   // #250: the agent's search in the Room's Collections; #332: in the run's trace, with its id.

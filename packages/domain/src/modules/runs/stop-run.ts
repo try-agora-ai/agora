@@ -4,6 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import { releaseRunIn } from "../billing/index.ts";
 import { canStopRun } from "../policy/index.ts";
 import {
   announceRoomEvent,
@@ -84,6 +85,8 @@ export async function stopRun(
           stoppedBy: auth.userId,
         });
         if (!removed) throw new Error("A queued run under its Room's lock could not be removed");
+        // ADR-0151: it never starts, so its end in the run worker never comes to give its credits back.
+        await releaseRunIn(tx, deps, auth, { runId: run.id });
         const written = await appendEventIn(tx, deps, auth, removedEvent(run, auth), {
           // The system records a change already made, under this same lock (ADR-0030).
           authorize: async () => ok(undefined),

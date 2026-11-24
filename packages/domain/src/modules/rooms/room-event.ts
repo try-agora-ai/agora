@@ -104,7 +104,8 @@ type RoomArchiveChange =
  */
 export type RunStatus = "queued" | "working" | "awaiting_approval" | "done" | "failed" | "limit_reached" | "cancelled";
 
-const RUN_LIMITS = ["step_limit", "active_time_limit", "cost_limit"] as const;
+// ADR-0151: `credit_limit`, the workspace ran out of credits, at the Run's admission or before a call to the model.
+const RUN_LIMITS = ["step_limit", "active_time_limit", "cost_limit", "credit_limit"] as const;
 // #305: `permissions_changed`, the Room's permissions changed through every redo of the reply. #308: `held_by_gate`, the
 // reply still cited a document outside the Room's slices after every redo.
 export const RUN_FAILURES = [

@@ -4,14 +4,24 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import type { AgentRuntime, AgentTranscript, AgentUsage, BillingPath } from "../../ports/agent-runtime.ts";
+import { creditsOf, runCreditsOf } from "../billing/index.ts";
 import { matchesMemorySource, type RecalledMemory } from "../memory/index.ts";
 import { listGateEntries, type RunLimit } from "../rooms/index.ts";
 import { markedSources, type RetrievedSource } from "./citations.ts";
 import { modelSteps } from "./model-steps.ts";
 import { readRunMemory } from "./read-run-memory.ts";
 import { type RunAccessLost, runMayAnswer } from "./run-access.ts";
-import { afterModelCall, afterWork, passedLimit, type RunLimits, type RunSpent, reachedLimit } from "./run-budget.ts";
+import {
+  afterModelCall,
+  afterWork,
+  passedLimit,
+  type RunLimits,
+  type RunSpent,
+  reachedLimit,
+  toMicroUsd,
+} from "./run-budget.ts";
 import { buildRunContext } from "./run-context.ts";
+import { runCreditGuard } from "./run-credits.ts";
 import { contextBudget, DYNAMIC_BAND_TOKENS, systemPromptOf, tokensOf } from "./run-prompt.ts";
 import { takeRunSteering } from "./run-steering.ts";
 import { attemptUsageRecorder, type RunUsageEvents } from "./run-usage-events.ts";
@@ -84,7 +94,7 @@ export type ResumedReply = {
  * aborted one with unknown usage; every write is done before the attempt's spending is.
  */
 export async function generateRunReply(
-  deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex" | "redis" | "messageAttachments"> & {
+  deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex" | "redis" | "messageAttachments" | "billing"> & {
     agentRuntime: AgentRuntime;
   } & ToolGatewayDeps,
   auth: AuthContext,
@@ -152,7 +162,7 @@ type GenerateInput = {
 };
 
 async function generate(
-  deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex" | "redis" | "messageAttachments"> & {
+  deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex" | "redis" | "messageAttachments" | "billing"> & {
     agentRuntime: AgentRuntime;
   } & ToolGatewayDeps,
   auth: AuthContext,
@@ -168,7 +178,10 @@ async function generate(
   if (!run) return err({ code: "run_not_found" });
   const allowed = await runMayAnswer(deps, auth, run);
   if (!allowed.ok) return allowed;
-  const already = reachedLimit(input.spent, input.limits);
+  // ADR-0151: what the Run may still spend in credits, when running out stops it; the run worker always records usage.
+  const credits = input.usageEvents && runCreditGuard(await runCreditsOf(deps, auth, { runId: input.runId }));
+  const outOfCredits = (): RunLimit | null => (credits?.exhausted() ? "credit_limit" : null);
+  const already = reachedLimit(input.spent, input.limits) ?? outOfCredits();
   if (already) return ok(stopped(deps, input.runId, already, input.spent));
   let memorySources: RecalledMemory[] = [];
   const onMemorySources = (items: RecalledMemory[]) => {
@@ -183,6 +196,8 @@ async function generate(
   if (!context.ok) return context;
 
   let spent = input.spent;
+  /** ADR-0036, ADR-0151: the limit the Run is at before its next call: the Run's own, then the workspace's credits. */
+  const limitNow = () => reachedLimit(spent, input.limits) ?? outOfCredits();
   const record = (next: RunSpent) => {
     spent = afterWork({ ...next, activeMs: input.spent.activeMs }, deps.clock.now().getTime() - startedAt);
     input.onSpent(spent);
@@ -238,7 +253,7 @@ async function generate(
     }),
     // ADR-0036: a call to a tool is a step, counted before it runs; at a limit it does not run.
     step: () => {
-      if (reachedLimit(spent, input.limits) !== null) return false;
+      if (limitNow() !== null) return false;
       record({ ...spent, steps: spent.steps + 1 });
       return true;
     },
@@ -317,7 +332,7 @@ async function generate(
         requestedBy: run.requestedBy,
         model: context.value.model,
       },
-      input.usageEvents,
+      { ...input.usageEvents, onDebited: (available) => credits?.landed(available) },
       fixedTokens + bands.snapshot + bands.conversation + bands.dynamic,
     );
   input.recorder.current = recorder;
@@ -352,21 +367,23 @@ async function generate(
         // #1321: a call heard after the abort is the one cut short: the provider reports zero for it (ADR-0037).
         if (input.signal.aborted) recorder?.aborted();
         else recorder?.known(usage);
+        // ADR-0151: the call's credits, counted at once; the subscription's calls cost none.
+        if (usage.billingPath !== "subscription" && input.usageEvents)
+          credits?.spend(creditsOf(toMicroUsd(usage.costUsd), input.usageEvents.multiplier));
         input.onUsage(usage);
         record(afterModelCall(spent, usage));
-        return reachedLimit(spent, input.limits) === null;
+        return limitNow() === null;
       },
       // ADR-0122: a steer is read only while the run may make the call it adds; one left unread goes with the run's end.
       takeSteering: async () => {
-        if (permissionsChangedTo !== null || pending !== undefined || reachedLimit(spent, input.limits) !== null)
-          return [];
+        if (permissionsChangedTo !== null || pending !== undefined || limitNow() !== null) return [];
         return takeRunSteering(deps, auth, { runId: input.runId });
       },
       onUnpostedText: unposted,
       // ADR-0036: the time the tools took counts before the next call; the last record is from before they ran.
       mayCallModelAgain: () => {
         record(spent);
-        return permissionsChangedTo === null && reachedLimit(spent, input.limits) === null;
+        return permissionsChangedTo === null && limitNow() === null;
       },
     });
   } finally {
@@ -409,11 +426,12 @@ async function generate(
     });
   }
   if (reply.kind === "stopped") {
-    const limit = reachedLimit(spent, input.limits);
+    const limit = limitNow();
     if (limit === null) throw new Error("The agent runtime stopped a reply below every limit");
     return ok(stopped(deps, input.runId, limit, spent));
   }
-  const passed = passedLimit(spent, input.limits);
+  // ADR-0151: a reply whose last call left the workspace below zero is not posted, as one past the Run's own limits.
+  const passed = passedLimit(spent, input.limits) ?? (credits?.overdrawn() ? "credit_limit" : null);
   if (passed) {
     unposted(reply.text.length);
     return ok(stopped(deps, input.runId, passed, spent));
