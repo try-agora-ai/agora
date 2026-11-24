@@ -6,6 +6,7 @@ import { holdWorkspaceRow } from "../identity/index.ts";
 import type { PlanFacts } from "../policy/index.ts";
 import { findStoredTotals } from "../storage/index.ts";
 import {
+  hasCreditGrant,
   insertOrLockWorkspacePlan,
   insertPlanChange,
   listPlanChanges,
@@ -83,10 +84,16 @@ export async function setWorkspacePlan(
   return ok({ changed: outcome.changed, plan: outcome.current, ...granted.value });
 }
 
-/** The cycle's grant, keyed by the plan and the cycle's start: granted once however often it is asked. */
+/**
+ * The cycle's grant, keyed by the plan and the cycle's start: granted once however often it is asked. A cycle already
+ * granted is not granted again, nor checked against today's catalog or the balance's limit: its terms were those of
+ * the day it was granted.
+ */
 async function grantCycle(deps: PlanDeps, scope: WorkspaceScope, cycle: PlanRow, actor: string) {
   const grant = PLAN_CATALOG[cycle.plan].cycleGrant;
   if (!grant) return ok({ grantedMillicredits: 0, entries: {} });
+  const idempotencyKey = `plan_cycle:${cycle.plan}:${cycle.cycleStartedAt.toISOString()}`;
+  if (await hasCreditGrant(deps.db, scope, idempotencyKey)) return ok({ grantedMillicredits: 0, entries: {} });
   const amountMillicredits = grant.credits * MILLICREDITS_PER_CREDIT;
   const granted = await grantCredits(deps, scope, {
     kind: grant.kind,
@@ -94,7 +101,7 @@ async function grantCycle(deps: PlanDeps, scope: WorkspaceScope, cycle: PlanRow,
     expiresAt: cycle.cycleEndsAt,
     source: "plan",
     actor,
-    idempotencyKey: `plan_cycle:${cycle.plan}:${cycle.cycleStartedAt.toISOString()}`,
+    idempotencyKey,
   });
   if (!granted.ok) return granted;
   const entries = granted.value.entries;

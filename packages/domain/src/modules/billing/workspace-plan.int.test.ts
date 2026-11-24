@@ -6,6 +6,7 @@ import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { canIndexKnowledge, canStoreFile, canUseModel } from "../policy/index.ts";
 import { takeStorageSnapshots } from "../storage/index.ts";
 import { findCreditBalance } from "./credit-balance.ts";
+import { PLAN_CATALOG } from "./plan-catalog.ts";
 import { findPlanFacts, findWorkspacePlan, setWorkspacePlan } from "./workspace-plan.ts";
 
 // ADR-0149: the workspace's plan, its history, the credits of each cycle granted once, and the facts the policy
@@ -94,6 +95,26 @@ it("setting a plan grants the cycle's credits once and records who changed it", 
   );
   expect(deps.logger.lines.filter((line) => line.msg === "workspace plan changed")).toHaveLength(1);
   expect(JSON.stringify(deps.logger.lines)).not.toContain("gabriel");
+});
+
+// fails if: setting the plan again within a cycle already granted re-checks the grant against today's catalog and
+// fails when the catalog changed its credits meanwhile (review of #1325)
+it("setting the plan again within a granted cycle keeps that grant, whatever the catalog says now", async () => {
+  const { deps } = movableDeps();
+  const acme = await workspace(deps);
+  await setWorkspacePlan(deps, acme, { plan: "starter", ...byGabriel });
+
+  const before = PLAN_CATALOG.starter.cycleGrant;
+  PLAN_CATALOG.starter.cycleGrant = { credits: 11_000, kind: "plan_monthly" };
+  try {
+    expect(await setWorkspacePlan(deps, acme, { plan: "starter", ...byGabriel })).toMatchObject({
+      ok: true,
+      value: { changed: false, grantedMillicredits: 0, entries: {} },
+    });
+  } finally {
+    PLAN_CATALOG.starter.cycleGrant = before;
+  }
+  expect((await balanceOf(deps, acme)).available).toBe(10_000_000);
 });
 
 // fails if: two operators setting the same plan at once both change it or both grant (issue #1325)

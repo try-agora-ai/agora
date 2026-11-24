@@ -309,3 +309,12 @@ const planColumns = {
   cycleStartedAt: workspacePlan.cycleStartedAt,
   cycleEndsAt: workspacePlan.cycleEndsAt,
 };
+
+/** Whether the workspace already has the grant of this key (ADR-0149: a plan's cycle is granted once). */
+export async function hasCreditGrant(db: Db | Tx, scope: WorkspaceScope, idempotencyKey: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: creditGrant.id })
+    .from(creditGrant)
+    .where(and(inWorkspace(creditGrant.workspaceId, scope), eq(creditGrant.idempotencyKey, idempotencyKey)));
+  return row !== undefined;
+}

@@ -107,41 +107,83 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-/** `125000` as code may write it: `125000` or `125_000`. */
-const written = (n: number) => {
+/**
+ * The ways code may write `n`: `125000`, `125_000`, and, for a round number, `1e9`, `1.0e9`, `1e+9` or `1E9`. The
+ * catalog's prices are cents and micro-dollars: their dollars (`100` for `10_000` cents) are numbers of their own.
+ */
+function written(n: number): RegExp {
   const grouped = String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "_?");
-  return new RegExp(`(^|[^0-9_.])${grouped}(?![0-9_])`);
-};
+  const zeros = /0+$/.exec(String(n))?.[0].length ?? 0;
+  const forms = [grouped];
+  if (zeros >= 3) forms.push(`${String(n).slice(0, -zeros)}(?:\\.0+)?[eE]\\+?${zeros}`);
+  return new RegExp(`(^|[^0-9_.])(?:${forms.join("|")})(?![0-9_]|\\.[0-9]|[eE]\\+?[0-9])`);
+}
 
-// fails if: a plan's limit or price is written outside the catalog, where changing the catalog would not change it
-// (issue #1325). Numbers below 2,000 (dollars, GB counts) are everywhere and are left to review.
-it("no plan number is written outside the catalog", () => {
-  const numbers = new Set<number>();
+/** The catalog's numbers: the large ones as stored, and the small ones a person types (dollars, gigabytes). */
+function catalogNumbers() {
+  const large = new Set<number>();
+  const small = new Set<number>();
+  const add = (value: number | null | undefined) => {
+    if (typeof value !== "number" || value <= 0) return;
+    (value >= 2_000 ? large : small).add(value);
+  };
   for (const plan of PLANS) {
     const terms = PLAN_CATALOG[plan];
-    for (const value of [
-      terms.monthlyPriceUsdCents,
-      terms.cycleGrant?.credits,
-      terms.cycleGrant && terms.cycleGrant.credits * 1_000,
-      terms.extraCreditPriceMicroUsd,
-      terms.storedFileBytesLimit,
-      terms.indexedChunksLimit,
-    ]) {
-      if (typeof value === "number" && value >= 2_000) numbers.add(value);
-    }
+    add(terms.monthlyPriceUsdCents);
+    if (terms.monthlyPriceUsdCents) add(terms.monthlyPriceUsdCents / 100);
+    add(terms.cycleGrant?.credits);
+    add(terms.cycleGrant && terms.cycleGrant.credits * 1_000);
+    add(terms.extraCreditPriceMicroUsd);
+    add(terms.storedFileBytesLimit);
+    if (terms.storedFileBytesLimit) add(terms.storedFileBytesLimit / GB);
+    add(terms.indexedChunksLimit);
   }
+  return { large, small };
+}
+
+/**
+ * A small number (`100`, `10`) is everywhere, so it counts only on a line that names a plan and a measure, as
+ * `starterMonthlyPriceUsd = 100` or `growthFilesLimit = 50 * GB`; a large one on any line about plans.
+ */
+const PLAN_NAME = /trial|starter|growth|scale|enterprise/i;
+const MEASURE = /price|usd|dollar|limit|bytes|gb|gigabyte|chunk|credit|storage|knowledge|file/i;
+
+function leaksIn(path: string, text: string, numbers = catalogNumbers()): string[] {
   const leaks: string[] = [];
-  for (const file of ROOTS.flatMap((root) => sourceFiles(join(REPO, root)))) {
-    const path = relative(REPO, file);
-    if (path === CATALOG) continue;
-    readFileSync(file, "utf8")
-      .split("\n")
-      .forEach((line, i) => {
-        if (!ABOUT_PLANS.test(line)) return;
-        for (const n of numbers) {
-          if (written(n).test(line) && !UNRELATED[path]?.includes(n)) leaks.push(`${path}:${i + 1} ${n}`);
-        }
-      });
-  }
+  text.split("\n").forEach((line, i) => {
+    const candidates = [
+      ...(ABOUT_PLANS.test(line) ? numbers.large : []),
+      ...(PLAN_NAME.test(line) && MEASURE.test(line) ? numbers.small : []),
+    ];
+    for (const n of candidates) {
+      if (written(n).test(line) && !UNRELATED[path]?.includes(n)) leaks.push(`${path}:${i + 1} ${n}`);
+    }
+  });
+  return leaks;
+}
+
+// fails if: the scan misses a plan's number written as a person would, in dollars, in gigabytes or as `1e9`, or flags
+// a line that is not about plans (review of #1325)
+it.each<{ line: string; leaks: number[] }>([
+  { line: "const trialChunkLimit = 10_000;", leaks: [10_000] },
+  { line: "const starterMonthlyPriceUsd = 100;", leaks: [100] },
+  { line: "const trialStoredFileBytesLimit = 1e9;", leaks: [1_000_000_000] },
+  { line: "const growthFilesLimit = 50 * GB;", leaks: [50] },
+  { line: "const scaleCredits = 125000;", leaks: [125_000] },
+  { line: "const timeoutMs = 10_000;", leaks: [] },
+  { line: ".limit(100);", leaks: [] },
+  { line: "const starterSeats = 10;", leaks: [] },
+])("finds a plan's number in `$line`", ({ line, leaks }) => {
+  expect(leaksIn("apps/api/src/x.ts", line).map((leak) => Number(leak.split(" ")[1]))).toEqual(leaks);
+});
+
+// fails if: a plan's limit or price is written outside the catalog, where changing the catalog would not change it
+// (issue #1325)
+it("no plan number is written outside the catalog", () => {
+  const numbers = catalogNumbers();
+  const leaks = ROOTS.flatMap((root) => sourceFiles(join(REPO, root)))
+    .map((file) => relative(REPO, file))
+    .filter((path) => path !== CATALOG)
+    .flatMap((path) => leaksIn(path, readFileSync(join(REPO, path), "utf8"), numbers));
   expect(leaks).toEqual([]);
 });
