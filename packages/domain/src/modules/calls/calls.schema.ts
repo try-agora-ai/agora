@@ -35,6 +35,11 @@ export const call = pgTable(
     endedAt: timestamp("ended_at", { withTimezone: true }),
     /** The notes written from the transcript when the call ended (`MeetingNotes`); null before, or with no line. */
     notes: jsonb("notes"),
+    /**
+     * #1339: when the call's workspace was first seen out of credits with `BILLING_ENFORCEMENT=on`; the agents leave the
+     * call 5 minutes after it. Cleared when credits come back first.
+     */
+    creditsOutAt: timestamp("credits_out_at", { withTimezone: true }),
   },
   (table) => [
     unique("call_workspace_id_id_key").on(table.workspaceId, table.id),

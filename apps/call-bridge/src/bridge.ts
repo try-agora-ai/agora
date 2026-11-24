@@ -1,5 +1,7 @@
 import { errorFields } from "@agora/domain/logger";
 import { type BridgeDeps, type CallSession, startCallSession } from "./call-session.ts";
+import { type CallMeter, createCallMeter } from "./metering/call-meter.ts";
+import { createUsageReporter, type UsageReporter } from "./metering/usage-reporter.ts";
 import { AgoraApiError } from "./ports/agora-api.ts";
 
 /**
@@ -27,6 +29,39 @@ export function createBridge(deps: BridgeDeps): Bridge {
   /** When the agents of a call's session that are not in it are tried again. */
   const retryAt = new Map<string, number>();
   let stopping = false;
+  /**
+   * #1339 (ADR-0155): each call's usage, kept across its sessions (an agent taken out and brought back in the same
+   * minute counts once), until the call is gone and its last minutes reported.
+   */
+  const usage = new Map<string, { meter: CallMeter; reporter: UsageReporter }>();
+
+  function usageOf(callId: string) {
+    const known = usage.get(callId);
+    if (known !== undefined) return known;
+    const meter = createCallMeter();
+    const reporter = createUsageReporter({
+      api: deps.api,
+      callId,
+      meter,
+      logger: deps.logger,
+      now: deps.now,
+      // Out of credits (ADR-0155): the agents leave and the listening stops; the next join brings none in.
+      onLeave: () => sessions.get(callId)?.stop(),
+    });
+    const created = { meter, reporter };
+    usage.set(callId, created);
+    return created;
+  }
+
+  /** The ended minutes of each call; for a call gone, every minute, and it is forgotten once all were taken. */
+  function report(going: Set<string>) {
+    for (const [callId, { reporter }] of usage) {
+      const gone = !going.has(callId) && !sessions.has(callId);
+      void reporter.flush(gone).then(() => {
+        if (gone && reporter.pending() === 0 && !sessions.has(callId)) usage.delete(callId);
+      });
+    }
+  }
 
   return {
     async reconcile() {
@@ -55,7 +90,7 @@ export function createBridge(deps: BridgeDeps): Bridge {
           continue;
         }
         if ((rejoinAt.get(callId) ?? 0) > now) continue;
-        const session = startCallSession(deps, callId);
+        const session = startCallSession({ ...deps, meter: usageOf(callId).meter }, callId);
         sessions.set(callId, session);
         retryAt.set(callId, now + REJOIN_AFTER_MS);
         void session.done.then(() => {
@@ -64,12 +99,15 @@ export function createBridge(deps: BridgeDeps): Bridge {
           rejoinAt.set(callId, deps.now() + REJOIN_AFTER_MS);
         });
       }
+      report(going);
     },
     async stop() {
       stopping = true;
       const all = [...sessions.values()];
       for (const session of all) session.stop();
       await Promise.all(all.map((session) => session.done));
+      // #1339: the last minutes of every call, once; what fails to go is logged as not reported.
+      await Promise.all([...usage.values()].map(({ reporter }) => reporter.flush(true)));
     },
   };
 }

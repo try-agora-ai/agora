@@ -4,6 +4,7 @@ import { errorFields, type Logger } from "@agora/domain/logger";
 import { MEETING_TOPIC, meetingSpeakers } from "./listening/meeting-speakers.ts";
 import { type HeardTurn, listenToPeople } from "./listening/people-listener.ts";
 import { mixPeople } from "./listening/people-mix.ts";
+import type { CallMeter } from "./metering/call-meter.ts";
 import type { AgoraApi } from "./ports/agora-api.ts";
 import type { MediaConnection, MediaRoom } from "./ports/media-room.ts";
 import type { StreamingSpeech } from "./ports/speech-stream.ts";
@@ -27,6 +28,8 @@ export type BridgeDeps = {
   acknowledge?: boolean;
   logger: Logger;
   now: () => number;
+  /** #1339 (ADR-0155): where the call's usage is counted, by the minute; the bridge reports it. */
+  meter?: CallMeter;
 };
 
 export type CallSession = {
@@ -166,8 +169,17 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
           ids,
           floorBusy: () => floor.busy(),
           acknowledge: deps.acknowledge === true,
+          session: (agentId, open) =>
+            open
+              ? deps.meter?.start("call_session", agentId, deps.now())
+              : deps.meter?.stop("call_session", agentId, deps.now()),
         });
-  const floor = createCallFloor({ ...deps, ids, front: () => front });
+  const floor = createCallFloor({
+    ...deps,
+    ids,
+    front: () => front,
+    metered: (agentId, ms) => deps.meter?.add("call_voice", agentId, ms, deps.now()),
+  });
   /** #1218: the people, mixed, for the voice sessions; never an agent's track (ADR-0117). */
   const mix = front === null ? null : mixPeople((pcm) => front.hear(pcm, LIVE_RATE));
   /** #1219: the names of the call's agents, for each person's transcription. */
@@ -211,12 +223,22 @@ export function startCallSession(deps: BridgeDeps, callId: string): CallSession 
     }
     void write(turn);
   }
-  const listener = listenToPeople({ ...deps, vocabulary: () => [...names] }, heard, (identity) => {
-    // #1219: a name waiting for this person's next turn keeps waiting while they say it.
-    release(identity, NAME_ONLY_HOLD_MS);
-    floor.cut(identity);
-    front?.cut();
-  });
+  const listener = listenToPeople(
+    {
+      ...deps,
+      vocabulary: () => [...names],
+      // #1339: a person's track is billed as theirs; an external meeting's one track, as the call's.
+      metered: (identity, ms) =>
+        deps.meter?.add("call_transcription", isMeeting(identity) ? callId : identity, ms, deps.now()),
+    },
+    heard,
+    (identity) => {
+      // #1219: a name waiting for this person's next turn keeps waiting while they say it.
+      release(identity, NAME_ONLY_HOLD_MS);
+      floor.cut(identity);
+      front?.cut();
+    },
+  );
   const connections: MediaConnection[] = [];
   /** #1217: each agent's track and voice in the room, by `agent_…`. */
   const speakers = new Map<string, Speaker>();

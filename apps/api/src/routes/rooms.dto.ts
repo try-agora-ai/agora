@@ -401,8 +401,12 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
     return { ...header, type: event.type, author, payload: { callId: toPublicId("call", event.payload.callId) } };
   }
   // #1255: the transcription of an external meeting's call paused at someone's request; #1278: a call that ended with
-  // no line has nothing to summarize. The system writes both.
-  if (event.type === "call.transcription_paused" || event.type === "call.nothing_to_summarize") {
+  // no line has nothing to summarize; #1339: the workspace ran out of credits during the call. The system writes them.
+  if (
+    event.type === "call.transcription_paused" ||
+    event.type === "call.nothing_to_summarize" ||
+    event.type === "call.out_of_credits"
+  ) {
     if (event.author.type !== "system") throw new Error(`A ${event.type} event has no system author`);
     return {
       ...header,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { UsageMinute } from "./call-bridge.ts";
 import { CallId } from "./ids.ts";
 
 // #1243 (ADR-0144): what the meeting gateway and the API say to each other, over the API's internal routes
@@ -35,3 +36,20 @@ export type MeetingGatewayStateBody = z.infer<typeof MeetingGatewayStateBody>;
 /** Response of the same route: whether the API wants the gateway out of the meeting (the call ended). */
 export const MeetingGatewayStateResponse = z.strictObject({ leave: z.boolean() });
 export type MeetingGatewayStateResponse = z.infer<typeof MeetingGatewayStateResponse>;
+
+/**
+ * #1339 (ADR-0155): body of `POST /internal/meeting-gateway/calls/:callId/usage`: how much of each minute the gateway
+ * was in the call's meeting. A minute sent again changes nothing. The answer is a `CallUsageResponse`.
+ */
+export const MeetingGatewayUsageBody = z.strictObject({
+  windows: z
+    .array(
+      z.strictObject({
+        windowStart: UsageMinute,
+        ms: z.number().int().min(0).max(60_000),
+      }),
+    )
+    .min(1)
+    .max(500),
+});
+export type MeetingGatewayUsageBody = z.infer<typeof MeetingGatewayUsageBody>;

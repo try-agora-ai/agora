@@ -1,4 +1,4 @@
-import { MeetingGatewayClaimResponse, MeetingGatewayStateResponse } from "@agora/contracts";
+import { CallUsageResponse, MeetingGatewayClaimResponse, MeetingGatewayStateResponse } from "@agora/contracts";
 import type { z } from "zod";
 import { type AgoraApi, AgoraApiError } from "../../ports/agora-api.ts";
 
@@ -45,6 +45,9 @@ export function createHttpAgoraApi(options: { url: string; token: string; fetch?
       const answer = await call("take a state", `/calls/${callId}/state`, MeetingGatewayStateResponse, { state });
       // A call the API no longer knows is one to leave.
       return answer ?? { leave: true };
+    },
+    reportUsage(callId, usage) {
+      return call("take the minutes", `/calls/${callId}/usage`, CallUsageResponse, usage);
     },
   };
 }

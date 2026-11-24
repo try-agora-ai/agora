@@ -5,13 +5,21 @@ import {
   BridgeSpeechResponse,
   BridgeUtteranceResponse,
   CallResponse,
+  CallUsageResponse,
   fromPublicId,
   Problem,
   RoomCallResponse,
   RoomEventsResponse,
   toPublicId,
 } from "@agora/contracts";
-import { postRunReply, queuedMeetingGateway, speakCallReply, startRunWorking, takeCallTurn } from "@agora/domain";
+import {
+  listCallUsageEvents,
+  postRunReply,
+  queuedMeetingGateway,
+  speakCallReply,
+  startRunWorking,
+  takeCallTurn,
+} from "@agora/domain";
 import {
   FAKE_CALL_MEDIA_SIGNATURE,
   fakeCallMedia,
@@ -439,4 +447,48 @@ it("marks an agent in an external meeting's call when it enters the call's room"
     ActiveCallResponse,
   );
   expect(active.call?.agents[0]?.state).toBe("in_call");
+});
+
+const usage = (windows: unknown[], headers: Record<string, string> = bridgeJson) => ({
+  method: "POST",
+  headers,
+  body: JSON.stringify({ windows }),
+});
+
+// fails if: a minute the bridge sends again is written twice, the route takes a report without the bridge's token, or
+// a call's minute can name an agent of another workspace's call
+it("takes the bridge's minutes of a call once, only with its token, and never for another workspace's agent", async () => {
+  const { deps, app, mine, callId } = await roomInACall();
+  const theirs = await roomWithAgent(deps, zed);
+  const person = toPublicId("user", mine.owner.userId);
+  const minute = {
+    source: "call_transcription",
+    participant: person,
+    windowStart: "2026-11-24T10:00:00.000Z",
+    ms: 4200,
+  };
+
+  const path = `/internal/call-bridge/calls/${callId}/usage`;
+  expect((await app.request(path, usage([minute], { "content-type": "application/json" }))).status).toBe(401);
+  for (let sent = 0; sent < 2; sent += 1) {
+    expect(await expectJson(await app.request(path, usage([minute])), 200, CallUsageResponse)).toEqual({
+      leave: false,
+    });
+  }
+  // #1339: no minute at all is the bridge asking whether the agents must leave.
+  expect(await expectJson(await app.request(path, usage([])), 200, CallUsageResponse)).toEqual({ leave: false });
+  const other = { ...minute, source: "call_session", participant: toPublicId("agent", theirs.agentId) };
+  await expectJson(await app.request(path, usage([other])), 404, Problem);
+  // Not a minute's start: refused before anything is written.
+  await expectJson(
+    await app.request(path, usage([{ ...minute, windowStart: "2026-11-24T10:00:30.000Z" }])),
+    400,
+    Problem,
+  );
+
+  const id = fromPublicId("call", callId) ?? "";
+  expect(
+    (await listCallUsageEvents(deps, mine.owner, { callId: id })).map((one) => [one.source, one.quantityMs]),
+  ).toEqual([["call_transcription", 4200]]);
+  expect(await listCallUsageEvents(deps, theirs.owner, { callId: id })).toEqual([]);
 });

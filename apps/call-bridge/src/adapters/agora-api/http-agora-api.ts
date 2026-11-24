@@ -3,6 +3,7 @@ import {
   BridgeJoinResponse,
   BridgeSpeechResponse,
   BridgeUtteranceResponse,
+  CallUsageResponse,
 } from "@agora/contracts";
 import { z } from "zod";
 import { type AgoraApi, AgoraApiError } from "../../ports/agora-api.ts";
@@ -83,6 +84,12 @@ export function createHttpAgoraApi(options: { url: string; token: string; fetch?
         if (signal.aborted) return null;
         throw error;
       }
+    },
+    reportUsage(callId, usage) {
+      return call("report a call's usage", `/calls/${callId}/usage`, CallUsageResponse, {
+        method: "POST",
+        body: usage,
+      });
     },
     async speechEnded(callId, runId, ended) {
       await call("end a reply", `/calls/${callId}/speech/${runId}/ended`, z.unknown(), {

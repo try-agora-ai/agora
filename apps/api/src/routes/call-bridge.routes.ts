@@ -5,17 +5,21 @@ import {
   BridgeSpeechEndedBody,
   BridgeSpeechParam,
   type BridgeSpeechResponse,
+  BridgeUsageBody,
   BridgeUtteranceBody,
   type BridgeUtteranceResponse,
+  type CallUsageResponse,
   fromPublicId,
   toPublicId,
 } from "@agora/contracts";
 import {
+  type CallParticipant,
   type Deps,
   endBridgeSpeech,
   joinCallAsBridge,
   listBridgeCalls,
   receiveBridgeUtterance,
+  receiveCallUsage,
   takeBridgeSpeech,
 } from "@agora/domain";
 import { bodyLimit } from "hono/body-limit";
@@ -30,6 +34,19 @@ const MAX_SPEECH_WAIT_MS = 25_000;
 const SpeechWaitQuery = z.strictObject({ waitMs: z.coerce.number().int().min(0).max(MAX_SPEECH_WAIT_MS).optional() });
 
 const notFound = { status: 404, code: "not_found", title: "Not found" } as const;
+
+/** #1339: who used a minute, from its public id: a person, an agent, or the call itself (its external meeting's track). */
+function participantOf(id: string): CallParticipant | undefined {
+  const userId = fromPublicId("user", id);
+  if (userId !== undefined) return { kind: "user", id: userId };
+  const agentId = fromPublicId("agent", id);
+  if (agentId !== undefined) return { kind: "agent", id: agentId };
+  return fromPublicId("call", id) === undefined ? undefined : { kind: "call" };
+}
+
+const hasParticipant = <T extends { participant: CallParticipant | undefined }>(
+  window: T,
+): window is T & { participant: CallParticipant } => window.participant !== undefined;
 
 /**
  * #1216 (ADR-0140): the call's voice bridge, on internal routes with no session: only its own token
@@ -87,6 +104,23 @@ export const callBridgeRoutes = (deps: Deps) =>
         return c.json({ seq: result.value?.seq ?? null } satisfies BridgeUtteranceResponse, 201);
       },
     )
+    .post("/calls/:callId/usage", validate("param", BridgeCallParam), validate("json", BridgeUsageBody), async (c) => {
+      const callId = fromPublicId("call", c.req.valid("param").callId);
+      const windows = c.req.valid("json").windows.map((window) => ({
+        source: window.source,
+        participant: participantOf(window.participant),
+        windowStart: new Date(window.windowStart),
+        ms: window.ms,
+      }));
+      if (callId === undefined || !windows.every(hasParticipant)) return problem(c, notFound);
+      // #1339 (ADR-0155): the call's minutes as the bridge measured them; `leave` once its agents must go.
+      const reported = await receiveCallUsage(
+        { ...deps, logger: c.get("logger") },
+        { callId, reporter: "bridge", windows },
+      );
+      if (!reported.ok) return problem(c, notFound);
+      return c.json({ leave: reported.value.leave } satisfies CallUsageResponse);
+    })
     .get("/calls/:callId/speech", validate("param", BridgeCallParam), validate("query", SpeechWaitQuery), async (c) => {
       const callId = fromPublicId("call", c.req.valid("param").callId);
       if (callId === undefined) return problem(c, notFound);

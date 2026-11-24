@@ -2,7 +2,9 @@ import type {
   BridgeJoinResponse,
   BridgeSpeechEndedBody,
   BridgeSpeechResponse,
+  BridgeUsageBody,
   BridgeUtteranceBody,
+  CallUsageResponse,
 } from "@agora/contracts";
 
 // #1216 (ADR-0140): the API, as the bridge sees it: its internal routes, with the bridge's token. The bridge has no
@@ -22,6 +24,11 @@ export type AgoraApi = {
   nextSpeech(callId: string, options: { signal: AbortSignal }): Promise<BridgeSpeechResponse | null>;
   /** #1217: the reply of `runId` (`run_…`) was said, cut or not said; the call's next turn may begin. */
   speechEnded(callId: string, runId: string, ended: BridgeSpeechEndedBody): Promise<void>;
+  /**
+   * #1339 (ADR-0155): the call's minutes the bridge measured; `leave` when its agents must be out. Null when the API no
+   * longer knows the call: its minutes have nowhere to go.
+   */
+  reportUsage(callId: string, usage: BridgeUsageBody): Promise<CallUsageResponse | null>;
 };
 
 export class AgoraApiError extends Error {

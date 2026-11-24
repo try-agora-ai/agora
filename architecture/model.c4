@@ -633,6 +633,12 @@ model {
           também gravam usage_event com a sua origem e viram débito pela mesma
           regra; sem crédito com a chave ligada, memória, juiz e notas esperam
           e as assistências respondem out_of_credits.
+          ADR-0155 (#1339): os minutos da call (transcrição por pessoa, voz e
+          sessão fala-a-fala por agent, reunião externa) entram por janela de 1
+          minuto, cada janela um usage_event idempotente e um débito pela regra
+          do Run; a janela contínua que faltou fica como uso desconhecido. Sem
+          crédito e com a chave ligada, a Room recebe call.out_of_credits e os
+          agents saem 5 minutos depois.
         '''
       }
 
@@ -1249,6 +1255,8 @@ model {
   agora.callBridge -> llm 'transcrição em tempo real da fala de cada pessoa, voz dos agents em tempo real e, ligada, a sessão fala-a-fala de cada agent com delegação (#1216, #1217, #1218)'
   agora.callBridge -> observability 'OTLP/HTTP'
   agora.meetingGateway -> agora.api.calls 'toma uma reunião que espera e relata o estado nela; a resposta diz se deve sair (HTTP interno, com token; #1243, ADR-0144)'
+  agora.meetingGateway -> agora.api.billing 'relata os minutos na reunião, por janela de 1 minuto; a resposta diz se deve sair por falta de crédito (HTTP interno, com token; #1339, ADR-0155)'
+  agora.callBridge -> agora.api.billing 'relata os minutos de transcrição de cada pessoa e de voz e sessão de cada agent, por janela de 1 minuto; a resposta diz se os agents saem por falta de crédito (HTTP interno, com token; #1339, ADR-0155)'
   agora.meetingGateway -> meetingPlatforms 'entra na reunião como convidado visível, ouve, fala e manda o aviso no chat (WebRTC pelo Chrome, #1243)'
   agora.meetingGateway -> livekit 'publica o áudio da reunião e ouve a voz dos agents no canal da call, como meeting_…; manda quem fala por dados (WebRTC, #1243)'
   agora.meetingGateway -> observability 'OTLP/HTTP'
