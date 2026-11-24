@@ -24,7 +24,7 @@ export type RunUsageEvents = {
 };
 
 /** #1321: the calls an attempt of a model's turn made so far, and the input the next one sends, estimated. */
-export type AttemptCalls = { calls: number; nextInputTokens: number };
+type AttemptCalls = { calls: number; nextInputTokens: number };
 
 type CallFacts = { runId: string; agentId: string; roomId: string; requestedBy: string; model: string };
 

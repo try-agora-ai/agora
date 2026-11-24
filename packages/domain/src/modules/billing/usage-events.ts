@@ -10,7 +10,7 @@ import {
 } from "./usage-event.repo.ts";
 
 /** #1321: what is known of one call to the model: its usage as the provider reported it, or only what it sent. */
-export type CallUsage =
+type CallUsage =
   | {
       known: true;
       inputTokens: number;
@@ -41,7 +41,7 @@ export type RunCallUsage = {
 };
 
 /** #1321 (ADR-0148): the idempotency key of a call: the same call is the same key, whoever writes it. */
-export const runCallKey = (runId: string, attempt: string, call: number): string =>
+const runCallKey = (runId: string, attempt: string, call: number): string =>
   `run_${runId}:attempt:${attempt}:call:${call}`;
 
 /**

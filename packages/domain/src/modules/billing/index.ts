@@ -1,8 +1,1 @@
-export {
-  type CallUsage,
-  listRunUsageEvents,
-  type RunCallUsage,
-  recordRunCallUsage,
-  runUsageProfile,
-  type UsageEvent,
-} from "./usage-events.ts";
+export { listRunUsageEvents, recordRunCallUsage, runUsageProfile } from "./usage-events.ts";
