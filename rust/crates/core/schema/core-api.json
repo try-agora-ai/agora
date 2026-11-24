@@ -1,5 +1,5 @@
 {
-  "x-agora-source-sha256": "139a911119d35a0581b77b4ea6b0a999f960be47fe8dc3ba9efb69c5d0eb8815",
+  "x-agora-source-sha256": "3b9d468a498935f603d78b5de8d71d6c45c9baed36c5d535a5905db84c8c1b07",
   "$defs": {
     "ChunkHit": {
       "properties": {
@@ -121,6 +121,33 @@
         }
       },
       "required": ["data_source_id", "external_id", "name", "kind", "created"],
+      "type": "object"
+    },
+    "DataSourceStorage": {
+      "properties": {
+        "chunks": {
+          "description": "The chunks in the index, each with its vector: what weighs in pgvector (ADR-0128).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "data_source_id": {
+          "$ref": "#/$defs/DataSourceId"
+        },
+        "documents": {
+          "description": "The active documents.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text_bytes": {
+          "description": "The bytes of text the active documents keep, after the limit per document.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": ["data_source_id", "documents", "text_bytes", "chunks"],
       "type": "object"
     },
     "DataSourceSummary": {
@@ -524,6 +551,31 @@
         }
       },
       "required": ["level"],
+      "type": "object"
+    },
+    "StorageUsageRequest": {
+      "additionalProperties": false,
+      "description": "numbers: never a title nor text.",
+      "properties": {
+        "workspace_id": {
+          "$ref": "#/$defs/WorkspaceId"
+        }
+      },
+      "required": ["workspace_id"],
+      "title": "1319: what a workspace keeps in the Core, by data source, for the daily storage snapshot of the API. Only ids and",
+      "type": "object"
+    },
+    "StorageUsageResponse": {
+      "properties": {
+        "data_sources": {
+          "description": "Every active data source of the workspace, the empty ones with zeros, ordered by id.",
+          "items": {
+            "$ref": "#/$defs/DataSourceStorage"
+          },
+          "type": "array"
+        }
+      },
+      "required": ["data_sources"],
       "type": "object"
     },
     "UpsertDocumentRequest": {

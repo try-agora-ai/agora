@@ -1,8 +1,9 @@
 use super::text::check_length;
 use super::{Core, CoreError};
 use crate::contract::{
-    CreateDataSourceRequest, DataSourceResponse, DataSourceSummary, ListDataSourcesRequest, ListDataSourcesResponse,
-    RemoveDataSourceRequest, RemoveDataSourceResponse,
+    CreateDataSourceRequest, DataSourceResponse, DataSourceStorage, DataSourceSummary, ListDataSourcesRequest,
+    ListDataSourcesResponse, RemoveDataSourceRequest, RemoveDataSourceResponse, StorageUsageRequest,
+    StorageUsageResponse,
 };
 use crate::store;
 
@@ -61,6 +62,22 @@ impl Core {
                     external_id: row.external_id,
                     name: row.name,
                     kind: row.kind,
+                })
+                .collect(),
+        })
+    }
+
+    /// #1319: the sums of the workspace's data sources, for the API's daily storage snapshot.
+    pub async fn storage_usage(&self, request: StorageUsageRequest) -> Result<StorageUsageResponse, CoreError> {
+        let rows = store::storage_usage(&self.pool, request.workspace_id).await?;
+        Ok(StorageUsageResponse {
+            data_sources: rows
+                .into_iter()
+                .map(|row| DataSourceStorage {
+                    data_source_id: row.id,
+                    documents: row.documents,
+                    text_bytes: row.text_bytes,
+                    chunks: row.chunks,
                 })
                 .collect(),
         })

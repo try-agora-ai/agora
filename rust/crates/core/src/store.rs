@@ -112,6 +112,43 @@ pub async fn list_data_sources(pool: &PgPool, workspace: WorkspaceId) -> Result<
     records.into_iter().map(DataSourceRecord::into_row).collect()
 }
 
+pub struct DataSourceStorageRow {
+    pub id: DataSourceId,
+    pub documents: u64,
+    pub text_bytes: u64,
+    pub chunks: u64,
+}
+
+/// #1319: the active data sources of the workspace, by id, with the sums of their active documents and the count of
+/// their chunks. A removed document's chunks were deleted with its removal, so every chunk counted is a published one.
+pub async fn storage_usage(pool: &PgPool, workspace: WorkspaceId) -> Result<Vec<DataSourceStorageRow>, StoreError> {
+    let records: Vec<(Uuid, i64, i64, i64)> = sqlx::query_as(
+        "SELECT ds.id,
+           (SELECT count(*) FROM document d
+             WHERE d.workspace_id = ds.workspace_id AND d.data_source_id = ds.id AND d.status = 'active'),
+           (SELECT coalesce(sum(d.text_bytes), 0)::bigint FROM document d
+             WHERE d.workspace_id = ds.workspace_id AND d.data_source_id = ds.id AND d.status = 'active'),
+           (SELECT count(*) FROM chunk c WHERE c.workspace_id = ds.workspace_id AND c.data_source_id = ds.id)
+         FROM data_source ds WHERE ds.workspace_id = $1 AND ds.status = 'active'
+         ORDER BY ds.id",
+    )
+    .bind(workspace.uuid())
+    .fetch_all(pool)
+    .await?;
+    records
+        .into_iter()
+        .map(|(id, documents, text_bytes, chunks)| {
+            let count = |value: i64| u64::try_from(value).map_err(|_| sqlx::Error::Decode("negative sum".into()));
+            Ok(DataSourceStorageRow {
+                id: DataSourceId::from_uuid(id),
+                documents: count(documents)?,
+                text_bytes: count(text_bytes)?,
+                chunks: count(chunks)?,
+            })
+        })
+        .collect()
+}
+
 /// Holds, on this connection, the lock of one document until the connection closes: two writes of the same document
 /// run one after the other, so neither reads the version (#288) or the chunks to reuse while the other writes.
 pub async fn lock_document(

@@ -60,6 +60,31 @@ pub struct ListDataSourcesResponse {
     pub data_sources: Vec<DataSourceSummary>,
 }
 
+/// #1319: what a workspace keeps in the Core, by data source, for the daily storage snapshot of the API. Only ids and
+/// numbers: never a title nor text.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StorageUsageRequest {
+    pub workspace_id: WorkspaceId,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct DataSourceStorage {
+    pub data_source_id: DataSourceId,
+    /// The active documents.
+    pub documents: u64,
+    /// The bytes of text the active documents keep, after the limit per document.
+    pub text_bytes: u64,
+    /// The chunks in the index, each with its vector: what weighs in pgvector (ADR-0128).
+    pub chunks: u64,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct StorageUsageResponse {
+    /// Every active data source of the workspace, the empty ones with zeros, ordered by id.
+    pub data_sources: Vec<DataSourceStorage>,
+}
+
 /// #316: removes the data source of a Connection an Owner removed, with every document of it. From then on the data
 /// source is as one that does not exist: a write to it is refused, and nothing of it is listed or found. The data
 /// source, its documents and their chunks go together, or nothing does.
@@ -354,6 +379,8 @@ pub fn json_schema() -> serde_json::Value {
     generator.subschema_for::<FindNodesResponse>();
     generator.subschema_for::<SearchRequest>();
     generator.subschema_for::<SearchResponse>();
+    generator.subschema_for::<StorageUsageRequest>();
+    generator.subschema_for::<StorageUsageResponse>();
     generator.subschema_for::<HealthResponse>();
     generator.subschema_for::<Problem>();
     let definitions = generator.take_definitions(true);
