@@ -180,3 +180,72 @@ function editDistance(a: string, b: string): number {
   }
   return previous[b.length] ?? 0;
 }
+
+/** #1328: words that only thank, agree or acknowledge, in Portuguese and English. */
+const ACKNOWLEDGEMENTS = new Set([
+  "obrigado",
+  "obrigada",
+  "obg",
+  "valeu",
+  "vlw",
+  "brigado",
+  "brigada",
+  "ok",
+  "okay",
+  "okk",
+  "beleza",
+  "blz",
+  "perfeito",
+  "perfeita",
+  "otimo",
+  "otima",
+  "show",
+  "top",
+  "massa",
+  "combinado",
+  "fechado",
+  "entendi",
+  "certo",
+  "isso",
+  "sim",
+  "boa",
+  "legal",
+  "thanks",
+  "thank",
+  "you",
+  "thx",
+  "ty",
+  "cheers",
+  "great",
+  "perfect",
+  "cool",
+  "awesome",
+  "nice",
+  "got",
+  "it",
+  "sounds",
+  "good",
+  "sure",
+  "yes",
+  "yep",
+  "alright",
+  "noted",
+  "muito",
+  "much",
+  "so",
+  "a",
+  "e",
+  "and",
+  "entao",
+  "mesmo",
+]);
+
+/**
+ * #1328: whether the line only thanks, agrees or acknowledges ("valeu!", "perfect, thank you Atlas", "👍"), counting the
+ * names of who is present as part of it. Such a line asks nothing: no agent answers it, called by name or not.
+ */
+export function isAcknowledgement(text: string, names: string[]): boolean {
+  const named = new Set(names.flatMap((name) => words(name)));
+  const said = words(text).filter((word) => !named.has(word));
+  return said.every((word) => ACKNOWLEDGEMENTS.has(word));
+}

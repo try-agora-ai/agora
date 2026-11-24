@@ -17,6 +17,7 @@ export { createOpenAiMeetingNotesWriter } from "./adapters/openai/openai-meeting
 export { createOpenAiModels } from "./adapters/openai/openai-models.ts";
 export { createOpenAiOutputChecker } from "./adapters/openai/openai-output-checker.ts";
 export { createOpenAiProactivityClassifier } from "./adapters/openai/openai-proactivity-classifier.ts";
+export { createOpenAiTurnJudge } from "./adapters/openai/openai-turn-judge.ts";
 export { createPiAgentRuntime } from "./adapters/pi/pi-agent-runtime.ts";
 export { checkSubscriptionAuth } from "./adapters/pi/subscription-auth.ts";
 export {
@@ -273,7 +274,7 @@ export {
   type OnboardingView,
   type TeamTemplate,
 } from "./modules/onboarding/index.ts";
-export { decideParticipation } from "./modules/participation/index.ts";
+export { decideParticipation, decideTurn } from "./modules/participation/index.ts";
 export {
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_MAX_NAME_LENGTH,
