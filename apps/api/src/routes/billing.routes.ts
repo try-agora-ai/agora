@@ -2,6 +2,7 @@ import {
   type BillingOverviewResponse,
   type BillingPortalResponse,
   CheckoutReturnQuery,
+  type CreditWarningResponse,
   PlanChangeBody,
   type PlanChangeResponse,
   PlanCheckoutBody,
@@ -10,6 +11,7 @@ import {
 import {
   changeWorkspacePlan,
   type Deps,
+  findCreditWarning,
   getBillingOverview,
   openBillingPortal,
   startPlanCheckout,
@@ -73,6 +75,14 @@ export const billingRoutes = (deps: Deps) =>
         return c.json(body, 200);
       },
     )
+    // #1351 (ADR-0160): the band of the web, the share of the cycle's pool reached now. An Owner or a Manager
+    // (`canSeeUsage`); anyone else gets 404.
+    .get("/warning", async (c) => {
+      const result = await findCreditWarning(deps, c.get("auth"));
+      if (!result.ok) return problem(c, { status: 404, code: "not_found", title: "Not found" });
+      const body: CreditWarningResponse = { threshold: result.value.threshold };
+      return c.json(body, 200);
+    })
     .post("/checkout", validate("json", PlanCheckoutBody), async (c) => {
       const started = await startPlanCheckout(deps, c.get("auth"), {
         plan: c.req.valid("json").plan,

@@ -44,6 +44,7 @@ import {
   CreatedTeamResponse,
   type CreateRoutineBody,
   CreditUsageResponse,
+  CreditWarningResponse,
   DataSourceListResponse,
   DirectMessageListResponse,
   DirectMessagePeopleResponse,
@@ -885,6 +886,13 @@ export const fetchCreditUsage = (client: ApiClient, query: WorkspaceUsageQuery, 
 /** #1340: Manage → Billing, the workspace's plan, credits and storage; the API answers 404 to anyone but an Owner. */
 export const fetchBillingOverview = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.billing.$get({}, { init: { signal } }), 200, BillingOverviewResponse);
+
+/**
+ * #1351 (ADR-0160): the share of the cycle's credits the workspace used, for the band; the API answers 404 to anyone
+ * but an Owner or a Manager.
+ */
+export const fetchCreditWarning = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.billing.warning.$get({}, { init: { signal } }), 200, CreditWarningResponse);
 
 /** ADR-0150: the payment provider's checkout of a paid plan, where the browser goes next. */
 export const startPlanCheckout = (client: ApiClient, plan: PlanCheckoutBody["plan"]) =>

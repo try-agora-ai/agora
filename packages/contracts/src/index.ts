@@ -36,6 +36,7 @@ export {
   BillingOverviewResponse,
   BillingPortalResponse,
   CheckoutReturnQuery,
+  CreditWarningResponse,
   PlanChangeBody,
   PlanChangeResponse,
   PlanCheckoutBody,

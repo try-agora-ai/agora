@@ -6,6 +6,7 @@ import { canSeeBilling } from "../policy/index.ts";
 import { findStoredTotals } from "../storage/index.ts";
 import { findBillingCustomer, type GrantView, listCreditGrants, readCreditBalance } from "./billing.repo.ts";
 import { selectPlanGrantIds } from "./billing-overview.repo.ts";
+import { cyclePoolOf } from "./credit-warnings.ts";
 import { PLAN_CATALOG } from "./plan-catalog.ts";
 import { coversNewRun } from "./usage-debits.ts";
 import { findWorkspacePlan, type WorkspacePlanView } from "./workspace-plan.ts";
@@ -76,15 +77,7 @@ export async function getBillingOverview(
   // The workspace of a session exists: its row is never deleted (ADR-0024).
   if (plan === null) return err({ code: "not_found" });
   const terms = PLAN_CATALOG[plan.plan];
-  // The cycle's pool: the grants the plan's cycle made, by their keys, which expire with it (ADR-0149, ADR-0152). A
-  // workspace without a cycle (the internal plan) has none.
-  const cycleEnd = plan.cycleEndsAt?.getTime();
-  const pool =
-    cycleEnd === undefined
-      ? []
-      : ledger.grants.filter((grant) => ledger.planGrantIds.has(grant.id) && grant.expiresAt?.getTime() === cycleEnd);
-  const granted = pool.reduce((sum, grant) => sum + grant.amountMillicredits, 0);
-  const remaining = pool.reduce((sum, grant) => sum + grant.remainingMillicredits, 0);
+  const pool = cyclePoolOf(ledger.grants, ledger.planGrantIds, plan.cycleEndsAt);
   return ok({
     plan: plan.plan,
     status: plan.status,
@@ -94,8 +87,8 @@ export async function getBillingOverview(
     credits: {
       availableMillicredits: ledger.balance?.availableMillicredits ?? 0,
       reservedMillicredits: ledger.balance?.reservedMillicredits ?? 0,
-      cycleGrantedMillicredits: granted,
-      cycleUsedMillicredits: granted - remaining,
+      cycleGrantedMillicredits: pool.grantedMillicredits,
+      cycleUsedMillicredits: pool.usedMillicredits,
       coversNewRun: covers,
     },
     grants: ledger.grants.map(({ kind, amountMillicredits, remainingMillicredits, expiresAt }) => ({

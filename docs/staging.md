@@ -71,8 +71,8 @@ Só os nomes. Os valores ficam nas variáveis do Railway e em lugar nenhum do re
 | `api` | `BETTER_AUTH_SECRET` | Gerado só para o staging: `openssl rand -base64 32` |
 | `api` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | Clients próprios do staging, com os retornos `https://staging.tryagora.ai/api/auth/callback/google` e `…/callback/microsoft` |
 | `api` | `NODE_ENV` | `production` (a imagem já define; `staging` impede a partida) |
-| `api` | `RESEND_API_KEY` | Chave do Resend só de envio ("Sending access"), restrita ao domínio `tryagora.ai`. Sem ela a API não sobe (ADR-0032) |
-| `api` | `RESEND_FROM` | `Ágora <no-reply@tryagora.ai>` |
+| `api`, `run-worker` | `RESEND_API_KEY` | Chave do Resend só de envio ("Sending access"), restrita ao domínio `tryagora.ai`, a mesma nos dois serviços. Sem ela a API não sobe (ADR-0032); o Run Worker sobe, mas os avisos de créditos (ADR-0160) só vão para o log |
+| `api`, `run-worker` | `RESEND_FROM` | `Ágora <no-reply@tryagora.ai>` |
 | `api` | `FEEDBACK_EMAIL_TO` | Endereço do time que recebe o feedback do menu de perfil (#1232). Sem ele, "Send feedback" não aparece |
 | `api`, `run-worker` | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Par VAPID das notificações do navegador (ADR-0124), o mesmo nos dois serviços: `bunx web-push generate-vapid-keys`; contato `mailto:support@tryagora.ai`. Sem o par, nenhuma notificação sai |
 | `api` | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | A call interna na Room ([ADR-0138](adr/0138-call-interna-na-room-por-livekit.md)): o endereço `wss://…` do projeto `agora-staging` do LiveKit Cloud e uma chave de API dele. As três ou nenhuma; sem elas, as rotas de call respondem 404. O webhook do LiveKit vai para a `api` em `/internal/call-media/webhooks` e é assinado com a mesma chave, sem segredo próprio. Como a `api` não tem domínio público, o endereço cadastrado no projeto do LiveKit Cloud é o da `web`, que encaminha essa rota, e só ela, das internas (ver "Rotas internas da `api`"): `https://staging.tryagora.ai/api/internal/call-media/webhooks` (conferido pelo proxy local da web na #1219) |

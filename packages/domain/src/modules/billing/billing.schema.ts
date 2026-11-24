@@ -237,3 +237,32 @@ export const billingCustomer = pgTable(
     check("billing_customer_provider_check", sql`${table.provider} in ('stripe')`),
   ],
 );
+
+/** ADR-0160: the shares of the cycle's pool a warning goes out at; the closed list `credit_warning_threshold_check` repeats. */
+export const CREDIT_WARNING_THRESHOLDS = [50, 80, 100] as const;
+export type CreditWarningThreshold = (typeof CREDIT_WARNING_THRESHOLDS)[number];
+
+/**
+ * ADR-0160: each share of the cycle's pool the workspace reached, once per cycle. The unique index is what makes a
+ * warning go out once, also when two sweeps see the same share at the same time.
+ */
+export const creditWarning = pgTable(
+  "credit_warning",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id),
+    cycleStartedAt: timestamp("cycle_started_at", { withTimezone: true }).notNull(),
+    threshold: integer("threshold").$type<CreditWarningThreshold>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("credit_warning_workspace_id_cycle_started_at_threshold_key").on(
+      table.workspaceId,
+      table.cycleStartedAt,
+      table.threshold,
+    ),
+    check("credit_warning_threshold_check", sql`${table.threshold} in (50, 80, 100)`),
+  ],
+);
