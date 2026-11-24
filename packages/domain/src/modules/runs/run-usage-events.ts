@@ -64,18 +64,19 @@ export function attemptUsageRecorder(
   const write = (usage: CallUsage) => {
     calls += 1;
     requestOpen = false;
-    const call = calls;
-    pending.set(call, usage);
+    // The call's position in the attempt; an in-memory map, never a row of the `call` table (ADR-0024).
+    const position = calls;
+    pending.set(position, usage);
     writes.push(
       recordRunCallUsage(deps, auth, {
         ...facts,
         attempt: events.attempt,
-        call,
+        call: position,
         multiplier: events.multiplier,
         usage,
       }).then(
         (recorded) => {
-          pending.delete(call);
+          pending.delete(position);
           tell();
           if (recorded) events.onRecorded?.(usage.known);
         },
