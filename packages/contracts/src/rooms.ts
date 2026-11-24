@@ -40,7 +40,7 @@ export type RenameRoomBody = z.infer<typeof RenameRoomBody>;
  * #1328 (ADR-0117): how the Room's agents take a turn uncalled, in its chat and in its calls. `natural`: they answer
  * what is said to them or to the group, as colleagues do; `called_only`: only a mention or their name calls them.
  */
-export const TurnTaking = z.enum(["natural", "called_only"]);
+const TurnTaking = z.enum(["natural", "called_only"]);
 
 /** Body and answer of `PUT /rooms/:roomId/turn-taking`: an admin of the Room switches it (#1328). */
 export const RoomTurnTakingBody = z.strictObject({ turnTaking: TurnTaking });

@@ -118,7 +118,7 @@ const GREETING_STARTS = [
 ];
 
 /** #1307: whether the line opens with a greeting; the caller has already ruled out one addressed to someone. */
-export function isGreeting(text: string): boolean {
+function isGreeting(text: string): boolean {
   const start = words(text).slice(0, 2).join(" ");
   return GREETING_STARTS.some((opening) => start === opening || start.startsWith(`${opening} `));
 }

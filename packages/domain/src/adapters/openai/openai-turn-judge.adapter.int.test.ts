@@ -74,7 +74,10 @@ it("asks the configured model which agent answers the line, and reads it back", 
 
 // fails if: a line that asks several agents loses all but one of them
 it("reads back every agent a line asks, once each", async () => {
-  const { judge } = await fakeOpenAi({ kind: "json", text: '{"reason":"to_an_agent","respond":true,"agents":[1,0,1]}' });
+  const { judge } = await fakeOpenAi({
+    kind: "json",
+    text: '{"reason":"to_an_agent","respond":true,"agents":[1,0,1]}',
+  });
 
   expect(await judge.judge(input, { signal: signal() })).toEqual({ agents: ["Nova", "Atlas"], reason: "to_an_agent" });
 });

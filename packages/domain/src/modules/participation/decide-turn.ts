@@ -51,7 +51,7 @@ export type TurnInput = {
   questionWaitMs?: number;
 };
 
-export type TurnReason =
+type TurnReason =
   | "addressed"
   | "asked_to_be_quiet"
   | "agent_author"
@@ -69,7 +69,7 @@ export type TurnReason =
   | "floor_taken"
   | TurnJudgeReason;
 
-export type AgentTurn = {
+type AgentTurn = {
   agentId: string;
   action: "silent" | "raise_hand" | "speak";
   reason: TurnReason;
@@ -100,7 +100,7 @@ type RulesOutcome =
   | Pending;
 
 /** The plain cases, decided in code; what they leave open is the judge's. */
-export function decideTurnByRules(input: TurnInput): Result<RulesOutcome, SnapshotRefusal> {
+function decideTurnByRules(input: TurnInput): Result<RulesOutcome, SnapshotRefusal> {
   const refusal = refuseSnapshot(input);
   if (refusal !== null) return err(refusal);
   const silencedNow = (agent: Agent) => silenced(input, agent);
