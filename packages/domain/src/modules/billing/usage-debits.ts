@@ -55,7 +55,7 @@ export function creditsOf(costMicroUsd: number, multiplier: number): number {
 const reservationKey = (runId: string) => `run_${runId}:reserve`;
 
 /** Why the workspace's uses do not move its ledger now, or `null` when they do: the switch on, a plan of its own. */
-export async function shadowReason(
+async function shadowReason(
   deps: Pick<Deps, "billing">,
   db: Db | Tx,
   scope: WorkspaceScope,
