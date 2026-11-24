@@ -13,6 +13,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { workspace } from "../identity/index.ts";
+import type { PlanId, PlanStatus } from "./plan-catalog.ts";
 
 // ADR-0146: the credit ledger. Amounts are whole millicredits (1 credit = 1,000), never floating point.
 
@@ -131,5 +132,69 @@ export const creditBalance = pgTable(
     uniqueIndex("credit_balance_workspace_id_key").on(table.workspaceId),
     check("credit_balance_available_check", sql`${table.availableMillicredits} >= 0`),
     check("credit_balance_reserved_check", sql`${table.reservedMillicredits} >= 0`),
+  ],
+);
+
+/**
+ * ADR-0149: the workspace's plan as it stands now, one row per workspace, changed only by `setWorkspacePlan` under its
+ * lock. A workspace without a row is on the `internal` plan: as before plans existed. Every change is also written to
+ * `workspace_plan_change`, which is never changed.
+ */
+export const workspacePlan = pgTable(
+  "workspace_plan",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id),
+    plan: text("plan").$type<PlanId>().notNull(),
+    status: text("status").$type<PlanStatus>().notNull(),
+    cycleStartedAt: timestamp("cycle_started_at", { withTimezone: true }).notNull(),
+    cycleEndsAt: timestamp("cycle_ends_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("workspace_plan_workspace_id_key").on(table.workspaceId),
+    check(
+      "workspace_plan_plan_check",
+      sql`${table.plan} in ('trial', 'starter', 'growth', 'scale', 'enterprise', 'internal')`,
+    ),
+    check("workspace_plan_status_check", sql`${table.status} in ('trial', 'active', 'past_due', 'held', 'canceled')`),
+    check("workspace_plan_cycle_check", sql`${table.cycleEndsAt} > ${table.cycleStartedAt}`),
+  ],
+);
+
+/**
+ * ADR-0149: the history of a workspace's plan, one row per change, with who made it. Only inserted: a migration
+ * trigger refuses update and delete, as in the credit ledger.
+ */
+export const workspacePlanChange = pgTable(
+  "workspace_plan_change",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id),
+    /** The plan before the change; `null` when the workspace had none (the `internal` plan by default). */
+    previousPlan: text("previous_plan").$type<PlanId>(),
+    plan: text("plan").$type<PlanId>().notNull(),
+    status: text("status").$type<PlanStatus>().notNull(),
+    cycleStartedAt: timestamp("cycle_started_at", { withTimezone: true }).notNull(),
+    cycleEndsAt: timestamp("cycle_ends_at", { withTimezone: true }).notNull(),
+    /** Who changed it: `operator:<handle>` (never an email), `system` or, later, the payment provider. */
+    changedBy: text("changed_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index("workspace_plan_change_workspace_id_created_at_idx").on(table.workspaceId, table.createdAt),
+    check(
+      "workspace_plan_change_plan_check",
+      sql`${table.plan} in ('trial', 'starter', 'growth', 'scale', 'enterprise', 'internal')`,
+    ),
+    check(
+      "workspace_plan_change_status_check",
+      sql`${table.status} in ('trial', 'active', 'past_due', 'held', 'canceled')`,
+    ),
   ],
 );

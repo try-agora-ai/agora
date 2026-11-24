@@ -59,9 +59,14 @@ export {
   checkCreditBalances,
   expireDueCredits,
   findCreditBalance,
+  findWorkspacePlan,
   grantCredits,
+  isPlanId,
   listRunUsageEvents,
+  PLAN_CATALOG,
+  PLANS,
   runUsageProfile,
+  setWorkspacePlan,
 } from "./modules/billing/index.ts";
 export {
   type CallListing,

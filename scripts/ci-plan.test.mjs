@@ -274,6 +274,7 @@ test("every test that reads outside its workspace is declared, and every declare
     "apps/run-worker/src/workflows/replay.wf.test.ts",
     "packages/domain/src/adapters/better-auth/only-adapter-imports.unit.test.ts",
     "packages/domain/src/adapters/pi/only-adapter-imports.unit.test.ts",
+    "packages/domain/src/modules/billing/plan-catalog.unit.test.ts",
     "packages/domain/src/modules/rooms/only-append-event-writes.unit.test.ts",
     "packages/domain/src/modules/runs/only-check-before-post.unit.test.ts",
     "packages/domain/src/no-hard-delete.unit.test.ts",

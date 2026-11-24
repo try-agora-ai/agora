@@ -49,6 +49,12 @@ export const READERS = [
     reads: sources(["apps", "packages", "scripts", "tests"], CODE, { tests: true }),
     onlyFiles: true,
   },
+  // #1325: a plan's numbers are written only in the plan catalog (ADR-0149).
+  {
+    test: "packages/domain/src/modules/billing/plan-catalog.unit.test.ts",
+    reads: sources(["apps", "packages"], CODE, { tests: false }),
+    onlyFiles: true,
+  },
   {
     test: "packages/domain/src/modules/rooms/only-append-event-writes.unit.test.ts",
     reads: sources(["apps", "packages", "rust", "scripts"], [...CODE, "sql"], { tests: false }),
