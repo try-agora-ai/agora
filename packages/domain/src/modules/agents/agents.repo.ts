@@ -24,11 +24,23 @@ const asReasoningLevel = (level: string): ReasoningLevel => {
   throw new Error(`agent_version.reasoning_level has an unknown value: ${level}`);
 };
 
+/** #1309: why Agora saved a version itself: `model_retired` moved the agent off a model no longer offered. */
+export type SystemChange = "model_retired";
+
+const asSystemChange = (change: string | null): SystemChange | null => {
+  // The check constraint on agent_version.system_change allows only this one.
+  if (change === null || change === "model_retired") return change;
+  throw new Error(`agent_version.system_change has an unknown value: ${change}`);
+};
+
 /** The columns of a version as the database has them, read into a record. */
-const asVersion = <Row extends { modelAccess: string | null; reasoningLevel: string }>(row: Row) => ({
+const asVersion = <Row extends { modelAccess: string | null; reasoningLevel: string; systemChange: string | null }>(
+  row: Row,
+) => ({
   ...row,
   modelAccess: asModelAccess(row.modelAccess),
   reasoningLevel: asReasoningLevel(row.reasoningLevel),
+  systemChange: asSystemChange(row.systemChange),
 });
 
 /** The configuration an agent had at one version (glossary: agent version). */
@@ -43,7 +55,10 @@ export type AgentVersionRecord = {
   modelAccess: ModelAccess | null;
   /** #1302: how much the model reasons; `low` for a version written before #1302. */
   reasoningLevel: ReasoningLevel;
+  /** The person who saved it; on a version Agora saved itself (#1309), the author of the version it follows. */
   createdBy: string;
+  /** #1309: why Agora saved the version itself; `null` for one a person saved. */
+  systemChange: SystemChange | null;
 };
 
 /** An agent with its current version. */
@@ -93,6 +108,7 @@ const versionColumns = {
   modelAccess: agentVersion.modelAccess,
   reasoningLevel: agentVersion.reasoningLevel,
   createdBy: agentVersion.createdBy,
+  systemChange: agentVersion.systemChange,
 };
 
 const agentColumns = {
@@ -110,9 +126,10 @@ const toRecord = (row: {
   name: string;
   status: string;
   createdBy: string;
-  current: Omit<AgentVersionRecord, "modelAccess" | "reasoningLevel"> & {
+  current: Omit<AgentVersionRecord, "modelAccess" | "reasoningLevel" | "systemChange"> & {
     modelAccess: string | null;
     reasoningLevel: string;
+    systemChange: string | null;
   };
 }) => ({ ...row, status: asStatus(row.status), current: asVersion(row.current) }) satisfies AgentRecord;
 

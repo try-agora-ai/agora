@@ -1,0 +1,2 @@
+ALTER TABLE "agent_version" ADD COLUMN "system_change" text;--> statement-breakpoint
+ALTER TABLE "agent_version" ADD CONSTRAINT "agent_version_system_change_check" CHECK ("agent_version"."system_change" in ('model_retired'));

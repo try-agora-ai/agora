@@ -461,8 +461,9 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       }
       const codex = subscription?.provider === "openai-codex";
       if (!listed) throw new AgentRuntimeError("The model is not offered by the provider", { retryable: false });
-      // #1225 (ADR-0141): a catalog model by API key goes through the gateway when there is one; a retired model, and
-      // every model without a gateway, goes to OpenAI directly. Only OpenAI has a key here.
+      // #1225 (ADR-0141): a catalog model by API key goes through the gateway when there is one; a model outside the
+      // catalog (a Run that began on a model since retired, #1309), and every model without a gateway, goes to OpenAI
+      // directly. Only OpenAI has a key here.
       const offered = !subscription && isOfferedModel(input.model) ? options.gateway : undefined;
       // A gateway that did not answer its list is still where the model goes: the run fails as the gateway's.
       const names = offered && (await gatewayNames(offered));

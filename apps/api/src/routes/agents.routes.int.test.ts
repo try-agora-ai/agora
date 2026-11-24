@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import {
   AgentAccessRequestResponse,
   AgentListResponse,
@@ -56,6 +57,40 @@ async function memberOf(app: App, deps: TestDeps, owner: Headers, account: Accou
 async function created(app: App, session: Headers, body: Record<string, unknown> = atlas) {
   return expectJson(await send(app, session, "POST", "/agents", body), 201, AgentResponse);
 }
+
+// fails if: a version Agora saved (#1309) is shown as a person's, or without its reason, in the agent and the list
+it("an agent moved off a retired model says Agora saved its version, and why", async () => {
+  const deps = makeTestDeps({
+    // The catalog as it was before #1309, for the agent's first version; the migration does not read it.
+    modelProviders: [
+      {
+        listModels: async () => [
+          { id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" },
+          { id: "gpt-5", name: "GPT-5", provider: "openai" },
+        ],
+      },
+    ],
+  });
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const agent = await created(app, owner.session, { ...atlas, model: "gpt-5" });
+  const migration = new URL("../../../../packages/domain/migrations/0099_retired_models_move.sql", import.meta.url);
+  await deps.db.$client.query(readFileSync(migration, "utf8"));
+
+  const shown = await expectJson(await send(app, owner.session, "GET", `/agents/${agent.id}`), 200, AgentResponse);
+  const listed = await expectJson(await send(app, owner.session, "GET", "/agents"), 200, AgentListResponse);
+
+  const moved = {
+    model: { id: "gpt-6-luna", name: "GPT-6 Luna" },
+    version: 2,
+    createdBy: { id: owner.userId, name: "Ada" },
+    editedBy: null,
+    editReason: "model_retired",
+  };
+  expect(shown).toMatchObject(moved);
+  expect(listed.agents).toEqual([expect.objectContaining(moved)]);
+  expect(agent).toMatchObject({ editedBy: { id: owner.userId, name: "Ada" }, editReason: null });
+});
 
 // fails if: GET /models omits the authenticated workspace when listing subscriptions
 it("lists subscriptions only for the authenticated internal workspace", async () => {
@@ -116,6 +151,7 @@ it("an Owner creates an agent and it is listed in the catalog", async () => {
     archived: false,
     createdBy: { id: owner.userId, name: "Ada" },
     editedBy: { id: owner.userId, name: "Ada" },
+    editReason: null,
     canManage: true,
     tools: [],
     skills: [],

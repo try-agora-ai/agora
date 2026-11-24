@@ -16,11 +16,12 @@ export async function runMigrations(logger: Logger, env?: Env, args?: readonly s
   try {
     const config = loadMigrateConfig(env, args);
     const created = config.createDatabase ? await ensureDatabase(config.databaseUrl) : false;
-    const { applied } = await applyMigrations({
+    const { applied, notices } = await applyMigrations({
       databaseUrl: config.databaseUrl,
       ...(config.migrationsDir === undefined ? {} : { migrationsDir: config.migrationsDir }),
     });
-    logger.info("migrations applied", { databaseCreated: created, applied });
+    // #1309: a data migration tells its counts by notice, ids only.
+    logger.info("migrations applied", { databaseCreated: created, applied, notices });
     return 0;
   } catch (error) {
     if (error instanceof ConfigError || error instanceof MigrationRefusedError) {
