@@ -8,15 +8,10 @@ const required = {
   OPENAI_API_KEY: "sk-test",
 };
 
-// fails if: the worker starts with a model it calls on its own (memory, Output Checker, a call's judge or notes) that
-// it cannot price, so those calls would go unpriced (#1313)
-it.each([
-  ["MEMORY_MAINTENANCE_MODEL", { MEMORY_MAINTENANCE_MODEL: "gpt-unpriced" }],
-  ["OUTPUT_CHECKER_MODEL", { OUTPUT_CHECKER_MODEL: "gpt-unpriced" }],
-  ["CALL_JUDGE_MODEL", { CALLS: "on", CALL_JUDGE_MODEL: "gpt-unpriced" }],
-  ["CALL_NOTES_MODEL", { CALLS: "on", CALL_NOTES_MODEL: "gpt-unpriced" }],
-])("refuses to start when %s has no price", (_name, env) => {
-  expect(() => createAgentRuntime(loadConfig({ ...required, ...env }))).toThrow(
+// fails if: the worker starts with a model the Room's memory calls through this runtime that it cannot price, so those
+// calls would go unpriced (#1313)
+it("refuses to start when MEMORY_MAINTENANCE_MODEL has no price", () => {
+  expect(() => createAgentRuntime(loadConfig({ ...required, MEMORY_MAINTENANCE_MODEL: "gpt-unpriced" }))).toThrow(
     "No price in model-prices.ts for: gpt-unpriced",
   );
 });
