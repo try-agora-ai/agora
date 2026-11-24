@@ -9,7 +9,7 @@ import type { AgentCollections, WithAgentCollections } from "./agent-collections
 import type { WithAgentCreators } from "./agent-creators.ts";
 import type { WithAgentSkills } from "./agent-skills.ts";
 import type { WithAgentTools } from "./agent-tools.ts";
-import type { AgentRecord } from "./agents.repo.ts";
+import type { AgentRecord, SystemChange } from "./agents.repo.ts";
 import { choiceOfVersion, listSupportedModels } from "./models.ts";
 
 type Author = { id: string; name: string | null };
@@ -26,7 +26,9 @@ export type AgentView = {
   version: number;
   archived: boolean;
   createdBy: Author;
-  editedBy: Author;
+  /** Who saved the current version; `null` when Agora saved it itself (#1309), for the reason in `editReason`. */
+  editedBy: Author | null;
+  editReason: SystemChange | null;
   canManage: boolean;
   /** #384: the active Tools of its current version, by name; one retired since is no longer shown. */
   tools: Array<{ id: string; name: string }>;
@@ -88,7 +90,7 @@ export async function toAgentViews(
   records: AgentRecord[],
   options: { onlySeen?: boolean } = {},
 ): Promise<{ agents: AgentView[]; canCreate: boolean }> {
-  const authors = [...new Set(records.flatMap((record) => [record.createdBy, record.current.createdBy]))];
+  const authors = [...new Set(records.flatMap((record) => [record.createdBy, record.current.createdBy ?? []].flat()))];
   const [viewer, names, models] = await Promise.all([
     deps.agentCreators.find(deps.db, auth),
     findPeopleNames(deps.db, auth, authors),
@@ -168,7 +170,8 @@ export async function toAgentViews(
       version: record.current.number,
       archived: record.status === "archived",
       createdBy: author(record.createdBy),
-      editedBy: author(record.current.createdBy),
+      editedBy: record.current.createdBy === null ? null : author(record.current.createdBy),
+      editReason: record.current.systemChange,
       canManage: viewer !== undefined && canManageAgents(viewer, record),
       tools: toolsOf(record),
       skills: skillsOf(record),

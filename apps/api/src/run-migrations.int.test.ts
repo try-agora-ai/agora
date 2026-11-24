@@ -104,3 +104,29 @@ it("a migration changed after being applied exits 1 and names the file", async (
     reason: "Migration 0000_things.sql was changed after being applied. Add a new file instead.",
   });
 });
+
+// fails if: the counts a data migration tells (#1309: the agents moved per workspace) stay out of the command's log
+it("the log of the applied migrations carries what each one told with RAISE NOTICE", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "agora-migrations-"));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(
+    join(dir, "0000_tells.sql"),
+    "DO $$ BEGIN RAISE NOTICE 'moved: workspace=workspace_1 agents=2'; END $$;",
+  );
+  const { logger } = makeTestDeps();
+
+  const code = await runMigrations(
+    logger,
+    { API_DATABASE_URL: await createScratchDatabase(), MIGRATIONS_DIR: dir },
+    [],
+  );
+
+  expect(code).toBe(0);
+  expect(logger.lines).toEqual([
+    expect.objectContaining({
+      msg: "migrations applied",
+      applied: ["0000_tells.sql"],
+      notices: [{ migration: "0000_tells.sql", message: "moved: workspace=workspace_1 agents=2" }],
+    }),
+  ]);
+});

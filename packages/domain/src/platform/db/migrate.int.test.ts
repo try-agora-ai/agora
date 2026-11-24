@@ -133,6 +133,8 @@ it("the real migrations build the database from scratch and record each one in t
     "0095_curly_epoch.sql",
     "0096_amazing_tyrannus.sql",
     "0097_easy_colonel_america.sql",
+    "0098_damp_sue_storm.sql",
+    "0099_retired_models_move.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);
@@ -149,6 +151,28 @@ it("running twice neither fails nor reapplies anything", async () => {
   expect(first.applied).toEqual(["0000_things.sql"]);
   expect(second.applied).toEqual([]);
   expect(await appliedNames(databaseUrl)).toEqual(["0000_things.sql"]);
+});
+
+// fails if: what a migration says with RAISE NOTICE (#1309: the agents moved per workspace) is lost, or is told of
+// another file
+it("returns each migration's notices with the file that raised them", async () => {
+  const databaseUrl = await createScratchDatabase();
+  const notice = (text: string) => `DO $$ BEGIN RAISE NOTICE '${text}'; END $$;`;
+  const dir = migrationsDir({
+    "0000_quiet.sql": "CREATE TABLE things (id integer PRIMARY KEY);",
+    "0001_tells.sql": `${notice("first")}\n--> statement-breakpoint\n${notice("second")}`,
+    "0002_once_more.sql": notice("third"),
+  });
+
+  const first = await applyMigrations({ databaseUrl, migrationsDir: dir });
+  const second = await applyMigrations({ databaseUrl, migrationsDir: dir });
+
+  expect(first.notices).toEqual([
+    { migration: "0001_tells.sql", message: "first" },
+    { migration: "0001_tells.sql", message: "second" },
+    { migration: "0002_once_more.sql", message: "third" },
+  ]);
+  expect(second.notices).toEqual([]);
 });
 
 // fails if: the advisory lock is gone and simultaneous appliers apply the same file twice

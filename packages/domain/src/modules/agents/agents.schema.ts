@@ -93,7 +93,13 @@ export const agentVersion = pgTable(
      * agent whose configurer did not choose.
      */
     reasoningLevel: text("reasoning_level").notNull().default("low"),
-    createdBy: uuid("created_by").notNull(),
+    /** The person who saved the version; `null` for one Agora saved itself, which says why in `system_change`. */
+    createdBy: uuid("created_by"),
+    /**
+     * #1309: why Agora saved the version itself, with no person behind it: `model_retired` moved the agent off a model
+     * no longer offered. `null` for a version a person saved.
+     */
+    systemChange: text("system_change"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table): PgTableExtraConfigValue[] => [
@@ -114,6 +120,9 @@ export const agentVersion = pgTable(
     check("agent_version_number_check", sql`${table.number} > 0`),
     check("agent_version_model_access_check", sql`${table.modelAccess} in ('api', 'subscription')`),
     check("agent_version_reasoning_level_check", sql`${table.reasoningLevel} in ('off', 'low', 'medium', 'high')`),
+    check("agent_version_system_change_check", sql`${table.systemChange} in ('model_retired')`),
+    // #1309: a version has a person or Agora's reason behind it, never both and never neither.
+    check("agent_version_author_check", sql`(${table.createdBy} is null) = (${table.systemChange} is not null)`),
   ],
 );
 

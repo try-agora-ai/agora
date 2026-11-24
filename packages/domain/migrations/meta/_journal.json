@@ -687,6 +687,20 @@
       "when": 1795481507666,
       "tag": "0097_easy_colonel_america",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1795487537213,
+      "tag": "0098_damp_sue_storm",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1795487551016,
+      "tag": "0099_retired_models_move",
+      "breakpoints": true
     }
   ]
 }
