@@ -16,6 +16,13 @@ export const AgentName = z
   .max(30, { error: "Use at most 30 characters." })
   .refine((name) => !name.includes("@"), { error: "The name cannot contain @." });
 
+/**
+ * #1302: how much the agent's model reasons before it answers. A model that cannot reason, or not at this level, runs
+ * at the nearest level it can.
+ */
+export const ReasoningLevel = z.enum(["off", "low", "medium", "high"]);
+export type ReasoningLevel = z.infer<typeof ReasoningLevel>;
+
 /** Body of `POST /agents` and `PUT /agents/:agentId`: every field of the agent, also the unchanged ones. */
 export const AgentBody = z.strictObject({
   name: AgentName,
@@ -27,6 +34,8 @@ export const AgentBody = z.strictObject({
     .max(20_000, { error: "Use at most 20,000 characters." }),
   /** The id of one of the models of `GET /agents/models`; the API refuses any other. */
   model: z.string().min(1, { error: "Choose a model." }).max(200),
+  /** #1302: left out, a new agent reasons at `low` and an edit keeps the agent's level. */
+  reasoningLevel: ReasoningLevel.optional(),
   /**
    * #384: the Tools of the workspace the agent may use, each once (P8); the API refuses one that is not an active Tool
    * of the workspace. Left out, a new agent has none and an edit keeps the agent's; an empty list takes them away.
@@ -169,6 +178,8 @@ export const AgentResponse = z.strictObject({
   instructions: z.string(),
   /** `name` is the id itself when the model is no longer offered. */
   model: z.strictObject({ id: z.string(), name: z.string() }),
+  /** #1302: the current version's; `low` from an API before #1302. */
+  reasoningLevel: ReasoningLevel.default("low"),
   /** The number of the current version: 1 when created, one more on each saved change. */
   version: z.number().int().positive(),
   archived: z.boolean(),

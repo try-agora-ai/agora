@@ -1,0 +1,2 @@
+ALTER TABLE "agent_version" ADD COLUMN "reasoning_level" text DEFAULT 'low' NOT NULL;--> statement-breakpoint
+ALTER TABLE "agent_version" ADD CONSTRAINT "agent_version_reasoning_level_check" CHECK ("agent_version"."reasoning_level" in ('off', 'low', 'medium', 'high'));

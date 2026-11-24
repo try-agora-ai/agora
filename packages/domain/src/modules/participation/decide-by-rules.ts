@@ -137,7 +137,9 @@ export function decideByRules(input: RulesInput): Result<RulesOutcome, RulesRefu
  * The snapshot must be of one Room of one workspace, and nothing in it may come after the decision: the caller read it
  * with the requester's access, and a mixed or future line would let the decision see what that access did not.
  */
-function refuseSnapshot(input: RulesInput): RulesRefusal | null {
+export function refuseSnapshot(
+  input: Pick<RulesInput, "workspaceId" | "roomId" | "now" | "trigger" | "recent">,
+): RulesRefusal | null {
   const lines = input.trigger.kind === "line" ? [...input.recent, input.trigger.line] : input.recent;
   if (lines.some((line) => line.workspaceId !== input.workspaceId || line.roomId !== input.roomId)) {
     return { code: "mixed_scope" };
@@ -150,8 +152,8 @@ function refuseSnapshot(input: RulesInput): RulesRefusal | null {
   return null;
 }
 
-/** Whether the line calls a person present other than its speaker. */
-function callsSomeoneElse(line: Line, input: RulesInput): boolean {
+/** Whether the line calls someone present (a person, or in a call another agent) other than its speaker. */
+export function callsSomeoneElse(line: Line, input: Pick<RulesInput, "participants">): boolean {
   return input.participants.some((name) => name !== line.speaker.name && callsByName(line.text, name));
 }
 

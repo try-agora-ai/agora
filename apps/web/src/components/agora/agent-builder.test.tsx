@@ -22,6 +22,7 @@ const ATLAS: AgentResponse = {
   description: "Summarizes the Room",
   instructions: "Be brief.",
   model: { id: "gpt-5", name: "GPT-5" },
+  reasoningLevel: "low",
   version: 3,
   archived: false,
   createdBy: ADA,
@@ -118,7 +119,7 @@ it("New agent requires a configuration review and explicit confirmation before c
     within(review)
       .getAllByRole("term")
       .map((term) => term.textContent),
-  ).toEqual(["Name", "Description", "Instructions", "Model", "Tools", "Skills", "Knowledge"]);
+  ).toEqual(["Name", "Description", "Instructions", "Model", "Reasoning", "Tools", "Skills", "Knowledge"]);
   expect(
     within(review)
       .getAllByRole("definition")
@@ -128,6 +129,7 @@ it("New agent requires a configuration review and explicit confirmation before c
     "Reads the market",
     "Compare the competitors.",
     "GPT-5 mini",
+    "Low",
     "None",
     "None",
     "None",
@@ -922,6 +924,7 @@ it("the creation review names every selected resource and explicitly describes a
     "None",
     "Cite sources.",
     "GPT-5",
+    "Low",
     "Linear, Support desk",
     "Customer research, Meeting notes",
     "Sales playbook, Product docs",
@@ -1030,6 +1033,7 @@ it("the model picker offers a model both by API key and by the subscription, and
   const created: AgentResponse = {
     ...ATLAS,
     model: { id: "subscription:gpt-6-luna", name: "GPT-6 Luna (subscription)" },
+    reasoningLevel: "low",
   };
   const { api } = renderEditor("/library/agents/new/scratch", {
     "/api/agents/models": {
@@ -1062,4 +1066,40 @@ it("the model picker offers a model both by API key and by the subscription, and
 
   await waitFor(() => expect(api.bodies).toHaveLength(1));
   expect(api.bodies[0]).toMatchObject({ model: "subscription:gpt-6-luna" });
+});
+
+// #1302: fails if: the agent's reasoning level is not shown, changing it alone is not a change to review, or the save
+// does not send the level chosen
+it("the editor shows the agent's reasoning level, and changing it alone is reviewed and saved", async () => {
+  const { api } = renderEditor(EDIT_PATH, {
+    [`/api/agents/${ATLAS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+    [`PUT /api/agents/${ATLAS.id}`]: { status: 200, body: { ...ATLAS, reasoningLevel: "high", version: 4 } },
+  });
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Edit Atlas" })).toBeVisible();
+  expect(field("Reasoning")).toHaveValue("low");
+  expect(within(editor()).getByRole("button", { name: "Review changes" })).toBeDisabled();
+
+  type("Reasoning", "high");
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review changes" }));
+
+  const review = await screen.findByRole("dialog", { name: "Review changes" });
+  const changed = within(review).getByRole("list", { name: "What changed" });
+  expect(
+    within(changed)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual(["ReasoningLow → High"]);
+  fireEvent.click(within(review).getByRole("button", { name: "Save" }));
+
+  await waitFor(() => expect(window.location.pathname).toBe("/library/agents"));
+  expect(api.bodies).toEqual([
+    {
+      name: "Atlas",
+      description: "Summarizes the Room",
+      instructions: "Be brief.",
+      model: "gpt-5",
+      reasoningLevel: "high",
+    },
+  ]);
 });

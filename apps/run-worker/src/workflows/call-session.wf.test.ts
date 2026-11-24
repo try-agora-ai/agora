@@ -101,6 +101,164 @@ const quietActivities = (turns: Array<number | null>, notes: string[]): CallActi
   giveUpCallRun: async () => ({ status: "stopped" }),
 });
 
+// fails if: a question waiting for a person is looked at again only after the old fixed tick (11 s), not when the turn
+// said it falls due (#1307: about 2 s)
+it("ticks when the turn says a waiting question falls due", async () => {
+  const turns: Array<number | null> = [];
+  const begun = { ...start, callId: "0199e5c2-0000-7000-8000-121700000009" };
+  const activities: CallActivities = {
+    ...quietActivities([], []),
+    takeCallTurn: async (input) => {
+      turns.push(input.seq);
+      return input.seq === 1
+        ? { kind: "listen", questionPending: true, waitMs: 300 }
+        : { kind: "listen", questionPending: false };
+    },
+  };
+  await withWorker(activities, async () => {
+    const handle = await env.client.workflow.start(CALL_SESSION_WORKFLOW, {
+      workflowId: `session_test_${begun.callId}`,
+      taskQueue: RUN_TASK_QUEUE,
+      args: [begun],
+    });
+    await handle.signal(CALL_LINE_SIGNAL, 1);
+    await expect.poll(() => turns, { timeout: 5_000 }).toEqual([1, null]);
+    await handle.signal(CALL_ENDED_SIGNAL);
+    await handle.result();
+  });
+});
+
+// fails if: who is in the call, told with a line, does not reach that turn and the tick after it (#1307)
+it("hands each turn who the line said was in the call, the tick after it too", async () => {
+  const seen: Array<{ seq: number | null; people?: string[] }> = [];
+  const begun = { ...start, callId: "0199e5c2-0000-7000-8000-121700000010" };
+  const activities: CallActivities = {
+    ...quietActivities([], []),
+    takeCallTurn: async (input) => {
+      seen.push({ seq: input.seq, ...(input.people && { people: input.people }) });
+      return input.seq === 1
+        ? { kind: "listen", questionPending: true, waitMs: 300 }
+        : { kind: "listen", questionPending: false };
+    },
+  };
+  await withWorker(activities, async () => {
+    const handle = await env.client.workflow.start(CALL_SESSION_WORKFLOW, {
+      workflowId: `session_test_${begun.callId}`,
+      taskQueue: RUN_TASK_QUEUE,
+      args: [begun],
+    });
+    await handle.signal(CALL_LINE_SIGNAL, 1, ["0199e5c2-0000-7000-8000-1217000000a1"]);
+    await expect
+      .poll(() => seen, { timeout: 5_000 })
+      .toEqual([
+        { seq: 1, people: ["0199e5c2-0000-7000-8000-1217000000a1"] },
+        { seq: null, people: ["0199e5c2-0000-7000-8000-1217000000a1"] },
+      ]);
+    await handle.signal(CALL_ENDED_SIGNAL);
+    await handle.result();
+  });
+});
+
+// fails if: a line told without who was in the call (the media server did not answer) gets an older line's people, or
+// a line told again overwrites who was in the call for the tick after a newer one
+it("hands each turn only the people told with its own line", async () => {
+  const seen: Array<{ seq: number | null; people?: string[] }> = [];
+  const begun = { ...start, callId: "0199e5c2-0000-7000-8000-121700000011" };
+  const ADA = "0199e5c2-0000-7000-8000-1217000000a1";
+  const BEA = "0199e5c2-0000-7000-8000-1217000000b2";
+  const activities: CallActivities = {
+    ...quietActivities([], []),
+    takeCallTurn: async (input) => {
+      seen.push({ seq: input.seq, ...(input.people && { people: input.people }) });
+      return input.seq === 2
+        ? { kind: "listen", questionPending: true, waitMs: 500 }
+        : { kind: "listen", questionPending: false };
+    },
+  };
+  await withWorker(activities, async () => {
+    const handle = await env.client.workflow.start(CALL_SESSION_WORKFLOW, {
+      workflowId: `session_test_${begun.callId}`,
+      taskQueue: RUN_TASK_QUEUE,
+      args: [begun],
+    });
+    await handle.signal(CALL_LINE_SIGNAL, 1, [ADA, BEA]);
+    await expect.poll(() => seen.length, { timeout: 5_000 }).toBe(1);
+    await handle.signal(CALL_LINE_SIGNAL, 2);
+    await handle.signal(CALL_LINE_SIGNAL, 1, [BEA]);
+    await expect
+      .poll(() => seen, { timeout: 5_000 })
+      .toEqual([{ seq: 1, people: [ADA, BEA] }, { seq: 2 }, { seq: null }]);
+    await handle.signal(CALL_ENDED_SIGNAL);
+    await handle.result();
+  });
+});
+
+// fails if: a line carried into the next run (continue-as-new) loses who was in the call when it was told
+it("keeps who was in the call with the lines it carries into its next run", async () => {
+  const seen: Array<{ seq: number | null; people?: string[] }> = [];
+  const begun = { ...start, callId: "0199e5c2-0000-7000-8000-121700000012" };
+  const ADA = "0199e5c2-0000-7000-8000-1217000000a1";
+  const activities: CallActivities = {
+    ...quietActivities([], []),
+    takeCallTurn: async (input) => {
+      seen.push({ seq: input.seq, ...(input.people && { people: input.people }) });
+      return { kind: "listen", questionPending: false };
+    },
+  };
+  await withWorker(activities, async () => {
+    const handle = await env.client.workflow.start(CALL_SESSION_WORKFLOW, {
+      workflowId: `session_test_${begun.callId}`,
+      taskQueue: RUN_TASK_QUEUE,
+      args: [begun, [5], { presence: [[5, [ADA]]] }],
+    });
+    await handle.signal(CALL_LINE_SIGNAL, 6);
+    await expect.poll(() => seen, { timeout: 5_000 }).toEqual([{ seq: 5, people: [ADA] }, { seq: 6 }]);
+    await handle.signal(CALL_ENDED_SIGNAL);
+    await handle.result();
+  });
+});
+
+// fails if: a question still waiting when the workflow continued as new is never looked at again (no line comes)
+it("keeps waiting for a question it carried into its next run, with no line pending", async () => {
+  const seen: Array<number | null> = [];
+  const begun = { ...start, callId: "0199e5c2-0000-7000-8000-121700000013" };
+  await withWorker(quietActivities(seen, []), async () => {
+    const handle = await env.client.workflow.start(CALL_SESSION_WORKFLOW, {
+      workflowId: `session_test_${begun.callId}`,
+      taskQueue: RUN_TASK_QUEUE,
+      args: [begun, [], { questionPending: true, tickMs: 300 }],
+    });
+    await expect.poll(() => seen, { timeout: 5_000 }).toEqual([null]);
+    await handle.signal(CALL_ENDED_SIGNAL);
+    await handle.result();
+  });
+});
+
+// fails if: a carried line whose people could not be read takes a later reading told with the same line again
+it("keeps a carried line's failed reading of who was in the call", async () => {
+  const seen: Array<{ seq: number | null; people?: string[] }> = [];
+  const begun = { ...start, callId: "0199e5c2-0000-7000-8000-121700000014" };
+  const activities: CallActivities = {
+    ...quietActivities([], []),
+    takeCallTurn: async (input) => {
+      seen.push({ seq: input.seq, ...(input.people && { people: input.people }) });
+      return { kind: "listen", questionPending: false };
+    },
+  };
+  await withWorker(activities, async () => {
+    const handle = await env.client.workflow.signalWithStart(CALL_SESSION_WORKFLOW, {
+      workflowId: `session_test_${begun.callId}`,
+      taskQueue: RUN_TASK_QUEUE,
+      args: [begun, [5], { presence: [[5, null]] }],
+      signal: CALL_LINE_SIGNAL,
+      signalArgs: [5, ["0199e5c2-0000-7000-8000-1217000000a1"]],
+    });
+    await expect.poll(() => seen, { timeout: 5_000 }).toEqual([{ seq: 5 }]);
+    await handle.signal(CALL_ENDED_SIGNAL);
+    await handle.result();
+  });
+});
+
 // fails if: a line told twice (the bridge sent its turn again) is taken twice, a second turn for the same moment
 it("takes a line told twice only once", async () => {
   const turns: Array<number | null> = [];

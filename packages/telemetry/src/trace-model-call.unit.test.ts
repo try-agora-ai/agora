@@ -125,6 +125,34 @@ it("the input tokens of a model's call include the cached ones, which also have 
   });
 });
 
+// #1302: fails if: the reasoning tokens of a call do not reach the span as their own count, or the reasoning's text does
+it("a model's call that reasoned carries its reasoning tokens apart, inside the output's, never the reasoning", async () => {
+  await traceModelCall("gpt-6-luna", async () => ({
+    text: canary,
+    reasoning: canary,
+    usage: {
+      inputTokens: 1000,
+      outputTokens: 500,
+      reasoningTokens: 320,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      costUsd: 0.004,
+    },
+  }));
+
+  const [span] = memory.getFinishedSpans();
+  expect(span?.attributes).toEqual({
+    "gen_ai.operation.name": "chat",
+    "gen_ai.request.model": "gpt-6-luna",
+    "gen_ai.usage.input_tokens": 1000,
+    "gen_ai.usage.output_tokens": 500,
+    "gen_ai.usage.reasoning.output_tokens": 320,
+    "gen_ai.usage.cache_read.input_tokens": 0,
+    "gen_ai.usage.cache_write.input_tokens": 0,
+    "agora.gen_ai.cost_usd": 0.004,
+  });
+});
+
 // fails if: a call cut short (#37), whose usage the provider reports as zero though it charged what it sent, exports
 // zero tokens and zero cost as if they were known
 it("a model's call cut short leaves a span without tokens nor cost", async () => {
