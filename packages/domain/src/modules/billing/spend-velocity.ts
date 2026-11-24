@@ -12,6 +12,7 @@ import {
   findLastSpendRelease,
   findOpenSpendPause,
   insertSpendPause,
+  lockSpendPause,
   markSpendPauseReleased,
   sumWorkspaceSpendSince,
 } from "./spend-pause.repo.ts";
@@ -52,20 +53,26 @@ async function pauseIfFast(
   if ((await shadowReason(deps, deps.db, scope)) !== null) return false;
   const cycle = await readCycle(deps.db, scope, input.now);
   if (cycle === null) return false;
-  const released = await findLastSpendRelease(deps.db, scope);
-  const since = released !== null && released > input.hourAgo ? released : input.hourAgo;
-  const spent = await sumWorkspaceSpendSince(deps.db, scope, since);
   const pool = cycle.pool.grantedMillicredits;
-  if (!spendVelocityReached({ spentMillicredits: spent, poolMillicredits: pool, poolPercent: input.poolPercent })) {
-    return false;
-  }
-  const opened = await insertSpendPause(deps.db, scope, {
-    id: uuidv7(input.now),
-    spentMillicredits: spent,
-    poolMillicredits: pool,
-    at: input.now,
+  const decided = await deps.db.transaction(async (tx) => {
+    // Under the workspace's pause lock, which a release takes too: the release this sweep reads is the last one.
+    await lockSpendPause(tx, scope);
+    const released = await findLastSpendRelease(tx, scope);
+    const since = released !== null && released > input.hourAgo ? released : input.hourAgo;
+    const spent = await sumWorkspaceSpendSince(tx, scope, since);
+    if (!spendVelocityReached({ spentMillicredits: spent, poolMillicredits: pool, poolPercent: input.poolPercent })) {
+      return null;
+    }
+    const opened = await insertSpendPause(tx, scope, {
+      id: uuidv7(input.now),
+      spentMillicredits: spent,
+      poolMillicredits: pool,
+      at: input.now,
+    });
+    return opened ? { spent } : null;
   });
-  if (!opened) return false;
+  if (decided === null) return false;
+  const { spent } = decided;
 
   const workspace = await findWorkspace(deps.db, scope, scope.workspaceId);
   const owners = (await listMemberRecords(deps.db, scope)).filter((member) => canManageBilling({ role: member.role }));
@@ -147,7 +154,10 @@ export async function releaseSpendPause(
   auth: AuthContext,
 ): Promise<Result<{ released: boolean }, { code: "not_found" }>> {
   if (!canManageBilling(auth)) return err({ code: "not_found" });
-  const released = await markSpendPauseReleased(deps.db, auth, { userId: auth.userId, at: deps.clock.now() });
+  const released = await deps.db.transaction(async (tx) => {
+    await lockSpendPause(tx, auth);
+    return markSpendPauseReleased(tx, auth, { userId: auth.userId, at: deps.clock.now() });
+  });
   // ADR-0014: ids only.
   if (released) {
     deps.logger.info("routines resumed", {

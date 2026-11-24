@@ -1,7 +1,9 @@
 import { expect, it } from "vitest";
 import { spendCredits } from "../../testing/billing.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { testWorker } from "../../testing/worker.ts";
 import { findSpendPause, pauseFastSpenders, releaseSpendPause } from "./spend-velocity.ts";
 import { setWorkspacePlan } from "./workspace-plan.ts";
 
@@ -170,4 +172,31 @@ it("the switch off, the internal plan and another workspace are never paused", a
   expect(await findSpendPause(deps, quiet)).toEqual({ ok: true, value: null });
   expect(subjects(shadow.deps)).toEqual([]);
   expect(subjects(deps)).toEqual([]);
+});
+
+// fails if: a sweep that read the hour before an Owner's release commits opens the pause again over the release
+it("a sweep that meets a release under way waits for it, and does not pause again", async () => {
+  const { deps } = setUp();
+  const owner = await onStarter(deps);
+  await spendCredits(deps, owner, 3_000_000);
+  await pauseFastSpenders(deps, SWEEP);
+
+  // A release under way: it holds the workspace's pause lock and has ended the open pause, not yet committed.
+  const holder = await testWorker().db.$client.connect();
+  try {
+    await holder.query("begin");
+    await holder.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [`spend_pause:${owner.workspaceId}`]);
+    await holder.query(
+      "update spend_pause set released_at = $2, released_by = $3 where workspace_id = $1 and released_at is null",
+      [owner.workspaceId, new Date(NOW.getTime() + 1_000), owner.userId],
+    );
+    const sweep = await startAndWait(1, () => pauseFastSpenders(deps, SWEEP));
+    await holder.query("commit");
+    expect(await sweep.pending).toEqual({ paused: 0 });
+  } finally {
+    holder.release();
+  }
+
+  expect(await findSpendPause(deps, owner)).toEqual({ ok: true, value: null });
+  expect(subjects(deps)).toEqual([["ada@acme.test", PAUSED_SUBJECT]]);
 });

@@ -9,6 +9,14 @@ import { usageDebit } from "./usage-event.schema.ts";
 /** #1370 (ADR-0165): the workspace's open pause of its Routines. */
 export type SpendPauseRow = { id: string; spentMillicredits: number; poolMillicredits: number; createdAt: Date };
 
+/**
+ * ADR-0165: the workspace's pause lock, held to the end of `tx`: the sweep's read of the last release, its sum and its
+ * insert, and an Owner's release, run one after the other, so a sweep never opens a pause over a release it did not see.
+ */
+export async function lockSpendPause(tx: Tx, scope: WorkspaceScope): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`spend_pause:${scope.workspaceId}`}, 0))`);
+}
+
 /** The workspace's pause not yet released, or null. */
 export async function findOpenSpendPause(db: Db | Tx, scope: WorkspaceScope): Promise<SpendPauseRow | null> {
   const [row] = await db
