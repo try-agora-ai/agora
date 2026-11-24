@@ -80,8 +80,9 @@
 
 
 /* #1310: the interface role (docs/DESIGN.md, "Papéis da escala"). Navigation, panels, menus and dialogs read one step
-   above the scale the conversation left behind: each small step becomes the next one of the scale, with that step's
-   line height, and the spacing unit goes from 4 to 4.5 px, so icons (`size-4`), heights and click targets follow the
+   above the scale the conversation left behind: each small step becomes the next one of the scale, and a step whose
+   class sets a line height takes the one of its new step (`initial` when that step has none: `text-xs` at 13 px reads
+   its line height from a leading-* or the parent, as `text-13` does); the spacing unit goes from 4 to 4.5 px, so icons (`size-4`), heights and click targets follow the
    text. Reading (the conversation, the composer, pages) and the dense tables of Manage keep the base scale. The
    values are literal on purpose: a var() of another step would read the remapped one of this same element. */
 :is(
@@ -97,6 +98,7 @@
   --spacing: 4.5px;
   --text-11: 12px;
   --text-xs: 13px;
+  --text-xs--line-height: initial;
   --text-13: 14px;
   --text-sm: 16px;
   --text-sm--line-height: calc(1.5 / 1);

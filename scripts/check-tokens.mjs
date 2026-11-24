@@ -155,20 +155,31 @@ export function roleProblems(selector, values, variables, tailwind = {}) {
       problems.push(`--${name} in ${selector} moves text/${step}, which is not a step of the library's type scale.`);
       continue;
     }
-    const size = pixels(pair === undefined ? value : (values[`text-${step}`] ?? ""));
-    const target = steps.find((candidate) => candidate.value === size);
-    if (pair === undefined) {
-      if (target === undefined)
+    if (pair !== undefined) {
+      if (values[`text-${step}`] === undefined)
         problems.push(
-          `--${name} in ${selector} is ${value}, not a step of the library's type scale (docs/DESIGN.md, "Escala tipográfica").`,
+          `--${name} in ${selector} gives a line height to a step it does not move; move --text-${step} too.`,
         );
-    } else if (values[`text-${step}`] === undefined) {
+      continue;
+    }
+    const target = steps.find((candidate) => candidate.value === pixels(value));
+    if (target === undefined) {
       problems.push(
-        `--${name} in ${selector} gives a line height to a step it does not move; move --text-${step} too.`,
+        `--${name} in ${selector} is ${value}, not a step of the library's type scale (docs/DESIGN.md, "Escala tipográfica").`,
       );
-    } else if (target !== undefined && tailwind[`text-${target.step}--line-height`] !== value) {
+      continue;
+    }
+    // The utility of a step with a pair reads it, so a moved step keeps the old ratio unless the role moves the pair to
+    // the target's, or to `initial` when the target has none and the line height comes from a leading-* or the parent.
+    // A step without a pair (`text-13`) emits no line height, and a pair for it would be read by nothing.
+    const own = `text-${step}--line-height`;
+    const expected =
+      tailwind[own] === undefined ? undefined : (tailwind[`text-${target.step}--line-height`] ?? "initial");
+    if (values[own] !== expected) {
       problems.push(
-        `--${name} in ${selector} is ${value}; a step moved to text/${target.step} takes its line height, ${tailwind[`text-${target.step}--line-height`] ?? "none, so leave the pair out"}.`,
+        expected === undefined
+          ? `--${own} in ${selector} is a line height text-${step} does not read; leave it out.`
+          : `--${own} in ${selector} is ${values[own] ?? "missing"}; text-${step} moved to text/${target.step} takes ${expected}.`,
       );
     }
   }
@@ -241,7 +252,9 @@ export function tokenProblems(variables, source, familiesOf, tailwind = {}, them
   }
   const root = declarations(roots[0][2]);
   const themed = declarations(theme);
-  const problems = roles.flatMap((m) => roleProblems(m[1].trim(), declarations(m[2]), variables, tailwind));
+  const problems = roles.flatMap((m) =>
+    roleProblems(m[1].trim().replace(/\s+/g, " "), declarations(m[2]), variables, tailwind),
+  );
   const palettes = [{ mode: "Light", values: root, where: "index.css", suffix: "" }];
   if (hasModes)
     palettes.push({ mode: "Dark", values: declarations(darks[0][2]), where: "[data-theme=dark]", suffix: " [Dark]" });

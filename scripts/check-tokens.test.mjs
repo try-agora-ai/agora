@@ -436,22 +436,20 @@ test("a role of the scale moves steps to other steps of the library, with their 
   const roleLib = { ...lib, ...typeLib, "text/sm": { type: "number", value: 14 } };
   const roleTailwind = { ...tailwind, "text-sm": "0.875rem", "text-sm--line-height": "calc(1.25 / 0.875)" };
   const role = (body) => `${typeCss}\n:is([data-scale="interface"], [data-slot="sidebar"]) {\n${body}\n}\n`;
+  const valid = "  --spacing: 4.5px;\n  --text-xs: 13px;\n  --text-xs--line-height: initial;\n  --text-13: 14px;";
+  assert.deepEqual(tokenProblems(roleLib, role(valid), families, roleTailwind), []);
+  assert.deepEqual(tokenProblems(roleLib, role(valid.replace("initial", "calc(1 / 0.75)")), families, roleTailwind), [
+    '--text-xs--line-height in :is([data-scale="interface"], [data-slot="sidebar"]) is calc(1 / 0.75); text-xs moved to text/13 takes initial.',
+  ]);
+  const where = "[data-scale=interface]";
+  // A step whose class sets a line height keeps the old ratio unless the role moves its pair.
+  assert.deepEqual(roleProblems(where, { "text-xs": "14px" }, roleLib, roleTailwind), [
+    "--text-xs--line-height in [data-scale=interface] is missing; text-xs moved to text/sm takes calc(1.25 / 0.875).",
+  ]);
   assert.deepEqual(
-    tokenProblems(
-      roleLib,
-      role("  --spacing: 4.5px;\n  --text-xs: 13px;\n  --text-13: 14px;\n  --text-xs--line-height: calc(1 / 0.75);"),
-      families,
-      roleTailwind,
-    ),
-    [
-      '--text-xs--line-height in :is([data-scale="interface"], [data-slot="sidebar"]) is calc(1 / 0.75); a step moved to text/13 takes its line height, none, so leave the pair out.',
-    ],
-  );
-  assert.deepEqual(
-    tokenProblems(roleLib, role("  --spacing: 4.5px;\n  --text-xs: 13px;\n  --text-13: 14px;"), families, roleTailwind),
+    roleProblems(where, { "text-xs": "14px", "text-xs--line-height": "calc(1.25 / 0.875)" }, roleLib, roleTailwind),
     [],
   );
-  const where = "[data-scale=interface]";
   assert.deepEqual(roleProblems(where, { "text-13": "15px" }, roleLib, roleTailwind), [
     '--text-13 in [data-scale=interface] is 15px, not a step of the library\'s type scale (docs/DESIGN.md, "Escala tipográfica").',
   ]);
@@ -459,7 +457,7 @@ test("a role of the scale moves steps to other steps of the library, with their 
     "--text-hero in [data-scale=interface] moves text/hero, which is not a step of the library's type scale.",
   ]);
   assert.deepEqual(roleProblems(where, { "text-13": "14px", "text-13--line-height": "1.2" }, roleLib, roleTailwind), [
-    "--text-13--line-height in [data-scale=interface] is 1.2; a step moved to text/sm takes its line height, calc(1.25 / 0.875).",
+    "--text-13--line-height in [data-scale=interface] is a line height text-13 does not read; leave it out.",
   ]);
   assert.deepEqual(roleProblems(where, { "text-xs--line-height": "calc(1.25 / 0.875)" }, roleLib, roleTailwind), [
     "--text-xs--line-height in [data-scale=interface] gives a line height to a step it does not move; move --text-xs too.",

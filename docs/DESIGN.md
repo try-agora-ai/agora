@@ -95,12 +95,12 @@ A escala é aplicada por papel, não componente a componente (#1310). Cada papel
 | Papel | Onde | Medidas |
 | --- | --- | --- |
 | Leitura | Mensagens, composer, texto de página (Library, Manage, All rooms) | A escala acima, como está |
-| Interface | Barra lateral, cabeçalho da Room, painéis da direita (Room details com Calls, Context, Room memory), menus, popovers, cartões de hover, diálogos e Sheets | Um degrau acima: `text-11` mede 12 px, `text-xs` 13, `text-13` 14, `text-sm` 16 e `text-base` 18, cada um com a altura de linha do passo de destino; a unidade de espaçamento vai de 4 para 4,5 px, e ícones, alturas e alvos de clique acompanham |
+| Interface | Barra lateral, cabeçalho da Room, painéis da direita (Room details com Calls, Context, Room memory), menus, popovers, cartões de hover, diálogos e Sheets | Um degrau acima: `text-11` mede 12 px, `text-xs` 13, `text-13` 14, `text-sm` 16 e `text-base` 18. A classe que dá altura de linha (`text-xs`, `text-sm`, `text-base`) passa à do passo de destino; `text-xs`, que vira 13 px, fica sem ela, como `text-13`, e a altura vem do `leading-*` ou do pai; a unidade de espaçamento vai de 4 para 4,5 px, e ícones, alturas e alvos de clique acompanham |
 | Dados densos | As tabelas de Manage (Runs, Usage, People) | A escala acima, para não perder linhas por tela |
 
 - O papel interface é um bloco de `apps/web/src/index.css` que redefine `--text-*` e `--spacing` para os `data-slot` das primitives do shadcn (`sidebar`, `dropdown-menu-content`, `popover-content`, `hover-card-content`, `dialog-content`, `sheet-content`) e para `[data-scale="interface"]`, o atributo dos nossos componentes que não são primitives (o `WorkHeader` e os painéis da direita). Componente novo dessas regiões herda o papel sem classe nova; um painel novo ao lado da conversa leva `data-scale="interface"`.
 - `--text-11` e `--text-13` ficam num `@theme` sem `inline`, para que `text-11` e `text-13` leiam a variável, como os passos do Tailwind.
-- O `check:tokens` aceita esse bloco só se cada valor for um passo da biblioteca, com a altura de linha que o Tailwind dá a esse passo, e se a unidade de espaçamento estiver em px ou rem: o papel move a escala sem criar tamanho próprio.
+- O `check:tokens` aceita esse bloco só se cada valor for um passo da biblioteca, se todo passo movido cuja classe dá altura de linha levar a do passo de destino (ou `initial`, quando ele não tem), e se a unidade de espaçamento estiver em px ou rem: o papel move a escala sem criar tamanho próprio.
 - Dentro do papel, uma medida da escala é 12,5 % maior: o painel da direita, `w-96`, mede 432 px, e os diálogos Small e Medium (`sm:max-w-110`, `sm:max-w-140`), 495 e 630 px. A barra lateral, `w-64`, mede 288 px (63 recolhida), e os nomes das Rooms não truncam mais do que antes.
 
 ### Medidas, raios e sombras
