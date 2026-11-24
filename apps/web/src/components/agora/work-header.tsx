@@ -1,5 +1,5 @@
 import { BookMarked, PanelRight, PanelRightClose } from "lucide-react";
-import type { ReactNode, Ref } from "react";
+import type { PointerEvent, ReactNode, Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { PeopleGroup } from "./people-group.tsx";
@@ -37,6 +37,16 @@ type Props =
 const settingsAction = (open: boolean) => (open ? "Close Room details" : "Open Room details");
 
 /**
+ * #1310: at 1280 px with Room details open, a long name is cut with an ellipsis; on hover it shows the whole name, only
+ * then, so a name that fits keeps the button's "Open Room details" hint. Measured on hover, not on every resize.
+ */
+function wholeNameWhenCut(event: PointerEvent<HTMLSpanElement>) {
+  const text = event.currentTarget;
+  if (text.scrollWidth > text.clientWidth) text.title = text.textContent ?? "";
+  else text.removeAttribute("title");
+}
+
+/**
  * pen.dev: Work / Header (design/spike-pen/build-lib.mjs, #90). Same height and place in and out of a Room. Room
  * context and Metis come with epics #2 and #5.
  */
@@ -56,7 +66,9 @@ export function WorkHeader(props: Props) {
             onClick={(event) => props.toggleSettings(event.currentTarget)}
             className="flex min-w-0 items-center gap-2 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           >
-            <span className="truncate">{props.title}</span>
+            <span className="truncate" onPointerEnter={wholeNameWhenCut}>
+              {props.title}
+            </span>
           </button>
         ) : (
           <span className="flex min-w-0 items-center gap-2">
