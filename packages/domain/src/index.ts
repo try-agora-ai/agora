@@ -24,6 +24,7 @@ export {
   subscriptionModelIds,
 } from "./adapters/pi/subscription-models.ts";
 export { createResendMailer } from "./adapters/resend/resend-mailer.ts";
+export { createStripePayments, ensureStripePlanPrices } from "./adapters/stripe/stripe-payments.ts";
 export { createTemporalAgentAssistant } from "./adapters/temporal/temporal-agent-assistant.ts";
 export { createTemporalCallSessions } from "./adapters/temporal/temporal-call-sessions.ts";
 export { createTemporalChatTurnLauncher } from "./adapters/temporal/temporal-chat-turn-launcher.ts";
@@ -65,8 +66,10 @@ export {
   listRunUsageEvents,
   PLAN_CATALOG,
   PLANS,
+  receivePaymentEvent,
   runUsageProfile,
   setWorkspacePlan,
+  startPlanCheckout,
 } from "./modules/billing/index.ts";
 export {
   type CallListing,
@@ -440,6 +443,7 @@ export {
 } from "./ports/agent-runtime.ts";
 export type { SourceRootList, SourceSync } from "./ports/library-sources.ts";
 export { type OutputChecker, OutputCheckerError } from "./ports/output-checker.ts";
+export { PAID_PLANS } from "./ports/payment-provider.ts";
 export { type LibraryService, ServiceUnavailableError } from "./ports/service-unavailable.ts";
 export type { ToolOperationsError } from "./ports/tool-operations.ts";
 export type { ToolServer, ToolServerOperation } from "./ports/tool-server.ts";
