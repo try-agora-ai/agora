@@ -268,6 +268,7 @@ test("every test that reads outside its workspace is declared, and every declare
     })
     .sort();
   assert.deepEqual(outside, [
+    "apps/api/src/routes/agents.routes.int.test.ts",
     "apps/run-worker/src/telemetry.int.test.ts",
     "apps/run-worker/src/workflow-imports.unit.test.ts",
     "apps/run-worker/src/workflows/replay.wf.test.ts",

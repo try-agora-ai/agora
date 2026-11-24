@@ -408,14 +408,15 @@ test("Add tool sits where the approved screens put it, at 1440 × 900, in each s
   await helena.page.getByRole("button", { name: "Add tool" }).first().click();
 
   // #892 removes Canva until its redirect is approved. The other eight servers keep their order.
-  // #708, #717: y 40, 760 wide, min(85vh, 760px) high, independent of search results.
+  // #708, #717: y 40, 760 wide, min(85vh, 760px) high, independent of search results. #1310: a dialog reads the
+  // interface role, 12.5 % larger: y 45, 855 wide, min(85vh, 855px) high.
   const add = helena.page.getByRole("dialog", { name: "Add tools" });
   await expect(add.getByRole("listitem")).toHaveCount(8);
   expect(
     await add.getByRole("listitem").evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))),
   ).toEqual(["Linear", "GitHub", "Notion", "Atlassian", "Asana", "GitLab", "Intercom", "Supabase"]);
   const catalog = await settledBox(add);
-  expect(catalog).toEqual({ top: 40, width: 760, height: 760 });
+  expect(catalog).toEqual({ top: 45, width: 855, height: 765 });
   await add.screenshot({ path: testInfo.outputPath("add-tools-8.png") });
   const search = add.getByRole("searchbox", { name: "Search tools" });
   for (const [query, shown] of [
@@ -440,10 +441,10 @@ test("Add tool sits where the approved screens put it, at 1440 × 900, in each s
   await configure.getByRole("textbox", { name: "Account", exact: true }).fill("agora-bot@acme.com");
   await configure.getByRole("button", { name: "Set up connection" }).click();
 
-  // Add tool · Operations: from y 40.
+  // Add tool · Operations: from y 40, 45 in the interface role (#1310).
   const setUp = helena.page.getByRole("dialog", { name: "Set up Linear" });
   await expect(setUp).toBeVisible();
-  expect((await settledBox(setUp)).top).toBe(40);
+  expect((await settledBox(setUp)).top).toBe(45);
 
   await setUp.getByRole("button", { name: "Cancel" }).click();
   await expect(setUp).toBeHidden();
@@ -461,7 +462,7 @@ test("Add connections sits and measures as Add tools", async ({ browser }, testI
 
   const add = helena.page.getByRole("dialog", { name: "Add connections" });
   await expect(add.getByRole("listitem")).toHaveCount(3);
-  expect(await settledBox(add)).toEqual({ top: 40, width: 760, height: 760 });
+  expect(await settledBox(add)).toEqual({ top: 45, width: 855, height: 765 });
   await add.screenshot({ path: testInfo.outputPath("add-connections.png") });
   await helena.context.close();
 });
