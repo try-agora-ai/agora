@@ -13,12 +13,14 @@ import {
   RoomListQuery,
   type RoomListResponse,
   RoomParam,
+  RoomTurnTakingBody,
   toPublicId,
   WorkSearchQuery,
   type WorkSearchResponse,
 } from "@agora/contracts";
 import {
   archiveRoomStoppingRuns,
+  changeRoomTurnTaking,
   createRoom,
   type Deps,
   getRoom,
@@ -60,6 +62,7 @@ import {
   ROOM_ARCHIVED,
   renameRoomProblem,
   restoreRoomProblem,
+  turnTakingProblem,
 } from "./rooms.problems.ts";
 
 /** A member of the workspace knows Rooms exist: 403, as for Members (#10), not 404. */
@@ -199,6 +202,15 @@ export const roomRoutes = (deps: Deps) =>
       });
       if (!result.ok) return problem(c, renameRoomProblem(result.error));
       return c.json(toRoomEventDto(result.value.event), result.value.resent ? 200 : 201);
+    })
+    // #1328 (ADR-0117): an admin of the Room switches how its agents take a turn uncalled.
+    .put("/:roomId/turn-taking", validate("param", RoomParam), validate("json", RoomTurnTakingBody), async (c) => {
+      const result = await changeRoomTurnTaking({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+        roomId: fromPublicId("room", c.req.valid("param").roomId) ?? "",
+        turnTaking: c.req.valid("json").turnTaking,
+      });
+      if (!result.ok) return problem(c, turnTakingProblem(result.error));
+      return c.json(result.value, 200);
     })
     // #439: an active admin, or an Owner, archives the Room; an active admin restores it. Each answers its event.
     .post("/:roomId/archive", validate("param", RoomParam), validate("json", RoomArchiveBody), async (c) => {

@@ -1,5 +1,5 @@
 {
-  "id": "4b3f7398-407b-421f-b4c8-25b1313b12c9",
+  "id": "34a125c9-5027-415f-8963-f4f314a0d5bb",
   "prevId": "a58a622e-1415-4bca-976f-437d6e1e5bbd",
   "version": "7",
   "dialect": "postgresql",
@@ -1351,7 +1351,7 @@
           "name": "run_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "amount_millicredits": {
           "name": "amount_millicredits",
@@ -1488,25 +1488,25 @@
           "name": "run_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "agent_id": {
           "name": "agent_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "room_id": {
           "name": "room_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "requested_by": {
           "name": "requested_by",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "model": {
           "name": "model",
@@ -1596,7 +1596,7 @@
           "name": "call_index",
           "type": "integer",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         }
       },
       "indexes": {
@@ -1717,11 +1717,7 @@
       "checkConstraints": {
         "usage_event_source_check": {
           "name": "usage_event_source_check",
-          "value": "\"usage_event\".\"source\" in ('run', 'memory', 'turn_judge', 'call_notes', 'output_checker', 'assist')"
-        },
-        "usage_event_run_shape_check": {
-          "name": "usage_event_run_shape_check",
-          "value": "\"usage_event\".\"source\" <> 'run' or (\"usage_event\".\"run_id\" is not null and \"usage_event\".\"agent_id\" is not null and \"usage_event\".\"room_id\" is not null and \"usage_event\".\"requested_by\" is not null and \"usage_event\".\"call_index\" is not null)"
+          "value": "\"usage_event\".\"source\" in ('run')"
         },
         "usage_event_billing_path_check": {
           "name": "usage_event_billing_path_check",
@@ -8544,6 +8540,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
+        },
+        "turn_taking": {
+          "name": "turn_taking",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'natural'"
         }
       },
       "indexes": {
@@ -8633,6 +8636,10 @@
         "room_kind_check": {
           "name": "room_kind_check",
           "value": "\"room\".\"kind\" in ('room', 'personal', 'direct')"
+        },
+        "room_turn_taking_check": {
+          "name": "room_turn_taking_check",
+          "value": "\"room\".\"turn_taking\" in ('natural', 'called_only')"
         },
         "room_direct_key_check": {
           "name": "room_direct_key_check",

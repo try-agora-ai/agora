@@ -147,10 +147,11 @@ const WorkerEnv = z.object({
    */
   CALLS: z.enum(["on", "off"]).default("off"),
   /**
-   * #1307 (ADR-0117): the model of the call's judge, which tells whether a line nobody named an agent in is to the
-   * agents or between people. Small and fast: it is paid in the call's latency.
+   * #1328 (ADR-0117): the model of the turn's judge, which tells, in a Room's chat and in a call, whether a line no
+   * agent was named in is to the agents (and which one answers) or between people. Small and fast: it is paid in the
+   * conversation's latency.
    */
-  CALL_JUDGE_MODEL: z
+  TURN_JUDGE_MODEL: z
     .string()
     .regex(/^[\w.\-:/]+$/)
     .default("gpt-6-luna"),
@@ -423,11 +424,11 @@ export function loadConfig(env: Env = process.env) {
       },
     },
     memoryMaintenanceModel: parsed.MEMORY_MAINTENANCE_MODEL,
+    turnJudgeModel: parsed.TURN_JUDGE_MODEL,
     outputCheckerModel: parsed.OUTPUT_CHECKER_MODEL,
     calls:
       parsed.CALLS === "on"
         ? {
-            judgeModel: parsed.CALL_JUDGE_MODEL,
             notesModel: parsed.CALL_NOTES_MODEL,
             proactivity: parsed.CALL_PROACTIVITY,
             questionWaitMs: parsed.CALL_QUESTION_WAIT_MS,

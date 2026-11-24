@@ -21,7 +21,7 @@ type CallActivities = {
 export function createCallActivities(
   deps: Pick<
     ActivityDeps,
-    "db" | "redis" | "clock" | "logger" | "runLauncher" | "messageAttachments" | "calls" | "billing"
+    "db" | "redis" | "clock" | "logger" | "runLauncher" | "messageAttachments" | "calls" | "turnJudge" | "billing"
   >,
 ): CallActivities {
   return {

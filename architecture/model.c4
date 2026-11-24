@@ -375,21 +375,19 @@ model {
       participation = modulo 'Participation Gate' {
         #typescript #v1 #proprio #gate #construindo
         description '''
-          Decide se um agent fica em silêncio, levanta a mão ou fala quando ninguém
-          o chamou, numa Room de texto ou numa call (#1045, ADR-0117, épicos #526 e
-          #1043). Regras em código primeiro: chamado pelo nome (fala), pedido de
-          silêncio (por um tempo), alguém falando, fala para outra pessoa, intervalo,
-          teto, mão levantada, sem evidência do prontuário ou de Collection, e a
-          regra de tempo da pergunta sem resposta. O que sobra vai à porta
-          ProactivityClassifier, que só propõe motivo e nota: levanta a mão a partir
-          de 0,80 e fala a partir de 0,95, salvo a configuração do agent. Falha fecha
-          em silêncio, sem nova tentativa. Função pura sobre um retrato autorizado
-          pelo chamador; sem texto em log. Na call, regra própria de conversa natural
-          (#1307): uma pessoa só, toda fala tem resposta; chamado pelo nome, cumprimento
-          ou pergunta ao grupo sem resposta em ~2 s, responde; o resto, com duas
-          pessoas ou mais, vai à porta CallTurnJudge (modelo pequeno, uma chamada por
-          linha), que diz se a fala é para os agents ou entre pessoas. Um agent por vez.
-          Ainda não ligada a Rooms (#540).
+          Um decisor de turno só, decideTurn, para o chat das Rooms e para as calls
+          (#1328, ADR-0117 revisado; antes #1045 e #1307). Dado o trecho recente, quem
+          está presente (pessoas e agents com a descrição de cada um) e o canal
+          (texto ou voz), decide para cada agent: responder ou ficar em silêncio, com
+          o motivo. Regras em código só para o inequívoco: menção, nome em vocativo ou
+          em pergunta direta (com erro de legenda), pedido de silêncio, linha de agent
+          nunca aciona agent, fala chamando outra pessoa, uma pessoa só, "só quando
+          chamado"; na voz, a espera de ~2 s da pergunta. O resto vai à porta TurnJudge (gpt-6-luna, uma chamada por linha),
+          que lê a descrição dos agents e diz quem responde (um, ou vários se pedido)
+          ou se a fala é entre pessoas. Falha fecha em silêncio. No chat, a mensagem
+          sem menção pede a vez ao Run Worker por um workflow curto (chatTurnWorkflow);
+          a menção segue sem esperar. A Room pode trocar para "só quando chamado"
+          (room.turn_taking). Avaliado por bun run evals:turn-taking.
         '''
       }
 
@@ -1189,7 +1187,7 @@ model {
   agora.api.gateway -> agora.api.library 'comandos de conexões e Collections'
   agora.api.gateway -> agora.api.authz 'grants'
   agora.api.gateway -> agora.api.catalog 'agents e versões'
-  agora.api.roomEngine -> agora.api.orchestrator 'nova mensagem (com menções, ou sem menção no chat pessoal)'
+  agora.api.roomEngine -> agora.api.orchestrator 'nova mensagem (com menções, ou sem menção no chat pessoal; sem menção numa Room, pela vez decidida no Run Worker, #1328)'
   agora.api.roomEngine -> agora.api.policy 'acesso à Room (canReadRoom) e decisões dentro da transação (canJoin, canChangeRoomPermissions, suspensão)'
   agora.api.roomEngine -[dados]-> agora.postgres 'Rooms e membros (room, room_member); grava eventos com seq'
   agora.api.roomEngine -[dados]-> agora.postgres 'reply_rating: avaliação privada da resposta e correção; o Redo posta como mensagem da pessoa (ADR-0120)'
@@ -1258,7 +1256,8 @@ model {
   agora.runWorker -> agora.api.billing 'grava o evento de uso e o débito de cada chamada ao modelo fora do Run: memória, juiz e notas da call, Output Checker e assistências (#1338, ADR-0153)'
   agora.runWorker -> agora.api.calls 'varredor: encerra pelo sistema, com meeting_failed, a call externa cujo gateway parou de relatar e cujo pedido saiu da fila no Valkey (#1270, ADR-0144)'
   agora.api.calls -> llm 'voz do agent (OpenAI TTS, porta SpeechSynthesizer, #1043)'
-  agora.api.participation -> llm 'proposta de entrada sem chamado: motivo de lista fechada e nota, saída estruturada, nada guardado no provedor (porta ProactivityClassifier, #1045)'
+  agora.api.participation -> llm 'juiz do turno: quem responde a uma fala sem nome, no chat e na call, saída estruturada, nada guardado no provedor (porta TurnJudge, #1328)'
+  agora.api.roomEngine -> agora.runWorker 'mensagem de pessoa sem menção numa Room com agents: pede a vez dos agents, só ids (chatTurnWorkflow, #1328)'
   agora.api.memory -> agora.api.policy 'acesso atual às fontes, admissão de sistema e controles de exceção; confirmação pessoal (ADR-0116, ADR-0111)'
   agora.api.memory -> agora.api.roomEngine 'eventos memory.* só com ids, pelo appendEvent (ADR-0116)'
   agora.api.memory -> agora.api.library 'propagação por rota autorizada, proveniência e invalidação de derivados sem ampliar acesso (ADR-0116)'

@@ -8,7 +8,7 @@ import type { Redis } from "./platform/redis.ts";
 import type { AgentAssistant } from "./ports/agent-assistant.ts";
 import type { CallMedia } from "./ports/call-media.ts";
 import type { CallSessions } from "./ports/call-sessions.ts";
-import type { CallTurnJudge } from "./ports/call-turn-judge.ts";
+import type { ChatTurnLauncher } from "./ports/chat-turn-launcher.ts";
 import type { CatalogClient, ConnectionCredentials } from "./ports/connection-credentials.ts";
 import type { DomainRecords } from "./ports/domain-records.ts";
 import type { DraftRewriter } from "./ports/draft-rewriter.ts";
@@ -25,6 +25,7 @@ import type { RoutineScheduler } from "./ports/routine-scheduler.ts";
 import type { RunLauncher } from "./ports/run-launcher.ts";
 import type { ToolOperations } from "./ports/tool-operations.ts";
 import type { ToolServer } from "./ports/tool-server.ts";
+import type { TurnJudge } from "./ports/turn-judge.ts";
 import type { WebPush } from "./ports/web-push.ts";
 
 /** Dependencies passed explicitly to every use case. Nothing arrives through a singleton. */
@@ -101,6 +102,16 @@ export type Deps = {
    */
   calls?: CallServices;
   /**
+   * #1328 (ADR-0117), on the Run Worker only: the judge of a line no rule of the turn decides, in a Room's chat and in a
+   * call (two or more people, no agent named); unset, such a line stays between the people.
+   */
+  turnJudge?: TurnJudge;
+  /**
+   * #1328, on the API only: starts on the Run Worker the turn of a Room's agents after a person's message that
+   * @mentions none; absent, only a mention calls an agent in the chat.
+   */
+  chatTurns?: ChatTurnLauncher;
+  /**
    * #1214 (ADR-0138): the media server of the calls inside a Room, where its members and its agents speak; absent, the
    * calls are off and their routes answer 404.
    */
@@ -141,11 +152,6 @@ export type Deps = {
 type CallServices = {
   /** On the API only: the calls' workflows (#1217: told of each line and of each reply the voice bridge said). */
   sessions?: CallSessions;
-  /**
-   * #1307, on the Run Worker only: the judge of a line no rule decides (two or more people, no agent named); unset, such
-   * a line stays between the people.
-   */
-  judge?: CallTurnJudge;
   /** #1307: how long a question to the group waits for a person to answer it before an agent does. */
   questionWaitMs?: number;
   /** On the Run Worker only: the notes of a call that ended (summary, decisions, tasks, open questions). */

@@ -2,7 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import type { AgentUsage } from "../../ports/agent-runtime.ts";
-import { debitUsage } from "./usage-debits.ts";
+import { debitUsage, hasModelCredits } from "./usage-debits.ts";
 import { insertUsageEvent, selectUsageBySource } from "./usage-event.repo.ts";
 import type { UsageSource } from "./usage-event.schema.ts";
 
@@ -127,4 +127,18 @@ export async function recordAssistUsage(
       },
     );
   }
+}
+
+/**
+ * #1338: the turn's judge, or none when the workspace is out of credits with the billing switch on: without a judge, a
+ * line the rules leave open stays between the people (ADR-0117), and the next line asks again, once credits came in.
+ */
+export async function judgeWithCredits<Judge>(
+  deps: Pick<Deps, "db" | "billing" | "logger">,
+  scope: WorkspaceScope,
+  judge: Judge | undefined,
+): Promise<Judge | undefined> {
+  if (judge === undefined || (await hasModelCredits(deps, scope))) return judge;
+  deps.logger.info("turn judge paused", { reason: "out_of_credits" });
+  return undefined;
 }
