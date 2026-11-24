@@ -12,6 +12,7 @@ import {
   messages,
   openCitation,
   type Person,
+  send,
   syncedSource,
   test,
   tick,
@@ -239,6 +240,36 @@ test("both people see a provider failure and the requester retries once while th
   await expect(notice(member.page)).toHaveCount(0);
   // The two failed attempts and the one retry.
   expect(model.received).toBe(3);
+});
+
+// fails if: a question to the group that names no agent gets no answer, or the answer comes from an agent the turn did
+// not choose, or a line between the people calls an agent (#1328, #1343: the natural conversation, end to end)
+test("a question to the group without a mention gets one answer from the agent the turn chose", async ({ signIn }) => {
+  const { owner, member, agents } = await sharedRoom(signIn, 2);
+  const chosen = agents[1] ?? "";
+  const QUESTION = "Does anyone know when the launch ships?";
+  // #1343: the lines the judge is asked about, by their text: the worker may still judge a line of an earlier test.
+  const judged: string[] = [];
+  model.willJudge(({ lines }) => {
+    const text = lines.at(-1)?.text ?? "";
+    judged.push(text);
+    return text === QUESTION ? { agents: [chosen], reason: "to_the_group" } : { agents: [], reason: "between_people" };
+  });
+  model.willAnswer({ kind: "reply", text: "The launch ships on Friday morning." });
+
+  await send(member.page, "Lunch was great today");
+  await expect.poll(() => judged.includes("Lunch was great today")).toBe(true);
+  await send(owner.page, QUESTION);
+  await expect.poll(() => judged.includes(QUESTION)).toBe(true);
+  for (const { page } of [owner, member]) {
+    await expect(replies(page).getByTestId("message-text")).toHaveText(["The launch ships on Friday morning."]);
+    await expect(replies(page)).toContainText(chosen);
+    await expect(replies(page)).not.toContainText(agents[0] ?? "");
+    await expect(replies(page).getByRole("button", { name: /^Go to the request of Helena Prado:/ })).toHaveCount(1);
+    await expect(working(page)).toHaveCount(0);
+  }
+  // Only the question called an agent: the line between the people asked the judge and started no run.
+  expect(model.received).toBe(1);
 });
 
 const PARTNER_TERMS_URL = "https://docs.google.com/document/d/1PartnerTerms000000000000doc/edit?usp=drivesdk";

@@ -150,6 +150,18 @@
         "^packages/domain/src/modules/policy/can-(read-conversation|start-direct-message)"
       ],
       "specs": ["mensagem-direta.spec.ts"]
+    },
+    {
+      "area": "billing",
+      "why": "#1340: Manage → Billing and Usage in credits read the billing module's ledger, plan and usage events through the API's /billing and /usage/credits",
+      "paths": [
+        "^apps/web/src/components/agora/workspace-(billing|usage)",
+        "^apps/web/src/lib/credits",
+        "^apps/api/src/routes/(billing|usage)\\.routes",
+        "^packages/contracts/src/(billing|workspace-usage)",
+        "^packages/domain/src/modules/billing/(billing-overview|credit-usage)"
+      ],
+      "specs": ["billing.spec.ts"]
     }
   ]
 }

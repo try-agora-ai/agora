@@ -1,4 +1,4 @@
-# ADR-0153: Cada chamada ao modelo fora do Run grava um evento de uso com a sua origem e vira débito pela regra do Run
+# ADR-0154: Cada chamada ao modelo fora do Run grava um evento de uso com a sua origem e vira débito pela regra do Run
 
 Status: proposta
 Data: 2026-11-24

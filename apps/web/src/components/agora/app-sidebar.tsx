@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronRight,
   Cpu,
+  CreditCard,
   Folder,
   Inbox,
   Library,
@@ -55,6 +56,7 @@ import { initialsOf } from "@/lib/initials.ts";
 import {
   AGENTS_PATH,
   ALL_ROOMS_PATH,
+  BILLING_PATH,
   COLLECTIONS_PATH,
   CONNECTIONS_PATH,
   GOVERNANCE_PATH,
@@ -147,10 +149,10 @@ type RoomsArea = {
 type ManageArea = {
   area: "manage";
   /**
-   * The page of Manage open: Members (#127), All rooms (#21), Governance (#948), Runs (#22), Models (#950), Usage (#949)
-   * or Security (#997).
+   * The page of Manage open: Members (#127), All rooms (#21), Governance (#948), Runs (#22), Models (#950), Usage (#949),
+   * Billing (#1340) or Security (#997).
    */
-  page: "members" | "all-rooms" | "governance" | "runs" | "models" | "usage" | "security";
+  page: "members" | "all-rooms" | "governance" | "runs" | "models" | "usage" | "billing" | "security";
   onOpenMembers: () => void;
   onOpenAllRooms: () => void;
   onOpenGovernance: () => void;
@@ -158,6 +160,7 @@ type ManageArea = {
   onOpenRuns: () => void;
   onOpenModels: () => void;
   onOpenUsage: () => void;
+  onOpenBilling: () => void;
 };
 
 type Props = Common & RoomsArea & ({ area: "work" | "library" } | ManageArea);
@@ -521,7 +524,7 @@ export function AppSidebar(props: Props) {
                 href={PEOPLE_PATH}
                 onOpen={props.onOpenMembers}
               />
-              {/* ADR-0107: All Rooms, Governance, Runs, Models (#950) and Security (#997) stay with the Owner; a Manager has People and Usage. */}
+              {/* ADR-0107: All Rooms, Governance, Runs, Models (#950), Billing (#1340) and Security (#997) stay with the Owner; a Manager has People and Usage. */}
               {workspace.role === "owner" && (
                 <>
                   <Item
@@ -565,6 +568,16 @@ export function AppSidebar(props: Props) {
                 href={USAGE_PATH}
                 onOpen={props.onOpenUsage}
               />
+              {workspace.role === "owner" && (
+                <Item
+                  // Stryker disable next-line StringLiteral: Item reads only "active"; "default" and "" both draw it inactive.
+                  state={props.page === "billing" ? "active" : "default"}
+                  icon={CreditCard}
+                  label="Billing"
+                  href={BILLING_PATH}
+                  onOpen={props.onOpenBilling}
+                />
+              )}
               {workspace.role === "owner" && (
                 <Item
                   // Stryker disable next-line StringLiteral: Item reads only "active"; "default" and "" both draw it inactive.

@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
 
-// #949: Manage → Usage, for Owners: what the workspace's runs of this month cost, by agent, person and day.
+// #949: Manage → Usage, for Owners and Managers; #1340: in credits, from each use, by agent, person, source and day.
 
 beforeEach(() => {
   // Tokyo keeps UTC+9 all year: its October starts at 15:00 UTC on September 30th, which the request has to carry.
@@ -15,31 +15,58 @@ afterEach(() => {
 });
 
 const AS_MEMBER = { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "member" } } };
-const OCTOBER = `/api/usage?${new URLSearchParams({
+const OCTOBER = `/api/usage/credits?${new URLSearchParams({
   from: "2026-09-30T15:00:00.000Z",
   to: "2026-10-31T15:00:00.000Z",
   timeZone: "Asia/Tokyo",
 })}`;
+const CREDITS = {
+  total: { count: 3, millicredits: 4_500_000 },
+  agents: [
+    { agentId: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", agentName: "Echo", count: 1, millicredits: 3_000_000 },
+    { agentId: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2", agentName: "Atlas", count: 2, millicredits: 1_500_000 },
+  ],
+  people: [
+    { userId: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Bea Souza", count: 3, millicredits: 4_500_000 },
+  ],
+  sources: [{ source: "run", count: 3, millicredits: 4_500_000 }],
+  days: [
+    { day: "2026-10-01", count: 2, millicredits: 1_500_000 },
+    { day: "2026-10-16", count: 1, millicredits: 3_000_000 },
+  ],
+};
+/** As an Owner reads it: with what the uses cost in dollars and the profile by model. */
 const USAGE = {
   status: 200,
   body: {
-    total: { count: 3, costMicroUsd: 4_500_000 },
-    agents: [
-      { agentId: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", agentName: "Echo", count: 1, costMicroUsd: 3_000_000 },
-      { agentId: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2", agentName: "Atlas", count: 2, costMicroUsd: 1_500_000 },
-    ],
-    people: [
-      { userId: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Bea Souza", count: 3, costMicroUsd: 4_500_000 },
-    ],
-    days: [
-      { day: "2026-10-01", count: 2, costMicroUsd: 1_500_000 },
-      { day: "2026-10-16", count: 1, costMicroUsd: 3_000_000 },
+    ...CREDITS,
+    costMicroUsd: 1_500_000,
+    models: [
+      {
+        model: "gpt-6-luna",
+        runs: 2,
+        calls: 3,
+        unknownCalls: 0,
+        avgInputTokens: 9_000,
+        avgCacheReadTokens: 15_000,
+        avgCacheWriteTokens: 0,
+        avgOutputTokens: 800,
+        avgReasoningTokens: 120,
+      },
     ],
   },
 };
 const EMPTY = {
   status: 200,
-  body: { total: { count: 0, costMicroUsd: 0 }, agents: [], people: [], days: [] },
+  body: {
+    total: { count: 0, millicredits: 0 },
+    agents: [],
+    people: [],
+    sources: [],
+    days: [],
+    costMicroUsd: 0,
+    models: [],
+  },
 };
 
 const items = (name: string) =>
@@ -54,8 +81,9 @@ const bars = (name: string, side: "height" | "width") =>
     .map((item) => item.querySelector<HTMLElement>("[style]")?.style[side]);
 
 // fails if: Manage does not lead an Owner to Usage or shows it on another page, the month is not the person's, the
-// spend, runs, top agents and people, a day or the size of a bar are wrong, or there is no way on to Runs
-it("Manage leads an Owner to Usage, with this month's spend, runs, top agents and people, each day and Runs", async () => {
+// credits, calls, cost, top agents, people and sources, a day or the size of a bar are wrong, the profile by model is
+// missing, or there is no way on to Runs
+it("Manage leads an Owner to Usage in credits, with each day, the top agents, people and sources, cost and models", async () => {
   renderApp(
     { "/api/me": SIGNED_IN, "/api/members": { status: 200, body: { members: [], invites: [] } }, [OCTOBER]: USAGE },
     "/manage/members",
@@ -68,24 +96,32 @@ it("Manage leads an Owner to Usage, with this month's spend, runs, top agents an
   expect(await screen.findByRole("heading", { level: 1, name: "Usage" })).toBeVisible();
   expect(window.location.pathname).toBe("/manage/usage");
   expect(within(sidebar()).getByRole("link", { name: "Usage" })).toHaveAttribute("aria-current", "page");
-  expect(screen.getByText(/^What the runs of agents in Acme cost this month\. Costs are estimates/)).toBeVisible();
-  const spend = await screen.findByRole("region", { name: "Estimated spend" });
-  expect(spend).toHaveTextContent("Estimated spend$4.50October 2026");
-  expect(screen.getByRole("region", { name: "Runs this month" })).toHaveTextContent("Runs3");
-  expect(items("Top agents")).toEqual(["Echo: $3.00, 1 run", "Atlas: $1.50, 2 runs"]);
-  expect(items("Top people")).toEqual(["Bea Souza: $4.50, 3 runs"]);
-  const days = items("Spend by day");
+  expect(screen.getByText("The credits the agents of Acme used this month, from each call to a model.")).toBeVisible();
+  const used = await screen.findByRole("region", { name: "Credits used" });
+  expect(used).toHaveTextContent("Credits used4,500October 2026");
+  expect(screen.getByRole("region", { name: "Model calls this month" })).toHaveTextContent("Model calls3");
+  expect(screen.getByRole("region", { name: "Model cost" })).toHaveTextContent("Model cost$1.50");
+  expect(items("Top agents")).toEqual([
+    "Echo: 3,000 credits, 1 model call, 67%",
+    "Atlas: 1,500 credits, 2 model calls, 33%",
+  ]);
+  expect(items("Top people")).toEqual(["Bea Souza: 4,500 credits, 3 model calls, 100%"]);
+  expect(items("By source")).toEqual(["Agent runs: 4,500 credits, 3 model calls, 100%"]);
+  const days = items("Credits by day");
   expect(days).toHaveLength(31);
-  expect(days[0]).toBe("Oct 1: $1.50, 2 runs");
-  expect(days[1]).toBe("Oct 2: $0.00, 0 runs");
-  expect(days[15]).toBe("Oct 16: $3.00, 1 run");
-  expect(days[30]).toBe("Oct 31: $0.00, 0 runs");
-  const chart = within(screen.getByRole("list", { name: "Spend by day" })).getAllByRole("listitem");
-  expect(chart[15]).toHaveAttribute("title", "Oct 16: $3.00, 1 run");
-  expect(bars("Spend by day", "height").slice(0, 3)).toEqual(["50%", "0%", "0%"]);
-  expect(bars("Spend by day", "height")[15]).toBe("100%");
-  expect(screen.getByRole("region", { name: "Spend by day" })).toHaveTextContent("Spend by dayOct 1Oct 31");
+  expect(days[0]).toBe("Oct 1: 1,500 credits, 2 model calls");
+  expect(days[1]).toBe("Oct 2: 0 credits, 0 model calls");
+  expect(days[15]).toBe("Oct 16: 3,000 credits, 1 model call");
+  const chart = within(screen.getByRole("list", { name: "Credits by day" })).getAllByRole("listitem");
+  expect(chart[15]).toHaveAttribute("title", "Oct 16: 3,000 credits, 1 model call");
+  expect(bars("Credits by day", "height").slice(0, 3)).toEqual(["50%", "0%", "0%"]);
+  expect(bars("Credits by day", "height")[15]).toBe("100%");
   expect(bars("Top agents", "width")).toEqual(["100%", "50%"]);
+  const models = within(screen.getByRole("table", { name: "Usage by model" })).getAllByRole("row");
+  expect(models.map((row) => row.textContent)).toEqual([
+    "ModelRunsCallsInputCache readCache writeOutputReasoning",
+    "gpt-6-luna239,00015,0000800120",
+  ]);
 
   fireEvent.click(screen.getByRole("link", { name: "See every run" }));
 
@@ -93,35 +129,40 @@ it("Manage leads an Owner to Usage, with this month's spend, runs, top agents an
   expect(window.location.pathname).toBe("/manage/runs");
 });
 
-// fails if: a spend too small for its share still draws no bar beside a day that spent far more, a dollar shows with
-// four decimals or a tenth of a cent with two
-it("a day that spent little still shows a sliver of a bar", async () => {
+// fails if: a use too small for its share still draws no bar beside a day that used far more, or a fraction of a
+// credit is rounded away
+it("a day that used little still shows a sliver of a bar, to the hundredth of a credit", async () => {
   const days = [
-    { day: "2026-10-01", count: 1, costMicroUsd: 1_000_000 },
-    { day: "2026-10-02", count: 1, costMicroUsd: 1_000 },
+    { day: "2026-10-01", count: 1, millicredits: 1_000_000 },
+    { day: "2026-10-02", count: 1, millicredits: 1_830 },
   ];
   renderApp({ "/api/me": SIGNED_IN, [OCTOBER]: { status: 200, body: { ...USAGE.body, days } } }, "/manage/usage");
 
-  await screen.findByRole("list", { name: "Spend by day" });
+  await screen.findByRole("list", { name: "Credits by day" });
 
-  expect(bars("Spend by day", "height").slice(0, 3)).toEqual(["100%", "2%", "0%"]);
-  expect(items("Spend by day").slice(0, 2)).toEqual(["Oct 1: $1.00, 1 run", "Oct 2: $0.0010, 1 run"]);
+  expect(bars("Credits by day", "height").slice(0, 3)).toEqual(["100%", "2%", "0%"]);
+  expect(items("Credits by day").slice(0, 2)).toEqual([
+    "Oct 1: 1,000 credits, 1 model call",
+    "Oct 2: 1.83 credits, 1 model call",
+  ]);
 });
 
-// fails if: runs that spent nothing draw bars of no number instead of empty ones
-it("runs that spent nothing draw empty bars", async () => {
+// fails if: uses that cost nothing (by the subscription, or refunded) draw bars of no number instead of empty ones
+it("uses that cost no credits draw empty bars", async () => {
   const free = {
-    total: { count: 2, costMicroUsd: 0 },
-    agents: [{ agentId: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", agentName: "Echo", count: 2, costMicroUsd: 0 }],
+    total: { count: 2, millicredits: 0 },
+    agents: [{ agentId: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", agentName: "Echo", count: 2, millicredits: 0 }],
     people: [],
-    days: [{ day: "2026-10-01", count: 2, costMicroUsd: 0 }],
+    sources: [],
+    days: [{ day: "2026-10-01", count: 2, millicredits: 0 }],
   };
   renderApp({ "/api/me": SIGNED_IN, [OCTOBER]: { status: 200, body: free } }, "/manage/usage");
 
-  await screen.findByRole("list", { name: "Spend by day" });
+  await screen.findByRole("list", { name: "Credits by day" });
 
-  expect(bars("Spend by day", "height").slice(0, 2)).toEqual(["0%", "0%"]);
+  expect(bars("Credits by day", "height").slice(0, 2)).toEqual(["0%", "0%"]);
   expect(bars("Top agents", "width")).toEqual(["0%"]);
+  expect(items("Top agents")).toEqual(["Echo: 0 credits, 2 model calls, 0%"]);
 });
 
 // fails if: Usage says it failed while it is still being read, or leaving it leaves its reading alive
@@ -133,7 +174,7 @@ it("Usage says it is loading while it is read, and leaving it cancels the readin
 
   expect(await screen.findByRole("status", { name: "Loading usage" })).toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "Couldn’t load usage" })).toBeNull();
-  const index = api.requests.findIndex((request) => request.startsWith("GET /api/usage"));
+  const index = api.requests.findIndex((request) => request.startsWith("GET /api/usage/credits"));
   fireEvent.click(within(sidebar()).getByRole("link", { name: "People" }));
 
   await waitFor(() => expect(api.signals[index]?.aborted).toBe(true));
@@ -156,15 +197,13 @@ it("a session that ended while Usage is read signs the person out", async () => 
   expect(screen.queryByRole("heading", { name: "Couldn’t load usage" })).toBeNull();
 });
 
-// fails if: a month without runs shows a blank page instead of saying so, or a spend other than zero; or Usage is
-// not found at its address with a trailing slash
-it("a month without runs says so, with nothing spent", async () => {
+// fails if: a month without use shows a blank page instead of saying so, or credits other than zero; or Usage is not
+// found at its address with a trailing slash
+it("a month without use says so, with no credits used", async () => {
   renderApp({ "/api/me": SIGNED_IN, [OCTOBER]: EMPTY }, "/manage/usage/");
 
-  expect(await screen.findByText("No runs this month.")).toBeVisible();
-  expect(screen.getByRole("region", { name: "Estimated spend" })).toHaveTextContent(
-    /^Estimated spend\$0\.00October 2026$/,
-  );
+  expect(await screen.findByText("No usage this month.")).toBeVisible();
+  expect(screen.getByRole("region", { name: "Credits used" })).toHaveTextContent(/^Credits used0October 2026$/);
   expect(screen.queryByRole("list", { name: "Top agents" })).toBeNull();
 });
 
@@ -193,19 +232,27 @@ it("a member does not see Usage and gets Work at its address", async () => {
   expect(within(sidebar()).queryByRole("link", { name: "Usage" })).toBeNull();
 });
 
-// fails if: a Manager, who sees Usage (ADR-0107), is taken away from it, or is offered the way on to Runs, which only
-// an Owner reads
-it("a Manager opens Usage at its address, with the spend and without See every run", async () => {
+// fails if: a Manager, who sees Usage (ADR-0107), is taken away from it, is offered the way on to Runs, which only an
+// Owner reads, or is shown money, which the API does not send them (#1340)
+it("a Manager opens Usage at its address, in credits, without money nor See every run", async () => {
   window.history.replaceState(null, "", "/manage/usage");
   const asManager = { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "manager" } } };
   renderApp(
-    { "/api/me": asManager, "/api/rooms": { status: 200, body: { rooms: [] } }, [OCTOBER]: USAGE },
+    {
+      "/api/me": asManager,
+      "/api/rooms": { status: 200, body: { rooms: [] } },
+      [OCTOBER]: { status: 200, body: CREDITS },
+    },
     "/manage/usage",
   );
 
-  expect(await screen.findByRole("region", { name: "Estimated spend" })).toHaveTextContent("Estimated spend$4.50");
+  expect(await screen.findByRole("region", { name: "Credits used" })).toHaveTextContent("Credits used4,500");
   expect(screen.getByRole("heading", { level: 1, name: "Usage" })).toBeVisible();
   expect(within(sidebar()).getByRole("link", { name: "Usage" })).toHaveAttribute("aria-current", "page");
+  expect(within(sidebar()).queryByRole("link", { name: "Billing" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Model cost" })).toBeNull();
+  expect(screen.queryByRole("table", { name: "Usage by model" })).toBeNull();
+  expect(screen.queryByText(/\$/)).toBeNull();
   expect(screen.queryByRole("link", { name: "See every run" })).toBeNull();
   expect(window.location.pathname).toBe("/manage/usage");
 });

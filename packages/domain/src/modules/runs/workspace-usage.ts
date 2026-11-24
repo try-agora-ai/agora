@@ -2,8 +2,9 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentRecord, seesAgent, type WithAgentCollections } from "../agents/index.ts";
+import { creditUsageOf, runUsageProfile } from "../billing/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
-import { canSeeUsage } from "../policy/index.ts";
+import { canSeeBilling, canSeeUsage } from "../policy/index.ts";
 import {
   sumWorkspaceRuns,
   sumWorkspaceRunsByAgent,
@@ -39,15 +40,16 @@ export type WorkspaceUsage = {
 
 /**
  * Manage → Usage (#949): the runs asked for from `from` (included) to `to` (not), as the Owner's Runs count them, with
- * each day cut at midnight in `timeZone`. Sums and names, never a run's content: an Owner or a Manager sees it
- * (ADR-0107).
+ * each day cut at midnight in `timeZone`. Sums and names, never a run's content. #1340: in dollars, so only an Owner
+ * sees it; a Manager sees Usage in credits.
  */
 export async function getWorkspaceUsage(
   deps: Pick<Deps, "db"> & WithAgentCollections,
   auth: AuthContext,
   query: { from: Date; to: Date; timeZone: string },
 ): Promise<Result<WorkspaceUsage, { code: "forbidden" }>> {
-  if (!canSeeUsage(auth)) return err({ code: "forbidden" });
+  // #1340: money only for whoever sees billing (an Owner); a Manager reads Usage in credits (`getCreditUsage`).
+  if (!canSeeBilling(auth)) return err({ code: "forbidden" });
   const filter = { from: query.from, to: query.to };
   const [total, agents, requesters, days] = await Promise.all([
     sumWorkspaceRuns(deps.db, auth, filter),
@@ -55,30 +57,91 @@ export async function getWorkspaceUsage(
     sumWorkspaceRunsByRequester(deps.db, auth, filter, TOP),
     sumWorkspaceRunsByDay(deps.db, auth, filter, query.timeZone),
   ]);
+  const [people, named] = await Promise.all([namePeople(deps, auth, requesters), nameAgents(deps, auth, agents)]);
+  return ok({ total, agents: named, people, days });
+}
+
+/** Each person with their name in the workspace, kept after they left. */
+async function namePeople<Row extends { userId: string }>(
+  deps: Pick<Deps, "db">,
+  auth: AuthContext,
+  rows: Row[],
+): Promise<Array<Row & { name: string }>> {
   const names = await findPeopleNamesEverInWorkspace(
     deps.db,
     auth,
-    requesters.map((person) => person.userId),
+    rows.map((person) => person.userId),
   );
-  const people = requesters.map(({ userId, count, costMicroUsd }) => {
-    const name = names.get(userId);
-    // run.requested_by points to the person's workspace row, which is kept when they leave (ADR-0024).
-    // Stryker disable next-line ConditionalExpression: the foreign key of run.requested_by keeps every requester's workspace row (ADR-0024), so no name is missing.
-    // Stryker disable next-line CallExpression: never thrown, as the foreign key of run.requested_by keeps every requester's workspace row (ADR-0024).
+  return rows.map((row) => {
+    const name = names.get(row.userId);
+    // run.requested_by and usage_event.requested_by point to the person's workspace row, which is kept when they leave (ADR-0024).
+    // Stryker disable next-line ConditionalExpression: the foreign key of the requester keeps every requester's workspace row (ADR-0024), so no name is missing.
+    // Stryker disable next-line CallExpression: never thrown, as the foreign key of the requester keeps every requester's workspace row (ADR-0024).
     if (name === undefined) throw new Error(NO_REQUESTER);
-    return { userId, name, count, costMicroUsd };
+    return { ...row, name };
   });
-  // ADR-0107: a Manager sees Usage, but an agent's name only where ADR-0106 lets them see the agent; an Owner sees all.
-  const named = await Promise.all(
-    agents.map(async (agent) => {
-      const record = await findAgentRecord(deps.db, auth, agent.agentId);
-      // Stryker disable next-line ConditionalExpression: the foreign key of run.agent_id keeps every agent row, which is archived, never deleted (ADR-0024).
-      // Stryker disable next-line CallExpression: never thrown, as the foreign key of run.agent_id keeps every agent row, which is archived, never deleted (ADR-0024).
+}
+
+/** ADR-0107: a Manager sees Usage, but an agent's name only where ADR-0106 lets them see the agent; an Owner sees all. */
+async function nameAgents<Row extends { agentId: string }>(
+  deps: Pick<Deps, "db"> & WithAgentCollections,
+  auth: AuthContext,
+  rows: Row[],
+): Promise<Array<Row & { agentName: string }>> {
+  return Promise.all(
+    rows.map(async (row) => {
+      const record = await findAgentRecord(deps.db, auth, row.agentId);
+      // Stryker disable next-line ConditionalExpression: the foreign key of the agent keeps every agent row, which is archived, never deleted (ADR-0024).
+      // Stryker disable next-line CallExpression: never thrown, as the foreign key of the agent keeps every agent row, which is archived, never deleted (ADR-0024).
       if (record === undefined) throw new Error(NO_AGENT);
-      return (await seesAgent(deps.db, deps.agentCollections, auth, record))
-        ? agent
-        : { ...agent, agentName: HIDDEN_AGENT };
+      const seen = await seesAgent(deps.db, deps.agentCollections, auth, record);
+      return { ...row, agentName: seen ? record.name : HIDDEN_AGENT };
     }),
   );
-  return ok({ total, agents: named, people, days });
+}
+
+type CreditSum = { count: number; millicredits: number };
+
+/**
+ * #1340: Manage → Usage in credits: what the workspace's uses of a period cost in credits (ADR-0151), in all, by day,
+ * by the agents and people that spent the most and by source. An Owner or a Manager sees it (ADR-0107), with the same
+ * names as Usage gives; what it cost in dollars and the profile of each model only whoever sees billing (an Owner):
+ * whoever does not manage billing sees credits, never money.
+ */
+export async function getCreditUsage(
+  deps: Pick<Deps, "db"> & WithAgentCollections,
+  auth: AuthContext,
+  query: { from: Date; to: Date; timeZone: string },
+): Promise<
+  Result<
+    {
+      total: CreditSum;
+      days: Array<CreditSum & { day: string }>;
+      agents: Array<CreditSum & { agentId: string; agentName: string }>;
+      people: Array<CreditSum & { userId: string; name: string }>;
+      sources: Array<CreditSum & { source: string }>;
+      /** Only for whoever sees billing. */
+      money: { costMicroUsd: number; models: Awaited<ReturnType<typeof runUsageProfile>> } | null;
+    },
+    { code: "forbidden" }
+  >
+> {
+  if (!canSeeUsage(auth)) return err({ code: "forbidden" });
+  const billing = canSeeBilling(auth);
+  const [usage, models] = await Promise.all([
+    creditUsageOf(deps, auth, { ...query, top: TOP }),
+    billing ? runUsageProfile(deps, auth, { since: query.from, until: query.to }) : null,
+  ]);
+  const [people, agents] = await Promise.all([
+    namePeople(deps, auth, usage.people),
+    nameAgents(deps, auth, usage.agents),
+  ]);
+  return ok({
+    total: usage.total,
+    days: usage.days,
+    agents,
+    people,
+    sources: usage.sources,
+    money: models === null ? null : { costMicroUsd: usage.costMicroUsd, models },
+  });
 }

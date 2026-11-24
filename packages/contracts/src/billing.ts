@@ -31,3 +31,64 @@ export type PlanChangeBody = z.infer<typeof PlanChangeBody>;
  */
 export const PlanChangeResponse = z.strictObject({ when: z.enum(["now", "period_end", "unchanged"]) });
 export type PlanChangeResponse = z.infer<typeof PlanChangeResponse>;
+
+// #1340: Manage → Billing, the Owner's view of the workspace's plan, credits and storage. Amounts in millicredits
+// (1 credit = 1,000, ADR-0146); the available balance goes below zero by at most one call per Run (ADR-0151).
+
+const PlanName = z.enum(["trial", "starter", "growth", "scale", "enterprise", "internal"]);
+const PlanStatusName = z.enum(["trial", "active", "past_due", "held", "canceled"]);
+const Millicredits = z.number().int();
+
+/** Response of `GET /billing`: only an Owner reads it; anyone else gets 404. */
+export const BillingOverviewResponse = z.strictObject({
+  plan: PlanName,
+  status: PlanStatusName,
+  /** `null` on the `internal` plan, the one of a workspace the operator never set a plan for. */
+  cycle: z.strictObject({ startedAt: z.iso.datetime(), endsAt: z.iso.datetime() }).nullable(),
+  /** When a failed payment made the plan past due; `null` unless it is `past_due` or `held` (ADR-0152). */
+  pastDueSince: z.iso.datetime().nullable(),
+  credits: z.strictObject({
+    /** What Runs can still spend; below zero by at most one call per Run (ADR-0151). */
+    availableMillicredits: Millicredits,
+    /** What the open Runs hold, already out of the available balance. */
+    reservedMillicredits: Millicredits.nonnegative(),
+    /** The cycle's pool: what the plan's grants of the cycle gave, and how much of it was spent or is held. */
+    cycleGrantedMillicredits: Millicredits.nonnegative(),
+    cycleUsedMillicredits: Millicredits,
+  }),
+  /** The grants not expired yet, in the order credits are spent. */
+  grants: z.array(
+    z.strictObject({
+      kind: z.enum(["plan_monthly", "promotional", "top_up", "operator_adjustment"]),
+      amountMillicredits: Millicredits,
+      remainingMillicredits: Millicredits,
+      expiresAt: z.iso.datetime().nullable(),
+    }),
+  ),
+  /** What the latest daily snapshot measured (ADR-0147) against the plan's limits; a `null` limit is none. */
+  storage: z.strictObject({
+    storedFileBytes: z.number().int().nonnegative(),
+    storedFileBytesLimit: z.number().int().positive().nullable(),
+    indexedChunks: z.number().int().nonnegative(),
+    indexedChunksLimit: z.number().int().positive().nullable(),
+  }),
+  /**
+   * The payment provider, when the server has one: the plans sold by checkout, whether the workspace already has a
+   * customer (the portal needs one) and the plan of its live subscription, if any (a plan change needs one). `null`:
+   * no checkout nor portal, the operator sets the plan.
+   */
+  payments: z
+    .strictObject({
+      customer: z.boolean(),
+      subscribedPlan: PaidPlanName.nullable(),
+      plans: z.array(
+        z.strictObject({
+          plan: PaidPlanName,
+          monthlyPriceUsdCents: z.number().int().positive(),
+          credits: z.number().int().positive(),
+        }),
+      ),
+    })
+    .nullable(),
+});
+export type BillingOverviewResponse = z.infer<typeof BillingOverviewResponse>;

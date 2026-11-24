@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, lt, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
@@ -35,12 +35,14 @@ export async function selectRunUsageEvents(db: Db, scope: WorkspaceScope, runId:
 
 /**
  * By model, the Runs, the calls and each call's average of the tokens, over the workspace's events of source `run` since
- * `since`. The averages count only the calls whose usage is known; `unknownCalls` says how many were left out.
+ * `since` and, when given, before `until`. The averages count only the calls whose usage is known; `unknownCalls` says
+ * how many were left out.
  */
 export async function selectRunUsageProfile(
   db: Db,
   scope: WorkspaceScope,
   since: Date,
+  until?: Date,
 ): Promise<
   {
     model: string;
@@ -72,7 +74,12 @@ export async function selectRunUsageProfile(
     })
     .from(usageEvent)
     .where(
-      and(inWorkspace(usageEvent.workspaceId, scope), eq(usageEvent.source, "run"), gte(usageEvent.occurredAt, since)),
+      and(
+        inWorkspace(usageEvent.workspaceId, scope),
+        eq(usageEvent.source, "run"),
+        gte(usageEvent.occurredAt, since),
+        until === undefined ? undefined : lt(usageEvent.occurredAt, until),
+      ),
     )
     .groupBy(usageEvent.model)
     .orderBy(asc(usageEvent.model));

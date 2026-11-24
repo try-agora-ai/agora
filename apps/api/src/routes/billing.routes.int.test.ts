@@ -1,4 +1,11 @@
-import { BillingPortalResponse, PlanChangeResponse, PlanCheckoutResponse, Problem, toPublicId } from "@agora/contracts";
+import {
+  BillingOverviewResponse,
+  BillingPortalResponse,
+  PlanChangeResponse,
+  PlanCheckoutResponse,
+  Problem,
+  toPublicId,
+} from "@agora/contracts";
 import { findCreditBalance, findWorkspacePlan } from "@agora/domain";
 import {
   FAKE_PAYMENT_SIGNATURE,
@@ -117,7 +124,7 @@ it("the browser coming back from the provider goes on to the web", async () => {
   const back = await s.app.request("/billing/checkout/return?outcome=canceled", { headers: owner.headers });
 
   expect(back.status).toBe(303);
-  expect(back.headers.get("location")).toBe("http://web.test/manage/usage?checkout=canceled");
+  expect(back.headers.get("location")).toBe("http://web.test/manage/billing?checkout=canceled");
 });
 
 // fails if: a paid invoice's webhook does not activate the plan and grant once, or one repeated grants again
@@ -208,7 +215,7 @@ it("an Owner opens the portal and changes the paid plan", async () => {
   expect(await expectJson(await post(s, "/billing/portal", owner.headers), 200, BillingPortalResponse)).toEqual({
     url: "https://portal.fake/p/1",
   });
-  expect(s.payments.portals).toEqual([{ customerId: "cus_fake_1", returnUrl: "http://web.test/manage/usage" }]);
+  expect(s.payments.portals).toEqual([{ customerId: "cus_fake_1", returnUrl: "http://web.test/manage/billing" }]);
   expect(
     await expectJson(await post(s, "/billing/plan", owner.headers, { plan: "scale" }), 200, PlanChangeResponse),
   ).toEqual({ when: "now" });
@@ -290,4 +297,72 @@ it("a failed payment puts the plan past due, and an event ahead of its cycle is 
   expect((await send({ kind: "payment_failed", eventId: "evt_fail", invoiceId: "in_2" })).status).toBe(200);
 
   expect(await stateOf(s, owner.auth.workspaceId)).toEqual({ plan: ["growth", "past_due"], available: 25_000_000 });
+});
+
+// fails if: the Owner's Manage → Billing is not answered in the contract's shape, or a Manager, a member or another
+// workspace's Owner reads it (#1340)
+it("an Owner reads Manage → Billing of their own workspace; a Manager and a member find none", async () => {
+  const s = setup();
+  const owner = await ownerOfNewWorkspace(s.deps, ada);
+  const other = await ownerOfNewWorkspace(s.deps, linus, "Globex");
+  const manager = await personIn(s.deps, owner.auth.workspaceId, grace, "manager");
+  const member = await personIn(s.deps, owner.auth.workspaceId, bob, "member");
+  await checkout(s, owner.headers, "starter");
+  paid(s, "cus_fake_1", "in_1");
+  await webhook(s, "in_1");
+
+  const read = await expectJson(
+    await s.app.request("/billing", { headers: owner.headers }),
+    200,
+    BillingOverviewResponse,
+  );
+  const otherRead = await expectJson(
+    await s.app.request("/billing", { headers: other.headers }),
+    200,
+    BillingOverviewResponse,
+  );
+
+  expect(read).toMatchObject({
+    plan: "starter",
+    status: "active",
+    cycle: { startedAt: "2027-01-10T08:59:00.000Z", endsAt: "2027-02-10T08:59:00.000Z" },
+    pastDueSince: null,
+    credits: {
+      availableMillicredits: 10_000_000,
+      reservedMillicredits: 0,
+      cycleGrantedMillicredits: 10_000_000,
+      cycleUsedMillicredits: 0,
+    },
+    grants: [
+      {
+        kind: "plan_monthly",
+        amountMillicredits: 10_000_000,
+        remainingMillicredits: 10_000_000,
+        expiresAt: "2027-02-10T08:59:00.000Z",
+      },
+    ],
+    payments: { customer: true },
+  });
+  expect(otherRead).toMatchObject({ plan: "internal", cycle: null, grants: [], payments: { customer: false } });
+  for (const someone of [manager, member]) {
+    const refused = await s.app.request("/billing", { headers: someone.headers });
+    expect((await expectJson(refused, 404, Problem)).code).toBe("not_found");
+  }
+  expect((await s.app.request("/billing")).status).toBe(401);
+});
+
+// fails if: without a payment provider Manage → Billing is refused, instead of telling the Owner there is none
+it("without a payment provider the Owner still reads Manage → Billing, with no payments", async () => {
+  const deps = makeTestDeps({ clock: { now: () => NOW } });
+  const app = createApp(deps);
+  const owner = await ownerOfNewWorkspace(deps, ada);
+
+  const read = await expectJson(
+    await app.request("/billing", { headers: owner.headers }),
+    200,
+    BillingOverviewResponse,
+  );
+
+  expect(read.payments).toBeNull();
+  expect(read.plan).toBe("internal");
 });
