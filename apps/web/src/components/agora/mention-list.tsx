@@ -19,8 +19,8 @@ type Props = {
 
 /** max-h-80, the list's height when the window has room for it. */
 const FULL_HEIGHT = 320;
-/** #1297: the list meets the box with no gap; this much is kept from the window's edge. */
-const EDGE = 16;
+/** mb-2 / mt-2 between the list and the box (#1303), and the same again from the window's edge. */
+const GAP = 8;
 
 type Placement = { side: "top" | "bottom"; maxHeight: number };
 
@@ -29,16 +29,16 @@ type Placement = { side: "top" | "bottom"; maxHeight: number };
  * the composer sits at the bottom of the Room; otherwise the side with more room, never past the window's edge.
  */
 function placeMentionList(box: { top: number; bottom: number }, windowHeight: number): Placement {
-  const above = box.top - EDGE;
-  const below = windowHeight - box.bottom - EDGE;
+  const above = box.top - 2 * GAP;
+  const below = windowHeight - box.bottom - 2 * GAP;
   const side = above >= FULL_HEIGHT || above >= below ? "top" : "bottom";
   return { side, maxHeight: Math.max(0, Math.min(FULL_HEIGHT, side === "top" ? above : below)) };
 }
 
 /**
  * pen.dev: Conversation / Mention list (State=Default|Filtering|Keyboard|No matching agents|No results|No agents, #17,
- * #93); each State is what these props show, not a prop. Who can be mentioned, over the composer and as wide as it,
- * one Agents / Mention option per row. The textarea keeps the focus: arrows move the active row, Enter or Tab chooses
+ * #93); each State is what these props show, not a prop. Who can be mentioned, in a card of its own that floats over
+ * the composer (#1303), one Agents / Mention option per row, under an "Agents" and a "People" title when it has both. The textarea keeps the focus: arrows move the active row, Enter or Tab chooses
  * it, Esc closes. The scrollable list is also a Tab stop and uses the same keys, returning focus to the textarea.
  */
 export function MentionList({ id, options, activeIndex, hasAgents, onChoose, onViewMembers, onKeyDown }: Props) {
@@ -64,6 +64,15 @@ export function MentionList({ id, options, activeIndex, hasAgents, onChoose, onV
     setPlacement((current) => (current.side === next.side && current.maxHeight === next.maxHeight ? current : next));
   });
   const noAgent = !options.some((option) => option.type === "agent");
+  // #1303: titled sections only when both kinds are there; the order within each is the order given.
+  const sectioned = !noAgent && options.some((option) => option.type !== "agent");
+  const sections = sectioned
+    ? (["agent", "user"] as const).map((type) => ({
+        type,
+        title: type === "agent" ? "Agents" : "People",
+        entries: options.flatMap((option, index) => (option.type === type ? [{ option, index }] : [])),
+      }))
+    : [{ type: null, title: null, entries: options.map((option, index) => ({ option, index })) }];
   return (
     <div
       ref={floating}
@@ -72,13 +81,11 @@ export function MentionList({ id, options, activeIndex, hasAgents, onChoose, onV
       // #1287: hangs from the message box itself, on the side of it the window has room for.
       data-side={placement.side}
       style={{ maxHeight: placement.maxHeight }}
-      // #1297: one piece with the box: as wide as its border, against it with no gap, without the border and corners
-      // on that side; the box drops its corners there (composer.tsx), and the border takes its color (focus, error).
+      // #1303: a popover card of its own, apart from the box by a small gap, narrower than it and at its start, where the
+      // `@` is written; the box keeps its own corners and border.
       className={cn(
-        "absolute -inset-x-px z-10 flex flex-col overflow-hidden border border-inherit bg-popover text-popover-foreground",
-        placement.side === "top"
-          ? "bottom-full mb-px rounded-t-composer rounded-b-none border-b-0"
-          : "top-full mt-px rounded-b-composer rounded-t-none border-t-0",
+        "absolute left-0 z-10 flex w-80 max-w-full flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-dialog",
+        placement.side === "top" ? "bottom-full mb-2" : "top-full mt-2",
       )}
     >
       <div
@@ -95,29 +102,45 @@ export function MentionList({ id, options, activeIndex, hasAgents, onChoose, onV
             {hasAgents ? "No matching agents." : "No agents in this Room yet."}
           </p>
         )}
-        {options.map((option, index) => (
-          <div
-            key={`${option.type}:${option.id}`}
-            id={`${id}-${index}`}
-            ref={index === activeIndex ? activeOption : undefined}
-            role="option"
-            aria-selected={index === activeIndex}
-            tabIndex={-1}
-            // Chosen on the press, before the textarea would lose the focus.
-            onMouseDown={(event) => {
-              event.preventDefault();
-              onChoose(option);
-            }}
-            className="flex cursor-pointer rounded-md"
-          >
-            <MentionOption
-              agentId={option.id}
-              kind={option.type === "agent" ? "agent" : "person"}
-              state={index === activeIndex ? "active" : "default"}
-              name={option.name}
-            />
-          </div>
-        ))}
+        {sections.map(({ type, title, entries }) => {
+          const rows = entries.map(({ option, index }) => (
+            <div
+              key={`${option.type}:${option.id}`}
+              id={`${id}-${index}`}
+              ref={index === activeIndex ? activeOption : undefined}
+              role="option"
+              aria-selected={index === activeIndex}
+              tabIndex={-1}
+              // Chosen on the press, before the textarea would lose the focus.
+              onMouseDown={(event) => {
+                event.preventDefault();
+                onChoose(option);
+              }}
+              className="flex cursor-pointer rounded-md"
+            >
+              <MentionOption
+                agentId={option.id}
+                kind={option.type === "agent" ? "agent" : "person"}
+                state={index === activeIndex ? "active" : "default"}
+                name={option.name}
+              />
+            </div>
+          ));
+          if (title === null) return rows;
+          const titleId = `${id}-${type}`;
+          return (
+            <div key={type} role="group" aria-labelledby={titleId} className="flex flex-col">
+              <p
+                id={titleId}
+                role="presentation"
+                className="px-3 pt-2 pb-1 text-xs leading-normal font-medium text-muted-foreground"
+              >
+                {title}
+              </p>
+              {rows}
+            </div>
+          );
+        })}
       </div>
       <div className="border-t border-border p-1">
         <Button
