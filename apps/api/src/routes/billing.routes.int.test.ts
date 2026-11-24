@@ -6,15 +6,24 @@ import {
   PlanChangeResponse,
   PlanCheckoutResponse,
   Problem,
+  SpendPauseResponse,
   toPublicId,
 } from "@agora/contracts";
-import { adjustCredits, createAgent, findCreditBalance, findWorkspacePlan, setWorkspacePlan } from "@agora/domain";
+import {
+  adjustCredits,
+  createAgent,
+  findCreditBalance,
+  findWorkspacePlan,
+  pauseFastSpenders,
+  setWorkspacePlan,
+} from "@agora/domain";
 import {
   FAKE_PAYMENT_SIGNATURE,
   FakePaymentProvider,
   makeTestDeps,
   ownerOfNewWorkspace,
   personIn,
+  spendCredits,
 } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -446,4 +455,38 @@ it("an Owner sets and reads an agent's credit caps; a Manager, a member and anot
       },
     ],
   });
+});
+
+// fails if: the pause is not shown to the Owner, a Manager or a member sees or releases it, another workspace's Owner
+// releases it, or the Owner's release does not end it (#1370, ADR-0165)
+it("an Owner sees the Routines paused for spending fast and resumes them; anyone else gets 404", async () => {
+  const payments = new FakePaymentProvider();
+  const deps = makeTestDeps({
+    clock: { now: () => NOW },
+    payments,
+    billing: { enforcement: "on", runReserveMillicredits: 5_000 },
+  });
+  const app = createApp(deps);
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const other = await ownerOfNewWorkspace(deps, linus, "Globex");
+  const manager = await personIn(deps, owner.auth.workspaceId, grace, "manager");
+  const member = await personIn(deps, owner.auth.workspaceId, bob, "member");
+  await setWorkspacePlan(deps, owner.auth, { plan: "starter", actor: "operator:test" });
+  await spendCredits(deps, owner.auth, 2_500_000);
+  await pauseFastSpenders(deps, { poolPercent: 20 });
+  const read = (headers: Headers) => app.request("/billing/spend-pause", { headers });
+  const release = (headers: Headers) => app.request("/billing/spend-pause/release", { method: "POST", headers });
+
+  for (const headers of [manager.headers, member.headers]) {
+    await expectJson(await read(headers), 404, Problem);
+    await expectJson(await release(headers), 404, Problem);
+  }
+  expect(await expectJson(await read(other.headers), 200, SpendPauseResponse)).toEqual({ pause: null });
+  expect((await release(other.headers)).status).toBe(204);
+  expect(await expectJson(await read(owner.headers), 200, SpendPauseResponse)).toEqual({
+    pause: { pausedAt: NOW.toISOString(), spentCredits: 2_500, poolCredits: 10_000 },
+  });
+
+  expect((await release(owner.headers)).status).toBe(204);
+  expect(await expectJson(await read(owner.headers), 200, SpendPauseResponse)).toEqual({ pause: null });
 });
