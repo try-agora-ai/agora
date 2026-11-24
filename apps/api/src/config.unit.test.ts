@@ -488,6 +488,10 @@ it("reads Stripe from its key, webhook secret and the three plans' prices, all o
   const { STRIPE_PRICE_SCALE: _scale, ...withoutScale } = stripe;
   expect(() => loadConfig({ ...valid, ...withoutScale })).toThrow("STRIPE_SECRET_KEY");
   expect(() => loadConfig({ ...valid, ...stripe, STRIPE_PRICE_GROWTH: "prod_g" })).toThrow("STRIPE_PRICE_GROWTH");
+  // #1333: only test mode for now; a live key never reaches the adapter.
+  expect(() => loadConfig({ ...valid, ...stripe, STRIPE_SECRET_KEY: stripeKey("live") })).toThrow(
+    "only a Stripe test key",
+  );
 });
 
 // fails if: the prices command runs with a live key, or without one (ADR-0150: test mode only in this slice)

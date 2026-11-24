@@ -82,7 +82,7 @@ export async function setWorkspacePlan(
   const cycle = outcome.current;
   const granted = await grantOnce(deps, scope, {
     plan: cycle.plan,
-    idempotencyKey: `plan_cycle:${cycle.plan}:${cycle.cycleStartedAt.toISOString()}`,
+    idempotencyKey: cycleKey(cycle.plan, cycle.cycleStartedAt),
     source: "plan",
     expiresAt: cycle.cycleEndsAt,
     actor: input.actor,
@@ -91,10 +91,13 @@ export async function setWorkspacePlan(
   return ok({ changed: outcome.changed, plan: outcome.current, ...granted.value });
 }
 
+/** The key of a plan's cycle grant, whoever started the cycle: the operator or a paid invoice. */
+const cycleKey = (plan: PlanId, start: Date) => `plan_cycle:${plan}:${start.toISOString()}`;
+
 /**
  * ADR-0150: an invoice the payment provider says is paid puts the workspace on its plan, with the invoice's period as
- * the cycle, and grants the cycle's credits once, keyed by the invoice: the same invoice told twice, or by two events,
- * grants once. An invoice whose period starts no later than the current cycle's (repeated, or older and arriving
+ * the cycle, and grants the cycle's credits once, keyed by the plan and the invoice's period as the operator's cycle is: the same
+ * invoice told twice, or by two events, grants once, and so does the operator setting the same plan in that cycle. An invoice whose period starts no later than the current cycle's (repeated, or older and arriving
  * late) does not move the plan; its credits are still granted once while its period lasts.
  */
 export async function applyPaidInvoice(
@@ -136,7 +139,9 @@ export async function applyPaidInvoice(
   if (input.periodEnd <= now) return ok({ changed: outcome.changed, grantedMillicredits: 0, entries: {} });
   const granted = await grantOnce(deps, scope, {
     plan: input.plan,
-    idempotencyKey: `invoice:${input.invoiceId}`,
+    // The same key as the operator's for this cycle (ADR-0149): `ops:plan set` on the plan the invoice started grants
+    // nothing more, and the invoice's two events, or one repeated, grant once.
+    idempotencyKey: cycleKey(input.plan, input.periodStart),
     source: input.invoiceId,
     expiresAt: input.periodEnd,
     actor: input.actor,

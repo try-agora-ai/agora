@@ -92,7 +92,11 @@ const ApiEnv = DatabaseEnv.extend({
    * the price of each paid plan (`price_…`, from `bun run ops:payments prices`). All five or none; without them the
    * checkout and the payment webhooks answer 404.
    */
-  STRIPE_SECRET_KEY: z.string().min(1).optional(),
+  STRIPE_SECRET_KEY: z
+    .string()
+    // #1333: test mode only in this slice; a live key is refused until the founder decides to charge for real.
+    .regex(/^(sk|rk)_test_/, { error: "only a Stripe test key (sk_test_… or rk_test_…) for now" })
+    .optional(),
   STRIPE_WEBHOOK_SECRET: z.string().min(1).optional(),
   STRIPE_PRICE_STARTER: z.string().startsWith("price_").optional(),
   STRIPE_PRICE_GROWTH: z.string().startsWith("price_").optional(),

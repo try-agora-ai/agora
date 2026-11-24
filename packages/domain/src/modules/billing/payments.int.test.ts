@@ -166,6 +166,20 @@ it("the same invoice told twice, or by the checkout and the invoice at once, gra
   });
 });
 
+// fails if: the operator setting the plan a paid invoice started, within its cycle, grants the cycle again (review of
+// #1333)
+it("the operator setting the plan a paid invoice started grants nothing more in that cycle", async () => {
+  const s = setup();
+  const owner = await checkedOut(s);
+  paidInvoice(s, "cus_fake_1", { invoiceId: "in_1" });
+  await receivePaymentEvent(s.deps, paid("in_1"));
+
+  const set = await setWorkspacePlan(s.deps, owner.auth, { plan: "starter", actor: "operator:gabriel" });
+
+  expect(set).toMatchObject({ ok: true, value: { changed: false, grantedMillicredits: 0 } });
+  expect(await stateOf(s, owner.auth)).toMatchObject({ changedBy: ["provider:stripe"], available: 10_000_000 });
+});
+
 // fails if: an older invoice arriving late moves the plan back to its cycle, or grants twice
 it("an older invoice arriving late does not move the plan back", async () => {
   const s = setup();
