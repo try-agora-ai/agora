@@ -57,7 +57,7 @@ Numa call de staging em 2026-11-23, com uma pessoa e dois agents, nenhum respond
 6. **duas pessoas ou mais:** cumprimento ao grupo recebe resposta; pergunta ao grupo espera `CALL_QUESTION_WAIT_MS` (padrão 2000 ms) por uma pessoa e, sem resposta, vai ao juiz (um "você" na pergunta pode ser a outra pessoa);
 7. qualquer outra fala, com duas pessoas ou mais, vai à porta `CallTurnJudge`: um modelo pequeno (`CALL_JUDGE_MODEL`, padrão `gpt-6-luna`), chamado uma vez por linha, diz se a fala é para os agents (e qual responde) ou entre pessoas. O viés é responder; só a conversa claramente entre pessoas fica sem resposta. Falha ou demora acima de 3 s fecha em silêncio, sem nova tentativa.
 
-Toda fala de pessoa tira a pergunta pendente, inclusive a dirigida a outra pessoa. O nome dito exatamente vence o parecido ("Alice" chama Alice, não Alise). Só contam e só podem ser chamadas as pessoas que estão na call: o `run-worker` lê quem está na sala da mídia quando tem `LIVEKIT_*` (só leitura); sem elas, conta quem já falou na call.
+Toda fala de pessoa tira a pergunta pendente, inclusive a dirigida a outra pessoa. O nome dito exatamente vence o parecido ("Alice" chama Alice, não Alise). Só contam e só podem ser chamadas as pessoas que estão na call: o `run-worker` lê quem está na call pelo servidor de mídia quando tem `LIVEKIT_*` (só leitura); sem elas, conta quem já falou na call.
 
 Sem intervalo depois de falar, sem teto e sem exigência de prontuário na voz. Um agent por vez: chamado pelo nome vence; depois o escolhido pelo juiz; depois o que já conversava com as pessoas; depois o primeiro trazido. Os outros ficam em silêncio (`floor_taken`), sem levantar a mão.
 
