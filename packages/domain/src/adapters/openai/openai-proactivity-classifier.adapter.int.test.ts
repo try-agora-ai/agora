@@ -29,6 +29,18 @@ const input = {
   collections: ["Contracts"],
   hint: null,
 };
+/** #1338: the fake's usage, 100 tokens in and 10 out, priced by Agora's table for GPT-6 Luna. */
+const LUNA_USAGE = {
+  inputTokens: 100,
+  outputTokens: 10,
+  reasoningTokens: 0,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+  totalTokens: 110,
+  costUsd: 0.000015,
+  billingPath: "api",
+  priceVersion: "2026-11-24",
+};
 const signal = () => new AbortController().signal;
 
 // fails if: the call does not go to the Responses API with the key, the configured model, a strict structured output
@@ -41,7 +53,7 @@ it("asks the configured model for a structured proposal and reads it back", asyn
 
   const proposal = await classifier.propose(input, { signal: signal() });
 
-  expect(proposal).toEqual({ reason: "contradicts_record", score: 0.9 });
+  expect(proposal).toEqual({ reason: "contradicts_record", score: 0.9, usage: LUNA_USAGE });
   expect(classifier.model).toBe("gpt-6-luna");
   expect(openai.requests).toHaveLength(1);
   const [request] = openai.requests;
@@ -86,7 +98,11 @@ it("reads a proposal wrapped in a code fence", async () => {
     text: '```json\n{"reason":"has_needed_fact","score":0.81}\n```',
   });
 
-  expect(await classifier.propose(input, { signal: signal() })).toEqual({ reason: "has_needed_fact", score: 0.81 });
+  expect(await classifier.propose(input, { signal: signal() })).toEqual({
+    reason: "has_needed_fact",
+    score: 0.81,
+    usage: LUNA_USAGE,
+  });
 });
 
 // fails if: a refusal of the provider, a refusal of the model or an answer off the schema passes as a proposal, or the

@@ -14,7 +14,7 @@ async function fakeOpenAi(...answers: Parameters<FakeOpenAiResponses["willAnswer
   const openai = new FakeOpenAiResponses().willAnswer(...answers);
   openais.push(openai);
   const baseUrl = await openai.start();
-  return { openai, checker: createOpenAiOutputChecker({ apiKey: "test-key", baseUrl, model: "gpt-4.1-mini" }) };
+  return { openai, checker: createOpenAiOutputChecker({ apiKey: "test-key", baseUrl, model: "gpt-4.1" }) };
 }
 
 const input = { reply: "We ship on Friday :cite[1].", sources: ["We ship on Friday, after the review."] };
@@ -27,13 +27,28 @@ it("asks the configured model for a structured verdict and reads it back", async
 
   const verdict = await checker.check(input, { signal: signal() });
 
-  expect(verdict).toEqual({ verdict: "unsupported", score: 0.25 });
+  // #1338: 100 tokens in and 10 out, priced by Agora's table for GPT-4.1.
+  expect(verdict).toEqual({
+    verdict: "unsupported",
+    score: 0.25,
+    usage: {
+      inputTokens: 100,
+      outputTokens: 10,
+      reasoningTokens: 0,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      totalTokens: 110,
+      costUsd: 0.00028,
+      billingPath: "api",
+      priceVersion: "2026-11-24",
+    },
+  });
   expect(openai.requests).toHaveLength(1);
   const [request] = openai.requests;
   expect(request?.path).toBe("/v1/responses");
   expect(request?.authorization).toBe("Bearer test-key");
   expect(request?.body).toMatchObject({
-    model: "gpt-4.1-mini",
+    model: "gpt-4.1",
     store: false,
     text: {
       format: {

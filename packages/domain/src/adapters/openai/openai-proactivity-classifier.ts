@@ -5,6 +5,7 @@ import {
   type ProactivityReason,
 } from "../../ports/proactivity-classifier.ts";
 import { contentOf, field, parse } from "./openai-structured-output.ts";
+import { assertPriced, usageOfResponse } from "./openai-usage.ts";
 
 // #1045 (#539): the ProactivityClassifier on an OpenAI model, called over HTTP on the Responses API with a strict
 // structured output: no SDK, so no dependency. It only proposes; the rules before it and the thresholds after it
@@ -64,6 +65,7 @@ const PROPOSAL_FORMAT = {
 
 /** The ProactivityClassifier on OpenAI's `model`. */
 export function createOpenAiProactivityClassifier(options: OpenAiProactivityClassifierOptions): ProactivityClassifier {
+  assertPriced(options.model);
   const url = `${options.baseUrl ?? OPENAI}/responses`;
   return {
     model: options.model,
@@ -103,7 +105,7 @@ export function createOpenAiProactivityClassifier(options: OpenAiProactivityClas
       } catch {
         throw new ProactivityClassifierError("The classifier's call failed without an HTTP status");
       }
-      return proposalOf(body);
+      return { ...proposalOf(body), usage: usageOfResponse(body, options.model) };
     },
   };
 }

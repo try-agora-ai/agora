@@ -1,3 +1,5 @@
+import type { AgentUsage } from "./agent-runtime.ts";
+
 // #1307: the judge of a call's open line. With two or more people and no agent named, only a model can tell whether a
 // line is to the agents (answer it) or between people (stay out). It is the voice's own, not the written chat's
 // ProactivityClassifier (ADR-0117): it leans to answering, and keeps out only of talk plainly between people. The
@@ -11,7 +13,11 @@ export type CallTurnJudgeInput = {
 };
 
 /** The agent that should answer the line, one of `agents`; null when the line is between people. */
-export type CallTurnJudgement = { agent: string | null };
+export type CallTurnJudgement = {
+  agent: string | null;
+  /** #1338: what the call cost, by Agora's price table; left out by an implementation that cannot tell. */
+  usage?: AgentUsage | undefined;
+};
 
 export type CallTurnJudge = {
   /** The model behind the judgements. */

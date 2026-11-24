@@ -1,3 +1,5 @@
+import type { AgentUsage } from "./agent-runtime.ts";
+
 // #302: the Output Checker, the classifier that asks whether a posted reply says something the chunks the run
 // received do not support. In shadow (ADR-0057): it only scores and records, never holds nor releases a reply. The
 // implementation wraps a provider's model; no type of it appears here, and swapping the provider swaps the adapter
@@ -10,7 +12,12 @@ export type OutputCheckInput = { reply: string; sources: string[] };
  * The classifier's answer: whether the reply is supported by the chunks, and how well, from 0 (nothing it says is
  * supported) to 1 (everything is).
  */
-export type OutputCheckVerdict = { verdict: "supported" | "unsupported"; score: number };
+export type OutputCheckVerdict = {
+  verdict: "supported" | "unsupported";
+  score: number;
+  /** #1338: what the call cost, by Agora's price table; left out by an implementation that cannot tell. */
+  usage?: AgentUsage | undefined;
+};
 
 export type OutputChecker = {
   /** Aborting `signal` stops the call; it then rejects. Any failure rejects with an `OutputCheckerError`. */

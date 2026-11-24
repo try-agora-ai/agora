@@ -1,5 +1,6 @@
 import { type CallTurnJudge, CallTurnJudgeError, type CallTurnJudgement } from "../../ports/call-turn-judge.ts";
 import { contentOf, field, parse } from "./openai-structured-output.ts";
+import { assertPriced, usageOfResponse } from "./openai-usage.ts";
 
 // #1307: the CallTurnJudge on an OpenAI model, over HTTP on the Responses API with a strict structured output, as the
 // ProactivityClassifier's adapter: no SDK, so no dependency.
@@ -46,6 +47,7 @@ const JUDGEMENT_FORMAT = {
 
 /** The CallTurnJudge on OpenAI's `model`. */
 export function createOpenAiCallTurnJudge(options: OpenAiCallTurnJudgeOptions): CallTurnJudge {
+  assertPriced(options.model);
   const url = `${options.baseUrl ?? OPENAI}/responses`;
   return {
     model: options.model,
@@ -76,7 +78,7 @@ export function createOpenAiCallTurnJudge(options: OpenAiCallTurnJudgeOptions): 
       } catch {
         throw new CallTurnJudgeError("The judge's call failed without an HTTP status");
       }
-      return judgementOf(body, input.agents);
+      return { ...judgementOf(body, input.agents), usage: usageOfResponse(body, options.model) };
     },
   };
 }

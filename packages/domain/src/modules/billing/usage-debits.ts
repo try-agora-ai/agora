@@ -4,6 +4,7 @@ import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
+import type { BillingPath } from "../../ports/agent-runtime.ts";
 import { findCreditEntries, listCreditGrants, readCreditBalance, readWorkspacePlan } from "./billing.repo.ts";
 import {
   availableCreditsIn,
@@ -14,7 +15,6 @@ import {
   reserveCreditsIn,
 } from "./credit-ledger.ts";
 import { insertUsageDebit, selectRunUsageDebits } from "./usage-debit.repo.ts";
-import type { BillingPath } from "../../ports/agent-runtime.ts";
 import type { UsageDebitReason, UsageSource } from "./usage-event.schema.ts";
 import { type RunCallUsage, runCallKey } from "./usage-events.ts";
 

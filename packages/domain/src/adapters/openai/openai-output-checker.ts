@@ -1,4 +1,5 @@
 import { type OutputChecker, OutputCheckerError, type OutputCheckVerdict } from "../../ports/output-checker.ts";
+import { assertPriced, usageOfResponse } from "./openai-usage.ts";
 
 // #302, ADR-0057: the Output Checker on an OpenAI model (P4 of #3: the provider that already gets the Rooms' content),
 // called over HTTP on the Responses API, with a structured output: no SDK, so no dependency. The Jev replaces this
@@ -37,6 +38,7 @@ const VERDICT_FORMAT = {
 
 /** The Output Checker on OpenAI's `model`. */
 export function createOpenAiOutputChecker(options: OpenAiOutputCheckerOptions): OutputChecker {
+  assertPriced(options.model);
   const url = `${options.baseUrl ?? OPENAI}/responses`;
   return {
     async check(input, { signal }) {
@@ -67,7 +69,7 @@ export function createOpenAiOutputChecker(options: OpenAiOutputCheckerOptions): 
       } catch {
         throw new OutputCheckerError("The Output Checker's call failed without an HTTP status");
       }
-      return verdictOf(body);
+      return { ...verdictOf(body), usage: usageOfResponse(body, options.model) };
     },
   };
 }

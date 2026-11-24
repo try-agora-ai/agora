@@ -1,3 +1,5 @@
+import type { AgentUsage } from "./agent-runtime.ts";
+
 // #1045 (#539): the classifier that proposes whether an agent should enter a conversation nobody called it into, and
 // why. It only proposes: the rules before it and the thresholds after it decide (ADR-0117). The implementation wraps a
 // provider's model; no type of it appears here, and swapping the provider swaps the adapter only.
@@ -25,7 +27,12 @@ export type ProactivityInput = {
 };
 
 /** The proposal: a reason and how sure the classifier is that entering helps, from 0 to 1. */
-export type ProactivityProposal = { reason: ProactivityReason; score: number };
+export type ProactivityProposal = {
+  reason: ProactivityReason;
+  score: number;
+  /** #1338: what the call cost, by Agora's price table; left out by an implementation that cannot tell. */
+  usage?: AgentUsage | undefined;
+};
 
 export type ProactivityClassifier = {
   /** The model behind the proposals, recorded with each decision. */
