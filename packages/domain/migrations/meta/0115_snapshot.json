@@ -1,5 +1,5 @@
 {
-  "id": "9c4fbf71-a9ab-4e9d-b83f-26ea672c734e",
+  "id": "af89a4e3-9d7e-4770-9331-4184926e3ae9",
   "prevId": "bfbe8d50-5c95-4baf-ae2e-6a8c823fc744",
   "version": "7",
   "dialect": "postgresql",
@@ -2073,6 +2073,27 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "usage_debit_workspace_id_created_at_idx": {
+          "name": "usage_debit_workspace_id_created_at_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -2632,6 +2653,12 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "entered_at": {
+          "name": "entered_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {

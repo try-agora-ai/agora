@@ -45,7 +45,7 @@ export async function receiveCallMediaEvent(
 }
 
 async function markAgent(
-  deps: Pick<Deps, "db">,
+  deps: Pick<Deps, "db" | "clock">,
   found: { id: string; workspaceId: string },
   identity: string,
   state: "in_call" | "left",
@@ -54,7 +54,7 @@ async function markAgent(
   if (agentId === undefined) return;
   const scope = { workspaceId: found.workspaceId };
   const self = (await listCallAgents(deps.db, scope, found.id)).find((one) => one.agentId === agentId);
-  if (self !== undefined) await setCallAgentPresence(deps.db, scope, self.id, state);
+  if (self !== undefined) await setCallAgentPresence(deps.db, scope, self.id, state, deps.clock.now());
 }
 
 /** #1268: the media server admits whoever holds a valid token; the Room decides who stays in its call. */

@@ -1,1 +1,0 @@
-CREATE INDEX "usage_debit_workspace_id_created_at_idx" ON "usage_debit" USING btree ("workspace_id","created_at");

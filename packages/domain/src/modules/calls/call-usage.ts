@@ -163,12 +163,13 @@ async function agentsForgotten(
 ): Promise<boolean> {
   if (found.platform !== "livekit" || !(await billingEnforcedOn(deps, scope))) return false;
   if ((await findEventByEventId(deps.db, scope, found.roomId, agentsIdleEventId(found.id))) !== undefined) return true;
-  const agents = await listCallAgents(deps.db, scope, found.id);
-  const arrivals = [found.createdAt, ...agents.map((one) => one.createdAt)];
-  const heard = await lastHeardInCall(deps, scope, { callId: found.id });
-  const lastHeardAt = new Date(
-    Math.max(...[...arrivals, ...(heard === null ? [] : [heard])].map((at) => at.getTime())),
+  // Only an agent that came in can be forgotten: one still joining (the bridge late to connect) has not heard anyone.
+  const entries = (await listCallAgents(deps.db, scope, found.id)).flatMap((one) =>
+    one.state === "in_call" && one.enteredAt !== null ? [one.enteredAt.getTime()] : [],
   );
+  if (entries.length === 0) return false;
+  const heard = await lastHeardInCall(deps, scope, { callId: found.id });
+  const lastHeardAt = new Date(Math.max(...entries, heard?.getTime() ?? 0));
   const now = deps.clock.now();
   const idleMs = deps.billing?.callIdleMs ?? CALL_IDLE_MS;
   if (!agentsAreIdleInCall({ platform: found.platform, lastHeardAt, now, idleMs })) return false;
@@ -192,7 +193,9 @@ async function agentsForgotten(
   );
   if (!told.ok && told.error.code === "call_ended") return true;
   if (!told.ok) throw new Error(`A forgotten call was not told: ${told.error.code}`);
-  // ADR-0014: ids and the reason only. The source of the count of the agents' exits by reason.
-  deps.logger.info("call agents left", { callId: toPublicId("call", found.id), reason: "idle" });
+  // ADR-0014: ids and the reason only. The source of the count of the agents' exits by reason: once per call, so a
+  // join and a report that both found the call idle count it once.
+  if (!told.value.resent)
+    deps.logger.info("call agents left", { callId: toPublicId("call", found.id), reason: "idle" });
   return true;
 }
