@@ -6,6 +6,7 @@ import { findActiveRole, findPeopleNames, findPhotoVersions } from "../identity/
 import {
   canArchiveRoom,
   canBringAgentToMeeting,
+  canChangeTurnTaking,
   canConfirmMemory,
   canManageMembers,
   canManageRoomAgents,
@@ -15,7 +16,15 @@ import {
 } from "../policy/index.ts";
 import { openRoomForReading } from "./owner-opening.ts";
 import type { RoomNotFound } from "./require-room-access.ts";
-import { isRoomMemoryEnabled, listLiveMembers, listRoomAgentIds, type RoomRole, type RoomView } from "./rooms.repo.ts";
+import {
+  findRoomTurnFacts,
+  isRoomMemoryEnabled,
+  listLiveMembers,
+  listRoomAgentIds,
+  type RoomRole,
+  type RoomView,
+  type TurnTaking,
+} from "./rooms.repo.ts";
 
 export type RoomDetail = RoomView & {
   /** Who is in the Room, active or suspended (#304, #310), the oldest first. */
@@ -45,6 +54,9 @@ export type RoomDetail = RoomView & {
   canStartCall: boolean;
   /** #1244 (ADR-0143): "Bring agent to meeting": an active member, where the meeting gateway is configured. */
   canBringAgentToMeeting: boolean;
+  /** #1328: how the Room's agents take a turn uncalled, and whether the person switches it. */
+  turnTaking: TurnTaking;
+  canChangeTurnTaking: boolean;
 };
 
 export async function getRoom(
@@ -79,6 +91,8 @@ export async function getRoom(
       memoryEnabled: await isRoomMemoryEnabled(deps.db, auth, roomId),
     }),
     canStartCall: canStartCall(auth, { ...access.value, callsConfigured: deps.callMedia !== undefined }),
+    turnTaking: (await findRoomTurnFacts(deps.db, auth, roomId))?.turnTaking ?? "natural",
+    canChangeTurnTaking: canChangeTurnTaking(auth, access.value),
     canBringAgentToMeeting: canBringAgentToMeeting(auth, {
       ...access.value,
       callsConfigured: deps.callMedia !== undefined && deps.meetingGateway !== undefined,

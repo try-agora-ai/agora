@@ -25,6 +25,7 @@ async function shutdown(
     | "draftRewriter"
     | "agentAssistant"
     | "routineScheduler"
+    | "chatTurns"
   >,
 ): Promise<number> {
   let failed = false;
@@ -39,6 +40,7 @@ async function shutdown(
     closeDb(deps.db).catch(report("postgres")),
     deps.redis.close().catch(report("redis")),
     deps.runLauncher.close().catch(report("temporal")),
+    deps.chatTurns?.close().catch(report("temporal")),
     deps.toolOperations.close().catch(report("temporal")),
     deps.draftRewriter.close().catch(report("temporal")),
     deps.agentAssistant.close().catch(report("temporal")),

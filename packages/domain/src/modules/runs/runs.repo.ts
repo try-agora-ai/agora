@@ -236,6 +236,20 @@ export async function findQueuedRunsOfRoom(db: Db | Tx, auth: AuthContext, roomI
   return rows.map(toRecord);
 }
 
+/** #1328: whether any run of the Room answers the message at `triggerSeq`: its turn was already taken. */
+export async function hasRunForTrigger(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+  triggerSeq: number,
+): Promise<boolean> {
+  const found = await db.$count(
+    run,
+    and(inWorkspace(run.workspaceId, auth), eq(run.roomId, roomId), eq(run.triggerSeq, triggerSeq)),
+  );
+  return found > 0;
+}
+
 /** ADR-0097: the last message a run of the Room answers before `seq`, 0 when none does. */
 export async function findTriggerSeqBefore(
   db: Db | Tx,

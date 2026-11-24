@@ -722,6 +722,13 @@
       "when": 1795492841659,
       "tag": "0102_credit_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1795496197817,
+      "tag": "0103_dry_serpent_society",
+      "breakpoints": true
     }
   ]
 }

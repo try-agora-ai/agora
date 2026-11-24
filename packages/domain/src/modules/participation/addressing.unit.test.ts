@@ -1,5 +1,12 @@
 import { expect, it } from "vitest";
-import { asksToBeQuiet, callsByName, isQuestion } from "./addressing.ts";
+import {
+  asksToBeQuiet,
+  callsByName,
+  isAcknowledgement,
+  isPresenceCheck,
+  isQuestion,
+  namesJoined,
+} from "./addressing.ts";
 
 // #1045: live captions lose accents and gain or drop a letter; the agent is called at the start of a line, at its
 // end, or by its name followed by a comma. A name in the middle of a sentence talks about the agent, not to it.
@@ -53,4 +60,49 @@ it.each([
   { text: "so for the launch ads we have sixty thousand to spend", question: false },
 ])("$text is a question: $question", ({ text, question }) => {
   expect(isQuestion(text)).toBe(question);
+});
+
+// fails if: a line that only thanks or acknowledges is read as asking something, or one that asks is read as thanks
+it.each<[string, boolean]>([
+  ["valeu!", true],
+  ["obrigada, Atlas 🙏", true],
+  ["perfect, thank you Atlas", true],
+  ["ok, combinado", true],
+  ["👍", true],
+  ["great thanks atlas", true],
+  ["thanks, and what about September?", false],
+  ["isso, 40 mil mesmo", false],
+  ["ok so eve you take the webinar", false],
+])("acknowledgement: %s → %s", (text, expected) => {
+  expect(isAcknowledgement(text, ["Atlas", "Eve"])).toBe(expected);
+});
+
+// fails if: agents named together at a line's opening are not all called, or a name later in the line counts
+it.each<[string, string[]]>([
+  ["Atlas e Lumi, cada um me manda um resumo", ["Atlas", "Lumi"]],
+  ["lumi and nina i want each of you to answer", ["Lumi", "Nina"]],
+  ["hey Atlas, Lumi, Nina: one risk each", ["Atlas", "Lumi", "Nina"]],
+  ["Atlas, ask Lumi about it", ["Atlas"]],
+  ["I asked Atlas and Lumi", []],
+])("names joined: %s", (text, expected) => {
+  expect(namesJoined(text, ["Atlas", "Lumi", "Nina"])).toEqual(expected);
+});
+
+// fails if: a check that someone hears goes unnoticed, or an ordinary line passes for one
+it.each<[string, boolean]>([
+  ["alguém tá me ouvindo", true],
+  ["vocês me escutam?", true],
+  ["is anyone hearing me", true],
+  ["can you hear me ok", true],
+  ["anyone there?", true],
+  ["I heard the launch moved", false],
+  ["ouvi dizer que o lançamento mudou", false],
+])("presence check: %s → %s", (text, expected) => {
+  expect(isPresenceCheck(text)).toBe(expected);
+});
+
+// fails if: a possessive is read as calling the agent ("Lumi's dashboard…")
+it("a possessive does not call the agent", () => {
+  expect(callsByName("Lumi's dashboard saved me an hour", "Lumi")).toBe(false);
+  expect(callsByName("Lumi, your dashboard saved me an hour", "Lumi")).toBe(true);
 });

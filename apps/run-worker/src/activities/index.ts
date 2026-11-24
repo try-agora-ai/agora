@@ -139,7 +139,16 @@ type RedoWithReason = { redo: RedoReason };
 
 export type ActivityDeps = Pick<
   Deps,
-  "db" | "redis" | "clock" | "logger" | "libraryIndex" | "toolServer" | "messageAttachments" | "runLauncher" | "calls"
+  | "db"
+  | "redis"
+  | "clock"
+  | "logger"
+  | "libraryIndex"
+  | "toolServer"
+  | "messageAttachments"
+  | "runLauncher"
+  | "calls"
+  | "turnJudge"
 > & {
   agentRuntime: AgentRuntime;
   memoryMaintenanceModel?: string;

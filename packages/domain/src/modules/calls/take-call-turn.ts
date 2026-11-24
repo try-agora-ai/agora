@@ -2,16 +2,25 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import { errorFields } from "../../platform/logger.ts";
-import type { CallTurnJudge } from "../../ports/call-turn-judge.ts";
-import { findAgentSummaries } from "../agents/index.ts";
+import { findAgentDescriptions, findAgentSummaries } from "../agents/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
-import { applyGateEffects, type CallTurnDecision, decideCallTurn } from "../participation/index.ts";
-import { findLastSeq, listCallUtterances, listMessagesUpTo, type RoomMessage } from "../rooms/index.ts";
+import { decideTurn } from "../participation/index.ts";
+import {
+  type ConversationLine,
+  findLastSeq,
+  findRoomTurnFacts,
+  listCallUtterances,
+  listMessagesUpTo,
+  toConversationLines,
+} from "../rooms/index.ts";
 import { queueRuns } from "../runs/index.ts";
 import { starterOf } from "./call-view.ts";
 import { type CallAgentRecord, findCall, listCallAgents, setCallAgentGate } from "./calls.repo.ts";
 
-type TurnDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher" | "messageAttachments" | "calls">;
+type TurnDeps = Pick<
+  Deps,
+  "db" | "redis" | "clock" | "logger" | "runLauncher" | "messageAttachments" | "calls" | "turnJudge"
+>;
 
 /**
  * What the call's workflow does after a line: speak the reply of this run, or wait for the next line. While a question
@@ -23,17 +32,12 @@ export type CallTurn =
 
 /** How many lines of the conversation the gate reads; the Room's memory holds what is older. */
 const RECENT_LINES = 20;
-/** How many of the last lines the judge reads. */
-const JUDGE_LINES = 8;
 /** #1307: a question to the group waits this long for a person to answer it (CALL_QUESTION_WAIT_MS overrides). */
 const QUESTION_WAIT_MS = 2_000;
 /** The tick comes a little after the question is due, so the gate sees it due. */
 const TICK_MARGIN_MS = 250;
 /** The judge answers within this or the line stays between the people: past it, the moment has passed. */
 const JUDGE_TIMEOUT_MS = 3_000;
-
-type Verdict = { action: "silent" | "raise_hand" | "speak"; reason: string; via: "rules" | "judge" };
-type Decided = { agent: CallAgentRecord; decision: CallTurnDecision; verdict: Verdict; questionSeq: number | null };
 
 /**
  * #1043, #1307: the turn of the call for one line (or a tick of time, for a question nobody answered), as a natural
@@ -65,7 +69,7 @@ export async function takeCallTurn(
   const asked = agents.flatMap((one) => (one.gate.pendingQuestion === null ? [] : [one.gate.pendingQuestion.seq]));
   const upTo = input.seq ?? (asked.length > 0 ? Math.min(...asked) : await findLastSeq(deps.db, auth, found.roomId));
   const messages = await listMessagesUpTo(deps.db, auth, { roomId: found.roomId, upTo, after: 0, limit: RECENT_LINES });
-  const lines = await toLines(deps, auth, found.roomId, messages.reverse());
+  const lines = await toConversationLines(deps, auth, found.roomId, messages.reverse());
   const triggerLine = input.seq === null ? undefined : lines.find((line) => line.seq === input.seq);
   if (input.seq !== null && (triggerLine === undefined || triggerLine.speaker.kind !== "person")) {
     return listenAfter(agents, startedAt, questionWaitMs);
@@ -83,78 +87,78 @@ export async function takeCallTurn(
   );
   const nameOf = (agent: CallAgentRecord) => names.get(agent.agentId)?.name ?? "";
 
-  const decided: Decided[] = [];
-  for (const agent of agents) {
-    const others = agents.filter((one) => one !== agent).map(nameOf);
-    const decision = decideCallTurn({
+  const descriptions = await findAgentDescriptions(
+    deps.db,
+    auth,
+    agents.map((one) => one.agentId),
+  );
+  const states = Object.fromEntries(agents.map((one) => [one.agentId, one.gate]));
+  const facts = await findRoomTurnFacts(deps.db, scope, found.roomId);
+  const decision = await decideTurn(
+    deps.turnJudge,
+    {
       workspaceId: scope.workspaceId,
       roomId: found.roomId,
+      channel: "voice",
       now,
-      agent: { id: agent.agentId, name: nameOf(agent) },
+      agents: agents.map((one) => ({
+        id: one.agentId,
+        name: nameOf(one),
+        description: descriptions.get(one.agentId) ?? "",
+      })),
+      people,
+      mentions: [],
       trigger: triggerLine === undefined ? { kind: "tick" } : { kind: "line", line: triggerLine },
       recent,
-      participants: [...people, ...others],
-      peopleInCall: people.length,
-      state: agent.gate,
-      proactivity: services.proactivity ?? "speak",
+      states,
+      mode: callMode(facts?.turnTaking ?? "natural", services.proactivity ?? "speak"),
       questionWaitMs,
-    });
-    if (!decision.ok) {
-      deps.logger.warn("call turn refused", { callId: toPublicId("call", found.id), code: decision.error.code });
-      continue;
-    }
-    const { action, reason } = decision.value;
-    const verdict: Verdict = { action: action === "ask_judge" ? "silent" : action, reason, via: "rules" };
-    decided.push({ agent, decision: decision.value, verdict, questionSeq: agent.gate.pendingQuestion?.seq ?? null });
+    },
+    // The judge answers within this or the line stays between the people: past it, the moment has passed.
+    { signal: AbortSignal.timeout(JUDGE_TIMEOUT_MS) },
+  );
+  if (!decision.ok) {
+    deps.logger.warn("call turn refused", { callId: toPublicId("call", found.id), code: decision.error.code });
+    return listen;
   }
 
-  // A line the rules left open is the same for every agent: the judge reads it once, and only while it may be answered.
-  const open = decided.filter((one) => one.decision.action === "ask_judge");
-  if (open.length > 0 && input.mayStart && services.judge !== undefined) {
-    // On a tick the lines end at the question no one answered (read up to its seq above), which is what is judged.
-    const chosen = await judgeLine(deps, services.judge, {
-      agents: agents.map(nameOf),
-      lines: triggerLine === undefined ? recent : [...recent, triggerLine],
-    });
-    const capped = services.proactivity === "raise_hand";
-    for (const one of open) {
-      if (chosen === "failed") one.verdict = { action: "silent", reason: "judge_failed", via: "judge" };
-      else if (chosen === null) one.verdict = { action: "silent", reason: "between_people", via: "judge" };
-      else if (nameOf(one.agent) !== chosen) one.verdict = { action: "silent", reason: "floor_taken", via: "judge" };
-      else {
-        // The meeting setting "raise_hand" caps an uncalled entry at a raised hand (ADR-0117).
-        const reason = one.decision.reason === "unanswered_question" ? "unanswered_question" : "to_the_agents";
-        one.verdict = { action: capped ? "raise_hand" : "speak", reason, via: "judge" };
-        if (capped) one.decision = { ...one.decision, effects: { ...one.decision.effects, handRaised: true } };
-      }
-    }
-  }
-
-  const winner = pickSpeaker(decided, lastAgentToSpeak(callLines));
+  // One agent speaks at a time in a call: called by name first, then the one already talking, then the first brought.
+  const talking = lastAgentToSpeak(callLines);
+  const speaking = decision.value.agents.filter((one) => one.action === "speak");
+  const winner =
+    speaking.find((one) => one.reason === "addressed") ??
+    speaking.find((one) => one.agentId === talking) ??
+    speaking[0];
   let turn: CallTurn | null = null;
-  for (const one of decided) {
-    const verdict = one.verdict;
-    if (verdict.action === "speak" && (one !== winner || !input.mayStart)) {
-      verdict.action = "silent";
-      verdict.reason = one === winner ? "moment_passed" : "floor_taken";
+  for (const one of decision.value.agents) {
+    const agent = agents.find((candidate) => candidate.agentId === one.agentId);
+    if (agent === undefined) continue;
+    let action = one.action;
+    let reason: string = one.reason;
+    let next = one.state;
+    if (action === "speak" && (one !== winner || !input.mayStart)) {
+      action = "silent";
+      reason = one === winner ? "moment_passed" : "floor_taken";
+      next = { ...one.state, lastSpokeAt: agent.gate.lastSpokeAt };
     }
-    const next = applyGateEffects(one.agent.gate, { action: verdict.action, effects: one.decision.effects }, now);
-    await setCallAgentGate(deps.db, scope, one.agent.id, next);
-    // #1307: the reason of every decision, counted per call from these lines; never what was said nor a name.
-    deps.logger.info("call turn decided", {
+    await setCallAgentGate(deps.db, scope, agent.id, next);
+    // #1307, #1328: the reason of every decision, counted per channel and call from these lines; never what was said
+    // nor a name.
+    deps.logger.info("turn decided", {
+      channel: "voice",
       callId: toPublicId("call", found.id),
-      agentId: toPublicId("agent", one.agent.agentId),
-      action: verdict.action,
-      reason: verdict.reason,
-      via: verdict.via,
+      agentId: toPublicId("agent", one.agentId),
+      action,
+      reason,
+      via: decision.value.via,
       peopleInCall: people.length,
       decideMs: deps.clock.now().getTime() - startedAt,
     });
-    if (one === winner && verdict.action === "speak") {
-      const triggerSeq = input.seq ?? one.questionSeq;
+    if (one === winner && action === "speak") {
+      const triggerSeq = input.seq ?? agent.gate.pendingQuestion?.seq ?? null;
       if (triggerSeq === null) continue;
-      const runId = await startRun(deps, auth, found.roomId, triggerSeq, one.agent.agentId);
-      if (runId !== null) turn = { kind: "speak", callAgentId: one.agent.id, runId };
+      const runId = await startRun(deps, auth, found.roomId, triggerSeq, one.agentId);
+      if (runId !== null) turn = { kind: "speak", callAgentId: agent.id, runId };
     }
   }
   if (turn !== null) return turn;
@@ -187,41 +191,21 @@ function listenAfter(agents: CallAgentRecord[], now: number, questionWaitMs: num
   return { kind: "listen", questionPending: true, waitMs: Math.max(0, Math.min(...due) - now) + TICK_MARGIN_MS };
 }
 
-/** The judge's choice: an agent's name, none (between people), or a failure, which keeps every agent silent. */
-async function judgeLine(
-  deps: TurnDeps,
-  judge: CallTurnJudge,
-  input: { agents: string[]; lines: GateLine[] },
-): Promise<string | null | "failed"> {
-  try {
-    const judged = await judge.judge(
-      {
-        agents: input.agents,
-        lines: input.lines.slice(-JUDGE_LINES).map((line) => ({ speaker: line.speaker.name, text: line.text })),
-      },
-      { signal: AbortSignal.timeout(JUDGE_TIMEOUT_MS) },
-    );
-    return judged.agent;
-  } catch (error) {
-    // Once and closed: a retry would answer later than the conversation. The error carries no content (ADR-0014).
-    deps.logger.warn("call judge failed", errorFields(error));
-    return "failed";
-  }
-}
-
 /** The agent that spoke last in the call: the people are already talking with it. */
-function lastAgentToSpeak(callLines: GateLine[]): string | undefined {
+function lastAgentToSpeak(callLines: ConversationLine[]): string | undefined {
   return callLines.findLast((line) => line.speaker.kind === "agent")?.speaker.id;
 }
 
-/** Called by name first, in the order the agents were brought; then the one already talking; then the first. */
-function pickSpeaker(decided: Decided[], talking: string | undefined): Decided | undefined {
-  const speaking = decided.filter((one) => one.verdict.action === "speak");
-  return (
-    speaking.find((one) => one.verdict.reason === "addressed") ??
-    speaking.find((one) => one.agent.agentId === talking) ??
-    speaking[0]
-  );
+/**
+ * The call's mode for the turn: the Room's switch "called_only" wins; else the meeting setting (ADR-0117) caps an
+ * uncalled entry at a raised hand, or keeps the agents to being called.
+ */
+function callMode(
+  turnTaking: "natural" | "called_only",
+  proactivity: "speak" | "raise_hand" | "off",
+): "natural" | "raise_hand" | "called_only" {
+  if (turnTaking === "called_only" || proactivity === "off") return "called_only";
+  return proactivity === "raise_hand" ? "raise_hand" : "natural";
 }
 
 async function startRun(deps: TurnDeps, auth: AuthContext, roomId: string, triggerSeq: number, agentId: string) {
@@ -243,49 +227,4 @@ async function startRun(deps: TurnDeps, auth: AuthContext, roomId: string, trigg
     }
   }
   return queued.runId;
-}
-
-type GateLine = {
-  workspaceId: string;
-  roomId: string;
-  seq: number;
-  at: number;
-  speaker: { kind: "person" | "agent"; name: string; id?: string };
-  text: string;
-};
-
-/** The Room's conversation as the gate reads it: a call's line by its speaker, a message by its author's name. */
-async function toLines(
-  deps: TurnDeps,
-  auth: AuthContext,
-  roomId: string,
-  messages: RoomMessage[],
-): Promise<GateLine[]> {
-  const ids = (type: "user" | "agent") => [
-    ...new Set(messages.flatMap((m) => (m.author.type === type && m.speaker === undefined ? [m.author.id] : []))),
-  ];
-  const people = await findPeopleNamesEverInWorkspace(deps.db, auth, ids("user"));
-  const agents = await findAgentSummaries(deps.db, auth, ids("agent"));
-  return messages.map((message) => {
-    const base = {
-      workspaceId: auth.workspaceId,
-      roomId,
-      seq: message.seq,
-      at: message.createdAt.getTime(),
-      text: message.text,
-    };
-    if (message.speaker !== undefined) return { ...base, speaker: { kind: "person" as const, name: message.speaker } };
-    if (message.author.type === "agent") {
-      return {
-        ...base,
-        speaker: {
-          kind: "agent" as const,
-          name: agents.get(message.author.id)?.name ?? "Agent",
-          id: message.author.id,
-        },
-      };
-    }
-    const id = message.author.type === "user" ? message.author.id : undefined;
-    return { ...base, speaker: { kind: "person" as const, name: (id && people.get(id)) || "Someone" } };
-  });
 }

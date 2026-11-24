@@ -17,6 +17,7 @@ import {
   createSubscriptionModels,
   createTemporalAgentAssistant,
   createTemporalCallSessions,
+  createTemporalChatTurnLauncher,
   createTemporalDraftRewriter,
   createTemporalRoutineScheduler,
   createTemporalRunLauncher,
@@ -79,6 +80,8 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     // #1286: one source, so the subscription's precedence holds and Manage still learns each provider's status.
     modelProviders: [catalogSource(modelProviders)],
     runLauncher: createTemporalRunLauncher(config.temporal),
+    // #1328 (ADR-0117): a person's message that @mentions no agent asks the Run Worker whether one answers.
+    chatTurns: createTemporalChatTurnLauncher(config.temporal),
     // ADR-0123: the Routines' schedules, as Temporal Schedules.
     routineScheduler: createTemporalRoutineScheduler(config.temporal),
     // #332: a call to the Core goes on in the trace of the request that made it.

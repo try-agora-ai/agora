@@ -10,9 +10,8 @@ import {
   isQuestion,
   namesJoined,
 } from "./addressing.ts";
-import type { AgentGateState, RulesRefusal } from "./decide-by-rules.ts";
-import { refuseSnapshot } from "./decide-by-rules.ts";
-import { EMPTY_GATE_STATE } from "./gate-state.ts";
+import { type AgentGateState, EMPTY_GATE_STATE } from "./gate-state.ts";
+import { type Line, refuseSnapshot, type SnapshotRefusal } from "./snapshot.ts";
 
 // #1328: one turn-taking decider for a Room's chat and for a call (founder's decision, 2026-11-24: a natural
 // conversation in both). Given the recent lines, who is present (people, and agents with their descriptions) and the
@@ -23,7 +22,6 @@ import { EMPTY_GATE_STATE } from "./gate-state.ts";
 // no clock, no text in logs.
 
 type Agent = { id: string; name: string; description: string };
-type Line = Parameters<typeof refuseSnapshot>[0]["recent"][number];
 
 export type TurnInput = {
   workspaceId: string;
@@ -102,7 +100,7 @@ type RulesOutcome =
   | Pending;
 
 /** The plain cases, decided in code; what they leave open is the judge's. */
-export function decideTurnByRules(input: TurnInput): Result<RulesOutcome, RulesRefusal> {
+export function decideTurnByRules(input: TurnInput): Result<RulesOutcome, SnapshotRefusal> {
   const refusal = refuseSnapshot(input);
   if (refusal !== null) return err(refusal);
   const silencedNow = (agent: Agent) => silenced(input, agent);
@@ -144,6 +142,9 @@ export function decideTurnByRules(input: TurnInput): Result<RulesOutcome, RulesR
   const before = input.recent.filter((one) => one.seq < line.seq);
   const previous = before.at(-1);
   const lastAgent = lastAgentToSpeak(before, free);
+  // The agent that answers a line meant for any of them: the one already talking, else the first brought.
+  const host = lastAgent ?? free[0];
+  if (host === undefined) return final([], "silenced");
   // A direct follow-up: the agent just answered this person, and the person asks on (a question, or the agent's own
   // answer asked something back). A remark after it may be to the group, so that is the judge's.
   if (previous !== undefined && previous.speaker.kind === "agent" && lastAgent !== undefined) {
@@ -152,18 +153,24 @@ export function decideTurnByRules(input: TurnInput): Result<RulesOutcome, RulesR
   }
   if (input.people.length <= 1) {
     // Alone with the agents, every line of the person is to them; which one is the judge's when it is not plain.
-    if (free.length === 1 || lastAgent !== undefined) return final([lastAgent ?? (free[0] as Agent)], "one_to_one");
+    if (free.length === 1 || lastAgent !== undefined) return final([host], "one_to_one");
     return ok({ kind: "judge", mustAnswer: true, candidates: free, reasonIfChosen: "one_to_one" });
   }
   // In a call, a greeting to everyone or a check that someone hears gets an answer (#1307); the chat greets in silence.
   if (input.channel === "voice" && (isOnlyGreeting(line.text) || isPresenceCheck(line.text))) {
-    return final([lastAgent ?? (free[0] as Agent)], "greeting");
+    return final([host], "greeting");
   }
   if (isQuestion(line.text)) {
     // In a call, a question to the group is the people's to answer first; the time rule, not a model, says it went
     // unanswered (#1307). The chat is read at its own pace: it does not wait.
     if (input.channel === "voice" && !unanswered) {
-      return ok({ kind: "final", speak: [], reason: "question_pending", silentReason: "question_pending", waitQuestion: line });
+      return ok({
+        kind: "final",
+        speak: [],
+        reason: "question_pending",
+        silentReason: "question_pending",
+        waitQuestion: line,
+      });
     }
     // Even a question plainly to the group may be the people's alone ("anyone up for lunch?"): the judge says.
     if (isGroupQuestion(line.text)) {
@@ -179,10 +186,10 @@ export function decideTurnByRules(input: TurnInput): Result<RulesOutcome, RulesR
  * that fails keeps every agent silent for that line, without a retry: a late answer comes after the moment (ADR-0117).
  */
 export async function decideTurn(
-  judge: TurnJudge,
+  judge: TurnJudge | undefined,
   input: TurnInput,
   options: { signal: AbortSignal },
-): Promise<Result<TurnDecision, RulesRefusal>> {
+): Promise<Result<TurnDecision, SnapshotRefusal>> {
   const rules = decideTurnByRules(input);
   if (!rules.ok) return rules;
   const outcome = rules.value;
@@ -191,6 +198,12 @@ export async function decideTurn(
     return ok({ ...decision, via: "rules" });
   }
 
+  // Without a judge (none configured), a line the rules leave open stays between the people.
+  if (judge === undefined) {
+    const chosen = outcome.mustAnswer ? outcome.candidates.slice(0, 1) : [];
+    const reason = chosen.length > 0 ? (outcome.reasonIfChosen ?? "to_an_agent") : "between_people";
+    return ok({ ...settle(input, chosen, reason, chosen.length > 0 ? "floor_taken" : reason), via: "rules" });
+  }
   const lines = input.trigger.kind === "line" ? [...input.recent, input.trigger.line] : questionLines(input);
   let judged: TurnJudgement | "failed";
   try {
@@ -237,12 +250,20 @@ function settle(
     if (quietAsked && calledNow(agent)) state.silencedUntil = input.now + QUIET_FOR_MS[input.channel];
     else if (reason === "addressed" && calledNow(agent)) state.silencedUntil = null;
     const speaks = speak.some((one) => one.id === agent.id);
-    if (!speaks) return { agentId: agent.id, action: "silent", reason: silentFor(input, agent, silentReason), state };
+    if (!speaks) {
+      const own = quietAsked && calledNow(agent) ? "asked_to_be_quiet" : silentFor(input, agent, silentReason);
+      return { agentId: agent.id, action: "silent", reason: own, state };
+    }
     const uncalled = reason !== "addressed" && reason !== "follow_up";
     if (uncalled && input.mode === "raise_hand") {
       return { agentId: agent.id, action: "raise_hand", reason, state: { ...state, handRaised: true } };
     }
-    return { agentId: agent.id, action: "speak", reason, state: { ...state, lastSpokeAt: input.now, handRaised: false } };
+    return {
+      agentId: agent.id,
+      action: "speak",
+      reason,
+      state: { ...state, lastSpokeAt: input.now, handRaised: false },
+    };
   });
   return waitQuestion === undefined ? { agents } : { agents, waitMs: input.questionWaitMs ?? 0 };
 }

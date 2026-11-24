@@ -44,6 +44,7 @@ export { findRunsOfRequests, hasRequestedRun, type RunOutcome, type RunStatusVal
 export { startRunWorking } from "./start-run-working.ts";
 export { stopRun } from "./stop-run.ts";
 export { reportStuckRuns } from "./stuck-runs.ts";
+export { takeChatTurn } from "./take-chat-turn.ts";
 export type { PendingAction } from "./tool-gateway.ts";
 export { listWaitingOnYou } from "./waiting-on-you.ts";
 export type { WorkspaceRun } from "./workspace-run.ts";

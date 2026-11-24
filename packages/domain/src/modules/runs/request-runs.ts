@@ -14,7 +14,8 @@ import { refuseAgentRequests, selectAgentsToRun } from "./select-agents.ts";
 type PostMessageDeps = Pick<
   Deps,
   "db" | "redis" | "clock" | "logger" | "runLauncher" | "agentRequestCaps" | "messageAttachments" | "modelProviders"
->;
+> &
+  Partial<Pick<Deps, "chatTurns">>;
 
 /**
  * The agents a message calls, and the launch of each run still queued (#18, items 1 and 2). For a resend of a message
@@ -123,6 +124,7 @@ export async function postMessageAndRequestRuns(
   });
   if (!posted.ok) return posted;
   for (const run of created) logRunCreated(deps.logger, roomId, run);
+  if (!posted.value.resent && access.value.kind === "room") await askChatTurn(deps, auth, roomId, posted.value.event);
   const runs: Array<Pick<QueuedRun, "runId" | "agentId" | "status">> = posted.value.resent
     ? metis
       ? // ADR-0097: its run, if it has one, was written with it; a waiting message gets none of its own.
@@ -159,4 +161,22 @@ export async function postMessageAndRequestRuns(
     }
   }
   return posted;
+}
+
+/**
+ * #1328: after a person's message in a Room that @mentions no agent, the Run Worker decides whether one of its agents
+ * answers (`takeChatTurn`, ADR-0117). Asked after the commit and not waited for: the message is posted, and a mention's
+ * run, which needs no decision, was launched above. A turn that could not be asked is logged and lost: the message
+ * still stands, and only a mention would have called an agent before.
+ */
+async function askChatTurn(deps: PostMessageDeps, auth: AuthContext, roomId: string, event: RoomEvent) {
+  if (deps.chatTurns === undefined || event.type !== "message.posted" || event.author.type !== "user") return;
+  if ((event.payload.mentions ?? []).some((mention) => mention.type === "agent")) return;
+  // Most Rooms have no agent: their messages start nothing.
+  if ((await listRoomAgentIds(deps.db, auth, roomId)).length === 0) return;
+  try {
+    await deps.chatTurns.launch({ workspaceId: auth.workspaceId, roomId, seq: event.seq });
+  } catch (error) {
+    deps.logger.warn("chat turn launch failed", { roomId: toPublicId("room", roomId), ...errorFields(error) });
+  }
 }

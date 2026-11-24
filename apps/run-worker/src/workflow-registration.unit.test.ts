@@ -9,10 +9,11 @@ const exported = (path: string) =>
   [...readFileSync(path, "utf8").matchAll(/export \{ (\w+) \}/g)].map((match) => match[1]);
 
 // fails if: the production worker omits a supported workflow or registers a retired workflow
-it("registers only Metis assistance, agent runs, draft rewrites, Room checkpoints, Room schedules, Routine firings and Tool listings in the production worker", () => {
+it("registers only Metis assistance, agent runs, chat turns, draft rewrites, Room checkpoints, Room schedules, Routine firings and Tool listings in the production worker", () => {
   expect(exported(workflowsPath)).toEqual([
     "agentAssistWorkflow",
     "agentRunWorkflow",
+    "chatTurnWorkflow",
     "draftRewriteWorkflow",
     "roomCheckpoint",
     "roomScheduleWorkflow",

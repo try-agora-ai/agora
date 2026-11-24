@@ -134,9 +134,19 @@ type Props = {
    * The Room as opened; one read before #17 has no agents, one before #310 no member status, and one before #420 no
    * flags; one before #439 neither its archived state nor who archives or restores it.
    */
-  room: Omit<RoomResponse, "agents" | "members" | keyof RoomPermissions | "archived" | "canArchive" | "canRestore"> &
+  room: Omit<
+    RoomResponse,
+    | "agents"
+    | "members"
+    | keyof RoomPermissions
+    | "archived"
+    | "canArchive"
+    | "canRestore"
+    | "turnTaking"
+    | "canChangeTurnTaking"
+  > &
     Partial<RoomPermissions> &
-    Partial<Pick<RoomResponse, "archived" | "canArchive" | "canRestore">> & {
+    Partial<Pick<RoomResponse, "archived" | "canArchive" | "canRestore" | "turnTaking" | "canChangeTurnTaking">> & {
       agents?: RoomResponse["agents"];
       members: OpenedMember[];
     };
